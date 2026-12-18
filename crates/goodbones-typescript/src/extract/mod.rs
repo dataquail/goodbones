@@ -7,7 +7,7 @@ mod read;
 use goodbones_core::kernel::facts::{Binding, ExportSite, MemberSite, SourceFacts};
 use goodbones_core::ports::FactExtractor;
 use oxc_allocator::Allocator;
-use oxc_parser::{ParseOptions, Parser};
+use oxc_parser::{ParseOptions, Parser, ParserReturn};
 use oxc_span::SourceType;
 
 pub use read::{
@@ -33,6 +33,16 @@ fn source_type_of(file: &str) -> SourceType {
 /// fail: oxc returns what it could recover, an empty program when it could not, and that is
 /// read as it stands. A Svelte component is read through its script blocks alone.
 pub fn read_text(file: &str, text: &str) -> ReadFacts {
+    parsed(file, text, |parsed| read_program(&parsed.program))
+}
+
+/// Whether a text parses. One that does not reads as a file with no facts, which is also what an
+/// empty file reads as: a host that keeps a file's last facts while it is typed in asks here.
+pub fn parses(file: &str, text: &str) -> bool {
+    parsed(file, text, |parsed| !parsed.fatal_error)
+}
+
+fn parsed<T>(file: &str, text: &str, read: impl FnOnce(&ParserReturn<'_>) -> T) -> T {
     let script;
     let source = if is_svelte_component(file) {
         script = script_of_svelte_component(text);
@@ -49,7 +59,7 @@ pub fn read_text(file: &str, text: &str) -> ReadFacts {
         })
         .parse();
 
-    read_program(&parsed.program)
+    read(&parsed)
 }
 
 /// The facts with the spans stripped: one entry per specifier, in the order first written,
@@ -113,5 +123,20 @@ pub struct TypescriptFactExtractor;
 impl FactExtractor for TypescriptFactExtractor {
     fn facts_of(&self, file: &str, text: &str) -> SourceFacts {
         facts_of_text(file, text)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{parses, read_text};
+
+    #[test]
+    fn an_unfinished_import_does_not_parse_and_an_empty_file_does() {
+        let unfinished = "import { b } from \"./b.ts\";\nimport { x\nexport const a = b;\n";
+        assert!(!parses("a.ts", unfinished));
+        assert!(read_text("a.ts", unfinished).edges.is_empty());
+        assert!(parses("a.ts", ""));
+        assert!(parses("a.ts", "// nothing yet\n"));
+        assert!(parses("a.ts", "import { b } from \"./b.ts\";\n"));
     }
 }

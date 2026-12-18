@@ -16,7 +16,7 @@ use goodbones_core::ports::{ExportFix, FactExtractor, Language, ModuleResolver, 
 
 pub use extract::{
     EdgeForm, ReadBinding, ReadEdge, ReadExportSite, ReadFacts, ReadMemberSite,
-    TypescriptFactExtractor, facts_of_text, read_text, source_facts_of,
+    TypescriptFactExtractor, facts_of_text, parses, read_text, source_facts_of,
 };
 pub use resolve::{
     TYPESCRIPT, TypescriptModuleResolver, TypescriptScopeOptions, decode_typescript_scope_options,

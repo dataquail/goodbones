@@ -14,6 +14,7 @@ use goodbones_rust as _;
 mod campaigns;
 mod composition;
 mod hover;
+mod ratchets;
 mod rules;
 mod server;
 mod sites;

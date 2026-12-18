@@ -2,8 +2,9 @@
 //!
 //! Parity: the set of published diagnostics equals what `check --json` reports for the same tree,
 //! computed here through the same core path the CLI's `check` runs (`evaluate_tree_use_case`, then
-//! `check_report_use_case`): every violation that is not baselined, by file and fingerprint, and
-//! every unresolved edge, by file and specifier.
+//! `check_report_use_case`): every violation that is not baselined, by file and fingerprint, every
+//! unresolved edge, by file and specifier, and every stale baseline entry and unmet limit, by key.
+//! `check` is `ok` exactly when that set is empty, so the editor and `check` agree on pass/fail.
 
 use std::collections::{BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
@@ -30,6 +31,7 @@ use serde_json::{Value, json};
 
 use crate::campaigns::{CampaignsHost, CampaignsNone};
 use crate::composition::{Composition, TypescriptSites};
+use crate::ratchets::{Place, ratchets_of};
 use crate::server::{self, Environment, SOURCE};
 use crate::sites::SiteReader;
 use crate::text::{path_of, uri_of};
@@ -226,6 +228,23 @@ fn expected(root: &Path, roots: &[String]) -> BTreeSet<(String, String)> {
             .iter()
             .map(|one| (absolute(&one.file), format!("unresolved:{}", one.specifier))),
     );
+    let ratchets = ratchets_of(&outcome);
+    assert_eq!(
+        ratchets.len(),
+        outcome.report.stale.len()
+            + outcome.shortfalls.len()
+            + outcome.overruns.len()
+            + outcome.excesses.len()
+    );
+    let baseline = policy.config.baseline.as_deref().map(absolute);
+    out.extend(ratchets.into_iter().map(|one| {
+        let file = match one.place {
+            Place::Baseline(_) => baseline.clone().unwrap(),
+            Place::Manifest(_) => config_path.clone(),
+        };
+        (file, one.key)
+    }));
+    assert_eq!(outcome.report.ok, out.is_empty(), "{out:?}");
     out
 }
 
@@ -302,6 +321,9 @@ impl Client {
                 }
                 if let Some(specifier) = data.get("specifier").and_then(Value::as_str) {
                     out.insert((file.clone(), format!("unresolved:{specifier}")));
+                }
+                if let Some(ratchet) = data.get("ratchet").and_then(Value::as_str) {
+                    out.insert((file.clone(), ratchet.to_owned()));
                 }
             }
         }
@@ -727,5 +749,131 @@ fn publishes_what_check_reports_over_this_repository() {
                 }
             }
         }
+    });
+}
+
+#[test]
+fn a_stale_baseline_entry_and_an_unmet_limit_fail_as_check_fails() {
+    let dir = fixture();
+    let root = root_of(&dir);
+    // lib/ is under no import rule, so imports coverage is under a floor of 1.
+    let manifest = MANIFEST.replace(
+        "graph:\n",
+        "baseline: baseline.json\nlimits:\n  coverage: { imports: 1 }\ngraph:\n",
+    );
+    write(&root, "architecture.yaml", &manifest);
+    let entries = "{\n  \"version\": 1,\n  \"entries\": [\n    \"graph|no-orphans|lib/orphan.ts|\",\n    \"graph|no-orphans|lib/fixed.ts|\"\n  ]\n}\n";
+    write(&root, "baseline.json", entries);
+    let expected = expected(&root, &owned(&ROOTS));
+    serve(&root, &ROOTS, |client| {
+        assert_eq!(client.published(), expected);
+
+        let stale = client.at(&root, "baseline.json");
+        assert_eq!(stale.len(), 1, "{stale:?}");
+        assert_eq!(stale[0].severity, Some(DiagnosticSeverity::ERROR));
+        let line = entries
+            .lines()
+            .nth(stale[0].range.start.line as usize)
+            .unwrap();
+        assert!(line.contains("lib/fixed.ts"), "{line:?}");
+
+        let lines: Vec<&str> = manifest.lines().collect();
+        let limit = client
+            .at(&root, "architecture.yaml")
+            .iter()
+            .find(|one| one.message.starts_with("coverage is below the floor"))
+            .unwrap();
+        assert!(
+            lines[limit.range.start.line as usize].contains("coverage: { imports: 1 }"),
+            "{limit:?}"
+        );
+    });
+}
+
+#[test]
+fn a_manifest_include_that_does_not_read_is_shown_in_it_and_mended_from_outside() {
+    let dir = fixture();
+    let root = root_of(&dir);
+    let exports = "  - name: no-factories\n    message: A factory is built at a composition root.\n    module: lib/**\n    symbols: [makeBus]\n    fix: subpath-namespace-import\n";
+    let included = "- name: no-factories\n  message: A factory is built at a composition root.\n  module: lib/**\n  symbols: [makeBus]\n  fix: subpath-namespace-import\n";
+    let manifest = MANIFEST.replace(
+        &format!("exports:\n{exports}"),
+        "exports:\n  include: rules/exports.yaml\n",
+    );
+    assert_ne!(manifest, MANIFEST);
+    write(&root, "architecture.yaml", &manifest);
+    let errors = |client: &Client, file: &str| -> Vec<Diagnostic> {
+        client
+            .at(&root, file)
+            .iter()
+            .filter(|one| one.severity == Some(DiagnosticSeverity::ERROR))
+            .cloned()
+            .collect()
+    };
+    serve(&root, &ROOTS, |client| {
+        // The include names a file that is not there: said on the manifest, at the key that
+        // holds the include, where the core places it.
+        let missing = errors(client, "architecture.yaml");
+        assert_eq!(missing.len(), 1, "{missing:?}");
+        let line = manifest
+            .lines()
+            .nth(missing[0].range.start.line as usize)
+            .unwrap();
+        assert_eq!(line, "exports:", "{:?}", missing[0].message);
+        assert!(missing[0].message.contains("rules/exports.yaml"));
+
+        // Written from outside the editor, and not parsing: said in the included file, at its
+        // line, and not on the manifest's line of the same number.
+        let broken = included.replace("  module: lib/**\n", "  module: [lib/**\n");
+        write(&root, "rules/exports.yaml", &broken);
+        watched(client, &root, "rules/exports.yaml", FileChangeType::CREATED);
+        client.sync();
+        assert!(errors(client, "architecture.yaml").is_empty());
+        let unparsed = errors(client, "rules/exports.yaml");
+        assert!(!unparsed.is_empty(), "{:?}", client.diagnostics);
+        assert!((unparsed[0].range.start.line as usize) < included.lines().count());
+
+        // Mended from outside: the policy loads again.
+        write(&root, "rules/exports.yaml", included);
+        watched(client, &root, "rules/exports.yaml", FileChangeType::CHANGED);
+        client.sync();
+        assert!(errors(client, "rules/exports.yaml").is_empty());
+        assert!(errors(client, "architecture.yaml").is_empty());
+        assert_eq!(client.published(), expected(&root, &owned(&ROOTS)));
+    });
+}
+
+#[test]
+fn the_same_finding_twice_in_a_file_is_shown_at_each_site() {
+    let dir = fixture();
+    let root = root_of(&dir);
+    write(
+        &root,
+        "src/thing.view.ts",
+        "import { useState } from \"./pure/react.ts\";\nexport const V = () => useState();\n\nexport const W = () => useState();\n",
+    );
+    write(
+        &root,
+        "src/pure/broken.ts",
+        "import { gone } from \"./missing.ts\";\nimport { left } from \"./missing.ts\";\nexport const broken = [gone, left];\n",
+    );
+    serve(&root, &ROOTS, |client| {
+        let lines = |file: &str, code: &str| -> Vec<u32> {
+            let mut out: Vec<u32> = client
+                .at(&root, file)
+                .iter()
+                .filter(|one| one.code == Some(lsp_types::NumberOrString::String(code.to_owned())))
+                .map(|one| one.range.start.line)
+                .collect();
+            out.sort_unstable();
+            out
+        };
+        assert_eq!(
+            lines("src/thing.view.ts", "src/*.view.ts/members-0"),
+            vec![1, 3]
+        );
+        // `check` reports a specifier that does not resolve once per file; it is shown on each
+        // import of it.
+        assert_eq!(lines("src/pure/broken.ts", "unresolved"), vec![0, 1]);
     });
 }

@@ -17,7 +17,7 @@ use goodbones_core::kernel::manifest_path::{ManifestLocator, Segment};
 use goodbones_core::kernel::paths;
 use goodbones_core::kernel::violation::{Violation, ViolationKind};
 use goodbones_core::modules::baseline::infrastructure::baseline_repository_live::BaselineRepositoryLive;
-use goodbones_core::modules::policy::domain::check::{CampaignsInput, ReportInput};
+use goodbones_core::modules::policy::domain::check::{CampaignsInput, CheckOutcome, ReportInput};
 use goodbones_core::modules::policy::domain::edges::UnresolvedEdge;
 use goodbones_core::modules::policy::domain::report::{ReportedViolation, manifest_identity};
 use goodbones_core::modules::policy::load::LoadedPolicy;
@@ -34,6 +34,7 @@ use lsp_types::{DiagnosticSeverity, Range, TextEdit};
 use sha2::{Digest, Sha256};
 
 use crate::composition::Composition;
+use crate::ratchets::{Place, ratchets_of};
 use crate::rules::{ManifestSite, RuleIndex, site_of};
 use crate::sites::{SiteEdge, Sites, sites_of};
 use crate::text::LineIndex;
@@ -73,6 +74,8 @@ pub struct Finding {
     pub fingerprint: Option<String>,
     /// The unresolved specifier, for an unresolved edge.
     pub specifier: Option<String>,
+    /// What a stale baseline entry or a limit is keyed by (`ratchets.rs`).
+    pub ratchet: Option<String>,
     /// The fix the rule's language carries out, when it applies here.
     pub fix: Option<TextEdit>,
 }
@@ -118,6 +121,9 @@ struct ManifestState {
     texts: HashMap<String, String>,
     locate: Option<ManifestLocator>,
     rules: RuleIndex,
+    /// The manifest, or a file it includes, did not read: which files it spans is not known, so
+    /// any manifest-like file may be the one that fixes it.
+    unread: bool,
 }
 
 pub struct Workspace<'a> {
@@ -174,9 +180,13 @@ impl<'a> Workspace<'a> {
         paths::resolve(&self.repo_root, relative)
     }
 
-    /// The files the manifest spans, and the baseline: a change to any reloads the policy.
-    pub fn manifest_files(&self) -> &[String] {
-        &self.manifest.files
+    /// Whether a change to a file, by absolute path, reloads the policy: a file the manifest
+    /// spans, or, while the manifest does not read, any file that could be one.
+    pub fn reloads_on(&self, absolute: &str) -> bool {
+        self.manifest.files.iter().any(|one| one == absolute)
+            || (self.manifest.unread
+                && is_manifest_file(absolute)
+                && !absolute.split('/').any(|one| one == "node_modules"))
     }
 
     /// What the last evaluation found, by absolute path.
@@ -269,10 +279,16 @@ impl<'a> Workspace<'a> {
                 return;
             };
             self.manifest.config_path = Some(config_path.clone());
-            self.manifest.files = vec![config_path];
-            self.remember_texts();
+            self.manifest.files = vec![config_path.clone()];
+            self.manifest.unread = true;
             if let Err(error) = loaded {
-                self.refused(&message_of(&error));
+                // An included file that does not parse is named by the error: it is shown there.
+                let origin = origin_of(&error, &config_path);
+                if origin != config_path {
+                    self.manifest.files.push(origin.clone());
+                }
+                self.remember_texts();
+                self.refused(&message_of(&error), &origin);
             }
             return;
         };
@@ -302,6 +318,7 @@ impl<'a> Workspace<'a> {
                 rule_site: None,
                 fingerprint: None,
                 specifier: None,
+                ratchet: None,
                 fix: None,
             };
             let placed = self.manifest_finding(site, &config_path, finding);
@@ -318,7 +335,10 @@ impl<'a> Workspace<'a> {
                     config_path,
                 });
             }
-            Err(error) => self.refused(&message_of(&error)),
+            Err(error) => {
+                let origin = origin_of(&error, &config_path);
+                self.refused(&message_of(&error), &origin);
+            }
         }
     }
 
@@ -388,12 +408,13 @@ impl<'a> Workspace<'a> {
 
     /// A manifest the policy cannot be loaded from, or a tree the policy refuses: each place the
     /// message names, or each rule it lists, or the manifest's first line.
-    fn refused(&mut self, message: &str) {
-        let found = self.refusal_findings(message);
+    /// `origin` is the file the error is about: a position naming its basename is in it.
+    fn refused(&mut self, message: &str, origin: &str) {
+        let found = self.refusal_findings(message, origin);
         self.load_findings.extend(found);
     }
 
-    fn refusal_findings(&self, message: &str) -> Vec<(String, Finding)> {
+    fn refusal_findings(&self, message: &str, origin: &str) -> Vec<(String, Finding)> {
         let Some(config_path) = self.manifest.config_path.clone() else {
             return Vec::new();
         };
@@ -406,6 +427,7 @@ impl<'a> Workspace<'a> {
             rule_site,
             fingerprint: None,
             specifier: None,
+            ratchet: None,
             fix: None,
         };
 
@@ -413,7 +435,11 @@ impl<'a> Workspace<'a> {
         if !positioned.is_empty() {
             let several = positioned.len() > 1;
             for (file, line, column, said) in positioned {
-                let file = if file == paths::basename(&config_path) {
+                // A file that does not parse names itself by its basename; a decode error names an
+                // included file relative to the manifest, and the manifest by its basename.
+                let file = if file == paths::basename(origin) {
+                    origin.to_owned()
+                } else if file == paths::basename(&config_path) {
                     config_path.clone()
                 } else {
                     paths::resolve(&paths::dirname(&config_path), &file)
@@ -512,7 +538,9 @@ impl<'a> Workspace<'a> {
             CollectOptions::default(),
         ) {
             Ok(evaluated) => evaluated,
-            Err(refused) => return self.refusal_findings(&refused.to_string()),
+            Err(refused) => {
+                return self.refusal_findings(&refused.to_string(), &loaded.config_path);
+            }
         };
         let findings = &evaluated.findings;
         let baselines = BaselineRepositoryLive::new(&file_system, &self.repo_root);
@@ -534,13 +562,14 @@ impl<'a> Workspace<'a> {
         ) {
             Ok(outcome) => outcome,
             Err(invalid) => {
-                return self.refusal_findings(&format!(
-                    "ConfigInvalid: {}: {}",
-                    loaded.config_path, invalid.detail
-                ));
+                return self.refusal_findings(
+                    &format!("ConfigInvalid: {}: {}", loaded.config_path, invalid.detail),
+                    &loaded.config_path,
+                );
             }
         };
 
+        let mut placed = self.ratchet_findings(&loaded.config_path, policy, &outcome);
         let mut by_file: BTreeMap<&str, (Vec<&ReportedViolation>, Vec<&UnresolvedEdge>)> =
             BTreeMap::new();
         for violation in outcome
@@ -558,7 +587,6 @@ impl<'a> Workspace<'a> {
         for edge in &outcome.report.unresolved {
             by_file.entry(&edge.file).or_default().1.push(edge);
         }
-        let mut placed = Vec::new();
         for (file, (violations, unresolved)) in by_file {
             let text = self.text_of(file).unwrap_or_default();
             let lines = LineIndex::new(&text);
@@ -570,17 +598,94 @@ impl<'a> Workspace<'a> {
                 lines: &lines,
             };
             let absolute = self.absolute(file);
+            let mut seen: HashMap<(&str, Option<&str>), usize> = HashMap::new();
             for violation in violations {
-                placed.push((absolute.clone(), self.violation_finding(&place, violation)));
+                let nth = seen
+                    .entry((&violation.rule_name, violation.subject.as_deref()))
+                    .or_default();
+                placed.push((
+                    absolute.clone(),
+                    self.violation_finding(&place, violation, *nth),
+                ));
+                *nth += 1;
             }
+            let mut left: HashMap<&str, usize> = HashMap::new();
+            for edge in &unresolved {
+                *left.entry(&edge.specifier).or_default() += 1;
+            }
+            let mut seen: HashMap<&str, usize> = HashMap::new();
             for edge in unresolved {
-                placed.push((absolute.clone(), place.unresolved(edge)));
+                let nth = seen.entry(&edge.specifier).or_default();
+                let last = left.get(edge.specifier.as_str()) == Some(&(*nth + 1));
+                for finding in place.unresolved(edge, *nth, last) {
+                    placed.push((absolute.clone(), finding));
+                }
+                *nth += 1;
             }
         }
         placed
     }
 
-    fn violation_finding(&self, place: &Placer<'_, '_>, violation: &ReportedViolation) -> Finding {
+    /// A stale baseline entry on its line of the baseline; a limit the tree does not meet on the
+    /// `limits` key that states it.
+    fn ratchet_findings(
+        &self,
+        config_path: &str,
+        policy: &LoadedPolicy<'_>,
+        outcome: &CheckOutcome,
+    ) -> Vec<(String, Finding)> {
+        let baseline = policy
+            .config
+            .baseline
+            .as_deref()
+            .map(|one| self.absolute(one));
+        let baseline_text = baseline
+            .as_deref()
+            .and_then(|file| std::fs::read(file).ok())
+            .map(|bytes| decode_text(&bytes))
+            .unwrap_or_default();
+        let baseline_lines = LineIndex::new(&baseline_text);
+        ratchets_of(outcome)
+            .into_iter()
+            .map(|ratchet| {
+                let finding = Finding {
+                    range: Range::default(),
+                    severity: DiagnosticSeverity::ERROR,
+                    code: ratchet.code.to_owned(),
+                    message: ratchet.message,
+                    rule_site: None,
+                    fingerprint: None,
+                    specifier: None,
+                    ratchet: Some(ratchet.key),
+                    fix: None,
+                };
+                match ratchet.place {
+                    Place::Baseline(entry) => {
+                        let file = baseline.clone().unwrap_or_else(|| config_path.to_owned());
+                        let quoted = serde_json::to_string(&entry).unwrap_or(entry);
+                        let range = baseline_text
+                            .find(&quoted)
+                            .map(|at| baseline_lines.range(at, at + quoted.len()))
+                            .unwrap_or_default();
+                        (file, Finding { range, ..finding })
+                    }
+                    Place::Manifest(keys) => {
+                        let segments: Vec<Segment> =
+                            keys.iter().map(|key| Segment::from(key.as_str())).collect();
+                        let site = site_of(self.manifest.locate.as_ref(), config_path, &segments);
+                        self.manifest_finding(site, config_path, finding)
+                    }
+                }
+            })
+            .collect()
+    }
+
+    fn violation_finding(
+        &self,
+        place: &Placer<'_, '_>,
+        violation: &ReportedViolation,
+        nth: usize,
+    ) -> Finding {
         let whole = Violation {
             kind: violation.kind,
             rule_name: violation.rule_name.clone(),
@@ -588,7 +693,7 @@ impl<'a> Workspace<'a> {
             file: violation.file.clone(),
             subject: violation.subject.clone(),
         };
-        let (range, fix) = place.violation(&whole);
+        let (range, fix) = place.violation(&whole, nth);
         Finding {
             range,
             severity: DiagnosticSeverity::ERROR,
@@ -597,6 +702,7 @@ impl<'a> Workspace<'a> {
             rule_site: self.rule_site(&violation.rule_name),
             fingerprint: Some(violation.fingerprint.clone()),
             specifier: None,
+            ratchet: None,
             fix,
         }
     }
@@ -608,6 +714,17 @@ fn message_of(error: &LoadError) -> String {
         LoadError::Config(one) => format!("ConfigInvalid: {one}"),
         LoadError::Pattern(one) => format!("PatternInvalid: {one}"),
         LoadError::Thrown(one) => format!("Error: {one}"),
+    }
+}
+
+/// The file a load error is about: a file that did not read names itself, anything else is the
+/// manifest's.
+fn origin_of(error: &LoadError, config_path: &str) -> String {
+    match error {
+        LoadError::Config(invalid) if is_manifest_file(&invalid.config_path) => {
+            invalid.config_path.clone()
+        }
+        _ => config_path.to_owned(),
     }
 }
 
@@ -663,6 +780,19 @@ fn rules_listed_in(message: &str) -> Vec<String> {
     out
 }
 
+/// The `nth` of what matches, or the last when there are fewer: a site the reader did not see is
+/// shown on the nearest one there is.
+fn nth_or_last<T>(matches: impl Iterator<Item = T>, nth: usize) -> Option<T> {
+    let mut last = None;
+    for (index, one) in matches.enumerate() {
+        if index == nth {
+            return Some(one);
+        }
+        last = Some(one);
+    }
+    last
+}
+
 /// Places one file's findings at the facts they are about.
 struct Placer<'p, 'a> {
     policy: &'p LoadedPolicy<'a>,
@@ -680,40 +810,44 @@ impl Placer<'_, '_> {
             .map(|target| target.path)
     }
 
-    fn edge_to(&self, target: &str) -> Option<&SiteEdge> {
-        self.sites
-            .edges
-            .iter()
-            .find(|edge| self.target_of(edge).as_deref() == Some(target))
+    /// The `nth` edge into `target`, or the last there is.
+    fn edge_to(&self, target: &str, nth: usize) -> Option<&SiteEdge> {
+        nth_or_last(
+            self.sites
+                .edges
+                .iter()
+                .filter(|edge| self.target_of(edge).as_deref() == Some(target)),
+            nth,
+        )
     }
 
     fn range(&self, span: crate::sites::Span) -> Range {
         self.lines.range(span.start, span.end)
     }
 
-    fn named(&self, names: &[crate::sites::SiteName], name: &str) -> Option<Range> {
-        names
-            .iter()
-            .find(|site| site.name == name)
+    fn named(&self, names: &[crate::sites::SiteName], name: &str, nth: usize) -> Option<Range> {
+        nth_or_last(names.iter().filter(|site| site.name == name), nth)
             .map(|site| self.range(site.span))
     }
 
-    /// Where a violation is shown, and the fix that applies there.
-    fn violation(&self, violation: &Violation) -> (Range, Option<TextEdit>) {
+    /// Where a violation is shown, and the fix that applies there. `nth` counts the violations
+    /// of this file before it with the same rule and subject: each is shown at its own site, in
+    /// the order the file states them, as the plugin reports each at its own node.
+    fn violation(&self, violation: &Violation, nth: usize) -> (Range, Option<TextEdit>) {
         let whole = self.lines.first_line();
         let subject = violation.subject.as_deref().unwrap_or("");
         let at = match violation.kind {
-            ViolationKind::Import => self.edge_to(subject).map(|edge| self.range(edge.span)),
-            ViolationKind::Export => return self.export(violation, subject),
-            ViolationKind::Member => self.named(&self.sites.member_sites, subject),
-            ViolationKind::Surface => self.named(&self.sites.export_sites, subject),
+            ViolationKind::Import => self.edge_to(subject, nth).map(|edge| self.range(edge.span)),
+            ViolationKind::Export => return self.export(violation, subject, nth),
+            ViolationKind::Member => self.named(&self.sites.member_sites, subject, nth),
+            ViolationKind::Surface => self.named(&self.sites.export_sites, subject, nth),
             ViolationKind::Graph => {
                 // A cycle names its files `a ↔ b`; reach names the target. Either is shown on
                 // this file's edge into it, when the file imports it directly.
                 subject
                     .split(" ↔ ")
                     .filter(|one| *one != self.file)
-                    .find_map(|target| self.edge_to(target))
+                    .find_map(|target| self.edge_to(target, nth))
                     .map(|edge| self.range(edge.span))
             }
             ViolationKind::Structure | ViolationKind::Campaign | ViolationKind::Cargo => None,
@@ -723,18 +857,26 @@ impl Placer<'_, '_> {
 
     /// An `exports` violation (`target#a,b`), on the names it is about, with the pack's rewrite
     /// when the plugin would offer it (`packages/oxlint/src/exports-rule.ts`).
-    fn export(&self, violation: &Violation, subject: &str) -> (Range, Option<TextEdit>) {
+    fn export(
+        &self,
+        violation: &Violation,
+        subject: &str,
+        nth: usize,
+    ) -> (Range, Option<TextEdit>) {
         let whole = self.lines.first_line();
         let Some((target, symbols)) = subject.rsplit_once('#') else {
             return (whole, None);
         };
         let symbols: Vec<&str> = symbols.split(',').collect();
-        let edge = self.sites.edges.iter().find(|edge| {
-            edge.bindings
-                .iter()
-                .any(|binding| symbols.contains(&binding.symbol.as_str()))
-                && self.target_of(edge).as_deref() == Some(target)
-        });
+        let edge = nth_or_last(
+            self.sites.edges.iter().filter(|edge| {
+                edge.bindings
+                    .iter()
+                    .any(|binding| symbols.contains(&binding.symbol.as_str()))
+                    && self.target_of(edge).as_deref() == Some(target)
+            }),
+            nth,
+        );
         let Some(edge) = edge else {
             return (whole, None);
         };
@@ -771,13 +913,31 @@ impl Placer<'_, '_> {
         (self.range(at), None)
     }
 
-    fn unresolved(&self, edge: &UnresolvedEdge) -> Finding {
-        let range = self
+    /// An edge that does not resolve, on the `nth` import of its specifier, and, when it is the
+    /// `last` reported for the specifier, on every import of it after: the facts hold one edge
+    /// per specifier, so `check` reports it once however often the file imports it.
+    fn unresolved(&self, edge: &UnresolvedEdge, nth: usize, last: bool) -> Vec<Finding> {
+        let imports: Vec<&SiteEdge> = self
             .sites
             .edges
             .iter()
-            .find(|one| one.specifier == edge.specifier)
-            .map_or_else(|| self.lines.first_line(), |one| self.range(one.span));
+            .filter(|one| one.specifier == edge.specifier)
+            .collect();
+        let at: Vec<Range> = match imports.get(nth..) {
+            Some(after) if last && !after.is_empty() => {
+                after.iter().map(|one| self.range(one.span)).collect()
+            }
+            _ => vec![
+                nth_or_last(imports.iter(), nth)
+                    .map_or_else(|| self.lines.first_line(), |one| self.range(one.span)),
+            ],
+        };
+        at.into_iter()
+            .map(|range| self.unresolved_at(edge, range))
+            .collect()
+    }
+
+    fn unresolved_at(&self, edge: &UnresolvedEdge, range: Range) -> Finding {
         Finding {
             range,
             severity: DiagnosticSeverity::WARNING,
@@ -786,6 +946,7 @@ impl Placer<'_, '_> {
             rule_site: None,
             fingerprint: None,
             specifier: Some(edge.specifier.clone()),
+            ratchet: None,
             fix: None,
         }
     }

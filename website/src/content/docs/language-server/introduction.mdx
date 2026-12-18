@@ -29,12 +29,16 @@ run it from a generic client.
   `architecture.yaml` (or the file it `include`s) that states the rule.
   - A violation carried by the [baseline](/goodbones/architecture-rules/enforcement/adoption/) is
     not shown, because `check` does not fail on it.
-  - An import that does not resolve is a warning on the import.
-  - A finding about an import, a binding, a member or an export is shown on it. A finding about the
-    file as a whole (a missing sibling, a file the folder does not admit, an orphan) is shown on its
-    first line.
-- **The manifest's own errors.** A manifest that does not load is reported on the manifest at the
-  line and column the error names. A rule that does not report its own
+  - An import that does not resolve is a warning on each import of it.
+  - A finding about an import, a binding, a member or an export is shown on it, and the same
+    finding twice in a file is shown at each place. A finding about the file as a whole (a missing
+    sibling, a file the folder does not admit, an orphan) is shown on its first line.
+- **What else fails `check`.** A baseline entry that no longer fires is an error on its line of
+  the baseline. A floor or ceiling in the manifest's
+  [`limits`](/goodbones/architecture-rules/enforcement/adoption/) that the tree does not meet is an
+  error on the key that states it. So the editor is clean exactly when `check` passes.
+- **The manifest's own errors.** A manifest that does not load is reported at the line and column
+  the error names, in the manifest or in the included file it names. A rule that does not report its own
   [probe](/goodbones/architecture-rules/enforcement/probes/) is reported on the node that states
   it. While the manifest does not load, no other diagnostic is shown.
 - **Hover.** On a source file: which rules govern it and why, as
@@ -53,7 +57,8 @@ file and then re-evaluates the tree.
 The server also asks the editor to watch the files that can change a diagnostic:
 
 - the sources;
-- the manifest and every file it includes;
+- the manifest and every file it includes (while the manifest does not read, any `.yaml`,
+  `.yml` or `.json` file, since which files it includes is not known);
 - the baseline;
 - the `tsconfig.json` and `package.json` files the resolver reads.
 

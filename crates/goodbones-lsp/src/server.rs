@@ -295,10 +295,13 @@ impl Server<'_, '_> {
             source: Some(SOURCE.to_owned()),
             message: finding.message.clone(),
             related_information: related,
-            data: match (&finding.fingerprint, &finding.specifier) {
-                (Some(fingerprint), _) => Some(serde_json::json!({ "fingerprint": fingerprint })),
-                (None, Some(specifier)) => Some(serde_json::json!({ "specifier": specifier })),
-                (None, None) => None,
+            data: match (&finding.fingerprint, &finding.specifier, &finding.ratchet) {
+                (Some(fingerprint), _, _) => {
+                    Some(serde_json::json!({ "fingerprint": fingerprint }))
+                }
+                (None, Some(specifier), _) => Some(serde_json::json!({ "specifier": specifier })),
+                (None, None, Some(ratchet)) => Some(serde_json::json!({ "ratchet": ratchet })),
+                (None, None, None) => None,
             },
             ..Diagnostic::default()
         }
@@ -411,7 +414,7 @@ impl Server<'_, '_> {
         let name = path.rsplit('/').next().unwrap_or("");
         let resolver_reads =
             (name.starts_with("tsconfig") && name.ends_with(".json")) || name == "package.json";
-        let is_manifest = self.workspace.manifest_files().contains(&path)
+        let is_manifest = self.workspace.reloads_on(&path)
             || (MANIFEST_FILENAMES.contains(&name) && !relative.contains('/'));
         if (resolver_reads && !relative.split('/').any(|one| one == "node_modules")) || is_manifest
         {

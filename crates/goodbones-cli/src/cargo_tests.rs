@@ -85,6 +85,14 @@ fn explain_says_what_a_manifest_may_take() {
         "{said}"
     );
     assert!(!explain("crates/a/src/lib.rs").contains("(cargo)"));
+    let real = dir.path().canonicalize().unwrap();
+    for spelled in [
+        "./crates/a/Cargo.toml",
+        "crates/b/../a/Cargo.toml",
+        &real.join("crates/a/Cargo.toml").to_string_lossy(),
+    ] {
+        assert!(explain(spelled).contains("external: serde"), "{spelled}");
+    }
 }
 
 #[test]
@@ -181,6 +189,33 @@ fn a_linked_folder_is_not_walked_for_manifests() {
     );
     assert_eq!(said.matches("[cargo/members]").count(), 1, "{said}");
     assert!(said.contains("crates/a/stray/Cargo.toml"), "{said}");
+}
+
+#[cfg(unix)]
+#[test]
+fn a_member_reached_through_a_link_is_no_stray() {
+    let dir = repository("");
+    let root = dir.path();
+    std::fs::rename(root.join("crates"), root.join("real")).unwrap();
+    std::os::unix::fs::symlink("real", root.join("crates")).unwrap();
+    write(root, "real/a/stray/Cargo.toml", &member("s", ""));
+    write(root, "src/lib.rs", "");
+    for members in ["crates/*", "real/*"] {
+        write(
+            root,
+            "Cargo.toml",
+            &format!("[workspace]\nmembers = [\"{members}\"]\n"),
+        );
+        for (within, stray) in [("**", "real/a/stray"), ("crates/**", "crates/a/stray")] {
+            let said = checked(
+                &dir,
+                "src",
+                &format!("{{ checks: {{ members: {{ message: m, within: [\"{within}\"] }} }} }}"),
+            );
+            assert_eq!(said.matches("[cargo/members]").count(), 1, "{said}");
+            assert!(said.contains(&format!("{stray}/Cargo.toml")), "{said}");
+        }
+    }
 }
 
 #[test]

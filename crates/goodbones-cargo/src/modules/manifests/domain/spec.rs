@@ -67,12 +67,13 @@ pub struct NodeSpec {
 
 impl NodeSpec {
     /// Whether the node is an allowlist, which any `cargo` is, `{}` included, but for one that
-    /// only forbids `features`: that leaves its ancestor's in force.
+    /// only forbids `features`, with a `message` or without: that leaves its ancestor's in force.
     pub fn states_allowlist(&self) -> bool {
         self.features.as_ref().is_none_or(Vec::is_empty)
             || *self
                 != Self {
                     features: self.features.clone(),
+                    message: self.message.clone(),
                     ..Self::default()
                 }
     }

@@ -23,11 +23,11 @@ pub enum CargoError {
 }
 
 /// Every `Cargo.toml` under a folder. Skipped are hidden folders, `node_modules`, symbolic links
-/// (what one names is walked where it is, or is not the repository's), and a build's output, told
-/// by the `CACHEDIR.TAG` cargo writes rather than by its name.
-fn manifests_under(fs: &dyn FileSystem, dir: &str, out: &mut BTreeSet<String>) {
+/// (what one names is walked where it is, or is not the repository's), and a build's output: the
+/// workspace's own by its name, and any other by the `CACHEDIR.TAG` cargo writes.
+fn manifests_under(fs: &dyn FileSystem, dir: &str, output: &str, out: &mut BTreeSet<String>) {
     let names = fs.list(dir);
-    if names.iter().any(|one| one == "CACHEDIR.TAG") {
+    if dir == output || names.iter().any(|one| one == "CACHEDIR.TAG") {
         return;
     }
     for name in names {
@@ -39,7 +39,7 @@ fn manifests_under(fs: &dyn FileSystem, dir: &str, out: &mut BTreeSet<String>) {
         if name == "Cargo.toml" {
             out.insert(path);
         } else if !is_skipped(&name) && !fs.is_link(&path) {
-            manifests_under(fs, &path, out);
+            manifests_under(fs, &path, output, out);
         }
     }
 }
@@ -65,11 +65,21 @@ pub fn evaluate_manifests_use_case(
     for check in &policy.checks {
         if let CheckKind::Members(within) = &check.kind {
             for folder in within.folders() {
-                manifests_under(fs, &folder, &mut manifests);
+                manifests_under(fs, &folder, &policy.output(), &mut manifests);
             }
         }
     }
-    let manifests: Vec<String> = manifests.into_iter().collect();
+    // A member may be reached through a link (`crates -> real`), and the walk finds it where it is.
+    let members: BTreeSet<String> = workspace
+        .crates
+        .iter()
+        .filter(|one| one.member && !manifests.is_empty())
+        .map(|one| fs.real_path(&one.manifest()))
+        .collect();
+    let manifests: Vec<String> = manifests
+        .into_iter()
+        .filter(|one| !members.contains(&fs.real_path(one)))
+        .collect();
     let mut findings = check_findings(policy, &workspace, &manifests);
     findings.extend(allowlist_findings(
         &policy.allowlists,

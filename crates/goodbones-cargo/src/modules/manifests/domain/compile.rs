@@ -51,9 +51,57 @@ fn under(path: &ManifestPath, keys: &[Segment]) -> ManifestPath {
     path.iter().chain(keys).cloned().collect()
 }
 
-/// The crates at a node's folder or beneath it.
+/// The name a node's rules go by. The core names `./` with nothing.
+fn name_of(node: &PlacedNode) -> &str {
+    if node.name.is_empty() {
+        "."
+    } else {
+        &node.name
+    }
+}
+
+/// A node's source with its `.` segments out, as a crate's folder is written: `./` is the root,
+/// whose folder is `""`. The core matches keys as they are written, and goes on doing so.
+fn without_dots(source: &str) -> String {
+    let mut out = source.to_owned();
+    while out.contains(r"/\./") {
+        out = out.replace(r"/\./", "/");
+    }
+    // At either end of the path, or of one of a key's `a | b` alternatives.
+    for (dotted, plain) in [
+        (r"(?:\./", "(?:"),
+        (r"|\./", "|"),
+        (r"/\.|", "|"),
+        (r"/\.)", ")"),
+        (r"(?:\.|", "(?:|"),
+        (r"|\.|", "||"),
+        (r"|\.)", "|)"),
+    ] {
+        out = out.replace(dotted, plain);
+    }
+    let out = out.strip_prefix(r"\./").unwrap_or(&out);
+    let out = out.strip_suffix(r"/\.").unwrap_or(out);
+    if out == r"\." {
+        String::new()
+    } else {
+        out.to_owned()
+    }
+}
+
+/// The crates at a node's folder or beneath it. Nothing is beneath the root but the root
+/// package: a node at `./` is about that one crate.
 fn folder_regex(node: &PlacedNode) -> Result<JsRegex, Refusal> {
-    regex(&anchored(&format!("{}(?:/.*)?", node.source)), &node.path)
+    let source = without_dots(&node.source);
+    regex(&anchored(&format!("{source}(?:/.*)?")), &node.path)
+}
+
+/// `**/` as Cargo's globs have it: no folder, or any number. The core's wants one at least.
+fn any_depth(source: &str) -> String {
+    let source = match source.strip_prefix(".*/") {
+        Some(rest) => format!("(?:.*/)?{rest}"),
+        None => source.to_owned(),
+    };
+    source.replace("/.*/", "/(?:.*/)?")
 }
 
 fn name_pattern(
@@ -111,7 +159,7 @@ struct Merged {
 impl Compiler<'_> {
     fn written(&self, node: &PlacedNode, path: &[Segment]) -> Written {
         Written {
-            node: node.name.clone(),
+            node: name_of(node).to_owned(),
             path: node.path.clone(),
             fragment: fragment_of(self.substitutions, path),
         }
@@ -174,7 +222,11 @@ impl Compiler<'_> {
             let path = under(&at, &["optional".into(), dependency.as_str().into()]);
             merged.optional.push(OptionalRule {
                 dependency: name_pattern(dependency, placed, &path)?,
-                features: features.clone(),
+                features: features
+                    .iter()
+                    .enumerate()
+                    .map(|(index, one)| name_pattern(one, placed, &under(&path, &[index.into()])))
+                    .collect::<Result<_, _>>()?,
             });
         }
         // What narrows a grant is refused where nothing is granted: it reads as a permission.
@@ -204,12 +256,18 @@ fn is_beneath(node: &PlacedNode, ancestor: &PlacedNode) -> bool {
     node.path.len() > ancestor.path.len() && node.path.starts_with(&ancestor.path)
 }
 
+/// A folder as a crate's is written: normalized, and `""` at the root.
+fn folder_of(path: &str) -> String {
+    let path = paths::normalize(path);
+    if path == "." { String::new() } else { path }
+}
+
 fn selector_of(node: &PlacedNode, from_not: Vec<JsRegex>) -> Result<Selector, Refusal> {
     Ok(Selector {
         from: folder_regex(node)?,
         from_not,
         captures: node.captures.clone(),
-        probe: probe_path_of(&node.glob, ""),
+        probe: folder_of(&probe_path_of(&node.glob, "")),
     })
 }
 
@@ -223,7 +281,7 @@ fn repository_path(written: &str, at: &[Segment]) -> Result<String, Refusal> {
             detail: format!("`{written}` lies outside the repository"),
         });
     }
-    Ok(if path == "." { String::new() } else { path })
+    Ok(folder_of(&path))
 }
 
 /// `within` and `withinNot`: globs over crate folders, normalized as the folders are.
@@ -249,7 +307,10 @@ fn within_of(
                         ),
                     });
                 }
-                Ok(glob)
+                // `**/**` is `**`, and `any_depth` reads each on its own.
+                let mut segments: Vec<&str> = glob.split('/').collect();
+                segments.dedup_by(|one, before| *one == "**" && *before == "**");
+                Ok(segments.join("/"))
             })
             .collect()
     };
@@ -263,7 +324,7 @@ fn within_of(
                             path: at(key),
                             detail: error.0,
                         })?;
-                regex(&anchored(&compiled.source), &at(key))
+                regex(&anchored(&any_depth(&compiled.source)), &at(key))
             })
             .collect()
     };
@@ -359,24 +420,28 @@ pub fn compile(input: &CompileInput<'_>) -> Result<CargoPolicy, Refusal> {
             .unwrap_or_else(|| DEFAULT_MESSAGE.to_owned());
 
         for (index, feature) in spec.features.iter().flatten().enumerate() {
+            let at = under(
+                &placed.path,
+                &["cargo".into(), "features".into(), index.into()],
+            );
             policy.features.push(FeatureRule {
-                name: format!("{}/cargo-features-{index}", placed.name),
+                name: format!("{}/cargo-features-{index}", name_of(placed)),
                 message: feature.message.clone().unwrap_or_else(|| message.clone()),
                 selector: selector_of(placed, Vec::new())?,
                 dependency: name_pattern(
                     &feature.dependency,
                     placed,
-                    &under(
-                        &placed.path,
-                        &[
-                            "cargo".into(),
-                            "features".into(),
-                            index.into(),
-                            "dependency".into(),
-                        ],
-                    ),
+                    &under(&at, &["dependency".into()]),
                 )?,
-                forbid: feature.forbid.clone(),
+                forbid: feature
+                    .forbid
+                    .iter()
+                    .enumerate()
+                    .map(|(index, one)| {
+                        let path = under(&at, &["forbid".into(), index.into()]);
+                        name_pattern(one, placed, &path)
+                    })
+                    .collect::<Result<_, _>>()?,
             });
         }
         if !spec.states_allowlist() {
@@ -397,7 +462,7 @@ pub fn compile(input: &CompileInput<'_>) -> Result<CargoPolicy, Refusal> {
             })
             .transpose()?;
         policy.allowlists.push(Allowlist {
-            name: format!("{}/cargo", placed.name),
+            name: format!("{}/cargo", name_of(placed)),
             message,
             selector: selector_of(placed, deeper)?,
             package,

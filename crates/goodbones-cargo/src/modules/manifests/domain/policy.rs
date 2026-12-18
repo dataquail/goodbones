@@ -31,6 +31,14 @@ impl CargoPolicy {
             && self.checks.is_empty()
             && self.slack.is_none()
     }
+
+    /// The `target` folder beside the workspace's root manifest, which a build fills.
+    pub fn output(&self) -> String {
+        match self.manifest.rsplit_once('/') {
+            Some((dir, _)) => format!("{dir}/target"),
+            None => "target".to_owned(),
+        }
+    }
 }
 
 /// Which crates a node is about.
@@ -159,7 +167,7 @@ pub struct OnlyRule {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct OptionalRule {
     pub dependency: NamePattern,
-    pub features: Vec<String>,
+    pub features: Vec<NamePattern>,
 }
 
 /// What a node's crates may take: everything else is refused.
@@ -193,18 +201,14 @@ impl Allowlist {
 
     /// The features an optional dependency may come in through, or `None` when it is not held
     /// to any.
-    pub fn features_for(&self, captures: &Captures, package: &str) -> Option<Vec<&str>> {
+    pub fn features_for(&self, captures: &Captures, package: &str) -> Option<Vec<&NamePattern>> {
         let mut named = self
             .optional
             .iter()
             .filter(|one| one.dependency.matches(captures, package))
             .peekable();
         named.peek()?;
-        Some(
-            named
-                .flat_map(|one| one.features.iter().map(String::as_str))
-                .collect(),
-        )
+        Some(named.flat_map(|one| &one.features).collect())
     }
 }
 
@@ -215,7 +219,7 @@ pub struct FeatureRule {
     pub message: String,
     pub selector: Selector,
     pub dependency: NamePattern,
-    pub forbid: Vec<String>,
+    pub forbid: Vec<NamePattern>,
 }
 
 #[derive(Debug, Clone)]
@@ -274,17 +278,22 @@ impl Within {
         out
     }
 
-    /// Whether the walk from `folders` comes to a folder, were it there.
-    pub fn walks_to(&self, dir: &str) -> bool {
-        self.folders().iter().any(|from| {
-            let rest = if from.is_empty() {
-                Some(dir)
-            } else {
-                dir.strip_prefix(from.as_str())
-                    .filter(|rest| rest.is_empty() || rest.starts_with('/'))
-            };
-            rest.is_some_and(|rest| !rest.split('/').any(is_skipped))
-        })
+    /// Whether the walk from `folders` comes to a folder, were it there. `output` is the
+    /// workspace's own build output.
+    pub fn walks_to(&self, dir: &str, output: &str) -> bool {
+        let built = dir
+            .strip_prefix(output)
+            .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'));
+        !built
+            && self.folders().iter().any(|from| {
+                let rest = if from.is_empty() {
+                    Some(dir)
+                } else {
+                    dir.strip_prefix(from.as_str())
+                        .filter(|rest| rest.is_empty() || rest.starts_with('/'))
+                };
+                rest.is_some_and(|rest| !rest.split('/').any(is_skipped))
+            })
     }
 }
 

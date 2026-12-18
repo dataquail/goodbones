@@ -5,6 +5,7 @@ use goodbones_core::modules::baseline::infrastructure::baseline_repository_live:
 
 use goodbones_cargo::{cargo_of, explain_manifest_use_case};
 use goodbones_core::kernel::clock::iso_date;
+use goodbones_core::kernel::paths;
 
 use crate::composition::{load_policy_from_file, manifest_path_of};
 use crate::domain::CliFailure;
@@ -142,8 +143,11 @@ pub fn run(host: &Host<'_>, argv: &[String]) -> Result<(), CliFailure> {
                 return Err(CliFailure::new("explain needs a file path"));
             };
             let explanation = explain_file_use_case(&policy, file);
+            // As the rules name it, however it was asked for.
+            let relative =
+                paths::relative(&policy.repo_root, &paths::resolve(&policy.repo_root, file));
             let manifest =
-                cargo_of(&policy).and_then(|cargo| explain_manifest_use_case(cargo, file));
+                cargo_of(&policy).and_then(|cargo| explain_manifest_use_case(cargo, &relative));
             host.terminal.out(&interface::explain::render(&explanation));
             if let Some(manifest) = manifest {
                 host.terminal

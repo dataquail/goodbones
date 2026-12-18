@@ -2,7 +2,9 @@
 
 use goodbones_core::kernel::paths;
 
-use crate::modules::manifests::domain::policy::{Allowlist, Captures, CargoPolicy, List};
+use crate::modules::manifests::domain::policy::{
+    Allowlist, Captures, CargoPolicy, List, NamePattern,
+};
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ManifestExplanation {
@@ -14,6 +16,11 @@ pub struct ManifestExplanation {
     pub takes: Vec<(&'static str, Vec<String>)>,
     /// What narrows a grant, or forbids a feature, in words.
     pub conditions: Vec<String>,
+}
+
+fn written(names: &[NamePattern]) -> String {
+    let names: Vec<&str> = names.iter().map(|one| one.written.as_str()).collect();
+    names.join(", ")
 }
 
 fn explain(rule: &Allowlist, captures: &Captures, out: &mut ManifestExplanation) {
@@ -67,7 +74,7 @@ fn explain(rule: &Allowlist, captures: &Captures, out: &mut ManifestExplanation)
         out.conditions.push(format!(
             "{}: only as an optional dependency of feature {}",
             render(&one.dependency.written),
-            one.features.join(", ")
+            written(&one.features)
         ));
     }
 }
@@ -90,7 +97,7 @@ pub fn explain_manifest_use_case(policy: &CargoPolicy, file: &str) -> Option<Man
             out.conditions.push(format!(
                 "{}: without feature {}",
                 rule.selector.render(&rule.dependency.written, &captures),
-                rule.forbid.join(", ")
+                written(&rule.forbid)
             ));
         }
     }

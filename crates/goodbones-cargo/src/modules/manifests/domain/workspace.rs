@@ -1,8 +1,6 @@
 //! A Cargo workspace, as the family judges it: value objects a host's adapter fills.
 
-use std::collections::BTreeSet;
-
-use indexmap::IndexMap;
+use indexmap::{IndexMap, IndexSet};
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct CargoWorkspace {
@@ -80,60 +78,125 @@ impl CargoCrate {
         }
     }
 
-    /// Whether turning `requested` on (and `default`, with `default_features`) turns `feature`
-    /// on, through this crate's own `[features]`. An entry naming a dependency's feature
-    /// (`x/y`) is not followed.
-    pub fn enables(&self, requested: &[String], default_features: bool, feature: &str) -> bool {
+    /// Whether the optional dependency under `key` has a feature of its name: one `[features]`
+    /// writes, or the one Cargo makes while no entry says `dep:<key>`.
+    pub fn has_feature_of(&self, key: &str) -> bool {
+        self.features.contains_key(key) || self.implicit_feature_of(key)
+    }
+
+    pub fn implicit_feature_of(&self, key: &str) -> bool {
+        let own = format!("dep:{key}");
+        self.dependencies
+            .iter()
+            .any(|one| one.optional && one.key == key)
+            && !self.features.values().flatten().any(|one| *one == own)
+    }
+
+    /// Every feature that turning `requested` on (and `default`, with `default_features`) turns
+    /// on, through this crate's own `[features]`. `x/y` turns the optional dependency `x` on, and
+    /// with it the feature of that name; `x?/y` and `dep:x` turn no feature of this crate on.
+    pub fn turns_on(&self, requested: &[String], default_features: bool) -> IndexSet<String> {
         let mut pending: Vec<&str> = requested.iter().map(String::as_str).collect();
         if default_features {
             pending.push("default");
         }
-        let mut seen: BTreeSet<&str> = BTreeSet::new();
+        let mut on = IndexSet::new();
         while let Some(next) = pending.pop() {
-            if next == feature {
-                return true;
+            if next.starts_with("dep:") {
+                continue;
             }
-            if seen.insert(next)
-                && let Some(implied) = self.features.get(next)
-            {
+            if let Some((key, _)) = next.split_once('/') {
+                let optional = self
+                    .dependencies
+                    .iter()
+                    .any(|one| one.optional && one.key == key);
+                if optional && self.has_feature_of(key) {
+                    pending.push(key);
+                }
+                continue;
+            }
+            if on.insert(next.to_owned()) {
                 pending.extend(
-                    implied
-                        .iter()
-                        .map(String::as_str)
-                        .filter(|entry| !entry.contains('/')),
+                    self.features
+                        .get(next)
+                        .into_iter()
+                        .flatten()
+                        .map(String::as_str),
                 );
             }
         }
-        false
+        on
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::CargoCrate;
+    use super::{CargoCrate, CargoDependency, CargoDependencyKind};
+
+    fn crate_with(features: &[(&str, &[&str])]) -> CargoCrate {
+        let dependency = |key: &str, optional: bool| CargoDependency {
+            key: key.to_owned(),
+            package: key.to_owned(),
+            kind: CargoDependencyKind::Normal,
+            workspace: false,
+            features: Vec::new(),
+            default_features: true,
+            optional,
+        };
+        CargoCrate {
+            features: features
+                .iter()
+                .map(|(name, implied)| {
+                    (
+                        (*name).to_owned(),
+                        implied.iter().map(|one| (*one).to_owned()).collect(),
+                    )
+                })
+                .collect(),
+            dependencies: vec![dependency("cqrs", true), dependency("tokio", false)],
+            ..CargoCrate::default()
+        }
+    }
+
+    fn on(one: &CargoCrate, requested: &[&str], default_features: bool) -> Vec<String> {
+        let requested: Vec<String> = requested.iter().map(|one| (*one).to_owned()).collect();
+        let mut on: Vec<String> = one
+            .turns_on(&requested, default_features)
+            .into_iter()
+            .collect();
+        on.sort();
+        on
+    }
 
     #[test]
     fn a_feature_is_on_when_asked_for_or_implied() {
-        let one = CargoCrate {
-            features: [
-                ("default", vec!["full"]),
-                ("full", vec!["application", "dep:cqrs", "x/other"]),
-                ("application", vec!["full"]),
-            ]
-            .into_iter()
-            .map(|(name, implied)| {
-                (
-                    name.to_owned(),
-                    implied.into_iter().map(ToOwned::to_owned).collect(),
-                )
-            })
-            .collect(),
-            ..CargoCrate::default()
-        };
-        assert!(one.enables(&[], true, "application"));
-        assert!(!one.enables(&[], false, "application"));
-        assert!(one.enables(&["application".to_owned()], false, "application"));
-        assert!(!one.enables(&["other".to_owned()], false, "application"));
-        assert!(!one.enables(&[], true, "x/other"));
+        let one = crate_with(&[
+            ("default", &["full"]),
+            ("full", &["application", "dep:cqrs", "tokio/rt"]),
+            ("application", &["full"]),
+        ]);
+        assert_eq!(on(&one, &[], true), ["application", "default", "full"]);
+        assert_eq!(on(&one, &[], false), Vec::<String>::new());
+        assert_eq!(on(&one, &["other"], false), ["other"]);
+    }
+
+    /// As `cfg(feature = "cqrs")` answers when cargo builds each.
+    #[test]
+    fn a_dependencys_feature_turns_on_the_feature_of_its_name() {
+        let one = crate_with(&[
+            ("strong", &["cqrs/x"]),
+            ("weak", &["cqrs?/x"]),
+            ("bare", &["cqrs"]),
+            ("required", &["tokio/rt"]),
+        ]);
+        assert_eq!(on(&one, &["strong"], false), ["cqrs", "strong"]);
+        assert_eq!(on(&one, &["bare"], false), ["bare", "cqrs"]);
+        assert_eq!(on(&one, &["weak"], false), ["weak"]);
+        assert_eq!(on(&one, &["required"], false), ["required"]);
+        // `dep:` takes the feature away, unless one is written.
+        let taken = crate_with(&[("strong", &["cqrs/x"]), ("other", &["dep:cqrs"])]);
+        assert_eq!(on(&taken, &["strong"], false), ["strong"]);
+        let written = crate_with(&[("strong", &["cqrs/x"]), ("cqrs", &["dep:cqrs", "more"])]);
+        assert_eq!(on(&written, &["strong"], false), ["cqrs", "more", "strong"]);
     }
 }

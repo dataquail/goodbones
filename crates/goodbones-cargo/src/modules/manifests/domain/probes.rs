@@ -1,6 +1,7 @@
 //! Each rule, run over a workspace that breaks it. One that stays silent enforces nothing, and
 //! the load is refused, as it is for any other family's.
 
+use goodbones_core::kernel::paths;
 use goodbones_core::modules::manifest::domain::lower::probe_path_of;
 
 use crate::modules::manifests::domain::allowlist::allowlist_findings;
@@ -28,9 +29,12 @@ fn dependency(package: &str, workspace: bool) -> CargoDependency {
     }
 }
 
+/// A member where a real workspace has one: its folder is normalized, and `""` at the root. A
+/// rule that matches a folder spelled some other way finds nothing here, as it would there.
 fn member(dir: &str, dependencies: Vec<CargoDependency>) -> CargoCrate {
+    let dir = paths::normalize(dir);
     CargoCrate {
-        dir: dir.to_owned(),
+        dir: if dir == "." { String::new() } else { dir },
         package: "zz-probe-crate".to_owned(),
         member: true,
         dependencies,
@@ -76,11 +80,20 @@ fn name_for(name: &NamePattern, selector: &Selector) -> String {
     filled(&selector.render(&name.written, &captures))
 }
 
+/// Whether Cargo would take it for the name of a package or a feature.
+fn is_name(text: &str) -> bool {
+    !text.is_empty()
+        && text
+            .chars()
+            .all(|one| one.is_alphanumeric() || ['-', '_', '+', '.'].contains(&one))
+}
+
 /// Folders a glob names: `**` as no folder, as one, and as several.
 fn folders_for(glob: &str) -> Vec<String> {
     let deeper = ["**", "*/**", "*/*/**"].map(|stars| filled(&glob.replace("**", stars)));
     let own = glob.strip_suffix("/**").map(filled);
-    own.into_iter().chain(deeper).collect()
+    let none = filled(&glob.replace("**/", ""));
+    own.into_iter().chain([none]).chain(deeper).collect()
 }
 
 /// A crate in the node's own folder, misnamed, taking strangers of both kinds and every
@@ -98,10 +111,29 @@ fn offender(rule: &Allowlist) -> CargoCrate {
     member(&rule.selector.probe, strangers.chain(narrowed).collect())
 }
 
-fn feature_offender(rule: &FeatureRule) -> CargoCrate {
-    let mut taken = dependency(&name_for(&rule.dependency, &rule.selector), true);
-    taken.features.clone_from(&rule.forbid);
-    member(&rule.selector.probe, vec![taken])
+/// Whether a features rule refuses a crate turning on what one entry names. Each must: an entry
+/// that names no feature (`dep:x`, `x/y`) is not hidden by another.
+fn forbids(rule: &FeatureRule, entry: &NamePattern) -> bool {
+    let (package, feature) = (
+        name_for(&rule.dependency, &rule.selector),
+        name_for(entry, &rule.selector),
+    );
+    let alone = FeatureRule {
+        forbid: vec![entry.clone()],
+        ..rule.clone()
+    };
+    let taken = CargoDependency {
+        features: vec![feature.clone()],
+        default_features: false,
+        ..dependency(&package, true)
+    };
+    let workspace = CargoWorkspace {
+        crates: vec![member(&rule.selector.probe, vec![taken])],
+        ..CargoWorkspace::default()
+    };
+    is_name(&package)
+        && is_name(&feature)
+        && !allowlist_findings(&[], &[alone], &workspace).is_empty()
 }
 
 /// A member in `dir` that breaks every check there is on one.
@@ -149,7 +181,7 @@ fn check_fires(policy: &CargoPolicy, check: &Check) -> bool {
             let policy = alone(Vec::new());
             each_glob(within, &|dir| {
                 let stray = member(dir, Vec::new()).manifest();
-                within.walks_to(dir)
+                within.walks_to(dir, &policy.output())
                     && !check_findings(&policy, &CargoWorkspace::default(), &[stray]).is_empty()
             })
         }
@@ -199,7 +231,7 @@ pub fn vacuous_rules(policy: &CargoPolicy) -> Vec<String> {
         }
     }
     for rule in &policy.features {
-        if !fires(&rule.name, feature_offender(rule)) {
+        if rule.forbid.is_empty() || !rule.forbid.iter().all(|one| forbids(rule, one)) {
             out.push(rule.name.clone());
         }
     }

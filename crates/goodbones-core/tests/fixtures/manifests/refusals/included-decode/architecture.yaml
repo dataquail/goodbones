@@ -1,0 +1,6 @@
+resolve:
+  scopes:
+    - files: "^src/"
+      language: typescript
+tree:
+  include: ./sub.yaml

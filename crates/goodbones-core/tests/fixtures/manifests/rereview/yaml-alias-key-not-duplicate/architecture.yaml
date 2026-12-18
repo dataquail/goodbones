@@ -1,0 +1,10 @@
+resolve:
+  scopes:
+    - files: "^src/"
+      language: typescript
+defs:
+  k: &k z
+  *k : 1
+  z: 2
+tree:
+  src/: { layout: open }

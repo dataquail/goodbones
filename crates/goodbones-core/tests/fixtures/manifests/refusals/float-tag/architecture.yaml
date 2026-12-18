@@ -1,0 +1,9 @@
+resolve:
+  scopes:
+    - files: "^src/"
+      language: typescript
+limits:
+  partial: !!float 1
+tree:
+  src/:
+    layout: open

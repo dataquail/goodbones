@@ -1,0 +1,22 @@
+# e2e: explain agrees with check > explain names every rule check reported for a file
+resolve:
+  scopes:
+    - files: ""
+      language: typescript
+      options:
+        tsconfig: tsconfig.json
+  unresolved: error
+graph:
+  cycles:
+    - name: no-cycles
+      message: These files import each other.
+      within: src/**
+tree:
+  src/:
+    message: src/ may reach only itself.
+    layout: open
+    imports:
+      message: src/ may reach only itself.
+      allow:
+        - src/**
+    children: {}

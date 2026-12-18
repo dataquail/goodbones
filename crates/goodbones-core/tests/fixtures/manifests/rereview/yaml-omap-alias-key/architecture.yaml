@@ -1,0 +1,9 @@
+resolve:
+  scopes:
+    - files: "^src/"
+      language: typescript
+defs:
+  k: &k z
+  a: !!omap [*k : 1, *k : 2]
+tree:
+  src/: { layout: open }

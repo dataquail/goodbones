@@ -1,0 +1,8 @@
+{
+  "files": [
+    "architecture.yaml",
+    "sub.yaml"
+  ],
+  "error": "architecture.yaml: the manifest does not decode:\n  sub.yaml:3:3  tree[\"src/\"].partial: Expected boolean, got \"yes\"\n  sub.yaml:2:3  tree[\"src/\"].layout: Expected \"open\", got \"closed\"",
+  "probeFacts": []
+}

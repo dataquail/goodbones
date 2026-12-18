@@ -1,0 +1,118 @@
+{
+  "files": [
+    "architecture.yaml"
+  ],
+  "config": {
+    "resolve": {
+      "scopes": [
+        {
+          "files": "",
+          "language": "typescript",
+          "options": {
+            "tsconfig": "tsconfig.json"
+          }
+        }
+      ],
+      "unresolved": "error"
+    },
+    "graph": {
+      "cycles": [
+        {
+          "name": "no-cycles",
+          "message": "These files import each other.",
+          "within": "src/**"
+        }
+      ]
+    },
+    "tree": {
+      "src/": {
+        "message": "src/ may reach only itself.",
+        "layout": "open",
+        "imports": {
+          "message": "src/ may reach only itself.",
+          "allow": [
+            "src/**"
+          ]
+        },
+        "children": {}
+      }
+    }
+  },
+  "notices": [],
+  "lowered": {
+    "imports": [
+      {
+        "name": "src/imports",
+        "message": "src/ may reach only itself.",
+        "probe": {
+          "from": "src/zzprobe.ts",
+          "to": "packages/zzprobe/nowhere.ts"
+        },
+        "from": "^src/",
+        "toNot": [
+          "^src(/.*)?"
+        ],
+        "allowances": [
+          {
+            "node": "src",
+            "kind": "allow",
+            "entry": "src/**",
+            "pattern": "^src(/.*)?"
+          }
+        ]
+      }
+    ],
+    "exports": [],
+    "members": [],
+    "surface": [],
+    "graph": {
+      "cycles": [
+        {
+          "name": "no-cycles",
+          "message": "These files import each other.",
+          "probe": {
+            "edges": [
+              [
+                "src/deep/zz-alpha.ts",
+                "src/deep/zz-beta.ts"
+              ],
+              [
+                "src/deep/zz-beta.ts",
+                "src/deep/zz-alpha.ts"
+              ]
+            ]
+          },
+          "within": [
+            "^src(/.*)?"
+          ]
+        }
+      ],
+      "orphans": [],
+      "reach": []
+    },
+    "adoption": {
+      "unrestricted": [],
+      "partial": []
+    },
+    "structure": {
+      "roots": [],
+      "folders": [
+        {
+          "name": "src/layout",
+          "message": "src/ may reach only itself.",
+          "probe": {
+            "path": "src/zzprobe-stray.ts"
+          },
+          "folder": "^src$",
+          "files": [
+            "^.*$"
+          ]
+        }
+      ],
+      "parity": [],
+      "naming": []
+    },
+    "refusals": []
+  },
+  "probeFacts": []
+}

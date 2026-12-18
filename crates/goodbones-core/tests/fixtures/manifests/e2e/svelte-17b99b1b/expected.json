@@ -1,0 +1,149 @@
+{
+  "files": [
+    "architecture.yaml"
+  ],
+  "config": {
+    "resolve": {
+      "scopes": [
+        {
+          "files": "",
+          "language": "typescript",
+          "options": {
+            "tsconfig": "tsconfig.json"
+          }
+        }
+      ],
+      "unresolved": "error"
+    },
+    "graph": {
+      "orphans": [
+        {
+          "name": "no-orphans",
+          "message": "Nothing imports this.",
+          "within": "ui/**",
+          "entry": [
+            "ui/index.ts"
+          ]
+        }
+      ]
+    },
+    "tree": {
+      "ui/": {
+        "message": "ui/ admits components, their stories and their helpers.",
+        "imports": {
+          "message": "ui/ may reach only itself.",
+          "allow": [
+            "ui/**"
+          ]
+        },
+        "children": {
+          "*.svelte": {
+            "message": "A component owes its story.",
+            "requires": [
+              "{base}.stories.svelte"
+            ]
+          },
+          "*.stories.svelte": {},
+          "*.ts": {}
+        }
+      }
+    }
+  },
+  "notices": [],
+  "lowered": {
+    "imports": [
+      {
+        "name": "ui/imports",
+        "message": "ui/ may reach only itself.",
+        "probe": {
+          "from": "ui/zzprobe.ts",
+          "to": "packages/zzprobe/nowhere.ts"
+        },
+        "from": "^ui/",
+        "toNot": [
+          "^ui(/.*)?"
+        ],
+        "allowances": [
+          {
+            "node": "ui",
+            "kind": "allow",
+            "entry": "ui/**",
+            "pattern": "^ui(/.*)?"
+          }
+        ]
+      }
+    ],
+    "exports": [],
+    "members": [],
+    "surface": [],
+    "graph": {
+      "cycles": [],
+      "orphans": [
+        {
+          "name": "no-orphans",
+          "message": "Nothing imports this.",
+          "probe": {
+            "edges": [],
+            "files": [
+              "ui/deep/zz-orphan.ts"
+            ]
+          },
+          "within": [
+            "^ui(/.*)?"
+          ],
+          "entry": [
+            "^ui/index\\.ts"
+          ]
+        }
+      ],
+      "reach": []
+    },
+    "adoption": {
+      "unrestricted": [],
+      "partial": []
+    },
+    "structure": {
+      "roots": [
+        {
+          "name": "ui/taxonomy",
+          "message": "ui/ admits components, their stories and their helpers.",
+          "probe": {
+            "path": "ui/zzprobe/stray.ts"
+          },
+          "path": "^ui/"
+        }
+      ],
+      "folders": [
+        {
+          "name": "ui/layout",
+          "message": "ui/ admits components, their stories and their helpers.",
+          "probe": {
+            "path": "ui/zzprobe-stray"
+          },
+          "folder": "^ui$",
+          "files": [
+            "^[^/]*\\.svelte$",
+            "^[^/]*\\.stories\\.svelte$",
+            "^[^/]*\\.ts$"
+          ]
+        }
+      ],
+      "parity": [
+        {
+          "name": "ui/*.svelte/requires",
+          "message": "A component owes its story.",
+          "probe": {
+            "path": "ui/zz.svelte"
+          },
+          "file": "^ui/[^/]*\\.svelte$",
+          "requires": [
+            "{base}.stories.svelte"
+          ]
+        }
+      ],
+      "naming": []
+    },
+    "refusals": []
+  },
+  "probeFacts": []
+}

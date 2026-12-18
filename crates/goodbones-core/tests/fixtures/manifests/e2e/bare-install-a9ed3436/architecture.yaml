@@ -1,0 +1,28 @@
+# e2e: an install without the optional peers > refuses a `syntax` term with campaigns installed and no matcher, naming the matcher
+resolve:
+  scopes:
+    - files: ""
+      language: typescript
+      options:
+        tsconfig: tsconfig.json
+campaigns:
+  no-throw:
+    scope:
+      - src/**
+    objectives:
+      throws:
+        holdout: match
+        match:
+          syntax:
+            pattern: throw new Error($$$)
+        probes:
+          fires:
+            - path: src/a.ts
+              source: function f() { throw new Error('x'); }
+          ignores:
+            - path: src/b.ts
+              source: function f() { return 1; }
+tree:
+  src/:
+    layout: open
+    children: {}

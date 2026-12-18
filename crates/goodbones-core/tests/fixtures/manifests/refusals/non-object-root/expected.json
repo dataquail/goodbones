@@ -1,0 +1,7 @@
+{
+  "files": [
+    "architecture.yaml"
+  ],
+  "error": "architecture.yaml: the manifest does not decode:\n  architecture.yaml:1:1  (root): Expected object, got [1,2]",
+  "probeFacts": []
+}

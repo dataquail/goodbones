@@ -1,0 +1,7 @@
+{
+  "files": [
+    "architecture.yaml"
+  ],
+  "error": "architecture.yaml: the manifest does not decode:\n  architecture.yaml:9:7  tree[\"src/\"].imports.allow: Expected string | array, got 5\n  architecture.yaml:10:18  tree[\"src/\"].imports.external[0]: Expected string, got 1\n  architecture.yaml:13:9  tree[\"src/\"].members[0].message: Expected string, got 3\n  architecture.yaml:12:9  tree[\"src/\"].members[0].subject: Expected \"members\" | \"calls\", got \"fields\"",
+  "probeFacts": []
+}

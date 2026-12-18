@@ -1,0 +1,5 @@
+{
+  "error": "architecture.yaml: the manifest does not parse:\n  architecture.yaml:6:9  TAG_RESOLVE_FAILED: Unresolved tag: !nope at line 6, column 9:",
+  "thrown": "ConfigInvalid",
+  "probeFacts": []
+}

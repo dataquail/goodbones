@@ -1,0 +1,5 @@
+{
+  "error": "architecture.yaml: the manifest does not include:\n  architecture.yaml:5:1  tree: `include: \"./nope.yaml\"` names a file that does not exist (looked for nope.yaml, relative to architecture.yaml).",
+  "thrown": "ConfigInvalid",
+  "probeFacts": []
+}

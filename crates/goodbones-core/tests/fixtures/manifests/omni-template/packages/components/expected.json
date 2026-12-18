@@ -1,0 +1,7 @@
+{
+  "files": [
+    "architecture.yaml"
+  ],
+  "error": "architecture.yaml: the manifest does not expand:\n  architecture.yaml:65:5  surface[0]: `use: \"no-default-exports\"` names no entry in `defs` (defined: svelte-story-file, svelte-component-test-file, config-file, svelte-story-parity).",
+  "probeFacts": []
+}

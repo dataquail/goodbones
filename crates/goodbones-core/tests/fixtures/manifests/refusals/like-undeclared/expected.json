@@ -1,0 +1,5 @@
+{
+  "error": "naming at \"*.ts\" is like {module}, which no ancestor path declares.",
+  "thrown": "Error",
+  "probeFacts": []
+}

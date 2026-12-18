@@ -1,0 +1,5 @@
+{
+  "error": "architecture.yaml: the manifest does not parse:\n  architecture.yaml:6:6  BAD_COLLECTION_TYPE: tag:yaml.org,2002:merge used for seq collection, but expects scalar at line 6, column 6:",
+  "thrown": "ConfigInvalid",
+  "probeFacts": []
+}

@@ -1,0 +1,6 @@
+resolve:
+  scopes:
+    - files: "**/*.ts"
+      language: typescript
+tree:
+  src/: { layout: open }

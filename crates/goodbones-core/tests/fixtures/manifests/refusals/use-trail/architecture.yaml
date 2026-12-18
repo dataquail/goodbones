@@ -1,0 +1,10 @@
+resolve:
+  scopes:
+    - files: "^src/"
+      language: typescript
+defs:
+  inner: { imports: { allow: 7 } }
+  outer: { use: inner, layout: open }
+tree:
+  src/:
+    use: outer

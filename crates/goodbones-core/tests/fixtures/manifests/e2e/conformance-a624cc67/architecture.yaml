@@ -1,0 +1,34 @@
+# e2e: conformance > reports a node no walked file is under as vacant, and none of its allowances as slack
+resolve:
+  scopes:
+    - files: ""
+      language: typescript
+      options:
+        tsconfig: tsconfig.json
+  unresolved: off
+graph:
+  cycles:
+    - name: no-cycles
+      message: These files import each other.
+      within: src/**
+tree:
+  src/:
+    message: src/ reaches itself and the runtime.
+    layout: open
+    imports:
+      message: Not on the allowlist.
+      allow:
+        - src/**
+        - node:**
+      external:
+        - effect
+    children:
+      ghost/:
+        layout: open
+        imports:
+          message: m
+          allow:
+            - src/**
+          external:
+            - ghostpkg
+        children: {}

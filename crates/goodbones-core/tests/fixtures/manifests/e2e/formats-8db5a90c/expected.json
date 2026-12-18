@@ -1,0 +1,119 @@
+{
+  "files": [
+    "architecture.yaml"
+  ],
+  "config": {
+    "resolve": {
+      "scopes": [
+        {
+          "files": "",
+          "language": "typescript",
+          "options": {
+            "tsconfig": "tsconfig.json"
+          }
+        }
+      ],
+      "unresolved": "off"
+    },
+    "tree": {
+      "src/": {
+        "message": "src/ may reach only itself.",
+        "layout": "open",
+        "imports": {
+          "message": "src/ may reach only itself.",
+          "allow": [
+            "src/**"
+          ]
+        },
+        "children": {
+          "*.view.ts": {
+            "members": [
+              {
+                "message": "`{name}` puts state in the View.",
+                "subject": "calls",
+                "match": "use[A-Z]*",
+                "allow": [
+                  "useAtomValue"
+                ]
+              }
+            ]
+          }
+        }
+      }
+    }
+  },
+  "notices": [],
+  "lowered": {
+    "imports": [
+      {
+        "name": "src/imports",
+        "message": "src/ may reach only itself.",
+        "probe": {
+          "from": "src/zzprobe.ts",
+          "to": "packages/zzprobe/nowhere.ts"
+        },
+        "from": "^src/",
+        "toNot": [
+          "^src(/.*)?"
+        ],
+        "allowances": [
+          {
+            "node": "src",
+            "kind": "allow",
+            "entry": "src/**",
+            "pattern": "^src(/.*)?"
+          }
+        ]
+      }
+    ],
+    "exports": [],
+    "members": [
+      {
+        "name": "src/*.view.ts/members-0",
+        "message": "`{name}` puts state in the View.",
+        "probe": {
+          "from": "src/zz.view.ts",
+          "name": "useAZzProbe"
+        },
+        "from": "^src/[^/]*\\.view\\.ts$",
+        "subject": "calls",
+        "match": [
+          "^use[A-Z][^/]*$"
+        ],
+        "allow": [
+          "^useAtomValue$"
+        ]
+      }
+    ],
+    "surface": [],
+    "graph": {
+      "cycles": [],
+      "orphans": [],
+      "reach": []
+    },
+    "adoption": {
+      "unrestricted": [],
+      "partial": []
+    },
+    "structure": {
+      "roots": [],
+      "folders": [
+        {
+          "name": "src/layout",
+          "message": "src/ may reach only itself.",
+          "probe": {
+            "path": "src/zzprobe-stray.ts"
+          },
+          "folder": "^src$",
+          "files": [
+            "^.*$"
+          ]
+        }
+      ],
+      "parity": [],
+      "naming": []
+    },
+    "refusals": []
+  },
+  "probeFacts": []
+}

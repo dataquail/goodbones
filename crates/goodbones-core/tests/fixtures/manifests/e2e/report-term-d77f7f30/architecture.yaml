@@ -1,0 +1,41 @@
+# e2e: report-term.test.ts
+resolve:
+  scopes:
+    - files: ""
+      language: typescript
+      options:
+        tsconfig: tsconfig.json
+  unresolved: off
+campaigns:
+  type-errors:
+    why: The strict tsconfig cannot land while these remain.
+    how: Fix the type error; do not add a cast.
+    scope:
+      - src/**
+    staleAfter: 30d
+    objectives:
+      tsc:
+        holdout: match
+        match:
+          report:
+            command: node report.mjs
+            format: tsc
+            codesNot:
+              - TS6133
+        probes:
+          fires:
+            - path: src/a.ts
+              report:
+                - line: 1
+                  code: TS2551
+                  message: m
+          ignores:
+            - path: src/b.ts
+              report:
+                - line: 1
+                  code: TS6133
+                  message: m
+tree:
+  src/:
+    layout: open
+    children: {}

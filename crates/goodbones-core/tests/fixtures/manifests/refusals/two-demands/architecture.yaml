@@ -1,0 +1,11 @@
+resolve:
+  scopes:
+    - files: "^src/"
+      language: typescript
+tree:
+  src/:
+    layout: open
+    surface:
+      - message: m
+        allow: "a*"
+        convention: camelCase

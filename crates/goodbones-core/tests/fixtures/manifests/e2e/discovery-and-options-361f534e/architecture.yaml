@@ -1,0 +1,19 @@
+# e2e: discovery and options > reports an edge nothing resolves, unless the policy turns that off or names it
+resolve:
+  scopes:
+    - files: ""
+      language: typescript
+      options:
+        tsconfig: tsconfig.json
+  unresolved: error
+  ignoreUnresolved:
+    - ^nowhere-
+tree:
+  src/:
+    message: src/ may reach only itself.
+    layout: open
+    imports:
+      message: src/ may reach only itself.
+      allow:
+        - src/**
+    children: {}

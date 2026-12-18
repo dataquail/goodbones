@@ -1,0 +1,17 @@
+# e2e: discovery and options > walks the roots it is given, and a file as a root is that file
+resolve:
+  scopes:
+    - files: ""
+      language: typescript
+      options:
+        tsconfig: tsconfig.json
+  unresolved: error
+tree:
+  src/:
+    message: src/ may reach only itself.
+    layout: open
+    imports:
+      message: src/ may reach only itself.
+      allow:
+        - src/**
+    children: {}

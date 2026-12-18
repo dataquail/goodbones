@@ -1,0 +1,5 @@
+{
+  "error": "architecture.yaml: the manifest does not parse:\n  architecture.yaml:7:3  DUPLICATE_KEY: Map keys must be unique at line 7, column 3:",
+  "thrown": "ConfigInvalid",
+  "probeFacts": []
+}

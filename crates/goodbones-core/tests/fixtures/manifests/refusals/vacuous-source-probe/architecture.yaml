@@ -1,0 +1,19 @@
+resolve:
+  scopes:
+    - files: "^src/"
+      language: typescript
+tree:
+  src/:
+    layout: open
+    surface:
+      - message: no default exports
+        kinds: [default]
+        probe:
+          source: "export const x = 1;"
+    members:
+      - message: m
+        subject: members
+        match: "use*"
+        probe:
+          source: "class A { other() {} }"
+          name: useThing

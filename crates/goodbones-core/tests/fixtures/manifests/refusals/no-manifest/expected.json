@@ -1,0 +1,5 @@
+{
+  "error": ".: no architecture manifest found. Looked for architecture.yaml, architecture.yml, architecture.json, architecture.config.mjs in this directory; `architecture init` writes a starter architecture.yaml.",
+  "thrown": "ConfigInvalid",
+  "probeFacts": []
+}

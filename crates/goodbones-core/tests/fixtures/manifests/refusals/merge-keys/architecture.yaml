@@ -1,0 +1,12 @@
+resolve:
+  scopes:
+    - files: "^src/"
+      language: typescript
+defs:
+  base: &base
+    layout: open
+    message: from the base
+tree:
+  src/:
+    <<: *base
+    message: mine

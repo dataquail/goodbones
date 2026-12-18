@@ -1,0 +1,59 @@
+# e2e: fingerprints are position-free > reordering imports and inserting blank lines leaves the fingerprint set unchanged
+resolve:
+  scopes:
+    - files: ""
+      language: typescript
+      options:
+        tsconfig: tsconfig.json
+  unresolved: error
+graph:
+  cycles:
+    - name: no-cycles
+      message: These files import each other.
+      within: src/**
+tree:
+  src/:
+    message: src/ may reach only itself.
+    layout: open
+    imports:
+      message: src/ may reach only itself.
+      allow:
+        - src/**
+    children: {}
+campaigns:
+  handlers-and-services:
+    why: Handlers and services move behind the command bus.
+    how: Register the module with the bus and delete the direct import.
+    scope:
+      - src/**
+    staleAfter: 30d
+    objectives:
+      behind-the-bus:
+        holdout: file
+        match:
+          path:
+            file: /(handler|service)\.ts$
+        probes:
+          fires:
+            - path: src/handler.ts
+          ignores:
+            - path: src/main.ts
+  no-literal-ones:
+    why: A literal one is a placeholder.
+    how: Give the value a name.
+    scope:
+      - src/**
+    staleAfter: 30d
+    objectives:
+      literal-one:
+        holdout: match
+        match:
+          syntax:
+            pattern: const $N = 1
+        probes:
+          fires:
+            - path: src/a.ts
+              source: export const value = 1;
+          ignores:
+            - path: src/b.ts
+              source: export const value = 2;

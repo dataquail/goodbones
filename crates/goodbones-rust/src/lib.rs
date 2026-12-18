@@ -40,6 +40,7 @@ pub use modules::facts::domain::read_facts::{
 };
 pub use modules::facts::use_cases::read_file_facts::read_file_facts;
 pub use modules::resolve::RustModuleResolver;
+use modules::workspace::domain::cargo_manifest::read_cargo_manifest;
 pub use modules::workspace::domain::workspace_index::WorkspaceIndex;
 pub use modules::workspace::use_cases::read_workspace_index::{
     IndexUnreadable, read_workspace_index,
@@ -140,6 +141,17 @@ impl RustFactExtractor<'_> {
 impl FactExtractor for RustFactExtractor<'_> {
     fn facts_of(&self, file: &str, text: &str) -> SourceFacts {
         source_facts_of(&self.read(file, text))
+    }
+}
+
+/// Whether the pack can read a text: a `Cargo.toml`, or a Rust source. One it cannot contributes
+/// no facts and declares no modules, which a host that holds a document being typed in must tell
+/// from a file that has none.
+pub fn parses(file: &str, text: &str) -> bool {
+    if goodbones_core::kernel::paths::basename(file) == DEFAULT_MANIFEST {
+        read_cargo_manifest(text).is_ok()
+    } else {
+        syn::parse_file(text).is_ok()
     }
 }
 

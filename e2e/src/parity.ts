@@ -30,7 +30,6 @@ export type ParityEntry = ReadonlyArray<string>;
 
 export const PARITY: ReadonlyArray<ParityEntry> = [
   // #169: the bin, over fixtures with no campaigns, `fn` term or module manifest.
-  // "manifest formats" needs #173.
   ["adoption"],
   ["conformance"],
   ["discovery and options"],
@@ -50,6 +49,9 @@ export const PARITY: ReadonlyArray<ParityEntry> = [
     "an objective's ledger",
     "check fails on a campaign with hits and no ledger, naming the command to run",
   ],
+  // #173: JavaScript, as a manifest and as `fn` terms.
+  ["manifest formats"],
+  ["fn terms"],
   // #170: the Rust pack, which only this engine carries; the TypeScript bin skips these.
   ["a Cargo workspace"],
   ["baseline round trip (rust)"],
@@ -114,10 +116,6 @@ export const PROSE: Readonly<Record<string, ReadonlyArray<string>>> = {
     "an objective's ledger > conformance reports progress, and a stall once staleAfter has passed",
     "an objective's ledger > fails a complete campaign declared onComplete: remove, and keeps one declared keep",
     "a campaign with sectors and phases > nudges a diff: the phase, what would move it on, and a verdict a hook reads",
-  ],
-  "scenarios/formats.test.ts": [
-    "manifest formats > refuses a repository holding two manifests, naming both",
-    "manifest formats > migrates the module form to yaml that reports identically",
   ],
   "scenarios/report-term.test.ts": ["a report term > fails to load when the command cannot run"],
   "properties/ledger-round-trip.test.ts": [

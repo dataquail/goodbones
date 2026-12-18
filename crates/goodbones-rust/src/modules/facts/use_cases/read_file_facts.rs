@@ -4,8 +4,9 @@
 //! enclosing it and split where the index says its module ends; the export sites, member sites
 //! and calls; and, as limits, what the pack cannot see.
 //!
-//! Every item under `#[cfg(test)]` is skipped and recorded as a limit, since an inline test
-//! module has no path a policy could tell it apart by. A file reached through an out-of-line
+//! Whatever `#[cfg(test)]` is written on (an item, a statement, an expression, a field, a match
+//! arm) is skipped and recorded as a limit, since an inline test module has no path a policy
+//! could tell it apart by. A file reached through an out-of-line
 //! `#[cfg(test)] mod x;` is the exception: the declaration is still an edge, and the file's own
 //! items are read, with the package's dev-dependencies in its extern prelude.
 
@@ -25,11 +26,12 @@ use crate::modules::facts::domain::prelude::{
 use crate::modules::facts::domain::read_facts::{
     ReadEdge, ReadExportSite, ReadFacts, ReadLimit, ReadMemberSite,
 };
+use crate::modules::workspace::domain::names::{NameKind, Viewer};
 use crate::modules::workspace::domain::workspace_index::{
-    CrateId, CrateRef, ModKind, ModTree, NameKind, Place, TargetKind, WorkspaceIndex,
+    CrateId, CrateRef, ModKind, ModTree, Place, TargetKind, WorkspaceIndex,
 };
 use crate::scope::{Scope, UseBinding, scope_of, use_leaves};
-use crate::syntax::{applied, has_path_attribute, is_cfg_test, item_attrs, name_of};
+use crate::syntax::{applied, expr_attrs, has_path_attribute, is_cfg_test, item_attrs, name_of};
 
 /// A crate-absolute path: the crate it starts at and the segments after the crate root.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -46,6 +48,37 @@ enum Class {
     Internal,
     Edge(Absolute),
     Limit(String),
+}
+
+/// When a path's first segment is looked for behind the globs in scope.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Globs {
+    /// Before the extern prelude, as rustc reads a path that is not an import's.
+    First,
+    /// After it: an import's path that could be either does not compile.
+    Last,
+    /// Not at all: a glob's own path is not looked for behind its neighbours.
+    Off,
+}
+
+/// The bindings one name may stand for at once: the first, and each a `cfg` gates.
+fn variants<'b>(bindings: impl Iterator<Item = &'b UseBinding>) -> Vec<&'b UseBinding> {
+    let mut open = false;
+    bindings
+        .filter(|one| one.gated || !std::mem::replace(&mut open, true))
+        .collect()
+}
+
+/// How a path reads in the file holding it.
+enum Split {
+    /// Its module is held in this very file.
+    Inside,
+    /// It goes through this module, which has no file.
+    Missing(String),
+    At {
+        specifier: String,
+        rest: Vec<String>,
+    },
 }
 
 /// How deep alias expansion may go before a name is taken to be unattributable.
@@ -68,17 +101,14 @@ impl Context<'_> {
             .map(|target| &target.tree)
     }
 
-    fn prelude(&self, name: &str) -> Option<CrateRef> {
-        let test = self.place.as_ref().is_some_and(|place| place.test);
-        self.index.extern_prelude(self.krate, self.kind, test, name)
+    fn test(&self) -> bool {
+        self.place.as_ref().is_some_and(|place| place.test)
     }
 
-    /// The namespace of the name a crate-absolute path ends at.
-    fn name_kind(&self, absolute: &Absolute) -> NameKind {
-        self.place.as_ref().map_or(NameKind::Unknown, |place| {
-            self.index
-                .name_kind(place.krate, place.target, &absolute.krate, &absolute.path)
-        })
+    fn prelude(&self, name: &str) -> Vec<CrateRef> {
+        let target = self.place.as_ref().map(|place| place.target);
+        self.index
+            .extern_prelude(self.krate, target, self.test(), name)
     }
 }
 
@@ -97,6 +127,9 @@ struct Reader<'c, 'i> {
 
 /// What every item under `#[cfg(test)]` records.
 const TEST_ITEM: &str = "an item under `#[cfg(test)]` is not read";
+
+/// What anything smaller under `#[cfg(test)]` records.
+const TEST_CODE: &str = "code under `#[cfg(test)]` is not read";
 
 fn segments_of(path: &Path) -> Vec<String> {
     path.segments
@@ -172,24 +205,31 @@ impl Reader<'_, '_> {
         absolute: bool,
         from: usize,
         excluded: &[(usize, String)],
-    ) -> Class {
+        globs: Globs,
+    ) -> Vec<Class> {
         let Some((first, rest)) = segments.split_first() else {
-            return Class::Internal;
+            return vec![Class::Internal];
         };
         let written = segments.join("::");
         let unattributable = || {
-            Class::Limit(format!(
+            vec![Class::Limit(format!(
                 "`{written}` starts with `{first}`, which names nothing in scope, no crate this target depends on, and nothing in the prelude"
-            ))
+            ))]
         };
         if absolute {
-            return match self.cx.prelude(first) {
-                Some(krate) => Class::Edge(Absolute {
-                    krate,
-                    path: rest.to_vec(),
-                }),
-                None => unattributable(),
-            };
+            let crates = self.cx.prelude(first);
+            if crates.is_empty() {
+                return unattributable();
+            }
+            return crates
+                .into_iter()
+                .map(|krate| {
+                    Class::Edge(Absolute {
+                        krate,
+                        path: rest.to_vec(),
+                    })
+                })
+                .collect();
         }
         if excluded.len() > MAX_EXPANSION {
             return unattributable();
@@ -197,20 +237,20 @@ impl Reader<'_, '_> {
         if excluded.is_empty()
             && (first == "Self" || self.generics.iter().flatten().any(|name| name == first))
         {
-            return Class::Internal;
+            return vec![Class::Internal];
         }
         let placed = self.cx.place.is_some();
         match first.as_str() {
             "crate" | "self" | "super" if !placed => {
-                return Class::Limit(format!(
+                return vec![Class::Limit(format!(
                     "`{written}` cannot be made crate-absolute: this file is under no target root"
-                ));
+                ))];
             }
             "crate" => {
-                return Class::Edge(Absolute {
+                return vec![Class::Edge(Absolute {
                     krate: CrateRef::Own,
                     path: rest.to_vec(),
-                });
+                })];
             }
             "self" | "super" => {
                 let mut path = self.module_at(from);
@@ -219,18 +259,22 @@ impl Reader<'_, '_> {
                 remaining.next_if(|one| *one == "self");
                 while remaining.next_if(|one| *one == "super").is_some() {
                     if path.pop().is_none() {
-                        return Class::Limit(format!("`{written}` climbs past the crate root"));
+                        return vec![Class::Limit(format!(
+                            "`{written}` climbs past the crate root"
+                        ))];
                     }
                 }
                 path.extend(remaining.cloned());
-                return Class::Edge(Absolute {
+                return vec![Class::Edge(Absolute {
                     krate: CrateRef::Own,
                     path,
-                });
+                })];
             }
             _ => {}
         }
-        for at in (0..=from.min(self.current())).rev() {
+        let scopes = (0..=from.min(self.current())).rev();
+        let mut opaque = false;
+        for at in scopes.clone() {
             let Some(scope) = self.scopes.get(at) else {
                 continue;
             };
@@ -240,149 +284,296 @@ impl Reader<'_, '_> {
             {
                 let mut seen = excluded.to_vec();
                 seen.push(key);
-                if let Some(class) = self.through_alias(bindings, segments, at, &seen) {
-                    return class;
+                if let Some(classes) = self.through_alias(bindings, segments, at, &seen, globs) {
+                    return classes;
                 }
             }
-            if scope.types.contains(first) && !scope.modules.contains(first) {
-                return Class::Internal;
+            if scope.types.contains_key(first) && !scope.modules.contains_key(first) {
+                return vec![Class::Internal];
             }
             // A value is what a path of one segment may name, beside a crate of the same name.
-            if rest.is_empty() && scope.values.contains(first) && self.cx.prelude(first).is_none() {
-                return Class::Internal;
+            if rest.is_empty() && scope.values.contains(first) && self.cx.prelude(first).is_empty()
+            {
+                return vec![Class::Internal];
             }
-            if scope.modules.contains(first) {
+            if scope.modules.contains_key(first) {
                 let mut path = self.module_at(at);
                 path.extend(segments.iter().cloned());
-                return Class::Edge(Absolute {
+                return vec![Class::Edge(Absolute {
                     krate: CrateRef::Own,
                     path,
-                });
+                })];
+            }
+            opaque |= !scope.globs.is_empty();
+            if globs == Globs::First
+                && let Some(classes) = self.through_globs(segments, at, excluded)
+            {
+                return classes;
             }
             if scope.module.is_some() {
                 break;
             }
         }
-        if let Some(krate) = self.cx.prelude(first) {
-            return Class::Edge(Absolute {
-                krate,
-                path: rest.to_vec(),
-            });
+        let crates = self.cx.prelude(first);
+        if !crates.is_empty() {
+            return crates
+                .into_iter()
+                .map(|krate| {
+                    Class::Edge(Absolute {
+                        krate,
+                        path: rest.to_vec(),
+                    })
+                })
+                .collect();
         }
-        if is_prelude_name(first) {
-            return Class::Internal;
-        }
-        let glob = self
-            .scopes
-            .get(..=from.min(self.current()))
-            .unwrap_or_default()
-            .iter()
-            .rev()
-            .scan(false, |past_module, scope| {
-                if *past_module {
-                    return None;
+        if globs == Globs::Last {
+            for at in scopes {
+                if let Some(classes) = self.through_globs(segments, at, excluded) {
+                    return classes;
                 }
-                *past_module = scope.module.is_some();
-                Some(scope.glob)
-            })
-            .any(|glob| glob);
-        if glob {
-            Class::Internal
+                if self.scopes.get(at).is_some_and(|one| one.module.is_some()) {
+                    break;
+                }
+            }
+        }
+        if opaque || is_prelude_name(first) {
+            vec![Class::Internal]
         } else {
             unattributable()
         }
     }
 
-    /// A path whose first segment `use`s in the scope `at` bind, expanded. Rust looks the first
-    /// segment of a longer path up among types, modules and crates alone, so `None` sends the
-    /// lookup on when every binding is known to be a function, a const, a static or a macro.
+    fn viewer(&self, at: usize) -> Option<Viewer> {
+        self.cx.place.as_ref().map(|place| Viewer {
+            krate: place.krate,
+            target: place.target,
+            module: self.module_at(at),
+        })
+    }
+
+    /// A path whose first segment a glob in the scope `at` brings in as a type or module: an
+    /// edge when it names a module other than the glob's own, whose edge carries the rest. `None`
+    /// when no glob there is seen to (one over a foreign crate cannot be read), or when what it
+    /// brings in is a crate this target names by itself.
+    fn through_globs(
+        &self,
+        segments: &[String],
+        at: usize,
+        excluded: &[(usize, String)],
+    ) -> Option<Vec<Class>> {
+        let first = segments.first()?;
+        let globs = &self.scopes.get(at)?.globs;
+        let viewer = self.viewer(at)?;
+        let declared = !self.cx.prelude(first).is_empty();
+        let supplying = variants(globs.iter().filter(|glob| {
+            self.globbed(glob, at, excluded).iter().any(|of| {
+                let kind = self
+                    .cx
+                    .index
+                    .glob_supplies(&viewer, &of.krate, &of.path, first);
+                kind == NameKind::Type || kind == NameKind::Crate && !declared
+            })
+        }));
+        let modules: Vec<(CrateRef, usize)> = supplying
+            .iter()
+            .flat_map(|glob| self.globbed(glob, at, excluded))
+            .map(|of| (of.krate.clone(), self.depth_of(&of)))
+            .collect();
+        let mut classes = self.expanded(&supplying, segments, at, excluded, Globs::Off);
+        for class in &mut classes {
+            if let Class::Edge(of) = class
+                && modules.contains(&(of.krate.clone(), self.depth_of(of)))
+            {
+                *class = Class::Internal;
+            }
+        }
+        (!classes.is_empty()).then_some(classes)
+    }
+
+    /// What a glob in the scope `at` is over.
+    fn globbed(&self, glob: &UseBinding, at: usize, excluded: &[(usize, String)]) -> Vec<Absolute> {
+        self.classify(&glob.path, glob.absolute, at, excluded, Globs::Off)
+            .into_iter()
+            .filter_map(|class| self.absolute_of(class, &glob.path, at))
+            .collect()
+    }
+
+    /// The tree of the crate a path starts at, when the index reads it.
+    fn tree_of(&self, krate: &CrateRef) -> Option<&ModTree> {
+        match krate {
+            CrateRef::Own => self.cx.tree(),
+            CrateRef::InRepository(id) => self.cx.index.krate(*id)?.lib().map(|lib| &lib.tree),
+            CrateRef::Foreign(_) | CrateRef::Builtin(_) => None,
+        }
+    }
+
+    /// How many segments of a path its module takes.
+    fn depth_of(&self, absolute: &Absolute) -> usize {
+        self.tree_of(&absolute.krate)
+            .map_or(0, |tree| tree.walk(&absolute.path).1)
+    }
+
+    /// The path each binding puts before `rest`, classified; what they agree on, once.
+    fn expanded(
+        &self,
+        bindings: &[&UseBinding],
+        rest: &[String],
+        at: usize,
+        seen: &[(usize, String)],
+        globs: Globs,
+    ) -> Vec<Class> {
+        let mut classes = Vec::new();
+        for binding in bindings {
+            let path: Vec<String> = binding.path.iter().chain(rest).cloned().collect();
+            for class in self.classify(&path, binding.absolute, at, seen, globs) {
+                if !classes.contains(&class) {
+                    classes.push(class);
+                }
+            }
+        }
+        classes
+    }
+
+    /// A path whose first segment `use`s in the scope `at` bind, expanded: through every one
+    /// when a `cfg` picks between them. Rust looks the first segment of a longer path up among
+    /// types, modules and crates alone, so `None` sends the lookup on when every binding is known
+    /// to be a function, a const, a static or a macro.
     fn through_alias(
         &self,
         bindings: &[UseBinding],
         segments: &[String],
         at: usize,
         seen: &[(usize, String)],
-    ) -> Option<Class> {
+        globs: Globs,
+    ) -> Option<Vec<Class>> {
         let (first, rest) = segments.split_first()?;
-        let expand = |binding: &UseBinding| {
-            let path: Vec<String> = binding.path.iter().chain(rest).cloned().collect();
-            self.classify(&path, binding.absolute, at, seen)
+        // A binding's own path is an import's.
+        let globs = if globs == Globs::Off {
+            Globs::Off
+        } else {
+            Globs::Last
         };
         if rest.is_empty() {
-            return bindings.first().map(expand);
+            let all: Vec<&UseBinding> = bindings.iter().collect();
+            return Some(self.expanded(&all, rest, at, seen, globs));
         }
-        let mut unknown = None;
-        for binding in bindings {
-            match self.alias_kind(binding, at, seen) {
-                NameKind::Type => return Some(expand(binding)),
-                NameKind::Unknown => unknown = unknown.or(Some(binding)),
-                NameKind::Value => {}
-            }
+        let kinds: Vec<(&UseBinding, NameKind)> = bindings
+            .iter()
+            .map(|one| (one, self.alias_kind(one, at, seen, globs)))
+            .collect();
+        let of = |kind: NameKind| {
+            kinds
+                .iter()
+                .filter(move |(_, one)| *one == kind)
+                .map(|(binding, _)| *binding)
+        };
+        if of(NameKind::Type).next().is_some() {
+            // Beside a type, only a `cfg` variant can be another.
+            let types = of(NameKind::Type).chain(of(NameKind::Unknown).filter(|one| one.gated));
+            return Some(self.expanded(&variants(types), rest, at, seen, globs));
         }
-        let class = expand(unknown?);
+        let classes = self.expanded(&variants(of(NameKind::Unknown)), rest, at, seen, globs);
+        if classes.is_empty() {
+            return None;
+        }
         // Nothing in the prelude competes with the alias. Nor does `alloc`, which rustc puts
         // there only by an `extern crate`, itself a binding in scope.
-        let krate = match self.cx.prelude(first) {
-            None => return Some(class),
-            Some(CrateRef::Builtin(name)) if name == "alloc" => return Some(class),
-            Some(krate) => krate,
-        };
-        Some(match class {
-            Class::Edge(absolute) if absolute.krate == krate => Class::Edge(Absolute {
-                krate,
-                path: rest.to_vec(),
-            }),
-            _ => Class::Limit(format!(
-                "`{}` starts with `{first}`, which is either the name a `use` binds here or the crate `{first}`: the pack cannot see whether the `use` binds a type or module, or only a function, const, static or macro",
-                segments.join("::")
-            )),
-        })
+        let mut crates = self.cx.prelude(first);
+        crates.retain(|krate| !matches!(krate, CrateRef::Builtin(name) if name == "alloc"));
+        if crates.is_empty() {
+            return Some(classes);
+        }
+        let classes = classes
+            .into_iter()
+            .map(|class| match class {
+                Class::Edge(absolute) if crates.contains(&absolute.krate) => Class::Edge(Absolute {
+                    krate: absolute.krate,
+                    path: rest.to_vec(),
+                }),
+                _ => Class::Limit(format!(
+                    "`{}` starts with `{first}`, which is either the name a `use` binds here or the crate `{first}`: the pack cannot see whether the `use` binds a type or module, or only a function, const, static or macro",
+                    segments.join("::")
+                )),
+            })
+            .collect();
+        Some(classes)
     }
 
-    /// The namespace of what a `use` in the scope `at` binds.
-    fn alias_kind(&self, binding: &UseBinding, at: usize, seen: &[(usize, String)]) -> NameKind {
-        match self.classify(&binding.path, binding.absolute, at, seen) {
-            Class::Edge(absolute) => self.cx.name_kind(&absolute),
-            // A name of this very file, which the index holds under the module it is in.
+    /// Where a classified path of the scope `at` leads in the index, which holds a name of this
+    /// very file under the module it is in.
+    fn absolute_of(&self, class: Class, written: &[String], at: usize) -> Option<Absolute> {
+        match class {
+            Class::Edge(absolute) => Some(absolute),
             Class::Internal => {
                 let mut path = self.module_at(at);
-                path.extend(binding.path.iter().cloned());
-                self.cx.name_kind(&Absolute {
+                path.extend(written.iter().cloned());
+                Some(Absolute {
                     krate: CrateRef::Own,
                     path,
                 })
             }
-            Class::Limit(_) => NameKind::Unknown,
+            Class::Limit(_) => None,
         }
     }
 
-    /// Splits a crate-absolute path where its module ends: the specifier, and the rest. `None`
-    /// when the module is held in this very file.
-    fn split(&self, absolute: &Absolute) -> Option<(String, Vec<String>)> {
-        let (head, tree) = match &absolute.krate {
+    /// The namespace of what a `use` in the scope `at` binds.
+    fn alias_kind(
+        &self,
+        binding: &UseBinding,
+        at: usize,
+        seen: &[(usize, String)],
+        globs: Globs,
+    ) -> NameKind {
+        let Some(viewer) = self.viewer(at) else {
+            return NameKind::Unknown;
+        };
+        let kind = self
+            .classify(&binding.path, binding.absolute, at, seen, globs)
+            .into_iter()
+            .filter_map(|class| self.absolute_of(class, &binding.path, at))
+            .map(
+                |of| match self.cx.index.name_kind(&viewer, &of.krate, &of.path) {
+                    NameKind::Crate => NameKind::Type,
+                    kind => kind,
+                },
+            )
+            .max();
+        match kind {
+            // It binds something, which a macro may have written.
+            None | Some(NameKind::Absent) => NameKind::Unknown,
+            Some(kind) => kind,
+        }
+    }
+
+    /// Splits a crate-absolute path where its module ends: the specifier, and the rest.
+    fn split(&self, absolute: &Absolute) -> Option<Split> {
+        let head = match &absolute.krate {
             CrateRef::Own => {
                 let place = self.cx.place.as_ref()?;
                 if place.node.is_none() && absolute.path.starts_with(&place.module_path) {
-                    return None;
+                    return Some(Split::Inside);
                 }
-                ("crate".to_owned(), self.cx.tree())
+                "crate".to_owned()
             }
             CrateRef::InRepository(id) => {
                 let krate = self.cx.index.krate(*id)?;
-                let name = krate
+                krate
                     .lib_name
                     .clone()
-                    .unwrap_or_else(|| krate.package.replace('-', "_"));
-                (name, krate.lib().map(|lib| &lib.tree))
+                    .unwrap_or_else(|| krate.package.replace('-', "_"))
             }
-            CrateRef::Foreign(package) => (package.replace('-', "_"), None),
-            CrateRef::Builtin(name) => (name.clone(), None),
+            CrateRef::Foreign(package) => package.replace('-', "_"),
+            CrateRef::Builtin(name) => name.clone(),
         };
+        let tree = self.tree_of(&absolute.krate);
         let (node, taken) = tree.map_or((0, 0), |tree| tree.walk(&absolute.path));
-        if let Some(found) = tree.and_then(|tree| tree.node(node))
-            && found.file == self.cx.file
-        {
-            return None;
+        if let Some(found) = tree.and_then(|tree| tree.node(node)) {
+            if found.kind == ModKind::Missing {
+                return Some(Split::Missing(found.name.clone()));
+            }
+            if found.file == self.cx.file {
+                return Some(Split::Inside);
+            }
         }
         let module = absolute.path.get(..taken).unwrap_or_default();
         let rest = absolute.path.get(taken..).unwrap_or_default().to_vec();
@@ -390,45 +581,70 @@ impl Reader<'_, '_> {
             .chain(module.iter().cloned())
             .collect::<Vec<_>>()
             .join("::");
-        Some((specifier, rest))
+        Some(Split::At { specifier, rest })
     }
 
     /// Records the edge a classified path makes. `bound` is the name a `use` leaf binds, set
     /// as `local` only when the rest is one segment or none; `glob` marks a glob leaf.
-    fn record(&mut self, class: Class, bound: Option<&str>, glob: bool, position: Position) {
-        match class {
-            Class::Internal => {}
-            Class::Limit(reason) => self.limit(reason, position),
-            Class::Edge(absolute) => {
-                let Some((specifier, rest)) = self.split(&absolute) else {
-                    return;
-                };
-                let binding = match rest.first() {
-                    None => Binding {
-                        symbol: "*".to_owned(),
-                        kind: BindingKind::Namespace,
-                        local: if glob {
-                            None
-                        } else {
-                            bound.map(ToOwned::to_owned)
+    fn record(
+        &mut self,
+        classes: Vec<Class>,
+        written: &[String],
+        bound: Option<&str>,
+        glob: bool,
+        position: Position,
+    ) {
+        let mut reasons: Vec<String> = Vec::new();
+        for class in classes {
+            let absolute = match class {
+                Class::Internal => continue,
+                Class::Limit(reason) => {
+                    reasons.push(reason);
+                    continue;
+                }
+                Class::Edge(absolute) => absolute,
+            };
+            match self.split(&absolute) {
+                None | Some(Split::Inside) => {}
+                Some(Split::Missing(module)) => reasons.push(format!(
+                    "`{}` goes through `mod {module};`, which has no file",
+                    written.join("::")
+                )),
+                Some(Split::At { specifier, rest }) => {
+                    let binding = match rest.first() {
+                        None => Binding {
+                            symbol: "*".to_owned(),
+                            kind: BindingKind::Namespace,
+                            local: if glob {
+                                None
+                            } else {
+                                bound.map(ToOwned::to_owned)
+                            },
                         },
-                    },
-                    Some(symbol) => Binding {
-                        symbol: symbol.clone(),
-                        kind: BindingKind::Named,
-                        local: if glob || rest.len() > 1 {
-                            None
-                        } else {
-                            bound.map(ToOwned::to_owned)
+                        Some(symbol) => Binding {
+                            symbol: symbol.clone(),
+                            kind: BindingKind::Named,
+                            local: if glob || rest.len() > 1 {
+                                None
+                            } else {
+                                bound.map(ToOwned::to_owned)
+                            },
                         },
-                    },
-                };
-                self.out.edges.push(ReadEdge {
-                    specifier,
-                    binding: Some(binding),
-                    position,
-                });
+                    };
+                    let edge = ReadEdge {
+                        specifier,
+                        binding: Some(binding),
+                        position,
+                    };
+                    if self.out.edges.last() != Some(&edge) {
+                        self.out.edges.push(edge);
+                    }
+                }
             }
+        }
+        reasons.dedup();
+        for reason in reasons {
+            self.limit(reason, position);
         }
     }
 
@@ -442,8 +658,14 @@ impl Reader<'_, '_> {
             .segments
             .first()
             .map_or(Position::START, |one| self.position_of(one.ident.span()));
-        let class = self.classify(&segments, path.leading_colon.is_some(), self.current(), &[]);
-        self.record(class, None, false, position);
+        let classes = self.classify(
+            &segments,
+            path.leading_colon.is_some(),
+            self.current(),
+            &[],
+            Globs::First,
+        );
+        self.record(classes, &segments, None, false, position);
     }
 
     /// Limits for the attributes whose expansion is a procedural macro's output. An unknown
@@ -567,9 +789,9 @@ impl Reader<'_, '_> {
             || self.cx.tree().is_some_and(|tree| {
                 let (node, taken) = tree.walk(&path);
                 taken == path.len()
-                    && tree
-                        .node(node)
-                        .is_some_and(|found| found.kind != ModKind::Inline)
+                    && tree.node(node).is_some_and(|found| {
+                        !matches!(found.kind, ModKind::Inline | ModKind::Missing)
+                    })
             });
         if !held {
             // The index says so itself when it looked for the file and found none.
@@ -617,13 +839,17 @@ impl Reader<'_, '_> {
         self.scopes.pop();
     }
 
-    /// Whether an item inside another (a trait's, an `impl`'s, an `extern` block's) is skipped as
-    /// a test one, recording it.
-    fn skips(&mut self, attrs: &[Attribute], span: proc_macro2::Span) -> bool {
+    /// Whether a node inside an item is skipped as a test one, recording `reason` for it.
+    fn skips(
+        &mut self,
+        attrs: &[Attribute],
+        node: &impl syn::spanned::Spanned,
+        reason: &str,
+    ) -> bool {
         let skipped = is_cfg_test(attrs);
         if skipped {
-            let position = self.position_of(span);
-            self.limit(TEST_ITEM.to_owned(), position);
+            let position = self.position_of(node.span());
+            self.limit(reason.to_owned(), position);
         }
         skipped
     }
@@ -670,8 +896,21 @@ impl<'ast> Visit<'ast> for Reader<'_, '_> {
                 .iter()
                 .map(|bound| (here, bound.clone()))
                 .collect();
-            let class = self.classify(&leaf.path, item.leading_colon.is_some(), here, &excluded);
-            self.record(class, leaf.bound.as_deref(), leaf.glob, leaf.position);
+            let globs = if leaf.glob { Globs::Off } else { Globs::Last };
+            let classes = self.classify(
+                &leaf.path,
+                item.leading_colon.is_some(),
+                here,
+                &excluded,
+                globs,
+            );
+            self.record(
+                classes,
+                &leaf.path,
+                leaf.bound.as_deref(),
+                leaf.glob,
+                leaf.position,
+            );
         }
     }
 
@@ -685,7 +924,12 @@ impl<'ast> Visit<'ast> for Reader<'_, '_> {
             .rename
             .as_ref()
             .map_or_else(|| name.clone(), |(_, rename)| name_of(rename));
-        let class = match self.cx.prelude(&name) {
+        // The crate declared by that name, whatever another `extern crate` renames to it.
+        let declared =
+            self.cx
+                .index
+                .declared_crate(self.cx.krate, self.cx.kind, self.cx.test(), &name);
+        let class = match declared {
             Some(krate) => Class::Edge(Absolute {
                 krate,
                 path: Vec::new(),
@@ -695,7 +939,8 @@ impl<'ast> Visit<'ast> for Reader<'_, '_> {
             )),
         };
         self.record(
-            class,
+            vec![class],
+            std::slice::from_ref(&name),
             (bound != "_").then_some(bound.as_str()),
             false,
             position,
@@ -739,6 +984,77 @@ impl<'ast> Visit<'ast> for Reader<'_, '_> {
         self.scopes.pop();
     }
 
+    fn visit_stmt(&mut self, stmt: &'ast syn::Stmt) {
+        let attrs = match stmt {
+            syn::Stmt::Local(one) => one.attrs.as_slice(),
+            syn::Stmt::Macro(one) => one.attrs.as_slice(),
+            syn::Stmt::Item(_) | syn::Stmt::Expr(..) => &[],
+        };
+        if !self.skips(attrs, stmt, TEST_CODE) {
+            visit::visit_stmt(self, stmt);
+        }
+    }
+
+    fn visit_expr(&mut self, expr: &'ast Expr) {
+        if !self.skips(expr_attrs(expr), expr, TEST_CODE) {
+            visit::visit_expr(self, expr);
+        }
+    }
+
+    fn visit_arm(&mut self, arm: &'ast syn::Arm) {
+        if !self.skips(&arm.attrs, arm, TEST_CODE) {
+            visit::visit_arm(self, arm);
+        }
+    }
+
+    fn visit_field(&mut self, field: &'ast syn::Field) {
+        if !self.skips(&field.attrs, field, TEST_CODE) {
+            visit::visit_field(self, field);
+        }
+    }
+
+    fn visit_variant(&mut self, variant: &'ast syn::Variant) {
+        if !self.skips(&variant.attrs, variant, TEST_CODE) {
+            visit::visit_variant(self, variant);
+        }
+    }
+
+    fn visit_field_value(&mut self, value: &'ast syn::FieldValue) {
+        if !self.skips(&value.attrs, value, TEST_CODE) {
+            visit::visit_field_value(self, value);
+        }
+    }
+
+    fn visit_field_pat(&mut self, pat: &'ast syn::FieldPat) {
+        if !self.skips(&pat.attrs, pat, TEST_CODE) {
+            visit::visit_field_pat(self, pat);
+        }
+    }
+
+    /// A parameter of a function or a closure.
+    fn visit_pat_type(&mut self, pat: &'ast syn::PatType) {
+        if !self.skips(&pat.attrs, pat, TEST_CODE) {
+            visit::visit_pat_type(self, pat);
+        }
+    }
+
+    fn visit_bare_fn_arg(&mut self, arg: &'ast syn::BareFnArg) {
+        if !self.skips(&arg.attrs, arg, TEST_CODE) {
+            visit::visit_bare_fn_arg(self, arg);
+        }
+    }
+
+    fn visit_generic_param(&mut self, param: &'ast syn::GenericParam) {
+        let attrs = match param {
+            syn::GenericParam::Type(one) => &one.attrs,
+            syn::GenericParam::Const(one) => &one.attrs,
+            syn::GenericParam::Lifetime(one) => &one.attrs,
+        };
+        if !self.skips(attrs, param, TEST_CODE) {
+            visit::visit_generic_param(self, param);
+        }
+    }
+
     fn visit_item_fn(&mut self, item: &'ast syn::ItemFn) {
         self.with_generics(&item.sig.generics, |me| visit::visit_item_fn(me, item));
     }
@@ -746,7 +1062,7 @@ impl<'ast> Visit<'ast> for Reader<'_, '_> {
     fn visit_item_struct(&mut self, item: &'ast syn::ItemStruct) {
         let owner = name_of(&item.ident);
         if let Fields::Named(fields) = &item.fields {
-            for field in &fields.named {
+            for field in fields.named.iter().filter(|one| !is_cfg_test(&one.attrs)) {
                 if let Some(ident) = &field.ident {
                     self.member(
                         MemberSubject::Members,
@@ -763,7 +1079,8 @@ impl<'ast> Visit<'ast> for Reader<'_, '_> {
 
     fn visit_item_union(&mut self, item: &'ast syn::ItemUnion) {
         let owner = name_of(&item.ident);
-        for field in &item.fields.named {
+        let fields = item.fields.named.iter();
+        for field in fields.filter(|one| !is_cfg_test(&one.attrs)) {
             if let Some(ident) = &field.ident {
                 self.member(
                     MemberSubject::Members,
@@ -857,7 +1174,7 @@ impl<'ast> Visit<'ast> for Reader<'_, '_> {
             syn::ImplItem::Macro(one) => one.attrs.as_slice(),
             _ => &[],
         };
-        if self.skips(attrs, syn::spanned::Spanned::span(item)) {
+        if self.skips(attrs, item, TEST_ITEM) {
             return;
         }
         self.procedural_limits(attrs);
@@ -872,7 +1189,7 @@ impl<'ast> Visit<'ast> for Reader<'_, '_> {
             syn::TraitItem::Macro(one) => one.attrs.as_slice(),
             _ => &[],
         };
-        if self.skips(attrs, syn::spanned::Spanned::span(item)) {
+        if self.skips(attrs, item, TEST_ITEM) {
             return;
         }
         self.procedural_limits(attrs);
@@ -905,7 +1222,7 @@ impl<'ast> Visit<'ast> for Reader<'_, '_> {
             syn::ForeignItem::Macro(one) => one.attrs.as_slice(),
             _ => &[],
         };
-        if !self.skips(attrs, syn::spanned::Spanned::span(item)) {
+        if !self.skips(attrs, item, TEST_ITEM) {
             visit::visit_foreign_item(self, item);
         }
     }

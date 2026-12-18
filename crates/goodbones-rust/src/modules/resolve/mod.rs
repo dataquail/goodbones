@@ -55,6 +55,9 @@ impl RustModuleResolver {
                 found.name
             ));
         }
+        if found.kind == ModKind::Missing {
+            return Err(format!("`mod {}` has no file", found.name));
+        }
         if taken < segments.len() {
             return Err(format!(
                 "no module `{}` is declared there",
@@ -146,7 +149,8 @@ impl ModuleResolver for RustModuleResolver {
             let tree = self
                 .index
                 .place_of(from_file)
-                .and_then(|place| self.index.target(&place).map(|target| target.tree.clone()))
+                .and_then(|place| self.index.target(&place))
+                .map(|target| &target.tree)
                 .ok_or_else(|| {
                     Self::unresolved(
                         from_file,
@@ -154,7 +158,7 @@ impl ModuleResolver for RustModuleResolver {
                         "the file is under no target root".to_owned(),
                     )
                 })?;
-            return Self::in_tree(&tree, rest)
+            return Self::in_tree(tree, rest)
                 .map(local)
                 .map_err(|detail| Self::unresolved(from_file, specifier, detail));
         }

@@ -1,7 +1,9 @@
 //! The subset of Cargo's manifest format the pack reads (ADR 3, "The workspace index"): only
 //! what decides a name a path is written by, which file is a target's root, and which crate a
-//! dependency is. Versions, features, `[patch]`, `[profile]` and the rest never change either,
-//! and are not read. A key in the subset the pack cannot interpret is a limit on the manifest,
+//! dependency is. `[patch]` and `[replace]` can make a registry or git dependency a crate of the
+//! repository, so they are read, and with them the sources and versions that say which
+//! dependencies they apply to. Features, `[profile]` and the rest never change any of these, and
+//! are not read; nor is Cargo's own configuration (`.cargo/config.toml`). A key in the subset the pack cannot interpret is a limit on the manifest,
 //! never a guess.
 
 use indexmap::IndexMap;
@@ -37,7 +39,23 @@ pub struct DependencySpec {
     pub path: Option<String>,
     /// `workspace = true`: the rest comes from `[workspace.dependencies]`.
     pub workspace: bool,
+    pub version: Option<String>,
+    /// `git = "…"`.
+    pub git: Option<String>,
+    /// `registry = "…"`, when it is not crates.io.
+    pub registry: Option<String>,
 }
+
+/// One entry of `[patch]` or `[replace]`: what stands in for a crate of `source`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PatchSpec {
+    /// The source patched, as the manifest writes it: `crates-io`, a registry's name or a URL.
+    pub source: String,
+    pub spec: DependencySpec,
+}
+
+/// The source `[patch.crates-io]` names.
+pub const CRATES_IO: &str = "crates-io";
 
 /// An explicit `[lib]`, `[[bin]]`, `[[test]]`, `[[example]]` or `[[bench]]` entry.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -60,6 +78,8 @@ pub struct PackageSection {
     pub name: String,
     /// `package.workspace`: the folder of the workspace root the package names.
     pub workspace: Option<String>,
+    /// `package.version`, when it is written here rather than inherited.
+    pub version: Option<String>,
     pub build: BuildScript,
     pub autolib: bool,
     pub autobins: bool,
@@ -80,6 +100,8 @@ pub struct PackageSection {
 pub struct WorkspaceSection {
     pub members: Vec<String>,
     pub exclude: Vec<String>,
+    /// `[workspace.package] version`.
+    pub version: Option<String>,
     /// `[workspace.dependencies]`, by key.
     pub dependencies: IndexMap<String, DependencySpec>,
 }
@@ -89,6 +111,8 @@ pub struct WorkspaceSection {
 pub struct CargoManifest {
     pub workspace: Option<WorkspaceSection>,
     pub package: Option<PackageSection>,
+    /// `[patch]` and `[replace]`, which Cargo reads from a workspace's root alone.
+    pub patches: Vec<PatchSpec>,
     /// What the pack could not interpret, each a sentence naming the key.
     pub limits: Vec<String>,
 }
@@ -138,14 +162,23 @@ fn dependency_of(key: &str, kind: DependencyKind, value: &Value) -> Result<Depen
         package: None,
         path: None,
         workspace: false,
+        version: None,
+        git: None,
+        registry: None,
     };
     match value {
         // A version requirement: a registry crate under its own name.
-        Value::String(_) => Ok(spec),
+        Value::String(version) => {
+            spec.version = Some(version.clone());
+            Ok(spec)
+        }
         Value::Table(table) => {
             spec.package = string_of(table.get("package"));
             spec.path = string_of(table.get("path"));
             spec.workspace = flag(table, "workspace", false);
+            spec.version = string_of(table.get("version"));
+            spec.git = string_of(table.get("git"));
+            spec.registry = string_of(table.get("registry"));
             if table.contains_key("package") && spec.package.is_none() {
                 return Err(format!(
                     "the dependency `{key}` names its package with something other than a string"
@@ -207,6 +240,7 @@ fn package_of(root: &Table, package: &Table, limits: &mut Vec<String>) -> Option
     Some(PackageSection {
         name,
         workspace,
+        version: string_of(package.get("version")),
         build,
         autolib: flag(package, "autolib", true),
         autobins: flag(package, "autobins", true),
@@ -238,8 +272,52 @@ fn workspace_of(workspace: &Table, limits: &mut Vec<String>) -> WorkspaceSection
     WorkspaceSection {
         members: strings(workspace.get("members")),
         exclude: strings(workspace.get("exclude")),
+        version: string_of(
+            workspace
+                .get("package")
+                .and_then(Value::as_table)
+                .and_then(|package| package.get("version")),
+        ),
         dependencies,
     }
+}
+
+/// `[patch.<source>]`'s entries, and `[replace]`'s, whose keys are package ids: `name:version`,
+/// `name@version`, or either after `<url>#`.
+fn patches_of(root: &Table, limits: &mut Vec<String>) -> Vec<PatchSpec> {
+    let mut patches = Vec::new();
+    let sources = root.get("patch").and_then(Value::as_table);
+    for (source, entries) in sources.into_iter().flatten() {
+        for (key, value) in entries.as_table().into_iter().flatten() {
+            match dependency_of(key, DependencyKind::Normal, value) {
+                Ok(spec) => patches.push(PatchSpec {
+                    source: source.clone(),
+                    spec,
+                }),
+                Err(reason) => limits.push(format!("in `[patch]`, {reason}")),
+            }
+        }
+    }
+    let replaced = root.get("replace").and_then(Value::as_table);
+    for (id, value) in replaced.into_iter().flatten() {
+        let (source, package) = id.rsplit_once('#').unwrap_or((CRATES_IO, id));
+        let Some((name, version)) = package.split_once(['@', ':']) else {
+            limits.push(format!("`[replace]`'s `{id}` is not a name and a version"));
+            continue;
+        };
+        match dependency_of(name, DependencyKind::Normal, value) {
+            Ok(mut spec) => {
+                // It stands in for that one version, which it must itself have.
+                spec.version = Some(format!("={version}"));
+                patches.push(PatchSpec {
+                    source: source.to_owned(),
+                    spec,
+                });
+            }
+            Err(reason) => limits.push(format!("in `[replace]`, {reason}")),
+        }
+    }
+    patches
 }
 
 /// Reads one manifest's text, or says why it does not parse.
@@ -255,9 +333,11 @@ pub fn read_cargo_manifest(text: &str) -> Result<CargoManifest, String> {
         .or_else(|| root.get("project"))
         .and_then(Value::as_table)
         .and_then(|package| package_of(&root, package, &mut limits));
+    let patches = patches_of(&root, &mut limits);
     Ok(CargoManifest {
         workspace,
         package,
+        patches,
         limits,
     })
 }

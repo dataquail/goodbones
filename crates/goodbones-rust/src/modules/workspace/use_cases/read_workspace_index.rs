@@ -14,12 +14,15 @@ use crate::modules::workspace::domain::cargo_manifest::{
     BuildScript, CargoManifest, DependencySpec, PackageSection, TargetSpec, WorkspaceSection,
     read_cargo_manifest,
 };
+use crate::modules::workspace::domain::patches::{Patched, patch_for};
 use crate::modules::workspace::domain::workspace_index::{
     Crate, CrateId, Dependency, DependencyTarget, IndexLimit, ModKind, ModNode, ModTree, Place,
     Target, TargetKind, WorkspaceIndex,
 };
 use crate::scope::{Scope, scope_of};
-use crate::syntax::{has_conditional_path, has_path_attribute, is_cfg_test, name_of};
+use crate::syntax::{
+    has_conditional_path, has_path_attribute, is_cfg_test, name_of, path_attribute,
+};
 
 /// Why the index could not be read at all.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -103,21 +106,11 @@ fn expand(fs: &dyn FileSystem, dir: &str, segments: &[&str], out: &mut Vec<Strin
 }
 
 /// The workspace members: every folder a `members` entry matches that holds a `Cargo.toml`, less
-/// those under an `exclude` entry, in the order the entries are written and the folders sorted.
-fn members_of(
-    fs: &dyn FileSystem,
-    root: &str,
-    workspace: &WorkspaceSection,
-    limits: &mut Vec<String>,
-) -> Vec<String> {
-    let excluded: Vec<String> = workspace
-        .exclude
-        .iter()
-        .filter_map(|one| inside(&join(root, one)))
-        .collect();
+/// those the workspace excludes, in the order the entries are written and the folders sorted.
+fn members_of(fs: &dyn FileSystem, workspace: &Workspace, limits: &mut Vec<String>) -> Vec<String> {
     let mut members = Vec::new();
-    for entry in &workspace.members {
-        let Some(base) = inside(&join(root, entry)) else {
+    for entry in &workspace.section.members {
+        let Some(base) = inside(&join(&workspace.dir, entry)) else {
             limits.push(format!(
                 "the workspace member `{entry}` lies outside the repository"
             ));
@@ -129,7 +122,7 @@ fn members_of(
         found.sort();
         for dir in found {
             if fs.exists(&join(&dir, "Cargo.toml"))
-                && !excluded.iter().any(|one| is_under(&dir, one))
+                && !workspace.excludes(&dir)
                 && !members.contains(&dir)
             {
                 members.push(dir);
@@ -143,7 +136,9 @@ fn members_of(
 #[derive(Debug, Default)]
 struct ModBody {
     decls: Vec<ModDecl>,
-    names: Scope,
+    names: Rc<Scope>,
+    /// `#![cfg(test)]` heads the file.
+    test: bool,
 }
 
 #[derive(Debug)]
@@ -151,6 +146,8 @@ struct ModDecl {
     name: String,
     inline: Option<Rc<ModBody>>,
     path_attribute: bool,
+    /// The folder `#[path = "…"]` gives an inline module's children.
+    folder: Option<String>,
     /// A `cfg_attr` may name its file instead.
     conditional_path: bool,
     test: bool,
@@ -168,6 +165,7 @@ fn body_of(items: &[Item], lines: &LineTable) -> ModBody {
                     .as_ref()
                     .map(|(_, items)| Rc::new(body_of(items, lines))),
                 path_attribute: has_path_attribute(&module.attrs),
+                folder: path_attribute(&module.attrs),
                 conditional_path: has_conditional_path(&module.attrs),
                 test: is_cfg_test(&module.attrs),
                 position: lines.position(module.ident.span().start()),
@@ -177,7 +175,8 @@ fn body_of(items: &[Item], lines: &LineTable) -> ModBody {
         .collect();
     ModBody {
         decls,
-        names: scope_of(items.iter(), None, lines),
+        names: Rc::new(scope_of(items.iter(), None, lines)),
+        test: false,
     }
 }
 
@@ -207,9 +206,12 @@ impl Reader<'_> {
             .read_text(file)
             .ok()
             .and_then(|text| {
-                syn::parse_file(&text)
-                    .ok()
-                    .map(|parsed| Rc::new(body_of(&parsed.items, &LineTable::new(&text))))
+                syn::parse_file(&text).ok().map(|parsed| {
+                    Rc::new(ModBody {
+                        test: is_cfg_test(&parsed.attrs),
+                        ..body_of(&parsed.items, &LineTable::new(&text))
+                    })
+                })
             })
             .unwrap_or_default();
         self.parsed.insert(file.to_owned(), Rc::clone(&body));
@@ -223,29 +225,60 @@ impl Reader<'_> {
                 name: "crate".to_owned(),
                 file: root.to_owned(),
                 dir: parent(root),
+                base: parent(root),
                 kind: ModKind::File,
                 parent: None,
                 children: IndexMap::new(),
-                names: body.names.clone(),
-                test: false,
+                names: Rc::clone(&body.names),
+                test: body.test,
             }],
+            exported_macros: body.names.exported_macros.clone(),
         };
-        let mut seen = HashSet::from([root.to_owned()]);
-        self.walk(&mut tree, 0, &body.decls, &mut seen);
+        self.walk(&mut tree, 0, &body.decls);
         tree
     }
 
-    fn walk(
-        &mut self,
-        tree: &mut ModTree,
-        at: usize,
-        decls: &[ModDecl],
-        seen: &mut HashSet<String>,
-    ) {
-        let Some((file, dir, test)) = tree
-            .node(at)
-            .map(|node| (node.file.clone(), node.dir.clone(), node.test))
-        else {
+    /// The folder an inline module's out-of-line children are found in, as rustc finds it: the one
+    /// `#[path]` gives, relative to the file's own folder or the enclosing inline module's, else
+    /// the one named for the module.
+    fn inline_dir(&mut self, file: &str, dir: &str, base: &str, decl: &ModDecl) -> String {
+        if decl.conditional_path {
+            self.limit(
+                file,
+                format!(
+                    "the children of `mod {}` are read under {}; the folder a `cfg_attr` names instead is not followed",
+                    decl.name,
+                    join(dir, &decl.name)
+                ),
+                decl.position,
+            );
+        }
+        let Some(folder) = &decl.folder else {
+            return join(dir, &decl.name);
+        };
+        let written = join(base, folder);
+        inside(&written).unwrap_or_else(|| {
+            self.limit(
+                file,
+                format!(
+                    "`#[path]` puts the children of `mod {}` outside the repository",
+                    decl.name
+                ),
+                decl.position,
+            );
+            written
+        })
+    }
+
+    fn walk(&mut self, tree: &mut ModTree, at: usize, decls: &[ModDecl]) {
+        let Some((file, dir, base, test)) = tree.node(at).map(|node| {
+            (
+                node.file.clone(),
+                node.dir.clone(),
+                node.base.clone(),
+                node.test,
+            )
+        }) else {
             return;
         };
         for decl in decls {
@@ -254,21 +287,25 @@ impl Reader<'_> {
                 name: decl.name.clone(),
                 file: file.clone(),
                 dir: child_dir.clone(),
+                base: child_dir.clone(),
                 kind: ModKind::Inline,
                 parent: Some(at),
                 children: IndexMap::new(),
-                names: Scope::default(),
+                names: Rc::default(),
                 test: test || decl.test,
             };
             let mut nested = Rc::default();
             if let Some(inline) = &decl.inline {
                 nested = Rc::clone(inline);
+                node.dir = self.inline_dir(&file, &dir, &base, decl);
+                node.base.clone_from(&node.dir);
             } else if decl.path_attribute {
                 node.kind = ModKind::PathAttribute;
             } else {
                 let flat = join(&dir, &format!("{}.rs", decl.name));
                 let folder = join(&child_dir, "mod.rs");
-                let found = match (self.fs.exists(&flat), self.fs.exists(&folder)) {
+                let there = |path: &str| inside(path).is_some() && self.fs.exists(path);
+                let found = match (there(&flat), there(&folder)) {
                     (true, true) => {
                         self.limit(
                             &file,
@@ -284,7 +321,7 @@ impl Reader<'_> {
                     (false, true) => Some(folder),
                     (false, false) if decl.conditional_path => {
                         node.kind = ModKind::PathAttribute;
-                        Some(file.clone())
+                        None
                     }
                     (false, false) => {
                         self.limit(
@@ -298,8 +335,10 @@ impl Reader<'_> {
                         None
                     }
                 };
-                let Some(found) = found else { continue };
-                if node.kind != ModKind::PathAttribute {
+                if found.is_none() && node.kind == ModKind::Inline {
+                    node.kind = ModKind::Missing;
+                }
+                if let Some(found) = found {
                     if decl.conditional_path {
                         self.limit(
                             &file,
@@ -310,15 +349,20 @@ impl Reader<'_> {
                             decl.position,
                         );
                     }
-                    if !seen.insert(found.clone()) {
+                    // Declared again under another `cfg`, or inside itself, which rustc refuses.
+                    if tree.declares(at, &decl.name, &found) || tree.encloses(at, &found) {
                         continue;
                     }
                     node.kind = ModKind::File;
-                    node.file.clone_from(&found);
+                    node.base = parent(&found);
                     nested = self.body(&found);
+                    node.file = found;
                 }
             }
-            node.names = nested.names.clone();
+            node.names = Rc::clone(&nested.names);
+            node.test |= nested.test;
+            tree.exported_macros
+                .extend(nested.names.exported_macros.iter().cloned());
             // One name declared twice is the variants a `cfg` picks between. A path reaches the
             // one with a file, so a `#[path]` one beside it is not followed.
             let variants = tree
@@ -326,10 +370,12 @@ impl Reader<'_> {
                 .and_then(|owner| owner.children.get(&decl.name))
                 .map_or(&[][..], Vec::as_slice);
             let unfollowed = |kind: ModKind| kind == ModKind::PathAttribute;
-            let mixed = variants
-                .iter()
-                .filter_map(|id| tree.node(*id))
-                .any(|one| unfollowed(one.kind) != unfollowed(node.kind));
+            let mixed = node.kind != ModKind::Missing
+                && variants
+                    .iter()
+                    .filter_map(|id| tree.node(*id))
+                    .filter(|one| one.kind != ModKind::Missing)
+                    .any(|one| unfollowed(one.kind) != unfollowed(node.kind));
             if mixed {
                 self.limit(
                     &file,
@@ -349,7 +395,7 @@ impl Reader<'_> {
                     .or_default()
                     .push(id);
             }
-            self.walk(tree, id, &nested.decls, seen);
+            self.walk(tree, id, &nested.decls);
         }
     }
 }
@@ -637,12 +683,46 @@ fn read_manifest(fs: &dyn FileSystem, path: &str) -> Result<CargoManifest, Index
     })
 }
 
-/// Where a dependency's crate is: an in-repository folder holding a `Cargo.toml`, or `None`
+/// Where a dependency's `path` leads: an in-repository folder holding a `Cargo.toml`, or `None`
 /// for a foreign one.
 fn path_of(fs: &dyn FileSystem, base: &str, spec: &DependencySpec) -> Option<String> {
     let path = spec.path.as_ref()?;
     let dir = inside(&join(base, path))?;
     fs.exists(&join(&dir, "Cargo.toml")).then_some(dir)
+}
+
+/// The patches whose crate lies in the repository. Cargo reads them from the root of the
+/// workspace it builds, so one set applies to every package the index reads.
+fn patches_from(
+    fs: &dyn FileSystem,
+    root_dir: &str,
+    root: &CargoManifest,
+    workspaces: &mut Workspaces<'_>,
+) -> Vec<Patched> {
+    let above = root
+        .package
+        .as_ref()
+        .filter(|_| root.workspace.is_none())
+        .and_then(|package| workspaces.of(root_dir, package))
+        .and_then(|found| {
+            read_manifest(fs, &join(&found.dir, "Cargo.toml"))
+                .ok()
+                .map(|manifest| (found.dir, manifest.patches))
+        });
+    let (base, patches) = above.unwrap_or_else(|| (root_dir.to_owned(), root.patches.clone()));
+    patches
+        .iter()
+        .filter_map(|patch| {
+            let dir = path_of(fs, &base, &patch.spec)?;
+            let package = read_manifest(fs, &join(&dir, "Cargo.toml")).ok()?.package?;
+            let version = package
+                .version
+                .clone()
+                .or_else(|| workspaces.of(&dir, &package)?.section.version.clone())
+                .unwrap_or_else(|| "0.0.0".to_owned());
+            Some(Patched::new(patch, dir, &version))
+        })
+        .collect()
 }
 
 /// Reads the index from the manifest at `manifest` (repo-relative).
@@ -653,29 +733,36 @@ pub fn read_workspace_index(
     let root_dir = parent(manifest);
     let root = read_manifest(fs, manifest)?;
     let mut root_limits = root.limits.clone();
-    let workspace = root.workspace.clone().unwrap_or_default();
-    let mut queue: VecDeque<(String, bool)> = VecDeque::new();
+    // Members first, so that a crate both reach is one.
+    let mut members: VecDeque<String> = VecDeque::new();
+    let mut others: VecDeque<String> = VecDeque::new();
     if root.package.is_some() {
-        queue.push_back((root_dir.clone(), true));
+        members.push_back(root_dir.clone());
     }
-    if root.workspace.is_some() {
-        for member in members_of(fs, &root_dir, &workspace, &mut root_limits) {
-            queue.push_back((member, true));
-        }
+    // A member the root lists from outside its folder is found from the root alone.
+    let listed = root.workspace.clone().map(|section| Workspace {
+        dir: root_dir.clone(),
+        section: Rc::new(section),
+    });
+    if let Some(workspace) = &listed {
+        members.extend(members_of(fs, workspace, &mut root_limits));
     }
 
     let mut workspaces = Workspaces {
         fs,
         read: HashMap::new(),
     };
-    // A member the root lists from outside its folder is found from the root alone.
-    let listed = root.workspace.is_some().then(|| Workspace {
-        dir: root_dir.clone(),
-        section: Rc::new(workspace.clone()),
-    });
+    let patches = patches_from(fs, &root_dir, &root, &mut workspaces);
+    let place = |base: &str, spec: &DependencySpec| {
+        path_of(fs, base, spec).or_else(|| patch_for(&patches, spec).map(|one| one.dir.clone()))
+    };
     let mut pending: Vec<Pending> = Vec::new();
     let mut seen: HashSet<String> = HashSet::new();
-    while let Some((dir, member)) = queue.pop_front() {
+    while let Some((dir, member)) = members
+        .pop_front()
+        .map(|dir| (dir, true))
+        .or_else(|| others.pop_front().map(|dir| (dir, false)))
+    {
         if !seen.insert(dir.clone()) {
             continue;
         }
@@ -708,8 +795,19 @@ pub fn read_workspace_index(
         for spec in &one.package.dependencies {
             match one.effective(spec) {
                 Some((base, effective)) => {
-                    if let Some(found) = path_of(fs, base, effective) {
-                        queue.push_back((found, false));
+                    if let Some(found) = place(base, effective) {
+                        // A member's path dependency under the root is a member too. What `[patch]`
+                        // puts in is not: the manifest names no path.
+                        let joins = one.member
+                            && effective.path.is_some()
+                            && listed.as_ref().is_some_and(|workspace| {
+                                is_under(&found, &workspace.dir) && !workspace.excludes(&found)
+                            });
+                        if joins {
+                            members.push_back(found);
+                        } else {
+                            others.push_back(found);
+                        }
                     }
                 }
                 None => missing.push(format!(
@@ -739,7 +837,7 @@ pub fn read_workspace_index(
             let Some((base, effective)) = one.effective(spec) else {
                 continue;
             };
-            let found = path_of(fs, base, effective).and_then(|dir| ids.get(&dir));
+            let found = place(base, effective).and_then(|dir| ids.get(&dir));
             let target = match found {
                 Some(id) => DependencyTarget::InRepository(*id),
                 None => DependencyTarget::Foreign(
@@ -941,7 +1039,8 @@ mod tests {
                 ("testy", &DependencyTarget::Foreign("testy".to_owned())),
             ]
         );
-        assert!(!index.crates[2].workspace_member);
+        // A member's path dependency under the root is a member, listed or not.
+        assert!(index.crates[2].workspace_member);
 
         let core = &index.crates[1].targets[0].tree;
         let names: Vec<(String, ModKind, &str)> = core
@@ -976,6 +1075,11 @@ mod tests {
                     ModKind::File,
                     "crates/core/src/a_test.rs"
                 ),
+                (
+                    "gone".to_owned(),
+                    ModKind::Missing,
+                    "crates/core/src/lib.rs"
+                ),
             ]
         );
         assert!(index.places["crates/core/src/a_test.rs"].test);
@@ -995,25 +1099,25 @@ mod tests {
         let index = read_workspace_index(&fs, "Cargo.toml").unwrap();
         let lib = Some(TargetKind::Lib);
         assert_eq!(
-            index.extern_prelude(Some(0), lib, false, "gb"),
+            index.declared_crate(Some(0), lib, false, "gb"),
             Some(CrateRef::InRepository(1))
         );
-        assert_eq!(index.extern_prelude(Some(0), lib, false, "testy"), None);
+        assert_eq!(index.declared_crate(Some(0), lib, false, "testy"), None);
         assert_eq!(
-            index.extern_prelude(Some(0), lib, true, "testy"),
+            index.declared_crate(Some(0), lib, true, "testy"),
             Some(CrateRef::Foreign("testy".to_owned()))
         );
-        assert_eq!(index.extern_prelude(Some(0), lib, false, "my_app"), None);
+        assert_eq!(index.declared_crate(Some(0), lib, false, "my_app"), None);
         assert_eq!(
-            index.extern_prelude(Some(0), Some(TargetKind::Bin), false, "my_app"),
+            index.declared_crate(Some(0), Some(TargetKind::Bin), false, "my_app"),
             Some(CrateRef::InRepository(0))
         );
         assert_eq!(
-            index.extern_prelude(Some(0), Some(TargetKind::Build), false, "gb"),
+            index.declared_crate(Some(0), Some(TargetKind::Build), false, "gb"),
             None
         );
         assert_eq!(
-            index.extern_prelude(None, None, false, "std"),
+            index.declared_crate(None, None, false, "std"),
             Some(CrateRef::Builtin("std".to_owned()))
         );
     }

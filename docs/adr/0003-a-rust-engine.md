@@ -142,7 +142,9 @@ repository (or for a ref, below), and shared by its extractor and its resolver.
 
 - **The crates, from the `Cargo.toml` files, read through the core's `FileSystem` port.** The
   pack does not run `cargo metadata`. It reads the manifests itself:
-  - the root manifest's `[workspace]` `members` and `exclude`;
+  - the root manifest's `[workspace]` `members` and `exclude`, read as Cargo reads them: a
+    member's path dependency under the root is a member too, and `exclude` does not take out a
+    folder a `members` entry names outright;
   - each package's name, `[lib]` name (default: the package name with `-` as `_`), and targets
     (explicit `[lib]`/`[[bin]]`/`[[test]]`/`[[example]]`/`[[bench]]`, Cargo's auto-discovery
     under `src/`, `src/bin/`, `tests/`, `examples/` and `benches/` unless an `auto*` key turns it
@@ -153,7 +155,10 @@ repository (or for a ref, below), and shared by its extractor and its resolver.
     `[lib]` name, which is the key with `-` as `_` for a crate outside the repository. The
     `[workspace.dependencies]` are those of the package's own workspace, found as Cargo finds it
     (its own `[workspace]`, `package.workspace`, or the nearest root above that does not exclude
-    it), not always the scope's.
+    it), not always the scope's;
+  - the workspace root's `[patch]` and `[replace]`: a dependency whose source, package name and
+    version one applies to is the crate its `path` names. One that Cargo would leave unused, for
+    its version, is left unused. Cargo's own configuration (`.cargo/config.toml`) is not read.
   - A `path` dependency inside the repository is read in turn, whether or not it is a workspace
     member.
 
@@ -177,14 +182,18 @@ repository (or for a ref, below), and shared by its extractor and its resolver.
   is found as rustc finds it:
   1. Start from the declaring file's **module directory**. That is the file's own directory for
      a crate root or a `mod.rs`, and `foo/` beside `foo.rs` for any other file.
-  2. Add one directory per inline `mod` enclosing the declaration.
+  2. Add one directory per inline `mod` enclosing the declaration. `#[path = "dir"]` on an inline
+     `mod` gives that directory instead, relative to the enclosing inline `mod`'s directory, or
+     to the file's own directory when there is none.
   3. The file is `x.rs` or `x/mod.rs` there; both existing is an error, as rustc says.
 
   So `mod inner { mod x; }` in `src/b.rs` is `src/b/inner/x.rs` (or `src/b/inner/x/mod.rs`). An
   inline `mod x { … }` is a module in the declaring file. A `mod` behind a `#[cfg(…)]` is walked:
   the tree is read as written, not per configuration. Two declarations of one name are the
   variants a `cfg` picks between: both are walked, and a path through the name reaches the one
-  with a file of its own. A `#[path = "…"]` module is recorded as unsupported and not walked.
+  with a file of its own. An out-of-line `#[path = "…"] mod x;` is recorded as unsupported and
+  not walked. A `mod x;` with no file is recorded as having none, so that a path into it is a
+  limit, and never an edge to the module above it.
 
 So a file's facts depend on the `mod` tree and `Cargo.toml`, not on its text alone. A host that
 keeps facts (the LSP, #175) re-reads a crate's facts when a `mod` declaration or a `Cargo.toml`
@@ -245,6 +254,7 @@ next scope and the next rule. A path of one segment (`use log;`) may name any of
    - What the alias names is read off the index, through re-exports, when its target is in the
      repository. After `use crate::util::log;`, where `log` is a function, `log::warn!()` is the
      crate `log`.
+   - Two `use`s that bind one name under different `cfg`s are both expanded.
    - When it cannot be known (the target is in a foreign crate, or behind a glob) and no crate in
      the extern prelude has the alias's name, the alias is the only reading, and is expanded.
    - When it cannot be known and a crate does have that name, the crate is read if both readings
@@ -258,12 +268,22 @@ next scope and the next rule. A path of one segment (`use log;`) may name any of
    `mod x;`** declared in scope reads as `self::x…`, an edge into the child's file. This holds
    in a `use` as in a body: `mod domain; pub use domain::Ledger;` and a call to
    `domain::open()` in `lib.rs` are both `crate::domain`, with the bindings `Ledger` and `open`.
+   - **Then, in the same scope, a name a glob over an in-repository module brings in,** before any
+     outer scope and before the extern prelude. The index says what such a module shows to the
+     importing one, through its re-exports and its own globs. A module brought in so is an edge to
+     that module: after `use super::*;`, `config::own()` is `crate::config` even beside a
+     dependency on `config`. Anything else is no edge, since the glob's own carries it. Three
+     cases go on to rule 5: a glob over a foreign crate, which cannot be read; a glob that brings
+     in a crate by the name the target itself has for it; and an import's path, which rustc
+     refuses when a glob and a crate both have its name (there the glob is asked after rule 5).
 4. **`crate`, `self` or `super`:** made crate-absolute from the module path at the position (above).
    A `super` past the crate root is a limit.
 5. **`::name`, or a name in the target's extern prelude:** an edge into that crate, by its
    identity. The extern prelude is the package's dependencies, by the names it writes them, and
    `std`, `core` and `alloc`; `proc_macro` in a proc-macro crate; and, in a bin, test, example or
-   bench target, the package's own library by its library name.
+   bench target, the package's own library by its library name. An `extern crate a as b;` at the
+   crate root puts `b` there for every module, and `extern crate self as b;` makes `b` the crate
+   itself.
 6. **A name of the language prelude, the tool prelude, or a primitive type:** no edge, as a
    JavaScript global (`Array`, `Map`) is none for the TypeScript pack.
    - The tool prelude is `rustfmt`, `clippy`, `diagnostic`, `miri` and `rust_analyzer`. So
@@ -281,7 +301,7 @@ next scope and the next rule. A path of one segment (`use log;`) may name any of
    - With a glob `use m::*` in scope, it is taken to come through a glob, and is no edge: the
      glob's own edge (`m`, a `namespace` binding) already carries the dependency, as
      `import * as m` does. `use foo::*; Bar::new()` records the edge to `foo` once, from the
-     `use`. Glob-imported names are never expanded: that would mean reading `foo`'s surface.
+     `use`. Only a module of the repository is told apart (rule 3).
    - With no glob in scope, it is no edge and records a limit.
 
    It is never an unresolved edge, so `resolve.unresolved: error` does not fire on names the
@@ -400,8 +420,9 @@ one alone after the TypeScript engine retires. `architecture.schema.json` does n
 
 #### `#[cfg(test)]`
 
-The Rust pack skips every item under `#[cfg(test)]` (a test module's `use`s, paths, members,
-calls and exports), and records each skipped item as a limit. It does not guess.
+The Rust pack skips whatever `#[cfg(test)]` is written on: an item (a test module's `use`s, paths,
+members, calls and exports), a statement, a block, an expression, a field, a variant, a match arm
+or a parameter. It records each as a limit. It does not guess.
 
 - A TypeScript policy tells tests apart by their paths, and an inline Rust test module has no
   path of its own. Skipping is what keeps a production layer's rules from firing on its own
@@ -409,7 +430,9 @@ calls and exports), and records each skipped item as a limit. It does not guess.
 - One exception: an out-of-line `#[cfg(test)] mod x_test;` is still an edge. Without it the
   test file is an orphan, and omni-template's xtask requires exactly that declaration. The same
   holds for an out-of-line `mod x;` nested inside an inline `#[cfg(test)]` module
-  (`#[cfg(test)] mod tests { mod helpers; }`), whose other contents are still skipped.
+  (`#[cfg(test)] mod tests { mod helpers; }`), whose other contents are still skipped. The test
+  file's own contents are read, since its path tells it apart, with the dev-dependencies in its
+  extern prelude. A file headed `#![cfg(test)]` is a test file however it is declared.
 - #170 may add a Rust scope option to read test items. It is the pack's own option, not
   manifest vocabulary.
 
@@ -426,9 +449,13 @@ and never turned into an edge, a binding or a site. The Rust pack's limits are:
 - a file under a target root that the `mod` tree does not reach, and a file under no target root;
 - a `super` past the crate root;
 - a path whose first segment the pack cannot attribute, with no glob `use` in scope, or that may
-  start at an alias or at a crate, when the pack cannot tell which;
-- a `mod x;` whose file does not exist, or whose declaring file the `mod` tree does not reach;
-- a skipped `#[cfg(test)]` item.
+  start at an alias or at a crate, when the pack cannot tell which. One such case is an import
+  from a foreign crate whose kind is unknown, named as another dependency is: after
+  `use test_strategy::proptest;` (a macro), `use proptest::prelude::*;` is the crate `proptest` to
+  rustc, and a limit here, so that line gives no edge to `proptest`;
+- a `mod x;` whose file does not exist, or whose declaring file the `mod` tree does not reach, and
+  a path into a module whose file does not exist;
+- whatever is skipped under `#[cfg(test)]`.
 
 Two forms are not limits but **unresolved edges**: `#[path = "…"] mod x;` and
 `include!("…")`. Each is an edge (`…::x` for the module, and the literal path for `include!`)

@@ -3,7 +3,7 @@
 
 use syn::ext::IdentExt;
 use syn::punctuated::Punctuated;
-use syn::{Attribute, Ident, Item, Meta, Token};
+use syn::{Attribute, Expr, Ident, Item, Lit, Meta, Token};
 
 /// The name an identifier stands for: `r#type` is the name `type`.
 pub fn name_of(ident: &Ident) -> String {
@@ -97,6 +97,71 @@ pub fn has_conditional_path(attrs: &[Attribute]) -> bool {
 /// Whether the attributes carry `#[path = "…"]`.
 pub fn has_path_attribute(attrs: &[Attribute]) -> bool {
     attrs.iter().any(|attr| attr.path().is_ident("path"))
+}
+
+/// What `#[path = "…"]` names, when it is a plain string.
+pub fn path_attribute(attrs: &[Attribute]) -> Option<String> {
+    attrs.iter().find_map(|attr| match &attr.meta {
+        Meta::NameValue(named) if named.path.is_ident("path") => match &named.value {
+            Expr::Lit(literal) => match &literal.lit {
+                Lit::Str(text) => Some(text.value()),
+                _ => None,
+            },
+            _ => None,
+        },
+        _ => None,
+    })
+}
+
+/// Whether the attributes gate what they are written on by any `cfg`.
+pub fn is_gated(attrs: &[Attribute]) -> bool {
+    attrs.iter().any(|attr| attr.path().is_ident("cfg"))
+}
+
+/// An expression's outer attributes.
+pub fn expr_attrs(expr: &Expr) -> &[Attribute] {
+    match expr {
+        Expr::Array(one) => &one.attrs,
+        Expr::Assign(one) => &one.attrs,
+        Expr::Async(one) => &one.attrs,
+        Expr::Await(one) => &one.attrs,
+        Expr::Binary(one) => &one.attrs,
+        Expr::Block(one) => &one.attrs,
+        Expr::Break(one) => &one.attrs,
+        Expr::Call(one) => &one.attrs,
+        Expr::Cast(one) => &one.attrs,
+        Expr::Closure(one) => &one.attrs,
+        Expr::Const(one) => &one.attrs,
+        Expr::Continue(one) => &one.attrs,
+        Expr::Field(one) => &one.attrs,
+        Expr::ForLoop(one) => &one.attrs,
+        Expr::Group(one) => &one.attrs,
+        Expr::If(one) => &one.attrs,
+        Expr::Index(one) => &one.attrs,
+        Expr::Infer(one) => &one.attrs,
+        Expr::Let(one) => &one.attrs,
+        Expr::Lit(one) => &one.attrs,
+        Expr::Loop(one) => &one.attrs,
+        Expr::Macro(one) => &one.attrs,
+        Expr::Match(one) => &one.attrs,
+        Expr::MethodCall(one) => &one.attrs,
+        Expr::Paren(one) => &one.attrs,
+        Expr::Path(one) => &one.attrs,
+        Expr::Range(one) => &one.attrs,
+        Expr::RawAddr(one) => &one.attrs,
+        Expr::Reference(one) => &one.attrs,
+        Expr::Repeat(one) => &one.attrs,
+        Expr::Return(one) => &one.attrs,
+        Expr::Struct(one) => &one.attrs,
+        Expr::Try(one) => &one.attrs,
+        Expr::TryBlock(one) => &one.attrs,
+        Expr::Tuple(one) => &one.attrs,
+        Expr::Unary(one) => &one.attrs,
+        Expr::Unsafe(one) => &one.attrs,
+        Expr::While(one) => &one.attrs,
+        Expr::Yield(one) => &one.attrs,
+        _ => &[],
+    }
 }
 
 /// An item's outer attributes.

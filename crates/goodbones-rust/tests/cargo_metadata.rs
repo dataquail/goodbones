@@ -162,8 +162,10 @@ fn the_index_reads_the_omni_workspace_as_cargo_does() -> Result<(), String> {
 /// What the omni workspace does not have: a root package, every target kind, discovered and
 /// declared, a proc-macro, renames, inherited, dev, build and target-specific dependencies, and
 /// an excluded folder that is still a path dependency, target paths written with `.` and `..`,
-/// and a path dependency that inherits from a workspace of its own.
-const EVERY_SHAPE: [(&str, &str); 30] = [
+/// a path dependency that inherits from a workspace of its own, a member listed under an
+/// excluded folder, and members only because a member has a path dependency on them, through
+/// another such one.
+const EVERY_SHAPE: [(&str, &str); 36] = [
     (
         "Cargo.toml",
         r#"[package]
@@ -172,8 +174,8 @@ version = "0.0.0"
 edition = "2024"
 
 [workspace]
-members = ["crates/*", "tools/gen"]
-exclude = ["crates/left-out", "other"]
+members = ["crates/*", "tools/gen", "vendor/kept"]
+exclude = ["crates/left-out", "other", "vendor"]
 
 [workspace.dependencies]
 core-lib = { path = "crates/core-lib" }
@@ -244,17 +246,32 @@ shared.workspace = true
         "[package]\nname = \"near\"\nversion = \"0.0.0\"\nedition = \"2024\"\n",
     ),
     ("other/near/src/lib.rs", ""),
+    (
+        "vendor/kept/Cargo.toml",
+        "[package]\nname = \"kept\"\nversion = \"0.0.0\"\nedition = \"2024\"\n\n[dev-dependencies]\nkernel = { path = \"../../deep/kernel\" }\n",
+    ),
+    ("vendor/kept/src/lib.rs", ""),
+    (
+        "deep/kernel/Cargo.toml",
+        "[package]\nname = \"kernel\"\nversion = \"0.0.0\"\nedition = \"2024\"\n\n[dependencies]\nsubstrate = { path = \"../substrate\" }\n",
+    ),
+    ("deep/kernel/src/lib.rs", ""),
+    (
+        "deep/substrate/Cargo.toml",
+        "[package]\nname = \"substrate\"\nversion = \"0.0.0\"\nedition = \"2024\"\n",
+    ),
+    ("deep/substrate/src/lib.rs", ""),
 ];
 
-#[test]
-fn the_index_reads_every_shape_as_cargo_does() -> Result<(), String> {
+/// Writes a workspace to a folder of its own, locks it, and holds the index to cargo's answer.
+fn holds(files: &[(&str, &str)]) -> Result<(), String> {
     let scratch = tempfile::tempdir().map_err(|error| error.to_string())?;
     // macOS's temporary folder is a symlink, and cargo answers with real paths.
     let root = scratch
         .path()
         .canonicalize()
         .map_err(|error| error.to_string())?;
-    for (path, content) in EVERY_SHAPE {
+    for (path, content) in files {
         let path = root.join(path);
         if let Some(parent) = path.parent() {
             std::fs::create_dir_all(parent).map_err(|error| error.to_string())?;
@@ -265,4 +282,9 @@ fn the_index_reads_every_shape_as_cargo_does() -> Result<(), String> {
     let differences = differences(&root)?;
     assert!(differences.is_empty(), "{}", differences.join("\n"));
     Ok(())
+}
+
+#[test]
+fn the_index_reads_every_shape_as_cargo_does() -> Result<(), String> {
+    holds(&EVERY_SHAPE)
 }

@@ -34,10 +34,11 @@ oxc_ast_visit = "=0.154.0"
 oxc_parser = "=0.154.0"
 oxc_span = "=0.154.0"
 # The Rust pack: syn over proc-macro2 with span locations (a line and column outside a proc
-# macro), and the Cargo manifests read with toml.
+# macro), the Cargo manifests read with toml, and the versions `[patch]` goes by with semver.
 proc-macro2 = { version = "=1.0.107", features = ["span-locations"] }
 regress = "=0.12.0"
 saphyr-parser = "=0.4.1"
+semver = "=1.0.28"
 serde = { version = "=1.0.230", features = ["derive"] }
 serde_json = { version = "=1.0.157", features = ["preserve_order"] }
 sha2 = "=0.11.3"

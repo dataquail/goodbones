@@ -1,0 +1,481 @@
+//! What a name in a module stands for, as far as the index can tell: followed through `use`s,
+//! re-exports, globs and crates of the repository, with Rust's visibility, so that a path is read
+//! from the namespace rustc reads it from (ADR 3, "Which paths are edges").
+
+use std::collections::HashSet;
+
+use crate::modules::workspace::domain::workspace_index::{
+    CrateId, CrateRef, ModKind, ModNode, ModTree, TargetKind, WorkspaceIndex,
+};
+use crate::scope::{Reach, UseBinding};
+
+/// Which of Rust's namespaces a name is in. Only a name in the type namespace can start a path of
+/// two segments or more. Ordered by what several readings of one name come to: a type by any of
+/// them is a type, and it is a value only when nothing else may supply a type.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum NameKind {
+    /// No such name.
+    Absent,
+    /// A function, a const, a static or a macro, and nothing else by that name.
+    Value,
+    /// A foreign crate's name, or one the index cannot follow.
+    Unknown,
+    /// Another crate itself, by whatever name.
+    Crate,
+    /// A type, a trait or a module.
+    Type,
+}
+
+/// How many `use`s a name is followed through.
+const MAX_STEPS: usize = 16;
+
+/// A module of one target's tree.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+struct Module {
+    krate: CrateId,
+    target: usize,
+    node: usize,
+}
+
+/// The module a name is looked for from, which decides what is visible.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct Viewer {
+    pub krate: CrateId,
+    pub target: usize,
+    pub module: Vec<String>,
+}
+
+/// Where a path leads.
+enum Spot {
+    Module(Module),
+    /// A name that is not a module of the tree, in the module holding it.
+    Name(Module, String),
+    /// A foreign crate itself.
+    Crate,
+    Unknown,
+}
+
+/// A `use` binding already being followed, by the module and the name it binds.
+type Followed = (Module, String);
+
+fn chained(head: &[String], tail: &[String]) -> Vec<String> {
+    head.iter().chain(tail).cloned().collect()
+}
+
+struct Search<'i> {
+    index: &'i WorkspaceIndex,
+    seen: HashSet<(Module, String, Viewer)>,
+    /// A name led back to a module already counted.
+    looped: bool,
+}
+
+impl<'i> Search<'i> {
+    fn new(index: &'i WorkspaceIndex) -> Self {
+        Self {
+            index,
+            seen: HashSet::new(),
+            looped: false,
+        }
+    }
+
+    fn tree(&self, krate: CrateId, target: usize) -> Option<&'i ModTree> {
+        self.index
+            .krate(krate)
+            .and_then(|entry| entry.targets.get(target))
+            .map(|one| &one.tree)
+    }
+
+    fn node(&self, at: Module) -> Option<&'i ModNode> {
+        self.tree(at.krate, at.target)
+            .and_then(|tree| tree.node(at.node))
+    }
+
+    fn path_of(&self, at: Module) -> Vec<String> {
+        self.tree(at.krate, at.target)
+            .map(|tree| tree.path_of(at.node))
+            .unwrap_or_default()
+    }
+
+    /// Where a crate-absolute path leads, `of` seen from a target.
+    fn reach(
+        &self,
+        krate: CrateId,
+        target: usize,
+        of: &CrateRef,
+        path: &[String],
+        steps: usize,
+        followed: &[Followed],
+    ) -> Vec<Spot> {
+        match of {
+            CrateRef::Own => self.walk(krate, target, path, steps, followed),
+            CrateRef::InRepository(id) => {
+                let lib = self.index.krate(*id).and_then(|entry| {
+                    entry
+                        .targets
+                        .iter()
+                        .position(|one| one.kind == TargetKind::Lib)
+                });
+                match lib {
+                    Some(lib) => self.walk(*id, lib, path, steps, followed),
+                    None => vec![Spot::Unknown],
+                }
+            }
+            CrateRef::Foreign(_) | CrateRef::Builtin(_) if path.is_empty() => vec![Spot::Crate],
+            CrateRef::Foreign(_) | CrateRef::Builtin(_) => vec![Spot::Unknown],
+        }
+    }
+
+    /// Where a path from a target's root leads: down its modules, then through a re-export.
+    fn walk(
+        &self,
+        krate: CrateId,
+        target: usize,
+        path: &[String],
+        steps: usize,
+        followed: &[Followed],
+    ) -> Vec<Spot> {
+        let Some(tree) = self.tree(krate, target) else {
+            return vec![Spot::Unknown];
+        };
+        let (variants, taken) = tree.variants(path);
+        let rest = path.get(taken..).unwrap_or_default();
+        let mut spots = Vec::new();
+        for node in variants {
+            let at = Module {
+                krate,
+                target,
+                node,
+            };
+            match rest {
+                [] => spots.push(Spot::Module(at)),
+                [name] => spots.push(Spot::Name(at, name.clone())),
+                _ => spots.extend(self.through_uses(at, rest, steps, followed, true)),
+            }
+        }
+        if spots.is_empty() {
+            spots.push(Spot::Unknown);
+        }
+        spots
+    }
+
+    /// Where a path leads when a `use` or a glob of the module binds its first segment.
+    fn through_uses(
+        &self,
+        at: Module,
+        path: &[String],
+        steps: usize,
+        followed: &[Followed],
+        globs: bool,
+    ) -> Vec<Spot> {
+        let (Some(node), Some((first, rest))) = (self.node(at), path.split_first()) else {
+            return Vec::new();
+        };
+        if steps >= MAX_STEPS {
+            return vec![Spot::Unknown];
+        }
+        let key = (at, first.clone());
+        let mut spots = Vec::new();
+        if let Some(bindings) = node.names.uses.get(first)
+            && !followed.contains(&key)
+        {
+            let mut followed = followed.to_vec();
+            followed.push(key);
+            for binding in bindings {
+                // A function or a macro cannot start a longer path.
+                if !rest.is_empty()
+                    && Search::new(self.index).bound(at, binding, steps + 1, &followed)
+                        == NameKind::Value
+                {
+                    continue;
+                }
+                spots.extend(self.locate(
+                    at,
+                    &chained(&binding.path, rest),
+                    binding.absolute,
+                    steps + 1,
+                    &followed,
+                    globs,
+                ));
+            }
+        }
+        if spots.is_empty() && globs {
+            for glob in &node.names.globs {
+                let supplied =
+                    Search::new(self.index).through_glob(at, glob, first, steps + 1, followed);
+                if supplied >= NameKind::Crate {
+                    spots.extend(self.locate(
+                        at,
+                        &chained(&glob.path, path),
+                        glob.absolute,
+                        steps + 1,
+                        followed,
+                        false,
+                    ));
+                }
+            }
+        }
+        spots
+    }
+
+    /// Where the path of a `use` in the module `at` leads. `globs` is off for a glob's own path,
+    /// which is not looked for behind the module's other globs.
+    fn locate(
+        &self,
+        at: Module,
+        path: &[String],
+        absolute: bool,
+        steps: usize,
+        followed: &[Followed],
+        globs: bool,
+    ) -> Vec<Spot> {
+        let (Some(node), Some((first, rest))) = (self.node(at), path.split_first()) else {
+            return vec![Spot::Unknown];
+        };
+        if steps >= MAX_STEPS {
+            return vec![Spot::Unknown];
+        }
+        let own = |path: &[String]| self.walk(at.krate, at.target, path, steps, followed);
+        if !absolute {
+            match first.as_str() {
+                "crate" => return own(rest),
+                "self" | "super" => {
+                    let mut module = self.path_of(at);
+                    let mut rest = path;
+                    while let Some((step, after)) = rest.split_first() {
+                        match step.as_str() {
+                            "self" => {}
+                            "super" if module.pop().is_some() => {}
+                            "super" => return vec![Spot::Unknown],
+                            _ => break,
+                        }
+                        rest = after;
+                    }
+                    return own(&chained(&module, rest));
+                }
+                _ => {}
+            }
+            if node.children.contains_key(first) {
+                return own(&chained(&self.path_of(at), path));
+            }
+            let spots = self.through_uses(at, path, steps, followed, false);
+            if !spots.is_empty() {
+                return spots;
+            }
+            if rest.is_empty()
+                && (node.names.types.contains_key(first) || node.names.values.contains(first))
+            {
+                return vec![Spot::Name(at, first.clone())];
+            }
+            if node.names.types.contains_key(first) {
+                return vec![Spot::Unknown];
+            }
+        }
+        let mut spots: Vec<Spot> = self
+            .index
+            .extern_prelude(Some(at.krate), Some(at.target), node.test, first)
+            .iter()
+            .flat_map(|of| self.reach(at.krate, at.target, of, rest, steps, followed))
+            .collect();
+        if spots.is_empty() && !absolute && globs {
+            spots = self.through_uses(at, path, steps, followed, true);
+        }
+        if spots.is_empty() {
+            spots.push(Spot::Unknown);
+        }
+        spots
+    }
+
+    /// The namespace of what one `use` binds.
+    fn bound(
+        &mut self,
+        at: Module,
+        binding: &UseBinding,
+        steps: usize,
+        followed: &[Followed],
+    ) -> NameKind {
+        let viewer = self.viewer(at);
+        let found = self
+            .locate(at, &binding.path, binding.absolute, steps, followed, true)
+            .into_iter()
+            .map(|spot| self.kind_of(spot, &viewer, steps, followed))
+            .max();
+        match found {
+            // It binds something, which a macro may have written.
+            None | Some(NameKind::Absent) if !self.looped => NameKind::Unknown,
+            found => found.unwrap_or(NameKind::Absent),
+        }
+    }
+
+    fn viewer(&self, at: Module) -> Viewer {
+        Viewer {
+            krate: at.krate,
+            target: at.target,
+            module: self.path_of(at),
+        }
+    }
+
+    fn kind_of(
+        &mut self,
+        spot: Spot,
+        viewer: &Viewer,
+        steps: usize,
+        followed: &[Followed],
+    ) -> NameKind {
+        match spot {
+            Spot::Crate => NameKind::Crate,
+            Spot::Module(at) if at.node == 0 && at.krate != viewer.krate => NameKind::Crate,
+            Spot::Module(_) => NameKind::Type,
+            Spot::Unknown => NameKind::Unknown,
+            Spot::Name(at, name) => self.in_module(at, &name, viewer, steps, followed),
+        }
+    }
+
+    /// What a module supplies under a name to the module looking.
+    fn in_module(
+        &mut self,
+        at: Module,
+        name: &str,
+        viewer: &Viewer,
+        steps: usize,
+        followed: &[Followed],
+    ) -> NameKind {
+        let Some(node) = self.node(at) else {
+            return NameKind::Unknown;
+        };
+        if matches!(node.kind, ModKind::PathAttribute | ModKind::Missing) || steps >= MAX_STEPS {
+            return NameKind::Unknown;
+        }
+        // Globs may lead back here; what this module supplies is already counted.
+        if !self.seen.insert((at, name.to_owned(), viewer.clone())) {
+            self.looped = true;
+            return NameKind::Absent;
+        }
+        let path = self.path_of(at);
+        let same = at.krate == viewer.krate && at.target == viewer.target;
+        let visible = |reach: &Reach| reach.covers(&path, same, &viewer.module);
+        let declared = [&node.names.types, &node.names.modules];
+        if declared
+            .iter()
+            .filter_map(|names| names.get(name))
+            .flatten()
+            .any(visible)
+        {
+            return NameKind::Type;
+        }
+        let macro_at_root = at.node == 0
+            && self
+                .tree(at.krate, at.target)
+                .is_some_and(|tree| tree.exported_macros.contains(name));
+        let mut found = if node.names.values.contains(name) || macro_at_root {
+            NameKind::Value
+        } else {
+            NameKind::Absent
+        };
+        let key = (at, name.to_owned());
+        if let Some(bindings) = node.names.uses.get(name)
+            && !followed.contains(&key)
+        {
+            let mut followed = followed.to_vec();
+            followed.push(key);
+            for binding in bindings.iter().filter(|one| visible(&one.reach)) {
+                found = found.max(self.bound(at, binding, steps + 1, &followed));
+            }
+        }
+        for glob in node.names.globs.iter().filter(|one| visible(&one.reach)) {
+            if found == NameKind::Type {
+                break;
+            }
+            found = found.max(self.through_glob(at, glob, name, steps + 1, followed));
+        }
+        found
+    }
+
+    /// What a glob of the module `at` supplies under a name.
+    fn through_glob(
+        &mut self,
+        at: Module,
+        glob: &UseBinding,
+        name: &str,
+        steps: usize,
+        followed: &[Followed],
+    ) -> NameKind {
+        let viewer = self.viewer(at);
+        self.locate(at, &glob.path, glob.absolute, steps, followed, false)
+            .into_iter()
+            .map(|spot| self.supplied(spot, name, &viewer, steps, followed))
+            .max()
+            .unwrap_or(NameKind::Unknown)
+    }
+
+    /// What a glob over a place supplies under a name.
+    fn supplied(
+        &mut self,
+        spot: Spot,
+        name: &str,
+        viewer: &Viewer,
+        steps: usize,
+        followed: &[Followed],
+    ) -> NameKind {
+        match spot {
+            Spot::Module(module) => self.in_module(module, name, viewer, steps, followed),
+            Spot::Crate | Spot::Unknown => NameKind::Unknown,
+            Spot::Name(at, of) => {
+                let Some(node) = self.node(at) else {
+                    return NameKind::Unknown;
+                };
+                // An enum: its variants start no longer path.
+                if node.names.types.contains_key(&of) {
+                    return NameKind::Absent;
+                }
+                let key = (at, of.clone());
+                let bindings = node.names.uses.get(&of);
+                if steps >= MAX_STEPS || followed.contains(&key) {
+                    return NameKind::Unknown;
+                }
+                let mut followed = followed.to_vec();
+                followed.push(key);
+                bindings
+                    .into_iter()
+                    .flatten()
+                    .flat_map(|one| {
+                        self.locate(at, &one.path, one.absolute, steps + 1, &followed, true)
+                    })
+                    .collect::<Vec<_>>()
+                    .into_iter()
+                    .map(|spot| self.supplied(spot, name, viewer, steps + 1, &followed))
+                    .max()
+                    .unwrap_or(NameKind::Unknown)
+            }
+        }
+    }
+}
+
+impl WorkspaceIndex {
+    /// The namespace of the name a crate-absolute path ends at.
+    pub fn name_kind(&self, viewer: &Viewer, of: &CrateRef, path: &[String]) -> NameKind {
+        let mut search = Search::new(self);
+        search
+            .reach(viewer.krate, viewer.target, of, path, 0, &[])
+            .into_iter()
+            .map(|spot| search.kind_of(spot, viewer, 0, &[]))
+            .max()
+            .unwrap_or(NameKind::Unknown)
+    }
+
+    /// What a glob over a crate-absolute path supplies under a name.
+    pub fn glob_supplies(
+        &self,
+        viewer: &Viewer,
+        of: &CrateRef,
+        path: &[String],
+        name: &str,
+    ) -> NameKind {
+        let mut search = Search::new(self);
+        search
+            .reach(viewer.krate, viewer.target, of, path, 0, &[])
+            .into_iter()
+            .map(|spot| search.supplied(spot, name, viewer, 0, &[]))
+            .max()
+            .unwrap_or(NameKind::Unknown)
+    }
+}

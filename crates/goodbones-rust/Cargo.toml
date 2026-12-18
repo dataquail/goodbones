@@ -14,6 +14,7 @@ workspace = true
 goodbones-core.workspace = true
 indexmap.workspace = true
 proc-macro2.workspace = true
+semver.workspace = true
 serde_json.workspace = true
 syn.workspace = true
 thiserror.workspace = true

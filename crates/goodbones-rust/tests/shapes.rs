@@ -528,3 +528,382 @@ fn a_module_declared_inside_an_inline_test_module_is_still_an_edge() {
     );
     assert_eq!(seen.limits, ["an item under `#[cfg(test)]` is not read"]);
 }
+
+/// What one file of package `a` reads as, the rest of the package as given.
+fn within(files: &[(&str, &str)], file: &str) -> Seen {
+    let mut all = vec![(
+        "Cargo.toml",
+        "[package]\nname = \"a\"\n[dependencies]\nlog = \"1\"\nconfig = \"1\"\nserde = \"1\"\n",
+    )];
+    all.extend(files);
+    see(&all, file)
+}
+
+#[test]
+fn a_path_into_a_module_with_no_file_is_a_limit() {
+    let files = [
+        ("src/lib.rs", "mod b;\nmod gone;\nuse gone::Y;\n"),
+        (
+            "src/b.rs",
+            "use crate::gone::X;\nuse crate::gone::deep::Z;\n",
+        ),
+    ];
+    let seen = within(&files, "src/b.rs");
+    assert_eq!(seen.edges, Vec::<String>::new());
+    assert_eq!(
+        seen.limits,
+        [
+            "`crate::gone::X` goes through `mod gone;`, which has no file",
+            "`crate::gone::deep::Z` goes through `mod gone;`, which has no file"
+        ]
+    );
+    let seen = within(&files, "src/lib.rs");
+    assert_eq!(seen.edges, ["crate::b * -> src/b.rs"]);
+    assert_eq!(seen.limits.len(), 2, "{:?}", seen.limits);
+}
+
+#[test]
+fn a_path_attribute_on_an_inline_module_is_its_childrens_folder() {
+    let files = [
+        (
+            "src/lib.rs",
+            "#[path = \"odd\"] pub mod inl { pub mod leaf; }\npub mod b;\n#[path = \"../..\"] mod out { mod x; }\n",
+        ),
+        ("src/odd/leaf.rs", "pub struct Z;\n"),
+        (
+            "src/b.rs",
+            "use crate::inl::leaf::Z;\n#[path = \"two\"] mod c { mod d; #[path = \"three\"] mod e { mod f; } }\nmod g { #[path = \"four\"] mod h { mod i; } }\nuse crate::out::x::Y;\n",
+        ),
+        ("src/two/d.rs", ""),
+        ("src/two/three/f.rs", ""),
+        ("src/b/g/four/i.rs", ""),
+    ];
+    let seen = within(&files, "src/b.rs");
+    assert_eq!(
+        seen.edges,
+        [
+            "crate::inl::leaf Z -> src/odd/leaf.rs",
+            "crate::b::c::d * -> src/two/d.rs",
+            "crate::b::c::e::f * -> src/two/three/f.rs",
+            "crate::b::g::h::i * -> src/b/g/four/i.rs"
+        ]
+    );
+    assert_eq!(
+        seen.limits,
+        ["`crate::out::x::Y` goes through `mod x;`, which has no file"]
+    );
+    assert!(within(&files, "src/odd/leaf.rs").limits.is_empty());
+    let root = within(&files, "src/lib.rs");
+    assert!(root.limits[0].contains("outside the repository"));
+}
+
+#[test]
+fn one_file_may_be_two_modules() {
+    let files = [
+        (
+            "src/lib.rs",
+            "mod leaf;\n#[path = \".\"] mod again { pub mod leaf; }\nmod b;\n",
+        ),
+        ("src/leaf.rs", ""),
+        ("src/b.rs", "use crate::again::leaf::Z;\n"),
+    ];
+    let seen = within(&files, "src/b.rs");
+    assert_eq!(seen.edges, ["crate::again::leaf Z -> src/leaf.rs"]);
+}
+
+#[test]
+fn a_glob_over_the_same_module_may_supply_a_type_beside_a_value() {
+    let seen = within(
+        &[
+            ("src/lib.rs", "mod util;\nmod inner;\nmod user;\n"),
+            ("src/util.rs", "pub fn log() {}\npub use crate::inner::*;\n"),
+            ("src/inner.rs", "pub mod log { pub fn warn() {} }\n"),
+            (
+                "src/user.rs",
+                "use crate::util::log;\nfn f() { log::warn(); }\n",
+            ),
+        ],
+        "src/user.rs",
+    );
+    assert_eq!(seen.edges, ["crate::util log,log -> src/util.rs"]);
+    assert!(seen.limits.is_empty(), "{:?}", seen.limits);
+    // A private module there is not supplied, so the name is the function's alone.
+    let seen = within(
+        &[
+            ("src/lib.rs", "mod util;\nmod inner;\nmod user;\n"),
+            ("src/util.rs", "pub fn log() {}\npub use crate::inner::*;\n"),
+            ("src/inner.rs", "mod log { pub fn warn() {} }\n"),
+            (
+                "src/user.rs",
+                "use crate::util::log;\nfn f() { log::warn(); }\n",
+            ),
+        ],
+        "src/user.rs",
+    );
+    assert_eq!(
+        seen.edges,
+        ["crate::util log -> src/util.rs", "log warn -> log"]
+    );
+}
+
+#[test]
+fn a_macro_is_followed_through_the_re_exports_that_name_it() {
+    let files = [
+        (
+            "src/lib.rs",
+            "mod macros;\nmod util2;\nmod r2b;\nmod c;\nmod d;\n",
+        ),
+        (
+            "src/macros.rs",
+            "macro_rules! log { () => {} }\npub(crate) use log;\n",
+        ),
+        ("src/util2.rs", "pub fn log() {}\n"),
+        ("src/r2b.rs", "use crate::util2;\npub use util2::log;\n"),
+        (
+            "src/c.rs",
+            "use crate::macros::log;\nfn f() { log::warn!(); }\n",
+        ),
+        (
+            "src/d.rs",
+            "use crate::r2b::log;\nfn f() { log::warn!(); }\n",
+        ),
+    ];
+    let seen = within(&files, "src/c.rs");
+    assert_eq!(
+        seen.edges,
+        ["crate::macros log -> src/macros.rs", "log warn -> log"]
+    );
+    assert!(seen.limits.is_empty(), "{:?}", seen.limits);
+    let seen = within(&files, "src/d.rs");
+    assert_eq!(
+        seen.edges,
+        ["crate::r2b log -> src/r2b.rs", "log warn -> log"]
+    );
+    assert!(seen.limits.is_empty(), "{:?}", seen.limits);
+}
+
+#[test]
+fn a_member_listed_under_an_excluded_folder_is_one() {
+    let seen = see(
+        &[
+            (
+                "Cargo.toml",
+                "[workspace]\nmembers = [\"vendor/x\", \"vendor/g*\"]\nexclude = [\"vendor\"]\n",
+            ),
+            ("vendor/x/Cargo.toml", "[package]\nname = \"x\"\n"),
+            ("vendor/x/src/lib.rs", "mod a;\nuse crate::a::X;\n"),
+            ("vendor/x/src/a.rs", ""),
+            (
+                "vendor/globbed/Cargo.toml",
+                "[package]\nname = \"globbed\"\n",
+            ),
+            ("vendor/globbed/src/lib.rs", ""),
+        ],
+        "vendor/x/src/lib.rs",
+    );
+    assert_eq!(seen.edges, ["crate::a *,X -> vendor/x/src/a.rs"]);
+}
+
+#[test]
+fn a_name_a_glob_brings_in_comes_before_the_extern_prelude() {
+    let user = |source: &'static str| {
+        within(
+            &[
+                (
+                    "src/lib.rs",
+                    "mod config;\nmod user;\nmod prelude;\nuse serde;\npub struct S;\n",
+                ),
+                ("src/config.rs", ""),
+                ("src/prelude.rs", "pub use serde::*;\nmod config {}\n"),
+                ("src/user.rs", source),
+            ],
+            "src/user.rs",
+        )
+    };
+    let seen = user("use super::*;\nfn f() { config::own(); }\n");
+    assert_eq!(
+        seen.edges,
+        [
+            "crate * -> src/lib.rs",
+            "crate::config own -> src/config.rs"
+        ]
+    );
+    // In a block too, and before the names of the module around it.
+    let seen = user("use crate::prelude as config;\nfn f() { use super::*; config::own(); }\n");
+    assert_eq!(
+        seen.edges,
+        [
+            "crate::prelude * -> src/prelude.rs",
+            "crate * -> src/lib.rs",
+            "crate::config own -> src/config.rs"
+        ]
+    );
+    // A glob over a foreign crate, behind one over a module that does not show its own, cannot
+    // be read, and the declared crate wins.
+    let seen = user("use crate::prelude::*;\nfn f() { config::own(); }\n");
+    assert_eq!(
+        seen.edges,
+        ["crate::prelude * -> src/prelude.rs", "config own -> config"]
+    );
+    // The glob brings in the very crate, or a type its own edge carries.
+    let seen = user("use super::*;\nfn f() { serde::x(); S::new(); }\n");
+    assert_eq!(seen.edges, ["crate * -> src/lib.rs", "serde x -> serde"]);
+    // An import that could be either does not compile, so the crate it is.
+    let seen = user("use super::*;\nuse config::own;\n");
+    assert_eq!(
+        seen.edges,
+        ["crate * -> src/lib.rs", "config own -> config"]
+    );
+}
+
+#[test]
+fn a_patched_dependency_is_the_crate_in_the_repository() {
+    let files = |patch: &'static str, version: &'static str| {
+        [
+            ("Cargo.toml", patch),
+            (
+                "app/Cargo.toml",
+                "[package]\nname = \"app\"\n[dependencies]\nconfig = \"1\"\n",
+            ),
+            ("app/src/lib.rs", "use config::deep::X;\n"),
+            ("vendor/config/Cargo.toml", version),
+            ("vendor/config/src/lib.rs", "pub mod deep;\n"),
+            ("vendor/config/src/deep.rs", ""),
+        ]
+    };
+    let patch = "[workspace]\nmembers = [\"app\"]\n[patch.crates-io]\nconfig = { path = \"vendor/config\" }\n";
+    let replace = "[workspace]\nmembers = [\"app\"]\n[replace]\n\"config:1.2.0\" = { path = \"vendor/config\" }\n";
+    let one = "[package]\nname = \"config\"\nversion = \"1.2.0\"\n";
+    for manifest in [patch, replace] {
+        let seen = see(&files(manifest, one), "app/src/lib.rs");
+        assert_eq!(seen.edges, ["config::deep X -> vendor/config/src/deep.rs"]);
+        // Its own files are read as a crate's.
+        let seen = see(&files(manifest, one), "vendor/config/src/lib.rs");
+        assert_eq!(seen.edges, ["crate::deep * -> vendor/config/src/deep.rs"]);
+    }
+    // One whose version the dependency does not take is not used, as Cargo warns.
+    let two = "[package]\nname = \"config\"\nversion = \"2.0.0\"\n";
+    let seen = see(&files(patch, two), "app/src/lib.rs");
+    assert_eq!(seen.edges, ["config deep -> config"]);
+    // A member's own scope goes by its workspace's root.
+    let seen = see_under("app/Cargo.toml", &files(patch, one), "app/src/lib.rs");
+    assert_eq!(seen.edges, ["config::deep X -> vendor/config/src/deep.rs"]);
+}
+
+#[test]
+fn every_cfg_variant_of_an_alias_gets_its_edge() {
+    let seen = within(
+        &[
+            (
+                "src/lib.rs",
+                "mod pg;\nmod lite;\n#[cfg(unix)]\nuse crate::pg as db;\n#[cfg(not(unix))]\nuse crate::lite as db;\nfn f() { db::q(); db::deep::r(); }\n",
+            ),
+            ("src/pg.rs", "pub mod deep;\n"),
+            ("src/pg/deep.rs", ""),
+            ("src/lite.rs", "pub mod deep;\n"),
+            ("src/lite/deep.rs", ""),
+        ],
+        "src/lib.rs",
+    );
+    assert_eq!(
+        seen.edges,
+        [
+            "crate::pg *,*,q -> src/pg.rs",
+            "crate::lite *,*,q -> src/lite.rs",
+            "crate::pg::deep r -> src/pg/deep.rs",
+            "crate::lite::deep r -> src/lite/deep.rs"
+        ]
+    );
+    assert!(seen.limits.is_empty(), "{:?}", seen.limits);
+}
+
+#[test]
+fn a_file_headed_cfg_test_is_test_code() {
+    let files = [
+        (
+            "Cargo.toml",
+            "[package]\nname = \"a\"\n[dev-dependencies]\ntl = \"1\"\n",
+        ),
+        ("src/lib.rs", "mod t;\nmod u;\n"),
+        ("src/t.rs", "#![cfg(test)]\nuse tl::X;\nmod below;\n"),
+        ("src/t/below.rs", "use tl::Y;\n"),
+        ("src/u.rs", "use tl::X;\n"),
+    ];
+    let seen = see(&files, "src/t.rs");
+    assert_eq!(
+        seen.edges,
+        ["tl X -> tl", "crate::t::below * -> src/t/below.rs"]
+    );
+    assert!(seen.limits.is_empty(), "{:?}", seen.limits);
+    assert_eq!(see(&files, "src/t/below.rs").edges, ["tl Y -> tl"]);
+    assert_eq!(see(&files, "src/u.rs").limits.len(), 1);
+}
+
+#[test]
+fn cfg_test_gates_whatever_it_is_written_on() {
+    for source in [
+        "fn f() { #[cfg(test)] let _ = serde::y(); }",
+        "fn f() { #[cfg(test)] { serde::y(); } }",
+        "fn f() { #[cfg(test)] serde::y(); }",
+        "fn f() { #[cfg(test)] serde::y!(); }",
+        "fn f() { #[cfg(test)] a.b(serde::y()); }",
+        "fn f() { g(1, #[cfg(test)] serde::y()); }",
+        "fn f() { [#[cfg(test)] serde::y()]; }",
+        "fn f() { match 1 { #[cfg(test)] 2 => serde::y(), _ => 3 }; }",
+        "fn f() { S { #[cfg(test)] z: serde::y() }; }",
+        "fn f() { let S { #[cfg(test)] z: serde::Y, .. } = s; }",
+        "fn f(#[cfg(test)] y: serde::Y) {}",
+        "fn f<#[cfg(test)] Y: serde::Y>() {}",
+        "struct S { #[cfg(test)] z: serde::Y }",
+        "struct S(#[cfg(test)] serde::Y);",
+        "union U { #[cfg(test)] z: serde::Y, a: u8 }",
+        "enum E { #[cfg(test)] Z(serde::Y), A }",
+        "enum E { Z(#[cfg(test)] serde::Y), A }",
+        "type F = fn(#[cfg(test)] serde::Y);",
+    ] {
+        let seen = within(&[("src/lib.rs", source)], "src/lib.rs");
+        assert!(seen.edges.is_empty(), "{source}: {:?}", seen.edges);
+        assert_eq!(
+            seen.limits,
+            ["code under `#[cfg(test)]` is not read"],
+            "{source}"
+        );
+        assert!(!seen.members.contains(&"z".to_owned()), "{source}");
+        // Any other `cfg` is read.
+        let seen = within(
+            &[("src/lib.rs", &source.replace("(test)", "(unix)"))],
+            "src/lib.rs",
+        );
+        assert_eq!(seen.edges.len(), 1, "{source}: {:?}", seen.edges);
+    }
+}
+
+#[test]
+fn an_extern_crate_at_the_root_is_in_every_modules_prelude() {
+    let files = [
+        (
+            "src/lib.rs",
+            "extern crate self as app;\nextern crate serde as sd;\nmod b;\nmod c;\nuse app::c::W;\n",
+        ),
+        ("src/c.rs", ""),
+        (
+            "src/b.rs",
+            "use app::c::X;\nuse sd::Serialize;\nfn f() { ::app::c::g(); ::sd::h(); }\nmod inner { use app::c::Y; extern crate log as lg; }\nmod other { use lg::Z; }\n",
+        ),
+    ];
+    let seen = within(&files, "src/b.rs");
+    assert_eq!(
+        seen.edges,
+        [
+            "crate::c X,g,Y -> src/c.rs",
+            "serde Serialize,h -> serde",
+            "log * -> log"
+        ]
+    );
+    // One below the root binds its name in its own module alone.
+    assert_eq!(seen.limits.len(), 1, "{:?}", seen.limits);
+    assert!(seen.limits[0].contains("`lg::Z`"));
+    let root = within(&files, "src/lib.rs");
+    assert_eq!(root.edges[0], "serde * -> serde");
+    assert!(root.edges.contains(&"crate::c *,W -> src/c.rs".to_owned()));
+}

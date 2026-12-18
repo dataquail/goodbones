@@ -57,7 +57,6 @@ const languageOf = (parsed) => {
   };
 };
 
-
 // The stand-in for @goodbones/campaigns: it claims the family's keys and loads nothing.
 const campaignsStandIn = {
   id: "campaigns",
@@ -78,8 +77,7 @@ export const dumpCase = async (dir) => {
   process.chdir(dir);
 
   try {
-    const configPath =
-      options.manifest ?? path.basename(core.findManifestFile("."));
+    const configPath = options.manifest ?? path.basename(core.findManifestFile("."));
 
     const read = await core.readManifestFile(configPath);
     const languages = [languageOf(parsed)];
@@ -152,7 +150,9 @@ if (first === "--write") {
   for (const dir of casesUnder(path.resolve(second))) {
     const dumped = portable(await dumpCase(dir), dir);
     writeFileSync(path.join(dir, "expected.json"), `${JSON.stringify(dumped, null, 2)}\n`);
-    process.stdout.write(`${path.relative(root, dir)}: ${dumped.error === undefined ? "loads" : "refused"}\n`);
+    process.stdout.write(
+      `${path.relative(root, dir)}: ${dumped.error === undefined ? "loads" : "refused"}\n`,
+    );
   }
 } else if (first !== undefined) {
   const dir = path.resolve(first);

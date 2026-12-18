@@ -1,0 +1,3 @@
+//! The policy: a decoded and lowered manifest compiled, probed and routed to its languages.
+
+pub mod domain;

@@ -770,13 +770,28 @@ user can do.
   `ModuleFiles` port, so base mode can hand it the tree git holds at a ref; the TypeScript engine
   materializes that tree and loads the modules from it.
 - **The bounds** are constants in `crates/goodbones-js/src/bounds.rs`: 10 s for one import or
-  call (the first 60 s the engine itself spends answering `findAll` are not counted), 16 MiB of stack, 512 MiB of
-  memory, and 64 MiB and 512 levels for a value handed back. An error names the bound and the
-  module or `module#export`. `rquickjs` reads a stack limit above 16 MiB as none, and the process
+  call, its `findAll` queries included; 16 MiB of stack; 512 MiB of memory; 64 MiB and 512 levels
+  for a value handed back; 1 MiB of console output a load, then one line saying it was cut. An
+  error names the bound and the module or `module#export`. `rquickjs` reads a stack limit above 16 MiB as none, and the process
   then dies on a recursion, so the limit may not be raised.
+- **A `findAll` is bounded before it runs and left behind if it overstays.** ast-grep offers no
+  way to stop a query: its matches come one by one, but looking at a single node can take as long
+  as the rule makes it. So the query runs on the module's own thread, over a shared handle to the
+  tree (`SyntaxTree::shared`), and the caller stops waiting at the deadline. The matcher also
+  recurses, and a stack overflow ends the process on any thread, so a rule is measured first: 64
+  KiB of JSON, 64 levels, 32 `regex` (each may compile to 10 MiB), and 4 KiB for any one text in
+  it, which bounds how deep a pattern's syntax can nest. In a debug build 16 KiB of pattern still
+  fits that thread's stack and 32 KiB does not.
+- **Promises.** What a module queues as it loads runs before its exports are read, and what a call
+  queues runs before its answer is taken. A promise rejected and never handled fails the load or
+  the call, as it ends a Node process. (Node runs what a call queued once the whole run is over,
+  so a module whose later answers depend on such a job may answer differently here.)
+- **One realm a load**, as in Node: a module that replaces a built-in replaces it for the others.
+  What the engine itself reads with is captured before any module runs, so no module rewrites
+  another's ledger keys.
 - **A module that times out.** QuickJS looks at its interrupt between operations, and a few
-  built-ins written in C (`new Array(2 ** 31).join("")`) never do. So the engine runs on a thread
-  of its own, and one that overstays is left behind, busy until the built-in returns. After a
+  built-ins written in C (`new Array(2 ** 31).join("")`) never do, nor does a syntax query. So the engine runs on a thread
+  of its own, and one that overstays is left behind, busy until it returns. After a
   timeout that load's engine refuses every further call at once with the same error. A host that
   loads policies for as long as it lives (the LSP, #175) keeps one `Quarantine` and gives it to
   every engine (`JsOptions::with_quarantine`): a module that timed out is then not run again
@@ -786,7 +801,8 @@ user can do.
 **Modules the TypeScript engine accepts and this one refuses**, each with a sentence:
 
 - an import of a package, a `node:` module, an absolute path or a URL;
-- a module, or a sibling, outside the repository, through a symlink or not;
+- a module, or a sibling, outside the repository, through a symlink or not. The sentence is the
+  same whether the file exists, so a module cannot learn what else the machine holds;
 - CommonJS (`.cjs`, `module.exports`, `require`), told to use `export`;
 - TypeScript (`.ts`, `.mts`), which newer Nodes strip the types of;
 - a specifier with a query, a fragment or a percent escape;
@@ -798,12 +814,19 @@ user can do.
 - a module manifest holding what YAML could not (a `Map`, a class instance, a `RegExp`,
   `undefined`, a function outside a `fn` term), where the TypeScript engine accepts it in a place
   its codec never reads;
+- a call's `syntax` once the call has returned. Its `facts` stay readable, as in Node;
 - anything past a bound.
 
 **Where the two differ on purpose:**
 
-- **`console`** (`log`, `info`, `warn`, `error`, `debug`) writes to standard error. In the
-  TypeScript engine `console.log` writes to standard output, into the middle of `--json`.
+- **`console`** writes to standard error. In the TypeScript engine `console.log` writes to
+  standard output, into the middle of `--json`. The timers, the profiler and `clear` do nothing,
+  and `table` and `dir` print their value as JSON.
+- **Control characters** other than a newline and a tab are escaped (`\x1b`) in what a module
+  prints and in the text of its errors. The TypeScript engine passes them to the terminal.
+- **A subject's `range`** without a whole line at both ends is taken as no range. The ledger key is
+  the same; where the TypeScript engine goes on to show the line it prints `NaN` or fails, and
+  this one shows none.
 - **A predicate's subject must be a string**, an exception to Decision 8. The TypeScript engine
   records one such hit as `src/a.ts#undefined` (or `#7`) in the ledger and passes `check`, and
   with two in a file fails with `left.key.localeCompare is not a function`. This one refuses the

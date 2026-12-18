@@ -74,9 +74,25 @@ pub enum EvaluateError {
     Read(String),
 }
 
+/// The walked files of a loaded language's extensions (`collectFindings`'s `known` filter): a
+/// root naming another file is walked, and counted by the reports, but evaluated by no family.
+pub fn evaluated_files(policy: &LoadedPolicy<'_>, walked: &[String]) -> Vec<String> {
+    walked
+        .iter()
+        .filter(|file| {
+            let extension = paths::extname(file);
+            policy
+                .languages
+                .iter()
+                .any(|language| language.extensions().contains(&extension))
+        })
+        .cloned()
+        .collect()
+}
+
 /// The walk, and what the policy makes of it.
 pub struct Evaluated {
-    /// Every walked file, sorted.
+    /// Every walked file, sorted: what the reports count.
     pub files: Vec<String>,
     pub findings: Findings,
 }
@@ -90,7 +106,8 @@ pub fn evaluate_tree_use_case(
 ) -> Result<Evaluated, EvaluateError> {
     // The second kind check (ADR 3): the TypeScript pack produces every kind, so it never fires
     // over it.
-    let refusals = policy.kind_refusals_over(&walked);
+    let files = evaluated_files(policy, &walked);
+    let refusals = policy.kind_refusals_over(&files);
     if !refusals.is_empty() {
         return Err(EvaluateError::Refused(ConfigInvalid {
             config_path: config_path.to_owned(),
@@ -101,7 +118,7 @@ pub fn evaluate_tree_use_case(
     let findings = collect_findings_use_case(
         policy,
         file_system,
-        &walked,
+        &files,
         |file| cache.facts_of(file),
         options,
     );
@@ -112,4 +129,50 @@ pub fn evaluate_tree_use_case(
         files: walked,
         findings,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{EvaluateError, evaluate_tree_use_case};
+    use crate::modules::policy::use_cases::collect_findings::CollectOptions;
+    use crate::modules::policy::use_cases::fixture;
+    use crate::testing::FileSystemFake;
+
+    #[test]
+    fn a_walked_file_of_no_loaded_language_is_counted_and_never_read() {
+        let policy = fixture::policy();
+        // `docs/notes.md` is absent: reading it would fail the pass.
+        let fs = FileSystemFake::new(Vec::<String>::new(), &[("src/a.ts", ""), ("src/b.ts", "")]);
+        let walked: Vec<String> = ["docs/notes.md", "src/a.ts", "src/b.ts"]
+            .map(ToOwned::to_owned)
+            .to_vec();
+        let evaluated = evaluate_tree_use_case(
+            &policy,
+            &fs,
+            walked.clone(),
+            "architecture.yaml",
+            CollectOptions { graph: true },
+        )
+        .unwrap();
+        assert_eq!(evaluated.files, walked);
+        assert_eq!(evaluated.findings.files, 2);
+        assert_eq!(
+            evaluated.findings.graph.map(|graph| graph.files),
+            Some(vec!["src/a.ts".to_owned(), "src/b.ts".to_owned()])
+        );
+    }
+
+    #[test]
+    fn a_source_file_that_cannot_be_read_fails_the_pass_in_nodes_words() {
+        let policy = fixture::policy();
+        let fs = FileSystemFake::new(Vec::<String>::new(), &[("src/a.ts", "")]);
+        let walked = vec!["src/a.ts".to_owned(), "src/b.ts".to_owned()];
+        let failure =
+            evaluate_tree_use_case(&policy, &fs, walked, "x", CollectOptions::default()).err();
+        assert!(matches!(
+            failure,
+            Some(EvaluateError::Read(message))
+                if message.starts_with("ENOENT: no such file or directory, open '")
+        ));
+    }
 }

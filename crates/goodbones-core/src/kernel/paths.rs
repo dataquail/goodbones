@@ -17,6 +17,15 @@ pub fn basename(path: &str) -> String {
     trimmed.rsplit('/').next().unwrap_or(trimmed).to_owned()
 }
 
+/// `path.extname(path)`: from the last dot of the name, unless that dot leads it. Case kept.
+pub fn extname(path: &str) -> String {
+    let name = basename(path);
+    match name.rfind('.') {
+        Some(0) | None => String::new(),
+        Some(at) => name.get(at..).unwrap_or("").to_owned(),
+    }
+}
+
 /// `path.extname(path).toLowerCase()`.
 pub fn extension(path: &str) -> String {
     let name = basename(path);

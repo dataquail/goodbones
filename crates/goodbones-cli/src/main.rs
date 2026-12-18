@@ -54,7 +54,7 @@ fn main() -> ExitCode {
         env("LC_MESSAGES").as_deref(),
         env("LANG").as_deref(),
     );
-    let workspace = WorkspaceLive::new(repo_root.clone(), &languages, &collation);
+    let workspace = WorkspaceLive::new(repo_root.clone(), &collation);
     #[allow(clippy::cast_precision_loss)]
     let clock = SystemTime::now()
         .duration_since(UNIX_EPOCH)

@@ -20,7 +20,7 @@ pub fn check_use_case(
     config_path: &str,
 ) -> Result<CheckOutcome, CliFailure> {
     let walked = workspace
-        .source_files(roots)
+        .source_files(&policy.languages, roots)
         .map_err(|error| CliFailure::new(error.to_string()))?;
     let evaluated = evaluate_tree_use_case(
         policy,

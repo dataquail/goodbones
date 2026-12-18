@@ -24,7 +24,7 @@ pub fn conformance_use_case(
 ) -> Result<Snapshot, CliFailure> {
     // The snapshot counts cycles and orders violations by the graph, so it is always built.
     let walked = workspace
-        .source_files(roots)
+        .source_files(&policy.languages, roots)
         .map_err(|error| CliFailure::new(error.to_string()))?;
     let evaluated = evaluate_tree_use_case(
         policy,

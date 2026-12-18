@@ -33,7 +33,7 @@ pub fn packs(file_system: &dyn FileSystem) -> Packs<'_> {
 }
 
 impl Packs<'_> {
-    /// The packs, in the order a file is routed through them.
+    /// The packs, TypeScript first: the default of a manifest that names no language.
     pub fn languages(&self) -> [&dyn Language; 2] {
         [&self.typescript, &self.rust]
     }

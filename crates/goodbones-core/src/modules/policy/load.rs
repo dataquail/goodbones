@@ -94,6 +94,24 @@ fn routes_of<'a>(
     Ok(routes)
 }
 
+/// The loaded packs a manifest can reach: those its scopes name, in the host's order. A manifest
+/// with no scope reaches the host's first pack, its default. These alone decide what the walk
+/// visits and which folders are packages, so a pack a host also carries changes nothing for a
+/// manifest that never names it.
+pub fn reached_languages<'a>(
+    scopes: &[ResolveScopeSpec],
+    languages: &[&'a dyn Language],
+) -> Vec<&'a dyn Language> {
+    if scopes.is_empty() {
+        return languages.first().copied().into_iter().collect();
+    }
+    languages
+        .iter()
+        .copied()
+        .filter(|language| scopes.iter().any(|scope| scope.language == language.id()))
+        .collect()
+}
+
 /// A file is parsed by the language whose scope covers it; a file no scope covers reads as
 /// nothing.
 pub struct RoutingExtractor<'r, 'a> {
@@ -218,7 +236,8 @@ pub struct ExtensionContext<'c, 'r, 'a> {
     pub config_path: &'c str,
     pub repo_root: &'c str,
     pub config: &'c Manifest,
-    pub languages: &'a [&'a dyn Language],
+    /// The languages the manifest reaches ([`reached_languages`]).
+    pub languages: &'c [&'a dyn Language],
     pub file_system: &'c dyn FileSystem,
     pub extractor: &'c dyn FactExtractor,
     pub capabilities: &'c Capabilities<'r, 'a>,
@@ -244,6 +263,7 @@ pub struct LoadPolicyInput<'i, 'a> {
     pub config_path: &'i str,
     pub manifest: &'i Value,
     pub locate: Option<&'i ManifestLocator>,
+    /// The packs the host carries, its default one first.
     pub languages: &'a [&'a dyn Language],
     pub file_system: &'i dyn FileSystem,
     pub extensions: &'i [&'i dyn PolicyExtension],
@@ -266,7 +286,8 @@ pub struct LoadedPolicy<'a> {
     /// What each loaded extension loaded, by its id. Opaque here.
     pub extensions: Vec<(String, Box<dyn Any>)>,
     pub now: f64,
-    pub languages: &'a [&'a dyn Language],
+    /// The languages the manifest reaches ([`reached_languages`]): what the host walks.
+    pub languages: Vec<&'a dyn Language>,
     pub routes: Vec<Route<'a>>,
     pub resolver: RoutingResolver,
     pub ignore_unresolved: Vec<JsRegex>,
@@ -427,6 +448,7 @@ pub fn load_policy<'a>(input: &LoadPolicyInput<'_, 'a>) -> Result<LoadedPolicy<'
     let config = decoded.manifest;
 
     let routes = routes_of(config_path, &config.resolve.scopes, input.languages)?;
+    let languages = reached_languages(&config.resolve.scopes, input.languages);
 
     let probe_languages: Vec<ProbeLanguage> = input
         .languages
@@ -533,7 +555,7 @@ pub fn load_policy<'a>(input: &LoadPolicyInput<'_, 'a>) -> Result<LoadedPolicy<'
             config_path,
             repo_root: input.repo_root,
             config: &config,
-            languages: input.languages,
+            languages: &languages,
             file_system: input.file_system,
             extractor: &extractor,
             capabilities: &capabilities,
@@ -634,7 +656,7 @@ pub fn load_policy<'a>(input: &LoadPolicyInput<'_, 'a>) -> Result<LoadedPolicy<'
         structure,
         extensions: loaded_extensions,
         now: input.now,
-        languages: input.languages,
+        languages,
         routes,
         resolver: RoutingResolver { resolvers },
         ignore_unresolved,

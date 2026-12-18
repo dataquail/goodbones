@@ -18,8 +18,8 @@ use goodbones_core::modules::policy::domain::coverage::{
     COVERAGE_FAMILIES, Coverage, CoverageFamily, coverage_of, fraction_of,
 };
 use goodbones_core::modules::policy::domain::graph::{build_graph, cycles_in};
-use goodbones_core::modules::policy::load::LoadedPolicy;
-use goodbones_core::ports::{DependencyKind, ModuleResolver};
+use goodbones_core::modules::policy::load::{LoadedPolicy, reached_languages};
+use goodbones_core::ports::{DependencyKind, Language, ModuleResolver};
 
 use crate::composition::{load_policy_from_file, load_policy_from_manifest};
 use crate::domain::CliFailure;
@@ -170,7 +170,10 @@ fn roots_of_manifest(manifest: &Manifest) -> Vec<String> {
 /// With no manifest to read them from: `src/` when there is one, otherwise every top-level
 /// folder that holds a source file. A folder the walk cannot read fails the command, as Node's
 /// `fs` throws, with the `Error:` the TypeScript host's `String(cause)` puts in front.
-fn roots_of_repository(host: &Host<'_>) -> Result<Vec<String>, CliFailure> {
+fn roots_of_repository(
+    host: &Host<'_>,
+    languages: &[&dyn Language],
+) -> Result<Vec<String>, CliFailure> {
     let thrown = |error: WalkError| CliFailure::new(format!("Error: {error}"));
     if host.workspace.exists("src") {
         return Ok(vec!["src".to_owned()]);
@@ -179,7 +182,7 @@ fn roots_of_repository(host: &Host<'_>) -> Result<Vec<String>, CliFailure> {
     for folder in host.workspace.top_level_folders().map_err(thrown)? {
         let files = host
             .workspace
-            .source_files(std::slice::from_ref(&folder))
+            .source_files(languages, std::slice::from_ref(&folder))
             .map_err(thrown)?;
         if !files.is_empty() {
             roots.push(folder);
@@ -240,7 +243,7 @@ fn setting_of<'h>(host: &Host<'h>, flags: &InferFlags) -> Result<Setting<'h>, Cl
         } else if !from_manifest.is_empty() {
             from_manifest
         } else {
-            roots_of_repository(host)?
+            roots_of_repository(host, &policy.languages)?
         };
         let aliases = policy.config.aliases.as_ref().map(|aliases| {
             aliases
@@ -268,7 +271,8 @@ fn setting_of<'h>(host: &Host<'h>, flags: &InferFlags) -> Result<Setting<'h>, Cl
         )));
     }
     let roots: Vec<String> = if flags.roots.is_empty() {
-        roots_of_repository(host)?
+        // No manifest names a language yet, so it is the default the bootstrap one will name.
+        roots_of_repository(host, &reached_languages(&[], host.languages))?
     } else {
         flags.roots.iter().map(|one| normalize_root(one)).collect()
     };
@@ -468,11 +472,11 @@ pub fn infer_use_case(
         |error: goodbones_core::infrastructure::WalkError| CliFailure::new(error.to_string());
     let files = host
         .workspace
-        .source_files(&setting.roots)
+        .source_files(&policy.languages, &setting.roots)
         .map_err(walk_failure)?;
     let packages: Vec<InferPackage> = host
         .workspace
-        .package_roots(&setting.roots)
+        .package_roots(&policy.languages, &setting.roots)
         .map_err(walk_failure)?
         .into_iter()
         .map(|one| InferPackage {

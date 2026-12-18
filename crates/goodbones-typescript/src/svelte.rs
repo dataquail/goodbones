@@ -4,8 +4,12 @@
 //!
 //! This answers as `packages/typescript/src/svelte.ts` does, whose blocks are the matches of
 //! `/(<script\b[^>]*>)([\s\S]*?)(<\/script\s*>)/g`, quirks included: the opening tag ends at the
-//! first `>`, so a `>` inside an attribute (`generics="T extends Map<K, V>"`) ends it early, and
-//! the markup is blanked per UTF-16 code unit, so a character outside the BMP becomes two spaces.
+//! first `>`, so a `>` inside an attribute (`generics="T extends Map<K, V>"`) ends it early.
+//!
+//! The markup is blanked one space per UTF-8 byte, where the oracle blanks one per UTF-16 code
+//! unit. Each keeps offsets in its own parser's units: oxc's Rust spans are byte offsets, and
+//! oxc-parser's JavaScript ones count UTF-16 code units. The blanks are whitespace either way,
+//! so the facts do not change.
 
 pub fn is_svelte_component(file: &str) -> bool {
     file.ends_with(".svelte")
@@ -87,13 +91,14 @@ fn next_block(text: &str, from: usize) -> Option<Block> {
     }
 }
 
-/// Every character but a line break turned to a space, one per UTF-16 code unit.
+/// Every character but a line break turned to a space, one per UTF-8 byte, so a span oxc reads
+/// in the script text is the same byte range in the file.
 fn blank(text: &str, into: &mut String) {
     for c in text.chars() {
         if c == '\n' {
             into.push('\n');
         } else {
-            for _ in 0..c.len_utf16() {
+            for _ in 0..c.len_utf8() {
                 into.push(' ');
             }
         }
@@ -157,7 +162,23 @@ mod tests {
     }
 
     #[test]
-    fn blanks_per_utf16_code_unit() {
-        assert_eq!(script_of_svelte_component("é😀"), "   ");
+    fn blanks_per_utf8_byte() {
+        assert_eq!(script_of_svelte_component("é😀"), " ".repeat(6));
+    }
+
+    // A span read in the script text is the same byte range in the file, whatever the markup
+    // before the script holds.
+    #[test]
+    fn keeps_a_span_at_its_byte_offset_in_the_file() {
+        let text = "<h1>Café 😀</h1>\n<script>import x from \"./x\";</script>";
+        let read = crate::read_text("page.svelte", text);
+        let span = read.edges.first().unwrap().span;
+        let at = text.find("import").unwrap();
+
+        assert_eq!(span.start as usize, at);
+        assert_eq!(
+            text.get(span.start as usize..span.end as usize),
+            Some("import x from \"./x\";")
+        );
     }
 }

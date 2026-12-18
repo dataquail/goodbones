@@ -21,6 +21,7 @@ goodbones-campaigns = { path = "crates/goodbones-campaigns" }
 goodbones-cargo = { path = "crates/goodbones-cargo" }
 goodbones-typescript = { path = "crates/goodbones-typescript" }
 goodbones-rust = { path = "crates/goodbones-rust" }
+jsonschema = { version = "=0.66.1", default-features = false }
 indexmap = { version = "=2.15.0", features = ["serde"] }
 regress = "=0.12.0"
 saphyr-parser = "=0.4.1"

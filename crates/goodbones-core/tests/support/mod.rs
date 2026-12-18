@@ -59,19 +59,29 @@ impl FileSystem for DirectoryFileSystem {
     }
 }
 
-struct Nowhere;
+/// Answers from a table of specifier to path, as the TypeScript engine's resolver fake does.
+struct TableResolver {
+    table: Vec<(String, String)>,
+}
 
-impl ModuleResolver for Nowhere {
+impl ModuleResolver for TableResolver {
     fn resolve(
         &self,
         from_file: &str,
         specifier: &str,
     ) -> Result<ResolvedTarget, goodbones_core::kernel::errors::ImportUnresolved> {
-        Err(goodbones_core::kernel::errors::ImportUnresolved {
-            from_file: from_file.to_owned(),
-            specifier: specifier.to_owned(),
-            detail: "no resolver in this test".to_owned(),
-        })
+        match self.table.iter().find(|(one, _)| one == specifier) {
+            Some((_, path)) => Ok(ResolvedTarget {
+                path: path.clone(),
+                kind: goodbones_core::ports::DependencyKind::Local,
+                package: None,
+            }),
+            None => Err(goodbones_core::kernel::errors::ImportUnresolved {
+                from_file: from_file.to_owned(),
+                specifier: specifier.to_owned(),
+                detail: "not in the table".to_owned(),
+            }),
+        }
     }
 }
 
@@ -86,6 +96,10 @@ pub struct TableLanguage {
     pub bindings: Vec<BindingKind>,
     pub declarations: Vec<DeclarationKind>,
     pub extractor: FactExtractorFake,
+    /// What its resolver answers, specifier to path.
+    pub resolves: Vec<(String, String)>,
+    /// When set, every scope is refused with this detail.
+    pub refuses_scopes: Option<String>,
 }
 
 impl TableLanguage {
@@ -103,6 +117,8 @@ impl TableLanguage {
             bindings: BindingKind::ALL.to_vec(),
             declarations: DeclarationKind::ALL.to_vec(),
             extractor,
+            resolves: Vec::new(),
+            refuses_scopes: None,
         }
     }
 }
@@ -138,9 +154,18 @@ impl Language for TableLanguage {
     fn make_resolver(
         &self,
         _repo_root: &str,
-        _scope: &ResolveScope,
+        scope: &ResolveScope,
     ) -> Result<Box<dyn ModuleResolver>, ScopeInvalid> {
-        Ok(Box::new(Nowhere))
+        if let Some(detail) = &self.refuses_scopes {
+            return Err(ScopeInvalid {
+                files: scope.files.source().to_owned(),
+                language: scope.language.clone(),
+                detail: detail.clone(),
+            });
+        }
+        Ok(Box::new(TableResolver {
+            table: self.resolves.clone(),
+        }))
     }
 }
 

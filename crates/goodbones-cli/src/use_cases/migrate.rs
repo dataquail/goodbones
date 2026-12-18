@@ -1,12 +1,11 @@
-//! `architecture migrate`: a JavaScript manifest as the same policy in `architecture.yaml`. A
-//! module manifest is read through the embedded JavaScript runtime, which arrives with #173;
-//! until then the core's reader refuses one, and so does this.
+//! `architecture migrate`: a JavaScript manifest as the same policy in `architecture.yaml`. The
+//! module is evaluated by the embedded JavaScript runtime, through the core's `ModuleReader`.
 
 use goodbones_core::kernel::paths;
 use goodbones_core::modules::manifest::domain::manifest::{DecodeOptions, decode_manifest};
 use goodbones_core::modules::manifest::infrastructure::manifest_file::read_manifest_file;
 use goodbones_core::modules::manifest::infrastructure::yaml_format::format_manifest_yaml;
-use goodbones_core::ports::FileSystem;
+use goodbones_core::ports::{FileSystem, ModuleReader};
 
 use crate::domain::CliFailure;
 use crate::domain::manifest_files::SCHEMA_HEADER;
@@ -22,6 +21,7 @@ pub fn migrate_use_case(
     repo_root: &str,
     from: &str,
     file_system: &dyn FileSystem,
+    modules: &dyn ModuleReader,
     workspace: &dyn Workspace,
     writer: &dyn FileWriter,
 ) -> Result<Migrated, CliFailure> {
@@ -41,8 +41,8 @@ pub fn migrate_use_case(
             "architecture.yaml already exists; `migrate` does not overwrite it.",
         ));
     }
-    let read =
-        read_manifest_file(file_system, None, from).map_err(|error| CliFailure::of_load(&error))?;
+    let read = read_manifest_file(file_system, Some(modules), from)
+        .map_err(|error| CliFailure::of_load(&error))?;
     // Written only if it decodes: the error names why it would not load as YAML either.
     decode_manifest(
         from,
@@ -54,6 +54,12 @@ pub fn migrate_use_case(
         },
     )
     .map_err(|error| CliFailure::new(error.to_string()))?;
+    // A function has no form in a data file, and its name there would name nothing.
+    if read.inline_functions > 0 {
+        return Err(CliFailure::new(format!(
+            "{name} writes a function inline in a `fn` term, which a data file cannot hold. Export it from a module of its own and name it there, as \"./campaigns.mjs#predicate\"."
+        )));
+    }
     writer
         .write(
             &to,

@@ -3,6 +3,7 @@
 
 use std::rc::Rc;
 
+use goodbones_campaigns::infrastructure::campaign_functions_live::CampaignFunctionsLive;
 use goodbones_campaigns::infrastructure::report_source_live::ReportSourceLive;
 use goodbones_campaigns::infrastructure::syntax_matcher_live::AstGrepMatcher;
 use goodbones_campaigns::load::extension::CampaignsExtension;
@@ -17,6 +18,7 @@ use goodbones_core::modules::policy::use_cases::load_policy_file::{
 use goodbones_core::ports::{FileSystem, Language};
 
 use goodbones_cargo::CargoExtension;
+use goodbones_js::{JsEngine, JsOptions};
 use goodbones_rust::{RustLanguage, rust_language};
 use goodbones_typescript::{TypescriptLanguage, typescript_language};
 
@@ -50,8 +52,15 @@ impl Packs<'_> {
     }
 }
 
+/// The engine one policy load runs its JavaScript in: a module manifest and the `fn` terms. A
+/// process of this bin loads a policy once or twice, so each engine has a quarantine of its own;
+/// a host that lives long hands every one the same (`JsOptions::with_quarantine`).
+pub fn js_engine(host: &Host<'_>) -> JsEngine {
+    JsEngine::new(JsOptions::live(&host.repo_root, host.collation.locale()))
+}
+
 /// The campaigns family as this host composes it: its reports and commands run here, and the
-/// matcher the TypeScript pack's files are parsed with. `fn` terms wait for #173.
+/// matcher the TypeScript pack's files are parsed with.
 fn campaigns(host: &Host<'_>) -> CampaignsExtension {
     CampaignsExtension::new()
         .with_reports(Rc::new(ReportSourceLive::new(&host.repo_root)))
@@ -89,12 +98,24 @@ pub fn load_policy_from_file<'h>(
     host: &Host<'h>,
     config: Option<&str>,
 ) -> Result<(LoadedPolicy<'h>, String), CliFailure> {
-    let campaigns = campaigns(host);
-    load_policy_file_use_case(&input_of(host, config, &[&campaigns, &CargoExtension]))
-        .map_err(|error| CliFailure::of_load(&error))
+    let engine = Rc::new(js_engine(host));
+    let functions = Rc::new(CampaignFunctionsLive::new(Rc::clone(&engine)));
+    let campaigns = campaigns(host).with_functions(functions.clone());
+    // The `fn` modules are imported once the manifest is read and before it is decoded, as the
+    // TypeScript host imports them.
+    let import_functions = |config_path: &str, manifest: &Value| -> Result<(), LoadError> {
+        functions.load(config_path, manifest)
+    };
+    load_policy_file_use_case(&LoadPolicyFileInput {
+        modules: Some(engine.as_ref()),
+        screen: Some(&import_functions),
+        ..input_of(host, config, &[&campaigns, &CargoExtension])
+    })
+    .map_err(|error| CliFailure::of_load(&error))
 }
 
-/// A manifest the host holds as a value, as if it were `architecture.yaml`.
+/// A manifest the host holds as a value, as if it were `architecture.yaml`. It has no file for a
+/// `fn` term to resolve against, so one that names a function is refused.
 pub fn load_policy_from_manifest<'h>(
     host: &Host<'h>,
     manifest: &Value,

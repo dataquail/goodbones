@@ -967,6 +967,7 @@ impl Lowering<'_> {
                 to_not: Some(many(allow)),
                 externals: (!externals.is_empty()).then_some(externals),
                 allowances: Some(frame.allowances.clone()),
+                dependency_kind: None,
             });
         }
 
@@ -988,6 +989,7 @@ impl Lowering<'_> {
                 to_not: non_empty(denial.match_not),
                 externals: None,
                 allowances: None,
+                dependency_kind: None,
             });
         }
 
@@ -1046,6 +1048,7 @@ impl Lowering<'_> {
                 to_not: non_empty(exempt),
                 externals: None,
                 allowances: None,
+                dependency_kind: None,
             });
         }
 
@@ -1338,6 +1341,7 @@ pub fn lower_manifest(
             to_not: non_empty(denial.match_not),
             externals: None,
             allowances: None,
+            dependency_kind: None,
         });
     }
 
@@ -1418,6 +1422,7 @@ pub fn lower_manifest(
             from: PatternList::One(EVERY_FILE.to_owned()),
             from_not,
             to: many(as_patterns(&rule.module)?),
+            to_not: None,
             symbols: rule.symbols.clone(),
             kinds: rule.kinds.clone(),
             fix: rule.fix,

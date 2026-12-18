@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::kernel::facts::{BindingKind, DeclarationKind, MemberSubject};
 use crate::modules::manifest::domain::manifest::Count;
-use crate::ports::ExportFix;
+use crate::ports::{DependencyKind, ExportFix};
 
 /// One pattern, or several; a list matches when any member does.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -77,6 +77,9 @@ pub struct ImportRule {
     pub externals: Option<Vec<String>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub allowances: Option<Vec<Allowance>>,
+    /// Restricts the rule to one kind of target. Lowering never writes it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dependency_kind: Option<DependencyKind>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -100,6 +103,9 @@ pub struct ExportRule {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub from_not: Option<PatternList>,
     pub to: PatternList,
+    /// Lowering never writes it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub to_not: Option<PatternList>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub symbols: Option<Vec<String>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

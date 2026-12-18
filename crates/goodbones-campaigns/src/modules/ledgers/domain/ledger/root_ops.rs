@@ -181,20 +181,20 @@ impl Ledger {
         reconcile_entries(holdouts, entries, unit)
     }
 
-    fn with_sector(&self, sector: &str, own: SectorLedger) -> Ledger {
-        let mut out = self.clone();
-        out.sectors.insert(sector, own);
-        out
-    }
-
     /// `clear` for a sector in the objective's window: entering it (recorded with its initial),
     /// or inside it (stale holdouts leave, drifted ones are rewritten, and `lastCleared` moves
-    /// only when something left).
-    pub fn cleared_inside(&self, sector: &str, entries: &[String], unit: Unit, now: f64) -> Ledger {
+    /// only when something left). Answers how many holdouts were rewritten.
+    pub fn clear_inside(
+        &mut self,
+        sector: &str,
+        entries: &[String],
+        unit: Unit,
+        now: f64,
+    ) -> usize {
         let at = iso_instant(now);
-        let Some(own) = self.sectors.get(sector) else {
+        let Some(own) = self.sectors.get_mut(sector) else {
             let holdouts = sorted_unique(entries.iter().cloned());
-            return self.with_sector(
+            self.sectors.insert(
                 sector,
                 SectorLedger {
                     initial: size(&holdouts),
@@ -202,8 +202,9 @@ impl Ledger {
                     ..SectorLedger::entering(&at)
                 },
             );
+            return 0;
         };
-        let Reconciliation { drifted, stale, .. } = self.reconcile(sector, entries, unit);
+        let Reconciliation { drifted, stale, .. } = reconcile_entries(&own.holdouts, entries, unit);
         let rewritten: HashMap<&String, &String> =
             drifted.iter().map(|one| (&one.from, &one.to)).collect();
         let gone: HashSet<&String> = stale.iter().collect();
@@ -212,100 +213,83 @@ impl Ledger {
             .iter()
             .filter(|entry| !gone.contains(entry))
             .map(|entry| rewritten.get(entry).map_or(entry, |to| *to).clone());
-        self.with_sector(
-            sector,
-            SectorLedger {
-                cleared: own.cleared + size(&stale),
-                last_cleared: if stale.is_empty() {
-                    own.last_cleared.clone()
-                } else {
-                    at
-                },
-                holdouts: sorted_unique(holdouts),
-                ..own.clone()
-            },
-        )
+        own.holdouts = sorted_unique(holdouts);
+        own.cleared += size(&stale);
+        if !stale.is_empty() {
+            own.last_cleared = at;
+        }
+        drifted.len()
     }
 
     /// `clear` for a sector past the window: what still fires is `closed`, and the clock does not
-    /// move.
-    pub fn cleared_outside(&self, sector: &str) -> Ledger {
-        match self.sectors.get(sector) {
-            Some(own) if !own.holdouts.is_empty() => self.with_sector(
-                sector,
-                SectorLedger {
-                    closed: own.closed + size(&own.holdouts),
-                    holdouts: Vec::new(),
-                    ..own.clone()
-                },
-            ),
-            _ => self.clone(),
+    /// move. Answers whether anything was.
+    pub fn clear_outside(&mut self, sector: &str) -> bool {
+        match self.sectors.get_mut(sector) {
+            Some(own) if !own.holdouts.is_empty() => {
+                own.closed += size(&own.holdouts);
+                own.holdouts.clear();
+                true
+            }
+            _ => false,
         }
     }
 
+    /// The sector's record, entered empty at `at` when there is none.
+    fn entered_or_new(&self, sector: &str, at: f64) -> SectorLedger {
+        self.sectors
+            .get(sector)
+            .cloned()
+            .unwrap_or_else(|| SectorLedger::entering(&iso_instant(at)))
+    }
+
     /// `concede`: the entries join the sector's holdouts, and a concession records that they did.
-    /// The delta is what was actually added.
-    pub fn conceded(
-        &self,
+    /// The delta is what was actually added. Answers whether anything was.
+    pub fn concede(
+        &mut self,
         sector: &str,
         entries: &[String],
         record: &ConcessionRecord<'_>,
-    ) -> Ledger {
-        let base = self
-            .sectors
-            .get(sector)
-            .cloned()
-            .unwrap_or_else(|| SectorLedger::entering(&iso_instant(record.at)));
-        let added = sorted_unique(
-            entries
-                .iter()
-                .filter(|entry| !base.holdouts.contains(entry))
-                .cloned(),
-        );
+    ) -> bool {
+        let mut own = self.entered_or_new(sector, record.at);
+        let held: HashSet<&String> = own.holdouts.iter().collect();
+        let added = sorted_unique(entries.iter().filter(|one| !held.contains(one)).cloned());
         if added.is_empty() {
-            return self.clone();
+            return false;
         }
-        let mut out = self.with_sector(
-            sector,
-            SectorLedger {
-                holdouts: sorted_unique(base.holdouts.iter().chain(&added).cloned()),
-                ..base
-            },
-        );
-        out.concessions.push(record.of(
+        own.holdouts = sorted_unique(own.holdouts.iter().chain(&added).cloned());
+        self.sectors.insert(sector, own);
+        self.concessions.push(record.of(
             sector,
             Change::Growth {
                 delta: size(&added),
                 holdouts: added,
             },
         ));
-        out
+        true
     }
 
     /// A re-baseline, authorized by a phase concession: the sector's holdouts become what the
-    /// code produces now, and the concession records the count before and after.
-    pub fn rebaselined(
-        &self,
+    /// code produces now, and the concession records the count before and after. Answers whether
+    /// they were anything else.
+    pub fn rebaseline(
+        &mut self,
         sector: &str,
         entries: &[String],
         record: &ConcessionRecord<'_>,
-    ) -> Ledger {
-        let base = self
-            .sectors
-            .get(sector)
-            .cloned()
-            .unwrap_or_else(|| SectorLedger::entering(&iso_instant(record.at)));
+    ) -> bool {
+        let own = self.entered_or_new(sector, record.at);
         let holdouts = sorted_unique(entries.iter().cloned());
-        if base.holdouts == holdouts {
-            return self.clone();
+        if own.holdouts == holdouts {
+            return false;
         }
         let change = Change::Rebaseline {
-            from: size(&base.holdouts),
+            from: size(&own.holdouts),
             to: size(&holdouts),
         };
-        let mut out = self.with_sector(sector, SectorLedger { holdouts, ..base });
-        out.concessions.push(record.of(sector, change));
-        out
+        self.sectors
+            .insert(sector, SectorLedger { holdouts, ..own });
+        self.concessions.push(record.of(sector, change));
+        true
     }
 
     fn sum(&self, of: impl Fn(&SectorLedger) -> f64) -> f64 {
@@ -409,7 +393,9 @@ mod tests {
     }
 
     fn entered(entries: &[&str]) -> Ledger {
-        Ledger::empty("c", "o", T0).cleared_inside("s", &all(entries), Unit::File, T0)
+        let mut ledger = Ledger::empty("c", "o", T0);
+        assert_eq!(ledger.clear_inside("s", &all(entries), Unit::File, T0), 0);
+        ledger
     }
 
     const ME: ConcessionRecord<'_> = ConcessionRecord {
@@ -424,7 +410,8 @@ mod tests {
         assert_eq!(ledger.sectors.get("s").unwrap().holdouts, ["a.ts", "b.ts"]);
         assert_eq!(ledger.initial().to_bits(), 2.0_f64.to_bits());
 
-        let after = ledger.cleared_inside("s", &all(&["b.ts", "new.ts"]), Unit::File, T0 + DAY);
+        let mut after = ledger;
+        after.clear_inside("s", &all(&["b.ts", "new.ts"]), Unit::File, T0 + DAY);
         let own = after.sectors.get("s").unwrap();
         assert_eq!(own.holdouts, ["b.ts"]);
         assert_eq!(own.cleared.to_bits(), 1.0_f64.to_bits());
@@ -432,7 +419,8 @@ mod tests {
         assert_eq!(after.progress().to_bits(), 0.5_f64.to_bits());
         assert!(after.arithmetic_holds());
         // Nothing left, so the clock does not move.
-        let same = after.cleared_inside("s", &all(&["b.ts"]), Unit::File, T0 + 2.0 * DAY);
+        let mut same = after.clone();
+        same.clear_inside("s", &all(&["b.ts"]), Unit::File, T0 + 2.0 * DAY);
         assert_eq!(same, after);
     }
 
@@ -462,7 +450,8 @@ mod tests {
 
     #[test]
     fn a_concession_records_what_was_added_and_a_rebaseline_the_counts() {
-        let ledger = entered(&["a.ts"]).conceded("s", &all(&["a.ts", "b.ts"]), &ME);
+        let mut ledger = entered(&["a.ts"]);
+        assert!(ledger.concede("s", &all(&["a.ts", "b.ts"]), &ME));
         let Change::Growth { delta, holdouts } = &ledger.concessions[0].change else {
             panic!("a growth");
         };
@@ -471,9 +460,11 @@ mod tests {
             (1.0_f64.to_bits(), &all(&["b.ts"]))
         );
         assert!(ledger.arithmetic_holds());
-        assert_eq!(ledger.conceded("s", &all(&["b.ts"]), &ME), ledger);
+        assert!(!ledger.concede("s", &all(&["b.ts"]), &ME));
+        assert_eq!(ledger.concessions.len(), 1);
 
-        let ledger = ledger.rebaselined("s", &all(&["z.ts"]), &ME);
+        assert!(ledger.rebaseline("s", &all(&["z.ts"]), &ME));
+        assert!(!ledger.rebaseline("s", &all(&["z.ts"]), &ME));
         assert_eq!(
             ledger.concessions[1].change,
             Change::Rebaseline { from: 2.0, to: 1.0 }
@@ -484,7 +475,9 @@ mod tests {
 
     #[test]
     fn a_shut_window_closes_what_fires_and_a_hand_edit_breaks_the_arithmetic() {
-        let ledger = entered(&["a.ts", "b.ts"]).cleared_outside("s");
+        let mut ledger = entered(&["a.ts", "b.ts"]);
+        assert!(ledger.clear_outside("s"));
+        assert!(!ledger.clear_outside("s"));
         assert!(ledger.is_complete() && ledger.arithmetic_holds());
         assert_eq!(ledger.closed().to_bits(), 2.0_f64.to_bits());
 

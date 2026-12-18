@@ -426,6 +426,7 @@ pub fn decode_sector_record(raw: &Value) -> Result<SectorRecord, String> {
             by: text(one, "by"),
             phase: nullable_text(one, "phase")?,
             text: text(one, "text"),
+            fresh: false,
         });
     }
     Ok(SectorRecord {
@@ -477,12 +478,15 @@ pub fn sector_record_value(record: &SectorRecord) -> Value {
         ])
     });
     let notes = record.notes.iter().map(|one| {
-        object(vec![
-            ("at", Some(string(&one.at))),
-            ("by", Some(string(&one.by))),
-            ("phase", Some(text_or_null(one.phase.as_ref()))),
-            ("text", Some(string(&one.text))),
-        ])
+        let at = ("at", Some(string(&one.at)));
+        let by = ("by", Some(string(&one.by)));
+        let phase = ("phase", Some(text_or_null(one.phase.as_ref())));
+        let said = ("text", Some(string(&one.text)));
+        object(if one.fresh {
+            vec![phase, said, by, at]
+        } else {
+            vec![at, by, phase, said]
+        })
     });
     object(vec![
         ("version", Some(Value::Number(1.0))),

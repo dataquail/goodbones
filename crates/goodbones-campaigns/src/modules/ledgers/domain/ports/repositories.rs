@@ -95,3 +95,11 @@ pub trait PlansRepository {
     fn find_one(&self, campaign: &str) -> Result<Option<PlanRecord>, StoredUnreadable>;
     fn save(&self, plan: &PlanRecord) -> Result<(), StoreFailed>;
 }
+
+/// Where the family's state is kept: what a load reads, and what every verb saves through.
+#[derive(Clone, Copy)]
+pub struct LedgerRepositories<'r> {
+    pub ledgers: &'r dyn ObjectiveLedgersRepository,
+    pub sector_records: &'r dyn SectorRecordsRepository,
+    pub plans: &'r dyn PlansRepository,
+}

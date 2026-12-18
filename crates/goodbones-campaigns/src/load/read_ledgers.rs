@@ -4,19 +4,10 @@
 
 use crate::modules::detectors::domain::compile::{CompiledCampaign, CompiledObjective};
 use crate::modules::ledgers::domain::ports::repositories::{
-    LedgerId, ObjectiveLedger, ObjectiveLedgersRepository, PlansRepository,
-    SectorRecordsRepository, StoredUnreadable, Unreadable,
+    LedgerId, LedgerRepositories, ObjectiveLedger, StoredUnreadable, Unreadable,
 };
 use crate::modules::ledgers::domain::services::campaign_ledgers::{CampaignLedgers, ledger_key_of};
 use crate::modules::ledgers::infrastructure::repositories::paths::ledger_path_of;
-
-/// Where the family's state is kept.
-#[derive(Clone, Copy)]
-pub struct LedgerRepositories<'r> {
-    pub ledgers: &'r dyn ObjectiveLedgersRepository,
-    pub sector_records: &'r dyn SectorRecordsRepository,
-    pub plans: &'r dyn PlansRepository,
-}
 
 /// The two ways a file is refused wherever it is kept; `kept` names what should be there.
 fn refused_file(failure: &StoredUnreadable, kept: &str, misplaced: &str) -> String {

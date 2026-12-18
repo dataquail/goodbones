@@ -478,6 +478,18 @@ pub fn evaluate_campaign<'r>(
 }
 
 impl SectorState {
+    /// The residue toward the sector's next phase (`towardNextOf`): the current phase's objectives
+    /// that still have holdouts — what must reach zero to leave it.
+    pub fn toward_next(&self, rule: &CompiledCampaign) -> Residue {
+        rule.phases
+            .get(self.phase)
+            .into_iter()
+            .flat_map(|phase| &phase.objectives)
+            .filter_map(|id| self.counts.get(id).map(|count| (id.clone(), *count)))
+            .filter(|(_, count)| *count > 0.0)
+            .collect()
+    }
+
     /// Whether the objective is in window here.
     pub fn counts_for(&self, rule: &CompiledCampaign, objective: &str) -> bool {
         self.in_window

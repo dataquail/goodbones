@@ -1,0 +1,311 @@
+{
+  "tree": {},
+  "resolve": {
+    "scopes": [
+      {
+        "files": "",
+        "language": "typescript",
+        "options": {
+          "tsconfig": "tsconfig.json"
+        }
+      }
+    ],
+    "unresolved": "off"
+  },
+  "defs": {
+    "unused": {
+      "fn": "./lib/subjects.mjs#subjects"
+    }
+  },
+  "campaigns": {
+    "terms": {
+      "why": "Every form of `fn`.",
+      "scope": [
+        "src/**"
+      ],
+      "objectives": {
+        "everything": {
+          "holdout": "match",
+          "how": "Remove it.",
+          "match": {
+            "fn": "./terms.mjs#everything"
+          },
+          "probes": {
+            "fires": [
+              {
+                "path": "src/probe.ts",
+                "source": "probe();"
+              }
+            ]
+          }
+        },
+        "tree": {
+          "holdout": "match",
+          "how": "Remove it.",
+          "match": {
+            "fn": "./terms.mjs#tree"
+          },
+          "probes": {
+            "fires": [
+              {
+                "path": "src/probe.ts",
+                "source": "probe();"
+              }
+            ]
+          }
+        },
+        "repeated": {
+          "holdout": "match",
+          "how": "Remove it.",
+          "match": {
+            "fn": "./terms.mjs#repeated"
+          },
+          "probes": {
+            "fires": [
+              {
+                "path": "src/probe.ts",
+                "source": "probe();"
+              }
+            ]
+          }
+        },
+        "sorted": {
+          "holdout": "match",
+          "how": "Remove it.",
+          "match": {
+            "fn": "./terms.mjs#sorted"
+          },
+          "probes": {
+            "fires": [
+              {
+                "path": "src/probe.ts",
+                "source": "probe();"
+              }
+            ]
+          }
+        },
+        "stateful": {
+          "holdout": "match",
+          "how": "Remove it.",
+          "match": {
+            "fn": "./terms.mjs#stateful"
+          },
+          "probes": {
+            "fires": [
+              {
+                "path": "src/probe.ts",
+                "source": "probe();"
+              }
+            ]
+          }
+        },
+        "verdict": {
+          "holdout": "file",
+          "how": "Remove it.",
+          "match": {
+            "fn": "./terms.mjs#verdict"
+          },
+          "probes": {
+            "fires": [
+              {
+                "path": "src/probe.ts",
+                "source": "probe();"
+              }
+            ]
+          }
+        },
+        "declared-here": {
+          "holdout": "declaration",
+          "how": "Remove it.",
+          "match": {
+            "all": [
+              {
+                "fn": "./terms.mjs#declared"
+              },
+              {
+                "not": {
+                  "fn": "./terms.mjs#repeated"
+                }
+              }
+            ]
+          },
+          "probes": {
+            "fires": [
+              {
+                "path": "src/probe.ts",
+                "source": "probe();"
+              }
+            ]
+          }
+        },
+        "either-way": {
+          "holdout": "match",
+          "how": "Remove it.",
+          "match": {
+            "any": [
+              {
+                "syntax": {
+                  "pattern": "bee($$$)"
+                }
+              },
+              {
+                "fn": "./terms.mjs#repeated"
+              }
+            ]
+          },
+          "probes": {
+            "fires": [
+              {
+                "path": "src/probe.ts",
+                "source": "probe();"
+              }
+            ]
+          }
+        }
+      }
+    },
+    "measures": {
+      "why": "Every answer a measure may give.",
+      "scope": [
+        "src/**"
+      ],
+      "objectives": {
+        "half": {
+          "measure": {
+            "fn": "./terms.mjs#half"
+          },
+          "direction": "down",
+          "how": "Shrink it.",
+          "probes": {
+            "fires": [
+              {
+                "path": "src/probe.ts",
+                "source": "probe();"
+              }
+            ]
+          }
+        },
+        "tiny": {
+          "measure": {
+            "fn": "./terms.mjs#tiny"
+          },
+          "direction": "down",
+          "how": "Shrink it.",
+          "probes": {
+            "fires": [
+              {
+                "path": "src/probe.ts",
+                "source": "probe();"
+              }
+            ]
+          }
+        },
+        "negative": {
+          "measure": {
+            "fn": "./terms.mjs#negative"
+          },
+          "direction": "down",
+          "how": "Shrink it.",
+          "probes": {
+            "fires": [
+              {
+                "path": "src/probe.ts",
+                "source": "probe();"
+              }
+            ]
+          }
+        },
+        "boolean": {
+          "measure": {
+            "fn": "./terms.mjs#boolean"
+          },
+          "direction": "down",
+          "how": "Shrink it.",
+          "probes": {
+            "fires": [
+              {
+                "path": "src/probe.ts",
+                "source": "probe();"
+              }
+            ]
+          }
+        },
+        "list": {
+          "measure": {
+            "fn": "./terms.mjs#list"
+          },
+          "direction": "down",
+          "how": "Shrink it.",
+          "probes": {
+            "fires": [
+              {
+                "path": "src/probe.ts",
+                "source": "probe();"
+              }
+            ]
+          }
+        },
+        "text": {
+          "measure": {
+            "fn": "./terms.mjs#text"
+          },
+          "direction": "down",
+          "how": "Shrink it.",
+          "probes": {
+            "fires": [
+              {
+                "path": "src/probe.ts",
+                "source": "probe();"
+              }
+            ]
+          }
+        },
+        "infinite": {
+          "measure": {
+            "fn": "./terms.mjs#infinite"
+          },
+          "direction": "down",
+          "how": "Shrink it.",
+          "probes": {
+            "fires": [
+              {
+                "path": "src/probe.ts",
+                "source": "probe();"
+              }
+            ]
+          }
+        },
+        "missing": {
+          "measure": {
+            "fn": "./terms.mjs#missing"
+          },
+          "direction": "down",
+          "how": "Shrink it.",
+          "probes": {
+            "fires": [
+              {
+                "path": "src/probe.ts",
+                "source": "probe();"
+              }
+            ]
+          }
+        },
+        "negativezero": {
+          "measure": {
+            "fn": "./terms.mjs#negativeZero"
+          },
+          "direction": "down",
+          "how": "Shrink it.",
+          "probes": {
+            "fires": [
+              {
+                "path": "src/probe.ts",
+                "source": "probe();"
+              }
+            ]
+          }
+        }
+      }
+    }
+  }
+}

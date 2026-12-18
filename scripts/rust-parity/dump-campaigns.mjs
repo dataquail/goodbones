@@ -7,11 +7,12 @@
 //   node scripts/rust-parity/dump-campaigns.mjs <case-dir>             # print one case
 //   node scripts/rust-parity/dump-campaigns.mjs --write <corpus-dir>   # rewrite every expected.json
 //
-// A case is a directory holding `repo/`, a repository with an `architecture.json`, and optionally
+// A case is a directory holding `repo/`, a repository with an `architecture.json` (or an
+// `architecture.config.mjs`, for functions written inline), and optionally
 // `locale`, the `LC_ALL` it is answered under (`en_US.UTF-8` without one): a process has one
 // locale, so `--write` runs each case in a process of its own. The policy is
 // loaded as the CLI loads it — the TypeScript pack with the ast-grep matcher, the campaigns
-// extension with the live report source — and `expected.json` is:
+// extension with the live report source and the `fn` terms' modules — and `expected.json` is:
 //
 //   - `load`: `{ ok: true }`, or `{ error }` with the refusal's message (`{ thrown }` for what
 //     the oracle throws rather than returns), the repository's path written `<root>`;
@@ -31,6 +32,9 @@ const core = await import(at("core", "index.js"));
 const { typescriptLanguage } = await import(at("typescript", "index.js"));
 const { astGrepMatcher } = await import(at("ast-grep", "index.js"));
 const { campaignsExtension } = await import(at("campaigns", "load/extension.js"));
+const { loadCampaignFunctions } = await import(
+  at("campaigns", "infrastructure/campaign-functions.js")
+);
 const { campaignsOf } = await import(at("campaigns", "load/campaign-policy.js"));
 const { decodeCampaigns } = await import(at("campaigns", "load/decode.js"));
 const { lowerCampaigns } = await import(at("campaigns", "manifest/lower.js"));
@@ -63,11 +67,20 @@ const rangeOf = (range) =>
 
 const dumpCase = async (dir) => {
   const repoRoot = path.join(dir, "repo");
-  const configPath = path.join(repoRoot, "architecture.json");
+  const data = path.join(repoRoot, "architecture.json");
+  const configPath = existsSync(data) ? data : path.join(repoRoot, "architecture.config.mjs");
   const read = await core.readManifestFile(configPath);
-  const manifest = read.manifest;
   const languages = [typescriptLanguage({ syntax: astGrepMatcher() })];
   let loaded;
+  let imported;
+
+  try {
+    imported = await loadCampaignFunctions(configPath, read.manifest);
+  } catch (cause) {
+    return { load: { error: scrub(cause.message, repoRoot) } };
+  }
+
+  const { functions, manifest } = imported;
 
   try {
     loaded = core.loadPolicy({
@@ -77,7 +90,7 @@ const dumpCase = async (dir) => {
       locate: read.locate,
       languages,
       fileSystem: core.makeFileSystemLive(repoRoot),
-      extensions: [campaignsExtension({ reports: makeReportSourceLive(repoRoot) })],
+      extensions: [campaignsExtension({ functions, reports: makeReportSourceLive(repoRoot) })],
       now: 0,
     });
   } catch (cause) {
@@ -111,7 +124,7 @@ const dumpCase = async (dir) => {
       resolver: policy.resolver,
       fileSystem: policy.fileSystem,
       syntax: policy.syntax.parse(file, text),
-      functions: new Map(),
+      functions: family.functions,
       reports: family.reports,
     };
   };

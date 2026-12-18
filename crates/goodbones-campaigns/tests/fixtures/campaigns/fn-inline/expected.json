@@ -1,0 +1,138 @@
+{
+  "load": {
+    "ok": true
+  },
+  "lowered": [
+    {
+      "name": "campaign/inline",
+      "id": "inline",
+      "why": "Functions written where they are used.",
+      "scope": [
+        "^src(/.*)?"
+      ],
+      "extensions": [],
+      "phases": [],
+      "objectives": [
+        {
+          "name": "campaign/inline/one",
+          "id": "one",
+          "campaign": "inline",
+          "message": "x",
+          "holdout": "match",
+          "match": {
+            "fn": "<manifest>#fn2"
+          },
+          "probes": {
+            "fires": [
+              {
+                "path": "src/probe.ts",
+                "source": "x"
+              }
+            ],
+            "ignores": []
+          }
+        },
+        {
+          "name": "campaign/inline/two",
+          "id": "two",
+          "campaign": "inline",
+          "message": "x",
+          "measure": {
+            "fn": "<manifest>#fn3"
+          },
+          "direction": "down",
+          "tolerance": 0,
+          "probes": {
+            "fires": [
+              {
+                "path": "src/probe.ts",
+                "source": "x"
+              }
+            ],
+            "ignores": []
+          }
+        }
+      ],
+      "onComplete": "keep"
+    }
+  ],
+  "campaigns": [
+    {
+      "id": "inline",
+      "files": [
+        "src/a.ts",
+        "src/b.ts"
+      ],
+      "objectives": {
+        "one": {
+          "src/a.ts": {
+            "hits": [
+              {
+                "subject": "one src/a.ts",
+                "range": null
+              }
+            ],
+            "explain": [
+              {
+                "term": "fn <manifest>#fn2",
+                "answer": true,
+                "count": 1
+              }
+            ]
+          },
+          "src/b.ts": {
+            "hits": [
+              {
+                "subject": "one src/b.ts",
+                "range": null
+              }
+            ],
+            "explain": [
+              {
+                "term": "fn <manifest>#fn2",
+                "answer": true,
+                "count": 1
+              }
+            ]
+          }
+        },
+        "two": {
+          "src/a.ts": {
+            "measured": {
+              "of": 238,
+              "per": 0
+            }
+          },
+          "src/b.ts": {
+            "measured": {
+              "of": 59,
+              "per": 0
+            }
+          }
+        }
+      },
+      "sectors": [
+        {
+          "name": "scope",
+          "roots": [
+            ""
+          ],
+          "files": [
+            "src/a.ts",
+            "src/b.ts"
+          ],
+          "marker": null,
+          "declaration": null,
+          "unmatchedOwns": null
+        }
+      ],
+      "legacy": [],
+      "shared": [],
+      "drift": [],
+      "sectorOf": {
+        "src/a.ts": "scope",
+        "src/b.ts": "scope"
+      }
+    }
+  ]
+}

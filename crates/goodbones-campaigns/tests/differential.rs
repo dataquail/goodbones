@@ -8,6 +8,7 @@
 use std::path::Path;
 use std::rc::Rc;
 
+use goodbones_campaigns::infrastructure::campaign_functions_live::CampaignFunctionsLive;
 use goodbones_campaigns::infrastructure::report_source_live::ReportSourceLive;
 use goodbones_campaigns::infrastructure::syntax_matcher_live::AstGrepMatcher;
 use goodbones_campaigns::load::extension::{CampaignPolicy, CampaignsExtension, campaigns_of};
@@ -32,6 +33,7 @@ use goodbones_core::modules::policy::use_cases::load_policy_file::{
 };
 use goodbones_core::ports::syntax_matcher::{SyntaxMatcher, SyntaxTree};
 use goodbones_core::ports::{FactExtractor, Language};
+use goodbones_js::{JsEngine, JsOptions};
 use goodbones_typescript::typescript_language;
 use serde_json::{Value as Json, json};
 
@@ -114,6 +116,7 @@ impl World<'_, '_> {
                 .reports
                 .as_deref()
                 .unwrap_or(&goodbones_campaigns::ports::NoReports),
+            functions: self.family.functions.as_ref(),
             collation: self.collation,
         }
     }
@@ -264,19 +267,30 @@ fn dump_case(dir: &Path) -> Json {
     let typescript = typescript_language();
     let languages: [&dyn Language; 1] = [&typescript];
     let file_system = FileSystemLive::new(&root);
+    let engine = Rc::new(JsEngine::new(JsOptions::live(&root, collation.locale())));
+    let functions = Rc::new(CampaignFunctionsLive::new(Rc::clone(&engine)));
+    let import_functions = |config_path: &str, manifest: &goodbones_core::kernel::value::Value| {
+        functions.load(config_path, manifest)
+    };
+    let config = if repo.join("architecture.json").exists() {
+        "architecture.json"
+    } else {
+        "architecture.config.mjs"
+    };
     let extension = CampaignsExtension::new()
+        .with_functions(functions.clone())
         .with_reports(Rc::new(ReportSourceLive::new(&root)))
         .with_matcher("typescript", Rc::new(AstGrepMatcher::typescript()));
     let extensions: [&dyn goodbones_core::modules::policy::load::PolicyExtension; 1] = [&extension];
     let loaded = load_policy_file_use_case(&LoadPolicyFileInput {
         repo_root: &root,
-        config: Some("architecture.json"),
+        config: Some(config),
         languages: &languages,
         file_system: &file_system,
-        modules: None,
+        modules: Some(engine.as_ref()),
         extensions: &extensions,
         uninstalled: &[],
-        screen: None,
+        screen: Some(&import_functions),
         pinned_now: Some("0"),
         clock: 0.0,
     });

@@ -260,6 +260,7 @@ pub fn evaluate_campaigns_over<'r>(
                     resolver: &policy.resolver,
                     file_system: readers.file_system,
                     reports,
+                    functions: family.functions.as_ref(),
                     collation: readers.collation,
                 },
                 projects: &projects,

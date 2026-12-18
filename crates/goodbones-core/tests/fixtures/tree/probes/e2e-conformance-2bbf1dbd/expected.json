@@ -1,0 +1,291 @@
+{
+  "probeFacts": [],
+  "walked": [
+    "src/a.ts",
+    "src/b.ts",
+    "src/server.ts",
+    "src/zzprobe-stray.ts",
+    "src/zzprobe.ts"
+  ],
+  "check": {
+    "version": 1,
+    "files": 5,
+    "outside": 0,
+    "roots": [
+      "."
+    ],
+    "ok": false,
+    "manifest": {
+      "path": "architecture.yaml",
+      "sha256": "8cde04c85c199610251e8c43d8966dd60a45f7a77a1f27d1e2cfeb2e7c6f77fc"
+    },
+    "violations": [
+      {
+        "kind": "import",
+        "ruleName": "src/a.ts/imports",
+        "message": "m",
+        "file": "src/a.ts",
+        "subject": "packages/zzprobe/nowhere.ts",
+        "fingerprint": "import|src/a.ts/imports|src/a.ts|packages/zzprobe/nowhere.ts",
+        "baselined": false,
+        "ledgered": false
+      },
+      {
+        "kind": "import",
+        "ruleName": "src/b.ts/imports",
+        "message": "m",
+        "file": "src/b.ts",
+        "subject": "packages/zzprobe/nowhere.ts",
+        "fingerprint": "import|src/b.ts/imports|src/b.ts|packages/zzprobe/nowhere.ts",
+        "baselined": false,
+        "ledgered": false
+      },
+      {
+        "kind": "import",
+        "ruleName": "src/server.ts/imports",
+        "message": "m",
+        "file": "src/server.ts",
+        "subject": "packages/zzprobe/nowhere.ts",
+        "fingerprint": "import|src/server.ts/imports|src/server.ts|packages/zzprobe/nowhere.ts",
+        "baselined": false,
+        "ledgered": false
+      },
+      {
+        "kind": "import",
+        "ruleName": "src/imports",
+        "message": "Not on the allowlist.",
+        "file": "src/zzprobe.ts",
+        "subject": "packages/zzprobe/nowhere.ts",
+        "fingerprint": "import|src/imports|src/zzprobe.ts|packages/zzprobe/nowhere.ts",
+        "baselined": false,
+        "ledgered": false
+      }
+    ],
+    "unresolved": [],
+    "stale": [],
+    "coverage": {
+      "imports": {
+        "covered": 5,
+        "total": 5
+      },
+      "structure": {
+        "covered": 0,
+        "total": 5
+      },
+      "members": {
+        "covered": 0,
+        "total": 5
+      },
+      "surface": {
+        "covered": 0,
+        "total": 5
+      },
+      "graph": {
+        "covered": 5,
+        "total": 5
+      }
+    },
+    "conformance": {
+      "residue": {
+        "count": 0
+      },
+      "vacant": {
+        "count": 0
+      },
+      "slack": {
+        "count": 6
+      },
+      "concentration": {
+        "count": 0
+      }
+    },
+    "adoption": {
+      "unrestricted": [],
+      "partial": []
+    },
+    "campaigns": []
+  },
+  "snapshot": {
+    "version": 2,
+    "manifest": {
+      "path": "architecture.yaml",
+      "sha256": "8cde04c85c199610251e8c43d8966dd60a45f7a77a1f27d1e2cfeb2e7c6f77fc"
+    },
+    "roots": [
+      "."
+    ],
+    "files": 5,
+    "outside": 0,
+    "ok": false,
+    "coverage": {
+      "imports": {
+        "covered": 5,
+        "total": 5
+      },
+      "structure": {
+        "covered": 0,
+        "total": 5
+      },
+      "members": {
+        "covered": 0,
+        "total": 5
+      },
+      "surface": {
+        "covered": 0,
+        "total": 5
+      },
+      "graph": {
+        "covered": 5,
+        "total": 5
+      }
+    },
+    "conformance": {
+      "residue": {
+        "count": 0
+      },
+      "vacant": {
+        "count": 0
+      },
+      "slack": {
+        "count": 6
+      },
+      "concentration": {
+        "count": 0
+      }
+    },
+    "residue": {
+      "files": [],
+      "folders": []
+    },
+    "vacant": [],
+    "violations": [
+      {
+        "kind": "import",
+        "ruleName": "src/a.ts/imports",
+        "message": "m",
+        "file": "src/a.ts",
+        "subject": "packages/zzprobe/nowhere.ts",
+        "fingerprint": "import|src/a.ts/imports|src/a.ts|packages/zzprobe/nowhere.ts",
+        "baselined": false,
+        "ledgered": false
+      },
+      {
+        "kind": "import",
+        "ruleName": "src/b.ts/imports",
+        "message": "m",
+        "file": "src/b.ts",
+        "subject": "packages/zzprobe/nowhere.ts",
+        "fingerprint": "import|src/b.ts/imports|src/b.ts|packages/zzprobe/nowhere.ts",
+        "baselined": false,
+        "ledgered": false
+      },
+      {
+        "kind": "import",
+        "ruleName": "src/imports",
+        "message": "Not on the allowlist.",
+        "file": "src/zzprobe.ts",
+        "subject": "packages/zzprobe/nowhere.ts",
+        "fingerprint": "import|src/imports|src/zzprobe.ts|packages/zzprobe/nowhere.ts",
+        "baselined": false,
+        "ledgered": false
+      },
+      {
+        "kind": "import",
+        "ruleName": "src/server.ts/imports",
+        "message": "m",
+        "file": "src/server.ts",
+        "subject": "packages/zzprobe/nowhere.ts",
+        "fingerprint": "import|src/server.ts/imports|src/server.ts|packages/zzprobe/nowhere.ts",
+        "baselined": false,
+        "ledgered": false
+      }
+    ],
+    "unresolved": [],
+    "stale": [],
+    "baseline": {
+      "size": 0
+    },
+    "cycles": 0,
+    "slack": [
+      {
+        "node": "src",
+        "kind": "allow",
+        "entry": "src/**"
+      },
+      {
+        "node": "src",
+        "kind": "allow",
+        "entry": "node:**"
+      },
+      {
+        "node": "src",
+        "kind": "external",
+        "entry": "effect"
+      },
+      {
+        "node": "shared",
+        "kind": "allow",
+        "entry": "src/**",
+        "fragment": "shared",
+        "of": 3
+      },
+      {
+        "node": "shared",
+        "kind": "external",
+        "entry": "effect",
+        "fragment": "shared",
+        "of": 3
+      },
+      {
+        "node": "shared",
+        "kind": "external",
+        "entry": "lodash",
+        "fragment": "shared",
+        "of": 3
+      }
+    ],
+    "concentration": [],
+    "adoption": {
+      "unrestricted": [],
+      "partial": []
+    },
+    "campaigns": []
+  },
+  "coverage": {
+    "walked": 5,
+    "outside": 0,
+    "coverage": {
+      "files": 5,
+      "imports": {
+        "covered": 5,
+        "total": 5
+      },
+      "structure": {
+        "enumerated": 0,
+        "open": 5,
+        "total": 5
+      },
+      "members": {
+        "covered": 0,
+        "total": 5
+      },
+      "surface": {
+        "covered": 0,
+        "total": 5
+      },
+      "graph": {
+        "covered": 5,
+        "total": 5
+      }
+    }
+  },
+  "baselineFile": "{\n  \"version\": 1,\n  \"entries\": [\n    \"import|src/a.ts/imports|src/a.ts|packages/zzprobe/nowhere.ts\",\n    \"import|src/b.ts/imports|src/b.ts|packages/zzprobe/nowhere.ts\",\n    \"import|src/imports|src/zzprobe.ts|packages/zzprobe/nowhere.ts\",\n    \"import|src/server.ts/imports|src/server.ts|packages/zzprobe/nowhere.ts\"\n  ]\n}\n",
+  "cycles": [],
+  "heights": {
+    "src/a.ts": 0,
+    "src/b.ts": 0,
+    "src/server.ts": 0,
+    "src/zzprobe-stray.ts": 0,
+    "src/zzprobe.ts": 0
+  }
+}

@@ -1,0 +1,1680 @@
+{
+  "probeFacts": [
+    {
+      "file": "packages/zzprobe/anywhere.ts",
+      "source": "import { makeFileSystemLive } from \"./infrastructure/file-system-live.js\";",
+      "facts": {
+        "specifiers": [
+          "./infrastructure/file-system-live.js"
+        ],
+        "bindings": [
+          [
+            "./infrastructure/file-system-live.js",
+            [
+              {
+                "symbol": "makeFileSystemLive",
+                "kind": "named",
+                "local": "makeFileSystemLive"
+              }
+            ]
+          ]
+        ],
+        "memberSites": [],
+        "exportSites": []
+      }
+    },
+    {
+      "file": "packages/zzprobe/anywhere.ts",
+      "source": "import { typescriptLanguage } from \"@goodbones/typescript\";",
+      "facts": {
+        "specifiers": [
+          "@goodbones/typescript"
+        ],
+        "bindings": [
+          [
+            "@goodbones/typescript",
+            [
+              {
+                "symbol": "typescriptLanguage",
+                "kind": "named",
+                "local": "typescriptLanguage"
+              }
+            ]
+          ]
+        ],
+        "memberSites": [],
+        "exportSites": []
+      }
+    },
+    {
+      "file": "packages/zzprobe/anywhere.ts",
+      "source": "import * as imports from \"./core/imports.js\";",
+      "facts": {
+        "specifiers": [
+          "./core/imports.js"
+        ],
+        "bindings": [
+          [
+            "./core/imports.js",
+            [
+              {
+                "symbol": "*",
+                "kind": "namespace",
+                "local": "imports"
+              }
+            ]
+          ]
+        ],
+        "memberSites": [],
+        "exportSites": []
+      }
+    },
+    {
+      "file": "packages/core/src/domain/zzprobe.ts",
+      "source": "import { readFileSync } from \"node:fs\"; readFileSync(\"x\");",
+      "facts": {
+        "specifiers": [
+          "node:fs"
+        ],
+        "bindings": [
+          [
+            "node:fs",
+            [
+              {
+                "symbol": "readFileSync",
+                "kind": "named",
+                "local": "readFileSync"
+              }
+            ]
+          ]
+        ],
+        "memberSites": [
+          {
+            "file": "packages/core/src/domain/zzprobe.ts",
+            "subject": "calls",
+            "name": "readFileSync"
+          }
+        ],
+        "exportSites": []
+      }
+    },
+    {
+      "file": "packages/core/src/ports/zzprobe.ts",
+      "source": "export type FileSystem = { readonly Exists: (path: string) => boolean };",
+      "facts": {
+        "specifiers": [],
+        "bindings": [],
+        "memberSites": [
+          {
+            "file": "packages/core/src/ports/zzprobe.ts",
+            "subject": "members",
+            "name": "Exists",
+            "in": "FileSystem",
+            "declares": "type"
+          }
+        ],
+        "exportSites": [
+          {
+            "file": "packages/core/src/ports/zzprobe.ts",
+            "name": "FileSystem",
+            "kind": "named",
+            "declares": "type",
+            "reexport": false
+          }
+        ]
+      }
+    },
+    {
+      "file": "packages/core/src/core/zzprobe.ts",
+      "source": "import { readFileSync } from \"node:fs\"; readFileSync(\"x\");",
+      "facts": {
+        "specifiers": [
+          "node:fs"
+        ],
+        "bindings": [
+          [
+            "node:fs",
+            [
+              {
+                "symbol": "readFileSync",
+                "kind": "named",
+                "local": "readFileSync"
+              }
+            ]
+          ]
+        ],
+        "memberSites": [
+          {
+            "file": "packages/core/src/core/zzprobe.ts",
+            "subject": "calls",
+            "name": "readFileSync"
+          }
+        ],
+        "exportSites": []
+      }
+    },
+    {
+      "file": "packages/core/src/load/zzprobe.ts",
+      "source": "import { readFileSync } from \"node:fs\"; readFileSync(\"x\");",
+      "facts": {
+        "specifiers": [
+          "node:fs"
+        ],
+        "bindings": [
+          [
+            "node:fs",
+            [
+              {
+                "symbol": "readFileSync",
+                "kind": "named",
+                "local": "readFileSync"
+              }
+            ]
+          ]
+        ],
+        "memberSites": [
+          {
+            "file": "packages/core/src/load/zzprobe.ts",
+            "subject": "calls",
+            "name": "readFileSync"
+          }
+        ],
+        "exportSites": []
+      }
+    },
+    {
+      "file": "packages/core/src/zzprobe.ts",
+      "source": "console.log(\"x\");",
+      "facts": {
+        "specifiers": [],
+        "bindings": [],
+        "memberSites": [
+          {
+            "file": "packages/core/src/zzprobe.ts",
+            "subject": "calls",
+            "name": "log"
+          }
+        ],
+        "exportSites": []
+      }
+    },
+    {
+      "file": "packages/campaigns/src/domain/zzprobe.ts",
+      "source": "import { readFileSync } from \"node:fs\"; readFileSync(\"x\");",
+      "facts": {
+        "specifiers": [
+          "node:fs"
+        ],
+        "bindings": [
+          [
+            "node:fs",
+            [
+              {
+                "symbol": "readFileSync",
+                "kind": "named",
+                "local": "readFileSync"
+              }
+            ]
+          ]
+        ],
+        "memberSites": [
+          {
+            "file": "packages/campaigns/src/domain/zzprobe.ts",
+            "subject": "calls",
+            "name": "readFileSync"
+          }
+        ],
+        "exportSites": []
+      }
+    },
+    {
+      "file": "packages/campaigns/src/ports/zzprobe.ts",
+      "source": "export type ReportSource = { readonly DiagnosticsOf: (file: string) => boolean };",
+      "facts": {
+        "specifiers": [],
+        "bindings": [],
+        "memberSites": [
+          {
+            "file": "packages/campaigns/src/ports/zzprobe.ts",
+            "subject": "members",
+            "name": "DiagnosticsOf",
+            "in": "ReportSource",
+            "declares": "type"
+          }
+        ],
+        "exportSites": [
+          {
+            "file": "packages/campaigns/src/ports/zzprobe.ts",
+            "name": "ReportSource",
+            "kind": "named",
+            "declares": "type",
+            "reexport": false
+          }
+        ]
+      }
+    },
+    {
+      "file": "packages/campaigns/src/core/zzprobe.ts",
+      "source": "import { readFileSync } from \"node:fs\"; readFileSync(\"x\");",
+      "facts": {
+        "specifiers": [
+          "node:fs"
+        ],
+        "bindings": [
+          [
+            "node:fs",
+            [
+              {
+                "symbol": "readFileSync",
+                "kind": "named",
+                "local": "readFileSync"
+              }
+            ]
+          ]
+        ],
+        "memberSites": [
+          {
+            "file": "packages/campaigns/src/core/zzprobe.ts",
+            "subject": "calls",
+            "name": "readFileSync"
+          }
+        ],
+        "exportSites": []
+      }
+    },
+    {
+      "file": "packages/campaigns/src/load/zzprobe.ts",
+      "source": "import { readFileSync } from \"node:fs\"; readFileSync(\"x\");",
+      "facts": {
+        "specifiers": [
+          "node:fs"
+        ],
+        "bindings": [
+          [
+            "node:fs",
+            [
+              {
+                "symbol": "readFileSync",
+                "kind": "named",
+                "local": "readFileSync"
+              }
+            ]
+          ]
+        ],
+        "memberSites": [
+          {
+            "file": "packages/campaigns/src/load/zzprobe.ts",
+            "subject": "calls",
+            "name": "readFileSync"
+          }
+        ],
+        "exportSites": []
+      }
+    },
+    {
+      "file": "packages/campaigns/src/presentation/zzprobe.ts",
+      "source": "export const zzUseCase = () => console.log(\"done\");",
+      "facts": {
+        "specifiers": [],
+        "bindings": [],
+        "memberSites": [
+          {
+            "file": "packages/campaigns/src/presentation/zzprobe.ts",
+            "subject": "calls",
+            "name": "log"
+          }
+        ],
+        "exportSites": [
+          {
+            "file": "packages/campaigns/src/presentation/zzprobe.ts",
+            "name": "zzUseCase",
+            "kind": "named",
+            "declares": "variable",
+            "reexport": false
+          }
+        ]
+      }
+    },
+    {
+      "file": "packages/campaigns/src/presentation/zzprobe.ts",
+      "source": "import { readFileSync } from \"node:fs\"; readFileSync(\"x\");",
+      "facts": {
+        "specifiers": [
+          "node:fs"
+        ],
+        "bindings": [
+          [
+            "node:fs",
+            [
+              {
+                "symbol": "readFileSync",
+                "kind": "named",
+                "local": "readFileSync"
+              }
+            ]
+          ]
+        ],
+        "memberSites": [
+          {
+            "file": "packages/campaigns/src/presentation/zzprobe.ts",
+            "subject": "calls",
+            "name": "readFileSync"
+          }
+        ],
+        "exportSites": []
+      }
+    },
+    {
+      "file": "packages/campaigns/src/modules/alpha/domain/ports/repositories/zz.repository.ts",
+      "source": "export type ZzRepository = { readonly pausedSlugs: () => void };",
+      "facts": {
+        "specifiers": [],
+        "bindings": [],
+        "memberSites": [
+          {
+            "file": "packages/campaigns/src/modules/alpha/domain/ports/repositories/zz.repository.ts",
+            "subject": "members",
+            "name": "pausedSlugs",
+            "in": "ZzRepository",
+            "declares": "type"
+          }
+        ],
+        "exportSites": [
+          {
+            "file": "packages/campaigns/src/modules/alpha/domain/ports/repositories/zz.repository.ts",
+            "name": "ZzRepository",
+            "kind": "named",
+            "declares": "type",
+            "reexport": false
+          }
+        ]
+      }
+    },
+    {
+      "file": "packages/campaigns/src/modules/alpha/domain/ports/clients/zz.client.ts",
+      "source": "export type GitClient = { readonly TextAt: (file: string) => string };",
+      "facts": {
+        "specifiers": [],
+        "bindings": [],
+        "memberSites": [
+          {
+            "file": "packages/campaigns/src/modules/alpha/domain/ports/clients/zz.client.ts",
+            "subject": "members",
+            "name": "TextAt",
+            "in": "GitClient",
+            "declares": "type"
+          }
+        ],
+        "exportSites": [
+          {
+            "file": "packages/campaigns/src/modules/alpha/domain/ports/clients/zz.client.ts",
+            "name": "GitClient",
+            "kind": "named",
+            "declares": "type",
+            "reexport": false
+          }
+        ]
+      }
+    },
+    {
+      "file": "packages/campaigns/src/modules/alpha/domain/zzprobe.ts",
+      "source": "export const zzUseCase = () => console.log(\"done\");",
+      "facts": {
+        "specifiers": [],
+        "bindings": [],
+        "memberSites": [
+          {
+            "file": "packages/campaigns/src/modules/alpha/domain/zzprobe.ts",
+            "subject": "calls",
+            "name": "log"
+          }
+        ],
+        "exportSites": [
+          {
+            "file": "packages/campaigns/src/modules/alpha/domain/zzprobe.ts",
+            "name": "zzUseCase",
+            "kind": "named",
+            "declares": "variable",
+            "reexport": false
+          }
+        ]
+      }
+    },
+    {
+      "file": "packages/campaigns/src/modules/alpha/domain/zzprobe.ts",
+      "source": "import { readFileSync } from \"node:fs\"; readFileSync(\"x\");",
+      "facts": {
+        "specifiers": [
+          "node:fs"
+        ],
+        "bindings": [
+          [
+            "node:fs",
+            [
+              {
+                "symbol": "readFileSync",
+                "kind": "named",
+                "local": "readFileSync"
+              }
+            ]
+          ]
+        ],
+        "memberSites": [
+          {
+            "file": "packages/campaigns/src/modules/alpha/domain/zzprobe.ts",
+            "subject": "calls",
+            "name": "readFileSync"
+          }
+        ],
+        "exportSites": []
+      }
+    },
+    {
+      "file": "packages/campaigns/src/modules/alpha/domain/zzprobe.ts",
+      "source": "import { listSourceFiles } from \"@goodbones/core\"; listSourceFiles(\".\", [], []);",
+      "facts": {
+        "specifiers": [
+          "@goodbones/core"
+        ],
+        "bindings": [
+          [
+            "@goodbones/core",
+            [
+              {
+                "symbol": "listSourceFiles",
+                "kind": "named",
+                "local": "listSourceFiles"
+              }
+            ]
+          ]
+        ],
+        "memberSites": [
+          {
+            "file": "packages/campaigns/src/modules/alpha/domain/zzprobe.ts",
+            "subject": "calls",
+            "name": "listSourceFiles"
+          }
+        ],
+        "exportSites": []
+      }
+    },
+    {
+      "file": "packages/campaigns/src/modules/alpha/use-cases/zzprobe.ts",
+      "source": "export const zzUseCase = () => console.log(\"done\");",
+      "facts": {
+        "specifiers": [],
+        "bindings": [],
+        "memberSites": [
+          {
+            "file": "packages/campaigns/src/modules/alpha/use-cases/zzprobe.ts",
+            "subject": "calls",
+            "name": "log"
+          }
+        ],
+        "exportSites": [
+          {
+            "file": "packages/campaigns/src/modules/alpha/use-cases/zzprobe.ts",
+            "name": "zzUseCase",
+            "kind": "named",
+            "declares": "variable",
+            "reexport": false
+          }
+        ]
+      }
+    },
+    {
+      "file": "packages/campaigns/src/modules/alpha/use-cases/zzprobe.ts",
+      "source": "import { readFileSync } from \"node:fs\"; readFileSync(\"x\");",
+      "facts": {
+        "specifiers": [
+          "node:fs"
+        ],
+        "bindings": [
+          [
+            "node:fs",
+            [
+              {
+                "symbol": "readFileSync",
+                "kind": "named",
+                "local": "readFileSync"
+              }
+            ]
+          ]
+        ],
+        "memberSites": [
+          {
+            "file": "packages/campaigns/src/modules/alpha/use-cases/zzprobe.ts",
+            "subject": "calls",
+            "name": "readFileSync"
+          }
+        ],
+        "exportSites": []
+      }
+    },
+    {
+      "file": "packages/campaigns/src/modules/alpha/use-cases/zzprobe.ts",
+      "source": "import { listSourceFiles } from \"@goodbones/core\"; listSourceFiles(\".\", [], []);",
+      "facts": {
+        "specifiers": [
+          "@goodbones/core"
+        ],
+        "bindings": [
+          [
+            "@goodbones/core",
+            [
+              {
+                "symbol": "listSourceFiles",
+                "kind": "named",
+                "local": "listSourceFiles"
+              }
+            ]
+          ]
+        ],
+        "memberSites": [
+          {
+            "file": "packages/campaigns/src/modules/alpha/use-cases/zzprobe.ts",
+            "subject": "calls",
+            "name": "listSourceFiles"
+          }
+        ],
+        "exportSites": []
+      }
+    },
+    {
+      "file": "packages/campaigns/src/zzprobe.ts",
+      "source": "console.log(\"x\");",
+      "facts": {
+        "specifiers": [],
+        "bindings": [],
+        "memberSites": [
+          {
+            "file": "packages/campaigns/src/zzprobe.ts",
+            "subject": "calls",
+            "name": "log"
+          }
+        ],
+        "exportSites": []
+      }
+    },
+    {
+      "file": "packages/cli/src/zzprobe.ts",
+      "source": "console.log(\"x\");",
+      "facts": {
+        "specifiers": [],
+        "bindings": [],
+        "memberSites": [
+          {
+            "file": "packages/cli/src/zzprobe.ts",
+            "subject": "calls",
+            "name": "log"
+          }
+        ],
+        "exportSites": []
+      }
+    },
+    {
+      "file": "packages/browser/src/model/zzprobe.ts",
+      "source": "import { readFileSync } from \"node:fs\"; readFileSync(\"x\");",
+      "facts": {
+        "specifiers": [
+          "node:fs"
+        ],
+        "bindings": [
+          [
+            "node:fs",
+            [
+              {
+                "symbol": "readFileSync",
+                "kind": "named",
+                "local": "readFileSync"
+              }
+            ]
+          ]
+        ],
+        "memberSites": [
+          {
+            "file": "packages/browser/src/model/zzprobe.ts",
+            "subject": "calls",
+            "name": "readFileSync"
+          }
+        ],
+        "exportSites": []
+      }
+    },
+    {
+      "file": "packages/browser/src/app/zzprobe.ts",
+      "source": "console.log(\"x\");",
+      "facts": {
+        "specifiers": [],
+        "bindings": [],
+        "memberSites": [
+          {
+            "file": "packages/browser/src/app/zzprobe.ts",
+            "subject": "calls",
+            "name": "log"
+          }
+        ],
+        "exportSites": []
+      }
+    },
+    {
+      "file": "packages/core/src/zzprobe.ts",
+      "source": "export default function main() {}",
+      "facts": {
+        "specifiers": [],
+        "bindings": [],
+        "memberSites": [],
+        "exportSites": [
+          {
+            "file": "packages/core/src/zzprobe.ts",
+            "name": "default",
+            "kind": "default",
+            "declares": "function",
+            "reexport": false
+          }
+        ]
+      }
+    },
+    {
+      "file": "packages/typescript/src/zzprobe.ts",
+      "source": "export default function main() {}",
+      "facts": {
+        "specifiers": [],
+        "bindings": [],
+        "memberSites": [],
+        "exportSites": [
+          {
+            "file": "packages/typescript/src/zzprobe.ts",
+            "name": "default",
+            "kind": "default",
+            "declares": "function",
+            "reexport": false
+          }
+        ]
+      }
+    },
+    {
+      "file": "packages/ast-grep/src/zzprobe.ts",
+      "source": "export default function main() {}",
+      "facts": {
+        "specifiers": [],
+        "bindings": [],
+        "memberSites": [],
+        "exportSites": [
+          {
+            "file": "packages/ast-grep/src/zzprobe.ts",
+            "name": "default",
+            "kind": "default",
+            "declares": "function",
+            "reexport": false
+          }
+        ]
+      }
+    },
+    {
+      "file": "packages/campaigns/src/modules/alpha/domain/ports/repositories/zz.repository.ts",
+      "source": "export const zz = () => 1;",
+      "facts": {
+        "specifiers": [],
+        "bindings": [],
+        "memberSites": [],
+        "exportSites": [
+          {
+            "file": "packages/campaigns/src/modules/alpha/domain/ports/repositories/zz.repository.ts",
+            "name": "zz",
+            "kind": "named",
+            "declares": "variable",
+            "reexport": false
+          }
+        ]
+      }
+    },
+    {
+      "file": "packages/campaigns/src/modules/alpha/domain/ports/clients/zz.client.ts",
+      "source": "export const zz = () => 1;",
+      "facts": {
+        "specifiers": [],
+        "bindings": [],
+        "memberSites": [],
+        "exportSites": [
+          {
+            "file": "packages/campaigns/src/modules/alpha/domain/ports/clients/zz.client.ts",
+            "name": "zz",
+            "kind": "named",
+            "declares": "variable",
+            "reexport": false
+          }
+        ]
+      }
+    },
+    {
+      "file": "packages/campaigns/src/modules/alpha/use-cases/zz.use-case.ts",
+      "source": "export const zzUseCase = () => 1; export const yyUseCase = () => 2;",
+      "facts": {
+        "specifiers": [],
+        "bindings": [],
+        "memberSites": [],
+        "exportSites": [
+          {
+            "file": "packages/campaigns/src/modules/alpha/use-cases/zz.use-case.ts",
+            "name": "zzUseCase",
+            "kind": "named",
+            "declares": "variable",
+            "reexport": false
+          },
+          {
+            "file": "packages/campaigns/src/modules/alpha/use-cases/zz.use-case.ts",
+            "name": "yyUseCase",
+            "kind": "named",
+            "declares": "variable",
+            "reexport": false
+          }
+        ]
+      }
+    },
+    {
+      "file": "packages/campaigns/src/zzprobe.ts",
+      "source": "export default function main() {}",
+      "facts": {
+        "specifiers": [],
+        "bindings": [],
+        "memberSites": [],
+        "exportSites": [
+          {
+            "file": "packages/campaigns/src/zzprobe.ts",
+            "name": "default",
+            "kind": "default",
+            "declares": "function",
+            "reexport": false
+          }
+        ]
+      }
+    },
+    {
+      "file": "packages/cli/src/zzprobe.ts",
+      "source": "export default function main() {}",
+      "facts": {
+        "specifiers": [],
+        "bindings": [],
+        "memberSites": [],
+        "exportSites": [
+          {
+            "file": "packages/cli/src/zzprobe.ts",
+            "name": "default",
+            "kind": "default",
+            "declares": "function",
+            "reexport": false
+          }
+        ]
+      }
+    },
+    {
+      "file": "packages/oxlint/src/zzprobe.ts",
+      "source": "export default function main() {}",
+      "facts": {
+        "specifiers": [],
+        "bindings": [],
+        "memberSites": [],
+        "exportSites": [
+          {
+            "file": "packages/oxlint/src/zzprobe.ts",
+            "name": "default",
+            "kind": "default",
+            "declares": "function",
+            "reexport": false
+          }
+        ]
+      }
+    },
+    {
+      "file": "packages/browser/src/zzprobe.ts",
+      "source": "export default function main() {}",
+      "facts": {
+        "specifiers": [],
+        "bindings": [],
+        "memberSites": [],
+        "exportSites": [
+          {
+            "file": "packages/browser/src/zzprobe.ts",
+            "name": "default",
+            "kind": "default",
+            "declares": "function",
+            "reexport": false
+          }
+        ]
+      }
+    }
+  ],
+  "walked": [
+    "packages/ast-grep/src/index.ts",
+    "packages/ast-grep/src/matcher.test.ts",
+    "packages/ast-grep/src/matcher.ts",
+    "packages/ast-grep/vitest.config.ts",
+    "packages/browser/astro.config.ts",
+    "packages/browser/src/app/components/Browser.tsx",
+    "packages/browser/src/app/components/architecture/ArchitectureBrowser.test.tsx",
+    "packages/browser/src/app/components/architecture/ArchitectureBrowser.tsx",
+    "packages/browser/src/app/components/architecture/Detail.tsx",
+    "packages/browser/src/app/components/architecture/ManifestPane.tsx",
+    "packages/browser/src/app/components/architecture/Tree.tsx",
+    "packages/browser/src/app/components/architecture/fixture.test-helper.ts",
+    "packages/browser/src/app/components/architecture/rows.test.ts",
+    "packages/browser/src/app/components/architecture/rows.ts",
+    "packages/browser/src/app/components/architecture/selection.ts",
+    "packages/browser/src/app/components/architecture/yaml-tokens.test.ts",
+    "packages/browser/src/app/components/architecture/yaml-tokens.ts",
+    "packages/browser/src/app/components/campaigns/CampaignBrowser.tsx",
+    "packages/browser/src/app/components/campaigns/Detail.test.tsx",
+    "packages/browser/src/app/components/campaigns/Detail.tsx",
+    "packages/browser/src/app/components/campaigns/Ladder.test.tsx",
+    "packages/browser/src/app/components/campaigns/Ladder.tsx",
+    "packages/browser/src/app/components/campaigns/pick.ts",
+    "packages/browser/src/app/components/lib/data.ts",
+    "packages/browser/src/index.ts",
+    "packages/browser/src/main.ts",
+    "packages/browser/src/model/atlas.test.ts",
+    "packages/browser/src/model/atlas.ts",
+    "packages/browser/src/model/campaigns.test.ts",
+    "packages/browser/src/model/campaigns.ts",
+    "packages/browser/src/model/fixture.test-helper.ts",
+    "packages/browser/src/server/campaigns-absent.test.ts",
+    "packages/browser/src/server/campaigns/host.ts",
+    "packages/browser/src/server/campaigns/live.ts",
+    "packages/browser/src/server/campaigns/none.ts",
+    "packages/browser/src/server/campaigns/optional.test.ts",
+    "packages/browser/src/server/collect.ts",
+    "packages/browser/src/server/compose.ts",
+    "packages/browser/src/server/export.ts",
+    "packages/browser/src/server/handler.test.ts",
+    "packages/browser/src/server/handler.ts",
+    "packages/browser/src/server/serve.ts",
+    "packages/browser/src/server/site.ts",
+    "packages/browser/src/server/source.ts",
+    "packages/browser/src/server/vite-plugin.ts",
+    "packages/browser/src/server/watch.test.ts",
+    "packages/browser/src/server/watch.ts",
+    "packages/browser/vitest.config.ts",
+    "packages/campaigns/src/compat/policy-signatures.test.ts",
+    "packages/campaigns/src/compat/policy-signatures.ts",
+    "packages/campaigns/src/core/campaign-state.test.ts",
+    "packages/campaigns/src/core/campaign-state.ts",
+    "packages/campaigns/src/core/campaigns.test.ts",
+    "packages/campaigns/src/core/campaigns.ts",
+    "packages/campaigns/src/core/phases.test.ts",
+    "packages/campaigns/src/core/phases.ts",
+    "packages/campaigns/src/core/sectors.test.ts",
+    "packages/campaigns/src/core/sectors.ts",
+    "packages/campaigns/src/domain/config.ts",
+    "packages/campaigns/src/domain/digest.ts",
+    "packages/campaigns/src/domain/report.test.ts",
+    "packages/campaigns/src/domain/report.ts",
+    "packages/campaigns/src/index.ts",
+    "packages/campaigns/src/infrastructure/campaign-functions.test.ts",
+    "packages/campaigns/src/infrastructure/campaign-functions.ts",
+    "packages/campaigns/src/infrastructure/report-source-fake.ts",
+    "packages/campaigns/src/infrastructure/report-source-live.test.ts",
+    "packages/campaigns/src/infrastructure/report-source-live.ts",
+    "packages/campaigns/src/load/campaign-policy.ts",
+    "packages/campaigns/src/load/decode.ts",
+    "packages/campaigns/src/load/extension.test.ts",
+    "packages/campaigns/src/load/extension.ts",
+    "packages/campaigns/src/manifest/json-schema.test.ts",
+    "packages/campaigns/src/manifest/lower.ts",
+    "packages/campaigns/src/manifest/spec.ts",
+    "packages/campaigns/src/modules/ledgers/domain/base-side/base-side.value-object.ts",
+    "packages/campaigns/src/modules/ledgers/domain/git/commit.value-object.ts",
+    "packages/campaigns/src/modules/ledgers/domain/git/diff.value-object.ts",
+    "packages/campaigns/src/modules/ledgers/domain/ledger/ledger.errors.ts",
+    "packages/campaigns/src/modules/ledgers/domain/ledger/ledger.id.ts",
+    "packages/campaigns/src/modules/ledgers/domain/ledger/ledger.root-ops.test.ts",
+    "packages/campaigns/src/modules/ledgers/domain/ledger/ledger.root-ops.ts",
+    "packages/campaigns/src/modules/ledgers/domain/ledger/ledger.root.ts",
+    "packages/campaigns/src/modules/ledgers/domain/measure-ledger/measure-ledger.root-ops.test.ts",
+    "packages/campaigns/src/modules/ledgers/domain/measure-ledger/measure-ledger.root-ops.ts",
+    "packages/campaigns/src/modules/ledgers/domain/measure-ledger/measure-ledger.root.ts",
+    "packages/campaigns/src/modules/ledgers/domain/plan/plan.errors.ts",
+    "packages/campaigns/src/modules/ledgers/domain/plan/plan.root-ops.test.ts",
+    "packages/campaigns/src/modules/ledgers/domain/plan/plan.root-ops.ts",
+    "packages/campaigns/src/modules/ledgers/domain/plan/plan.root.ts",
+    "packages/campaigns/src/modules/ledgers/domain/ports/clients/base-sides.client.ts",
+    "packages/campaigns/src/modules/ledgers/domain/ports/clients/git.client.ts",
+    "packages/campaigns/src/modules/ledgers/domain/ports/clients/measure-commands.client.ts",
+    "packages/campaigns/src/modules/ledgers/domain/ports/clients/workspace.client.ts",
+    "packages/campaigns/src/modules/ledgers/domain/ports/repositories/objective-ledgers.repository.ts",
+    "packages/campaigns/src/modules/ledgers/domain/ports/repositories/plans.repository.ts",
+    "packages/campaigns/src/modules/ledgers/domain/ports/repositories/sector-records.repository.ts",
+    "packages/campaigns/src/modules/ledgers/domain/sector-record/sector-record.errors.ts",
+    "packages/campaigns/src/modules/ledgers/domain/sector-record/sector-record.root-ops.test.ts",
+    "packages/campaigns/src/modules/ledgers/domain/sector-record/sector-record.root-ops.ts",
+    "packages/campaigns/src/modules/ledgers/domain/sector-record/sector-record.root.ts",
+    "packages/campaigns/src/modules/ledgers/domain/services/campaign-evaluation.service.ts",
+    "packages/campaigns/src/modules/ledgers/domain/services/campaign-ledgers.service.ts",
+    "packages/campaigns/src/modules/ledgers/domain/services/campaign-report.service.ts",
+    "packages/campaigns/src/modules/ledgers/domain/services/concession.service.ts",
+    "packages/campaigns/src/modules/ledgers/infrastructure/clients/base-sides.client-fake.ts",
+    "packages/campaigns/src/modules/ledgers/infrastructure/clients/base-sides.client-live.test.ts",
+    "packages/campaigns/src/modules/ledgers/infrastructure/clients/base-sides.client-live.ts",
+    "packages/campaigns/src/modules/ledgers/infrastructure/clients/git.client-fake.ts",
+    "packages/campaigns/src/modules/ledgers/infrastructure/clients/git.client-live.test.ts",
+    "packages/campaigns/src/modules/ledgers/infrastructure/clients/git.client-live.ts",
+    "packages/campaigns/src/modules/ledgers/infrastructure/clients/measure-commands.client-fake.ts",
+    "packages/campaigns/src/modules/ledgers/infrastructure/clients/measure-commands.client-live.test.ts",
+    "packages/campaigns/src/modules/ledgers/infrastructure/clients/measure-commands.client-live.ts",
+    "packages/campaigns/src/modules/ledgers/infrastructure/clients/workspace.client-fake.ts",
+    "packages/campaigns/src/modules/ledgers/infrastructure/clients/workspace.client-live.test.ts",
+    "packages/campaigns/src/modules/ledgers/infrastructure/clients/workspace.client-live.ts",
+    "packages/campaigns/src/modules/ledgers/infrastructure/repositories/ledger.mapper.ts",
+    "packages/campaigns/src/modules/ledgers/infrastructure/repositories/objective-ledgers.repository-fake.ts",
+    "packages/campaigns/src/modules/ledgers/infrastructure/repositories/objective-ledgers.repository-live.test.ts",
+    "packages/campaigns/src/modules/ledgers/infrastructure/repositories/objective-ledgers.repository-live.ts",
+    "packages/campaigns/src/modules/ledgers/infrastructure/repositories/plan.mapper.ts",
+    "packages/campaigns/src/modules/ledgers/infrastructure/repositories/plans.repository-fake.ts",
+    "packages/campaigns/src/modules/ledgers/infrastructure/repositories/plans.repository-live.test.ts",
+    "packages/campaigns/src/modules/ledgers/infrastructure/repositories/plans.repository-live.ts",
+    "packages/campaigns/src/modules/ledgers/infrastructure/repositories/sector-record.mapper.ts",
+    "packages/campaigns/src/modules/ledgers/infrastructure/repositories/sector-records.repository-fake.ts",
+    "packages/campaigns/src/modules/ledgers/infrastructure/repositories/sector-records.repository-live.test.ts",
+    "packages/campaigns/src/modules/ledgers/infrastructure/repositories/sector-records.repository-live.ts",
+    "packages/campaigns/src/modules/ledgers/use-cases/attest-sector.use-case.test.ts",
+    "packages/campaigns/src/modules/ledgers/use-cases/attest-sector.use-case.ts",
+    "packages/campaigns/src/modules/ledgers/use-cases/campaign-explanation.result.ts",
+    "packages/campaigns/src/modules/ledgers/use-cases/campaign.test-helper.ts",
+    "packages/campaigns/src/modules/ledgers/use-cases/clear-objectives.result.ts",
+    "packages/campaigns/src/modules/ledgers/use-cases/clear-objectives.use-case.test.ts",
+    "packages/campaigns/src/modules/ledgers/use-cases/clear-objectives.use-case.ts",
+    "packages/campaigns/src/modules/ledgers/use-cases/concede-objective.result.ts",
+    "packages/campaigns/src/modules/ledgers/use-cases/concede-objective.use-case.test.ts",
+    "packages/campaigns/src/modules/ledgers/use-cases/concede-objective.use-case.ts",
+    "packages/campaigns/src/modules/ledgers/use-cases/evaluate-campaigns.use-case.test.ts",
+    "packages/campaigns/src/modules/ledgers/use-cases/evaluate-campaigns.use-case.ts",
+    "packages/campaigns/src/modules/ledgers/use-cases/explain-campaign.use-case.test.ts",
+    "packages/campaigns/src/modules/ledgers/use-cases/explain-campaign.use-case.ts",
+    "packages/campaigns/src/modules/ledgers/use-cases/history.result.ts",
+    "packages/campaigns/src/modules/ledgers/use-cases/note-sector.use-case.test.ts",
+    "packages/campaigns/src/modules/ledgers/use-cases/note-sector.use-case.ts",
+    "packages/campaigns/src/modules/ledgers/use-cases/nudge-changes.use-case.test.ts",
+    "packages/campaigns/src/modules/ledgers/use-cases/nudge-changes.use-case.ts",
+    "packages/campaigns/src/modules/ledgers/use-cases/nudge.result.ts",
+    "packages/campaigns/src/modules/ledgers/use-cases/preview-sector-moves.use-case.test.ts",
+    "packages/campaigns/src/modules/ledgers/use-cases/preview-sector-moves.use-case.ts",
+    "packages/campaigns/src/modules/ledgers/use-cases/read-base-side.use-case.test.ts",
+    "packages/campaigns/src/modules/ledgers/use-cases/read-base-side.use-case.ts",
+    "packages/campaigns/src/modules/ledgers/use-cases/replay-history.use-case.test.ts",
+    "packages/campaigns/src/modules/ledgers/use-cases/replay-history.use-case.ts",
+    "packages/campaigns/src/modules/ledgers/use-cases/report-campaigns.use-case.test.ts",
+    "packages/campaigns/src/modules/ledgers/use-cases/report-campaigns.use-case.ts",
+    "packages/campaigns/src/modules/ledgers/use-cases/sector-moves.result.ts",
+    "packages/campaigns/src/modules/ledgers/use-cases/sector-view.result.ts",
+    "packages/campaigns/src/modules/ledgers/use-cases/snapshot-campaigns.use-case.test.ts",
+    "packages/campaigns/src/modules/ledgers/use-cases/snapshot-campaigns.use-case.ts",
+    "packages/campaigns/src/modules/ledgers/use-cases/view-sector.use-case.test.ts",
+    "packages/campaigns/src/modules/ledgers/use-cases/view-sector.use-case.ts",
+    "packages/campaigns/src/ports/campaign-measure.ts",
+    "packages/campaigns/src/ports/campaign-predicate.ts",
+    "packages/campaigns/src/ports/report-source.ts",
+    "packages/campaigns/src/presentation/campaign-explanation.presenter.ts",
+    "packages/campaigns/src/presentation/campaign-reports.presenter.ts",
+    "packages/campaigns/src/presentation/campaign-rows.presenter.ts",
+    "packages/campaigns/src/presentation/history.presenter.ts",
+    "packages/campaigns/src/presentation/lines.ts",
+    "packages/campaigns/src/presentation/nudge.presenter.ts",
+    "packages/campaigns/src/presentation/sector-view.presenter.ts",
+    "packages/campaigns/src/testing.ts",
+    "packages/campaigns/vitest.config.ts",
+    "packages/cli/src/campaigns-absent.test.ts",
+    "packages/cli/src/campaigns-faults.test.ts",
+    "packages/cli/src/campaigns-grows.test.ts",
+    "packages/cli/src/campaigns-nudge.test.ts",
+    "packages/cli/src/campaigns-plan.test.ts",
+    "packages/cli/src/campaigns-repeats.test.ts",
+    "packages/cli/src/campaigns-scalar.test.ts",
+    "packages/cli/src/campaigns-shared.test.ts",
+    "packages/cli/src/campaigns.test.ts",
+    "packages/cli/src/campaigns/host.ts",
+    "packages/cli/src/campaigns/live.ts",
+    "packages/cli/src/campaigns/none.ts",
+    "packages/cli/src/campaigns/optional.test.ts",
+    "packages/cli/src/campaigns/verbs.ts",
+    "packages/cli/src/config-loader.ts",
+    "packages/cli/src/findings.ts",
+    "packages/cli/src/graph.ts",
+    "packages/cli/src/infer.test.ts",
+    "packages/cli/src/infer.ts",
+    "packages/cli/src/interface/baseline.command.ts",
+    "packages/cli/src/interface/campaigns.command.ts",
+    "packages/cli/src/interface/check.command.ts",
+    "packages/cli/src/interface/conformance.command.ts",
+    "packages/cli/src/interface/coverage.command.ts",
+    "packages/cli/src/interface/explain.command.ts",
+    "packages/cli/src/interface/facts.command.ts",
+    "packages/cli/src/interface/init.command.ts",
+    "packages/cli/src/interface/migrate.command.ts",
+    "packages/cli/src/main.ts",
+    "packages/cli/src/manifest-formats.test.ts",
+    "packages/cli/src/output.ts",
+    "packages/cli/src/report.ts",
+    "packages/cli/src/run.test.ts",
+    "packages/cli/src/run.ts",
+    "packages/cli/src/source-facts.test.ts",
+    "packages/cli/src/source-facts.ts",
+    "packages/cli/src/svelte.test.ts",
+    "packages/cli/vitest.config.ts",
+    "packages/core/src/core/baseline.test.ts",
+    "packages/core/src/core/baseline.ts",
+    "packages/core/src/core/bound.test.ts",
+    "packages/core/src/core/bound.ts",
+    "packages/core/src/core/coverage.test.ts",
+    "packages/core/src/core/coverage.ts",
+    "packages/core/src/core/exports.test.ts",
+    "packages/core/src/core/exports.ts",
+    "packages/core/src/core/graph.test.ts",
+    "packages/core/src/core/graph.ts",
+    "packages/core/src/core/imports.test.ts",
+    "packages/core/src/core/imports.ts",
+    "packages/core/src/core/members.test.ts",
+    "packages/core/src/core/members.ts",
+    "packages/core/src/core/patterns.ts",
+    "packages/core/src/core/slack.test.ts",
+    "packages/core/src/core/slack.ts",
+    "packages/core/src/core/structure.test.ts",
+    "packages/core/src/core/structure.ts",
+    "packages/core/src/core/surface.test.ts",
+    "packages/core/src/core/surface.ts",
+    "packages/core/src/domain/architecture-config.ts",
+    "packages/core/src/domain/architecture-error.ts",
+    "packages/core/src/domain/facts.ts",
+    "packages/core/src/domain/manifest-location.ts",
+    "packages/core/src/domain/snapshot.test.ts",
+    "packages/core/src/domain/snapshot.ts",
+    "packages/core/src/domain/violation.test.ts",
+    "packages/core/src/domain/violation.ts",
+    "packages/core/src/index.ts",
+    "packages/core/src/infrastructure/fact-extractor-fake.ts",
+    "packages/core/src/infrastructure/file-system-fake.ts",
+    "packages/core/src/infrastructure/file-system-live.test.ts",
+    "packages/core/src/infrastructure/file-system-live.ts",
+    "packages/core/src/infrastructure/import-fresh.test.ts",
+    "packages/core/src/infrastructure/import-fresh.ts",
+    "packages/core/src/infrastructure/import-optional.test.ts",
+    "packages/core/src/infrastructure/import-optional.ts",
+    "packages/core/src/infrastructure/manifest-file.test.ts",
+    "packages/core/src/infrastructure/manifest-file.ts",
+    "packages/core/src/infrastructure/manifest-include.test.ts",
+    "packages/core/src/infrastructure/manifest-include.ts",
+    "packages/core/src/infrastructure/module-resolver-fake.ts",
+    "packages/core/src/infrastructure/syntax-matcher-fake.ts",
+    "packages/core/src/infrastructure/walk.test.ts",
+    "packages/core/src/infrastructure/walk.ts",
+    "packages/core/src/load/extension.ts",
+    "packages/core/src/load/policy.test.ts",
+    "packages/core/src/load/policy.ts",
+    "packages/core/src/manifest/compile.test.ts",
+    "packages/core/src/manifest/compile.ts",
+    "packages/core/src/manifest/expand.test.ts",
+    "packages/core/src/manifest/expand.ts",
+    "packages/core/src/manifest/extension.ts",
+    "packages/core/src/manifest/glob.test.ts",
+    "packages/core/src/manifest/glob.ts",
+    "packages/core/src/manifest/infer.test.ts",
+    "packages/core/src/manifest/infer.ts",
+    "packages/core/src/manifest/json-schema.test.ts",
+    "packages/core/src/manifest/json-schema.ts",
+    "packages/core/src/manifest/manifest.test.ts",
+    "packages/core/src/manifest/manifest.ts",
+    "packages/core/src/ports/fact-extractor.ts",
+    "packages/core/src/ports/file-system.ts",
+    "packages/core/src/ports/language.ts",
+    "packages/core/src/ports/module-resolver.ts",
+    "packages/core/src/ports/syntax-matcher.ts",
+    "packages/core/src/testing.ts",
+    "packages/core/vitest.config.ts",
+    "packages/oxlint/src/campaigns-absent.test.ts",
+    "packages/oxlint/src/campaigns-parity.test.ts",
+    "packages/oxlint/src/campaigns-phases.test.ts",
+    "packages/oxlint/src/campaigns-rule.test.ts",
+    "packages/oxlint/src/campaigns/host.ts",
+    "packages/oxlint/src/campaigns/live.ts",
+    "packages/oxlint/src/campaigns/none.ts",
+    "packages/oxlint/src/campaigns/optional.test.ts",
+    "packages/oxlint/src/campaigns/rule.ts",
+    "packages/oxlint/src/config-loader.test.ts",
+    "packages/oxlint/src/config-loader.ts",
+    "packages/oxlint/src/exports-rule.test.ts",
+    "packages/oxlint/src/exports-rule.ts",
+    "packages/oxlint/src/imports-rule.test.ts",
+    "packages/oxlint/src/imports-rule.ts",
+    "packages/oxlint/src/members-rule.test.ts",
+    "packages/oxlint/src/members-rule.ts",
+    "packages/oxlint/src/oxlint-api.ts",
+    "packages/oxlint/src/parity.test.ts",
+    "packages/oxlint/src/plugin.ts",
+    "packages/oxlint/src/structure-rule.test.ts",
+    "packages/oxlint/src/structure-rule.ts",
+    "packages/oxlint/src/surface-rule.test.ts",
+    "packages/oxlint/src/surface-rule.ts",
+    "packages/oxlint/vitest.config.ts",
+    "packages/typescript/src/extractor.test.ts",
+    "packages/typescript/src/extractor.ts",
+    "packages/typescript/src/index.test.ts",
+    "packages/typescript/src/index.ts",
+    "packages/typescript/src/npm-package.ts",
+    "packages/typescript/src/options.ts",
+    "packages/typescript/src/resolver.test.ts",
+    "packages/typescript/src/resolver.ts",
+    "packages/typescript/src/svelte.ts",
+    "packages/typescript/vitest.config.ts"
+  ],
+  "check": {
+    "version": 1,
+    "files": 317,
+    "outside": 0,
+    "roots": [
+      "packages"
+    ],
+    "ok": true,
+    "manifest": {
+      "path": "architecture.yaml",
+      "sha256": "3d748cda54d760ce31e03d80ebddab94018629a30e1c6665909f3f3e985fa608"
+    },
+    "violations": [],
+    "unresolved": [],
+    "stale": [],
+    "coverage": {
+      "imports": {
+        "covered": 317,
+        "total": 317,
+        "floor": 1,
+        "ceiling": 0
+      },
+      "structure": {
+        "covered": 88,
+        "total": 317
+      },
+      "members": {
+        "covered": 255,
+        "total": 317,
+        "floor": 0.73
+      },
+      "surface": {
+        "covered": 309,
+        "total": 317,
+        "floor": 0.95
+      },
+      "graph": {
+        "covered": 208,
+        "total": 317,
+        "floor": 0.57
+      }
+    },
+    "conformance": {
+      "residue": {
+        "count": 0,
+        "ceiling": 0
+      },
+      "vacant": {
+        "count": 0,
+        "ceiling": 0
+      },
+      "slack": {
+        "count": 4,
+        "ceiling": 4
+      },
+      "concentration": {
+        "count": 0,
+        "ceiling": 0
+      }
+    },
+    "adoption": {
+      "unrestricted": [],
+      "partial": []
+    },
+    "campaigns": []
+  },
+  "snapshot": {
+    "version": 2,
+    "manifest": {
+      "path": "architecture.yaml",
+      "sha256": "3d748cda54d760ce31e03d80ebddab94018629a30e1c6665909f3f3e985fa608"
+    },
+    "roots": [
+      "packages"
+    ],
+    "files": 317,
+    "outside": 0,
+    "ok": true,
+    "coverage": {
+      "imports": {
+        "covered": 317,
+        "total": 317,
+        "floor": 1,
+        "ceiling": 0
+      },
+      "structure": {
+        "covered": 88,
+        "total": 317
+      },
+      "members": {
+        "covered": 255,
+        "total": 317,
+        "floor": 0.73
+      },
+      "surface": {
+        "covered": 309,
+        "total": 317,
+        "floor": 0.95
+      },
+      "graph": {
+        "covered": 208,
+        "total": 317,
+        "floor": 0.57
+      }
+    },
+    "conformance": {
+      "residue": {
+        "count": 0,
+        "ceiling": 0
+      },
+      "vacant": {
+        "count": 0,
+        "ceiling": 0
+      },
+      "slack": {
+        "count": 4,
+        "ceiling": 4
+      },
+      "concentration": {
+        "count": 0,
+        "ceiling": 0
+      }
+    },
+    "residue": {
+      "files": [],
+      "folders": []
+    },
+    "vacant": [],
+    "violations": [],
+    "unresolved": [],
+    "stale": [],
+    "baseline": {
+      "size": 0
+    },
+    "cycles": 0,
+    "slack": [
+      {
+        "node": "typescript",
+        "kind": "allow",
+        "entry": "packages/core/src/testing.ts"
+      },
+      {
+        "node": "ast-grep",
+        "kind": "allow",
+        "entry": "node:**"
+      },
+      {
+        "node": "ast-grep",
+        "kind": "allow",
+        "entry": "packages/core/src/testing.ts"
+      },
+      {
+        "node": "ast-grep",
+        "kind": "external",
+        "entry": "effect"
+      }
+    ],
+    "concentration": [],
+    "adoption": {
+      "unrestricted": [],
+      "partial": []
+    },
+    "campaigns": []
+  },
+  "coverage": {
+    "walked": 317,
+    "outside": 0,
+    "coverage": {
+      "files": 317,
+      "imports": {
+        "covered": 317,
+        "total": 317
+      },
+      "structure": {
+        "enumerated": 88,
+        "open": 187,
+        "total": 317
+      },
+      "members": {
+        "covered": 255,
+        "total": 317
+      },
+      "surface": {
+        "covered": 309,
+        "total": 317
+      },
+      "graph": {
+        "covered": 208,
+        "total": 317
+      }
+    }
+  },
+  "baselineFile": "{\n  \"version\": 1,\n  \"entries\": []\n}\n",
+  "cycles": [],
+  "heights": {
+    "packages/ast-grep/src/index.ts": 8,
+    "packages/ast-grep/src/matcher.test.ts": 8,
+    "packages/ast-grep/src/matcher.ts": 7,
+    "packages/ast-grep/vitest.config.ts": 0,
+    "packages/browser/astro.config.ts": 26,
+    "packages/browser/src/app/components/Browser.tsx": 21,
+    "packages/browser/src/app/components/architecture/ArchitectureBrowser.test.tsx": 11,
+    "packages/browser/src/app/components/architecture/ArchitectureBrowser.tsx": 10,
+    "packages/browser/src/app/components/architecture/Detail.tsx": 8,
+    "packages/browser/src/app/components/architecture/ManifestPane.tsx": 8,
+    "packages/browser/src/app/components/architecture/Tree.tsx": 9,
+    "packages/browser/src/app/components/architecture/fixture.test-helper.ts": 8,
+    "packages/browser/src/app/components/architecture/rows.test.ts": 9,
+    "packages/browser/src/app/components/architecture/rows.ts": 8,
+    "packages/browser/src/app/components/architecture/selection.ts": 0,
+    "packages/browser/src/app/components/architecture/yaml-tokens.test.ts": 1,
+    "packages/browser/src/app/components/architecture/yaml-tokens.ts": 0,
+    "packages/browser/src/app/components/campaigns/CampaignBrowser.tsx": 20,
+    "packages/browser/src/app/components/campaigns/Detail.test.tsx": 20,
+    "packages/browser/src/app/components/campaigns/Detail.tsx": 19,
+    "packages/browser/src/app/components/campaigns/Ladder.test.tsx": 20,
+    "packages/browser/src/app/components/campaigns/Ladder.tsx": 19,
+    "packages/browser/src/app/components/campaigns/pick.ts": 0,
+    "packages/browser/src/app/components/lib/data.ts": 0,
+    "packages/browser/src/index.ts": 26,
+    "packages/browser/src/main.ts": 26,
+    "packages/browser/src/model/atlas.test.ts": 8,
+    "packages/browser/src/model/atlas.ts": 7,
+    "packages/browser/src/model/campaigns.test.ts": 19,
+    "packages/browser/src/model/campaigns.ts": 18,
+    "packages/browser/src/model/fixture.test-helper.ts": 7,
+    "packages/browser/src/server/campaigns-absent.test.ts": 23,
+    "packages/browser/src/server/campaigns/host.ts": 19,
+    "packages/browser/src/server/campaigns/live.ts": 20,
+    "packages/browser/src/server/campaigns/none.ts": 20,
+    "packages/browser/src/server/campaigns/optional.test.ts": 0,
+    "packages/browser/src/server/collect.ts": 22,
+    "packages/browser/src/server/compose.ts": 21,
+    "packages/browser/src/server/export.ts": 23,
+    "packages/browser/src/server/handler.test.ts": 26,
+    "packages/browser/src/server/handler.ts": 24,
+    "packages/browser/src/server/serve.ts": 25,
+    "packages/browser/src/server/site.ts": 0,
+    "packages/browser/src/server/source.ts": 23,
+    "packages/browser/src/server/vite-plugin.ts": 25,
+    "packages/browser/src/server/watch.test.ts": 1,
+    "packages/browser/src/server/watch.ts": 0,
+    "packages/browser/vitest.config.ts": 0,
+    "packages/campaigns/src/compat/policy-signatures.test.ts": 17,
+    "packages/campaigns/src/compat/policy-signatures.ts": 16,
+    "packages/campaigns/src/core/campaign-state.test.ts": 12,
+    "packages/campaigns/src/core/campaign-state.ts": 11,
+    "packages/campaigns/src/core/campaigns.test.ts": 9,
+    "packages/campaigns/src/core/campaigns.ts": 8,
+    "packages/campaigns/src/core/phases.test.ts": 11,
+    "packages/campaigns/src/core/phases.ts": 10,
+    "packages/campaigns/src/core/sectors.test.ts": 10,
+    "packages/campaigns/src/core/sectors.ts": 9,
+    "packages/campaigns/src/domain/config.ts": 7,
+    "packages/campaigns/src/domain/digest.ts": 0,
+    "packages/campaigns/src/domain/report.test.ts": 1,
+    "packages/campaigns/src/domain/report.ts": 0,
+    "packages/campaigns/src/index.ts": 17,
+    "packages/campaigns/src/infrastructure/campaign-functions.test.ts": 9,
+    "packages/campaigns/src/infrastructure/campaign-functions.ts": 8,
+    "packages/campaigns/src/infrastructure/report-source-fake.ts": 2,
+    "packages/campaigns/src/infrastructure/report-source-live.test.ts": 8,
+    "packages/campaigns/src/infrastructure/report-source-live.ts": 7,
+    "packages/campaigns/src/load/campaign-policy.ts": 14,
+    "packages/campaigns/src/load/decode.ts": 9,
+    "packages/campaigns/src/load/extension.test.ts": 16,
+    "packages/campaigns/src/load/extension.ts": 15,
+    "packages/campaigns/src/manifest/json-schema.test.ts": 9,
+    "packages/campaigns/src/manifest/lower.ts": 9,
+    "packages/campaigns/src/manifest/spec.ts": 8,
+    "packages/campaigns/src/modules/ledgers/domain/base-side/base-side.value-object.ts": 12,
+    "packages/campaigns/src/modules/ledgers/domain/git/commit.value-object.ts": 0,
+    "packages/campaigns/src/modules/ledgers/domain/git/diff.value-object.ts": 0,
+    "packages/campaigns/src/modules/ledgers/domain/ledger/ledger.errors.ts": 0,
+    "packages/campaigns/src/modules/ledgers/domain/ledger/ledger.id.ts": 0,
+    "packages/campaigns/src/modules/ledgers/domain/ledger/ledger.root-ops.test.ts": 9,
+    "packages/campaigns/src/modules/ledgers/domain/ledger/ledger.root-ops.ts": 8,
+    "packages/campaigns/src/modules/ledgers/domain/ledger/ledger.root.ts": 0,
+    "packages/campaigns/src/modules/ledgers/domain/measure-ledger/measure-ledger.root-ops.test.ts": 10,
+    "packages/campaigns/src/modules/ledgers/domain/measure-ledger/measure-ledger.root-ops.ts": 9,
+    "packages/campaigns/src/modules/ledgers/domain/measure-ledger/measure-ledger.root.ts": 8,
+    "packages/campaigns/src/modules/ledgers/domain/plan/plan.errors.ts": 0,
+    "packages/campaigns/src/modules/ledgers/domain/plan/plan.root-ops.test.ts": 12,
+    "packages/campaigns/src/modules/ledgers/domain/plan/plan.root-ops.ts": 11,
+    "packages/campaigns/src/modules/ledgers/domain/plan/plan.root.ts": 0,
+    "packages/campaigns/src/modules/ledgers/domain/ports/clients/base-sides.client.ts": 13,
+    "packages/campaigns/src/modules/ledgers/domain/ports/clients/git.client.ts": 7,
+    "packages/campaigns/src/modules/ledgers/domain/ports/clients/measure-commands.client.ts": 0,
+    "packages/campaigns/src/modules/ledgers/domain/ports/clients/workspace.client.ts": 7,
+    "packages/campaigns/src/modules/ledgers/domain/ports/repositories/objective-ledgers.repository.ts": 9,
+    "packages/campaigns/src/modules/ledgers/domain/ports/repositories/plans.repository.ts": 1,
+    "packages/campaigns/src/modules/ledgers/domain/ports/repositories/sector-records.repository.ts": 1,
+    "packages/campaigns/src/modules/ledgers/domain/sector-record/sector-record.errors.ts": 0,
+    "packages/campaigns/src/modules/ledgers/domain/sector-record/sector-record.root-ops.test.ts": 12,
+    "packages/campaigns/src/modules/ledgers/domain/sector-record/sector-record.root-ops.ts": 11,
+    "packages/campaigns/src/modules/ledgers/domain/sector-record/sector-record.root.ts": 0,
+    "packages/campaigns/src/modules/ledgers/domain/services/campaign-evaluation.service.ts": 13,
+    "packages/campaigns/src/modules/ledgers/domain/services/campaign-ledgers.service.ts": 12,
+    "packages/campaigns/src/modules/ledgers/domain/services/campaign-report.service.ts": 13,
+    "packages/campaigns/src/modules/ledgers/domain/services/concession.service.ts": 13,
+    "packages/campaigns/src/modules/ledgers/infrastructure/clients/base-sides.client-fake.ts": 14,
+    "packages/campaigns/src/modules/ledgers/infrastructure/clients/base-sides.client-live.test.ts": 15,
+    "packages/campaigns/src/modules/ledgers/infrastructure/clients/base-sides.client-live.ts": 14,
+    "packages/campaigns/src/modules/ledgers/infrastructure/clients/git.client-fake.ts": 8,
+    "packages/campaigns/src/modules/ledgers/infrastructure/clients/git.client-live.test.ts": 9,
+    "packages/campaigns/src/modules/ledgers/infrastructure/clients/git.client-live.ts": 8,
+    "packages/campaigns/src/modules/ledgers/infrastructure/clients/measure-commands.client-fake.ts": 1,
+    "packages/campaigns/src/modules/ledgers/infrastructure/clients/measure-commands.client-live.test.ts": 2,
+    "packages/campaigns/src/modules/ledgers/infrastructure/clients/measure-commands.client-live.ts": 1,
+    "packages/campaigns/src/modules/ledgers/infrastructure/clients/workspace.client-fake.ts": 8,
+    "packages/campaigns/src/modules/ledgers/infrastructure/clients/workspace.client-live.test.ts": 9,
+    "packages/campaigns/src/modules/ledgers/infrastructure/clients/workspace.client-live.ts": 8,
+    "packages/campaigns/src/modules/ledgers/infrastructure/repositories/ledger.mapper.ts": 10,
+    "packages/campaigns/src/modules/ledgers/infrastructure/repositories/objective-ledgers.repository-fake.ts": 10,
+    "packages/campaigns/src/modules/ledgers/infrastructure/repositories/objective-ledgers.repository-live.test.ts": 12,
+    "packages/campaigns/src/modules/ledgers/infrastructure/repositories/objective-ledgers.repository-live.ts": 11,
+    "packages/campaigns/src/modules/ledgers/infrastructure/repositories/plan.mapper.ts": 1,
+    "packages/campaigns/src/modules/ledgers/infrastructure/repositories/plans.repository-fake.ts": 2,
+    "packages/campaigns/src/modules/ledgers/infrastructure/repositories/plans.repository-live.test.ts": 13,
+    "packages/campaigns/src/modules/ledgers/infrastructure/repositories/plans.repository-live.ts": 12,
+    "packages/campaigns/src/modules/ledgers/infrastructure/repositories/sector-record.mapper.ts": 1,
+    "packages/campaigns/src/modules/ledgers/infrastructure/repositories/sector-records.repository-fake.ts": 2,
+    "packages/campaigns/src/modules/ledgers/infrastructure/repositories/sector-records.repository-live.test.ts": 13,
+    "packages/campaigns/src/modules/ledgers/infrastructure/repositories/sector-records.repository-live.ts": 12,
+    "packages/campaigns/src/modules/ledgers/use-cases/attest-sector.use-case.test.ts": 17,
+    "packages/campaigns/src/modules/ledgers/use-cases/attest-sector.use-case.ts": 15,
+    "packages/campaigns/src/modules/ledgers/use-cases/campaign-explanation.result.ts": 0,
+    "packages/campaigns/src/modules/ledgers/use-cases/campaign.test-helper.ts": 16,
+    "packages/campaigns/src/modules/ledgers/use-cases/clear-objectives.result.ts": 0,
+    "packages/campaigns/src/modules/ledgers/use-cases/clear-objectives.use-case.test.ts": 17,
+    "packages/campaigns/src/modules/ledgers/use-cases/clear-objectives.use-case.ts": 15,
+    "packages/campaigns/src/modules/ledgers/use-cases/concede-objective.result.ts": 14,
+    "packages/campaigns/src/modules/ledgers/use-cases/concede-objective.use-case.test.ts": 17,
+    "packages/campaigns/src/modules/ledgers/use-cases/concede-objective.use-case.ts": 15,
+    "packages/campaigns/src/modules/ledgers/use-cases/evaluate-campaigns.use-case.test.ts": 16,
+    "packages/campaigns/src/modules/ledgers/use-cases/evaluate-campaigns.use-case.ts": 15,
+    "packages/campaigns/src/modules/ledgers/use-cases/explain-campaign.use-case.test.ts": 17,
+    "packages/campaigns/src/modules/ledgers/use-cases/explain-campaign.use-case.ts": 15,
+    "packages/campaigns/src/modules/ledgers/use-cases/history.result.ts": 0,
+    "packages/campaigns/src/modules/ledgers/use-cases/note-sector.use-case.test.ts": 17,
+    "packages/campaigns/src/modules/ledgers/use-cases/note-sector.use-case.ts": 15,
+    "packages/campaigns/src/modules/ledgers/use-cases/nudge-changes.use-case.test.ts": 17,
+    "packages/campaigns/src/modules/ledgers/use-cases/nudge-changes.use-case.ts": 15,
+    "packages/campaigns/src/modules/ledgers/use-cases/nudge.result.ts": 11,
+    "packages/campaigns/src/modules/ledgers/use-cases/preview-sector-moves.use-case.test.ts": 17,
+    "packages/campaigns/src/modules/ledgers/use-cases/preview-sector-moves.use-case.ts": 15,
+    "packages/campaigns/src/modules/ledgers/use-cases/read-base-side.use-case.test.ts": 17,
+    "packages/campaigns/src/modules/ledgers/use-cases/read-base-side.use-case.ts": 15,
+    "packages/campaigns/src/modules/ledgers/use-cases/replay-history.use-case.test.ts": 17,
+    "packages/campaigns/src/modules/ledgers/use-cases/replay-history.use-case.ts": 15,
+    "packages/campaigns/src/modules/ledgers/use-cases/report-campaigns.use-case.test.ts": 17,
+    "packages/campaigns/src/modules/ledgers/use-cases/report-campaigns.use-case.ts": 15,
+    "packages/campaigns/src/modules/ledgers/use-cases/sector-moves.result.ts": 0,
+    "packages/campaigns/src/modules/ledgers/use-cases/sector-view.result.ts": 11,
+    "packages/campaigns/src/modules/ledgers/use-cases/snapshot-campaigns.use-case.test.ts": 17,
+    "packages/campaigns/src/modules/ledgers/use-cases/snapshot-campaigns.use-case.ts": 15,
+    "packages/campaigns/src/modules/ledgers/use-cases/view-sector.use-case.test.ts": 17,
+    "packages/campaigns/src/modules/ledgers/use-cases/view-sector.use-case.ts": 15,
+    "packages/campaigns/src/ports/campaign-measure.ts": 8,
+    "packages/campaigns/src/ports/campaign-predicate.ts": 7,
+    "packages/campaigns/src/ports/report-source.ts": 1,
+    "packages/campaigns/src/presentation/campaign-explanation.presenter.ts": 13,
+    "packages/campaigns/src/presentation/campaign-reports.presenter.ts": 14,
+    "packages/campaigns/src/presentation/campaign-rows.presenter.ts": 7,
+    "packages/campaigns/src/presentation/history.presenter.ts": 9,
+    "packages/campaigns/src/presentation/lines.ts": 0,
+    "packages/campaigns/src/presentation/nudge.presenter.ts": 12,
+    "packages/campaigns/src/presentation/sector-view.presenter.ts": 13,
+    "packages/campaigns/src/testing.ts": 15,
+    "packages/campaigns/vitest.config.ts": 0,
+    "packages/cli/src/campaigns-absent.test.ts": 27,
+    "packages/cli/src/campaigns-faults.test.ts": 27,
+    "packages/cli/src/campaigns-grows.test.ts": 27,
+    "packages/cli/src/campaigns-nudge.test.ts": 27,
+    "packages/cli/src/campaigns-plan.test.ts": 27,
+    "packages/cli/src/campaigns-repeats.test.ts": 27,
+    "packages/cli/src/campaigns-scalar.test.ts": 27,
+    "packages/cli/src/campaigns-shared.test.ts": 27,
+    "packages/cli/src/campaigns.test.ts": 27,
+    "packages/cli/src/campaigns/host.ts": 18,
+    "packages/cli/src/campaigns/live.ts": 20,
+    "packages/cli/src/campaigns/none.ts": 19,
+    "packages/cli/src/campaigns/optional.test.ts": 0,
+    "packages/cli/src/campaigns/verbs.ts": 19,
+    "packages/cli/src/config-loader.ts": 21,
+    "packages/cli/src/findings.ts": 22,
+    "packages/cli/src/graph.ts": 7,
+    "packages/cli/src/infer.test.ts": 27,
+    "packages/cli/src/infer.ts": 22,
+    "packages/cli/src/interface/baseline.command.ts": 24,
+    "packages/cli/src/interface/campaigns.command.ts": 23,
+    "packages/cli/src/interface/check.command.ts": 24,
+    "packages/cli/src/interface/conformance.command.ts": 25,
+    "packages/cli/src/interface/coverage.command.ts": 24,
+    "packages/cli/src/interface/explain.command.ts": 23,
+    "packages/cli/src/interface/facts.command.ts": 22,
+    "packages/cli/src/interface/init.command.ts": 7,
+    "packages/cli/src/interface/migrate.command.ts": 8,
+    "packages/cli/src/main.ts": 27,
+    "packages/cli/src/manifest-formats.test.ts": 27,
+    "packages/cli/src/output.ts": 0,
+    "packages/cli/src/report.ts": 23,
+    "packages/cli/src/run.test.ts": 27,
+    "packages/cli/src/run.ts": 26,
+    "packages/cli/src/source-facts.test.ts": 10,
+    "packages/cli/src/source-facts.ts": 7,
+    "packages/cli/src/svelte.test.ts": 27,
+    "packages/cli/vitest.config.ts": 0,
+    "packages/core/src/core/baseline.test.ts": 2,
+    "packages/core/src/core/baseline.ts": 1,
+    "packages/core/src/core/bound.test.ts": 1,
+    "packages/core/src/core/bound.ts": 0,
+    "packages/core/src/core/coverage.test.ts": 5,
+    "packages/core/src/core/coverage.ts": 4,
+    "packages/core/src/core/exports.test.ts": 4,
+    "packages/core/src/core/exports.ts": 3,
+    "packages/core/src/core/graph.test.ts": 3,
+    "packages/core/src/core/graph.ts": 2,
+    "packages/core/src/core/imports.test.ts": 3,
+    "packages/core/src/core/imports.ts": 2,
+    "packages/core/src/core/members.test.ts": 4,
+    "packages/core/src/core/members.ts": 3,
+    "packages/core/src/core/patterns.ts": 1,
+    "packages/core/src/core/slack.test.ts": 6,
+    "packages/core/src/core/slack.ts": 5,
+    "packages/core/src/core/structure.test.ts": 3,
+    "packages/core/src/core/structure.ts": 2,
+    "packages/core/src/core/surface.test.ts": 4,
+    "packages/core/src/core/surface.ts": 3,
+    "packages/core/src/domain/architecture-config.ts": 0,
+    "packages/core/src/domain/architecture-error.ts": 0,
+    "packages/core/src/domain/facts.ts": 1,
+    "packages/core/src/domain/manifest-location.ts": 0,
+    "packages/core/src/domain/snapshot.test.ts": 2,
+    "packages/core/src/domain/snapshot.ts": 1,
+    "packages/core/src/domain/violation.test.ts": 1,
+    "packages/core/src/domain/violation.ts": 0,
+    "packages/core/src/index.ts": 6,
+    "packages/core/src/infrastructure/fact-extractor-fake.ts": 3,
+    "packages/core/src/infrastructure/file-system-fake.ts": 1,
+    "packages/core/src/infrastructure/file-system-live.test.ts": 2,
+    "packages/core/src/infrastructure/file-system-live.ts": 1,
+    "packages/core/src/infrastructure/import-fresh.test.ts": 1,
+    "packages/core/src/infrastructure/import-fresh.ts": 0,
+    "packages/core/src/infrastructure/import-optional.test.ts": 1,
+    "packages/core/src/infrastructure/import-optional.ts": 0,
+    "packages/core/src/infrastructure/manifest-file.test.ts": 3,
+    "packages/core/src/infrastructure/manifest-file.ts": 2,
+    "packages/core/src/infrastructure/manifest-include.test.ts": 3,
+    "packages/core/src/infrastructure/manifest-include.ts": 1,
+    "packages/core/src/infrastructure/module-resolver-fake.ts": 2,
+    "packages/core/src/infrastructure/syntax-matcher-fake.ts": 1,
+    "packages/core/src/infrastructure/walk.test.ts": 5,
+    "packages/core/src/infrastructure/walk.ts": 4,
+    "packages/core/src/load/extension.ts": 4,
+    "packages/core/src/load/policy.test.ts": 6,
+    "packages/core/src/load/policy.ts": 5,
+    "packages/core/src/manifest/compile.test.ts": 4,
+    "packages/core/src/manifest/compile.ts": 3,
+    "packages/core/src/manifest/expand.test.ts": 2,
+    "packages/core/src/manifest/expand.ts": 1,
+    "packages/core/src/manifest/extension.ts": 1,
+    "packages/core/src/manifest/glob.test.ts": 1,
+    "packages/core/src/manifest/glob.ts": 0,
+    "packages/core/src/manifest/infer.test.ts": 4,
+    "packages/core/src/manifest/infer.ts": 3,
+    "packages/core/src/manifest/json-schema.test.ts": 4,
+    "packages/core/src/manifest/json-schema.ts": 3,
+    "packages/core/src/manifest/manifest.test.ts": 3,
+    "packages/core/src/manifest/manifest.ts": 2,
+    "packages/core/src/ports/fact-extractor.ts": 2,
+    "packages/core/src/ports/file-system.ts": 0,
+    "packages/core/src/ports/language.ts": 3,
+    "packages/core/src/ports/module-resolver.ts": 1,
+    "packages/core/src/ports/syntax-matcher.ts": 0,
+    "packages/core/src/testing.ts": 4,
+    "packages/core/vitest.config.ts": 0,
+    "packages/oxlint/src/campaigns-absent.test.ts": 21,
+    "packages/oxlint/src/campaigns-parity.test.ts": 19,
+    "packages/oxlint/src/campaigns-phases.test.ts": 19,
+    "packages/oxlint/src/campaigns-rule.test.ts": 19,
+    "packages/oxlint/src/campaigns/host.ts": 11,
+    "packages/oxlint/src/campaigns/live.ts": 19,
+    "packages/oxlint/src/campaigns/none.ts": 12,
+    "packages/oxlint/src/campaigns/optional.test.ts": 0,
+    "packages/oxlint/src/campaigns/rule.ts": 18,
+    "packages/oxlint/src/config-loader.test.ts": 21,
+    "packages/oxlint/src/config-loader.ts": 20,
+    "packages/oxlint/src/exports-rule.test.ts": 12,
+    "packages/oxlint/src/exports-rule.ts": 11,
+    "packages/oxlint/src/imports-rule.test.ts": 12,
+    "packages/oxlint/src/imports-rule.ts": 11,
+    "packages/oxlint/src/members-rule.test.ts": 12,
+    "packages/oxlint/src/members-rule.ts": 11,
+    "packages/oxlint/src/oxlint-api.ts": 10,
+    "packages/oxlint/src/parity.test.ts": 12,
+    "packages/oxlint/src/plugin.ts": 21,
+    "packages/oxlint/src/structure-rule.test.ts": 12,
+    "packages/oxlint/src/structure-rule.ts": 11,
+    "packages/oxlint/src/surface-rule.test.ts": 12,
+    "packages/oxlint/src/surface-rule.ts": 11,
+    "packages/oxlint/vitest.config.ts": 0,
+    "packages/typescript/src/extractor.test.ts": 8,
+    "packages/typescript/src/extractor.ts": 7,
+    "packages/typescript/src/index.test.ts": 10,
+    "packages/typescript/src/index.ts": 9,
+    "packages/typescript/src/npm-package.ts": 0,
+    "packages/typescript/src/options.ts": 7,
+    "packages/typescript/src/resolver.test.ts": 9,
+    "packages/typescript/src/resolver.ts": 8,
+    "packages/typescript/src/svelte.ts": 0,
+    "packages/typescript/vitest.config.ts": 0
+  }
+}

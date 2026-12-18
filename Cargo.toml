@@ -22,6 +22,9 @@ goodbones-cargo = { path = "crates/goodbones-cargo" }
 goodbones-typescript = { path = "crates/goodbones-typescript" }
 goodbones-rust = { path = "crates/goodbones-rust" }
 jsonschema = { version = "=0.66.1", default-features = false }
+# ICU4X root collation: what `String.prototype.localeCompare` orders by under an `en` locale.
+icu_collator = "=2.4.1"
+icu_locale_core = "=2.4.0"
 indexmap = { version = "=2.15.0", features = ["serde"] }
 # The oxc crates move with the `oxc-parser` npm package the TypeScript pack pins, and
 # `unrs_resolver` with the `unrs-resolver` one (AGENTS.md).
@@ -34,6 +37,7 @@ regress = "=0.12.0"
 saphyr-parser = "=0.4.1"
 serde = { version = "=1.0.230", features = ["derive"] }
 serde_json = { version = "=1.0.157", features = ["preserve_order"] }
+sha2 = "=0.11.3"
 thiserror = "=2.0.21"
 unrs_resolver = { version = "=1.12.2", default-features = false }
 tempfile = "=3.27.0"

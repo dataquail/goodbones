@@ -1,0 +1,79 @@
+# The whole-tree families over a small graph: a three-file cycle, a file importing itself, an
+# entry, an orphan, a reach rule with a mediating tier, slack and concentration through a
+# fragment, a vacant node, `limits.outside`, and a baseline carrying one finding and one stale
+# entry. Every limit is set so that some hold and some break.
+baseline: .architecture-baseline.json
+resolve:
+  scopes:
+    - files: ""
+      language: typescript
+  unresolved: error
+aliases:
+  "@src": src
+graph:
+  cycles:
+    - name: no-cycles
+      message: These files import each other.
+      within: "@src/**"
+      withinNot: "**/*.test.ts"
+  orphans:
+    - name: no-dead-modules
+      message: Nothing imports this file.
+      within: "@src/**"
+      withinNot: "**/*.test.ts"
+      entry: ["@src/index.ts"]
+  reach:
+    - name: domain-reaches-no-infra
+      message: The domain reaches the database.
+      from: "@src/domain/**"
+      to: "@src/infra/**"
+      via: "@src/app/**"
+limits:
+  outside: [scripts/**]
+  coverage: { imports: 0.9, members: 0.5, surface: 0, graph: 1 }
+  unreached: { imports: 0, surface: 20 }
+  conformance: { residue: 0, vacant: 1, slack: 0, concentration: 2 }
+tree:
+  src/:
+    layout: open
+    imports:
+      message: Not on the allowlist.
+      allow: ["@src/**", "node:**"]
+      external: [pg]
+    members:
+      - message: "`{name}` is not called here."
+        subject: calls
+        match: [eval]
+        probe: { source: 'eval("x");', name: eval }
+    children:
+      domain/:
+        layout: open
+        children: {}
+        imports:
+          use: domain-floor
+      app/:
+        layout: open
+        children: {}
+        imports:
+          use: domain-floor
+      lib/:
+        layout: open
+        children: {}
+        imports:
+          use: domain-floor
+      ghost/:
+        layout: open
+        children: {}
+        imports:
+          message: m
+          allow: ["@src/**"]
+          external: [ghostpkg]
+      infra/:
+        children:
+          db.ts: {}
+          pool.ts: {}
+defs:
+  domain-floor:
+    message: The domain's floor.
+    allow: ["@src/**"]
+    external: [pg, lodash]

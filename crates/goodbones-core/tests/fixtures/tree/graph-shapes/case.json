@@ -1,0 +1,313 @@
+{
+ "manifest": "manifest",
+ "roots": [
+  "."
+ ],
+ "baseline": "{\n  \"version\": 1,\n  \"entries\": [\n    \"graph|no-dead-modules|src/lib/dead.ts|\",\n    \"import|gone|src/x.ts|\"\n  ]\n}\n",
+ "exists": [
+  "other/loose.ts",
+  "scripts/tool.ts",
+  "src/app/svc.ts",
+  "src/domain/a.test.ts",
+  "src/domain/a.ts",
+  "src/domain/b.ts",
+  "src/domain/c.ts",
+  "src/domain/d.ts",
+  "src/domain/e.ts",
+  "src/domain/f.ts",
+  "src/domain/self.ts",
+  "src/index.ts",
+  "src/infra/db.ts",
+  "src/infra/pool.ts",
+  "src/lib/dead.ts",
+  "src/lib/x.ts",
+  "src/lib/y.ts"
+ ],
+ "files": {
+  "src/index.ts": {
+   "specifiers": [
+    "@/src/domain/a.ts",
+    "@/src/domain/e.ts",
+    "@/src/domain/f.ts",
+    "@/src/domain/d.ts",
+    "@/src/domain/self.ts"
+   ],
+   "bindings": [],
+   "memberSites": [],
+   "exportSites": []
+  },
+  "src/domain/a.ts": {
+   "specifiers": [
+    "./b.ts"
+   ],
+   "bindings": [],
+   "memberSites": [],
+   "exportSites": []
+  },
+  "src/domain/b.ts": {
+   "specifiers": [
+    "./c.ts"
+   ],
+   "bindings": [],
+   "memberSites": [],
+   "exportSites": []
+  },
+  "src/domain/c.ts": {
+   "specifiers": [
+    "./a.ts",
+    "@/src/lib/x.ts"
+   ],
+   "bindings": [],
+   "memberSites": [],
+   "exportSites": []
+  },
+  "src/domain/self.ts": {
+   "specifiers": [
+    "./self.ts"
+   ],
+   "bindings": [],
+   "memberSites": [],
+   "exportSites": []
+  },
+  "src/domain/d.ts": {
+   "specifiers": [
+    "@/src/infra/db.ts",
+    "pg"
+   ],
+   "bindings": [],
+   "memberSites": [
+    {
+     "subject": "calls",
+     "name": "eval"
+    }
+   ],
+   "exportSites": []
+  },
+  "src/domain/e.ts": {
+   "specifiers": [
+    "@/src/app/svc.ts",
+    "./missing.js"
+   ],
+   "bindings": [],
+   "memberSites": [],
+   "exportSites": []
+  },
+  "src/app/svc.ts": {
+   "specifiers": [
+    "@/src/infra/db.ts",
+    "@/src/lib/x.ts",
+    "node:fs"
+   ],
+   "bindings": [],
+   "memberSites": [],
+   "exportSites": []
+  },
+  "src/domain/f.ts": {
+   "specifiers": [
+    "@/src/lib/x.ts"
+   ],
+   "bindings": [],
+   "memberSites": [],
+   "exportSites": []
+  },
+  "src/lib/x.ts": {
+   "specifiers": [
+    "./y.ts"
+   ],
+   "bindings": [],
+   "memberSites": [],
+   "exportSites": []
+  },
+  "src/lib/y.ts": {
+   "specifiers": [
+    "@/src/infra/pool.ts",
+    "./x.ts"
+   ],
+   "bindings": [],
+   "memberSites": [],
+   "exportSites": []
+  },
+  "src/infra/pool.ts": {
+   "specifiers": [
+    "./db.ts"
+   ],
+   "bindings": [],
+   "memberSites": [],
+   "exportSites": []
+  },
+  "src/infra/db.ts": {
+   "specifiers": [
+    "pg"
+   ],
+   "bindings": [],
+   "memberSites": [],
+   "exportSites": []
+  },
+  "src/lib/dead.ts": {
+   "specifiers": [
+    "./x.ts"
+   ],
+   "bindings": [],
+   "memberSites": [],
+   "exportSites": []
+  },
+  "src/domain/a.test.ts": {
+   "specifiers": [
+    "./a.ts"
+   ],
+   "bindings": [],
+   "memberSites": [],
+   "exportSites": []
+  },
+  "scripts/tool.ts": {
+   "specifiers": [
+    "@/src/lib/x.ts"
+   ],
+   "bindings": [],
+   "memberSites": [],
+   "exportSites": []
+  },
+  "other/loose.ts": {
+   "specifiers": [],
+   "bindings": [],
+   "memberSites": [],
+   "exportSites": []
+  }
+ },
+ "resolve": {
+  "src/index.ts": {
+   "@/src/domain/a.ts": {
+    "path": "src/domain/a.ts",
+    "kind": "local"
+   },
+   "@/src/domain/e.ts": {
+    "path": "src/domain/e.ts",
+    "kind": "local"
+   },
+   "@/src/domain/f.ts": {
+    "path": "src/domain/f.ts",
+    "kind": "local"
+   },
+   "@/src/domain/d.ts": {
+    "path": "src/domain/d.ts",
+    "kind": "local"
+   },
+   "@/src/domain/self.ts": {
+    "path": "src/domain/self.ts",
+    "kind": "local"
+   }
+  },
+  "src/domain/a.ts": {
+   "./b.ts": {
+    "path": "src/domain/b.ts",
+    "kind": "local"
+   }
+  },
+  "src/domain/b.ts": {
+   "./c.ts": {
+    "path": "src/domain/c.ts",
+    "kind": "local"
+   }
+  },
+  "src/domain/c.ts": {
+   "./a.ts": {
+    "path": "src/domain/a.ts",
+    "kind": "local"
+   },
+   "@/src/lib/x.ts": {
+    "path": "src/lib/x.ts",
+    "kind": "local"
+   }
+  },
+  "src/domain/self.ts": {
+   "./self.ts": {
+    "path": "src/domain/self.ts",
+    "kind": "local"
+   }
+  },
+  "src/domain/d.ts": {
+   "@/src/infra/db.ts": {
+    "path": "src/infra/db.ts",
+    "kind": "local"
+   },
+   "pg": {
+    "path": "node_modules/pg/index.js",
+    "kind": "external",
+    "package": "pg"
+   }
+  },
+  "src/domain/e.ts": {
+   "@/src/app/svc.ts": {
+    "path": "src/app/svc.ts",
+    "kind": "local"
+   }
+  },
+  "src/app/svc.ts": {
+   "@/src/infra/db.ts": {
+    "path": "src/infra/db.ts",
+    "kind": "local"
+   },
+   "@/src/lib/x.ts": {
+    "path": "src/lib/x.ts",
+    "kind": "local"
+   },
+   "node:fs": {
+    "path": "node:fs",
+    "kind": "builtin"
+   }
+  },
+  "src/domain/f.ts": {
+   "@/src/lib/x.ts": {
+    "path": "src/lib/x.ts",
+    "kind": "local"
+   }
+  },
+  "src/lib/x.ts": {
+   "./y.ts": {
+    "path": "src/lib/y.ts",
+    "kind": "local"
+   }
+  },
+  "src/lib/y.ts": {
+   "@/src/infra/pool.ts": {
+    "path": "src/infra/pool.ts",
+    "kind": "local"
+   },
+   "./x.ts": {
+    "path": "src/lib/x.ts",
+    "kind": "local"
+   }
+  },
+  "src/infra/pool.ts": {
+   "./db.ts": {
+    "path": "src/infra/db.ts",
+    "kind": "local"
+   }
+  },
+  "src/infra/db.ts": {
+   "pg": {
+    "path": "node_modules/pg/index.js",
+    "kind": "external",
+    "package": "pg"
+   }
+  },
+  "src/lib/dead.ts": {
+   "./x.ts": {
+    "path": "src/lib/x.ts",
+    "kind": "local"
+   }
+  },
+  "src/domain/a.test.ts": {
+   "./a.ts": {
+    "path": "src/domain/a.ts",
+    "kind": "local"
+   }
+  },
+  "scripts/tool.ts": {
+   "@/src/lib/x.ts": {
+    "path": "src/lib/x.ts",
+    "kind": "local"
+   }
+  }
+ }
+}

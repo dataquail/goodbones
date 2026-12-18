@@ -1,0 +1,394 @@
+{
+  "probeFacts": [],
+  "walked": [
+    "packages/zzprobe/anywhere.ts",
+    "src/adapters/zzprobe-stray.ts",
+    "src/legacy/zzprobe-stray.ts",
+    "src/ports/zz.repository.ts",
+    "src/ports/zzprobe-stray.ts",
+    "src/pure/zzprobe-stray.ts",
+    "src/zz.view.ts",
+    "src/zzprobe-stray.ts",
+    "src/zzprobe.ts",
+    "src/zzprobe/stray.ts"
+  ],
+  "check": {
+    "version": 1,
+    "files": 10,
+    "outside": 0,
+    "roots": [
+      "."
+    ],
+    "ok": false,
+    "manifest": {
+      "path": "architecture.yaml",
+      "sha256": "11f39b736b5f5dd0522750c853d18b4ee70eefec6e481af0dd0f95ec57790751"
+    },
+    "violations": [
+      {
+        "kind": "export",
+        "ruleName": "no-factories",
+        "message": "A factory is built at a composition root.",
+        "file": "packages/zzprobe/anywhere.ts",
+        "subject": "lib/deep#makeBus",
+        "fingerprint": "export|no-factories|packages/zzprobe/anywhere.ts|lib/deep#makeBus",
+        "baselined": false,
+        "ledgered": false
+      },
+      {
+        "kind": "structure",
+        "ruleName": "src/ports/*.repository.ts/requires",
+        "message": "A port needs its adapter.",
+        "file": "src/ports/zz.repository.ts",
+        "subject": "src/ports/zz.repository-live.ts",
+        "fingerprint": "structure|src/ports/*.repository.ts/requires|src/ports/zz.repository.ts|src/ports/zz.repository-live.ts",
+        "baselined": false,
+        "ledgered": false
+      },
+      {
+        "kind": "member",
+        "ruleName": "src/ports/*.repository.ts/members-0",
+        "message": "Port method \"{name}\" is not in the vocabulary.",
+        "file": "src/ports/zz.repository.ts",
+        "subject": "zzProbeMember",
+        "fingerprint": "member|src/ports/*.repository.ts/members-0|src/ports/zz.repository.ts|zzProbeMember",
+        "baselined": false,
+        "ledgered": false
+      },
+      {
+        "kind": "structure",
+        "ruleName": "src/ports/layout",
+        "message": "ports/ holds a *.repository.ts beside its -live.ts.",
+        "file": "src/ports/zzprobe-stray.ts",
+        "subject": "zzprobe-stray.ts",
+        "fingerprint": "structure|src/ports/layout|src/ports/zzprobe-stray.ts|zzprobe-stray.ts",
+        "baselined": false,
+        "ledgered": false
+      },
+      {
+        "kind": "surface",
+        "ruleName": "src/*.view.ts/surface-0",
+        "message": "A view exports nothing named.",
+        "file": "src/zz.view.ts",
+        "subject": "zzProbeMember",
+        "fingerprint": "surface|src/*.view.ts/surface-0|src/zz.view.ts|zzProbeMember",
+        "baselined": false,
+        "ledgered": false
+      },
+      {
+        "kind": "member",
+        "ruleName": "src/*.view.ts/members-0",
+        "message": "`{name}` puts state in the View.",
+        "file": "src/zz.view.ts",
+        "subject": "useAZzProbe",
+        "fingerprint": "member|src/*.view.ts/members-0|src/zz.view.ts|useAZzProbe",
+        "baselined": false,
+        "ledgered": false
+      },
+      {
+        "kind": "structure",
+        "ruleName": "src/layout",
+        "message": "src/ admits pure/, adapters/, ports/ and a view.",
+        "file": "src/zzprobe-stray.ts",
+        "subject": "zzprobe-stray.ts",
+        "fingerprint": "structure|src/layout|src/zzprobe-stray.ts|zzprobe-stray.ts",
+        "baselined": false,
+        "ledgered": false
+      },
+      {
+        "kind": "structure",
+        "ruleName": "src/layout",
+        "message": "src/ admits pure/, adapters/, ports/ and a view.",
+        "file": "src/zzprobe.ts",
+        "subject": "zzprobe.ts",
+        "fingerprint": "structure|src/layout|src/zzprobe.ts|zzprobe.ts",
+        "baselined": false,
+        "ledgered": false
+      },
+      {
+        "kind": "import",
+        "ruleName": "src/imports",
+        "message": "src/ may reach only itself.",
+        "file": "src/zzprobe.ts",
+        "subject": "packages/zzprobe/nowhere.ts",
+        "fingerprint": "import|src/imports|src/zzprobe.ts|packages/zzprobe/nowhere.ts",
+        "baselined": false,
+        "ledgered": false
+      },
+      {
+        "kind": "structure",
+        "ruleName": "src/taxonomy",
+        "message": "src/ admits pure/, adapters/, ports/ and a view.",
+        "file": "src/zzprobe/stray.ts",
+        "subject": "src/zzprobe",
+        "fingerprint": "structure|src/taxonomy|src/zzprobe/stray.ts|src/zzprobe",
+        "baselined": false,
+        "ledgered": false
+      }
+    ],
+    "unresolved": [],
+    "stale": [],
+    "coverage": {
+      "imports": {
+        "covered": 9,
+        "total": 10
+      },
+      "structure": {
+        "covered": 5,
+        "total": 10
+      },
+      "members": {
+        "covered": 2,
+        "total": 10
+      },
+      "surface": {
+        "covered": 1,
+        "total": 10
+      },
+      "graph": {
+        "covered": 0,
+        "total": 10
+      }
+    },
+    "conformance": {
+      "residue": {
+        "count": 1
+      },
+      "vacant": {
+        "count": 0
+      },
+      "slack": {
+        "count": 1
+      },
+      "concentration": {
+        "count": 0
+      }
+    },
+    "adoption": {
+      "unrestricted": [],
+      "partial": []
+    },
+    "campaigns": []
+  },
+  "snapshot": {
+    "version": 2,
+    "manifest": {
+      "path": "architecture.yaml",
+      "sha256": "11f39b736b5f5dd0522750c853d18b4ee70eefec6e481af0dd0f95ec57790751"
+    },
+    "roots": [
+      "."
+    ],
+    "files": 10,
+    "outside": 0,
+    "ok": false,
+    "coverage": {
+      "imports": {
+        "covered": 9,
+        "total": 10
+      },
+      "structure": {
+        "covered": 5,
+        "total": 10
+      },
+      "members": {
+        "covered": 2,
+        "total": 10
+      },
+      "surface": {
+        "covered": 1,
+        "total": 10
+      },
+      "graph": {
+        "covered": 0,
+        "total": 10
+      }
+    },
+    "conformance": {
+      "residue": {
+        "count": 1
+      },
+      "vacant": {
+        "count": 0
+      },
+      "slack": {
+        "count": 1
+      },
+      "concentration": {
+        "count": 0
+      }
+    },
+    "residue": {
+      "files": [
+        "packages/zzprobe/anywhere.ts"
+      ],
+      "folders": [
+        "packages"
+      ]
+    },
+    "vacant": [],
+    "violations": [
+      {
+        "kind": "export",
+        "ruleName": "no-factories",
+        "message": "A factory is built at a composition root.",
+        "file": "packages/zzprobe/anywhere.ts",
+        "subject": "lib/deep#makeBus",
+        "fingerprint": "export|no-factories|packages/zzprobe/anywhere.ts|lib/deep#makeBus",
+        "baselined": false,
+        "ledgered": false
+      },
+      {
+        "kind": "import",
+        "ruleName": "src/imports",
+        "message": "src/ may reach only itself.",
+        "file": "src/zzprobe.ts",
+        "subject": "packages/zzprobe/nowhere.ts",
+        "fingerprint": "import|src/imports|src/zzprobe.ts|packages/zzprobe/nowhere.ts",
+        "baselined": false,
+        "ledgered": false
+      },
+      {
+        "kind": "member",
+        "ruleName": "src/*.view.ts/members-0",
+        "message": "`{name}` puts state in the View.",
+        "file": "src/zz.view.ts",
+        "subject": "useAZzProbe",
+        "fingerprint": "member|src/*.view.ts/members-0|src/zz.view.ts|useAZzProbe",
+        "baselined": false,
+        "ledgered": false
+      },
+      {
+        "kind": "member",
+        "ruleName": "src/ports/*.repository.ts/members-0",
+        "message": "Port method \"{name}\" is not in the vocabulary.",
+        "file": "src/ports/zz.repository.ts",
+        "subject": "zzProbeMember",
+        "fingerprint": "member|src/ports/*.repository.ts/members-0|src/ports/zz.repository.ts|zzProbeMember",
+        "baselined": false,
+        "ledgered": false
+      },
+      {
+        "kind": "structure",
+        "ruleName": "src/layout",
+        "message": "src/ admits pure/, adapters/, ports/ and a view.",
+        "file": "src/zzprobe-stray.ts",
+        "subject": "zzprobe-stray.ts",
+        "fingerprint": "structure|src/layout|src/zzprobe-stray.ts|zzprobe-stray.ts",
+        "baselined": false,
+        "ledgered": false
+      },
+      {
+        "kind": "structure",
+        "ruleName": "src/layout",
+        "message": "src/ admits pure/, adapters/, ports/ and a view.",
+        "file": "src/zzprobe.ts",
+        "subject": "zzprobe.ts",
+        "fingerprint": "structure|src/layout|src/zzprobe.ts|zzprobe.ts",
+        "baselined": false,
+        "ledgered": false
+      },
+      {
+        "kind": "structure",
+        "ruleName": "src/ports/*.repository.ts/requires",
+        "message": "A port needs its adapter.",
+        "file": "src/ports/zz.repository.ts",
+        "subject": "src/ports/zz.repository-live.ts",
+        "fingerprint": "structure|src/ports/*.repository.ts/requires|src/ports/zz.repository.ts|src/ports/zz.repository-live.ts",
+        "baselined": false,
+        "ledgered": false
+      },
+      {
+        "kind": "structure",
+        "ruleName": "src/ports/layout",
+        "message": "ports/ holds a *.repository.ts beside its -live.ts.",
+        "file": "src/ports/zzprobe-stray.ts",
+        "subject": "zzprobe-stray.ts",
+        "fingerprint": "structure|src/ports/layout|src/ports/zzprobe-stray.ts|zzprobe-stray.ts",
+        "baselined": false,
+        "ledgered": false
+      },
+      {
+        "kind": "structure",
+        "ruleName": "src/taxonomy",
+        "message": "src/ admits pure/, adapters/, ports/ and a view.",
+        "file": "src/zzprobe/stray.ts",
+        "subject": "src/zzprobe",
+        "fingerprint": "structure|src/taxonomy|src/zzprobe/stray.ts|src/zzprobe",
+        "baselined": false,
+        "ledgered": false
+      },
+      {
+        "kind": "surface",
+        "ruleName": "src/*.view.ts/surface-0",
+        "message": "A view exports nothing named.",
+        "file": "src/zz.view.ts",
+        "subject": "zzProbeMember",
+        "fingerprint": "surface|src/*.view.ts/surface-0|src/zz.view.ts|zzProbeMember",
+        "baselined": false,
+        "ledgered": false
+      }
+    ],
+    "unresolved": [],
+    "stale": [],
+    "baseline": {
+      "size": 0
+    },
+    "cycles": 0,
+    "slack": [
+      {
+        "node": "src",
+        "kind": "allow",
+        "entry": "src/**"
+      }
+    ],
+    "concentration": [],
+    "adoption": {
+      "unrestricted": [],
+      "partial": []
+    },
+    "campaigns": []
+  },
+  "coverage": {
+    "walked": 10,
+    "outside": 0,
+    "coverage": {
+      "files": 10,
+      "imports": {
+        "covered": 9,
+        "total": 10
+      },
+      "structure": {
+        "enumerated": 5,
+        "open": 3,
+        "total": 10
+      },
+      "members": {
+        "covered": 2,
+        "total": 10
+      },
+      "surface": {
+        "covered": 1,
+        "total": 10
+      },
+      "graph": {
+        "covered": 0,
+        "total": 10
+      }
+    }
+  },
+  "baselineFile": "{\n  \"version\": 1,\n  \"entries\": [\n    \"export|no-factories|packages/zzprobe/anywhere.ts|lib/deep#makeBus\",\n    \"import|src/imports|src/zzprobe.ts|packages/zzprobe/nowhere.ts\",\n    \"member|src/*.view.ts/members-0|src/zz.view.ts|useAZzProbe\",\n    \"member|src/ports/*.repository.ts/members-0|src/ports/zz.repository.ts|zzProbeMember\",\n    \"structure|src/layout|src/zzprobe-stray.ts|zzprobe-stray.ts\",\n    \"structure|src/layout|src/zzprobe.ts|zzprobe.ts\",\n    \"structure|src/ports/*.repository.ts/requires|src/ports/zz.repository.ts|src/ports/zz.repository-live.ts\",\n    \"structure|src/ports/layout|src/ports/zzprobe-stray.ts|zzprobe-stray.ts\",\n    \"structure|src/taxonomy|src/zzprobe/stray.ts|src/zzprobe\",\n    \"surface|src/*.view.ts/surface-0|src/zz.view.ts|zzProbeMember\"\n  ]\n}\n",
+  "cycles": [],
+  "heights": {
+    "packages/zzprobe/anywhere.ts": 0,
+    "src/adapters/zzprobe-stray.ts": 0,
+    "src/legacy/zzprobe-stray.ts": 0,
+    "src/ports/zz.repository.ts": 0,
+    "src/ports/zzprobe-stray.ts": 0,
+    "src/pure/zzprobe-stray.ts": 0,
+    "src/zz.view.ts": 0,
+    "src/zzprobe-stray.ts": 0,
+    "src/zzprobe.ts": 0,
+    "src/zzprobe/stray.ts": 0
+  }
+}

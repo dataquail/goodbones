@@ -28,6 +28,7 @@ use crate::wire::{Answer, Done, Exported, FunctionId, Job, ModuleId, Subject};
 use convert::{Budget, plain_data};
 pub(crate) use loader::contained;
 use loader::{ENTRY, SiblingLoader, SiblingResolver, declare};
+use query::Unanswered;
 
 const PRELUDE: &str = include_str!("prelude.js");
 
@@ -88,11 +89,15 @@ pub(crate) struct Setup {
 #[derive(Default)]
 struct Current {
     call: Cell<u32>,
+    file: RefCell<String>,
     syntax: RefCell<Option<Arc<dyn SyntaxTree + Send + Sync>>>,
+    /// The bound a query passed. The module is stopped by the interrupt, which it cannot catch.
+    refused: RefCell<Option<String>>,
 }
 
 impl Current {
-    fn begin(&self, syntax: Option<Arc<dyn SyntaxTree + Send + Sync>>) -> u32 {
+    fn begin(&self, file: &str, syntax: Option<Arc<dyn SyntaxTree + Send + Sync>>) -> u32 {
+        file.clone_into(&mut self.file.borrow_mut());
         self.call.set(self.call.get().wrapping_add(1));
         *self.syntax.borrow_mut() = syntax;
         self.call.get()
@@ -102,6 +107,12 @@ impl Current {
         let held = self.syntax.borrow().clone();
         held.filter(|_| call == self.call.get())
             .ok_or_else(|| "a function's `syntax` answers only until it returns".to_owned())
+    }
+
+    fn refuse(&self, ctx: &Ctx<'_>, detail: String) -> rquickjs::Error {
+        let error = thrown(ctx, &detail);
+        self.refused.borrow_mut().get_or_insert(detail);
+        error
     }
 }
 
@@ -122,12 +133,21 @@ type Intrinsics = (
 
 type Held<T> = RefCell<Vec<T>>;
 
+/// What importing a module gave.
+#[derive(Clone)]
+struct Loaded {
+    value: Persistent<Value<'static>>,
+    /// Whether that is its exports: a module that exports a function named `then` is a thenable,
+    /// and `import()` gives whatever it resolves with.
+    exports: bool,
+}
+
 struct Sandbox {
     setup: Setup,
     current: Rc<Current>,
     rejected: Rejected,
     prelude: Persistent<Object<'static>>,
-    modules: Held<Persistent<Object<'static>>>,
+    modules: Held<Loaded>,
     functions: Held<Persistent<Function<'static>>>,
     inline: Cell<usize>,
 }
@@ -146,13 +166,15 @@ pub(crate) fn run(setup: Setup, jobs: &Receiver<Job>, done: &Sender<Result<Done,
     };
     runtime.set_max_stack_size(STACK_BYTES);
     runtime.set_memory_limit(setup.bounds.memory_bytes);
+    let current: Rc<Current> = Rc::default();
     let shared = Arc::clone(&setup.shared);
+    let asking = Rc::clone(&current);
     runtime.set_interrupt_handler(Some(Box::new(move || {
         let late = Instant::now() >= shared.deadline();
         if late {
             shared.interrupted.store(true, Atomic::SeqCst);
         }
-        late
+        late || asking.refused.borrow().is_some()
     })));
     runtime.set_loader(
         SiblingResolver {
@@ -177,7 +199,6 @@ pub(crate) fn run(setup: Setup, jobs: &Receiver<Job>, done: &Sender<Result<Done,
             }
         },
     )));
-    let current: Rc<Current> = Rc::default();
     let prepared = context.with(|ctx| {
         prelude_of(&ctx, &current, &setup)
             .map(|one| Persistent::save(&ctx, one))
@@ -257,15 +278,23 @@ fn prelude_of<'js>(
     )?;
     host.set("ruleLength", RULE_BYTES)?;
     let asked = Rc::clone(current);
+    let shared = Arc::clone(&setup.shared);
     host.set(
         "findAll",
         Function::new(
             ctx.clone(),
             move |ctx: Ctx<'js>, call: u32, rule: String| {
-                asked
-                    .syntax(call)
-                    .and_then(|syntax| query::find_all(syntax.as_ref(), &rule))
-                    .map_err(|detail| thrown(&ctx, &detail))
+                let syntax = asked.syntax(call).map_err(|detail| thrown(&ctx, &detail))?;
+                let late = || Instant::now() >= shared.deadline();
+                let file = asked.file.borrow().clone();
+                query::find_all(syntax.as_ref(), &file, &rule, &late).map_err(|why| match why {
+                    Unanswered::Invalid(detail) => thrown(&ctx, &detail),
+                    Unanswered::Bound(detail) => asked.refuse(&ctx, detail),
+                    Unanswered::Late => {
+                        shared.interrupted.store(true, Atomic::SeqCst);
+                        thrown(&ctx, "the query ran out of time")
+                    }
+                })
             },
         )?,
     )?;
@@ -292,7 +321,13 @@ fn prelude_of<'js>(
             },
         )?,
     )?;
-    host.set("ruleTooLong", query::too_long())?;
+    let asked = Rc::clone(current);
+    host.set(
+        "refuseRule",
+        Function::new(ctx.clone(), move |ctx: Ctx<'js>| -> rquickjs::Result<()> {
+            Err(asked.refuse(&ctx, query::too_long()))
+        })?,
+    )?;
     let prelude: Function<'js> = ctx.eval(PRELUDE)?;
     prelude.call((host,))
 }
@@ -308,6 +343,9 @@ impl Sandbox {
         let what = job.what();
         let done = self.job(ctx, job, &what);
         self.rejected.borrow_mut().clear();
+        if let Some(detail) = self.current.refused.take() {
+            return Err(JsError::Query { what, detail });
+        }
         // Asked last: what a module is given to run while its error is read may run out of time too.
         if self.setup.shared.interrupted.load(Atomic::SeqCst) {
             return Err(JsError::TimedOut {
@@ -340,7 +378,7 @@ impl Sandbox {
                     .catch(ctx);
                 // A promise it queued may reject yet, which fails a Node run once it is over.
                 let called = called.and_then(|answer| drain(ctx).catch(ctx).map(|()| answer));
-                self.current.begin(None);
+                self.current.begin("", None);
                 match called {
                     Ok(Some(answer)) => self.unhandled(ctx, what).map(|()| Done::Answered(answer)),
                     Ok(None) => Err(JsError::Value {
@@ -434,28 +472,41 @@ impl Sandbox {
             .note_loaded(real, self.setup.files.stamp(real));
         let text =
             loader::source_of(self.setup.files.as_ref(), real, None).map_err(JsError::Refused)?;
-        let evaluated = || -> rquickjs::Result<Persistent<Object<'static>>> {
+        let evaluated = || -> rquickjs::Result<Loaded> {
             // Named apart from the same file imported as a sibling, which Node also evaluates
             // apart.
             let module = declare(ctx, &format!("{real}{ENTRY}"), &text)?;
             let (module, settled) = Module::eval(module)?;
             settled.finish::<()>()?;
+            let namespace = module.namespace()?.into_value();
+            let (promise, resolve, _) = ctx.promise()?;
+            resolve.call::<_, ()>((namespace.clone(),))?;
+            let value: Value<'_> = promise.finish()?;
             // What the module left queued runs before anything reads its exports.
             drain(ctx)?;
-            Ok(Persistent::save(ctx, module.namespace()?))
+            Ok(Loaded {
+                exports: value == namespace,
+                value: Persistent::save(ctx, value),
+            })
         };
-        let namespace = evaluated()
+        let loaded = evaluated()
             .catch(ctx)
             .map_err(|error| self.failed(what, error))?;
         self.unhandled(ctx, what)?;
         let mut modules = self.modules.borrow_mut();
-        modules.push(namespace);
+        modules.push(loaded);
         Ok(ModuleId(modules.len() - 1))
     }
 
-    fn namespace<'js>(&self, ctx: &Ctx<'js>, module: ModuleId) -> rquickjs::Result<Object<'js>> {
+    /// What a module loaded as, and whether that is its exports.
+    fn loaded<'js>(
+        &self,
+        ctx: &Ctx<'js>,
+        module: ModuleId,
+    ) -> rquickjs::Result<(Value<'js>, bool)> {
         let held = self.modules.borrow().get(module.0).cloned();
-        held.ok_or(rquickjs::Error::Unknown)?.restore(ctx)
+        let held = held.ok_or(rquickjs::Error::Unknown)?;
+        Ok((held.value.restore(ctx)?, held.exports))
     }
 
     fn hold<'js>(&self, ctx: &Ctx<'js>, function: Function<'js>) -> FunctionId {
@@ -470,7 +521,14 @@ impl Sandbox {
         module: ModuleId,
         name: &str,
     ) -> rquickjs::Result<Exported> {
-        let found: Value<'js> = self.namespace(ctx, module)?.get(name)?;
+        let (loaded, _) = self.loaded(ctx, module)?;
+        let Some(exports) = loaded
+            .as_object()
+            .filter(|_| !loaded.is_array() && !loaded.is_function())
+        else {
+            return Ok(Exported::Absent);
+        };
+        let found: Value<'js> = exports.get(name)?;
         if let Some(function) = found.as_function() {
             return Ok(Exported::Function(self.hold(ctx, function.clone())));
         }
@@ -498,17 +556,20 @@ impl Sandbox {
         let converted =
             || -> rquickjs::Result<Result<goodbones_core::kernel::value::Value, String>> {
                 let prelude = self.prelude.clone().restore(ctx)?;
-                let namespace = self.namespace(ctx, module)?;
-                let value = if namespace.contains_key("default")? {
-                    namespace.get("default")?
-                } else {
+                let (loaded, exports) = self.loaded(ctx, module)?;
+                let object = loaded.as_object().filter(|_| !loaded.is_function());
+                let value = match object {
+                    Some(object) if object.contains_key("default")? => object.get("default")?,
                     // A namespace is an object of its own kind, read here as a plain one.
-                    let plain = Object::new(ctx.clone())?;
-                    for key in namespace.keys::<String>() {
-                        let key = key?;
-                        plain.set(&key, namespace.get::<_, Value<'_>>(&key)?)?;
+                    Some(namespace) if exports => {
+                        let plain = Object::new(ctx.clone())?;
+                        for key in namespace.keys::<String>() {
+                            let key = key?;
+                            plain.set(&key, namespace.get::<_, Value<'_>>(&key)?)?;
+                        }
+                        plain.into_value()
                     }
-                    plain.into_value()
+                    _ => loaded,
                 };
                 plain_data(&prelude, value, &mut |function| {
                     self.inline.set(self.inline.get() + 1);
@@ -551,7 +612,7 @@ impl Sandbox {
         let parsed = syntax.is_some();
         // Held by the input for as long as the module keeps it, as in Node.
         let facts = Function::new(ctx.clone(), move || query::facts_json(&facts))?;
-        let call = self.current.begin(syntax);
+        let call = self.current.begin(file, syntax);
         let input: Value<'_> = input_of.call((call, file, text, facts, parsed))?;
         let answer: Value<'_> = function.call((input,))?;
         let settle: Function<'_> = prelude.get("settle")?;

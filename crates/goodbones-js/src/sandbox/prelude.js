@@ -166,7 +166,7 @@
       }
       const text = stringify(rule);
       // Measured before it is copied out of the memory a module is bounded to.
-      if (text.length > host.ruleLength) throw new Failure(host.ruleTooLong);
+      if (text.length > host.ruleLength) host.refuseRule();
       const found = parse(host.findAll(call, wellFormed(text)));
       for (let at = 0; at < found.length; at += 1) {
         found[at].captures = mapOf(found[at].captures);

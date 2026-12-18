@@ -11,7 +11,8 @@ pub const CALL_TIMEOUT: Duration = Duration::from_secs(10);
 
 /// How long past the timeout the caller waits for the module to notice it, before it abandons
 /// the thread. The interrupt stops loops, calls and regular expressions; a few built-ins written
-/// in C never look (`new Array(2 ** 31).join("")`), and neither does a syntax query.
+/// in C never look (`new Array(2 ** 31).join("")`), and a syntax query looks only between one node
+/// and the next.
 pub const ABANDON_GRACE: Duration = Duration::from_secs(1);
 
 /// The stack a module may use. `rquickjs` reads a limit ABOVE 16 MiB as no limit at all, and
@@ -49,6 +50,17 @@ pub const RULE_TEXT_BYTES: usize = 4 * 1024;
 
 /// How many `regex` a rule may hold: each may compile to 10 MiB, outside [`MEMORY_BYTES`].
 pub const RULE_REGEXES: usize = 32;
+
+/// How many levels of a FILE's tree a query may have on the stack at once. Most never recurse over
+/// the file, and are not asked; the matcher does for a metavariable written twice, whose captures
+/// it compares node by node, and for a `has` whose `stopBy` is a rule, and it sees no end to
+/// either but the stack's. Measured in a debug build, with all that the bounds above let a rule and
+/// a module use already on the stack: see `fn_queries.rs` in `goodbones-campaigns`.
+pub const SUBJECT_DEPTH: usize = 5_000;
+
+/// What the matches of one query may hold together, outside [`MEMORY_BYTES`]: as the matcher finds
+/// them, and again as the document `QuickJS` is handed.
+pub const MATCH_BYTES: usize = 128 * MIB;
 
 /// What the modules of one load may print.
 pub const CONSOLE_BYTES: usize = MIB;

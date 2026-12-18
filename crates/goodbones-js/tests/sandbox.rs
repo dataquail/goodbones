@@ -11,7 +11,7 @@ use goodbones_core::kernel::facts::{Binding, BindingKind, SourceFacts};
 use goodbones_core::kernel::value::Value;
 use goodbones_core::ports::ModuleReader;
 use goodbones_core::ports::syntax_matcher::{
-    Position, Range, SyntaxMatch, SyntaxRuleInvalid, SyntaxTree,
+    Position, QueryFailed, QueryLimits, Range, SyntaxMatch, SyntaxRuleInvalid, SyntaxTree,
 };
 use goodbones_js::bounds::{Bounds, STACK_BYTES};
 use goodbones_js::testing::{ConsoleFake, ModuleFilesFake};
@@ -145,6 +145,14 @@ impl SyntaxTree for Slow {
     fn find_all(&self, _rule: &serde_json::Value) -> Result<Vec<SyntaxMatch>, SyntaxRuleInvalid> {
         std::thread::sleep(Duration::from_secs(30));
         Ok(vec![])
+    }
+
+    fn find_within(
+        &self,
+        rule: &serde_json::Value,
+        _limits: &QueryLimits<'_>,
+    ) -> Result<Vec<SyntaxMatch>, QueryFailed> {
+        Ok(self.find_all(rule)?)
     }
 
     fn anchor_at(&self, _position: Position) -> Option<String> {
@@ -534,6 +542,14 @@ impl SyntaxTree for Tree {
             },
             anchor: None,
         }])
+    }
+
+    fn find_within(
+        &self,
+        rule: &serde_json::Value,
+        _limits: &QueryLimits<'_>,
+    ) -> Result<Vec<SyntaxMatch>, QueryFailed> {
+        Ok(self.find_all(rule)?)
     }
 
     fn anchor_at(&self, position: Position) -> Option<String> {
@@ -1107,4 +1123,61 @@ fn an_error_that_loops_as_it_is_read_stops_the_engine() {
     let error = run(&world).unwrap_err();
     assert!(matches!(error, JsError::TimedOut { .. }), "{error}");
     assert_eq!(world.engine().import("/repo/m.mjs"), Err(error));
+}
+
+#[test]
+fn a_module_that_exports_then_is_what_it_resolves_with() {
+    for (source, json) in [
+        (
+            "export const then = (done) => done({ default: { a: 1 } }); export default { a: 2 };",
+            "{\"a\":1}",
+        ),
+        ("export const then = (done) => done({ a: 1 });", "{\"a\":1}"),
+        ("export const then = (done) => done(7);", "7"),
+        (
+            "export const then = 1; export const a = 2;",
+            "{\"a\":2,\"then\":1}",
+        ),
+    ] {
+        assert_eq!(manifest(source), Ok((json.to_owned(), 0)), "{source}");
+    }
+    let given = "const g = () => false; export const then = (done) => done({ f: g }); export const f = () => true;";
+    assert_eq!(answer(given), Ok(Answer::Boolean(false)));
+    let world = World::new(&[(
+        "/repo/m.mjs",
+        "export const then = (done) => done([]); export const f = () => true;",
+    )]);
+    let engine = world.engine();
+    let module = engine.import("/repo/m.mjs").unwrap();
+    assert_eq!(engine.function(module, "f"), Ok(Exported::Absent));
+    has(
+        &refusal(
+            "export const then = (_, fail) => fail(new Error('boom')); export const f = () => true;",
+        ),
+        "Error: boom",
+    );
+    has(
+        &refusal("export const then = () => {}; export const f = () => true;"),
+        "never happens",
+    );
+}
+
+#[test]
+fn a_rule_past_a_bound_fails_the_run_though_the_module_hides_it() {
+    for rule in ["{ kind: 'x'.repeat(5000) }", "{ kind: 'x'.repeat(100000) }"] {
+        let source = format!(
+            "export const f = ({{ syntax }}) => {{ try {{ syntax.findAll({rule}); }} catch {{}} return true; }}; export const g = () => true;"
+        );
+        let engine = World::new(&[("/repo/m.mjs", &source)]).engine();
+        let (f, g) = (load(&engine, "f").unwrap(), load(&engine, "g").unwrap());
+        let facts = SourceFacts::default();
+        let asking = CallInput {
+            syntax: Some(&Tree),
+            ..input(&facts)
+        };
+        let error = engine.call(f, "f", &asking).unwrap_err();
+        assert!(matches!(error, JsError::Query { .. }), "{error}");
+        // It is this call's, and not the next one's.
+        assert_eq!(engine.call(g, "g", &asking), Ok(Answer::Boolean(true)));
+    }
 }

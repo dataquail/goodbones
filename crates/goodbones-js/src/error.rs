@@ -28,6 +28,10 @@ pub enum JsError {
     /// A bound on the value a module hands back.
     #[error("{what} answered {detail}")]
     Value { what: String, detail: String },
+    /// A bound on a `syntax.findAll`. The run fails whatever the module makes of it: the other
+    /// engine would have answered.
+    #[error("{what} asked `syntax.findAll` for more than it may: {detail}")]
+    Query { what: String, detail: String },
     /// The runtime itself failed: its thread did not start, or ended.
     #[error("the JavaScript runtime stopped while running {0}")]
     Stopped(String),
@@ -69,6 +73,10 @@ impl JsError {
             Self::Refused(text) => Self::Refused(quoted(&text)),
             Self::Stopped(text) => Self::Stopped(quoted(&text)),
             Self::Value { what, detail } => Self::Value {
+                what: printable(&what),
+                detail: quoted(&detail),
+            },
+            Self::Query { what, detail } => Self::Query {
                 what: printable(&what),
                 detail: quoted(&detail),
             },

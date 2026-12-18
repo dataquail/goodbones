@@ -14,5 +14,6 @@ pub use language::{ExportFix, Language, ResolveScope};
 pub use module_reader::{ModuleManifest, ModuleReader};
 pub use module_resolver::{DependencyKind, ModuleResolver, ResolvedTarget};
 pub use syntax_matcher::{
-    Position, Range, SyntaxMatch, SyntaxMatcher, SyntaxRuleInvalid, SyntaxTree,
+    Position, QueryFailed, QueryLimits, Range, SyntaxMatch, SyntaxMatcher, SyntaxRuleInvalid,
+    SyntaxTree,
 };

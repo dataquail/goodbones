@@ -775,13 +775,25 @@ user can do.
   error names the bound and the module or `module#export`. `rquickjs` reads a stack limit above 16 MiB as none, and the process
   then dies on a recursion, so the limit may not be raised.
 - **A `findAll` is bounded before it runs and left behind if it overstays.** ast-grep offers no
-  way to stop a query: its matches come one by one, but looking at a single node can take as long
-  as the rule makes it. So the query runs on the module's own thread, over a shared handle to the
+  way to stop a query while it looks at one node, which can take as long as the rule makes it. So the query runs on the module's own thread, over a shared handle to the
   tree (`SyntaxTree::shared`), and the caller stops waiting at the deadline. The matcher also
   recurses, and a stack overflow ends the process on any thread, so a rule is measured first: 64
   KiB of JSON, 64 levels, 32 `regex` (each may compile to 10 MiB), and 4 KiB for any one text in
   it, which bounds how deep a pattern's syntax can nest. In a debug build 16 KiB of pattern still
   fits that thread's stack and 32 KiB does not.
+- **Some rules recurse over the file too**, and those are refused on a file that nests past 5,000
+  levels. ast-grep compares the captures of a metavariable written twice (`f($A, $A)`) node by
+  node, and a `has` whose `stopBy` is a rule calls itself for each level down; one such `has`
+  inside another shares the 5,000 between them. A debug build spends up to about 3 KiB of stack on
+  a level. Every other rule walks the file with a loop and answers however deep it is.
+- **What a `findAll` finds is bounded at 128 MiB**, counted before it is copied, because it is held
+  outside QuickJS's 512 MiB: every level around a large literal is a match holding its own copy of
+  it. So is what the `$$$` names of a rule may hold inside ast-grep, estimated from the file's
+  widest node. Between one node and the next the query looks at the deadline, so a thread left
+  behind stops there.
+- **A `findAll` past a bound fails the run**, whatever the module makes of the error: a module that
+  catches it would otherwise pass where the TypeScript engine answers or fails. A rule ast-grep
+  itself refuses is an error the module may catch, as in Node.
 - **Promises.** What a module queues as it loads runs before its exports are read, and what a call
   queues runs before its answer is taken. A promise rejected and never handled fails the load or
   the call, as it ends a Node process. (Node runs what a call queued once the whole run is over,

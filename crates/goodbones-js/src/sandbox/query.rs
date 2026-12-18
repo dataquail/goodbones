@@ -5,13 +5,17 @@
 //! An overflow of the stack ends the process on any thread, so a rule is measured before the
 //! matcher sees it. The matcher recurses once for each level of a rule and for each level of a
 //! pattern's syntax, and no level of syntax is shorter than a byte: a bound on the text of a
-//! pattern is a bound on its depth.
+//! pattern is a bound on its depth. For some rules it recurses over the file too, so it is handed
+//! the depth it may go to, and the bytes it may copy: neither is QuickJS's to count.
 
 use goodbones_core::kernel::facts::SourceFacts;
-use goodbones_core::ports::syntax_matcher::SyntaxTree;
+use goodbones_core::kernel::value::json_quote;
+use goodbones_core::ports::syntax_matcher::{QueryFailed, QueryLimits, SyntaxTree};
 use serde_json::{Value as Json, json};
 
-use crate::bounds::{RULE_BYTES, RULE_DEPTH, RULE_REGEXES, RULE_TEXT_BYTES};
+use crate::bounds::{
+    MATCH_BYTES, RULE_BYTES, RULE_DEPTH, RULE_REGEXES, RULE_TEXT_BYTES, SUBJECT_DEPTH,
+};
 
 /// `SourceFacts` as the TypeScript engine's object reads, its `Map` as its entries.
 pub(super) fn facts_json(facts: &SourceFacts) -> String {
@@ -63,25 +67,69 @@ fn measure(rule: &Json, depth: usize, regexes: &mut usize) -> Result<(), String>
     }
 }
 
-/// The matches as a JSON document, or the sentence to throw.
-pub(super) fn find_all(syntax: &dyn SyntaxTree, rule: &str) -> Result<String, String> {
+/// Why a query has no answer.
+pub(super) enum Unanswered {
+    /// The matcher's own refusal of the rule, which a module may catch, as in Node.
+    Invalid(String),
+    /// A bound, which fails the run.
+    Bound(String),
+    /// Out of time.
+    Late,
+}
+
+/// The matches of a rule in `file`, as a JSON document.
+pub(super) fn find_all(
+    syntax: &dyn SyntaxTree,
+    file: &str,
+    rule: &str,
+    late: &dyn Fn() -> bool,
+) -> Result<String, Unanswered> {
     if rule.len() > RULE_BYTES {
-        return Err(too_long());
+        return Err(Unanswered::Bound(too_long()));
     }
     let rule: Json = serde_json::from_str(rule)
-        .map_err(|error| format!("the syntax rule is not data: {error}"))?;
-    measure(&rule, 0, &mut 0)?;
-    let found = syntax.find_all(&rule).map_err(|error| error.to_string())?;
-    let found: Json = found
-        .iter()
-        .map(|one| {
-            json!({
-                "text": one.text,
-                "captures": one.captures.iter().collect::<Vec<_>>(),
-                "range": one.range,
-                "anchor": one.anchor,
-            })
-        })
-        .collect();
-    Ok(found.to_string())
+        .map_err(|error| Unanswered::Bound(format!("the syntax rule does not read: {error}")))?;
+    measure(&rule, 0, &mut 0).map_err(Unanswered::Bound)?;
+    let too_large = || {
+        Unanswered::Bound(format!(
+            "what the rule finds in {} is larger than the {} MiB it may be",
+            json_quote(file),
+            MATCH_BYTES / (1024 * 1024)
+        ))
+    };
+    let limits = QueryLimits {
+        depth: SUBJECT_DEPTH,
+        bytes: MATCH_BYTES,
+        late,
+    };
+    let found = syntax
+        .find_within(&rule, &limits)
+        .map_err(|failed| match failed {
+            QueryFailed::Invalid(invalid) => Unanswered::Invalid(invalid.to_string()),
+            QueryFailed::TooDeep { depth, limit } => Unanswered::Bound(format!(
+                "{} nests {depth} levels deep, past the {limit} a rule may look through that writes a metavariable twice or has a `has` whose `stopBy` is a rule",
+                json_quote(file)
+            )),
+            QueryFailed::TooLarge { .. } => too_large(),
+            QueryFailed::Late => Unanswered::Late,
+        })?;
+    let mut out = String::from("[");
+    for one in found {
+        if out.len() > 1 {
+            out.push(',');
+        }
+        let one = json!({
+            "text": one.text,
+            "captures": one.captures.into_iter().collect::<Vec<_>>(),
+            "range": one.range,
+            "anchor": one.anchor,
+        });
+        out.push_str(&one.to_string());
+        // Escaped, a text may be six times as long as it was counted.
+        if out.len() > MATCH_BYTES {
+            return Err(too_large());
+        }
+    }
+    out.push(']');
+    Ok(out)
 }

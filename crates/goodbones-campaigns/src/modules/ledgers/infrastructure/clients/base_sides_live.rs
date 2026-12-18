@@ -18,6 +18,18 @@ const FORMAT: u32 = 1;
 
 pub struct BaseSidesLive {
     modules: PathBuf,
+    /// The build that answers: its version says nothing until the crates are released. `None`,
+    /// where it cannot be told, keeps nothing.
+    engine: Option<String>,
+}
+
+/// The running executable, by its size and when it was written.
+fn this_build() -> Option<String> {
+    let found = std::env::current_exe().ok()?.metadata().ok()?;
+    let written = found.modified().ok()?;
+    let written = written.duration_since(std::time::UNIX_EPOCH).ok()?;
+    let version = env!("CARGO_PKG_VERSION");
+    Some(format!("{version}-{}-{}", found.len(), written.as_nanos()))
 }
 
 /// The file: the whole of what the answer is for beside the answer, so one kept for anything else
@@ -31,12 +43,11 @@ struct Kept<K, S> {
     side: S,
 }
 
-const ENGINE: &str = env!("CARGO_PKG_VERSION");
-
 impl BaseSidesLive {
     pub fn new(repo_root: &str) -> Self {
         Self {
             modules: Path::new(repo_root).join("node_modules"),
+            engine: this_build(),
         }
     }
 
@@ -44,8 +55,8 @@ impl BaseSidesLive {
         self.modules.join(".cache").join("goodbones")
     }
 
-    fn at(&self, key: &BaseSideKey) -> PathBuf {
-        let named = serde_json::json!([FORMAT, ENGINE, key]);
+    fn at(&self, engine: &str, key: &BaseSideKey) -> PathBuf {
+        let named = serde_json::json!([FORMAT, engine, key]);
         let digest = digest(&Value::from_serde(&named));
         self.folder()
             .join(format!("base-rust-{}-{digest}.json", key.commit))
@@ -54,18 +65,19 @@ impl BaseSidesLive {
 
 impl BaseSidesClient for BaseSidesLive {
     fn read(&self, key: &BaseSideKey) -> Option<BaseSide> {
-        let text = std::fs::read(self.at(key)).ok()?;
+        let engine = self.engine.as_ref()?;
+        let text = std::fs::read(self.at(engine, key)).ok()?;
         let kept: Kept<BaseSideKey, BaseSide> = serde_json::from_slice(&text).ok()?;
-        (kept.format == FORMAT && kept.engine == ENGINE && kept.key == *key).then_some(kept.side)
+        (kept.format == FORMAT && kept.engine == *engine && kept.key == *key).then_some(kept.side)
     }
 
     fn write(&self, key: &BaseSideKey, side: &BaseSide) {
-        if !self.modules.exists() {
+        let Some(engine) = self.engine.as_ref().filter(|_| self.modules.exists()) else {
             return;
-        }
+        };
         let kept = Kept {
             format: FORMAT,
-            engine: ENGINE.to_owned(),
+            engine: engine.clone(),
             key,
             side,
         };
@@ -76,7 +88,7 @@ impl BaseSidesClient for BaseSidesLive {
             std::fs::create_dir_all(&folder)?;
             let mut file = tempfile::NamedTempFile::new_in(&folder)?;
             file.write_all(&serde_json::to_vec(&kept)?)?;
-            file.persist(self.at(key))?;
+            file.persist(self.at(engine, key))?;
             Ok(())
         };
         let _ = keep();
@@ -94,6 +106,7 @@ mod tests {
     fn it_answers_only_what_was_kept_for_the_same_key() {
         let dir = tempfile::tempdir().unwrap();
         let live = BaseSidesLive::new(&dir.path().to_string_lossy());
+        let engine = live.engine.clone().unwrap();
         let key = BaseSideKey {
             commit: "abc".to_owned(),
             roots: vec!["src".to_owned()],
@@ -137,11 +150,11 @@ mod tests {
             assert_eq!(live.read(&other), None);
             // Nor does another key's answer pass for this one's, wherever it is found.
             live.write(&other, &side);
-            std::fs::copy(live.at(&other), live.at(&key)).unwrap();
+            std::fs::copy(live.at(&engine, &other), live.at(&engine, &key)).unwrap();
             assert_eq!(live.read(&key), None);
         }
         for text in ["", "{", "[]", r#"{"format":1}"#] {
-            std::fs::write(live.at(&key), text).unwrap();
+            std::fs::write(live.at(&engine, &key), text).unwrap();
             assert_eq!(live.read(&key), None);
         }
         // Nothing half-written is left beside them.

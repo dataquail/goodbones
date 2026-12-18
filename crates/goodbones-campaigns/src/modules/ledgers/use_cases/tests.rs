@@ -27,7 +27,7 @@ use super::replay_history::replay_history_use_case;
 use super::view_sector::view_sector_use_case;
 use crate::load::extension::{CampaignPolicy, CampaignsExtension, campaigns_of};
 use crate::load::read_ledgers::read_ledgers;
-use crate::modules::ledgers::domain::base_side::BaseSide;
+use crate::modules::ledgers::domain::base_side::{BaseSide, EvaluatedBase};
 use crate::modules::ledgers::domain::git::{Commit, Diff, Hunk};
 use crate::modules::ledgers::domain::ports::clients::{BaseSideKey, GitFailed};
 use crate::modules::ledgers::domain::ports::repositories::{
@@ -375,7 +375,7 @@ fn a_nudge_without_a_hotfix_writes_nothing() {
 }
 
 #[test]
-fn a_base_tree_is_evaluated_once_and_a_failed_one_is_not_kept() {
+fn a_base_tree_is_evaluated_once_and_only_a_settled_answer_is_kept() {
     let (git, sides) = (GitFake::default(), BaseSidesFake::default());
     let key = BaseSideKey {
         commit: "head".to_owned(),
@@ -384,12 +384,22 @@ fn a_base_tree_is_evaluated_once_and_a_failed_one_is_not_kept() {
         locale: None,
     };
     let answer = side(&Kept::default(), &OLD);
-    let ask = |evaluate: &dyn Fn() -> Result<BaseSide, GitFailed>| {
+    let ask = |evaluate: &dyn Fn() -> Result<EvaluatedBase, GitFailed>| {
         read_base_side_use_case(&git, &sides, &key, |_| evaluate())
     };
     assert!(ask(&|| Err(GitFailed::NoCommit("x".to_owned()))).is_err());
     assert!(sides.held.borrow().is_empty());
-    assert_eq!(ask(&|| Ok(answer.clone())).unwrap(), answer);
+    let found = |side: &BaseSide, settled| EvaluatedBase {
+        side: side.clone(),
+        settled,
+    };
+    assert_eq!(ask(&|| Ok(found(&answer, false))).unwrap(), answer);
+    let mut numberless = answer.clone();
+    let sector = numberless.0[0].sectors.get_mut("src/a").unwrap();
+    sector.values.insert("size".to_owned(), None);
+    assert_eq!(ask(&|| Ok(found(&numberless, true))).unwrap(), numberless);
+    assert!(sides.held.borrow().is_empty());
+    assert_eq!(ask(&|| Ok(found(&answer, true))).unwrap(), answer);
     let again = ask(&|| panic!("the tree was evaluated again"));
     assert_eq!(again.unwrap(), answer);
 }

@@ -686,6 +686,10 @@ How it is built:
 - **Assertions are on `--json`, the exit code, fingerprints and written files,** never on prose.
 - **A cache is not part of parity.** The contract is the TypeScript answer on a cold cache; each
   engine keeps its own files under `node_modules/.cache/goodbones/`, and neither reads the other's.
+  This one keeps a base tree's answer only when nothing outside the tree had a part in it and every
+  tool it asked ran and answered, and for the build that gave it.
+- **A ref is a ref.** `--base` and `--since` name a commit. Where a name is also a path, the
+  TypeScript engine fails as ambiguous, and the Rust one answers for the commit.
 - **Facts are compared byte for byte.** A dev-only script under `scripts/` dumps the TypeScript
   engine's `facts --json` for a corpus, and the Rust pack's tests compare against it.
 - **Where the oracle looks wrong, the Rust engine matches it,** and a separate issue names the

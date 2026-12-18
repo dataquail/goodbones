@@ -57,7 +57,23 @@ pub struct BaseCampaign {
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct BaseSide(pub Vec<BaseCampaign>);
 
+/// A base side, and whether it is the tree's own answer for good: not one a manifest or a file
+/// outside the tree had a part in, or a tool that was not there to ask.
+#[derive(Debug, Clone, PartialEq)]
+pub struct EvaluatedBase {
+    pub side: BaseSide,
+    pub settled: bool,
+}
+
 impl BaseSide {
+    /// Whether every scalar objective gave a number.
+    pub fn is_measured(&self) -> bool {
+        let sectors = self.0.iter().flat_map(|one| one.sectors.values());
+        sectors
+            .flat_map(|one| one.values.values())
+            .all(Option::is_some)
+    }
+
     pub fn of(evaluations: &[CampaignEvaluation<'_>]) -> Self {
         let campaign = |evaluation: &CampaignEvaluation<'_>| BaseCampaign {
             id: evaluation.rule.id.clone(),

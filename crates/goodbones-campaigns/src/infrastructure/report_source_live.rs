@@ -7,11 +7,12 @@
 
 use std::path::Path;
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use goodbones_core::ports::{ReadError, decode_text};
 use indexmap::IndexMap;
 
-use super::shell::{PrintLimits, printed_by};
+use super::shell::{PrintLimits, Printed, printed_by};
 use crate::modules::detectors::domain::report::{
     Diagnostic, index_by_file, parse_report, unique_diagnostics,
 };
@@ -41,6 +42,7 @@ pub struct ReportSourceLive {
     repo_root: String,
     max_buffer: usize,
     cache: Mutex<IndexMap<String, Result<Indexed, ReportUnavailable>>>,
+    faltered: AtomicBool,
 }
 
 impl ReportSourceLive {
@@ -49,11 +51,31 @@ impl ReportSourceLive {
             repo_root: repo_root.to_owned(),
             max_buffer: MAX_BUFFER,
             cache: Mutex::new(IndexMap::new()),
+            faltered: AtomicBool::new(false),
         }
+    }
+
+    /// Whether a report was not had, or may not be what its tool says of this tree: a command that
+    /// could not be run, one that failed and named nothing, or a file kept outside the tree. It is
+    /// read all the same, and is not an answer to keep.
+    pub fn faltered(&self) -> bool {
+        self.faltered.load(Ordering::Relaxed)
+    }
+
+    fn falter(&self) {
+        self.faltered.store(true, Ordering::Relaxed);
     }
 
     fn file_text(&self, file: &str) -> Result<String, ReportUnavailable> {
         let at = Path::new(&self.repo_root).join(file);
+        let root = Path::new(&self.repo_root).canonicalize().ok();
+        let real = at.canonicalize().ok();
+        if !real
+            .zip(root)
+            .is_some_and(|(real, root)| real.starts_with(root))
+        {
+            self.falter();
+        }
         std::fs::read(&at)
             .map(|bytes| decode_text(&bytes))
             .map_err(|error| ReportUnavailable::File {
@@ -62,13 +84,13 @@ impl ReportSourceLive {
             })
     }
 
-    fn command_text(&self, command: &str) -> Result<String, ReportUnavailable> {
+    fn printed(&self, command: &str) -> Result<Printed, ReportUnavailable> {
         let limits = PrintLimits {
             stdout: self.max_buffer,
             stderr: None,
         };
         printed_by(&self.repo_root, command, limits)
-            .map(|bytes| decode_text(&bytes))
+            .inspect_err(|_| self.falter())
             .map_err(|error| ReportUnavailable::Command {
                 command: command.to_owned(),
                 detail: error.to_string(),
@@ -79,22 +101,28 @@ impl ReportSourceLive {
         let mut texts = Vec::new();
         for source in spec.sources() {
             texts.push(if spec.file.is_none() {
-                self.command_text(source)?
+                let printed = self.printed(source)?;
+                if printed.not_run() {
+                    self.falter();
+                }
+                (decode_text(&printed.stdout), !printed.status.success())
             } else {
-                self.file_text(source)?
+                (self.file_text(source)?, false)
             });
         }
         let mut diagnostics = Vec::new();
-        for text in texts {
-            diagnostics.extend(
-                parse_report(
-                    &spec.format,
-                    &text,
-                    &self.repo_root,
-                    spec.pattern.as_deref(),
-                )
-                .map_err(ReportUnavailable::Unparsable)?,
-            );
+        for (text, failed) in texts {
+            let found = parse_report(
+                &spec.format,
+                &text,
+                &self.repo_root,
+                spec.pattern.as_deref(),
+            )
+            .map_err(ReportUnavailable::Unparsable)?;
+            if failed && found.is_empty() {
+                self.falter();
+            }
+            diagnostics.extend(found);
         }
         Ok(index_by_file(unique_diagnostics(diagnostics)))
     }
@@ -157,6 +185,40 @@ mod tests {
             source.diagnostics_of(&missing, "src/a.ts"),
             Err(ReportUnavailable::File { .. })
         ));
+    }
+
+    #[test]
+    fn a_report_that_was_not_had_is_told_from_one_that_found_nothing() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().join("tree");
+        std::fs::create_dir(&root).unwrap();
+        std::fs::write(root.join("in.txt"), "").unwrap();
+        std::fs::write(dir.path().join("out.txt"), "").unwrap();
+        let faltered = |command: Option<&str>, file: Option<&str>| {
+            let source = ReportSourceLive::new(&root.to_string_lossy());
+            let one = |text: Option<&str>| text.map(|text| vec![text.to_owned()]);
+            let spec = ReportSpec {
+                command: one(command),
+                file: one(file),
+                format: "tsc".to_owned(),
+                pattern: None,
+            };
+            let _ = source.diagnostics_of(&spec, "src/a.ts");
+            source.faltered()
+        };
+        let error = "printf 'src/a.ts(2,3): error TS1: no.\\n'";
+        assert!(!faltered(Some("true"), None));
+        // `tsc` exits 2 where there are errors.
+        assert!(!faltered(Some(&format!("{error}; exit 2")), None));
+        assert!(faltered(Some("no-such-command-at-all"), None));
+        assert!(faltered(
+            Some(&format!("{error}; no-such-command-at-all")),
+            None
+        ));
+        assert!(faltered(Some("exit 1"), None));
+        assert!(!faltered(None, Some("in.txt")));
+        assert!(faltered(None, Some("../out.txt")));
+        assert!(faltered(None, Some("gone.txt")));
     }
 
     #[test]

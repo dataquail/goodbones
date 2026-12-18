@@ -3,7 +3,7 @@
 //! hang the host, and both pipes are read at once, so a full one cannot either.
 
 use std::io::{self, Read};
-use std::process::{Child, Command, Stdio};
+use std::process::{Child, Command, ExitStatus, Stdio};
 use std::sync::mpsc::{Sender, channel};
 use std::thread;
 
@@ -21,6 +21,20 @@ pub enum ShellFailed {
     NotRun(#[from] io::Error),
     #[error("{stream} exceeded {limit} bytes")]
     Exceeded { stream: &'static str, limit: usize },
+}
+
+/// What a command left behind.
+#[derive(Debug)]
+pub struct Printed {
+    pub stdout: Vec<u8>,
+    pub status: ExitStatus,
+}
+
+impl Printed {
+    /// Whether the shell found no such command, or one it may not run, or it was killed.
+    pub fn not_run(&self) -> bool {
+        matches!(self.status.code(), None | Some(126 | 127))
+    }
 }
 
 type Drained = Result<Vec<u8>, ShellFailed>;
@@ -67,7 +81,11 @@ fn both(child: &mut Child, limits: PrintLimits) -> Drained {
 }
 
 /// What `command` prints on stdout, run from `directory`, whatever its exit code.
-pub fn printed_by(directory: &str, command: &str, limits: PrintLimits) -> Drained {
+pub fn printed_by(
+    directory: &str,
+    command: &str,
+    limits: PrintLimits,
+) -> Result<Printed, ShellFailed> {
     let mut child = Command::new("/bin/sh")
         .arg("-c")
         .arg(command)
@@ -80,13 +98,16 @@ pub fn printed_by(directory: &str, command: &str, limits: PrintLimits) -> Draine
             Stdio::null()
         })
         .spawn()?;
-    let printed = both(&mut child, limits);
-    if printed.is_err() {
+    let stdout = both(&mut child, limits);
+    if stdout.is_err() {
         // One that has already exited is not there to kill.
         let _ = child.kill();
     }
-    child.wait()?;
-    printed
+    let status = child.wait()?;
+    Ok(Printed {
+        stdout: stdout?,
+        status,
+    })
 }
 
 #[cfg(test)]
@@ -121,7 +142,10 @@ mod tests {
             stdout: 4,
             stderr: Some(4),
         };
-        assert_eq!(printed_by("/", "printf 1234", limits).unwrap(), b"1234");
+        assert_eq!(
+            printed_by("/", "printf 1234", limits).unwrap().stdout,
+            b"1234"
+        );
         assert_eq!(exceeded("printf 12345", limits), Some("stdout"));
     }
 
@@ -129,13 +153,13 @@ mod tests {
     fn a_full_stderr_holds_nothing_up() {
         // More than a pipe holds, before the first byte of stdout.
         let loud = "head -c 900000 /dev/zero >&2; printf done; exit 3";
-        assert_eq!(printed_by("/", loud, LIMITS).unwrap(), b"done");
+        assert_eq!(printed_by("/", loud, LIMITS).unwrap().stdout, b"done");
         // Discarded, it has no limit.
         let limits = PrintLimits {
             stdout: 4,
             stderr: None,
         };
-        assert_eq!(printed_by("/", loud, limits).unwrap(), b"done");
+        assert_eq!(printed_by("/", loud, limits).unwrap().stdout, b"done");
     }
 
     #[test]
@@ -144,5 +168,14 @@ mod tests {
             printed_by("/nowhere/at/all", "true", LIMITS),
             Err(ShellFailed::NotRun(_))
         ));
+    }
+
+    #[test]
+    fn a_command_that_was_not_run_is_told_from_one_that_failed() {
+        let not_run = |command| printed_by("/", command, LIMITS).unwrap().not_run();
+        assert!(not_run("no-such-command-at-all"));
+        assert!(not_run("kill -9 $$"));
+        assert!(!not_run("exit 2"));
+        assert!(!not_run("true"));
     }
 }

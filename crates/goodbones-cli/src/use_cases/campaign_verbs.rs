@@ -6,7 +6,7 @@
 
 use goodbones_campaigns::load::extension::CampaignPolicy;
 use goodbones_campaigns::modules::detectors::domain::compile::CompiledCampaign;
-use goodbones_campaigns::modules::ledgers::domain::base_side::BaseSide;
+use goodbones_campaigns::modules::ledgers::domain::base_side::{BaseSide, EvaluatedBase};
 use goodbones_campaigns::modules::ledgers::domain::ports::clients::{
     AuthorClient, BaseSideKey, BaseSidesClient, GitClient, GitFailed, LedgersAtClient, author_of,
 };
@@ -49,7 +49,7 @@ use crate::domain::campaign_args::{
 use crate::evaluation::{Tree, family_of};
 
 /// The campaigns over the tree at an absolute root, from the roots asked for.
-type EvaluateBase<'e> = dyn Fn(&str, &[String]) -> Result<BaseSide, CliFailure> + 'e;
+type EvaluateBase<'e> = dyn Fn(&str, &[String]) -> Result<EvaluatedBase, CliFailure> + 'e;
 
 /// What the campaign commands are answered with.
 #[derive(Clone, Copy)]

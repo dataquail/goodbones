@@ -1,0 +1,1730 @@
+{
+  "loweredFrom": "../../../manifests/goodbones/expected.json",
+  "files": {
+    "packages/core/src/domain/zzprobe.ts": {
+      "specifiers": [
+        "zz:core/src/domain/imports",
+        "node:fs"
+      ],
+      "bindings": [
+        [
+          "node:fs",
+          [
+            {
+              "symbol": "readFileSync",
+              "kind": "named",
+              "local": "readFileSync"
+            }
+          ]
+        ]
+      ],
+      "memberSites": [
+        {
+          "subject": "calls",
+          "name": "readFileSync"
+        }
+      ],
+      "exportSites": []
+    },
+    "packages/core/src/ports/zzprobe.ts": {
+      "specifiers": [
+        "zz:core/src/ports/imports"
+      ],
+      "bindings": [],
+      "memberSites": [
+        {
+          "subject": "members",
+          "name": "Exists",
+          "in": "FileSystem",
+          "declares": "type"
+        }
+      ],
+      "exportSites": [
+        {
+          "name": "FileSystem",
+          "kind": "named",
+          "declares": "type",
+          "reexport": false
+        }
+      ]
+    },
+    "packages/core/src/core/zzprobe.ts": {
+      "specifiers": [
+        "zz:core/src/core/imports",
+        "node:fs"
+      ],
+      "bindings": [
+        [
+          "node:fs",
+          [
+            {
+              "symbol": "readFileSync",
+              "kind": "named",
+              "local": "readFileSync"
+            }
+          ]
+        ]
+      ],
+      "memberSites": [
+        {
+          "subject": "calls",
+          "name": "readFileSync"
+        }
+      ],
+      "exportSites": []
+    },
+    "packages/core/src/manifest/zzprobe.ts": {
+      "specifiers": [
+        "zz:core/src/manifest/imports"
+      ],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/core/src/load/zzprobe.ts": {
+      "specifiers": [
+        "zz:core/src/load/imports",
+        "node:fs"
+      ],
+      "bindings": [
+        [
+          "node:fs",
+          [
+            {
+              "symbol": "readFileSync",
+              "kind": "named",
+              "local": "readFileSync"
+            }
+          ]
+        ]
+      ],
+      "memberSites": [
+        {
+          "subject": "calls",
+          "name": "readFileSync"
+        }
+      ],
+      "exportSites": []
+    },
+    "packages/core/src/infrastructure/zzprobe.ts": {
+      "specifiers": [
+        "zz:core/src/infrastructure/imports"
+      ],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/core/src/zz.ts": {
+      "specifiers": [
+        "zz:core/src/*.ts/imports"
+      ],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/core/zzprobe.ts": {
+      "specifiers": [
+        "zz:core/imports"
+      ],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/typescript/zzprobe.ts": {
+      "specifiers": [
+        "zz:typescript/imports"
+      ],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/ast-grep/zzprobe.ts": {
+      "specifiers": [
+        "zz:ast-grep/imports"
+      ],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/campaigns/src/domain/zzprobe.ts": {
+      "specifiers": [
+        "zz:campaigns/src/domain/imports",
+        "node:fs"
+      ],
+      "bindings": [
+        [
+          "node:fs",
+          [
+            {
+              "symbol": "readFileSync",
+              "kind": "named",
+              "local": "readFileSync"
+            }
+          ]
+        ]
+      ],
+      "memberSites": [
+        {
+          "subject": "calls",
+          "name": "readFileSync"
+        }
+      ],
+      "exportSites": []
+    },
+    "packages/campaigns/src/ports/zzprobe.ts": {
+      "specifiers": [
+        "zz:campaigns/src/ports/imports"
+      ],
+      "bindings": [],
+      "memberSites": [
+        {
+          "subject": "members",
+          "name": "DiagnosticsOf",
+          "in": "ReportSource",
+          "declares": "type"
+        }
+      ],
+      "exportSites": [
+        {
+          "name": "ReportSource",
+          "kind": "named",
+          "declares": "type",
+          "reexport": false
+        }
+      ]
+    },
+    "packages/campaigns/src/core/zzprobe.ts": {
+      "specifiers": [
+        "zz:campaigns/src/core/imports",
+        "node:fs"
+      ],
+      "bindings": [
+        [
+          "node:fs",
+          [
+            {
+              "symbol": "readFileSync",
+              "kind": "named",
+              "local": "readFileSync"
+            }
+          ]
+        ]
+      ],
+      "memberSites": [
+        {
+          "subject": "calls",
+          "name": "readFileSync"
+        }
+      ],
+      "exportSites": []
+    },
+    "packages/campaigns/src/manifest/zzprobe.ts": {
+      "specifiers": [
+        "zz:campaigns/src/manifest/imports"
+      ],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/campaigns/src/load/zzprobe.ts": {
+      "specifiers": [
+        "zz:campaigns/src/load/imports",
+        "node:fs"
+      ],
+      "bindings": [
+        [
+          "node:fs",
+          [
+            {
+              "symbol": "readFileSync",
+              "kind": "named",
+              "local": "readFileSync"
+            }
+          ]
+        ]
+      ],
+      "memberSites": [
+        {
+          "subject": "calls",
+          "name": "readFileSync"
+        }
+      ],
+      "exportSites": []
+    },
+    "packages/campaigns/src/infrastructure/zzprobe.ts": {
+      "specifiers": [
+        "zz:campaigns/src/infrastructure/imports"
+      ],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/campaigns/src/presentation/zzprobe.ts": {
+      "specifiers": [
+        "zz:campaigns/src/presentation/imports",
+        "node:fs"
+      ],
+      "bindings": [
+        [
+          "node:fs",
+          [
+            {
+              "symbol": "readFileSync",
+              "kind": "named",
+              "local": "readFileSync"
+            }
+          ]
+        ]
+      ],
+      "memberSites": [
+        {
+          "subject": "calls",
+          "name": "log"
+        },
+        {
+          "subject": "calls",
+          "name": "readFileSync"
+        }
+      ],
+      "exportSites": [
+        {
+          "name": "zzUseCase",
+          "kind": "named",
+          "declares": "variable",
+          "reexport": false
+        }
+      ]
+    },
+    "packages/campaigns/src/compat/zzprobe.ts": {
+      "specifiers": [
+        "zz:campaigns/src/compat/imports"
+      ],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/zzprobe/outsider.ts": {
+      "specifiers": [
+        "zz:campaigns/src/modules/{module}/domain/ports/repositories/*.repository.ts/imported-by",
+        "zz:campaigns/src/modules/{module}/domain/ports/clients/*.client.ts/imported-by",
+        "zz:campaigns/src/modules/{module}/domain/{aggregate}/*.root-ops.ts/imported-by"
+      ],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/campaigns/src/modules/alpha/domain/ports/repositories/zzprobe.ts": {
+      "specifiers": [
+        "zz:campaigns/src/modules/{module}/domain/ports/repositories/imports"
+      ],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/campaigns/src/modules/alpha/domain/ports/clients/zzprobe.ts": {
+      "specifiers": [
+        "zz:campaigns/src/modules/{module}/domain/ports/clients/imports"
+      ],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/campaigns/src/modules/alpha/domain/services/zzprobe.ts": {
+      "specifiers": [
+        "zz:campaigns/src/modules/{module}/domain/services/imports",
+        "zz:campaigns/src/modules/{module}/domain/services/deny-0"
+      ],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/campaigns/src/modules/alpha/domain/beta/zz.root-ops.test.ts": {
+      "specifiers": [
+        "zz:campaigns/src/modules/{module}/domain/{aggregate}/*.root-ops.test.ts/imports"
+      ],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/campaigns/src/modules/alpha/domain/beta/zzprobe.ts": {
+      "specifiers": [
+        "zz:campaigns/src/modules/{module}/domain/{aggregate}/imports"
+      ],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/campaigns/src/modules/alpha/use-cases/zz.use-case.test.ts": {
+      "specifiers": [
+        "zz:campaigns/src/modules/{module}/use-cases/*.use-case.test.ts/imports"
+      ],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/campaigns/src/modules/alpha/use-cases/zz.test-helper.ts": {
+      "specifiers": [
+        "zz:campaigns/src/modules/{module}/use-cases/*.test-helper.ts/imports"
+      ],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/campaigns/src/modules/alpha/use-cases/zzprobe.ts": {
+      "specifiers": [
+        "zz:campaigns/src/modules/{module}/use-cases/imports",
+        "node:fs",
+        "@goodbones/core"
+      ],
+      "bindings": [
+        [
+          "node:fs",
+          [
+            {
+              "symbol": "readFileSync",
+              "kind": "named",
+              "local": "readFileSync"
+            }
+          ]
+        ],
+        [
+          "@goodbones/core",
+          [
+            {
+              "symbol": "listSourceFiles",
+              "kind": "named",
+              "local": "listSourceFiles"
+            }
+          ]
+        ]
+      ],
+      "memberSites": [
+        {
+          "subject": "calls",
+          "name": "log"
+        },
+        {
+          "subject": "calls",
+          "name": "readFileSync"
+        },
+        {
+          "subject": "calls",
+          "name": "listSourceFiles"
+        }
+      ],
+      "exportSites": [
+        {
+          "name": "zzUseCase",
+          "kind": "named",
+          "declares": "variable",
+          "reexport": false
+        }
+      ]
+    },
+    "packages/campaigns/src/modules/alpha/infrastructure/repositories/zz.repository-live.test.ts": {
+      "specifiers": [
+        "zz:campaigns/src/modules/{module}/infrastructure/repositories/*.repository-live.test.ts/imports"
+      ],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/campaigns/src/modules/alpha/infrastructure/repositories/zzprobe.ts": {
+      "specifiers": [
+        "zz:campaigns/src/modules/{module}/infrastructure/repositories/imports"
+      ],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/campaigns/src/modules/alpha/infrastructure/clients/zz.client-live.test.ts": {
+      "specifiers": [
+        "zz:campaigns/src/modules/{module}/infrastructure/clients/*.client-live.test.ts/imports"
+      ],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/campaigns/src/modules/alpha/infrastructure/clients/zzprobe.ts": {
+      "specifiers": [
+        "zz:campaigns/src/modules/{module}/infrastructure/clients/imports"
+      ],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/campaigns/src/zz.ts": {
+      "specifiers": [
+        "zz:campaigns/src/*.ts/imports"
+      ],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/campaigns/zzprobe.ts": {
+      "specifiers": [
+        "zz:campaigns/imports"
+      ],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/cli/zzprobe.ts": {
+      "specifiers": [
+        "zz:cli/imports",
+        "zz:cli/deny-0",
+        "zz:cli/deny-1"
+      ],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/oxlint/zzprobe.ts": {
+      "specifiers": [
+        "zz:oxlint/imports",
+        "zz:oxlint/deny-0",
+        "zz:oxlint/deny-1",
+        "zz:oxlint/deny-2"
+      ],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/browser/src/model/zzprobe.ts": {
+      "specifiers": [
+        "zz:browser/src/model/imports",
+        "node:fs"
+      ],
+      "bindings": [
+        [
+          "node:fs",
+          [
+            {
+              "symbol": "readFileSync",
+              "kind": "named",
+              "local": "readFileSync"
+            }
+          ]
+        ]
+      ],
+      "memberSites": [
+        {
+          "subject": "calls",
+          "name": "readFileSync"
+        }
+      ],
+      "exportSites": []
+    },
+    "packages/browser/src/server/zzprobe.ts": {
+      "specifiers": [
+        "zz:browser/src/server/imports"
+      ],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/browser/src/app/zzprobe.ts": {
+      "specifiers": [
+        "zz:browser/src/app/imports"
+      ],
+      "bindings": [],
+      "memberSites": [
+        {
+          "subject": "calls",
+          "name": "log"
+        }
+      ],
+      "exportSites": []
+    },
+    "packages/browser/src/zz.ts": {
+      "specifiers": [
+        "zz:browser/src/*.ts/imports"
+      ],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/browser/zzprobe.ts": {
+      "specifiers": [
+        "zz:browser/imports",
+        "zz:browser/deny-0",
+        "zz:browser/deny-1"
+      ],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/zzprobe/anywhere.ts": {
+      "specifiers": [
+        "./infrastructure/file-system-live.js",
+        "@goodbones/typescript",
+        "./core/imports.js"
+      ],
+      "bindings": [
+        [
+          "./infrastructure/file-system-live.js",
+          [
+            {
+              "symbol": "makeFileSystemLive",
+              "kind": "named",
+              "local": "makeFileSystemLive"
+            }
+          ]
+        ],
+        [
+          "@goodbones/typescript",
+          [
+            {
+              "symbol": "typescriptLanguage",
+              "kind": "named",
+              "local": "typescriptLanguage"
+            }
+          ]
+        ],
+        [
+          "./core/imports.js",
+          [
+            {
+              "symbol": "*",
+              "kind": "namespace",
+              "local": "imports"
+            }
+          ]
+        ]
+      ],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/core/src/zzprobe.ts": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [
+        {
+          "subject": "calls",
+          "name": "log"
+        }
+      ],
+      "exportSites": [
+        {
+          "name": "default",
+          "kind": "default",
+          "declares": "function",
+          "reexport": false
+        },
+        {
+          "name": "*",
+          "kind": "namespace",
+          "declares": "other",
+          "reexport": false
+        }
+      ]
+    },
+    "packages/campaigns/src/modules/alpha/domain/ports/repositories/zz.repository.ts": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [
+        {
+          "subject": "members",
+          "name": "pausedSlugs",
+          "in": "ZzRepository",
+          "declares": "type"
+        }
+      ],
+      "exportSites": [
+        {
+          "name": "ZzRepository",
+          "kind": "named",
+          "declares": "type",
+          "reexport": false
+        },
+        {
+          "name": "zz",
+          "kind": "named",
+          "declares": "variable",
+          "reexport": false
+        }
+      ]
+    },
+    "packages/campaigns/src/modules/alpha/domain/ports/clients/zz.client.ts": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [
+        {
+          "subject": "members",
+          "name": "TextAt",
+          "in": "GitClient",
+          "declares": "type"
+        }
+      ],
+      "exportSites": [
+        {
+          "name": "GitClient",
+          "kind": "named",
+          "declares": "type",
+          "reexport": false
+        },
+        {
+          "name": "zz",
+          "kind": "named",
+          "declares": "variable",
+          "reexport": false
+        }
+      ]
+    },
+    "packages/campaigns/src/modules/alpha/domain/zzprobe.ts": {
+      "specifiers": [
+        "node:fs",
+        "@goodbones/core"
+      ],
+      "bindings": [
+        [
+          "node:fs",
+          [
+            {
+              "symbol": "readFileSync",
+              "kind": "named",
+              "local": "readFileSync"
+            }
+          ]
+        ],
+        [
+          "@goodbones/core",
+          [
+            {
+              "symbol": "listSourceFiles",
+              "kind": "named",
+              "local": "listSourceFiles"
+            }
+          ]
+        ]
+      ],
+      "memberSites": [
+        {
+          "subject": "calls",
+          "name": "log"
+        },
+        {
+          "subject": "calls",
+          "name": "readFileSync"
+        },
+        {
+          "subject": "calls",
+          "name": "listSourceFiles"
+        }
+      ],
+      "exportSites": [
+        {
+          "name": "zzUseCase",
+          "kind": "named",
+          "declares": "variable",
+          "reexport": false
+        }
+      ]
+    },
+    "packages/campaigns/src/zzprobe.ts": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [
+        {
+          "subject": "calls",
+          "name": "log"
+        }
+      ],
+      "exportSites": [
+        {
+          "name": "default",
+          "kind": "default",
+          "declares": "function",
+          "reexport": false
+        },
+        {
+          "name": "*",
+          "kind": "namespace",
+          "declares": "other",
+          "reexport": false
+        }
+      ]
+    },
+    "packages/cli/src/zzprobe.ts": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [
+        {
+          "subject": "calls",
+          "name": "log"
+        }
+      ],
+      "exportSites": [
+        {
+          "name": "default",
+          "kind": "default",
+          "declares": "function",
+          "reexport": false
+        },
+        {
+          "name": "*",
+          "kind": "namespace",
+          "declares": "other",
+          "reexport": false
+        }
+      ]
+    },
+    "packages/typescript/src/zzprobe.ts": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": [
+        {
+          "name": "default",
+          "kind": "default",
+          "declares": "function",
+          "reexport": false
+        },
+        {
+          "name": "*",
+          "kind": "namespace",
+          "declares": "other",
+          "reexport": false
+        }
+      ]
+    },
+    "packages/ast-grep/src/zzprobe.ts": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": [
+        {
+          "name": "default",
+          "kind": "default",
+          "declares": "function",
+          "reexport": false
+        },
+        {
+          "name": "*",
+          "kind": "namespace",
+          "declares": "other",
+          "reexport": false
+        }
+      ]
+    },
+    "packages/campaigns/src/modules/alpha/use-cases/zz.use-case.ts": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": [
+        {
+          "name": "zzUseCase",
+          "kind": "named",
+          "declares": "variable",
+          "reexport": false
+        },
+        {
+          "name": "yyUseCase",
+          "kind": "named",
+          "declares": "variable",
+          "reexport": false
+        }
+      ]
+    },
+    "packages/oxlint/src/zzprobe.ts": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": [
+        {
+          "name": "default",
+          "kind": "default",
+          "declares": "function",
+          "reexport": false
+        },
+        {
+          "name": "*",
+          "kind": "namespace",
+          "declares": "other",
+          "reexport": false
+        }
+      ]
+    },
+    "packages/browser/src/zzprobe.ts": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": [
+        {
+          "name": "default",
+          "kind": "default",
+          "declares": "function",
+          "reexport": false
+        },
+        {
+          "name": "*",
+          "kind": "namespace",
+          "declares": "other",
+          "reexport": false
+        }
+      ]
+    },
+    "packages/core/zzprobe-stray.ts": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/core/src/zzprobe-stray.ts": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/core/src/domain/zzprobe-stray.ts": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/core/src/ports/zzprobe-stray.ts": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/core/src/core/zzprobe-stray.ts": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/core/src/manifest/zzprobe-stray.ts": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/core/src/load/zzprobe-stray.ts": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/core/src/infrastructure/zzprobe-stray.ts": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/core/deep/zzprobe-stray.ts": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/typescript/zzprobe-stray.ts": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/typescript/src/zzprobe-stray.ts": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/typescript/deep/zzprobe-stray.ts": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/ast-grep/zzprobe-stray.ts": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/ast-grep/src/zzprobe-stray.ts": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/ast-grep/deep/zzprobe-stray.ts": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/campaigns/zzprobe-stray.ts": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/campaigns/src/zzprobe-stray.ts": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/campaigns/src/domain/zzprobe-stray.ts": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/campaigns/src/ports/zzprobe-stray.ts": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/campaigns/src/core/zzprobe-stray.ts": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/campaigns/src/manifest/zzprobe-stray.ts": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/campaigns/src/load/zzprobe-stray.ts": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/campaigns/src/infrastructure/zzprobe-stray.ts": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/campaigns/src/presentation/zzprobe-stray.ts": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/campaigns/src/compat/zzprobe-stray.ts": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/campaigns/src/modules/alpha/zzprobe-stray.ts": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/campaigns/src/modules/alpha/domain/zzprobe-stray.ts": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/campaigns/src/modules/alpha/domain/ports/zzprobe-stray.ts": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/campaigns/src/modules/alpha/domain/ports/repositories/zzprobe-stray.ts": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/campaigns/src/modules/alpha/domain/ports/clients/zzprobe-stray.ts": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/campaigns/src/modules/alpha/domain/services/zzprobe-stray.ts": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/campaigns/src/modules/alpha/domain/beta/zzprobe-stray.ts": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/campaigns/src/modules/alpha/use-cases/zzprobe-stray.ts": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/campaigns/src/modules/alpha/infrastructure/zzprobe-stray.ts": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/campaigns/src/modules/alpha/infrastructure/repositories/zzprobe-stray.ts": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/campaigns/src/modules/alpha/infrastructure/clients/zzprobe-stray.ts": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/campaigns/deep/zzprobe-stray.ts": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/cli/zzprobe-stray.ts": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/cli/src/zzprobe-stray.ts": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/cli/deep/zzprobe-stray.ts": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/oxlint/zzprobe-stray.ts": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/oxlint/src/zzprobe-stray.ts": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/oxlint/deep/zzprobe-stray.ts": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/browser/zzprobe-stray.ts": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/browser/src/zzprobe-stray.ts": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/browser/src/model/zzprobe-stray.ts": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/browser/src/server/zzprobe-stray.ts": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/browser/src/app/zzprobe-stray.ts": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/browser/deep/zzprobe-stray.ts": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/campaigns/src/modules/alpha/domain/beta/zz.root-ops.ts": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/campaigns/src/modules/zzProbeStray/zzprobe.ts": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/campaigns/src/modules/alpha/zzProbeStray.ts": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/campaigns/src/modules/alpha/domain/zzProbeStray.ts": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/campaigns/src/modules/alpha/domain/ports/zzProbeStray.ts": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/campaigns/src/modules/alpha/domain/ports/repositories/zzProbeStray.ts": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/campaigns/src/modules/alpha/domain/ports/clients/zzProbeStray.ts": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/campaigns/src/modules/alpha/domain/services/zzProbeStray.ts": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/campaigns/src/modules/alpha/domain/zzProbeStray/zzprobe.ts": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/campaigns/src/modules/alpha/domain/beta/zzProbeStray.ts": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/campaigns/src/modules/alpha/domain/beta/zz.root.ts": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/campaigns/src/modules/alpha/domain/beta/zz.id.ts": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/campaigns/src/modules/alpha/domain/beta/zz.errors.ts": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/campaigns/src/modules/alpha/use-cases/zzProbeStray.ts": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/campaigns/src/modules/alpha/infrastructure/zzProbeStray.ts": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/campaigns/src/modules/alpha/infrastructure/repositories/zzProbeStray.ts": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/campaigns/src/modules/alpha/infrastructure/clients/zzProbeStray.ts": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    }
+  },
+  "resolve": {
+    "packages/core/src/domain/zzprobe.ts": {
+      "zz:core/src/domain/imports": {
+        "path": "packages/zzprobe/nowhere.ts",
+        "kind": "local"
+      },
+      "node:fs": {
+        "path": "zz/node:fs",
+        "kind": "local"
+      }
+    },
+    "packages/core/src/ports/zzprobe.ts": {
+      "zz:core/src/ports/imports": {
+        "path": "packages/zzprobe/nowhere.ts",
+        "kind": "local"
+      }
+    },
+    "packages/core/src/core/zzprobe.ts": {
+      "zz:core/src/core/imports": {
+        "path": "packages/zzprobe/nowhere.ts",
+        "kind": "local"
+      },
+      "node:fs": {
+        "path": "zz/node:fs",
+        "kind": "local"
+      }
+    },
+    "packages/core/src/manifest/zzprobe.ts": {
+      "zz:core/src/manifest/imports": {
+        "path": "packages/zzprobe/nowhere.ts",
+        "kind": "local"
+      }
+    },
+    "packages/core/src/load/zzprobe.ts": {
+      "zz:core/src/load/imports": {
+        "path": "packages/zzprobe/nowhere.ts",
+        "kind": "local"
+      },
+      "node:fs": {
+        "path": "zz/node:fs",
+        "kind": "local"
+      }
+    },
+    "packages/core/src/infrastructure/zzprobe.ts": {
+      "zz:core/src/infrastructure/imports": {
+        "path": "packages/zzprobe/nowhere.ts",
+        "kind": "local"
+      }
+    },
+    "packages/core/src/zz.ts": {
+      "zz:core/src/*.ts/imports": {
+        "path": "packages/zzprobe/nowhere.ts",
+        "kind": "local"
+      }
+    },
+    "packages/core/zzprobe.ts": {
+      "zz:core/imports": {
+        "path": "packages/zzprobe/nowhere.ts",
+        "kind": "local"
+      }
+    },
+    "packages/typescript/zzprobe.ts": {
+      "zz:typescript/imports": {
+        "path": "packages/zzprobe/nowhere.ts",
+        "kind": "local"
+      }
+    },
+    "packages/ast-grep/zzprobe.ts": {
+      "zz:ast-grep/imports": {
+        "path": "packages/zzprobe/nowhere.ts",
+        "kind": "local"
+      }
+    },
+    "packages/campaigns/src/domain/zzprobe.ts": {
+      "zz:campaigns/src/domain/imports": {
+        "path": "packages/zzprobe/nowhere.ts",
+        "kind": "local"
+      },
+      "node:fs": {
+        "path": "zz/node:fs",
+        "kind": "local"
+      }
+    },
+    "packages/campaigns/src/ports/zzprobe.ts": {
+      "zz:campaigns/src/ports/imports": {
+        "path": "packages/zzprobe/nowhere.ts",
+        "kind": "local"
+      }
+    },
+    "packages/campaigns/src/core/zzprobe.ts": {
+      "zz:campaigns/src/core/imports": {
+        "path": "packages/zzprobe/nowhere.ts",
+        "kind": "local"
+      },
+      "node:fs": {
+        "path": "zz/node:fs",
+        "kind": "local"
+      }
+    },
+    "packages/campaigns/src/manifest/zzprobe.ts": {
+      "zz:campaigns/src/manifest/imports": {
+        "path": "packages/zzprobe/nowhere.ts",
+        "kind": "local"
+      }
+    },
+    "packages/campaigns/src/load/zzprobe.ts": {
+      "zz:campaigns/src/load/imports": {
+        "path": "packages/zzprobe/nowhere.ts",
+        "kind": "local"
+      },
+      "node:fs": {
+        "path": "zz/node:fs",
+        "kind": "local"
+      }
+    },
+    "packages/campaigns/src/infrastructure/zzprobe.ts": {
+      "zz:campaigns/src/infrastructure/imports": {
+        "path": "packages/zzprobe/nowhere.ts",
+        "kind": "local"
+      }
+    },
+    "packages/campaigns/src/presentation/zzprobe.ts": {
+      "zz:campaigns/src/presentation/imports": {
+        "path": "packages/zzprobe/nowhere.ts",
+        "kind": "local"
+      },
+      "node:fs": {
+        "path": "zz/node:fs",
+        "kind": "local"
+      }
+    },
+    "packages/campaigns/src/compat/zzprobe.ts": {
+      "zz:campaigns/src/compat/imports": {
+        "path": "packages/zzprobe/nowhere.ts",
+        "kind": "local"
+      }
+    },
+    "packages/zzprobe/outsider.ts": {
+      "zz:campaigns/src/modules/{module}/domain/ports/repositories/*.repository.ts/imported-by": {
+        "path": "packages/campaigns/src/modules/alpha/domain/ports/repositories/zz.repository.ts",
+        "kind": "local"
+      },
+      "zz:campaigns/src/modules/{module}/domain/ports/clients/*.client.ts/imported-by": {
+        "path": "packages/campaigns/src/modules/alpha/domain/ports/clients/zz.client.ts",
+        "kind": "local"
+      },
+      "zz:campaigns/src/modules/{module}/domain/{aggregate}/*.root-ops.ts/imported-by": {
+        "path": "packages/campaigns/src/modules/alpha/domain/beta/zz.root-ops.ts",
+        "kind": "local"
+      }
+    },
+    "packages/campaigns/src/modules/alpha/domain/ports/repositories/zzprobe.ts": {
+      "zz:campaigns/src/modules/{module}/domain/ports/repositories/imports": {
+        "path": "packages/zzprobe/nowhere.ts",
+        "kind": "local"
+      }
+    },
+    "packages/campaigns/src/modules/alpha/domain/ports/clients/zzprobe.ts": {
+      "zz:campaigns/src/modules/{module}/domain/ports/clients/imports": {
+        "path": "packages/zzprobe/nowhere.ts",
+        "kind": "local"
+      }
+    },
+    "packages/campaigns/src/modules/alpha/domain/services/zzprobe.ts": {
+      "zz:campaigns/src/modules/{module}/domain/services/imports": {
+        "path": "packages/zzprobe/nowhere.ts",
+        "kind": "local"
+      },
+      "zz:campaigns/src/modules/{module}/domain/services/deny-0": {
+        "path": "packages/campaigns/src/modules/alpha/domain/ports/deep",
+        "kind": "local"
+      }
+    },
+    "packages/campaigns/src/modules/alpha/domain/beta/zz.root-ops.test.ts": {
+      "zz:campaigns/src/modules/{module}/domain/{aggregate}/*.root-ops.test.ts/imports": {
+        "path": "packages/zzprobe/nowhere.ts",
+        "kind": "local"
+      }
+    },
+    "packages/campaigns/src/modules/alpha/domain/beta/zzprobe.ts": {
+      "zz:campaigns/src/modules/{module}/domain/{aggregate}/imports": {
+        "path": "packages/zzprobe/nowhere.ts",
+        "kind": "local"
+      }
+    },
+    "packages/campaigns/src/modules/alpha/use-cases/zz.use-case.test.ts": {
+      "zz:campaigns/src/modules/{module}/use-cases/*.use-case.test.ts/imports": {
+        "path": "packages/zzprobe/nowhere.ts",
+        "kind": "local"
+      }
+    },
+    "packages/campaigns/src/modules/alpha/use-cases/zz.test-helper.ts": {
+      "zz:campaigns/src/modules/{module}/use-cases/*.test-helper.ts/imports": {
+        "path": "packages/zzprobe/nowhere.ts",
+        "kind": "local"
+      }
+    },
+    "packages/campaigns/src/modules/alpha/use-cases/zzprobe.ts": {
+      "zz:campaigns/src/modules/{module}/use-cases/imports": {
+        "path": "packages/zzprobe/nowhere.ts",
+        "kind": "local"
+      },
+      "node:fs": {
+        "path": "zz/node:fs",
+        "kind": "local"
+      },
+      "@goodbones/core": {
+        "path": "zz/@goodbones/core",
+        "kind": "local"
+      }
+    },
+    "packages/campaigns/src/modules/alpha/infrastructure/repositories/zz.repository-live.test.ts": {
+      "zz:campaigns/src/modules/{module}/infrastructure/repositories/*.repository-live.test.ts/imports": {
+        "path": "packages/zzprobe/nowhere.ts",
+        "kind": "local"
+      }
+    },
+    "packages/campaigns/src/modules/alpha/infrastructure/repositories/zzprobe.ts": {
+      "zz:campaigns/src/modules/{module}/infrastructure/repositories/imports": {
+        "path": "packages/zzprobe/nowhere.ts",
+        "kind": "local"
+      }
+    },
+    "packages/campaigns/src/modules/alpha/infrastructure/clients/zz.client-live.test.ts": {
+      "zz:campaigns/src/modules/{module}/infrastructure/clients/*.client-live.test.ts/imports": {
+        "path": "packages/zzprobe/nowhere.ts",
+        "kind": "local"
+      }
+    },
+    "packages/campaigns/src/modules/alpha/infrastructure/clients/zzprobe.ts": {
+      "zz:campaigns/src/modules/{module}/infrastructure/clients/imports": {
+        "path": "packages/zzprobe/nowhere.ts",
+        "kind": "local"
+      }
+    },
+    "packages/campaigns/src/zz.ts": {
+      "zz:campaigns/src/*.ts/imports": {
+        "path": "packages/zzprobe/nowhere.ts",
+        "kind": "local"
+      }
+    },
+    "packages/campaigns/zzprobe.ts": {
+      "zz:campaigns/imports": {
+        "path": "packages/zzprobe/nowhere.ts",
+        "kind": "local"
+      }
+    },
+    "packages/cli/zzprobe.ts": {
+      "zz:cli/imports": {
+        "path": "packages/zzprobe/nowhere.ts",
+        "kind": "local"
+      },
+      "zz:cli/deny-0": {
+        "path": "packages/campaigns/src/index.ts",
+        "kind": "local"
+      },
+      "zz:cli/deny-1": {
+        "path": "packages/ast-grep/src/index.ts",
+        "kind": "local"
+      }
+    },
+    "packages/oxlint/zzprobe.ts": {
+      "zz:oxlint/imports": {
+        "path": "packages/zzprobe/nowhere.ts",
+        "kind": "local"
+      },
+      "zz:oxlint/deny-0": {
+        "path": "packages/campaigns/src/index.ts",
+        "kind": "local"
+      },
+      "zz:oxlint/deny-1": {
+        "path": "packages/campaigns/src/testing.ts",
+        "kind": "local"
+      },
+      "zz:oxlint/deny-2": {
+        "path": "packages/ast-grep/src/index.ts",
+        "kind": "local"
+      }
+    },
+    "packages/browser/src/model/zzprobe.ts": {
+      "zz:browser/src/model/imports": {
+        "path": "packages/zzprobe/nowhere.ts",
+        "kind": "local"
+      },
+      "node:fs": {
+        "path": "zz/node:fs",
+        "kind": "local"
+      }
+    },
+    "packages/browser/src/server/zzprobe.ts": {
+      "zz:browser/src/server/imports": {
+        "path": "packages/zzprobe/nowhere.ts",
+        "kind": "local"
+      }
+    },
+    "packages/browser/src/app/zzprobe.ts": {
+      "zz:browser/src/app/imports": {
+        "path": "packages/zzprobe/nowhere.ts",
+        "kind": "local"
+      }
+    },
+    "packages/browser/src/zz.ts": {
+      "zz:browser/src/*.ts/imports": {
+        "path": "packages/zzprobe/nowhere.ts",
+        "kind": "local"
+      }
+    },
+    "packages/browser/zzprobe.ts": {
+      "zz:browser/imports": {
+        "path": "packages/zzprobe/nowhere.ts",
+        "kind": "local"
+      },
+      "zz:browser/deny-0": {
+        "path": "packages/campaigns/src/index.ts",
+        "kind": "local"
+      },
+      "zz:browser/deny-1": {
+        "path": "packages/ast-grep/src/index.ts",
+        "kind": "local"
+      }
+    },
+    "packages/zzprobe/anywhere.ts": {
+      "./infrastructure/file-system-live.js": {
+        "path": "packages/core/src/infrastructure/file-system-live.ts",
+        "kind": "local"
+      },
+      "@goodbones/typescript": {
+        "path": "packages/typescript/src/index.ts",
+        "kind": "local"
+      },
+      "./core/imports.js": {
+        "path": "packages/zz/src/deep",
+        "kind": "local"
+      }
+    },
+    "packages/campaigns/src/modules/alpha/domain/zzprobe.ts": {
+      "node:fs": {
+        "path": "zz/node:fs",
+        "kind": "local"
+      },
+      "@goodbones/core": {
+        "path": "zz/@goodbones/core",
+        "kind": "local"
+      }
+    }
+  },
+  "exists": [
+    "packages/core/src/domain/zzprobe.ts",
+    "packages/core/src/ports/zzprobe.ts",
+    "packages/core/src/core/zzprobe.ts",
+    "packages/core/src/manifest/zzprobe.ts",
+    "packages/core/src/load/zzprobe.ts",
+    "packages/core/src/infrastructure/zzprobe.ts",
+    "packages/core/src/zz.ts",
+    "packages/core/zzprobe.ts",
+    "packages/typescript/zzprobe.ts",
+    "packages/ast-grep/zzprobe.ts",
+    "packages/campaigns/src/domain/zzprobe.ts",
+    "packages/campaigns/src/ports/zzprobe.ts",
+    "packages/campaigns/src/core/zzprobe.ts",
+    "packages/campaigns/src/manifest/zzprobe.ts",
+    "packages/campaigns/src/load/zzprobe.ts",
+    "packages/campaigns/src/infrastructure/zzprobe.ts",
+    "packages/campaigns/src/presentation/zzprobe.ts",
+    "packages/campaigns/src/compat/zzprobe.ts",
+    "packages/zzprobe/outsider.ts",
+    "packages/campaigns/src/modules/alpha/domain/ports/repositories/zzprobe.ts",
+    "packages/campaigns/src/modules/alpha/domain/ports/clients/zzprobe.ts",
+    "packages/campaigns/src/modules/alpha/domain/services/zzprobe.ts",
+    "packages/campaigns/src/modules/alpha/domain/beta/zz.root-ops.test.ts",
+    "packages/campaigns/src/modules/alpha/domain/beta/zzprobe.ts",
+    "packages/campaigns/src/modules/alpha/use-cases/zz.use-case.test.ts",
+    "packages/campaigns/src/modules/alpha/use-cases/zz.test-helper.ts",
+    "packages/campaigns/src/modules/alpha/use-cases/zzprobe.ts",
+    "packages/campaigns/src/modules/alpha/infrastructure/repositories/zz.repository-live.test.ts",
+    "packages/campaigns/src/modules/alpha/infrastructure/repositories/zzprobe.ts",
+    "packages/campaigns/src/modules/alpha/infrastructure/clients/zz.client-live.test.ts",
+    "packages/campaigns/src/modules/alpha/infrastructure/clients/zzprobe.ts",
+    "packages/campaigns/src/zz.ts",
+    "packages/campaigns/zzprobe.ts",
+    "packages/cli/zzprobe.ts",
+    "packages/oxlint/zzprobe.ts",
+    "packages/browser/src/model/zzprobe.ts",
+    "packages/browser/src/server/zzprobe.ts",
+    "packages/browser/src/app/zzprobe.ts",
+    "packages/browser/src/zz.ts",
+    "packages/browser/zzprobe.ts",
+    "packages/zzprobe/anywhere.ts",
+    "packages/core/src/zzprobe.ts",
+    "packages/campaigns/src/modules/alpha/domain/ports/repositories/zz.repository.ts",
+    "packages/campaigns/src/modules/alpha/domain/ports/clients/zz.client.ts",
+    "packages/campaigns/src/modules/alpha/domain/zzprobe.ts",
+    "packages/campaigns/src/zzprobe.ts",
+    "packages/cli/src/zzprobe.ts",
+    "packages/typescript/src/zzprobe.ts",
+    "packages/ast-grep/src/zzprobe.ts",
+    "packages/campaigns/src/modules/alpha/use-cases/zz.use-case.ts",
+    "packages/oxlint/src/zzprobe.ts",
+    "packages/browser/src/zzprobe.ts",
+    "packages/core/zzprobe-stray.ts",
+    "packages/core/src/zzprobe-stray.ts",
+    "packages/core/src/domain/zzprobe-stray.ts",
+    "packages/core/src/ports/zzprobe-stray.ts",
+    "packages/core/src/core/zzprobe-stray.ts",
+    "packages/core/src/manifest/zzprobe-stray.ts",
+    "packages/core/src/load/zzprobe-stray.ts",
+    "packages/core/src/infrastructure/zzprobe-stray.ts",
+    "packages/core/deep/zzprobe-stray.ts",
+    "packages/typescript/zzprobe-stray.ts",
+    "packages/typescript/src/zzprobe-stray.ts",
+    "packages/typescript/deep/zzprobe-stray.ts",
+    "packages/ast-grep/zzprobe-stray.ts",
+    "packages/ast-grep/src/zzprobe-stray.ts",
+    "packages/ast-grep/deep/zzprobe-stray.ts",
+    "packages/campaigns/zzprobe-stray.ts",
+    "packages/campaigns/src/zzprobe-stray.ts",
+    "packages/campaigns/src/domain/zzprobe-stray.ts",
+    "packages/campaigns/src/ports/zzprobe-stray.ts",
+    "packages/campaigns/src/core/zzprobe-stray.ts",
+    "packages/campaigns/src/manifest/zzprobe-stray.ts",
+    "packages/campaigns/src/load/zzprobe-stray.ts",
+    "packages/campaigns/src/infrastructure/zzprobe-stray.ts",
+    "packages/campaigns/src/presentation/zzprobe-stray.ts",
+    "packages/campaigns/src/compat/zzprobe-stray.ts",
+    "packages/campaigns/src/modules/alpha/zzprobe-stray.ts",
+    "packages/campaigns/src/modules/alpha/domain/zzprobe-stray.ts",
+    "packages/campaigns/src/modules/alpha/domain/ports/zzprobe-stray.ts",
+    "packages/campaigns/src/modules/alpha/domain/ports/repositories/zzprobe-stray.ts",
+    "packages/campaigns/src/modules/alpha/domain/ports/clients/zzprobe-stray.ts",
+    "packages/campaigns/src/modules/alpha/domain/services/zzprobe-stray.ts",
+    "packages/campaigns/src/modules/alpha/domain/beta/zzprobe-stray.ts",
+    "packages/campaigns/src/modules/alpha/use-cases/zzprobe-stray.ts",
+    "packages/campaigns/src/modules/alpha/infrastructure/zzprobe-stray.ts",
+    "packages/campaigns/src/modules/alpha/infrastructure/repositories/zzprobe-stray.ts",
+    "packages/campaigns/src/modules/alpha/infrastructure/clients/zzprobe-stray.ts",
+    "packages/campaigns/deep/zzprobe-stray.ts",
+    "packages/cli/zzprobe-stray.ts",
+    "packages/cli/src/zzprobe-stray.ts",
+    "packages/cli/deep/zzprobe-stray.ts",
+    "packages/oxlint/zzprobe-stray.ts",
+    "packages/oxlint/src/zzprobe-stray.ts",
+    "packages/oxlint/deep/zzprobe-stray.ts",
+    "packages/browser/zzprobe-stray.ts",
+    "packages/browser/src/zzprobe-stray.ts",
+    "packages/browser/src/model/zzprobe-stray.ts",
+    "packages/browser/src/server/zzprobe-stray.ts",
+    "packages/browser/src/app/zzprobe-stray.ts",
+    "packages/browser/deep/zzprobe-stray.ts",
+    "packages/campaigns/src/modules/alpha/domain/beta/zz.root-ops.ts",
+    "packages/campaigns/src/modules/zzProbeStray/zzprobe.ts",
+    "packages/campaigns/src/modules/alpha/zzProbeStray.ts",
+    "packages/campaigns/src/modules/alpha/domain/zzProbeStray.ts",
+    "packages/campaigns/src/modules/alpha/domain/ports/zzProbeStray.ts",
+    "packages/campaigns/src/modules/alpha/domain/ports/repositories/zzProbeStray.ts",
+    "packages/campaigns/src/modules/alpha/domain/ports/clients/zzProbeStray.ts",
+    "packages/campaigns/src/modules/alpha/domain/services/zzProbeStray.ts",
+    "packages/campaigns/src/modules/alpha/domain/zzProbeStray/zzprobe.ts",
+    "packages/campaigns/src/modules/alpha/domain/beta/zzProbeStray.ts",
+    "packages/campaigns/src/modules/alpha/domain/beta/zz.root.ts",
+    "packages/campaigns/src/modules/alpha/domain/beta/zz.id.ts",
+    "packages/campaigns/src/modules/alpha/domain/beta/zz.errors.ts",
+    "packages/campaigns/src/modules/alpha/use-cases/zzProbeStray.ts",
+    "packages/campaigns/src/modules/alpha/infrastructure/zzProbeStray.ts",
+    "packages/campaigns/src/modules/alpha/infrastructure/repositories/zzProbeStray.ts",
+    "packages/campaigns/src/modules/alpha/infrastructure/clients/zzProbeStray.ts"
+  ]
+}

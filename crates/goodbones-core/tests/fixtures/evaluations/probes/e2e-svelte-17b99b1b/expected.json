@@ -1,0 +1,55 @@
+{
+  "violations": [
+    {
+      "kind": "import",
+      "ruleName": "ui/imports",
+      "message": "ui/ may reach only itself.",
+      "file": "ui/zzprobe.ts",
+      "subject": "packages/zzprobe/nowhere.ts"
+    },
+    {
+      "kind": "structure",
+      "ruleName": "ui/taxonomy",
+      "message": "ui/ admits components, their stories and their helpers.",
+      "file": "ui/zzprobe/stray.ts",
+      "subject": "ui/zzprobe"
+    },
+    {
+      "kind": "structure",
+      "ruleName": "ui/layout",
+      "message": "ui/ admits components, their stories and their helpers.",
+      "file": "ui/zzprobe-stray",
+      "subject": "zzprobe-stray"
+    },
+    {
+      "kind": "structure",
+      "ruleName": "ui/*.svelte/requires",
+      "message": "A component owes its story.",
+      "file": "ui/zz.svelte",
+      "subject": "ui/zz.stories.svelte"
+    }
+  ],
+  "fingerprints": [
+    "import|ui/imports|ui/zzprobe.ts|packages/zzprobe/nowhere.ts",
+    "structure|ui/taxonomy|ui/zzprobe/stray.ts|ui/zzprobe",
+    "structure|ui/layout|ui/zzprobe-stray|zzprobe-stray",
+    "structure|ui/*.svelte/requires|ui/zz.svelte|ui/zz.stories.svelte"
+  ],
+  "unresolved": [],
+  "edges": [
+    {
+      "importer": "ui/zzprobe.ts",
+      "target": {
+        "path": "packages/zzprobe/nowhere.ts",
+        "kind": "local"
+      }
+    }
+  ],
+  "probeFailures": {
+    "imports": [],
+    "exports": [],
+    "members": [],
+    "surface": [],
+    "structure": []
+  }
+}

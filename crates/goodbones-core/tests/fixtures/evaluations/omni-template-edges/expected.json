@@ -1,0 +1,595 @@
+{
+  "violations": [
+    {
+      "kind": "import",
+      "ruleName": "repo/deny-0",
+      "message": "This file depends on a spec (test) file. The sole responsibility of a spec file is to test code — if two tests need the same fixture, the fixture belongs beside them in a harness, not inside one of the tests.",
+      "file": "packages/web/features/orgs/org-picker/org-picker.view.svelte",
+      "subject": "packages/web/features/orgs/org-picker/org-picker.view-model.test.ts"
+    },
+    {
+      "kind": "import",
+      "ruleName": "web/features/{feature}/**/*.view.svelte/imports",
+      "message": "A View depends on its ViewModel and the bridge that reads it, and on nothing else (ADR-0026). It may not reach past them into services/ — not the API atoms, not the notification or navigation seams, not the registry. Everything it renders or dispatches arrives as an atom its own ViewModel exposes.",
+      "file": "packages/web/features/orgs/org-picker/org-picker.view.svelte",
+      "subject": "node_modules/.pnpm/effect@4/node_modules/effect/dist/Effect.js"
+    },
+    {
+      "kind": "import",
+      "ruleName": "web/features/{feature}/**/*.view.svelte/deny-0",
+      "message": "A View may not import Effect runtime primitives (ADR-0026). Reaching for Effect/Stream/Fiber/Ref/Layer/Scope/Runtime/Cause/Exit/Match means the logic belongs in the sibling *.view-model.ts. A View may still use Schema, Option, Result, Predicate, Duration, Array and the reactivity types it renders.",
+      "file": "packages/web/features/orgs/org-picker/org-picker.view.svelte",
+      "subject": "node_modules/.pnpm/effect@4/node_modules/effect/dist/Effect.js"
+    },
+    {
+      "kind": "import",
+      "ruleName": "web/features/{feature}/**/*.view.svelte/imports",
+      "message": "A View depends on its ViewModel and the bridge that reads it, and on nothing else (ADR-0026). It may not reach past them into services/ — not the API atoms, not the notification or navigation seams, not the registry. Everything it renders or dispatches arrives as an atom its own ViewModel exposes.",
+      "file": "packages/web/features/orgs/org-picker/org-picker.view.svelte",
+      "subject": "packages/web/src/routes/(authed)/+layout.svelte"
+    },
+    {
+      "kind": "import",
+      "ruleName": "web/features/{feature}/**/*.view.svelte/imports",
+      "message": "A View depends on its ViewModel and the bridge that reads it, and on nothing else (ADR-0026). It may not reach past them into services/ — not the API atoms, not the notification or navigation seams, not the registry. Everything it renders or dispatches arrives as an atom its own ViewModel exposes.",
+      "file": "packages/web/features/orgs/org-picker/org-picker.view.svelte",
+      "subject": "packages/web/features/users/user-list.view-model.ts"
+    },
+    {
+      "kind": "structure",
+      "ruleName": "components/primitives/*.svelte/requires",
+      "message": "Every primitive/pattern component needs a sibling *.stories.svelte — the story is the component's living spec and visual test (ADR-0015).",
+      "file": "packages/components/primitives/button.svelte",
+      "subject": "packages/components/primitives/button.stories.svelte"
+    },
+    {
+      "kind": "import",
+      "ruleName": "repo/deny-0",
+      "message": "This file depends on a spec (test) file. The sole responsibility of a spec file is to test code — if two tests need the same fixture, the fixture belongs beside them in a harness, not inside one of the tests.",
+      "file": "packages/components/primitives/button.svelte",
+      "subject": "packages/components/primitives/button.test.ts"
+    },
+    {
+      "kind": "structure",
+      "ruleName": "web/features/{feature}/**/*.view-model.ts/requires",
+      "message": "Every *.view-model.ts needs a sibling *.view-model.test.ts (ADR-0026 — the ViewModel holds all of a feature's behaviour and runs under a bare AtomRegistry, so it is the tier that must be unit-tested).",
+      "file": "packages/web/features/orgs/org-picker/org-picker.view-model.ts",
+      "subject": "packages/web/features/orgs/org-picker/org-picker.view-model.test.ts"
+    },
+    {
+      "kind": "import",
+      "ruleName": "web/features/{feature}/**/*.view-model.ts/imports",
+      "message": "A ViewModel is framework-agnostic: it runs under a bare AtomRegistry in a test with no renderer anywhere (ADR-0026). It may not import svelte, SvelteKit, the bridge or a View — the arrow points View → ViewModel → Model and never back. A ViewModel that needs a rune is a View that has been misfiled.",
+      "file": "packages/web/features/orgs/org-picker/org-picker.view-model.ts",
+      "subject": "packages/web/features/orgs/org-picker/org-picker.view.svelte"
+    },
+    {
+      "kind": "import",
+      "ruleName": "web/services/imports",
+      "message": "The Model is the innermost tier (ADR-0026). A services/ file importing from features/ inverts the arrow and couples the API surface to a screen.",
+      "file": "packages/web/services/atom/api-atoms.shared.ts",
+      "subject": "node_modules/.pnpm/x/node_modules/@tanstack/svelte-query/index.js"
+    },
+    {
+      "kind": "import",
+      "ruleName": "repo/deny-7",
+      "message": "Only the Svelte component library's primitives/ may name a third-party visual library. A pattern or a screen composes primitives, so the library's prop surface stops at one tier and can be swapped there (ADR-0015).",
+      "file": "packages/web/services/atom/api-atoms.shared.ts",
+      "subject": "node_modules/.pnpm/x/node_modules/bits-ui/dist/index.js"
+    },
+    {
+      "kind": "import",
+      "ruleName": "web/services/imports",
+      "message": "The Model is the innermost tier (ADR-0026). A services/ file importing from features/ inverts the arrow and couples the API surface to a screen.",
+      "file": "packages/web/services/atom/api-atoms.shared.ts",
+      "subject": "node_modules/.pnpm/x/node_modules/bits-ui/dist/index.js"
+    },
+    {
+      "kind": "import",
+      "ruleName": "web/services/imports",
+      "message": "The Model is the innermost tier (ADR-0026). A services/ file importing from features/ inverts the arrow and couples the API surface to a screen.",
+      "file": "packages/web/services/atom/api-atoms.shared.ts",
+      "subject": "packages/web/features/users/user-list.view-model.ts"
+    },
+    {
+      "kind": "import",
+      "ruleName": "repo/deny-2",
+      "message": "The server speaks HTTP, as @org/contracts declares it, and nothing else. A client reaching for effect/rpc is speaking a protocol no server here answers.",
+      "file": "packages/web/services/atom/api-atoms.shared.ts",
+      "subject": "node_modules/.pnpm/effect@4/node_modules/effect/dist/rpc/RpcClient.js"
+    },
+    {
+      "kind": "import",
+      "ruleName": "repo/deny-3",
+      "message": "Alchemy is infrastructure-as-code and stays in @org/infra. Application code is deployed by the stack, it does not describe it: a module that names Alchemy couples its use cases to one host and one provisioning tool, and drags the IaC engine into every test that loads it.",
+      "file": "packages/web/services/atom/api-atoms.shared.ts",
+      "subject": "node_modules/.pnpm/x/node_modules/alchemy/lib/Cloudflare/index.js"
+    },
+    {
+      "kind": "import",
+      "ruleName": "web/services/imports",
+      "message": "The Model is the innermost tier (ADR-0026). A services/ file importing from features/ inverts the arrow and couples the API surface to a screen.",
+      "file": "packages/web/services/atom/api-atoms.shared.ts",
+      "subject": "node_modules/.pnpm/x/node_modules/alchemy/lib/Cloudflare/index.js"
+    },
+    {
+      "kind": "import",
+      "ruleName": "repo/deny-5",
+      "message": "Better Auth is the identity provider's implementation and stays in @org/identity. The server is an OIDC relying party: it knows the issuer by its discovery document and a client id, so swapping the provider changes a URL, not the code that signs users in.",
+      "file": "packages/web/services/atom/api-atoms.shared.ts",
+      "subject": "node_modules/.pnpm/x/node_modules/better-auth/dist/index.mjs"
+    },
+    {
+      "kind": "import",
+      "ruleName": "web/services/imports",
+      "message": "The Model is the innermost tier (ADR-0026). A services/ file importing from features/ inverts the arrow and couples the API surface to a screen.",
+      "file": "packages/web/services/atom/api-atoms.shared.ts",
+      "subject": "node_modules/.pnpm/x/node_modules/better-auth/dist/index.mjs"
+    },
+    {
+      "kind": "structure",
+      "ruleName": "components/patterns/*.svelte/requires",
+      "message": "Every primitive/pattern component needs a sibling *.stories.svelte — the story is the component's living spec and visual test (ADR-0015).",
+      "file": "packages/components/patterns/app-shell.svelte",
+      "subject": "packages/components/patterns/app-shell.stories.svelte"
+    },
+    {
+      "kind": "import",
+      "ruleName": "components/patterns/imports",
+      "message": "A pattern composes primitives and other patterns. A visual library is a primitive's to name, and a feature is the web app's.",
+      "file": "packages/components/patterns/app-shell.svelte",
+      "subject": "packages/web/features/orgs/org-picker/org-picker.view.svelte"
+    },
+    {
+      "kind": "import",
+      "ruleName": "repo/deny-7",
+      "message": "Only the Svelte component library's primitives/ may name a third-party visual library. A pattern or a screen composes primitives, so the library's prop surface stops at one tier and can be swapped there (ADR-0015).",
+      "file": "packages/components/patterns/app-shell.svelte",
+      "subject": "node_modules/.pnpm/x/node_modules/bits-ui/dist/index.js"
+    },
+    {
+      "kind": "import",
+      "ruleName": "components/patterns/imports",
+      "message": "A pattern composes primitives and other patterns. A visual library is a primitive's to name, and a feature is the web app's.",
+      "file": "packages/components/patterns/app-shell.svelte",
+      "subject": "node_modules/.pnpm/x/node_modules/bits-ui/dist/index.js"
+    },
+    {
+      "kind": "import",
+      "ruleName": "components/primitives/imports",
+      "message": "@org/components is a leaf workspace package: components are consumed by the web app, never the reverse. It may not import a web package or anything under packages/web/.",
+      "file": "packages/components/primitives/spinner.svelte",
+      "subject": "packages/web/services/atom/api-atoms.shared.ts"
+    },
+    {
+      "kind": "import",
+      "ruleName": "web/features/{feature}/*.view.svelte/imports",
+      "message": "A View depends on its ViewModel and the bridge that reads it, and on nothing else (ADR-0026). It may not reach past them into services/ — not the API atoms, not the notification or navigation seams, not the registry. Everything it renders or dispatches arrives as an atom its own ViewModel exposes.",
+      "file": "packages/web/features/users/user-list.view.svelte",
+      "subject": "packages/web/services/atom/api-atoms.shared.ts"
+    },
+    {
+      "kind": "import",
+      "ruleName": "web/features/{feature}/*.view.svelte/imports",
+      "message": "A View depends on its ViewModel and the bridge that reads it, and on nothing else (ADR-0026). It may not reach past them into services/ — not the API atoms, not the notification or navigation seams, not the registry. Everything it renders or dispatches arrives as an atom its own ViewModel exposes.",
+      "file": "packages/web/features/users/user-list.view.svelte",
+      "subject": "packages/web/services/bridge/registry-context.ts"
+    },
+    {
+      "kind": "import",
+      "ruleName": "repo/deny-7",
+      "message": "Only the Svelte component library's primitives/ may name a third-party visual library. A pattern or a screen composes primitives, so the library's prop surface stops at one tier and can be swapped there (ADR-0015).",
+      "file": "packages/web/features/users/user-list.view.svelte",
+      "subject": "node_modules/.pnpm/x/node_modules/bits-ui/dist/index.js"
+    },
+    {
+      "kind": "import",
+      "ruleName": "web/features/{feature}/*.view.svelte/imports",
+      "message": "A View depends on its ViewModel and the bridge that reads it, and on nothing else (ADR-0026). It may not reach past them into services/ — not the API atoms, not the notification or navigation seams, not the registry. Everything it renders or dispatches arrives as an atom its own ViewModel exposes.",
+      "file": "packages/web/features/users/user-list.view.svelte",
+      "subject": "node_modules/.pnpm/x/node_modules/bits-ui/dist/index.js"
+    },
+    {
+      "kind": "structure",
+      "ruleName": "web/features/{feature}/*.view-model.ts/requires",
+      "message": "Every *.view-model.ts needs a sibling *.view-model.test.ts (ADR-0026 — the ViewModel holds all of a feature's behaviour and runs under a bare AtomRegistry, so it is the tier that must be unit-tested).",
+      "file": "packages/web/features/users/user-list.view-model.ts",
+      "subject": "packages/web/features/users/user-list.view-model.test.ts"
+    },
+    {
+      "kind": "import",
+      "ruleName": "web/features/{feature}/*.view-model.ts/imports",
+      "message": "A ViewModel is framework-agnostic: it runs under a bare AtomRegistry in a test with no renderer anywhere (ADR-0026). It may not import svelte, SvelteKit, the bridge or a View — the arrow points View → ViewModel → Model and never back. A ViewModel that needs a rune is a View that has been misfiled.",
+      "file": "packages/web/features/users/user-list.view-model.ts",
+      "subject": "packages/web/services/bridge/atom-bridge.svelte.ts"
+    },
+    {
+      "kind": "import",
+      "ruleName": "web/features/{feature}/*.view-model.ts/imports",
+      "message": "A ViewModel is framework-agnostic: it runs under a bare AtomRegistry in a test with no renderer anywhere (ADR-0026). It may not import svelte, SvelteKit, the bridge or a View — the arrow points View → ViewModel → Model and never back. A ViewModel that needs a rune is a View that has been misfiled.",
+      "file": "packages/web/features/users/user-list.view-model.ts",
+      "subject": "node_modules/.pnpm/x/node_modules/svelte/index.js"
+    },
+    {
+      "kind": "import",
+      "ruleName": "repo/deny-1",
+      "message": "No TypeScript package speaks SQL to the app database. Its schemas, migrations and queries belong to the Rust server (crates/database, ADR-0041); a client reaches that data over HTTP through @org/contracts, and the identity Worker keeps its own database behind Better Auth's adapter.",
+      "file": "packages/identity/src/http/identity-router.ts",
+      "subject": "node_modules/.pnpm/x/node_modules/@effect/sql-pg/dist/index.js"
+    },
+    {
+      "kind": "import",
+      "ruleName": "identity/imports",
+      "message": "@org/identity is a deployable of its own. It reaches effect and its own files, never the server, the database kernel or the contracts: the server knows it only as an OIDC issuer at a URL, and nothing here may know the server any better.",
+      "file": "packages/identity/src/http/identity-router.ts",
+      "subject": "node_modules/.pnpm/x/node_modules/@effect/sql-pg/dist/index.js"
+    },
+    {
+      "kind": "import",
+      "ruleName": "repo/deny-10",
+      "message": "Only a Worker entrypoint, in a platform/worker/ folder, may import cloudflare:workers or name the Workers binding types. Everything below the entrypoint takes what a binding gives it as an ordinary port or value, so the same code still runs on Node and in a unit test.",
+      "file": "packages/identity/src/auth/identity-auth.ts",
+      "subject": "node_modules/.pnpm/x/node_modules/@cloudflare/workers-types/index.d.ts"
+    },
+    {
+      "kind": "import",
+      "ruleName": "identity/src/auth/imports",
+      "message": "auth/ is the one folder that names Better Auth's plugins. The database arrives as a pg Pool the entrypoint builds, typed here and never constructed.",
+      "file": "packages/identity/src/auth/identity-auth.ts",
+      "subject": "node_modules/.pnpm/x/node_modules/@cloudflare/workers-types/index.d.ts"
+    },
+    {
+      "kind": "import",
+      "ruleName": "infra/imports",
+      "message": "@org/infra describes infrastructure and runs none of the application. It names Alchemy, its Cloudflare and Neon providers, and effect, and never the server, the database kernel or any other package — a resource that needs application code takes it as a Worker entrypoint the stack points at, not as an import.",
+      "file": "packages/infra/src/stage.ts",
+      "subject": "packages/identity/src/http/identity-router.ts"
+    },
+    {
+      "kind": "import",
+      "ruleName": "identity/src/http/imported-by",
+      "message": "Nothing outside @org/identity imports this. The server reaches the issuer over OIDC, and the seed tooling through seed-client.ts and the HTTP seed endpoint.",
+      "file": "packages/infra/src/stage.ts",
+      "subject": "packages/identity/src/http/identity-router.ts"
+    },
+    {
+      "kind": "import",
+      "ruleName": "contracts/imports",
+      "message": "@org/contracts depends on nobody. Not the server, not the database, not a client — everything else depends on it, so anything it names becomes a dependency of the whole repo.",
+      "file": "packages/contracts/src/Policy.ts",
+      "subject": "node_modules/.pnpm/x/node_modules/zod/index.js"
+    },
+    {
+      "kind": "structure",
+      "ruleName": "components/primitives/*.svelte/requires",
+      "message": "Every primitive/pattern component needs a sibling *.stories.svelte — the story is the component's living spec and visual test (ADR-0015).",
+      "file": "packages/components/primitives/dialog.svelte",
+      "subject": "packages/components/primitives/dialog.stories.svelte"
+    }
+  ],
+  "fingerprints": [
+    "import|repo/deny-0|packages/web/features/orgs/org-picker/org-picker.view.svelte|packages/web/features/orgs/org-picker/org-picker.view-model.test.ts",
+    "import|web/features/{feature}/**/*.view.svelte/imports|packages/web/features/orgs/org-picker/org-picker.view.svelte|node_modules/.pnpm/effect@4/node_modules/effect/dist/Effect.js",
+    "import|web/features/{feature}/**/*.view.svelte/deny-0|packages/web/features/orgs/org-picker/org-picker.view.svelte|node_modules/.pnpm/effect@4/node_modules/effect/dist/Effect.js",
+    "import|web/features/{feature}/**/*.view.svelte/imports|packages/web/features/orgs/org-picker/org-picker.view.svelte|packages/web/src/routes/(authed)/+layout.svelte",
+    "import|web/features/{feature}/**/*.view.svelte/imports|packages/web/features/orgs/org-picker/org-picker.view.svelte|packages/web/features/users/user-list.view-model.ts",
+    "structure|components/primitives/*.svelte/requires|packages/components/primitives/button.svelte|packages/components/primitives/button.stories.svelte",
+    "import|repo/deny-0|packages/components/primitives/button.svelte|packages/components/primitives/button.test.ts",
+    "structure|web/features/{feature}/**/*.view-model.ts/requires|packages/web/features/orgs/org-picker/org-picker.view-model.ts|packages/web/features/orgs/org-picker/org-picker.view-model.test.ts",
+    "import|web/features/{feature}/**/*.view-model.ts/imports|packages/web/features/orgs/org-picker/org-picker.view-model.ts|packages/web/features/orgs/org-picker/org-picker.view.svelte",
+    "import|web/services/imports|packages/web/services/atom/api-atoms.shared.ts|node_modules/.pnpm/x/node_modules/@tanstack/svelte-query/index.js",
+    "import|repo/deny-7|packages/web/services/atom/api-atoms.shared.ts|node_modules/.pnpm/x/node_modules/bits-ui/dist/index.js",
+    "import|web/services/imports|packages/web/services/atom/api-atoms.shared.ts|node_modules/.pnpm/x/node_modules/bits-ui/dist/index.js",
+    "import|web/services/imports|packages/web/services/atom/api-atoms.shared.ts|packages/web/features/users/user-list.view-model.ts",
+    "import|repo/deny-2|packages/web/services/atom/api-atoms.shared.ts|node_modules/.pnpm/effect@4/node_modules/effect/dist/rpc/RpcClient.js",
+    "import|repo/deny-3|packages/web/services/atom/api-atoms.shared.ts|node_modules/.pnpm/x/node_modules/alchemy/lib/Cloudflare/index.js",
+    "import|web/services/imports|packages/web/services/atom/api-atoms.shared.ts|node_modules/.pnpm/x/node_modules/alchemy/lib/Cloudflare/index.js",
+    "import|repo/deny-5|packages/web/services/atom/api-atoms.shared.ts|node_modules/.pnpm/x/node_modules/better-auth/dist/index.mjs",
+    "import|web/services/imports|packages/web/services/atom/api-atoms.shared.ts|node_modules/.pnpm/x/node_modules/better-auth/dist/index.mjs",
+    "structure|components/patterns/*.svelte/requires|packages/components/patterns/app-shell.svelte|packages/components/patterns/app-shell.stories.svelte",
+    "import|components/patterns/imports|packages/components/patterns/app-shell.svelte|packages/web/features/orgs/org-picker/org-picker.view.svelte",
+    "import|repo/deny-7|packages/components/patterns/app-shell.svelte|node_modules/.pnpm/x/node_modules/bits-ui/dist/index.js",
+    "import|components/patterns/imports|packages/components/patterns/app-shell.svelte|node_modules/.pnpm/x/node_modules/bits-ui/dist/index.js",
+    "import|components/primitives/imports|packages/components/primitives/spinner.svelte|packages/web/services/atom/api-atoms.shared.ts",
+    "import|web/features/{feature}/*.view.svelte/imports|packages/web/features/users/user-list.view.svelte|packages/web/services/atom/api-atoms.shared.ts",
+    "import|web/features/{feature}/*.view.svelte/imports|packages/web/features/users/user-list.view.svelte|packages/web/services/bridge/registry-context.ts",
+    "import|repo/deny-7|packages/web/features/users/user-list.view.svelte|node_modules/.pnpm/x/node_modules/bits-ui/dist/index.js",
+    "import|web/features/{feature}/*.view.svelte/imports|packages/web/features/users/user-list.view.svelte|node_modules/.pnpm/x/node_modules/bits-ui/dist/index.js",
+    "structure|web/features/{feature}/*.view-model.ts/requires|packages/web/features/users/user-list.view-model.ts|packages/web/features/users/user-list.view-model.test.ts",
+    "import|web/features/{feature}/*.view-model.ts/imports|packages/web/features/users/user-list.view-model.ts|packages/web/services/bridge/atom-bridge.svelte.ts",
+    "import|web/features/{feature}/*.view-model.ts/imports|packages/web/features/users/user-list.view-model.ts|node_modules/.pnpm/x/node_modules/svelte/index.js",
+    "import|repo/deny-1|packages/identity/src/http/identity-router.ts|node_modules/.pnpm/x/node_modules/@effect/sql-pg/dist/index.js",
+    "import|identity/imports|packages/identity/src/http/identity-router.ts|node_modules/.pnpm/x/node_modules/@effect/sql-pg/dist/index.js",
+    "import|repo/deny-10|packages/identity/src/auth/identity-auth.ts|node_modules/.pnpm/x/node_modules/@cloudflare/workers-types/index.d.ts",
+    "import|identity/src/auth/imports|packages/identity/src/auth/identity-auth.ts|node_modules/.pnpm/x/node_modules/@cloudflare/workers-types/index.d.ts",
+    "import|infra/imports|packages/infra/src/stage.ts|packages/identity/src/http/identity-router.ts",
+    "import|identity/src/http/imported-by|packages/infra/src/stage.ts|packages/identity/src/http/identity-router.ts",
+    "import|contracts/imports|packages/contracts/src/Policy.ts|node_modules/.pnpm/x/node_modules/zod/index.js",
+    "structure|components/primitives/*.svelte/requires|packages/components/primitives/dialog.svelte|packages/components/primitives/dialog.stories.svelte"
+  ],
+  "unresolved": [],
+  "edges": [
+    {
+      "importer": "packages/web/features/orgs/org-picker/org-picker.view.svelte",
+      "target": {
+        "path": "packages/web/features/orgs/org-picker/org-picker.view-model.test.ts",
+        "kind": "local"
+      }
+    },
+    {
+      "importer": "packages/web/features/orgs/org-picker/org-picker.view.svelte",
+      "target": {
+        "path": "node_modules/.pnpm/effect@4/node_modules/effect/dist/Effect.js",
+        "kind": "external",
+        "package": "effect"
+      }
+    },
+    {
+      "importer": "packages/web/features/orgs/org-picker/org-picker.view.svelte",
+      "target": {
+        "path": "packages/web/src/routes/(authed)/+layout.svelte",
+        "kind": "local"
+      }
+    },
+    {
+      "importer": "packages/web/features/orgs/org-picker/org-picker.view.svelte",
+      "target": {
+        "path": "packages/web/features/users/user-list.view-model.ts",
+        "kind": "local"
+      }
+    },
+    {
+      "importer": "packages/components/primitives/button.svelte",
+      "target": {
+        "path": "packages/components/primitives/button.test.ts",
+        "kind": "local"
+      }
+    },
+    {
+      "importer": "packages/web/features/orgs/org-picker/org-picker.view-model.ts",
+      "target": {
+        "path": "packages/web/features/orgs/org-picker/org-picker.view.svelte",
+        "kind": "local"
+      }
+    },
+    {
+      "importer": "packages/web/services/atom/api-atoms.shared.ts",
+      "target": {
+        "path": "node_modules/.pnpm/x/node_modules/@tanstack/svelte-query/index.js",
+        "kind": "external",
+        "package": "@tanstack/svelte-query"
+      }
+    },
+    {
+      "importer": "packages/web/services/atom/api-atoms.shared.ts",
+      "target": {
+        "path": "node_modules/.pnpm/x/node_modules/bits-ui/dist/index.js",
+        "kind": "external",
+        "package": "bits-ui"
+      }
+    },
+    {
+      "importer": "packages/web/services/atom/api-atoms.shared.ts",
+      "target": {
+        "path": "packages/web/features/users/user-list.view-model.ts",
+        "kind": "local"
+      }
+    },
+    {
+      "importer": "packages/web/services/atom/api-atoms.shared.ts",
+      "target": {
+        "path": "node_modules/.pnpm/effect@4/node_modules/effect/dist/rpc/RpcClient.js",
+        "kind": "external",
+        "package": "effect"
+      }
+    },
+    {
+      "importer": "packages/web/services/atom/api-atoms.shared.ts",
+      "target": {
+        "path": "node_modules/.pnpm/x/node_modules/alchemy/lib/Cloudflare/index.js",
+        "kind": "external",
+        "package": "alchemy"
+      }
+    },
+    {
+      "importer": "packages/web/services/atom/api-atoms.shared.ts",
+      "target": {
+        "path": "node_modules/.pnpm/x/node_modules/better-auth/dist/index.mjs",
+        "kind": "external",
+        "package": "better-auth"
+      }
+    },
+    {
+      "importer": "packages/web/services/atom/api-atoms.shared.ts",
+      "target": {
+        "path": "packages/contracts/src/DomainApi.ts",
+        "kind": "local"
+      }
+    },
+    {
+      "importer": "packages/components/patterns/app-shell.svelte",
+      "target": {
+        "path": "packages/web/features/orgs/org-picker/org-picker.view.svelte",
+        "kind": "local"
+      }
+    },
+    {
+      "importer": "packages/components/patterns/app-shell.svelte",
+      "target": {
+        "path": "node_modules/.pnpm/x/node_modules/bits-ui/dist/index.js",
+        "kind": "external",
+        "package": "bits-ui"
+      }
+    },
+    {
+      "importer": "packages/components/patterns/app-shell.svelte",
+      "target": {
+        "path": "packages/components/primitives/stack.svelte",
+        "kind": "local"
+      }
+    },
+    {
+      "importer": "packages/components/primitives/spinner.svelte",
+      "target": {
+        "path": "packages/web/services/atom/api-atoms.shared.ts",
+        "kind": "local"
+      }
+    },
+    {
+      "importer": "packages/web/features/users/user-list.view.svelte",
+      "target": {
+        "path": "packages/web/services/atom/api-atoms.shared.ts",
+        "kind": "local"
+      }
+    },
+    {
+      "importer": "packages/web/features/users/user-list.view.svelte",
+      "target": {
+        "path": "packages/web/services/bridge/registry-context.ts",
+        "kind": "local"
+      }
+    },
+    {
+      "importer": "packages/web/features/users/user-list.view.svelte",
+      "target": {
+        "path": "node_modules/.pnpm/x/node_modules/bits-ui/dist/index.js",
+        "kind": "external",
+        "package": "bits-ui"
+      }
+    },
+    {
+      "importer": "packages/web/features/users/user-list.view.svelte",
+      "target": {
+        "path": "packages/web/features/users/user-list.view-model.ts",
+        "kind": "local"
+      }
+    },
+    {
+      "importer": "packages/web/features/users/user-list.view.svelte",
+      "target": {
+        "path": "packages/web/services/bridge/atom-bridge.svelte.ts",
+        "kind": "local"
+      }
+    },
+    {
+      "importer": "packages/web/features/users/user-list.view.svelte",
+      "target": {
+        "path": "packages/components/patterns/pagination.svelte",
+        "kind": "local"
+      }
+    },
+    {
+      "importer": "packages/web/features/users/user-list.view-model.ts",
+      "target": {
+        "path": "packages/web/services/bridge/atom-bridge.svelte.ts",
+        "kind": "local"
+      }
+    },
+    {
+      "importer": "packages/web/features/users/user-list.view-model.ts",
+      "target": {
+        "path": "node_modules/.pnpm/x/node_modules/svelte/index.js",
+        "kind": "external",
+        "package": "svelte"
+      }
+    },
+    {
+      "importer": "packages/web/features/users/user-list.view-model.ts",
+      "target": {
+        "path": "packages/web/services/atom/api-atoms.shared.ts",
+        "kind": "local"
+      }
+    },
+    {
+      "importer": "packages/identity/src/http/identity-router.ts",
+      "target": {
+        "path": "node_modules/.pnpm/x/node_modules/@effect/sql-pg/dist/index.js",
+        "kind": "external",
+        "package": "@effect/sql-pg"
+      }
+    },
+    {
+      "importer": "packages/identity/src/http/identity-router.ts",
+      "target": {
+        "path": "packages/identity/src/auth/identity-auth-port.ts",
+        "kind": "local"
+      }
+    },
+    {
+      "importer": "packages/identity/src/auth/identity-auth.ts",
+      "target": {
+        "path": "node_modules/.pnpm/x/node_modules/@cloudflare/workers-types/index.d.ts",
+        "kind": "external",
+        "package": "@cloudflare/workers-types"
+      }
+    },
+    {
+      "importer": "packages/identity/src/auth/identity-auth.ts",
+      "target": {
+        "path": "node_modules/.pnpm/x/node_modules/better-auth/dist/index.mjs",
+        "kind": "external",
+        "package": "better-auth"
+      }
+    },
+    {
+      "importer": "packages/infra/src/stage.ts",
+      "target": {
+        "path": "packages/identity/src/http/identity-router.ts",
+        "kind": "local"
+      }
+    },
+    {
+      "importer": "packages/contracts/src/Policy.ts",
+      "target": {
+        "path": "node_modules/.pnpm/x/node_modules/zod/index.js",
+        "kind": "external",
+        "package": "zod"
+      }
+    },
+    {
+      "importer": "packages/infra/alchemy.run.ts",
+      "target": {
+        "path": "node_modules/.pnpm/x/node_modules/alchemy/lib/index.js",
+        "kind": "external",
+        "package": "alchemy"
+      }
+    },
+    {
+      "importer": "packages/identity/src/platform/worker/identity-worker.ts",
+      "target": {
+        "path": "node_modules/.pnpm/x/node_modules/@cloudflare/workers-types/index.d.ts",
+        "kind": "external",
+        "package": "@cloudflare/workers-types"
+      }
+    },
+    {
+      "importer": "packages/components/primitives/dialog.svelte",
+      "target": {
+        "path": "node_modules/.pnpm/x/node_modules/bits-ui/dist/index.js",
+        "kind": "external",
+        "package": "bits-ui"
+      }
+    },
+    {
+      "importer": "packages/components/primitives/spinner.stories.svelte",
+      "target": {
+        "path": "packages/components/primitives/spinner.svelte",
+        "kind": "local"
+      }
+    },
+    {
+      "importer": "packages/web/src/routes/(authed)/users/+page.svelte",
+      "target": {
+        "path": "packages/web/services/bridge/hydration-boundary.svelte",
+        "kind": "local"
+      }
+    }
+  ],
+  "probeFailures": {
+    "imports": [],
+    "exports": [],
+    "members": [],
+    "surface": [],
+    "structure": []
+  }
+}

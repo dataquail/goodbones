@@ -1,0 +1,13 @@
+{
+  "violations": [],
+  "fingerprints": [],
+  "unresolved": [],
+  "edges": [],
+  "probeFailures": {
+    "imports": [],
+    "exports": [],
+    "members": [],
+    "surface": [],
+    "structure": []
+  }
+}

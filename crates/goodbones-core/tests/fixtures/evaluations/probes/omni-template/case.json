@@ -1,0 +1,2205 @@
+{
+  "loweredFrom": "../../../manifests/omni-template/expected.json",
+  "files": {
+    "packages/zzprobe/anywhere.ts": {
+      "specifiers": [
+        "zz:repo/deny-0",
+        "zz:repo/deny-1",
+        "zz:repo/deny-2",
+        "zz:repo/deny-3",
+        "zz:repo/deny-4",
+        "zz:repo/deny-5",
+        "zz:repo/deny-6",
+        "zz:repo/deny-7",
+        "zz:repo/deny-8",
+        "zz:repo/deny-9",
+        "zz:repo/deny-10",
+        "effect"
+      ],
+      "bindings": [
+        [
+          "effect",
+          [
+            {
+              "symbol": "Effect",
+              "kind": "named",
+              "local": "Effect"
+            }
+          ]
+        ]
+      ],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/contracts/zzprobe.ts": {
+      "specifiers": [
+        "zz:contracts/imports"
+      ],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": [
+        {
+          "name": "default",
+          "kind": "default",
+          "declares": "other",
+          "reexport": false
+        }
+      ]
+    },
+    "packages/infra/vitest.config.ts": {
+      "specifiers": [
+        "zz:infra/vitest.config.ts/imports"
+      ],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": [
+        {
+          "name": "zzProbeMember0",
+          "kind": "named",
+          "declares": "other",
+          "reexport": false
+        }
+      ]
+    },
+    "packages/infra/src/zz.test.ts": {
+      "specifiers": [
+        "zz:infra/src/*.test.ts/imports"
+      ],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": [
+        {
+          "name": "zzProbeMember0",
+          "kind": "named",
+          "declares": "other",
+          "reexport": false
+        }
+      ]
+    },
+    "packages/infra/smoke/zz.smoke.test.ts": {
+      "specifiers": [
+        "zz:infra/smoke/*.smoke.test.ts/imports"
+      ],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": [
+        {
+          "name": "zzProbeMember0",
+          "kind": "named",
+          "declares": "other",
+          "reexport": false
+        }
+      ]
+    },
+    "packages/infra/zzprobe.ts": {
+      "specifiers": [
+        "zz:infra/imports"
+      ],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": [
+        {
+          "name": "default",
+          "kind": "default",
+          "declares": "other",
+          "reexport": false
+        }
+      ]
+    },
+    "packages/zzprobe/outsider.ts": {
+      "specifiers": [
+        "zz:infra/imported-by",
+        "zz:identity/src/auth/imported-by",
+        "zz:identity/src/http/imported-by",
+        "zz:identity/src/mail/imported-by",
+        "zz:identity/src/pages/imported-by",
+        "zz:identity/src/seed/identity-seed.ts/imported-by",
+        "zz:identity/src/seed/seed-client.ts/imported-by",
+        "zz:identity/src/scripts/imported-by",
+        "zz:identity/src/test-utils/imported-by",
+        "zz:identity/src/platform/imported-by"
+      ],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/identity/vitest.config.ts": {
+      "specifiers": [
+        "zz:identity/vitest.config.ts/imports"
+      ],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": [
+        {
+          "name": "zzProbeMember0",
+          "kind": "named",
+          "declares": "other",
+          "reexport": false
+        }
+      ]
+    },
+    "packages/identity/src/auth/zz.integration.test.ts": {
+      "specifiers": [
+        "zz:identity/src/auth/*.integration.test.ts/imports"
+      ],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": [
+        {
+          "name": "zzProbeMember0",
+          "kind": "named",
+          "declares": "other",
+          "reexport": false
+        }
+      ]
+    },
+    "packages/identity/src/auth/id-token-claims.test.ts": {
+      "specifiers": [
+        "zz:identity/src/auth/id-token-claims.test.ts/imports"
+      ],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": [
+        {
+          "name": "zzProbeMember0",
+          "kind": "named",
+          "declares": "other",
+          "reexport": false
+        }
+      ]
+    },
+    "packages/identity/src/auth/zzprobe.ts": {
+      "specifiers": [
+        "zz:identity/src/auth/imports"
+      ],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/identity/src/http/zz.test.ts": {
+      "specifiers": [
+        "zz:identity/src/http/*.test.ts/imports"
+      ],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": [
+        {
+          "name": "zzProbeMember0",
+          "kind": "named",
+          "declares": "other",
+          "reexport": false
+        }
+      ]
+    },
+    "packages/identity/src/mail/zz.integration.test.ts": {
+      "specifiers": [
+        "zz:identity/src/mail/*.integration.test.ts/imports"
+      ],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": [
+        {
+          "name": "zzProbeMember0",
+          "kind": "named",
+          "declares": "other",
+          "reexport": false
+        }
+      ]
+    },
+    "packages/identity/src/mail/zz.test.ts": {
+      "specifiers": [
+        "zz:identity/src/mail/*.test.ts/imports"
+      ],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": [
+        {
+          "name": "zzProbeMember0",
+          "kind": "named",
+          "declares": "other",
+          "reexport": false
+        }
+      ]
+    },
+    "packages/identity/src/pages/zz.test.ts": {
+      "specifiers": [
+        "zz:identity/src/pages/*.test.ts/imports"
+      ],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": [
+        {
+          "name": "zzProbeMember0",
+          "kind": "named",
+          "declares": "other",
+          "reexport": false
+        }
+      ]
+    },
+    "packages/identity/src/seed/zz.integration.test.ts": {
+      "specifiers": [
+        "zz:identity/src/seed/*.integration.test.ts/imports"
+      ],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": [
+        {
+          "name": "zzProbeMember0",
+          "kind": "named",
+          "declares": "other",
+          "reexport": false
+        }
+      ]
+    },
+    "packages/identity/src/seed/identity-seed.test.ts": {
+      "specifiers": [
+        "zz:identity/src/seed/identity-seed.test.ts/imports"
+      ],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": [
+        {
+          "name": "zzProbeMember0",
+          "kind": "named",
+          "declares": "other",
+          "reexport": false
+        }
+      ]
+    },
+    "packages/identity/src/scripts/zzprobe.ts": {
+      "specifiers": [
+        "zz:identity/src/scripts/imports"
+      ],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/identity/src/test-utils/zzprobe.ts": {
+      "specifiers": [
+        "zz:identity/src/test-utils/imports"
+      ],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/identity/src/platform/worker/zzprobe.ts": {
+      "specifiers": [
+        "zz:identity/src/platform/worker/imports"
+      ],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": [
+        {
+          "name": "zzProbeMember0",
+          "kind": "named",
+          "declares": "other",
+          "reexport": false
+        }
+      ]
+    },
+    "packages/identity/zzprobe.ts": {
+      "specifiers": [
+        "zz:identity/imports"
+      ],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": [
+        {
+          "name": "default",
+          "kind": "default",
+          "declares": "other",
+          "reexport": false
+        }
+      ]
+    },
+    "packages/components/vite.config.ts": {
+      "specifiers": [
+        "zz:components/vite.config.ts/imports"
+      ],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": [
+        {
+          "name": "zzProbeMember",
+          "kind": "named",
+          "declares": "other",
+          "reexport": false
+        }
+      ]
+    },
+    "packages/components/primitives/zz.stories.svelte": {
+      "specifiers": [
+        "zz:components/primitives/*.stories.svelte/imports"
+      ],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/components/primitives/zz.test.ts": {
+      "specifiers": [
+        "zz:components/primitives/*.test.ts/imports"
+      ],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": [
+        {
+          "name": "zzProbeMember0",
+          "kind": "named",
+          "declares": "other",
+          "reexport": false
+        }
+      ]
+    },
+    "packages/components/primitives/zz/zz.stories.svelte": {
+      "specifiers": [
+        "zz:components/primitives/*/*.stories.svelte/imports"
+      ],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/components/primitives/zz/zz.test.ts": {
+      "specifiers": [
+        "zz:components/primitives/*/*.test.ts/imports"
+      ],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": [
+        {
+          "name": "zzProbeMember0",
+          "kind": "named",
+          "declares": "other",
+          "reexport": false
+        }
+      ]
+    },
+    "packages/components/primitives/zzprobe.ts": {
+      "specifiers": [
+        "zz:components/primitives/imports"
+      ],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/components/patterns/zz.stories.svelte": {
+      "specifiers": [
+        "zz:components/patterns/*.stories.svelte/imports"
+      ],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/components/patterns/zz.test.ts": {
+      "specifiers": [
+        "zz:components/patterns/*.test.ts/imports"
+      ],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": [
+        {
+          "name": "zzProbeMember0",
+          "kind": "named",
+          "declares": "other",
+          "reexport": false
+        }
+      ]
+    },
+    "packages/components/patterns/zzprobe.ts": {
+      "specifiers": [
+        "zz:components/patterns/imports"
+      ],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/components/providers/zz.test.ts": {
+      "specifiers": [
+        "zz:components/providers/*.test.ts/imports"
+      ],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": [
+        {
+          "name": "zzProbeMember0",
+          "kind": "named",
+          "declares": "other",
+          "reexport": false
+        }
+      ]
+    },
+    "packages/components/test/zzprobe.ts": {
+      "specifiers": [
+        "zz:components/test/imports"
+      ],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/components/.storybook/zzprobe.ts": {
+      "specifiers": [
+        "zz:components/.storybook/imports"
+      ],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/components/zzprobe.ts": {
+      "specifiers": [
+        "zz:components/imports"
+      ],
+      "bindings": [],
+      "memberSites": [
+        {
+          "subject": "members",
+          "name": "class",
+          "in": "ZzProbeProps",
+          "declares": "type"
+        }
+      ],
+      "exportSites": [
+        {
+          "name": "ZzProbeProps",
+          "kind": "named",
+          "declares": "type",
+          "reexport": false
+        },
+        {
+          "name": "default",
+          "kind": "default",
+          "declares": "other",
+          "reexport": false
+        }
+      ]
+    },
+    "packages/web/features/alpha/zz.view.svelte": {
+      "specifiers": [
+        "zz:web/features/{feature}/*.view.svelte/imports",
+        "zz:web/features/{feature}/*.view.svelte/deny-0",
+        "zz:web/features/{feature}/*.view.svelte/deny-1",
+        "zz:web/features/{feature}/*.view.svelte/deny-2",
+        "zz:web/features/{feature}/*.view.svelte/deny-3",
+        "zz:web/features/{feature}/*.view.svelte/deny-4",
+        "zz:web/features/{feature}/*.view.svelte/deny-5",
+        "zz:web/features/{feature}/*.view.svelte/deny-6",
+        "zz:web/features/{feature}/*.view.svelte/deny-7",
+        "zz:web/features/{feature}/*.view.svelte/deny-8",
+        "zz:web/features/{feature}/*.view.svelte/deny-9",
+        "zz:web/features/{feature}/*.view.svelte/deny-10",
+        "zz:web/features/{feature}/*.view.svelte/deny-11"
+      ],
+      "bindings": [],
+      "memberSites": [
+        {
+          "subject": "calls",
+          "name": "$state"
+        }
+      ],
+      "exportSites": []
+    },
+    "packages/web/features/alpha/zz.view-model.ts": {
+      "specifiers": [
+        "zz:web/features/{feature}/*.view-model.ts/imports",
+        "effect/Effect"
+      ],
+      "bindings": [
+        [
+          "effect/Effect",
+          [
+            {
+              "symbol": "*",
+              "kind": "namespace",
+              "local": "Effect"
+            }
+          ]
+        ]
+      ],
+      "memberSites": [
+        {
+          "subject": "calls",
+          "name": "runPromise"
+        }
+      ],
+      "exportSites": []
+    },
+    "packages/web/features/alpha/zz.view-model.test.ts": {
+      "specifiers": [
+        "zz:web/features/{feature}/*.view-model.test.ts/imports"
+      ],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": [
+        {
+          "name": "zzProbeMember0",
+          "kind": "named",
+          "declares": "other",
+          "reexport": false
+        }
+      ]
+    },
+    "packages/web/features/alpha/zz.view.test.ts": {
+      "specifiers": [
+        "zz:web/features/{feature}/*.view.test.ts/imports"
+      ],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": [
+        {
+          "name": "zzProbeMember0",
+          "kind": "named",
+          "declares": "other",
+          "reexport": false
+        }
+      ]
+    },
+    "packages/web/features/alpha/__tests__/zz.integration.test.ts": {
+      "specifiers": [
+        "zz:web/features/{feature}/__tests__/*.integration.test.ts/imports"
+      ],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": [
+        {
+          "name": "zzProbeMember0",
+          "kind": "named",
+          "declares": "other",
+          "reexport": false
+        }
+      ]
+    },
+    "packages/web/features/alpha/__tests__/test-zz-page.svelte": {
+      "specifiers": [
+        "zz:web/features/{feature}/__tests__/test-*-page.svelte/imports"
+      ],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/web/features/alpha/deep/zz.view.svelte": {
+      "specifiers": [
+        "zz:web/features/{feature}/**/*.view.svelte/imports",
+        "zz:web/features/{feature}/**/*.view.svelte/deny-0",
+        "zz:web/features/{feature}/**/*.view.svelte/deny-1",
+        "zz:web/features/{feature}/**/*.view.svelte/deny-2",
+        "zz:web/features/{feature}/**/*.view.svelte/deny-3",
+        "zz:web/features/{feature}/**/*.view.svelte/deny-4",
+        "zz:web/features/{feature}/**/*.view.svelte/deny-5",
+        "zz:web/features/{feature}/**/*.view.svelte/deny-6",
+        "zz:web/features/{feature}/**/*.view.svelte/deny-7",
+        "zz:web/features/{feature}/**/*.view.svelte/deny-8",
+        "zz:web/features/{feature}/**/*.view.svelte/deny-9",
+        "zz:web/features/{feature}/**/*.view.svelte/deny-10",
+        "zz:web/features/{feature}/**/*.view.svelte/deny-11"
+      ],
+      "bindings": [],
+      "memberSites": [
+        {
+          "subject": "calls",
+          "name": "$state"
+        }
+      ],
+      "exportSites": []
+    },
+    "packages/web/features/alpha/deep/zz.view-model.ts": {
+      "specifiers": [
+        "zz:web/features/{feature}/**/*.view-model.ts/imports",
+        "effect/Effect"
+      ],
+      "bindings": [
+        [
+          "effect/Effect",
+          [
+            {
+              "symbol": "*",
+              "kind": "namespace",
+              "local": "Effect"
+            }
+          ]
+        ]
+      ],
+      "memberSites": [
+        {
+          "subject": "calls",
+          "name": "runPromise"
+        }
+      ],
+      "exportSites": []
+    },
+    "packages/web/features/alpha/deep/zz.view-model.test.ts": {
+      "specifiers": [
+        "zz:web/features/{feature}/**/*.view-model.test.ts/imports"
+      ],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": [
+        {
+          "name": "zzProbeMember0",
+          "kind": "named",
+          "declares": "other",
+          "reexport": false
+        }
+      ]
+    },
+    "packages/web/features/alpha/deep/zz.view.test.ts": {
+      "specifiers": [
+        "zz:web/features/{feature}/**/*.view.test.ts/imports"
+      ],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": [
+        {
+          "name": "zzProbeMember0",
+          "kind": "named",
+          "declares": "other",
+          "reexport": false
+        }
+      ]
+    },
+    "packages/web/vite.config.ts": {
+      "specifiers": [
+        "zz:web/vite.config.ts/imports"
+      ],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": [
+        {
+          "name": "zzProbeMember",
+          "kind": "named",
+          "declares": "other",
+          "reexport": false
+        }
+      ]
+    },
+    "packages/web/src/hooks.server.test.ts": {
+      "specifiers": [
+        "zz:web/src/hooks.server.test.ts/imports"
+      ],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": [
+        {
+          "name": "zzProbeMember0",
+          "kind": "named",
+          "declares": "other",
+          "reexport": false
+        }
+      ]
+    },
+    "packages/web/src/zzprobe.ts": {
+      "specifiers": [
+        "zz:web/src/imports"
+      ],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/web/services/atom/zz-bridge.test.ts": {
+      "specifiers": [
+        "zz:web/services/atom/*-bridge.test.ts/imports"
+      ],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": [
+        {
+          "name": "zzProbeMember0",
+          "kind": "named",
+          "declares": "other",
+          "reexport": false
+        }
+      ]
+    },
+    "packages/web/services/atom/zz.shared.test.ts": {
+      "specifiers": [
+        "zz:web/services/atom/*.shared.test.ts/imports"
+      ],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": [
+        {
+          "name": "zzProbeMember0",
+          "kind": "named",
+          "declares": "other",
+          "reexport": false
+        }
+      ]
+    },
+    "packages/web/services/data-access/zz.server.test.ts": {
+      "specifiers": [
+        "zz:web/services/data-access/*.server.test.ts/imports"
+      ],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": [
+        {
+          "name": "zzProbeMember0",
+          "kind": "named",
+          "declares": "other",
+          "reexport": false
+        }
+      ]
+    },
+    "packages/web/services/bridge/zz.test.ts": {
+      "specifiers": [
+        "zz:web/services/bridge/*.test.ts/imports"
+      ],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": [
+        {
+          "name": "zzProbeMember0",
+          "kind": "named",
+          "declares": "other",
+          "reexport": false
+        }
+      ]
+    },
+    "packages/web/services/zzprobe.ts": {
+      "specifiers": [
+        "zz:web/services/imports"
+      ],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/web/test/typed-handler.test.ts": {
+      "specifiers": [
+        "zz:web/test/typed-handler.test.ts/imports"
+      ],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": [
+        {
+          "name": "zzProbeMember0",
+          "kind": "named",
+          "declares": "other",
+          "reexport": false
+        }
+      ]
+    },
+    "packages/web/test/fixtures/zz.test.ts": {
+      "specifiers": [
+        "zz:web/test/fixtures/*.test.ts/imports"
+      ],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": [
+        {
+          "name": "zzProbeMember0",
+          "kind": "named",
+          "declares": "other",
+          "reexport": false
+        }
+      ]
+    },
+    "packages/web/test/zzprobe.ts": {
+      "specifiers": [
+        "zz:web/test/imports"
+      ],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/web/zzprobe.ts": {
+      "specifiers": [
+        "zz:web/imports"
+      ],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": [
+        {
+          "name": "default",
+          "kind": "default",
+          "declares": "other",
+          "reexport": false
+        }
+      ]
+    },
+    "packages/web/services/atom/zz.shared.ts": {
+      "specifiers": [
+        "effect/Effect"
+      ],
+      "bindings": [
+        [
+          "effect/Effect",
+          [
+            {
+              "symbol": "*",
+              "kind": "namespace",
+              "local": "Effect"
+            }
+          ]
+        ]
+      ],
+      "memberSites": [
+        {
+          "subject": "calls",
+          "name": "runPromise"
+        }
+      ],
+      "exportSites": []
+    },
+    "packages/web/services/data-access/zz.atoms.ts": {
+      "specifiers": [
+        "effect/Effect"
+      ],
+      "bindings": [
+        [
+          "effect/Effect",
+          [
+            {
+              "symbol": "*",
+              "kind": "namespace",
+              "local": "Effect"
+            }
+          ]
+        ]
+      ],
+      "memberSites": [
+        {
+          "subject": "calls",
+          "name": "runPromise"
+        }
+      ],
+      "exportSites": []
+    },
+    "packages/web/services/format/zz.shared.ts": {
+      "specifiers": [
+        "effect/Effect"
+      ],
+      "bindings": [
+        [
+          "effect/Effect",
+          [
+            {
+              "symbol": "*",
+              "kind": "namespace",
+              "local": "Effect"
+            }
+          ]
+        ]
+      ],
+      "memberSites": [
+        {
+          "subject": "calls",
+          "name": "runPromise"
+        }
+      ],
+      "exportSites": []
+    },
+    "packages/contracts/vitest.config.ts": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": [
+        {
+          "name": "zzProbeMember0",
+          "kind": "named",
+          "declares": "other",
+          "reexport": false
+        }
+      ]
+    },
+    "packages/infra/alchemy.run.ts": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": [
+        {
+          "name": "zzProbeMember0",
+          "kind": "named",
+          "declares": "other",
+          "reexport": false
+        }
+      ]
+    },
+    "packages/identity/src/test-utils/global-setup.ts": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": [
+        {
+          "name": "zzProbeMember0",
+          "kind": "named",
+          "declares": "other",
+          "reexport": false
+        }
+      ]
+    },
+    "packages/components/.storybook/main.ts": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": [
+        {
+          "name": "zzProbeMember",
+          "kind": "named",
+          "declares": "other",
+          "reexport": false
+        }
+      ]
+    },
+    "packages/web/test/fixtures/zzprobe.ts": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": [
+        {
+          "name": "*",
+          "kind": "namespace",
+          "declares": "other",
+          "reexport": false
+        }
+      ]
+    },
+    "packages/infra/zzprobe/stray.ts": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/identity/zzprobe/stray.ts": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/components/zzprobe/stray.ts": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/web/zzprobe/stray.ts": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/contracts/zzprobe-stray.ts": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/contracts/src/zzprobe-stray.ts": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/contracts/src/deep/zzprobe-stray.ts": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/contracts/deep/zzprobe-stray.ts": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/infra/zzprobe-stray.ts": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/infra/src/zzprobe-stray.ts": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/infra/src/stack/zzprobe-stray.ts": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/infra/smoke/zzprobe-stray.ts": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/identity/zzprobe-stray.ts": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/identity/src/zzprobe-stray.ts": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/identity/src/auth/zzprobe-stray.ts": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/identity/src/http/zzprobe-stray.ts": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/identity/src/mail/zzprobe-stray.ts": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/identity/src/pages/zzprobe-stray.ts": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/identity/src/seed/zzprobe-stray.ts": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/identity/src/scripts/zzprobe-stray.ts": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/identity/src/test-utils/zzprobe-stray.ts": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/identity/src/platform/zzprobe-stray.ts": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/identity/src/platform/worker/zzprobe-stray.ts": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/components/zzprobe-stray.ts": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/components/primitives/zzprobe-stray.ts": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/components/primitives/zz/zzprobe-stray": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/components/patterns/zzprobe-stray.ts": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/components/providers/zzprobe-stray.ts": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/components/test/zzprobe-stray.ts": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/components/.storybook/zzprobe-stray.ts": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/web/zzprobe-stray.ts": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/web/features/zzprobe-stray.ts": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/web/features/alpha/zzprobe-stray.ts": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/web/features/alpha/__tests__/zzprobe-stray.ts": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/web/features/alpha/deep/zzprobe-stray.ts": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/web/src/zzprobe-stray.ts": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/web/src/deep/zzprobe-stray.ts": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/web/services/zzprobe-stray.ts": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/web/services/atom/zzprobe-stray.ts": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/web/services/data-access/zzprobe-stray.ts": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/web/services/format/zzprobe-stray.ts": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/web/services/bridge/zzprobe-stray": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/web/test/zzprobe-stray.ts": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/web/test/fixtures/zzprobe-stray": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/web/test/handlers/zzprobe-stray": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/web/test/bridge/zzprobe-stray.ts": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/web/test/kit/zzprobe-stray.ts": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/components/primitives/zz.svelte": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/components/primitives/zz/zz.svelte": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/components/patterns/zz.svelte": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/contracts/src/zz-probe-stray.ts": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/contracts/src/deep/zz-probe-stray.ts": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/infra/zzProbeStray.ts": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/infra/src/zzProbeStray.ts": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/infra/src/stack/zzProbeStray.ts": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/infra/smoke/zzProbeStray.ts": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/identity/zzProbeStray.ts": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/identity/src/zzProbeStray.ts": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/identity/src/auth/zzProbeStray.ts": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/identity/src/http/zzProbeStray.ts": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/identity/src/mail/zzProbeStray.ts": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/identity/src/pages/zzProbeStray.ts": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/identity/src/seed/zzProbeStray.ts": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/identity/src/scripts/zzProbeStray.ts": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/identity/src/test-utils/zzProbeStray.ts": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/identity/src/platform/zzProbeStray.ts": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/identity/src/platform/worker/zzProbeStray.ts": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/components/zzProbeStray.ts": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/components/primitives/zzProbeStray.ts": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/components/primitives/zz/zzProbeStray.ts": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/components/patterns/zzProbeStray.ts": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/components/providers/zzProbeStray.ts": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/components/test/zzProbeStray.ts": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/components/.storybook/zzProbeStray.ts": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/web/zzProbeStray.ts": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/web/features/zzProbeStray.ts": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/web/features/zzProbeStray/zzprobe.ts": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/web/features/alpha/zzProbeStray.ts": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/web/features/alpha/__tests__/zzProbeStray.ts": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/web/features/alpha/deep/zzProbeStray.ts": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/web/src/zzProbeStray.ts": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/web/src/deep/zzProbeStray.ts": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/web/services/zzProbeStray.ts": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/web/services/atom/zzProbeStray.ts": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/web/services/data-access/zzProbeStray.ts": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/web/services/format/zzProbeStray.ts": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/web/services/bridge/zzProbeStray.ts": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/web/test/zzProbeStray.ts": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/web/test/fixtures/zzProbeStray.ts": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/web/test/handlers/zzProbeStray.ts": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/web/test/bridge/zzProbeStray.ts": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/web/test/kit/zzProbeStray.ts": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    }
+  },
+  "resolve": {
+    "packages/zzprobe/anywhere.ts": {
+      "zz:repo/deny-0": {
+        "path": "deep/zz.test.ts",
+        "kind": "local"
+      },
+      "zz:repo/deny-1": {
+        "path": "deep/node_modules/@effect/sql-pg/deep",
+        "kind": "local"
+      },
+      "zz:repo/deny-2": {
+        "path": "deep/node_modules/effect/dist/rpc/deep",
+        "kind": "local"
+      },
+      "zz:repo/deny-3": {
+        "path": "deep/node_modules/alchemy/deep",
+        "kind": "local"
+      },
+      "zz:repo/deny-4": {
+        "path": "deep/node_modules/@alchemy.run/deep",
+        "kind": "local"
+      },
+      "zz:repo/deny-5": {
+        "path": "deep/node_modules/better-auth/deep",
+        "kind": "local"
+      },
+      "zz:repo/deny-6": {
+        "path": "deep/node_modules/@better-auth/deep",
+        "kind": "local"
+      },
+      "zz:repo/deny-7": {
+        "path": "deep/node_modules/bits-ui/deep",
+        "kind": "local"
+      },
+      "zz:repo/deny-8": {
+        "path": "deep/node_modules/@lucide/svelte/deep",
+        "kind": "local"
+      },
+      "zz:repo/deny-9": {
+        "path": "deep/node_modules/svelte-sonner/deep",
+        "kind": "local"
+      },
+      "zz:repo/deny-10": {
+        "path": "deep/node_modules/@cloudflare/workers-types/deep",
+        "kind": "local"
+      },
+      "effect": {
+        "path": "deep/node_modules/effect/dist/index.js",
+        "kind": "external",
+        "package": "effect"
+      }
+    },
+    "packages/contracts/zzprobe.ts": {
+      "zz:contracts/imports": {
+        "path": "packages/zzprobe/nowhere.ts",
+        "kind": "local"
+      }
+    },
+    "packages/infra/vitest.config.ts": {
+      "zz:infra/vitest.config.ts/imports": {
+        "path": "packages/zzprobe/nowhere.ts",
+        "kind": "local"
+      }
+    },
+    "packages/infra/src/zz.test.ts": {
+      "zz:infra/src/*.test.ts/imports": {
+        "path": "packages/zzprobe/nowhere.ts",
+        "kind": "local"
+      }
+    },
+    "packages/infra/smoke/zz.smoke.test.ts": {
+      "zz:infra/smoke/*.smoke.test.ts/imports": {
+        "path": "packages/zzprobe/nowhere.ts",
+        "kind": "local"
+      }
+    },
+    "packages/infra/zzprobe.ts": {
+      "zz:infra/imports": {
+        "path": "packages/zzprobe/nowhere.ts",
+        "kind": "local"
+      }
+    },
+    "packages/zzprobe/outsider.ts": {
+      "zz:infra/imported-by": {
+        "path": "packages/infra/zzprobe.ts",
+        "kind": "local"
+      },
+      "zz:identity/src/auth/imported-by": {
+        "path": "packages/identity/src/auth/zzprobe.ts",
+        "kind": "local"
+      },
+      "zz:identity/src/http/imported-by": {
+        "path": "packages/identity/src/http/zzprobe.ts",
+        "kind": "local"
+      },
+      "zz:identity/src/mail/imported-by": {
+        "path": "packages/identity/src/mail/zzprobe.ts",
+        "kind": "local"
+      },
+      "zz:identity/src/pages/imported-by": {
+        "path": "packages/identity/src/pages/zzprobe.ts",
+        "kind": "local"
+      },
+      "zz:identity/src/seed/identity-seed.ts/imported-by": {
+        "path": "packages/identity/src/seed/identity-seed.ts",
+        "kind": "local"
+      },
+      "zz:identity/src/seed/seed-client.ts/imported-by": {
+        "path": "packages/identity/src/seed/seed-client.ts",
+        "kind": "local"
+      },
+      "zz:identity/src/scripts/imported-by": {
+        "path": "packages/identity/src/scripts/zzprobe.ts",
+        "kind": "local"
+      },
+      "zz:identity/src/test-utils/imported-by": {
+        "path": "packages/identity/src/test-utils/zzprobe.ts",
+        "kind": "local"
+      },
+      "zz:identity/src/platform/imported-by": {
+        "path": "packages/identity/src/platform/zzprobe.ts",
+        "kind": "local"
+      }
+    },
+    "packages/identity/vitest.config.ts": {
+      "zz:identity/vitest.config.ts/imports": {
+        "path": "packages/zzprobe/nowhere.ts",
+        "kind": "local"
+      }
+    },
+    "packages/identity/src/auth/zz.integration.test.ts": {
+      "zz:identity/src/auth/*.integration.test.ts/imports": {
+        "path": "packages/zzprobe/nowhere.ts",
+        "kind": "local"
+      }
+    },
+    "packages/identity/src/auth/id-token-claims.test.ts": {
+      "zz:identity/src/auth/id-token-claims.test.ts/imports": {
+        "path": "packages/zzprobe/nowhere.ts",
+        "kind": "local"
+      }
+    },
+    "packages/identity/src/auth/zzprobe.ts": {
+      "zz:identity/src/auth/imports": {
+        "path": "packages/zzprobe/nowhere.ts",
+        "kind": "local"
+      }
+    },
+    "packages/identity/src/http/zz.test.ts": {
+      "zz:identity/src/http/*.test.ts/imports": {
+        "path": "packages/zzprobe/nowhere.ts",
+        "kind": "local"
+      }
+    },
+    "packages/identity/src/mail/zz.integration.test.ts": {
+      "zz:identity/src/mail/*.integration.test.ts/imports": {
+        "path": "packages/zzprobe/nowhere.ts",
+        "kind": "local"
+      }
+    },
+    "packages/identity/src/mail/zz.test.ts": {
+      "zz:identity/src/mail/*.test.ts/imports": {
+        "path": "packages/zzprobe/nowhere.ts",
+        "kind": "local"
+      }
+    },
+    "packages/identity/src/pages/zz.test.ts": {
+      "zz:identity/src/pages/*.test.ts/imports": {
+        "path": "packages/zzprobe/nowhere.ts",
+        "kind": "local"
+      }
+    },
+    "packages/identity/src/seed/zz.integration.test.ts": {
+      "zz:identity/src/seed/*.integration.test.ts/imports": {
+        "path": "packages/zzprobe/nowhere.ts",
+        "kind": "local"
+      }
+    },
+    "packages/identity/src/seed/identity-seed.test.ts": {
+      "zz:identity/src/seed/identity-seed.test.ts/imports": {
+        "path": "packages/zzprobe/nowhere.ts",
+        "kind": "local"
+      }
+    },
+    "packages/identity/src/scripts/zzprobe.ts": {
+      "zz:identity/src/scripts/imports": {
+        "path": "packages/zzprobe/nowhere.ts",
+        "kind": "local"
+      }
+    },
+    "packages/identity/src/test-utils/zzprobe.ts": {
+      "zz:identity/src/test-utils/imports": {
+        "path": "packages/zzprobe/nowhere.ts",
+        "kind": "local"
+      }
+    },
+    "packages/identity/src/platform/worker/zzprobe.ts": {
+      "zz:identity/src/platform/worker/imports": {
+        "path": "packages/zzprobe/nowhere.ts",
+        "kind": "local"
+      }
+    },
+    "packages/identity/zzprobe.ts": {
+      "zz:identity/imports": {
+        "path": "packages/zzprobe/nowhere.ts",
+        "kind": "local"
+      }
+    },
+    "packages/components/vite.config.ts": {
+      "zz:components/vite.config.ts/imports": {
+        "path": "packages/zzprobe/nowhere.ts",
+        "kind": "local"
+      }
+    },
+    "packages/components/primitives/zz.stories.svelte": {
+      "zz:components/primitives/*.stories.svelte/imports": {
+        "path": "packages/zzprobe/nowhere.ts",
+        "kind": "local"
+      }
+    },
+    "packages/components/primitives/zz.test.ts": {
+      "zz:components/primitives/*.test.ts/imports": {
+        "path": "packages/zzprobe/nowhere.ts",
+        "kind": "local"
+      }
+    },
+    "packages/components/primitives/zz/zz.stories.svelte": {
+      "zz:components/primitives/*/*.stories.svelte/imports": {
+        "path": "packages/zzprobe/nowhere.ts",
+        "kind": "local"
+      }
+    },
+    "packages/components/primitives/zz/zz.test.ts": {
+      "zz:components/primitives/*/*.test.ts/imports": {
+        "path": "packages/zzprobe/nowhere.ts",
+        "kind": "local"
+      }
+    },
+    "packages/components/primitives/zzprobe.ts": {
+      "zz:components/primitives/imports": {
+        "path": "packages/zzprobe/nowhere.ts",
+        "kind": "local"
+      }
+    },
+    "packages/components/patterns/zz.stories.svelte": {
+      "zz:components/patterns/*.stories.svelte/imports": {
+        "path": "packages/zzprobe/nowhere.ts",
+        "kind": "local"
+      }
+    },
+    "packages/components/patterns/zz.test.ts": {
+      "zz:components/patterns/*.test.ts/imports": {
+        "path": "packages/zzprobe/nowhere.ts",
+        "kind": "local"
+      }
+    },
+    "packages/components/patterns/zzprobe.ts": {
+      "zz:components/patterns/imports": {
+        "path": "packages/zzprobe/nowhere.ts",
+        "kind": "local"
+      }
+    },
+    "packages/components/providers/zz.test.ts": {
+      "zz:components/providers/*.test.ts/imports": {
+        "path": "packages/zzprobe/nowhere.ts",
+        "kind": "local"
+      }
+    },
+    "packages/components/test/zzprobe.ts": {
+      "zz:components/test/imports": {
+        "path": "packages/zzprobe/nowhere.ts",
+        "kind": "local"
+      }
+    },
+    "packages/components/.storybook/zzprobe.ts": {
+      "zz:components/.storybook/imports": {
+        "path": "packages/zzprobe/nowhere.ts",
+        "kind": "local"
+      }
+    },
+    "packages/components/zzprobe.ts": {
+      "zz:components/imports": {
+        "path": "packages/zzprobe/nowhere.ts",
+        "kind": "local"
+      }
+    },
+    "packages/web/features/alpha/zz.view.svelte": {
+      "zz:web/features/{feature}/*.view.svelte/imports": {
+        "path": "packages/zzprobe/nowhere.ts",
+        "kind": "local"
+      },
+      "zz:web/features/{feature}/*.view.svelte/deny-0": {
+        "path": "deep/effect/deep/Effect.js",
+        "kind": "local"
+      },
+      "zz:web/features/{feature}/*.view.svelte/deny-1": {
+        "path": "deep/effect/deep/Stream.js",
+        "kind": "local"
+      },
+      "zz:web/features/{feature}/*.view.svelte/deny-2": {
+        "path": "deep/effect/deep/Fiber.js",
+        "kind": "local"
+      },
+      "zz:web/features/{feature}/*.view.svelte/deny-3": {
+        "path": "deep/effect/deep/Ref.js",
+        "kind": "local"
+      },
+      "zz:web/features/{feature}/*.view.svelte/deny-4": {
+        "path": "deep/effect/deep/SubscriptionRef.js",
+        "kind": "local"
+      },
+      "zz:web/features/{feature}/*.view.svelte/deny-5": {
+        "path": "deep/effect/deep/Layer.js",
+        "kind": "local"
+      },
+      "zz:web/features/{feature}/*.view.svelte/deny-6": {
+        "path": "deep/effect/deep/Scope.js",
+        "kind": "local"
+      },
+      "zz:web/features/{feature}/*.view.svelte/deny-7": {
+        "path": "deep/effect/deep/Runtime.js",
+        "kind": "local"
+      },
+      "zz:web/features/{feature}/*.view.svelte/deny-8": {
+        "path": "deep/effect/deep/ManagedRuntime.js",
+        "kind": "local"
+      },
+      "zz:web/features/{feature}/*.view.svelte/deny-9": {
+        "path": "deep/effect/deep/Cause.js",
+        "kind": "local"
+      },
+      "zz:web/features/{feature}/*.view.svelte/deny-10": {
+        "path": "deep/effect/deep/Exit.js",
+        "kind": "local"
+      },
+      "zz:web/features/{feature}/*.view.svelte/deny-11": {
+        "path": "deep/effect/deep/Match.js",
+        "kind": "local"
+      }
+    },
+    "packages/web/features/alpha/zz.view-model.ts": {
+      "zz:web/features/{feature}/*.view-model.ts/imports": {
+        "path": "packages/zzprobe/nowhere.ts",
+        "kind": "local"
+      },
+      "effect/Effect": {
+        "path": "zz/effect/Effect",
+        "kind": "local"
+      }
+    },
+    "packages/web/features/alpha/zz.view-model.test.ts": {
+      "zz:web/features/{feature}/*.view-model.test.ts/imports": {
+        "path": "packages/zzprobe/nowhere.ts",
+        "kind": "local"
+      }
+    },
+    "packages/web/features/alpha/zz.view.test.ts": {
+      "zz:web/features/{feature}/*.view.test.ts/imports": {
+        "path": "packages/zzprobe/nowhere.ts",
+        "kind": "local"
+      }
+    },
+    "packages/web/features/alpha/__tests__/zz.integration.test.ts": {
+      "zz:web/features/{feature}/__tests__/*.integration.test.ts/imports": {
+        "path": "packages/zzprobe/nowhere.ts",
+        "kind": "local"
+      }
+    },
+    "packages/web/features/alpha/__tests__/test-zz-page.svelte": {
+      "zz:web/features/{feature}/__tests__/test-*-page.svelte/imports": {
+        "path": "packages/zzprobe/nowhere.ts",
+        "kind": "local"
+      }
+    },
+    "packages/web/features/alpha/deep/zz.view.svelte": {
+      "zz:web/features/{feature}/**/*.view.svelte/imports": {
+        "path": "packages/zzprobe/nowhere.ts",
+        "kind": "local"
+      },
+      "zz:web/features/{feature}/**/*.view.svelte/deny-0": {
+        "path": "deep/effect/deep/Effect.js",
+        "kind": "local"
+      },
+      "zz:web/features/{feature}/**/*.view.svelte/deny-1": {
+        "path": "deep/effect/deep/Stream.js",
+        "kind": "local"
+      },
+      "zz:web/features/{feature}/**/*.view.svelte/deny-2": {
+        "path": "deep/effect/deep/Fiber.js",
+        "kind": "local"
+      },
+      "zz:web/features/{feature}/**/*.view.svelte/deny-3": {
+        "path": "deep/effect/deep/Ref.js",
+        "kind": "local"
+      },
+      "zz:web/features/{feature}/**/*.view.svelte/deny-4": {
+        "path": "deep/effect/deep/SubscriptionRef.js",
+        "kind": "local"
+      },
+      "zz:web/features/{feature}/**/*.view.svelte/deny-5": {
+        "path": "deep/effect/deep/Layer.js",
+        "kind": "local"
+      },
+      "zz:web/features/{feature}/**/*.view.svelte/deny-6": {
+        "path": "deep/effect/deep/Scope.js",
+        "kind": "local"
+      },
+      "zz:web/features/{feature}/**/*.view.svelte/deny-7": {
+        "path": "deep/effect/deep/Runtime.js",
+        "kind": "local"
+      },
+      "zz:web/features/{feature}/**/*.view.svelte/deny-8": {
+        "path": "deep/effect/deep/ManagedRuntime.js",
+        "kind": "local"
+      },
+      "zz:web/features/{feature}/**/*.view.svelte/deny-9": {
+        "path": "deep/effect/deep/Cause.js",
+        "kind": "local"
+      },
+      "zz:web/features/{feature}/**/*.view.svelte/deny-10": {
+        "path": "deep/effect/deep/Exit.js",
+        "kind": "local"
+      },
+      "zz:web/features/{feature}/**/*.view.svelte/deny-11": {
+        "path": "deep/effect/deep/Match.js",
+        "kind": "local"
+      }
+    },
+    "packages/web/features/alpha/deep/zz.view-model.ts": {
+      "zz:web/features/{feature}/**/*.view-model.ts/imports": {
+        "path": "packages/zzprobe/nowhere.ts",
+        "kind": "local"
+      },
+      "effect/Effect": {
+        "path": "zz/effect/Effect",
+        "kind": "local"
+      }
+    },
+    "packages/web/features/alpha/deep/zz.view-model.test.ts": {
+      "zz:web/features/{feature}/**/*.view-model.test.ts/imports": {
+        "path": "packages/zzprobe/nowhere.ts",
+        "kind": "local"
+      }
+    },
+    "packages/web/features/alpha/deep/zz.view.test.ts": {
+      "zz:web/features/{feature}/**/*.view.test.ts/imports": {
+        "path": "packages/zzprobe/nowhere.ts",
+        "kind": "local"
+      }
+    },
+    "packages/web/vite.config.ts": {
+      "zz:web/vite.config.ts/imports": {
+        "path": "packages/zzprobe/nowhere.ts",
+        "kind": "local"
+      }
+    },
+    "packages/web/src/hooks.server.test.ts": {
+      "zz:web/src/hooks.server.test.ts/imports": {
+        "path": "packages/zzprobe/nowhere.ts",
+        "kind": "local"
+      }
+    },
+    "packages/web/src/zzprobe.ts": {
+      "zz:web/src/imports": {
+        "path": "packages/zzprobe/nowhere.ts",
+        "kind": "local"
+      }
+    },
+    "packages/web/services/atom/zz-bridge.test.ts": {
+      "zz:web/services/atom/*-bridge.test.ts/imports": {
+        "path": "packages/zzprobe/nowhere.ts",
+        "kind": "local"
+      }
+    },
+    "packages/web/services/atom/zz.shared.test.ts": {
+      "zz:web/services/atom/*.shared.test.ts/imports": {
+        "path": "packages/zzprobe/nowhere.ts",
+        "kind": "local"
+      }
+    },
+    "packages/web/services/data-access/zz.server.test.ts": {
+      "zz:web/services/data-access/*.server.test.ts/imports": {
+        "path": "packages/zzprobe/nowhere.ts",
+        "kind": "local"
+      }
+    },
+    "packages/web/services/bridge/zz.test.ts": {
+      "zz:web/services/bridge/*.test.ts/imports": {
+        "path": "packages/zzprobe/nowhere.ts",
+        "kind": "local"
+      }
+    },
+    "packages/web/services/zzprobe.ts": {
+      "zz:web/services/imports": {
+        "path": "packages/zzprobe/nowhere.ts",
+        "kind": "local"
+      }
+    },
+    "packages/web/test/typed-handler.test.ts": {
+      "zz:web/test/typed-handler.test.ts/imports": {
+        "path": "packages/zzprobe/nowhere.ts",
+        "kind": "local"
+      }
+    },
+    "packages/web/test/fixtures/zz.test.ts": {
+      "zz:web/test/fixtures/*.test.ts/imports": {
+        "path": "packages/zzprobe/nowhere.ts",
+        "kind": "local"
+      }
+    },
+    "packages/web/test/zzprobe.ts": {
+      "zz:web/test/imports": {
+        "path": "packages/zzprobe/nowhere.ts",
+        "kind": "local"
+      }
+    },
+    "packages/web/zzprobe.ts": {
+      "zz:web/imports": {
+        "path": "packages/zzprobe/nowhere.ts",
+        "kind": "local"
+      }
+    },
+    "packages/web/services/atom/zz.shared.ts": {
+      "effect/Effect": {
+        "path": "zz/effect/Effect",
+        "kind": "local"
+      }
+    },
+    "packages/web/services/data-access/zz.atoms.ts": {
+      "effect/Effect": {
+        "path": "zz/effect/Effect",
+        "kind": "local"
+      }
+    },
+    "packages/web/services/format/zz.shared.ts": {
+      "effect/Effect": {
+        "path": "zz/effect/Effect",
+        "kind": "local"
+      }
+    }
+  },
+  "exists": [
+    "packages/zzprobe/anywhere.ts",
+    "packages/contracts/zzprobe.ts",
+    "packages/infra/vitest.config.ts",
+    "packages/infra/src/zz.test.ts",
+    "packages/infra/smoke/zz.smoke.test.ts",
+    "packages/infra/zzprobe.ts",
+    "packages/zzprobe/outsider.ts",
+    "packages/identity/vitest.config.ts",
+    "packages/identity/src/auth/zz.integration.test.ts",
+    "packages/identity/src/auth/id-token-claims.test.ts",
+    "packages/identity/src/auth/zzprobe.ts",
+    "packages/identity/src/http/zz.test.ts",
+    "packages/identity/src/mail/zz.integration.test.ts",
+    "packages/identity/src/mail/zz.test.ts",
+    "packages/identity/src/pages/zz.test.ts",
+    "packages/identity/src/seed/zz.integration.test.ts",
+    "packages/identity/src/seed/identity-seed.test.ts",
+    "packages/identity/src/scripts/zzprobe.ts",
+    "packages/identity/src/test-utils/zzprobe.ts",
+    "packages/identity/src/platform/worker/zzprobe.ts",
+    "packages/identity/zzprobe.ts",
+    "packages/components/vite.config.ts",
+    "packages/components/primitives/zz.stories.svelte",
+    "packages/components/primitives/zz.test.ts",
+    "packages/components/primitives/zz/zz.stories.svelte",
+    "packages/components/primitives/zz/zz.test.ts",
+    "packages/components/primitives/zzprobe.ts",
+    "packages/components/patterns/zz.stories.svelte",
+    "packages/components/patterns/zz.test.ts",
+    "packages/components/patterns/zzprobe.ts",
+    "packages/components/providers/zz.test.ts",
+    "packages/components/test/zzprobe.ts",
+    "packages/components/.storybook/zzprobe.ts",
+    "packages/components/zzprobe.ts",
+    "packages/web/features/alpha/zz.view.svelte",
+    "packages/web/features/alpha/zz.view-model.ts",
+    "packages/web/features/alpha/zz.view-model.test.ts",
+    "packages/web/features/alpha/zz.view.test.ts",
+    "packages/web/features/alpha/__tests__/zz.integration.test.ts",
+    "packages/web/features/alpha/__tests__/test-zz-page.svelte",
+    "packages/web/features/alpha/deep/zz.view.svelte",
+    "packages/web/features/alpha/deep/zz.view-model.ts",
+    "packages/web/features/alpha/deep/zz.view-model.test.ts",
+    "packages/web/features/alpha/deep/zz.view.test.ts",
+    "packages/web/vite.config.ts",
+    "packages/web/src/hooks.server.test.ts",
+    "packages/web/src/zzprobe.ts",
+    "packages/web/services/atom/zz-bridge.test.ts",
+    "packages/web/services/atom/zz.shared.test.ts",
+    "packages/web/services/data-access/zz.server.test.ts",
+    "packages/web/services/bridge/zz.test.ts",
+    "packages/web/services/zzprobe.ts",
+    "packages/web/test/typed-handler.test.ts",
+    "packages/web/test/fixtures/zz.test.ts",
+    "packages/web/test/zzprobe.ts",
+    "packages/web/zzprobe.ts",
+    "packages/web/services/atom/zz.shared.ts",
+    "packages/web/services/data-access/zz.atoms.ts",
+    "packages/web/services/format/zz.shared.ts",
+    "packages/contracts/vitest.config.ts",
+    "packages/infra/alchemy.run.ts",
+    "packages/identity/src/test-utils/global-setup.ts",
+    "packages/components/.storybook/main.ts",
+    "packages/web/test/fixtures/zzprobe.ts",
+    "packages/infra/zzprobe/stray.ts",
+    "packages/identity/zzprobe/stray.ts",
+    "packages/components/zzprobe/stray.ts",
+    "packages/web/zzprobe/stray.ts",
+    "packages/contracts/zzprobe-stray.ts",
+    "packages/contracts/src/zzprobe-stray.ts",
+    "packages/contracts/src/deep/zzprobe-stray.ts",
+    "packages/contracts/deep/zzprobe-stray.ts",
+    "packages/infra/zzprobe-stray.ts",
+    "packages/infra/src/zzprobe-stray.ts",
+    "packages/infra/src/stack/zzprobe-stray.ts",
+    "packages/infra/smoke/zzprobe-stray.ts",
+    "packages/identity/zzprobe-stray.ts",
+    "packages/identity/src/zzprobe-stray.ts",
+    "packages/identity/src/auth/zzprobe-stray.ts",
+    "packages/identity/src/http/zzprobe-stray.ts",
+    "packages/identity/src/mail/zzprobe-stray.ts",
+    "packages/identity/src/pages/zzprobe-stray.ts",
+    "packages/identity/src/seed/zzprobe-stray.ts",
+    "packages/identity/src/scripts/zzprobe-stray.ts",
+    "packages/identity/src/test-utils/zzprobe-stray.ts",
+    "packages/identity/src/platform/zzprobe-stray.ts",
+    "packages/identity/src/platform/worker/zzprobe-stray.ts",
+    "packages/components/zzprobe-stray.ts",
+    "packages/components/primitives/zzprobe-stray.ts",
+    "packages/components/primitives/zz/zzprobe-stray",
+    "packages/components/patterns/zzprobe-stray.ts",
+    "packages/components/providers/zzprobe-stray.ts",
+    "packages/components/test/zzprobe-stray.ts",
+    "packages/components/.storybook/zzprobe-stray.ts",
+    "packages/web/zzprobe-stray.ts",
+    "packages/web/features/zzprobe-stray.ts",
+    "packages/web/features/alpha/zzprobe-stray.ts",
+    "packages/web/features/alpha/__tests__/zzprobe-stray.ts",
+    "packages/web/features/alpha/deep/zzprobe-stray.ts",
+    "packages/web/src/zzprobe-stray.ts",
+    "packages/web/src/deep/zzprobe-stray.ts",
+    "packages/web/services/zzprobe-stray.ts",
+    "packages/web/services/atom/zzprobe-stray.ts",
+    "packages/web/services/data-access/zzprobe-stray.ts",
+    "packages/web/services/format/zzprobe-stray.ts",
+    "packages/web/services/bridge/zzprobe-stray",
+    "packages/web/test/zzprobe-stray.ts",
+    "packages/web/test/fixtures/zzprobe-stray",
+    "packages/web/test/handlers/zzprobe-stray",
+    "packages/web/test/bridge/zzprobe-stray.ts",
+    "packages/web/test/kit/zzprobe-stray.ts",
+    "packages/components/primitives/zz.svelte",
+    "packages/components/primitives/zz/zz.svelte",
+    "packages/components/patterns/zz.svelte",
+    "packages/contracts/src/zz-probe-stray.ts",
+    "packages/contracts/src/deep/zz-probe-stray.ts",
+    "packages/infra/zzProbeStray.ts",
+    "packages/infra/src/zzProbeStray.ts",
+    "packages/infra/src/stack/zzProbeStray.ts",
+    "packages/infra/smoke/zzProbeStray.ts",
+    "packages/identity/zzProbeStray.ts",
+    "packages/identity/src/zzProbeStray.ts",
+    "packages/identity/src/auth/zzProbeStray.ts",
+    "packages/identity/src/http/zzProbeStray.ts",
+    "packages/identity/src/mail/zzProbeStray.ts",
+    "packages/identity/src/pages/zzProbeStray.ts",
+    "packages/identity/src/seed/zzProbeStray.ts",
+    "packages/identity/src/scripts/zzProbeStray.ts",
+    "packages/identity/src/test-utils/zzProbeStray.ts",
+    "packages/identity/src/platform/zzProbeStray.ts",
+    "packages/identity/src/platform/worker/zzProbeStray.ts",
+    "packages/components/zzProbeStray.ts",
+    "packages/components/primitives/zzProbeStray.ts",
+    "packages/components/primitives/zz/zzProbeStray.ts",
+    "packages/components/patterns/zzProbeStray.ts",
+    "packages/components/providers/zzProbeStray.ts",
+    "packages/components/test/zzProbeStray.ts",
+    "packages/components/.storybook/zzProbeStray.ts",
+    "packages/web/zzProbeStray.ts",
+    "packages/web/features/zzProbeStray.ts",
+    "packages/web/features/zzProbeStray/zzprobe.ts",
+    "packages/web/features/alpha/zzProbeStray.ts",
+    "packages/web/features/alpha/__tests__/zzProbeStray.ts",
+    "packages/web/features/alpha/deep/zzProbeStray.ts",
+    "packages/web/src/zzProbeStray.ts",
+    "packages/web/src/deep/zzProbeStray.ts",
+    "packages/web/services/zzProbeStray.ts",
+    "packages/web/services/atom/zzProbeStray.ts",
+    "packages/web/services/data-access/zzProbeStray.ts",
+    "packages/web/services/format/zzProbeStray.ts",
+    "packages/web/services/bridge/zzProbeStray.ts",
+    "packages/web/test/zzProbeStray.ts",
+    "packages/web/test/fixtures/zzProbeStray.ts",
+    "packages/web/test/handlers/zzProbeStray.ts",
+    "packages/web/test/bridge/zzProbeStray.ts",
+    "packages/web/test/kit/zzProbeStray.ts"
+  ]
+}

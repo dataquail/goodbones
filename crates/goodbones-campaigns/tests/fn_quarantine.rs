@@ -47,9 +47,10 @@ fn an_edit_to_an_included_file_lets_a_module_that_timed_out_run_again() {
             pinned_now: Some("0"),
             clock: 0.0,
         });
-        let Err(error) = loaded else {
+        let Err(refused) = loaded else {
             panic!("the module ends");
         };
+        let error = refused.error;
         assert!(error.to_string().contains("ran past the 0.3 s"), "{error}");
         console.printed().len()
     };

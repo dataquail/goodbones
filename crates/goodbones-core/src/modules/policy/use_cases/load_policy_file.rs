@@ -8,7 +8,7 @@ use crate::kernel::paths;
 use crate::kernel::value::Value;
 use crate::modules::manifest::domain::manifest::UninstalledExtension;
 use crate::modules::manifest::infrastructure::manifest_file::{
-    find_manifest_file, read_manifest_file,
+    ManifestFile, find_manifest_file, read_manifest_file,
 };
 use crate::modules::policy::load::{LoadPolicyInput, LoadedPolicy, PolicyExtension, load_policy};
 use crate::ports::{FileSystem, Language, ModuleReader};
@@ -51,30 +51,66 @@ pub fn manifest_path_of(
     }
 }
 
-/// The policy, and the manifest's absolute path. Discovery, the read, the screen, the clock and
+/// A policy, and the manifest file it was loaded from.
+pub struct PolicyFile<'a> {
+    pub policy: LoadedPolicy<'a>,
+    /// The manifest's absolute path.
+    pub config_path: String,
+    /// What was read: the value, the positions, and every file that took part. A host that shows
+    /// the manifest (the language server) reads it from here rather than again.
+    pub read: ManifestFile,
+}
+
+/// Why a policy was not loaded, and the manifest as it was read when the refusal came after the
+/// read: a host can still place a decode error or a refused rule in it.
+pub struct PolicyFileRefused {
+    pub error: LoadError,
+    pub read: Option<Box<ManifestFile>>,
+}
+
+impl From<LoadError> for PolicyFileRefused {
+    fn from(error: LoadError) -> Self {
+        Self { error, read: None }
+    }
+}
+
+/// The policy, and the manifest it was read from. Discovery, the read, the screen, the clock and
 /// the load fail in that order, as the TypeScript host's do.
 pub fn load_policy_file_use_case<'a>(
     input: &LoadPolicyFileInput<'_, 'a>,
-) -> Result<(LoadedPolicy<'a>, String), LoadError> {
-    let config_path = manifest_path_of(input.file_system, input.repo_root, input.config)?;
+) -> Result<PolicyFile<'a>, PolicyFileRefused> {
+    let config_path = manifest_path_of(input.file_system, input.repo_root, input.config)
+        .map_err(LoadError::from)?;
     let read = read_manifest_file(input.file_system, input.modules, &config_path)?;
-    if let Some(screen) = input.screen {
-        screen(&config_path, &read.files, &read.manifest)?;
+    let loaded = (|| {
+        if let Some(screen) = input.screen {
+            screen(&config_path, &read.files, &read.manifest)?;
+        }
+        let now = now_of(input.pinned_now, input.clock)
+            .map_err(|error| LoadError::Thrown(error.to_string()))?;
+        load_policy(&LoadPolicyInput {
+            repo_root: input.repo_root,
+            config_path: &config_path,
+            manifest: &read.manifest,
+            locate: read.locate.as_ref(),
+            languages: input.languages,
+            file_system: input.file_system,
+            extensions: input.extensions,
+            uninstalled: input.uninstalled,
+            now,
+        })
+    })();
+    match loaded {
+        Ok(policy) => Ok(PolicyFile {
+            policy,
+            config_path,
+            read,
+        }),
+        Err(error) => Err(PolicyFileRefused {
+            error,
+            read: Some(Box::new(read)),
+        }),
     }
-    let now = now_of(input.pinned_now, input.clock)
-        .map_err(|error| LoadError::Thrown(error.to_string()))?;
-    let policy = load_policy(&LoadPolicyInput {
-        repo_root: input.repo_root,
-        config_path: &config_path,
-        manifest: &read.manifest,
-        locate: read.locate.as_ref(),
-        languages: input.languages,
-        file_system: input.file_system,
-        extensions: input.extensions,
-        uninstalled: input.uninstalled,
-        now,
-    })?;
-    Ok((policy, config_path))
 }
 
 /// The same composition for a manifest the host holds as a value, as if it were
@@ -96,4 +132,62 @@ pub fn load_policy_value_use_case<'a>(
         uninstalled: input.uninstalled,
         now,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{LoadPolicyFileInput, PolicyFileRefused, load_policy_file_use_case};
+    use crate::testing::FileSystemFake;
+
+    fn load(fs: &FileSystemFake) -> Option<PolicyFileRefused> {
+        load_policy_file_use_case(&LoadPolicyFileInput {
+            repo_root: "/repo",
+            config: None,
+            languages: &[],
+            file_system: fs,
+            modules: None,
+            extensions: &[],
+            uninstalled: &[],
+            screen: None,
+            pinned_now: None,
+            clock: 0.0,
+        })
+        .err()
+    }
+
+    #[test]
+    fn a_manifest_refused_after_its_read_hands_back_what_was_read() {
+        let fs = FileSystemFake::new(
+            Vec::<String>::new(),
+            &[
+                (
+                    "/repo/architecture.yaml",
+                    "resolve: {}\ntree:\n  src/:\n    include: src.yaml\n",
+                ),
+                ("/repo/src.yaml", "bogus: 1\n"),
+            ],
+        );
+        let refused = load(&fs).unwrap();
+        let read = refused.read.unwrap();
+        assert_eq!(read.config_path, "/repo/architecture.yaml");
+        assert_eq!(read.files.len(), 2);
+        assert!(read.locate.is_some());
+        assert!(
+            refused.error.to_string().contains("bogus"),
+            "{}",
+            refused.error
+        );
+    }
+
+    #[test]
+    fn a_manifest_not_found_has_nothing_read() {
+        let refused = load(&FileSystemFake::new(Vec::<String>::new(), &[])).unwrap();
+        assert!(refused.read.is_none());
+        assert!(
+            refused
+                .error
+                .to_string()
+                .contains("no architecture manifest found")
+        );
+    }
 }

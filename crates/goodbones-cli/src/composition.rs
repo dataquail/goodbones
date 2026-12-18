@@ -160,7 +160,8 @@ fn load_policy_running<'h>(
         screen: Some(&import_functions),
         ..input_of(host, config, &[&campaigns, &CargoExtension])
     })
-    .map_err(|error| CliFailure::of_load(&error))
+    .map(|loaded| (loaded.policy, loaded.config_path))
+    .map_err(|refused| CliFailure::of_load(&refused.error))
 }
 
 /// The campaigns evaluated over another tree on disk, at `root`, through the policy it holds: the

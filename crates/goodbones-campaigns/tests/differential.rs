@@ -295,8 +295,8 @@ fn dump_case(dir: &Path) -> Json {
         pinned_now: Some("0"),
         clock: 0.0,
     });
-    let policy = match loaded {
-        Ok((policy, _)) => policy,
+    let policy = match loaded.map_err(|refused| refused.error) {
+        Ok(loaded) => loaded.policy,
         Err(LoadError::Thrown(message)) => {
             return json!({ "load": { "thrown": scrub(&message, &root) } });
         }

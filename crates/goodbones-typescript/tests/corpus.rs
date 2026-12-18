@@ -10,7 +10,7 @@ use std::path::Path;
 
 fn read(root: &str, file: &str) -> Option<String> {
     let bytes = std::fs::read(Path::new(root).join(file)).ok()?;
-    Some(String::from_utf8_lossy(&bytes).into_owned())
+    Some(goodbones_core::ports::decode_text(&bytes))
 }
 
 #[test]

@@ -14,8 +14,8 @@ use std::process::ExitCode;
 
 fn read(root: &str, file: &str) -> Option<String> {
     let bytes = std::fs::read(std::path::Path::new(root).join(file)).ok()?;
-    // As Node's `readFileSync(…, "utf8")`: invalid sequences become U+FFFD.
-    Some(String::from_utf8_lossy(&bytes).into_owned())
+    // As Node's `readFileSync(…, "utf8")`, through the core's one definition of it.
+    Some(goodbones_core::ports::decode_text(&bytes))
 }
 
 fn main() -> ExitCode {

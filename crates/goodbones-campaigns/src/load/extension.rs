@@ -29,16 +29,21 @@ use goodbones_core::modules::policy::domain::surface::{
     compile_surface_rules, surface_rules_failing_their_probe,
 };
 use goodbones_core::modules::policy::load::{
-    Capabilities, ExtensionContext, KindRefusal, LoadedExtension, PolicyExtension,
+    Capabilities, ExtensionContext, KindRefusal, LoadedExtension, LoadedPolicy, PolicyExtension,
 };
-use goodbones_core::ports::syntax_matcher::SyntaxMatcher;
+use goodbones_core::ports::syntax_matcher::{SyntaxMatcher, SyntaxTree};
 use indexmap::IndexMap;
 
 use crate::kernel::value::text_of;
+use crate::load::read_ledgers::{LedgerRepositories, read_ledgers};
 use crate::modules::detectors::domain::compile::{
     CompiledCampaign, CompiledDetector, CompiledPerimeter, compile_campaigns,
 };
 use crate::modules::detectors::domain::probes::campaigns_failing_their_probe;
+use crate::modules::ledgers::domain::services::campaign_ledgers::CampaignLedgers;
+use crate::modules::ledgers::infrastructure::repositories::live::{
+    LedgerStore, ObjectiveLedgersLive, PlansLive, SectorRecordsLive,
+};
 use crate::modules::manifest::domain::lower::{
     END_STATE_ROOT, LowerContext, lower_campaigns, lower_end_state,
 };
@@ -55,11 +60,30 @@ pub struct CampaignPolicy {
     pub lowered: Vec<CampaignRule>,
     pub campaign_rules: Vec<CompiledCampaign>,
     pub ledger_dir: String,
+    /// What the ledgers, sector records and plans said as the policy loaded.
+    pub ledgers: CampaignLedgers,
     pub reports: Option<Rc<dyn ReportSource>>,
     pub matchers: Vec<(String, Rc<dyn SyntaxMatcher>)>,
 }
 
 impl CampaignPolicy {
+    /// The extensions past the packs' own that a campaign's scope widens the walk to.
+    pub fn widened_extensions(&self) -> Vec<String> {
+        let all = self.campaign_rules.iter().flat_map(|rule| &rule.extensions);
+        unique(all.cloned().collect())
+    }
+
+    /// The file's syntax tree, by the matcher of the language its path routes to.
+    pub fn parse(
+        &self,
+        policy: &LoadedPolicy<'_>,
+        file: &str,
+        text: &str,
+    ) -> Option<Box<dyn SyntaxTree>> {
+        let language = policy.capabilities().language_of(file)?;
+        self.matcher_for(language.id())?.parse(file, text)
+    }
+
     /// The matcher for a language, if the host composed one.
     pub fn matcher_for(&self, language: &str) -> Option<&dyn SyntaxMatcher> {
         matcher_in(&self.matchers, language)
@@ -441,14 +465,33 @@ impl PolicyExtension for CampaignsExtension {
 
         let refusals = kind_refusals_at_probes(context.capabilities, &campaign_rules);
 
+        // The family's composition point: the ledgers are read through the host's file system.
+        let ledger_dir = spec
+            .ledger
+            .clone()
+            .unwrap_or_else(|| DEFAULT_LEDGER_DIR.to_owned());
+        let store = LedgerStore {
+            file_system: context.file_system,
+            repo_root: context.repo_root.into(),
+            ledger_dir: ledger_dir.as_str().into(),
+        };
+        let ledgers = read_ledgers(
+            LedgerRepositories {
+                ledgers: &ObjectiveLedgersLive(store.clone()),
+                sector_records: &SectorRecordsLive(store.clone()),
+                plans: &PlansLive(store),
+            },
+            &ledger_dir,
+            &campaign_rules,
+        )
+        .map_err(|detail| refused(config_path, detail))?;
+
         Ok(LoadedExtension {
             value: Box::new(CampaignPolicy {
                 lowered,
                 campaign_rules,
-                ledger_dir: spec
-                    .ledger
-                    .clone()
-                    .unwrap_or_else(|| DEFAULT_LEDGER_DIR.to_owned()),
+                ledger_dir,
+                ledgers,
                 reports: self.reports.clone(),
                 matchers: self.matchers.clone(),
             }),

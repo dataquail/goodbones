@@ -213,6 +213,8 @@ pub struct Crate {
     pub proc_macro: bool,
     pub workspace_member: bool,
     pub targets: Vec<Target>,
+    /// The roots of the targets that lie outside the repository, which are no `targets`.
+    pub outside_roots: Vec<String>,
     pub dependencies: Vec<Dependency>,
     /// `[features]`: each feature and what it turns on.
     pub features: IndexMap<String, Vec<String>>,

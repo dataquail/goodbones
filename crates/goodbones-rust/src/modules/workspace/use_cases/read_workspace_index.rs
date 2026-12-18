@@ -5,6 +5,7 @@
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::rc::Rc;
 
+use goodbones_core::kernel::paths;
 use goodbones_core::ports::FileSystem;
 use indexmap::IndexMap;
 use syn::Item;
@@ -480,15 +481,19 @@ fn crate_targets(
     dir: &str,
     package: &PackageSection,
     limits: &mut Vec<String>,
+    outside: &mut Vec<String>,
 ) -> Vec<(TargetKind, String, String)> {
     let mut targets = Vec::new();
     for (kind, name, root) in written_targets(fs, dir, package) {
         match inside(&root) {
             Some(root) => targets.push((kind, name, root)),
-            None => limits.push(format!(
-                "the {} target `{name}` has its root outside the repository",
-                kind.as_str()
-            )),
+            None => {
+                limits.push(format!(
+                    "the {} target `{name}` has its root outside the repository",
+                    kind.as_str()
+                ));
+                outside.push(paths::normalize(&root));
+            }
         }
     }
     targets
@@ -907,7 +912,9 @@ pub fn read_workspace_index(
             });
         }
         let mut limits = one.limits.clone();
-        let targets: Vec<Target> = crate_targets(fs, &one.dir, &one.package, &mut limits)
+        let mut outside_roots = Vec::new();
+        let written = crate_targets(fs, &one.dir, &one.package, &mut limits, &mut outside_roots);
+        let targets: Vec<Target> = written
             .into_iter()
             .map(|(kind, name, root)| Target {
                 kind,
@@ -936,6 +943,7 @@ pub fn read_workspace_index(
             proc_macro: one.package.proc_macro,
             workspace_member: one.member,
             targets,
+            outside_roots,
             dependencies,
             features: one.package.features.clone(),
             lints_workspace: one.package.lints_workspace,
@@ -1154,7 +1162,7 @@ mod tests {
                 ),
                 (
                     "a/Cargo.toml",
-                    "[package]\nname = \"a\"\nworkspace = \"..\"\n[lints]\nworkspace = true\n[features]\nfull = [\"dep:x\"]\n[dependencies]\nx = { version = \"1\", optional = true }\nodd = 3\n",
+                    "[package]\nname = \"a\"\nworkspace = \"..\"\n[[bin]]\nname = \"far\"\npath = \"../../far.rs\"\n[lints]\nworkspace = true\n[features]\nfull = [\"dep:x\"]\n[dependencies]\nx = { version = \"1\", optional = true }\nodd = 3\n",
                 ),
                 ("a/src/lib.rs", "#![forbid(unsafe_code)]\n"),
                 ("a/src/main.rs", "fn main() {}\n"),
@@ -1171,6 +1179,7 @@ mod tests {
         assert!(a.dependencies[0].optional);
         let forbids: Vec<Option<bool>> = a.targets.iter().map(|one| one.forbids_unsafe).collect();
         assert_eq!(forbids, [Some(true), Some(false), None]);
+        assert_eq!(a.outside_roots, ["../far.rs"]);
         let unread: Vec<&str> = index.unread.iter().map(|(at, _)| at.as_str()).collect();
         assert_eq!(
             unread,

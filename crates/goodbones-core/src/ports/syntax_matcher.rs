@@ -7,11 +7,12 @@ use indexmap::IndexMap;
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
-/// Zero-based line and column.
+/// Zero-based line and column. Signed: another tool's diagnostic may carry line or column 0 where
+/// it means "the file", which zero-based is -1 — before every declaration, so anchored on none.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 pub struct Position {
-    pub line: u32,
-    pub column: u32,
+    pub line: i64,
+    pub column: i64,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]

@@ -8,6 +8,7 @@ use indexmap::IndexMap;
 
 use crate::kernel::facts::BindingKind;
 use crate::kernel::js_regex::{JsRegex, JsRegexError};
+use crate::kernel::js_text::is_js_whitespace;
 use crate::kernel::manifest_path::{ManifestPath, Segment};
 use crate::kernel::value::Object;
 use crate::modules::manifest::domain::expand::{Substitution, fragment_of};
@@ -81,12 +82,12 @@ fn alternatives_of(key: &str) -> Vec<String> {
         .enumerate()
         .map(|(index, one)| {
             let one = if index > 0 {
-                one.trim_start_matches(is_js_space)
+                one.trim_start_matches(is_js_whitespace)
             } else {
                 one
             };
             let one = if index < last {
-                one.trim_end_matches(is_js_space)
+                one.trim_end_matches(is_js_whitespace)
             } else {
                 one
             };
@@ -94,10 +95,6 @@ fn alternatives_of(key: &str) -> Vec<String> {
         })
         .filter(|one| !one.is_empty())
         .collect()
-}
-
-fn is_js_space(one: char) -> bool {
-    one.is_whitespace() || one == '\u{feff}'
 }
 
 /// Expands the first alias the glob is, or starts with.

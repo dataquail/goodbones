@@ -3,3 +3,4 @@
 
 pub mod errors;
 pub mod facts;
+pub mod js_regex;

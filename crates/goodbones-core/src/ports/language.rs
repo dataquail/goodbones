@@ -4,6 +4,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::kernel::errors::ScopeInvalid;
 use crate::kernel::facts::{BindingKind, DeclarationKind};
+use crate::kernel::js_regex::JsRegex;
 use crate::ports::fact_extractor::FactExtractor;
 use crate::ports::module_resolver::ModuleResolver;
 
@@ -24,10 +25,11 @@ impl ExportFix {
 
 /// One `resolve.scopes` entry: the files it covers, the language that reads them, and that
 /// language's own options, which the pack decodes and refuses what it does not understand.
+/// `options` is opaque to the core, in the order the manifest wrote its keys.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ResolveScope {
-    /// A JavaScript regular-expression source matched against a file's path.
-    pub files: String,
+    /// A JavaScript regular expression matched against a file's path.
+    pub files: JsRegex,
     pub language: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub options: Option<serde_json::Value>,
@@ -39,9 +41,14 @@ pub trait Language {
     fn id(&self) -> &str;
     /// The extensions of a source file the walker visits, with the dot.
     fn extensions(&self) -> &[String];
-    /// JavaScript regular-expression sources for files carrying one of those extensions that are
-    /// not source (`\.d\.ts$`).
-    fn ignored_files(&self) -> &[String];
+    /// Files carrying one of those extensions that are not source (`\.d\.ts$`).
+    fn ignored_files(&self) -> &[JsRegex];
+    /// Whether a file is one of [`Language::ignored_files`].
+    fn is_ignored(&self, file: &str) -> bool {
+        self.ignored_files()
+            .iter()
+            .any(|pattern| pattern.test(file))
+    }
     /// The files whose presence makes a folder a package of this language.
     fn package_markers(&self) -> &[String];
     /// The folder names a package keeps its source under, in order of preference.

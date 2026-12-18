@@ -7,11 +7,13 @@ use goodbones_campaigns::infrastructure::campaign_functions_live::CampaignFuncti
 use goodbones_campaigns::infrastructure::report_source_live::ReportSourceLive;
 use goodbones_campaigns::infrastructure::syntax_matcher_live::AstGrepMatcher;
 use goodbones_campaigns::load::extension::CampaignsExtension;
+use goodbones_campaigns::modules::ledgers::domain::base_side::BaseSide;
 use goodbones_campaigns::modules::ledgers::domain::ports::repositories::LedgerRepositories;
 use goodbones_campaigns::modules::ledgers::infrastructure::clients::measure_commands_live::MeasureCommandsLive;
 use goodbones_campaigns::modules::ledgers::infrastructure::repositories::live::{
     LedgerStore, ObjectiveLedgersLive, PlansLive, SectorRecordsLive,
 };
+use goodbones_core::infrastructure::FileSystemLive;
 use goodbones_core::kernel::errors::LoadError;
 use goodbones_core::kernel::value::Value;
 use goodbones_core::modules::policy::load::{LoadedPolicy, PolicyExtension};
@@ -27,8 +29,9 @@ use goodbones_rust::{RustLanguage, rust_language};
 use goodbones_typescript::{TypescriptLanguage, typescript_language};
 
 use crate::domain::CliFailure;
+use crate::evaluation::{Tree, family_of};
 use crate::host::Host;
-use crate::infrastructure::CargoWorkspaceLive;
+use crate::infrastructure::{CargoWorkspaceLive, WorkspaceLive};
 
 /// The language packs this bin carries. The Rust pack reads its workspace index through the
 /// file system it is handed, so it is built per tree.
@@ -148,6 +151,44 @@ pub fn load_policy_from_file<'h>(
         ..input_of(host, config, &[&campaigns, &CargoExtension])
     })
     .map_err(|error| CliFailure::of_load(&error))
+}
+
+/// The campaigns evaluated over another tree on disk, at `root`, through the policy it holds: the
+/// packs, the file system and the walker are built over it, so nothing there is read from here.
+pub fn evaluate_base_tree(
+    host: &Host<'_>,
+    root: &str,
+    roots: &[String],
+) -> Result<BaseSide, CliFailure> {
+    let file_system = FileSystemLive::new(root);
+    let packs = packs(&file_system);
+    let languages = packs.languages();
+    let cargo = packs.cargo_workspace();
+    let workspace = WorkspaceLive::new(root, host.collation);
+    let there = Host {
+        repo_root: root.to_owned(),
+        languages: &languages,
+        file_system: &file_system,
+        workspace: &workspace,
+        cargo: &cargo,
+        config: host.config.clone(),
+        now: host.now.clone(),
+        ..*host
+    };
+    let (policy, _) = load_policy_from_file(&there, there.config.as_deref())?;
+    let tree = Tree {
+        policy: &policy,
+        file_system: &file_system,
+        workspace: &workspace,
+        cargo: &cargo,
+        collation: host.collation,
+        roots,
+    };
+    let evaluations = match family_of(&policy) {
+        Some(family) => tree.campaigns(family)?,
+        None => Vec::new(),
+    };
+    Ok(BaseSide::of(&evaluations))
 }
 
 /// A manifest the host holds as a value, as if it were `architecture.yaml`. It has no file for a

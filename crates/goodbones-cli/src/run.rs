@@ -1,13 +1,16 @@
 //! Reads argv and dispatches (`packages/cli/src/run.ts`): the policy, run with no linter in the
 //! loop. Each verb is a use-case and a renderer; this file only chooses between them.
 
+use goodbones_campaigns::modules::ledgers::infrastructure::clients::ledgers_at_live::LedgersAtLive;
 use goodbones_core::modules::baseline::infrastructure::baseline_repository_live::BaselineRepositoryLive;
 
 use goodbones_cargo::{cargo_of, explain_manifest_use_case};
 use goodbones_core::kernel::clock::iso_date;
 use goodbones_core::kernel::paths;
 
-use crate::composition::{js_engine, ledgers, load_policy_from_file, manifest_path_of};
+use crate::composition::{
+    evaluate_base_tree, js_engine, ledgers, load_policy_from_file, manifest_path_of,
+};
 use crate::domain::CliFailure;
 use crate::domain::campaign_args::Argv;
 use crate::evaluation::{Tree, family_of};
@@ -123,7 +126,8 @@ pub fn run(host: &Host<'_>, argv: &[String]) -> Result<(), CliFailure> {
         "campaigns" | "objectives" => {
             let manifest_path = manifest_path_of(host, config)?;
             let family = family_of(&policy);
-            let ledgers = ledgers(host, family.map_or("", |one| &one.ledger_dir));
+            let ledger_dir = family.map_or("", |one| one.ledger_dir.as_str());
+            let ledgers = ledgers(host, ledger_dir);
             let verbs = CampaignVerbs {
                 tree: Tree {
                     roots: &default,
@@ -132,6 +136,14 @@ pub fn run(host: &Host<'_>, argv: &[String]) -> Result<(), CliFailure> {
                 config_path: &manifest_path,
                 repositories: ledgers.repositories(),
                 author: host.author,
+                git: host.git,
+                ledgers_at: &LedgersAtLive {
+                    git: host.git,
+                    ledger_dir,
+                },
+                base_sides: host.base_sides,
+                evaluate_base: &|root, roots| evaluate_base_tree(host, root, roots),
+                manifest: config,
                 argv: Argv(rest),
             };
             let answer = if command == "campaigns" {
@@ -141,7 +153,7 @@ pub fn run(host: &Host<'_>, argv: &[String]) -> Result<(), CliFailure> {
             };
             host.terminal
                 .out(&interface::campaigns::render(&answer, json));
-            Ok(())
+            answer.failure().map_or(Ok(()), Err)
         }
         "check" => {
             let manifest_path = manifest_path_of(host, config)?;

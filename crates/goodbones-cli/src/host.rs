@@ -1,7 +1,9 @@
 //! What the composition root hands every command: the repository, the packs, the ports, and
 //! what the environment pins.
 
-use goodbones_campaigns::modules::ledgers::domain::ports::clients::AuthorClient;
+use goodbones_campaigns::modules::ledgers::domain::ports::clients::{
+    AuthorClient, BaseSidesClient, GitClient,
+};
 use goodbones_cargo::CargoWorkspaceClient;
 use goodbones_core::kernel::ordering::Collation;
 use goodbones_core::ports::{FileSystem, Language};
@@ -22,6 +24,9 @@ pub struct Host<'h> {
     pub terminal: &'h dyn Terminal,
     /// Who a ledger's record names when `--by` does not say.
     pub author: &'h dyn AuthorClient,
+    pub git: &'h dyn GitClient,
+    /// The base trees already evaluated.
+    pub base_sides: &'h dyn BaseSidesClient,
     /// The order `localeCompare` sorts by in this process's locale.
     pub collation: &'h Collation,
     /// `ARCHITECTURE_CONFIG`: the manifest, named rather than discovered.

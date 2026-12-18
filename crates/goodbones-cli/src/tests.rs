@@ -3,6 +3,8 @@
 use std::path::Path;
 
 use goodbones_campaigns::modules::ledgers::infrastructure::clients::author_fake::AuthorFake;
+use goodbones_campaigns::modules::ledgers::infrastructure::clients::base_sides_fake::BaseSidesFake;
+use goodbones_campaigns::modules::ledgers::infrastructure::clients::git_fake::GitFake;
 use goodbones_cargo::testing::CargoWorkspaceFake;
 use goodbones_core::infrastructure::FileSystemLive;
 use goodbones_core::kernel::ordering::Collation;
@@ -74,6 +76,8 @@ pub fn invoke(
             },
             terminal: &terminal,
             author: &author,
+            git: &GitFake::default(),
+            base_sides: &BaseSidesFake::default(),
             collation: &collation,
             config: None,
             now: None,
@@ -340,6 +344,8 @@ fn infer_writes_nothing_when_standard_input_ends_under_a_question() {
         writer: &writer,
         terminal: &terminal,
         author: &author,
+        git: &GitFake::default(),
+        base_sides: &BaseSidesFake::default(),
         collation: &collation,
         config: None,
         now: None,
@@ -379,6 +385,8 @@ fn the_notice_off_a_terminal_stands_when_infer_then_fails() {
         writer: &writer,
         terminal: &terminal,
         author: &author,
+        git: &GitFake::default(),
+        base_sides: &BaseSidesFake::default(),
         collation: &collation,
         config: None,
         now: None,

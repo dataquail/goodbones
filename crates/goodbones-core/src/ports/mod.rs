@@ -5,8 +5,12 @@ pub mod fact_extractor;
 pub mod file_system;
 pub mod language;
 pub mod module_resolver;
+pub mod syntax_matcher;
 
 pub use fact_extractor::FactExtractor;
 pub use file_system::{FileSystem, ReadError, decode_text};
 pub use language::{ExportFix, Language, ResolveScope};
 pub use module_resolver::{DependencyKind, ModuleResolver, ResolvedTarget};
+pub use syntax_matcher::{
+    Position, Range, SyntaxMatch, SyntaxMatcher, SyntaxRuleInvalid, SyntaxTree,
+};

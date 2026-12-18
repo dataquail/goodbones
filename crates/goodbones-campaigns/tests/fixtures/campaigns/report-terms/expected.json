@@ -262,12 +262,39 @@
             ]
           },
           "src/b.ts": {
-            "hits": [],
+            "hits": [
+              {
+                "subject": "#423b42ec",
+                "range": {
+                  "start": {
+                    "line": 0,
+                    "column": 0
+                  },
+                  "end": {
+                    "line": 0,
+                    "column": 0
+                  }
+                }
+              },
+              {
+                "subject": "m#no-undef#f8c47c50",
+                "range": {
+                  "start": {
+                    "line": 1,
+                    "column": 15
+                  },
+                  "end": {
+                    "line": 1,
+                    "column": 15
+                  }
+                }
+              }
+            ],
             "explain": [
               {
                 "term": "report eslint file eslint.json",
-                "answer": false,
-                "count": 0
+                "answer": true,
+                "count": 2
               }
             ]
           }

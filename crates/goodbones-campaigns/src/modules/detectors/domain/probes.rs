@@ -7,6 +7,7 @@ use std::collections::HashSet;
 
 use goodbones_core::kernel::errors::ImportUnresolved;
 use goodbones_core::kernel::facts::SourceFacts;
+use goodbones_core::kernel::ordering::Collation;
 use goodbones_core::kernel::value::{Value, js_number};
 use goodbones_core::modules::policy::domain::imports::probe_target_of;
 use goodbones_core::ports::syntax_matcher::{SyntaxMatcher, SyntaxTree};
@@ -90,6 +91,8 @@ pub struct ProbeWorld {
     resolver: ProbeResolver,
     file_system: ProbeFileSystem,
     reports: ProbeReports,
+    /// The root's: a probe asks whether anything is found, never in what order.
+    collation: Collation,
     pub syntax: Option<Box<dyn SyntaxTree>>,
 }
 
@@ -112,7 +115,10 @@ impl ProbeWorld {
                         line: (number_of(one, "line").unwrap_or(f64::NAN) - 1.0).max(0.0),
                         column: (number_of(one, "column").unwrap_or(1.0) - 1.0).max(0.0),
                         code: text_of(one, "code").unwrap_or("").to_owned(),
-                        message: text_of(one, "message").unwrap_or("").to_owned(),
+                        message: text_of(one, "message")
+                            .unwrap_or("")
+                            .encode_utf16()
+                            .collect(),
                     })
                     .collect()
             })
@@ -136,6 +142,7 @@ impl ProbeWorld {
             resolver: ProbeResolver {
                 edges: probe_edges(probe),
             },
+            collation: Collation::root(),
             file_system: ProbeFileSystem { files },
             reports: ProbeReports {
                 path: path.clone(),
@@ -155,6 +162,7 @@ impl ProbeWorld {
             file_system: &self.file_system,
             syntax: self.syntax.as_deref(),
             reports: &self.reports,
+            collation: &self.collation,
         }
     }
 }

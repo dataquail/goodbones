@@ -79,8 +79,8 @@ fn position_at(source: &str, line: usize, byte_column: usize, byte_offset: usize
         .get(byte_offset.saturating_sub(byte_column)..byte_offset)
         .map_or(byte_column, |prefix| prefix.encode_utf16().count());
     Position {
-        line: u32::try_from(line).unwrap_or(u32::MAX),
-        column: u32::try_from(column).unwrap_or(u32::MAX),
+        line: i64::try_from(line).unwrap_or(i64::MAX),
+        column: i64::try_from(column).unwrap_or(i64::MAX),
     }
 }
 
@@ -136,6 +136,19 @@ fn before(left: Position, right: Position) -> bool {
     left.line < right.line || (left.line == right.line && left.column <= right.column)
 }
 
+/// An error and every cause under it, joined as the napi binding joins them: the top of the
+/// chain says only that the rule is wrong, and the last cause says how.
+fn with_causes(error: &dyn std::error::Error) -> String {
+    let mut sentence = error.to_string();
+    let mut cause = error.source();
+    while let Some(one) = cause {
+        sentence.push_str("\n |->");
+        sentence.push_str(&one.to_string());
+        cause = one.source();
+    }
+    sentence
+}
+
 struct LiveTree {
     root: AstGrep<Doc>,
     source: String,
@@ -184,10 +197,10 @@ impl SyntaxTree for LiveTree {
         let refused = |detail: String| SyntaxRuleInvalid { detail };
         let core: SerializableRuleCore =
             serde_json::from_value(serde_json::json!({ "rule": rule }))
-                .map_err(|error| refused(error.to_string()))?;
+                .map_err(|error| refused(with_causes(&error)))?;
         let matcher = core
             .get_matcher(DeserializeEnv::new(self.language))
-            .map_err(|error| refused(error.to_string()))?;
+            .map_err(|error| refused(with_causes(&error)))?;
         let names = metavariables_of(rule);
         Ok(self
             .root
@@ -321,9 +334,53 @@ mod tests {
         );
         assert_eq!(tree.anchor_at(Position { line: 4, column: 0 }), None);
         assert!(matcher.parse("src/a.rs", "fn main() {}").is_none());
-        assert!(
-            tree.find_all(&serde_json::json!({ "kind": "no_such_kind" }))
-                .is_err()
-        );
+        // Line 0 in another tool's report is -1 here: before every declaration.
+        let before_all = Position {
+            line: -1,
+            column: -1,
+        };
+        assert_eq!(tree.anchor_at(before_all), None);
+    }
+
+    #[test]
+    fn an_invalid_rule_is_refused_with_every_cause() {
+        let matcher = AstGrepMatcher::typescript();
+        let tree = matcher
+            .parse("src/a.ts", "const x = 1;")
+            .expect("a .ts file parses");
+        let detail_of = |rule: serde_json::Value| {
+            tree.find_all(&rule)
+                .expect_err("the rule is invalid")
+                .detail
+        };
+        // Each as `@ast-grep/napi` 0.45.3 throws it.
+        for (rule, detail) in [
+            (
+                serde_json::json!({ "all": [{ "kind": "nope" }] }),
+                "`rule` is not configured correctly.\n |->Rule contains invalid kind matcher.\n |->Invalid Kind\n |->Kind `nope` is invalid.",
+            ),
+            (
+                serde_json::json!({ "pattern": "" }),
+                "`rule` is not configured correctly.\n |->Rule contains invalid pattern matcher.\n |->No AST root is detected. Please check the pattern source ``.",
+            ),
+            (
+                serde_json::json!({ "regex": "(" }),
+                "`rule` is not configured correctly.\n |->Rule contains invalid regex matcher.\n |->Parsing text matcher fails.\n |->regex parse error:\n    (\n    ^\nerror: unclosed group",
+            ),
+            (
+                serde_json::json!({ "matches": "u" }),
+                "`rule` is not configured correctly.\n |->Rule contains invalid matches reference.\n |->Rule `u` is not defined.",
+            ),
+            (
+                serde_json::json!({}),
+                "`rule` is not configured correctly.\n |->Rule must have one positive matcher.",
+            ),
+            (
+                serde_json::json!({ "kind": 5 }),
+                "invalid type: integer `5`, expected a string",
+            ),
+        ] {
+            assert_eq!(detail_of(rule), detail);
+        }
     }
 }

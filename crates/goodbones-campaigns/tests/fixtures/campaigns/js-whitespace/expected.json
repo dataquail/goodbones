@@ -1,0 +1,87 @@
+{
+  "load": {
+    "ok": true
+  },
+  "lowered": [
+    {
+      "name": "campaign/lines",
+      "id": "lines",
+      "scope": [
+        "^src(/.*)?"
+      ],
+      "extensions": [],
+      "perimeter": {
+        "kind": "marker",
+        "marker": [
+          "^.*/context\\.ts$"
+        ]
+      },
+      "phases": [],
+      "objectives": [
+        {
+          "name": "campaign/lines/count",
+          "id": "count",
+          "campaign": "lines",
+          "message": "count (lines)",
+          "measure": {
+            "lines": true
+          },
+          "direction": "down",
+          "tolerance": 0,
+          "probes": {
+            "fires": [],
+            "ignores": []
+          }
+        }
+      ],
+      "onComplete": "keep"
+    }
+  ],
+  "campaigns": [
+    {
+      "id": "lines",
+      "files": [
+        "src/a/context.ts",
+        "src/a/x.ts"
+      ],
+      "objectives": {
+        "count": {
+          "src/a/context.ts": {
+            "measured": {
+              "of": 1,
+              "per": 0
+            }
+          },
+          "src/a/x.ts": {
+            "measured": {
+              "of": 3,
+              "per": 0
+            }
+          }
+        }
+      },
+      "sectors": [
+        {
+          "name": "nbsp",
+          "roots": [
+            "src/a"
+          ],
+          "files": [
+            "src/a/context.ts",
+            "src/a/x.ts"
+          ],
+          "marker": "src/a/context.ts",
+          "declaration": null,
+          "unmatchedOwns": []
+        }
+      ],
+      "legacy": [],
+      "shared": [],
+      "drift": [],
+      "sectorOf": {
+        "src/a/context.ts": "nbsp",
+        "src/a/x.ts": "nbsp"
+      }
+    }
+  ]
+}

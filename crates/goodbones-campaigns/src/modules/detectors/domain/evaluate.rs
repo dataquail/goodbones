@@ -7,7 +7,8 @@ use std::collections::HashSet;
 
 use goodbones_core::kernel::facts::{ExportSite, MemberSite, MemberSubject, SourceFacts};
 use goodbones_core::kernel::js_regex::JsRegex;
-use goodbones_core::kernel::ordering::locale_compare;
+use goodbones_core::kernel::js_text::is_js_whitespace;
+use goodbones_core::kernel::ordering::Collation;
 use goodbones_core::kernel::violation::{Violation, ViolationKind};
 use goodbones_core::modules::policy::domain::structure::siblings_of;
 use goodbones_core::ports::syntax_matcher::{
@@ -17,7 +18,7 @@ use goodbones_core::ports::{DependencyKind, FileSystem, ModuleResolver, Resolved
 use indexmap::IndexMap;
 use thiserror::Error;
 
-use crate::kernel::digest::{fnv1a, match_key_of};
+use crate::kernel::digest::{fnv1a_units, match_key_of};
 use crate::modules::detectors::domain::compile::{
     CompiledBinding, CompiledDetector, CompiledMeasure, CompiledMeasureSource, CompiledNarrowing,
     CompiledObjective, LEAF_ORDER, Target, Unit,
@@ -35,6 +36,8 @@ pub struct CampaignInput<'i> {
     pub file_system: &'i dyn FileSystem,
     pub syntax: Option<&'i dyn SyntaxTree>,
     pub reports: &'i dyn ReportSource,
+    /// The order the candidates are listed in: the process locale's, as `localeCompare` reads it.
+    pub collation: &'i Collation,
 }
 
 /// What an evaluation cannot answer, which the oracle throws: a rule the syntax engine cannot
@@ -232,9 +235,9 @@ fn identifier_at_start(text: &str) -> Option<&str> {
 
 /// `/^\s*\.\s*([A-Za-z_$][\w$]*)/`: the member accessed right after the root.
 fn accessed_member(rest: &str) -> Option<&str> {
-    let after = rest.trim_start_matches(char::is_whitespace);
+    let after = rest.trim_start_matches(is_js_whitespace);
     let after = after.strip_prefix('.')?;
-    identifier_at_start(after.trim_start_matches(char::is_whitespace))
+    identifier_at_start(after.trim_start_matches(is_js_whitespace))
 }
 
 /// A capture narrowed by what its root identifier is bound to.
@@ -325,18 +328,13 @@ fn matches_of(candidates: Vec<Candidate>) -> LeafAnswer {
     }
 }
 
-/// A diagnostic's position, as the matcher's zero-based integers.
+/// A diagnostic's position, as the matcher's zero-based integers. One before the file (a report's
+/// line 0) stays negative, so it anchors on nothing; a fractional one is taken down to the
+/// integer below it.
 fn position_of(line: f64, column: f64) -> Position {
-    let at = |value: f64| -> u32 {
-        if value.is_finite() && value >= 0.0 {
-            // Positions are small; a fractional one (a JSON report's) is truncated.
-            #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-            let whole = value as u32;
-            whole
-        } else {
-            0
-        }
-    };
+    // Saturating, and a diagnostic's numbers are finite.
+    #[allow(clippy::cast_possible_truncation)]
+    let at = |value: f64| value.floor() as i64;
     Position {
         line: at(line),
         column: at(column),
@@ -472,7 +470,7 @@ fn evaluate_leaf(
                     key: unique.next(format!(
                         "{}#{code}{}",
                         anchor.as_deref().unwrap_or(""),
-                        fnv1a(&diagnostic.message)
+                        fnv1a_units(&diagnostic.message)
                     )),
                     anchor,
                     range: Some(Range {
@@ -661,7 +659,7 @@ impl<'d, 'i, 'x> Evaluation<'d, 'i, 'x> {
             }
         }
         let mut all: Vec<Candidate> = by_key.into_values().collect();
-        all.sort_by(|left, right| locale_compare(&left.key, &right.key));
+        all.sort_by(|left, right| self.input.collation.compare(&left.key, &right.key));
         all
     }
 }
@@ -787,11 +785,6 @@ fn measure_source(
         // No function is loaded: the loader refuses a manifest that names one.
         CompiledMeasureSource::Fn(_) => f64::NAN,
     })
-}
-
-/// `\s` in a JavaScript regular expression.
-fn is_js_whitespace(one: char) -> bool {
-    one.is_whitespace() || one == '\u{feff}'
 }
 
 /// What one file contributes: to the sum, or to a ratio's two sums.

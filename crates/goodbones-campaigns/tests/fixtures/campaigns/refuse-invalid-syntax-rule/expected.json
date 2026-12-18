@@ -1,0 +1,5 @@
+{
+  "load": {
+    "thrown": "`rule` is not configured correctly.\n |->Rule contains invalid kind matcher.\n |->Invalid Kind\n |->Kind `nope` is invalid."
+  }
+}

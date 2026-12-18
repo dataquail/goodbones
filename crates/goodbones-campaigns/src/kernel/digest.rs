@@ -8,8 +8,17 @@ use goodbones_core::kernel::value::{Object, Value};
 
 /// FNV-1a over the text's UTF-16 code units, as eight lowercase hex digits.
 pub fn fnv1a(text: &str) -> String {
+    hash_of(text.encode_utf16())
+}
+
+/// [`fnv1a`] over units already in hand, which may hold a surrogate with no pair.
+pub fn fnv1a_units(units: &[u16]) -> String {
+    hash_of(units.iter().copied())
+}
+
+fn hash_of(units: impl Iterator<Item = u16>) -> String {
     let mut hash: u32 = 0x811c_9dc5;
-    for unit in text.encode_utf16() {
+    for unit in units {
         hash ^= u32::from(unit);
         hash = hash.wrapping_mul(0x0100_0193);
     }

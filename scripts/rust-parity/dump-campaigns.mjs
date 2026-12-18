@@ -7,7 +7,9 @@
 //   node scripts/rust-parity/dump-campaigns.mjs <case-dir>             # print one case
 //   node scripts/rust-parity/dump-campaigns.mjs --write <corpus-dir>   # rewrite every expected.json
 //
-// A case is a directory holding `repo/`, a repository with an `architecture.json`. The policy is
+// A case is a directory holding `repo/`, a repository with an `architecture.json`, and optionally
+// `locale`, the `LC_ALL` it is answered under (`en_US.UTF-8` without one): a process has one
+// locale, so `--write` runs each case in a process of its own. The policy is
 // loaded as the CLI loads it — the TypeScript pack with the ast-grep matcher, the campaigns
 // extension with the live report source — and `expected.json` is:
 //
@@ -17,7 +19,8 @@
 //   - `campaigns`: per campaign, the files it sees, each objective's hits, `explain` lines and
 //     measured parts per file, and the sectors its perimeter births.
 
-import { readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import * as path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -205,9 +208,16 @@ if (first === "--write") {
     const dir = path.join(corpus, name);
 
     if (!statSync(dir).isDirectory()) continue;
+    const localeFile = path.join(dir, "locale");
+    const locale = existsSync(localeFile) ? readFileSync(localeFile, "utf8").trim() : "en_US.UTF-8";
+
     writeFileSync(
       path.join(dir, "expected.json"),
-      `${JSON.stringify(await dumpCase(dir), null, 2)}\n`,
+      execFileSync(process.execPath, [fileURLToPath(import.meta.url), dir], {
+        encoding: "utf8",
+        env: { ...process.env, LC_ALL: locale },
+        maxBuffer: 64 * 1024 * 1024,
+      }),
     );
     console.log(`wrote ${name}`);
   }

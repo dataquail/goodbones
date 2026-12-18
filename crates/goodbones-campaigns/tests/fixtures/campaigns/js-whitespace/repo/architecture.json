@@ -1,0 +1,36 @@
+{
+  "resolve": {
+    "scopes": [
+      {
+        "files": "",
+        "language": "typescript",
+        "options": {
+          "tsconfig": "tsconfig.json"
+        }
+      }
+    ],
+    "unresolved": "off"
+  },
+  "campaigns": {
+    "lines": {
+      "scope": "src/**",
+      "perimeter": {
+        "marker": "**/context.ts"
+      },
+      "objectives": {
+        "count": {
+          "measure": {
+            "lines": true
+          },
+          "direction": "down"
+        }
+      }
+    }
+  },
+  "tree": {
+    "src/": {
+      "layout": "open",
+      "children": {}
+    }
+  }
+}

@@ -72,6 +72,7 @@ struct World<'w, 'a> {
     policy: &'w LoadedPolicy<'a>,
     family: &'w CampaignPolicy,
     file_system: &'w FileSystemLive,
+    collation: &'w Collation,
 }
 
 /// One file as the evaluator reads it, owned.
@@ -113,6 +114,7 @@ impl World<'_, '_> {
                 .reports
                 .as_deref()
                 .unwrap_or(&goodbones_campaigns::ports::NoReports),
+            collation: self.collation,
         }
     }
 }
@@ -256,6 +258,9 @@ fn dump_campaigns(
 fn dump_case(dir: &Path) -> Json {
     let repo = dir.join("repo");
     let root = repo.to_string_lossy().into_owned();
+    // The `LC_ALL` the oracle answered this case under.
+    let locale = std::fs::read_to_string(dir.join("locale")).ok();
+    let collation = Collation::for_locale(locale.as_deref().map(str::trim));
     let typescript = typescript_language();
     let languages: [&dyn Language; 1] = [&typescript];
     let file_system = FileSystemLive::new(&root);
@@ -306,6 +311,7 @@ fn dump_case(dir: &Path) -> Json {
         policy: &policy,
         family,
         file_system: &file_system,
+        collation: &collation,
     };
     match dump_campaigns(&world, &files, &known) {
         Ok(campaigns) => {

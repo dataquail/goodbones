@@ -3,6 +3,7 @@
 //! this module is where that reading happens.
 
 use goodbones_core::kernel::js_regex::JsRegex;
+use goodbones_core::kernel::js_text::is_js_whitespace;
 use goodbones_core::kernel::ordering::compare_utf16;
 use goodbones_core::kernel::violation::Violation;
 use goodbones_core::modules::manifest::domain::glob::{
@@ -226,10 +227,6 @@ fn single_quoted_at(chars: &[char], start: usize) -> Option<(String, usize)> {
     }
 }
 
-fn is_js_space(one: char) -> bool {
-    one.is_whitespace() || one == '\u{feff}'
-}
-
 fn is_identifier_start(one: char) -> bool {
     one.is_ascii_alphabetic() || one == '_' || one == '$'
 }
@@ -261,7 +258,10 @@ fn as_json_literal(literal: &str) -> String {
     while let Some(one) = quoted.get(at) {
         if matches!(one, '{' | ',') {
             let mut cursor = at + 1;
-            while quoted.get(cursor).is_some_and(|next| is_js_space(*next)) {
+            while quoted
+                .get(cursor)
+                .is_some_and(|next| is_js_whitespace(*next))
+            {
                 cursor += 1;
             }
             let key_start = cursor;
@@ -277,7 +277,10 @@ fn as_json_literal(literal: &str) -> String {
                     cursor += 1;
                 }
                 let key_end = cursor;
-                while quoted.get(cursor).is_some_and(|next| is_js_space(*next)) {
+                while quoted
+                    .get(cursor)
+                    .is_some_and(|next| is_js_whitespace(*next))
+                {
                     cursor += 1;
                 }
                 if quoted.get(cursor) == Some(&':') {
@@ -300,7 +303,10 @@ fn as_json_literal(literal: &str) -> String {
     while let Some(one) = keyed.get(at) {
         if *one == ',' {
             let mut cursor = at + 1;
-            while keyed.get(cursor).is_some_and(|next| is_js_space(*next)) {
+            while keyed
+                .get(cursor)
+                .is_some_and(|next| is_js_whitespace(*next))
+            {
                 cursor += 1;
             }
             if let Some(close) = keyed.get(cursor).filter(|next| matches!(next, '}' | ']')) {
@@ -834,6 +840,9 @@ mod tests {
         );
         assert_eq!(parse_sector_marker("export const other = {}"), Ok(None));
         assert!(parse_sector_marker("export const sector = { name: ").is_err());
+        // U+0085 is no white space to JavaScript's `\s`, so the trailing comma before it stays.
+        assert!(parse_sector_marker("export const sector = { name: 'x',\u{85}}").is_err());
+        assert!(parse_sector_marker("export const sector = { name: 'x',\u{a0}}").is_ok());
     }
 
     #[test]

@@ -4,9 +4,12 @@
 use std::collections::HashSet;
 
 use goodbones_core::kernel::js_regex::JsRegex;
+use goodbones_core::kernel::js_text::{is_js_whitespace, is_js_whitespace_unit};
 use goodbones_core::kernel::value::js_number;
 use indexmap::IndexMap;
 use serde_json::Value as Json;
+
+use crate::modules::detectors::domain::report_json;
 
 /// One finding of another program, on one file.
 #[derive(Debug, Clone, PartialEq)]
@@ -19,8 +22,9 @@ pub struct Diagnostic {
     pub column: f64,
     /// Whatever the tool calls the kind of finding; `""` when the format carries none.
     pub code: String,
-    /// The first line of the message.
-    pub message: String,
+    /// The first line of the message, as the UTF-16 units JavaScript holds: a ledger key hashes
+    /// them, and a message cut inside a surrogate pair ends in half of one.
+    pub message: Vec<u16>,
 }
 
 fn relative_to(repo_root: &str, file: &str) -> String {
@@ -42,7 +46,7 @@ fn relative_to(repo_root: &str, file: &str) -> String {
 /// `Number(value)` as JavaScript reads a string: whitespace trimmed, `""` is 0, and anything
 /// else that is not a decimal or a `0x`/`0o`/`0b` literal is `NaN`.
 pub fn js_number_of(text: &str) -> f64 {
-    let trimmed = text.trim_matches(|one: char| one.is_whitespace() || one == '\u{feff}');
+    let trimmed = text.trim_matches(is_js_whitespace);
     if trimmed.is_empty() {
         return 0.0;
     }
@@ -105,20 +109,24 @@ fn one_based(value: Option<&str>) -> f64 {
     }
 }
 
-/// `message.split(/\r?\n/, 1)[0]?.trim()`.
-fn first_line(message: &str) -> String {
-    message
-        .split('\n')
+/// `message.split(/\r?\n/, 1)[0]?.trim()`, over UTF-16 units.
+fn first_line(message: &[u16]) -> Vec<u16> {
+    let line = message
+        .split(|unit| *unit == u16::from(b'\n'))
         .next()
-        .map(|line| line.strip_suffix('\r').unwrap_or(line))
-        .unwrap_or("")
-        .trim_matches(is_js_space)
-        .to_owned()
+        .unwrap_or_default();
+    let Some(start) = line.iter().position(|unit| !is_js_whitespace_unit(*unit)) else {
+        return Vec::new();
+    };
+    let end = line
+        .iter()
+        .rposition(|unit| !is_js_whitespace_unit(*unit))
+        .map_or(start, |last| last + 1);
+    line.get(start..end).unwrap_or_default().to_vec()
 }
 
-/// What `String.prototype.trim` removes.
-pub fn is_js_space(one: char) -> bool {
-    one.is_whitespace() || one == '\u{feff}'
+fn first_line_of(message: &str) -> Vec<u16> {
+    first_line(&message.encode_utf16().collect::<Vec<u16>>())
 }
 
 fn lines_of(text: &str) -> impl Iterator<Item = &str> {
@@ -141,17 +149,23 @@ fn parse_tsc(text: &str, repo_root: &str) -> Vec<Diagnostic> {
             line: one_based(group(2).as_deref()),
             column: one_based(group(3).as_deref()),
             code: group(4).unwrap_or_default(),
-            message: first_line(&group(5).unwrap_or_default()),
+            message: first_line_of(&group(5).unwrap_or_default()),
         });
     }
     found
 }
 
-fn as_string(value: Option<&Json>) -> String {
+/// A JSON string's UTF-16 units, or none for any other value.
+fn units_of(value: Option<&Json>) -> Vec<u16> {
     value
         .and_then(Json::as_str)
-        .map(ToOwned::to_owned)
+        .map(report_json::units_of)
         .unwrap_or_default()
+}
+
+/// A JSON string as text: half a surrogate pair is U+FFFD, as Node writes it to a file.
+fn as_string(value: Option<&Json>) -> String {
+    String::from_utf16_lossy(&units_of(value))
 }
 
 fn as_number(value: Option<&Json>) -> Option<f64> {
@@ -159,7 +173,7 @@ fn as_number(value: Option<&Json>) -> Option<f64> {
 }
 
 fn parse_json(text: &str, format: &str) -> Result<Json, String> {
-    serde_json::from_str(text).map_err(|cause| {
+    report_json::parse(text).map_err(|cause| {
         format!(
             "a {format} report is JSON, and this one does not parse: SyntaxError: {}",
             json_parse_detail(text, &cause)
@@ -199,7 +213,7 @@ fn parse_eslint(text: &str, repo_root: &str) -> Result<Vec<Diagnostic>, String> 
                 line: as_number(message.get("line")).unwrap_or(1.0) - 1.0,
                 column: as_number(message.get("column")).unwrap_or(1.0) - 1.0,
                 code: as_string(message.get("ruleId")),
-                message: first_line(&as_string(message.get("message"))),
+                message: first_line(&units_of(message.get("message"))),
             });
         }
     }
@@ -231,7 +245,7 @@ fn parse_oxlint(text: &str, repo_root: &str) -> Result<Vec<Diagnostic>, String> 
             line: as_number(span.and_then(|one| one.get("line"))).unwrap_or(1.0) - 1.0,
             column: as_number(span.and_then(|one| one.get("column"))).unwrap_or(1.0) - 1.0,
             code: as_string(entry.get("code")),
-            message: first_line(&as_string(entry.get("message"))),
+            message: first_line(&units_of(entry.get("message"))),
         });
     }
     Ok(found)
@@ -267,7 +281,7 @@ fn parse_regex(
             line: one_based(group("line").as_deref()),
             column: one_based(group("column").as_deref()),
             code: group("code").unwrap_or_default(),
-            message: first_line(&group("message").unwrap_or_default()),
+            message: first_line_of(&group("message").unwrap_or_default()),
         });
     }
     Ok(found)
@@ -291,16 +305,15 @@ pub fn parse_report(
 /// `uniqueDiagnostics`: one diagnostic printed under several runs is kept once, at its first
 /// appearance.
 pub fn unique_diagnostics(diagnostics: Vec<Diagnostic>) -> Vec<Diagnostic> {
-    let mut seen: HashSet<String> = HashSet::new();
+    let mut seen: HashSet<(String, String, String, String, Vec<u16>)> = HashSet::new();
     let mut kept = Vec::new();
     for one in diagnostics {
-        let key = format!(
-            "{}\u{0}{}\u{0}{}\u{0}{}\u{0}{}",
-            one.file,
+        let key = (
+            one.file.clone(),
             js_number(one.line),
             js_number(one.column),
-            one.code,
-            one.message
+            one.code.clone(),
+            one.message.clone(),
         );
         if seen.insert(key) {
             kept.push(one);
@@ -321,6 +334,7 @@ pub fn index_by_file(diagnostics: Vec<Diagnostic>) -> IndexMap<String, Vec<Diagn
 #[cfg(test)]
 mod tests {
     use super::{js_number_of, parse_report};
+    use crate::kernel::digest::fnv1a_units;
 
     #[test]
     fn reads_tsc_lines_one_based() {
@@ -336,6 +350,51 @@ mod tests {
         assert_eq!(
             found.first().map(|one| (one.line, one.column)),
             Some((11.0, 4.0))
+        );
+    }
+
+    /// `contentHash` of each message, from the oracle.
+    fn hashes_of(format: &str, text: &str) -> Vec<String> {
+        parse_report(format, text, "/repo", None)
+            .expect("the report parses")
+            .iter()
+            .map(|one| fnv1a_units(&one.message))
+            .collect()
+    }
+
+    #[test]
+    fn keeps_half_a_surrogate_pair_for_the_key() {
+        let text = |message: &str| {
+            format!(
+                r#"[{{"filePath":"src/a.ts","messages":[{{"line":0,"column":0,"message":"{message}"}}]}}]"#
+            )
+        };
+        let found =
+            parse_report("eslint", &text(r"cut \ud83d"), "/repo", None).expect("the report parses");
+        let first = found.first().expect("one diagnostic");
+        assert_eq!((first.line, first.column), (-1.0, -1.0));
+        assert_eq!(first.message.last(), Some(&0xd83d));
+        // Distinct from a message that really ends in U+FFFD.
+        assert_ne!(
+            hashes_of("eslint", &text(r"cut \ud83d")),
+            hashes_of("eslint", &text(r"cut \ufffd"))
+        );
+    }
+
+    #[test]
+    fn trims_what_javascript_trims() {
+        let found = parse_report(
+            "tsc",
+            "src/a.ts(1,1): error TS1: \u{feff}kept\u{85} ",
+            "/repo",
+            None,
+        )
+        .expect("the report parses");
+        assert_eq!(
+            found
+                .first()
+                .map(|one| String::from_utf16_lossy(&one.message)),
+            Some("kept\u{85}".to_owned())
         );
     }
 

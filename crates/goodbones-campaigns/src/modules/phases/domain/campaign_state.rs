@@ -361,16 +361,19 @@ pub fn evaluate_campaign<'r>(
         }
     }
 
+    let mut fired: HashMap<(&str, &str), f64> = HashMap::new();
+    for hit in &hits {
+        *fired.entry((&hit.sector, &hit.objective)).or_default() += 1.0;
+    }
     let tally = |name: &str| -> Tally {
         let mut counts: Residue = rule
             .objectives
             .iter()
-            .map(|one| (one.id.clone(), 0.0))
+            .map(|one| {
+                let fired = fired.get(&(name, one.id.as_str())).copied();
+                (one.id.clone(), fired.unwrap_or(0.0))
+            })
             .collect();
-        for hit in hits.iter().filter(|hit| hit.sector == name) {
-            let held = counts.get(&hit.objective).copied().unwrap_or(0.0);
-            counts.insert(hit.objective.as_str(), held + 1.0);
-        }
         let mut values: Residue = Record::new();
         for objective in &rule.objectives {
             let Some(measure) = &objective.measure else {

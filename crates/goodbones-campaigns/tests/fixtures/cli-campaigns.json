@@ -3733,5 +3733,113 @@
         ]
       }
     ]
+  },
+  {
+    "name": "a number with every digit a double has",
+    "states": [
+      {
+        "what": "cleared",
+        "now": "2026-09-01T00:00:00Z",
+        "files": {
+          ".architecture-campaigns/wide/plan.json": "{\n  \"version\": 2,\n  \"campaign\": \"wide\",\n  \"phases\": []\n}\n",
+          ".architecture-campaigns/wide/sectors/scope.json": "{\n  \"version\": 1,\n  \"campaign\": \"wide\",\n  \"sector\": \"scope\",\n  \"reached\": null,\n  \"since\": \"2026-09-01T00:00:00.000Z\",\n  \"attested\": [],\n  \"notes\": []\n}\n",
+          ".architecture-campaigns/wide/thirds.json": "{\n  \"version\": 2,\n  \"kind\": \"measure\",\n  \"campaign\": \"wide\",\n  \"objective\": \"thirds\",\n  \"created\": \"2026-09-01T00:00:00.000Z\",\n  \"direction\": \"down\",\n  \"sectors\": {\n    \"scope\": {\n      \"entered\": \"2026-09-01T00:00:00.000Z\",\n      \"initial\": 133333333333.33333,\n      \"recorded\": 133333333333.33333,\n      \"improved\": 0,\n      \"closed\": null,\n      \"lastImproved\": \"2026-09-01T00:00:00.000Z\"\n    }\n  },\n  \"concessions\": []\n}\n",
+          ".architecture-campaigns/wide/wired.json": "{\n  \"version\": 2,\n  \"kind\": \"measure\",\n  \"campaign\": \"wide\",\n  \"objective\": \"wired\",\n  \"created\": \"2026-09-01T00:00:00.000Z\",\n  \"direction\": \"down\",\n  \"sectors\": {\n    \"scope\": {\n      \"entered\": \"2026-09-01T00:00:00.000Z\",\n      \"initial\": 109155366714.74725,\n      \"recorded\": 109155366714.74725,\n      \"improved\": 0,\n      \"closed\": null,\n      \"lastImproved\": \"2026-09-01T00:00:00.000Z\"\n    }\n  },\n  \"concessions\": []\n}\n",
+          "architecture.yaml": "resolve:\n  scopes:\n    - files: \"\"\n      language: typescript\n      options:\n        tsconfig: tsconfig.json\n  unresolved: off\ncampaigns:\n  wide:\n    title: A campaign\n    why: Because of the mud. It is deep.\n    how: Dig.\n    scope:\n      - src/**\n    staleAfter: 14d\n    objectives:\n      wired:\n        measure:\n          command: cat count.txt\n        direction: down\n      thirds:\n        measure:\n          ratio:\n            of:\n              lines: true\n            per:\n              files: true\n            scale: 100000000000\n        direction: down\ntree:\n  src/:\n    layout: open\n    children: {}\n",
+          "count.txt": "109155366714.74725\n",
+          "src/a.ts": "export const a0 = 0;\nexport const a1 = 1;\n",
+          "src/b.ts": "export const a0 = 0;\n",
+          "src/c.ts": "export const a0 = 0;\n",
+          "tsconfig.json": "{}\n"
+        },
+        "runs": [
+          {
+            "args": [
+              "check",
+              "--json",
+              "src"
+            ],
+            "status": 0,
+            "stdout": "{\n  \"version\": 1,\n  \"files\": 3,\n  \"outside\": 0,\n  \"roots\": [\n    \"src\"\n  ],\n  \"ok\": true,\n  \"manifest\": {\n    \"path\": \"architecture.yaml\",\n    \"sha256\": \"0ce3084867d3727d8edce30789524865e50faf6cd0142a6f3ce6d65504e05fbb\"\n  },\n  \"violations\": [],\n  \"unresolved\": [],\n  \"stale\": [],\n  \"coverage\": {\n    \"imports\": {\n      \"covered\": 0,\n      \"total\": 3\n    },\n    \"structure\": {\n      \"covered\": 0,\n      \"total\": 3\n    },\n    \"members\": {\n      \"covered\": 0,\n      \"total\": 3\n    },\n    \"surface\": {\n      \"covered\": 0,\n      \"total\": 3\n    },\n    \"graph\": {\n      \"covered\": 0,\n      \"total\": 3\n    }\n  },\n  \"conformance\": {\n    \"residue\": {\n      \"count\": 3\n    },\n    \"vacant\": {\n      \"count\": 0\n    },\n    \"slack\": {\n      \"count\": 0\n    },\n    \"concentration\": {\n      \"count\": 0\n    }\n  },\n  \"adoption\": {\n    \"unrestricted\": [],\n    \"partial\": []\n  },\n  \"campaigns\": [\n    {\n      \"id\": \"wide\",\n      \"count\": 0,\n      \"new\": [],\n      \"stale\": [],\n      \"drifted\": 0,\n      \"missingLedger\": false,\n      \"unmeasured\": [],\n      \"arithmetic\": true,\n      \"complete\": true,\n      \"stalled\": false,\n      \"onComplete\": \"keep\",\n      \"objectives\": [\n        {\n          \"id\": \"wired\",\n          \"count\": 0,\n          \"ledgered\": true,\n          \"sectors\": [\n            {\n              \"sector\": \"scope\",\n              \"count\": 0,\n              \"new\": [],\n              \"stale\": [],\n              \"drifted\": 0,\n              \"unrecorded\": false,\n              \"arithmetic\": true,\n              \"measure\": {\n                \"value\": 109155366714.74725,\n                \"recorded\": 109155366714.74725,\n                \"standing\": \"within\"\n              }\n            }\n          ],\n          \"measure\": {\n            \"direction\": \"down\",\n            \"value\": 109155366714.74725,\n            \"recorded\": 109155366714.74725,\n            \"target\": null,\n            \"tolerance\": 0\n          }\n        },\n        {\n          \"id\": \"thirds\",\n          \"count\": 0,\n          \"ledgered\": true,\n          \"sectors\": [\n            {\n              \"sector\": \"scope\",\n              \"count\": 0,\n              \"new\": [],\n              \"stale\": [],\n              \"drifted\": 0,\n              \"unrecorded\": false,\n              \"arithmetic\": true,\n              \"measure\": {\n                \"value\": 133333333333.33333,\n                \"recorded\": 133333333333.33333,\n                \"standing\": \"within\"\n              }\n            }\n          ],\n          \"measure\": {\n            \"direction\": \"down\",\n            \"value\": 133333333333.33333,\n            \"recorded\": 133333333333.33333,\n            \"target\": null,\n            \"tolerance\": 0\n          }\n        }\n      ],\n      \"sectors\": [\n        {\n          \"name\": \"scope\",\n          \"phase\": null,\n          \"reached\": null,\n          \"files\": 3,\n          \"residue\": {\n            \"wired\": 0,\n            \"thirds\": 0\n          }\n        }\n      ],\n      \"drift\": [],\n      \"plan\": {\n        \"refined\": [],\n        \"changed\": [],\n        \"unreceipted\": []\n      }\n    }\n  ]\n}\n",
+            "stderr": ""
+          },
+          {
+            "args": [
+              "check",
+              "src"
+            ],
+            "status": 0,
+            "stdout": "\n3 files, 0 violations\n\nnotice: campaign wide is complete, and stays as a guard.\n",
+            "stderr": ""
+          },
+          {
+            "args": [
+              "conformance",
+              "--json",
+              "src"
+            ],
+            "status": 0,
+            "stdout": "{\n  \"version\": 2,\n  \"manifest\": {\n    \"path\": \"architecture.yaml\",\n    \"sha256\": \"0ce3084867d3727d8edce30789524865e50faf6cd0142a6f3ce6d65504e05fbb\"\n  },\n  \"roots\": [\n    \"src\"\n  ],\n  \"files\": 3,\n  \"outside\": 0,\n  \"ok\": true,\n  \"coverage\": {\n    \"imports\": {\n      \"covered\": 0,\n      \"total\": 3\n    },\n    \"structure\": {\n      \"covered\": 0,\n      \"total\": 3\n    },\n    \"members\": {\n      \"covered\": 0,\n      \"total\": 3\n    },\n    \"surface\": {\n      \"covered\": 0,\n      \"total\": 3\n    },\n    \"graph\": {\n      \"covered\": 0,\n      \"total\": 3\n    }\n  },\n  \"conformance\": {\n    \"residue\": {\n      \"count\": 3\n    },\n    \"vacant\": {\n      \"count\": 0\n    },\n    \"slack\": {\n      \"count\": 0\n    },\n    \"concentration\": {\n      \"count\": 0\n    }\n  },\n  \"residue\": {\n    \"files\": [\n      \"src/a.ts\",\n      \"src/b.ts\",\n      \"src/c.ts\"\n    ],\n    \"folders\": [\n      \"src\"\n    ]\n  },\n  \"vacant\": [],\n  \"violations\": [],\n  \"unresolved\": [],\n  \"stale\": [],\n  \"baseline\": {\n    \"size\": 0\n  },\n  \"cycles\": 0,\n  \"slack\": [],\n  \"concentration\": [],\n  \"adoption\": {\n    \"unrestricted\": [],\n    \"partial\": []\n  },\n  \"campaigns\": [\n    {\n      \"id\": \"wide\",\n      \"title\": \"A campaign\",\n      \"count\": 0,\n      \"progress\": 1,\n      \"steps\": 0,\n      \"objectives\": [\n        {\n          \"id\": \"wired\",\n          \"phase\": null,\n          \"initial\": 0,\n          \"allowed\": 0,\n          \"count\": 0,\n          \"cleared\": 0,\n          \"closed\": 0,\n          \"entered\": 1,\n          \"progress\": 0,\n          \"lastCleared\": \"2026-09-01T00:00:00.000Z\",\n          \"concessions\": 0,\n          \"complete\": false,\n          \"ledgered\": true,\n          \"measure\": {\n            \"direction\": \"down\",\n            \"value\": 109155366714.74725,\n            \"recorded\": 109155366714.74725,\n            \"target\": null,\n            \"tolerance\": 0\n          }\n        },\n        {\n          \"id\": \"thirds\",\n          \"phase\": null,\n          \"initial\": 0,\n          \"allowed\": 0,\n          \"count\": 0,\n          \"cleared\": 0,\n          \"closed\": 0,\n          \"entered\": 1,\n          \"progress\": 0,\n          \"lastCleared\": \"2026-09-01T00:00:00.000Z\",\n          \"concessions\": 0,\n          \"complete\": false,\n          \"ledgered\": true,\n          \"measure\": {\n            \"direction\": \"down\",\n            \"value\": 133333333333.33333,\n            \"recorded\": 133333333333.33333,\n            \"target\": null,\n            \"tolerance\": 0\n          }\n        }\n      ],\n      \"phases\": [],\n      \"sectors\": [\n        {\n          \"name\": \"scope\",\n          \"phase\": null,\n          \"reached\": null,\n          \"files\": 3,\n          \"position\": 0,\n          \"residue\": {\n            \"wired\": 0,\n            \"thirds\": 0\n          },\n          \"stalled\": false\n        }\n      ],\n      \"legacy\": {\n        \"files\": 0,\n        \"holdouts\": 0\n      },\n      \"plan\": {\n        \"refined\": [],\n        \"changed\": [],\n        \"unreceipted\": []\n      },\n      \"stalled\": false,\n      \"complete\": true,\n      \"onComplete\": \"keep\",\n      \"ledgered\": true\n    }\n  ]\n}\n",
+            "stderr": ""
+          },
+          {
+            "args": [
+              "conformance",
+              "src"
+            ],
+            "status": 0,
+            "stdout": "3 files under src, against architecture.yaml\n\ncoverage\n  imports        0/3    0%\n  structure      0/3    0%\n  members        0/3    0%\n  surface        0/3    0%\n  graph          0/3    0%\n\nresidue: 3 files no family reaches, 1 folder wholly\n  src/\n\nvacant: 0 nodes select no file\n\nviolations: 0 reportables\n\nslack: 0 allowances nothing imports through\n\ncampaigns: 1 campaign, 1 complete\n  wide  100%      0 left  complete\n    wired     0%  measures 109155366714.74725, held to 109155366714.74725\n    thirds    0%  measures 133333333333.33333, held to 133333333333.33333\n\ncycles: 0\nbaseline: 0 entries\nadoption: 0 unrestricted tiers, 0 partial tiers\n",
+            "stderr": ""
+          }
+        ]
+      },
+      {
+        "what": "growth in the first decimal",
+        "now": "2026-09-01T00:00:00Z",
+        "files": {
+          "count.txt": "109155366714.84725\n"
+        },
+        "runs": [
+          {
+            "args": [
+              "check",
+              "--json",
+              "src"
+            ],
+            "status": 1,
+            "stdout": "{\n  \"version\": 1,\n  \"files\": 3,\n  \"outside\": 0,\n  \"roots\": [\n    \"src\"\n  ],\n  \"ok\": false,\n  \"manifest\": {\n    \"path\": \"architecture.yaml\",\n    \"sha256\": \"0ce3084867d3727d8edce30789524865e50faf6cd0142a6f3ce6d65504e05fbb\"\n  },\n  \"violations\": [],\n  \"unresolved\": [],\n  \"stale\": [],\n  \"coverage\": {\n    \"imports\": {\n      \"covered\": 0,\n      \"total\": 3\n    },\n    \"structure\": {\n      \"covered\": 0,\n      \"total\": 3\n    },\n    \"members\": {\n      \"covered\": 0,\n      \"total\": 3\n    },\n    \"surface\": {\n      \"covered\": 0,\n      \"total\": 3\n    },\n    \"graph\": {\n      \"covered\": 0,\n      \"total\": 3\n    }\n  },\n  \"conformance\": {\n    \"residue\": {\n      \"count\": 3\n    },\n    \"vacant\": {\n      \"count\": 0\n    },\n    \"slack\": {\n      \"count\": 0\n    },\n    \"concentration\": {\n      \"count\": 0\n    }\n  },\n  \"adoption\": {\n    \"unrestricted\": [],\n    \"partial\": []\n  },\n  \"campaigns\": [\n    {\n      \"id\": \"wide\",\n      \"count\": 0,\n      \"new\": [\n        {\n          \"objective\": \"wired\",\n          \"sector\": \"scope\",\n          \"entry\": \"measured 109155366714.84724, recorded 109155366714.74725\"\n        }\n      ],\n      \"stale\": [],\n      \"drifted\": 0,\n      \"missingLedger\": false,\n      \"unmeasured\": [],\n      \"arithmetic\": true,\n      \"complete\": true,\n      \"stalled\": false,\n      \"onComplete\": \"keep\",\n      \"objectives\": [\n        {\n          \"id\": \"wired\",\n          \"count\": 0,\n          \"ledgered\": true,\n          \"sectors\": [\n            {\n              \"sector\": \"scope\",\n              \"count\": 0,\n              \"new\": [\n                \"measured 109155366714.84724, recorded 109155366714.74725\"\n              ],\n              \"stale\": [],\n              \"drifted\": 0,\n              \"unrecorded\": false,\n              \"arithmetic\": true,\n              \"measure\": {\n                \"value\": 109155366714.84724,\n                \"recorded\": 109155366714.74725,\n                \"standing\": \"breached\"\n              }\n            }\n          ],\n          \"measure\": {\n            \"direction\": \"down\",\n            \"value\": 109155366714.84724,\n            \"recorded\": 109155366714.74725,\n            \"target\": null,\n            \"tolerance\": 0\n          }\n        },\n        {\n          \"id\": \"thirds\",\n          \"count\": 0,\n          \"ledgered\": true,\n          \"sectors\": [\n            {\n              \"sector\": \"scope\",\n              \"count\": 0,\n              \"new\": [],\n              \"stale\": [],\n              \"drifted\": 0,\n              \"unrecorded\": false,\n              \"arithmetic\": true,\n              \"measure\": {\n                \"value\": 133333333333.33333,\n                \"recorded\": 133333333333.33333,\n                \"standing\": \"within\"\n              }\n            }\n          ],\n          \"measure\": {\n            \"direction\": \"down\",\n            \"value\": 133333333333.33333,\n            \"recorded\": 133333333333.33333,\n            \"target\": null,\n            \"tolerance\": 0\n          }\n        }\n      ],\n      \"sectors\": [\n        {\n          \"name\": \"scope\",\n          \"phase\": null,\n          \"reached\": null,\n          \"files\": 3,\n          \"residue\": {\n            \"wired\": 0,\n            \"thirds\": 0\n          }\n        }\n      ],\n      \"drift\": [],\n      \"plan\": {\n        \"refined\": [],\n        \"changed\": [],\n        \"unreceipted\": []\n      }\n    }\n  ]\n}\n",
+            "stderr": "\nunrecorded campaign growth\n"
+          },
+          {
+            "args": [
+              "check",
+              "src"
+            ],
+            "status": 1,
+            "stdout": "\n3 files, 0 violations\n\ncampaign wide: 1 new hit the ledger does not carry. Fix them, or record why the count may rise:\n  wired · scope · measured 109155366714.84724, recorded 109155366714.74725\n\n  architecture objectives concede wide --reason \"<why>\"\n\nnotice: campaign wide is complete, and stays as a guard.\n",
+            "stderr": "\nunrecorded campaign growth\n"
+          },
+          {
+            "args": [
+              "conformance",
+              "--json",
+              "src"
+            ],
+            "status": 0,
+            "stdout": "{\n  \"version\": 2,\n  \"manifest\": {\n    \"path\": \"architecture.yaml\",\n    \"sha256\": \"0ce3084867d3727d8edce30789524865e50faf6cd0142a6f3ce6d65504e05fbb\"\n  },\n  \"roots\": [\n    \"src\"\n  ],\n  \"files\": 3,\n  \"outside\": 0,\n  \"ok\": false,\n  \"coverage\": {\n    \"imports\": {\n      \"covered\": 0,\n      \"total\": 3\n    },\n    \"structure\": {\n      \"covered\": 0,\n      \"total\": 3\n    },\n    \"members\": {\n      \"covered\": 0,\n      \"total\": 3\n    },\n    \"surface\": {\n      \"covered\": 0,\n      \"total\": 3\n    },\n    \"graph\": {\n      \"covered\": 0,\n      \"total\": 3\n    }\n  },\n  \"conformance\": {\n    \"residue\": {\n      \"count\": 3\n    },\n    \"vacant\": {\n      \"count\": 0\n    },\n    \"slack\": {\n      \"count\": 0\n    },\n    \"concentration\": {\n      \"count\": 0\n    }\n  },\n  \"residue\": {\n    \"files\": [\n      \"src/a.ts\",\n      \"src/b.ts\",\n      \"src/c.ts\"\n    ],\n    \"folders\": [\n      \"src\"\n    ]\n  },\n  \"vacant\": [],\n  \"violations\": [],\n  \"unresolved\": [],\n  \"stale\": [],\n  \"baseline\": {\n    \"size\": 0\n  },\n  \"cycles\": 0,\n  \"slack\": [],\n  \"concentration\": [],\n  \"adoption\": {\n    \"unrestricted\": [],\n    \"partial\": []\n  },\n  \"campaigns\": [\n    {\n      \"id\": \"wide\",\n      \"title\": \"A campaign\",\n      \"count\": 0,\n      \"progress\": 1,\n      \"steps\": 0,\n      \"objectives\": [\n        {\n          \"id\": \"wired\",\n          \"phase\": null,\n          \"initial\": 0,\n          \"allowed\": 0,\n          \"count\": 0,\n          \"cleared\": 0,\n          \"closed\": 0,\n          \"entered\": 1,\n          \"progress\": 0,\n          \"lastCleared\": \"2026-09-01T00:00:00.000Z\",\n          \"concessions\": 0,\n          \"complete\": false,\n          \"ledgered\": true,\n          \"measure\": {\n            \"direction\": \"down\",\n            \"value\": 109155366714.84724,\n            \"recorded\": 109155366714.74725,\n            \"target\": null,\n            \"tolerance\": 0\n          }\n        },\n        {\n          \"id\": \"thirds\",\n          \"phase\": null,\n          \"initial\": 0,\n          \"allowed\": 0,\n          \"count\": 0,\n          \"cleared\": 0,\n          \"closed\": 0,\n          \"entered\": 1,\n          \"progress\": 0,\n          \"lastCleared\": \"2026-09-01T00:00:00.000Z\",\n          \"concessions\": 0,\n          \"complete\": false,\n          \"ledgered\": true,\n          \"measure\": {\n            \"direction\": \"down\",\n            \"value\": 133333333333.33333,\n            \"recorded\": 133333333333.33333,\n            \"target\": null,\n            \"tolerance\": 0\n          }\n        }\n      ],\n      \"phases\": [],\n      \"sectors\": [\n        {\n          \"name\": \"scope\",\n          \"phase\": null,\n          \"reached\": null,\n          \"files\": 3,\n          \"position\": 0,\n          \"residue\": {\n            \"wired\": 0,\n            \"thirds\": 0\n          },\n          \"stalled\": false\n        }\n      ],\n      \"legacy\": {\n        \"files\": 0,\n        \"holdouts\": 0\n      },\n      \"plan\": {\n        \"refined\": [],\n        \"changed\": [],\n        \"unreceipted\": []\n      },\n      \"stalled\": false,\n      \"complete\": true,\n      \"onComplete\": \"keep\",\n      \"ledgered\": true\n    }\n  ]\n}\n",
+            "stderr": ""
+          },
+          {
+            "args": [
+              "conformance",
+              "src"
+            ],
+            "status": 0,
+            "stdout": "3 files under src, against architecture.yaml\n\ncoverage\n  imports        0/3    0%\n  structure      0/3    0%\n  members        0/3    0%\n  surface        0/3    0%\n  graph          0/3    0%\n\nresidue: 3 files no family reaches, 1 folder wholly\n  src/\n\nvacant: 0 nodes select no file\n\nviolations: 0 reportables\n\nslack: 0 allowances nothing imports through\n\ncampaigns: 1 campaign, 1 complete\n  wide  100%      0 left  complete\n    wired     0%  measures 109155366714.84724, held to 109155366714.74725\n    thirds    0%  measures 133333333333.33333, held to 133333333333.33333\n\ncycles: 0\nbaseline: 0 entries\nadoption: 0 unrestricted tiers, 0 partial tiers\n",
+            "stderr": ""
+          }
+        ]
+      }
+    ]
   }
 ]

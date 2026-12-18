@@ -3,18 +3,26 @@
 //! order `JSON.stringify` writes a ledger's sectors in, so it is the order the files are in.
 
 use goodbones_core::kernel::value::{Object, Value, number_to_serde};
+use indexmap::IndexMap;
 use serde::ser::{Serialize, SerializeMap, Serializer};
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone)]
 pub struct Record<T> {
-    entries: Vec<(String, T)>,
+    entries: IndexMap<String, T>,
 }
 
 impl<T> Default for Record<T> {
     fn default() -> Self {
         Self {
-            entries: Vec::new(),
+            entries: IndexMap::new(),
         }
+    }
+}
+
+/// The same entries in the same order: the order is what a file is written in.
+impl<T: PartialEq> PartialEq for Record<T> {
+    fn eq(&self, other: &Self) -> bool {
+        self.entries.iter().eq(other.entries.iter())
     }
 }
 
@@ -36,29 +44,31 @@ impl<T> Record<T> {
     /// `record[key] = value`: a key already there keeps its place.
     pub fn insert(&mut self, key: impl Into<String>, value: T) {
         let key = key.into();
-        if let Some((_, held)) = self.entries.iter_mut().find(|(one, _)| *one == key) {
+        if let Some(held) = self.entries.get_mut(&key) {
             *held = value;
             return;
         }
-        let at = index_of(&key)
-            .and_then(|index| {
-                self.entries
-                    .iter()
-                    .position(|(one, _)| index_of(one).is_none_or(|other| other > index))
-            })
-            .unwrap_or(self.entries.len());
-        self.entries.insert(at, (key, value));
+        // The integer-like keys come first, ascending, so the place of another is a search.
+        let at = index_of(&key).map(|index| {
+            self.entries
+                .partition_point(|one, _| index_of(one).is_some_and(|other| other < index))
+        });
+        match at {
+            Some(at) if at < self.entries.len() => {
+                self.entries.shift_insert(at, key, value);
+            }
+            _ => {
+                self.entries.insert(key, value);
+            }
+        }
     }
 
     pub fn get(&self, key: &str) -> Option<&T> {
-        self.entries
-            .iter()
-            .find(|(one, _)| one == key)
-            .map(|(_, value)| value)
+        self.entries.get(key)
     }
 
     pub fn contains_key(&self, key: &str) -> bool {
-        self.get(key).is_some()
+        self.entries.contains_key(key)
     }
 
     pub fn iter(&self) -> impl Iterator<Item = (&str, &T)> {
@@ -68,11 +78,11 @@ impl<T> Record<T> {
     }
 
     pub fn keys(&self) -> impl Iterator<Item = &str> {
-        self.entries.iter().map(|(key, _)| key.as_str())
+        self.entries.keys().map(String::as_str)
     }
 
     pub fn values(&self) -> impl Iterator<Item = &T> {
-        self.entries.iter().map(|(_, value)| value)
+        self.entries.values()
     }
 
     pub fn len(&self) -> usize {

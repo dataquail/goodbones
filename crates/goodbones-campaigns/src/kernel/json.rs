@@ -67,7 +67,7 @@ pub fn parse(text: &str) -> Result<Value, String> {
 
 #[cfg(test)]
 mod tests {
-    use super::{parse, stored};
+    use super::{Value, parse, stored};
 
     #[test]
     fn it_is_written_as_json_stringify_writes_it() {
@@ -76,5 +76,39 @@ mod tests {
             "{\"b\":[],\"a\":{},\"2\":-0.5,\"c\":[\"é\u{2028}\\u0001\\n\\\"\\\\\",{\"n\":1e21},-0]}",
         );
         assert_eq!(value.map(|one| stored(&one)), Ok(text.to_owned()));
+    }
+
+    /// Doubles of every magnitude, each with its bits, as `JSON.stringify` writes them
+    /// (`scripts/rust-parity/dump-cli-campaigns.mjs`).
+    #[test]
+    fn a_number_is_read_to_its_last_bit_and_written_as_json_stringify_writes_it() {
+        let numbers = include_str!("../../tests/fixtures/numbers.txt");
+        let mut read = 0;
+        for line in numbers.lines() {
+            let (bits, text) = line.split_once(' ').unwrap();
+            let Ok(Value::Number(value)) = parse(text) else {
+                panic!("{text} is a number");
+            };
+            assert_eq!(format!("{:016x}", value.to_bits()), bits, "{text}");
+            assert_eq!(stored(&Value::Number(value)), format!("{text}\n"));
+            read += 1;
+        }
+        assert!(read > 4000, "{read}");
+        // Forms a hand may write, which are read and then written as JavaScript would.
+        for (text, written) in [
+            ("-0", "0\n"),
+            ("100.0", "100\n"),
+            ("1e21", "1e+21\n"),
+            ("1E-7", "1e-7\n"),
+            ("0.000001", "0.000001\n"),
+            ("123456789012345678901", "123456789012345680000\n"),
+            ("9007199254740993", "9007199254740992\n"),
+        ] {
+            assert_eq!(
+                parse(text).map(|one| stored(&one)),
+                Ok(written.to_owned()),
+                "{text}"
+            );
+        }
     }
 }

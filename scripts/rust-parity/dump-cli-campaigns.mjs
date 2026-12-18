@@ -750,6 +750,59 @@ scenario(
   false,
 );
 
+scenario(
+  "a number with every digit a double has",
+  {
+    "architecture.yaml": manifest({
+      wide: campaign({
+        wired: { measure: { command: "cat count.txt" }, direction: "down" },
+        thirds: {
+          measure: { ratio: { of: { lines: true }, per: { files: true }, scale: 1e11 } },
+          direction: "down",
+        },
+      }),
+    }),
+    "count.txt": "109155366714.74725\n",
+    "src/a.ts": lines(2),
+    "src/b.ts": lines(1),
+    "src/c.ts": lines(1),
+  },
+  ({ write, verb, compare }) => {
+    verb("objectives", "clear", "src");
+    compare("cleared");
+    write({ "count.txt": "109155366714.84725\n" });
+    compare("growth in the first decimal");
+  },
+);
+
+// Doubles of every magnitude and the ones near where the notation changes, as JSON.stringify
+// writes them, each with its bits. The generator is fixed, so the file is the same every time.
+const numbers = [];
+const view = new DataView(new ArrayBuffer(8));
+const number = (value) => {
+  if (!Number.isFinite(value) || Object.is(value, -0)) return;
+  view.setFloat64(0, value);
+  numbers.push(`${view.getBigUint64(0).toString(16).padStart(16, "0")} ${JSON.stringify(value)}`);
+};
+let seed = 0x9e3779b97f4a7c15n;
+const random = () => {
+  seed ^= BigInt.asUintN(64, seed << 13n);
+  seed ^= seed >> 7n;
+  seed ^= BigInt.asUintN(64, seed << 17n);
+  return seed;
+};
+const unit = () => Number(random() >> 11n) / 2 ** 53;
+for (const one of [0, 1, -1, 100, 0.1, 1e-6, 1e-7, 1.5e-7, 1e20, 1e21, 123456789012345680000])
+  number(one);
+for (const one of [2 ** 53, 5e-324, Number.MAX_VALUE, 109155366714.74725]) number(one);
+for (let i = 0; i < 2000; i += 1) {
+  number(unit() * 1000);
+  number(unit() * 10 ** (Math.floor(unit() * 30) - 8));
+  view.setBigUint64(0, random());
+  number(view.getFloat64(0));
+}
+writeFileSync(path.join(path.dirname(out), "numbers.txt"), `${numbers.join("\n")}\n`);
+
 writeFileSync(out, `${JSON.stringify(scenarios, null, 2)}\n`);
 console.log(
   `${scenarios.length} scenarios, ${scenarios.reduce((n, one) => n + one.states.length, 0)} states`,

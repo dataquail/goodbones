@@ -1,6 +1,8 @@
 //! A campaign's failures, as `check` prints them, with the command that answers each
 //! (`campaign-reports.presenter.ts`).
 
+use std::collections::HashMap;
+
 use goodbones_core::kernel::value::js_number;
 
 use super::lines::{count, count_s};
@@ -117,11 +119,20 @@ fn campaign_lines(campaign: &CampaignReport, hits: &[PresentedHit<'_>]) -> Vec<S
                 count_s(campaign.new.len(), "new hit")
             ),
         );
+        // The first hit of each entry says what it is.
+        let mut first: HashMap<(&str, &str, &str), &PresentedHit<'_>> = HashMap::new();
+        for hit in hits {
+            first
+                .entry((hit.objective, hit.sector, hit.entry))
+                .or_insert(hit);
+        }
         for one in &campaign.new {
             out.push(at(one));
-            let hit = hits.iter().find(|two| {
-                two.objective == one.objective && two.sector == one.sector && two.entry == one.entry
-            });
+            let hit = first.get(&(
+                one.objective.as_str(),
+                one.sector.as_str(),
+                one.entry.as_str(),
+            ));
             out.extend(hit.map(|hit| format!("      {}: {}", hit.file, hit.message)));
         }
         say(

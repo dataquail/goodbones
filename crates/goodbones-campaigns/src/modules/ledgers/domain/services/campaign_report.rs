@@ -3,6 +3,8 @@
 
 use std::collections::{HashMap, HashSet};
 
+use indexmap::IndexSet;
+
 use goodbones_core::kernel::value::js_number;
 use goodbones_core::modules::policy::domain::bound::Standing;
 use goodbones_core::modules::policy::domain::report::js_number_opt;
@@ -171,6 +173,8 @@ impl Gathering<'_, '_> {
             sector: sector.to_owned(),
             entry,
         };
+        // The whole ledger's, stated beside each sector of it: worked out once, not per sector.
+        let arithmetic = ledger.is_none_or(MeasureLedger::arithmetic_holds);
         let mut sectors = Vec::new();
         let (mut value, mut recorded) = (Some(0.0), Some(0.0));
 
@@ -266,7 +270,7 @@ impl Gathering<'_, '_> {
                 sector: name.clone(),
                 new: listed(is_new),
                 stale: listed(is_stale),
-                arithmetic: ledger.arithmetic_holds(),
+                arithmetic,
                 measure: Some(SectorMeasure {
                     value: answered,
                     recorded: Some(own.recorded),
@@ -613,22 +617,23 @@ impl SectorObjectiveReport {
 /// The sectors standing in a window no ledger has recorded for them, each with the phase it is
 /// at.
 pub fn unrecorded_sectors_of(campaign: &CampaignReport) -> Vec<String> {
-    let mut names: Vec<&str> = Vec::new();
-    for objective in &campaign.objectives {
-        for one in &objective.sectors {
-            if one.enters(objective) && !names.contains(&one.sector.as_str()) {
-                names.push(&one.sector);
-            }
-        }
-    }
+    let names: IndexSet<&str> = campaign
+        .objectives
+        .iter()
+        .flat_map(|objective| {
+            let entering = objective.sectors.iter().filter(|one| one.enters(objective));
+            entering.map(|one| one.sector.as_str())
+        })
+        .collect();
+    let phases: HashMap<&str, Option<&String>> = campaign
+        .sectors
+        .iter()
+        .map(|one| (one.name.as_str(), one.phase.as_ref()))
+        .collect();
     names
         .into_iter()
         .map(|name| {
-            let phase = campaign
-                .sectors
-                .iter()
-                .find(|one| one.name == name)
-                .and_then(|one| one.phase.as_ref());
+            let phase = phases.get(name).copied().flatten();
             phase.map_or_else(|| name.to_owned(), |phase| format!("{name} (at {phase})"))
         })
         .collect()

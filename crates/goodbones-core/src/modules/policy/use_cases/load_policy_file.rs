@@ -11,11 +11,12 @@ use crate::modules::manifest::infrastructure::manifest_file::{
     find_manifest_file, read_manifest_file,
 };
 use crate::modules::policy::load::{LoadPolicyInput, LoadedPolicy, PolicyExtension, load_policy};
-use crate::ports::{FileSystem, Language};
+use crate::ports::{FileSystem, Language, ModuleReader};
 
 /// A host's look at a manifest it has read, before it is decoded: what it refuses that the core
-/// would not (a family this host does not carry yet).
-pub type ManifestScreen<'s> = &'s dyn Fn(&str, &Value) -> Result<(), LoadError>;
+/// would not, and what it loads that the manifest names (a campaign's `fn` modules). It is handed
+/// the manifest's path, every file it was read from (that one and each `include`), and its value.
+pub type ManifestScreen<'s> = &'s dyn Fn(&str, &[String], &Value) -> Result<(), LoadError>;
 
 /// What a host composes a policy from.
 pub struct LoadPolicyFileInput<'i, 'a> {
@@ -26,6 +27,8 @@ pub struct LoadPolicyFileInput<'i, 'a> {
     pub config: Option<&'i str>,
     pub languages: &'a [&'a dyn Language],
     pub file_system: &'i dyn FileSystem,
+    /// What runs a JavaScript manifest; without it, one is refused.
+    pub modules: Option<&'i dyn ModuleReader>,
     pub extensions: &'i [&'i dyn PolicyExtension],
     pub uninstalled: &'i [UninstalledExtension],
     pub screen: Option<ManifestScreen<'i>>,
@@ -54,9 +57,9 @@ pub fn load_policy_file_use_case<'a>(
     input: &LoadPolicyFileInput<'_, 'a>,
 ) -> Result<(LoadedPolicy<'a>, String), LoadError> {
     let config_path = manifest_path_of(input.file_system, input.repo_root, input.config)?;
-    let read = read_manifest_file(input.file_system, &config_path)?;
+    let read = read_manifest_file(input.file_system, input.modules, &config_path)?;
     if let Some(screen) = input.screen {
-        screen(&config_path, &read.manifest)?;
+        screen(&config_path, &read.files, &read.manifest)?;
     }
     let now = now_of(input.pinned_now, input.clock)
         .map_err(|error| LoadError::Thrown(error.to_string()))?;

@@ -1,0 +1,169 @@
+//! The functions the manifest's `fn` terms name (`infrastructure/campaign-functions.ts`), run in
+//! the embedded JavaScript engine. A host loads them once it has read the manifest and before
+//! the manifest is decoded, as the TypeScript one does: the whole value is walked, so a term in
+//! a `defs` fragment nothing uses is loaded too.
+
+use std::cell::RefCell;
+use std::collections::HashMap;
+use std::rc::Rc;
+
+use goodbones_core::kernel::errors::{ConfigInvalid, LoadError};
+use goodbones_core::kernel::paths;
+use goodbones_core::kernel::value::{Value, json_quote};
+use goodbones_js::{Answer, CallInput, Exported, FunctionId, JsEngine};
+
+use crate::ports::{
+    CampaignFunctions, FunctionAnswer, FunctionFailed, FunctionInput, FunctionSubject,
+};
+
+pub struct CampaignFunctionsLive {
+    engine: Rc<JsEngine>,
+    loaded: RefCell<HashMap<String, FunctionId>>,
+}
+
+/// `/^(.+)#([A-Za-z_$][\w$]*)$/`: a module and its export.
+fn reference_of(reference: &str) -> Option<(&str, &str)> {
+    let (module, export) = reference.rsplit_once('#')?;
+    let starts = export.starts_with(|one: char| one.is_ascii_alphabetic() || "_$".contains(one));
+    let reads = export
+        .chars()
+        .all(|one| one.is_ascii_alphanumeric() || "_$".contains(one));
+    let is_line = !module.contains(['\n', '\r', '\u{2028}', '\u{2029}']);
+    (starts && reads && is_line && !module.is_empty()).then_some((module, export))
+}
+
+impl CampaignFunctionsLive {
+    pub fn new(engine: Rc<JsEngine>) -> Self {
+        Self {
+            engine,
+            loaded: RefCell::default(),
+        }
+    }
+
+    /// Loads every function the manifest names, modules resolved relative to it. `files` are all
+    /// those it was read from.
+    pub fn load(
+        &self,
+        config_path: &str,
+        files: &[String],
+        manifest: &Value,
+    ) -> Result<(), LoadError> {
+        // A module that ran out of time may run again once the manifest changes, a file it
+        // includes as much as its own.
+        for file in files {
+            self.engine.watch(file);
+        }
+        self.walk(config_path, manifest).map_err(|detail| {
+            LoadError::Config(ConfigInvalid {
+                config_path: config_path.to_owned(),
+                detail,
+            })
+        })
+    }
+
+    fn walk(&self, config_path: &str, value: &Value) -> Result<(), String> {
+        match value {
+            Value::Array(items) => items.iter().try_for_each(|one| self.walk(config_path, one)),
+            // A `fn` term is an object whose one key is `fn`.
+            Value::Object(object) => match object.get("fn").filter(|_| object.len() == 1) {
+                Some(Value::String(reference)) => self.import(config_path, reference),
+                Some(_) => Ok(()),
+                None => object
+                    .iter()
+                    .try_for_each(|(_, one)| self.walk(config_path, one)),
+            },
+            _ => Ok(()),
+        }
+    }
+
+    fn import(&self, config_path: &str, reference: &str) -> Result<(), String> {
+        if self.holds(reference) {
+            return Ok(());
+        }
+        let quoted = json_quote(reference);
+        // Written inline in a module manifest, whose reader named it.
+        let id = if let Some(id) = self.engine.inline_function(reference) {
+            id
+        } else {
+            let (module, export) = reference_of(reference).ok_or_else(|| {
+                format!(
+                    "the `fn` term {quoted} is not `module#export`: name the module (relative to the manifest) and the export, joined by `#`."
+                )
+            })?;
+            let at = paths::resolve(&paths::dirname(config_path), module);
+            let found = self
+                .engine
+                .import(&at)
+                .and_then(|module| self.engine.function(module, export))
+                .map_err(|error| {
+                    format!("the `fn` term {quoted} names a module that does not load: {error}")
+                })?;
+            let kind = match found {
+                Exported::Function(id) => Ok(id),
+                Exported::Absent => Err("absent".to_owned()),
+                Exported::NotAFunction(kind) => Err(kind),
+            };
+            kind.map_err(|kind| {
+                format!("the `fn` term {quoted} names an export that is not a function ({kind}).")
+            })?
+        };
+        self.loaded.borrow_mut().insert(reference.to_owned(), id);
+        Ok(())
+    }
+}
+
+impl CampaignFunctions for CampaignFunctionsLive {
+    fn holds(&self, name: &str) -> bool {
+        self.loaded.borrow().contains_key(name)
+    }
+
+    fn call(
+        &self,
+        name: &str,
+        input: &FunctionInput<'_>,
+    ) -> Option<Result<FunctionAnswer, FunctionFailed>> {
+        let id = self.loaded.borrow().get(name).copied()?;
+        let asked = CallInput {
+            file: input.file,
+            text: input.text,
+            facts: input.facts,
+            syntax: input.syntax,
+        };
+        Some(match self.engine.call(id, name, &asked) {
+            Ok(Answer::Boolean(verdict)) => Ok(FunctionAnswer::Verdict(verdict)),
+            Ok(Answer::Number(number)) => Ok(FunctionAnswer::Number(number)),
+            Ok(Answer::Subjects(found)) => Ok(FunctionAnswer::Subjects(
+                found
+                    .into_iter()
+                    .map(|one| FunctionSubject {
+                        subject: one.subject,
+                        range: one.range,
+                    })
+                    .collect(),
+            )),
+            Ok(Answer::Other(described)) => Ok(FunctionAnswer::Other(described)),
+            Err(error) => Err(FunctionFailed(error.to_string())),
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::reference_of;
+
+    #[test]
+    fn a_reference_is_a_module_and_an_export() {
+        for (written, read) in [
+            ("./m.mjs#f", Some(("./m.mjs", "f"))),
+            ("a#b/m.mjs#$f_1", Some(("a#b/m.mjs", "$f_1"))),
+            ("./m.mjs", None),
+            ("#f", None),
+            ("./m.mjs#", None),
+            ("./m.mjs#1f", None),
+            ("./m.mjs#f-g", None),
+            ("a\nb#f", None),
+        ] {
+            assert_eq!(reference_of(written), read, "{written:?}");
+        }
+    }
+}

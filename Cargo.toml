@@ -42,6 +42,9 @@ oxc_span = "=0.154.0"
 # macro), the Cargo manifests read with toml, and the versions `[patch]` goes by with semver.
 proc-macro2 = { version = "=1.0.107", features = ["span-locations"] }
 regress = "=0.12.0"
+# QuickJS-ng, compiled from the C it carries, for `fn` terms and JavaScript manifests. A bump
+# runs `cargo test -p goodbones-js`: the bounds lean on what this version reads a limit as.
+rquickjs = { version = "=0.15.0", features = ["loader"] }
 saphyr-parser = "=0.4.1"
 semver = "=1.0.28"
 serde = { version = "=1.0.230", features = ["derive"] }
@@ -74,3 +77,8 @@ string_slice = "deny"
 todo = "deny"
 unimplemented = "deny"
 unreachable = "deny"
+
+# QuickJS counts its stack in bytes, and unoptimized C spends several times as many on a frame:
+# a test would meet a shallower recursion than the shipped bin allows.
+[profile.dev.package.rquickjs-sys]
+opt-level = 2

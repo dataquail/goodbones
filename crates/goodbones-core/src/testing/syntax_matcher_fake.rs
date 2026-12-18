@@ -1,8 +1,12 @@
 use std::collections::HashMap;
+use std::sync::Arc;
 
 use indexmap::IndexMap;
 
-use crate::ports::{Position, Range, SyntaxMatch, SyntaxMatcher, SyntaxRuleInvalid, SyntaxTree};
+use crate::ports::{
+    Position, QueryFailed, QueryLimits, Range, SyntaxMatch, SyntaxMatcher, SyntaxRuleInvalid,
+    SyntaxTree,
+};
 
 /// One match as a test states it: the text, its captures, the anchor, and optionally a line; the
 /// rest of the range is filled in. `rule` narrows it to one rule (compared as its JSON text), so a test
@@ -58,6 +62,7 @@ impl SyntaxMatcher for SyntaxMatcherFake {
     }
 }
 
+#[derive(Clone)]
 struct FakeTree {
     matches: Vec<StagedMatch>,
 }
@@ -98,11 +103,23 @@ impl SyntaxTree for FakeTree {
             .collect())
     }
 
+    fn find_within(
+        &self,
+        rule: &serde_json::Value,
+        _limits: &QueryLimits<'_>,
+    ) -> Result<Vec<SyntaxMatch>, QueryFailed> {
+        Ok(self.find_all(rule)?)
+    }
+
     fn anchor_at(&self, position: Position) -> Option<String> {
         self.matches
             .iter()
             .find(|one| one.line == Some(position.line))
             .and_then(|one| one.anchor.clone())
+    }
+
+    fn shared(&self) -> Arc<dyn SyntaxTree + Send + Sync> {
+        Arc::new(self.clone())
     }
 }
 

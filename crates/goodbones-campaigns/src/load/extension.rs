@@ -1,7 +1,7 @@
 //! The campaigns family as a `PolicyExtension` (`load/extension.ts`): it claims two manifest keys,
 //! decodes them with its own schema, lowers them with the core's glob primitives, compiles and
 //! probes the rules, and refuses what a campaign can name that its host cannot answer — a `fn`
-//! (which this engine does not run yet), a `report` with no source, a `syntax` term in a scope
+//! the host did not load, a `report` with no source, a `syntax` term in a scope
 //! whose language has no matcher, an `endState` that lowers to nothing. The core carries the
 //! result and never looks inside it; `campaigns_of` is how a host reads it back.
 
@@ -50,7 +50,7 @@ use crate::modules::manifest::domain::lower::{
 };
 use crate::modules::manifest::domain::rules::{CampaignRule, Probes};
 use crate::modules::manifest::domain::spec::{CampaignsSpec, DEFAULT_LEDGER_DIR, decode_campaigns};
-use crate::ports::{ReportSource, ReportUnavailable};
+use crate::ports::{CampaignFunctions, NoFunctions, ReportSource, ReportUnavailable};
 
 /// The id the core keys the family's state by.
 pub const CAMPAIGNS_EXTENSION_ID: &str = "campaigns";
@@ -65,6 +65,8 @@ pub struct CampaignPolicy {
     pub ledgers: CampaignLedgers,
     pub reports: Option<Rc<dyn ReportSource>>,
     pub commands: Option<Rc<dyn MeasureCommandsClient>>,
+    /// What runs the `fn` terms.
+    pub functions: Rc<dyn CampaignFunctions>,
     pub matchers: Vec<(String, Rc<dyn SyntaxMatcher>)>,
 }
 
@@ -133,6 +135,7 @@ pub fn campaigns_of(value: &dyn Any) -> Option<&CampaignPolicy> {
 pub struct CampaignsExtension {
     reports: Option<Rc<dyn ReportSource>>,
     commands: Option<Rc<dyn MeasureCommandsClient>>,
+    functions: Option<Rc<dyn CampaignFunctions>>,
     matchers: Vec<(String, Rc<dyn SyntaxMatcher>)>,
 }
 
@@ -152,6 +155,14 @@ impl CampaignsExtension {
     #[must_use]
     pub fn with_commands(mut self, commands: Rc<dyn MeasureCommandsClient>) -> Self {
         self.commands = Some(commands);
+        self
+    }
+
+    /// What runs the `fn` terms: the functions the host loaded before the policy. A term naming
+    /// one it did not load is refused.
+    #[must_use]
+    pub fn with_functions(mut self, functions: Rc<dyn CampaignFunctions>) -> Self {
+        self.functions = Some(functions);
         self
     }
 
@@ -339,25 +350,25 @@ impl PolicyExtension for CampaignsExtension {
             lower_campaigns(spec, &lower_context).map_err(|thrown| LoadError::Thrown(thrown.0))?;
         let campaign_rules = compile_campaigns(&lowered)?;
 
-        // A `fn` term names a function the host was to import, which this engine does not do
-        // yet.
-        let functions = unique(
+        // A `fn` term names a function the host was to import.
+        let functions: Rc<dyn CampaignFunctions> = self
+            .functions
+            .clone()
+            .unwrap_or_else(|| Rc::new(NoFunctions));
+        let missing = unique(
             campaign_rules
                 .iter()
-                .flat_map(|rule| {
-                    rule.detectors()
-                        .into_iter()
-                        .flat_map(CompiledDetector::referenced_functions)
-                        .collect::<Vec<_>>()
-                })
+                .flat_map(CompiledCampaign::detectors)
+                .flat_map(CompiledDetector::referenced_functions)
+                .filter(|name| !functions.holds(name))
                 .collect(),
         );
-        if !functions.is_empty() {
+        if !missing.is_empty() {
             return Err(refused(
                 config_path,
                 format!(
-                    "these campaigns name a predicate function, which this engine does not run yet (#173): {}. Run them with the TypeScript bin, or write the detector without `fn`.",
-                    functions.join(", ")
+                    "these campaigns name a predicate function the host did not load: {}. A `fn` term is `module#export`, resolved relative to the manifest, and the export must be a function.",
+                    missing.join(", ")
                 ),
             ));
         }
@@ -487,12 +498,16 @@ impl PolicyExtension for CampaignsExtension {
                 .language_of(file)
                 .and_then(|language| matcher_in(matchers, language.id()))
         };
-        let mut vacuous: Vec<String> =
-            campaigns_failing_their_probe(&campaign_rules, context.extractor, &matcher_for)
-                .map_err(|error| LoadError::Thrown(error.to_string()))?
-                .iter()
-                .map(|failed| failed.sentence())
-                .collect();
+        let mut vacuous: Vec<String> = campaigns_failing_their_probe(
+            &campaign_rules,
+            context.extractor,
+            &matcher_for,
+            functions.as_ref(),
+        )
+        .map_err(|error| LoadError::Thrown(error.to_string()))?
+        .iter()
+        .map(|failed| failed.sentence())
+        .collect();
         vacuous.extend(end_state_failures);
 
         let refusals = kind_refusals_at_probes(context.capabilities, &campaign_rules);
@@ -526,6 +541,7 @@ impl PolicyExtension for CampaignsExtension {
                 ledgers,
                 reports: self.reports.clone(),
                 commands: self.commands.clone(),
+                functions,
                 matchers: self.matchers.clone(),
             }),
             vacuous,

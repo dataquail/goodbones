@@ -1,0 +1,1060 @@
+{
+  "load": {
+    "ok": true
+  },
+  "lowered": [
+    {
+      "name": "campaign/terms",
+      "id": "terms",
+      "why": "Every form of `fn`.",
+      "scope": [
+        "^src(/.*)?"
+      ],
+      "extensions": [],
+      "phases": [],
+      "objectives": [
+        {
+          "name": "campaign/terms/everything",
+          "id": "everything",
+          "campaign": "terms",
+          "message": "Remove it.",
+          "holdout": "match",
+          "match": {
+            "fn": "./terms.mjs#everything"
+          },
+          "probes": {
+            "fires": [
+              {
+                "path": "src/probe.ts",
+                "source": "probe();"
+              }
+            ],
+            "ignores": []
+          }
+        },
+        {
+          "name": "campaign/terms/tree",
+          "id": "tree",
+          "campaign": "terms",
+          "message": "Remove it.",
+          "holdout": "match",
+          "match": {
+            "fn": "./terms.mjs#tree"
+          },
+          "probes": {
+            "fires": [
+              {
+                "path": "src/probe.ts",
+                "source": "probe();"
+              }
+            ],
+            "ignores": []
+          }
+        },
+        {
+          "name": "campaign/terms/repeated",
+          "id": "repeated",
+          "campaign": "terms",
+          "message": "Remove it.",
+          "holdout": "match",
+          "match": {
+            "fn": "./terms.mjs#repeated"
+          },
+          "probes": {
+            "fires": [
+              {
+                "path": "src/probe.ts",
+                "source": "probe();"
+              }
+            ],
+            "ignores": []
+          }
+        },
+        {
+          "name": "campaign/terms/sorted",
+          "id": "sorted",
+          "campaign": "terms",
+          "message": "Remove it.",
+          "holdout": "match",
+          "match": {
+            "fn": "./terms.mjs#sorted"
+          },
+          "probes": {
+            "fires": [
+              {
+                "path": "src/probe.ts",
+                "source": "probe();"
+              }
+            ],
+            "ignores": []
+          }
+        },
+        {
+          "name": "campaign/terms/stateful",
+          "id": "stateful",
+          "campaign": "terms",
+          "message": "Remove it.",
+          "holdout": "match",
+          "match": {
+            "fn": "./terms.mjs#stateful"
+          },
+          "probes": {
+            "fires": [
+              {
+                "path": "src/probe.ts",
+                "source": "probe();"
+              }
+            ],
+            "ignores": []
+          }
+        },
+        {
+          "name": "campaign/terms/verdict",
+          "id": "verdict",
+          "campaign": "terms",
+          "message": "Remove it.",
+          "holdout": "file",
+          "match": {
+            "fn": "./terms.mjs#verdict"
+          },
+          "probes": {
+            "fires": [
+              {
+                "path": "src/probe.ts",
+                "source": "probe();"
+              }
+            ],
+            "ignores": []
+          }
+        },
+        {
+          "name": "campaign/terms/declared-here",
+          "id": "declared-here",
+          "campaign": "terms",
+          "message": "Remove it.",
+          "holdout": "declaration",
+          "match": {
+            "all": [
+              {
+                "fn": "./terms.mjs#declared"
+              },
+              {
+                "not": {
+                  "fn": "./terms.mjs#repeated"
+                }
+              }
+            ]
+          },
+          "probes": {
+            "fires": [
+              {
+                "path": "src/probe.ts",
+                "source": "probe();"
+              }
+            ],
+            "ignores": []
+          }
+        },
+        {
+          "name": "campaign/terms/either-way",
+          "id": "either-way",
+          "campaign": "terms",
+          "message": "Remove it.",
+          "holdout": "match",
+          "match": {
+            "any": [
+              {
+                "syntax": {
+                  "rule": {
+                    "pattern": "bee($$$)"
+                  }
+                }
+              },
+              {
+                "fn": "./terms.mjs#repeated"
+              }
+            ]
+          },
+          "probes": {
+            "fires": [
+              {
+                "path": "src/probe.ts",
+                "source": "probe();"
+              }
+            ],
+            "ignores": []
+          }
+        }
+      ],
+      "onComplete": "keep"
+    },
+    {
+      "name": "campaign/measures",
+      "id": "measures",
+      "why": "Every answer a measure may give.",
+      "scope": [
+        "^src(/.*)?"
+      ],
+      "extensions": [],
+      "phases": [],
+      "objectives": [
+        {
+          "name": "campaign/measures/half",
+          "id": "half",
+          "campaign": "measures",
+          "message": "Shrink it.",
+          "measure": {
+            "fn": "./terms.mjs#half"
+          },
+          "direction": "down",
+          "tolerance": 0,
+          "probes": {
+            "fires": [
+              {
+                "path": "src/probe.ts",
+                "source": "probe();"
+              }
+            ],
+            "ignores": []
+          }
+        },
+        {
+          "name": "campaign/measures/tiny",
+          "id": "tiny",
+          "campaign": "measures",
+          "message": "Shrink it.",
+          "measure": {
+            "fn": "./terms.mjs#tiny"
+          },
+          "direction": "down",
+          "tolerance": 0,
+          "probes": {
+            "fires": [
+              {
+                "path": "src/probe.ts",
+                "source": "probe();"
+              }
+            ],
+            "ignores": []
+          }
+        },
+        {
+          "name": "campaign/measures/negative",
+          "id": "negative",
+          "campaign": "measures",
+          "message": "Shrink it.",
+          "measure": {
+            "fn": "./terms.mjs#negative"
+          },
+          "direction": "down",
+          "tolerance": 0,
+          "probes": {
+            "fires": [
+              {
+                "path": "src/probe.ts",
+                "source": "probe();"
+              }
+            ],
+            "ignores": []
+          }
+        },
+        {
+          "name": "campaign/measures/boolean",
+          "id": "boolean",
+          "campaign": "measures",
+          "message": "Shrink it.",
+          "measure": {
+            "fn": "./terms.mjs#boolean"
+          },
+          "direction": "down",
+          "tolerance": 0,
+          "probes": {
+            "fires": [
+              {
+                "path": "src/probe.ts",
+                "source": "probe();"
+              }
+            ],
+            "ignores": []
+          }
+        },
+        {
+          "name": "campaign/measures/list",
+          "id": "list",
+          "campaign": "measures",
+          "message": "Shrink it.",
+          "measure": {
+            "fn": "./terms.mjs#list"
+          },
+          "direction": "down",
+          "tolerance": 0,
+          "probes": {
+            "fires": [
+              {
+                "path": "src/probe.ts",
+                "source": "probe();"
+              }
+            ],
+            "ignores": []
+          }
+        },
+        {
+          "name": "campaign/measures/text",
+          "id": "text",
+          "campaign": "measures",
+          "message": "Shrink it.",
+          "measure": {
+            "fn": "./terms.mjs#text"
+          },
+          "direction": "down",
+          "tolerance": 0,
+          "probes": {
+            "fires": [
+              {
+                "path": "src/probe.ts",
+                "source": "probe();"
+              }
+            ],
+            "ignores": []
+          }
+        },
+        {
+          "name": "campaign/measures/infinite",
+          "id": "infinite",
+          "campaign": "measures",
+          "message": "Shrink it.",
+          "measure": {
+            "fn": "./terms.mjs#infinite"
+          },
+          "direction": "down",
+          "tolerance": 0,
+          "probes": {
+            "fires": [
+              {
+                "path": "src/probe.ts",
+                "source": "probe();"
+              }
+            ],
+            "ignores": []
+          }
+        },
+        {
+          "name": "campaign/measures/missing",
+          "id": "missing",
+          "campaign": "measures",
+          "message": "Shrink it.",
+          "measure": {
+            "fn": "./terms.mjs#missing"
+          },
+          "direction": "down",
+          "tolerance": 0,
+          "probes": {
+            "fires": [
+              {
+                "path": "src/probe.ts",
+                "source": "probe();"
+              }
+            ],
+            "ignores": []
+          }
+        },
+        {
+          "name": "campaign/measures/negativezero",
+          "id": "negativezero",
+          "campaign": "measures",
+          "message": "Shrink it.",
+          "measure": {
+            "fn": "./terms.mjs#negativeZero"
+          },
+          "direction": "down",
+          "tolerance": 0,
+          "probes": {
+            "fires": [
+              {
+                "path": "src/probe.ts",
+                "source": "probe();"
+              }
+            ],
+            "ignores": []
+          }
+        }
+      ],
+      "onComplete": "keep"
+    }
+  ],
+  "campaigns": [
+    {
+      "id": "terms",
+      "files": [
+        "src/a.ts",
+        "src/b.ts"
+      ],
+      "objectives": {
+        "everything": {
+          "src/a.ts": {
+            "hits": [
+              {
+                "subject": "[\"./b.js\",\"node:fs\"]",
+                "range": null
+              },
+              {
+                "subject": "[\"specifiers\",\"bindings\",\"memberSites\",\"exportSites\"]",
+                "range": null
+              },
+              {
+                "subject": "[[\"./b.js\",[{\"symbol\":\"b\",\"kind\":\"named\",\"local\":\"bee\"},{\"symbol\":\"C\",\"kind\":\"named\",\"local\":\"C\"}]],[\"node:fs\",[{\"symbol\":\"*\",\"kind\":\"namespace\",\"local\":\"ns\"}]]]",
+                "range": null
+              },
+              {
+                "subject": "[{\"file\":\"src/a.ts\",\"name\":\"outer\",\"kind\":\"named\",\"declares\":\"function\",\"reexport\":false},{\"file\":\"src/a.ts\",\"name\":\"Port\",\"kind\":\"named\",\"declares\":\"interface\",\"reexport\":false},{\"file\":\"src/a.ts\",\"name\":\"default\",\"kind\":\"default\",\"declares\":\"class\",\"reexport\":false}]",
+                "range": null
+              },
+              {
+                "subject": "[{\"file\":\"src/a.ts\",\"subject\":\"calls\",\"name\":\"bee\"},{\"file\":\"src/a.ts\",\"subject\":\"calls\",\"name\":\"map\"},{\"file\":\"src/a.ts\",\"subject\":\"calls\",\"name\":\"inner\"},{\"file\":\"src/a.ts\",\"subject\":\"members\",\"name\":\"run\",\"in\":\"Port\",\"declares\":\"interface\"}]",
+                "range": null
+              },
+              {
+                "subject": "238",
+                "range": null
+              },
+              {
+                "subject": "false",
+                "range": null
+              },
+              {
+                "subject": "src/a.ts",
+                "range": null
+              },
+              {
+                "subject": "true",
+                "range": null
+              }
+            ],
+            "explain": [
+              {
+                "term": "fn ./terms.mjs#everything",
+                "answer": true,
+                "count": 9
+              }
+            ]
+          },
+          "src/b.ts": {
+            "hits": [
+              {
+                "subject": "[\"specifiers\",\"bindings\",\"memberSites\",\"exportSites\"]",
+                "range": null
+              },
+              {
+                "subject": "[]",
+                "range": null
+              },
+              {
+                "subject": "[{\"file\":\"src/b.ts\",\"name\":\"b\",\"kind\":\"named\",\"declares\":\"variable\",\"reexport\":false},{\"file\":\"src/b.ts\",\"name\":\"C\",\"kind\":\"named\",\"declares\":\"type\",\"reexport\":false}]",
+                "range": null
+              },
+              {
+                "subject": "59",
+                "range": null
+              },
+              {
+                "subject": "false",
+                "range": null
+              },
+              {
+                "subject": "src/b.ts",
+                "range": null
+              },
+              {
+                "subject": "true",
+                "range": null
+              }
+            ],
+            "explain": [
+              {
+                "term": "fn ./terms.mjs#everything",
+                "answer": true,
+                "count": 9
+              }
+            ]
+          }
+        },
+        "tree": {
+          "src/a.ts": {
+            "hits": [
+              {
+                "subject": "[\"[1].map((one) => inner(one))\",[[\"F\",\"[1].map\"],[\"ARGS\",\"(one) => inner(one)\"]],{\"start\":{\"line\":4,\"column\":9},\"end\":{\"line\":4,\"column\":37}},\"outer\",28]",
+                "range": {
+                  "start": {
+                    "line": 4,
+                    "column": 9
+                  },
+                  "end": {
+                    "line": 4,
+                    "column": 37
+                  }
+                }
+              },
+              {
+                "subject": "[\"bee(s)\",[[\"F\",\"bee\"],[\"ARGS\",\"s\"]],{\"start\":{\"line\":3,\"column\":18},\"end\":{\"line\":3,\"column\":24}},\"outer\",6]",
+                "range": {
+                  "start": {
+                    "line": 3,
+                    "column": 18
+                  },
+                  "end": {
+                    "line": 3,
+                    "column": 24
+                  }
+                }
+              },
+              {
+                "subject": "[\"inner(one)\",[[\"F\",\"inner\"],[\"ARGS\",\"one\"]],{\"start\":{\"line\":4,\"column\":26},\"end\":{\"line\":4,\"column\":36}},\"outer\",10]",
+                "range": {
+                  "start": {
+                    "line": 4,
+                    "column": 26
+                  },
+                  "end": {
+                    "line": 4,
+                    "column": 36
+                  }
+                }
+              },
+              {
+                "subject": "a syntax rule is an object of ast-grep rule keys, not string",
+                "range": null
+              },
+              {
+                "subject": "at -1:0 null",
+                "range": null
+              },
+              {
+                "subject": "at 0:0 null",
+                "range": null
+              },
+              {
+                "subject": "at 2:4 null",
+                "range": null
+              },
+              {
+                "subject": "at 4:12 outer",
+                "range": null
+              },
+              {
+                "subject": "at 99:0 null",
+                "range": null
+              }
+            ],
+            "explain": [
+              {
+                "term": "fn ./terms.mjs#tree",
+                "answer": true,
+                "count": 9
+              }
+            ]
+          },
+          "src/b.ts": {
+            "hits": [
+              {
+                "subject": "a syntax rule is an object of ast-grep rule keys, not string",
+                "range": null
+              },
+              {
+                "subject": "at -1:0 null",
+                "range": null
+              },
+              {
+                "subject": "at 0:0 null",
+                "range": null
+              },
+              {
+                "subject": "at 2:4 null",
+                "range": null
+              },
+              {
+                "subject": "at 4:12 null",
+                "range": null
+              },
+              {
+                "subject": "at 99:0 null",
+                "range": null
+              }
+            ],
+            "explain": [
+              {
+                "term": "fn ./terms.mjs#tree",
+                "answer": true,
+                "count": 6
+              }
+            ]
+          }
+        },
+        "repeated": {
+          "src/a.ts": {
+            "hits": [
+              {
+                "subject": "",
+                "range": null
+              },
+              {
+                "subject": "a",
+                "range": null
+              },
+              {
+                "subject": "é",
+                "range": null
+              },
+              {
+                "subject": "z",
+                "range": null
+              }
+            ],
+            "explain": [
+              {
+                "term": "fn ./terms.mjs#repeated",
+                "answer": true,
+                "count": 5
+              }
+            ]
+          },
+          "src/b.ts": {
+            "hits": [
+              {
+                "subject": "",
+                "range": null
+              },
+              {
+                "subject": "a",
+                "range": null
+              },
+              {
+                "subject": "é",
+                "range": null
+              },
+              {
+                "subject": "z",
+                "range": null
+              }
+            ],
+            "explain": [
+              {
+                "term": "fn ./terms.mjs#repeated",
+                "answer": true,
+                "count": 5
+              }
+            ]
+          }
+        },
+        "sorted": {
+          "src/a.ts": {
+            "hits": [
+              {
+                "subject": "_ 1 a aa b é z Z",
+                "range": null
+              }
+            ],
+            "explain": [
+              {
+                "term": "fn ./terms.mjs#sorted",
+                "answer": true,
+                "count": 1
+              }
+            ]
+          },
+          "src/b.ts": {
+            "hits": [
+              {
+                "subject": "_ 1 a aa b é z Z",
+                "range": null
+              }
+            ],
+            "explain": [
+              {
+                "term": "fn ./terms.mjs#sorted",
+                "answer": true,
+                "count": 1
+              }
+            ]
+          }
+        },
+        "stateful": {
+          "src/a.ts": {
+            "hits": [
+              {
+                "subject": "called true",
+                "range": null
+              }
+            ],
+            "explain": [
+              {
+                "term": "fn ./terms.mjs#stateful",
+                "answer": true,
+                "count": 1
+              }
+            ]
+          },
+          "src/b.ts": {
+            "hits": [
+              {
+                "subject": "called true",
+                "range": null
+              }
+            ],
+            "explain": [
+              {
+                "term": "fn ./terms.mjs#stateful",
+                "answer": true,
+                "count": 1
+              }
+            ]
+          }
+        },
+        "verdict": {
+          "src/a.ts": {
+            "hits": [
+              {
+                "subject": null,
+                "range": null
+              }
+            ],
+            "explain": [
+              {
+                "term": "fn ./terms.mjs#verdict",
+                "answer": true
+              }
+            ]
+          },
+          "src/b.ts": {
+            "hits": [],
+            "explain": [
+              {
+                "term": "fn ./terms.mjs#verdict",
+                "answer": false
+              }
+            ]
+          }
+        },
+        "declared-here": {
+          "src/a.ts": {
+            "hits": [
+              {
+                "subject": "default",
+                "range": null
+              },
+              {
+                "subject": "outer",
+                "range": null
+              },
+              {
+                "subject": "Port",
+                "range": null
+              },
+              {
+                "subject": "probe",
+                "range": null
+              }
+            ],
+            "explain": [
+              {
+                "term": "fn ./terms.mjs#declared",
+                "answer": true,
+                "count": 4
+              },
+              {
+                "term": "not fn ./terms.mjs#repeated",
+                "answer": true,
+                "count": 5
+              }
+            ]
+          },
+          "src/b.ts": {
+            "hits": [
+              {
+                "subject": "b",
+                "range": null
+              },
+              {
+                "subject": "C",
+                "range": null
+              },
+              {
+                "subject": "probe",
+                "range": null
+              }
+            ],
+            "explain": [
+              {
+                "term": "fn ./terms.mjs#declared",
+                "answer": true,
+                "count": 3
+              },
+              {
+                "term": "not fn ./terms.mjs#repeated",
+                "answer": true,
+                "count": 5
+              }
+            ]
+          }
+        },
+        "either-way": {
+          "src/a.ts": {
+            "hits": [
+              {
+                "subject": "",
+                "range": null
+              },
+              {
+                "subject": "a",
+                "range": null
+              },
+              {
+                "subject": "é",
+                "range": null
+              },
+              {
+                "subject": "outer#48bacec1",
+                "range": {
+                  "start": {
+                    "line": 3,
+                    "column": 18
+                  },
+                  "end": {
+                    "line": 3,
+                    "column": 24
+                  }
+                }
+              },
+              {
+                "subject": "z",
+                "range": null
+              }
+            ],
+            "explain": [
+              {
+                "term": "syntax {\"pattern\":\"bee($$$)\"}",
+                "answer": true,
+                "count": 1
+              },
+              {
+                "term": "fn ./terms.mjs#repeated",
+                "answer": true,
+                "count": 5
+              }
+            ]
+          },
+          "src/b.ts": {
+            "hits": [
+              {
+                "subject": "",
+                "range": null
+              },
+              {
+                "subject": "a",
+                "range": null
+              },
+              {
+                "subject": "é",
+                "range": null
+              },
+              {
+                "subject": "z",
+                "range": null
+              }
+            ],
+            "explain": [
+              {
+                "term": "syntax {\"pattern\":\"bee($$$)\"}",
+                "answer": false,
+                "count": 0
+              },
+              {
+                "term": "fn ./terms.mjs#repeated",
+                "answer": true,
+                "count": 5
+              }
+            ]
+          }
+        }
+      },
+      "sectors": [
+        {
+          "name": "scope",
+          "roots": [
+            ""
+          ],
+          "files": [
+            "src/a.ts",
+            "src/b.ts"
+          ],
+          "marker": null,
+          "declaration": null,
+          "unmatchedOwns": null
+        }
+      ],
+      "legacy": [],
+      "shared": [],
+      "drift": [],
+      "sectorOf": {
+        "src/a.ts": "scope",
+        "src/b.ts": "scope"
+      }
+    },
+    {
+      "id": "measures",
+      "files": [
+        "src/a.ts",
+        "src/b.ts"
+      ],
+      "objectives": {
+        "half": {
+          "src/a.ts": {
+            "measured": {
+              "of": 0.5,
+              "per": 0
+            }
+          },
+          "src/b.ts": {
+            "measured": {
+              "of": 0.5,
+              "per": 0
+            }
+          }
+        },
+        "tiny": {
+          "src/a.ts": {
+            "measured": {
+              "of": 1e-7,
+              "per": 0
+            }
+          },
+          "src/b.ts": {
+            "measured": {
+              "of": 1e-7,
+              "per": 0
+            }
+          }
+        },
+        "negative": {
+          "src/a.ts": {
+            "measured": {
+              "of": null,
+              "per": 0
+            }
+          },
+          "src/b.ts": {
+            "measured": {
+              "of": null,
+              "per": 0
+            }
+          }
+        },
+        "boolean": {
+          "src/a.ts": {
+            "measured": {
+              "of": null,
+              "per": 0
+            }
+          },
+          "src/b.ts": {
+            "measured": {
+              "of": null,
+              "per": 0
+            }
+          }
+        },
+        "list": {
+          "src/a.ts": {
+            "measured": {
+              "of": null,
+              "per": 0
+            }
+          },
+          "src/b.ts": {
+            "measured": {
+              "of": null,
+              "per": 0
+            }
+          }
+        },
+        "text": {
+          "src/a.ts": {
+            "measured": {
+              "of": null,
+              "per": 0
+            }
+          },
+          "src/b.ts": {
+            "measured": {
+              "of": null,
+              "per": 0
+            }
+          }
+        },
+        "infinite": {
+          "src/a.ts": {
+            "measured": {
+              "of": null,
+              "per": 0
+            }
+          },
+          "src/b.ts": {
+            "measured": {
+              "of": null,
+              "per": 0
+            }
+          }
+        },
+        "missing": {
+          "src/a.ts": {
+            "measured": {
+              "of": null,
+              "per": 0
+            }
+          },
+          "src/b.ts": {
+            "measured": {
+              "of": null,
+              "per": 0
+            }
+          }
+        },
+        "negativezero": {
+          "src/a.ts": {
+            "measured": {
+              "of": 0,
+              "per": 0
+            }
+          },
+          "src/b.ts": {
+            "measured": {
+              "of": 0,
+              "per": 0
+            }
+          }
+        }
+      },
+      "sectors": [
+        {
+          "name": "scope",
+          "roots": [
+            ""
+          ],
+          "files": [
+            "src/a.ts",
+            "src/b.ts"
+          ],
+          "marker": null,
+          "declaration": null,
+          "unmatchedOwns": null
+        }
+      ],
+      "legacy": [],
+      "shared": [],
+      "drift": [],
+      "sectorOf": {
+        "src/a.ts": "scope",
+        "src/b.ts": "scope"
+      }
+    }
+  ]
+}

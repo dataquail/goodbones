@@ -241,6 +241,7 @@ fn evaluate(root: &Path) -> Result<(Vec<Violation>, Vec<String>), String> {
         config: None,
         languages: &languages,
         file_system: &file_system,
+        modules: None,
         extensions: &[],
         uninstalled: &[],
         screen: None,

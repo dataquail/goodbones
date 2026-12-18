@@ -1,6 +1,7 @@
 //! The manifest, as the files on disk state it, before any decoding. A data file — YAML, or
-//! JSON, which YAML 1.2 contains — is read here; a JavaScript module is the embedded runtime's
-//! (#173), and is refused until then. Either way, an `include` names a data file.
+//! JSON, which YAML 1.2 contains — is read here; a JavaScript module is read by the host's
+//! [`ModuleReader`], and refused by a host that has none. Either way, an `include` names a data
+//! file.
 
 use crate::kernel::errors::{ConfigInvalid, LoadError};
 use crate::kernel::manifest_path::ManifestLocator;
@@ -10,7 +11,7 @@ use crate::modules::manifest::infrastructure::manifest_include::{
     IncludeReader, SourceDocument, expand_includes,
 };
 use crate::modules::manifest::infrastructure::yaml::{YamlError, parse_yaml};
-use crate::ports::FileSystem;
+use crate::ports::{FileSystem, ModuleReader};
 
 /// In discovery order. A repository with none is told all four; one with more than one is
 /// refused, so nobody edits the wrong file for a week.
@@ -27,6 +28,8 @@ pub struct ManifestFile {
     pub manifest: Value,
     pub locate: Option<ManifestLocator>,
     pub files: Vec<String>,
+    /// The functions a module manifest wrote inline, which the value names and does not hold.
+    pub inline_functions: usize,
 }
 
 /// The one manifest in `repo_root`, by name.
@@ -116,33 +119,44 @@ impl IncludeReader for Reader<'_> {
 /// Reads the manifest at `config_path` and every file it includes.
 pub fn read_manifest_file(
     fs: &dyn FileSystem,
+    modules: Option<&dyn ModuleReader>,
     config_path: &str,
 ) -> Result<ManifestFile, LoadError> {
-    if is_module_manifest(config_path) {
-        return Err(LoadError::Config(ConfigInvalid {
+    let refused = |detail: String| {
+        LoadError::Config(ConfigInvalid {
             config_path: config_path.to_owned(),
-            detail: format!(
-                "{} is a JavaScript manifest, which this engine reads through its embedded JavaScript runtime, and that support is not built yet. Write the manifest as architecture.yaml (`architecture migrate` converts one), or run the TypeScript engine.",
+            detail,
+        })
+    };
+    let mut inline_functions = 0;
+    let root = if is_data_manifest(config_path) {
+        parse_data_file(fs, config_path)?
+    } else if is_module_manifest(config_path) {
+        let Some(modules) = modules else {
+            return Err(refused(format!(
+                "{} is a JavaScript manifest, and this host runs no JavaScript. Write the manifest as architecture.yaml (`architecture migrate` converts one).",
                 json_quote(&paths::basename(config_path))
-            ),
-        }));
-    }
-    if !is_data_manifest(config_path) {
-        return Err(LoadError::Config(ConfigInvalid {
-            config_path: config_path.to_owned(),
-            detail: format!(
-                "a manifest is a .yaml, .yml or .json file, or a .mjs/.js module — not {}.",
-                json_quote(&paths::basename(config_path))
-            ),
-        }));
-    }
-    let root = parse_data_file(fs, config_path)?;
+            )));
+        };
+        let read = modules.read_module(config_path).map_err(refused)?;
+        inline_functions = read.inline_functions;
+        SourceDocument {
+            value: read.value,
+            locate: None,
+        }
+    } else {
+        return Err(refused(format!(
+            "a manifest is a .yaml, .yml or .json file, or a .mjs/.js module — not {}.",
+            json_quote(&paths::basename(config_path))
+        )));
+    };
     let assembled = expand_includes(config_path, root, &Reader { fs })?;
     Ok(ManifestFile {
         config_path: config_path.to_owned(),
         manifest: assembled.value,
         locate: assembled.locate,
         files: assembled.files,
+        inline_functions,
     })
 }
 

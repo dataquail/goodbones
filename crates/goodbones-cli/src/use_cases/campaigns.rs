@@ -142,6 +142,7 @@ pub fn explain_campaigns_use_case<'t>(
         resolver: &tree.policy.resolver,
         file_system: tree.file_system,
         reports: family.reports.as_deref().unwrap_or(&no_reports),
+        functions: family.functions.as_ref(),
         collation: tree.collation,
     };
     let input = surroundings.input(file, &reading);

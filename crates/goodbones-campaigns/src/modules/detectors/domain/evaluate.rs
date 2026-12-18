@@ -9,6 +9,7 @@ use goodbones_core::kernel::facts::{ExportSite, MemberSite, MemberSubject, Sourc
 use goodbones_core::kernel::js_regex::JsRegex;
 use goodbones_core::kernel::js_text::is_js_whitespace;
 use goodbones_core::kernel::ordering::Collation;
+use goodbones_core::kernel::value::json_quote;
 use goodbones_core::kernel::violation::{Violation, ViolationKind};
 use goodbones_core::modules::policy::domain::structure::siblings_of;
 use goodbones_core::ports::syntax_matcher::{
@@ -24,7 +25,9 @@ use crate::modules::detectors::domain::compile::{
     CompiledObjective, LEAF_ORDER, Target, Unit,
 };
 use crate::modules::detectors::domain::report::js_number_of;
-use crate::ports::{ReportSource, ReportUnavailable};
+use crate::ports::{
+    CampaignFunctions, FunctionAnswer, FunctionInput, ReportSource, ReportUnavailable,
+};
 
 /// What the evaluator is given for one file. `syntax` is the file parsed by the scope's
 /// matcher, or `None` when there is none — a `syntax` term then matches nothing.
@@ -36,18 +39,25 @@ pub struct CampaignInput<'i> {
     pub file_system: &'i dyn FileSystem,
     pub syntax: Option<&'i dyn SyntaxTree>,
     pub reports: &'i dyn ReportSource,
+    pub functions: &'i dyn CampaignFunctions,
     /// The order the candidates are listed in: the process locale's, as `localeCompare` reads it.
     pub collation: &'i Collation,
 }
 
 /// What an evaluation cannot answer, which the oracle throws: a rule the syntax engine cannot
-/// read, a report that cannot be had.
+/// read, a report that cannot be had, a function that threw.
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
 pub enum EvaluationError {
     #[error("{0}")]
     Syntax(#[from] SyntaxRuleInvalid),
     #[error("{0}")]
     Report(#[from] ReportUnavailable),
+    #[error("the `fn` term {} failed on {file}: {detail}", json_quote(name))]
+    Function {
+        name: String,
+        file: String,
+        detail: String,
+    },
 }
 
 /// A hit: a violation, the campaign and objective it belongs to, and where.
@@ -341,6 +351,32 @@ fn position_of(line: f64, column: f64) -> Position {
     }
 }
 
+fn function_failed(name: &str, file: &str, detail: String) -> EvaluationError {
+    EvaluationError::Function {
+        name: name.to_owned(),
+        file: file.to_owned(),
+        detail,
+    }
+}
+
+/// What the host's function answers for the file; `None` when it loaded no such function.
+fn function_answer(
+    name: &str,
+    input: &CampaignInput<'_>,
+) -> Result<Option<FunctionAnswer>, EvaluationError> {
+    let asked = FunctionInput {
+        file: input.file,
+        text: input.text,
+        facts: input.facts,
+        syntax: input.syntax,
+    };
+    input
+        .functions
+        .call(name, &asked)
+        .transpose()
+        .map_err(|error| function_failed(name, input.file, error.0))
+}
+
 #[allow(clippy::too_many_lines)]
 fn evaluate_leaf(
     term: &CompiledDetector,
@@ -481,8 +517,34 @@ fn evaluate_leaf(
             }
             matches_of(candidates)
         }
-        // No function is loaded: the loader refuses a manifest that names one.
-        CompiledDetector::Fn(_) => LeafAnswer::File(false),
+        CompiledDetector::Fn(name) => {
+            let answered = match function_answer(name, input)? {
+                // The loader refuses a manifest naming a function the host did not load.
+                None => return Ok(LeafAnswer::File(false)),
+                Some(FunctionAnswer::Verdict(holds)) => return Ok(LeafAnswer::File(holds)),
+                Some(FunctionAnswer::Subjects(found)) => {
+                    return Ok(matches_of(
+                        found
+                            .into_iter()
+                            .map(|one| Candidate {
+                                key: one.subject.clone(),
+                                anchor: Some(one.subject),
+                                range: one.range,
+                            })
+                            .collect(),
+                    ));
+                }
+                Some(FunctionAnswer::Number(_)) => "a number".to_owned(),
+                Some(FunctionAnswer::Other(described)) => described,
+            };
+            return Err(function_failed(
+                name,
+                input.file,
+                format!(
+                    "it answered {answered}. A predicate answers a boolean, or a list of `{{ subject, range? }}` whose `subject` is a string"
+                ),
+            ));
+        }
         CompiledDetector::All(_) | CompiledDetector::Any(_) | CompiledDetector::Not(_) => {
             LeafAnswer::File(false)
         }
@@ -782,7 +844,15 @@ fn measure_source(
             let count = candidates_of(detect, Unit::Match, input)?.len() as f64;
             count
         }
-        // No function is loaded: the loader refuses a manifest that names one.
+        // Anything but a finite number of zero or more is `NaN`, which `check` refuses.
+        CompiledMeasureSource::Fn(CompiledDetector::Fn(name)) => {
+            match function_answer(name, input)? {
+                Some(FunctionAnswer::Number(number)) if number.is_finite() && number >= 0.0 => {
+                    number
+                }
+                _ => f64::NAN,
+            }
+        }
         CompiledMeasureSource::Fn(_) => f64::NAN,
     })
 }

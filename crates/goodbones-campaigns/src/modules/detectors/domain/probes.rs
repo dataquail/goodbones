@@ -23,7 +23,7 @@ use crate::modules::detectors::domain::evaluate::{
 };
 use crate::modules::detectors::domain::report::Diagnostic;
 use crate::modules::manifest::domain::lower::{parse_target_value, probe_edges};
-use crate::ports::{ReportSource, ReportSpec, ReportUnavailable};
+use crate::ports::{CampaignFunctions, ReportSource, ReportSpec, ReportUnavailable};
 
 struct ProbeResolver {
     edges: Vec<(String, Value)>,
@@ -153,7 +153,7 @@ impl ProbeWorld {
         }
     }
 
-    pub fn input(&self) -> CampaignInput<'_> {
+    pub fn input<'i>(&'i self, functions: &'i dyn CampaignFunctions) -> CampaignInput<'i> {
         CampaignInput {
             file: &self.path,
             text: &self.text,
@@ -162,6 +162,7 @@ impl ProbeWorld {
             file_system: &self.file_system,
             syntax: self.syntax.as_deref(),
             reports: &self.reports,
+            functions,
             collation: &self.collation,
         }
     }
@@ -256,6 +257,7 @@ pub fn campaigns_failing_their_probe<'m>(
     rules: &[CompiledCampaign],
     extractor: &dyn FactExtractor,
     matcher_for: &dyn Fn(&str) -> Option<&'m dyn SyntaxMatcher>,
+    functions: &dyn CampaignFunctions,
 ) -> Result<Vec<FailedProbe>, EvaluationError> {
     let mut failed: Vec<FailedProbe> = Vec::new();
     for rule in rules {
@@ -280,11 +282,11 @@ pub fn campaigns_failing_their_probe<'m>(
                 return Ok(None);
             }
             let world = world_of(probe);
-            let hits = candidates_of(detect, unit, &world.input())?;
+            let hits = candidates_of(detect, unit, &world.input(functions))?;
             if expected == Expected::Fires && hits.is_empty() {
                 failed.push(FailedProbe::new(name, probe, expected));
             } else if expected == Expected::Ignores && !hits.is_empty() {
-                let admitting = explain_detector(Some(detect), &world.input())?
+                let admitting = explain_detector(Some(detect), &world.input(functions))?
                     .into_iter()
                     .find(|line| line.answer);
                 failed.push(FailedProbe {
@@ -308,7 +310,8 @@ pub fn campaigns_failing_their_probe<'m>(
                         return Ok(());
                     }
                     let world = world_of(probe);
-                    let measured = value_of_parts(measure, measure_file(measure, &world.input())?);
+                    let measured =
+                        value_of_parts(measure, measure_file(measure, &world.input(functions))?);
                     let holds = if expected == Expected::Ignores {
                         measured == 0.0
                     } else {
@@ -379,7 +382,7 @@ pub fn campaigns_failing_their_probe<'m>(
                 let mut firing = false;
                 for objective in &rule.objectives {
                     if let Some(own) = &objective.detect
-                        && !candidates_of(own, objective.unit, &world.input())?.is_empty()
+                        && !candidates_of(own, objective.unit, &world.input(functions))?.is_empty()
                     {
                         firing = true;
                         break;

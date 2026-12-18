@@ -31,6 +31,10 @@ fn text<'v>(value: &'v Value, key: &str) -> &'v str {
     value.get(key).and_then(Value::as_str).unwrap_or_default()
 }
 
+fn flag(value: &Value, key: &str) -> bool {
+    value.get(key).and_then(Value::as_bool).unwrap_or(false)
+}
+
 fn list<'v>(value: &'v Value, key: &str) -> &'v [Value] {
     value
         .get(key)
@@ -76,6 +80,23 @@ fn from_cargo(root: &Path) -> Result<BTreeSet<String>, String> {
                 relative(text(target, "src_path"))
             ));
         }
+        // Cargo lists the feature an optional dependency implies; the manifest does not write it.
+        for (feature, implied) in package
+            .get("features")
+            .and_then(Value::as_object)
+            .into_iter()
+            .flatten()
+        {
+            let implied: Vec<&str> = implied
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(Value::as_str)
+                .collect();
+            if implied != [format!("dep:{feature}")] {
+                lines.insert(format!("feature {name}: {feature} {implied:?}"));
+            }
+        }
         for dependency in list(package, "dependencies") {
             let package_name = text(dependency, "name");
             let key = dependency
@@ -86,9 +107,16 @@ fn from_cargo(root: &Path) -> Result<BTreeSet<String>, String> {
                 .get("kind")
                 .and_then(Value::as_str)
                 .unwrap_or("normal");
+            let mut features: Vec<&str> = list(dependency, "features")
+                .iter()
+                .filter_map(Value::as_str)
+                .collect();
+            features.sort_unstable();
             lines.insert(format!(
-                "dependency {name}: {kind} {key} = {package_name} at {}",
-                relative(text(dependency, "path"))
+                "dependency {name}: {kind} {key} = {package_name} at {} optional={} default={} {features:?}",
+                relative(text(dependency, "path")),
+                flag(dependency, "optional"),
+                flag(dependency, "uses_default_features"),
             ));
         }
     }
@@ -127,10 +155,15 @@ fn from_index(root: &Path) -> Result<BTreeSet<String>, String> {
                     })
                 }
             };
+            let mut features: Vec<&str> = dependency.features.iter().map(String::as_str).collect();
+            features.sort_unstable();
             lines.insert(format!(
-                "dependency {name}: {kind} {} = {package} at {dir}",
-                dependency.key
+                "dependency {name}: {kind} {} = {package} at {dir} optional={} default={} {features:?}",
+                dependency.key, dependency.optional, dependency.default_features,
             ));
+        }
+        for (feature, implied) in &one.features {
+            lines.insert(format!("feature {name}: {feature} {implied:?}"));
         }
     }
     Ok(lines)
@@ -165,7 +198,7 @@ fn the_index_reads_the_omni_workspace_as_cargo_does() -> Result<(), String> {
 /// a path dependency that inherits from a workspace of its own, a member listed under an
 /// excluded folder, and members only because a member has a path dependency on them, through
 /// another such one.
-const EVERY_SHAPE: [(&str, &str); 36] = [
+const EVERY_SHAPE: [(&str, &str); 40] = [
     (
         "Cargo.toml",
         r#"[package]
@@ -180,9 +213,16 @@ exclude = ["crates/left-out", "other", "vendor"]
 [workspace.dependencies]
 core-lib = { path = "crates/core-lib" }
 shared = { package = "left-out", path = "crates/left-out" }
+bare = { path = "crates/bare", default-features = false, features = ["one"] }
+
+[features]
+default = ["full"]
+full = ["dep:extra", "core-lib/fast"]
 
 [dependencies]
-core-lib.workspace = true
+core-lib = { workspace = true, features = ["fast"] }
+extra = { path = "crates/extra", optional = true, default-features = false }
+bare = { workspace = true, default-features = true, features = ["two"] }
 renamed = { package = "macros", path = "crates/macros" }
 nest = { path = "other/nest" }
 
@@ -209,7 +249,7 @@ shared.workspace = true
     ("benches/speed.rs", ""),
     (
         "crates/core-lib/Cargo.toml",
-        "[package]\nname = \"core-lib\"\nversion = \"0.0.0\"\nedition = \"2024\"\n\n[lib]\nname = \"corelib\"\npath = \"lib/entry.rs\"\n",
+        "[package]\nname = \"core-lib\"\nversion = \"0.0.0\"\nedition = \"2024\"\n\n[features]\nfast = []\n\n[lib]\nname = \"corelib\"\npath = \"lib/entry.rs\"\n\n[dependencies]\nbare.workspace = true\n\n",
     ),
     ("crates/core-lib/lib/entry.rs", ""),
     (
@@ -222,6 +262,16 @@ shared.workspace = true
         "[package]\nname = \"left-out\"\nversion = \"0.0.0\"\nedition = \"2024\"\n",
     ),
     ("crates/left-out/src/lib.rs", ""),
+    (
+        "crates/bare/Cargo.toml",
+        "[package]\nname = \"bare\"\nversion = \"0.0.0\"\nedition = \"2024\"\n\n[features]\none = []\ntwo = [\"one\"]\n",
+    ),
+    ("crates/bare/src/lib.rs", ""),
+    (
+        "crates/extra/Cargo.toml",
+        "[package]\nname = \"extra\"\nversion = \"0.0.0\"\nedition = \"2024\"\n",
+    ),
+    ("crates/extra/src/lib.rs", ""),
     (
         "tools/gen/Cargo.toml",
         "[package]\nname = \"gen\"\nversion = \"0.0.0\"\nedition = \"2024\"\nautobins = false\nautotests = false\nbuild = false\n\n[[bin]]\nname = \"generate\"\npath = \"cmd/generate.rs\"\n\n[[test]]\nname = \"declared\"\n",

@@ -47,6 +47,8 @@ export const PARITY: ReadonlyArray<ParityEntry> = [
   ["explain agrees with check (rust)"],
   ["inference is sound (rust)"],
   ["one edge, one finding (rust)"],
+  // #171: the cargo family, the one thing a manifest may say that only this engine reads.
+  ["the cargo family"],
 ];
 
 // The scenarios that are about a TypeScript host or the npm install rather

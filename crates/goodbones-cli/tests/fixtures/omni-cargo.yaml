@@ -1,0 +1,210 @@
+# omni-template's `[[crate]]`, `[[crate_check]]`, `[[crate_feature]]` and `[slack]` rules
+# (crates/architecture.toml at 35da018) in the cargo family's vocabulary. Each message opens with
+# the omni rule's id, which is how `src/omni_tests.rs` reads a verdict, and is cut to its first
+# sentence. The other families' rules are in crates/goodbones-rust/tests/fixtures/omni.
+resolve:
+  scopes:
+    - { files: "", language: rust }
+
+cargo:
+  checks:
+    declared:
+      message: "[crate-kind-declared] Every workspace crate sits at a path a [[crate]] kind in crates/architecture.toml declares, so its dependencies are an allowlist someone wrote."
+    members:
+      message: "[workspace-member] Every Cargo.toml under crates/ (and xtask/) is a workspace member, or cargo builds, lints and tests it nowhere."
+      within: ["crates/**", "xtask/**"]
+    noRenames:
+      message: "[no-renamed-workspace-deps] Take a workspace crate under its own name."
+    lints:
+      message: "[lints-workspace] Every member inherits the workspace lints:"
+    workspaceForbidsUnsafe:
+      message: "[workspace-forbids-unsafe] The root Cargo.toml's [workspace.lints.rust] sets unsafe_code = \"forbid\", which every member inherits (lints-workspace) — the compile-time half of the no-unsafe rule."
+    forbidUnsafe:
+      message: "[forbid-unsafe-code] Every crate root (lib.rs, main.rs, each bin) opens with `#![forbid(unsafe_code)]`."
+  slack:
+    ceiling: 100 # the fixture is a skeleton; the slack test lowers it
+    message: "[allowlist-slack] An allowlist entry that no crate of its kind uses is a grant nobody needs:"
+
+tree:
+  "crates/modules/{module}/":
+    layout: open
+    children:
+      "domain/":
+        layout: open
+        cargo:
+          message: "[module-domain] A module's domain is pure:"
+          package: "{module}-domain"
+          workspace: [kernel]
+          external: [serde, thiserror, uuid, time, async-trait, sha2]
+          devExternal: [pretty_assertions, serde_json, proptest]
+          only:
+            sha2: { module: [auth] }
+          features:
+            - dependency: kernel
+              forbid: [application]
+              message: "[domain-kernel-without-application] A domain crate names the kernel's domain-safe half only."
+      "application/":
+        layout: open
+        cargo:
+          message: "[module-application] A module's application crate (commands, queries, event handlers, sagas, policies) names its own domain, the kernel, the three omni-kit libraries (omni-cqrs, omni-unit-of-work, omni-authz) and database (for queries only — the [[uses]] rules hold that inside the crate)."
+          package: "{module}-application"
+          workspace: ["{module}-domain", kernel, database]
+          external: [omni-cqrs, omni-unit-of-work, omni-authz, serde, serde_json, thiserror, uuid, time, async-trait, tracing, futures, base64]
+          devWorkspace: ["{module}-infrastructure", test-support]
+          devExternal: [pretty_assertions, tokio]
+          only:
+            base64: { module: [auth] }
+      "infrastructure/":
+        layout: open
+        cargo:
+          message: "[module-infrastructure] A module's infrastructure crate implements its ports:"
+          package: "{module}-infrastructure"
+          workspace: ["{module}-domain", "{module}-imports", kernel, database, platform-infra]
+          external: [omni-cqrs, serde, serde_json, thiserror, uuid, time, async-trait, tracing, hmac, sha2, subtle, base64, url, http]
+          devWorkspace: [test-support]
+          devExternal: [pretty_assertions, tokio]
+          only:
+            base64: { module: [auth] }
+            http: { module: [auth, billing] }
+            url: { module: [auth] }
+            hmac: { module: [billing] }
+            subtle: { module: [billing] }
+            sha2: { module: [auth, billing] }
+      "interface/":
+        layout: open
+        cargo:
+          message: "[module-interface] A module's interface crate translates the wire into use cases:"
+          package: "{module}-interface"
+          workspace: ["{module}-application", "{module}-domain", "{module}-infrastructure", "{module}-imports", contracts, platform-infra, kernel]
+          external: [omni-cqrs, omni-authz, omni-unit-of-work, axum, serde, serde_json, uuid, time, async-trait, base64]
+          devWorkspace: [test-support]
+          devExternal: [pretty_assertions, tokio]
+          only:
+            base64: { module: [auth] }
+      "imports/":
+        layout: open
+        cargo:
+          message: "[module-imports] A module's -imports crate is its inventory of what it takes from other modules:"
+          package: "{module}-imports"
+          workspace: ["*-exports"]
+      "exports/":
+        layout: open
+        cargo:
+          message: "[module-exports] A module's -exports crate is its peer surface:"
+          package: "{module}-exports"
+          workspace: ["{module}-application", "{module}-domain"]
+          external: [omni-cqrs]
+      "module/":
+        layout: open
+        cargo:
+          message: "[module-module] A module's -module crate is the wiring plane (= <feature>.module.ts):"
+          package: "{module}-module"
+          workspace: ["{module}-domain", "{module}-application", "{module}-infrastructure", "{module}-interface", "*-module", kernel, platform-infra, database]
+          external: [omni-cqrs, omni-unit-of-work, omni-authz]
+          devExternal: [pretty_assertions]
+  "crates/kernel/":
+    layout: open
+    cargo:
+      message: "[kernel] The kernel (= globals/application) is the vocabulary every module is written against:"
+      package: kernel
+      external: [omni-ddd, omni-cqrs, omni-authz, thiserror, async-trait]
+      devExternal: [pretty_assertions, serde_json]
+      optional:
+        omni-cqrs: [application]
+        omni-authz: [application]
+        async-trait: [application]
+  "crates/database/":
+    layout: open
+    cargo:
+      message: "[database] database is this application's face of omni-postgres (ADR-0048):"
+      package: database
+      external: [omni-postgres, serde_json, time, tokio, uuid]
+      devExternal: [pretty_assertions]
+  "crates/contracts/":
+    layout: open
+    cargo:
+      message: "[contracts] contracts mirrors packages/contracts:"
+      package: contracts
+      external: [serde, serde_json, thiserror, uuid, time]
+      devExternal: [pretty_assertions]
+  "crates/platform-infra/":
+    layout: open
+    cargo:
+      message: "[platform-infra] platform-infra (= globals/infrastructure) holds the shared adapters and framework glue a composition root wires."
+      package: platform-infra
+      workspace: [kernel, database, contracts]
+      external: [omni-cqrs, omni-unit-of-work, omni-authz, omni-runtime, omni-postgres, omni-native, omni-workers, axum, tower, tokio, futures, cookie, serde, serde_json, thiserror, uuid, time, async-trait, tracing, tracing-subscriber, tracing-opentelemetry, opentelemetry, opentelemetry_sdk, opentelemetry-otlp, hmac, sha2, subtle, base64, reqwest, url]
+      devExternal: [pretty_assertions]
+  "crates/app/":
+    layout: open
+    cargo:
+      message: "[app] app is the composition of every module (= application-modules.ts + cqrs-runtime.ts):"
+      package: app
+      workspace: ["*-module", platform-infra, kernel, database]
+      external: [omni-cqrs, omni-authz, axum, tokio, thiserror, async-trait]
+      devWorkspace: [test-support]
+      devExternal: [pretty_assertions]
+  "crates/platform-worker/":
+    layout: open
+    cargo:
+      message: "[platform-worker] platform-worker is the production entrypoint, a Cloudflare Worker (ADR-0043):"
+      package: platform-worker
+      workspace: [app, platform-infra, jobs, database]
+      external: [omni-cqrs, omni-runtime, omni-workers, worker, axum, http, tower-service, async-trait, futures, serde_json, tracing, tracing-subscriber, time, uuid, url]
+  "crates/platform-native/":
+    layout: open
+    cargo:
+      message: "[platform-native] platform-native is the native entrypoint (ADR-0045):"
+      package: platform-native
+      workspace: [app, platform-infra, jobs, database]
+      external: [omni-runtime, omni-native, async-trait, axum, tokio, thiserror, tower, tracing]
+      devWorkspace: [client, contracts]
+      devExternal: [omni-cqrs, pretty_assertions, serde, uuid]
+  "crates/client/":
+    layout: open
+    cargo:
+      message: "[client] client is the typed CliApi (ADR-0047):"
+      package: client
+      workspace: [contracts]
+      external: [omni-runtime, http, keyring, keyring-core, serde, serde_json, thiserror]
+      devExternal: [async-trait, pretty_assertions, tokio, uuid]
+  "crates/cli/":
+    layout: open
+    cargo:
+      message: "[cli] cli is `org`, the command-line client (ADR-0047):"
+      package: cli
+      workspace: [client, contracts, platform-infra, platform-native]
+      external: [omni-runtime, clap, serde, serde_json, tokio]
+      devWorkspace: [database]
+      devExternal: [async-trait, http, keyring-core, pretty_assertions, uuid]
+  "crates/mcp/":
+    layout: open
+    cargo:
+      message: "[mcp] mcp is `org-mcp`, the MCP server (ADR-0047):"
+      package: mcp
+      workspace: [client, contracts, platform-infra, platform-native]
+      external: [omni-runtime, axum, clap, rmcp, schemars, serde, serde_json, tokio]
+      devExternal: [async-trait, http, keyring-core, pretty_assertions]
+  "crates/test-support/":
+    layout: open
+    cargo:
+      message: "[test-support] test-support (= server test-utils) is the third composition root:"
+      package: test-support
+      workspace: ["*-module", app, platform-infra, database, contracts, kernel]
+      external: [omni-testing, omni-cqrs, omni-unit-of-work, axum, tower, tokio, serde, serde_json, async-trait, uuid, time]
+      devExternal: [pretty_assertions]
+  "crates/jobs/":
+    layout: open
+    cargo:
+      message: "[jobs] jobs are cron functions over the database:"
+      package: jobs
+      workspace: [database]
+      external: [tracing]
+      devExternal: [pretty_assertions, tokio]
+  "xtask/":
+    layout: open
+    cargo:
+      message: "[xtask] xtask checks the repository; it is not part of the application, so it names no workspace crate."
+      package: xtask
+      external: [cargo_metadata, globset, proc-macro2, regex, serde, serde_json, syn, toml, walkdir]
+      devExternal: [pretty_assertions]

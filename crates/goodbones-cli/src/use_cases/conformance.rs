@@ -7,34 +7,27 @@ use goodbones_core::modules::policy::domain::report::Snapshot;
 use goodbones_core::modules::policy::load::LoadedPolicy;
 use goodbones_core::modules::policy::use_cases::collect_findings::CollectOptions;
 use goodbones_core::modules::policy::use_cases::conformance_snapshot::conformance_snapshot_use_case;
-use goodbones_core::ports::FileSystem;
 
 use crate::domain::CliFailure;
-use crate::ports::Workspace;
-use goodbones_core::modules::policy::use_cases::evaluate_tree::evaluate_tree_use_case;
+use crate::evaluation::{Tree, evaluate};
 
 pub fn conformance_use_case(
     policy: &LoadedPolicy<'_>,
-    file_system: &dyn FileSystem,
-    workspace: &dyn Workspace,
+    tree: Tree<'_>,
     baselines: &dyn BaselineRepository,
     roots: &[String],
     config_path: &str,
     collation: &Collation,
 ) -> Result<Snapshot, CliFailure> {
     // The snapshot counts cycles and orders violations by the graph, so it is always built.
-    let walked = workspace
-        .source_files(&policy.languages, roots)
-        .map_err(|error| CliFailure::new(error.to_string()))?;
-    let evaluated = evaluate_tree_use_case(
+    let evaluated = evaluate(
         policy,
-        file_system,
-        walked,
+        tree,
+        roots,
         config_path,
         CollectOptions { graph: true },
-    )
-    .map_err(|error| CliFailure::new(error.to_string()))?;
-    let manifest = workspace.manifest_identity(config_path);
+    )?;
+    let manifest = tree.workspace.manifest_identity(config_path);
     let campaigns = CampaignsInput::default();
     conformance_snapshot_use_case(
         policy,

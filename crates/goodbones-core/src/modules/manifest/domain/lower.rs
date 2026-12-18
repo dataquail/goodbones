@@ -9,12 +9,13 @@ use indexmap::IndexMap;
 use crate::kernel::facts::BindingKind;
 use crate::kernel::js_regex::{JsRegex, JsRegexError};
 use crate::kernel::manifest_path::{ManifestPath, Segment};
+use crate::kernel::value::Object;
 use crate::modules::manifest::domain::expand::{Substitution, fragment_of};
 use crate::modules::manifest::domain::glob::{
     CaptureIndex, GlobCompilation, GlobError, GlobOptions, anchored, glob_to_regex_source, prefixed,
 };
 use crate::modules::manifest::domain::manifest::{
-    Globs, ImportsSpec, Manifest, ManifestNode, NamingSpec, SurfaceConvention,
+    ClaimedNode, Globs, ImportsSpec, Manifest, ManifestNode, NamingSpec, SurfaceConvention,
 };
 use crate::modules::manifest::domain::rules::{
     Adoption, Allowance, AllowanceKind, ExportProbe, ExportRule, GraphConfig, GraphCycleRule,
@@ -117,7 +118,7 @@ pub fn expand_aliases(glob: &str, aliases: &IndexMap<String, String>) -> String 
 const PROBE_WORDS: [&str; 4] = ["alpha", "beta", "gamma", "delta"];
 
 /// A probe is the node's own path with its wildcards filled in.
-fn probe_path_of(path_glob: &str, leaf: &str) -> String {
+pub fn probe_path_of(path_glob: &str, leaf: &str) -> String {
     let chars: Vec<char> = path_glob.chars().collect();
     let mut filled = String::new();
     let mut word = 0usize;
@@ -373,6 +374,182 @@ fn root_name_of(key: &str) -> String {
     out.strip_suffix('-').unwrap_or(out).to_owned()
 }
 
+/// Where a tree key puts a node: its path as a glob, as a regex source with its captures, and
+/// the next free group.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Placement {
+    glob: String,
+    source: String,
+    captures: CaptureIndex,
+    next_group: usize,
+}
+
+/// A node's path under its parent's: its key's alternatives joined to the parent's path, a
+/// capturing or wildcard key excluding what a literal sibling covers.
+fn place_key<'k>(
+    key: &str,
+    siblings: impl Iterator<Item = &'k String>,
+    parent: &Placement,
+    aliases: &IndexMap<String, String>,
+) -> Result<Placement, Thrown> {
+    let literal_siblings: Vec<String> = siblings
+        .filter(|sibling| sibling.as_str() != key)
+        .flat_map(|sibling| alternatives_of(sibling))
+        .filter(|sibling| !sibling.contains(['*', '{']))
+        .collect();
+    let alternatives: Vec<String> = alternatives_of(key)
+        .iter()
+        .map(|one| expand_aliases(one, aliases))
+        .collect();
+    let first = alternatives.first().cloned().unwrap_or_default();
+
+    if alternatives.len() > 1 && alternatives.iter().any(|one| one.contains('{')) {
+        return Err(Thrown(format!(
+            "key \"{key}\" both names several patterns and declares a capture. A capture has to come from one place, so give the capturing pattern its own key."
+        )));
+    }
+
+    let joined_glob = if parent.glob.is_empty() {
+        first.clone()
+    } else {
+        format!("{}/{first}", parent.glob)
+    };
+    let compiled_first = glob_to_regex_source(
+        &first,
+        &parent.captures,
+        GlobOptions::declaring(parent.next_group),
+    )?;
+    let (compiled_source, compiled_captures) = if alternatives.len() == 1 {
+        (
+            compiled_first.source.clone(),
+            compiled_first.captures.clone(),
+        )
+    } else {
+        let sources = alternatives
+            .iter()
+            .map(|one| {
+                glob_to_regex_source(
+                    one,
+                    &parent.captures,
+                    GlobOptions::referring(parent.next_group),
+                )
+                .map(|compiled| compiled.source)
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+        (
+            format!("(?:{})", sources.join("|")),
+            compiled_first.captures.clone(),
+        )
+    };
+
+    let guarded = if !literal_siblings.is_empty() && first.contains(['*', '{']) {
+        let escaped: Vec<String> = literal_siblings
+            .iter()
+            .map(|one| escape_sibling(one))
+            .collect();
+        format!("(?!(?:{})(?:/|$)){compiled_source}", escaped.join("|"))
+    } else {
+        compiled_source.clone()
+    };
+    let path_source = if parent.source.is_empty() {
+        guarded
+    } else {
+        format!("{}/{guarded}", parent.source)
+    };
+    let next_group = parent.next_group + compiled_captures.len() - parent.captures.len();
+    Ok(Placement {
+        glob: joined_glob,
+        source: path_source,
+        captures: compiled_captures,
+        next_group,
+    })
+}
+
+/// A node that states a key a family the core does not own claims, placed as the core places it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct PlacedNode {
+    /// The name its rules go by (`crates-modules-module/domain`).
+    pub name: String,
+    /// Where the node is written, in the expanded manifest.
+    pub path: ManifestPath,
+    /// Whether the key names a folder.
+    pub folder: bool,
+    /// The node's path, aliases expanded and captures as written (`crates/modules/{module}/domain`).
+    pub glob: String,
+    /// The same path as a regex source, anchored at neither end, with a group per capture.
+    pub source: String,
+    pub captures: CaptureIndex,
+    pub next_group: usize,
+    /// The claimed keys the node states.
+    pub fields: Object,
+}
+
+/// Places each claimed node, in the order the tree is written.
+pub fn place_claimed_nodes(
+    manifest: &Manifest,
+    claimed: &[ClaimedNode],
+) -> Result<Vec<PlacedNode>, Thrown> {
+    fn walk(
+        nodes: &IndexMap<String, ManifestNode>,
+        parent: &Placement,
+        prefix: Option<&str>,
+        at: &ManifestPath,
+        aliases: &IndexMap<String, String>,
+        claimed: &[ClaimedNode],
+        out: &mut Vec<PlacedNode>,
+    ) -> Result<(), Thrown> {
+        for (key, node) in nodes {
+            let mut path = at.clone();
+            path.push(Segment::from(key.as_str()));
+            if !claimed.iter().any(|one| one.path.starts_with(&path)) {
+                continue;
+            }
+            let place = place_key(key, nodes.keys(), parent, aliases)?;
+            let name = match prefix {
+                None => root_name_of(key),
+                Some(prefix) => child_name_of(prefix, key),
+            };
+            if let Some(found) = claimed.iter().find(|one| one.path == path) {
+                out.push(PlacedNode {
+                    name: name.clone(),
+                    path: path.clone(),
+                    folder: is_folder_key(key) || node.children.is_some(),
+                    glob: place.glob.clone(),
+                    source: place.source.clone(),
+                    captures: place.captures.clone(),
+                    next_group: place.next_group,
+                    fields: found.fields.clone(),
+                });
+            }
+            if let Some(children) = &node.children {
+                path.push(Segment::from("children"));
+                walk(children, &place, Some(&name), &path, aliases, claimed, out)?;
+            }
+        }
+        Ok(())
+    }
+    let mut out = Vec::new();
+    let root = Placement {
+        glob: String::new(),
+        source: String::new(),
+        captures: CaptureIndex::new(),
+        next_group: 1,
+    };
+    let empty = IndexMap::new();
+    let aliases = manifest.aliases.as_ref().unwrap_or(&empty);
+    let at = vec![Segment::from("tree")];
+    walk(&manifest.tree, &root, None, &at, aliases, claimed, &mut out)?;
+    Ok(out)
+}
+
+/// A child's name: its parent's, and its key's first alternative.
+fn child_name_of(parent: &str, key: &str) -> String {
+    format!(
+        "{parent}/{}",
+        alternatives_of(key).first().cloned().unwrap_or_default()
+    )
+}
+
 #[derive(Clone)]
 struct Frame {
     path_source: String,
@@ -597,17 +774,10 @@ impl Lowering<'_> {
         sibling_nodes: &IndexMap<String, ManifestNode>,
         node_path: &ManifestPath,
     ) -> Result<(), Thrown> {
-        let literal_siblings: Vec<String> = sibling_nodes
-            .keys()
-            .filter(|sibling| *sibling != key)
-            .flat_map(|sibling| alternatives_of(sibling))
-            .filter(|sibling| !sibling.contains(['*', '{']))
-            .collect();
         let alternatives: Vec<String> = alternatives_of(key)
             .iter()
             .map(|one| expand_aliases(one, self.aliases))
             .collect();
-        let first = alternatives.first().cloned().unwrap_or_default();
 
         if node.partial == Some(true) {
             self.rules.adoption.partial.push(name.to_owned());
@@ -615,60 +785,22 @@ impl Lowering<'_> {
         if node.imports.as_ref().and_then(|one| one.unrestricted) == Some(true) {
             self.rules.adoption.unrestricted.push(name.to_owned());
         }
-        if alternatives.len() > 1 && alternatives.iter().any(|one| one.contains('{')) {
-            return Err(Thrown(format!(
-                "key \"{key}\" both names several patterns and declares a capture. A capture has to come from one place, so give the capturing pattern its own key."
-            )));
-        }
-
-        let joined_glob = if parent.path_glob.is_empty() {
-            first.clone()
-        } else {
-            format!("{}/{first}", parent.path_glob)
-        };
-        let compiled_first = self.compile(
-            &first,
-            &parent.captures,
-            GlobOptions::declaring(parent.next_group),
+        let Placement {
+            glob: joined_glob,
+            source: path_source,
+            captures: compiled_captures,
+            next_group,
+        } = place_key(
+            key,
+            sibling_nodes.keys(),
+            &Placement {
+                glob: parent.path_glob.clone(),
+                source: parent.path_source.clone(),
+                captures: parent.captures.clone(),
+                next_group: parent.next_group,
+            },
+            self.aliases,
         )?;
-        let (compiled_source, compiled_captures) = if alternatives.len() == 1 {
-            (
-                compiled_first.source.clone(),
-                compiled_first.captures.clone(),
-            )
-        } else {
-            let sources = alternatives
-                .iter()
-                .map(|one| {
-                    self.compile(
-                        one,
-                        &parent.captures,
-                        GlobOptions::referring(parent.next_group),
-                    )
-                    .map(|compiled| compiled.source)
-                })
-                .collect::<Result<Vec<_>, _>>()?;
-            (
-                format!("(?:{})", sources.join("|")),
-                compiled_first.captures.clone(),
-            )
-        };
-
-        let guarded = if !literal_siblings.is_empty() && first.contains(['*', '{']) {
-            let escaped: Vec<String> = literal_siblings
-                .iter()
-                .map(|one| escape_sibling(one))
-                .collect();
-            format!("(?!(?:{})(?:/|$)){compiled_source}", escaped.join("|"))
-        } else {
-            compiled_source.clone()
-        };
-        let path_source = if parent.path_source.is_empty() {
-            guarded
-        } else {
-            format!("{}/{guarded}", parent.path_source)
-        };
-        let next_group = parent.next_group + compiled_captures.len() - parent.captures.len();
 
         let substitutions = self.substitutions;
         let provenance = |field: &str| -> Option<String> {
@@ -872,13 +1004,7 @@ impl Lowering<'_> {
                 });
             }
             for (child_key, child) in child_entries {
-                let child_name = format!(
-                    "{name}/{}",
-                    alternatives_of(child_key)
-                        .first()
-                        .cloned()
-                        .unwrap_or_default()
-                );
+                let child_name = child_name_of(name, child_key);
                 let mut child_path = node_path.clone();
                 child_path.push(Segment::from("children"));
                 child_path.push(Segment::from(child_key.as_str()));

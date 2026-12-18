@@ -3,7 +3,7 @@
 
 use syn::ext::IdentExt;
 use syn::punctuated::Punctuated;
-use syn::{Attribute, Expr, Ident, Item, Lit, Meta, Token};
+use syn::{AttrStyle, Attribute, Expr, Ident, Item, Lit, Meta, Token};
 
 /// The name an identifier stands for: `r#type` is the name `type`.
 pub fn name_of(ident: &Ident) -> String {
@@ -164,6 +164,17 @@ pub fn expr_attrs(expr: &Expr) -> &[Attribute] {
     }
 }
 
+/// Whether a file opens with `#![forbid(unsafe_code)]`, alone or in a list.
+pub fn forbids_unsafe(attrs: &[Attribute]) -> bool {
+    attrs.iter().any(|attr| {
+        matches!(attr.style, AttrStyle::Inner(_))
+            && attr.path().is_ident("forbid")
+            && attr
+                .parse_args_with(Punctuated::<Meta, Token![,]>::parse_terminated)
+                .is_ok_and(|lints| lints.iter().any(|one| one.path().is_ident("unsafe_code")))
+    })
+}
+
 /// An item's outer attributes.
 pub fn item_attrs(item: &Item) -> &[Attribute] {
     match item {
@@ -188,7 +199,19 @@ pub fn item_attrs(item: &Item) -> &[Attribute] {
 
 #[cfg(test)]
 mod tests {
-    use super::is_cfg_test;
+    use super::{forbids_unsafe, is_cfg_test};
+
+    #[test]
+    fn only_an_inner_forbid_naming_the_lint_forbids_unsafe() {
+        let forbids = |source: &str| forbids_unsafe(&syn::parse_file(source).unwrap().attrs);
+        assert!(forbids("#![forbid(unsafe_code)]"));
+        assert!(forbids(
+            "//! Doc.\n#![forbid(missing_docs, unsafe_code, reason = \"x\")]"
+        ));
+        assert!(!forbids("#![deny(unsafe_code)]"));
+        assert!(!forbids("#[forbid(unsafe_code)] fn f() {}"));
+        assert!(!forbids(""));
+    }
 
     fn cfg_test(source: &str) -> bool {
         let item: syn::ItemFn = syn::parse_str(&format!("{source} fn f() {{}}")).unwrap();

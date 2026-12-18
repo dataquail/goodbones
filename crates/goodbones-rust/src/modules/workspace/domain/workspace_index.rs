@@ -174,6 +174,8 @@ pub struct Target {
     /// The target's root source file, repo-relative.
     pub root: String,
     pub tree: ModTree,
+    /// Whether the root opens with `#![forbid(unsafe_code)]`; `None` when it does not parse.
+    pub forbids_unsafe: Option<bool>,
 }
 
 /// Which crate a dependency is.
@@ -195,6 +197,10 @@ pub struct Dependency {
     pub key: String,
     pub kind: DependencyKind,
     pub target: DependencyTarget,
+    /// The features the entry turns on, those `[workspace.dependencies]` adds included.
+    pub features: Vec<String>,
+    pub default_features: bool,
+    pub optional: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -207,7 +213,13 @@ pub struct Crate {
     pub proc_macro: bool,
     pub workspace_member: bool,
     pub targets: Vec<Target>,
+    /// The roots of the targets that lie outside the repository, which are no `targets`.
+    pub outside_roots: Vec<String>,
     pub dependencies: Vec<Dependency>,
+    /// `[features]`: each feature and what it turns on.
+    pub features: IndexMap<String, Vec<String>>,
+    /// `[lints] workspace = true`.
+    pub lints_workspace: bool,
 }
 
 impl Crate {
@@ -262,6 +274,11 @@ pub struct WorkspaceIndex {
     /// Each file a tree reaches, at the first target reaching it.
     pub places: HashMap<String, Place>,
     pub limits: HashMap<String, Vec<IndexLimit>>,
+    /// What a `Cargo.toml` says that the index could not take in (a member that does not parse,
+    /// a dependency of no shape it knows): the manifest, and why.
+    pub unread: Vec<(String, String)>,
+    /// The level `[workspace.lints.rust]` sets `unsafe_code` to.
+    pub unsafe_code: Option<String>,
 }
 
 /// The module path a file's layout gives under a target root's folder: `a/b.rs` and

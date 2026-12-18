@@ -614,13 +614,15 @@ tree:
 
 - **Which node governs.** A crate is held to the deepest node stating `cargo` at its folder or
   above it, as a file is to `imports`. Any `cargo` is such a rule, and `cargo: {}` grants nothing
-  of its own. The exception is a node stating only `features`: that is a prohibition, which holds
-  every crate beneath the node and leaves the allowlist above it in force.
+  of its own. The exception is a node stating only `features`, with a `message` or without: that
+  is a prohibition, which holds every crate beneath the node and leaves the allowlist above it in
+  force. A node at `./` governs the root package, and no crate beneath it.
 - **What is inherited.** The lists, `only` and `optional` add to the ancestors', a node's own
   `message` replaces theirs, and `reset: true` drops them all. `package` is the node's own.
 - **Names.** Every crate name, in a list, `only`, `optional`, `features` or `package`, is a glob
-  over the package's real name, whatever key it is taken under, and `{capture}` refers back to
-  the node's path. A path dependency outside the workspace is `external`. Build dependencies are
+  over the package's real name, whatever key it is taken under. So is every feature name, in
+  `optional` and `forbid`. `{capture}` refers back to the node's path. The values under `only`
+  are compared as they are written. A path dependency outside the workspace is `external`. Build dependencies are
   held to `workspace` and `external`.
 - **Deny by default.** A list left out grants nothing. `["*"]` opens one list.
 - **`only` and `optional` entries add up.** Where several name a dependency, a capture may hold
@@ -628,14 +630,21 @@ tree:
   names. Two different captures must both hold.
 - **`optional` counts the feature Cargo makes.** An optional dependency is a feature of its own
   name unless some feature says `dep:<key>`, so `serde: [wire]` wants `wire = ["dep:serde"]`.
+  Another feature that implies `serde` is not judged for it: the feature `serde` is.
 - **`features` sees** what the dependency entry turns on, `default` unless it is turned off, what
   those imply in a crate of this repository, and what the crate's own `[features]` forward
-  (`kernel/application`, `kernel?/application`). What a registry crate's features imply is not
+  (`kernel/application`, `kernel?/application`). `cqrs/x` on an optional dependency turns on the
+  feature `cqrs` too, as in Cargo. What a registry crate's features imply is not
   known, so only those named are judged.
 - **`within` and `withinNot`** are globs over crate folders, spelled as Cargo's `members` spells
   them: `crates/*` is the crates directly there, `crates/**` is `crates` and everything beneath
-  it, and `.` is the repository's root. The walk for `members` skips hidden folders,
-  `node_modules`, build output and symbolic links.
+  it, `crates/**/x` is an `x` at any depth, `crates/x` included, and `.` is the repository's root.
+  The walk for `members` skips hidden folders, `node_modules`, symbolic links, the workspace's own
+  `target`, and any other build output by its `CACHEDIR.TAG`. A member listed through a link is
+  known by where it is.
+- **What holds no crate is silent.** A node whose folder has none judges nothing, and `declared`
+  catches that: the crates it was meant for are undeclared. Nothing catches a `within` whose
+  folders have none.
 - **Unknown is no pass.** `forbidUnsafe` reports a root that does not parse, is missing or lies
   outside the repository, and says that it could not be read.
 - **Findings** are violations of kind `cargo` on the `Cargo.toml` (on the root file for

@@ -93,11 +93,14 @@ pub struct RustFactExtractor<'fs> {
     file_system: &'fs dyn FileSystem,
     /// The indexes read so far, by manifest; the default one first once read.
     indexes: RefCell<IndexMap<String, Rc<WorkspaceIndex>>>,
+    /// The empty index that stands for a default one that cannot be read. Kept apart from the
+    /// ones that were, so that asking for that manifest by name still says why it was not.
+    absent: RefCell<Option<Rc<WorkspaceIndex>>>,
 }
 
 impl RustFactExtractor<'_> {
     /// The index read from `manifest`, once.
-    fn index(&self, manifest: &str) -> Result<Rc<WorkspaceIndex>, IndexUnreadable> {
+    pub fn index(&self, manifest: &str) -> Result<Rc<WorkspaceIndex>, IndexUnreadable> {
         if let Some(found) = self.indexes.borrow().get(manifest) {
             return Ok(Rc::clone(found));
         }
@@ -111,12 +114,13 @@ impl RustFactExtractor<'_> {
     /// The index a file is read over: the first that places it, else the default one (empty
     /// when the repository has no root `Cargo.toml`).
     pub fn index_for(&self, file: &str) -> Rc<WorkspaceIndex> {
-        let default = self.index(DEFAULT_MANIFEST).unwrap_or_else(|_| {
-            let empty = Rc::new(WorkspaceIndex::default());
-            self.indexes
-                .borrow_mut()
-                .insert(DEFAULT_MANIFEST.to_owned(), Rc::clone(&empty));
-            empty
+        let absent = self.absent.borrow().clone();
+        let default = absent.unwrap_or_else(|| {
+            self.index(DEFAULT_MANIFEST).unwrap_or_else(|_| {
+                let empty = Rc::new(WorkspaceIndex::default());
+                *self.absent.borrow_mut() = Some(Rc::clone(&empty));
+                empty
+            })
         });
         let placed = self
             .indexes
@@ -157,6 +161,7 @@ pub fn rust_language(file_system: &dyn FileSystem) -> RustLanguage<'_> {
         extractor: RustFactExtractor {
             file_system,
             indexes: RefCell::new(IndexMap::new()),
+            absent: RefCell::new(None),
         },
     }
 }

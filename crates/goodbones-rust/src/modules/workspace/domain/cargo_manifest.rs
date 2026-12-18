@@ -1,9 +1,10 @@
 //! The subset of Cargo's manifest format the pack reads (ADR 3, "The workspace index"): only
 //! what decides a name a path is written by, which file is a target's root, and which crate a
-//! dependency is. `[patch]` and `[replace]` can make a registry or git dependency a crate of the
-//! repository, so they are read, and with them the sources and versions that say which
-//! dependencies they apply to. Features, `[profile]` and the rest never change any of these, and
-//! are not read; nor is Cargo's own configuration (`.cargo/config.toml`). A key in the subset the pack cannot interpret is a limit on the manifest,
+//! dependency is; and what a policy over the manifests (`goodbones-cargo`) judges: features, which
+//! dependencies are optional, and the lints. `[patch]` and `[replace]` can make a registry or git
+//! dependency a crate of the repository, so they are read, and with them the sources and versions
+//! that say which dependencies they apply to. `[profile]` and the rest are not read; nor is
+//! Cargo's own configuration (`.cargo/config.toml`). A key in the subset the pack cannot interpret is a limit on the manifest,
 //! never a guess.
 
 use indexmap::IndexMap;
@@ -44,6 +45,11 @@ pub struct DependencySpec {
     pub git: Option<String>,
     /// `registry = "…"`, when it is not crates.io.
     pub registry: Option<String>,
+    /// The features this entry turns on.
+    pub features: Vec<String>,
+    /// `default-features`, when the entry says.
+    pub default_features: Option<bool>,
+    pub optional: bool,
 }
 
 /// One entry of `[patch]` or `[replace]`: what stands in for a crate of `source`.
@@ -94,6 +100,10 @@ pub struct PackageSection {
     pub benches: Vec<TargetSpec>,
     /// Every table's entries, `[target.'…'.*]` included, in the order written.
     pub dependencies: Vec<DependencySpec>,
+    /// `[features]`: each feature and what it turns on.
+    pub features: IndexMap<String, Vec<String>>,
+    /// `[lints] workspace = true`.
+    pub lints_workspace: bool,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -104,6 +114,8 @@ pub struct WorkspaceSection {
     pub version: Option<String>,
     /// `[workspace.dependencies]`, by key.
     pub dependencies: IndexMap<String, DependencySpec>,
+    /// The level `[workspace.lints.rust]` sets `unsafe_code` to.
+    pub unsafe_code: Option<String>,
 }
 
 /// What the pack read out of one `Cargo.toml`.
@@ -165,6 +177,9 @@ fn dependency_of(key: &str, kind: DependencyKind, value: &Value) -> Result<Depen
         version: None,
         git: None,
         registry: None,
+        features: Vec::new(),
+        default_features: None,
+        optional: false,
     };
     match value {
         // A version requirement: a registry crate under its own name.
@@ -179,6 +194,12 @@ fn dependency_of(key: &str, kind: DependencyKind, value: &Value) -> Result<Depen
             spec.version = string_of(table.get("version"));
             spec.git = string_of(table.get("git"));
             spec.registry = string_of(table.get("registry"));
+            spec.features = strings(table.get("features"));
+            spec.default_features = table
+                .get("default-features")
+                .or_else(|| table.get("default_features"))
+                .and_then(Value::as_bool);
+            spec.optional = flag(table, "optional", false);
             if table.contains_key("package") && spec.package.is_none() {
                 return Err(format!(
                     "the dependency `{key}` names its package with something other than a string"
@@ -254,6 +275,20 @@ fn package_of(root: &Table, package: &Table, limits: &mut Vec<String>) -> Option
         examples: targets_of(root, "example"),
         benches: targets_of(root, "bench"),
         dependencies,
+        features: root
+            .get("features")
+            .and_then(Value::as_table)
+            .map(|features| {
+                features
+                    .iter()
+                    .map(|(name, implied)| (name.clone(), strings(Some(implied))))
+                    .collect()
+            })
+            .unwrap_or_default(),
+        lints_workspace: root
+            .get("lints")
+            .and_then(Value::as_table)
+            .is_some_and(|lints| flag(lints, "workspace", false)),
     })
 }
 
@@ -269,6 +304,12 @@ fn workspace_of(workspace: &Table, limits: &mut Vec<String>) -> WorkspaceSection
             }
         }
     }
+    // A lint is a level, or a table holding one.
+    let unsafe_code = workspace
+        .get("lints")
+        .and_then(|lints| lints.get("rust"))
+        .and_then(|rust| rust.get("unsafe_code"))
+        .and_then(|lint| string_of(Some(lint)).or_else(|| string_of(lint.get("level"))));
     WorkspaceSection {
         members: strings(workspace.get("members")),
         exclude: strings(workspace.get("exclude")),
@@ -279,6 +320,7 @@ fn workspace_of(workspace: &Table, limits: &mut Vec<String>) -> WorkspaceSection
                 .and_then(|package| package.get("version")),
         ),
         dependencies,
+        unsafe_code,
     }
 }
 

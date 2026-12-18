@@ -4,6 +4,7 @@
 //! ADR 3 (`docs/adr/0003-a-rust-engine.md`) says what this crate holds and which crates it may
 //! name; the sub-issues of epic #162 fill it in.
 
+pub mod infrastructure;
 pub mod kernel;
 pub mod modules;
 pub mod ports;

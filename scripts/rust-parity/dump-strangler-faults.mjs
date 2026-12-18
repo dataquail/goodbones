@@ -10,7 +10,13 @@
 // Replayed by `crates/goodbones-cli/tests/campaign_verbs_corpus.rs`. The outcome each fault is
 // known by is stated here, so a recording in which a fault stopped being caught fails.
 
+import { readFileSync } from "node:fs";
+
 import { finish, scenario } from "./verbs-corpus.mjs";
+
+// That repository's own module, as it is there.
+const TERMS = readFileSync(new URL("./strangler-terms.mjs", import.meta.url), "utf8");
+const fn = (name) => ({ fn: `./campaigns/strangle-hapi.mjs#${name}` });
 
 const HAPI = "packages/legacy-api/src/application/billing";
 const NEST = "packages/server/src/modules/billing";
@@ -51,11 +57,26 @@ const endpoint = (guard) => ({
 const WRITES = ["$Q.insert($$$)", "$Q.update($$$)", "$Q.del($$$)"].map((pattern) => ({ pattern }));
 const proxied = { has: { field: "value", pattern: "proxyToNest($$$)" } };
 const handler = { kind: "pair", has: { field: "key", regex: "^handler$" } };
-const isWrite = { has: { kind: "pair", regex: "^method: .(POST|DELETE)" } };
 const inMethod = (body) => `class S {\n  async run(row) {\n${body}\n  }\n}\n`;
 const fires = (path, source) => ({
   fires: [{ path, ...(source === undefined ? {} : { source }) }],
 });
+
+const OPERATIONS = {
+  start: ["POST", "/orgs/{orgId}/billing/subscriptions", "startSubscription"],
+  read: ["GET", "/orgs/{orgId}/billing/subscriptions/current", "getCurrent"],
+  cancel: ["DELETE", "/orgs/{orgId}/billing/subscriptions/current", "cancelSubscription"],
+  webhook: ["POST", "/webhooks/stripe", "ingestStripeWebhook"],
+};
+const routes = (forwarded, more = "") =>
+  `const billingRoutes = (billingService) => [\n${Object.entries(OPERATIONS)
+    .map(
+      ([id, [method, path, name]]) =>
+        `  {\n    method: "${method}",\n    path: "${path}",\n    handler: ${
+          forwarded.includes(id) ? "proxyToNest()" : `(request) => billingService.${name}(request)`
+        },\n  },\n`,
+    )
+    .join("")}${more}];\n\nexport = billingRoutes;\n`;
 
 const manifest = {
   resolve: {
@@ -126,18 +147,12 @@ const manifest = {
         { id: "settled", intent: "Decide what the departure leaves in the substrate." },
       ],
       objectives: {
-        // `fn: crossModuleReach` there.
         "no-cross-module-reach": {
           holdout: "match",
           match: {
             all: [
               { path: { file: "^packages/legacy-api/src/application/[^/]+/" } },
-              {
-                syntax: {
-                  kind: "string",
-                  regex: "^[\"'](\\.\\./)?(user|auth|organization|todo)/",
-                },
-              },
+              fn("crossModuleReach"),
             ],
           },
           probes: fires(SERVICE, 'import type U = require("../user/user-service");'),
@@ -211,32 +226,11 @@ const manifest = {
           match: { all: [serviceFile, { syntax: { any: WRITES } }] },
           probes: fires(SERVICE, 'await this.knex("t").insert(row);'),
         },
-        // `fn: sharedStateSplit` there.
         "shared-state-split": {
           holdout: "match",
           intent: "Write operations that share rows leave hapi together.",
-          match: {
-            all: [
-              routeFile,
-              {
-                syntax: {
-                  kind: "object",
-                  all: [isWrite, { has: { ...handler, not: proxied } }],
-                  inside: {
-                    kind: "array",
-                    has: {
-                      kind: "object",
-                      all: [isWrite, { has: { ...handler, ...{ all: [proxied] } } }],
-                    },
-                  },
-                },
-              },
-            ],
-          },
-          probes: fires(
-            ROUTES,
-            'const r = [{ method: "POST", handler: proxyToNest() }, { method: "DELETE", handler: (q) => s.cancel(q) }];',
-          ),
+          match: { all: [routeFile, fn("sharedStateSplit")] },
+          probes: fires(ROUTES, routes(["start"])),
         },
         "no-hapi-routes": { holdout: "file", match: routeFile, probes: fires(ROUTES) },
         "no-hapi-models": {
@@ -261,9 +255,8 @@ const manifest = {
           },
           probes: fires(SERVICE),
         },
-        // `fn: hapiLines` there, which weighs a file on the Nest side at nothing.
         "hapi-lines": {
-          measure: { lines: true },
+          measure: fn("hapiLines"),
           direction: "down",
           tolerance: 20,
           probes: { fires: [{ path: SERVICE, source: "a\n\nb\n", value: 2 }] },
@@ -328,22 +321,6 @@ BillingService["@require"] = ["bookshelf", "billing/stripe-gateway", "server"];
 export = BillingService;
 `.replace(/<(\w+)>/gu, (_, one) => (mirrored.includes(one) ? EMITS[one] : ""));
 
-const OPERATIONS = {
-  start: ["POST", "/orgs/{orgId}/billing/subscriptions", "startSubscription"],
-  read: ["GET", "/orgs/{orgId}/billing/subscriptions/current", "getCurrent"],
-  cancel: ["DELETE", "/orgs/{orgId}/billing/subscriptions/current", "cancelSubscription"],
-  webhook: ["POST", "/webhooks/stripe", "ingestStripeWebhook"],
-};
-const routes = (forwarded, more = "") =>
-  `const billingRoutes = (billingService) => [\n${Object.entries(OPERATIONS)
-    .map(
-      ([id, [method, path, name]]) =>
-        `  {\n    method: "${method}",\n    path: "${path}",\n    handler: ${
-          forwarded.includes(id) ? "proxyToNest()" : `(request) => billingService.${name}(request)`
-        },\n  },\n`,
-    )
-    .join("")}${more}];\n\nexport = billingRoutes;\n`;
-
 const ALL = ["start", "cancel", "webhook"];
 const WRITES_NEST = {
   [`${NEST}/commands/start-subscription.handler.ts`]:
@@ -366,6 +343,7 @@ const LAYERS = [
     {
       ".gitignore": "node_modules/\n",
       "architecture.yaml": manifest,
+      "campaigns/strangle-hapi.mjs": TERMS,
       "packages/legacy-api/migrations/1_subscriptions.ts": "export const up = 1;\n",
       "packages/legacy-api/src/lib/problem.ts": "export const problem = 1;\n",
       [`${HAPI}/sector.ts`]: `export const sector = {

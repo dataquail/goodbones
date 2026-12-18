@@ -15,14 +15,9 @@ layer at a time. Its service and routes keep the writes, emits and handlers the 
 little else; the Nest side is a file per thing an objective looks for. The objective
 `no-role-checks-in-routes`, the phases' `concessions` and the other sectors are left out.
 
-**Built-in terms in place of `fn`.** The Rust engine does not run `fn` modules on this branch, so
-three objectives ask the same question another way:
-
-| Objective               | There                 | Here                                                                             | Faults that lean on it |
-| ----------------------- | --------------------- | -------------------------------------------------------------------------------- | ---------------------- |
-| `no-cross-module-reach` | `fn` crossModuleReach | `syntax`: a string naming a sibling module's folder                              | F7                     |
-| `shared-state-split`    | `fn` sharedStateSplit | `syntax`: a local write route in a list that also forwards one; a match per route | F5                     |
-| `hapi-lines`            | `fn` hapiLines        | `lines`, which counts the Nest files too                                         | none                   |
+**The `fn` terms are that repository's own.** `scripts/rust-parity/strangler-terms.mjs` is its
+`campaigns/strangle-hapi.mjs`, unchanged: `crossModuleReach` (F7), `sharedStateSplit` (F5) and
+`hapiLines`.
 
 **The outcomes**, which the script states and refuses to record without:
 

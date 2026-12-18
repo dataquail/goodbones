@@ -67,3 +67,37 @@ impl SectorRecord {
         latest(std::iter::once(self.since.as_str()).chain(said)).unwrap_or(&self.since)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::modules::ledgers::domain::sector_record::root::Attestation;
+
+    const T0: f64 = 1_789_430_400_000.0;
+
+    #[test]
+    fn a_revoked_attestation_is_kept_and_no_longer_counts() {
+        let mut record = SectorRecord::empty("c", "s", T0);
+        for phase in ["a", "b"] {
+            record.attested.push(Attestation {
+                phase: phase.to_owned(),
+                reason: "ran".to_owned(),
+                evidence: None,
+                at: iso_instant(T0 + 5.0),
+                by: "me".to_owned(),
+                revoked: None,
+            });
+        }
+        assert_eq!(record.clock(), iso_instant(T0 + 5.0));
+        assert_eq!(record.recorded().attested, ["a", "b"]);
+
+        let revoked = record.revoking(&["a".to_owned()], T0 + 9.0, "you", "back");
+        assert_eq!(revoked.attested.len(), 2);
+        assert_eq!(revoked.recorded().attested, ["b"]);
+        // One already revoked keeps its first revocation.
+        assert_eq!(
+            revoked.revoking(&["a".to_owned()], T0 + 20.0, "x", "y"),
+            revoked
+        );
+    }
+}

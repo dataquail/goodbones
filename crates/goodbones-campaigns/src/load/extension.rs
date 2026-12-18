@@ -40,6 +40,7 @@ use crate::modules::detectors::domain::compile::{
     CompiledCampaign, CompiledDetector, CompiledPerimeter, compile_campaigns,
 };
 use crate::modules::detectors::domain::probes::campaigns_failing_their_probe;
+use crate::modules::ledgers::domain::ports::clients::MeasureCommandsClient;
 use crate::modules::ledgers::domain::services::campaign_ledgers::CampaignLedgers;
 use crate::modules::ledgers::infrastructure::repositories::live::{
     LedgerStore, ObjectiveLedgersLive, PlansLive, SectorRecordsLive,
@@ -49,7 +50,7 @@ use crate::modules::manifest::domain::lower::{
 };
 use crate::modules::manifest::domain::rules::{CampaignRule, Probes};
 use crate::modules::manifest::domain::spec::{CampaignsSpec, DEFAULT_LEDGER_DIR, decode_campaigns};
-use crate::ports::ReportSource;
+use crate::ports::{ReportSource, ReportUnavailable};
 
 /// The id the core keys the family's state by.
 pub const CAMPAIGNS_EXTENSION_ID: &str = "campaigns";
@@ -63,6 +64,7 @@ pub struct CampaignPolicy {
     /// What the ledgers, sector records and plans said as the policy loaded.
     pub ledgers: CampaignLedgers,
     pub reports: Option<Rc<dyn ReportSource>>,
+    pub commands: Option<Rc<dyn MeasureCommandsClient>>,
     pub matchers: Vec<(String, Rc<dyn SyntaxMatcher>)>,
 }
 
@@ -71,6 +73,25 @@ impl CampaignPolicy {
     pub fn widened_extensions(&self) -> Vec<String> {
         let all = self.campaign_rules.iter().flat_map(|rule| &rule.extensions);
         unique(all.cloned().collect())
+    }
+
+    /// Every `report` a campaign names, asked now, before any file asks. One that cannot be had is
+    /// kept for the campaign to report; one that does not parse as its format says is refused.
+    pub fn read_reports(&self) -> Result<(), String> {
+        let Some(source) = &self.reports else {
+            return Ok(());
+        };
+        let specs = self
+            .campaign_rules
+            .iter()
+            .flat_map(CompiledCampaign::detectors)
+            .flat_map(CompiledDetector::report_specs);
+        for spec in specs {
+            if let Err(ReportUnavailable::Unparsable(detail)) = source.diagnostics_of(spec, "") {
+                return Err(detail);
+            }
+        }
+        Ok(())
     }
 
     /// The file's syntax tree, by the matcher of the language its path routes to.
@@ -111,6 +132,7 @@ pub fn campaigns_of(value: &dyn Any) -> Option<&CampaignPolicy> {
 #[derive(Default)]
 pub struct CampaignsExtension {
     reports: Option<Rc<dyn ReportSource>>,
+    commands: Option<Rc<dyn MeasureCommandsClient>>,
     matchers: Vec<(String, Rc<dyn SyntaxMatcher>)>,
 }
 
@@ -122,6 +144,14 @@ impl CampaignsExtension {
     #[must_use]
     pub fn with_reports(mut self, reports: Rc<dyn ReportSource>) -> Self {
         self.reports = Some(reports);
+        self
+    }
+
+    /// What answers a `command` measure. Without one it measures no number, which `check`
+    /// refuses.
+    #[must_use]
+    pub fn with_commands(mut self, commands: Rc<dyn MeasureCommandsClient>) -> Self {
+        self.commands = Some(commands);
         self
     }
 
@@ -493,6 +523,7 @@ impl PolicyExtension for CampaignsExtension {
                 ledger_dir,
                 ledgers,
                 reports: self.reports.clone(),
+                commands: self.commands.clone(),
                 matchers: self.matchers.clone(),
             }),
             vacuous,

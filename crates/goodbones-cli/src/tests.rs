@@ -119,7 +119,7 @@ fn infer_asks_and_a_declined_group_is_not_asked_again() {
 }
 
 #[test]
-fn an_inferred_manifest_checks_clean_and_a_campaign_is_refused() {
+fn an_inferred_manifest_checks_clean() {
     let dir = repository();
     let (result, _, _) = invoke(dir.path(), &["infer", "--yes", "--write"], &[], false);
     assert_eq!(result, Ok(()));
@@ -131,17 +131,57 @@ fn an_inferred_manifest_checks_clean_and_a_campaign_is_refused() {
             .borrow()
             .ends_with("\n4 files, 0 violations\n")
     );
+}
 
-    let manifest = dir.path().join("architecture.yaml");
-    let text = std::fs::read_to_string(&manifest).unwrap();
-    std::fs::write(&manifest, format!("{text}campaigns: {{}}\n")).unwrap();
-    let (result, _, _) = invoke(dir.path(), &["check", "src"], &[], false);
+const CAMPAIGN: &str = r#"
+resolve: { scopes: [{ files: "", language: typescript, options: { tsconfig: tsconfig.json } }] }
+tree: {}
+campaigns:
+  no-throw:
+    why: w
+    how: h
+    scope: ["src/**"]
+    staleAfter: 30d
+    objectives:
+      throws:
+        intent: Nothing throws. At all.
+        holdout: match
+        match: { syntax: { pattern: throw $X } }
+        probes: { fires: [{ path: src/a.ts, source: "throw 1;" }] }
+"#;
+
+#[test]
+fn a_campaign_is_checked_measured_and_explained() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    write(root, "tsconfig.json", "{}");
+    write(root, "architecture.yaml", CAMPAIGN);
+    write(root, "src/a.ts", "export function f() {\n  throw 1;\n}\n");
+
+    let (result, terminal, _) = invoke(root, &["check", "src"], &[], false);
+    let text = terminal.stdout.take();
+    assert!(result.unwrap_err().message.contains("no-throw"), "{text}");
     assert!(
-        result
-            .unwrap_err()
-            .message
-            .contains("`campaigns` belongs to the campaigns family")
+        text.contains("  architecture objectives clear no-throw"),
+        "{text}"
     );
+
+    let (result, terminal, _) = invoke(root, &["conformance", "src"], &[], false);
+    assert_eq!(result, Ok(()));
+    let text = terminal.stdout.take();
+    assert!(text.contains("campaigns: 1 campaign\n"), "{text}");
+
+    let (result, terminal, _) = invoke(root, &["explain", "src/a.ts", "src"], &[], false);
+    assert_eq!(result, Ok(()));
+    let text = terminal.stdout.take();
+    assert!(
+        text.contains("Nothing throws. (match; fires here)"),
+        "{text}"
+    );
+
+    // Writing a ledger is #174's.
+    let (result, _, _) = invoke(root, &["objectives", "clear", "src"], &[], false);
+    assert!(result.unwrap_err().message.contains("#174"));
 }
 
 #[test]

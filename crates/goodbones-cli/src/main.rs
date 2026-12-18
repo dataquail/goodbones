@@ -4,7 +4,6 @@
 //! the TypeScript and Rust packs, the live file system and the walker, and hands them to `run`.
 
 // The crates ADR 3 lets this one name, named until the code that uses them lands.
-use goodbones_campaigns as _;
 use goodbones_js as _;
 
 #[cfg(test)]

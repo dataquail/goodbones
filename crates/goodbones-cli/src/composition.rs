@@ -1,10 +1,14 @@
-//! This host's composition of a policy: the TypeScript and Rust packs, the cargo family, and a
-//! screen that refuses the campaigns family until this engine carries it (#172). Loading itself
-//! is the core's (`load_policy_file_use_case`).
+//! This host's composition of a policy: the TypeScript and Rust packs, and the campaigns and
+//! cargo families as extensions. Loading itself is the core's (`load_policy_file_use_case`).
 
-use goodbones_core::kernel::errors::{ConfigInvalid, LoadError};
+use std::rc::Rc;
+
+use goodbones_campaigns::infrastructure::report_source_live::ReportSourceLive;
+use goodbones_campaigns::infrastructure::syntax_matcher_live::AstGrepMatcher;
+use goodbones_campaigns::load::extension::CampaignsExtension;
+use goodbones_campaigns::modules::ledgers::infrastructure::clients::measure_commands_live::MeasureCommandsLive;
+use goodbones_core::kernel::errors::LoadError;
 use goodbones_core::kernel::value::Value;
-use goodbones_core::modules::manifest::domain::manifest::UninstalledExtension;
 use goodbones_core::modules::policy::load::{LoadedPolicy, PolicyExtension};
 use goodbones_core::modules::policy::use_cases::load_policy_file::{
     LoadPolicyFileInput, load_policy_file_use_case, load_policy_value_use_case,
@@ -46,48 +50,28 @@ impl Packs<'_> {
     }
 }
 
-/// The families the core does not own that this bin carries.
-const EXTENSIONS: [&dyn PolicyExtension; 1] = [&CargoExtension];
-
-/// The keys of the `campaigns` family, which this bin carries from #172. A manifest using one is
-/// refused before it is decoded, in words that say where the support is.
-const CAMPAIGN_KEYS: [&str; 2] = ["campaigns", "ledger"];
-
-fn uninstalled() -> Vec<UninstalledExtension> {
-    vec![UninstalledExtension {
-        manifest_keys: CAMPAIGN_KEYS.iter().map(|key| (*key).to_owned()).collect(),
-        install: "@goodbones/campaigns".to_owned(),
-    }]
-}
-
-fn refuse_campaigns(config_path: &str, manifest: &Value) -> Result<(), LoadError> {
-    let Value::Object(object) = manifest else {
-        return Ok(());
-    };
-    match CAMPAIGN_KEYS.iter().find(|key| object.contains_key(key)) {
-        None => Ok(()),
-        Some(key) => Err(LoadError::Config(ConfigInvalid {
-            config_path: config_path.to_owned(),
-            detail: format!(
-                "`{key}` belongs to the campaigns family, which this engine does not carry yet: it arrives with #172 of epic #162. Until then, run the TypeScript bin (@goodbones/cli) over a manifest with campaigns."
-            ),
-        })),
-    }
+/// The campaigns family as this host composes it: its reports and commands run here, and the
+/// matcher the TypeScript pack's files are parsed with. `fn` terms wait for #173.
+fn campaigns(host: &Host<'_>) -> CampaignsExtension {
+    CampaignsExtension::new()
+        .with_reports(Rc::new(ReportSourceLive::new(&host.repo_root)))
+        .with_commands(Rc::new(MeasureCommandsLive::new(&host.repo_root)))
+        .with_matcher("typescript", Rc::new(AstGrepMatcher::typescript()))
 }
 
 fn input_of<'i, 'h>(
     host: &'i Host<'h>,
     config: Option<&'i str>,
-    uninstalled: &'i [UninstalledExtension],
+    extensions: &'i [&'i dyn PolicyExtension],
 ) -> LoadPolicyFileInput<'i, 'h> {
     LoadPolicyFileInput {
         repo_root: &host.repo_root,
         config,
         languages: host.languages,
         file_system: host.file_system,
-        extensions: &EXTENSIONS,
-        uninstalled,
-        screen: Some(&refuse_campaigns),
+        extensions,
+        uninstalled: &[],
+        screen: None,
         pinned_now: host.now.as_deref(),
         clock: host.clock,
     }
@@ -104,8 +88,8 @@ pub fn load_policy_from_file<'h>(
     host: &Host<'h>,
     config: Option<&str>,
 ) -> Result<(LoadedPolicy<'h>, String), CliFailure> {
-    let uninstalled = uninstalled();
-    load_policy_file_use_case(&input_of(host, config, &uninstalled))
+    let campaigns = campaigns(host);
+    load_policy_file_use_case(&input_of(host, config, &[&campaigns, &CargoExtension]))
         .map_err(|error| CliFailure::of_load(&error))
 }
 
@@ -114,6 +98,9 @@ pub fn load_policy_from_manifest<'h>(
     host: &Host<'h>,
     manifest: &Value,
 ) -> Result<LoadedPolicy<'h>, LoadError> {
-    let uninstalled = uninstalled();
-    load_policy_value_use_case(&input_of(host, None, &uninstalled), manifest)
+    let campaigns = campaigns(host);
+    load_policy_value_use_case(
+        &input_of(host, None, &[&campaigns, &CargoExtension]),
+        manifest,
+    )
 }

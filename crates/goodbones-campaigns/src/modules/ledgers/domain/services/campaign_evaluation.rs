@@ -1,8 +1,8 @@
 //! Every campaign evaluated over the files it sees (`campaign-evaluation.service.ts`): each
 //! sector's state read off the ledgers, an `endState` evaluated per sector with the core's own
 //! evaluators. It reads no file and runs no program of its own: the text and the facts come
-//! through the [`Readers`] it is handed, the workspace's projects and a `command` measure's
-//! output through [`WorldAsks`].
+//! through the [`Readers`] it is handed, and a `command` measure's output through the client the
+//! host composed.
 
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -49,12 +49,8 @@ pub struct Readers<'e> {
     pub collation: &'e Collation,
 }
 
-/// What an evaluation asks of the world beyond the files: the workspace's projects, asked only
-/// when a perimeter is `nx`, and a command's output.
-pub struct WorldAsks<'e> {
-    pub projects: &'e dyn Fn() -> Result<Vec<Project>, String>,
-    pub output_of: &'e dyn Fn(&str) -> Option<String>,
-}
+/// The workspace's projects, asked only when a perimeter is `nx`.
+pub type AskProjects<'e> = dyn Fn() -> Result<Vec<Project>, String> + 'e;
 
 /// The files a campaign sees: those in its scope with an extension a pack walks, or one the
 /// campaign's scope widens the walk to.
@@ -170,14 +166,14 @@ pub fn evaluate_campaigns_over<'r>(
     ledgers: &CampaignLedgers,
     files: &[String],
     readers: &Readers<'_>,
-    asks: &WorldAsks<'_>,
+    projects: &AskProjects<'_>,
 ) -> Result<Vec<CampaignEvaluation<'r>>, SectorError> {
     let by_project = family
         .campaign_rules
         .iter()
         .any(|rule| matches!(rule.perimeter, Some(CompiledPerimeter::Nx)));
     let projects = if by_project {
-        (asks.projects)().map_err(SectorError::Thrown)?
+        projects().map_err(SectorError::Thrown)?
     } else {
         Vec::new()
     };
@@ -191,9 +187,12 @@ pub fn evaluate_campaigns_over<'r>(
             return f64::NAN;
         };
         let mut outputs = outputs.borrow_mut();
-        let output = outputs
-            .entry(command.clone())
-            .or_insert_with(|| (asks.output_of)(command));
+        let output = outputs.entry(command.clone()).or_insert_with(|| {
+            family
+                .commands
+                .as_ref()
+                .and_then(|one| one.output_of(command))
+        });
         output
             .as_deref()
             .map_or(f64::NAN, |output| number_from_output(measure, output))

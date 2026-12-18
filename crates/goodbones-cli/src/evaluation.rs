@@ -1,43 +1,143 @@
-//! The pass `check`, `conformance` and `baseline` share: the walked tree, evaluated by the core,
-//! and what each family the core does not own finds beside it.
+//! The pass `check`, `conformance` and `baseline` share (`collectFindings`): the core's families
+//! over the walk, the cargo family over the workspace's manifests, and the campaigns over their
+//! own walk, wider where a campaign's scope names an extension no pack walks. One cache serves
+//! all of it, so each file is read and parsed at most once.
 
+use goodbones_campaigns::load::extension::{
+    CAMPAIGNS_EXTENSION_ID, CampaignPolicy, campaigns_of, kind_refusals_over,
+};
+use goodbones_campaigns::modules::ledgers::domain::services::campaign_evaluation::Readers;
+use goodbones_campaigns::modules::ledgers::use_cases::evaluate_campaigns::evaluate_campaigns_use_case;
+use goodbones_campaigns::modules::phases::domain::campaign_state::CampaignEvaluation;
+use goodbones_campaigns::modules::sectors::domain::sectors::Project;
 use goodbones_cargo::{CargoWorkspaceClient, cargo_of, evaluate_manifests_use_case};
+use goodbones_core::kernel::ordering::Collation;
 use goodbones_core::modules::policy::load::LoadedPolicy;
 use goodbones_core::modules::policy::use_cases::collect_findings::CollectOptions;
 use goodbones_core::modules::policy::use_cases::evaluate_tree::{
-    Evaluated, evaluate_tree_use_case,
+    Evaluated, FactsCache, evaluate_tree_through,
 };
 use goodbones_core::ports::FileSystem;
 
 use crate::domain::CliFailure;
 use crate::ports::Workspace;
 
-/// The ports a pass reads the tree through.
+/// What a verb reads the tree through.
 #[derive(Clone, Copy)]
-pub struct Tree<'t> {
+pub struct Tree<'t, 'h> {
+    pub policy: &'t LoadedPolicy<'h>,
     pub file_system: &'t dyn FileSystem,
     pub workspace: &'t dyn Workspace,
     pub cargo: &'t dyn CargoWorkspaceClient,
+    /// The order `localeCompare` sorts by in this process's locale.
+    pub collation: &'t Collation,
+    pub roots: &'t [String],
 }
 
-pub fn evaluate(
-    policy: &LoadedPolicy<'_>,
-    tree: Tree<'_>,
-    roots: &[String],
-    config_path: &str,
-    options: CollectOptions,
-) -> Result<Evaluated, CliFailure> {
-    let walked = tree
-        .workspace
-        .source_files(&policy.languages, roots)
-        .map_err(|error| CliFailure::new(error.to_string()))?;
-    let mut evaluated =
-        evaluate_tree_use_case(policy, tree.file_system, walked, config_path, options)
-            .map_err(|error| CliFailure::new(error.to_string()))?;
-    if let Some(cargo) = cargo_of(policy) {
-        let found = evaluate_manifests_use_case(cargo, tree.cargo, tree.file_system)
-            .map_err(|error| CliFailure::new(error.to_string()))?;
-        evaluated.findings.violations.extend(found);
+pub struct TreeFindings<'t> {
+    pub tree: Evaluated,
+    pub campaigns: Vec<CampaignEvaluation<'t>>,
+}
+
+fn failed(error: impl std::fmt::Display) -> CliFailure {
+    CliFailure::new(error.to_string())
+}
+
+/// The campaigns a policy was loaded with.
+pub fn family_of<'t>(policy: &'t LoadedPolicy<'_>) -> Option<&'t CampaignPolicy> {
+    policy
+        .extensions
+        .iter()
+        .find(|(id, _)| id == CAMPAIGNS_EXTENSION_ID)
+        .and_then(|(_, value)| campaigns_of(value.as_ref()))
+}
+
+impl<'t> Tree<'t, '_> {
+    /// Every family, and every campaign, over the tree.
+    pub fn findings(
+        &self,
+        config_path: &str,
+        options: CollectOptions,
+    ) -> Result<TreeFindings<'t>, CliFailure> {
+        let policy = self.policy;
+        let walked = self
+            .workspace
+            .source_files(&policy.languages, self.roots)
+            .map_err(failed)?;
+        let cache = FactsCache::new(policy, self.file_system);
+        let family = family_of(policy).filter(|one| !one.campaign_rules.is_empty());
+        let seen = match family {
+            Some(family) => self.files_of(family)?,
+            None => Vec::new(),
+        };
+        let refused = family.map_or_else(Vec::new, |family| {
+            kind_refusals_over(&policy.capabilities(), &family.campaign_rules, &seen)
+        });
+        let mut tree =
+            evaluate_tree_through(&cache, walked, config_path, refused, options).map_err(failed)?;
+        if let Some(cargo) = cargo_of(policy) {
+            let found =
+                evaluate_manifests_use_case(cargo, self.cargo, self.file_system).map_err(failed)?;
+            tree.findings.violations.extend(found);
+        }
+        let campaigns = match family {
+            Some(family) => self.evaluate(family, &seen, &cache)?,
+            None => Vec::new(),
+        };
+        Ok(TreeFindings { tree, campaigns })
     }
-    Ok(evaluated)
+
+    /// The campaigns alone: what `explain` asks.
+    pub fn campaigns(
+        &self,
+        family: &'t CampaignPolicy,
+    ) -> Result<Vec<CampaignEvaluation<'t>>, CliFailure> {
+        let cache = FactsCache::new(self.policy, self.file_system);
+        self.evaluate(family, &self.files_of(family)?, &cache)
+    }
+
+    fn files_of(&self, family: &CampaignPolicy) -> Result<Vec<String>, CliFailure> {
+        self.workspace
+            .widened_files(
+                &self.policy.languages,
+                self.roots,
+                &family.widened_extensions(),
+            )
+            .map_err(failed)
+    }
+
+    fn evaluate(
+        &self,
+        family: &'t CampaignPolicy,
+        files: &[String],
+        cache: &FactsCache<'_, '_>,
+    ) -> Result<Vec<CampaignEvaluation<'t>>, CliFailure> {
+        let projects = || {
+            let found = self.workspace.projects(self.roots);
+            Ok(found
+                .map_err(|error| error.to_string())?
+                .into_iter()
+                .map(|one| Project {
+                    name: one.name,
+                    root: one.root,
+                })
+                .collect())
+        };
+        let evaluated = evaluate_campaigns_use_case(
+            self.policy,
+            family,
+            files,
+            &Readers {
+                text_of: &|file| cache.text_of(file),
+                facts_of: &|file| cache.facts_of(file),
+                file_system: self.file_system,
+                collation: self.collation,
+            },
+            &projects,
+        );
+        match cache.failure() {
+            Some(failure) => Err(CliFailure::new(failure)),
+            None => evaluated.map_err(failed),
+        }
+    }
 }

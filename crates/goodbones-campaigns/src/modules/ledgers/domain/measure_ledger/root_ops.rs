@@ -249,3 +249,112 @@ pub fn measure_sector_progress_of(
         .get(sector)
         .map_or(0.0, |own| ledger.share(target, own.initial, own.recorded))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const DAY: f64 = 86_400_000.0;
+    const T0: f64 = 1_789_430_400_000.0;
+
+    fn entered(value: f64, direction: &str) -> MeasureLedger {
+        MeasureLedger::empty("c", "o", direction, T0).cleared_inside("s", value, 0.0, T0, "me")
+    }
+
+    fn conceding(at: f64) -> ConcessionRecord<'static> {
+        ConcessionRecord {
+            at,
+            by: "me",
+            reason: "why",
+        }
+    }
+
+    #[track_caller]
+    fn close(left: f64, right: f64) {
+        assert!((left - right).abs() < 1e-9, "{left} is not {right}");
+    }
+
+    #[test]
+    fn a_sector_is_held_to_its_value_with_the_tolerance_either_way() {
+        let ledger = entered(10.0, "down");
+        assert_eq!(ledger.standing_of("s", 10.0, 0.0), Some(Standing::Within));
+        assert_eq!(ledger.standing_of("s", 11.5, 2.0), Some(Standing::Within));
+        assert_eq!(ledger.standing_of("s", 12.5, 2.0), Some(Standing::Breached));
+        assert_eq!(ledger.standing_of("s", 9.0, 0.0), Some(Standing::Surpassed));
+        assert_eq!(ledger.standing_of("other", 1.0, 0.0), None);
+        // An improvement inside the tolerance is not recorded, nor is a value that is no number.
+        assert_eq!(ledger.cleared_inside("s", 8.5, 2.0, T0 + DAY, "me"), ledger);
+        assert_eq!(
+            ledger.cleared_inside("s", f64::NAN, 0.0, T0 + DAY, "me"),
+            ledger
+        );
+    }
+
+    #[test]
+    fn an_improvement_is_clears_and_a_rise_is_concedes() {
+        let better = entered(14.2, "down").cleared_inside("s", 9.8, 0.0, T0 + DAY, "me");
+        let own = better.sectors.get("s").unwrap();
+        close(own.recorded, 9.8);
+        close(own.improved, 4.4);
+        assert_eq!(own.last_improved, iso_instant(T0 + DAY));
+        assert!(better.arithmetic_holds());
+        assert_eq!(
+            better.cleared_inside("s", 11.0, 0.0, T0 + DAY, "me"),
+            better
+        );
+
+        let risen = better.conceded("s", 11.0, &conceding(T0));
+        close(risen.recorded(), 11.0);
+        close(risen.concessions[0].from, 9.8);
+        assert!(risen.arithmetic_holds());
+
+        let mut edited = better;
+        let mut own = edited.sectors.get("s").unwrap().clone();
+        own.recorded = 12.0;
+        edited.sectors.insert("s", own);
+        assert!(!edited.arithmetic_holds());
+    }
+
+    #[test]
+    fn a_number_that_should_rise_runs_the_other_way() {
+        let better = entered(40.0, "up").cleared_inside("s", 55.0, 0.0, T0 + DAY, "me");
+        close(better.sectors.get("s").unwrap().improved, 15.0);
+        assert_eq!(better.standing_of("s", 50.0, 0.0), Some(Standing::Breached));
+        assert!(
+            better
+                .conceded("s", 50.0, &conceding(T0))
+                .arithmetic_holds()
+        );
+    }
+
+    #[test]
+    fn a_closed_sector_is_held_to_nothing_and_enters_again_with_a_concession() {
+        let closed = entered(8.0, "down").cleared_outside("s", 7.0);
+        assert_eq!(closed.sectors.get("s").unwrap().closed, Some(7.0));
+        assert_eq!(closed.standing_of("s", 100.0, 0.0), None);
+        close(closed.recorded(), 0.0);
+        close(closed.progress(None), 1.0);
+
+        let again = closed.cleared_inside("s", 12.0, 0.0, T0 + DAY, "me");
+        let moved = again.concessions.last().unwrap();
+        close(moved.from, 8.0);
+        close(moved.to, 12.0);
+        assert!(again.arithmetic_holds());
+    }
+
+    #[test]
+    fn progress_is_read_toward_the_target() {
+        let ledger = entered(100.0, "down").cleared_inside("s", 40.0, 0.0, T0 + DAY, "me");
+        close(ledger.progress(Some(0.0)), 0.6);
+        close(ledger.progress(Some(40.0)), 1.0);
+        close(
+            measure_sector_progress_of(Some(&ledger), "s", Some(0.0)),
+            0.6,
+        );
+        close(
+            measure_sector_progress_of(Some(&ledger), "t", Some(0.0)),
+            0.0,
+        );
+        close(measure_sector_progress_of(Some(&ledger), "s", None), 0.0);
+    }
+}

@@ -2,6 +2,7 @@
 //! the `--json` document are the interface's.
 
 pub mod baseline;
+pub mod campaigns;
 pub mod check;
 pub mod conformance;
 pub mod coverage;

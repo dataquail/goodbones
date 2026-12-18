@@ -23,6 +23,8 @@ pub struct Attestation {
     pub revoked: Option<Revocation>,
 }
 
+/// The oracle writes a note's keys in this order once it has read it back, and as `phase`, `text`,
+/// `by`, `at` in the one save that adds it: the verb that takes a note (#174) owes that order.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Note {
     pub at: String,

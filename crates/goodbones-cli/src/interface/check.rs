@@ -1,7 +1,7 @@
 //! `check`'s text and `--json` (`check.command.ts`).
 
+use goodbones_campaigns::presentation::campaign_reports::{PresentedHit, render_campaign_reports};
 use goodbones_core::kernel::violation::ViolationKind;
-use goodbones_core::modules::policy::domain::check::CheckOutcome;
 use goodbones_core::modules::policy::domain::conformance::{ConformanceMeasure, Excess};
 use goodbones_core::modules::policy::domain::coverage::CoverageFamily;
 use goodbones_core::modules::policy::domain::limits::{Overrun, Shortfall};
@@ -9,6 +9,7 @@ use goodbones_core::modules::policy::domain::limits::{Overrun, Shortfall};
 use crate::domain::CliFailure;
 use crate::domain::text::{count, count_s, describe, number, percent};
 use crate::interface::{json_document, lines};
+use crate::use_cases::check::Checked;
 
 pub fn family_name(family: CoverageFamily) -> &'static str {
     match family {
@@ -74,10 +75,13 @@ fn describe_overrun(one: &Overrun) -> String {
 }
 
 /// Why `check` fails, in the order the text explains it: a stale baseline first.
-pub fn failure_of(outcome: &CheckOutcome) -> Option<CliFailure> {
+pub fn failure_of(checked: &Checked) -> Option<CliFailure> {
+    let outcome = &checked.outcome;
     let report = &outcome.report;
     let sentence = if !report.stale.is_empty() {
         "stale baseline entries"
+    } else if let Some(failure) = checked.campaign_failures.first() {
+        failure
     } else if !outcome.shortfalls.is_empty() {
         "coverage below floor"
     } else if !outcome.overruns.is_empty() {
@@ -92,7 +96,29 @@ pub fn failure_of(outcome: &CheckOutcome) -> Option<CliFailure> {
     Some(CliFailure::new(sentence))
 }
 
-pub fn render_text(outcome: &CheckOutcome) -> String {
+/// The campaigns' failures and notices, with the command that answers each.
+fn campaign_lines(checked: &Checked) -> Vec<String> {
+    let hits: Vec<PresentedHit<'_>> = checked
+        .outcome
+        .report
+        .violations
+        .iter()
+        .filter(|one| one.kind == ViolationKind::Campaign)
+        .filter_map(|one| {
+            Some(PresentedHit {
+                objective: one.objective.as_deref()?,
+                sector: one.sector.as_deref()?,
+                entry: one.entry.as_deref()?,
+                file: &one.file,
+                message: &one.message,
+            })
+        })
+        .collect();
+    render_campaign_reports(&checked.campaigns, &hits)
+}
+
+pub fn render_text(checked: &Checked) -> String {
+    let outcome = &checked.outcome;
     let report = &outcome.report;
     let reportable: Vec<_> = report
         .violations
@@ -158,16 +184,17 @@ pub fn render_text(outcome: &CheckOutcome) -> String {
         out.push(String::new());
         out.push("  architecture conformance    # which files, nodes and allowances".to_owned());
     }
+    out.extend(campaign_lines(checked));
     lines(&out)
 }
 
 /// What `check` prints, and how it fails. JSON is one object on stdout and nothing else there;
 /// the failure, when there is one, is a sentence on stderr and the exit code, as in text.
-pub fn render(outcome: &CheckOutcome, json: bool) -> (String, Option<CliFailure>) {
+pub fn render(checked: &Checked, json: bool) -> (String, Option<CliFailure>) {
     let printed = if json {
-        json_document(&outcome.report)
+        json_document(&checked.outcome.report)
     } else {
-        render_text(outcome)
+        render_text(checked)
     };
-    (printed, failure_of(outcome))
+    (printed, failure_of(checked))
 }

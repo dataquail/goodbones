@@ -120,6 +120,18 @@ impl CompiledDetector {
         }
     }
 
+    /// `reportSpecsOf`: what each `report` term asks its source for.
+    pub fn report_specs(&self) -> Vec<&ReportSpec> {
+        match self {
+            CompiledDetector::All(terms) | CompiledDetector::Any(terms) => {
+                terms.iter().flat_map(Self::report_specs).collect()
+            }
+            CompiledDetector::Not(term) => term.report_specs(),
+            CompiledDetector::Report(report) => vec![&report.spec],
+            _ => Vec::new(),
+        }
+    }
+
     /// Each `fn` term's name, in order.
     pub fn referenced_functions(&self) -> Vec<String> {
         match self {

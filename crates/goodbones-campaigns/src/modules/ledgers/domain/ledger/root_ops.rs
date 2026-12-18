@@ -396,3 +396,112 @@ pub fn sector_progress_of(ledger: Option<&Ledger>, sector: &str) -> f64 {
         own.cleared / total
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const DAY: f64 = 86_400_000.0;
+    const T0: f64 = 1_789_430_400_000.0;
+
+    fn all(entries: &[&str]) -> Vec<String> {
+        entries.iter().map(|one| (*one).to_owned()).collect()
+    }
+
+    fn entered(entries: &[&str]) -> Ledger {
+        Ledger::empty("c", "o", T0).cleared_inside("s", &all(entries), Unit::File, T0)
+    }
+
+    const ME: ConcessionRecord<'_> = ConcessionRecord {
+        at: T0 + DAY,
+        by: "me",
+        reason: "why",
+    };
+
+    #[test]
+    fn a_sector_enters_with_its_initial_and_only_what_stopped_firing_is_cleared() {
+        let ledger = entered(&["b.ts", "a.ts", "a.ts"]);
+        assert_eq!(ledger.sectors.get("s").unwrap().holdouts, ["a.ts", "b.ts"]);
+        assert_eq!(ledger.initial().to_bits(), 2.0_f64.to_bits());
+
+        let after = ledger.cleared_inside("s", &all(&["b.ts", "new.ts"]), Unit::File, T0 + DAY);
+        let own = after.sectors.get("s").unwrap();
+        assert_eq!(own.holdouts, ["b.ts"]);
+        assert_eq!(own.cleared.to_bits(), 1.0_f64.to_bits());
+        assert_eq!(own.last_cleared, iso_instant(T0 + DAY));
+        assert_eq!(after.progress().to_bits(), 0.5_f64.to_bits());
+        assert!(after.arithmetic_holds());
+        // Nothing left, so the clock does not move.
+        let same = after.cleared_inside("s", &all(&["b.ts"]), Unit::File, T0 + 2.0 * DAY);
+        assert_eq!(same, after);
+    }
+
+    #[test]
+    fn a_match_is_paired_by_its_anchor_and_then_by_its_content() {
+        let before = all(&["a.ts#f#00000001", "a.ts#g#00000002"]);
+        let now = all(&["a.ts#f#00000003", "a.ts#h#00000002", "a.ts#k#00000009"]);
+        let found = reconcile_entries(&before, &now, Unit::Match);
+        assert_eq!(found.stale, Vec::<String>::new());
+        assert_eq!(found.unrecorded, ["a.ts#k#00000009"]);
+        let moved: Vec<(&str, &str)> = found
+            .drifted
+            .iter()
+            .map(|one| (one.from.as_str(), one.to.as_str()))
+            .collect();
+        assert_eq!(
+            moved,
+            [
+                ("a.ts#f#00000001", "a.ts#f#00000003"),
+                ("a.ts#g#00000002", "a.ts#h#00000002"),
+            ]
+        );
+        // Any other unit is its entry, and nothing drifts.
+        let found = reconcile_entries(&before, &now, Unit::Declaration);
+        assert_eq!((found.stale.len(), found.unrecorded.len()), (2, 3));
+    }
+
+    #[test]
+    fn a_concession_records_what_was_added_and_a_rebaseline_the_counts() {
+        let ledger = entered(&["a.ts"]).conceded("s", &all(&["a.ts", "b.ts"]), &ME);
+        let Change::Growth { delta, holdouts } = &ledger.concessions[0].change else {
+            panic!("a growth");
+        };
+        assert_eq!(
+            (delta.to_bits(), holdouts),
+            (1.0_f64.to_bits(), &all(&["b.ts"]))
+        );
+        assert!(ledger.arithmetic_holds());
+        assert_eq!(ledger.conceded("s", &all(&["b.ts"]), &ME), ledger);
+
+        let ledger = ledger.rebaselined("s", &all(&["z.ts"]), &ME);
+        assert_eq!(
+            ledger.concessions[1].change,
+            Change::Rebaseline { from: 2.0, to: 1.0 }
+        );
+        assert!(ledger.arithmetic_holds());
+        assert_eq!(ledger.allowed().to_bits(), 1.0_f64.to_bits());
+    }
+
+    #[test]
+    fn a_shut_window_closes_what_fires_and_a_hand_edit_breaks_the_arithmetic() {
+        let ledger = entered(&["a.ts", "b.ts"]).cleared_outside("s");
+        assert!(ledger.is_complete() && ledger.arithmetic_holds());
+        assert_eq!(ledger.closed().to_bits(), 2.0_f64.to_bits());
+
+        let mut edited = entered(&["a.ts"]);
+        let mut own = edited.sectors.get("s").unwrap().clone();
+        own.holdouts.push("b.ts".to_owned());
+        edited.sectors.insert("s", own);
+        assert!(!edited.arithmetic_holds());
+    }
+
+    #[test]
+    fn a_ledger_stalls_once_nothing_has_moved_for_longer_than_stale_after() {
+        let ledger = entered(&["a.ts"]);
+        assert!(!ledger.is_stalled(Some(DAY), T0 + DAY, None));
+        assert!(ledger.is_stalled(Some(DAY), T0 + DAY + 1.0, None));
+        let noted = iso_instant(T0 + DAY);
+        assert!(!ledger.is_stalled(Some(DAY), T0 + DAY + 1.0, Some(&noted)));
+        assert!(!ledger.is_stalled(None, T0 + 9.0 * DAY, None));
+    }
+}

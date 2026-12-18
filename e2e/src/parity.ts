@@ -10,9 +10,13 @@
 // - Each sub-issue that makes a test pass adds it here, in the same change.
 // - An entry is a name path as vitest prints it: `["adoption"]` is the whole
 //   scenario (its top-level `describe`), `["adoption", "init writes a starter
-//   manifest and says what to run next"]` one test. An entry that matches no
-//   test that ran fails the run (`parity-reporter.ts`), so a renamed test
-//   cannot drop out of the list unnoticed.
+//   manifest and says what to run next"]` one test. A scenario's tests share
+//   one fixture and run in order, a later test leaning on what an earlier one
+//   wrote, so prefer whole scenarios: a test may be listed alone only with
+//   every test declared before it in its scenario.
+// - `parity-reporter.ts` fails the run on an entry that names no test (so a
+//   renamed test cannot drop out unnoticed), names an excluded test, names a
+//   test that did not run, or names a test whose predecessors were skipped.
 // - A test that also runs oxlint ("… in both hosts") is eligible: its oxlint
 //   half runs this checkout's TypeScript plugin, so it holds the Rust bin to
 //   what the plugin reports.
@@ -63,4 +67,51 @@ export const entryMatches = (entry: ParityEntry, fullName: string): boolean => {
   const prefix = entry.join(" > ");
 
   return fullName === prefix || fullName.startsWith(`${prefix} > `);
+};
+
+// Tests that assert on prose as well as on `--json`, exit codes and files.
+// Prose is not part of the parity contract (ADR 3) but should read the same,
+// so a sub-issue listing one of these either makes the Rust bin print the
+// same words or rewrites the assertion to `--json`, an exit code or a written
+// file that keeps its intent — and removes it from here. Lines as of #164.
+export const PROSE: Readonly<Record<string, ReadonlyArray<string>>> = {
+  "scenarios/adoption.test.ts": [
+    "adoption > init writes a starter manifest and says what to run next",
+    "adoption > fails once the violation is fixed and its entry is stale, until the baseline is rewritten",
+  ],
+  "scenarios/campaigns.test.ts": [
+    "an objective's ledger > check fails on a campaign with hits and no ledger, naming the command to run",
+    "an objective's ledger > clear writes each ledger from what fires today, and check is then ok",
+    "an objective's ledger > fails on a fixed holdout until it is cleared, and clear stamps lastCleared",
+    "an objective's ledger > treats an edit inside the anchored declaration as the same match entry",
+    "an objective's ledger > fails on unrecorded growth, and concede records it with a reason and an author",
+    "an objective's ledger > fails when the ledger does not add up",
+    "an objective's ledger > conformance reports progress, and a stall once staleAfter has passed",
+    "an objective's ledger > fails a complete campaign declared onComplete: remove, and keeps one declared keep",
+    "a campaign with sectors and phases > nudges a diff: the phase, what would move it on, and a verdict a hook reads",
+  ],
+  "scenarios/conformance.test.ts": [
+    "conformance > holds a measure to the ceiling `limits.conformance` states, in check and not in conformance",
+    "conformance > attributes an entry shared through `use` to the fragment, once, and tells slack from concentration",
+    "conformance > measures against a target manifest with --against, and names it",
+  ],
+  "scenarios/discovery-and-options.test.ts": [
+    "discovery and options > points at init when there is no manifest",
+    "discovery and options > explain names the rule check reported for the file",
+    "discovery and options > coverage prints the numbers check --json carries",
+  ],
+  "scenarios/formats.test.ts": [
+    "manifest formats > refuses a repository holding two manifests, naming both",
+    "manifest formats > migrates the module form to yaml that reports identically",
+  ],
+  "scenarios/inference.test.ts": [
+    "inference > asks nothing off a terminal, and says so",
+    "inference > generalizes with --yes into a manifest ARCHITECTURE_CONFIG can name, which checks clean",
+    "inference > writes the exhaustive manifest, which checks clean with zero violations",
+    "inference > refuses to overwrite the manifest it wrote",
+  ],
+  "scenarios/report-term.test.ts": ["a report term > fails to load when the command cannot run"],
+  "properties/ledger-round-trip.test.ts": [
+    "ledger round trip > clear then check is ok with every hit ledgered, and clear reproduces the entries",
+  ],
 };

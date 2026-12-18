@@ -518,9 +518,11 @@ parity contract and the conventions. Read it before touching `crates/`.
   directly), and `pnpm run e2e:rust` builds `goodbones-cli` and runs the suite through
   `e2e/vitest.parity.config.ts`, which runs only the tests `e2e/src/parity.ts` lists and skips
   the rest. The list only grows; a sub-issue adds the tests it makes pass, a listed test that
-  fails is a failure, and an entry that names no test, an excluded file's test or a test that
-  did not run fails the run. Host-specific scenarios are in its `EXCLUDED`, with their reasons.
-  CI's `e2e-rust` job runs it on push to `main`, and does not gate `release`.
+  fails is a failure, and an entry that names no test, an excluded file's test, a test that
+  did not run or a test whose predecessors in its scenario were skipped fails the run (a
+  scenario's tests share one fixture, so list whole scenarios). `PROSE` there names the
+  eligible tests that still assert on prose, for the sub-issue that lists them, and
+  host-specific scenarios are in its `EXCLUDED`, with their reasons. CI's `e2e-rust` job runs it on push to `main`, and does not gate `release`.
 - **The TypeScript engine is the oracle.** The Rust engine is right where it answers as the
   TypeScript one does: `--json` equal as JSON values, the same exit code and fingerprints, and
   byte-identical written files (baseline, ledgers, sector records, `plan.json`). The e2e suite is

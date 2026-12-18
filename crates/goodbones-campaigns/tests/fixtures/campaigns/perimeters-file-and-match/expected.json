@@ -1,0 +1,347 @@
+{
+  "load": {
+    "ok": true
+  },
+  "lowered": [
+    {
+      "name": "campaign/per-file",
+      "id": "per-file",
+      "scope": [
+        "^src(/.*)?"
+      ],
+      "extensions": [],
+      "perimeter": {
+        "kind": "file"
+      },
+      "phases": [],
+      "objectives": [
+        {
+          "name": "campaign/per-file/no-default",
+          "id": "no-default",
+          "campaign": "per-file",
+          "message": "no-default (per-file)",
+          "holdout": "declaration",
+          "match": {
+            "exports": {
+              "kinds": [
+                "default"
+              ]
+            }
+          },
+          "probes": {
+            "fires": [
+              {
+                "path": "src/a.ts",
+                "source": "export default function f() {}"
+              }
+            ],
+            "ignores": []
+          }
+        }
+      ],
+      "onComplete": "keep"
+    },
+    {
+      "name": "campaign/per-component",
+      "id": "per-component",
+      "scope": [
+        "^src(/.*)?"
+      ],
+      "extensions": [],
+      "perimeter": {
+        "kind": "match",
+        "match": {
+          "syntax": {
+            "rule": {
+              "kind": "class_declaration"
+            }
+          }
+        },
+        "unit": "declaration",
+        "probes": {
+          "fires": [
+            {
+              "path": "src/a.ts",
+              "source": "class A {}"
+            },
+            {
+              "path": "src/b.ts",
+              "source": "class B { m() { legacyCall(); } }"
+            }
+          ],
+          "ignores": []
+        }
+      },
+      "phases": [],
+      "objectives": [
+        {
+          "name": "campaign/per-component/no-legacy-call",
+          "id": "no-legacy-call",
+          "campaign": "per-component",
+          "message": "no-legacy-call (per-component)",
+          "holdout": "match",
+          "match": {
+            "syntax": {
+              "rule": {
+                "pattern": "legacyCall()"
+              }
+            }
+          },
+          "probes": {
+            "fires": [
+              {
+                "path": "src/a.ts",
+                "source": "legacyCall()"
+              }
+            ],
+            "ignores": []
+          }
+        }
+      ],
+      "onComplete": "keep"
+    }
+  ],
+  "campaigns": [
+    {
+      "id": "per-file",
+      "files": [
+        "src/a.ts",
+        "src/single.ts",
+        "src/widgets.ts"
+      ],
+      "objectives": {
+        "no-default": {
+          "src/a.ts": {
+            "hits": [
+              {
+                "subject": "default",
+                "range": null
+              }
+            ],
+            "explain": [
+              {
+                "term": "exports [default]",
+                "answer": true,
+                "count": 1
+              }
+            ]
+          },
+          "src/single.ts": {
+            "hits": [],
+            "explain": [
+              {
+                "term": "exports [default]",
+                "answer": false,
+                "count": 0
+              }
+            ]
+          },
+          "src/widgets.ts": {
+            "hits": [],
+            "explain": [
+              {
+                "term": "exports [default]",
+                "answer": false,
+                "count": 0
+              }
+            ]
+          }
+        }
+      },
+      "sectors": [
+        {
+          "name": "src/a",
+          "roots": [
+            "src"
+          ],
+          "files": [
+            "src/a.ts"
+          ],
+          "marker": null,
+          "declaration": null,
+          "unmatchedOwns": null
+        },
+        {
+          "name": "src/single",
+          "roots": [
+            "src"
+          ],
+          "files": [
+            "src/single.ts"
+          ],
+          "marker": null,
+          "declaration": null,
+          "unmatchedOwns": null
+        },
+        {
+          "name": "src/widgets",
+          "roots": [
+            "src"
+          ],
+          "files": [
+            "src/widgets.ts"
+          ],
+          "marker": null,
+          "declaration": null,
+          "unmatchedOwns": null
+        }
+      ],
+      "legacy": [],
+      "shared": [],
+      "drift": [],
+      "sectorOf": {
+        "src/a.ts": "src/a",
+        "src/single.ts": "src/single",
+        "src/widgets.ts": "src/widgets"
+      }
+    },
+    {
+      "id": "per-component",
+      "files": [
+        "src/a.ts",
+        "src/single.ts",
+        "src/widgets.ts"
+      ],
+      "objectives": {
+        "no-legacy-call": {
+          "src/a.ts": {
+            "hits": [],
+            "explain": [
+              {
+                "term": "syntax {\"pattern\":\"legacyCall()\"}",
+                "answer": false,
+                "count": 0
+              }
+            ]
+          },
+          "src/single.ts": {
+            "hits": [
+              {
+                "subject": "go#79785b35",
+                "range": {
+                  "start": {
+                    "line": 0,
+                    "column": 20
+                  },
+                  "end": {
+                    "line": 0,
+                    "column": 32
+                  }
+                }
+              }
+            ],
+            "explain": [
+              {
+                "term": "syntax {\"pattern\":\"legacyCall()\"}",
+                "answer": true,
+                "count": 1
+              }
+            ]
+          },
+          "src/widgets.ts": {
+            "hits": [
+              {
+                "subject": "#79785b35",
+                "range": {
+                  "start": {
+                    "line": 2,
+                    "column": 0
+                  },
+                  "end": {
+                    "line": 2,
+                    "column": 12
+                  }
+                }
+              },
+              {
+                "subject": "render#79785b35",
+                "range": {
+                  "start": {
+                    "line": 0,
+                    "column": 33
+                  },
+                  "end": {
+                    "line": 0,
+                    "column": 45
+                  }
+                }
+              }
+            ],
+            "explain": [
+              {
+                "term": "syntax {\"pattern\":\"legacyCall()\"}",
+                "answer": true,
+                "count": 2
+              }
+            ]
+          }
+        }
+      },
+      "sectors": [
+        {
+          "name": "src/single.ts#Only",
+          "roots": [
+            "src"
+          ],
+          "files": [
+            "src/single.ts"
+          ],
+          "marker": null,
+          "declaration": {
+            "file": "src/single.ts",
+            "anchor": "Only"
+          },
+          "unmatchedOwns": null
+        },
+        {
+          "name": "src/widgets.ts#Button",
+          "roots": [
+            "src"
+          ],
+          "files": [
+            "src/widgets.ts"
+          ],
+          "marker": null,
+          "declaration": {
+            "file": "src/widgets.ts",
+            "anchor": "Button"
+          },
+          "unmatchedOwns": null
+        },
+        {
+          "name": "src/widgets.ts#Link",
+          "roots": [
+            "src"
+          ],
+          "files": [
+            "src/widgets.ts"
+          ],
+          "marker": null,
+          "declaration": {
+            "file": "src/widgets.ts",
+            "anchor": "Link"
+          },
+          "unmatchedOwns": null
+        }
+      ],
+      "legacy": [
+        "src/a.ts"
+      ],
+      "shared": [],
+      "drift": [
+        {
+          "file": "src/widgets.ts",
+          "sectors": [
+            "src/widgets.ts#Button",
+            "src/widgets.ts#Link"
+          ]
+        }
+      ],
+      "sectorOf": {
+        "src/a.ts": "legacy",
+        "src/single.ts": "src/single.ts#Only",
+        "src/widgets.ts": "src/widgets.ts#Button"
+      }
+    }
+  ]
+}

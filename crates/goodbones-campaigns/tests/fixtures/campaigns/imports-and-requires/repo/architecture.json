@@ -1,0 +1,136 @@
+{
+  "resolve": {
+    "scopes": [
+      {
+        "files": "",
+        "language": "typescript",
+        "options": {
+          "tsconfig": "tsconfig.json"
+        }
+      }
+    ],
+    "unresolved": "off"
+  },
+  "campaigns": {
+    "no-knex": {
+      "scope": "src/**",
+      "objectives": {
+        "imports-knex": {
+          "holdout": "file",
+          "match": {
+            "imports": {
+              "resolves": {
+                "external": "knex"
+              },
+              "symbols": [
+                "default"
+              ]
+            }
+          },
+          "probes": {
+            "fires": [
+              {
+                "path": "src/a.ts",
+                "source": "import knex from 'knex';",
+                "edges": {
+                  "knex": {
+                    "external": "knex"
+                  }
+                }
+              }
+            ]
+          }
+        },
+        "imports-db": {
+          "holdout": "file",
+          "match": {
+            "imports": {
+              "resolves": "src/db/**"
+            }
+          },
+          "probes": {
+            "fires": [
+              {
+                "path": "src/a.ts",
+                "source": "import { q } from './db/q.js';",
+                "edges": {
+                  "./db/q.js": "src/db/q.ts"
+                }
+              }
+            ]
+          }
+        },
+        "calls-through-db": {
+          "holdout": "match",
+          "match": {
+            "syntax": {
+              "pattern": "$DB.query($$$)",
+              "where": {
+                "DB": {
+                  "binding": {
+                    "resolves": "src/db/**",
+                    "member": [
+                      "db"
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          "probes": {
+            "fires": [
+              {
+                "path": "src/a.ts",
+                "source": "import { db } from './db/q.js';\ndb.query(1);",
+                "edges": {
+                  "./db/q.js": "src/db/q.ts"
+                }
+              }
+            ]
+          }
+        },
+        "has-test": {
+          "holdout": "file",
+          "match": {
+            "all": [
+              {
+                "path": {
+                  "file": "^src/services/[^/]+\\.ts$"
+                }
+              },
+              {
+                "not": {
+                  "requires": [
+                    "{base}.test.ts"
+                  ]
+                }
+              }
+            ]
+          },
+          "probes": {
+            "fires": [
+              {
+                "path": "src/services/a.ts",
+                "files": []
+              }
+            ],
+            "ignores": [
+              {
+                "path": "src/services/b.ts",
+                "files": [
+                  "src/services/b.test.ts"
+                ]
+              }
+            ]
+          }
+        }
+      }
+    }
+  },
+  "tree": {
+    "src/": {
+      "layout": "open",
+      "children": {}
+    }
+  }
+}

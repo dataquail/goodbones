@@ -1,0 +1,111 @@
+{
+  "resolve": {
+    "scopes": [
+      {
+        "files": "",
+        "language": "typescript",
+        "options": {
+          "tsconfig": "tsconfig.json"
+        }
+      }
+    ],
+    "unresolved": "off"
+  },
+  "campaigns": {
+    "bad": {
+      "scope": "src/**",
+      "objectives": {
+        "silent": {
+          "holdout": "file",
+          "match": {
+            "content": {
+              "regex": "never"
+            }
+          },
+          "probes": {
+            "fires": [
+              {
+                "path": "src/a.ts",
+                "source": "x"
+              }
+            ]
+          }
+        },
+        "loud": {
+          "holdout": "file",
+          "match": {
+            "any": [
+              {
+                "content": {
+                  "regex": "x"
+                }
+              },
+              {
+                "path": {
+                  "file": "^src/a"
+                }
+              }
+            ]
+          },
+          "probes": {
+            "fires": [
+              {
+                "path": "src/a.ts",
+                "source": "x"
+              }
+            ],
+            "ignores": [
+              {
+                "path": "src/b.ts",
+                "source": "y"
+              }
+            ]
+          }
+        },
+        "outside": {
+          "holdout": "file",
+          "match": {
+            "content": {
+              "regex": "x"
+            }
+          },
+          "probes": {
+            "fires": [
+              {
+                "path": "lib/a.ts",
+                "source": "x"
+              }
+            ]
+          }
+        },
+        "scalar": {
+          "measure": {
+            "lines": true
+          },
+          "direction": "down",
+          "probes": {
+            "fires": [
+              {
+                "path": "src/a.ts",
+                "source": "",
+                "value": 2
+              }
+            ],
+            "ignores": [
+              {
+                "path": "src/b.ts",
+                "source": "x"
+              }
+            ]
+          }
+        }
+      }
+    }
+  },
+  "tree": {
+    "src/": {
+      "layout": "open",
+      "children": {}
+    }
+  }
+}

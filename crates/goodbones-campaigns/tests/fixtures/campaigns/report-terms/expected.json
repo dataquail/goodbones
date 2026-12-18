@@ -1,0 +1,300 @@
+{
+  "load": {
+    "ok": true
+  },
+  "lowered": [
+    {
+      "name": "campaign/type-errors",
+      "id": "type-errors",
+      "scope": [
+        "^src(/.*)?"
+      ],
+      "extensions": [],
+      "phases": [],
+      "objectives": [
+        {
+          "name": "campaign/type-errors/ts-errors",
+          "id": "ts-errors",
+          "campaign": "type-errors",
+          "message": "ts-errors (type-errors)",
+          "holdout": "match",
+          "match": {
+            "report": {
+              "file": [
+                "tsc.txt"
+              ],
+              "format": "tsc",
+              "codesNot": [
+                "TS9999"
+              ]
+            }
+          },
+          "probes": {
+            "fires": [
+              {
+                "path": "src/a.ts",
+                "source": "const x = 1;",
+                "report": [
+                  {
+                    "line": 1,
+                    "code": "TS2551",
+                    "message": "nope"
+                  }
+                ]
+              }
+            ],
+            "ignores": []
+          }
+        },
+        {
+          "name": "campaign/type-errors/ts-errors-in-decls",
+          "id": "ts-errors-in-decls",
+          "campaign": "type-errors",
+          "message": "ts-errors-in-decls (type-errors)",
+          "holdout": "declaration",
+          "match": {
+            "report": {
+              "command": [
+                "cat tsc.txt"
+              ],
+              "format": "tsc",
+              "codes": [
+                "TS2551",
+                "TS2304"
+              ]
+            }
+          },
+          "probes": {
+            "fires": [
+              {
+                "path": "src/a.ts",
+                "source": "function f() {\n  x;\n}",
+                "report": [
+                  {
+                    "line": 2,
+                    "column": 3,
+                    "code": "TS2304",
+                    "message": "nope"
+                  }
+                ]
+              }
+            ],
+            "ignores": []
+          }
+        },
+        {
+          "name": "campaign/type-errors/eslint",
+          "id": "eslint",
+          "campaign": "type-errors",
+          "message": "eslint (type-errors)",
+          "holdout": "match",
+          "match": {
+            "report": {
+              "file": [
+                "eslint.json"
+              ],
+              "format": "eslint"
+            }
+          },
+          "probes": {
+            "fires": [
+              {
+                "path": "src/a.ts",
+                "source": "x",
+                "report": [
+                  {
+                    "line": 1,
+                    "message": "m"
+                  }
+                ]
+              }
+            ],
+            "ignores": []
+          }
+        }
+      ],
+      "onComplete": "keep"
+    }
+  ],
+  "campaigns": [
+    {
+      "id": "type-errors",
+      "files": [
+        "src/a.ts",
+        "src/b.ts"
+      ],
+      "objectives": {
+        "ts-errors": {
+          "src/a.ts": {
+            "hits": [
+              {
+                "subject": "load#TS2304#385a9baa",
+                "range": {
+                  "start": {
+                    "line": 1,
+                    "column": 9
+                  },
+                  "end": {
+                    "line": 1,
+                    "column": 9
+                  }
+                }
+              },
+              {
+                "subject": "top#TS2304#e433ea88",
+                "range": {
+                  "start": {
+                    "line": 3,
+                    "column": 12
+                  },
+                  "end": {
+                    "line": 3,
+                    "column": 12
+                  }
+                }
+              }
+            ],
+            "explain": [
+              {
+                "term": "report tsc file tsc.txt",
+                "answer": true,
+                "count": 2
+              }
+            ]
+          },
+          "src/b.ts": {
+            "hits": [
+              {
+                "subject": "m#TS2551#3dd782bd",
+                "range": {
+                  "start": {
+                    "line": 1,
+                    "column": 15
+                  },
+                  "end": {
+                    "line": 1,
+                    "column": 15
+                  }
+                }
+              }
+            ],
+            "explain": [
+              {
+                "term": "report tsc file tsc.txt",
+                "answer": true,
+                "count": 1
+              }
+            ]
+          }
+        },
+        "ts-errors-in-decls": {
+          "src/a.ts": {
+            "hits": [
+              {
+                "subject": "load",
+                "range": {
+                  "start": {
+                    "line": 1,
+                    "column": 9
+                  },
+                  "end": {
+                    "line": 1,
+                    "column": 9
+                  }
+                }
+              },
+              {
+                "subject": "top",
+                "range": {
+                  "start": {
+                    "line": 3,
+                    "column": 12
+                  },
+                  "end": {
+                    "line": 3,
+                    "column": 12
+                  }
+                }
+              }
+            ],
+            "explain": [
+              {
+                "term": "report tsc `cat tsc.txt` [TS2551, TS2304]",
+                "answer": true,
+                "count": 2
+              }
+            ]
+          },
+          "src/b.ts": {
+            "hits": [
+              {
+                "subject": "m",
+                "range": {
+                  "start": {
+                    "line": 1,
+                    "column": 15
+                  },
+                  "end": {
+                    "line": 1,
+                    "column": 15
+                  }
+                }
+              }
+            ],
+            "explain": [
+              {
+                "term": "report tsc `cat tsc.txt` [TS2551, TS2304]",
+                "answer": true,
+                "count": 1
+              }
+            ]
+          }
+        },
+        "eslint": {
+          "src/a.ts": {
+            "hits": [],
+            "explain": [
+              {
+                "term": "report eslint file eslint.json",
+                "answer": false,
+                "count": 0
+              }
+            ]
+          },
+          "src/b.ts": {
+            "hits": [],
+            "explain": [
+              {
+                "term": "report eslint file eslint.json",
+                "answer": false,
+                "count": 0
+              }
+            ]
+          }
+        }
+      },
+      "sectors": [
+        {
+          "name": "scope",
+          "roots": [
+            ""
+          ],
+          "files": [
+            "src/a.ts",
+            "src/b.ts"
+          ],
+          "marker": null,
+          "declaration": null,
+          "unmatchedOwns": null
+        }
+      ],
+      "legacy": [],
+      "shared": [],
+      "drift": [],
+      "sectorOf": {
+        "src/a.ts": "scope",
+        "src/b.ts": "scope"
+      }
+    }
+  ]
+}

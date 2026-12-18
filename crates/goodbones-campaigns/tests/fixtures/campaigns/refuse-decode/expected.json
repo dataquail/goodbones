@@ -1,0 +1,5 @@
+{
+  "load": {
+    "error": "<root>/architecture.json: the manifest does not decode:\n  architecture.json:37:7  campaigns.bad.extra: Unexpected key with value 1\n  architecture.json:16:7  campaigns.bad.scope: Expected string | array | object, got 5\n  architecture.json:18:9  campaigns.bad.objectives.Bad_Id: Unexpected key with value {\"holdout\":\"file\"}\n  architecture.json:22:11  campaigns.bad.objectives.ok.holdout: Expected \"file\" | \"declaration\" | \"match\" | \"sector\", got \"nope\"\n  architecture.json:30:7  campaigns.bad.staleAfter: Expected a string matching the RegExp ^\\d+[dh]$, got \"3w\""
+  }
+}

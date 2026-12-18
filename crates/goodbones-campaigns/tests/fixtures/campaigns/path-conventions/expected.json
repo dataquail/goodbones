@@ -1,0 +1,182 @@
+{
+  "load": {
+    "ok": true
+  },
+  "lowered": [
+    {
+      "name": "campaign/kebab-files",
+      "id": "kebab-files",
+      "scope": [
+        "^src(/.*)?"
+      ],
+      "extensions": [],
+      "phases": [],
+      "objectives": [
+        {
+          "name": "campaign/kebab-files/not-kebab",
+          "id": "not-kebab",
+          "campaign": "kebab-files",
+          "message": "not-kebab (kebab-files)",
+          "holdout": "file",
+          "match": {
+            "not": {
+              "path": {
+                "file": [
+                  "^src/[^/]+/([^/]+)\\.ts$"
+                ],
+                "subject": 1,
+                "convention": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+              }
+            }
+          },
+          "probes": {
+            "fires": [
+              {
+                "path": "src/a/BadName.ts"
+              }
+            ],
+            "ignores": [
+              {
+                "path": "src/a/good-name.ts"
+              }
+            ]
+          }
+        },
+        {
+          "name": "campaign/kebab-files/regex-convention",
+          "id": "regex-convention",
+          "campaign": "kebab-files",
+          "message": "regex-convention (kebab-files)",
+          "holdout": "file",
+          "match": {
+            "path": {
+              "file": [
+                "^src/.*"
+              ],
+              "subject": 0,
+              "convention": "\\.spec\\.ts$"
+            }
+          },
+          "probes": {
+            "fires": [
+              {
+                "path": "src/x.spec.ts"
+              }
+            ],
+            "ignores": []
+          }
+        }
+      ],
+      "onComplete": "keep"
+    }
+  ],
+  "campaigns": [
+    {
+      "id": "kebab-files",
+      "files": [
+        "src/a/BadName.ts",
+        "src/a/good-name.ts",
+        "src/b/x.spec.ts"
+      ],
+      "objectives": {
+        "not-kebab": {
+          "src/a/BadName.ts": {
+            "hits": [
+              {
+                "subject": null,
+                "range": null
+              }
+            ],
+            "explain": [
+              {
+                "term": "not path /^src\\/[^/]+\\/([^/]+)\\.ts$/",
+                "answer": false
+              }
+            ]
+          },
+          "src/a/good-name.ts": {
+            "hits": [],
+            "explain": [
+              {
+                "term": "not path /^src\\/[^/]+\\/([^/]+)\\.ts$/",
+                "answer": true
+              }
+            ]
+          },
+          "src/b/x.spec.ts": {
+            "hits": [
+              {
+                "subject": null,
+                "range": null
+              }
+            ],
+            "explain": [
+              {
+                "term": "not path /^src\\/[^/]+\\/([^/]+)\\.ts$/",
+                "answer": false
+              }
+            ]
+          }
+        },
+        "regex-convention": {
+          "src/a/BadName.ts": {
+            "hits": [],
+            "explain": [
+              {
+                "term": "path /^src\\/.*/",
+                "answer": false
+              }
+            ]
+          },
+          "src/a/good-name.ts": {
+            "hits": [],
+            "explain": [
+              {
+                "term": "path /^src\\/.*/",
+                "answer": false
+              }
+            ]
+          },
+          "src/b/x.spec.ts": {
+            "hits": [
+              {
+                "subject": null,
+                "range": null
+              }
+            ],
+            "explain": [
+              {
+                "term": "path /^src\\/.*/",
+                "answer": true
+              }
+            ]
+          }
+        }
+      },
+      "sectors": [
+        {
+          "name": "scope",
+          "roots": [
+            ""
+          ],
+          "files": [
+            "src/a/BadName.ts",
+            "src/a/good-name.ts",
+            "src/b/x.spec.ts"
+          ],
+          "marker": null,
+          "declaration": null,
+          "unmatchedOwns": null
+        }
+      ],
+      "legacy": [],
+      "shared": [],
+      "drift": [],
+      "sectorOf": {
+        "src/a/BadName.ts": "scope",
+        "src/a/good-name.ts": "scope",
+        "src/b/x.spec.ts": "scope"
+      }
+    }
+  ]
+}

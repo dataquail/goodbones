@@ -1,0 +1,532 @@
+{
+  "load": {
+    "ok": true
+  },
+  "lowered": [
+    {
+      "name": "campaign/no-fetch",
+      "id": "no-fetch",
+      "scope": [
+        "^src(/.*)?"
+      ],
+      "extensions": [],
+      "phases": [],
+      "objectives": [
+        {
+          "name": "campaign/no-fetch/fetch-in-functions",
+          "id": "fetch-in-functions",
+          "campaign": "no-fetch",
+          "message": "fetch-in-functions (no-fetch)",
+          "holdout": "declaration",
+          "match": {
+            "syntax": {
+              "rule": {
+                "pattern": "fetch($URL)"
+              },
+              "where": {
+                "URL": {
+                  "regex": "^['\"]http"
+                }
+              }
+            }
+          },
+          "probes": {
+            "fires": [
+              {
+                "path": "src/a.ts",
+                "source": "export function load() { return fetch('https://x'); }"
+              }
+            ],
+            "ignores": [
+              {
+                "path": "src/b.ts",
+                "source": "export function load() { return fetch(url); }"
+              }
+            ]
+          }
+        },
+        {
+          "name": "campaign/no-fetch/fetch-matches",
+          "id": "fetch-matches",
+          "campaign": "no-fetch",
+          "message": "fetch-matches (no-fetch)",
+          "holdout": "match",
+          "match": {
+            "any": [
+              {
+                "syntax": {
+                  "rule": {
+                    "pattern": "fetch($$$)"
+                  }
+                }
+              },
+              {
+                "syntax": {
+                  "rule": {
+                    "pattern": "axios.get($$$)"
+                  }
+                }
+              }
+            ]
+          },
+          "probes": {
+            "fires": [
+              {
+                "path": "src/a.ts",
+                "source": "fetch(1)"
+              }
+            ],
+            "ignores": []
+          }
+        },
+        {
+          "name": "campaign/no-fetch/exported-classes",
+          "id": "exported-classes",
+          "campaign": "no-fetch",
+          "message": "exported-classes (no-fetch)",
+          "holdout": "declaration",
+          "match": {
+            "all": [
+              {
+                "exports": {
+                  "kinds": [
+                    "named"
+                  ],
+                  "declares": [
+                    "class"
+                  ]
+                }
+              },
+              {
+                "not": {
+                  "syntax": {
+                    "rule": {
+                      "pattern": "class $C extends Base { $$$ }"
+                    }
+                  }
+                }
+              }
+            ]
+          },
+          "probes": {
+            "fires": [
+              {
+                "path": "src/a.ts",
+                "source": "export class A {}"
+              }
+            ],
+            "ignores": [
+              {
+                "path": "src/b.ts",
+                "source": "export class B extends Base {}"
+              }
+            ]
+          }
+        },
+        {
+          "name": "campaign/no-fetch/big-methods",
+          "id": "big-methods",
+          "campaign": "no-fetch",
+          "message": "big-methods (no-fetch)",
+          "holdout": "declaration",
+          "match": {
+            "members": {
+              "subject": "members",
+              "name": [
+                "^handle[^/]*$"
+              ]
+            }
+          },
+          "probes": {
+            "fires": [
+              {
+                "path": "src/a.ts",
+                "source": "export class A { handleIt() {} }"
+              }
+            ],
+            "ignores": []
+          }
+        },
+        {
+          "name": "campaign/no-fetch/calls-eval",
+          "id": "calls-eval",
+          "campaign": "no-fetch",
+          "message": "calls-eval (no-fetch)",
+          "holdout": "file",
+          "match": {
+            "members": {
+              "subject": "calls",
+              "name": [
+                "^eval$"
+              ]
+            }
+          },
+          "probes": {
+            "fires": [
+              {
+                "path": "src/a.ts",
+                "source": "eval('1')"
+              }
+            ],
+            "ignores": []
+          }
+        }
+      ],
+      "onComplete": "keep"
+    }
+  ],
+  "campaigns": [
+    {
+      "id": "no-fetch",
+      "files": [
+        "src/api.ts",
+        "src/model.ts",
+        "src/ünïcode.ts"
+      ],
+      "objectives": {
+        "fetch-in-functions": {
+          "src/api.ts": {
+            "hits": [
+              {
+                "subject": "load",
+                "range": {
+                  "start": {
+                    "line": 2,
+                    "column": 2
+                  },
+                  "end": {
+                    "line": 2,
+                    "column": 20
+                  }
+                }
+              }
+            ],
+            "explain": [
+              {
+                "term": "syntax {\"pattern\":\"fetch($URL)\"}",
+                "answer": true,
+                "count": 3
+              }
+            ]
+          },
+          "src/model.ts": {
+            "hits": [],
+            "explain": [
+              {
+                "term": "syntax {\"pattern\":\"fetch($URL)\"}",
+                "answer": false,
+                "count": 0
+              }
+            ]
+          },
+          "src/ünïcode.ts": {
+            "hits": [
+              {
+                "subject": "grüß",
+                "range": {
+                  "start": {
+                    "line": 0,
+                    "column": 32
+                  },
+                  "end": {
+                    "line": 0,
+                    "column": 50
+                  }
+                }
+              }
+            ],
+            "explain": [
+              {
+                "term": "syntax {\"pattern\":\"fetch($URL)\"}",
+                "answer": true,
+                "count": 1
+              }
+            ]
+          }
+        },
+        "fetch-matches": {
+          "src/api.ts": {
+            "hits": [
+              {
+                "subject": "#89370e51",
+                "range": {
+                  "start": {
+                    "line": 7,
+                    "column": 0
+                  },
+                  "end": {
+                    "line": 7,
+                    "column": 19
+                  }
+                }
+              },
+              {
+                "subject": "load#027eabc1",
+                "range": {
+                  "start": {
+                    "line": 4,
+                    "column": 9
+                  },
+                  "end": {
+                    "line": 4,
+                    "column": 24
+                  }
+                }
+              },
+              {
+                "subject": "load#d070f724",
+                "range": {
+                  "start": {
+                    "line": 2,
+                    "column": 2
+                  },
+                  "end": {
+                    "line": 2,
+                    "column": 20
+                  }
+                }
+              },
+              {
+                "subject": "load#d070f724~2",
+                "range": {
+                  "start": {
+                    "line": 3,
+                    "column": 2
+                  },
+                  "end": {
+                    "line": 3,
+                    "column": 20
+                  }
+                }
+              },
+              {
+                "subject": "other#4c9ffc79",
+                "range": {
+                  "start": {
+                    "line": 6,
+                    "column": 27
+                  },
+                  "end": {
+                    "line": 6,
+                    "column": 38
+                  }
+                }
+              }
+            ],
+            "explain": [
+              {
+                "term": "syntax {\"pattern\":\"fetch($$$)\"}",
+                "answer": true,
+                "count": 4
+              },
+              {
+                "term": "syntax {\"pattern\":\"axios.get($$$)\"}",
+                "answer": true,
+                "count": 1
+              }
+            ]
+          },
+          "src/model.ts": {
+            "hits": [],
+            "explain": [
+              {
+                "term": "syntax {\"pattern\":\"fetch($$$)\"}",
+                "answer": false,
+                "count": 0
+              },
+              {
+                "term": "syntax {\"pattern\":\"axios.get($$$)\"}",
+                "answer": false,
+                "count": 0
+              }
+            ]
+          },
+          "src/ünïcode.ts": {
+            "hits": [
+              {
+                "subject": "grüß#2a78bd0b",
+                "range": {
+                  "start": {
+                    "line": 0,
+                    "column": 32
+                  },
+                  "end": {
+                    "line": 0,
+                    "column": 50
+                  }
+                }
+              }
+            ],
+            "explain": [
+              {
+                "term": "syntax {\"pattern\":\"fetch($$$)\"}",
+                "answer": true,
+                "count": 1
+              },
+              {
+                "term": "syntax {\"pattern\":\"axios.get($$$)\"}",
+                "answer": false,
+                "count": 0
+              }
+            ]
+          }
+        },
+        "exported-classes": {
+          "src/api.ts": {
+            "hits": [],
+            "explain": [
+              {
+                "term": "exports [named]",
+                "answer": false,
+                "count": 0
+              },
+              {
+                "term": "not syntax {\"pattern\":\"class $C extends Base { $$$ }\"}",
+                "answer": false,
+                "count": 0
+              }
+            ]
+          },
+          "src/model.ts": {
+            "hits": [
+              {
+                "subject": "Invoice",
+                "range": null
+              }
+            ],
+            "explain": [
+              {
+                "term": "exports [named]",
+                "answer": true,
+                "count": 2
+              },
+              {
+                "term": "not syntax {\"pattern\":\"class $C extends Base { $$$ }\"}",
+                "answer": true,
+                "count": 1
+              }
+            ]
+          },
+          "src/ünïcode.ts": {
+            "hits": [],
+            "explain": [
+              {
+                "term": "exports [named]",
+                "answer": false,
+                "count": 0
+              },
+              {
+                "term": "not syntax {\"pattern\":\"class $C extends Base { $$$ }\"}",
+                "answer": false,
+                "count": 0
+              }
+            ]
+          }
+        },
+        "big-methods": {
+          "src/api.ts": {
+            "hits": [],
+            "explain": [
+              {
+                "term": "members (members) /^handle[^/]*$/",
+                "answer": false,
+                "count": 0
+              }
+            ]
+          },
+          "src/model.ts": {
+            "hits": [
+              {
+                "subject": "Invoice",
+                "range": null
+              },
+              {
+                "subject": "Order",
+                "range": null
+              },
+              {
+                "subject": "Shape",
+                "range": null
+              }
+            ],
+            "explain": [
+              {
+                "term": "members (members) /^handle[^/]*$/",
+                "answer": true,
+                "count": 3
+              }
+            ]
+          },
+          "src/ünïcode.ts": {
+            "hits": [],
+            "explain": [
+              {
+                "term": "members (members) /^handle[^/]*$/",
+                "answer": false,
+                "count": 0
+              }
+            ]
+          }
+        },
+        "calls-eval": {
+          "src/api.ts": {
+            "hits": [],
+            "explain": [
+              {
+                "term": "members (calls) /^eval$/",
+                "answer": false
+              }
+            ]
+          },
+          "src/model.ts": {
+            "hits": [
+              {
+                "subject": null,
+                "range": null
+              }
+            ],
+            "explain": [
+              {
+                "term": "members (calls) /^eval$/",
+                "answer": true
+              }
+            ]
+          },
+          "src/ünïcode.ts": {
+            "hits": [],
+            "explain": [
+              {
+                "term": "members (calls) /^eval$/",
+                "answer": false
+              }
+            ]
+          }
+        }
+      },
+      "sectors": [
+        {
+          "name": "scope",
+          "roots": [
+            ""
+          ],
+          "files": [
+            "src/api.ts",
+            "src/model.ts",
+            "src/ünïcode.ts"
+          ],
+          "marker": null,
+          "declaration": null,
+          "unmatchedOwns": null
+        }
+      ],
+      "legacy": [],
+      "shared": [],
+      "drift": [],
+      "sectorOf": {
+        "src/api.ts": "scope",
+        "src/model.ts": "scope",
+        "src/ünïcode.ts": "scope"
+      }
+    }
+  ]
+}

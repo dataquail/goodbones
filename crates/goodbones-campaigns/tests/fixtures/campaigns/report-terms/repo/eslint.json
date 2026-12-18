@@ -1,0 +1,1 @@
+[{"filePath": "SRCROOT/src/b.ts", "messages": [{"ruleId": "no-undef", "line": 2, "column": 16, "message": "y is not defined\nmore"}, {"line": 1, "message": "parse"}]}]

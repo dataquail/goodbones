@@ -1,0 +1,46 @@
+{
+  "resolve": {
+    "scopes": [
+      {
+        "files": "",
+        "language": "typescript",
+        "options": {
+          "tsconfig": "tsconfig.json"
+        }
+      }
+    ],
+    "unresolved": "off"
+  },
+  "campaigns": {
+    "bad": {
+      "scope": 5,
+      "objectives": {
+        "Bad_Id": {
+          "holdout": "file"
+        },
+        "ok": {
+          "holdout": "nope",
+          "match": {
+            "path": {
+              "file": "x"
+            }
+          }
+        }
+      },
+      "staleAfter": "3w",
+      "phases": [
+        {
+          "id": "x",
+          "grows": []
+        }
+      ],
+      "extra": 1
+    }
+  },
+  "tree": {
+    "src/": {
+      "layout": "open",
+      "children": {}
+    }
+  }
+}

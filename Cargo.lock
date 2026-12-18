@@ -472,6 +472,7 @@ dependencies = [
  "ast-grep-language",
  "goodbones-core",
  "goodbones-js",
+ "goodbones-typescript",
  "indexmap",
  "serde_json",
  "tempfile",

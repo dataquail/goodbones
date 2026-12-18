@@ -1,0 +1,130 @@
+{
+  "load": {
+    "ok": true
+  },
+  "lowered": [
+    {
+      "name": "campaign/per-project",
+      "id": "per-project",
+      "scope": [
+        "^packages(/.*)?"
+      ],
+      "extensions": [],
+      "perimeter": {
+        "kind": "nx"
+      },
+      "phases": [],
+      "objectives": [
+        {
+          "name": "campaign/per-project/no-todo",
+          "id": "no-todo",
+          "campaign": "per-project",
+          "message": "no-todo (per-project)",
+          "holdout": "file",
+          "match": {
+            "content": {
+              "regex": "TODO"
+            }
+          },
+          "probes": {
+            "fires": [
+              {
+                "path": "packages/a/x.ts",
+                "source": "// TODO"
+              }
+            ],
+            "ignores": []
+          }
+        }
+      ],
+      "onComplete": "keep"
+    }
+  ],
+  "campaigns": [
+    {
+      "id": "per-project",
+      "files": [
+        "packages/alpha/src/a.ts",
+        "packages/beta/src/b.ts",
+        "packages/gamma/src/g.ts"
+      ],
+      "objectives": {
+        "no-todo": {
+          "packages/alpha/src/a.ts": {
+            "hits": [
+              {
+                "subject": null,
+                "range": null
+              }
+            ],
+            "explain": [
+              {
+                "term": "content /TODO/",
+                "answer": true
+              }
+            ]
+          },
+          "packages/beta/src/b.ts": {
+            "hits": [],
+            "explain": [
+              {
+                "term": "content /TODO/",
+                "answer": false
+              }
+            ]
+          },
+          "packages/gamma/src/g.ts": {
+            "hits": [
+              {
+                "subject": null,
+                "range": null
+              }
+            ],
+            "explain": [
+              {
+                "term": "content /TODO/",
+                "answer": true
+              }
+            ]
+          }
+        }
+      },
+      "sectors": [
+        {
+          "name": "alpha-app",
+          "roots": [
+            "packages/alpha"
+          ],
+          "files": [
+            "packages/alpha/src/a.ts"
+          ],
+          "marker": null,
+          "declaration": null,
+          "unmatchedOwns": null
+        },
+        {
+          "name": "gamma",
+          "roots": [
+            "packages/gamma"
+          ],
+          "files": [
+            "packages/gamma/src/g.ts"
+          ],
+          "marker": null,
+          "declaration": null,
+          "unmatchedOwns": null
+        }
+      ],
+      "legacy": [
+        "packages/beta/src/b.ts"
+      ],
+      "shared": [],
+      "drift": [],
+      "sectorOf": {
+        "packages/alpha/src/a.ts": "alpha-app",
+        "packages/beta/src/b.ts": "legacy",
+        "packages/gamma/src/g.ts": "gamma"
+      }
+    }
+  ]
+}

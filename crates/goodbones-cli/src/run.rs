@@ -9,26 +9,14 @@ use crate::composition::{load_policy_from_file, manifest_path_of};
 use crate::domain::CliFailure;
 use crate::host::Host;
 use crate::interface;
-use crate::use_cases::{
-    self,
-    infer::{Answers, parse_infer_flags},
-};
+use crate::use_cases::{self, infer::parse_infer_flags};
 use goodbones_core::modules::policy::use_cases::explain_file::explain_file_use_case;
 
 const UNKNOWN: &str = "Try: check [--json] | conformance [--json] [--against <manifest>] | baseline | campaigns [status --changed | attest | note | history] | objectives [clear | concede] | coverage | explain <file> | facts <file> [--json] | init | infer | migrate";
 
 fn infer(host: &Host<'_>, rest: &[String]) -> Result<(), CliFailure> {
     let flags = parse_infer_flags(rest).map_err(CliFailure::new)?;
-    let unasked = flags.answers == Answers::Ask && !host.terminal.interactive();
-    let answers = if unasked {
-        Answers::Exhaustive
-    } else {
-        flags.answers
-    };
-    let outcome = use_cases::infer_use_case(host, &flags, answers, &iso_date(host.clock))?;
-    if unasked {
-        host.terminal.err(interface::infer::NOT_A_TERMINAL);
-    }
+    let outcome = use_cases::infer_use_case(host, &flags, &iso_date(host.clock))?;
     interface::infer::render(&outcome, host.terminal);
     Ok(())
 }

@@ -183,3 +183,73 @@ fn infer_fails_on_a_folder_it_cannot_walk_as_the_typescript_bin_does() {
     );
     assert!(writer.written.borrow().is_empty());
 }
+
+#[test]
+fn infer_writes_nothing_when_standard_input_ends_under_a_question() {
+    let dir = repository();
+    let root = dir.path().canonicalize().unwrap();
+    let typescript = typescript_language();
+    let languages: [&dyn Language; 1] = [&typescript];
+    let collation = Collation::root();
+    let repo_root = root.to_string_lossy().into_owned();
+    let file_system = FileSystemLive::new(&repo_root);
+    let workspace = WorkspaceLive::new(repo_root.clone(), &languages, &collation);
+    let terminal = TerminalFake::closing_after(&[]);
+    let writer = FileWriterFake::default();
+    let host = Host {
+        repo_root,
+        languages: &languages,
+        file_system: &file_system,
+        workspace: &workspace,
+        writer: &writer,
+        terminal: &terminal,
+        collation: &collation,
+        config: None,
+        now: None,
+        clock: 0.0,
+    };
+    let failure = run(&host, &["infer".to_owned(), "--write".to_owned()]).unwrap_err();
+    assert_eq!(failure.code, 13);
+    assert_eq!(terminal.questions.borrow().len(), 1);
+    assert!(writer.written.borrow().is_empty());
+    assert_eq!(terminal.stdout.borrow().as_str(), "");
+}
+
+#[test]
+fn the_notice_off_a_terminal_stands_when_infer_then_fails() {
+    let dir = repository();
+    let repo_root = dir
+        .path()
+        .canonicalize()
+        .unwrap()
+        .to_string_lossy()
+        .into_owned();
+    let typescript = typescript_language();
+    let languages: [&dyn Language; 1] = [&typescript];
+    let collation = Collation::root();
+    let file_system = FileSystemLive::new(&repo_root);
+    let workspace = WorkspaceLive::new(repo_root.clone(), &languages, &collation);
+    let terminal = TerminalFake::default();
+    let writer = FileWriterFake::failing("EACCES: permission denied, open 'architecture.yaml'");
+    let host = Host {
+        repo_root,
+        languages: &languages,
+        file_system: &file_system,
+        workspace: &workspace,
+        writer: &writer,
+        terminal: &terminal,
+        collation: &collation,
+        config: None,
+        now: None,
+        clock: 0.0,
+    };
+    let failure = run(&host, &["infer".to_owned(), "--write".to_owned()]).unwrap_err();
+    assert_eq!(
+        failure.message,
+        "EACCES: permission denied, open 'architecture.yaml'"
+    );
+    assert_eq!(
+        terminal.stderr.borrow().as_slice(),
+        [crate::use_cases::infer::NOT_A_TERMINAL]
+    );
+}

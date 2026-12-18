@@ -18,7 +18,7 @@ impl Terminal for TerminalLive {
         let _ = writeln!(stderr, "{line}");
     }
 
-    fn ask(&self, question: &str) -> bool {
+    fn ask(&self, question: &str) -> Option<bool> {
         // The question goes to stderr, so stdout stays the manifest.
         {
             let mut stderr = std::io::stderr().lock();
@@ -26,9 +26,13 @@ impl Terminal for TerminalLive {
             let _ = stderr.flush();
         }
         let mut answer = String::new();
-        let _ = std::io::stdin().lock().read_line(&mut answer);
-        let answer = answer.trim().to_lowercase();
-        answer.is_empty() || answer == "y" || answer == "yes"
+        match std::io::stdin().lock().read_line(&mut answer) {
+            Ok(0) | Err(_) => None,
+            Ok(_) => {
+                let answer = answer.trim().to_lowercase();
+                Some(answer.is_empty() || answer == "y" || answer == "yes")
+            }
+        }
     }
 
     fn interactive(&self) -> bool {

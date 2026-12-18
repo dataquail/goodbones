@@ -9,8 +9,8 @@ use goodbones_core::modules::manifest::infrastructure::yaml_format::format_manif
 use goodbones_core::ports::FileSystem;
 
 use crate::domain::CliFailure;
+use crate::domain::manifest_files::SCHEMA_HEADER;
 use crate::ports::{FileWriter, Workspace};
-use crate::use_cases::init::SCHEMA_HEADER;
 
 /// The file migrated from, by name.
 #[derive(Debug, Clone, PartialEq, Eq)]

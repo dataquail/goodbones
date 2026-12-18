@@ -23,8 +23,8 @@ use goodbones_core::ports::{DependencyKind, ModuleResolver};
 
 use crate::composition::{load_policy_from_file, load_policy_from_manifest};
 use crate::domain::CliFailure;
+use crate::domain::manifest_files::present_manifests;
 use crate::host::Host;
-use crate::use_cases::init::present_manifests;
 use goodbones_core::modules::policy::use_cases::evaluate_tree::FactsCache;
 
 pub const INFER_USAGE: &str = "infer [--depth N] [--root DIR]... [--tsconfig PATH] [--write] [--yes | --exhaustive] [--collapse]";
@@ -230,7 +230,8 @@ fn resolve_value(manifest: &Manifest) -> Value {
 }
 
 fn setting_of<'h>(host: &Host<'h>, flags: &InferFlags) -> Result<Setting<'h>, CliFailure> {
-    let has_manifest = host.config.is_some() || !present_manifests(host.workspace).is_empty();
+    let has_manifest =
+        host.config.is_some() || !present_manifests(|name| host.workspace.exists(name)).is_empty();
     if has_manifest && flags.tsconfig.is_none() {
         let (policy, _) = load_policy_from_file(host, host.config.as_deref())?;
         let from_manifest = roots_of_manifest(&policy.config);
@@ -330,10 +331,22 @@ fn describe_reach(candidate: &Candidate) -> String {
 
 /// The questionnaire: each round recomputes the candidates over the tree as it now stands, so a
 /// group accepted at one level can reveal one above it; a declined group is not asked twice.
-fn decide(host: &Host<'_>, input: &InferInput<'_>, answers: Answers) -> Vec<Generalization> {
+/// Standard input ending under a question aborts: nothing is accepted and nothing written.
+fn decide(
+    host: &Host<'_>,
+    input: &InferInput<'_>,
+    answers: Answers,
+) -> Result<Vec<Generalization>, CliFailure> {
     if answers == Answers::Exhaustive {
-        return Vec::new();
+        return Ok(Vec::new());
     }
+    let ask = |question: String| {
+        host.terminal.ask(&question).ok_or_else(|| {
+            CliFailure::unanswered(
+                "standard input ended before the question was answered, so nothing was written.",
+            )
+        })
+    };
     let mut accepted: Vec<Generalization> = Vec::new();
     let mut declined: HashSet<String> = HashSet::new();
     let key_of =
@@ -346,13 +359,13 @@ fn decide(host: &Host<'_>, input: &InferInput<'_>, answers: Answers) -> Vec<Gene
         else {
             break;
         };
-        let yes = answers == Answers::Yes || host.terminal.ask(&describe_candidate(&next));
+        let yes = answers == Answers::Yes || ask(describe_candidate(&next))?;
         if !yes {
             declined.insert(key_of(&next));
             continue;
         }
-        let tighten = next.cross_reach.is_some()
-            && (answers == Answers::Yes || host.terminal.ask(&describe_reach(&next)));
+        let tighten =
+            next.cross_reach.is_some() && (answers == Answers::Yes || ask(describe_reach(&next))?);
         accepted.push(Generalization {
             parent: next.parent,
             members: next.members,
@@ -360,7 +373,7 @@ fn decide(host: &Host<'_>, input: &InferInput<'_>, answers: Answers) -> Vec<Gene
             cross_reach: if tighten { next.cross_reach } else { None },
         });
     }
-    accepted
+    Ok(accepted)
 }
 
 fn header(date: &str) -> String {
@@ -414,15 +427,25 @@ pub struct InferOutcome {
     pub written: bool,
 }
 
-/// `answers` is the flags' unless no one is at the terminal to ask, when it is exhaustive.
+/// The notice when no one is at the terminal to answer.
+pub const NOT_A_TERMINAL: &str = "not a terminal, so no questions: every folder gets a node of its own. Pass --yes to accept every generalization, or run this at a terminal.";
+
+/// The questions are asked at the host's terminal, where `decide` writes them. With no one at it,
+/// none is asked, and the notice saying so is written where the TypeScript bin writes it: before
+/// deciding, so it stands even when the command then fails.
 pub fn infer_use_case(
     host: &Host<'_>,
     flags: &InferFlags,
-    answers: Answers,
     date: &str,
 ) -> Result<InferOutcome, CliFailure> {
+    let unasked = flags.answers == Answers::Ask && !host.terminal.interactive();
+    let answers = if unasked {
+        Answers::Exhaustive
+    } else {
+        flags.answers
+    };
     if flags.write {
-        let present = present_manifests(host.workspace);
+        let present = present_manifests(|name| host.workspace.exists(name));
         if !present.is_empty() {
             return Err(CliFailure::new(format!(
                 "{} already exists. `infer --write` writes a manifest for a repository that has none, and does not overwrite one; leave --write off to print it.",
@@ -496,7 +519,10 @@ pub fn infer_use_case(
         packages: &packages,
         depth: flags.depth,
     };
-    let generalized = decide(host, &input, answers);
+    if unasked {
+        host.terminal.err(NOT_A_TERMINAL);
+    }
+    let generalized = decide(host, &input, answers)?;
     let has_cycles = !cycles_in(&build_graph(&files, &policy.resolver, |file| {
         cache.facts_of(file)
     }))

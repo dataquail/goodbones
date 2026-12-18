@@ -43,7 +43,11 @@ fn main() -> ExitCode {
         return ExitCode::FAILURE;
     };
     let repo_root = cwd.to_string_lossy().into_owned();
-    let argv: Vec<String> = std::env::args().skip(1).collect();
+    // Lossily, as `env` reads: `std::env::args` panics on an argument that is not UTF-8.
+    let argv: Vec<String> = std::env::args_os()
+        .skip(1)
+        .map(|one| one.to_string_lossy().into_owned())
+        .collect();
 
     let typescript = typescript_language();
     let languages: [&dyn Language; 1] = [&typescript];
@@ -77,7 +81,7 @@ fn main() -> ExitCode {
         Err(failure) => {
             // `\n{message}\n`: `err` ends the line.
             terminal.err(&format!("\n{}", failure.message));
-            ExitCode::FAILURE
+            ExitCode::from(failure.code)
         }
     }
 }

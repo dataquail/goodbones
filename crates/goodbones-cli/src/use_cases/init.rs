@@ -1,13 +1,10 @@
 //! `architecture init`: a starter manifest, for a repository that has none.
 
 use goodbones_core::kernel::paths;
-use goodbones_core::modules::manifest::infrastructure::manifest_file::MANIFEST_FILENAMES;
 
 use crate::domain::CliFailure;
+use crate::domain::manifest_files::{SCHEMA_HEADER, present_manifests};
 use crate::ports::{FileWriter, Workspace};
-
-/// The comment that points an editor at the manifest's JSON Schema.
-pub const SCHEMA_HEADER: &str = "# yaml-language-server: $schema=https://dataquail.github.io/goodbones/schema/architecture.schema.json\n";
 
 /// One open root that reaches itself, the ceilings at zero, and a comment per section naming the
 /// page that explains it (`init.command.ts`, word for word).
@@ -80,21 +77,12 @@ tree:
     children: {}
 "#;
 
-/// The manifests already present, by name, in discovery order.
-pub fn present_manifests(workspace: &dyn Workspace) -> Vec<&'static str> {
-    MANIFEST_FILENAMES
-        .iter()
-        .copied()
-        .filter(|name| workspace.exists(name))
-        .collect()
-}
-
 pub fn init_use_case(
     repo_root: &str,
     workspace: &dyn Workspace,
     writer: &dyn FileWriter,
 ) -> Result<(), CliFailure> {
-    let present = present_manifests(workspace);
+    let present = present_manifests(|name| workspace.exists(name));
     if !present.is_empty() {
         return Err(CliFailure::new(format!(
             "{} already exists. `init` writes a starter manifest for a repository that has none, and does not overwrite one.",

@@ -4,9 +4,6 @@
 use crate::ports::Terminal;
 use crate::use_cases::infer::InferOutcome;
 
-/// The notice when no one is at the terminal to answer.
-pub const NOT_A_TERMINAL: &str = "not a terminal, so no questions: every folder gets a node of its own. Pass --yes to accept every generalization, or run this at a terminal.";
-
 pub fn render(outcome: &InferOutcome, terminal: &dyn Terminal) {
     if !outcome.written {
         terminal.out(&outcome.yaml);

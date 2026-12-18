@@ -1,5 +1,6 @@
 //! How a command fails: one sentence, which the composition root writes to stderr between blank
-//! lines, with exit code 1 (`packages/cli/src/main.ts`).
+//! lines, and an exit code: 1 (`packages/cli/src/main.ts`), or 13 where the TypeScript bin is left
+//! waiting on an answer that cannot come.
 
 use goodbones_core::kernel::errors::LoadError;
 
@@ -8,12 +9,26 @@ use goodbones_core::kernel::errors::LoadError;
 #[error("{message}")]
 pub struct CliFailure {
     pub message: String,
+    pub code: u8,
 }
+
+/// Node's exit code for a top-level await that never settles: what the TypeScript bin exits
+/// with when standard input ends under one of its questions.
+pub const UNSETTLED: u8 = 13;
 
 impl CliFailure {
     pub fn new(message: impl Into<String>) -> Self {
         Self {
             message: message.into(),
+            code: 1,
+        }
+    }
+
+    /// A question no answer can come to: standard input ended.
+    pub fn unanswered(message: impl Into<String>) -> Self {
+        Self {
+            message: message.into(),
+            code: UNSETTLED,
         }
     }
 

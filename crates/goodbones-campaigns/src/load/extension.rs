@@ -383,7 +383,9 @@ impl PolicyExtension for CampaignsExtension {
             ));
         }
 
-        // A `syntax` term needs a matcher for the language of every probe it is proven on.
+        // A `syntax` term needs a grammar for the language of every probe it is proven on. The
+        // refusal is worded for this engine: the oracle's names the npm package that carries its
+        // matcher, and there is nothing to install beside this bin.
         let mut syntaxless: Vec<String> = Vec::new();
         for rule in &campaign_rules {
             let mut named: Vec<(String, Option<&CompiledDetector>, &Probes)> = rule
@@ -414,7 +416,7 @@ impl PolicyExtension for CampaignsExtension {
                     };
                     if matcher_in(&self.matchers, language.id()).is_none() {
                         syntaxless.push(format!(
-                            "{name} ({path}: {} carries no syntax matcher)",
+                            "{name} ({path}: no {} grammar is compiled in)",
                             language.id()
                         ));
                     }
@@ -425,7 +427,7 @@ impl PolicyExtension for CampaignsExtension {
             return Err(refused(
                 config_path,
                 format!(
-                    "these campaigns hold a `syntax` term in a scope whose language has no syntax matcher: {}. For TypeScript, install `@goodbones/ast-grep` beside the host, which composes it into the pack when it is there; embedding the loader, compose the pack with it yourself. Or write the detector without it.",
+                    "these campaigns hold a `syntax` term for a language this engine has no grammar for: {}. Write the detector without it.",
                     unique(syntaxless).join(", ")
                 ),
             ));

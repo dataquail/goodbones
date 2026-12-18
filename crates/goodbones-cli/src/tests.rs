@@ -185,6 +185,28 @@ fn a_campaign_is_checked_measured_and_explained() {
 }
 
 #[test]
+fn a_syntax_term_over_rust_names_the_missing_grammar() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    write(root, "Cargo.toml", "[package]\nname = \"a\"\n");
+    write(root, "src/lib.rs", "");
+    let manifest = CAMPAIGN
+        .replace(
+            "language: typescript, options: { tsconfig: tsconfig.json }",
+            "language: rust",
+        )
+        .replace("src/a.ts", "src/lib.rs");
+    write(root, "architecture.yaml", &manifest);
+    let (result, _, _) = invoke(root, &["check", "src"], &[], false);
+    let message = result.unwrap_err().message;
+    assert!(
+        message.contains("campaign/no-throw/throws (src/lib.rs: no rust grammar is compiled in)"),
+        "{message}"
+    );
+    assert!(!message.contains("install"), "{message}");
+}
+
+#[test]
 fn the_flags_are_refused_as_the_typescript_bin_refuses_them() {
     let dir = repository();
     let (result, _, _) = invoke(dir.path(), &["conformance", "--against"], &[], false);

@@ -1,0 +1,832 @@
+//! Reads the workspace index through the `FileSystem` port, with no `cargo` subprocess (ADR 3):
+//! the root manifest's members, each package's targets and dependencies, every in-repository
+//! path dependency in turn, and the `mod` tree of every target, walked as rustc finds files.
+
+use std::collections::{HashMap, HashSet, VecDeque};
+
+use goodbones_core::ports::FileSystem;
+use indexmap::IndexMap;
+use syn::Item;
+
+use crate::kernel::{LineTable, Position, inside, is_under, join, parent};
+use crate::modules::workspace::domain::cargo_manifest::{
+    BuildScript, CargoManifest, DependencySpec, PackageSection, TargetSpec, WorkspaceSection,
+    read_cargo_manifest,
+};
+use crate::modules::workspace::domain::workspace_index::{
+    Crate, CrateId, Dependency, DependencyTarget, IndexLimit, ModKind, ModNode, ModTree, Place,
+    Target, TargetKind, WorkspaceIndex,
+};
+use crate::syntax::{has_path_attribute, is_cfg_test};
+
+/// Why the index could not be read at all.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum IndexUnreadable {
+    #[error("{manifest} cannot be read: {detail}")]
+    Unreadable { manifest: String, detail: String },
+    #[error("{manifest} does not parse: {detail}")]
+    Unparsable { manifest: String, detail: String },
+}
+
+/// One glob segment against one name: `*`, `?` and `[…]`, as Cargo's `glob` reads them.
+fn segment_matches(pattern: &[char], name: &[char]) -> bool {
+    match (pattern.split_first(), name.split_first()) {
+        (None, None) => true,
+        (Some(('*', rest)), _) => {
+            segment_matches(rest, name)
+                || name
+                    .split_first()
+                    .is_some_and(|(_, tail)| segment_matches(pattern, tail))
+        }
+        (Some(('?', rest)), Some((_, tail))) => segment_matches(rest, tail),
+        (Some(('[', rest)), Some((one, tail))) => {
+            let Some(close) = rest.iter().position(|c| *c == ']') else {
+                return false;
+            };
+            let (set, after) = rest.split_at(close);
+            let (negated, set) = match set.split_first() {
+                Some(('!', inner)) => (true, inner),
+                _ => (false, set),
+            };
+            let mut hit = false;
+            let mut at = 0;
+            while let Some(first) = set.get(at) {
+                if set.get(at + 1) == Some(&'-')
+                    && let Some(last) = set.get(at + 2)
+                {
+                    hit |= first <= one && one <= last;
+                    at += 3;
+                } else {
+                    hit |= first == one;
+                    at += 1;
+                }
+            }
+            hit != negated && segment_matches(after.get(1..).unwrap_or(&[]), tail)
+        }
+        (Some((literal, rest)), Some((one, tail))) => literal == one && segment_matches(rest, tail),
+        _ => false,
+    }
+}
+
+fn is_glob(segment: &str) -> bool {
+    segment.contains(['*', '?', '['])
+}
+
+/// The folders a members pattern matches under `dir`.
+fn expand(fs: &dyn FileSystem, dir: &str, segments: &[&str], out: &mut Vec<String>) {
+    let Some((first, rest)) = segments.split_first() else {
+        out.push(dir.to_owned());
+        return;
+    };
+    if *first == "**" {
+        expand(fs, dir, rest, out);
+        // A file lists nothing, so only folders are descended into.
+        for name in fs.list(dir) {
+            let child = join(dir, &name);
+            if !fs.list(&child).is_empty() {
+                expand(fs, &child, segments, out);
+            }
+        }
+    } else if is_glob(first) {
+        let pattern: Vec<char> = first.chars().collect();
+        for name in fs.list(dir) {
+            let chars: Vec<char> = name.chars().collect();
+            if segment_matches(&pattern, &chars) {
+                expand(fs, &join(dir, &name), rest, out);
+            }
+        }
+    } else {
+        expand(fs, &join(dir, first), rest, out);
+    }
+}
+
+/// The workspace members: every folder a `members` entry matches that holds a `Cargo.toml`, less
+/// those under an `exclude` entry, in the order the entries are written and the folders sorted.
+fn members_of(
+    fs: &dyn FileSystem,
+    root: &str,
+    workspace: &WorkspaceSection,
+    limits: &mut Vec<String>,
+) -> Vec<String> {
+    let excluded: Vec<String> = workspace
+        .exclude
+        .iter()
+        .filter_map(|one| inside(&join(root, one)))
+        .collect();
+    let mut members = Vec::new();
+    for entry in &workspace.members {
+        let Some(base) = inside(&join(root, entry)) else {
+            limits.push(format!(
+                "the workspace member `{entry}` lies outside the repository"
+            ));
+            continue;
+        };
+        let segments: Vec<&str> = base.split('/').filter(|one| !one.is_empty()).collect();
+        let mut found = Vec::new();
+        expand(fs, "", &segments, &mut found);
+        found.sort();
+        for dir in found {
+            if fs.exists(&join(&dir, "Cargo.toml"))
+                && !excluded.iter().any(|one| is_under(&dir, one))
+                && !members.contains(&dir)
+            {
+                members.push(dir);
+            }
+        }
+    }
+    members
+}
+
+/// One parsed file's `mod` items, nested as written.
+#[derive(Debug, Clone)]
+struct ModDecl {
+    name: String,
+    inline: Option<Vec<ModDecl>>,
+    path_attribute: bool,
+    test: bool,
+    position: Position,
+}
+
+fn decls_of(items: &[Item], lines: &LineTable) -> Vec<ModDecl> {
+    items
+        .iter()
+        .filter_map(|item| match item {
+            Item::Mod(module) => Some(ModDecl {
+                name: module.ident.to_string(),
+                inline: module
+                    .content
+                    .as_ref()
+                    .map(|(_, items)| decls_of(items, lines)),
+                path_attribute: has_path_attribute(&module.attrs),
+                test: is_cfg_test(&module.attrs),
+                position: lines.position(module.ident.span().start()),
+            }),
+            _ => None,
+        })
+        .collect()
+}
+
+struct Reader<'a> {
+    fs: &'a dyn FileSystem,
+    parsed: HashMap<String, Vec<ModDecl>>,
+    limits: HashMap<String, Vec<IndexLimit>>,
+}
+
+impl Reader<'_> {
+    fn limit(&mut self, file: &str, reason: String, position: Position) {
+        let list = self.limits.entry(file.to_owned()).or_default();
+        let limit = IndexLimit { reason, position };
+        if !list.contains(&limit) {
+            list.push(limit);
+        }
+    }
+
+    /// A file's `mod` items, parsed once for every target that reaches it. A file that does not
+    /// parse declares none; the extractor reports it.
+    fn decls(&mut self, file: &str) -> Vec<ModDecl> {
+        if let Some(found) = self.parsed.get(file) {
+            return found.clone();
+        }
+        let decls = self
+            .fs
+            .read_text(file)
+            .ok()
+            .and_then(|text| {
+                syn::parse_file(&text)
+                    .ok()
+                    .map(|parsed| decls_of(&parsed.items, &LineTable::new(&text)))
+            })
+            .unwrap_or_default();
+        self.parsed.insert(file.to_owned(), decls.clone());
+        decls
+    }
+
+    fn tree(&mut self, root: &str) -> ModTree {
+        let mut tree = ModTree {
+            nodes: vec![ModNode {
+                name: "crate".to_owned(),
+                file: root.to_owned(),
+                dir: parent(root),
+                kind: ModKind::File,
+                parent: None,
+                children: IndexMap::new(),
+                test: false,
+            }],
+        };
+        let mut seen = HashSet::from([root.to_owned()]);
+        let decls = self.decls(root);
+        self.walk(&mut tree, 0, &decls, &mut seen);
+        tree
+    }
+
+    fn walk(
+        &mut self,
+        tree: &mut ModTree,
+        at: usize,
+        decls: &[ModDecl],
+        seen: &mut HashSet<String>,
+    ) {
+        let Some((file, dir, test)) = tree
+            .node(at)
+            .map(|node| (node.file.clone(), node.dir.clone(), node.test))
+        else {
+            return;
+        };
+        for decl in decls {
+            let child_dir = join(&dir, &decl.name);
+            let mut node = ModNode {
+                name: decl.name.clone(),
+                file: file.clone(),
+                dir: child_dir.clone(),
+                kind: ModKind::Inline,
+                parent: Some(at),
+                children: IndexMap::new(),
+                test: test || decl.test,
+            };
+            let mut nested = Vec::new();
+            if let Some(inline) = &decl.inline {
+                nested.clone_from(inline);
+            } else if decl.path_attribute {
+                node.kind = ModKind::PathAttribute;
+            } else {
+                let flat = join(&dir, &format!("{}.rs", decl.name));
+                let folder = join(&child_dir, "mod.rs");
+                let found = match (self.fs.exists(&flat), self.fs.exists(&folder)) {
+                    (true, true) => {
+                        self.limit(
+                            &file,
+                            format!(
+                                "`mod {};` names both {flat} and {folder}, which rustc refuses",
+                                decl.name
+                            ),
+                            decl.position,
+                        );
+                        None
+                    }
+                    (true, false) => Some(flat),
+                    (false, true) => Some(folder),
+                    (false, false) => {
+                        self.limit(
+                            &file,
+                            format!(
+                                "`mod {};` names no file: neither {flat} nor {folder} exists",
+                                decl.name
+                            ),
+                            decl.position,
+                        );
+                        None
+                    }
+                };
+                let Some(found) = found else { continue };
+                if !seen.insert(found.clone()) {
+                    continue;
+                }
+                node.kind = ModKind::File;
+                node.file.clone_from(&found);
+                nested = self.decls(&found);
+            }
+            let id = tree.nodes.len();
+            tree.nodes.push(node);
+            if let Some(owner) = tree.nodes.get_mut(at) {
+                owner.children.insert(decl.name.clone(), id);
+            }
+            self.walk(tree, id, &nested, seen);
+        }
+    }
+}
+
+/// The `.rs` files directly in a folder, and the `x/main.rs` of each subfolder, as Cargo's
+/// target auto-discovery finds them: `(name, root)`.
+fn discover(fs: &dyn FileSystem, dir: &str) -> Vec<(String, String)> {
+    let mut found = Vec::new();
+    for name in fs.list(dir) {
+        let path = join(dir, &name);
+        if let Some(stem) = name.strip_suffix(".rs") {
+            if fs.read_text(&path).is_ok() {
+                found.push((stem.to_owned(), path));
+            }
+        } else if fs.exists(&join(&path, "main.rs")) {
+            found.push((name.clone(), join(&path, "main.rs")));
+        }
+    }
+    found
+}
+
+/// The targets of one kind: the explicit entries, then what auto-discovery finds under `folder`
+/// for a name or a root not taken.
+fn targets_of(
+    fs: &dyn FileSystem,
+    dir: &str,
+    kind: TargetKind,
+    explicit: &[TargetSpec],
+    folder: &str,
+    auto: bool,
+) -> Vec<(String, String)> {
+    let mut targets: Vec<(String, String)> = Vec::new();
+    for spec in explicit {
+        let Some(name) = spec.name.clone() else {
+            continue;
+        };
+        let root = match &spec.path {
+            Some(path) => join(dir, path),
+            None => {
+                let flat = join(dir, &format!("{folder}/{name}.rs"));
+                let nested = join(dir, &format!("{folder}/{name}/main.rs"));
+                if fs.exists(&flat) {
+                    flat
+                } else if fs.exists(&nested) || kind != TargetKind::Bin {
+                    nested
+                } else {
+                    join(dir, "src/main.rs")
+                }
+            }
+        };
+        targets.push((name, root));
+    }
+    if auto {
+        for (name, root) in discover(fs, &join(dir, folder)) {
+            if !targets
+                .iter()
+                .any(|(taken, path)| *taken == name || *path == root)
+            {
+                targets.push((name, root));
+            }
+        }
+    }
+    targets
+}
+
+fn crate_targets(
+    fs: &dyn FileSystem,
+    dir: &str,
+    package: &PackageSection,
+) -> Vec<(TargetKind, String, String)> {
+    let mut targets = Vec::new();
+    let lib_name = package
+        .lib
+        .as_ref()
+        .and_then(|lib| lib.name.clone())
+        .unwrap_or_else(|| package.name.replace('-', "_"));
+    let lib_root = package
+        .lib
+        .as_ref()
+        .and_then(|lib| lib.path.clone())
+        .map_or_else(|| join(dir, "src/lib.rs"), |path| join(dir, &path));
+    if package.lib.is_some() || (package.autolib && fs.exists(&lib_root)) {
+        targets.push((TargetKind::Lib, lib_name, lib_root));
+    }
+    let mut bins = targets_of(
+        fs,
+        dir,
+        TargetKind::Bin,
+        &package.bins,
+        "src/bin",
+        package.autobins,
+    );
+    let main = join(dir, "src/main.rs");
+    if package.autobins
+        && fs.exists(&main)
+        && !bins
+            .iter()
+            .any(|(name, root)| *name == package.name || *root == main)
+    {
+        bins.push((package.name.clone(), main));
+    }
+    let groups = [
+        (TargetKind::Bin, bins),
+        (
+            TargetKind::Test,
+            targets_of(
+                fs,
+                dir,
+                TargetKind::Test,
+                &package.tests,
+                "tests",
+                package.autotests,
+            ),
+        ),
+        (
+            TargetKind::Example,
+            targets_of(
+                fs,
+                dir,
+                TargetKind::Example,
+                &package.examples,
+                "examples",
+                package.autoexamples,
+            ),
+        ),
+        (
+            TargetKind::Bench,
+            targets_of(
+                fs,
+                dir,
+                TargetKind::Bench,
+                &package.benches,
+                "benches",
+                package.autobenches,
+            ),
+        ),
+    ];
+    for (kind, mut group) in groups {
+        group.sort_by(|left, right| left.0.cmp(&right.0));
+        targets.extend(group.into_iter().map(|(name, root)| (kind, name, root)));
+    }
+    let build = match &package.build {
+        BuildScript::Off => None,
+        BuildScript::Path(path) => Some(join(dir, path)),
+        BuildScript::Auto => Some(join(dir, "build.rs")).filter(|path| fs.exists(path)),
+    };
+    if let Some(root) = build {
+        targets.push((TargetKind::Build, "build-script-build".to_owned(), root));
+    }
+    targets
+}
+
+/// A package read, its dependencies not yet attributed.
+struct Pending {
+    dir: String,
+    package: PackageSection,
+    member: bool,
+    limits: Vec<String>,
+}
+
+fn read_manifest(fs: &dyn FileSystem, path: &str) -> Result<CargoManifest, IndexUnreadable> {
+    let text = fs
+        .read_text(path)
+        .map_err(|error| IndexUnreadable::Unreadable {
+            manifest: path.to_owned(),
+            detail: error.to_string(),
+        })?;
+    read_cargo_manifest(&text).map_err(|detail| IndexUnreadable::Unparsable {
+        manifest: path.to_owned(),
+        detail,
+    })
+}
+
+/// Where a dependency's crate is: an in-repository folder holding a `Cargo.toml`, or `None`
+/// for a foreign one.
+fn path_of(fs: &dyn FileSystem, base: &str, spec: &DependencySpec) -> Option<String> {
+    let path = spec.path.as_ref()?;
+    let dir = inside(&join(base, path))?;
+    fs.exists(&join(&dir, "Cargo.toml")).then_some(dir)
+}
+
+/// Reads the index from the manifest at `manifest` (repo-relative).
+pub fn read_workspace_index(
+    fs: &dyn FileSystem,
+    manifest: &str,
+) -> Result<WorkspaceIndex, IndexUnreadable> {
+    let root_dir = parent(manifest);
+    let root = read_manifest(fs, manifest)?;
+    let mut root_limits = root.limits.clone();
+    let workspace = root.workspace.clone().unwrap_or_default();
+    let mut queue: VecDeque<(String, bool)> = VecDeque::new();
+    if root.package.is_some() {
+        queue.push_back((root_dir.clone(), true));
+    }
+    if root.workspace.is_some() {
+        for member in members_of(fs, &root_dir, &workspace, &mut root_limits) {
+            queue.push_back((member, true));
+        }
+    }
+
+    let mut pending: Vec<Pending> = Vec::new();
+    let mut seen: HashSet<String> = HashSet::new();
+    while let Some((dir, member)) = queue.pop_front() {
+        if !seen.insert(dir.clone()) {
+            continue;
+        }
+        let (manifest, mut limits) = if dir == root_dir {
+            (root.clone(), std::mem::take(&mut root_limits))
+        } else {
+            match read_manifest(fs, &join(&dir, "Cargo.toml")) {
+                Ok(read) => {
+                    let limits = read.limits.clone();
+                    (read, limits)
+                }
+                Err(error) => {
+                    root_limits.push(error.to_string());
+                    continue;
+                }
+            }
+        };
+        let Some(package) = manifest.package else {
+            continue;
+        };
+        for spec in &package.dependencies {
+            let (base, effective) = if spec.workspace {
+                match workspace.dependencies.get(&spec.key) {
+                    Some(inherited) => (root_dir.as_str(), inherited),
+                    None => {
+                        limits.push(format!(
+                            "the dependency `{}` inherits from `[workspace.dependencies]`, which does not name it",
+                            spec.key
+                        ));
+                        continue;
+                    }
+                }
+            } else {
+                (dir.as_str(), spec)
+            };
+            if let Some(found) = path_of(fs, base, effective) {
+                queue.push_back((found, false));
+            }
+        }
+        pending.push(Pending {
+            dir,
+            package,
+            member,
+            limits,
+        });
+    }
+
+    let ids: HashMap<String, CrateId> = pending
+        .iter()
+        .enumerate()
+        .map(|(id, one)| (one.dir.clone(), id))
+        .collect();
+    let mut reader = Reader {
+        fs,
+        parsed: HashMap::new(),
+        limits: HashMap::new(),
+    };
+    let mut crates = Vec::new();
+    for one in &pending {
+        let mut dependencies = Vec::new();
+        for spec in &one.package.dependencies {
+            let (base, effective) = match (spec.workspace, workspace.dependencies.get(&spec.key)) {
+                (true, Some(inherited)) => (root_dir.as_str(), inherited),
+                (true, None) => continue,
+                (false, _) => (one.dir.as_str(), spec),
+            };
+            let target = match path_of(fs, base, effective).and_then(|dir| ids.get(&dir)) {
+                Some(id) => DependencyTarget::InRepository(*id),
+                None => DependencyTarget::Foreign(
+                    effective
+                        .package
+                        .clone()
+                        .unwrap_or_else(|| spec.key.clone()),
+                ),
+            };
+            dependencies.push(Dependency {
+                name: spec.key.replace('-', "_"),
+                key: spec.key.clone(),
+                kind: spec.kind,
+                target,
+            });
+        }
+        let targets: Vec<Target> = crate_targets(fs, &one.dir, &one.package)
+            .into_iter()
+            .map(|(kind, name, root)| Target {
+                kind,
+                name,
+                tree: reader.tree(&root),
+                root,
+            })
+            .collect();
+        for reason in &one.limits {
+            for target in &targets {
+                reader.limit(
+                    &target.root,
+                    format!("{}: {reason}", join(&one.dir, "Cargo.toml")),
+                    Position::START,
+                );
+            }
+        }
+        crates.push(Crate {
+            dir: one.dir.clone(),
+            package: one.package.name.clone(),
+            lib_name: targets
+                .iter()
+                .find(|target| target.kind == TargetKind::Lib)
+                .map(|target| target.name.clone()),
+            proc_macro: one.package.proc_macro,
+            workspace_member: one.member,
+            targets,
+            dependencies,
+        });
+    }
+    let mut limits = reader.limits;
+    for reason in root_limits {
+        if let Some(first) = crates.first().and_then(|krate| krate.targets.first()) {
+            limits
+                .entry(first.root.clone())
+                .or_default()
+                .push(IndexLimit {
+                    reason: format!("{manifest}: {reason}"),
+                    position: Position::START,
+                });
+        }
+    }
+
+    let mut places = HashMap::new();
+    for (krate, entry) in crates.iter().enumerate() {
+        for (target, one) in entry.targets.iter().enumerate() {
+            for (id, node) in one.tree.nodes.iter().enumerate() {
+                if node.kind != ModKind::File || places.contains_key(&node.file) {
+                    continue;
+                }
+                places.insert(
+                    node.file.clone(),
+                    Place {
+                        krate,
+                        target,
+                        node: Some(id),
+                        module_path: one.tree.path_of(id),
+                        test: node.test,
+                    },
+                );
+            }
+        }
+    }
+
+    Ok(WorkspaceIndex {
+        manifest: manifest.to_owned(),
+        crates,
+        places,
+        limits,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use goodbones_core::testing::FileSystemFake;
+
+    use super::{read_workspace_index, segment_matches};
+    use crate::modules::workspace::domain::workspace_index::{
+        CrateRef, DependencyTarget, ModKind, TargetKind,
+    };
+
+    fn matches(pattern: &str, name: &str) -> bool {
+        segment_matches(
+            &pattern.chars().collect::<Vec<_>>(),
+            &name.chars().collect::<Vec<_>>(),
+        )
+    }
+
+    #[test]
+    fn a_glob_segment_matches_as_cargo_globs() {
+        assert!(matches("*", "app"));
+        assert!(matches("a*", "app"));
+        assert!(!matches("b*", "app"));
+        assert!(matches("a?p", "app"));
+        assert!(matches("[a-c]pp", "bpp"));
+        assert!(!matches("[!a-c]pp", "bpp"));
+    }
+
+    fn workspace() -> FileSystemFake {
+        FileSystemFake::new(
+            Vec::<String>::new(),
+            &[
+                (
+                    "Cargo.toml",
+                    "[workspace]\nmembers = [\"crates/*\"]\nexclude = [\"crates/skip\"]\n[workspace.dependencies]\ngb = { package = \"core-lib\", path = \"crates/core\" }\n",
+                ),
+                ("crates/core/Cargo.toml", "[package]\nname = \"core-lib\"\n"),
+                (
+                    "crates/core/src/lib.rs",
+                    "pub mod a;\nmod b { mod c; }\n#[path = \"x.rs\"] mod d;\n#[cfg(test)] mod a_test;\nmod gone;\n",
+                ),
+                ("crates/core/src/a.rs", "pub mod inner;\n"),
+                ("crates/core/src/a/inner.rs", ""),
+                ("crates/core/src/b/c/mod.rs", ""),
+                ("crates/core/src/a_test.rs", ""),
+                ("crates/core/src/stray.rs", ""),
+                (
+                    "crates/app/Cargo.toml",
+                    "[package]\nname = \"my-app\"\n[dependencies]\ngb = { workspace = true }\nserde-json = { package = \"serde_json\", version = \"1\" }\nlocal = { path = \"../../vendor/local\" }\n[dev-dependencies]\ntesty = \"1\"\n",
+                ),
+                ("crates/app/src/lib.rs", ""),
+                ("crates/app/src/main.rs", ""),
+                ("crates/app/src/bin/tool.rs", ""),
+                ("crates/app/tests/it.rs", ""),
+                ("crates/app/build.rs", ""),
+                ("crates/skip/Cargo.toml", "[package]\nname = \"skip\"\n"),
+                ("vendor/local/Cargo.toml", "[package]\nname = \"local\"\n"),
+                ("vendor/local/src/lib.rs", ""),
+            ],
+        )
+    }
+
+    #[test]
+    fn it_reads_members_targets_dependencies_and_trees() {
+        let fs = workspace();
+        let index = read_workspace_index(&fs, "Cargo.toml").unwrap();
+        let dirs: Vec<&str> = index.crates.iter().map(|one| one.dir.as_str()).collect();
+        assert_eq!(dirs, ["crates/app", "crates/core", "vendor/local"]);
+        let app = &index.crates[0];
+        assert_eq!(app.lib_name.as_deref(), Some("my_app"));
+        let targets: Vec<(TargetKind, &str, &str)> = app
+            .targets
+            .iter()
+            .map(|one| (one.kind, one.name.as_str(), one.root.as_str()))
+            .collect();
+        assert_eq!(
+            targets,
+            [
+                (TargetKind::Lib, "my_app", "crates/app/src/lib.rs"),
+                (TargetKind::Bin, "my-app", "crates/app/src/main.rs"),
+                (TargetKind::Bin, "tool", "crates/app/src/bin/tool.rs"),
+                (TargetKind::Test, "it", "crates/app/tests/it.rs"),
+                (
+                    TargetKind::Build,
+                    "build-script-build",
+                    "crates/app/build.rs"
+                ),
+            ]
+        );
+        let deps: Vec<(&str, &DependencyTarget)> = app
+            .dependencies
+            .iter()
+            .map(|one| (one.name.as_str(), &one.target))
+            .collect();
+        assert_eq!(
+            deps,
+            [
+                ("gb", &DependencyTarget::InRepository(1)),
+                (
+                    "serde_json",
+                    &DependencyTarget::Foreign("serde_json".to_owned())
+                ),
+                ("local", &DependencyTarget::InRepository(2)),
+                ("testy", &DependencyTarget::Foreign("testy".to_owned())),
+            ]
+        );
+        assert!(!index.crates[2].workspace_member);
+
+        let core = &index.crates[1].targets[0].tree;
+        let names: Vec<(String, ModKind, &str)> = core
+            .nodes
+            .iter()
+            .enumerate()
+            .map(|(id, node)| (core.path_of(id).join("::"), node.kind, node.file.as_str()))
+            .collect();
+        assert_eq!(
+            names,
+            [
+                (String::new(), ModKind::File, "crates/core/src/lib.rs"),
+                ("a".to_owned(), ModKind::File, "crates/core/src/a.rs"),
+                (
+                    "a::inner".to_owned(),
+                    ModKind::File,
+                    "crates/core/src/a/inner.rs"
+                ),
+                ("b".to_owned(), ModKind::Inline, "crates/core/src/lib.rs"),
+                (
+                    "b::c".to_owned(),
+                    ModKind::File,
+                    "crates/core/src/b/c/mod.rs"
+                ),
+                (
+                    "d".to_owned(),
+                    ModKind::PathAttribute,
+                    "crates/core/src/lib.rs"
+                ),
+                (
+                    "a_test".to_owned(),
+                    ModKind::File,
+                    "crates/core/src/a_test.rs"
+                ),
+            ]
+        );
+        assert!(index.places["crates/core/src/a_test.rs"].test);
+        assert_eq!(
+            index.limits_of("crates/core/src/lib.rs")[0].reason,
+            "`mod gone;` names no file: neither crates/core/src/gone.rs nor crates/core/src/gone/mod.rs exists"
+        );
+        let stray = index.place_of("crates/core/src/stray.rs").unwrap();
+        assert_eq!(stray.node, None);
+        assert_eq!(stray.module_path, ["stray"]);
+        assert_eq!(index.place_of("crates/app/other.rs"), None);
+    }
+
+    #[test]
+    fn the_extern_prelude_is_the_targets_own() {
+        let fs = workspace();
+        let index = read_workspace_index(&fs, "Cargo.toml").unwrap();
+        let lib = Some(TargetKind::Lib);
+        assert_eq!(
+            index.extern_prelude(Some(0), lib, false, "gb"),
+            Some(CrateRef::InRepository(1))
+        );
+        assert_eq!(index.extern_prelude(Some(0), lib, false, "testy"), None);
+        assert_eq!(
+            index.extern_prelude(Some(0), lib, true, "testy"),
+            Some(CrateRef::Foreign("testy".to_owned()))
+        );
+        assert_eq!(index.extern_prelude(Some(0), lib, false, "my_app"), None);
+        assert_eq!(
+            index.extern_prelude(Some(0), Some(TargetKind::Bin), false, "my_app"),
+            Some(CrateRef::InRepository(0))
+        );
+        assert_eq!(
+            index.extern_prelude(Some(0), Some(TargetKind::Build), false, "gb"),
+            None
+        );
+        assert_eq!(
+            index.extern_prelude(None, None, false, "std"),
+            Some(CrateRef::Builtin("std".to_owned()))
+        );
+    }
+}

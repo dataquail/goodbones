@@ -1,0 +1,26 @@
+//! What the composition root hands every command: the repository, the packs, the ports, and
+//! what the environment pins.
+
+use goodbones_core::kernel::ordering::Collation;
+use goodbones_core::ports::{FileSystem, Language};
+
+use crate::ports::{FileWriter, Terminal, Workspace};
+
+pub struct Host<'h> {
+    /// The working directory, absolute: the repository.
+    pub repo_root: String,
+    /// The language packs this bin is composed with.
+    pub languages: &'h [&'h dyn Language],
+    pub file_system: &'h dyn FileSystem,
+    pub workspace: &'h dyn Workspace,
+    pub writer: &'h dyn FileWriter,
+    pub terminal: &'h dyn Terminal,
+    /// The order `localeCompare` sorts by in this process's locale.
+    pub collation: &'h Collation,
+    /// `ARCHITECTURE_CONFIG`: the manifest, named rather than discovered.
+    pub config: Option<String>,
+    /// `ARCHITECTURE_NOW`: the clock the campaigns are judged by, pinned.
+    pub now: Option<String>,
+    /// The clock, in epoch milliseconds.
+    pub clock: f64,
+}

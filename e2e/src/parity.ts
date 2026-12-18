@@ -28,7 +28,20 @@
 
 export type ParityEntry = ReadonlyArray<string>;
 
-export const PARITY: ReadonlyArray<ParityEntry> = [];
+export const PARITY: ReadonlyArray<ParityEntry> = [
+  // #169: the bin, over fixtures with no campaigns, `fn` term or module manifest.
+  // "every family fires" and "fingerprints are position-free" write a
+  // `campaigns` key and wait for #172; "manifest formats" needs #173.
+  ["adoption"],
+  ["conformance"],
+  ["discovery and options"],
+  ["inference"],
+  ["a Svelte component"],
+  ["baseline round trip"],
+  ["explain agrees with check"],
+  ["inference is sound"],
+  ["one edge, one finding"],
+];
 
 // The scenarios that are about a TypeScript host or the npm install rather
 // than the engine, out of parity for good. Keyed by the file, relative to
@@ -75,10 +88,6 @@ export const entryMatches = (entry: ParityEntry, fullName: string): boolean => {
 // same words or rewrites the assertion to `--json`, an exit code or a written
 // file that keeps its intent — and removes it from here. Lines as of #164.
 export const PROSE: Readonly<Record<string, ReadonlyArray<string>>> = {
-  "scenarios/adoption.test.ts": [
-    "adoption > init writes a starter manifest and says what to run next",
-    "adoption > fails once the violation is fixed and its entry is stale, until the baseline is rewritten",
-  ],
   "scenarios/campaigns.test.ts": [
     "an objective's ledger > check fails on a campaign with hits and no ledger, naming the command to run",
     "an objective's ledger > clear writes each ledger from what fires today, and check is then ok",
@@ -90,25 +99,9 @@ export const PROSE: Readonly<Record<string, ReadonlyArray<string>>> = {
     "an objective's ledger > fails a complete campaign declared onComplete: remove, and keeps one declared keep",
     "a campaign with sectors and phases > nudges a diff: the phase, what would move it on, and a verdict a hook reads",
   ],
-  "scenarios/conformance.test.ts": [
-    "conformance > holds a measure to the ceiling `limits.conformance` states, in check and not in conformance",
-    "conformance > attributes an entry shared through `use` to the fragment, once, and tells slack from concentration",
-    "conformance > measures against a target manifest with --against, and names it",
-  ],
-  "scenarios/discovery-and-options.test.ts": [
-    "discovery and options > points at init when there is no manifest",
-    "discovery and options > explain names the rule check reported for the file",
-    "discovery and options > coverage prints the numbers check --json carries",
-  ],
   "scenarios/formats.test.ts": [
     "manifest formats > refuses a repository holding two manifests, naming both",
     "manifest formats > migrates the module form to yaml that reports identically",
-  ],
-  "scenarios/inference.test.ts": [
-    "inference > asks nothing off a terminal, and says so",
-    "inference > generalizes with --yes into a manifest ARCHITECTURE_CONFIG can name, which checks clean",
-    "inference > writes the exhaustive manifest, which checks clean with zero violations",
-    "inference > refuses to overwrite the manifest it wrote",
   ],
   "scenarios/report-term.test.ts": ["a report term > fails to load when the command cannot run"],
   "properties/ledger-round-trip.test.ts": [

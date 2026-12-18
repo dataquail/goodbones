@@ -1,0 +1,271 @@
+//! `conformance`'s text and `--json` (`conformance.command.ts`). It never fails: it is a
+//! measurement, and `ok` in the document says what `check` would have done.
+
+use goodbones_core::modules::manifest::domain::rules::AllowanceKind;
+use goodbones_core::modules::policy::domain::conformance::ConformanceMeasure;
+use goodbones_core::modules::policy::domain::coverage::{COVERAGE_FAMILIES, fraction_of};
+use goodbones_core::modules::policy::domain::report::Snapshot;
+use goodbones_core::modules::policy::domain::slack::is_concentrated;
+
+use crate::domain::text::{
+    count, count_s, describe, floor_mark, number, outside_note, pad_end, pad_start, percent,
+    unreached_mark,
+};
+use crate::interface::check::family_name;
+use crate::interface::{json_document, lines};
+
+fn kind_name(kind: AllowanceKind) -> &'static str {
+    match kind {
+        AllowanceKind::Allow => "allow",
+        AllowanceKind::External => "external",
+    }
+}
+
+fn json_string(text: &str) -> String {
+    serde_json::Value::String(text.to_owned()).to_string()
+}
+
+fn section(out: &mut Vec<String>, title: String, body: Vec<String>) {
+    out.push(String::new());
+    out.push(title);
+    out.extend(body);
+}
+
+#[allow(clippy::too_many_lines)]
+pub fn render_text(snapshot: &Snapshot) -> String {
+    let reportable: Vec<_> = snapshot
+        .violations
+        .iter()
+        .filter(|one| !one.baselined && !one.ledgered)
+        .collect();
+    let carried = snapshot.violations.len() - reportable.len();
+
+    let row = |family| {
+        let one = snapshot.coverage.row(family);
+        let fraction = fraction_of(one.covered, one.total);
+        format!(
+            "  {} {}/{}  {}{}{}",
+            pad_end(family_name(family), 10),
+            pad_start(&one.covered.to_string(), 5),
+            one.total,
+            pad_start(&percent(fraction), 4),
+            floor_mark(fraction, one.floor),
+            unreached_mark(one.covered, one.total, one.ceiling)
+        )
+    };
+
+    // The ceiling beside each measure that has one, and the ratchet's nudge under it.
+    let ceiling_mark = |measure: ConformanceMeasure| {
+        let one = snapshot.conformance.row(measure);
+        let Some(ceiling) = one.ceiling else {
+            return String::new();
+        };
+        #[allow(clippy::cast_precision_loss)]
+        let actual = one.count as f64;
+        if actual > ceiling {
+            return format!("  > {} ✗", number(ceiling));
+        }
+        format!(
+            "  ≤ {} ✓{}",
+            number(ceiling),
+            if actual < ceiling {
+                format!(", lower it to {}", one.count)
+            } else {
+                String::new()
+            }
+        )
+    };
+
+    let vacant_width = snapshot
+        .vacant
+        .iter()
+        .map(|one| one.node.encode_utf16().count())
+        .max()
+        .unwrap_or(0);
+    // The document carries every partly-used fragment entry; the text shows the concentrated.
+    let concentrated: Vec<_> = snapshot
+        .concentration
+        .iter()
+        .filter(|one| is_concentrated(one))
+        .collect();
+
+    let mut out = vec![format!(
+        "{} files under {}, against {}{}",
+        snapshot.files,
+        snapshot.roots.join(", "),
+        snapshot.manifest.path,
+        outside_note(snapshot.outside)
+    )];
+    section(
+        &mut out,
+        "coverage".to_owned(),
+        COVERAGE_FAMILIES
+            .iter()
+            .map(|family| row(*family))
+            .collect(),
+    );
+
+    let residue = &snapshot.residue;
+    let mut residue_lines: Vec<String> = residue
+        .folders
+        .iter()
+        .map(|folder| format!("  {folder}/"))
+        .collect();
+    residue_lines.extend(
+        residue
+            .files
+            .iter()
+            .filter(|file| {
+                !residue
+                    .folders
+                    .iter()
+                    .any(|folder| file.starts_with(&format!("{folder}/")))
+            })
+            .map(|file| format!("  {file}")),
+    );
+    section(
+        &mut out,
+        format!(
+            "residue: {} no family reaches{}{}",
+            count_s(residue.files.len(), "file"),
+            if residue.folders.is_empty() {
+                String::new()
+            } else {
+                format!(", {} wholly", count_s(residue.folders.len(), "folder"))
+            },
+            ceiling_mark(ConformanceMeasure::Residue)
+        ),
+        residue_lines,
+    );
+    section(
+        &mut out,
+        format!(
+            "vacant: {} {} no file{}",
+            count_s(snapshot.vacant.len(), "node"),
+            if snapshot.vacant.len() == 1 {
+                "selects"
+            } else {
+                "select"
+            },
+            ceiling_mark(ConformanceMeasure::Vacant)
+        ),
+        snapshot
+            .vacant
+            .iter()
+            .map(|one| {
+                format!(
+                    "  {}  {}",
+                    pad_end(&one.node, vacant_width),
+                    count_s(one.allowances, "allowance")
+                )
+            })
+            .collect(),
+    );
+    section(
+        &mut out,
+        format!(
+            "violations: {}{}{}{}",
+            count_s(reportable.len(), "reportable"),
+            if carried > 0 {
+                format!(", {carried} carried by the baseline or a ledger")
+            } else {
+                String::new()
+            },
+            if snapshot.stale.is_empty() {
+                String::new()
+            } else {
+                format!(
+                    ", {}",
+                    count(snapshot.stale.len(), "stale entry", "stale entries")
+                )
+            },
+            if reportable.is_empty() {
+                ""
+            } else {
+                " — nearest the ground first"
+            }
+        ),
+        reportable.iter().map(|one| describe(one)).collect(),
+    );
+    if !snapshot.unresolved.is_empty() {
+        section(
+            &mut out,
+            format!(
+                "unresolved: {} no rule can police",
+                count_s(snapshot.unresolved.len(), "import")
+            ),
+            snapshot
+                .unresolved
+                .iter()
+                .map(|one| format!("  {} → {} ({})", one.file, one.specifier, one.detail))
+                .collect(),
+        );
+    }
+    section(
+        &mut out,
+        format!(
+            "slack: {} nothing imports through{}",
+            count_s(snapshot.slack.len(), "allowance"),
+            ceiling_mark(ConformanceMeasure::Slack)
+        ),
+        snapshot
+            .slack
+            .iter()
+            .map(|one| {
+                format!(
+                    "  {}: {} {}{}",
+                    one.node,
+                    kind_name(one.kind),
+                    json_string(&one.entry),
+                    one.of.map_or_else(String::new, |of| format!(
+                        "  (via use, at {})",
+                        count_s(of, "node")
+                    ))
+                )
+            })
+            .collect(),
+    );
+    if !concentrated.is_empty() || snapshot.conformance.concentration.ceiling.is_some() {
+        section(
+            &mut out,
+            format!(
+                "concentrated: {} used at fewer than half the nodes granted{}",
+                count_s(concentrated.len(), "allowance"),
+                ceiling_mark(ConformanceMeasure::Concentration)
+            ),
+            concentrated
+                .iter()
+                .map(|one| {
+                    format!(
+                        "  {}: {} {}  used at {} of {}",
+                        one.fragment,
+                        kind_name(one.kind),
+                        json_string(&one.entry),
+                        one.used_at,
+                        count_s(one.of, "node")
+                    )
+                })
+                .collect(),
+        );
+    }
+    out.push(String::new());
+    out.push(format!("cycles: {}", snapshot.cycles));
+    out.push(format!(
+        "baseline: {}",
+        count(snapshot.baseline.size, "entry", "entries")
+    ));
+    out.push(format!(
+        "adoption: {}, {}",
+        count_s(snapshot.adoption.unrestricted.len(), "unrestricted tier"),
+        count_s(snapshot.adoption.partial.len(), "partial tier")
+    ));
+    lines(&out)
+}
+
+pub fn render(snapshot: &Snapshot, json: bool) -> String {
+    if json {
+        json_document(snapshot)
+    } else {
+        render_text(snapshot)
+    }
+}

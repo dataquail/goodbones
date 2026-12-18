@@ -1,0 +1,173 @@
+//! `check`'s text and `--json` (`check.command.ts`).
+
+use goodbones_core::kernel::violation::ViolationKind;
+use goodbones_core::modules::policy::domain::check::CheckOutcome;
+use goodbones_core::modules::policy::domain::conformance::{ConformanceMeasure, Excess};
+use goodbones_core::modules::policy::domain::coverage::CoverageFamily;
+use goodbones_core::modules::policy::domain::limits::{Overrun, Shortfall};
+
+use crate::domain::CliFailure;
+use crate::domain::text::{count, count_s, describe, number, percent};
+use crate::interface::{json_document, lines};
+
+pub fn family_name(family: CoverageFamily) -> &'static str {
+    match family {
+        CoverageFamily::Imports => "imports",
+        CoverageFamily::Structure => "structure",
+        CoverageFamily::Members => "members",
+        CoverageFamily::Surface => "surface",
+        CoverageFamily::Graph => "graph",
+    }
+}
+
+pub fn measure_name(measure: ConformanceMeasure) -> &'static str {
+    match measure {
+        ConformanceMeasure::Residue => "residue",
+        ConformanceMeasure::Vacant => "vacant",
+        ConformanceMeasure::Slack => "slack",
+        ConformanceMeasure::Concentration => "concentration",
+    }
+}
+
+/// What each measure counts, as the failure names it.
+fn measure_nouns(measure: ConformanceMeasure) -> (&'static str, &'static str) {
+    match measure {
+        ConformanceMeasure::Residue => ("file no family reaches", "files no family reaches"),
+        ConformanceMeasure::Vacant => ("node no file is under", "nodes no file is under"),
+        ConformanceMeasure::Slack => (
+            "allowance nothing imports through",
+            "allowances nothing imports through",
+        ),
+        ConformanceMeasure::Concentration => (
+            "allowance used at fewer than half the nodes granted",
+            "allowances used at fewer than half the nodes granted",
+        ),
+    }
+}
+
+fn describe_excess(one: &Excess) -> String {
+    let (singular, plural) = measure_nouns(one.measure);
+    format!(
+        "  {}: {}, ceiling {}",
+        measure_name(one.measure),
+        count(one.count, singular, plural),
+        number(one.ceiling)
+    )
+}
+
+fn describe_shortfall(one: &Shortfall) -> String {
+    format!(
+        "  {}: {} covered, floor {}",
+        family_name(one.family),
+        percent(one.actual),
+        percent(one.floor)
+    )
+}
+
+fn describe_overrun(one: &Overrun) -> String {
+    format!(
+        "  {}: {} unreached, ceiling {}",
+        family_name(one.family),
+        count_s(one.unreached, "file"),
+        number(one.ceiling)
+    )
+}
+
+/// Why `check` fails, in the order the text explains it: a stale baseline first.
+pub fn failure_of(outcome: &CheckOutcome) -> Option<CliFailure> {
+    let report = &outcome.report;
+    let sentence = if !report.stale.is_empty() {
+        "stale baseline entries"
+    } else if !outcome.shortfalls.is_empty() {
+        "coverage below floor"
+    } else if !outcome.overruns.is_empty() {
+        "unreached above ceiling"
+    } else if !outcome.excesses.is_empty() {
+        "conformance above ceiling"
+    } else if report.ok {
+        return None;
+    } else {
+        "architecture violations"
+    };
+    Some(CliFailure::new(sentence))
+}
+
+pub fn render_text(outcome: &CheckOutcome) -> String {
+    let report = &outcome.report;
+    let reportable: Vec<_> = report
+        .violations
+        .iter()
+        .filter(|one| one.kind != ViolationKind::Campaign && !one.baselined)
+        .collect();
+    let carried = report
+        .violations
+        .iter()
+        .filter(|one| one.kind != ViolationKind::Campaign)
+        .count()
+        - reportable.len();
+
+    let mut out: Vec<String> = reportable.iter().map(|one| describe(one)).collect();
+    out.extend(report.unresolved.iter().map(|one| {
+        format!(
+            "  unresolved: {} → {} ({})",
+            one.file, one.specifier, one.detail
+        )
+    }));
+    out.push(String::new());
+    out.push(format!(
+        "{} files, {} violations{}",
+        report.files,
+        reportable.len(),
+        if carried > 0 {
+            format!(", {carried} carried by the baseline")
+        } else {
+            String::new()
+        }
+    ));
+    // The ratchet: a fixed violation must leave the baseline, or the floor never rises.
+    if !report.stale.is_empty() {
+        out.push(String::new());
+        out.push(format!(
+            "{} baseline entries no longer fire. The code was fixed; prune them:",
+            report.stale.len()
+        ));
+        out.extend(report.stale.iter().map(|entry| format!("  {entry}")));
+        out.push(String::new());
+        out.push("  architecture baseline    # rewrites the file from what still fires".to_owned());
+    }
+    if !outcome.shortfalls.is_empty() {
+        out.push(String::new());
+        out.push("coverage is below the floor the policy states for itself:".to_owned());
+        out.extend(outcome.shortfalls.iter().map(describe_shortfall));
+        out.push(String::new());
+        out.push("  architecture coverage    # which files no rule reaches".to_owned());
+    }
+    if !outcome.overruns.is_empty() {
+        out.push(String::new());
+        out.push(
+            "more files are unreached than the ceiling the policy states for itself:".to_owned(),
+        );
+        out.extend(outcome.overruns.iter().map(describe_overrun));
+        out.push(String::new());
+        out.push("  architecture coverage    # which files no rule reaches".to_owned());
+    }
+    if !outcome.excesses.is_empty() {
+        out.push(String::new());
+        out.push("conformance is above the ceiling the policy states for itself:".to_owned());
+        out.extend(outcome.excesses.iter().map(describe_excess));
+        out.push(String::new());
+        out.push("  architecture conformance    # which files, nodes and allowances".to_owned());
+    }
+    lines(&out)
+}
+
+/// What `check` prints, and how it fails. JSON is one object on stdout and nothing else there;
+/// the failure, when there is one, is a sentence on stderr and the exit code, as in text.
+pub fn render(outcome: &CheckOutcome, json: bool) -> (String, Option<CliFailure>) {
+    let printed = if json {
+        json_document(&outcome.report)
+    } else {
+        render_text(outcome)
+    };
+    (printed, failure_of(outcome))
+}

@@ -1,0 +1,14 @@
+//! `baseline`'s text (`baseline.command.ts`).
+
+use crate::interface::lines;
+use crate::use_cases::baseline::Written;
+
+pub fn render(written: &Written) -> String {
+    lines(&[
+        format!(
+            "{} violations recorded in {}.",
+            written.entries, written.path
+        ),
+        "Each one is debt the policy is carrying. Fixing one means deleting its line.".to_owned(),
+    ])
+}

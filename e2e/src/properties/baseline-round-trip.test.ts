@@ -2,9 +2,9 @@ import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 
 import { check, cli, fingerprintsOf } from "../cli.js";
-import { typescript } from "../profile.js";
 import {
   arbTree,
+  LANGUAGES,
   parameters,
   PROPERTY_TIMEOUT,
   repoOf,
@@ -15,14 +15,14 @@ import {
 // The baseline round trip: for any set of violations, `baseline` then `check`
 // is ok, every entry is marked baselined, and nothing is stale.
 
-describe("baseline round trip", () => {
-  it(
+describe.each(LANGUAGES)("baseline round trip$suffix", ({ carried, profile }) => {
+  it.skipIf(!carried)(
     "baseline then check is ok with every finding carried and no entry stale",
     async () => {
       await fc.assert(
-        fc.asyncProperty(arbTree(typescript), async (tree) => {
+        fc.asyncProperty(arbTree(profile), async (tree) => {
           await tick();
-          const repo = repoOf(tree);
+          const repo = repoOf(tree, profile);
 
           try {
             repo.writeManifest({

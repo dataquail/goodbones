@@ -2,9 +2,10 @@ import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 
 import { check, cli, fingerprintsOf } from "../cli.js";
-import { exports, imports, typescript } from "../profile.js";
+import { exports, imports } from "../profile.js";
 import {
   arbTree,
+  LANGUAGES,
   parameters,
   PROPERTY_TIMEOUT,
   repoOf,
@@ -24,30 +25,40 @@ import {
 // `unrestricted`, with no allowlist at all, and admits the edge — which is
 // what `coverage` is for, not this property.
 
-const OUTSIDE = "lib/outside.ts";
-
 const importers = (tree: Tree): ReadonlyArray<number> =>
   tree.edges.flatMap((edge, index) =>
     edge.local.length + edge.external.length > 0 ? [index] : [],
   );
 
-describe("one edge, one finding", () => {
-  it(
+describe.each(LANGUAGES)("one edge, one finding$suffix", ({ carried, profile }) => {
+  const outside = `lib/outside${profile.extension}`;
+
+  it.skipIf(!carried)(
     "adding an import outside the allowlist is one import fingerprint on the importer; removing it, none",
     async () => {
       await fc.assert(
         fc.asyncProperty(
-          arbTree(typescript)
+          arbTree(profile)
             .filter((tree) => importers(tree).length > 0)
             .chain((tree) => fc.tuple(fc.constant(tree), fc.constantFrom(...importers(tree)))),
           async ([tree, index]) => {
             await tick();
-            const repo = repoOf(tree);
+            const repo = repoOf(tree, profile);
 
             try {
-              repo.write(OUTSIDE, exports("outside"));
-              const inferred = cli(repo, ["infer", "--exhaustive", "--write"]);
-              expect(inferred.code, inferred.stderr).toBe(0);
+              repo.write(outside, exports("outside"));
+
+              if (profile.bootstrap === null) {
+                const inferred = cli(repo, ["infer", "--exhaustive", "--write"]);
+                expect(inferred.code, inferred.stderr).toBe(0);
+              } else {
+                // `--write` never overwrites a manifest, so the printed one is.
+                repo.writeManifest(profile.bootstrap);
+                const inferred = cli(repo, ["infer", "--exhaustive"]);
+                expect(inferred.code, inferred.stderr).toBe(0);
+                repo.writeManifest(inferred.stdout);
+              }
+
               const before = check(repo, ["src"]);
               expect(before.json.ok, before.stderr).toBe(true);
 
@@ -55,7 +66,7 @@ describe("one edge, one finding", () => {
               const spec = specsOf(tree, repo.profile)[importer] ?? imports();
               repo.write(importer, {
                 ...spec,
-                imports: [...spec.imports, repo.profile.specifier(importer, OUTSIDE)],
+                imports: [...spec.imports, repo.profile.specifier(importer, outside)],
               });
 
               const after = check(repo, ["src"]);
@@ -68,7 +79,7 @@ describe("one edge, one finding", () => {
 
               expect(added).toHaveLength(1);
               expect(added[0]).toMatch(/^import\|/);
-              expect(added[0]).toContain(`|${importer}|${OUTSIDE}`);
+              expect(added[0]).toContain(`|${importer}|${outside}`);
               expect(after.json.violations[0]?.file).toBe(importer);
 
               repo.write(importer, spec);

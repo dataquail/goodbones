@@ -41,6 +41,12 @@ export const PARITY: ReadonlyArray<ParityEntry> = [
   ["explain agrees with check"],
   ["inference is sound"],
   ["one edge, one finding"],
+  // #170: the Rust pack, which only this engine carries; the TypeScript bin skips these.
+  ["a Cargo workspace"],
+  ["baseline round trip (rust)"],
+  ["explain agrees with check (rust)"],
+  ["inference is sound (rust)"],
+  ["one edge, one finding (rust)"],
 ];
 
 // The scenarios that are about a TypeScript host or the npm install rather

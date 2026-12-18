@@ -1,0 +1,7 @@
+{
+  "files": [
+    "architecture.yaml"
+  ],
+  "error": "architecture.yaml: the manifest does not decode:\n  architecture.yaml:7:5  tree[\"src/\"].name: Expected \"kebab-case\" | \"camelCase\" | \"PascalCase\" | \"snake_case\", got \"Train-Case\"",
+  "probeFacts": []
+}

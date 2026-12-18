@@ -1,0 +1,5 @@
+{
+  "error": "key \"{module}/ | shared/\" both names several patterns and declares a capture. A capture has to come from one place, so give the capturing pattern its own key.",
+  "thrown": "Error",
+  "probeFacts": []
+}

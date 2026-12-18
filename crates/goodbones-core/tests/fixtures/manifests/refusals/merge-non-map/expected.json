@@ -1,0 +1,5 @@
+{
+  "error": "Merge sources must be maps or map aliases",
+  "thrown": "Error",
+  "probeFacts": []
+}

@@ -1,0 +1,13 @@
+resolve:
+  scopes:
+    - files: "^src/"
+      language: typescript
+tree:
+  src/:
+    layout: open
+    imports:
+      allow: 5
+      external: [1, "x"]
+    members:
+      - subject: fields
+        message: 3

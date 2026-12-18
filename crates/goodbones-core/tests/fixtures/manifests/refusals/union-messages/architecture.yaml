@@ -1,0 +1,22 @@
+resolve:
+  scopes:
+    - files: "^src/"
+      language: typescript
+exports:
+  - name: e
+    message: m
+    module: 5
+    fix: other
+graph:
+  cycles:
+    - name: c
+      message: m
+      within: [1]
+tree:
+  src/:
+    name: { regex: 1, like: 2 }
+    layout: open
+    surface:
+      - message: m
+        convention: { pattern: x }
+        count: { min: .inf }

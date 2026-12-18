@@ -1,5 +1,8 @@
 //! Patterns, as `packages/core/src/core/patterns.ts` compiles and applies them.
 
+use std::cell::RefCell;
+use std::collections::HashMap;
+
 use crate::kernel::errors::PatternInvalid;
 use crate::kernel::js_regex::JsRegex;
 use crate::modules::manifest::domain::rules::PatternList;
@@ -98,10 +101,29 @@ pub fn substitute(pattern: &str, captures: &[Option<String>]) -> String {
     })
 }
 
-pub fn matches_any(patterns: &[String], captures: &[Option<String>], value: &str) -> bool {
-    patterns.iter().any(|pattern| {
-        JsRegex::new(&substitute(pattern, captures)).is_ok_and(|compiled| compiled.test(value))
+thread_local! {
+    /// Substituted target patterns, compiled once per source as the TypeScript engine's
+    /// `targetCache` keeps them. A pattern that does not compile is remembered as `None`.
+    static TARGETS: RefCell<HashMap<String, Option<JsRegex>>> = RefCell::new(HashMap::new());
+}
+
+/// Whether the target pattern, compiled, matches `value`. The cache is skipped, never
+/// panicked on, if it is somehow already borrowed.
+fn target_matches(source: String, value: &str) -> bool {
+    TARGETS.with(|cache| match cache.try_borrow_mut() {
+        Ok(mut cache) => cache
+            .entry(source)
+            .or_insert_with_key(|key| JsRegex::new(key).ok())
+            .as_ref()
+            .is_some_and(|compiled| compiled.test(value)),
+        Err(_) => JsRegex::new(&source).is_ok_and(|compiled| compiled.test(value)),
     })
+}
+
+pub fn matches_any(patterns: &[String], captures: &[Option<String>], value: &str) -> bool {
+    patterns
+        .iter()
+        .any(|pattern| target_matches(substitute(pattern, captures), value))
 }
 
 pub fn any_matches(patterns: &[JsRegex], value: &str) -> bool {

@@ -412,8 +412,8 @@ fn compose(text: &str) -> Result<Option<Rc<Node>>, YamlError> {
             Err(error) => {
                 let marker = error.marker();
                 let (line, column) = (marker.line(), marker.col() + 1);
-                let message =
-                    unknown_anchor(error.info()).unwrap_or_else(|| error.info().to_owned());
+                let message = unknown_anchor(error.info(), text, marker.index())
+                    .unwrap_or_else(|| error.info().to_owned());
                 if message.starts_with("Unresolved alias") {
                     return Err(YamlError::Compose(message));
                 }
@@ -426,10 +426,29 @@ fn compose(text: &str) -> Result<Option<Rc<Node>>, YamlError> {
     Ok(composer.root)
 }
 
-/// saphyr refuses an alias to no anchor while parsing; the TypeScript reader says so this way.
-fn unknown_anchor(info: &str) -> Option<String> {
-    info.contains("unknown anchor")
-        .then(|| "Unresolved alias (the anchor must be set before the alias)".to_owned())
+/// saphyr refuses an alias to no anchor while parsing; the TypeScript reader says so this way,
+/// naming the alias, which saphyr's marker points at (by character).
+fn unknown_anchor(info: &str, text: &str, at: usize) -> Option<String> {
+    if !info.contains("unknown anchor") {
+        return None;
+    }
+    let from_marker: String = text.chars().skip(at).collect();
+    let start = if from_marker.starts_with('*') {
+        at + 1
+    } else {
+        let before: String = text.chars().take(at).collect();
+        before.rfind('*').map_or(at, |star| {
+            before.get(..star).map_or(0, |head| head.chars().count()) + 1
+        })
+    };
+    let name: String = text
+        .chars()
+        .skip(start)
+        .take_while(|one| !one.is_whitespace() && !",[]{}".contains(*one))
+        .collect();
+    Some(format!(
+        "Unresolved alias (the anchor must be set before the alias): {name}"
+    ))
 }
 
 /// The key a pair is set under in a JavaScript object (`yaml`'s `stringifyKey`).

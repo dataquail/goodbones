@@ -75,7 +75,7 @@ export const dumpCase = async (dir) => {
 
   try {
     const configPath =
-      options.manifest ?? path.basename(core.findManifestFile(process.cwd()));
+      options.manifest ?? path.basename(core.findManifestFile("."));
 
     const read = await core.readManifestFile(configPath);
     const languages = [languageOf(parsed)];

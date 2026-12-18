@@ -1,0 +1,5 @@
+{
+  "error": "\"src/layout\" admits every file name this compiler can think of, so it enumerates nothing. A folder that does not police its file names is `layout: \"open\"`; say so.",
+  "thrown": "Error",
+  "probeFacts": []
+}

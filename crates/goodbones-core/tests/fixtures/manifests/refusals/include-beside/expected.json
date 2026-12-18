@@ -1,0 +1,5 @@
+{
+  "error": "architecture.yaml: the manifest does not include:\n  architecture.yaml:5:1  tree: `include: \"./sub.yaml\"` stands alone: an included file is replaced whole, so there is nothing for `extra` to override. To override a fragment, put it under `defs` and `use` it.",
+  "thrown": "ConfigInvalid",
+  "probeFacts": []
+}

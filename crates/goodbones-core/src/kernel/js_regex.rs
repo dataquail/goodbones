@@ -24,6 +24,55 @@ pub struct JsRegexError {
     pub detail: String,
 }
 
+/// regress's account of an error, in V8's words where the two name the same error, so a
+/// refusal reads as the TypeScript engine's does. An error with no counterpart keeps regress's
+/// words.
+fn v8_detail(source: &str, regress: &str) -> String {
+    let words = match regress {
+        "Range values reversed, start char code is greater than end char code." => {
+            "Range out of order in character class"
+        }
+        "Unbalanced bracket" => "Unterminated character class",
+        "Quantifier not allowed here" | "Invalid quantifier" => "Nothing to repeat",
+        "Incomplete escape" | "Unterminated escape" => "\\ at end of pattern",
+        "Invalid braced quantifier" => "numbers out of order in {} quantifier",
+        "Invalid group modifier" => "Invalid group",
+        "Invalid token at named capture group identifier" => "Invalid capture group name",
+        "Unbalanced parenthesis" => {
+            if unclosed_groups(source) > 0 {
+                "Unterminated group"
+            } else {
+                "Unmatched ')'"
+            }
+        }
+        other if other.starts_with("Backreference to invalid named capture group") => {
+            "Invalid named capture referenced"
+        }
+        other => other,
+    };
+    words.to_owned()
+}
+
+/// How many groups are opened and not closed, outside escapes and character classes.
+fn unclosed_groups(source: &str) -> i64 {
+    let mut depth = 0i64;
+    let mut in_class = false;
+    let mut chars = source.chars();
+    while let Some(one) = chars.next() {
+        match one {
+            '\\' => {
+                chars.next();
+            }
+            '[' if !in_class => in_class = true,
+            ']' if in_class => in_class = false,
+            '(' if !in_class => depth += 1,
+            ')' if !in_class => depth -= 1,
+            _ => {}
+        }
+    }
+    depth
+}
+
 impl JsRegex {
     /// `new RegExp(source)`.
     pub fn new(source: &str) -> Result<Self, JsRegexError> {
@@ -41,7 +90,7 @@ impl JsRegex {
             .map_err(|error| JsRegexError {
                 pattern: source.to_owned(),
                 flags: flags.to_owned(),
-                detail: error.to_string(),
+                detail: v8_detail(source, &error.to_string()),
             })
     }
 

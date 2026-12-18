@@ -221,6 +221,26 @@ pub fn layout_rule_reporting<'s>(structure: &'s CompiledStructure, file: &str) -
         .map(|root| root.name.as_str())
 }
 
+/// What `evaluateStructure` reports for a file with parity left out (so no file system is
+/// consulted): the names of the naming rules it breaks, then the layout rule, if any.
+pub fn rules_reporting_without_parity<'s>(
+    structure: &'s CompiledStructure,
+    file: &str,
+) -> Vec<&'s str> {
+    let mut out: Vec<&str> = structure
+        .naming
+        .iter()
+        .filter(|rule| {
+            !any_matches(&rule.file_not, file)
+                && first_naming_match(rule, file)
+                    .is_some_and(|named| !naming_satisfied(rule, &named))
+        })
+        .map(|rule| rule.name.as_str())
+        .collect();
+    out.extend(layout_rule_reporting(structure, file));
+    out
+}
+
 /// Every naming, parity, folder and root rule must report its own probe.
 pub fn structure_rules_failing_their_probe(structure: &CompiledStructure) -> Vec<String> {
     let mut failing = Vec::new();
@@ -242,6 +262,8 @@ pub fn structure_rules_failing_their_probe(structure: &CompiledStructure) -> Vec
             failing.push(rule.name.clone());
         }
     }
+    // As the TypeScript check does: a folder rule's probe passes when anything but parity
+    // reports it, a naming rule included.
     for rule in &structure.folders {
         if rule
             .files
@@ -251,14 +273,62 @@ pub fn structure_rules_failing_their_probe(structure: &CompiledStructure) -> Vec
             continue;
         }
         let governs = any_matches(&rule.folder, dirname_of(&rule.probe));
-        if !governs || layout_rule_reporting(structure, &rule.probe).is_none() {
+        if !governs || rules_reporting_without_parity(structure, &rule.probe).is_empty() {
             failing.push(rule.name.clone());
         }
     }
     for rule in &structure.roots {
-        if layout_rule_reporting(structure, &rule.probe) != Some(rule.name.as_str()) {
+        if !rules_reporting_without_parity(structure, &rule.probe).contains(&rule.name.as_str()) {
             failing.push(rule.name.clone());
         }
     }
     failing
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{
+        CompiledStructure, CompiledStructureFolder, CompiledStructureNaming,
+        structure_rules_failing_their_probe,
+    };
+    use crate::kernel::js_regex::JsRegex;
+
+    fn regex(source: &str) -> JsRegex {
+        JsRegex::new(source).unwrap()
+    }
+
+    #[test]
+    fn a_folder_probe_a_naming_rule_reports_is_not_vacuous() {
+        // Two folder rules govern `src`, and one admits the probe's name, so the layout says
+        // nothing; the naming rule reports it, which is enough, as it is in the TypeScript check.
+        let folder = |name: &str, files: &str| CompiledStructureFolder {
+            name: name.to_owned(),
+            message: String::new(),
+            folder: vec![regex("^src$")],
+            files: vec![regex(files)],
+            probe: "src/zzprobe-stray.ts".to_owned(),
+        };
+        let mut structure = CompiledStructure {
+            folders: vec![
+                folder("src/layout", "^index\\.ts$"),
+                folder("src/other", "^.*\\.ts$"),
+            ],
+            ..CompiledStructure::default()
+        };
+        assert_eq!(
+            structure_rules_failing_their_probe(&structure),
+            ["src/layout", "src/other"]
+        );
+        structure.naming.push(CompiledStructureNaming {
+            name: "src/naming".to_owned(),
+            message: String::new(),
+            file: vec![regex("^src/([^/.]+)[^/]*$")],
+            file_not: Vec::new(),
+            subject: 1,
+            convention: Some(regex("^[a-z]+$")),
+            same_as: None,
+            probe: "src/zzProbe.ts".to_owned(),
+        });
+        assert!(structure_rules_failing_their_probe(&structure).is_empty());
+    }
 }

@@ -1,0 +1,9 @@
+resolve:
+  scopes:
+    - files: "^src/"
+      language: typescript
+defs:
+  open: { layout: open }
+tree:
+  src/:
+    use: missing

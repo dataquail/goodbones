@@ -44,7 +44,7 @@ pub type Thrown = String;
 
 /// `new RegExp(source)`, or the `SyntaxError` the TypeScript engine would throw.
 fn js_regex(source: &str) -> Result<JsRegex, Thrown> {
-    JsRegex::new(source).map_err(|error| format!("SyntaxError: {error}"))
+    JsRegex::new(source).map_err(|error| error.to_string())
 }
 
 fn is_folder_key(key: &str) -> bool {

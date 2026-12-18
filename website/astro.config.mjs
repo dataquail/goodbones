@@ -130,6 +130,10 @@ export default defineConfig({
           label: "Browser",
           items: [{ slug: "browser/introduction" }],
         },
+        {
+          label: "Language Server",
+          items: [{ slug: "language-server/introduction" }, { slug: "language-server/editors" }],
+        },
       ],
     }),
   ],

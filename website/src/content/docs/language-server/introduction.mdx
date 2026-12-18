@@ -1,0 +1,80 @@
+---
+title: Introduction
+description: A language server over the Rust engine that shows every rule's findings in the editor, the graph family's included, exactly where `architecture check` reports them.
+---
+
+`goodbones-lsp` is a language server. It holds the whole repository in memory and evaluates the
+policy the way [`architecture check`](/goodbones/architecture-rules/enforcement/cli/) does, so the
+editor and CI cannot disagree. Unlike the oxlint plugin, which sees one file at a time, it also
+shows the [`graph`](/goodbones/architecture-rules/manifest/graph/) family: cycles, orphans and
+reach.
+
+:::caution[Not released yet]
+The language server is part of the Rust engine, which is being built beside the TypeScript one and
+is not published. To try it, build it from a checkout of the repository:
+
+```sh
+cargo build --release -p goodbones-lsp
+# the binary is target/release/goodbones-lsp; put it on your PATH
+```
+
+No editor extension is published. [Editor setup](/goodbones/language-server/editors/) shows how to
+run it from a generic client.
+:::
+
+## What it shows
+
+- **Diagnostics.** Every violation `check` would fail on, in the file it is about. Each carries
+  the rule's name as its code, the rule's message, and a related location pointing at the node of
+  `architecture.yaml` (or the file it `include`s) that states the rule.
+  - A violation carried by the [baseline](/goodbones/architecture-rules/enforcement/adoption/) is
+    not shown, because `check` does not fail on it.
+  - An import that does not resolve is a warning on the import.
+  - A finding about an import, a binding, a member or an export is shown on it. A finding about the
+    file as a whole (a missing sibling, a file the folder does not admit, an orphan) is shown on its
+    first line.
+- **The manifest's own errors.** A manifest that does not load is reported on the manifest at the
+  line and column the error names. A rule that does not report its own
+  [probe](/goodbones/architecture-rules/enforcement/probes/) is reported on the node that states
+  it. While the manifest does not load, no other diagnostic is shown.
+- **Hover.** On a source file: which rules govern it and why, as
+  [`architecture explain`](/goodbones/architecture-rules/enforcement/cli/) prints it. On an import:
+  where it resolves to, and then the same.
+- **Go to definition** from a diagnostic to the manifest node that states its rule.
+- **Quick fix.** An `exports` rule with `fix: subpath-namespace-import` offers the same rewrite the
+  oxlint plugin does.
+
+## What it watches
+
+Diagnostics follow the editor as you type: an open document's text is used in place of the
+disk's. The facts of each file are cached by a hash of its text, so an edit re-reads only that
+file and then re-evaluates the tree.
+
+The server also asks the editor to watch the files that can change a diagnostic:
+
+- the sources;
+- the manifest and every file it includes;
+- the baseline;
+- the `tsconfig.json` and `package.json` files the resolver reads.
+
+A change to any of them is picked up without a save. An editor that cannot watch files still sends
+saves, and saving the manifest reloads it.
+
+## Options
+
+The client may pass `initializationOptions`:
+
+| Option   | Default        | Meaning                                                                             |
+| -------- | -------------- | ----------------------------------------------------------------------------------- |
+| `roots`  | `["packages"]` | The folders to walk, as the positional arguments of `architecture check` name them. |
+| `config` | discovered     | The manifest, relative to the workspace root, instead of the discovered one.        |
+
+The server also reads `ARCHITECTURE_CONFIG` and `ARCHITECTURE_NOW` from its environment, as the CLI
+does.
+
+## Campaigns
+
+The language server does not carry the [campaigns](/goodbones/campaigns/getting-started/introduction/)
+family yet. A manifest with `campaigns` or `ledger` is loaded without them, and an information
+diagnostic on the key says so. Every other rule is still enforced. Campaign holdouts become
+diagnostics when the family lands in the Rust engine.

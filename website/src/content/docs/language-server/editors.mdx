@@ -1,0 +1,72 @@
+---
+title: Editor setup
+description: Running goodbones-lsp from VS Code, Neovim and Helix.
+---
+
+`goodbones-lsp` speaks the Language Server Protocol over stdin and stdout. It takes no arguments,
+and it treats the first workspace folder as the repository. Each editor below runs it beside the
+language server you already use for TypeScript, not instead of it.
+
+In every editor, attach it to these languages:
+
+- TypeScript (`typescript`, `typescriptreact`) and Svelte, for the source diagnostics, hover and
+  quick fixes;
+- YAML, so that saving `architecture.yaml` reloads the policy in an editor that does not watch
+  files.
+
+## VS Code
+
+No goodbones extension is published. Use a generic LSP client extension from the Marketplace (there
+are several), and configure it to:
+
+- run the command `goodbones-lsp`;
+- attach it to the `typescript`, `typescriptreact`, `svelte` and `yaml` languages;
+- pass `{ "roots": ["packages"] }` as the initialization options, with the roots your
+  `architecture check` walks.
+
+## Neovim
+
+With Neovim 0.11 or later:
+
+```lua
+vim.lsp.config("goodbones", {
+  cmd = { "goodbones-lsp" },
+  filetypes = { "typescript", "typescriptreact", "svelte", "yaml" },
+  root_markers = {
+    "architecture.yaml",
+    "architecture.yml",
+    "architecture.json",
+    "architecture.config.mjs",
+  },
+  init_options = { roots = { "packages" } },
+})
+vim.lsp.enable("goodbones")
+```
+
+`:checkhealth vim.lsp` shows whether it attached. Use `vim.lsp.buf.definition()` on a diagnostic to
+jump to its rule, and `vim.lsp.buf.code_action()` for the fix.
+
+## Helix
+
+In `languages.toml`:
+
+```toml
+[language-server.goodbones]
+command = "goodbones-lsp"
+config = { roots = ["packages"] }
+
+[[language]]
+name = "typescript"
+language-servers = ["typescript-language-server", "goodbones"]
+
+[[language]]
+name = "tsx"
+language-servers = ["typescript-language-server", "goodbones"]
+
+[[language]]
+name = "yaml"
+language-servers = ["yaml-language-server", "goodbones"]
+```
+
+Helix sends `config` as the initialization options. Run `hx --health typescript` to check that it
+finds the binary.

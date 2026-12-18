@@ -5,6 +5,7 @@ pub mod errors;
 pub mod facts;
 pub mod js_regex;
 pub mod manifest_path;
+pub mod ordering;
 pub mod paths;
 pub mod value;
 pub mod violation;

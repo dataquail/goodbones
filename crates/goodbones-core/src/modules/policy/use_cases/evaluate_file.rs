@@ -4,11 +4,10 @@
 
 use std::borrow::Borrow;
 
-use serde::{Deserialize, Serialize};
-
 use crate::kernel::facts::SourceFacts;
 use crate::kernel::js_regex::JsRegex;
 use crate::kernel::violation::Violation;
+pub use crate::modules::policy::domain::edges::{ObservedEdge, UnresolvedEdge};
 use crate::modules::policy::domain::evaluate::exports::evaluate_selected_bindings;
 use crate::modules::policy::domain::evaluate::imports::evaluate_resolved_edge;
 use crate::modules::policy::domain::evaluate::members::evaluate_member_site;
@@ -20,7 +19,7 @@ use crate::modules::policy::domain::members::{CompiledMemberRule, member_rules_s
 use crate::modules::policy::domain::structure::CompiledStructure;
 use crate::modules::policy::domain::surface::{CompiledSurfaceRule, surface_rules_selecting};
 use crate::modules::policy::load::LoadedPolicy;
-use crate::ports::{FileSystem, ModuleResolver, ResolvedTarget};
+use crate::ports::{FileSystem, ModuleResolver};
 
 /// The compiled rules of the per-file families.
 #[derive(Debug, Clone, Copy)]
@@ -62,23 +61,6 @@ impl<'a> UnresolvedPolicy<'a> {
             ignore: &policy.ignore_unresolved,
         }
     }
-}
-
-/// An edge the resolver could not turn into a target. It is reported on its own, since every
-/// import rule about it enforces nothing.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct UnresolvedEdge {
-    pub file: String,
-    pub specifier: String,
-    pub detail: String,
-}
-
-/// An edge resolved from a file under an import rule: what the slack report reads, and what the
-/// graph is built over.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct ObservedEdge {
-    pub importer: String,
-    pub target: ResolvedTarget,
 }
 
 /// What one file contributes.

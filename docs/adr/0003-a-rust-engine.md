@@ -587,8 +587,8 @@ folder, and a top-level `cargo`, about the workspace.
 cargo:
   manifest: Cargo.toml # the workspace's root manifest; this is the default
   checks: # each optional, each with its own message
-    declared: { message: … } # every member is governed by a node stating `cargo`
-    members: { message: …, within: ["crates/**"], withinNot: [] } # every Cargo.toml there is a member
+    declared: { message: …, withinNot: ["."] } # every member is governed by a node stating `cargo`
+    members: { message: …, within: ["crates/*"] } # every Cargo.toml there is a member
     noRenames: { message: … } # no `package =` on a workspace crate
     lints: { message: … } # `[lints] workspace = true` in every member
     workspaceForbidsUnsafe: { message: … } # [workspace.lints.rust] unsafe_code = "forbid"
@@ -613,22 +613,40 @@ tree:
 ```
 
 - **Which node governs.** A crate is held to the deepest node stating `cargo` at its folder or
-  above it, as a file is to `imports`. `features` is a prohibition, so it holds every crate
-  beneath its node, and a node stating nothing else leaves the one above it in force.
-- **What is inherited.** The lists, `only`, `optional` and `message` add to the ancestors', and
-  `reset: true` drops them. `package` is the node's own.
-- **Names.** An entry is a glob over the package's real name, whatever key it is taken under, and
-  `{capture}` refers back to the node's path. A path dependency outside the workspace is
-  `external`. Build dependencies are held to `workspace` and `external`.
+  above it, as a file is to `imports`. Any `cargo` is such a rule, and `cargo: {}` grants nothing
+  of its own. The exception is a node stating only `features`: that is a prohibition, which holds
+  every crate beneath the node and leaves the allowlist above it in force.
+- **What is inherited.** The lists, `only` and `optional` add to the ancestors', a node's own
+  `message` replaces theirs, and `reset: true` drops them all. `package` is the node's own.
+- **Names.** Every crate name, in a list, `only`, `optional`, `features` or `package`, is a glob
+  over the package's real name, whatever key it is taken under, and `{capture}` refers back to
+  the node's path. A path dependency outside the workspace is `external`. Build dependencies are
+  held to `workspace` and `external`.
 - **Deny by default.** A list left out grants nothing. `["*"]` opens one list.
+- **`only` and `optional` entries add up.** Where several name a dependency, a capture may hold
+  any value one of them allows, and the dependency may come in through any feature one of them
+  names. Two different captures must both hold.
+- **`optional` counts the feature Cargo makes.** An optional dependency is a feature of its own
+  name unless some feature says `dep:<key>`, so `serde: [wire]` wants `wire = ["dep:serde"]`.
+- **`features` sees** what the dependency entry turns on, `default` unless it is turned off, what
+  those imply in a crate of this repository, and what the crate's own `[features]` forward
+  (`kernel/application`, `kernel?/application`). What a registry crate's features imply is not
+  known, so only those named are judged.
+- **`within` and `withinNot`** are globs over crate folders, spelled as Cargo's `members` spells
+  them: `crates/*` is the crates directly there, `crates/**` is `crates` and everything beneath
+  it, and `.` is the repository's root. The walk for `members` skips hidden folders,
+  `node_modules`, build output and symbolic links.
+- **Unknown is no pass.** `forbidUnsafe` reports a root that does not parse, is missing or lies
+  outside the repository, and says that it could not be read.
 - **Findings** are violations of kind `cargo` on the `Cargo.toml` (on the root file for
   `forbidUnsafe`, and on the manifest for `slack`), one per rule, file and dependency. The
   baseline carries them as it does any other. They are judged over the whole workspace, whatever
   folders `check` was given.
 - **Slack** is keyed by where a grant was written, a node or a `use` fragment, and each finding
-  names both. A grant whose crates take no dependency at all is vacant, and not reported.
-- **Refused at load:** a rule that does not report its own generated probe; `cargo` on a file's
-  node; an `only` naming a capture the path does not declare; and an `only` or `optional` naming
+  names both. Nodes are told apart by their keys, which a finding adds where two share a name.
+  A grant whose crates take no dependency at all is vacant, and not reported.
+- **Refused at load:** a rule that does not report its own generated probe, each `within` glob
+  included; `cargo` on a file's node; a path outside the repository; an `only` naming a capture the path does not declare; and an `only` or `optional` naming
   a dependency no list grants.
 - **A manifest that cannot be read fails the run.** A crate left out would be one nobody judged.
 

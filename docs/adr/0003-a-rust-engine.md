@@ -423,8 +423,10 @@ read the workspace from, defaulting to the root one. An option the pack does not
 
 The TypeScript pack in Rust (#167) answers exactly as `packages/typescript/src/extractor.ts`
 and `resolver.ts` do, including what looks wrong (Decision 8). It parses with `oxc_parser` at
-the version paired with the TypeScript engine's `oxc-parser`, resolves with `oxc_resolver` (the
-crate `unrs-resolver` wraps), and reads Svelte script blocks as `svelte.ts` does.
+the version paired with the TypeScript engine's `oxc-parser`. It resolves with the
+`unrs_resolver` crate, pinned `=1.12.2`: the fork of `oxc_resolver` that the npm
+`unrs-resolver` package binds, so the resolution is the same Rust code as the oracle's and
+not a neighbour of it. It reads Svelte script blocks as `svelte.ts` does.
 
 ### The crates, and what each may name
 

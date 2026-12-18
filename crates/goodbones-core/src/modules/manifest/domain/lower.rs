@@ -234,6 +234,11 @@ fn convention(name: &str) -> Option<Convention> {
     }
 }
 
+/// The pattern a named convention stands for (`CONVENTIONS[name].source`).
+pub fn convention_source(name: &str) -> Option<&'static str> {
+    convention(name).map(|one| one.source)
+}
+
 /// The three naming forms, as the `name` of a node and the `convention` of a surface rule share
 /// them.
 enum Naming<'a> {

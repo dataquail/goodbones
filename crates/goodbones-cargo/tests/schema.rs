@@ -41,6 +41,9 @@ fn json_of(schema: &Schema) -> Value {
             json!({ "anyOf": members.iter().map(json_of).collect::<Vec<_>>() })
         }
         Schema::Lazy(build) => json_of(&build()),
+        Schema::True | Schema::KeyedRecord(..) | Schema::Refine(..) => {
+            panic!("no key of the cargo family is written with this")
+        }
         Schema::Struct(fields) => {
             let properties: Map<String, Value> = fields
                 .iter()

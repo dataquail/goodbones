@@ -1,0 +1,180 @@
+//! The report source on this host (`infrastructure/report-source-live.ts`): runs a `report`
+//! term's commands from the repository root through the shell, or reads the files it names, and
+//! parses the output once, cached per spec for the life of the process. A non-zero exit is not a
+//! failure — `tsc` exits 2 when there are errors, which is the case the term exists for. A
+//! command that cannot be spawned, or a file that is not there, is, and that failure is cached
+//! as the report would have been.
+
+use std::path::Path;
+use std::sync::Mutex;
+
+use goodbones_core::ports::{ReadError, decode_text};
+use indexmap::IndexMap;
+
+use super::shell::{PrintLimits, printed_by};
+use crate::modules::detectors::domain::report::{
+    Diagnostic, index_by_file, parse_report, unique_diagnostics,
+};
+use crate::ports::{ReportSource, ReportSpec, ReportUnavailable};
+
+type Indexed = IndexMap<String, Vec<Diagnostic>>;
+
+/// One command named as a string and the same one as a list of one are the same report.
+fn key_of(spec: &ReportSpec) -> String {
+    serde_json::json!([
+        if spec.file.is_none() {
+            "command"
+        } else {
+            "file"
+        },
+        spec.sources(),
+        spec.format,
+        spec.pattern,
+    ])
+    .to_string()
+}
+
+/// The oracle's `MAX_BUFFER`: a command that prints more is killed, and its report unavailable.
+const MAX_BUFFER: usize = 256 * 1024 * 1024;
+
+pub struct ReportSourceLive {
+    repo_root: String,
+    max_buffer: usize,
+    cache: Mutex<IndexMap<String, Result<Indexed, ReportUnavailable>>>,
+}
+
+impl ReportSourceLive {
+    pub fn new(repo_root: &str) -> Self {
+        Self {
+            repo_root: repo_root.to_owned(),
+            max_buffer: MAX_BUFFER,
+            cache: Mutex::new(IndexMap::new()),
+        }
+    }
+
+    fn file_text(&self, file: &str) -> Result<String, ReportUnavailable> {
+        let at = Path::new(&self.repo_root).join(file);
+        std::fs::read(&at)
+            .map(|bytes| decode_text(&bytes))
+            .map_err(|error| ReportUnavailable::File {
+                file: file.to_owned(),
+                detail: ReadError::of(&error).node_message(&at.to_string_lossy()),
+            })
+    }
+
+    fn command_text(&self, command: &str) -> Result<String, ReportUnavailable> {
+        let limits = PrintLimits {
+            stdout: self.max_buffer,
+            stderr: None,
+        };
+        printed_by(&self.repo_root, command, limits)
+            .map(|bytes| decode_text(&bytes))
+            .map_err(|error| ReportUnavailable::Command {
+                command: command.to_owned(),
+                detail: error.to_string(),
+            })
+    }
+
+    fn answer(&self, spec: &ReportSpec) -> Result<Indexed, ReportUnavailable> {
+        let mut texts = Vec::new();
+        for source in spec.sources() {
+            texts.push(if spec.file.is_none() {
+                self.command_text(source)?
+            } else {
+                self.file_text(source)?
+            });
+        }
+        let mut diagnostics = Vec::new();
+        for text in texts {
+            diagnostics.extend(
+                parse_report(
+                    &spec.format,
+                    &text,
+                    &self.repo_root,
+                    spec.pattern.as_deref(),
+                )
+                .map_err(ReportUnavailable::Unparsable)?,
+            );
+        }
+        Ok(index_by_file(unique_diagnostics(diagnostics)))
+    }
+}
+
+impl ReportSource for ReportSourceLive {
+    fn diagnostics_of(
+        &self,
+        spec: &ReportSpec,
+        file: &str,
+    ) -> Result<Vec<Diagnostic>, ReportUnavailable> {
+        let key = key_of(spec);
+        let cached = self
+            .cache
+            .lock()
+            .ok()
+            .and_then(|cache| cache.get(&key).cloned());
+        let found = match cached {
+            Some(found) => found,
+            None => {
+                let found = self.answer(spec);
+                if let Ok(mut cache) = self.cache.lock() {
+                    cache.insert(key, found.clone());
+                }
+                found
+            }
+        };
+        found.map(|indexed| indexed.get(file).cloned().unwrap_or_default())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::ReportSourceLive;
+    use crate::ports::{ReportSource, ReportSpec, ReportUnavailable};
+
+    #[test]
+    fn runs_a_command_once_and_reads_a_missing_file_as_unavailable() {
+        let root = tempfile::tempdir().expect("a temporary folder");
+        let at = root.path().to_string_lossy().into_owned();
+        let source = ReportSourceLive::new(&at);
+        let spec = ReportSpec {
+            command: Some(vec![
+                "printf 'src/a.ts(2,3): error TS1: no.\\n'; exit 2".to_owned(),
+            ]),
+            file: None,
+            format: "tsc".to_owned(),
+            pattern: None,
+        };
+        let found = source
+            .diagnostics_of(&spec, "src/a.ts")
+            .expect("the command runs");
+        assert_eq!(found.len(), 1);
+        let missing = ReportSpec {
+            command: None,
+            file: Some(vec!["report.txt".to_owned()]),
+            ..spec
+        };
+        assert!(matches!(
+            source.diagnostics_of(&missing, "src/a.ts"),
+            Err(ReportUnavailable::File { .. })
+        ));
+    }
+
+    #[test]
+    fn a_command_that_prints_without_end_is_unavailable() {
+        let source = ReportSourceLive {
+            max_buffer: 1 << 20,
+            ..ReportSourceLive::new("/")
+        };
+        let spec = ReportSpec {
+            command: Some(vec!["yes".to_owned()]),
+            file: None,
+            format: "tsc".to_owned(),
+            pattern: None,
+        };
+        let Err(ReportUnavailable::Command { detail, .. }) = source.diagnostics_of(&spec, "a.ts")
+        else {
+            panic!("the command is killed");
+        };
+        assert_eq!(detail, "stdout exceeded 1048576 bytes");
+    }
+}

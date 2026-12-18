@@ -1,0 +1,5 @@
+{
+  "load": {
+    "error": "rule \"campaign/bad/x\" has an uncompilable content.regex pattern \"(unclosed\": SyntaxError: Invalid regular expression: /(unclosed/m: Unterminated group"
+  }
+}

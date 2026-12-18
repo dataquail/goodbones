@@ -21,6 +21,11 @@ goodbones-campaigns = { path = "crates/goodbones-campaigns" }
 goodbones-cargo = { path = "crates/goodbones-cargo" }
 goodbones-typescript = { path = "crates/goodbones-typescript" }
 goodbones-rust = { path = "crates/goodbones-rust" }
+# The syntax matcher: the ast-grep the oracle's `@ast-grep/napi` 0.45.3 is built from, with only
+# the grammars its napi build carries.
+ast-grep-config = "=0.45.3"
+ast-grep-core = "=0.45.3"
+ast-grep-language = { version = "=0.45.3", default-features = false, features = ["napi-lang"] }
 jsonschema = { version = "=0.66.1", default-features = false }
 # ICU4X root collation: what `String.prototype.localeCompare` orders by under an `en` locale.
 icu_collator = "=2.4.1"

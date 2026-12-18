@@ -5,6 +5,7 @@ pub mod clock;
 pub mod errors;
 pub mod facts;
 pub mod js_regex;
+pub mod js_text;
 pub mod manifest_path;
 pub mod ordering;
 pub mod paths;

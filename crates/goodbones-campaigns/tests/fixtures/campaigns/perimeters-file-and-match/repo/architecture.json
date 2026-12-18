@@ -1,0 +1,87 @@
+{
+  "resolve": {
+    "scopes": [
+      {
+        "files": "",
+        "language": "typescript",
+        "options": {
+          "tsconfig": "tsconfig.json"
+        }
+      }
+    ],
+    "unresolved": "off"
+  },
+  "campaigns": {
+    "per-file": {
+      "scope": "src/**",
+      "perimeter": "file",
+      "objectives": {
+        "no-default": {
+          "holdout": "declaration",
+          "match": {
+            "exports": {
+              "kinds": [
+                "default"
+              ]
+            }
+          },
+          "probes": {
+            "fires": [
+              {
+                "path": "src/a.ts",
+                "source": "export default function f() {}"
+              }
+            ]
+          }
+        }
+      }
+    },
+    "per-component": {
+      "scope": "src/**",
+      "perimeter": {
+        "match": {
+          "syntax": {
+            "kind": "class_declaration"
+          }
+        },
+        "holdout": "declaration",
+        "probes": {
+          "fires": [
+            {
+              "path": "src/a.ts",
+              "source": "class A {}"
+            },
+            {
+              "path": "src/b.ts",
+              "source": "class B { m() { legacyCall(); } }"
+            }
+          ]
+        }
+      },
+      "objectives": {
+        "no-legacy-call": {
+          "holdout": "match",
+          "match": {
+            "syntax": {
+              "pattern": "legacyCall()"
+            }
+          },
+          "probes": {
+            "fires": [
+              {
+                "path": "src/a.ts",
+                "source": "legacyCall()"
+              }
+            ]
+          }
+        }
+      }
+    }
+  },
+  "tree": {
+    "src/": {
+      "layout": "open",
+      "children": {}
+    }
+  }
+}

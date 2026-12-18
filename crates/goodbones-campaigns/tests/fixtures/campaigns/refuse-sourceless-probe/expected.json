@@ -1,0 +1,5 @@
+{
+  "load": {
+    "thrown": "campaign \"bad\" (x) has a probe (src/a.ts) with no `source`, and its detector holds a `content` term, which a path alone cannot exercise. Give every probe a source."
+  }
+}

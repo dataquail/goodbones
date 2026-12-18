@@ -228,6 +228,15 @@ impl<'a> Capabilities<'_, 'a> {
         })
     }
 
+    /// The `resolve.scopes` the routes were built from, in order: what an extension lowering a
+    /// tree of its own (a campaign's `endState`) hands `lower_manifest`.
+    pub fn scopes(&self) -> Vec<ResolveScope> {
+        self.routes
+            .iter()
+            .map(|route| route.scope.clone())
+            .collect()
+    }
+
     pub fn sentence(&self, refusals: &[KindRefusal]) -> String {
         kind_refusal_sentence(refusals)
     }

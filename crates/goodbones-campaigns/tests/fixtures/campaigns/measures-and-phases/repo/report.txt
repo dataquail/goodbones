@@ -1,0 +1,3 @@
+src/one/a.ts:2: too dense
+src/one/a.ts:2: too dense
+src/two/c.ts:1: also

@@ -1,0 +1,119 @@
+{
+  "resolve": {
+    "scopes": [
+      {
+        "files": "",
+        "language": "typescript",
+        "options": {
+          "tsconfig": "tsconfig.json"
+        }
+      }
+    ],
+    "unresolved": "off"
+  },
+  "campaigns": {
+    "lint": {
+      "scope": "src/**",
+      "objectives": {
+        "eslint": {
+          "holdout": "match",
+          "match": {
+            "report": {
+              "file": "eslint.json",
+              "format": "eslint"
+            }
+          },
+          "probes": {
+            "fires": [
+              {
+                "path": "src/a.ts",
+                "source": "function f() {}",
+                "report": [
+                  {
+                    "line": 1,
+                    "message": "m"
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "eslint-decls": {
+          "holdout": "declaration",
+          "match": {
+            "report": {
+              "file": "eslint.json",
+              "format": "eslint"
+            }
+          },
+          "probes": {
+            "fires": [
+              {
+                "path": "src/a.ts",
+                "source": "function f() {}",
+                "report": [
+                  {
+                    "line": 1,
+                    "message": "m"
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "oxlint": {
+          "holdout": "match",
+          "match": {
+            "report": {
+              "file": "oxlint.json",
+              "format": "oxlint"
+            }
+          },
+          "probes": {
+            "fires": [
+              {
+                "path": "src/a.ts",
+                "source": "function f() {}",
+                "report": [
+                  {
+                    "line": 1,
+                    "message": "m"
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "tsc": {
+          "holdout": "match",
+          "match": {
+            "report": {
+              "file": "tsc.txt",
+              "format": "tsc"
+            }
+          },
+          "probes": {
+            "fires": [
+              {
+                "path": "src/a.ts",
+                "source": "function f() {}",
+                "report": [
+                  {
+                    "line": 1,
+                    "message": "m"
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      }
+    }
+  },
+  "tree": {
+    "src/": {
+      "layout": "open",
+      "children": {}
+    }
+  }
+}

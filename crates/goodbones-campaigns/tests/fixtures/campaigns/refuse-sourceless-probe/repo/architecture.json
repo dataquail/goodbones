@@ -1,0 +1,41 @@
+{
+  "resolve": {
+    "scopes": [
+      {
+        "files": "",
+        "language": "typescript",
+        "options": {
+          "tsconfig": "tsconfig.json"
+        }
+      }
+    ],
+    "unresolved": "off"
+  },
+  "campaigns": {
+    "bad": {
+      "objectives": {
+        "x": {
+          "holdout": "file",
+          "match": {
+            "content": {
+              "regex": "x"
+            }
+          },
+          "probes": {
+            "fires": [
+              {
+                "path": "src/a.ts"
+              }
+            ]
+          }
+        }
+      }
+    }
+  },
+  "tree": {
+    "src/": {
+      "layout": "open",
+      "children": {}
+    }
+  }
+}

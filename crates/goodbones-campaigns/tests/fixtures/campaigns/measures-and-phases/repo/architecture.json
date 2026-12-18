@@ -1,0 +1,133 @@
+{
+  "resolve": {
+    "scopes": [
+      {
+        "files": "",
+        "language": "typescript",
+        "options": {
+          "tsconfig": "tsconfig.json"
+        }
+      }
+    ],
+    "unresolved": "off"
+  },
+  "campaigns": {
+    "shrink": {
+      "scope": "src/**",
+      "perimeter": {
+        "glob": "src/*/"
+      },
+      "onTouch": "ratchet",
+      "staleAfter": "30d",
+      "phases": [
+        {
+          "id": "first",
+          "objectives": [
+            "no-todo"
+          ],
+          "intent": "start"
+        },
+        {
+          "id": "second",
+          "objectives": [
+            "lines-down",
+            "dense"
+          ],
+          "grows": [
+            "lines-up-ok"
+          ],
+          "onAhead": "advise",
+          "concessions": [
+            {
+              "reason": "moved",
+              "at": "2026-01-01",
+              "by": "me"
+            }
+          ]
+        },
+        {
+          "id": "third",
+          "intent": "later"
+        }
+      ],
+      "objectives": {
+        "no-todo": {
+          "holdout": "file",
+          "match": {
+            "content": {
+              "regex": "TODO"
+            }
+          },
+          "until": "second",
+          "probes": {
+            "fires": [
+              {
+                "path": "src/a/x.ts",
+                "source": "// TODO"
+              }
+            ]
+          }
+        },
+        "lines-down": {
+          "measure": {
+            "lines": true
+          },
+          "direction": "down",
+          "target": 3,
+          "tolerance": 1
+        },
+        "lines-up-ok": {
+          "measure": {
+            "files": true
+          },
+          "direction": "up"
+        },
+        "dense": {
+          "measure": {
+            "ratio": {
+              "of": {
+                "report": {
+                  "file": "report.txt",
+                  "format": "regex",
+                  "pattern": "^(?<file>[^:]+):(?<line>\\d+): (?<message>.*)$"
+                }
+              },
+              "per": {
+                "lines": true
+              },
+              "scale": 100
+            }
+          },
+          "direction": "down",
+          "target": 0,
+          "probes": {
+            "fires": [
+              {
+                "path": "src/a/x.ts",
+                "source": "a\nb",
+                "report": [
+                  {
+                    "line": 1,
+                    "message": "bad"
+                  }
+                ]
+              }
+            ],
+            "ignores": [
+              {
+                "path": "src/a/y.ts",
+                "source": "a"
+              }
+            ]
+          }
+        }
+      }
+    }
+  },
+  "tree": {
+    "src/": {
+      "layout": "open",
+      "children": {}
+    }
+  }
+}

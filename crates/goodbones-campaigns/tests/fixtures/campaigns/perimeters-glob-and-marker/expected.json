@@ -1,0 +1,620 @@
+{
+  "load": {
+    "ok": true
+  },
+  "lowered": [
+    {
+      "name": "campaign/by-glob",
+      "id": "by-glob",
+      "scope": [
+        "^src(/.*)?"
+      ],
+      "extensions": [],
+      "legacy": [
+        "^src/old(/.*)?"
+      ],
+      "shared": [
+        "^src/shared(/.*)?"
+      ],
+      "perimeter": {
+        "kind": "glob",
+        "glob": [
+          "^src/contexts/[^/]*/"
+        ]
+      },
+      "phases": [],
+      "objectives": [
+        {
+          "name": "campaign/by-glob/no-any",
+          "id": "no-any",
+          "campaign": "by-glob",
+          "message": "no-any (by-glob)",
+          "holdout": "match",
+          "match": {
+            "syntax": {
+              "rule": {
+                "pattern": "$X as any"
+              }
+            }
+          },
+          "probes": {
+            "fires": [
+              {
+                "path": "src/contexts/a/x.ts",
+                "source": "const y = x as any;"
+              }
+            ],
+            "ignores": []
+          }
+        },
+        {
+          "name": "campaign/by-glob/shared-clean",
+          "id": "shared-clean",
+          "campaign": "by-glob",
+          "message": "shared-clean (by-glob)",
+          "holdout": "file",
+          "over": "shared",
+          "match": {
+            "content": {
+              "regex": "TODO"
+            }
+          },
+          "probes": {
+            "fires": [
+              {
+                "path": "src/shared/a.ts",
+                "source": "// TODO"
+              }
+            ],
+            "ignores": []
+          }
+        }
+      ],
+      "onComplete": "keep"
+    },
+    {
+      "name": "campaign/by-marker",
+      "id": "by-marker",
+      "scope": [
+        "^src(/.*)?"
+      ],
+      "extensions": [],
+      "perimeter": {
+        "kind": "marker",
+        "marker": [
+          "^.*/context\\.ts$"
+        ]
+      },
+      "phases": [],
+      "objectives": [
+        {
+          "name": "campaign/by-marker/no-any",
+          "id": "no-any",
+          "campaign": "by-marker",
+          "message": "no-any (by-marker)",
+          "holdout": "file",
+          "match": {
+            "content": {
+              "regex": "as any"
+            }
+          },
+          "probes": {
+            "fires": [
+              {
+                "path": "src/a.ts",
+                "source": "x as any"
+              }
+            ],
+            "ignores": []
+          }
+        }
+      ],
+      "onComplete": "keep"
+    }
+  ],
+  "campaigns": [
+    {
+      "id": "by-glob",
+      "files": [
+        "src/billing-ui/view.ts",
+        "src/contexts/billing/context.ts",
+        "src/contexts/billing/pay.ts",
+        "src/contexts/orders/context.ts",
+        "src/contexts/orders/make.ts",
+        "src/contexts/orders/nested/context.ts",
+        "src/loose.ts",
+        "src/old/thing.ts",
+        "src/shared/util.ts"
+      ],
+      "objectives": {
+        "no-any": {
+          "src/billing-ui/view.ts": {
+            "hits": [
+              {
+                "subject": "view#12ef5b56",
+                "range": {
+                  "start": {
+                    "line": 0,
+                    "column": 20
+                  },
+                  "end": {
+                    "line": 0,
+                    "column": 28
+                  }
+                }
+              }
+            ],
+            "explain": [
+              {
+                "term": "syntax {\"pattern\":\"$X as any\"}",
+                "answer": true,
+                "count": 1
+              }
+            ]
+          },
+          "src/contexts/billing/context.ts": {
+            "hits": [],
+            "explain": [
+              {
+                "term": "syntax {\"pattern\":\"$X as any\"}",
+                "answer": false,
+                "count": 0
+              }
+            ]
+          },
+          "src/contexts/billing/pay.ts": {
+            "hits": [
+              {
+                "subject": "pay#a2e71ae7",
+                "range": {
+                  "start": {
+                    "line": 0,
+                    "column": 35
+                  },
+                  "end": {
+                    "line": 0,
+                    "column": 43
+                  }
+                }
+              }
+            ],
+            "explain": [
+              {
+                "term": "syntax {\"pattern\":\"$X as any\"}",
+                "answer": true,
+                "count": 1
+              }
+            ]
+          },
+          "src/contexts/orders/context.ts": {
+            "hits": [],
+            "explain": [
+              {
+                "term": "syntax {\"pattern\":\"$X as any\"}",
+                "answer": false,
+                "count": 0
+              }
+            ]
+          },
+          "src/contexts/orders/make.ts": {
+            "hits": [
+              {
+                "subject": "make#c61a845e",
+                "range": {
+                  "start": {
+                    "line": 0,
+                    "column": 37
+                  },
+                  "end": {
+                    "line": 0,
+                    "column": 45
+                  }
+                }
+              },
+              {
+                "subject": "make#df9c95cb",
+                "range": {
+                  "start": {
+                    "line": 0,
+                    "column": 36
+                  },
+                  "end": {
+                    "line": 0,
+                    "column": 53
+                  }
+                }
+              }
+            ],
+            "explain": [
+              {
+                "term": "syntax {\"pattern\":\"$X as any\"}",
+                "answer": true,
+                "count": 2
+              }
+            ]
+          },
+          "src/contexts/orders/nested/context.ts": {
+            "hits": [],
+            "explain": [
+              {
+                "term": "syntax {\"pattern\":\"$X as any\"}",
+                "answer": false,
+                "count": 0
+              }
+            ]
+          },
+          "src/loose.ts": {
+            "hits": [],
+            "explain": [
+              {
+                "term": "syntax {\"pattern\":\"$X as any\"}",
+                "answer": false,
+                "count": 0
+              }
+            ]
+          },
+          "src/old/thing.ts": {
+            "hits": [
+              {
+                "subject": "thing#12ef5b56",
+                "range": {
+                  "start": {
+                    "line": 0,
+                    "column": 21
+                  },
+                  "end": {
+                    "line": 0,
+                    "column": 29
+                  }
+                }
+              }
+            ],
+            "explain": [
+              {
+                "term": "syntax {\"pattern\":\"$X as any\"}",
+                "answer": true,
+                "count": 1
+              }
+            ]
+          },
+          "src/shared/util.ts": {
+            "hits": [],
+            "explain": [
+              {
+                "term": "syntax {\"pattern\":\"$X as any\"}",
+                "answer": false,
+                "count": 0
+              }
+            ]
+          }
+        },
+        "shared-clean": {
+          "src/billing-ui/view.ts": {
+            "hits": [],
+            "explain": [
+              {
+                "term": "content /TODO/",
+                "answer": false
+              }
+            ]
+          },
+          "src/contexts/billing/context.ts": {
+            "hits": [],
+            "explain": [
+              {
+                "term": "content /TODO/",
+                "answer": false
+              }
+            ]
+          },
+          "src/contexts/billing/pay.ts": {
+            "hits": [],
+            "explain": [
+              {
+                "term": "content /TODO/",
+                "answer": false
+              }
+            ]
+          },
+          "src/contexts/orders/context.ts": {
+            "hits": [],
+            "explain": [
+              {
+                "term": "content /TODO/",
+                "answer": false
+              }
+            ]
+          },
+          "src/contexts/orders/make.ts": {
+            "hits": [],
+            "explain": [
+              {
+                "term": "content /TODO/",
+                "answer": false
+              }
+            ]
+          },
+          "src/contexts/orders/nested/context.ts": {
+            "hits": [],
+            "explain": [
+              {
+                "term": "content /TODO/",
+                "answer": false
+              }
+            ]
+          },
+          "src/loose.ts": {
+            "hits": [],
+            "explain": [
+              {
+                "term": "content /TODO/",
+                "answer": false
+              }
+            ]
+          },
+          "src/old/thing.ts": {
+            "hits": [],
+            "explain": [
+              {
+                "term": "content /TODO/",
+                "answer": false
+              }
+            ]
+          },
+          "src/shared/util.ts": {
+            "hits": [
+              {
+                "subject": null,
+                "range": null
+              }
+            ],
+            "explain": [
+              {
+                "term": "content /TODO/",
+                "answer": true
+              }
+            ]
+          }
+        }
+      },
+      "sectors": [
+        {
+          "name": "src/contexts/billing",
+          "roots": [
+            "src/contexts/billing"
+          ],
+          "files": [
+            "src/contexts/billing/context.ts",
+            "src/contexts/billing/pay.ts"
+          ],
+          "marker": null,
+          "declaration": null,
+          "unmatchedOwns": null
+        },
+        {
+          "name": "src/contexts/orders",
+          "roots": [
+            "src/contexts/orders"
+          ],
+          "files": [
+            "src/contexts/orders/context.ts",
+            "src/contexts/orders/make.ts",
+            "src/contexts/orders/nested/context.ts"
+          ],
+          "marker": null,
+          "declaration": null,
+          "unmatchedOwns": null
+        }
+      ],
+      "legacy": [
+        "src/old/thing.ts"
+      ],
+      "shared": [
+        "src/shared/util.ts"
+      ],
+      "drift": [],
+      "sectorOf": {
+        "src/billing-ui/view.ts": null,
+        "src/contexts/billing/context.ts": "src/contexts/billing",
+        "src/contexts/billing/pay.ts": "src/contexts/billing",
+        "src/contexts/orders/context.ts": "src/contexts/orders",
+        "src/contexts/orders/make.ts": "src/contexts/orders",
+        "src/contexts/orders/nested/context.ts": "src/contexts/orders",
+        "src/loose.ts": null,
+        "src/old/thing.ts": "legacy",
+        "src/shared/util.ts": "shared"
+      }
+    },
+    {
+      "id": "by-marker",
+      "files": [
+        "src/billing-ui/view.ts",
+        "src/contexts/billing/context.ts",
+        "src/contexts/billing/pay.ts",
+        "src/contexts/orders/context.ts",
+        "src/contexts/orders/make.ts",
+        "src/contexts/orders/nested/context.ts",
+        "src/loose.ts",
+        "src/old/thing.ts",
+        "src/shared/util.ts"
+      ],
+      "objectives": {
+        "no-any": {
+          "src/billing-ui/view.ts": {
+            "hits": [
+              {
+                "subject": null,
+                "range": null
+              }
+            ],
+            "explain": [
+              {
+                "term": "content /as any/",
+                "answer": true
+              }
+            ]
+          },
+          "src/contexts/billing/context.ts": {
+            "hits": [],
+            "explain": [
+              {
+                "term": "content /as any/",
+                "answer": false
+              }
+            ]
+          },
+          "src/contexts/billing/pay.ts": {
+            "hits": [
+              {
+                "subject": null,
+                "range": null
+              }
+            ],
+            "explain": [
+              {
+                "term": "content /as any/",
+                "answer": true
+              }
+            ]
+          },
+          "src/contexts/orders/context.ts": {
+            "hits": [],
+            "explain": [
+              {
+                "term": "content /as any/",
+                "answer": false
+              }
+            ]
+          },
+          "src/contexts/orders/make.ts": {
+            "hits": [
+              {
+                "subject": null,
+                "range": null
+              }
+            ],
+            "explain": [
+              {
+                "term": "content /as any/",
+                "answer": true
+              }
+            ]
+          },
+          "src/contexts/orders/nested/context.ts": {
+            "hits": [],
+            "explain": [
+              {
+                "term": "content /as any/",
+                "answer": false
+              }
+            ]
+          },
+          "src/loose.ts": {
+            "hits": [],
+            "explain": [
+              {
+                "term": "content /as any/",
+                "answer": false
+              }
+            ]
+          },
+          "src/old/thing.ts": {
+            "hits": [
+              {
+                "subject": null,
+                "range": null
+              }
+            ],
+            "explain": [
+              {
+                "term": "content /as any/",
+                "answer": true
+              }
+            ]
+          },
+          "src/shared/util.ts": {
+            "hits": [],
+            "explain": [
+              {
+                "term": "content /as any/",
+                "answer": false
+              }
+            ]
+          }
+        }
+      },
+      "sectors": [
+        {
+          "name": "billing",
+          "roots": [
+            "src/contexts/billing",
+            "src/billing-ui",
+            "src/missing"
+          ],
+          "files": [
+            "src/billing-ui/view.ts",
+            "src/contexts/billing/context.ts",
+            "src/contexts/billing/pay.ts"
+          ],
+          "marker": "src/contexts/billing/context.ts",
+          "declaration": null,
+          "unmatchedOwns": [
+            "src/missing/**"
+          ]
+        },
+        {
+          "name": "orders",
+          "roots": [
+            "src/contexts/orders"
+          ],
+          "files": [
+            "src/contexts/orders/context.ts",
+            "src/contexts/orders/make.ts",
+            "src/contexts/orders/nested/context.ts"
+          ],
+          "marker": "src/contexts/orders/context.ts",
+          "declaration": null,
+          "unmatchedOwns": []
+        },
+        {
+          "name": "nested",
+          "roots": [
+            "src/contexts/orders/nested"
+          ],
+          "files": [
+            "src/contexts/orders/nested/context.ts"
+          ],
+          "marker": "src/contexts/orders/nested/context.ts",
+          "declaration": null,
+          "unmatchedOwns": []
+        }
+      ],
+      "legacy": [
+        "src/loose.ts",
+        "src/old/thing.ts",
+        "src/shared/util.ts"
+      ],
+      "shared": [],
+      "drift": [
+        {
+          "file": "src/contexts/orders/nested/context.ts",
+          "sectors": [
+            "nested",
+            "orders"
+          ]
+        }
+      ],
+      "sectorOf": {
+        "src/billing-ui/view.ts": "billing",
+        "src/contexts/billing/context.ts": "billing",
+        "src/contexts/billing/pay.ts": "billing",
+        "src/contexts/orders/context.ts": "orders",
+        "src/contexts/orders/make.ts": "orders",
+        "src/contexts/orders/nested/context.ts": "orders",
+        "src/loose.ts": "legacy",
+        "src/old/thing.ts": "legacy",
+        "src/shared/util.ts": "legacy"
+      }
+    }
+  ]
+}

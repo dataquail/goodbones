@@ -1,0 +1,59 @@
+{
+  "resolve": {
+    "scopes": [
+      {
+        "files": "",
+        "language": "typescript",
+        "options": {
+          "tsconfig": "tsconfig.json"
+        }
+      }
+    ],
+    "unresolved": "off"
+  },
+  "campaigns": {
+    "bad": {
+      "scope": "src/**",
+      "perimeter": {
+        "match": {
+          "content": {
+            "regex": "class"
+          }
+        },
+        "holdout": "declaration",
+        "probes": {
+          "fires": [
+            {
+              "path": "src/a.ts",
+              "source": "class A { legacy() }"
+            }
+          ]
+        }
+      },
+      "objectives": {
+        "x": {
+          "holdout": "file",
+          "match": {
+            "content": {
+              "regex": "legacy"
+            }
+          },
+          "probes": {
+            "fires": [
+              {
+                "path": "src/a.ts",
+                "source": "legacy"
+              }
+            ]
+          }
+        }
+      }
+    }
+  },
+  "tree": {
+    "src/": {
+      "layout": "open",
+      "children": {}
+    }
+  }
+}

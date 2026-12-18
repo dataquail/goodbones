@@ -1,0 +1,5 @@
+{
+  "load": {
+    "error": "<root>/architecture.json: the manifest does not decode:\n  architecture.json:14:3  campaigns: `campaigns` is a list. A campaign is now a map keyed by its id, and what a campaign used to be — a detector with a ledger — is one of its `objectives`: write `campaigns: { <id>: { objectives: { <objective>: { holdout, match, probes } } } }`, with `unit` renamed `holdout` and `detect` renamed `match`."
+  }
+}

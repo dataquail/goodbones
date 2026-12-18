@@ -613,6 +613,28 @@ impl JsRegex {
     }
 }
 
+impl JsRegex {
+    /// `regex.exec(text)?.groups`: each named group by name, in the order the pattern declares
+    /// them, `None` for one that took no part. `None` when the regex does not match; an empty
+    /// map when it matches and names no group (where JavaScript answers `undefined`).
+    pub fn exec_named(&self, text: &str) -> Option<Vec<(String, Option<String>)>> {
+        let found = self.regex.find(text)?;
+        Some(
+            found
+                .named_groups()
+                .map(|(name, range)| {
+                    (
+                        name.to_owned(),
+                        range
+                            .and_then(|range| text.get(range))
+                            .map(ToOwned::to_owned),
+                    )
+                })
+                .collect(),
+        )
+    }
+}
+
 impl fmt::Debug for JsRegex {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(formatter, "/{}/{}", self.source, self.flags)

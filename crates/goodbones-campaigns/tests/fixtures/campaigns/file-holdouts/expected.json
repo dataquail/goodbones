@@ -1,0 +1,234 @@
+{
+  "load": {
+    "ok": true
+  },
+  "lowered": [
+    {
+      "name": "campaign/out-of-legacy",
+      "id": "out-of-legacy",
+      "title": "Out of legacy/",
+      "why": "Nothing new under legacy/.",
+      "owner": "@team",
+      "scope": [
+        "^src(/.*)?"
+      ],
+      "extensions": [],
+      "phases": [],
+      "objectives": [
+        {
+          "name": "campaign/out-of-legacy/no-legacy-files",
+          "id": "no-legacy-files",
+          "campaign": "out-of-legacy",
+          "message": "Move it.",
+          "holdout": "file",
+          "match": {
+            "path": {
+              "file": [
+                "^src/legacy/"
+              ]
+            }
+          },
+          "probes": {
+            "fires": [
+              {
+                "path": "src/legacy/a.ts"
+              }
+            ],
+            "ignores": [
+              {
+                "path": "src/modern/a.ts"
+              }
+            ]
+          }
+        },
+        {
+          "name": "campaign/out-of-legacy/no-console",
+          "id": "no-console",
+          "campaign": "out-of-legacy",
+          "message": "Move it.",
+          "intent": "Logs go through the logger.",
+          "holdout": "file",
+          "match": {
+            "all": [
+              {
+                "content": {
+                  "regex": "console\\.log\\("
+                }
+              },
+              {
+                "not": {
+                  "path": {
+                    "file": [
+                      "\\.test\\.ts$"
+                    ]
+                  }
+                }
+              }
+            ]
+          },
+          "probes": {
+            "fires": [
+              {
+                "path": "src/a.ts",
+                "source": "console.log(1)"
+              }
+            ],
+            "ignores": [
+              {
+                "path": "src/a.test.ts",
+                "source": "console.log(1)"
+              }
+            ]
+          }
+        }
+      ],
+      "onComplete": "keep"
+    }
+  ],
+  "campaigns": [
+    {
+      "id": "out-of-legacy",
+      "files": [
+        "src/legacy/old.ts",
+        "src/modern/new.test.ts",
+        "src/modern/new.ts",
+        "src/util.ts"
+      ],
+      "objectives": {
+        "no-legacy-files": {
+          "src/legacy/old.ts": {
+            "hits": [
+              {
+                "subject": null,
+                "range": null
+              }
+            ],
+            "explain": [
+              {
+                "term": "path /^src\\/legacy\\//",
+                "answer": true
+              }
+            ]
+          },
+          "src/modern/new.test.ts": {
+            "hits": [],
+            "explain": [
+              {
+                "term": "path /^src\\/legacy\\//",
+                "answer": false
+              }
+            ]
+          },
+          "src/modern/new.ts": {
+            "hits": [],
+            "explain": [
+              {
+                "term": "path /^src\\/legacy\\//",
+                "answer": false
+              }
+            ]
+          },
+          "src/util.ts": {
+            "hits": [],
+            "explain": [
+              {
+                "term": "path /^src\\/legacy\\//",
+                "answer": false
+              }
+            ]
+          }
+        },
+        "no-console": {
+          "src/legacy/old.ts": {
+            "hits": [
+              {
+                "subject": null,
+                "range": null
+              }
+            ],
+            "explain": [
+              {
+                "term": "content /console\\.log\\(/",
+                "answer": true
+              },
+              {
+                "term": "not path /\\.test\\.ts$/",
+                "answer": false
+              }
+            ]
+          },
+          "src/modern/new.test.ts": {
+            "hits": [],
+            "explain": [
+              {
+                "term": "content /console\\.log\\(/",
+                "answer": true
+              },
+              {
+                "term": "not path /\\.test\\.ts$/",
+                "answer": true
+              }
+            ]
+          },
+          "src/modern/new.ts": {
+            "hits": [],
+            "explain": [
+              {
+                "term": "content /console\\.log\\(/",
+                "answer": false
+              },
+              {
+                "term": "not path /\\.test\\.ts$/",
+                "answer": false
+              }
+            ]
+          },
+          "src/util.ts": {
+            "hits": [
+              {
+                "subject": null,
+                "range": null
+              }
+            ],
+            "explain": [
+              {
+                "term": "content /console\\.log\\(/",
+                "answer": true
+              },
+              {
+                "term": "not path /\\.test\\.ts$/",
+                "answer": false
+              }
+            ]
+          }
+        }
+      },
+      "sectors": [
+        {
+          "name": "scope",
+          "roots": [
+            ""
+          ],
+          "files": [
+            "src/legacy/old.ts",
+            "src/modern/new.test.ts",
+            "src/modern/new.ts",
+            "src/util.ts"
+          ],
+          "marker": null,
+          "declaration": null,
+          "unmatchedOwns": null
+        }
+      ],
+      "legacy": [],
+      "shared": [],
+      "drift": [],
+      "sectorOf": {
+        "src/legacy/old.ts": "scope",
+        "src/modern/new.test.ts": "scope",
+        "src/modern/new.ts": "scope",
+        "src/util.ts": "scope"
+      }
+    }
+  ]
+}

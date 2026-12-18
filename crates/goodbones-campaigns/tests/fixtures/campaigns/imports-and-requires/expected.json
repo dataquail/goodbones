@@ -1,0 +1,440 @@
+{
+  "load": {
+    "ok": true
+  },
+  "lowered": [
+    {
+      "name": "campaign/no-knex",
+      "id": "no-knex",
+      "scope": [
+        "^src(/.*)?"
+      ],
+      "extensions": [],
+      "phases": [],
+      "objectives": [
+        {
+          "name": "campaign/no-knex/imports-knex",
+          "id": "imports-knex",
+          "campaign": "no-knex",
+          "message": "imports-knex (no-knex)",
+          "holdout": "file",
+          "match": {
+            "imports": {
+              "resolves": {
+                "external": "knex"
+              },
+              "symbols": [
+                "default"
+              ]
+            }
+          },
+          "probes": {
+            "fires": [
+              {
+                "path": "src/a.ts",
+                "source": "import knex from 'knex';",
+                "edges": {
+                  "knex": {
+                    "external": "knex"
+                  }
+                }
+              }
+            ],
+            "ignores": []
+          }
+        },
+        {
+          "name": "campaign/no-knex/imports-db",
+          "id": "imports-db",
+          "campaign": "no-knex",
+          "message": "imports-db (no-knex)",
+          "holdout": "file",
+          "match": {
+            "imports": {
+              "resolves": "^src/db(/.*)?"
+            }
+          },
+          "probes": {
+            "fires": [
+              {
+                "path": "src/a.ts",
+                "source": "import { q } from './db/q.js';",
+                "edges": {
+                  "./db/q.js": "src/db/q.ts"
+                }
+              }
+            ],
+            "ignores": []
+          }
+        },
+        {
+          "name": "campaign/no-knex/calls-through-db",
+          "id": "calls-through-db",
+          "campaign": "no-knex",
+          "message": "calls-through-db (no-knex)",
+          "holdout": "match",
+          "match": {
+            "syntax": {
+              "rule": {
+                "pattern": "$DB.query($$$)"
+              },
+              "where": {
+                "DB": {
+                  "binding": {
+                    "resolves": "^src/db(/.*)?",
+                    "member": [
+                      "db"
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          "probes": {
+            "fires": [
+              {
+                "path": "src/a.ts",
+                "source": "import { db } from './db/q.js';\ndb.query(1);",
+                "edges": {
+                  "./db/q.js": "src/db/q.ts"
+                }
+              }
+            ],
+            "ignores": []
+          }
+        },
+        {
+          "name": "campaign/no-knex/has-test",
+          "id": "has-test",
+          "campaign": "no-knex",
+          "message": "has-test (no-knex)",
+          "holdout": "file",
+          "match": {
+            "all": [
+              {
+                "path": {
+                  "file": [
+                    "^src/services/[^/]+\\.ts$"
+                  ]
+                }
+              },
+              {
+                "not": {
+                  "requires": [
+                    "{base}.test.ts"
+                  ]
+                }
+              }
+            ]
+          },
+          "probes": {
+            "fires": [
+              {
+                "path": "src/services/a.ts",
+                "files": []
+              }
+            ],
+            "ignores": [
+              {
+                "path": "src/services/b.ts",
+                "files": [
+                  "src/services/b.test.ts"
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "onComplete": "keep"
+    }
+  ],
+  "campaigns": [
+    {
+      "id": "no-knex",
+      "files": [
+        "src/db/q.ts",
+        "src/repo.ts",
+        "src/services/billing.ts",
+        "src/services/orders.test.ts",
+        "src/services/orders.ts"
+      ],
+      "objectives": {
+        "imports-knex": {
+          "src/db/q.ts": {
+            "hits": [],
+            "explain": [
+              {
+                "term": "imports external knex { default }",
+                "answer": false
+              }
+            ]
+          },
+          "src/repo.ts": {
+            "hits": [
+              {
+                "subject": null,
+                "range": null
+              }
+            ],
+            "explain": [
+              {
+                "term": "imports external knex { default }",
+                "answer": true
+              }
+            ]
+          },
+          "src/services/billing.ts": {
+            "hits": [],
+            "explain": [
+              {
+                "term": "imports external knex { default }",
+                "answer": false
+              }
+            ]
+          },
+          "src/services/orders.test.ts": {
+            "hits": [],
+            "explain": [
+              {
+                "term": "imports external knex { default }",
+                "answer": false
+              }
+            ]
+          },
+          "src/services/orders.ts": {
+            "hits": [],
+            "explain": [
+              {
+                "term": "imports external knex { default }",
+                "answer": false
+              }
+            ]
+          }
+        },
+        "imports-db": {
+          "src/db/q.ts": {
+            "hits": [],
+            "explain": [
+              {
+                "term": "imports /^src\\/db(\\/.*)?/",
+                "answer": false
+              }
+            ]
+          },
+          "src/repo.ts": {
+            "hits": [
+              {
+                "subject": null,
+                "range": null
+              }
+            ],
+            "explain": [
+              {
+                "term": "imports /^src\\/db(\\/.*)?/",
+                "answer": true
+              }
+            ]
+          },
+          "src/services/billing.ts": {
+            "hits": [],
+            "explain": [
+              {
+                "term": "imports /^src\\/db(\\/.*)?/",
+                "answer": false
+              }
+            ]
+          },
+          "src/services/orders.test.ts": {
+            "hits": [],
+            "explain": [
+              {
+                "term": "imports /^src\\/db(\\/.*)?/",
+                "answer": false
+              }
+            ]
+          },
+          "src/services/orders.ts": {
+            "hits": [],
+            "explain": [
+              {
+                "term": "imports /^src\\/db(\\/.*)?/",
+                "answer": false
+              }
+            ]
+          }
+        },
+        "calls-through-db": {
+          "src/db/q.ts": {
+            "hits": [],
+            "explain": [
+              {
+                "term": "syntax {\"pattern\":\"$DB.query($$$)\"}",
+                "answer": false,
+                "count": 0
+              }
+            ]
+          },
+          "src/repo.ts": {
+            "hits": [
+              {
+                "subject": "r#ab403d0a",
+                "range": {
+                  "start": {
+                    "line": 2,
+                    "column": 23
+                  },
+                  "end": {
+                    "line": 2,
+                    "column": 34
+                  }
+                }
+              }
+            ],
+            "explain": [
+              {
+                "term": "syntax {\"pattern\":\"$DB.query($$$)\"}",
+                "answer": true,
+                "count": 1
+              }
+            ]
+          },
+          "src/services/billing.ts": {
+            "hits": [],
+            "explain": [
+              {
+                "term": "syntax {\"pattern\":\"$DB.query($$$)\"}",
+                "answer": false,
+                "count": 0
+              }
+            ]
+          },
+          "src/services/orders.test.ts": {
+            "hits": [],
+            "explain": [
+              {
+                "term": "syntax {\"pattern\":\"$DB.query($$$)\"}",
+                "answer": false,
+                "count": 0
+              }
+            ]
+          },
+          "src/services/orders.ts": {
+            "hits": [],
+            "explain": [
+              {
+                "term": "syntax {\"pattern\":\"$DB.query($$$)\"}",
+                "answer": false,
+                "count": 0
+              }
+            ]
+          }
+        },
+        "has-test": {
+          "src/db/q.ts": {
+            "hits": [],
+            "explain": [
+              {
+                "term": "path /^src\\/services\\/[^/]+\\.ts$/",
+                "answer": false
+              },
+              {
+                "term": "not requires {base}.test.ts",
+                "answer": false
+              }
+            ]
+          },
+          "src/repo.ts": {
+            "hits": [],
+            "explain": [
+              {
+                "term": "path /^src\\/services\\/[^/]+\\.ts$/",
+                "answer": false
+              },
+              {
+                "term": "not requires {base}.test.ts",
+                "answer": false
+              }
+            ]
+          },
+          "src/services/billing.ts": {
+            "hits": [
+              {
+                "subject": null,
+                "range": null
+              }
+            ],
+            "explain": [
+              {
+                "term": "path /^src\\/services\\/[^/]+\\.ts$/",
+                "answer": true
+              },
+              {
+                "term": "not requires {base}.test.ts",
+                "answer": false
+              }
+            ]
+          },
+          "src/services/orders.test.ts": {
+            "hits": [
+              {
+                "subject": null,
+                "range": null
+              }
+            ],
+            "explain": [
+              {
+                "term": "path /^src\\/services\\/[^/]+\\.ts$/",
+                "answer": true
+              },
+              {
+                "term": "not requires {base}.test.ts",
+                "answer": false
+              }
+            ]
+          },
+          "src/services/orders.ts": {
+            "hits": [],
+            "explain": [
+              {
+                "term": "path /^src\\/services\\/[^/]+\\.ts$/",
+                "answer": true
+              },
+              {
+                "term": "not requires {base}.test.ts",
+                "answer": true
+              }
+            ]
+          }
+        }
+      },
+      "sectors": [
+        {
+          "name": "scope",
+          "roots": [
+            ""
+          ],
+          "files": [
+            "src/db/q.ts",
+            "src/repo.ts",
+            "src/services/billing.ts",
+            "src/services/orders.test.ts",
+            "src/services/orders.ts"
+          ],
+          "marker": null,
+          "declaration": null,
+          "unmatchedOwns": null
+        }
+      ],
+      "legacy": [],
+      "shared": [],
+      "drift": [],
+      "sectorOf": {
+        "src/db/q.ts": "scope",
+        "src/repo.ts": "scope",
+        "src/services/billing.ts": "scope",
+        "src/services/orders.test.ts": "scope",
+        "src/services/orders.ts": "scope"
+      }
+    }
+  ]
+}

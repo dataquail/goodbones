@@ -1,0 +1,5 @@
+{
+  "load": {
+    "thrown": "campaign \"bad\" carries an `endState` over a `marker` perimeter. A marker may list the globs it owns, so a sector may have several roots, and a sector-relative tree needs one: use a `glob`, `file` or `nx` perimeter, or reach one root first with a `oneRoot` objective."
+  }
+}

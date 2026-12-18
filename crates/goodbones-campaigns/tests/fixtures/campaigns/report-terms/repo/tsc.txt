@@ -1,0 +1,5 @@
+src/a.ts(2,10): error TS2304: Cannot find name 'missing'.
+  continued line
+src/a.ts(4,13): error TS2304: Cannot find name 'other'.
+src/b.ts(2,16): error TS2551: Property 'y'.
+src/b.ts(2,16): error TS9999: Ignored.

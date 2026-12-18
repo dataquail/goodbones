@@ -1,0 +1,5 @@
+{
+  "load": {
+    "thrown": "campaign \"bad\" phase \"a\" names an objective \"missing\" the campaign does not declare."
+  }
+}

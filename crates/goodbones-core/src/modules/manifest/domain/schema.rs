@@ -8,6 +8,7 @@
 //! union reports against the members whose type the value has, or, when none has it, lists what
 //! was expected.
 
+use crate::kernel::js_regex::JsRegex;
 use crate::kernel::manifest_path::{ManifestPath, Segment};
 use crate::kernel::value::{Value, js_number, json_quote};
 
@@ -35,6 +36,25 @@ pub enum Schema {
     Union(Vec<Schema>),
     /// A schema built on demand, for the recursive tree node.
     Lazy(fn() -> Schema),
+    /// `Schema.Literal(true)`.
+    True,
+    /// String keys that must pass a schema of their own, to values of another. A key that fails is
+    /// reported as Effect reports it, `Unexpected key with value …`, and its value is not checked.
+    KeyedRecord(Box<Schema>, Box<Schema>),
+    /// A schema with a check that runs once the value has passed it: `.check(…)`.
+    Refine(Box<Schema>, Refinement),
+}
+
+/// A check on a value that already has its schema's shape.
+pub enum Refinement {
+    /// `Schema.isPattern(/…/u)`: the source as Effect prints it.
+    Pattern(&'static str),
+    /// `Schema.isMinLength(n)`.
+    MinLength(usize),
+    /// `Schema.isGreaterThanOrEqualTo(n)`.
+    GreaterThanOrEqualTo(f64),
+    /// `Schema.makeFilter(…)`: each issue's path below the value, and its message.
+    Filter(fn(&Value) -> Vec<(ManifestPath, String)>),
 }
 
 /// One refusal: where, and the message.
@@ -79,6 +99,17 @@ enum Class {
     Object,
 }
 
+fn flatten_union(members: &[Schema]) -> Vec<&Schema> {
+    let mut out = Vec::new();
+    for member in members {
+        match member {
+            Schema::Union(inner) => out.extend(flatten_union(inner)),
+            other => out.push(other),
+        }
+    }
+    out
+}
+
 fn class_of(value: &Value) -> Class {
     match value {
         Value::Null => Class::Null,
@@ -109,6 +140,9 @@ impl Schema {
             Schema::Record(_) | Schema::Struct(_) => Some(Class::Object),
             Schema::Union(_) => None,
             Schema::Lazy(build) => build().class(),
+            Schema::True => Some(Class::Boolean),
+            Schema::KeyedRecord(..) => Some(Class::Object),
+            Schema::Refine(inner, _) => inner.class(),
         }
     }
 
@@ -137,6 +171,9 @@ impl Schema {
                 }
             }
             Schema::Lazy(build) => build().expected(into),
+            Schema::True => push("true".to_owned()),
+            Schema::KeyedRecord(..) => push("object".to_owned()),
+            Schema::Refine(inner, _) => inner.expected(into),
         }
     }
 }
@@ -159,6 +196,78 @@ fn with(path: &[Segment], segment: Segment) -> ManifestPath {
     let mut out = path.to_vec();
     out.push(segment);
     out
+}
+
+fn refine(refinement: &Refinement, value: &Value, path: &[Segment], issues: &mut Vec<Issue>) {
+    match refinement {
+        Refinement::Pattern(source) => {
+            let holds = match (value, JsRegex::new(source)) {
+                (Value::String(text), Ok(pattern)) => pattern.test(text),
+                _ => false,
+            };
+            if !holds {
+                issues.push(mismatch(
+                    path,
+                    &format!("a string matching the RegExp {source}"),
+                    value,
+                ));
+            }
+        }
+        Refinement::MinLength(least) => {
+            let length = match value {
+                Value::Array(items) => items.len(),
+                Value::String(text) => text.encode_utf16().count(),
+                _ => 0,
+            };
+            if length < *least {
+                issues.push(mismatch(
+                    path,
+                    &format!("a value with a length of at least {least}"),
+                    value,
+                ));
+            }
+        }
+        Refinement::GreaterThanOrEqualTo(floor) => {
+            if matches!(value, Value::Number(number) if number < floor) {
+                issues.push(mismatch(
+                    path,
+                    &format!("a value greater than or equal to {}", js_number(*floor)),
+                    value,
+                ));
+            }
+        }
+        Refinement::Filter(filter) => {
+            for (below, message) in filter(value) {
+                let mut at = path.to_vec();
+                at.extend(below);
+                issues.push(issue(&at, message));
+            }
+        }
+    }
+}
+
+/// Effect's union leaves out a struct member whose literal field the value does not carry, or
+/// carries with another value: `{ lines: true }` is no candidate for `{ lines: false }`.
+fn excluded_by_sentinel(member: &Schema, value: &Value) -> bool {
+    let built;
+    let member = match member {
+        Schema::Lazy(build) => {
+            built = build();
+            &built
+        }
+        other => other,
+    };
+    let (Schema::Struct(fields), Value::Object(object)) = (member, value) else {
+        return false;
+    };
+    fields.iter().filter(|field| !field.optional).any(|field| {
+        let found = object.get(field.name);
+        match &field.schema {
+            Schema::True => !matches!(found, Some(Value::Bool(true))),
+            Schema::Literals([only]) => !matches!(found, Some(Value::String(text)) if text == only),
+            _ => false,
+        }
+    })
 }
 
 /// Every issue `value` has against `schema`, in Effect's order.
@@ -229,11 +338,44 @@ pub fn check(schema: &Schema, value: &Value, path: &[Segment], issues: &mut Vec<
             }
             _ => issues.push(mismatch(path, "object", value)),
         },
+        Schema::True => {
+            if !matches!(value, Value::Bool(true)) {
+                issues.push(mismatch(path, "true", value));
+            }
+        }
+        Schema::KeyedRecord(key_schema, item) => match value {
+            Value::Object(object) => {
+                for (key, one) in object.iter() {
+                    let at = with(path, Segment::from(key.as_str()));
+                    let mut own = Vec::new();
+                    check(key_schema, &Value::String(key.clone()), &at, &mut own);
+                    if own.is_empty() {
+                        check(item, one, &at, issues);
+                    } else {
+                        issues.push(issue(
+                            &at,
+                            format!("Unexpected key with value {}", format_value(one)),
+                        ));
+                    }
+                }
+            }
+            _ => issues.push(mismatch(path, "object", value)),
+        },
+        Schema::Refine(inner, refinement) => {
+            let before = issues.len();
+            check(inner, value, path, issues);
+            if issues.len() == before {
+                refine(refinement, value, path, issues);
+            }
+        }
         Schema::Union(members) => {
             let class = class_of(value);
-            let candidates: Vec<&Schema> = members
-                .iter()
+            // Effect flattens a union nested in a union into its members.
+            let flattened = flatten_union(members);
+            let candidates: Vec<&Schema> = flattened
+                .into_iter()
                 .filter(|member| member.class().is_none_or(|one| one == class))
+                .filter(|member| !excluded_by_sentinel(member, value))
                 .collect();
             if candidates.is_empty() {
                 let mut expected = Vec::new();
@@ -305,6 +447,69 @@ mod tests {
                 "[Key(\"resolve\")]: Expected object, got 5",
                 "[Key(\"baseline\")]: Expected string, got 1",
                 "[Key(\"tree\")]: Expected object, got 5",
+            ]
+        );
+    }
+
+    #[test]
+    fn names_every_member_of_a_union_nested_in_a_union() {
+        use super::Schema;
+        let globs = Schema::Union(vec![
+            Schema::String,
+            Schema::Array(Box::new(Schema::String)),
+        ]);
+        let scope = Schema::Union(vec![
+            globs,
+            Schema::Struct(vec![required("path", Schema::String)]),
+        ]);
+        let mut issues = Vec::new();
+        check(&scope, &Value::Number(5.0), &[], &mut issues);
+        let messages: Vec<&str> = issues.iter().map(|one| one.message.as_str()).collect();
+        assert_eq!(messages, vec!["Expected string | array | object, got 5"]);
+    }
+
+    #[test]
+    fn refines_and_leaves_out_members_whose_literal_the_value_does_not_carry() {
+        use super::{Refinement, Schema};
+        let measure = Schema::Union(vec![
+            Schema::Struct(vec![required("lines", Schema::True)]),
+            Schema::Struct(vec![required("command", Schema::String)]),
+        ]);
+        let ids = Schema::KeyedRecord(
+            Box::new(Schema::Refine(
+                Box::new(Schema::String),
+                Refinement::Pattern("^[a-z]+$"),
+            )),
+            Box::new(Schema::Refine(
+                Box::new(Schema::Finite),
+                Refinement::GreaterThanOrEqualTo(0.0),
+            )),
+        );
+        let schema = Schema::Struct(vec![
+            required("measure", measure),
+            required("ids", ids),
+            required(
+                "sources",
+                Schema::Refine(
+                    Box::new(Schema::Array(Box::new(Schema::String))),
+                    Refinement::MinLength(1),
+                ),
+            ),
+        ]);
+        let value = Value::from_serde(&serde_json::json!({
+            "measure": { "lines": false }, "ids": { "Bad": 1, "ok": -1 }, "sources": []
+        }));
+        let mut issues = Vec::new();
+        check(&schema, &value, &[], &mut issues);
+        let shown: Vec<String> = issues.iter().map(|one| one.message.clone()).collect();
+        assert_eq!(
+            shown,
+            [
+                "Unexpected key with value false",
+                "Missing key",
+                "Unexpected key with value 1",
+                "Expected a value greater than or equal to 0, got -1",
+                "Expected a value with a length of at least 1, got []",
             ]
         );
     }

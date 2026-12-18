@@ -113,4 +113,25 @@ describe("discovery and options", { concurrent: false }, () => {
     expect(named.code).toBe(1);
     expect(named.json.unresolved.map((one) => one.specifier)).toEqual(["also-nowhere"]);
   });
+
+  // A bin may carry more packs than a manifest names; only those it names are walked.
+  it("walks only the files of the languages its scopes name", () => {
+    repo.write("src/server.ts", imports("./app.ts"));
+    repo.write("src/native.rs", "pub fn native() {}\n");
+    repo.write("src/Cargo.toml", '[package]\nname = "native"\n');
+    repo.writeManifest({
+      resolve: { scopes: [repo.profile.scope], unresolved: "error" },
+      tree: {
+        "src/": {
+          message: "src/ is its two modules.",
+          children: { "app.ts": {}, "server.ts": {} },
+        },
+      },
+    });
+
+    const { code, json, stderr } = check(repo, ["src"]);
+    expect(json.files, stderr).toBe(2);
+    expect(json.violations).toEqual([]);
+    expect(code).toBe(0);
+  });
 });

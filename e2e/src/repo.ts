@@ -37,7 +37,7 @@ export type ManifestContent = string | Readonly<Record<string, unknown>>;
 export type RepoOptions = {
   readonly profile?: Profile;
   readonly files?: Readonly<Record<string, FileContent>>;
-  // Externals to stub under `node_modules/`, each with the subpaths it exposes.
+  // The externals the source uses, each with the subpaths it exposes.
   readonly packages?: Readonly<Record<string, ReadonlyArray<string>>>;
   readonly manifest?: ManifestContent;
   readonly manifestFormat?: ManifestFormat;
@@ -80,8 +80,21 @@ export const createRepo = (options: RepoOptions = {}): Repo => {
     writeFileSync(at(file), text);
   };
 
+  // The source files written so far, which the profile's derived files follow.
+  const sources = new Set<string>();
+
+  const derive = (): void => {
+    for (const [file, text] of Object.entries(profile.derived([...sources].sort()))) {
+      writeText(file, text);
+    }
+  };
+
   const write = (file: string, content: FileContent): void => {
     writeText(file, typeof content === "string" ? content : profile.render(content));
+
+    if (!file.endsWith(profile.extension) || sources.has(file)) return;
+    sources.add(file);
+    derive();
   };
 
   const writeManifest = (content: ManifestContent, format: ManifestFormat = "yaml"): string => {
@@ -91,10 +104,8 @@ export const createRepo = (options: RepoOptions = {}): Repo => {
     return file;
   };
 
-  for (const [file, text] of Object.entries(profile.support)) writeText(file, text);
-
-  for (const [name, subpaths] of Object.entries(options.packages ?? {})) {
-    for (const [file, text] of Object.entries(profile.stub(name, subpaths))) writeText(file, text);
+  for (const [file, text] of Object.entries(profile.support(options.packages ?? {}))) {
+    writeText(file, text);
   }
 
   for (const [file, content] of Object.entries(options.files ?? {})) write(file, content);
@@ -111,6 +122,12 @@ export const createRepo = (options: RepoOptions = {}): Repo => {
     exists: (file) => existsSync(at(file)),
     remove: (file) => {
       rmSync(at(file), { force: true, recursive: true });
+
+      for (const one of sources) {
+        if (one === file || one.startsWith(`${file}/`)) sources.delete(one);
+      }
+
+      derive();
     },
     dispose: () => {
       // Dev-only: `E2E_KEEP_FIXTURES=<dir>` copies each fixture there, as it stands when its

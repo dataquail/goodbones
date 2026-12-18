@@ -1,13 +1,12 @@
 #![forbid(unsafe_code)]
 //! The `architecture` bin: a drop-in for the npm one, at parity with it (ADR 3). This is the
 //! composition root: it reads the process (the working directory, argv, the environment), builds
-//! the TypeScript pack, the live file system and the walker, and hands them to `run`.
+//! the TypeScript and Rust packs, the live file system and the walker, and hands them to `run`.
 
 // The crates ADR 3 lets this one name, named until the code that uses them lands.
 use goodbones_campaigns as _;
 use goodbones_cargo as _;
 use goodbones_js as _;
-use goodbones_rust as _;
 
 mod composition;
 mod domain;
@@ -25,8 +24,6 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use goodbones_core::infrastructure::FileSystemLive;
 use goodbones_core::kernel::ordering::Collation;
-use goodbones_core::ports::Language;
-use goodbones_typescript::typescript_language;
 
 use crate::host::Host;
 use crate::infrastructure::{FileWriterLive, TerminalLive, WorkspaceLive};
@@ -49,15 +46,15 @@ fn main() -> ExitCode {
         .map(|one| one.to_string_lossy().into_owned())
         .collect();
 
-    let typescript = typescript_language();
-    let languages: [&dyn Language; 1] = [&typescript];
+    let file_system = FileSystemLive::new(&repo_root);
+    let packs = composition::packs(&file_system);
+    let languages = packs.languages();
     let collation = Collation::from_env(
         env("LC_ALL").as_deref(),
         env("LC_MESSAGES").as_deref(),
         env("LANG").as_deref(),
     );
-    let file_system = FileSystemLive::new(&repo_root);
-    let workspace = WorkspaceLive::new(repo_root.clone(), &languages, &collation);
+    let workspace = WorkspaceLive::new(repo_root.clone(), &collation);
     #[allow(clippy::cast_precision_loss)]
     let clock = SystemTime::now()
         .duration_since(UNIX_EPOCH)

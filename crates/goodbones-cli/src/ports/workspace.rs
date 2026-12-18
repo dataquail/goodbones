@@ -3,12 +3,22 @@
 
 use goodbones_core::infrastructure::{PackageRoot, WalkError};
 use goodbones_core::modules::policy::domain::report::ManifestIdentity;
+use goodbones_core::ports::Language;
 
 pub trait Workspace {
-    /// The source files under `roots`, of the loaded languages, sorted (`listSourceFiles`).
-    fn source_files(&self, roots: &[String]) -> Result<Vec<String>, WalkError>;
-    /// The packages under and above `roots` (`listPackageRoots`).
-    fn package_roots(&self, roots: &[String]) -> Result<Vec<PackageRoot>, WalkError>;
+    /// The source files under `roots`, of `languages` (a policy's: the ones it reaches), sorted
+    /// (`listSourceFiles`).
+    fn source_files(
+        &self,
+        languages: &[&dyn Language],
+        roots: &[String],
+    ) -> Result<Vec<String>, WalkError>;
+    /// The packages of `languages` under and above `roots` (`listPackageRoots`).
+    fn package_roots(
+        &self,
+        languages: &[&dyn Language],
+        roots: &[String],
+    ) -> Result<Vec<PackageRoot>, WalkError>;
     /// Whether a repo-relative or absolute path exists.
     fn exists(&self, path: &str) -> bool;
     /// Whether it is a folder (following links).

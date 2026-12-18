@@ -49,11 +49,11 @@ fn invoke(
     fake_writer: bool,
 ) -> (Result<(), CliFailure>, TerminalFake, FileWriterFake) {
     let repo_root = root.canonicalize().unwrap().to_string_lossy().into_owned();
-    let typescript = typescript_language();
-    let languages: [&dyn Language; 1] = [&typescript];
-    let collation = Collation::root();
     let file_system = FileSystemLive::new(&repo_root);
-    let workspace = WorkspaceLive::new(repo_root.clone(), &languages, &collation);
+    let packs = crate::composition::packs(&file_system);
+    let languages = packs.languages();
+    let collation = Collation::root();
+    let workspace = WorkspaceLive::new(repo_root.clone(), &collation);
     let terminal = TerminalFake::answering(answers);
     let writer = FileWriterFake::default();
     let result = {
@@ -163,6 +163,66 @@ fn the_flags_are_refused_as_the_typescript_bin_refuses_them() {
     );
 }
 
+#[test]
+fn a_typescript_manifest_never_walks_the_rust_packs_files() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    write(root, "tsconfig.json", "{}");
+    write(root, "src/index.ts", "export const a = 1;\n");
+    write(root, "src/native.rs", "pub fn a() {}\n");
+    write(
+        root,
+        "architecture.yaml",
+        "resolve: { scopes: [{ files: \"\", language: typescript, options: { tsconfig: tsconfig.json } }] }\ntree: { src/: { message: closed, children: { index.ts: {} } } }\n",
+    );
+    let (result, terminal, _) = invoke(root, &["check", "src"], &[], false);
+    assert_eq!(result, Ok(()), "{}", terminal.stdout.borrow());
+    assert!(
+        terminal
+            .stdout
+            .borrow()
+            .ends_with("\n1 files, 0 violations\n")
+    );
+}
+
+#[test]
+fn a_rust_manifest_walks_the_rust_packs_files_alone() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    write(root, "Cargo.toml", "[package]\nname = \"a\"\n");
+    write(root, "src/lib.rs", "");
+    write(root, "src/index.ts", "export const a = 1;\n");
+    write(
+        root,
+        "architecture.yaml",
+        "resolve: { scopes: [{ files: \"\", language: rust }] }\ntree: { src/: { message: closed, children: { lib.rs: {} } } }\n",
+    );
+    let (result, terminal, _) = invoke(root, &["check", "src"], &[], false);
+    assert_eq!(result, Ok(()), "{}", terminal.stdout.borrow());
+}
+
+#[test]
+fn infer_with_no_manifest_reads_typescript_packages_alone() {
+    let infer = |cargo: bool| {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        write(root, "tsconfig.json", "{}");
+        write(root, "packages/a/package.json", "{}");
+        write(root, "packages/a/src/x.ts", "export const x = 1;\n");
+        write(root, "packages/b/y.ts", "export const y = 1;\n");
+        if cargo {
+            write(root, "packages/b/Cargo.toml", "[package]\nname = \"b\"\n");
+            write(root, "packages/b/src/lib.rs", "");
+            // A folder of Rust alone is no root of a TypeScript repository.
+            write(root, "crates/c/src/lib.rs", "");
+        }
+        let (result, terminal, _) = invoke(root, &["infer", "--exhaustive"], &[], false);
+        assert_eq!(result, Ok(()));
+        terminal.stdout.take()
+    };
+    assert_eq!(infer(true), infer(false));
+}
+
 #[cfg(unix)]
 #[test]
 fn infer_fails_on_a_folder_it_cannot_walk_as_the_typescript_bin_does() {
@@ -193,7 +253,7 @@ fn infer_writes_nothing_when_standard_input_ends_under_a_question() {
     let collation = Collation::root();
     let repo_root = root.to_string_lossy().into_owned();
     let file_system = FileSystemLive::new(&repo_root);
-    let workspace = WorkspaceLive::new(repo_root.clone(), &languages, &collation);
+    let workspace = WorkspaceLive::new(repo_root.clone(), &collation);
     let terminal = TerminalFake::closing_after(&[]);
     let writer = FileWriterFake::default();
     let host = Host {
@@ -228,7 +288,7 @@ fn the_notice_off_a_terminal_stands_when_infer_then_fails() {
     let languages: [&dyn Language; 1] = [&typescript];
     let collation = Collation::root();
     let file_system = FileSystemLive::new(&repo_root);
-    let workspace = WorkspaceLive::new(repo_root.clone(), &languages, &collation);
+    let workspace = WorkspaceLive::new(repo_root.clone(), &collation);
     let terminal = TerminalFake::default();
     let writer = FileWriterFake::failing("EACCES: permission denied, open 'architecture.yaml'");
     let host = Host {

@@ -14,19 +14,13 @@ use crate::ports::Workspace;
 
 pub struct WorkspaceLive<'w> {
     repo_root: String,
-    languages: &'w [&'w dyn Language],
     collation: &'w Collation,
 }
 
 impl<'w> WorkspaceLive<'w> {
-    pub fn new(
-        repo_root: impl Into<String>,
-        languages: &'w [&'w dyn Language],
-        collation: &'w Collation,
-    ) -> Self {
+    pub fn new(repo_root: impl Into<String>, collation: &'w Collation) -> Self {
         Self {
             repo_root: repo_root.into(),
-            languages,
             collation,
         }
     }
@@ -37,17 +31,20 @@ impl<'w> WorkspaceLive<'w> {
 }
 
 impl Workspace for WorkspaceLive<'_> {
-    fn source_files(&self, roots: &[String]) -> Result<Vec<String>, WalkError> {
-        list_source_files(Path::new(&self.repo_root), roots, self.languages, &[])
+    fn source_files(
+        &self,
+        languages: &[&dyn Language],
+        roots: &[String],
+    ) -> Result<Vec<String>, WalkError> {
+        list_source_files(Path::new(&self.repo_root), roots, languages, &[])
     }
 
-    fn package_roots(&self, roots: &[String]) -> Result<Vec<PackageRoot>, WalkError> {
-        list_package_roots(
-            Path::new(&self.repo_root),
-            roots,
-            self.languages,
-            self.collation,
-        )
+    fn package_roots(
+        &self,
+        languages: &[&dyn Language],
+        roots: &[String],
+    ) -> Result<Vec<PackageRoot>, WalkError> {
+        list_package_roots(Path::new(&self.repo_root), roots, languages, self.collation)
     }
 
     fn exists(&self, path: &str) -> bool {

@@ -9,7 +9,8 @@ use crate::ports::{FileWriter, Terminal, Workspace};
 pub struct Host<'h> {
     /// The working directory, absolute: the repository.
     pub repo_root: String,
-    /// The language packs this bin is composed with.
+    /// The language packs this bin is composed with. A policy walks only those its manifest
+    /// reaches (`LoadedPolicy::languages`).
     pub languages: &'h [&'h dyn Language],
     pub file_system: &'h dyn FileSystem,
     pub workspace: &'h dyn Workspace,

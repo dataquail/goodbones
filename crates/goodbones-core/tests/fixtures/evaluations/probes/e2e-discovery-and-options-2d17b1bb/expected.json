@@ -1,0 +1,31 @@
+{
+  "violations": [
+    {
+      "kind": "import",
+      "ruleName": "src/imports",
+      "message": "src/ may reach only itself.",
+      "file": "src/zzprobe.ts",
+      "subject": "packages/zzprobe/nowhere.ts"
+    }
+  ],
+  "fingerprints": [
+    "import|src/imports|src/zzprobe.ts|packages/zzprobe/nowhere.ts"
+  ],
+  "unresolved": [],
+  "edges": [
+    {
+      "importer": "src/zzprobe.ts",
+      "target": {
+        "path": "packages/zzprobe/nowhere.ts",
+        "kind": "local"
+      }
+    }
+  ],
+  "probeFailures": {
+    "imports": [],
+    "exports": [],
+    "members": [],
+    "surface": [],
+    "structure": []
+  }
+}

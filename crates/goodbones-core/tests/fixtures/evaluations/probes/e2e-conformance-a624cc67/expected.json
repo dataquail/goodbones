@@ -1,0 +1,46 @@
+{
+  "violations": [
+    {
+      "kind": "import",
+      "ruleName": "src/ghost/imports",
+      "message": "m",
+      "file": "src/ghost/zzprobe.ts",
+      "subject": "packages/zzprobe/nowhere.ts"
+    },
+    {
+      "kind": "import",
+      "ruleName": "src/imports",
+      "message": "Not on the allowlist.",
+      "file": "src/zzprobe.ts",
+      "subject": "packages/zzprobe/nowhere.ts"
+    }
+  ],
+  "fingerprints": [
+    "import|src/ghost/imports|src/ghost/zzprobe.ts|packages/zzprobe/nowhere.ts",
+    "import|src/imports|src/zzprobe.ts|packages/zzprobe/nowhere.ts"
+  ],
+  "unresolved": [],
+  "edges": [
+    {
+      "importer": "src/ghost/zzprobe.ts",
+      "target": {
+        "path": "packages/zzprobe/nowhere.ts",
+        "kind": "local"
+      }
+    },
+    {
+      "importer": "src/zzprobe.ts",
+      "target": {
+        "path": "packages/zzprobe/nowhere.ts",
+        "kind": "local"
+      }
+    }
+  ],
+  "probeFailures": {
+    "imports": [],
+    "exports": [],
+    "members": [],
+    "surface": [],
+    "structure": []
+  }
+}

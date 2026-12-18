@@ -1,0 +1,53 @@
+{
+  "loweredFrom": "../../../manifests/e2e/conformance-a624cc67/expected.json",
+  "files": {
+    "src/ghost/zzprobe.ts": {
+      "specifiers": [
+        "zz:src/ghost/imports"
+      ],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "src/zzprobe.ts": {
+      "specifiers": [
+        "zz:src/imports"
+      ],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "src/zzprobe-stray.ts": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "src/ghost/zzprobe-stray.ts": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    }
+  },
+  "resolve": {
+    "src/ghost/zzprobe.ts": {
+      "zz:src/ghost/imports": {
+        "path": "packages/zzprobe/nowhere.ts",
+        "kind": "local"
+      }
+    },
+    "src/zzprobe.ts": {
+      "zz:src/imports": {
+        "path": "packages/zzprobe/nowhere.ts",
+        "kind": "local"
+      }
+    }
+  },
+  "exists": [
+    "src/ghost/zzprobe.ts",
+    "src/zzprobe.ts",
+    "src/zzprobe-stray.ts",
+    "src/ghost/zzprobe-stray.ts"
+  ]
+}

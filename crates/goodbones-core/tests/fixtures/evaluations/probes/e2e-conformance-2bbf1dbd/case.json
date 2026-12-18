@@ -1,0 +1,76 @@
+{
+  "loweredFrom": "../../../manifests/e2e/conformance-2bbf1dbd/expected.json",
+  "files": {
+    "src/server.ts": {
+      "specifiers": [
+        "zz:src/server.ts/imports"
+      ],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "src/a.ts": {
+      "specifiers": [
+        "zz:src/a.ts/imports"
+      ],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "src/b.ts": {
+      "specifiers": [
+        "zz:src/b.ts/imports"
+      ],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "src/zzprobe.ts": {
+      "specifiers": [
+        "zz:src/imports"
+      ],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "src/zzprobe-stray.ts": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    }
+  },
+  "resolve": {
+    "src/server.ts": {
+      "zz:src/server.ts/imports": {
+        "path": "packages/zzprobe/nowhere.ts",
+        "kind": "local"
+      }
+    },
+    "src/a.ts": {
+      "zz:src/a.ts/imports": {
+        "path": "packages/zzprobe/nowhere.ts",
+        "kind": "local"
+      }
+    },
+    "src/b.ts": {
+      "zz:src/b.ts/imports": {
+        "path": "packages/zzprobe/nowhere.ts",
+        "kind": "local"
+      }
+    },
+    "src/zzprobe.ts": {
+      "zz:src/imports": {
+        "path": "packages/zzprobe/nowhere.ts",
+        "kind": "local"
+      }
+    }
+  },
+  "exists": [
+    "src/server.ts",
+    "src/a.ts",
+    "src/b.ts",
+    "src/zzprobe.ts",
+    "src/zzprobe-stray.ts"
+  ]
+}

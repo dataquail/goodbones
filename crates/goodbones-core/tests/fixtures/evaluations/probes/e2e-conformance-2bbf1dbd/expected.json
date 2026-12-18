@@ -1,0 +1,76 @@
+{
+  "violations": [
+    {
+      "kind": "import",
+      "ruleName": "src/server.ts/imports",
+      "message": "m",
+      "file": "src/server.ts",
+      "subject": "packages/zzprobe/nowhere.ts"
+    },
+    {
+      "kind": "import",
+      "ruleName": "src/a.ts/imports",
+      "message": "m",
+      "file": "src/a.ts",
+      "subject": "packages/zzprobe/nowhere.ts"
+    },
+    {
+      "kind": "import",
+      "ruleName": "src/b.ts/imports",
+      "message": "m",
+      "file": "src/b.ts",
+      "subject": "packages/zzprobe/nowhere.ts"
+    },
+    {
+      "kind": "import",
+      "ruleName": "src/imports",
+      "message": "Not on the allowlist.",
+      "file": "src/zzprobe.ts",
+      "subject": "packages/zzprobe/nowhere.ts"
+    }
+  ],
+  "fingerprints": [
+    "import|src/server.ts/imports|src/server.ts|packages/zzprobe/nowhere.ts",
+    "import|src/a.ts/imports|src/a.ts|packages/zzprobe/nowhere.ts",
+    "import|src/b.ts/imports|src/b.ts|packages/zzprobe/nowhere.ts",
+    "import|src/imports|src/zzprobe.ts|packages/zzprobe/nowhere.ts"
+  ],
+  "unresolved": [],
+  "edges": [
+    {
+      "importer": "src/server.ts",
+      "target": {
+        "path": "packages/zzprobe/nowhere.ts",
+        "kind": "local"
+      }
+    },
+    {
+      "importer": "src/a.ts",
+      "target": {
+        "path": "packages/zzprobe/nowhere.ts",
+        "kind": "local"
+      }
+    },
+    {
+      "importer": "src/b.ts",
+      "target": {
+        "path": "packages/zzprobe/nowhere.ts",
+        "kind": "local"
+      }
+    },
+    {
+      "importer": "src/zzprobe.ts",
+      "target": {
+        "path": "packages/zzprobe/nowhere.ts",
+        "kind": "local"
+      }
+    }
+  ],
+  "probeFailures": {
+    "imports": [],
+    "exports": [],
+    "members": [],
+    "surface": [],
+    "structure": []
+  }
+}

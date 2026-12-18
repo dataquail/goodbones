@@ -1,0 +1,825 @@
+{
+  "lowered": {
+    "imports": [
+      {
+        "name": "domain-isolation",
+        "message": "domain/ may only reach the contracts tier.",
+        "probe": {
+          "from": "packages/server/src/modules/todos/domain/todo/todo.root.ts",
+          "to": "packages/database/src/index.ts"
+        },
+        "from": "^packages/server/src/modules/[^/]+/domain/",
+        "fromNot": "\\.test\\.ts$",
+        "to": "^packages/",
+        "toNot": [
+          "^packages/server/src/modules/[^/]+/domain/",
+          "^packages/contracts/src/"
+        ]
+      },
+      {
+        "name": "module-barrel-only-cross-module",
+        "message": "Cross-module imports go through the other module's barrel.",
+        "probe": {
+          "from": "packages/server/src/modules/todos/commands/create-todo.handler.ts",
+          "to": "packages/server/src/modules/organization/domain/organization/organization.root.ts"
+        },
+        "from": "^packages/server/src/modules/([^/]+)/",
+        "to": "^packages/server/src/modules/[^/]+/",
+        "toNot": [
+          "^packages/server/src/modules/$1/",
+          "^packages/server/src/modules/[^/]+/index\\.ts$"
+        ]
+      },
+      {
+        "name": "domain-no-external-beyond-effect",
+        "message": "domain/ may only depend on effect.",
+        "probe": {
+          "from": "packages/server/src/modules/todos/domain/todo/todo.root.ts",
+          "to": {
+            "external": "lodash"
+          }
+        },
+        "from": "^packages/server/src/modules/[^/]+/domain/",
+        "dependencyKind": "external",
+        "externals": [
+          "effect"
+        ]
+      },
+      {
+        "name": "no-builtins-in-domain",
+        "message": "domain/ stays free of node builtins.",
+        "probe": {
+          "from": "packages/server/src/modules/todos/domain/todo/todo.root.ts",
+          "to": {
+            "builtin": "node:crypto"
+          }
+        },
+        "from": "^packages/server/src/modules/[^/]+/domain/",
+        "dependencyKind": "builtin"
+      },
+      {
+        "name": "absent-group",
+        "message": "A $2 the from side never fills.",
+        "probe": {
+          "from": "packages/web/a.ts",
+          "to": "packages/other/x.ts"
+        },
+        "from": "^packages/(web)/(x)?",
+        "to": "^packages/",
+        "toNot": [
+          "^packages/$1/",
+          "^packages/$2/"
+        ]
+      }
+    ],
+    "exports": [
+      {
+        "name": "bus-factories-at-composition-roots",
+        "message": "Only a composition root may build a bus.",
+        "probe": {
+          "from": "packages/server/src/modules/todos/commands/probe.handler.ts",
+          "to": "node_modules/.pnpm/@effect-server-utils+cqrs/node_modules/@effect-server-utils/cqrs/dist/esm/index.js",
+          "symbol": "makeCommandBus"
+        },
+        "from": "^packages/server/src/",
+        "fromNot": [
+          "^packages/server/src/cqrs-runtime\\.ts$",
+          "\\.test\\.ts$"
+        ],
+        "to": "/node_modules/@effect-server-utils/(cqrs|unit-of-work)/",
+        "symbols": [
+          "makeCommandBus",
+          "makeQueryBus"
+        ]
+      },
+      {
+        "name": "no-effect-namespace-imports",
+        "message": "Import the module by its own subpath instead.",
+        "probe": {
+          "from": "packages/server/src/probe.ts",
+          "to": "node_modules/.pnpm/effect@4.0.5/node_modules/effect/dist/index.js",
+          "symbol": "Effect"
+        },
+        "from": "^packages/",
+        "to": "/node_modules/effect/dist/index\\.js$",
+        "fix": "subpath-namespace-import"
+      },
+      {
+        "name": "no-default-from-web",
+        "message": "No default imports of web.",
+        "probe": {
+          "from": "packages/server/src/a.ts",
+          "to": "packages/web/x.ts",
+          "symbol": "default",
+          "kind": "default"
+        },
+        "from": "^packages/server/",
+        "to": "^packages/",
+        "toNot": "^packages/server/",
+        "kinds": [
+          "default",
+          "namespace"
+        ]
+      }
+    ],
+    "members": [
+      {
+        "name": "dumb-repository-ports-reads",
+        "message": "Port method \"{name}\" is not a read this vocabulary admits.",
+        "probe": {
+          "from": "packages/server/src/modules/todos/domain/todo/todos.repository.ts",
+          "in": "TodosRepositoryShape",
+          "name": "findOneById"
+        },
+        "from": "^packages/server/src/modules/[^/]+/domain/[^/]+/[^/]+\\.repository\\.ts$",
+        "subject": "members",
+        "declares": [
+          "type",
+          "interface"
+        ],
+        "in": "Repository(Shape)?$",
+        "match": "^find",
+        "allow": "^find(One|Many)$"
+      },
+      {
+        "name": "dumb-repository-ports-writes",
+        "message": "Port method \"{name}\" reads like a domain verb.",
+        "probe": {
+          "from": "packages/server/src/modules/todos/domain/todo/todos.repository.ts",
+          "in": "TodosRepositoryShape",
+          "name": "grantRole"
+        },
+        "from": "^packages/server/src/modules/[^/]+/domain/[^/]+/[^/]+\\.repository\\.ts$",
+        "subject": "members",
+        "declares": [
+          "type",
+          "interface"
+        ],
+        "in": "Repository(Shape)?$",
+        "matchNot": "^find",
+        "allow": "^(insert|update|delete|upsert)(One|Many)$"
+      },
+      {
+        "name": "any-reads",
+        "message": "x",
+        "probe": {
+          "from": "packages/server/src/modules/todos/domain/todo/todos.repository.ts",
+          "in": "TodosRepositoryShape",
+          "name": "findOneByEmail"
+        },
+        "from": "^packages/server/src/modules/[^/]+/domain/[^/]+/[^/]+\\.repository\\.ts$",
+        "subject": "members",
+        "in": "Repository(Shape)?$",
+        "match": "^find",
+        "allow": "^find(One|Many)$"
+      },
+      {
+        "name": "view-hooks-allowlist",
+        "message": "`{name}` puts state in the View.",
+        "probe": {
+          "from": "packages/web/features/todos/todos.view.tsx",
+          "name": "useState"
+        },
+        "from": "^packages/web/features/.*\\.view\\.tsx$",
+        "subject": "calls",
+        "match": "^use[A-Z]",
+        "allow": "^(useAtomValue|useId)$"
+      }
+    ],
+    "surface": [
+      {
+        "name": "no-default-exports",
+        "message": "A default export has no name to grep for.",
+        "probe": {
+          "from": "packages/server/src/modules/todos/commands/create-todo.handler.ts",
+          "sites": [
+            {
+              "name": "default",
+              "kind": "default"
+            }
+          ]
+        },
+        "from": "^packages/server/src/",
+        "kinds": [
+          "default"
+        ]
+      },
+      {
+        "name": "one-handler",
+        "message": "A handler exports exactly one function.",
+        "probe": {
+          "from": "packages/server/src/modules/todos/commands/create-todo.handler.ts",
+          "sites": []
+        },
+        "from": "\\.handler\\.ts$",
+        "declares": [
+          "function",
+          "variable"
+        ],
+        "count": {
+          "min": 1,
+          "max": 1
+        }
+      },
+      {
+        "name": "camel-handlers",
+        "message": "`{name}` is not camelCase.",
+        "probe": {
+          "from": "packages/server/src/modules/todos/commands/create-todo.handler.ts",
+          "sites": [
+            {
+              "name": "Create_Todo",
+              "kind": "named"
+            }
+          ]
+        },
+        "from": "\\.handler\\.ts$",
+        "kinds": [
+          "named"
+        ],
+        "convention": "^[a-z][a-zA-Z0-9]*$"
+      },
+      {
+        "name": "barrel-reexports",
+        "message": "A barrel re-exports; `{name}` is declared here.",
+        "probe": {
+          "from": "packages/server/src/modules/todos/index.ts",
+          "sites": [
+            {
+              "name": "helper",
+              "kind": "named",
+              "reexport": false
+            }
+          ]
+        },
+        "from": "/index\\.ts$",
+        "reexport": false
+      },
+      {
+        "name": "public-names",
+        "message": "`{name}` is not part of the module's public vocabulary.",
+        "probe": {
+          "from": "packages/server/src/modules/todos/index.ts",
+          "sites": [
+            {
+              "name": "zzStray",
+              "kind": "named"
+            }
+          ]
+        },
+        "from": "/index\\.ts$",
+        "allow": [
+          "^Todo",
+          "^make"
+        ]
+      },
+      {
+        "name": "half-a-site",
+        "message": "At least one and a half.",
+        "probe": {
+          "from": "packages/server/src/modules/todos/index.ts",
+          "sites": [
+            {
+              "name": "a",
+              "kind": "named"
+            }
+          ]
+        },
+        "from": "/index\\.ts$",
+        "count": {
+          "min": 1.5
+        }
+      }
+    ],
+    "structure": {
+      "roots": [
+        {
+          "name": "server-module-taxonomy",
+          "message": "This folder is not part of the taxonomy.",
+          "probe": {
+            "path": "packages/server/src/modules/alpha/helpers/probe.ts"
+          },
+          "path": "^packages/server/src/modules/[^/]+/"
+        }
+      ],
+      "folders": [
+        {
+          "name": "commands-folder",
+          "message": "commands/ holds a *.command.ts and its *.handler.ts.",
+          "probe": {
+            "path": "packages/server/src/modules/alpha/commands/stray.ts"
+          },
+          "folder": "^packages/server/src/modules/[^/]+/commands$",
+          "files": [
+            "\\.command\\.ts$",
+            "\\.handler\\.ts$",
+            "\\.test\\.tsx?$"
+          ]
+        },
+        {
+          "name": "domain-is-a-container",
+          "message": "domain/ admits no direct files.",
+          "probe": {
+            "path": "packages/server/src/modules/alpha/domain/stray.ts"
+          },
+          "folder": "^packages/server/src/modules/[^/]+/domain$",
+          "files": []
+        },
+        {
+          "name": "subdomain-folder",
+          "message": "A subdomain admits its DDD stereotypes.",
+          "probe": {
+            "path": "packages/server/src/modules/alpha/domain/one/stray.ts"
+          },
+          "folder": "^packages/server/src/modules/[^/]+/domain/(?!ports$)[^/]+$",
+          "files": [
+            "\\.root\\.ts$",
+            "\\.repository\\.ts$"
+          ]
+        },
+        {
+          "name": "ports-is-a-container",
+          "message": "ports/ admits no direct files.",
+          "probe": {
+            "path": "packages/server/src/modules/alpha/domain/ports/stray.ts"
+          },
+          "folder": "^packages/server/src/modules/[^/]+/domain/ports$",
+          "files": []
+        },
+        {
+          "name": "open-web",
+          "message": "open",
+          "probe": {
+            "path": "packages/web/x.ts"
+          },
+          "folder": "^packages/web(/.*)?$",
+          "files": [
+            "^.*$"
+          ]
+        }
+      ],
+      "parity": [
+        {
+          "name": "command-handler-test",
+          "message": "Every command handler needs a sibling test.",
+          "probe": {
+            "path": "packages/server/src/modules/alpha/commands/do-thing.handler.ts"
+          },
+          "file": "^packages/server/src/modules/[^/]+/commands/[^/]+\\.handler\\.ts$",
+          "requires": [
+            "{base}.test.ts"
+          ]
+        },
+        {
+          "name": "repository-port-counterparts",
+          "message": "Every repository port needs its infrastructure trio.",
+          "probe": {
+            "path": "packages/server/src/modules/alpha/domain/one/one.repository.ts"
+          },
+          "file": "^packages/server/src/modules/[^/]+/domain/[^/]+/[^/]+\\.repository\\.ts$",
+          "requires": [
+            "../../infrastructure/repositories/{base}-live.ts",
+            "../../infrastructure/repositories/{base}-fake.ts"
+          ]
+        }
+      ],
+      "naming": [
+        {
+          "name": "concept-name",
+          "message": "A concept name here is kebab-case.",
+          "probe": {
+            "path": "packages/server/src/modules/alpha/domain/thing/zzProbeStray.root.ts"
+          },
+          "file": [
+            "^packages/server/src/modules/[^/]+/domain/thing/([^/.]+)[^/]*$"
+          ],
+          "fileNot": [
+            "\\.id\\.ts$"
+          ],
+          "subject": 1,
+          "convention": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+        },
+        {
+          "name": "named-after-its-folder",
+          "message": "A root is named after its folder.",
+          "probe": {
+            "path": "packages/server/src/modules/alpha/domain/beta/zz.root.ts"
+          },
+          "file": [
+            "^packages/server/src/modules/[^/]+/domain/([^/]+)/([^/.]+)\\.root\\.ts$"
+          ],
+          "subject": 2,
+          "sameAs": 1
+        }
+      ]
+    }
+  },
+  "files": {
+    "packages/server/src/modules/todos/domain/todo/todo.root.ts": {
+      "specifiers": [
+        "@org/database",
+        "@org/contracts/Policy",
+        "effect",
+        "lodash",
+        "node:crypto",
+        "@org/nowhere",
+        "./ignored-x"
+      ],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/server/src/modules/todos/domain/todo/todo.root.test.ts": {
+      "specifiers": [
+        "@org/database"
+      ],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/server/src/modules/todos/commands/create-todo.handler.ts": {
+      "specifiers": [
+        "own",
+        "foreign",
+        "foreign-barrel",
+        "@effect-server-utils/cqrs",
+        "effect",
+        "effect/Effect",
+        "../web"
+      ],
+      "bindings": [
+        [
+          "@effect-server-utils/cqrs",
+          [
+            {
+              "symbol": "makeCommandBus",
+              "kind": "named",
+              "local": "makeCommandBus"
+            },
+            {
+              "symbol": "makeQueryBus",
+              "kind": "named"
+            },
+            {
+              "symbol": "CommandBus",
+              "kind": "named"
+            }
+          ]
+        ],
+        [
+          "effect",
+          [
+            {
+              "symbol": "Effect",
+              "kind": "named"
+            },
+            {
+              "symbol": "Layer",
+              "kind": "named"
+            },
+            {
+              "symbol": "*",
+              "kind": "namespace",
+              "local": "E"
+            }
+          ]
+        ],
+        [
+          "effect/Effect",
+          [
+            {
+              "symbol": "Effect",
+              "kind": "named"
+            }
+          ]
+        ],
+        [
+          "../web",
+          [
+            {
+              "symbol": "default",
+              "kind": "default",
+              "local": "w"
+            }
+          ]
+        ]
+      ],
+      "memberSites": [],
+      "exportSites": [
+        {
+          "name": "createTodo",
+          "kind": "named",
+          "declares": "function",
+          "reexport": false
+        },
+        {
+          "name": "Create_Todo",
+          "kind": "named",
+          "declares": "variable",
+          "reexport": false
+        },
+        {
+          "name": "default",
+          "kind": "default",
+          "declares": "expression",
+          "reexport": false
+        }
+      ]
+    },
+    "packages/server/src/modules/my.module/commands/x.handler.ts": {
+      "specifiers": [
+        "own2",
+        "lookalike"
+      ],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/server/src/modules/a(b/commands/x.handler.ts": {
+      "specifiers": [
+        "own3"
+      ],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/server/src/cqrs-runtime.ts": {
+      "specifiers": [
+        "@effect-server-utils/cqrs"
+      ],
+      "bindings": [
+        [
+          "@effect-server-utils/cqrs",
+          [
+            {
+              "symbol": "makeCommandBus",
+              "kind": "named"
+            }
+          ]
+        ]
+      ],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/server/src/modules/todos/domain/todo/todos.repository.ts": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [
+        {
+          "subject": "members",
+          "name": "findOneByEmail",
+          "in": "TodosRepositoryShape",
+          "declares": "type"
+        },
+        {
+          "subject": "members",
+          "name": "findMany",
+          "in": "TodosRepositoryShape",
+          "declares": "type"
+        },
+        {
+          "subject": "members",
+          "name": "grantRole",
+          "in": "TodosRepositoryShape",
+          "declares": "interface"
+        },
+        {
+          "subject": "members",
+          "name": "upsertOne",
+          "in": "TodosRepositoryShape",
+          "declares": "type"
+        },
+        {
+          "subject": "members",
+          "name": "findOneById",
+          "in": "TodoRow",
+          "declares": "type"
+        },
+        {
+          "subject": "members",
+          "name": "findAll",
+          "in": "TodosRepository",
+          "declares": "class"
+        },
+        {
+          "subject": "calls",
+          "name": "useEffect"
+        }
+      ],
+      "exportSites": []
+    },
+    "packages/web/features/todos/todos.view.tsx": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [
+        {
+          "subject": "calls",
+          "name": "useEffect"
+        },
+        {
+          "subject": "calls",
+          "name": "useAtomValue"
+        },
+        {
+          "subject": "calls",
+          "name": "useless"
+        },
+        {
+          "subject": "members",
+          "name": "useState"
+        }
+      ],
+      "exportSites": []
+    },
+    "packages/server/src/modules/todos/index.ts": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": [
+        {
+          "name": "TodoId",
+          "kind": "named",
+          "declares": "variable",
+          "reexport": false
+        },
+        {
+          "name": "makeTodos",
+          "kind": "named",
+          "declares": "variable",
+          "reexport": false
+        },
+        {
+          "name": "internal",
+          "kind": "named",
+          "declares": "variable",
+          "reexport": false
+        },
+        {
+          "name": "Todo",
+          "kind": "named",
+          "declares": "other",
+          "reexport": true
+        }
+      ]
+    },
+    "packages/server/src/modules/todos/commands/helpers.ts": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/server/src/modules/todos/domain/anything.ts": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/server/src/modules/todos/domain/ports/stray.ts": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/server/src/modules/todos/helpers/thing.ts": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/server/src/platform/ids/user-id.ts": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/server/src/modules/todos/domain/thing/Todos.repository-live.ts": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/server/src/modules/todos/domain/thing/TodoAggregate.root.ts": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/server/src/modules/todos/domain/thing/TodoAggregate.id.ts": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/server/src/modules/todos/domain/thing/thing.root.ts": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/server/src/modules/todos/domain/todo/user.root.ts": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/web/a.ts": {
+      "specifiers": [
+        "../other/x",
+        "./own"
+      ],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/web/deep/b.ts": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "stray.ts": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    }
+  },
+  "resolve": {
+    "*": {
+      "@org/database": {
+        "path": "packages/database/src/index.ts",
+        "kind": "local"
+      },
+      "@org/contracts/Policy": {
+        "path": "packages/contracts/src/Policy.ts",
+        "kind": "local"
+      },
+      "effect": {
+        "path": "node_modules/.pnpm/effect@4.0.5/node_modules/effect/dist/index.js",
+        "kind": "external",
+        "package": "effect"
+      },
+      "effect/Effect": {
+        "path": "node_modules/.pnpm/effect@4.0.5/node_modules/effect/dist/Effect.js",
+        "kind": "external",
+        "package": "effect"
+      },
+      "lodash": {
+        "path": "node_modules/.pnpm/lodash@4.17.21/node_modules/lodash/index.js",
+        "kind": "external",
+        "package": "lodash"
+      },
+      "node:crypto": {
+        "path": "node:crypto",
+        "kind": "builtin"
+      },
+      "own": {
+        "path": "packages/server/src/modules/todos/domain/todo/todo.root.ts",
+        "kind": "local"
+      },
+      "foreign": {
+        "path": "packages/server/src/modules/organization/domain/organization/organization.root.ts",
+        "kind": "local"
+      },
+      "foreign-barrel": {
+        "path": "packages/server/src/modules/organization/index.ts",
+        "kind": "local"
+      },
+      "@effect-server-utils/cqrs": {
+        "path": "node_modules/.pnpm/@effect-server-utils+cqrs/node_modules/@effect-server-utils/cqrs/dist/esm/index.js",
+        "kind": "external",
+        "package": "@effect-server-utils/cqrs"
+      },
+      "../web": {
+        "path": "packages/web/x.ts",
+        "kind": "local"
+      },
+      "own2": {
+        "path": "packages/server/src/modules/my.module/domain/a.root.ts",
+        "kind": "local"
+      },
+      "lookalike": {
+        "path": "packages/server/src/modules/myXmodule/domain/a.root.ts",
+        "kind": "local"
+      },
+      "own3": {
+        "path": "packages/server/src/modules/a(b/domain/a.root.ts",
+        "kind": "local"
+      },
+      "../other/x": {
+        "path": "packages/other/x.ts",
+        "kind": "local"
+      },
+      "./own": {
+        "path": "packages/web/own.ts",
+        "kind": "local"
+      }
+    }
+  },
+  "exists": [
+    "packages/server/src/modules/my.module/commands/x.handler.test.ts"
+  ],
+  "ignoreUnresolved": [
+    "^\\./ignored-"
+  ]
+}

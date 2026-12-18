@@ -1,0 +1,15 @@
+{
+  "loweredFrom": "../../../manifests/e2e/campaigns-fc556e6f/expected.json",
+  "files": {
+    "src/zzprobe-stray.ts": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    }
+  },
+  "resolve": {},
+  "exists": [
+    "src/zzprobe-stray.ts"
+  ]
+}

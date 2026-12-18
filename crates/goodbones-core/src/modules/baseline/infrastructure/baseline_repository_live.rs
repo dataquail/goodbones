@@ -27,7 +27,7 @@ impl BaselineRepository for BaselineRepositoryLive<'_> {
     fn find_one(&self, path: &str) -> Baseline {
         self.file_system
             .read_text(path)
-            .map_or_else(Baseline::default, |text| Baseline::decode(&text))
+            .map_or_else(|_| Baseline::default(), |text| Baseline::decode(&text))
     }
 
     fn save(&self, path: &str, baseline: &Baseline) -> Result<(), BaselineWriteFailed> {
@@ -44,7 +44,7 @@ mod tests {
     use super::BaselineRepositoryLive;
     use crate::modules::baseline::domain::baseline::Baseline;
     use crate::modules::baseline::domain::ports::BaselineRepository;
-    use crate::ports::FileSystem;
+    use crate::ports::{FileSystem, ReadError};
 
     /// The disk under a root, as a host's live file system reads it.
     struct Disk(std::path::PathBuf);
@@ -53,8 +53,8 @@ mod tests {
         fn exists(&self, path: &str) -> bool {
             self.0.join(path).exists()
         }
-        fn read_text(&self, path: &str) -> Option<String> {
-            std::fs::read_to_string(self.0.join(path)).ok()
+        fn read_text(&self, path: &str) -> Result<String, ReadError> {
+            std::fs::read_to_string(self.0.join(path)).map_err(|error| ReadError::of(&error))
         }
         fn list(&self, _dir: &str) -> Vec<String> {
             Vec::new()

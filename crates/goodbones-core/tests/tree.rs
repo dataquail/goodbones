@@ -23,8 +23,10 @@ use std::path::{Path, PathBuf};
 use goodbones_core::kernel::errors::{ImportUnresolved, LoadError, ScopeInvalid};
 use goodbones_core::kernel::facts::{BindingKind, DeclarationKind, SourceFacts};
 use goodbones_core::kernel::js_regex::JsRegex;
+use goodbones_core::kernel::ordering::Collation;
 use goodbones_core::kernel::value::{Object, Value as ManifestValue};
 use goodbones_core::modules::baseline::domain::baseline::Baseline;
+use goodbones_core::modules::baseline::infrastructure::baseline_repository_live::BaselineRepositoryLive;
 use goodbones_core::modules::baseline::use_cases::write_baseline::write_baseline_use_case;
 use goodbones_core::modules::manifest::domain::manifest::{Describe, ManifestExtension};
 use goodbones_core::modules::manifest::infrastructure::manifest_file::{
@@ -36,14 +38,16 @@ use goodbones_core::modules::policy::load::{
     ExtensionContext, LoadPolicyInput, LoadedExtension, PolicyExtension, load_policy,
 };
 use goodbones_core::modules::policy::use_cases::check_report::{
-    CampaignsInput, ReportInput, check_report_use_case, measure_coverage_use_case,
+    CampaignsInput, ReportInput, check_report_use_case,
 };
 use goodbones_core::modules::policy::use_cases::collect_findings::{
     CollectOptions, collect_findings_use_case,
 };
 use goodbones_core::modules::policy::use_cases::conformance_snapshot::conformance_snapshot_use_case;
+use goodbones_core::modules::policy::use_cases::measure_coverage::measure_coverage_use_case;
 use goodbones_core::ports::{
-    ExportFix, FactExtractor, FileSystem, Language, ModuleResolver, ResolveScope, ResolvedTarget,
+    ExportFix, FactExtractor, FileSystem, Language, ModuleResolver, ReadError, ResolveScope,
+    ResolvedTarget,
 };
 use goodbones_core::testing::{BaselineRepositoryFake, FactExtractorFake, FileSystemFake};
 use serde_json::{Value, json};
@@ -160,9 +164,9 @@ impl FileSystem for CaseFileSystem {
     fn exists(&self, path: &str) -> bool {
         self.baseline.as_ref().is_some_and(|(at, _)| at == path) || self.manifest.exists(path)
     }
-    fn read_text(&self, path: &str) -> Option<String> {
+    fn read_text(&self, path: &str) -> Result<String, ReadError> {
         match &self.baseline {
-            Some((at, text)) if at == path => Some(text.clone()),
+            Some((at, text)) if at == path => Ok(text.clone()),
             _ => self.manifest.read_text(path),
         }
     }
@@ -295,7 +299,9 @@ fn run(dir: &Path, expected: &Value) -> (Value, String) {
         facts_of,
         CollectOptions::default(),
     );
-    let check = check_report_use_case(&policy, &for_check, input).unwrap();
+    // The baseline is read when the report is taken, through the repository, over the case's.
+    let baselines = BaselineRepositoryLive::new(&fs, &manifest_dir);
+    let check = check_report_use_case(&policy, &baselines, &for_check, input).unwrap();
     let with_graph = collect_findings_use_case(
         &policy,
         &structure,
@@ -303,7 +309,10 @@ fn run(dir: &Path, expected: &Value) -> (Value, String) {
         facts_of,
         CollectOptions { graph: true },
     );
-    let snapshot = conformance_snapshot_use_case(&policy, &with_graph, input).unwrap();
+    // The oracle's corpus was dumped under `LANG=en_US.UTF-8`: the root collation.
+    let snapshot =
+        conformance_snapshot_use_case(&policy, &baselines, &with_graph, input, &Collation::root())
+            .unwrap();
     let measured = measure_coverage_use_case(&policy, &walked).unwrap();
 
     let repository = BaselineRepositoryFake::default();

@@ -15,6 +15,7 @@ use sha2::{Digest, Sha256};
 
 use crate::kernel::violation::{Violation, ViolationKind};
 use crate::modules::manifest::domain::rules::{Adoption, AllowanceKind};
+use crate::modules::policy::domain::coverage::CoverageFamily;
 use crate::modules::policy::domain::edges::UnresolvedEdge;
 
 /// `SNAPSHOT_VERSION`.
@@ -136,6 +137,18 @@ pub struct CoverageReport {
     pub members: FamilyCoverageReport,
     pub surface: FamilyCoverageReport,
     pub graph: FamilyCoverageReport,
+}
+
+impl CoverageReport {
+    pub fn row(&self, family: CoverageFamily) -> &FamilyCoverageReport {
+        match family {
+            CoverageFamily::Imports => &self.imports,
+            CoverageFamily::Structure => &self.structure,
+            CoverageFamily::Members => &self.members,
+            CoverageFamily::Surface => &self.surface,
+            CoverageFamily::Graph => &self.graph,
+        }
+    }
 }
 
 /// One conformance measure: the count, and the ceiling `limits.conformance` states for it.

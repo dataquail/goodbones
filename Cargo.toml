@@ -24,6 +24,7 @@ goodbones-rust = { path = "crates/goodbones-rust" }
 jsonschema = { version = "=0.66.1", default-features = false }
 # ICU4X root collation: what `String.prototype.localeCompare` orders by under an `en` locale.
 icu_collator = "=2.4.1"
+icu_locale_core = "=2.4.0"
 indexmap = { version = "=2.15.0", features = ["serde"] }
 # The oxc crates move with the `oxc-parser` npm package the TypeScript pack pins, and
 # `unrs_resolver` with the `unrs-resolver` one (AGENTS.md).

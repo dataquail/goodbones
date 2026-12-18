@@ -9,13 +9,12 @@
 use std::borrow::Borrow;
 
 use crate::kernel::facts::SourceFacts;
-use crate::kernel::violation::Violation;
-use crate::modules::policy::domain::edges::{ObservedEdge, UnresolvedEdge};
-use crate::modules::policy::domain::graph::{Graph, build_graph, evaluate_graph, has_graph_rules};
-use crate::modules::policy::load::LoadedPolicy;
-use crate::modules::policy::use_cases::evaluate_file::{
-    PerFileRules, UnresolvedPolicy, evaluate_file_use_case,
+use crate::modules::policy::domain::evaluate::file::{
+    PerFileRules, UnresolvedPolicy, evaluate_file,
 };
+pub use crate::modules::policy::domain::findings::Findings;
+use crate::modules::policy::domain::graph::{build_graph, evaluate_graph, has_graph_rules};
+use crate::modules::policy::load::LoadedPolicy;
 use crate::ports::FileSystem;
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -23,20 +22,6 @@ pub struct CollectOptions {
     /// Build the graph even when no rule needs it: the snapshot counts cycles and orders
     /// violations by it.
     pub graph: bool,
-}
-
-/// What the tree makes of the policy.
-#[derive(Debug, Clone, Default)]
-pub struct Findings {
-    /// The graph family's, then each file's, in walk order.
-    pub violations: Vec<Violation>,
-    pub unresolved: Vec<UnresolvedEdge>,
-    /// How many files were evaluated.
-    pub files: usize,
-    /// Every edge resolved from a file under an import rule: what the slack report reads.
-    pub edges: Vec<ObservedEdge>,
-    /// The import graph, when a graph rule needed it or the caller asked.
-    pub graph: Option<Graph>,
 }
 
 /// Evaluates every file of `files` (walked, sorted, and of a loaded language's extensions).
@@ -70,7 +55,7 @@ where
     let rules = PerFileRules::of(policy);
     let unresolved = UnresolvedPolicy::of(policy);
     for file in files {
-        let one = evaluate_file_use_case(
+        let one = evaluate_file(
             rules,
             unresolved,
             file_system,
@@ -83,4 +68,37 @@ where
         findings.edges.extend(one.edges);
     }
     findings
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{CollectOptions, collect_findings_use_case};
+    use crate::kernel::violation::ViolationKind;
+    use crate::modules::policy::use_cases::fixture;
+    use crate::testing::FileSystemFake;
+
+    #[test]
+    fn graph_violations_come_first_then_each_files_and_every_edge_is_kept() {
+        let policy = fixture::policy();
+        let files = fixture::files();
+        let findings = collect_findings_use_case(
+            &policy,
+            &FileSystemFake::default(),
+            &files,
+            fixture::facts_of,
+            CollectOptions::default(),
+        );
+        assert_eq!(findings.files, 3);
+        assert_eq!(findings.violations.len(), 1);
+        assert_eq!(findings.violations[0].kind, ViolationKind::Graph);
+        assert_eq!(
+            findings.violations[0].subject.as_deref(),
+            Some("src/a.ts ↔ src/b.ts")
+        );
+        assert_eq!(findings.unresolved.len(), 1);
+        assert_eq!(findings.unresolved[0].specifier, "./missing.js");
+        assert_eq!(findings.edges.len(), 2);
+        // A graph rule needs the graph, so it is kept whether or not the caller asked.
+        assert_eq!(findings.graph.unwrap().files, files);
+    }
 }

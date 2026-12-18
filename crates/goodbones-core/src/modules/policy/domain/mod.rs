@@ -5,12 +5,16 @@
 //! them.
 
 pub mod bound;
+pub mod check;
+pub mod conformance;
 pub mod coverage;
 pub mod edges;
 pub mod evaluate;
 pub mod exports;
+pub mod findings;
 pub mod graph;
 pub mod imports;
+pub mod limits;
 pub mod members;
 pub mod patterns;
 pub mod report;

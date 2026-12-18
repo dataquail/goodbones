@@ -3,6 +3,7 @@
 //! whether a sibling exists, and nothing else.
 
 pub mod exports;
+pub mod file;
 pub mod imports;
 pub mod members;
 pub mod structure;

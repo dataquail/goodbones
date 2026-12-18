@@ -9,13 +9,14 @@ use crate::kernel::facts::{BindingKind, DeclarationKind, SourceFacts};
 use crate::kernel::js_regex::JsRegex;
 use crate::kernel::manifest_path::ManifestLocator;
 use crate::kernel::value::{Value, js_number, json_quote};
-use crate::modules::baseline::domain::baseline::Baseline;
 use crate::modules::manifest::domain::lower::{ProbeLanguage, lower_manifest};
 use crate::modules::manifest::domain::manifest::{
     DecodeOptions, Manifest, ManifestExtension, ResolveScopeSpec, UninstalledExtension,
     decode_manifest,
 };
 use crate::modules::manifest::domain::rules::{Adoption, LoweredRules};
+use crate::modules::policy::domain::check::ReportPolicy;
+use crate::modules::policy::domain::coverage::CoverageInputs;
 use crate::modules::policy::domain::exports::{
     CompiledExportRule, compile_export_rules, export_rules_failing_their_probe,
 };
@@ -262,9 +263,6 @@ pub struct LoadedPolicy<'a> {
     pub graph: CompiledGraph,
     pub adoption: Adoption,
     pub structure: CompiledStructure,
-    /// Violations this repository is carrying while it adopts the policy, read through the
-    /// `FileSystem` port from the manifest's `baseline`. Applied at report time.
-    pub baseline: Baseline,
     /// What each loaded extension loaded, by its id. Opaque here.
     pub extensions: Vec<(String, Box<dyn Any>)>,
     pub now: f64,
@@ -280,6 +278,21 @@ impl<'a> LoadedPolicy<'a> {
     pub fn extractor(&self) -> RoutingExtractor<'_, 'a> {
         RoutingExtractor {
             routes: &self.routes,
+        }
+    }
+
+    /// The parts of the policy a report reads.
+    pub fn report_policy(&self) -> ReportPolicy<'_> {
+        ReportPolicy {
+            rules: CoverageInputs {
+                imports: &self.import_rules,
+                structure: &self.structure,
+                members: &self.member_rules,
+                surface: &self.surface_rules,
+                graph: &self.graph,
+            },
+            config: &self.config,
+            adoption: &self.adoption,
         }
     }
 
@@ -608,13 +621,6 @@ pub fn load_policy<'a>(input: &LoadPolicyInput<'_, 'a>) -> Result<LoadedPolicy<'
         .collect::<Result<Vec<_>, _>>()?;
 
     let adoption = rules.adoption.clone();
-    // The baseline is read through the port, so this tier touches no file itself. An absent or
-    // unreadable one carries nothing, which is the safe direction: every violation reports.
-    let baseline = config
-        .baseline
-        .as_deref()
-        .and_then(|at| input.file_system.read_text(at))
-        .map_or_else(Baseline::default, |text| Baseline::decode(&text));
     Ok(LoadedPolicy {
         repo_root: input.repo_root.to_owned(),
         config,
@@ -626,7 +632,6 @@ pub fn load_policy<'a>(input: &LoadPolicyInput<'_, 'a>) -> Result<LoadedPolicy<'
         graph,
         adoption,
         structure,
-        baseline,
         extensions: loaded_extensions,
         now: input.now,
         languages: input.languages,

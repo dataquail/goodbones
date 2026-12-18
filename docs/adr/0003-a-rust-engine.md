@@ -577,6 +577,76 @@ not a neighbour of it. It reads Svelte script blocks as `svelte.ts` does.
 The scaffold's crates already name exactly these dependencies. #176 makes a goodbones policy over
 `crates/` hold them.
 
+### The cargo family
+
+Added by #171, within the exception Decision 8 makes for it. It says what the `Cargo.toml` files
+of one workspace may say, in two places: a `cargo` key on a tree node, about the crates in that
+folder, and a top-level `cargo`, about the workspace.
+
+```yaml
+cargo:
+  manifest: Cargo.toml # the workspace's root manifest; this is the default
+  checks: # each optional, each with its own message
+    declared: { message: … } # every member is governed by a node stating `cargo`
+    members: { message: …, within: ["crates/**"], withinNot: [] } # every Cargo.toml there is a member
+    noRenames: { message: … } # no `package =` on a workspace crate
+    lints: { message: … } # `[lints] workspace = true` in every member
+    workspaceForbidsUnsafe: { message: … } # [workspace.lints.rust] unsafe_code = "forbid"
+    forbidUnsafe: { message: … } # `#![forbid(unsafe_code)]` in every target's root
+  slack: { message: …, ceiling: 0 } # grants no crate uses
+tree:
+  "crates/modules/{module}/":
+    layout: open
+    children:
+      "domain/":
+        layout: open
+        cargo:
+          message: A domain is pure.
+          package: "{module}-domain"
+          workspace: [kernel] # workspace members, by package name
+          external: [serde, sha2] # everything else
+          devWorkspace: [test-support] # what dev-dependencies may add
+          devExternal: [proptest]
+          only: { sha2: { module: [auth] } } # a grant, held to values of a capture
+          optional: { serde: [wire] } # only as an optional dependency of these features
+          features: [{ dependency: kernel, forbid: [application], message: … }]
+```
+
+- **Which node governs.** A crate is held to the deepest node stating `cargo` at its folder or
+  above it, as a file is to `imports`. `features` is a prohibition, so it holds every crate
+  beneath its node, and a node stating nothing else leaves the one above it in force.
+- **What is inherited.** The lists, `only`, `optional` and `message` add to the ancestors', and
+  `reset: true` drops them. `package` is the node's own.
+- **Names.** An entry is a glob over the package's real name, whatever key it is taken under, and
+  `{capture}` refers back to the node's path. A path dependency outside the workspace is
+  `external`. Build dependencies are held to `workspace` and `external`.
+- **Deny by default.** A list left out grants nothing. `["*"]` opens one list.
+- **Findings** are violations of kind `cargo` on the `Cargo.toml` (on the root file for
+  `forbidUnsafe`, and on the manifest for `slack`), one per rule, file and dependency. The
+  baseline carries them as it does any other. They are judged over the whole workspace, whatever
+  folders `check` was given.
+- **Slack** is keyed by where a grant was written, a node or a `use` fragment, and each finding
+  names both. A grant whose crates take no dependency at all is vacant, and not reported.
+- **Refused at load:** a rule that does not report its own generated probe; `cargo` on a file's
+  node; an `only` naming a capture the path does not declare; and an `only` or `optional` naming
+  a dependency no list grants.
+- **A manifest that cannot be read fails the run.** A crate left out would be one nobody judged.
+
+How it is built:
+
+- **The node key needs a seam in the core**, `ManifestExtension::node_fields`, which claims none by
+  default. The core takes the claimed fields off the tree, checks them in the same decode, and
+  hands the family each node placed as lowering places it. The core still learns no word of a
+  family's vocabulary, and a key no loaded family claims is refused as before.
+- **The workspace reaches the family through a port**, `CargoWorkspaceClient`, with one method that
+  returns a value object. The crate graph above is unchanged: `goodbones-cargo` names the core
+  alone, and each host converts the index `goodbones-rust` reads
+  (`goodbones-cli/src/infrastructure/cargo_workspace_live.rs` is the CLI's). The index is read
+  through `FileSystem`, so a host in base mode hands in one over the tree git holds at a ref.
+- **The schemas** are in `crates/goodbones-cargo/schema/`: the published `architecture.schema.json`
+  and `conformance.schema.json` with the family's keys and kind added. A Rust test pins them, and
+  `UPDATE_SCHEMA=1` regenerates them.
+
 ### The parity contract, and how it is tested
 
 - **The e2e suite is the arbiter (#164).** It learns to run against any bin, and it carries a
@@ -663,14 +733,15 @@ prose, so the Rust reader says the same thing in its own words, with the same po
   - **the `cargo` family**, the one explicit exception to Decision 8. It is settled in the epic
     (Decision 2, #171).
 - **How the `cargo` exception stays contained.**
-  - Its top-level key is claimed by a `PolicyExtension`, `goodbones-cargo`, which only the Rust
-    bin composes.
-  - The TypeScript bin keeps refusing that key exactly as it refuses any key no extension claims
+  - Its two keys, a top-level `cargo` and `cargo` on a tree node, are claimed by a
+    `PolicyExtension`, `goodbones-cargo`, which only the Rust bin composes ("The cargo family"
+    above; amended by #171, since this first said a top-level key alone).
+  - The TypeScript bin keeps refusing both exactly as it refuses any key no extension claims
     today. Nothing under `packages/` changes (Decision 1).
-  - Only the Rust bin's composed `architecture.schema.json` includes the key. The TypeScript
+  - Only the Rust bin's composed `architecture.schema.json` includes the keys. The TypeScript
     engine's generated schema stays byte-identical.
-  - A manifest that uses the key is Rust-engine-only. #176's both-engines-agree check runs over
-    manifests that do not use it (this repository's `packages/` policy). The `crates/` policy,
+  - A manifest that uses either is Rust-engine-only. #176's both-engines-agree check runs over
+    manifests that use neither (this repository's `packages/` policy). The `crates/` policy,
     which will, is evaluated by the Rust engine alone.
 - A Rust policy's `declares: [class]` means a struct. That reads oddly, and it is the price of
   one schema across both engines until cutover.

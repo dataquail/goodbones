@@ -2,6 +2,7 @@
 
 use goodbones_core::kernel::js_regex::JsRegex;
 use goodbones_core::kernel::manifest_path::{ManifestPath, Segment};
+use goodbones_core::kernel::paths;
 use goodbones_core::modules::manifest::domain::expand::{Substitution, fragment_of};
 use goodbones_core::modules::manifest::domain::glob::{
     CaptureIndex, GlobOptions, anchored, glob_to_regex_source,
@@ -12,9 +13,9 @@ use indexmap::IndexMap;
 
 use crate::modules::manifests::domain::policy::{
     Allowlist, CargoPolicy, Check, CheckKind, FeatureRule, Grant, List, NamePattern, OnlyRule,
-    Selector, Slack, Within, Written,
+    OptionalRule, Selector, Slack, Within, Written,
 };
-use crate::modules::manifests::domain::spec::{CargoSpec, CheckSpec, NodeSpec};
+use crate::modules::manifests::domain::spec::{CargoSpec, CheckSpec, NodeSpec, ScopedCheckSpec};
 
 const DEFAULT_MESSAGE: &str = "A crate takes only the dependencies its node grants. Grant it in the manifest deliberately, or leave it out.";
 
@@ -103,14 +104,15 @@ struct Compiler<'i> {
 struct Merged {
     message: Option<String>,
     grants: Vec<Grant>,
-    only: IndexMap<String, OnlyRule>,
-    optional: IndexMap<String, Vec<String>>,
+    only: Vec<OnlyRule>,
+    optional: Vec<OptionalRule>,
 }
 
 impl Compiler<'_> {
     fn written(&self, node: &PlacedNode, path: &[Segment]) -> Written {
         Written {
             node: node.name.clone(),
+            path: node.path.clone(),
             fragment: fragment_of(self.substitutions, path),
         }
     }
@@ -143,6 +145,7 @@ impl Compiler<'_> {
                 });
             }
             let mut rule = OnlyRule {
+                dependency: name_pattern(dependency, placed, &path)?,
                 under: IndexMap::new(),
             };
             for (capture, values) in captures {
@@ -165,10 +168,14 @@ impl Compiler<'_> {
                     .collect();
                 rule.under.insert(capture.clone(), values);
             }
-            merged.only.insert(dependency.clone(), rule);
+            merged.only.push(rule);
         }
         for (dependency, features) in spec.optional.iter().flatten() {
-            merged.optional.insert(dependency.clone(), features.clone());
+            let path = under(&at, &["optional".into(), dependency.as_str().into()]);
+            merged.optional.push(OptionalRule {
+                dependency: name_pattern(dependency, placed, &path)?,
+                features: features.clone(),
+            });
         }
         // What narrows a grant is refused where nothing is granted: it reads as a permission.
         let narrowed = spec
@@ -178,13 +185,11 @@ impl Compiler<'_> {
             .map(|one| ("only", one));
         let optional = spec.optional.iter().flat_map(IndexMap::keys);
         for (key, dependency) in narrowed.chain(optional.map(|one| ("optional", one))) {
-            let granted = merged.grants.iter().any(|grant| {
-                grant.name.written == *dependency
-                    || grant.name.written.contains(['*', '{', '?', '['])
-            });
-            if !granted {
+            let path = under(&at, &[key.into(), dependency.as_str().into()]);
+            let named = name_pattern(dependency, placed, &path)?;
+            if !merged.grants.iter().any(|one| one.name.may_meet(&named)) {
                 return Err(Refusal {
-                    path: under(&at, &[key.into(), dependency.as_str().into()]),
+                    path,
                     detail: format!(
                         "no list grants `{dependency}`, so `{key}` narrows nothing. Name it in a list too"
                     ),
@@ -208,43 +213,65 @@ fn selector_of(node: &PlacedNode, from_not: Vec<JsRegex>) -> Result<Selector, Re
     })
 }
 
+/// A path as the workspace writes one: `./Cargo.toml` is `Cargo.toml`, or no crate's would equal
+/// it. The repository itself is `""`.
+fn repository_path(written: &str, at: &[Segment]) -> Result<String, Refusal> {
+    let path = paths::normalize(written);
+    if path.starts_with('/') || path.split('/').any(|one| one == "..") {
+        return Err(Refusal {
+            path: at.to_vec(),
+            detail: format!("`{written}` lies outside the repository"),
+        });
+    }
+    Ok(if path == "." { String::new() } else { path })
+}
+
+/// `within` and `withinNot`: globs over crate folders, normalized as the folders are.
 fn within_of(
-    globs: Option<&Globs>,
-    not: Option<&Globs>,
+    check: &str,
+    spec: &ScopedCheckSpec,
     aliases: &IndexMap<String, String>,
 ) -> Result<Within, Refusal> {
-    let expand = |globs: Option<&Globs>| -> Vec<String> {
-        globs
-            .map(Globs::list)
-            .unwrap_or_default()
+    let at = |key: &str| -> ManifestPath {
+        vec!["cargo".into(), "checks".into(), check.into(), key.into()]
+    };
+    let folders = |globs: Option<&Globs>, key: &str| -> Result<Vec<String>, Refusal> {
+        let written = globs.map(Globs::list).unwrap_or_default();
+        written
             .iter()
-            .map(|one| expand_aliases(one, aliases))
+            .map(|one| {
+                let glob = repository_path(&expand_aliases(one, aliases), &at(key))?;
+                if paths::basename(&glob) == "Cargo.toml" {
+                    return Err(Refusal {
+                        path: at(key),
+                        detail: format!(
+                            "`{one}` names a file, and this selects the folders crates are in. Leave `Cargo.toml` off"
+                        ),
+                    });
+                }
+                Ok(glob)
+            })
             .collect()
     };
-    let compile = |globs: &[String], key: &str| -> Result<Vec<JsRegex>, Refusal> {
-        let path: ManifestPath = vec![
-            "cargo".into(),
-            "checks".into(),
-            "members".into(),
-            key.into(),
-        ];
+    let compiled = |globs: &[String], key: &str| -> Result<Vec<JsRegex>, Refusal> {
         globs
             .iter()
             .map(|glob| {
                 let compiled =
                     glob_to_regex_source(glob, &CaptureIndex::new(), GlobOptions::referring(1))
                         .map_err(|error| Refusal {
-                            path: path.clone(),
+                            path: at(key),
                             detail: error.0,
                         })?;
-                regex(&anchored(&compiled.source), &path)
+                regex(&anchored(&compiled.source), &at(key))
             })
             .collect()
     };
-    let globs = expand(globs);
+    let globs = folders(spec.within.as_ref(), "within")?;
+    let not = folders(spec.within_not.as_ref(), "withinNot")?;
     Ok(Within {
-        within: compile(&globs, "within")?,
-        within_not: compile(&expand(not), "withinNot")?,
+        within: compiled(&globs, "within")?,
+        within_not: compiled(&not, "withinNot")?,
         globs,
     })
 }
@@ -259,8 +286,11 @@ fn checks_of(spec: &CargoSpec, aliases: &IndexMap<String, String>) -> Result<Vec
             kind,
         });
     };
-    let simple: [(&str, &Option<CheckSpec>, CheckKind); 5] = [
-        ("declared", &stated.declared, CheckKind::Declared),
+    if let Some(declared) = &stated.declared {
+        let within = within_of("declared", declared, aliases)?;
+        push("declared", &declared.message, CheckKind::Declared(within));
+    }
+    let simple: [(&str, &Option<CheckSpec>, CheckKind); 4] = [
         ("noRenames", &stated.no_renames, CheckKind::NoRenames),
         ("lints", &stated.lints, CheckKind::Lints),
         (
@@ -280,11 +310,7 @@ fn checks_of(spec: &CargoSpec, aliases: &IndexMap<String, String>) -> Result<Vec
         }
     }
     if let Some(members) = &stated.members {
-        let within = within_of(
-            members.within.as_ref(),
-            members.within_not.as_ref(),
-            aliases,
-        )?;
+        let within = within_of("members", members, aliases)?;
         push("members", &members.message, CheckKind::Members(within));
     }
     Ok(out)
@@ -295,11 +321,10 @@ pub fn compile(input: &CompileInput<'_>) -> Result<CargoPolicy, Refusal> {
         substitutions: input.substitutions,
     };
     let mut policy = CargoPolicy {
-        manifest: input
-            .spec
-            .manifest
-            .clone()
-            .unwrap_or_else(|| "Cargo.toml".to_owned()),
+        manifest: repository_path(
+            input.spec.manifest.as_deref().unwrap_or("Cargo.toml"),
+            &["cargo".into(), "manifest".into()],
+        )?,
         policy_file: input.policy_file.clone(),
         checks: checks_of(input.spec, input.aliases)?,
         slack: input.spec.slack.as_ref().map(|slack| Slack {
@@ -338,7 +363,19 @@ pub fn compile(input: &CompileInput<'_>) -> Result<CargoPolicy, Refusal> {
                 name: format!("{}/cargo-features-{index}", placed.name),
                 message: feature.message.clone().unwrap_or_else(|| message.clone()),
                 selector: selector_of(placed, Vec::new())?,
-                dependency: feature.dependency.clone(),
+                dependency: name_pattern(
+                    &feature.dependency,
+                    placed,
+                    &under(
+                        &placed.path,
+                        &[
+                            "cargo".into(),
+                            "features".into(),
+                            index.into(),
+                            "dependency".into(),
+                        ],
+                    ),
+                )?,
                 forbid: feature.forbid.clone(),
             });
         }

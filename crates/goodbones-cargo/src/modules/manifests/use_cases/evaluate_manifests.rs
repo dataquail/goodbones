@@ -9,7 +9,7 @@ use goodbones_core::ports::FileSystem;
 use crate::modules::manifests::domain::allowlist::allowlist_findings;
 use crate::modules::manifests::domain::checks::check_findings;
 use crate::modules::manifests::domain::finding::violations_of;
-use crate::modules::manifests::domain::policy::{CargoPolicy, CheckKind};
+use crate::modules::manifests::domain::policy::{CargoPolicy, CheckKind, is_skipped};
 use crate::modules::manifests::domain::ports::{CargoWorkspaceClient, WorkspaceUnreadable};
 use crate::modules::manifests::domain::slack::slack_findings;
 
@@ -22,14 +22,12 @@ pub enum CargoError {
     Unread(String),
 }
 
-/// How deep the walk for manifests goes, which only a cycle of symbolic links reaches.
-const DEEPEST: usize = 40;
-
-/// Every `Cargo.toml` under a folder. Skipped are hidden folders, `node_modules`, and a build's
-/// output, told by the `CACHEDIR.TAG` cargo writes rather than by its name.
-fn manifests_under(fs: &dyn FileSystem, dir: &str, depth: usize, out: &mut BTreeSet<String>) {
+/// Every `Cargo.toml` under a folder. Skipped are hidden folders, `node_modules`, symbolic links
+/// (what one names is walked where it is, or is not the repository's), and a build's output, told
+/// by the `CACHEDIR.TAG` cargo writes rather than by its name.
+fn manifests_under(fs: &dyn FileSystem, dir: &str, out: &mut BTreeSet<String>) {
     let names = fs.list(dir);
-    if depth > DEEPEST || names.iter().any(|one| one == "CACHEDIR.TAG") {
+    if names.iter().any(|one| one == "CACHEDIR.TAG") {
         return;
     }
     for name in names {
@@ -40,8 +38,8 @@ fn manifests_under(fs: &dyn FileSystem, dir: &str, depth: usize, out: &mut BTree
         };
         if name == "Cargo.toml" {
             out.insert(path);
-        } else if !name.starts_with('.') && name != "node_modules" {
-            manifests_under(fs, &path, depth + 1, out);
+        } else if !is_skipped(&name) && !fs.is_link(&path) {
+            manifests_under(fs, &path, out);
         }
     }
 }
@@ -67,7 +65,7 @@ pub fn evaluate_manifests_use_case(
     for check in &policy.checks {
         if let CheckKind::Members(within) = &check.kind {
             for folder in within.folders() {
-                manifests_under(fs, &folder, 0, &mut manifests);
+                manifests_under(fs, &folder, &mut manifests);
             }
         }
     }

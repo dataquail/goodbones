@@ -60,6 +60,10 @@ fn crate_of(index: &WorkspaceIndex, one: &Crate) -> CargoCrate {
                 file: target.root.clone(),
                 forbids_unsafe: target.forbids_unsafe,
             })
+            .chain(one.outside_roots.iter().map(|root| CrateRoot {
+                file: root.clone(),
+                forbids_unsafe: None,
+            }))
             .collect(),
         dependencies: one
             .dependencies

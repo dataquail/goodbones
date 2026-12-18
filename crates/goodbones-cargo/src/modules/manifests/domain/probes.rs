@@ -5,7 +5,9 @@ use goodbones_core::modules::manifest::domain::lower::probe_path_of;
 
 use crate::modules::manifests::domain::allowlist::allowlist_findings;
 use crate::modules::manifests::domain::checks::check_findings;
-use crate::modules::manifests::domain::policy::{Allowlist, CargoPolicy, CheckKind, FeatureRule};
+use crate::modules::manifests::domain::policy::{
+    Allowlist, CargoPolicy, Check, CheckKind, FeatureRule, NamePattern, Selector, Within,
+};
 use crate::modules::manifests::domain::slack::slack_findings;
 use crate::modules::manifests::domain::workspace::{
     CargoCrate, CargoDependency, CargoDependencyKind, CargoWorkspace, CrateRoot,
@@ -36,6 +38,51 @@ fn member(dir: &str, dependencies: Vec<CargoDependency>) -> CargoCrate {
     }
 }
 
+/// A glob with its wildcards filled in, for names and folders alike.
+fn filled(glob: &str) -> String {
+    let mut out = String::new();
+    let mut rest = glob;
+    while let Some(at) = rest.find(['?', '[']) {
+        let (before, from) = rest.split_at(at);
+        out.push_str(before);
+        let class = from
+            .strip_prefix('[')
+            .and_then(|inner| inner.split_once(']'));
+        rest = match class {
+            // A class by its first character. A negated one holds most others.
+            Some((inner, after)) => {
+                out.push(
+                    inner
+                        .chars()
+                        .next()
+                        .filter(|one| !['^', '!'].contains(one))
+                        .unwrap_or('z'),
+                );
+                after
+            }
+            None => {
+                out.push(if from.starts_with('?') { 'z' } else { '[' });
+                from.get(1..).unwrap_or_default()
+            }
+        };
+    }
+    out.push_str(rest);
+    probe_path_of(&out, "")
+}
+
+/// A package a pattern matches, for a crate in the node's own folder.
+fn name_for(name: &NamePattern, selector: &Selector) -> String {
+    let captures = selector.select(&selector.probe).unwrap_or_default();
+    filled(&selector.render(&name.written, &captures))
+}
+
+/// Folders a glob names: `**` as no folder, as one, and as several.
+fn folders_for(glob: &str) -> Vec<String> {
+    let deeper = ["**", "*/**", "*/*/**"].map(|stars| filled(&glob.replace("**", stars)));
+    let own = glob.strip_suffix("/**").map(filled);
+    own.into_iter().chain(deeper).collect()
+}
+
 /// A crate in the node's own folder, misnamed, taking strangers of both kinds and every
 /// narrowed dependency without its conditions.
 fn offender(rule: &Allowlist) -> CargoCrate {
@@ -44,20 +91,22 @@ fn offender(rule: &Allowlist) -> CargoCrate {
         .flat_map(|name| [dependency(name, true), dependency(name, false)]);
     let narrowed = rule
         .only
-        .keys()
-        .chain(rule.optional.keys())
-        .map(|name| dependency(name, false));
+        .iter()
+        .map(|one| &one.dependency)
+        .chain(rule.optional.iter().map(|one| &one.dependency))
+        .map(|name| dependency(&name_for(name, &rule.selector), false));
     member(&rule.selector.probe, strangers.chain(narrowed).collect())
 }
 
 fn feature_offender(rule: &FeatureRule) -> CargoCrate {
-    let mut taken = dependency(&rule.dependency, true);
+    let mut taken = dependency(&name_for(&rule.dependency, &rule.selector), true);
     taken.features.clone_from(&rule.forbid);
     member(&rule.selector.probe, vec![taken])
 }
 
-fn check_fires(policy: &CargoPolicy, name: &str, kind: &CheckKind) -> bool {
-    let workspace_of = |dir: &str| CargoWorkspace {
+/// A member in `dir` that breaks every check there is on one.
+fn broken(dir: &str) -> CargoWorkspace {
+    CargoWorkspace {
         crates: vec![CargoCrate {
             roots: vec![CrateRoot {
                 file: "src/lib.rs".to_owned(),
@@ -72,26 +121,64 @@ fn check_fires(policy: &CargoPolicy, name: &str, kind: &CheckKind) -> bool {
             )
         }],
         ..CargoWorkspace::default()
-    };
-    let strays: Vec<String> = match kind {
-        CheckKind::Members(within) if within.globs.is_empty() => {
-            vec!["zzprobe/Cargo.toml".to_owned()]
-        }
-        CheckKind::Members(within) => within
-            .globs
-            .iter()
-            .flat_map(|glob| [probe_path_of(glob, ""), probe_path_of(glob, "Cargo.toml")])
-            .collect(),
-        _ => Vec::new(),
+    }
+}
+
+fn check_fires(policy: &CargoPolicy, check: &Check) -> bool {
+    let alone = |allowlists: Vec<Allowlist>| CargoPolicy {
+        manifest: policy.manifest.clone(),
+        allowlists,
+        checks: vec![check.clone()],
+        ..CargoPolicy::default()
     };
     // A node may hold every folder at one depth (`{package}/`), so the probe tries three.
-    ["zzprobe", "zzprobe/zzprobe", "zzprobe/zzprobe/zzprobe"]
-        .iter()
-        .any(|dir| {
-            check_findings(policy, &workspace_of(&format!("{dir}/zz-crate")), &strays)
+    let anywhere = ["zzprobe", "zzprobe/zzprobe", "zzprobe/zzprobe/zzprobe"]
+        .map(|dir| format!("{dir}/zz-crate"));
+    // Each glob must be able to fire, so one that selects no folder is not hidden by another.
+    let each_glob = |within: &Within, fires: &dyn Fn(&str) -> bool| {
+        if within.globs.is_empty() {
+            return anywhere.iter().any(|dir| fires(dir));
+        }
+        within
+            .globs
+            .iter()
+            .all(|glob| folders_for(glob).iter().any(|dir| fires(dir)))
+    };
+    match &check.kind {
+        CheckKind::Members(within) => {
+            let policy = alone(Vec::new());
+            each_glob(within, &|dir| {
+                let stray = member(dir, Vec::new()).manifest();
+                within.walks_to(dir)
+                    && !check_findings(&policy, &CargoWorkspace::default(), &[stray]).is_empty()
+            })
+        }
+        CheckKind::Declared(within) => {
+            let (undeclared, whole) = (alone(Vec::new()), alone(policy.allowlists.clone()));
+            let fires = |policy: &CargoPolicy, dir: &str| {
+                !check_findings(policy, &broken(dir), &[]).is_empty()
+            };
+            // A glob whose folders the nodes all hold is enforced by them. All of them being so,
+            // the check says nothing.
+            let dirs: Vec<String> = if within.globs.is_empty() {
+                anywhere.to_vec()
+            } else {
+                within
+                    .globs
+                    .iter()
+                    .flat_map(|one| folders_for(one))
+                    .collect()
+            };
+            each_glob(within, &|dir| fires(&undeclared, dir))
+                && dirs.iter().any(|dir| fires(&whole, dir))
+        }
+        _ => {
+            let policy = alone(Vec::new());
+            anywhere
                 .iter()
-                .any(|one| one.rule == name)
-        })
+                .any(|dir| !check_findings(&policy, &broken(dir), &[]).is_empty())
+        }
+    }
 }
 
 /// The rules that do not report their own probe.
@@ -117,7 +204,7 @@ pub fn vacuous_rules(policy: &CargoPolicy) -> Vec<String> {
         }
     }
     for check in &policy.checks {
-        if !check_fires(policy, &check.name, &check.kind) {
+        if !check_fires(policy, check) {
             out.push(check.name.clone());
         }
     }

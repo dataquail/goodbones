@@ -2,27 +2,32 @@
 //! over the whole workspace and keyed by where a grant was written, as the core's slack is, so
 //! an entry a fragment shares is slack only when no node it reaches uses it.
 
-use std::collections::BTreeSet;
-
-use indexmap::IndexMap;
+use goodbones_core::kernel::manifest_path::ManifestPath;
+use indexmap::{IndexMap, IndexSet};
 
 use crate::modules::manifests::domain::allowlist::may_admit;
 use crate::modules::manifests::domain::finding::Finding;
 use crate::modules::manifests::domain::policy::{Allowlist, Captures, CargoPolicy, Grant, Written};
 use crate::modules::manifests::domain::workspace::{CargoCrate, CargoWorkspace};
 
+#[derive(Clone, PartialEq, Eq, Hash)]
+enum Place {
+    Fragment(String),
+    /// By where it is in the manifest: two nodes may share a display name.
+    Node(ManifestPath),
+}
+
 /// One grant as one place wrote it.
 #[derive(PartialEq, Eq, Hash)]
 struct Key {
-    /// A fragment by its name, or a node by its own.
-    place: Result<String, String>,
+    place: Place,
     what: String,
 }
 
 #[derive(Default)]
 struct Declared {
     /// The nodes that wrote it.
-    at: BTreeSet<String>,
+    at: IndexSet<ManifestPath>,
     /// Whether any crate it reaches takes a dependency. One reaching none is vacant, not slack.
     live: bool,
     used: bool,
@@ -44,18 +49,37 @@ fn uses(rule: &Allowlist, grant: &Grant, krate: &CargoCrate, captures: &Captures
 
 struct Report {
     declared: IndexMap<Key, Declared>,
+    /// Every node met, and its display name.
+    names: IndexMap<ManifestPath, String>,
 }
 
 impl Report {
     fn note(&mut self, written: &Written, what: String, live: bool, used: bool) {
         let place = match &written.fragment {
-            Some(fragment) => Ok(fragment.clone()),
-            None => Err(written.node.clone()),
+            Some(fragment) => Place::Fragment(fragment.clone()),
+            None => Place::Node(written.path.clone()),
         };
+        self.names
+            .insert(written.path.clone(), written.node.clone());
         let entry = self.declared.entry(Key { place, what }).or_default();
-        entry.at.insert(written.node.clone());
+        entry.at.insert(written.path.clone());
         entry.live |= live;
         entry.used |= used;
+    }
+
+    /// A node as a message names it: its display name, and its keys where another shares that.
+    fn name_of(&self, path: &ManifestPath) -> String {
+        let name = self.names.get(path).cloned().unwrap_or_default();
+        if self.names.values().filter(|one| **one == name).count() < 2 {
+            return name;
+        }
+        let keys: Vec<String> = path
+            .iter()
+            .map(|one| one.as_key())
+            .filter(|one| one != "tree" && one != "children")
+            .map(|one| quote(&one))
+            .collect();
+        format!("{name} ({})", keys.join(" > "))
     }
 }
 
@@ -65,6 +89,7 @@ pub fn slack_findings(policy: &CargoPolicy, workspace: &CargoWorkspace) -> Vec<F
     };
     let mut report = Report {
         declared: IndexMap::new(),
+        names: IndexMap::new(),
     };
     for rule in &policy.allowlists {
         let crates: Vec<(&CargoCrate, Captures)> = workspace
@@ -85,14 +110,14 @@ pub fn slack_findings(policy: &CargoPolicy, workspace: &CargoWorkspace) -> Vec<F
                 used,
             );
         }
-        for (dependency, only) in &rule.only {
+        for only in &rule.only {
             let taken_under = |capture: &str, value: Option<&str>| {
                 crates.iter().any(|(one, captures)| {
                     value.is_none_or(|value| rule.selector.value(captures, capture) == Some(value))
                         && one
                             .dependencies
                             .iter()
-                            .any(|dep| dep.package == *dependency)
+                            .any(|dep| only.dependency.matches(captures, &dep.package))
                 })
             };
             for (capture, values) in &only.under {
@@ -103,7 +128,7 @@ pub fn slack_findings(policy: &CargoPolicy, workspace: &CargoWorkspace) -> Vec<F
                         written,
                         format!(
                             "only {} under {capture} {}",
-                            quote(dependency),
+                            quote(&only.dependency.written),
                             quote(value)
                         ),
                         live,
@@ -115,15 +140,15 @@ pub fn slack_findings(policy: &CargoPolicy, workspace: &CargoWorkspace) -> Vec<F
     }
     let unused: Vec<Finding> = report
         .declared
-        .into_iter()
+        .iter()
         .filter(|(_, one)| one.live && !one.used)
         .map(|(Key { place, what }, one)| {
             let (subject, detail) = match place {
-                Err(node) => {
-                    let subject = format!("{node}: {what}");
+                Place::Node(path) => {
+                    let subject = format!("{}: {what}", report.name_of(path));
                     (subject.clone(), format!("{subject}, which no crate uses"))
                 }
-                Ok(fragment) => {
+                Place::Fragment(fragment) => {
                     let subject = format!("{fragment}: {what}");
                     let nodes = one.at.len();
                     let detail = format!(

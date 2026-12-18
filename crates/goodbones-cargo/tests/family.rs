@@ -247,11 +247,20 @@ tree:
         verdicts(policy, vec![one]).len()
     };
     assert_eq!(taking(true, &[("application", "dep:cqrs")]), 0);
-    assert_eq!(taking(true, &[("application", "cqrs/full")]), 0);
-    assert_eq!(taking(true, &[("other", "cqrs?/full")]), 0);
+    assert_eq!(
+        taking(
+            true,
+            &[("application", "dep:cqrs"), ("other", "cqrs?/full")]
+        ),
+        0
+    );
     assert_eq!(taking(false, &[("application", "dep:cqrs")]), 1);
     assert_eq!(taking(true, &[("default", "cqrs")]), 1);
     assert_eq!(taking(true, &[("default", "cqrs/full")]), 1);
+    // With no `dep:cqrs` anywhere, Cargo makes it a feature of its own name.
+    assert_eq!(taking(true, &[]), 1);
+    assert_eq!(taking(true, &[("application", "cqrs")]), 1);
+    assert_eq!(taking(true, &[("application", "cqrs/full")]), 1);
 }
 
 #[test]
@@ -312,10 +321,7 @@ fn each_check_names_the_file_that_breaks_it() {
     };
     let clean = || CargoWorkspace {
         crates: vec![CargoCrate {
-            roots: vec![
-                root("crates/a/src/lib.rs", Some(true)),
-                root("crates/a/tests/broken.rs", None),
-            ],
+            roots: vec![root("crates/a/src/lib.rs", Some(true))],
             ..krate("crates/a", "a", vec![])
         }],
         unsafe_code: Some("forbid".to_owned()),
@@ -341,6 +347,10 @@ fn each_check_names_the_file_that_breaks_it() {
         key: "other".to_owned(),
         ..member("b")
     });
+    broken.crates[0]
+        .roots
+        .push(root("crates/a/tests/broken.rs", None));
+    broken.crates[0].roots.push(root("../far/main.rs", None));
     broken.crates.push(krate("crates/b", "b", vec![]));
     // A crate outside the workspace is nobody's to judge.
     broken.crates.push(CargoCrate {
@@ -357,6 +367,8 @@ fn each_check_names_the_file_that_breaks_it() {
             "cargo/lints crates/a/Cargo.toml",
             "cargo/workspaceForbidsUnsafe Cargo.toml",
             "cargo/forbidUnsafe crates/a/src/lib.rs",
+            "cargo/forbidUnsafe crates/a/tests/broken.rs",
+            "cargo/forbidUnsafe crates/a/Cargo.toml ../far/main.rs",
             "cargo/members crates/target/Cargo.toml",
         ]
     );
@@ -571,4 +583,311 @@ fn a_manifest_is_explained_with_its_captures_filled_in() {
         );
         assert_eq!(explain_manifest_use_case(policy, "tools/Cargo.toml"), None);
     });
+}
+
+/// The `cargo.<check>` of a policy whose one node holds `crates/a`.
+fn checking(check: &str) -> String {
+    format!(
+        "cargo: {{ checks: {{ {check} }} }}\ntree:\n  \"crates/a/\": {{ layout: open, cargo: {{}} }}\n"
+    )
+}
+
+#[test]
+fn within_selects_crate_folders_as_cargo_spells_them() {
+    let files = [
+        "Cargo.toml",
+        "crates/Cargo.toml",
+        "crates/b/Cargo.toml",
+        "crates/b/nested/Cargo.toml",
+        "xtask/Cargo.toml",
+    ];
+    let strays = |within: &str| {
+        verdicts_over(
+            &checking(&format!("members: {{ message: m, {within} }}")),
+            CargoWorkspace::default(),
+            &FileSystemFake::new(files, &[]),
+        )
+    };
+    let direct = ["cargo/members crates/b/Cargo.toml"];
+    assert_eq!(strays("within: [\"crates/*\"]"), direct);
+    assert_eq!(strays("within: [\"./crates/*/\"]"), direct);
+    assert_eq!(strays("within: crates/b"), direct);
+    assert_eq!(
+        strays("within: [\"crates/**\"], withinNot: [crates]"),
+        [
+            "cargo/members crates/b/Cargo.toml",
+            "cargo/members crates/b/nested/Cargo.toml",
+        ]
+    );
+    assert_eq!(
+        strays("within: [\"xtask/**\"]"),
+        ["cargo/members xtask/Cargo.toml"]
+    );
+}
+
+#[test]
+fn a_within_that_can_never_fire_is_refused_beside_one_that_can() {
+    for (check, never) in [
+        // The root manifest is the workspace itself, and never a stray.
+        ("members", "[\"crates/*\", \".\"]"),
+        // The walk never comes there.
+        ("members", "[\"crates/*\", \"**/node_modules/*\"]"),
+        (
+            "members",
+            "[\"crates/*\", \"old/**\"], withinNot: [\"old/**\"]",
+        ),
+        (
+            "declared",
+            "[\"crates/*\", \"old/*\"], withinNot: [\"old/**\"]",
+        ),
+        // Every crate there is governed already.
+        ("declared", "[\"crates/a/*\"]"),
+    ] {
+        let message = refusal(&checking(&format!(
+            "{check}: {{ message: m, within: {never} }}"
+        )));
+        assert!(
+            message.contains("they enforce nothing") && message.contains(&format!("cargo/{check}")),
+            "{never}: {message}"
+        );
+    }
+    for (within, expected) in [
+        (
+            "within: [\"crates/*/Cargo.toml\"]",
+            "cargo.checks.members.within: `crates/*/Cargo.toml` names a file",
+        ),
+        (
+            "withinNot: [\"../x\"]",
+            "cargo.checks.members.withinNot: `../x` lies outside the repository",
+        ),
+    ] {
+        let message = refusal(&checking(&format!("members: {{ message: m, {within} }}")));
+        assert!(message.contains(expected), "{message}\nlacks {expected}");
+    }
+    for within in ["crates/[a-c]?", "crates/**", "**"] {
+        let policy = checking(&format!(
+            "members: {{ message: m, within: [\"{within}\"] }}"
+        ));
+        with_policy(&policy, |loaded| assert!(loaded.is_ok(), "{within}"));
+    }
+}
+
+#[test]
+fn a_root_package_can_be_left_out_of_declared() {
+    let found = |rest: &str| {
+        verdicts(
+            &checking(&format!("declared: {{ message: d{rest} }}")),
+            vec![
+                krate("", "root", vec![]),
+                krate("crates/a", "a", vec![]),
+                krate("crates/b", "b", vec![]),
+            ],
+        )
+    };
+    let b = "cargo/declared crates/b/Cargo.toml";
+    assert_eq!(found(""), ["cargo/declared Cargo.toml", b]);
+    assert_eq!(found(", withinNot: [\".\"]"), [b]);
+    assert_eq!(found(", within: [\"crates/*\"]"), [b]);
+}
+
+#[test]
+fn a_feature_forwarded_by_the_crates_own_features_is_forbidden_too() {
+    let policy = r#"
+tree:
+  "crates/{module}/":
+    layout: open
+    cargo:
+      features: [{ dependency: "ker*", forbid: [application] }]
+"#;
+    let mut kernel = krate("kernel", "kernel", vec![]);
+    kernel.features = [("full".to_owned(), vec!["application".to_owned()])]
+        .into_iter()
+        .collect();
+    let forwarding = |entry: &str| {
+        let taken = CargoDependency {
+            key: "core".to_owned(),
+            ..member("kernel")
+        };
+        let mut one = krate("crates/a", "a", vec![taken]);
+        one.features = [("wire".to_owned(), vec![entry.to_owned()])]
+            .into_iter()
+            .collect();
+        verdicts(policy, vec![kernel.clone(), one]).len()
+    };
+    assert_eq!(forwarding("core/application"), 1);
+    assert_eq!(forwarding("core?/application"), 1);
+    assert_eq!(forwarding("core/full"), 1);
+    assert_eq!(forwarding("core/other"), 0);
+    // The key is what `[features]` names, not the package.
+    assert_eq!(forwarding("kernel/application"), 0);
+}
+
+#[test]
+fn every_crate_name_is_a_glob() {
+    let policy = r#"
+tree:
+  "crates/{module}/":
+    layout: open
+    cargo:
+      external: ["omni-*", serde]
+      workspace: ["*"]
+      only: { "omni-c*": { module: [auth] } }
+      optional: { "ser*": [wire] }
+      features: [{ dependency: "{module}-types", forbid: [full] }]
+"#;
+    let full = |package: &str| CargoDependency {
+        features: vec!["full".to_owned()],
+        ..member(package)
+    };
+    let found = verdicts(
+        policy,
+        vec![
+            krate("crates/auth", "auth", vec![external("omni-cqrs")]),
+            krate(
+                "crates/todos",
+                "todos",
+                vec![
+                    external("omni-cqrs"),
+                    external("omni-ddd"),
+                    external("serde"),
+                    full("todos-types"),
+                    full("auth-types"),
+                ],
+            ),
+        ],
+    );
+    assert_eq!(
+        found,
+        [
+            "crates-module/cargo crates/todos/Cargo.toml omni-cqrs",
+            "crates-module/cargo crates/todos/Cargo.toml serde",
+            "crates-module/cargo-features-0 crates/todos/Cargo.toml todos-types/full",
+        ]
+    );
+    // A narrowing is met by a grant that can name what it names, glob or not.
+    let narrowing = |grant: &str, narrowed: &str| {
+        let policy = format!(
+            "tree:\n  \"crates/\": {{ layout: open, cargo: {{ external: [\"{grant}\"], optional: {{ \"{narrowed}\": [f] }} }} }}\n"
+        );
+        with_policy(&policy, |loaded| loaded.is_ok())
+    };
+    assert!(narrowing("omni-cqrs", "omni-*"));
+    assert!(narrowing("omni-*", "omni-cqrs"));
+    assert!(!narrowing("omni-*", "sha2"));
+    assert!(!narrowing("sha2", "omni-*"));
+}
+
+#[test]
+fn default_features_left_on_are_the_default_feature() {
+    let policy = r#"
+tree:
+  "crates/":
+    layout: open
+    cargo: { external: ["*"], features: [{ dependency: reqwest, forbid: [default] }] }
+"#;
+    let taking = |default_features: bool| {
+        let taken = CargoDependency {
+            default_features,
+            ..external("reqwest")
+        };
+        verdicts(policy, vec![krate("crates/a", "a", vec![taken])])
+    };
+    assert_eq!(
+        taking(true),
+        ["crates/cargo-features-0 crates/a/Cargo.toml reqwest/default"]
+    );
+    assert_eq!(taking(false), Vec::<String>::new());
+}
+
+#[test]
+fn what_narrows_a_grant_adds_to_the_ancestors() {
+    let policy = r#"
+tree:
+  "crates/{module}/":
+    layout: open
+    cargo:
+      external: [sha2, serde]
+      only: { sha2: { module: [auth] } }
+      optional: { serde: [wire] }
+    children:
+      "domain/":
+        layout: open
+        cargo: { only: { sha2: { module: [billing] } }, optional: { serde: [store] } }
+"#;
+    let judged = |module: &str| {
+        let serde = CargoDependency {
+            optional: true,
+            ..external("serde")
+        };
+        let mut one = krate(
+            &format!("crates/{module}/domain"),
+            module,
+            vec![external("sha2"), serde],
+        );
+        one.features = [
+            ("wire".to_owned(), vec!["dep:serde".to_owned()]),
+            ("store".to_owned(), vec!["dep:serde".to_owned()]),
+        ]
+        .into_iter()
+        .collect();
+        verdicts(policy, vec![one])
+    };
+    assert_eq!(judged("auth"), Vec::<String>::new());
+    assert_eq!(judged("billing"), Vec::<String>::new());
+    assert_eq!(
+        judged("todos"),
+        ["crates-module/domain/cargo crates/todos/domain/Cargo.toml sha2"]
+    );
+}
+
+#[test]
+fn a_node_stating_an_empty_cargo_grants_nothing() {
+    for cargo in ["{}", "{ features: [] }"] {
+        let policy = format!("tree:\n  \"crates/a/\": {{ layout: open, cargo: {cargo} }}\n");
+        assert_eq!(
+            verdicts(&policy, vec![krate("crates/a", "a", vec![external("x")])]),
+            ["crates-a/cargo crates/a/Cargo.toml x"],
+            "{cargo}"
+        );
+    }
+}
+
+#[test]
+fn slack_tells_two_nodes_of_one_name_apart() {
+    let policy = r#"
+cargo: { slack: { message: "Delete it." } }
+tree:
+  "crates/a/": { layout: open, cargo: { external: [x, y] } }
+  "crates-a/": { layout: open, cargo: { external: [x, y] } }
+"#;
+    assert_eq!(
+        verdicts(
+            policy,
+            vec![
+                krate("crates/a", "a", vec![external("x")]),
+                krate("crates-a", "b", vec![external("y")]),
+            ]
+        ),
+        [
+            "cargo/slack architecture.yaml crates-a (\"crates/a/\"): external \"y\"",
+            "cargo/slack architecture.yaml crates-a (\"crates-a/\"): external \"x\"",
+        ]
+    );
+}
+
+#[test]
+fn the_root_manifest_is_named_as_the_workspace_names_it() {
+    let policy = |manifest: &str| {
+        format!(
+            "cargo: {{ manifest: {manifest}, checks: {{ members: {{ message: m }}, workspaceForbidsUnsafe: {{ message: w }} }} }}\ntree: {{}}\n"
+        )
+    };
+    let fs = FileSystemFake::new(["Cargo.toml"], &[]);
+    assert_eq!(
+        verdicts_over(&policy("./Cargo.toml"), CargoWorkspace::default(), &fs),
+        ["cargo/workspaceForbidsUnsafe Cargo.toml"]
+    );
+    assert!(
+        refusal(&policy("../Cargo.toml")).contains("cargo.manifest: `../Cargo.toml` lies outside")
+    );
 }

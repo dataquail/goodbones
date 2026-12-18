@@ -33,7 +33,8 @@ pub struct CargoCrate {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CrateRoot {
     pub file: String,
-    /// Whether it opens with `#![forbid(unsafe_code)]`; `None` when the file does not parse.
+    /// Whether it opens with `#![forbid(unsafe_code)]`; `None` when the file cannot be read or does not
+    /// parse, or lies outside the repository: unknown, which is no pass.
     pub forbids_unsafe: Option<bool>,
 }
 

@@ -1,6 +1,7 @@
 //! The family's compiled rules.
 
 use goodbones_core::kernel::js_regex::JsRegex;
+use goodbones_core::kernel::manifest_path::ManifestPath;
 use goodbones_core::modules::manifest::domain::glob::CaptureIndex;
 use goodbones_core::modules::policy::domain::patterns::{
     any_matches, first_from_match, matches_any,
@@ -78,6 +79,21 @@ impl NamePattern {
     pub fn matches(&self, captures: &Captures, name: &str) -> bool {
         matches_any(std::slice::from_ref(&self.source), captures, name)
     }
+
+    pub fn is_glob(&self) -> bool {
+        self.written.contains(['*', '?', '[', '{'])
+    }
+
+    /// Whether some name may match both. A name built from a capture, and two globs, are taken to.
+    pub fn may_meet(&self, other: &Self) -> bool {
+        let none = Captures::new();
+        match (self.is_glob(), other.is_glob()) {
+            (false, false) => self.written == other.written,
+            (true, true) => true,
+            (true, false) => self.written.contains('{') || self.matches(&none, &other.written),
+            (false, true) => other.written.contains('{') || other.matches(&none, &self.written),
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -117,7 +133,10 @@ impl List {
 /// Where an entry was written: a node, or a fragment a node pulled in with `use`.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Written {
+    /// The node's display name, which two nodes may share.
     pub node: String,
+    /// Where the node is in the manifest, which tells them apart.
+    pub path: ManifestPath,
     pub fragment: Option<String>,
 }
 
@@ -131,8 +150,16 @@ pub struct Grant {
 /// `only: { <dependency>: { <capture>: [<value>] } }`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct OnlyRule {
+    pub dependency: NamePattern,
     /// Each capture, and the values the dependency may be taken under.
     pub under: IndexMap<String, Vec<(String, Written)>>,
+}
+
+/// `optional: { <dependency>: [<feature>] }`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OptionalRule {
+    pub dependency: NamePattern,
+    pub features: Vec<String>,
 }
 
 /// What a node's crates may take: everything else is refused.
@@ -143,8 +170,42 @@ pub struct Allowlist {
     pub selector: Selector,
     pub package: Option<NamePattern>,
     pub grants: Vec<Grant>,
-    pub only: IndexMap<String, OnlyRule>,
-    pub optional: IndexMap<String, Vec<String>>,
+    /// The node's entries and its ancestors'. They add up, as grants do.
+    pub only: Vec<OnlyRule>,
+    pub optional: Vec<OptionalRule>,
+}
+
+impl Allowlist {
+    /// Each capture a dependency is held to, and the values every entry naming it allows.
+    pub fn only_for(&self, captures: &Captures, package: &str) -> IndexMap<&str, Vec<&str>> {
+        let mut out: IndexMap<&str, Vec<&str>> = IndexMap::new();
+        let named = self
+            .only
+            .iter()
+            .filter(|one| one.dependency.matches(captures, package));
+        for (capture, values) in named.flat_map(|one| &one.under) {
+            out.entry(capture)
+                .or_default()
+                .extend(values.iter().map(|(value, _)| value.as_str()));
+        }
+        out
+    }
+
+    /// The features an optional dependency may come in through, or `None` when it is not held
+    /// to any.
+    pub fn features_for(&self, captures: &Captures, package: &str) -> Option<Vec<&str>> {
+        let mut named = self
+            .optional
+            .iter()
+            .filter(|one| one.dependency.matches(captures, package))
+            .peekable();
+        named.peek()?;
+        Some(
+            named
+                .flat_map(|one| one.features.iter().map(String::as_str))
+                .collect(),
+        )
+    }
 }
 
 /// Features a node's crates may not turn on in a dependency.
@@ -153,13 +214,13 @@ pub struct FeatureRule {
     pub name: String,
     pub message: String,
     pub selector: Selector,
-    pub dependency: String,
+    pub dependency: NamePattern,
     pub forbid: Vec<String>,
 }
 
 #[derive(Debug, Clone)]
 pub enum CheckKind {
-    Declared,
+    Declared(Within),
     Members(Within),
     NoRenames,
     Lints,
@@ -174,21 +235,27 @@ pub struct Check {
     pub kind: CheckKind,
 }
 
-/// The `Cargo.toml` files the `members` check is about: all of them without `within`.
+/// The crate folders a check is about, `""` at the root: all of them without `within`.
 #[derive(Debug, Clone, Default)]
 pub struct Within {
+    /// As written, aliases expanded and normalized.
     pub globs: Vec<String>,
     pub within: Vec<JsRegex>,
     pub within_not: Vec<JsRegex>,
 }
 
+/// A folder the walk for manifests leaves alone, by its name.
+pub fn is_skipped(name: &str) -> bool {
+    name.starts_with('.') || name == "node_modules"
+}
+
 impl Within {
-    pub fn holds(&self, manifest: &str) -> bool {
-        (self.globs.is_empty() || any_matches(&self.within, manifest))
-            && !any_matches(&self.within_not, manifest)
+    pub fn holds(&self, dir: &str) -> bool {
+        (self.globs.is_empty() || any_matches(&self.within, dir))
+            && !any_matches(&self.within_not, dir)
     }
 
-    /// The folders that hold every file `within` can name: each glob up to its first wildcard.
+    /// The folders that hold every one `within` can name: each glob up to its first wildcard.
     pub fn folders(&self) -> Vec<String> {
         if self.globs.is_empty() {
             return vec![String::new()];
@@ -197,7 +264,7 @@ impl Within {
         for glob in &self.globs {
             let literal: Vec<&str> = glob
                 .split('/')
-                .take_while(|one| !one.contains(['*', '?', '[', '{']) && *one != "Cargo.toml")
+                .take_while(|one| !one.contains(['*', '?', '[', '{']))
                 .collect();
             let folder = literal.join("/");
             if !out.contains(&folder) {
@@ -205,6 +272,19 @@ impl Within {
             }
         }
         out
+    }
+
+    /// Whether the walk from `folders` comes to a folder, were it there.
+    pub fn walks_to(&self, dir: &str) -> bool {
+        self.folders().iter().any(|from| {
+            let rest = if from.is_empty() {
+                Some(dir)
+            } else {
+                dir.strip_prefix(from.as_str())
+                    .filter(|rest| rest.is_empty() || rest.starts_with('/'))
+            };
+            rest.is_some_and(|rest| !rest.split('/').any(is_skipped))
+        })
     }
 }
 

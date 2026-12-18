@@ -57,13 +57,9 @@ impl Allowlist {
         captures: &Captures,
         out: &mut Vec<Finding>,
     ) {
-        let Some(only) = self.only.get(&dependency.package) else {
-            return;
-        };
-        for (capture, values) in &only.under {
+        for (capture, allowed) in self.only_for(captures, &dependency.package) {
             let value = self.selector.value(captures, capture).unwrap_or_default();
-            if !values.iter().any(|(one, _)| one == value) {
-                let allowed: Vec<&str> = values.iter().map(|(one, _)| one.as_str()).collect();
+            if !allowed.contains(&value) {
                 out.push(self.finding(
                     krate,
                     &dependency.package,
@@ -82,34 +78,42 @@ impl Allowlist {
         &self,
         krate: &CargoCrate,
         dependency: &CargoDependency,
+        captures: &Captures,
         out: &mut Vec<Finding>,
     ) {
-        let Some(features) = self.optional.get(&dependency.package) else {
+        let Some(allowed) = self.features_for(captures, &dependency.package) else {
             return;
         };
-        let (own, weakly) = (
+        let (own, strongly) = (
             format!("dep:{}", dependency.key),
             format!("{}/", dependency.key),
         );
-        let through: Vec<&str> = krate
+        let mut through: Vec<String> = krate
             .features
             .iter()
             .filter(|(feature, implied)| {
-                !features.contains(feature)
+                !allowed.contains(&feature.as_str())
                     && implied.iter().any(|entry| {
-                        *entry == own || *entry == dependency.key || entry.starts_with(&weakly)
+                        *entry == own || *entry == dependency.key || entry.starts_with(&strongly)
                     })
             })
-            .map(|(feature, _)| feature.as_str())
+            .map(|(feature, _)| format!("`{feature}`"))
             .collect();
+        // Cargo gives it a feature of its own name unless some feature says `dep:`.
+        let implicit = !krate.features.values().flatten().any(|one| *one == own);
+        if implicit && !allowed.contains(&dependency.key.as_str()) {
+            through.push(format!(
+                "`{}`, the feature Cargo gives it while none names `{own}`",
+                dependency.key
+            ));
+        }
         let how = if !dependency.optional {
             "unconditionally".to_owned()
         } else if through.is_empty() {
             return;
         } else {
-            format!("through {}", quoted(&through))
+            format!("through {}", through.join(", "))
         };
-        let allowed: Vec<&str> = features.iter().map(String::as_str).collect();
         out.push(self.finding(
             krate,
             &dependency.package,
@@ -133,7 +137,7 @@ impl Allowlist {
         for dependency in &krate.dependencies {
             self.check_only(krate, dependency, captures, out);
             if dependency.kind != CargoDependencyKind::Dev {
-                self.check_optional(krate, dependency, out);
+                self.check_optional(krate, dependency, captures, out);
             }
             if !self.admits(dependency, captures) {
                 out.push(self.finding(
@@ -156,37 +160,66 @@ impl Allowlist {
     }
 }
 
-impl FeatureRule {
-    fn check(&self, workspace: &CargoWorkspace, krate: &CargoCrate, out: &mut Vec<Finding>) {
-        let target = workspace
-            .crates
+/// How a crate turns a feature of a dependency on, in words, or `None` when it does not. What a
+/// crate outside the repository implies by its own features is not known: only `default` is.
+fn turned_on(
+    krate: &CargoCrate,
+    dependency: &CargoDependency,
+    target: Option<&CargoCrate>,
+    feature: &str,
+) -> Option<String> {
+    let implied = |requested: &[String], default_features: bool| {
+        target.is_some_and(|one| one.enables(requested, default_features, feature))
+    };
+    if dependency.features.iter().any(|one| one == feature) {
+        return Some(String::new());
+    }
+    if feature == "default" && dependency.default_features {
+        return Some(", which it leaves on".to_owned());
+    }
+    if implied(&dependency.features, dependency.default_features) {
+        return Some(", through another of its features".to_owned());
+    }
+    // `kernel/application` and `kernel?/application` in the crate's own `[features]`.
+    krate.features.iter().find_map(|(own, entries)| {
+        let requested: Vec<String> = entries
             .iter()
-            .find(|one| one.package == self.dependency);
-        for dependency in krate
+            .filter_map(|entry| {
+                let rest = entry.strip_prefix(dependency.key.as_str())?;
+                let rest = rest.strip_prefix('?').unwrap_or(rest);
+                rest.strip_prefix('/').map(ToOwned::to_owned)
+            })
+            .collect();
+        (requested.iter().any(|one| one == feature) || implied(&requested, false))
+            .then(|| format!(", through its own feature `{own}`"))
+    })
+}
+
+impl FeatureRule {
+    fn check(
+        &self,
+        workspace: &CargoWorkspace,
+        krate: &CargoCrate,
+        captures: &Captures,
+        out: &mut Vec<Finding>,
+    ) {
+        let named = krate
             .dependencies
             .iter()
-            .filter(|one| one.package == self.dependency)
-        {
+            .filter(|one| self.dependency.matches(captures, &one.package));
+        for dependency in named {
+            let target = workspace
+                .crates
+                .iter()
+                .find(|one| one.package == dependency.package);
             for feature in &self.forbid {
-                let explicit = dependency.features.contains(feature);
-                let implied = || {
-                    target.is_some_and(|one| {
-                        one.enables(&dependency.features, dependency.default_features, feature)
-                    })
-                };
-                if explicit || implied() {
+                if let Some(how) = turned_on(krate, dependency, target, feature) {
                     out.push(Finding {
                         rule: self.name.clone(),
                         message: self.message.clone(),
                         detail: format!(
-                            "`{}` takes `{}` with its `{feature}` feature on{}",
-                            krate.package,
-                            dependency.package,
-                            if explicit {
-                                ""
-                            } else {
-                                ", through another of its features"
-                            }
+                            "`{}` takes `{}` with its `{feature}` feature on{how}",
+                            krate.package, dependency.package
                         ),
                         file: krate.manifest(),
                         subject: Some(format!("{}/{feature}", dependency.package)),
@@ -210,8 +243,8 @@ pub fn allowlist_findings(
             }
         }
         for rule in features {
-            if rule.selector.select(&krate.dir).is_some() {
-                rule.check(workspace, krate, &mut out);
+            if let Some(captures) = rule.selector.select(&krate.dir) {
+                rule.check(workspace, krate, &captures, &mut out);
             }
         }
     }

@@ -18,8 +18,8 @@ pub struct CargoSpec {
 #[derive(Debug, Clone, Default, PartialEq, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct ChecksSpec {
-    pub declared: Option<CheckSpec>,
-    pub members: Option<MembersSpec>,
+    pub declared: Option<ScopedCheckSpec>,
+    pub members: Option<ScopedCheckSpec>,
     pub no_renames: Option<CheckSpec>,
     pub lints: Option<CheckSpec>,
     pub workspace_forbids_unsafe: Option<CheckSpec>,
@@ -31,10 +31,12 @@ pub struct CheckSpec {
     pub message: String,
 }
 
+/// A check about the crates in some folders.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub struct MembersSpec {
+pub struct ScopedCheckSpec {
     pub message: String,
+    /// Globs over the crates' folders, as Cargo's `members` writes them.
     pub within: Option<Globs>,
     pub within_not: Option<Globs>,
 }
@@ -64,14 +66,15 @@ pub struct NodeSpec {
 }
 
 impl NodeSpec {
-    /// Whether the node says anything about what its crates may take. One stating only
-    /// `features` leaves its ancestor's allowlist in force.
+    /// Whether the node is an allowlist, which any `cargo` is, `{}` included, but for one that
+    /// only forbids `features`: that leaves its ancestor's in force.
     pub fn states_allowlist(&self) -> bool {
-        *self
-            != Self {
-                features: self.features.clone(),
-                ..Self::default()
-            }
+        self.features.as_ref().is_none_or(Vec::is_empty)
+            || *self
+                != Self {
+                    features: self.features.clone(),
+                    ..Self::default()
+                }
     }
 }
 
@@ -90,23 +93,24 @@ fn check() -> Schema {
     Schema::Struct(vec![required("message", Schema::String)])
 }
 
+fn scoped_check() -> Schema {
+    let globs = || Schema::Union(vec![Schema::String, strings()]);
+    Schema::Struct(vec![
+        required("message", Schema::String),
+        optional("within", globs()),
+        optional("withinNot", globs()),
+    ])
+}
+
 /// The top-level `cargo`.
 pub fn cargo_schema() -> Schema {
-    let globs = || Schema::Union(vec![Schema::String, strings()]);
     Schema::Struct(vec![
         optional("manifest", Schema::String),
         optional(
             "checks",
             Schema::Struct(vec![
-                optional("declared", check()),
-                optional(
-                    "members",
-                    Schema::Struct(vec![
-                        required("message", Schema::String),
-                        optional("within", globs()),
-                        optional("withinNot", globs()),
-                    ]),
-                ),
+                optional("declared", scoped_check()),
+                optional("members", scoped_check()),
                 optional("noRenames", check()),
                 optional("lints", check()),
                 optional("workspaceForbidsUnsafe", check()),

@@ -147,3 +147,89 @@ fn each_tree_answers_for_its_own_workspace() {
     assert_eq!(head[0].features, ["rt"]);
     assert!(!head[0].workspace);
 }
+
+/// Through the bin's own reader, with `policy` for the `cargo` key and nothing in the tree.
+/// The sources walked are in `walked`, which does not narrow what the family judges.
+fn checked(dir: &tempfile::TempDir, walked: &str, cargo: &str) -> String {
+    write(
+        dir.path(),
+        "architecture.yaml",
+        &format!(
+            "resolve: {{ scopes: [{{ files: \"\", language: rust }}] }}\ncargo: {cargo}\ntree: {{}}\n"
+        ),
+    );
+    let (_, terminal, _) = invoke(dir.path(), &["check", walked], &[], false);
+    terminal.stdout.borrow().clone()
+}
+
+#[cfg(unix)]
+#[test]
+fn a_linked_folder_is_not_walked_for_manifests() {
+    let dir = repository("");
+    // One back to the repository, twice over, and one to a crate elsewhere in it.
+    for link in ["crates/a/up", "crates/a/again"] {
+        std::os::unix::fs::symlink(dir.path(), dir.path().join(link)).unwrap();
+    }
+    write(dir.path(), "vendor/x/Cargo.toml", &member("x", ""));
+    std::os::unix::fs::symlink(dir.path().join("vendor/x"), dir.path().join("crates/a/x")).unwrap();
+    write(dir.path(), "crates/a/stray/Cargo.toml", &member("s", ""));
+    // The walk for sources follows links, as the TypeScript engine's does, so it is kept away.
+    let said = checked(
+        &dir,
+        "vendor",
+        "{ checks: { members: { message: m, within: [\"crates/**\"] } } }",
+    );
+    assert_eq!(said.matches("[cargo/members]").count(), 1, "{said}");
+    assert!(said.contains("crates/a/stray/Cargo.toml"), "{said}");
+}
+
+#[test]
+fn a_root_that_cannot_be_read_is_no_pass() {
+    let dir = repository("");
+    write(
+        dir.path(),
+        "crates/a/src/lib.rs",
+        "#![forbid(unsafe_code)]\n",
+    );
+    write(dir.path(), "crates/a/tests/t.rs", "fn (");
+    write(
+        dir.path(),
+        "crates/a/Cargo.toml",
+        "[package]\nname = \"a\"\n[[bin]]\nname = \"far\"\npath = \"../../../far.rs\"\n",
+    );
+    let said = checked(
+        &dir,
+        "crates",
+        "{ checks: { forbidUnsafe: { message: f } } }",
+    );
+    for expected in [
+        "crates/a/tests/t.rs\n      [cargo/forbidUnsafe] f (`crates/a/tests/t.rs`, a root of `a`, cannot be read",
+        "crates/a/Cargo.toml\n      [cargo/forbidUnsafe] f (`../far.rs`, a root of `a`, cannot be read",
+    ] {
+        assert!(said.contains(expected), "{said}\nlacks {expected}");
+    }
+    assert_eq!(said.matches("[cargo/forbidUnsafe]").count(), 2, "{said}");
+}
+
+/// Cargo makes a path dependency of a member a member, listed or not.
+#[test]
+#[ignore = "waits for #170's reader to follow a member's path dependencies"]
+fn a_members_path_dependency_is_judged_as_a_member() {
+    let dir = repository("b = { path = \"../../libs/b\" }\n");
+    write(
+        dir.path(),
+        "libs/b/Cargo.toml",
+        &member("b", "tokio = \"1\"\n"),
+    );
+    write(dir.path(), "libs/b/src/lib.rs", "");
+    let said = checked(
+        &dir,
+        "crates",
+        "{ checks: { lints: { message: l }, members: { message: m, within: [\"libs/*\"] } } }",
+    );
+    assert!(
+        said.contains("libs/b/Cargo.toml\n      [cargo/lints]"),
+        "{said}"
+    );
+    assert!(!said.contains("[cargo/members]"), "{said}");
+}

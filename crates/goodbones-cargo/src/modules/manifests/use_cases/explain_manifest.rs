@@ -18,6 +18,13 @@ pub struct ManifestExplanation {
 
 fn explain(rule: &Allowlist, captures: &Captures, out: &mut ManifestExplanation) {
     let render = |text: &str| rule.selector.render(text, captures);
+    let withheld = |package: &str| {
+        rule.only_for(captures, package)
+            .iter()
+            .any(|(capture, values)| {
+                !values.contains(&rule.selector.value(captures, capture).unwrap_or_default())
+            })
+    };
     out.rules.push((rule.name.clone(), rule.message.clone()));
     out.package
         .extend(rule.package.as_ref().map(|one| render(&one.written)));
@@ -31,12 +38,7 @@ fn explain(rule: &Allowlist, captures: &Captures, out: &mut ManifestExplanation)
             .filter(|grant| grant.list == list)
             .filter(|grant| {
                 // A grant its `only` withholds from this folder is not one this crate has.
-                rule.only.get(&grant.name.written).is_none_or(|only| {
-                    only.under.iter().all(|(capture, values)| {
-                        let value = rule.selector.value(captures, capture);
-                        values.iter().any(|(one, _)| Some(one.as_str()) == value)
-                    })
-                })
+                grant.name.is_glob() || !withheld(&render(&grant.name.written))
             })
             .map(|grant| render(&grant.name.written))
             .collect();
@@ -44,10 +46,28 @@ fn explain(rule: &Allowlist, captures: &Captures, out: &mut ManifestExplanation)
             out.takes.push((list.key(), entries));
         }
     }
-    for (dependency, features) in &rule.optional {
+    for only in &rule.only {
+        // Beside a glob, what `only` withholds is not seen to be missing from the list.
+        let dependency = render(&only.dependency.written);
+        let literal = rule
+            .grants
+            .iter()
+            .any(|one| !one.name.is_glob() && one.name.written == dependency);
+        if !literal && (only.dependency.is_glob() || withheld(&dependency)) {
+            for (capture, values) in &only.under {
+                let values: Vec<&str> = values.iter().map(|(one, _)| one.as_str()).collect();
+                out.conditions.push(format!(
+                    "{dependency}: only where {capture} is {}",
+                    values.join(", ")
+                ));
+            }
+        }
+    }
+    for one in &rule.optional {
         out.conditions.push(format!(
-            "{dependency}: only as an optional dependency of feature {}",
-            features.join(", ")
+            "{}: only as an optional dependency of feature {}",
+            render(&one.dependency.written),
+            one.features.join(", ")
         ));
     }
 }
@@ -65,11 +85,11 @@ pub fn explain_manifest_use_case(policy: &CargoPolicy, file: &str) -> Option<Man
         }
     }
     for rule in &policy.features {
-        if rule.selector.select(dir).is_some() {
+        if let Some(captures) = rule.selector.select(dir) {
             out.rules.push((rule.name.clone(), rule.message.clone()));
             out.conditions.push(format!(
                 "{}: without feature {}",
-                rule.dependency,
+                rule.selector.render(&rule.dependency.written, &captures),
                 rule.forbid.join(", ")
             ));
         }

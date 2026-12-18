@@ -1,12 +1,12 @@
 //! What this host is composed of: the language packs, each with the reader that places its facts,
 //! and the families it carries. `main` builds these once.
 
-use goodbones_typescript::{EdgeForm, ReadFacts, TypescriptLanguage, read_text};
-
+use goodbones_core::kernel::facts::{ExportSite, MemberSite};
 use goodbones_core::ports::Language;
+use goodbones_typescript::{EdgeForm, ReadFacts, TypescriptLanguage, parses, read_text};
 
 use crate::campaigns::CampaignsHost;
-use crate::sites::{SiteBinding, SiteEdge, SiteName, SiteReader, Sites, Span};
+use crate::sites::{Placed, SiteBinding, SiteEdge, SiteReader, Sites, Span};
 
 /// Everything the server is composed with.
 pub struct Composition<'a> {
@@ -33,7 +33,7 @@ macro_rules! span_of {
     };
 }
 
-fn sites_of_read(read: ReadFacts) -> Sites {
+fn sites_of_read(file: &str, read: ReadFacts) -> Sites {
     Sites {
         edges: read
             .edges
@@ -57,30 +57,51 @@ fn sites_of_read(read: ReadFacts) -> Sites {
         member_sites: read
             .member_sites
             .into_iter()
-            .map(|site| SiteName {
+            .map(|site| Placed {
                 span: span_of!(site.span),
-                name: site.name,
+                site: MemberSite {
+                    file: file.to_owned(),
+                    subject: site.subject,
+                    name: site.name,
+                    in_: site.in_,
+                    declares: site.declares,
+                },
             })
             .collect(),
         export_sites: read
             .export_sites
             .into_iter()
-            .map(|site| SiteName {
+            .map(|site| Placed {
                 span: span_of!(site.span),
-                name: site.name,
+                site: ExportSite {
+                    file: file.to_owned(),
+                    name: site.name,
+                    kind: site.kind,
+                    declares: site.declares,
+                    reexport: site.reexport,
+                },
             })
             .collect(),
     }
 }
 
-impl SiteReader for TypescriptSites<'_> {
-    fn sites_of(&self, file: &str, text: &str) -> Option<Sites> {
-        let ours = self
-            .language
+impl TypescriptSites<'_> {
+    fn reads(&self, file: &str) -> bool {
+        self.language
             .extensions()
             .iter()
             .any(|extension| file.ends_with(extension.as_str()))
-            && !self.language.is_ignored(file);
-        ours.then(|| sites_of_read(read_text(file, text)))
+            && !self.language.is_ignored(file)
+    }
+}
+
+impl SiteReader for TypescriptSites<'_> {
+    fn sites_of(&self, file: &str, text: &str) -> Option<Sites> {
+        self.reads(file)
+            .then(|| sites_of_read(file, read_text(file, text)))
+    }
+
+    fn parses(&self, file: &str, text: &str) -> Option<bool> {
+        self.reads(file).then(|| parses(file, text))
     }
 }

@@ -1,7 +1,7 @@
 //! Where in a file each fact was written. The core is position-free; a pack keeps a span on every
 //! fact for this host (ADR 3), and the host asks the pack of a file's language for them.
 
-use goodbones_core::kernel::facts::BindingKind;
+use goodbones_core::kernel::facts::{BindingKind, ExportSite, MemberSite};
 
 /// A byte range in the file's text.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -29,9 +29,10 @@ pub struct SiteEdge {
     pub bindings: Vec<SiteBinding>,
 }
 
+/// A fact the core judges, and where it was written: the rule itself says which sites it is about.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct SiteName {
-    pub name: String,
+pub struct Placed<T> {
+    pub site: T,
     pub span: Span,
 }
 
@@ -39,8 +40,8 @@ pub struct SiteName {
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Sites {
     pub edges: Vec<SiteEdge>,
-    pub member_sites: Vec<SiteName>,
-    pub export_sites: Vec<SiteName>,
+    pub member_sites: Vec<Placed<MemberSite>>,
+    pub export_sites: Vec<Placed<ExportSite>>,
 }
 
 /// What a language pack offers this host: the facts of a file with their positions. A file of a
@@ -48,6 +49,8 @@ pub struct Sites {
 pub trait SiteReader {
     /// `None` when the file is not of this reader's language.
     fn sites_of(&self, file: &str, text: &str) -> Option<Sites>;
+    /// Whether the text parses; `None` as for `sites_of`.
+    fn parses(&self, file: &str, text: &str) -> Option<bool>;
 }
 
 /// The first reader that reads the file, or nothing.
@@ -56,4 +59,12 @@ pub fn sites_of(readers: &[&dyn SiteReader], file: &str, text: &str) -> Sites {
         .iter()
         .find_map(|reader| reader.sites_of(file, text))
         .unwrap_or_default()
+}
+
+/// Whether the first reader that reads the file parses the text; a file of no reader's does.
+pub fn parses(readers: &[&dyn SiteReader], file: &str, text: &str) -> bool {
+    readers
+        .iter()
+        .find_map(|reader| reader.parses(file, text))
+        .unwrap_or(true)
 }

@@ -1,17 +1,23 @@
 //! The protocol: `initialize`, the documents, the watched files, and the three requests. One
-//! thread: each message is handled in turn, and what queued behind it is drained before the tree
-//! is evaluated again, so a burst of keystrokes costs one evaluation.
+//! thread handles each message in turn; another only takes messages off the connection, so that
+//! what arrives while the tree is evaluated is all in hand when it ends, and a burst of
+//! keystrokes costs one evaluation more, not one each.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
+use std::sync::mpsc::{Receiver, channel};
+use std::time::Duration;
 
+use goodbones_core::infrastructure::is_never_walked;
 use goodbones_core::modules::manifest::infrastructure::manifest_file::MANIFEST_FILENAMES;
-use lsp_server::{Connection, ErrorCode, Message, Notification, ProtocolError, Request, Response};
+use lsp_server::{
+    Connection, ErrorCode, Message, Notification, ProtocolError, Request, RequestId, Response,
+};
 use lsp_types::notification::{
-    DidChangeTextDocument, DidChangeWatchedFiles, DidCloseTextDocument, DidOpenTextDocument,
-    DidSaveTextDocument, Notification as _, PublishDiagnostics,
+    Cancel, DidChangeTextDocument, DidChangeWatchedFiles, DidCloseTextDocument,
+    DidOpenTextDocument, DidSaveTextDocument, Exit, Notification as _, PublishDiagnostics,
 };
 use lsp_types::request::{
-    CodeActionRequest, GotoDefinition, HoverRequest, RegisterCapability, Request as _,
+    CodeActionRequest, GotoDefinition, HoverRequest, RegisterCapability, Request as _, Shutdown,
 };
 use lsp_types::{
     CodeAction, CodeActionKind, CodeActionOrCommand, CodeActionParams,
@@ -22,14 +28,16 @@ use lsp_types::{
     GlobPattern, GotoDefinitionParams, GotoDefinitionResponse, Hover, HoverContents, HoverParams,
     HoverProviderCapability, InitializeParams, Location, MarkupContent, MarkupKind, NumberOrString,
     OneOf, Position, PublishDiagnosticsParams, Range, Registration, RegistrationParams,
-    ServerCapabilities, TextDocumentSyncCapability, TextDocumentSyncKind, Uri, WorkspaceEdit,
+    ServerCapabilities, TextDocumentSyncCapability, TextDocumentSyncKind, Uri, WatchKind,
+    WorkspaceEdit,
 };
 use serde::de::DeserializeOwned;
 
 use crate::composition::Composition;
 use crate::hover::hover_markdown;
+use crate::mount::Mount;
 use crate::rules::ManifestSite;
-use crate::text::{LineIndex, contains, overlaps, path_of, uri_of};
+use crate::text::{LineIndex, contains, overlaps, path_of, repair_uris, uri_of};
 use crate::workspace::{Finding, Settings, Workspace};
 
 /// The name every diagnostic carries as its source.
@@ -68,6 +76,8 @@ struct Options {
 
 struct Server<'c, 'a> {
     connection: &'c Connection,
+    /// The repository as the client names it, and as it is.
+    mount: Mount,
     workspace: Workspace<'a>,
     /// What each file was last sent, by absolute path.
     published: BTreeMap<String, Vec<Finding>>,
@@ -75,7 +85,7 @@ struct Server<'c, 'a> {
     dirty: bool,
     /// The policy must be loaded again first.
     reload: bool,
-    /// The extensions of a source file: a change to any other watched file reloads the policy.
+    /// The extensions of a source file, which the client is asked to watch.
     extensions: Vec<String>,
 }
 
@@ -86,9 +96,20 @@ pub fn run(
     environment: Environment,
 ) -> Result<(), ServerError> {
     let (id, params) = connection.initialize_start()?;
-    let params: InitializeParams = serde_json::from_value(params)
-        .map_err(|error| ServerError::Initialize(error.to_string()))?;
-    let repo_root = root_of(&params).unwrap_or(environment.cwd);
+    let params: InitializeParams = match read(params) {
+        Ok(params) => params,
+        Err(error) => {
+            // A client waits for an answer to this request before it does anything else.
+            let refused = ServerError::Initialize(error.to_string());
+            let _ = connection.sender.send(Message::Response(Response::new_err(
+                id,
+                ErrorCode::InvalidParams as i32,
+                refused.to_string(),
+            )));
+            return Err(refused);
+        }
+    };
+    let mount = Mount::of(&root_of(&params).unwrap_or(environment.cwd));
     let options: Options = params
         .initialization_options
         .clone()
@@ -96,7 +117,10 @@ pub fn run(
         .unwrap_or_default();
     let settings = Settings {
         roots: options.roots.unwrap_or_else(|| Settings::default().roots),
-        config: options.config.or(environment.config),
+        config: options
+            .config
+            .or(environment.config)
+            .map(|config| mount.real_of(&config)),
         now: environment.now,
     };
     let extensions: Vec<String> = composition
@@ -130,7 +154,13 @@ pub fn run(
 
     let mut server = Server {
         connection,
-        workspace: Workspace::new(repo_root, composition, settings, environment.clock),
+        workspace: Workspace::new(
+            mount.root().to_owned(),
+            composition,
+            settings,
+            environment.clock,
+        ),
+        mount,
         published: BTreeMap::new(),
         dirty: true,
         reload: true,
@@ -152,8 +182,33 @@ fn root_of(params: &InitializeParams) -> Option<String> {
         .or_else(|| params.root_uri.as_ref().and_then(path_of))
 }
 
-fn extract<T: DeserializeOwned>(value: serde_json::Value) -> Option<T> {
-    serde_json::from_value(value).ok()
+fn read<T: DeserializeOwned>(mut value: serde_json::Value) -> Result<T, serde_json::Error> {
+    repair_uris(&mut value);
+    serde_json::from_value(value)
+}
+
+/// A message's parameters; one that does not read is dropped, and said on stderr, which is the
+/// log an editor keeps of a server.
+fn extract<T: DeserializeOwned>(method: &str, value: serde_json::Value) -> Option<T> {
+    read(value)
+        .map_err(|error| eprintln!("goodbones-lsp: {method} does not read: {error}"))
+        .ok()
+}
+
+fn is_exit(message: &Message) -> bool {
+    matches!(message, Message::Notification(one) if one.method == Exit::METHOD)
+}
+
+/// The requests a batch of messages also cancels: they are answered so, not evaluated for.
+fn cancelled_in(batch: &[Message]) -> HashSet<RequestId> {
+    batch
+        .iter()
+        .filter_map(|message| match message {
+            Message::Notification(one) if one.method == Cancel::METHOD => one.params.get("id"),
+            _ => None,
+        })
+        .filter_map(|id| serde_json::from_value(id.clone()).ok())
+        .collect()
 }
 
 impl Server<'_, '_> {
@@ -174,10 +229,18 @@ impl Server<'_, '_> {
             .chain(["yaml", "yml", "json", "mjs"])
             .collect();
         let options = DidChangeWatchedFilesRegistrationOptions {
-            watchers: vec![FileSystemWatcher {
-                glob_pattern: GlobPattern::String(format!("**/*.{{{}}}", extensions.join(","))),
-                kind: None,
-            }],
+            watchers: vec![
+                FileSystemWatcher {
+                    glob_pattern: GlobPattern::String(format!("**/*.{{{}}}", extensions.join(","))),
+                    kind: None,
+                },
+                // An import can resolve to a file of any kind, and a folder that goes is one
+                // event for all it held.
+                FileSystemWatcher {
+                    glob_pattern: GlobPattern::String("**/*".to_owned()),
+                    kind: Some(WatchKind::Create | WatchKind::Delete),
+                },
+            ],
         };
         let params = RegistrationParams {
             registrations: vec![Registration {
@@ -194,19 +257,26 @@ impl Server<'_, '_> {
     }
 
     fn serve(&mut self) -> Result<(), ServerError> {
+        // stdio hands over one message at a time, when it is asked for: this thread asks.
+        let (sender, queue) = channel();
+        let incoming = self.connection.receiver.clone();
+        std::thread::spawn(move || {
+            for message in incoming {
+                let last = is_exit(&message);
+                if sender.send(message).is_err() || last {
+                    break;
+                }
+            }
+        });
+
         self.settle()?;
         loop {
-            let Ok(message) = self.connection.receiver.recv() else {
+            let Ok(first) = queue.recv() else {
                 return Ok(());
             };
-            if self.handle(message)? {
+            let batch: Vec<Message> = std::iter::once(first).chain(queue.try_iter()).collect();
+            if self.handle(batch, &queue)? {
                 return Ok(());
-            }
-            // Take in what queued behind it before evaluating, unless a request is waiting.
-            while let Ok(message) = self.connection.receiver.try_recv() {
-                if self.handle(message)? {
-                    return Ok(());
-                }
             }
             self.settle()?;
         }
@@ -248,7 +318,7 @@ impl Server<'_, '_> {
     }
 
     fn send_diagnostics(&self, file: &str, findings: &[Finding]) -> Result<(), ServerError> {
-        let Some(uri) = uri_of(file) else {
+        let Some(uri) = self.uri_at(file) else {
             return Ok(());
         };
         let diagnostics = findings
@@ -272,7 +342,7 @@ impl Server<'_, '_> {
             |text| LineIndex::new(text).at_line_column(site.line, site.column),
         );
         Some(Location::new(
-            uri_of(&site.file)?,
+            self.uri_at(&site.file)?,
             Range::new(position, position),
         ))
     }
@@ -307,25 +377,63 @@ impl Server<'_, '_> {
         }
     }
 
-    /// Handles one message; `true` when the client asked the server to stop.
-    fn handle(&mut self, message: Message) -> Result<bool, ServerError> {
-        match message {
-            Message::Request(request) => {
-                if self.connection.handle_shutdown(&request)? {
+    /// Handles a batch in order; `true` when the client asked the server to stop. A request is
+    /// answered over everything sent before it.
+    fn handle(
+        &mut self,
+        batch: Vec<Message>,
+        queue: &Receiver<Message>,
+    ) -> Result<bool, ServerError> {
+        let cancelled = cancelled_in(&batch);
+        let mut batch = batch.into_iter();
+        while let Some(message) = batch.next() {
+            if is_exit(&message) {
+                return Ok(true);
+            }
+            match message {
+                Message::Request(request) if request.method == Shutdown::METHOD => {
+                    self.send(Message::Response(Response::new_ok(request.id, ())))?;
+                    // Nothing but `exit` may follow.
+                    if !batch.any(|message| is_exit(&message)) {
+                        while let Ok(message) = queue.recv_timeout(Duration::from_secs(30)) {
+                            if is_exit(&message) {
+                                break;
+                            }
+                        }
+                    }
                     return Ok(true);
                 }
-                self.settle()?;
-                let response = self.respond(request);
-                self.send(Message::Response(response))?;
+                Message::Request(request) if cancelled.contains(&request.id) => {
+                    self.send(Message::Response(Response::new_err(
+                        request.id,
+                        ErrorCode::RequestCanceled as i32,
+                        "the client cancelled the request".to_owned(),
+                    )))?;
+                }
+                Message::Request(request) => {
+                    self.settle()?;
+                    let response = self.respond(request);
+                    self.send(Message::Response(response))?;
+                }
+                Message::Response(_) => {}
+                Message::Notification(notification) => self.notified(notification),
             }
-            Message::Response(_) => {}
-            Message::Notification(notification) => self.notified(notification),
         }
         Ok(false)
     }
 
+    /// The absolute path a client's URI names, under the repository as it really is.
+    fn path_at(&self, uri: &Uri) -> Option<String> {
+        path_of(uri).map(|path| self.mount.real_of(&path))
+    }
+
+    /// An absolute path's URI, as the client names the repository.
+    fn uri_at(&self, path: &str) -> Option<Uri> {
+        uri_of(&self.mount.named_of(path))
+    }
+
     fn relative_of(&self, uri: &Uri) -> Option<String> {
-        let path = path_of(uri)?;
+        let path = self.path_at(uri)?;
         let relative = self.workspace.relative(&path);
         (!relative.starts_with("../") && relative != "..").then_some(relative)
     }
@@ -333,7 +441,8 @@ impl Server<'_, '_> {
     fn notified(&mut self, notification: Notification) {
         match notification.method.as_str() {
             DidOpenTextDocument::METHOD => {
-                if let Some(params) = extract::<DidOpenTextDocumentParams>(notification.params)
+                if let Some(params) =
+                    extract::<DidOpenTextDocumentParams>(&notification.method, notification.params)
                     && let Some(file) = self.relative_of(&params.text_document.uri)
                 {
                     self.workspace.open(file, params.text_document.text);
@@ -341,8 +450,10 @@ impl Server<'_, '_> {
                 }
             }
             DidChangeTextDocument::METHOD => {
-                if let Some(params) = extract::<DidChangeTextDocumentParams>(notification.params)
-                    && let Some(file) = self.relative_of(&params.text_document.uri)
+                if let Some(params) = extract::<DidChangeTextDocumentParams>(
+                    &notification.method,
+                    notification.params,
+                ) && let Some(file) = self.relative_of(&params.text_document.uri)
                     && let Some(change) = params.content_changes.into_iter().last()
                 {
                     // Full sync: the last change is the whole text.
@@ -351,7 +462,8 @@ impl Server<'_, '_> {
                 }
             }
             DidCloseTextDocument::METHOD => {
-                if let Some(params) = extract::<DidCloseTextDocumentParams>(notification.params)
+                if let Some(params) =
+                    extract::<DidCloseTextDocumentParams>(&notification.method, notification.params)
                     && let Some(file) = self.relative_of(&params.text_document.uri)
                 {
                     self.workspace.close(&file);
@@ -359,16 +471,24 @@ impl Server<'_, '_> {
                 }
             }
             DidSaveTextDocument::METHOD => {
-                // A client that watches nothing still saves: a saved manifest reloads.
-                if let Some(params) = extract::<DidSaveTextDocumentParams>(notification.params)
-                    && let Some(path) = path_of(&params.text_document.uri)
-                    && !self.is_source(&path)
+                // A client that watches nothing still saves: what it saves has changed on disk. An
+                // open source is already evaluated as it stands, unless it is new to the tree.
+                if let Some(params) =
+                    extract::<DidSaveTextDocumentParams>(&notification.method, notification.params)
+                    && let Some(file) = self.relative_of(&params.text_document.uri)
                 {
-                    self.reload = true;
+                    if !self.workspace.would_walk(&file) {
+                        self.watched(&params.text_document.uri, FileChangeType::CHANGED);
+                    } else if !self.workspace.is_walked(&file) {
+                        self.reload = true;
+                    }
                 }
             }
             DidChangeWatchedFiles::METHOD => {
-                if let Some(params) = extract::<DidChangeWatchedFilesParams>(notification.params) {
+                if let Some(params) = extract::<DidChangeWatchedFilesParams>(
+                    &notification.method,
+                    notification.params,
+                ) {
                     for change in params.changes {
                         self.watched(&change.uri, change.typ);
                     }
@@ -378,19 +498,14 @@ impl Server<'_, '_> {
         }
     }
 
-    fn is_source(&self, path: &str) -> bool {
-        self.extensions
-            .iter()
-            .any(|extension| path.ends_with(extension.as_str()))
-    }
-
     fn watched(&mut self, uri: &Uri, change: FileChangeType) {
-        let Some(path) = path_of(uri) else {
+        if self.reload {
             return;
-        };
+        }
         let Some(relative) = self.relative_of(uri) else {
             return;
         };
+        let path = self.workspace.absolute(&relative);
         if self.workspace.would_walk(&relative) {
             if change == FileChangeType::CHANGED {
                 self.workspace.touched(&relative);
@@ -416,7 +531,12 @@ impl Server<'_, '_> {
             (name.starts_with("tsconfig") && name.ends_with(".json")) || name == "package.json";
         let is_manifest = self.workspace.reloads_on(&path)
             || (MANIFEST_FILENAMES.contains(&name) && !relative.contains('/'));
-        if (resolver_reads && !relative.split('/').any(|one| one == "node_modules")) || is_manifest
+        if (resolver_reads && !is_never_walked(&relative))
+            || is_manifest
+            || (change != FileChangeType::CHANGED
+                && self
+                    .workspace
+                    .matters(&relative, change == FileChangeType::CREATED))
         {
             self.reload = true;
         }
@@ -425,12 +545,16 @@ impl Server<'_, '_> {
     fn respond(&self, request: Request) -> Response {
         let id = request.id.clone();
         let result = match request.method.as_str() {
-            HoverRequest::METHOD => extract::<HoverParams>(request.params)
+            HoverRequest::METHOD => extract::<HoverParams>(&request.method, request.params)
                 .map(|params| serde_json::to_value(self.hover(&params))),
-            GotoDefinition::METHOD => extract::<GotoDefinitionParams>(request.params)
-                .map(|params| serde_json::to_value(self.definition(&params))),
-            CodeActionRequest::METHOD => extract::<CodeActionParams>(request.params)
-                .map(|params| serde_json::to_value(self.code_actions(&params))),
+            GotoDefinition::METHOD => {
+                extract::<GotoDefinitionParams>(&request.method, request.params)
+                    .map(|params| serde_json::to_value(self.definition(&params)))
+            }
+            CodeActionRequest::METHOD => {
+                extract::<CodeActionParams>(&request.method, request.params)
+                    .map(|params| serde_json::to_value(self.code_actions(&params)))
+            }
             _ => {
                 return Response::new_err(
                     id,
@@ -450,7 +574,7 @@ impl Server<'_, '_> {
     }
 
     fn findings_at(&self, uri: &Uri) -> &[Finding] {
-        path_of(uri)
+        self.path_at(uri)
             .and_then(|path| self.workspace.findings().get(&path))
             .map_or(&[], Vec::as_slice)
     }

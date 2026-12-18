@@ -32,16 +32,15 @@ With Neovim 0.11 or later:
 vim.lsp.config("goodbones", {
   cmd = { "goodbones-lsp" },
   filetypes = { "typescript", "typescriptreact", "svelte", "yaml" },
-  root_markers = {
-    "architecture.yaml",
-    "architecture.yml",
-    "architecture.json",
-    "architecture.config.mjs",
-  },
+  root_markers = { ".git" },
   init_options = { roots = { "packages" } },
 })
 vim.lsp.enable("goodbones")
 ```
+
+The marker is the repository, not the manifest: Neovim takes the nearest folder holding a marker,
+and in a repository that splits its manifest with `include`, the nearest `architecture.yaml` may be
+a package's part of it, which is no policy by itself.
 
 `:checkhealth vim.lsp` shows whether it attached. Use `vim.lsp.buf.definition()` on a diagnostic to
 jump to its rule, and `vim.lsp.buf.code_action()` for the fix.

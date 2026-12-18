@@ -127,6 +127,48 @@ pub fn path_of(uri: &Uri) -> Option<String> {
     Some(decoded)
 }
 
+/// Rewrites every URI in a message's parameters that does not read as one, escaping what a URI
+/// may not hold: some clients send a path's `[` and `]` (a route folder's) as they stand.
+pub fn repair_uris(value: &mut serde_json::Value) {
+    match value {
+        serde_json::Value::Object(fields) => {
+            for (key, field) in fields.iter_mut() {
+                match field {
+                    serde_json::Value::String(text)
+                        if (key == "uri" || key.ends_with("Uri"))
+                            && text.parse::<Uri>().is_err() =>
+                    {
+                        *text = escaped(text);
+                    }
+                    serde_json::Value::Object(_) | serde_json::Value::Array(_) => {
+                        repair_uris(field)
+                    }
+                    _ => {}
+                }
+            }
+        }
+        serde_json::Value::Array(items) => items.iter_mut().for_each(repair_uris),
+        _ => {}
+    }
+}
+
+fn escaped(uri: &str) -> String {
+    let bytes = uri.as_bytes();
+    let mut out = String::with_capacity(uri.len());
+    for (at, byte) in bytes.iter().copied().enumerate() {
+        let escape = byte == b'%'
+            && [at + 1, at + 2]
+                .iter()
+                .all(|one| bytes.get(*one).copied().and_then(hex).is_some());
+        if escape || byte.is_ascii_alphanumeric() || b"-._~/:@!$&'()*+,;=?#".contains(&byte) {
+            out.push(char::from(byte));
+        } else {
+            let _ = write!(out, "%{byte:02X}");
+        }
+    }
+    out
+}
+
 fn percent_decode(text: &str) -> Option<String> {
     let bytes = text.as_bytes();
     let mut out = Vec::with_capacity(bytes.len());
@@ -155,7 +197,7 @@ fn hex(byte: u8) -> Option<u8> {
 mod tests {
     use lsp_types::Position;
 
-    use super::{LineIndex, path_of, uri_of};
+    use super::{LineIndex, path_of, repair_uris, uri_of};
 
     #[test]
     fn columns_count_utf16_units() {
@@ -168,6 +210,27 @@ mod tests {
         assert_eq!(index.position(b), Position::new(1, 4));
         // The fourth character, `b`, is after four units.
         assert_eq!(index.at_line_column(2, 4), Position::new(1, 4));
+    }
+
+    #[test]
+    fn a_uri_with_raw_brackets_is_read_and_one_that_reads_is_left() {
+        let mut params = serde_json::json!({
+            "textDocument": { "uri": "file:///r/[slug]/a b%20100%.ts", "text": "uri: [x]" },
+            "changes": [{ "uri": "file:///r/%5Bslug%5D/p.ts" }],
+            "rootUri": "file:///r/[demo]",
+        });
+        repair_uris(&mut params);
+        assert_eq!(
+            params,
+            serde_json::json!({
+                "textDocument": {
+                    "uri": "file:///r/%5Bslug%5D/a%20b%20100%25.ts",
+                    "text": "uri: [x]",
+                },
+                "changes": [{ "uri": "file:///r/%5Bslug%5D/p.ts" }],
+                "rootUri": "file:///r/%5Bdemo%5D",
+            })
+        );
     }
 
     #[test]

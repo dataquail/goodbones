@@ -40,7 +40,10 @@ run it from a generic client.
 - **The manifest's own errors.** A manifest that does not load is reported at the line and column
   the error names, in the manifest or in the included file it names. A rule that does not report its own
   [probe](/goodbones/architecture-rules/enforcement/probes/) is reported on the node that states
-  it. While the manifest does not load, no other diagnostic is shown.
+  it. While the manifest does not load, no other diagnostic is shown. No manifest, or more than
+  one, is reported as `check` refuses it.
+- **What the walk cannot read.** A root that does not exist, or a link to nothing, is an error on
+  the manifest. `check` stops there; the language server goes on and evaluates the rest.
 - **Hover.** On a source file: which rules govern it and why, as
   [`architecture explain`](/goodbones/architecture-rules/enforcement/cli/) prints it. On an import:
   where it resolves to, and then the same.
@@ -54,15 +57,20 @@ Diagnostics follow the editor as you type: an open document's text is used in pl
 disk's. The facts of each file are cached by a hash of its text, so an edit re-reads only that
 file and then re-evaluates the tree.
 
+A document that does not parse, as most do halfway through a line, keeps the facts it last had
+until it parses again or is closed. `check` reads such a file as having none, so for that while the
+two can differ.
+
 The server also asks the editor to watch the files that can change a diagnostic:
 
 - the sources;
 - the manifest and every file it includes (while the manifest does not read, any `.yaml`,
   `.yml` or `.json` file, since which files it includes is not known);
 - the baseline;
-- the `tsconfig.json` and `package.json` files the resolver reads.
+- the `tsconfig.json` and `package.json` files the resolver reads;
+- any file or folder that appears or goes, since an import can resolve to a file of any kind.
 
-A change to any of them is picked up without a save. An editor that cannot watch files still sends
+A change to any of them that could move a diagnostic is picked up without a save. An editor that cannot watch files still sends
 saves, and saving the manifest reloads it.
 
 ## Options

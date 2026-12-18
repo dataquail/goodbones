@@ -14,6 +14,7 @@ use goodbones_rust as _;
 mod campaigns;
 mod composition;
 mod hover;
+mod mount;
 mod ratchets;
 mod rules;
 mod server;
@@ -24,7 +25,7 @@ mod text;
 mod workspace;
 
 use std::process::ExitCode;
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use goodbones_core::ports::Language;
 use goodbones_typescript::typescript_language;
@@ -67,14 +68,18 @@ fn main() -> ExitCode {
     let (connection, threads) = Connection::stdio();
     let served = server::run(&connection, composition, environment);
     drop(connection);
-    let joined = threads.join();
-    match (served, joined) {
-        (Ok(()), Ok(())) => ExitCode::SUCCESS,
-        (Err(error), _) => {
-            eprintln!("goodbones-lsp: {error}");
-            ExitCode::FAILURE
-        }
-        (_, Err(error)) => {
+    if let Err(error) = served {
+        eprintln!("goodbones-lsp: {error}");
+        // The reader waits on stdin for as long as the client holds it open, so it is not waited
+        // for: only long enough for the writer to have sent what it was given.
+        let (done, joined) = std::sync::mpsc::channel();
+        std::thread::spawn(move || done.send(threads.join().is_ok()));
+        let _ = joined.recv_timeout(Duration::from_secs(1));
+        return ExitCode::FAILURE;
+    }
+    match threads.join() {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(error) => {
             eprintln!("goodbones-lsp: {error}");
             ExitCode::FAILURE
         }

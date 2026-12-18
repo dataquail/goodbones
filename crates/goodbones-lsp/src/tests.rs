@@ -877,3 +877,260 @@ fn the_same_finding_twice_in_a_file_is_shown_at_each_site() {
         assert_eq!(lines("src/pure/broken.ts", "unresolved"), vec![0, 1]);
     });
 }
+
+fn errors_at(client: &Client, root: &Path, file: &str) -> Vec<Diagnostic> {
+    client
+        .at(root, file)
+        .iter()
+        .filter(|one| one.severity == Some(DiagnosticSeverity::ERROR))
+        .cloned()
+        .collect()
+}
+
+fn opened(client: &Client, uri: &str, text: &str) {
+    client.notify(
+        "textDocument/didOpen",
+        json!({ "textDocument": { "uri": uri, "languageId": "typescript", "version": 1, "text": text } }),
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn what_the_walk_cannot_read_is_said_and_the_rest_is_still_evaluated() {
+    let dir = fixture();
+    let root = root_of(&dir);
+    let rest = expected(&root, &owned(&ROOTS));
+    std::os::unix::fs::symlink("/nowhere/x", root.join("src/dangling")).unwrap();
+    serve(&root, &["src", "lib", "apps"], |client| {
+        assert_eq!(client.published(), rest);
+        let said = errors_at(client, &root, "architecture.yaml");
+        assert_eq!(said.len(), 2, "{said:?}");
+        assert!(said[0].message.contains("ENOENT"));
+        assert!(said[0].message.contains("/apps'"));
+        assert!(said[1].message.contains("/src/dangling'"));
+
+        // Either mended from outside, the folder by an event that names only it.
+        std::fs::remove_file(root.join("src/dangling")).unwrap();
+        watched(client, &root, "src/dangling", FileChangeType::DELETED);
+        std::fs::create_dir(root.join("apps")).unwrap();
+        watched(client, &root, "apps", FileChangeType::CREATED);
+        client.sync();
+        assert!(errors_at(client, &root, "architecture.yaml").is_empty());
+    });
+}
+
+#[cfg(unix)]
+#[test]
+fn a_repository_opened_through_a_link_is_evaluated_as_it_is_and_named_as_opened() {
+    let dir = fixture();
+    let root = root_of(&dir);
+    let beside = tempfile::tempdir().unwrap();
+    let link = root_of(&beside).join("link");
+    std::os::unix::fs::symlink(&root, &link).unwrap();
+    let (real, named) = (root.to_string_lossy(), link.to_string_lossy());
+    let expected: BTreeSet<(String, String)> = expected(&root, &owned(&ROOTS))
+        .into_iter()
+        .map(|(file, key)| (file.replacen(&*real, &named, 1), key))
+        .collect();
+    serve(&link, &ROOTS, |client| {
+        assert_eq!(client.published(), expected);
+        // The related location is named so too, and a document opened by that name is the file.
+        let view = &client.at(&link, "src/thing.view.ts")[0];
+        let stated = &view.related_information.as_ref().unwrap()[0].location;
+        assert!(path_of(&stated.uri).unwrap().starts_with(&*named));
+        opened(
+            client,
+            &Client::uri(&link, "src/thing.view.ts"),
+            "export default 1;\n",
+        );
+        client.sync();
+        assert!(client.at(&link, "src/thing.view.ts").is_empty());
+    });
+}
+
+#[test]
+fn a_site_the_rule_does_not_report_is_not_where_its_finding_is_shown() {
+    let dir = fixture();
+    let root = root_of(&dir);
+    // `useState` is declared before it is called, and the rule is about calls; a default export
+    // and an allowed kind stand before the named one.
+    write(
+        &root,
+        "src/thing.view.ts",
+        "type Port = { useState(): void };\nimport { useState } from \"./pure/react.ts\";\nconst a = useState();\n\nconst b = useState();\nexport default [a, b] as unknown as Port;\n",
+    );
+    serve(&root, &ROOTS, |client| {
+        let lines: Vec<u32> = client
+            .at(&root, "src/thing.view.ts")
+            .iter()
+            .filter(|one| one.message.contains("puts state in the View"))
+            .map(|one| one.range.start.line)
+            .collect();
+        assert_eq!(lines, [2, 4]);
+    });
+}
+
+#[test]
+fn a_document_that_does_not_parse_keeps_its_last_facts_while_it_is_open() {
+    let dir = fixture();
+    let root = root_of(&dir);
+    // Imported by lib/main.ts alone: an orphan the moment its facts go.
+    write(&root, "lib/only.ts", "export const only = 1;\n");
+    write(
+        &root,
+        "lib/main.ts",
+        "import { only } from \"./only.ts\";\nexport const main = only;\n",
+    );
+    serve(&root, &ROOTS, |client| {
+        let before = client.published();
+        assert!(client.at(&root, "lib/only.ts").is_empty());
+        let uri = Client::uri(&root, "lib/main.ts");
+        let typing = "import { only } from \"./only.ts\";\nimport { x\nexport const main = only;\n";
+        opened(client, &uri, typing);
+        client.sync();
+        // lib/only.ts is still imported, by the facts the disk's text had.
+        assert_eq!(client.published(), before);
+
+        // Saved so and closed, the file is what the disk says, as `check` reads it.
+        write(&root, "lib/main.ts", typing);
+        client.notify(
+            "textDocument/didClose",
+            json!({ "textDocument": { "uri": uri } }),
+        );
+        client.sync();
+        assert!(!client.at(&root, "lib/only.ts").is_empty());
+        assert_eq!(client.published(), expected(&root, &owned(&ROOTS)));
+    });
+}
+
+#[test]
+fn a_file_of_another_kind_an_import_resolves_to_moves_the_diagnostics() {
+    let dir = fixture();
+    let root = root_of(&dir);
+    write(
+        &root,
+        "src/pure/broken.ts",
+        "import old from \"./legacy.js\";\nimport data from \"./data.json\";\nexport const broken = [old, data];\n",
+    );
+    serve(&root, &ROOTS, |client| {
+        let unresolved = |client: &Client| client.at(&root, "src/pure/broken.ts").len();
+        assert_eq!(unresolved(client), 2);
+        write(&root, "src/pure/legacy.js", "export default 1;\n");
+        watched(client, &root, "src/pure/legacy.js", FileChangeType::CREATED);
+        client.sync();
+        assert_eq!(unresolved(client), 1);
+        write(&root, "src/pure/data.json", "{}\n");
+        watched(client, &root, "src/pure/data.json", FileChangeType::CREATED);
+        client.sync();
+        assert_eq!(unresolved(client), 0);
+        std::fs::remove_file(root.join("src/pure/legacy.js")).unwrap();
+        watched(client, &root, "src/pure/legacy.js", FileChangeType::DELETED);
+        client.sync();
+        assert_eq!(unresolved(client), 1);
+        assert_eq!(client.published(), expected(&root, &owned(&ROOTS)));
+    });
+}
+
+#[test]
+fn a_deleted_folder_is_one_event_for_every_file_in_it() {
+    let dir = fixture();
+    let root = root_of(&dir);
+    serve(&root, &ROOTS, |client| {
+        assert!(!client.at(&root, "src/ports/stray.ts").is_empty());
+        std::fs::remove_dir_all(root.join("src/ports")).unwrap();
+        watched(client, &root, "src/ports", FileChangeType::DELETED);
+        client.sync();
+        assert!(client.at(&root, "src/ports/stray.ts").is_empty());
+        assert_eq!(client.published(), expected(&root, &owned(&ROOTS)));
+    });
+}
+
+#[test]
+fn only_what_could_move_a_diagnostic_reads_the_tree_again() {
+    let dir = fixture();
+    let root = root_of(&dir);
+    serve(&root, &["./src", "lib"], |client| {
+        // Changed on disk with no event: seen only if the whole tree is read again.
+        let view = |client: &Client| client.at(&root, "src/thing.view.ts").len();
+        assert_eq!(view(client), 2);
+        write(&root, "src/thing.view.ts", "export default 1;\n");
+
+        for file in [
+            "src/.next/types/x.ts",
+            "src/dist/y.ts",
+            "src/notes.txt",
+            ".github/workflows/ci.yml",
+        ] {
+            write(&root, file, "export {};\n");
+            watched(client, &root, file, FileChangeType::CREATED);
+            client.notify(
+                "textDocument/didSave",
+                json!({ "textDocument": { "uri": Client::uri(&root, file) } }),
+            );
+        }
+        client.sync();
+        assert_eq!(view(client), 2);
+
+        // The same file, by its own event, under a root named `./src`.
+        watched(client, &root, "src/thing.view.ts", FileChangeType::CHANGED);
+        client.sync();
+        assert_eq!(view(client), 0);
+
+        // A saved manifest is read again, by a client that watches nothing.
+        write(&root, "architecture.yaml", "tree: 7\n");
+        client.notify(
+            "textDocument/didSave",
+            json!({ "textDocument": { "uri": Client::uri(&root, "architecture.yaml") } }),
+        );
+        client.sync();
+        assert!(!errors_at(client, &root, "architecture.yaml").is_empty());
+    });
+}
+
+#[test]
+fn two_manifests_or_none_is_said_as_check_refuses_it() {
+    let dir = fixture();
+    let root = root_of(&dir);
+    serve(&root, &ROOTS, |client| {
+        write(&root, "architecture.json", "{}");
+        watched(client, &root, "architecture.json", FileChangeType::CREATED);
+        client.sync();
+        for file in ["architecture.yaml", "architecture.json"] {
+            let said = errors_at(client, &root, file);
+            assert_eq!(said.len(), 1, "{file}: {said:?}");
+            assert!(
+                said[0]
+                    .message
+                    .contains("more than one architecture manifest")
+            );
+        }
+
+        for file in ["architecture.yaml", "architecture.json"] {
+            std::fs::remove_file(root.join(file)).unwrap();
+            watched(client, &root, file, FileChangeType::DELETED);
+        }
+        client.sync();
+        assert!(errors_at(client, &root, "architecture.json").is_empty());
+        let said = errors_at(client, &root, "architecture.yaml");
+        assert!(said[0].message.contains("no architecture manifest found"));
+
+        write(&root, "architecture.yaml", MANIFEST);
+        watched(client, &root, "architecture.yaml", FileChangeType::CREATED);
+        client.sync();
+        assert_eq!(client.published(), expected(&root, &owned(&ROOTS)));
+    });
+}
+
+#[test]
+fn a_uri_with_raw_brackets_names_its_file() {
+    let dir = fixture();
+    let root = root_of(&dir);
+    write(&root, "src/[slug].view.ts", "export default 1;\n");
+    serve(&root, &ROOTS, |client| {
+        assert!(client.at(&root, "src/[slug].view.ts").is_empty());
+        let raw = format!("file://{}/src/[slug].view.ts", root.to_string_lossy());
+        opened(client, &raw, "export const named = 1;\n");
+        client.sync();
+        assert_eq!(client.at(&root, "src/[slug].view.ts").len(), 1);
+    });
+}

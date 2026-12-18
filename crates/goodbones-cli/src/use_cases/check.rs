@@ -9,7 +9,7 @@ use goodbones_core::ports::FileSystem;
 
 use crate::domain::CliFailure;
 use crate::ports::Workspace;
-use crate::use_cases::evaluation::evaluate;
+use goodbones_core::modules::policy::use_cases::evaluate_tree::evaluate_tree_use_case;
 
 pub fn check_use_case(
     policy: &LoadedPolicy<'_>,
@@ -19,14 +19,17 @@ pub fn check_use_case(
     roots: &[String],
     config_path: &str,
 ) -> Result<CheckOutcome, CliFailure> {
-    let evaluated = evaluate(
+    let walked = workspace
+        .source_files(roots)
+        .map_err(|error| CliFailure::new(error.to_string()))?;
+    let evaluated = evaluate_tree_use_case(
         policy,
         file_system,
-        workspace,
-        roots,
+        walked,
         config_path,
         CollectOptions::default(),
-    )?;
+    )
+    .map_err(|error| CliFailure::new(error.to_string()))?;
     let manifest = workspace.manifest_identity(config_path);
     let campaigns = CampaignsInput::default();
     check_report_use_case(

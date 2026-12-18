@@ -11,7 +11,7 @@ use goodbones_core::ports::FileSystem;
 
 use crate::domain::CliFailure;
 use crate::ports::Workspace;
-use crate::use_cases::evaluation::evaluate;
+use goodbones_core::modules::policy::use_cases::evaluate_tree::evaluate_tree_use_case;
 
 pub fn conformance_use_case(
     policy: &LoadedPolicy<'_>,
@@ -23,14 +23,17 @@ pub fn conformance_use_case(
     collation: &Collation,
 ) -> Result<Snapshot, CliFailure> {
     // The snapshot counts cycles and orders violations by the graph, so it is always built.
-    let evaluated = evaluate(
+    let walked = workspace
+        .source_files(roots)
+        .map_err(|error| CliFailure::new(error.to_string()))?;
+    let evaluated = evaluate_tree_use_case(
         policy,
         file_system,
-        workspace,
-        roots,
+        walked,
         config_path,
         CollectOptions { graph: true },
-    )?;
+    )
+    .map_err(|error| CliFailure::new(error.to_string()))?;
     let manifest = workspace.manifest_identity(config_path);
     let campaigns = CampaignsInput::default();
     conformance_snapshot_use_case(

@@ -9,7 +9,7 @@ use goodbones_cargo as _;
 use goodbones_js as _;
 use goodbones_rust as _;
 
-mod config_loader;
+mod composition;
 mod domain;
 mod host;
 mod infrastructure;

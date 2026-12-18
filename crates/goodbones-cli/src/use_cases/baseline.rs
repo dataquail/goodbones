@@ -11,7 +11,7 @@ use goodbones_core::ports::FileSystem;
 
 use crate::domain::CliFailure;
 use crate::ports::Workspace;
-use crate::use_cases::evaluation::evaluate;
+use goodbones_core::modules::policy::use_cases::evaluate_tree::evaluate_tree_use_case;
 
 /// What was written: how many entries, and where, repo-relative.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -33,14 +33,17 @@ pub fn write_baseline_use_case(
             WriteBaselineError::NoBaselinePath.to_string(),
         ));
     };
-    let evaluated = evaluate(
+    let walked = workspace
+        .source_files(roots)
+        .map_err(|error| CliFailure::new(error.to_string()))?;
+    let evaluated = evaluate_tree_use_case(
         policy,
         file_system,
-        workspace,
-        roots,
+        walked,
         config_path,
         CollectOptions::default(),
-    )?;
+    )
+    .map_err(|error| CliFailure::new(error.to_string()))?;
     let baseline = write(baselines, Some(&at), &evaluated.findings.violations)
         .map_err(|error| CliFailure::new(error.to_string()))?;
     Ok(Written {

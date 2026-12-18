@@ -9,7 +9,6 @@ use goodbones_core::kernel::ordering::Collation;
 use goodbones_core::kernel::paths;
 use goodbones_core::modules::policy::domain::report::{ManifestIdentity, manifest_identity};
 use goodbones_core::ports::Language;
-use goodbones_core::ports::file_system::{ReadError, decode_text};
 
 use crate::ports::Workspace;
 
@@ -49,18 +48,6 @@ impl Workspace for WorkspaceLive<'_> {
             self.languages,
             self.collation,
         )
-    }
-
-    fn read_source(&self, file: &str) -> Result<String, String> {
-        let at = self.at(file);
-        std::fs::read(&at)
-            .map(|bytes| decode_text(&bytes))
-            .map_err(|error| {
-                let message = ReadError::of(&error).node_message(&at.to_string_lossy());
-                message
-                    .strip_prefix("Error: ")
-                    .map_or(message.clone(), ToOwned::to_owned)
-            })
     }
 
     fn exists(&self, path: &str) -> bool {

@@ -1,0 +1,115 @@
+//! The whole-tree pass every host shares (`collectFindings` in `packages/cli/src/findings.ts`):
+//! over the walked files, read and parse each at most once, and evaluate the policy.
+
+use std::cell::RefCell;
+use std::collections::HashMap;
+use std::rc::Rc;
+
+use crate::kernel::errors::ConfigInvalid;
+use crate::kernel::facts::SourceFacts;
+use crate::kernel::paths;
+use crate::modules::policy::domain::findings::Findings;
+use crate::modules::policy::load::{LoadedPolicy, kind_refusal_sentence};
+use crate::modules::policy::use_cases::collect_findings::{
+    CollectOptions, collect_findings_use_case,
+};
+use crate::ports::{FactExtractor, FileSystem};
+
+/// Each file's facts, read through the `FileSystem` port and parsed at most once. A file that
+/// cannot be read answers no facts and fails the pass, with the message Node's `readFileSync`
+/// throws (no `Error:` in front: the TypeScript host prints a defect's `message`).
+pub struct FactsCache<'c, 'a> {
+    policy: &'c LoadedPolicy<'a>,
+    file_system: &'c dyn FileSystem,
+    parsed: RefCell<HashMap<String, Rc<SourceFacts>>>,
+    failed: RefCell<Option<String>>,
+}
+
+impl<'c, 'a> FactsCache<'c, 'a> {
+    pub fn new(policy: &'c LoadedPolicy<'a>, file_system: &'c dyn FileSystem) -> Self {
+        Self {
+            policy,
+            file_system,
+            parsed: RefCell::new(HashMap::new()),
+            failed: RefCell::new(None),
+        }
+    }
+
+    pub fn facts_of(&self, file: &str) -> Rc<SourceFacts> {
+        if let Some(known) = self.parsed.borrow().get(file) {
+            return Rc::clone(known);
+        }
+        let facts = match self.file_system.read_text(file) {
+            Ok(text) => Rc::new(self.policy.extractor().facts_of(file, &text)),
+            Err(error) => {
+                let message = error.node_message(&paths::resolve(&self.policy.repo_root, file));
+                self.failed.borrow_mut().get_or_insert(
+                    message
+                        .strip_prefix("Error: ")
+                        .map_or(message.clone(), ToOwned::to_owned),
+                );
+                Rc::new(SourceFacts::default())
+            }
+        };
+        self.parsed
+            .borrow_mut()
+            .insert(file.to_owned(), Rc::clone(&facts));
+        facts
+    }
+
+    /// The first read that failed.
+    pub fn failure(&self) -> Option<String> {
+        self.failed.borrow().clone()
+    }
+}
+
+/// What a whole-tree pass fails with.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum EvaluateError {
+    /// A rule naming a kind the language of a file it selects cannot produce (ADR 3).
+    #[error("ConfigInvalid: {0}")]
+    Refused(ConfigInvalid),
+    /// A file that could not be read, in Node's words.
+    #[error("{0}")]
+    Read(String),
+}
+
+/// The walk, and what the policy makes of it.
+pub struct Evaluated {
+    /// Every walked file, sorted.
+    pub files: Vec<String>,
+    pub findings: Findings,
+}
+
+pub fn evaluate_tree_use_case(
+    policy: &LoadedPolicy<'_>,
+    file_system: &dyn FileSystem,
+    walked: Vec<String>,
+    config_path: &str,
+    options: CollectOptions,
+) -> Result<Evaluated, EvaluateError> {
+    // The second kind check (ADR 3): the TypeScript pack produces every kind, so it never fires
+    // over it.
+    let refusals = policy.kind_refusals_over(&walked);
+    if !refusals.is_empty() {
+        return Err(EvaluateError::Refused(ConfigInvalid {
+            config_path: config_path.to_owned(),
+            detail: kind_refusal_sentence(&refusals),
+        }));
+    }
+    let cache = FactsCache::new(policy, file_system);
+    let findings = collect_findings_use_case(
+        policy,
+        file_system,
+        &walked,
+        |file| cache.facts_of(file),
+        options,
+    );
+    if let Some(failure) = cache.failure() {
+        return Err(EvaluateError::Read(failure));
+    }
+    Ok(Evaluated {
+        files: walked,
+        findings,
+    })
+}

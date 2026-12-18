@@ -1,7 +1,7 @@
 //! `explain`'s text (`explain.command.ts`).
 
 use crate::interface::lines;
-use crate::use_cases::explain::{Explanation, Named};
+use goodbones_core::modules::policy::use_cases::explain_file::{Explanation, Named};
 
 /// The message's first sentence, ending in one full stop.
 fn first_sentence(message: &str) -> String {

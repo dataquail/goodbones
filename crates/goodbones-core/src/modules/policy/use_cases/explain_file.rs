@@ -1,14 +1,14 @@
 //! `architecture explain <file>`: which rules govern a file (`explain.command.ts`). A flat config
 //! you grep; a tree you have to walk.
 
-use goodbones_core::kernel::js_regex::JsRegex;
-use goodbones_core::kernel::paths;
-use goodbones_core::modules::policy::domain::evaluate::structure::required_siblings_of;
-use goodbones_core::modules::policy::domain::exports::export_rules_selecting;
-use goodbones_core::modules::policy::domain::imports::rules_selecting;
-use goodbones_core::modules::policy::domain::members::member_rules_selecting;
-use goodbones_core::modules::policy::domain::surface::surface_rules_selecting;
-use goodbones_core::modules::policy::load::LoadedPolicy;
+use crate::kernel::js_regex::JsRegex;
+use crate::kernel::paths;
+use crate::modules::policy::domain::evaluate::structure::required_siblings_of;
+use crate::modules::policy::domain::exports::export_rules_selecting;
+use crate::modules::policy::domain::imports::rules_selecting;
+use crate::modules::policy::domain::members::member_rules_selecting;
+use crate::modules::policy::domain::surface::surface_rules_selecting;
+use crate::modules::policy::load::LoadedPolicy;
 
 /// A rule as `explain` names it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -60,31 +60,30 @@ fn named(name: &str, message: &str) -> Named {
     }
 }
 
-pub fn explain_use_case(policy: &LoadedPolicy<'_>, file: &str) -> Explanation {
+pub fn explain_file_use_case(policy: &LoadedPolicy<'_>, file: &str) -> Explanation {
     let relative = paths::relative(&policy.repo_root, &paths::resolve(&policy.repo_root, file));
     let selected = rules_selecting(&policy.import_rules, &relative);
 
     // An allowlist names no `to`: it fires when the target matches none of its patterns. A
     // prohibition names one. Its externals are listed in the order the manifest wrote them.
-    let externals_of =
-        |rule: &goodbones_core::modules::policy::domain::imports::CompiledImportRule| {
-            let index = policy
-                .import_rules
-                .iter()
-                .position(|one| std::ptr::eq(one, rule));
-            let mut out: Vec<String> = Vec::new();
-            let lowered = index.and_then(|at| policy.lowered.imports.get(at));
-            for name in lowered
-                .and_then(|one| one.externals.as_ref())
-                .into_iter()
-                .flatten()
-            {
-                if !out.contains(name) {
-                    out.push(name.clone());
-                }
+    let externals_of = |rule: &crate::modules::policy::domain::imports::CompiledImportRule| {
+        let index = policy
+            .import_rules
+            .iter()
+            .position(|one| std::ptr::eq(one, rule));
+        let mut out: Vec<String> = Vec::new();
+        let lowered = index.and_then(|at| policy.lowered.imports.get(at));
+        for name in lowered
+            .and_then(|one| one.externals.as_ref())
+            .into_iter()
+            .flatten()
+        {
+            if !out.contains(name) {
+                out.push(name.clone());
             }
-            out
-        };
+        }
+        out
+    };
     let allowlists = selected
         .iter()
         .filter(|(rule, _)| rule.to.is_empty() && !rule.to_not.is_empty())

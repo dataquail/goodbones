@@ -3,7 +3,9 @@
 
 use goodbones_core::modules::baseline::infrastructure::baseline_repository_live::BaselineRepositoryLive;
 
-use crate::config_loader::{civil_from_days, load_policy_from_file, manifest_path_of};
+use goodbones_core::kernel::clock::iso_date;
+
+use crate::composition::{load_policy_from_file, manifest_path_of};
 use crate::domain::CliFailure;
 use crate::host::Host;
 use crate::interface;
@@ -11,14 +13,9 @@ use crate::use_cases::{
     self,
     infer::{Answers, parse_infer_flags},
 };
+use goodbones_core::modules::policy::use_cases::explain_file::explain_file_use_case;
 
 const UNKNOWN: &str = "Try: check [--json] | conformance [--json] [--against <manifest>] | baseline | campaigns [status --changed | attest | note | history] | objectives [clear | concede] | coverage | explain <file> | facts <file> [--json] | init | infer | migrate";
-
-fn the_date(clock: f64) -> String {
-    #[allow(clippy::cast_possible_truncation)]
-    let days = (clock / 86_400_000.0).floor() as i64;
-    civil_from_days(days)
-}
 
 fn infer(host: &Host<'_>, rest: &[String]) -> Result<(), CliFailure> {
     let flags = parse_infer_flags(rest).map_err(CliFailure::new)?;
@@ -28,7 +25,7 @@ fn infer(host: &Host<'_>, rest: &[String]) -> Result<(), CliFailure> {
     } else {
         flags.answers
     };
-    let outcome = use_cases::infer_use_case(host, &flags, answers, &the_date(host.clock))?;
+    let outcome = use_cases::infer_use_case(host, &flags, answers, &iso_date(host.clock))?;
     if unasked {
         host.terminal.err(interface::infer::NOT_A_TERMINAL);
     }
@@ -156,7 +153,7 @@ pub fn run(host: &Host<'_>, argv: &[String]) -> Result<(), CliFailure> {
             let Some(file) = positional.first() else {
                 return Err(CliFailure::new("explain needs a file path"));
             };
-            let explanation = use_cases::explain_use_case(&policy, file);
+            let explanation = explain_file_use_case(&policy, file);
             host.terminal.out(&interface::explain::render(&explanation));
             Ok(())
         }
@@ -173,7 +170,7 @@ pub fn run(host: &Host<'_>, argv: &[String]) -> Result<(), CliFailure> {
             let Some(file) = positional.first() else {
                 return Err(CliFailure::new("facts needs a file path"));
             };
-            let read = use_cases::facts_use_case(&policy, host.workspace, file)?;
+            let read = use_cases::facts_use_case(&policy, host.file_system, file)?;
             host.terminal.out(&interface::facts::render(&read, json));
             Ok(())
         }

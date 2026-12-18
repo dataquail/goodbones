@@ -1,6 +1,7 @@
 //! Primitives every module of the core shares: the facts a language pack reads, and the
 //! errors a load or a resolution fails with.
 
+pub mod clock;
 pub mod errors;
 pub mod facts;
 pub mod js_regex;

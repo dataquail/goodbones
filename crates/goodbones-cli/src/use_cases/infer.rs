@@ -20,11 +20,11 @@ use goodbones_core::modules::policy::domain::graph::{build_graph, cycles_in};
 use goodbones_core::modules::policy::load::LoadedPolicy;
 use goodbones_core::ports::{DependencyKind, ModuleResolver};
 
-use crate::config_loader::{load_policy_from_file, load_policy_from_manifest};
+use crate::composition::{load_policy_from_file, load_policy_from_manifest};
 use crate::domain::CliFailure;
 use crate::host::Host;
-use crate::use_cases::evaluation::FactsCache;
 use crate::use_cases::init::present_manifests;
+use goodbones_core::modules::policy::use_cases::evaluate_tree::FactsCache;
 
 pub const INFER_USAGE: &str = "infer [--depth N] [--root DIR]... [--tsconfig PATH] [--write] [--yes | --exhaustive] [--collapse]";
 
@@ -453,7 +453,7 @@ pub fn infer_use_case(
         })
         .collect();
 
-    let cache = FactsCache::new(policy, host.workspace);
+    let cache = FactsCache::new(policy, host.file_system);
     let mut targets: HashMap<String, Vec<InferredTarget>> = HashMap::new();
     let mut unresolved: Vec<String> = Vec::new();
     for file in &files {
@@ -481,7 +481,7 @@ pub fn infer_use_case(
         targets.insert(file.clone(), found);
     }
     if let Some(failure) = cache.failure() {
-        return Err(failure);
+        return Err(CliFailure::new(failure));
     }
 
     let input = InferInput {

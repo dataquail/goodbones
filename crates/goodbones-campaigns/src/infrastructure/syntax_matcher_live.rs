@@ -7,7 +7,7 @@
 //! Which grammar parses a file is a table from extension to language: the TypeScript pack's is
 //! [`typescript_languages`], and a matcher for another pack is built with its own table.
 
-use std::cell::OnceCell;
+use std::sync::{Arc, OnceLock};
 
 use ast_grep_config::{DeserializeEnv, SerializableRuleCore};
 use ast_grep_core::tree_sitter::{LanguageExt, StrDoc};
@@ -149,14 +149,18 @@ fn with_causes(error: &dyn std::error::Error) -> String {
     sentence
 }
 
-struct LiveTree {
+struct Parsed {
     root: AstGrep<Doc>,
     source: String,
     language: SupportLang,
-    declared: OnceCell<Vec<Declared>>,
+    declared: OnceLock<Vec<Declared>>,
 }
 
-impl LiveTree {
+/// Cheap to clone: every clone is the one parse.
+#[derive(Clone)]
+struct LiveTree(Arc<Parsed>);
+
+impl Parsed {
     /// Every named declaration, kind by kind in the order the oracle asks for them.
     fn declarations(&self) -> &[Declared] {
         self.declared.get_or_init(|| {
@@ -199,10 +203,11 @@ impl SyntaxTree for LiveTree {
             serde_json::from_value(serde_json::json!({ "rule": rule }))
                 .map_err(|error| refused(with_causes(&error)))?;
         let matcher = core
-            .get_matcher(DeserializeEnv::new(self.language))
+            .get_matcher(DeserializeEnv::new(self.0.language))
             .map_err(|error| refused(with_causes(&error)))?;
         let names = metavariables_of(rule);
         Ok(self
+            .0
             .root
             .root()
             .find_all(&matcher)
@@ -226,7 +231,7 @@ impl SyntaxTree for LiveTree {
                 SyntaxMatch {
                     text: node.text().into_owned(),
                     captures,
-                    range: range_of(node, &self.source),
+                    range: range_of(node, &self.0.source),
                     anchor: anchor_of(node),
                 }
             })
@@ -235,7 +240,7 @@ impl SyntaxTree for LiveTree {
 
     fn anchor_at(&self, position: Position) -> Option<String> {
         let mut innermost: Option<&Declared> = None;
-        for one in self.declarations() {
+        for one in self.0.declarations() {
             if !(before(one.start, position) && before(position, one.end)) {
                 continue;
             }
@@ -244,6 +249,10 @@ impl SyntaxTree for LiveTree {
             }
         }
         innermost.map(|one| one.name.clone())
+    }
+
+    fn shared(&self) -> Arc<dyn SyntaxTree + Send + Sync> {
+        Arc::new(self.clone())
     }
 }
 
@@ -277,12 +286,12 @@ impl SyntaxMatcher for AstGrepMatcher {
     fn parse(&self, file: &str, text: &str) -> Option<Box<dyn SyntaxTree>> {
         let extension = extension_of(file);
         let (_, language) = self.languages.iter().find(|(one, _)| one == extension)?;
-        Some(Box::new(LiveTree {
+        Some(Box::new(LiveTree(Arc::new(Parsed {
             root: language.ast_grep(text),
             source: text.to_owned(),
             language: *language,
-            declared: OnceCell::new(),
-        }))
+            declared: OnceLock::new(),
+        }))))
     }
 }
 

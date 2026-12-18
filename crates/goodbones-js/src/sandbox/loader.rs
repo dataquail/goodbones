@@ -11,7 +11,7 @@ use rquickjs::{Ctx, Exception, Module};
 
 use super::Shared;
 use crate::bounds::MODULE_BYTES;
-use crate::ports::{ModuleFileError, ModuleFiles};
+use crate::ports::ModuleFiles;
 
 /// What an entry module's name ends with: the module a manifest names, rather than one another
 /// module imports.
@@ -25,17 +25,17 @@ fn real_of(name: &str) -> &str {
 /// The real path of a file, when it is inside `root` once every symlink is followed. Both are
 /// absolute, and `root` is real already.
 pub(crate) fn contained(files: &dyn ModuleFiles, root: &str, path: &str) -> Result<String, String> {
-    let real = files.real_path(path).map_err(|error| match error {
-        ModuleFileError::NotFound => format!("Cannot find module '{path}'"),
-        other => format!("Cannot load module '{path}': {other}"),
-    })?;
+    // One sentence whether the file is missing or lies outside: an `import()` a module catches
+    // would otherwise tell it which files this machine has.
+    let refused =
+        || format!("'{path}' names no file inside the repository, once symlinks are followed");
+    let real = files.real_path(path).map_err(|_| refused())?;
     let folder = format!("{}/", root.trim_end_matches('/'));
     if real.starts_with(&folder) {
-        return Ok(real);
+        Ok(real)
+    } else {
+        Err(refused())
     }
-    Err(format!(
-        "'{path}' is outside the repository ({real}), and a module is loaded only from inside it"
-    ))
 }
 
 /// A module's text. `kind` is the `type` its import was written with.
@@ -136,11 +136,12 @@ impl Loader for SiblingLoader {
         let text = source_of(self.files.as_ref(), name, kind.as_deref())
             .map_err(|detail| Exception::throw_message(ctx, &detail))?;
         if kind.is_some() {
-            return declare(
-                ctx,
-                name,
-                &format!("export default JSON.parse({});", json_quote(&text)),
-            );
+            // Parsed here rather than by the module's `JSON.parse`, which another module may have
+            // replaced. Node drops a byte order mark too.
+            let value = ctx.json_parse(text.strip_prefix('\u{feff}').unwrap_or(&text))?;
+            let module = declare(ctx, name, "export default import.meta.value;")?;
+            module.meta()?.set("value", value)?;
+            return Ok(module);
         }
         declare(ctx, name, &text)
     }

@@ -1,5 +1,6 @@
 //! Why a module did not answer. Each `Display` is a clause a host puts after what it was asking.
 
+use std::fmt::Write as _;
 use std::time::Duration;
 
 use thiserror::Error;
@@ -41,8 +42,48 @@ fn mib(bytes: usize) -> usize {
     bytes / (1024 * 1024)
 }
 
+/// A module's own words as a terminal may be given them: no control character but a newline and a
+/// tab, so none moves the cursor or recolours what another line says.
+pub(crate) fn printable(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for one in text.chars() {
+        if one.is_control() && one != '\n' && one != '\t' {
+            let _ = write!(out, "\\x{:02x}", u32::from(one));
+        } else {
+            out.push(one);
+        }
+    }
+    out
+}
+
+/// The same, no longer than an error repeats.
+pub(crate) fn quoted(text: &str) -> String {
+    printable(&text.chars().take(MESSAGE_CHARS).collect::<String>())
+}
+
 impl JsError {
-    pub(crate) fn threw(message: &str) -> Self {
-        Self::Threw(message.chars().take(MESSAGE_CHARS).collect())
+    /// The error as a host may print it, whatever the module put in it.
+    pub(crate) fn printable(self) -> Self {
+        match self {
+            Self::Threw(text) => Self::Threw(quoted(&text)),
+            Self::Refused(text) => Self::Refused(quoted(&text)),
+            Self::Stopped(text) => Self::Stopped(quoted(&text)),
+            Self::Value { what, detail } => Self::Value {
+                what: printable(&what),
+                detail: quoted(&detail),
+            },
+            Self::TimedOut { what, limit } => Self::TimedOut {
+                what: printable(&what),
+                limit,
+            },
+            Self::Memory { what, limit } => Self::Memory {
+                what: printable(&what),
+                limit,
+            },
+            Self::Stack { what, limit } => Self::Stack {
+                what: printable(&what),
+                limit,
+            },
+        }
     }
 }

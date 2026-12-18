@@ -1,7 +1,7 @@
 //! The engine a policy load runs its modules in. `QuickJS` lives on a thread of its own, for two
 //! reasons: its stack is then one this crate sized, and a module stuck where no interrupt reaches
-//! can be left behind. The caller's thread keeps the facts and the syntax tree, and answers for
-//! them while it waits.
+//! can be left behind. A call hands the thread its own facts and a share of the syntax tree, so
+//! whatever a module asks of them runs there too, and the caller only ever waits.
 
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -15,7 +15,6 @@ use goodbones_core::kernel::paths;
 use goodbones_core::kernel::value::json_quote;
 use goodbones_core::ports::syntax_matcher::SyntaxTree;
 use goodbones_core::ports::{ModuleManifest, ModuleReader};
-use serde_json::{Value as Json, json};
 
 use crate::bounds::{Bounds, THREAD_STACK_BYTES};
 use crate::error::JsError;
@@ -23,7 +22,7 @@ use crate::infrastructure::{ConsoleLive, ModuleFilesLive};
 use crate::ports::{Console, ModuleFiles, Stamp};
 use crate::quarantine::Quarantine;
 use crate::sandbox::{Setup, Shared, contained, run};
-use crate::wire::{Answer, Ask, Done, Event, Exported, FunctionId, Job, ModuleId, Told};
+use crate::wire::{Answer, Done, Exported, FunctionId, Job, ModuleId};
 
 /// What an engine is built from.
 pub struct JsOptions {
@@ -68,7 +67,7 @@ pub struct CallInput<'i> {
 
 struct Thread {
     jobs: Sender<Job>,
-    events: Receiver<Event>,
+    done: Receiver<Result<Done, JsError>>,
 }
 
 #[derive(Default)]
@@ -121,7 +120,8 @@ impl JsEngine {
                 self.options.repo_root
             ))
         })?;
-        let real = contained(files, &root, path).map_err(JsError::Refused)?;
+        let real =
+            contained(files, &root, path).map_err(|detail| JsError::Refused(detail).printable())?;
         if let Some(known) = self.state.borrow().modules.get(&real) {
             return Ok(*known);
         }
@@ -136,7 +136,7 @@ impl JsEngine {
             real: real.clone(),
             what: what.clone(),
         };
-        match self.ask(job, &what, &real, None)? {
+        match self.ask(job, &what, &real)? {
             Done::Imported(id) => {
                 self.state.borrow_mut().modules.insert(real, id);
                 Ok(id)
@@ -153,7 +153,7 @@ impl JsEngine {
             name: name.to_owned(),
         };
         let what = format!("the export {}", json_quote(name));
-        match self.ask(job, &what, &entry, None)? {
+        match self.ask(job, &what, &entry)? {
             Done::Exported(found) => {
                 if let Exported::Function(id) = &found {
                     self.state.borrow_mut().functions.insert(id.0, entry);
@@ -189,9 +189,10 @@ impl JsEngine {
             what: what.clone(),
             file: input.file.to_owned(),
             text: input.text.to_owned(),
-            parsed: input.syntax.is_some(),
+            facts: Box::new(input.facts.clone()),
+            syntax: input.syntax.map(SyntaxTree::shared),
         };
-        match self.ask(job, &what, &entry, Some(input))? {
+        match self.ask(job, &what, &entry)? {
             Done::Answered(answer) => Ok(answer),
             _ => Err(JsError::Stopped(what)),
         }
@@ -227,7 +228,7 @@ impl JsEngine {
             return Ok(());
         }
         let (jobs, jobs_in) = channel();
-        let (events_out, events) = channel();
+        let (done_out, done) = channel();
         let setup = Setup {
             root,
             files: Arc::clone(&self.options.files),
@@ -241,22 +242,16 @@ impl JsEngine {
         std::thread::Builder::new()
             .name("goodbones-js".to_owned())
             .stack_size(THREAD_STACK_BYTES)
-            .spawn(move || run(setup, jobs_in, events_out))
+            .spawn(move || run(setup, &jobs_in, &done_out))
             .map_err(|error| JsError::Stopped(format!("its thread: {error}")))?;
-        state.thread = Some(Thread { jobs, events });
+        state.thread = Some(Thread { jobs, done });
         Ok(())
     }
 
-    /// Sends a job and answers for the file until it is done or out of time.
-    fn ask(
-        &self,
-        job: Job,
-        what: &str,
-        entry: &str,
-        input: Option<&CallInput<'_>>,
-    ) -> Result<Done, JsError> {
+    /// Sends a job and waits until it is done or out of time.
+    fn ask(&self, job: Job, what: &str, entry: &str) -> Result<Done, JsError> {
         self.refuse_failed()?;
-        let answered = self.answered(job, what, input);
+        let answered = self.answered(job, what).map_err(JsError::printable);
         if let Err(error @ (JsError::TimedOut { .. } | JsError::Stopped(_))) = &answered {
             self.fail(error, entry);
         }
@@ -276,98 +271,26 @@ impl JsEngine {
         }
     }
 
-    fn answered(
-        &self,
-        job: Job,
-        what: &str,
-        input: Option<&CallInput<'_>>,
-    ) -> Result<Done, JsError> {
+    fn answered(&self, job: Job, what: &str) -> Result<Done, JsError> {
         let state = self.state.borrow();
         let stopped = || JsError::Stopped(what.to_owned());
         let thread = state.thread.as_ref().ok_or_else(stopped)?;
         let bounds = self.options.bounds;
-        let mut deadline = Instant::now() + bounds.call_timeout;
-        let mut uncounted = bounds.answer_timeout;
         self.shared.interrupted.store(false, Ordering::SeqCst);
-        self.shared.set_deadline(deadline);
+        self.shared
+            .set_deadline(Instant::now() + bounds.call_timeout);
         thread.jobs.send(job).map_err(|_| stopped())?;
-        loop {
-            let wait = (deadline + bounds.abandon_grace).saturating_duration_since(Instant::now());
-            match thread.events.recv_timeout(wait) {
-                Ok(Event::Done(done)) => return done,
-                Ok(Event::Ask(ask)) => {
-                    let asked = Instant::now();
-                    let told = input.map_or_else(
-                        || Told::Refused("there is no file to ask about".to_owned()),
-                        |input| tell(input, &ask),
-                    );
-                    let spent = asked.elapsed().min(uncounted);
-                    uncounted -= spent;
-                    deadline += spent;
-                    self.shared.set_deadline(deadline);
-                    thread.jobs.send(Job::Told(told)).map_err(|_| stopped())?;
-                }
-                Err(RecvTimeoutError::Timeout) => {
-                    return Err(JsError::TimedOut {
-                        what: what.to_owned(),
-                        limit: bounds.call_timeout,
-                    });
-                }
-                Err(RecvTimeoutError::Disconnected) => return Err(stopped()),
-            }
+        match thread
+            .done
+            .recv_timeout(bounds.call_timeout + bounds.abandon_grace)
+        {
+            Ok(done) => done,
+            Err(RecvTimeoutError::Timeout) => Err(JsError::TimedOut {
+                what: what.to_owned(),
+                limit: bounds.call_timeout,
+            }),
+            Err(RecvTimeoutError::Disconnected) => Err(stopped()),
         }
-    }
-}
-
-/// `SourceFacts` as the TypeScript engine's object reads, its `Map` as its entries.
-fn facts_json(facts: &SourceFacts) -> Json {
-    let mut out = json!({
-        "specifiers": facts.specifiers,
-        "bindings": facts.bindings.iter().collect::<Vec<_>>(),
-        "memberSites": facts.member_sites,
-        "exportSites": facts.export_sites,
-    });
-    if let (false, Some(object)) = (facts.limits.is_empty(), out.as_object_mut()) {
-        object.insert("limits".to_owned(), json!(facts.limits));
-    }
-    out
-}
-
-fn tell(input: &CallInput<'_>, ask: &Ask) -> Told {
-    let no_tree = || Told::Refused("the file has no syntax tree".to_owned());
-    match ask {
-        Ask::Facts => Told::Json(facts_json(input.facts).to_string()),
-        Ask::FindAll(rule) => {
-            let Some(syntax) = input.syntax else {
-                return no_tree();
-            };
-            let rule: Json = match serde_json::from_str(rule) {
-                Ok(rule) => rule,
-                Err(error) => {
-                    return Told::Refused(format!("the syntax rule is not data: {error}"));
-                }
-            };
-            match syntax.find_all(&rule) {
-                Ok(found) => Told::Json(
-                    found
-                        .iter()
-                        .map(|one| {
-                            json!({
-                                "text": one.text,
-                                "captures": one.captures.iter().collect::<Vec<_>>(),
-                                "range": one.range,
-                                "anchor": one.anchor,
-                            })
-                        })
-                        .collect::<Json>()
-                        .to_string(),
-                ),
-                Err(error) => Told::Refused(error.to_string()),
-            }
-        }
-        Ask::AnchorAt(position) => input
-            .syntax
-            .map_or_else(no_tree, |syntax| Told::Anchor(syntax.anchor_at(*position))),
     }
 }
 
@@ -383,7 +306,7 @@ impl ModuleReader for JsEngine {
             what: what.clone(),
         };
         match self
-            .ask(job, &what, &entry, None)
+            .ask(job, &what, &entry)
             .map_err(|error| error.to_string())?
         {
             Done::Manifest(read, functions) => {

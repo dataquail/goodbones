@@ -6,18 +6,12 @@ use std::time::Duration;
 
 const MIB: usize = 1024 * 1024;
 
-/// What one import or one call may take, not counting the time the engine itself spends
-/// answering it (a `syntax.findAll`).
+/// What one import or one call may take, the `syntax.findAll` it asks for included.
 pub const CALL_TIMEOUT: Duration = Duration::from_secs(10);
-
-/// The most of the engine's own answering that is left out of [`CALL_TIMEOUT`]. Past it, that time
-/// counts too: a module that asks costly questions in a loop would otherwise spend next to none
-/// of its own.
-pub const ANSWER_TIMEOUT: Duration = Duration::from_secs(60);
 
 /// How long past the timeout the caller waits for the module to notice it, before it abandons
 /// the thread. The interrupt stops loops, calls and regular expressions; a few built-ins written
-/// in C never look (`new Array(2 ** 31).join("")`).
+/// in C never look (`new Array(2 ** 31).join("")`), and neither does a syntax query.
 pub const ABANDON_GRACE: Duration = Duration::from_secs(1);
 
 /// The stack a module may use. `rquickjs` reads a limit ABOVE 16 MiB as no limit at all, and
@@ -26,7 +20,7 @@ pub const ABANDON_GRACE: Duration = Duration::from_secs(1);
 pub const STACK_BYTES: usize = 16 * MIB;
 
 /// The real stack of the thread `QuickJS` runs on: room past [`STACK_BYTES`] for the native
-/// frames its check does not count.
+/// frames its check does not count, a syntax query's among them.
 pub const THREAD_STACK_BYTES: usize = 64 * MIB;
 
 /// What `QuickJS` may allocate.
@@ -42,12 +36,28 @@ pub const VALUE_DEPTH: usize = 512;
 /// module can name one large value many times over.
 pub const VALUE_BYTES: usize = 64 * MIB;
 
+/// The longest `syntax.findAll` rule, as JSON.
+pub const RULE_BYTES: usize = 64 * 1024;
+
+/// How deep a rule may nest. The matcher recurses for each level.
+pub const RULE_DEPTH: usize = 64;
+
+/// The longest text in a rule, which is what bounds how deep a pattern's syntax nests: the matcher
+/// recurses for each level of that too. A debug build spends about 1 KiB of stack on a level, so a
+/// pattern this long stays well inside [`THREAD_STACK_BYTES`] past [`STACK_BYTES`].
+pub const RULE_TEXT_BYTES: usize = 4 * 1024;
+
+/// How many `regex` a rule may hold: each may compile to 10 MiB, outside [`MEMORY_BYTES`].
+pub const RULE_REGEXES: usize = 32;
+
+/// What the modules of one load may print.
+pub const CONSOLE_BYTES: usize = MIB;
+
 /// The bounds one engine runs its modules under: the constants above, but for a test that cannot
 /// wait for them.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Bounds {
     pub call_timeout: Duration,
-    pub answer_timeout: Duration,
     pub abandon_grace: Duration,
     pub memory_bytes: usize,
 }
@@ -56,7 +66,6 @@ impl Default for Bounds {
     fn default() -> Self {
         Self {
             call_timeout: CALL_TIMEOUT,
-            answer_timeout: ANSWER_TIMEOUT,
             abandon_grace: ABANDON_GRACE,
             memory_bytes: MEMORY_BYTES,
         }

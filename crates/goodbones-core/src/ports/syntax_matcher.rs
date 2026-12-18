@@ -3,6 +3,8 @@
 //! rule is the engine's own (ast-grep's, for the one matcher there is) and is carried opaquely;
 //! the matcher validates it. The matcher knows nothing about imports.
 
+use std::sync::Arc;
+
 use indexmap::IndexMap;
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
@@ -47,6 +49,9 @@ pub trait SyntaxTree {
     /// The name of the innermost named declaration enclosing a position, or `None` at the top
     /// level: how a diagnostic another tool reported at a line is anchored on a declaration.
     fn anchor_at(&self, position: Position) -> Option<String>;
+    /// The same tree, for another thread to ask: a query cannot be interrupted, so a caller that
+    /// may have to stop waiting for one runs it where it can be left behind.
+    fn shared(&self) -> Arc<dyn SyntaxTree + Send + Sync>;
 }
 
 pub trait SyntaxMatcher {

@@ -138,42 +138,81 @@ fn a_builtin_no_interrupt_reaches_is_left_behind() {
     );
 }
 
+/// A tree whose every query outlasts any bound a test sets.
 struct Slow;
 
 impl SyntaxTree for Slow {
     fn find_all(&self, _rule: &serde_json::Value) -> Result<Vec<SyntaxMatch>, SyntaxRuleInvalid> {
-        std::thread::sleep(Duration::from_millis(50));
+        std::thread::sleep(Duration::from_secs(30));
         Ok(vec![])
     }
 
     fn anchor_at(&self, _position: Position) -> Option<String> {
         None
     }
+
+    fn shared(&self) -> Arc<dyn SyntaxTree + Send + Sync> {
+        Arc::new(Self)
+    }
 }
 
 #[test]
-fn the_engine_s_own_answers_are_not_the_module_s_time_up_to_a_point() {
-    let source = "export const f = () => true;
-        export const some = ({ syntax }) => { for (let i = 0; i < 20; i += 1) syntax.findAll({}); return true; };
-        export const endless = ({ syntax }) => { for (;;) syntax.findAll({}); };";
-    let mut world = World::new(&[("/repo/m.mjs", source)]).hurried();
+fn a_query_is_bounded_as_the_module_is() {
+    let world = World::new(&[(
+        "/repo/m.mjs",
+        "console.log('run'); export const f = ({ syntax }) => { try { syntax.findAll({}); } catch {} return true; };",
+    )])
+    .hurried();
     let facts = SourceFacts::default();
     let asking = CallInput {
         syntax: Some(&Slow),
         ..input(&facts)
     };
-    // A second of answers, over a bound of half of one.
     let engine = world.engine();
-    let some = load(&engine, "some").unwrap();
-    assert_eq!(
-        engine.call(some, "some", &asking),
-        Ok(Answer::Boolean(true))
-    );
-    world.bounds.answer_timeout = Duration::from_millis(200);
-    let engine = world.engine();
-    let endless = load(&engine, "endless").unwrap();
-    let error = engine.call(endless, "endless", &asking).unwrap_err();
+    let function = load(&engine, "f").unwrap();
+    let error = engine.call(function, "./m.mjs#f", &asking).unwrap_err();
     assert!(matches!(error, JsError::TimedOut { .. }), "{error}");
+    // The next load starts no second thread for it.
+    assert_eq!(world.engine().import("/repo/m.mjs"), Err(error));
+    assert_eq!(world.console.printed(), ["run"]);
+}
+
+#[test]
+fn a_rule_is_measured_before_the_matcher_sees_it() {
+    for (rule, part) in [
+        (
+            "{ kind: 'x'.repeat(5000) }",
+            "a pattern longer than the 4 KiB",
+        ),
+        (
+            "{ all: new Array(40000).fill({}) }",
+            "longer than the 64 KiB",
+        ),
+        ("{ kind: 'x'.repeat(1e8) }", "longer than the 64 KiB"),
+        (
+            "{ any: new Array(33).fill({ regex: 'x' }) }",
+            "more than the 32 `regex`",
+        ),
+        (
+            "(() => { let r = { kind: 'x' }; for (let i = 0; i < 70; i += 1) r = { not: r }; return r; })()",
+            "past the 64 levels",
+        ),
+        (
+            "(() => { let r = { kind: 'x' }; for (let i = 0; i < 5000; i += 1) r = { not: r }; return r; })()",
+            "recursion limit",
+        ),
+    ] {
+        let source = format!("export const f = ({{ syntax }}) => syntax.findAll({rule});");
+        let engine = World::new(&[("/repo/m.mjs", &source)]).engine();
+        let function = load(&engine, "f").unwrap();
+        let facts = SourceFacts::default();
+        let asking = CallInput {
+            syntax: Some(&Tree),
+            ..input(&facts)
+        };
+        let error = engine.call(function, "f", &asking).unwrap_err();
+        has(&error.to_string(), part);
+    }
 }
 
 #[test]
@@ -325,7 +364,7 @@ fn only_a_relative_sibling_is_imported() {
     }
     has(
         &refusal("import './gone.mjs';"),
-        "Cannot find module '/repo/gone.mjs'",
+        "names no file inside the repository",
     );
     has(
         &refusal("export const f = () => import('node:fs'); await f();"),
@@ -374,11 +413,11 @@ fn no_path_leaves_the_repository() {
     ]);
     has(
         &run(&world).unwrap_err().to_string(),
-        "outside the repository",
+        "names no file inside the repository",
     );
     for path in ["/outside.mjs", "/repository/n.mjs"] {
         let error = world.engine().import(path).unwrap_err();
-        has(&error.to_string(), "outside the repository");
+        has(&error.to_string(), "names no file inside the repository");
     }
 }
 
@@ -412,7 +451,7 @@ fn a_symlink_is_followed_before_it_is_judged() {
     let at = |name: &str| root.join(name).to_string_lossy().into_owned();
     for name in ["escape.mjs", "through.mjs", "device.mjs"] {
         let error = engine.import(&at(name)).unwrap_err().to_string();
-        has(&error, "outside the repository");
+        has(&error, "names no file inside the repository");
     }
     engine.import(&at("folder.mjs")).unwrap_err();
     // A link inside the repository is the file it names, siblings and all.
@@ -499,6 +538,10 @@ impl SyntaxTree for Tree {
 
     fn anchor_at(&self, position: Position) -> Option<String> {
         (position.line == 1).then(|| format!("at{}", position.column))
+    }
+
+    fn shared(&self) -> Arc<dyn SyntaxTree + Send + Sync> {
+        Arc::new(Self)
     }
 }
 
@@ -612,12 +655,6 @@ fn an_answer_is_read_as_what_it_is() {
             "[{}]",
             Answer::Other(
                 "a list whose entry 0 has a `subject` that is undefined, not a string".to_owned(),
-            ),
-        ),
-        (
-            "[{ subject: 'a', range: {} }]",
-            Answer::Other(
-                "a list whose entry 0 has a `range` without a line at both ends".to_owned(),
             ),
         ),
     ] {
@@ -763,4 +800,304 @@ fn a_policy_that_names_no_module_starts_nothing() {
         drop(World::new(&[]).engine());
     }
     assert!(began.elapsed() < Duration::from_secs(5));
+}
+
+// --- The review of #207 -------------------------------------------------------------------------
+
+#[test]
+fn what_a_module_queues_as_it_loads_runs_before_it_is_read() {
+    let late = "const m = { a: 1 }; let p = Promise.resolve(); for (let i = 0; i < 50; i += 1) p = p.then(() => {}); p.then(() => { m.late = true; }); export default m;";
+    assert_eq!(
+        manifest(late),
+        Ok(("{\"a\":1,\"late\":true}".to_owned(), 0))
+    );
+    let world = World::new(&[(
+        "/repo/m.mjs",
+        "const again = () => Promise.resolve().then(again); again(); export const f = () => true;",
+    )])
+    .hurried();
+    let error = run(&world).unwrap_err();
+    assert!(matches!(error, JsError::TimedOut { .. }), "{error}");
+}
+
+#[test]
+fn a_promise_rejected_and_never_handled_fails_the_load() {
+    for source in [
+        "Promise.reject(new Error('boom')); export const f = () => true;",
+        "(async () => { await null; throw new Error('boom'); })(); export const f = () => true;",
+        "import('./gone.mjs').then(() => {}, () => { throw new Error('boom'); }); export const f = () => true;",
+        "export const f = () => { Promise.reject(new Error('boom')); return true; };",
+        "export const f = () => { Promise.resolve().then(() => { throw new Error('boom'); }); return true; };",
+    ] {
+        let error = refusal(source);
+        has(&error, "Error: boom");
+        has(&error, "never handled");
+    }
+    has(
+        &manifest("Promise.reject(new Error('boom')); export default {};").unwrap_err(),
+        "Error: boom",
+    );
+    for source in [
+        "const p = Promise.reject(1); p.catch(() => {}); export const f = () => true;",
+        "const p = Promise.reject(1); Promise.resolve().then(() => p.catch(() => {})); export const f = () => true;",
+        "try { await import('./gone.mjs'); } catch {} export const f = () => true;",
+        "await Promise.allSettled([Promise.reject(1)]); export const f = () => true;",
+    ] {
+        assert_eq!(answer(source), Ok(Answer::Boolean(true)), "{source}");
+    }
+}
+
+#[test]
+fn a_module_that_replaces_the_builtins_changes_nothing_the_engine_reads() {
+    let hostile = r"
+      const wrong = () => { throw new Error('replaced'); };
+      for (const kind of [Array, String, Map, Set, RegExp, Function, Object, Number, Promise]) {
+        for (const name of Object.getOwnPropertyNames(kind.prototype)) {
+          if (name === 'constructor' || name === '__proto__' || name === 'then') continue;
+          try { Object.defineProperty(kind.prototype, name, { value: wrong }); } catch {}
+        }
+      }
+      for (const name of ['0', '1', 'value', 'get', 'set', 'line']) {
+        Object.defineProperty(Object.prototype, name, { __proto__: null, configurable: true, get: wrong, set: wrong });
+      }
+      Array.prototype[Symbol.iterator] = wrong;
+      Map.prototype[Symbol.iterator] = wrong;
+      JSON.parse = wrong; JSON.stringify = wrong;
+      Object.defineProperty = wrong; Object.getPrototypeOf = wrong; Array.isArray = wrong;
+      globalThis.Map = wrong; globalThis.String = wrong; globalThis.Error = wrong;
+      export const f = () => true;
+    ";
+    let victim = "import data from './d.json' with { type: 'json' };
+      export const g = ({ syntax, facts }) => { console.log('a', 1); return [{ subject: data.key, range: { start: { line: 1, column: 2 }, end: { line: 1, column: 3 } } }, { subject: syntax.findAll({ kind: 'x' })[0].text }, { subject: typeof facts.bindings }]; };";
+    let world = World::new(&[
+        ("/repo/m.mjs", hostile),
+        ("/repo/victim.mjs", victim),
+        ("/repo/d.json", "{ \"key\": \"k\" }"),
+    ]);
+    let engine = world.engine();
+    engine.import("/repo/m.mjs").unwrap();
+    let module = engine.import("/repo/victim.mjs").unwrap();
+    let Exported::Function(function) = engine.function(module, "g").unwrap() else {
+        panic!("no function");
+    };
+    let binding = Binding {
+        symbol: "B".to_owned(),
+        kind: BindingKind::Named,
+        local: None,
+    };
+    let facts = SourceFacts {
+        bindings: IndexMap::from([("./b".to_owned(), vec![binding])]),
+        ..SourceFacts::default()
+    };
+    let asking = CallInput {
+        syntax: Some(&Tree),
+        ..input(&facts)
+    };
+    let found = match engine.call(function, "g", &asking) {
+        Ok(Answer::Subjects(found)) => found,
+        other => panic!("{other:?}"),
+    };
+    let subjects: Vec<&str> = found.iter().map(|one| one.subject.as_str()).collect();
+    assert_eq!(subjects, ["k", "héllo 👋", "object"]);
+    assert!(found.first().unwrap().range.is_some());
+    assert_eq!(world.console.printed(), ["a 1"]);
+}
+
+#[test]
+fn modules_of_one_load_share_a_realm_as_in_node() {
+    let world = World::new(&[
+        (
+            "/repo/one.mjs",
+            "Array.prototype.shout = function () { return 'ours'; };",
+        ),
+        (
+            "/repo/m.mjs",
+            "export const f = () => [{ subject: [].shout() }];",
+        ),
+    ]);
+    let engine = world.engine();
+    engine.import("/repo/one.mjs").unwrap();
+    let function = load(&engine, "f").unwrap();
+    let facts = SourceFacts::default();
+    let found = engine.call(function, "f", &input(&facts));
+    assert_eq!(
+        found,
+        Ok(Answer::Subjects(vec![Subject {
+            subject: "ours".to_owned(),
+            range: None
+        }]))
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn a_module_cannot_learn_what_lies_outside_the_repository() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("repo");
+    std::fs::create_dir_all(&root).unwrap();
+    std::fs::write(dir.path().join("there.mjs"), "").unwrap();
+    for (link, to) in [("a.mjs", "there.mjs"), ("b.mjs", "gone.mjs")] {
+        std::os::unix::fs::symlink(dir.path().join(to), root.join(link)).unwrap();
+    }
+    std::fs::write(
+        root.join("m.mjs"),
+        "const said = async (one) => { try { await import(one); return 'loaded'; } catch (error) { return error.message.replaceAll(one.slice(one.lastIndexOf('/') + 1), '_'); } };
+        const all = [await said('../there.mjs'), await said('../gone.mjs'), await said('./a.mjs'), await said('./b.mjs')];
+        export const f = () => all.map((subject) => ({ subject }));",
+    )
+    .unwrap();
+    let engine = JsEngine::new(JsOptions::live(&root.to_string_lossy(), None));
+    let module = engine
+        .import(&root.join("m.mjs").to_string_lossy())
+        .unwrap();
+    let Exported::Function(function) = engine.function(module, "f").unwrap() else {
+        panic!("no function");
+    };
+    let facts = SourceFacts::default();
+    let Ok(Answer::Subjects(found)) = engine.call(function, "f", &input(&facts)) else {
+        panic!("no subjects");
+    };
+    let said: Vec<&str> = found.iter().map(|one| one.subject.as_str()).collect();
+    let [there, gone, linked, dangling] = said.as_slice() else {
+        panic!("{said:?}");
+    };
+    assert_eq!(there, gone);
+    assert_eq!(linked, dangling);
+    assert!(!linked.contains("there"), "{linked}");
+}
+
+#[test]
+fn a_proxy_over_a_list_or_an_object_is_what_it_stands_for() {
+    assert_eq!(
+        manifest("export default { a: new Proxy([1, { b: 2 }], {}), c: new Proxy({ d: 3 }, {}) };"),
+        Ok(("{\"a\":[1,{\"b\":2}],\"c\":{\"d\":3}}".to_owned(), 0))
+    );
+    has(
+        &manifest(
+            "export default new Proxy([], { get: (_, key) => (key === 'length' ? 2 ** 40 : 1) });",
+        )
+        .unwrap_err(),
+        "64 MiB",
+    );
+}
+
+#[test]
+fn the_input_is_the_plain_object_it_is_in_node() {
+    let source = "let kept; let first;
+      export const f = (input) => {
+        if (kept === undefined) { kept = input; return true; }
+        first = kept.facts.specifiers[0];
+        input.facts = { specifiers: ['mine'] };
+        return [{ subject: first }, { subject: input.facts.specifiers[0] }, { subject: Object.keys({ ...input }).join() }];
+      };";
+    let engine = World::new(&[("/repo/m.mjs", source)]).engine();
+    let function = load(&engine, "f").unwrap();
+    let of = |name: &str| SourceFacts {
+        specifiers: vec![name.to_owned()],
+        ..SourceFacts::default()
+    };
+    assert_eq!(
+        engine.call(function, "f", &input(&of("./first"))),
+        Ok(Answer::Boolean(true))
+    );
+    let Ok(Answer::Subjects(found)) = engine.call(function, "f", &input(&of("./second"))) else {
+        panic!("no subjects");
+    };
+    let found: Vec<&str> = found.iter().map(|one| one.subject.as_str()).collect();
+    assert_eq!(found, ["./first", "mine", "file,text,facts,syntax"]);
+}
+
+#[test]
+fn a_json_sibling_may_start_with_a_byte_order_mark() {
+    let world = World::new(&[
+        (
+            "/repo/m.mjs",
+            "import data from './d.json' with { type: 'json' }; export const f = () => data.n;",
+        ),
+        ("/repo/d.json", "\u{feff}{ \"n\": 4, \"__proto__\": 1 }"),
+    ]);
+    assert_eq!(run(&world), Ok(Answer::Number(4.0)));
+    world.files.write("/repo/d.json", "{ n: 4 }");
+    has(&run(&world).unwrap_err().to_string(), "SyntaxError");
+}
+
+#[test]
+fn the_rest_of_the_console_is_there() {
+    let world = World::new(&[(
+        "/repo/m.mjs",
+        "console.group('g'); console.log('in'); console.group(); console.dir({ a: 1 }); console.groupEnd(); console.groupEnd(); console.groupEnd();
+        console.count(); console.count(); console.countReset(); console.count(); console.count('x');
+        console.assert(true, 'no'); console.assert(false, 'yes'); console.trace('t'); console.table([1]);
+        for (const name of ['time', 'timeLog', 'timeEnd', 'timeStamp', 'profile', 'profileEnd', 'clear']) console[name]('n');
+        export const f = () => true;",
+    )]);
+    assert_eq!(run(&world), Ok(Answer::Boolean(true)));
+    assert_eq!(
+        world.console.printed(),
+        [
+            "g",
+            "  in",
+            "    {\"a\":1}",
+            "default: 1",
+            "default: 2",
+            "default: 1",
+            "x: 1",
+            "Assertion failed: yes",
+            "Trace: t",
+            "[1]",
+        ]
+    );
+}
+
+#[test]
+fn what_a_module_prints_is_escaped_and_cut() {
+    let world = World::new(&[(
+        "/repo/m.mjs",
+        "console.log('a\\u001b[2Jb\\r\\n\\tc\\u0085\\u0007'); for (let i = 0; i < 200; i += 1) console.log('x'.repeat(10000)); export const f = () => true;",
+    )]);
+    assert_eq!(run(&world), Ok(Answer::Boolean(true)));
+    let printed = world.console.printed();
+    assert_eq!(printed.first().unwrap(), "a\\x1b[2Jb\\x0d\n\tc\\x85\\x07");
+    let total: usize = printed.iter().map(String::len).sum();
+    assert!(total < (1 << 20) + 200, "{total}");
+    has(printed.last().unwrap(), "cut here, at the 1 MiB");
+    assert_eq!(
+        printed
+            .iter()
+            .filter(|one| one.contains("cut here"))
+            .count(),
+        1
+    );
+
+    assert_eq!(
+        refusal("throw new Error('\\u001b]0;title\\u0007');"),
+        "Error: \\x1b]0;title\\x07"
+    );
+    let named = "class K {} Object.defineProperty(K, 'name', { value: '\\u001b[31m' }); export const f = () => new K();";
+    assert_eq!(answer(named), Ok(Answer::Other("a \\x1b[31m".to_owned())));
+    has(
+        &manifest("export default { '\\u001b[31m': undefined };").unwrap_err(),
+        "\\x1b[31m is `undefined`",
+    );
+}
+
+#[test]
+fn a_thrown_null_is_not_called_a_lack_of_memory() {
+    let error = answer("export const f = () => { throw null; };").unwrap_err();
+    assert!(
+        matches!(&error, JsError::Threw(said) if said.starts_with("null")),
+        "{error}"
+    );
+}
+
+#[test]
+fn an_error_that_loops_as_it_is_read_stops_the_engine() {
+    let world = World::new(&[(
+        "/repo/m.mjs",
+        "export const f = () => { const error = new Error(); Object.defineProperty(error, 'message', { get() { for (;;) {} } }); throw error; };",
+    )])
+    .hurried();
+    let error = run(&world).unwrap_err();
+    assert!(matches!(error, JsError::TimedOut { .. }), "{error}");
+    assert_eq!(world.engine().import("/repo/m.mjs"), Err(error));
 }

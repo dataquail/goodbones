@@ -103,9 +103,11 @@ impl<'js> Conversion<'_, 'js> {
             "number" => Data::Number(value.as_number().unwrap_or(f64::NAN)),
             "string" => Data::String(text),
             "array" => {
-                let items = value.into_array().ok_or(rquickjs::Error::Unknown)?;
+                // Read as an object: a `Proxy` over an array is an array to everyone but `QuickJS`.
+                let items = value.into_object().ok_or(rquickjs::Error::Unknown)?;
+                let length: f64 = items.get("length")?;
                 let mut out = Vec::new();
-                for index in 0..items.len() {
+                for index in (0u32..).take_while(|index| f64::from(*index) < length) {
                     let item =
                         self.convert(items.get(index)?, &format!("{path}[{index}]"), depth + 1)?;
                     match item {

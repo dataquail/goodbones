@@ -2,6 +2,7 @@
 
 mod convert;
 mod loader;
+mod query;
 
 use std::cell::{Cell, RefCell};
 use std::cmp::Ordering;
@@ -11,19 +12,19 @@ use std::sync::mpsc::{Receiver, Sender};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Instant;
 
+use goodbones_core::kernel::facts::SourceFacts;
 use goodbones_core::kernel::ordering::Collation;
-use goodbones_core::kernel::value::json_quote;
-use goodbones_core::ports::syntax_matcher::{Position, Range};
+use goodbones_core::ports::syntax_matcher::{Position, Range, SyntaxTree};
 use rquickjs::context::intrinsic;
 use rquickjs::{
     Array, CatchResultExt as _, CaughtError, Context, Ctx, Exception, Function, Module, Object,
     Persistent, Runtime, Value,
 };
 
-use crate::bounds::{Bounds, STACK_BYTES, VALUE_BYTES};
-use crate::error::JsError;
+use crate::bounds::{Bounds, CONSOLE_BYTES, RULE_BYTES, STACK_BYTES, VALUE_BYTES};
+use crate::error::{JsError, printable, quoted};
 use crate::ports::{Console, ModuleFiles, Stamp};
-use crate::wire::{Answer, Ask, Done, Event, Exported, FunctionId, Job, ModuleId, Subject, Told};
+use crate::wire::{Answer, Done, Exported, FunctionId, Job, ModuleId, Subject};
 use convert::{Budget, plain_data};
 pub(crate) use loader::contained;
 use loader::{ENTRY, SiblingLoader, SiblingResolver, declare};
@@ -32,7 +33,7 @@ const PRELUDE: &str = include_str!("prelude.js");
 
 /// What both sides look at while a job runs.
 pub(crate) struct Shared {
-    /// When the running job is out of time. The engine moves it by the time it spends answering.
+    /// When the running job is out of time.
     pub deadline: Mutex<Instant>,
     /// Whether the interrupt stopped the running job.
     pub interrupted: AtomicBool,
@@ -82,29 +83,30 @@ pub(crate) struct Setup {
     pub shared: Arc<Shared>,
 }
 
-/// The channel to the engine, and which call is running: a tree or a fact asked for after its
-/// call returned is gone.
-struct Wire {
-    events: Sender<Event>,
-    jobs: Receiver<Job>,
+/// The tree of the file being asked about. One asked for after its call returned is gone: a module
+/// that kept every input would otherwise hold every file's tree, outside its memory bound.
+#[derive(Default)]
+struct Current {
     call: Cell<u32>,
+    syntax: RefCell<Option<Arc<dyn SyntaxTree + Send + Sync>>>,
 }
 
-impl Wire {
-    fn ask(&self, call: u32, ask: Ask) -> Result<Told, String> {
-        if call != self.call.get() {
-            return Err(
-                "a function's `facts` and `syntax` answer only until it returns".to_owned(),
-            );
-        }
-        let gone = || "the engine is gone".to_owned();
-        self.events.send(Event::Ask(ask)).map_err(|_| gone())?;
-        match self.jobs.recv() {
-            Ok(Job::Told(told)) => Ok(told),
-            _ => Err(gone()),
-        }
+impl Current {
+    fn begin(&self, syntax: Option<Arc<dyn SyntaxTree + Send + Sync>>) -> u32 {
+        self.call.set(self.call.get().wrapping_add(1));
+        *self.syntax.borrow_mut() = syntax;
+        self.call.get()
+    }
+
+    fn syntax(&self, call: u32) -> Result<Arc<dyn SyntaxTree + Send + Sync>, String> {
+        let held = self.syntax.borrow().clone();
+        held.filter(|_| call == self.call.get())
+            .ok_or_else(|| "a function's `syntax` answers only until it returns".to_owned())
     }
 }
+
+/// The promises rejected and not handled since, each with its reason.
+type Rejected = Rc<Held<(Persistent<Value<'static>>, Persistent<Value<'static>>)>>;
 
 /// The built-ins a module has. No clock, and nothing that watches the collector.
 type Intrinsics = (
@@ -118,27 +120,23 @@ type Intrinsics = (
     intrinsic::Promise,
 );
 
-type Held<T> = RefCell<Vec<Persistent<T>>>;
+type Held<T> = RefCell<Vec<T>>;
 
 struct Sandbox {
     setup: Setup,
-    wire: Rc<Wire>,
+    current: Rc<Current>,
+    rejected: Rejected,
     prelude: Persistent<Object<'static>>,
-    modules: Held<Object<'static>>,
-    functions: Held<Function<'static>>,
+    modules: Held<Persistent<Object<'static>>>,
+    functions: Held<Persistent<Function<'static>>>,
     inline: Cell<usize>,
 }
 
 /// Runs jobs until the engine is dropped.
-pub(crate) fn run(setup: Setup, jobs: Receiver<Job>, events: Sender<Event>) {
-    let wire = Rc::new(Wire {
-        events,
-        jobs,
-        call: Cell::new(0),
-    });
+pub(crate) fn run(setup: Setup, jobs: &Receiver<Job>, done: &Sender<Result<Done, JsError>>) {
     let stopped = |detail: String| {
-        let _ = wire.jobs.recv();
-        let _ = wire.events.send(Event::Done(Err(JsError::Stopped(detail))));
+        let _ = jobs.recv();
+        let _ = done.send(Err(JsError::Stopped(detail)));
     };
     let (runtime, context) = match Runtime::new()
         .and_then(|runtime| Ok((Context::custom::<Intrinsics>(&runtime)?, runtime)))
@@ -166,8 +164,22 @@ pub(crate) fn run(setup: Setup, jobs: Receiver<Job>, events: Sender<Event>) {
             shared: Arc::clone(&setup.shared),
         },
     );
+    let rejected: Rejected = Rc::default();
+    let tracked = Rc::clone(&rejected);
+    runtime.set_host_promise_rejection_tracker(Some(Box::new(
+        move |ctx, promise, reason, handled| {
+            let promise = Persistent::save(&ctx, promise);
+            let mut all = tracked.borrow_mut();
+            if handled {
+                all.retain(|(one, _)| *one != promise);
+            } else {
+                all.push((promise, Persistent::save(&ctx, reason)));
+            }
+        },
+    )));
+    let current: Rc<Current> = Rc::default();
     let prepared = context.with(|ctx| {
-        prelude_of(&ctx, &wire, &setup)
+        prelude_of(&ctx, &current, &setup)
             .map(|one| Persistent::save(&ctx, one))
             .catch(&ctx)
             .map_err(|error| error.to_string())
@@ -178,17 +190,26 @@ pub(crate) fn run(setup: Setup, jobs: Receiver<Job>, events: Sender<Event>) {
     };
     let sandbox = Sandbox {
         setup,
-        wire: Rc::clone(&wire),
+        current,
+        rejected,
         prelude,
         modules: RefCell::default(),
         functions: RefCell::default(),
         inline: Cell::new(0),
     };
-    while let Ok(job) = wire.jobs.recv() {
-        let done = context.with(|ctx| sandbox.run_job(&ctx, job));
-        if wire.events.send(Event::Done(done)).is_err() {
+    while let Ok(job) = jobs.recv() {
+        let answered = context.with(|ctx| sandbox.run_job(&ctx, job));
+        if done.send(answered).is_err() {
             break;
         }
+    }
+}
+
+/// Runs the queued jobs, and those they queue, until none is left or the deadline stops one.
+fn drain(ctx: &Ctx<'_>) -> rquickjs::Result<()> {
+    match ctx.drain_jobs() {
+        Ok(()) => Ok(()),
+        Err(job) => Err(ctx.throw(job.into_value(ctx)?)),
     }
 }
 
@@ -198,7 +219,7 @@ fn thrown(ctx: &Ctx<'_>, detail: &str) -> rquickjs::Error {
 
 fn prelude_of<'js>(
     ctx: &Ctx<'js>,
-    wire: &Rc<Wire>,
+    current: &Rc<Current>,
     setup: &Setup,
 ) -> rquickjs::Result<Object<'js>> {
     let host = Object::new(ctx.clone())?;
@@ -215,56 +236,63 @@ fn prelude_of<'js>(
         )?,
     )?;
     let console = Arc::clone(&setup.console);
+    let left = Cell::new(Some(CONSOLE_BYTES));
     host.set(
         "print",
-        Function::new(ctx.clone(), move |text: String| console.print(&text))?,
-    )?;
-    let json = |ask: Result<Told, String>, ctx: &Ctx<'js>| match ask {
-        Ok(Told::Json(text)) => Ok(text),
-        Ok(Told::Refused(detail)) | Err(detail) => Err(thrown(ctx, &detail)),
-        Ok(Told::Anchor(_)) => Err(thrown(ctx, "the engine answered another question")),
-    };
-    let asking = Rc::clone(wire);
-    host.set(
-        "facts",
-        Function::new(ctx.clone(), move |ctx: Ctx<'js>, call: u32| {
-            json(asking.ask(call, Ask::Facts), &ctx)
+        Function::new(ctx.clone(), move |text: String| {
+            let Some(room) = left.get() else {
+                return;
+            };
+            let text = printable(&text);
+            left.set(room.checked_sub(text.len() + 1));
+            if left.get().is_some() {
+                console.print(&text);
+            } else {
+                console.print(&format!(
+                    "(a module's console output was cut here, at the {} MiB one load may print)",
+                    CONSOLE_BYTES / (1024 * 1024)
+                ));
+            }
         })?,
     )?;
-    let asking = Rc::clone(wire);
+    host.set("ruleLength", RULE_BYTES)?;
+    let asked = Rc::clone(current);
     host.set(
         "findAll",
         Function::new(
             ctx.clone(),
             move |ctx: Ctx<'js>, call: u32, rule: String| {
-                json(asking.ask(call, Ask::FindAll(rule)), &ctx)
+                asked
+                    .syntax(call)
+                    .and_then(|syntax| query::find_all(syntax.as_ref(), &rule))
+                    .map_err(|detail| thrown(&ctx, &detail))
             },
         )?,
     )?;
-    let asking = Rc::clone(wire);
+    let asked = Rc::clone(current);
     host.set(
         "anchorAt",
         Function::new(
             ctx.clone(),
             move |ctx: Ctx<'js>, call: u32, line: f64, column: f64| {
-                if !line.is_finite() || !column.is_finite() {
-                    return Ok(Value::new_null(ctx));
-                }
+                let syntax = asked.syntax(call).map_err(|detail| thrown(&ctx, &detail))?;
                 let position = Position {
                     line: whole(line),
                     column: whole(column),
                 };
-                match asking.ask(call, Ask::AnchorAt(position)) {
-                    Ok(Told::Anchor(None)) => Ok(Value::new_null(ctx)),
-                    Ok(Told::Anchor(Some(name))) => {
+                let anchor = (line.is_finite() && column.is_finite())
+                    .then(|| syntax.anchor_at(position))
+                    .flatten();
+                match anchor {
+                    None => Ok(Value::new_null(ctx)),
+                    Some(name) => {
                         rquickjs::String::from_str(ctx, &name).map(rquickjs::String::into_value)
                     }
-                    Ok(Told::Refused(detail)) | Err(detail) => Err(thrown(&ctx, &detail)),
-                    Ok(Told::Json(_)) => Err(thrown(&ctx, "the engine answered another question")),
                 }
             },
         )?,
     )?;
+    host.set("ruleTooLong", query::too_long())?;
     let prelude: Function<'js> = ctx.eval(PRELUDE)?;
     prelude.call((host,))
 }
@@ -276,47 +304,77 @@ fn whole(value: f64) -> i64 {
 }
 
 impl Sandbox {
-    fn run_job<'js>(&self, ctx: &Ctx<'js>, job: Job) -> Result<Done, JsError> {
+    fn run_job(&self, ctx: &Ctx<'_>, job: Job) -> Result<Done, JsError> {
+        let what = job.what();
+        let done = self.job(ctx, job, &what);
+        self.rejected.borrow_mut().clear();
+        // Asked last: what a module is given to run while its error is read may run out of time too.
+        if self.setup.shared.interrupted.load(Atomic::SeqCst) {
+            return Err(JsError::TimedOut {
+                what,
+                limit: self.setup.bounds.call_timeout,
+            });
+        }
+        done
+    }
+
+    fn job(&self, ctx: &Ctx<'_>, job: Job, what: &str) -> Result<Done, JsError> {
         match job {
-            Job::Import { real, what } => self.import(ctx, &real, &what).map(Done::Imported),
+            Job::Import { real, .. } => self.import(ctx, &real, what).map(Done::Imported),
             Job::Export { module, name } => self
                 .export(ctx, module, &name)
                 .catch(ctx)
                 .map(Done::Exported)
-                .map_err(|error| self.failed(&format!("the export {}", json_quote(&name)), error)),
-            Job::Manifest { module, what } => self.manifest(ctx, module, &what),
+                .map_err(|error| self.failed(what, error)),
+            Job::Manifest { module, .. } => self.manifest(ctx, module, what),
             Job::Call {
                 function,
-                what,
                 file,
                 text,
-                parsed,
+                facts,
+                syntax,
+                ..
             } => {
-                self.wire.call.set(self.wire.call.get().wrapping_add(1));
-                let called = self.call(ctx, function, &file, &text, parsed).catch(ctx);
-                self.wire.call.set(self.wire.call.get().wrapping_add(1));
+                let called = self
+                    .call(ctx, function, &file, &text, facts, syntax)
+                    .catch(ctx);
+                // A promise it queued may reject yet, which fails a Node run once it is over.
+                let called = called.and_then(|answer| drain(ctx).catch(ctx).map(|()| answer));
+                self.current.begin(None);
                 match called {
-                    Ok(Some(answer)) => Ok(Done::Answered(answer)),
+                    Ok(Some(answer)) => self.unhandled(ctx, what).map(|()| Done::Answered(answer)),
                     Ok(None) => Err(JsError::Value {
-                        what,
+                        what: what.to_owned(),
                         detail: too_large(),
                     }),
-                    Err(error) => Err(self.failed(&what, error)),
+                    Err(error) => Err(self.failed(what, error)),
                 }
             }
-            Job::Told(_) => Err(JsError::Stopped("an answer nothing asked for".to_owned())),
         }
+    }
+
+    /// Fails for a promise rejected and never handled, which ends a Node process.
+    fn unhandled(&self, ctx: &Ctx<'_>, what: &str) -> Result<(), JsError> {
+        let first = self.rejected.borrow().first().cloned();
+        let Some((_, reason)) = first else {
+            return Ok(());
+        };
+        let error = reason
+            .restore(ctx)
+            .and_then(|reason| Err::<(), _>(ctx.throw(reason)))
+            .catch(ctx);
+        Err(match error.map_err(|error| self.failed(what, error)) {
+            Err(JsError::Threw(detail)) => JsError::Threw(format!(
+                "{detail} (a promise it rejected and never handled)"
+            )),
+            Err(other) => other,
+            Ok(()) => JsError::Stopped(what.to_owned()),
+        })
     }
 
     /// Why a job failed, a bound named where one was what stopped it.
     fn failed(&self, what: &str, error: CaughtError<'_>) -> JsError {
         let what = what.to_owned();
-        if self.setup.shared.interrupted.load(Atomic::SeqCst) {
-            return JsError::TimedOut {
-                what,
-                limit: self.setup.bounds.call_timeout,
-            };
-        }
         let memory = |what| JsError::Memory {
             what,
             limit: self.setup.bounds.memory_bytes,
@@ -346,22 +404,26 @@ impl Sandbox {
                     }
                     _ => "",
                 };
-                JsError::threw(&format!("{name}: {message}{hint}"))
+                JsError::Threw(format!("{name}: {message}{hint}"))
             }
-            // With no memory left there is none for the error either.
-            CaughtError::Value(value) if value.is_null() => memory(what),
+            // With no memory left there is none for the error either, and `null` is thrown in its
+            // place: nothing tells it from a module's own.
+            CaughtError::Value(value) if value.is_null() => JsError::Threw(format!(
+                "null (which is also how a module may end that runs out of the {} MiB of memory it may use)",
+                self.setup.bounds.memory_bytes / (1024 * 1024)
+            )),
             CaughtError::Value(value) => {
                 let text = value
                     .as_string()
                     .and_then(|one| one.to_string_lossy().ok())
                     .unwrap_or_else(|| format!("{:?}", value.type_of()));
-                JsError::threw(&text)
+                JsError::Threw(text)
             }
             CaughtError::Error(rquickjs::Error::Allocation) => memory(what),
             CaughtError::Error(rquickjs::Error::WouldBlock) => JsError::Refused(
                 "it waits at its top level for something that never happens".to_owned(),
             ),
-            CaughtError::Error(error) => JsError::threw(&error.to_string()),
+            CaughtError::Error(error) => JsError::Threw(error.to_string()),
         }
     }
 
@@ -378,11 +440,14 @@ impl Sandbox {
             let module = declare(ctx, &format!("{real}{ENTRY}"), &text)?;
             let (module, settled) = Module::eval(module)?;
             settled.finish::<()>()?;
+            // What the module left queued runs before anything reads its exports.
+            drain(ctx)?;
             Ok(Persistent::save(ctx, module.namespace()?))
         };
         let namespace = evaluated()
             .catch(ctx)
             .map_err(|error| self.failed(what, error))?;
+        self.unhandled(ctx, what)?;
         let mut modules = self.modules.borrow_mut();
         modules.push(namespace);
         Ok(ModuleId(modules.len() - 1))
@@ -471,13 +536,18 @@ impl Sandbox {
         function: FunctionId,
         file: &str,
         text: &str,
-        parsed: bool,
+        facts: Box<SourceFacts>,
+        syntax: Option<Arc<dyn SyntaxTree + Send + Sync>>,
     ) -> rquickjs::Result<Option<Answer>> {
         let prelude = self.prelude.clone().restore(ctx)?;
         let held = self.functions.borrow().get(function.0).cloned();
         let function = held.ok_or(rquickjs::Error::Unknown)?.restore(ctx)?;
         let input_of: Function<'_> = prelude.get("inputOf")?;
-        let input: Value<'_> = input_of.call((self.wire.call.get(), file, text, parsed))?;
+        let parsed = syntax.is_some();
+        // Held by the input for as long as the module keeps it, as in Node.
+        let facts = Function::new(ctx.clone(), move || query::facts_json(&facts))?;
+        let call = self.current.begin(syntax);
+        let input: Value<'_> = input_of.call((call, file, text, facts, parsed))?;
         let answer: Value<'_> = function.call((input,))?;
         let settle: Function<'_> = prelude.get("settle")?;
         let settled: Array<'_> = settle.call((answer,))?;
@@ -489,7 +559,7 @@ impl Sandbox {
             return Ok(Some(Answer::Number(value)));
         }
         if let Some(described) = first.as_string() {
-            return Ok(Some(Answer::Other(described.to_string()?)));
+            return Ok(Some(Answer::Other(quoted(&described.to_string()?))));
         }
         let listed: Array<'_> = settled.get(1)?;
         let mut budget = Budget::new(VALUE_BYTES);

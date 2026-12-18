@@ -1,10 +1,12 @@
 //! What the engine and its thread say to each other. Everything here is owned data: no
-//! JavaScript value leaves the thread, and no borrowed tree enters it.
+//! JavaScript value leaves the thread, and nothing borrowed enters it.
 
+use std::sync::Arc;
+
+use goodbones_core::kernel::facts::SourceFacts;
+use goodbones_core::kernel::value::json_quote;
 use goodbones_core::ports::ModuleManifest;
-use goodbones_core::ports::syntax_matcher::{Position, Range};
-
-use crate::error::JsError;
+use goodbones_core::ports::syntax_matcher::{Range, SyntaxTree};
 
 /// A module the thread has evaluated, by its place in its list.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -52,24 +54,23 @@ pub(crate) enum Job {
         what: String,
         file: String,
         text: String,
-        parsed: bool,
+        /// The thread's own: a module may keep its input past the call, and the thread may be left
+        /// behind with it.
+        facts: Box<SourceFacts>,
+        syntax: Option<Arc<dyn SyntaxTree + Send + Sync>>,
     },
-    /// The answer to what the thread asked during a call.
-    Told(Told),
 }
 
-/// What a call asks of the engine, which holds the file's facts and tree.
-pub(crate) enum Ask {
-    Facts,
-    FindAll(String),
-    AnchorAt(Position),
-}
-
-pub(crate) enum Told {
-    /// A JSON document.
-    Json(String),
-    Anchor(Option<String>),
-    Refused(String),
+impl Job {
+    /// What an error names.
+    pub fn what(&self) -> String {
+        match self {
+            Self::Import { what, .. } | Self::Manifest { what, .. } | Self::Call { what, .. } => {
+                what.clone()
+            }
+            Self::Export { name, .. } => format!("the export {}", json_quote(name)),
+        }
+    }
 }
 
 pub(crate) enum Done {
@@ -77,9 +78,4 @@ pub(crate) enum Done {
     Exported(Exported),
     Manifest(ModuleManifest, Vec<(String, FunctionId)>),
     Answered(Answer),
-}
-
-pub(crate) enum Event {
-    Ask(Ask),
-    Done(Result<Done, JsError>),
 }

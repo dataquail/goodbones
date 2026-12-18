@@ -1,4 +1,5 @@
 use std::collections::HashMap;
+use std::sync::Arc;
 
 use indexmap::IndexMap;
 
@@ -58,6 +59,7 @@ impl SyntaxMatcher for SyntaxMatcherFake {
     }
 }
 
+#[derive(Clone)]
 struct FakeTree {
     matches: Vec<StagedMatch>,
 }
@@ -103,6 +105,10 @@ impl SyntaxTree for FakeTree {
             .iter()
             .find(|one| one.line == Some(position.line))
             .and_then(|one| one.anchor.clone())
+    }
+
+    fn shared(&self) -> Arc<dyn SyntaxTree + Send + Sync> {
+        Arc::new(self.clone())
     }
 }
 

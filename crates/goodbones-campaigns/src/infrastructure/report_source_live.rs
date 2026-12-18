@@ -6,12 +6,12 @@
 //! as the report would have been.
 
 use std::path::Path;
-use std::process::{Command, Stdio};
 use std::sync::Mutex;
 
 use goodbones_core::ports::{ReadError, decode_text};
 use indexmap::IndexMap;
 
+use super::shell::{PrintLimits, printed_by};
 use crate::modules::detectors::domain::report::{
     Diagnostic, index_by_file, parse_report, unique_diagnostics,
 };
@@ -34,8 +34,12 @@ fn key_of(spec: &ReportSpec) -> String {
     .to_string()
 }
 
+/// The oracle's `MAX_BUFFER`: a command that prints more is killed, and its report unavailable.
+const MAX_BUFFER: usize = 256 * 1024 * 1024;
+
 pub struct ReportSourceLive {
     repo_root: String,
+    max_buffer: usize,
     cache: Mutex<IndexMap<String, Result<Indexed, ReportUnavailable>>>,
 }
 
@@ -43,6 +47,7 @@ impl ReportSourceLive {
     pub fn new(repo_root: &str) -> Self {
         Self {
             repo_root: repo_root.to_owned(),
+            max_buffer: MAX_BUFFER,
             cache: Mutex::new(IndexMap::new()),
         }
     }
@@ -58,14 +63,12 @@ impl ReportSourceLive {
     }
 
     fn command_text(&self, command: &str) -> Result<String, ReportUnavailable> {
-        Command::new("/bin/sh")
-            .arg("-c")
-            .arg(command)
-            .current_dir(&self.repo_root)
-            .stdin(Stdio::null())
-            .stderr(Stdio::null())
-            .output()
-            .map(|run| decode_text(&run.stdout))
+        let limits = PrintLimits {
+            stdout: self.max_buffer,
+            stderr: None,
+        };
+        printed_by(&self.repo_root, command, limits)
+            .map(|bytes| decode_text(&bytes))
             .map_err(|error| ReportUnavailable::Command {
                 command: command.to_owned(),
                 detail: error.to_string(),
@@ -154,5 +157,24 @@ mod tests {
             source.diagnostics_of(&missing, "src/a.ts"),
             Err(ReportUnavailable::File { .. })
         ));
+    }
+
+    #[test]
+    fn a_command_that_prints_without_end_is_unavailable() {
+        let source = ReportSourceLive {
+            max_buffer: 1 << 20,
+            ..ReportSourceLive::new("/")
+        };
+        let spec = ReportSpec {
+            command: Some(vec!["yes".to_owned()]),
+            file: None,
+            format: "tsc".to_owned(),
+            pattern: None,
+        };
+        let Err(ReportUnavailable::Command { detail, .. }) = source.diagnostics_of(&spec, "a.ts")
+        else {
+            panic!("the command is killed");
+        };
+        assert_eq!(detail, "stdout exceeded 1048576 bytes");
     }
 }

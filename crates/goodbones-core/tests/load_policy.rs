@@ -18,9 +18,11 @@ use goodbones_core::kernel::facts::{
 };
 use goodbones_core::kernel::js_regex::JsRegex;
 use goodbones_core::kernel::value::{Object, Value};
+use goodbones_core::modules::manifest::domain::lower::PlacedNode;
 use goodbones_core::modules::manifest::domain::manifest::{
     Describe, ManifestExtension, UninstalledExtension,
 };
+use goodbones_core::modules::manifest::domain::schema::{Field, Schema, optional};
 use goodbones_core::modules::manifest::infrastructure::yaml::parse_yaml;
 use goodbones_core::modules::policy::load::{
     ExtensionContext, KindRefusal, LoadPolicyInput, LoadedExtension, LoadedPolicy, PolicyExtension,
@@ -471,5 +473,105 @@ fn refuses_a_key_no_family_claims() {
     assert_eq!(
         refusal(load(&manifest("[]", "widgets: {}"), &languages)),
         "/repo/architecture.yaml: the manifest does not decode:\n  widgets: Unexpected key with value {}"
+    );
+}
+
+/// A family that states `tag` on tree nodes, and loads where each was placed.
+struct Tags(&'static str);
+
+impl ManifestExtension for Tags {
+    fn id(&self) -> &str {
+        "tags"
+    }
+    fn manifest_keys(&self) -> Vec<String> {
+        Vec::new()
+    }
+    fn node_fields(&self) -> Vec<Field> {
+        vec![optional(self.0, Schema::String)]
+    }
+    fn decode(&self, _: &Object, _: &Describe<'_>) -> Result<Box<dyn Any>, Vec<String>> {
+        Ok(Box::new(()))
+    }
+}
+
+impl PolicyExtension for Tags {
+    fn load(&self, context: &ExtensionContext<'_, '_, '_>) -> Result<LoadedExtension, LoadError> {
+        Ok(LoadedExtension {
+            value: Box::new(context.nodes.to_vec()),
+            vacuous: Vec::new(),
+            refusals: Vec::new(),
+        })
+    }
+}
+
+const TAGGED: &str = r#"
+resolve: { scopes: [{ files: "", language: go }] }
+tree:
+  "svc/{module}/":
+    layout: open
+    tag: outer
+    children:
+      "domain/": { layout: open, tag: inner }
+      "{tier}/": { layout: open, tag: any }
+      "plain/": { layout: open }
+"#;
+
+#[test]
+fn places_the_nodes_that_state_a_familys_field_as_the_core_places_them() {
+    let language = go(FactExtractorFake::new());
+    let languages: Vec<&dyn Language> = vec![&language];
+    let value = parse_yaml(TAGGED).unwrap().value;
+    let policy = load_with(&value, &languages, &[&Tags("tag")], &[]).unwrap();
+    let nodes = policy.extensions[0]
+        .1
+        .downcast_ref::<Vec<PlacedNode>>()
+        .unwrap();
+    let placed: Vec<(&str, &str, &str)> = nodes
+        .iter()
+        .map(|one| (one.name.as_str(), one.glob.as_str(), one.source.as_str()))
+        .collect();
+    assert_eq!(
+        placed,
+        [
+            ("svc-module", "svc/{module}", "svc/([^/]+)"),
+            (
+                "svc-module/domain",
+                "svc/{module}/domain",
+                "svc/([^/]+)/domain"
+            ),
+            (
+                "svc-module/{tier}",
+                "svc/{module}/{tier}",
+                "svc/([^/]+)/(?!(?:domain|plain)(?:/|$))([^/]+)"
+            ),
+        ]
+    );
+    assert_eq!(nodes[2].captures.get("tier"), Some(&2));
+    assert_eq!(
+        nodes[1].fields.get("tag"),
+        Some(&Value::String("inner".to_owned()))
+    );
+}
+
+#[test]
+fn refuses_a_node_field_unclaimed_misshapen_or_claimed_twice() {
+    let language = go(FactExtractorFake::new());
+    let languages: Vec<&dyn Language> = vec![&language];
+    let value = parse_yaml(TAGGED).unwrap().value;
+    assert!(
+        refusal(load(&value, &languages))
+            .contains("tree[\"svc/{module}/\"].tag: Unexpected key with value \"outer\"")
+    );
+    let misshapen = parse_yaml(&TAGGED.replace("tag: inner", "tag: 3"))
+        .unwrap()
+        .value;
+    let message = refusal(load_with(&misshapen, &languages, &[&Tags("tag")], &[]));
+    assert!(
+        message.contains("domain/\"].tag: Expected string, got 3"),
+        "{message}"
+    );
+    assert_eq!(
+        refusal(load_with(&value, &languages, &[&Tags("name")], &[])),
+        "/repo/architecture.yaml: two loaded families both claim the tree node key `name` (\"core\" and \"tags\"). Load one of them."
     );
 }

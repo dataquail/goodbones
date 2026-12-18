@@ -9,10 +9,13 @@ use crate::kernel::facts::{BindingKind, DeclarationKind, SourceFacts};
 use crate::kernel::js_regex::JsRegex;
 use crate::kernel::manifest_path::ManifestLocator;
 use crate::kernel::value::{Value, js_number, json_quote};
-use crate::modules::manifest::domain::lower::{ProbeLanguage, lower_manifest};
+use crate::modules::manifest::domain::expand::Substitution;
+use crate::modules::manifest::domain::lower::{
+    PlacedNode, ProbeLanguage, lower_manifest, place_claimed_nodes,
+};
 use crate::modules::manifest::domain::manifest::{
-    DecodeOptions, Manifest, ManifestExtension, ResolveScopeSpec, UninstalledExtension,
-    decode_manifest,
+    DecodeOptions, Describe, Manifest, ManifestExtension, ResolveScopeSpec, UninstalledExtension,
+    decode_manifest, describe_issue,
 };
 use crate::modules::manifest::domain::rules::{Adoption, LoweredRules};
 use crate::modules::policy::domain::check::ReportPolicy;
@@ -241,6 +244,13 @@ pub struct ExtensionContext<'c, 'r, 'a> {
     pub file_system: &'c dyn FileSystem,
     pub extractor: &'c dyn FactExtractor,
     pub capabilities: &'c Capabilities<'r, 'a>,
+    /// The tree nodes stating a field this family claims (`ManifestExtension::node_fields`),
+    /// placed as the core places them, in the order written.
+    pub nodes: &'c [PlacedNode],
+    /// Every `use` the manifest's expansion replaced: what `fragment_of` reads.
+    pub substitutions: &'c [Substitution],
+    /// A refusal at a path into the manifest, worded with its line as a decode error is.
+    pub describe: &'c Describe<'c>,
     pub now: f64,
 }
 
@@ -550,6 +560,13 @@ pub fn load_policy<'a>(input: &LoadPolicyInput<'_, 'a>) -> Result<LoadedPolicy<'
             .iter()
             .position(|(id, _)| id == extension.id())
             .map(|at| decoded_specs.swap_remove(at).1);
+        let claimed = decoded
+            .nodes
+            .iter()
+            .find(|(id, _)| id == extension.id())
+            .map_or(&[][..], |(_, claimed)| claimed.as_slice());
+        let nodes =
+            place_claimed_nodes(&config, claimed).map_err(|thrown| LoadError::Thrown(thrown.0))?;
         let loaded = extension.load(&ExtensionContext {
             spec: spec.as_deref(),
             config_path,
@@ -559,6 +576,17 @@ pub fn load_policy<'a>(input: &LoadPolicyInput<'_, 'a>) -> Result<LoadedPolicy<'
             file_system: input.file_system,
             extractor: &extractor,
             capabilities: &capabilities,
+            nodes: &nodes,
+            substitutions: &decoded.substitutions,
+            describe: &|path, detail| {
+                describe_issue(
+                    config_path,
+                    input.locate,
+                    &decoded.substitutions,
+                    path,
+                    detail,
+                )
+            },
             now: input.now,
         })?;
         loaded_extensions.push((extension.id().to_owned(), loaded.value));

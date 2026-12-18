@@ -1,0 +1,7 @@
+# The corpus the Rust pack is held to: every file here is read and resolved by both packs, and
+# `expected.jsonl` is the TypeScript pack's answer (`scripts/rust-parity/ts-pack-dump.mjs`).
+resolve:
+  scopes:
+    - files: "^src/"
+      language: typescript
+      options: { tsconfig: tsconfig.json }

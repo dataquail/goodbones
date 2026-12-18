@@ -5,3 +5,5 @@
 pnpm-lock.yaml
 tools/oxlint/
 target/
+# The Rust packs' corpora are inputs read byte for byte, oddities included.
+crates/*/tests/fixtures/

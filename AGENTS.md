@@ -337,6 +337,14 @@ when either is bumped alone — a node renamed or a field moved in one parser an
 so a bump of either runs it. `oxc-parser` ships prebuilt platform binaries as optional dependencies
 with no install script, so it needs no `onlyBuiltDependencies` entry.
 
+**The Rust pack's crates move with them.** `crates/goodbones-typescript` parses with the `oxc_*`
+crates at `oxc-parser`'s exact version (`=0.154.0` in the root `Cargo.toml`), and resolves with
+the `unrs_resolver` crate at `unrs-resolver`'s (`=1.12.2`): that is the crate the npm package
+binds, not `oxc_resolver`, of which it is a fork. So a bump of `oxlint`, `oxc-parser` or
+`unrs-resolver` bumps the crates in the same change, and runs `cargo test -p goodbones-typescript`
+(its committed corpus) and `pnpm run parity:ts-pack -- . --within packages`, which compare the
+two packs file by file.
+
 **No package depends on `typescript`, and none should.** Every package builds with the workspace's
 `tsc`, which is tsgo (the root's `typescript` is `@typescript/native` 7.x). The pack once depended on
 real `typescript` 5.x for its parser API, and that package's bin shadowed the root's: letting it build

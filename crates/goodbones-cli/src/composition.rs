@@ -7,7 +7,11 @@ use goodbones_campaigns::infrastructure::campaign_functions_live::CampaignFuncti
 use goodbones_campaigns::infrastructure::report_source_live::ReportSourceLive;
 use goodbones_campaigns::infrastructure::syntax_matcher_live::AstGrepMatcher;
 use goodbones_campaigns::load::extension::CampaignsExtension;
+use goodbones_campaigns::modules::ledgers::domain::ports::repositories::LedgerRepositories;
 use goodbones_campaigns::modules::ledgers::infrastructure::clients::measure_commands_live::MeasureCommandsLive;
+use goodbones_campaigns::modules::ledgers::infrastructure::repositories::live::{
+    LedgerStore, ObjectiveLedgersLive, PlansLive, SectorRecordsLive,
+};
 use goodbones_core::kernel::errors::LoadError;
 use goodbones_core::kernel::value::Value;
 use goodbones_core::modules::policy::load::{LoadedPolicy, PolicyExtension};
@@ -57,6 +61,37 @@ impl Packs<'_> {
 /// a host that lives long hands every one the same (`JsOptions::with_quarantine`).
 pub fn js_engine(host: &Host<'_>) -> JsEngine {
     JsEngine::new(JsOptions::live(&host.repo_root, host.collation.locale()))
+}
+
+/// The files the campaigns keep, as the verbs save them.
+pub struct Ledgers<'s> {
+    ledgers: ObjectiveLedgersLive<'s>,
+    sector_records: SectorRecordsLive<'s>,
+    plans: PlansLive<'s>,
+}
+
+/// The ledgers a policy loaded its own from: under `ledger_dir`, repo-relative.
+pub fn ledgers<'h>(host: &Host<'h>, ledger_dir: &str) -> Ledgers<'h> {
+    let store = LedgerStore {
+        file_system: host.file_system,
+        repo_root: host.repo_root.as_str().into(),
+        ledger_dir: ledger_dir.into(),
+    };
+    Ledgers {
+        ledgers: ObjectiveLedgersLive(store.clone()),
+        sector_records: SectorRecordsLive(store.clone()),
+        plans: PlansLive(store),
+    }
+}
+
+impl Ledgers<'_> {
+    pub fn repositories(&self) -> LedgerRepositories<'_> {
+        LedgerRepositories {
+            ledgers: &self.ledgers,
+            sector_records: &self.sector_records,
+            plans: &self.plans,
+        }
+    }
 }
 
 /// The campaigns family as this host composes it: its reports and commands run here, and the

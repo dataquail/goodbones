@@ -2,6 +2,7 @@
 //! the `--json` document, and the sentence the command fails with.
 
 pub mod baseline;
+pub mod campaigns;
 pub mod check;
 pub mod conformance;
 pub mod coverage;

@@ -97,6 +97,9 @@ The client may pass `initializationOptions`:
 | `config`   | discovered     | The manifest, relative to the workspace root, instead of the discovered one.        |
 | `commands` | `true`         | Whether the commands the campaigns name may run.                                    |
 
+An option of the wrong type is left out, and the editor shows a warning. If `commands` is anything
+but `true` or `false`, or the options are not an object, no command is run.
+
 The server also reads `ARCHITECTURE_CONFIG` and `ARCHITECTURE_NOW` from its environment, as the CLI
 does.
 
@@ -107,21 +110,30 @@ so can a
 [`measure`](/goodbones/campaigns/manifest/scalars/). A command like that can take a minute, so the language server never runs one
 because of a keystroke:
 
-- Every command runs once, in the background, when the policy that names it first loads.
-- They run again when a document is saved, and when a ledger changes. One run goes at a time, and
-  however often you save during it, one more follows.
+- Each command runs once, in the background, when a policy that names it first loads.
+- It runs again after a document is saved, and after a ledger changes. One command runs at a time.
+  However often you save while it runs, its answer is shown when it arrives and it then runs once
+  more.
 - A file that changes on disk without being saved in the editor does not run them, so a command
   that writes files cannot start itself again. After a `git checkout`, save any file to refresh.
 
-Between runs, what the last one found stays where it was, and can be a line or two off until you
-save. A campaign that reads a report or a command is judged over the files as saved, because those
-are the files the command read. Until the first run answers, the campaign's key in the manifest says
-which command is awaited. Every other campaign follows you as you type.
+Between runs, what a command last found stays where it was, and can be a line or two off until it
+has run again. A campaign that reads a report or a command is judged over the files as saved,
+because those are the files the command read. Until each of its commands has answered once, the
+campaign's key in the manifest says which are awaited. Every other campaign follows you as you type.
+
+There is no time limit, as `architecture check` has none. A command that never ends, such as one
+left in watch mode, keeps the ones after it waiting: the campaigns that need them say so, and
+everything else is still judged. Take it out of the manifest and it is stopped, with whatever it
+started in its process group. The same happens to a running command when the editor closes the
+server.
 
 :::caution[Opening a repository runs its commands]
 The commands are the ones the repository's manifest names, and they run with your permissions, as
-they do under `architecture check` and the oxlint plugin. In a repository you do not trust, pass
-`"commands": false`: none is run, and each campaign that needs one says that it is not judged.
+they do under `architecture check`. That is every `report` command, which the oxlint plugin also
+runs when an editor loads it, and every `measure` command, which the plugin never runs. In a
+repository you do not trust, pass `"commands": false`: none is run, and each campaign that needs one
+says that it is not judged.
 :::
 
 A `fn` term, which names a JavaScript function, is not supported by the Rust engine yet, and a

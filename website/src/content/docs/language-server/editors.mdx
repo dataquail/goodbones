@@ -15,6 +15,14 @@ In every editor, attach it to these languages:
 - YAML, so that saving `architecture.yaml` reloads the policy in an editor that does not watch
   files.
 
+:::caution[Opening a repository runs its commands]
+The server runs the `report` and `measure` commands that the repository's campaigns name, with your
+permissions. For repositories you do not trust, add `commands = false` beside `roots` in the setup
+below (`"commands": false` in JSON).
+[When they run](/goodbones/language-server/introduction/#campaigns-that-run-a-command) has the
+details.
+:::
+
 ## VS Code
 
 No goodbones extension is published. Use a generic LSP client extension from the Marketplace (there

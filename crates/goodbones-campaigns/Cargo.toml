@@ -13,3 +13,12 @@ workspace = true
 [dependencies]
 goodbones-core.workspace = true
 goodbones-js.workspace = true
+ast-grep-config.workspace = true
+ast-grep-core.workspace = true
+ast-grep-language.workspace = true
+indexmap.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

@@ -1,0 +1,11 @@
+[package]
+name = "goodbones-core"
+description = "The manifest, its lowering, the rule families the core owns, and the ports a language pack implements."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true

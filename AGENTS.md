@@ -526,10 +526,12 @@ parity contract and the conventions. Read it before touching `crates/`.
 - **Conventions.** The toolchain is pinned in `rust-toolchain.toml`, edition 2024.
   `unsafe_code` is forbidden workspace-wide and `#![forbid(unsafe_code)]` heads every target
   root. The engine never panics: clippy denies `unwrap`, `expect`, `panic!`, `todo!`,
-  `unimplemented!`, `unreachable!`, indexing and string slicing (tests are exempt from the
-  first four through `clippy.toml`), and errors are `thiserror` types. Every third-party crate
-  is pinned exactly (`=x.y.z`) in `[workspace.dependencies]` by the change that first uses it,
-  and `Cargo.lock` is committed. Cargo's unused-dependency warning is on, so a skeleton names
+  `unimplemented!`, `unreachable!`, indexing and string slicing. `clippy.toml` exempts tests
+  from `unwrap_used`, `expect_used`, `panic` and `indexing_slicing`; clippy has no test
+  exemption for `string_slice`, so a `#[cfg(test)]` module that slices strings allows it on
+  itself. Errors are `thiserror` types. Every third-party crate is pinned exactly (`=x.y.z`)
+  in `[workspace.dependencies]` by the change that first uses it, and `Cargo.lock` is
+  committed. Cargo's unused-dependency warning is on, so a skeleton names
   the crates it may use with `use x as _;` until it uses them.
 
 ## Releasing

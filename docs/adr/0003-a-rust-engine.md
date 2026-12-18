@@ -132,51 +132,125 @@ for byte. The serde types carry their fields in that order, with
 The one addition is `limits` (below). It is a list the TypeScript pack never fills, and it is
 omitted when empty, so no TypeScript output changes.
 
-#### Rust specifiers
+#### The workspace index
 
-The Rust pack records one edge per path the file names.
+The Rust pack is built over a **workspace index**, read once when the pack is made for a
+repository, and shared by its extractor and its resolver:
 
-- **Every leaf of every `use` tree.** Groups are expanded (`use a::{b, c::d}` is `a::b` and
-  `a::c::d`), and so are renames (`use a::b as c` is `a::b`). `use a::{self}` is `a`. A glob
-  `use a::*` is the specifier `a`.
-- **Every qualified path of two or more segments** in an expression, a type, a pattern, an
-  attribute, a `mod` declaration (below), or the body of a macro invocation. A macro body is read
-  only when it parses as comma-separated expressions, as omni-template's `xtask/src/syntax.rs`
-  does; one that does not parse is a limit.
-- **`self::` and `super::` are made crate-absolute.** `super::x` in the file
-  `crates/a/src/b/c.rs` is `crate::b::x`. `crate::` stays `crate::`: the resolver knows which
-  crate the importing file belongs to.
-  - A file's module path comes from the target root that owns it (from cargo metadata: a lib,
-    bin, test, example, bench or build-script root) and the file layout below it. `foo.rs` and
-    `foo/mod.rs` are both `foo`, and a target root is the crate itself.
-  - A file under no target root keeps `self::`/`super::` as written, and records a limit.
-- **`use` aliases are expanded** in every later path whose first segment is the alias:
-  `use crate::a::b; b::f()` records `crate::a::b::f`.
-- **A path that does not leave the file is no edge.** That is one whose first segment is an
-  item the file declares at that scope (a struct, enum, trait, type, function, const, static or
-  inline `mod`), `Self`, or a generic parameter in scope.
-  - A one-segment path is never an edge, unless it is a `use` leaf (`use serde;`).
-  - Every other first segment (an extern crate, `std`, a workspace crate) is kept as written,
-    and the resolver decides what it is.
-- **The specifier is the whole path,** `::`-joined (`crate::domain::Ledger`,
-  `serde::Serialize`, `std::sync::Arc`). A path is not split into a module and an item at
-  extraction: syntax cannot tell `a::b::C` (an item `C` in the module `a::b`) from `a::b::c`
-  (a module). The resolver makes that split.
-- **Edges are deduplicated** into `specifiers` in the order first written, exactly as the
-  TypeScript pack's are.
+- from `cargo metadata --format-version 1`: each package, its library name, each target's root
+  and kind (lib, bin, test, example, bench, build script), and each package's dependencies with
+  the names it writes them by (after a `package = "…"` rename);
+- for every target of every workspace package, the **`mod` tree**, walked from the target root
+  through each out-of-line `mod x;` (to `x.rs` or `x/mod.rs` beside the declaring file's module
+  directory; both existing is an error, as rustc says) and read through the core's `FileSystem`
+  port. An inline `mod x { … }` is a module in the declaring file. A `mod` behind a `#[cfg(…)]`
+  is walked: the tree is read as written, not per configuration. A `#[path = "…"]` module is
+  recorded as unsupported and not walked.
 
-#### Rust bindings
+So a file's facts depend on the `mod` tree and `Cargo.toml`, not on its text alone. A host that
+keeps facts (the LSP, #175) re-reads a crate's facts when a `mod` declaration or a `Cargo.toml`
+in it changes. A probe snippet is read as if it sat at its `from` path.
 
-| Form                                          | `symbol`         | `kind`      | `local`                                                |
-| --------------------------------------------- | ---------------- | ----------- | ------------------------------------------------------ |
-| `use a::B;`, `use a::B as C;`                 | `B`              | `named`     | `B`, `C`                                               |
-| `use a::*;`                                   | `*`              | `namespace` | absent                                                 |
-| `extern crate a;`, `extern crate a as b;`     | `*`              | `namespace` | `a`, `b`                                               |
-| `mod x;` (out of line)                        | `*`              | `namespace` | `x`                                                    |
-| a qualified path in a body, type or attribute | its last segment | `named`     | absent (it binds no name, as `import("m")` binds none) |
+- **A file's module path** is the path the `mod` tree reaches it at (`crate`, `crate::b`,
+  `crate::b::c`). A file reached by more than one target takes the first target in cargo
+  metadata's order.
+  - A file under a target root that the tree does not reach (an orphan) takes the module path
+    its layout gives (`foo.rs` and `foo/mod.rs` are both `foo`), and records a limit.
+  - A file under no target root has no module path. Its `self::`, `super::` and `crate::` paths
+    are no edges, and each records a limit.
+- **The module path at a position** is the file's module path, followed by the names of the
+  inline `mod` blocks enclosing the position. In `crates/a/src/b/c.rs` (module `crate::b::c`),
+  inside `mod inner { … }`, it is `crate::b::c::inner`. So `super::Foo` there is
+  `crate::b::c::Foo`, and `self::Foo` is `crate::b::c::inner::Foo`.
 
-`default` is never produced. The `mod` edge is the resolver's `crate::…::x`. An inline
-`mod x { … }` is no edge: its contents are part of this file's facts.
+#### Which paths are edges
+
+The Rust pack reads every leaf of every `use` tree, and every path of two or more segments, in
+an expression, a type, a pattern, an attribute, or the body of a macro invocation. A macro body
+is read only when it parses as comma-separated expressions, as omni-template's
+`xtask/src/syntax.rs` does; one that does not parse is a limit. A `use` tree's groups and renames
+are expanded (`use a::{b, c::d as e}` is the leaves `a::b` and `a::c::d`, bound as `b` and `e`);
+`use a::{self}` is `a`.
+
+Each path is classified by its first segment, **in this order**, the order rustc's name lookup
+follows (a name in scope shadows the preludes):
+
+1. **`Self`, or a generic parameter in scope:** no edge.
+2. **A name a `use` binds in scope** (in this module, by its leaf or its rename): the alias is
+   expanded, and the expanded path is classified again. `use crate::a::b; b::f()` reads as
+   `crate::a::b::f`.
+3. **A name an item declares in scope** (a struct, enum, union, trait, type, function, const,
+   static, macro, or inline `mod`): no edge. The path stays inside the file. An **out-of-line
+   `mod x;`** declared in scope reads as `self::x…`: it is an edge into the child's file.
+4. **`crate`, `self` or `super`:** made crate-absolute from the module path at the position (above).
+   A `super` past the crate root is a limit.
+5. **`::name`, or a name in the package's extern prelude** (its dependencies by the names it
+   writes them, and `std`, `core` and `alloc`; `proc_macro` in a proc-macro crate; `test` in a
+   test target): an edge into that crate.
+6. **A name of the language prelude or a primitive type:** no edge, as a JavaScript global
+   (`Array`, `Map`) is none for the TypeScript pack.
+   - The language prelude is the names `std::prelude::rust_2024` re-exports for the pinned
+     toolchain (`Vec`, `String`, `Box`, `Option`, `Some`, `None`, `Result`, `Ok`, `Err`,
+     `ToString`, `Iterator`, `Default`, `From`, `Into`, …), listed in the pack as a constant
+     beside the toolchain pin and changed with it.
+   - The primitive types are `bool`, `char`, `str`, `i8` to `i128`, `isize`, `u8` to `u128`,
+     `usize`, `f16`, `f32`, `f64` and `f128`.
+   - So `Vec::new()`, `String::from(x)`, `Option::Some`, `u32::MAX` and `str::from_utf8(b)` are
+     no edges.
+7. **Anything else** is a name the pack cannot attribute.
+   - With a glob `use m::*` in scope, it is taken to come through a glob, and is no edge: the
+     glob's own edge (`m`, a `namespace` binding) already carries the dependency, as
+     `import * as m` does. `use foo::*; Bar::new()` records the edge to `foo` once, from the
+     `use`. Glob-imported names are never expanded: that would mean reading `foo`'s surface.
+   - With no glob in scope, it is no edge and records a limit.
+
+   It is never an unresolved edge, so `resolve.unresolved: error` does not fire on names the
+   pack cannot see.
+
+#### Specifiers and bindings: the path is split where the module ends
+
+A crate-absolute path (from rules 4 and 5) is split into a **module** and the **rest**, and the
+split is the index's, not a guess about naming:
+
+- **Into a workspace crate** (`crate::…`, or a workspace package's library name such as
+  `goodbones_core::…`): the path walks that crate's `mod` tree from its root, one segment at a
+  time, while each segment names a module. The module is the deepest one reached, written as
+  the path spells it up to there (`crate::domain`, `goodbones_core::manifest`). The rest is what
+  follows.
+- **Into any other crate** (registry, git, a path dependency outside the repository, or `std`,
+  `core` and `alloc`): the index has no `mod` tree for it, so the module is the crate root (the
+  first segment, as written), and the rest is what follows. `std::sync::Arc` is the module `std`
+  with the rest `sync::Arc`. Finer rules over a foreign crate's inner modules are vocabulary for
+  after cutover.
+
+The **specifier is the module**, and the **binding is the first segment of the rest**:
+
+| Form                                                                                     | `specifier`              | `symbol`    | `kind`      | `local`                                                |
+| ---------------------------------------------------------------------------------------- | ------------------------ | ----------- | ----------- | ------------------------------------------------------ |
+| `use crate::domain::Ledger;`, `… as L;`                                                  | `crate::domain`          | `Ledger`    | `named`     | `Ledger`, `L`                                          |
+| `use crate::domain::Ledger::new as mk;` (rest of two or more)                            | `crate::domain`          | `Ledger`    | `named`     | absent (`mk` is not `Ledger`)                          |
+| `use crate::domain;`, `use crate::domain::{self};`, `… as d;`                            | `crate::domain`          | `*`         | `namespace` | `domain`, `d`                                          |
+| `use crate::domain::*;`                                                                  | `crate::domain`          | `*`         | `namespace` | absent                                                 |
+| `use crate::domain::Ledger::*;`                                                          | `crate::domain`          | `Ledger`    | `named`     | absent                                                 |
+| `use serde::de::Deserialize;`                                                            | `serde`                  | `de`        | `named`     | absent (the rest is two segments)                      |
+| `use serde::Serialize;`                                                                  | `serde`                  | `Serialize` | `named`     | `Serialize`                                            |
+| `extern crate a;`, `extern crate a as b;`                                                | `a`                      | `*`         | `namespace` | `a`, `b`                                               |
+| `mod x;` (out of line, at module `crate::b`)                                             | `crate::b::x`            | `*`         | `namespace` | `x`                                                    |
+| a path in a body, type or attribute: `crate::domain::Ledger::new()`                      | `crate::domain`          | `Ledger`    | `named`     | absent (it binds no name, as `import("m")` binds none) |
+| a path through a nested module: `crate::domain::helpers::f`, where `helpers` is a module | `crate::domain::helpers` | `f`         | `named`     | absent                                                 |
+
+So `crate::domain::Ledger::new()` records `Ledger`, the name an `exports` rule with
+`symbols: [Ledger]` speaks about, and never `new`. `local` is set only when the rest is exactly
+one segment, or is empty, because only then is the bound name the binding's.
+
+- **Edges are deduplicated** into `specifiers` in the order first written, and every binding is
+  kept on its specifier in source order, as the TypeScript pack does: `use crate::domain::Ledger;`
+  then `Ledger::new()` is one specifier with two `Ledger` bindings, the first with `local`.
+- **The resolver's job is then exact.** A workspace module path resolves to the file the index
+  holds it in. A foreign crate root resolves as "Rust module resolution" says. A specifier that
+  walks into a `#[path]` module is `…::x` for that module, and resolves as unsupported.
+- `default` is never produced. An inline `mod x { … }` is no edge: its contents are this file's
+  facts.
 
 **`mod x;` is an edge, parent to child.** It is the only way a Rust file is reached at all, so
 without it the `graph` family's orphans and reach would call every submodule dead.
@@ -252,12 +326,14 @@ and never turned into an edge, a binding or a site. The Rust pack's limits are:
   source);
 - a macro body that does not parse as comma-separated expressions;
 - a file that does not parse (empty facts, as for TypeScript, plus this limit);
-- a file under no target root (`self::`/`super::` left as written);
+- a file under a target root that the `mod` tree does not reach, and a file under no target root;
+- a `super` past the crate root;
+- a path whose first segment the pack cannot attribute, with no glob `use` in scope;
 - a skipped `#[cfg(test)]` item.
 
 Two forms are not limits but **unresolved edges**: `#[path = "…"] mod x;` and
-`include!("…")`. Each is an edge (`crate::…::x`, and the literal path for `include!`) that the
-resolver fails with a detail saying the form is unsupported. So `resolve.unresolved: error`
+`include!("…")`. Each is an edge (`…::x` for the module, and the literal path for `include!`)
+that the resolver fails with a detail saying the form is unsupported. So `resolve.unresolved: error`
 refuses it, as it refuses any edge no rule can police, and `ignoreUnresolved` admits it by
 name. That is the existing vocabulary, not a new one.
 
@@ -267,46 +343,65 @@ The Rust `Language` trait carries, beside `fixes`, the binding kinds and the dec
 its extractor can produce. The TypeScript pack declares every kind. The Rust pack declares
 `named` and `namespace`, and every declaration kind but `expression`.
 
-At load, every rule's probe is routed to a language by its file, as any file is (the scope
-whose `files` matches). A rule is refused when that language cannot produce a binding kind or
-declaration kind the rule names:
+At load, a rule is refused when a language it is routed to cannot produce a binding kind or a
+declaration kind it names. **Every kind-typed field is checked:**
 
-- `exports` `kinds` and its probe's `kind`;
-- `surface` `kinds` and `declares`;
-- `members` `declares`.
+| Where                      | Fields                                                                                                 |
+| -------------------------- | ------------------------------------------------------------------------------------------------------ |
+| `exports` rule             | `kinds`; probe `kind`                                                                                  |
+| `surface` rule             | `kinds`, `declares`; probe `sites[].kind`, `sites[].declares`                                          |
+| `members` rule             | `declares`; probe `declares`                                                                           |
+| `campaigns` detector terms | `exports: { kinds, declares }`, `members: { declares }`, at any depth of `all`, `any`, `not` and `has` |
 
-The refusal is the same `ConfigInvalid` sentence form as an unimplemented fix, and it names the
-language and the kind. A rule naming `default` over Rust files would otherwise match nothing,
-which is the silent vacuity the probes exist to refuse. The TypeScript pack produces every kind,
-so no TypeScript manifest that loads today is refused, and the oracle's behaviour is unchanged.
+The manifest's authored forms lower to these rules, so the check runs on the lowered rules, and
+a kind an authored form defaults (`members`' deprecated `declares: [type, interface]`) is
+checked like a written one.
+
+**How a rule is routed to a language.**
+
+- A core rule is routed by its probe's `from` file, as any file is routed: the `resolve.scopes`
+  entry whose `files` matches, and that entry's language.
+- A campaigns detector is routed by the `path` of every probe of the objective or perimeter rule
+  that holds it (`fires` and `ignores`). Each of those paths' languages must produce the kinds.
+- A detector whose holder has no probe is checked against the loaded languages together, and is
+  refused only when none of them produces the kind, as an unimplemented fix is.
+
+**The seam for families the core does not own.** The core hands every `PolicyExtension`'s
+`load`, beside `describe`, a read-only view of the loaded languages' capabilities. That view
+answers which language a path routes to and the kinds it produces, and it builds the refusal
+sentence. The extension returns its refusals, and they are merged with the core's into the one
+`ConfigInvalid`, as probe failures are merged today. So the campaigns extension (#172) applies
+the same refusal to its own vocabulary without the core learning a word of it.
+
+The refusal is the same `ConfigInvalid` sentence form as an unimplemented fix. It names the
+rule, the field, the kind and the language. A rule or a campaign term naming `default` over Rust
+files would otherwise match nothing, or, under `not`, everything. A campaign objective
+`exports: { kinds: [default] }` over a Rust sector would read as done. That is the silent
+vacuity the probes exist to refuse. The TypeScript pack produces every kind, so no TypeScript
+manifest that loads today is refused, and the oracle's behaviour is unchanged.
 
 #### Rust module resolution
 
-- **The workspace is read once from `cargo metadata --format-version 1`**: each package, its
-  library name, each target's root and kind, and each package's dependencies with their renames. `Cargo.toml` is the pack's package marker, and `src` its source root.
-- **A specifier resolves by its first segment:**
-  - `crate`: the importing file's own crate.
-  - A workspace package's library name (`goodbones_core`), or a path dependency inside the
-    repository: that crate, `local`.
-  - `std`, `core`, `alloc`, `proc_macro`, `test`: `builtin`, with `path` the crate name.
-  - Any other dependency of the importing package (registry, git, or a path outside the
-    repository): `external`, with `package` the Cargo package name (not the library name, and
-    after a `package = "…"` rename) and `path` that same name. The crate's source is outside the
-    repository and has no repo-relative path.
-  - Anything else: unresolved.
-- **Inside a local crate, the rest of the path walks the `mod` tree** from the crate root
-  (`lib.rs`, `main.rs`, or the target's root), one segment at a time:
-  - `mod a;` in `x.rs` or `x/mod.rs` is the file `x/a.rs` or `x/a/mod.rs`, and both existing is
-    an error, as rustc says.
-  - An inline `mod a { … }` stays in the file that declares it.
-  - The walk stops at the first segment that is not a module. The target is the file holding
-    the deepest module reached, and the rest of the path is items inside it.
-  - So `crate::domain::Ledger::new` resolves to `src/domain.rs` (or `src/domain/mod.rs`).
-- **`#[path]` and `include!` are unresolved, as unsupported** (above). A `mod` behind a
-  `#[cfg(…)]` other than `test` is walked: the tree is read as written, not per configuration.
-- The scope's options are the Rust pack's, decoded strictly. At first that is the
-  `Cargo.toml` to read the workspace from, defaulting to the root one. An option the pack does
-  not know is refused.
+`Cargo.toml` is the pack's package marker, and `src` its source root. A specifier (always a
+module, above) resolves by its first segment:
+
+- **`crate`:** the importing file's own crate. The module path is looked up in that crate's `mod`
+  tree, and the target is the file holding the module (`local`). So `crate::domain` is
+  `src/domain.rs` or `src/domain/mod.rs`, and an inline module is the file that declares it.
+- **A workspace package's library name** (`goodbones_core`), or a path dependency inside the
+  repository: the same lookup in that crate's tree, `local`.
+- **`std`, `core`, `alloc`, `proc_macro`, `test`:** `builtin`, with `path` the crate name.
+- **Any other name in the importing package's extern prelude** (registry, git, or a path outside
+  the repository): `external`, with `package` the Cargo package name (not the library name, and
+  after a `package = "…"` rename) and `path` that same name. The crate's source is outside the
+  repository and has no repo-relative path.
+- **Unresolved:** a module behind `#[path]`, and an `include!("…")`, which is an edge whose
+  specifier is the literal path. Each fails with a detail saying the form is unsupported (above).
+  Nothing else the extractor produces is unresolved, because rules 6 and 7 of "Which paths are
+  edges" keep prelude names, primitives and names the pack cannot attribute out of the edges.
+
+The scope's options are the Rust pack's, decoded strictly. At first that is the `Cargo.toml` to
+read the workspace from, defaulting to the root one. An option the pack does not know is refused.
 
 #### The TypeScript pack in Rust
 
@@ -361,7 +456,10 @@ The scaffold's crates already name exactly these dependencies. #176 makes a good
 - **The engine never panics.**
   - clippy denies `unwrap_used`, `expect_used`, `panic`, `indexing_slicing`, `string_slice`,
     `todo`, `unimplemented` and `unreachable` (`[workspace.lints.clippy]`).
-  - `clippy.toml` exempts tests from the first four.
+  - `clippy.toml` exempts tests from `unwrap_used`, `expect_used`, `panic` and
+    `indexing_slicing`. clippy has no such exemption for `string_slice`, so a `#[cfg(test)]`
+    module that slices strings writes `#[allow(clippy::string_slice)]` on itself, and nowhere
+    else may.
   - Errors are typed, with `thiserror`, and a failure is a value the host renders.
 - **`cargo fmt`, and `cargo clippy -- -D warnings`.** Cargo's own unused-dependency warning is
   kept: a crate names only the dependencies it uses. The scaffold's skeletons name theirs with
@@ -414,6 +512,9 @@ prose, so the Rust reader says the same thing in its own words, with the same po
   apart from `limits`, which only a Rust file can carry, and the Rust pack's own scope options.
 - A Rust policy's `declares: [class]` means a struct. That reads oddly, and it is the price of
   one schema across both engines until cutover.
+- A Rust file's facts depend on its crate's `mod` tree and `Cargo.toml`, not on its text alone,
+  because the module a path ends at is the index's to say. A host that caches facts invalidates
+  them per crate.
 - `use super::…` closes a cycle through the parent's `mod` edge, so a Rust policy's cycle rules
   are written with the module tree in mind.
 - The scaffold builds, lints and tests in `pnpm run check:rust`, which `precommit` and CI run.

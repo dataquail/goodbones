@@ -11,7 +11,8 @@ use crate::kernel::manifest_path::ManifestLocator;
 use crate::kernel::value::{Value, js_number, json_quote};
 use crate::modules::manifest::domain::lower::{ProbeLanguage, lower_manifest};
 use crate::modules::manifest::domain::manifest::{
-    DecodeOptions, Manifest, ManifestExtension, UninstalledExtension, decode_manifest,
+    DecodeOptions, Manifest, ManifestExtension, ResolveScopeSpec, UninstalledExtension,
+    decode_manifest,
 };
 use crate::modules::manifest::domain::rules::{Adoption, LoweredRules};
 use crate::modules::policy::domain::exports::{
@@ -48,36 +49,47 @@ pub fn route_for<'r, 'a>(routes: &'r [Route<'a>], file: &str) -> Option<&'r Rout
     routes.iter().find(|route| route.scope.files.test(file))
 }
 
+/// Each scope, paired with the language it names: refused when no pack answers to the name,
+/// and its `files` compiled only then, as `routesOf` does, so a bad pattern is thrown after the
+/// language check, scope by scope.
 fn routes_of<'a>(
     config_path: &str,
-    scopes: &[ResolveScope],
+    scopes: &[ResolveScopeSpec],
     languages: &'a [&'a dyn Language],
-) -> Result<Vec<Route<'a>>, ConfigInvalid> {
-    scopes
-        .iter()
-        .map(|scope| {
-            let language = languages
-                .iter()
-                .find(|one| one.id() == scope.language)
-                .ok_or_else(|| ConfigInvalid {
-                    config_path: config_path.to_owned(),
-                    detail: format!(
-                        "resolve scope {} names the language \"{}\", and no language pack by that name is loaded (loaded: {}).",
-                        json_quote(scope.files.source()),
-                        scope.language,
-                        if languages.is_empty() {
-                            "none".to_owned()
-                        } else {
-                            languages.iter().map(|one| one.id()).collect::<Vec<_>>().join(", ")
-                        }
-                    ),
-                })?;
-            Ok(Route {
-                scope: scope.clone(),
-                language: *language,
-            })
-        })
-        .collect()
+) -> Result<Vec<Route<'a>>, LoadError> {
+    let mut routes = Vec::new();
+    for scope in scopes {
+        let Some(language) = languages.iter().find(|one| one.id() == scope.language) else {
+            return Err(LoadError::Config(ConfigInvalid {
+                config_path: config_path.to_owned(),
+                detail: format!(
+                    "resolve scope {} names the language \"{}\", and no language pack by that name is loaded (loaded: {}).",
+                    json_quote(&scope.files),
+                    scope.language,
+                    if languages.is_empty() {
+                        "none".to_owned()
+                    } else {
+                        languages
+                            .iter()
+                            .map(|one| one.id())
+                            .collect::<Vec<_>>()
+                            .join(", ")
+                    }
+                ),
+            }));
+        };
+        let files =
+            JsRegex::new(&scope.files).map_err(|error| LoadError::Thrown(error.to_string()))?;
+        routes.push(Route {
+            scope: ResolveScope {
+                files,
+                language: scope.language.clone(),
+                options: scope.options.clone(),
+            },
+            language: *language,
+        });
+    }
+    Ok(routes)
 }
 
 /// A file is parsed by the language whose scope covers it; a file no scope covers reads as
@@ -407,8 +419,9 @@ pub fn load_policy<'a>(input: &LoadPolicyInput<'_, 'a>) -> Result<LoadedPolicy<'
             extensions: one.extensions().to_vec(),
         })
         .collect();
-    let rules = lower_manifest(&config, &probe_languages, &decoded.substitutions)
-        .map_err(LoadError::Thrown)?;
+    let scopes: Vec<ResolveScope> = routes.iter().map(|route| route.scope.clone()).collect();
+    let rules = lower_manifest(&config, &scopes, &probe_languages, &decoded.substitutions)
+        .map_err(|thrown| LoadError::Thrown(thrown.0))?;
 
     if !rules.refusals.is_empty() {
         return Err(refused(config_path, rules.refusals.join("\n")));

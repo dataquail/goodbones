@@ -24,53 +24,315 @@ pub struct JsRegexError {
     pub detail: String,
 }
 
-/// regress's account of an error, in V8's words where the two name the same error, so a
-/// refusal reads as the TypeScript engine's does. An error with no counterpart keeps regress's
-/// words.
-fn v8_detail(source: &str, regress: &str) -> String {
-    let words = match regress {
-        "Range values reversed, start char code is greater than end char code." => {
-            "Range out of order in character class"
-        }
-        "Unbalanced bracket" => "Unterminated character class",
-        "Quantifier not allowed here" | "Invalid quantifier" => "Nothing to repeat",
-        "Incomplete escape" | "Unterminated escape" => "\\ at end of pattern",
-        "Invalid braced quantifier" => "numbers out of order in {} quantifier",
-        "Invalid group modifier" => "Invalid group",
-        "Invalid token at named capture group identifier" => "Invalid capture group name",
-        "Unbalanced parenthesis" => {
-            if unclosed_groups(source) > 0 {
-                "Unterminated group"
-            } else {
-                "Unmatched ')'"
-            }
-        }
-        other if other.starts_with("Backreference to invalid named capture group") => {
-            "Invalid named capture referenced"
-        }
-        other => other,
-    };
-    words.to_owned()
+/// V8's account of a source it refuses (non-unicode mode, Annex B), found by walking the source
+/// as V8's parser does and naming the first error it meets. regress's messages are not
+/// one-to-one with V8's, and regress accepts some sources V8 refuses, so this walk runs first;
+/// regress's own message is left only for an error the walk does not know.
+/// What the atom before a quantifier was, as far as quantifying it goes.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Previous {
+    /// Nothing, an assertion, or a quantifier: `Nothing to repeat`.
+    Unquantifiable,
+    /// A lookbehind: `Invalid quantifier`.
+    Lookbehind,
+    Quantifiable,
 }
 
-/// How many groups are opened and not closed, outside escapes and character classes.
-fn unclosed_groups(source: &str) -> i64 {
-    let mut depth = 0i64;
-    let mut in_class = false;
-    let mut chars = source.chars();
-    while let Some(one) = chars.next() {
-        match one {
-            '\\' => {
-                chars.next();
-            }
-            '[' if !in_class => in_class = true,
-            ']' if in_class => in_class = false,
-            '(' if !in_class => depth += 1,
-            ')' if !in_class => depth -= 1,
-            _ => {}
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Group {
+    Plain,
+    Lookbehind,
+}
+
+#[doc(hidden)]
+struct V8Scan {
+    chars: Vec<char>,
+    at: usize,
+    groups: Vec<Group>,
+    names: Vec<String>,
+    references: Vec<String>,
+}
+
+impl V8Scan {
+    fn new(source: &str) -> Self {
+        Self {
+            chars: source.chars().collect(),
+            at: 0,
+            groups: Vec::new(),
+            names: Vec::new(),
+            references: Vec::new(),
         }
     }
-    depth
+
+    fn peek(&self, ahead: usize) -> Option<char> {
+        self.chars.get(self.at + ahead).copied()
+    }
+
+    fn first_error(mut self) -> Option<&'static str> {
+        let mut previous = Previous::Unquantifiable;
+        while let Some(one) = self.peek(0) {
+            match one {
+                '\\' => {
+                    let Some(next) = self.peek(1) else {
+                        return Some("\\ at end of pattern");
+                    };
+                    self.at += 2;
+                    previous = match next {
+                        'b' | 'B' => Previous::Unquantifiable,
+                        'k' if self.peek(0) == Some('<') => {
+                            let name = self.name_until_close();
+                            self.references.extend(name);
+                            Previous::Quantifiable
+                        }
+                        _ => Previous::Quantifiable,
+                    };
+                }
+                '[' => {
+                    if let Some(error) = self.class() {
+                        return Some(error);
+                    }
+                    previous = Previous::Quantifiable;
+                }
+                '(' => {
+                    if let Some(error) = self.open_group() {
+                        return Some(error);
+                    }
+                    previous = Previous::Unquantifiable;
+                }
+                ')' => {
+                    let Some(group) = self.groups.pop() else {
+                        return Some("Unmatched ')'");
+                    };
+                    self.at += 1;
+                    previous = match group {
+                        Group::Plain => Previous::Quantifiable,
+                        Group::Lookbehind => Previous::Lookbehind,
+                    };
+                }
+                '*' | '+' | '?' => {
+                    if let Some(error) = quantify(previous) {
+                        return Some(error);
+                    }
+                    self.at += 1;
+                    if self.peek(0) == Some('?') {
+                        self.at += 1;
+                    }
+                    previous = Previous::Unquantifiable;
+                }
+                '{' => match self.braced() {
+                    Some((low, high)) => {
+                        if let Some(error) = quantify(previous) {
+                            return Some(error);
+                        }
+                        if high.is_some_and(|high| high < low) {
+                            return Some("numbers out of order in {} quantifier");
+                        }
+                        if self.peek(0) == Some('?') {
+                            self.at += 1;
+                        }
+                        previous = Previous::Unquantifiable;
+                    }
+                    None => {
+                        self.at += 1;
+                        previous = Previous::Quantifiable;
+                    }
+                },
+                '^' | '$' | '|' => {
+                    self.at += 1;
+                    previous = Previous::Unquantifiable;
+                }
+                _ => {
+                    self.at += 1;
+                    previous = Previous::Quantifiable;
+                }
+            }
+        }
+        if !self.groups.is_empty() {
+            return Some("Unterminated group");
+        }
+        for (index, name) in self.names.iter().enumerate() {
+            if self.names.iter().take(index).any(|earlier| earlier == name) {
+                return Some("Duplicate capture group name");
+            }
+        }
+        if !self.names.is_empty()
+            && self
+                .references
+                .iter()
+                .any(|reference| !self.names.contains(reference))
+        {
+            return Some("Invalid named capture referenced");
+        }
+        None
+    }
+
+    /// After `\k`: the name up to `>`, consumed, or nothing if no `>` follows.
+    fn name_until_close(&mut self) -> Option<String> {
+        let rest: String = self.chars.iter().skip(self.at + 1).collect();
+        let close = rest.find('>')?;
+        let name: String = rest
+            .chars()
+            .take(rest.get(..close)?.chars().count())
+            .collect();
+        self.at += 1 + name.chars().count() + 1;
+        Some(name)
+    }
+
+    /// `(`, `(?:`, `(?=`, `(?!`, `(?<=`, `(?<!` or `(?<name>`.
+    fn open_group(&mut self) -> Option<&'static str> {
+        self.at += 1;
+        if self.peek(0) != Some('?') {
+            self.groups.push(Group::Plain);
+            return None;
+        }
+        match (self.peek(1), self.peek(2)) {
+            (Some(':' | '=' | '!'), _) => {
+                self.at += 2;
+                self.groups.push(Group::Plain);
+                None
+            }
+            (Some('<'), Some('=' | '!')) => {
+                self.at += 3;
+                self.groups.push(Group::Lookbehind);
+                None
+            }
+            (Some('<'), _) => {
+                self.at += 2;
+                let mut name = String::new();
+                while let Some(one) = self.peek(0).filter(|one| *one != '>') {
+                    let valid = if name.is_empty() {
+                        one.is_ascii_alphabetic() || one == '_' || one == '$'
+                    } else {
+                        one.is_ascii_alphanumeric() || one == '_' || one == '$'
+                    };
+                    if !valid {
+                        return Some("Invalid capture group name");
+                    }
+                    name.push(one);
+                    self.at += 1;
+                }
+                if name.is_empty() || self.peek(0) != Some('>') {
+                    return Some("Invalid capture group name");
+                }
+                self.at += 1;
+                self.names.push(name);
+                self.groups.push(Group::Plain);
+                None
+            }
+            _ => Some("Invalid group"),
+        }
+    }
+
+    /// `{n}`, `{n,}` or `{n,m}` at the cursor, consumed; anything else is a literal `{`.
+    fn braced(&mut self) -> Option<(u64, Option<u64>)> {
+        let mut at = self.at + 1;
+        let digits = |at: &mut usize| -> Option<u64> {
+            let start = *at;
+            let mut value: u64 = 0;
+            while let Some(digit) = self.chars.get(*at).and_then(|one| one.to_digit(10)) {
+                value = value.saturating_mul(10).saturating_add(u64::from(digit));
+                *at += 1;
+            }
+            (*at > start).then_some(value)
+        };
+        let low = digits(&mut at)?;
+        let high = if self.chars.get(at) == Some(&',') {
+            at += 1;
+            digits(&mut at)
+        } else {
+            Some(low)
+        };
+        if self.chars.get(at) != Some(&'}') {
+            return None;
+        }
+        self.at = at + 1;
+        Some((low, high))
+    }
+
+    /// A character class, consumed; the error V8 gives inside it, if any.
+    fn class(&mut self) -> Option<&'static str> {
+        self.at += 1;
+        if self.peek(0) == Some('^') {
+            self.at += 1;
+        }
+        let mut items: Vec<Option<u32>> = Vec::new();
+        loop {
+            let Some(one) = self.peek(0) else {
+                return Some("Unterminated character class");
+            };
+            if one == ']' {
+                self.at += 1;
+                break;
+            }
+            if one == '-'
+                && items.last().is_some_and(|last| last.is_some())
+                && self.peek(1).is_some_and(|next| next != ']')
+            {
+                self.at += 1;
+                let high = match self.class_atom() {
+                    Ok(high) => high,
+                    Err(error) => return Some(error),
+                };
+                if let (Some(Some(low)), Some(high)) = (items.last(), high)
+                    && high < *low
+                {
+                    return Some("Range out of order in character class");
+                }
+                items.push(None);
+                continue;
+            }
+            match self.class_atom() {
+                Ok(value) => items.push(value),
+                Err(error) => return Some(error),
+            }
+        }
+        None
+    }
+
+    /// One class atom, consumed: its code point, or `None` for a class escape such as `\d`.
+    fn class_atom(&mut self) -> Result<Option<u32>, &'static str> {
+        let Some(one) = self.peek(0) else {
+            return Err("Unterminated character class");
+        };
+        self.at += 1;
+        if one != '\\' {
+            return Ok(Some(u32::from(one)));
+        }
+        let Some(escaped) = self.peek(0) else {
+            return Err("\\ at end of pattern");
+        };
+        self.at += 1;
+        Ok(match escaped {
+            'd' | 'D' | 'w' | 'W' | 's' | 'S' => None,
+            'n' => Some(0x0a),
+            't' => Some(0x09),
+            'r' => Some(0x0d),
+            'f' => Some(0x0c),
+            'v' => Some(0x0b),
+            'b' => Some(0x08),
+            '0' => Some(0),
+            'x' => self.hex(2).or(Some(u32::from('x'))),
+            'u' => self.hex(4).or(Some(u32::from('u'))),
+            other => Some(u32::from(other)),
+        })
+    }
+
+    fn hex(&mut self, count: usize) -> Option<u32> {
+        let digits: String = self.chars.iter().skip(self.at).take(count).collect();
+        if digits.chars().count() != count || !digits.chars().all(|one| one.is_ascii_hexdigit()) {
+            return None;
+        }
+        self.at += count;
+        u32::from_str_radix(&digits, 16).ok()
+    }
+}
+
+fn quantify(previous: Previous) -> Option<&'static str> {
+    match previous {
+        Previous::Unquantifiable => Some("Nothing to repeat"),
+        Previous::Lookbehind => Some("Invalid quantifier"),
+        Previous::Quantifiable => None,
+    }
 }
 
 impl JsRegex {
@@ -81,17 +343,25 @@ impl JsRegex {
 
     /// `new RegExp(source, flags)`.
     pub fn with_flags(source: &str, flags: &str) -> Result<Self, JsRegexError> {
-        Regex::with_flags(source, flags)
+        let refused = |detail: String| JsRegexError {
+            pattern: source.to_owned(),
+            flags: flags.to_owned(),
+            detail,
+        };
+        // V8's walk first: regress accepts some sources V8 refuses (`\b+`).
+        if let Some(detail) = V8Scan::new(source).first_error() {
+            return Err(refused(detail.to_owned()));
+        }
+        // `d` only asks for match indices, which every match here carries; regress does not
+        // take it.
+        let engine_flags: String = flags.chars().filter(|one| *one != 'd').collect();
+        Regex::with_flags(source, engine_flags.as_str())
             .map(|regex| Self {
                 source: source.to_owned(),
                 flags: flags.to_owned(),
                 regex,
             })
-            .map_err(|error| JsRegexError {
-                pattern: source.to_owned(),
-                flags: flags.to_owned(),
-                detail: v8_detail(source, &error.to_string()),
-            })
+            .map_err(|error| refused(error.to_string()))
     }
 
     pub fn source(&self) -> &str {
@@ -179,5 +449,45 @@ mod tests {
         assert_eq!(regex.exec("packages/core/src").unwrap()[2], None);
         assert!(JsRegex::new(r"\.d\.ts$").unwrap().test("x.d.ts"));
         assert!(JsRegex::new("(").is_err());
+    }
+}
+
+#[cfg(test)]
+mod v8_errors {
+    use super::JsRegex;
+
+    /// Every invalid source in `tests/fixtures/regex/errors.json`, which
+    /// `scripts/rust-parity/dump-regex-errors.mjs` dumps from node, refused in V8's words.
+    #[test]
+    fn refuses_as_v8_does() {
+        let table: serde_json::Value =
+            serde_json::from_str(include_str!("../../tests/fixtures/regex/errors.json")).unwrap();
+        let mut differ = Vec::new();
+        for case in table.as_array().unwrap() {
+            let (pattern, flags) = (
+                case["pattern"].as_str().unwrap(),
+                case["flags"].as_str().unwrap(),
+            );
+            let message = match JsRegex::with_flags(pattern, flags) {
+                Ok(_) => "compiled".to_owned(),
+                Err(error) => error.to_string(),
+            };
+            if message != case["message"].as_str().unwrap() {
+                differ.push(format!(
+                    "{pattern:?}/{flags}: rust {message:?} | v8 {:?}",
+                    case["message"]
+                ));
+            }
+        }
+        assert!(differ.is_empty(), "{}", differ.join("\n"));
+    }
+
+    #[test]
+    fn compiles_what_v8_compiles_in_annex_b() {
+        for source in [
+            "(?=a){2}", "a{", "]", "x{1,", "\\k<a>", "a{,5}", "[a-\\d]", "[\\d-z]",
+        ] {
+            assert!(JsRegex::new(source).is_ok(), "{source}");
+        }
     }
 }

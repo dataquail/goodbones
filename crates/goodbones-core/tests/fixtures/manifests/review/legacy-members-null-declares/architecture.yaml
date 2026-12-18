@@ -1,0 +1,12 @@
+resolve:
+  scopes:
+    - files: "^src/"
+      language: typescript
+tree:
+  src/:
+    layout: open
+    members:
+      - message: m
+        subject: type-members
+        declares: null
+        match: "I*"

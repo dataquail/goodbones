@@ -24,13 +24,15 @@ pub struct YamlProblem {
 }
 
 /// What reading a YAML text fails with.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum YamlError {
     /// The text is not YAML the reader accepts; rendered as the TypeScript reader's
-    /// "does not parse" list.
+    /// "does not parse" list by the manifest reader, which names the file.
+    #[error("the manifest does not parse: {} problem(s)", .0.len())]
     Parse(Vec<YamlProblem>),
     /// The text parsed, and turning it into a value failed: an alias to no anchor, a merge of
     /// something that is not a map. The TypeScript reader throws these as plain errors.
+    #[error("{0}")]
     Compose(String),
 }
 
@@ -227,23 +229,23 @@ struct Composer {
     stack: Vec<Frame>,
     root: Option<Rc<Node>>,
     documents: usize,
+    /// yaml's `errors` for the first document, in document order: duplicate keys, then the
+    /// second document's start.
+    errors: Vec<YamlProblem>,
+    /// yaml's `warnings`, which it lists after the errors: tags that do not resolve.
+    warnings: Vec<YamlProblem>,
 }
 
 impl Composer {
-    fn place(&mut self, node: Rc<Node>) -> Result<(), YamlProblem> {
+    /// Places a node; a duplicate key is recorded, and composing goes on, as yaml lists every one.
+    fn place(&mut self, node: Rc<Node>) {
         match self.stack.last_mut() {
-            None => {
-                self.root = Some(node);
-                Ok(())
-            }
-            Some(Frame::Seq { items, .. }) => {
-                items.push(node);
-                Ok(())
-            }
+            None => self.root = Some(node),
+            Some(Frame::Seq { items, .. }) => items.push(node),
             Some(Frame::Map { pairs, key, .. }) => match key.take() {
                 None => {
-                    if let Some((_, _)) = pairs.iter().find(|(one, _)| same_key(one, &node)) {
-                        return Err(problem(
+                    if pairs.iter().any(|(one, _)| same_key(one, &node)) {
+                        self.errors.push(problem(
                             node.line,
                             node.column,
                             "DUPLICATE_KEY",
@@ -251,14 +253,19 @@ impl Composer {
                         ));
                     }
                     *key = Some(node);
-                    Ok(())
                 }
-                Some(written) => {
-                    pairs.push((written, node));
-                    Ok(())
-                }
+                Some(written) => pairs.push((written, node)),
             },
         }
+    }
+
+    fn unresolved_tag(&mut self, line: usize, column: usize, tag: &Tag) {
+        self.warnings.push(problem(
+            line,
+            column,
+            "TAG_RESOLVE_FAILED",
+            &format!("Unresolved tag: {}", tag_name(tag)),
+        ));
     }
 
     fn anchor(&mut self, id: usize, node: &Rc<Node>) {
@@ -269,30 +276,25 @@ impl Composer {
 
     fn event(&mut self, event: Event<'_>, span: &Span) -> Result<(), YamlError> {
         let (line, column) = position(span);
-        let parse = |one: YamlProblem| YamlError::Parse(vec![one]);
         match event {
             Event::DocumentStart(_) => {
                 self.documents += 1;
                 if self.documents > 1 {
-                    return Err(parse(problem(
+                    self.errors.push(problem(
                         line,
                         column,
                         "MULTIPLE_DOCS",
                         "Source contains multiple documents; please use YAML.parseAllDocuments()",
-                    )));
+                    ));
                 }
                 Ok(())
             }
             Event::Scalar(text, style, anchor, tag) => {
                 let scalar = match &tag {
-                    Some(tag) => resolve_tagged(&text, tag).ok_or_else(|| {
-                        parse(problem(
-                            line,
-                            column,
-                            "TAG_RESOLVE_FAILED",
-                            &format!("Unresolved tag: {}", tag_name(tag)),
-                        ))
-                    })?,
+                    Some(tag) => resolve_tagged(&text, tag).unwrap_or_else(|| {
+                        self.unresolved_tag(line, column, tag);
+                        Scalar::String(text.to_string())
+                    }),
                     None if style == ScalarStyle::Plain && text == "<<" => Scalar::Merge,
                     None if style == ScalarStyle::Plain => resolve_plain(&text),
                     None => Scalar::String(text.into_owned()),
@@ -303,16 +305,12 @@ impl Composer {
                     kind: Kind::Scalar(scalar),
                 });
                 self.anchor(anchor, &node);
-                self.place(node).map_err(parse)
+                self.place(node);
+                Ok(())
             }
             Event::SequenceStart(anchor, tag) => {
                 if let Some(tag) = tag.filter(|one| !(one.handle == CORE && one.suffix == "seq")) {
-                    return Err(parse(problem(
-                        line,
-                        column,
-                        "TAG_RESOLVE_FAILED",
-                        &format!("Unresolved tag: {}", tag_name(&tag)),
-                    )));
+                    self.unresolved_tag(line, column, &tag);
                 }
                 self.stack.push(Frame::Seq {
                     line,
@@ -324,12 +322,7 @@ impl Composer {
             }
             Event::MappingStart(anchor, tag) => {
                 if let Some(tag) = tag.filter(|one| !(one.handle == CORE && one.suffix == "map")) {
-                    return Err(parse(problem(
-                        line,
-                        column,
-                        "TAG_RESOLVE_FAILED",
-                        &format!("Unresolved tag: {}", tag_name(&tag)),
-                    )));
+                    self.unresolved_tag(line, column, &tag);
                 }
                 self.stack.push(Frame::Map {
                     line,
@@ -373,7 +366,8 @@ impl Composer {
                     }
                     None => return Ok(()),
                 };
-                self.place(node).map_err(parse)
+                self.place(node);
+                Ok(())
             }
             Event::Alias(id) => {
                 let target = self
@@ -391,8 +385,8 @@ impl Composer {
                     line,
                     column,
                     kind: Kind::Alias(target),
-                }))
-                .map_err(parse)
+                }));
+                Ok(())
             }
             Event::Nothing | Event::StreamStart | Event::StreamEnd | Event::DocumentEnd => Ok(()),
         }
@@ -405,8 +399,14 @@ fn compose(text: &str) -> Result<Option<Rc<Node>>, YamlError> {
         stack: Vec::new(),
         root: None,
         documents: 0,
+        errors: Vec::new(),
+        warnings: Vec::new(),
     };
     for next in Parser::new_from_str(text) {
+        // Only the first document is read; yaml reports nothing from the others.
+        if composer.documents > 1 {
+            break;
+        }
         match next {
             Ok((event, span)) => composer.event(event, &span)?,
             Err(error) => {
@@ -423,7 +423,12 @@ fn compose(text: &str) -> Result<Option<Rc<Node>>, YamlError> {
             }
         }
     }
-    Ok(composer.root)
+    if composer.errors.is_empty() && composer.warnings.is_empty() {
+        return Ok(composer.root);
+    }
+    let mut problems = composer.errors;
+    problems.extend(composer.warnings);
+    Err(YamlError::Parse(problems))
 }
 
 /// saphyr refuses an alias to no anchor while parsing; the TypeScript reader says so this way,

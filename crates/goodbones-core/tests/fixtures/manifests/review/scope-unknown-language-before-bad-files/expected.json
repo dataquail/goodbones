@@ -1,0 +1,7 @@
+{
+  "files": [
+    "architecture.yaml"
+  ],
+  "error": "architecture.yaml: resolve scope \"^lib/\" names the language \"cobol\", and no language pack by that name is loaded (loaded: typescript).",
+  "probeFacts": []
+}

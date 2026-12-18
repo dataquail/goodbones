@@ -7,11 +7,11 @@
 use indexmap::IndexMap;
 
 use crate::kernel::facts::BindingKind;
-use crate::kernel::js_regex::JsRegex;
+use crate::kernel::js_regex::{JsRegex, JsRegexError};
 use crate::kernel::manifest_path::{ManifestPath, Segment};
 use crate::modules::manifest::domain::expand::{Substitution, fragment_of};
 use crate::modules::manifest::domain::glob::{
-    CaptureIndex, GlobCompilation, GlobOptions, anchored, glob_to_regex_source, prefixed,
+    CaptureIndex, GlobCompilation, GlobError, GlobOptions, anchored, glob_to_regex_source, prefixed,
 };
 use crate::modules::manifest::domain::manifest::{
     Globs, ImportsSpec, Manifest, ManifestNode, NamingSpec, SurfaceConvention,
@@ -39,12 +39,27 @@ pub struct ProbeLanguage {
     pub extensions: Vec<String>,
 }
 
-/// A thrown sentence, as the TypeScript engine's `lowerManifest` throws it.
-pub type Thrown = String;
+/// A sentence the TypeScript engine's `lowerManifest` throws rather than returns: a refusal,
+/// a glob naming an undeclared capture, or a pattern `new RegExp` refuses.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[error("{0}")]
+pub struct Thrown(pub String);
+
+impl From<GlobError> for Thrown {
+    fn from(error: GlobError) -> Self {
+        Self(error.0)
+    }
+}
+
+impl From<JsRegexError> for Thrown {
+    fn from(error: JsRegexError) -> Self {
+        Self(error.to_string())
+    }
+}
 
 /// `new RegExp(source)`, or the `SyntaxError` the TypeScript engine would throw.
 fn js_regex(source: &str) -> Result<JsRegex, Thrown> {
-    JsRegex::new(source).map_err(|error| error.to_string())
+    JsRegex::new(source).map_err(Thrown::from)
 }
 
 fn is_folder_key(key: &str) -> bool {
@@ -57,8 +72,25 @@ fn strip_slash(key: &str) -> &str {
 
 /// `key.split(/\s*\|\s*/)`, each with its trailing slash stripped, empties dropped.
 fn alternatives_of(key: &str) -> Vec<String> {
-    key.split('|')
-        .map(|one| strip_slash(one.trim_matches(is_js_space)).to_owned())
+    // `key.split(/\s*\|\s*/)`: only the space around a `|` goes, not the key's own ends.
+    let parts: Vec<&str> = key.split('|').collect();
+    let last = parts.len().saturating_sub(1);
+    parts
+        .iter()
+        .enumerate()
+        .map(|(index, one)| {
+            let one = if index > 0 {
+                one.trim_start_matches(is_js_space)
+            } else {
+                one
+            };
+            let one = if index < last {
+                one.trim_end_matches(is_js_space)
+            } else {
+                one
+            };
+            strip_slash(one).to_owned()
+        })
         .filter(|one| !one.is_empty())
         .collect()
 }
@@ -271,7 +303,7 @@ fn violating_sample_for(spec: Naming<'_>, rule_name: &str) -> Result<String, Thr
     match spec {
         Naming::Named(name) => convention(name)
             .map(|one| one.violating.to_owned())
-            .ok_or_else(|| format!("unknown naming convention \"{name}\"")),
+            .ok_or_else(|| Thrown(format!("unknown naming convention \"{name}\""))),
         Naming::Like => Ok("zzprobestray".to_owned()),
         Naming::Regex(regex) => {
             let matcher = js_regex(regex)?;
@@ -280,9 +312,9 @@ fn violating_sample_for(spec: Naming<'_>, rule_name: &str) -> Result<String, Thr
                 .find(|candidate| !matcher.test(candidate))
                 .map(|found| (*found).to_owned())
                 .ok_or_else(|| {
-                    format!(
+                    Thrown(format!(
                         "naming rule \"{rule_name}\" states /{regex}/, which admits every name this compiler can think of. A convention nothing can violate is a rule that never reports."
-                    )
+                    ))
                 })
         }
     }
@@ -295,7 +327,9 @@ fn naming_probe_of(
     probe: &str,
     violating: &str,
 ) -> Result<String, Thrown> {
-    let Some(span) = js_regex(pattern_source)?.group_range(probe, subject) else {
+    // `new RegExp(patternSource, "d")`: the flag is in the error a bad pattern throws.
+    let compiled = JsRegex::with_flags(pattern_source, "d")?;
+    let Some(span) = compiled.group_range(probe, subject) else {
         return Ok(probe.to_owned());
     };
     Ok(format!(
@@ -391,7 +425,7 @@ impl Lowering<'_> {
         captures: &CaptureIndex,
         options: GlobOptions,
     ) -> Result<GlobCompilation, Thrown> {
-        glob_to_regex_source(glob, captures, options)
+        Ok(glob_to_regex_source(glob, captures, options)?)
     }
 
     fn extension_for(&self, folder: &str) -> String {
@@ -431,9 +465,9 @@ impl Lowering<'_> {
             .into_iter()
             .find(|candidate| !compiled.iter().any(|pattern| pattern.test(candidate)))
             .ok_or_else(|| {
-                format!(
+                Thrown(format!(
                     "\"{rule_name}\" admits every file name this compiler can think of, so it enumerates nothing. A folder that does not police its file names is `layout: \"open\"`; say so."
-                )
+                ))
             })
     }
 
@@ -582,9 +616,9 @@ impl Lowering<'_> {
             self.rules.adoption.unrestricted.push(name.to_owned());
         }
         if alternatives.len() > 1 && alternatives.iter().any(|one| one.contains('{')) {
-            return Err(format!(
+            return Err(Thrown(format!(
                 "key \"{key}\" both names several patterns and declares a capture. A capture has to come from one place, so give the capturing pattern its own key."
-            ));
+            )));
         }
 
         let joined_glob = if parent.path_glob.is_empty() {
@@ -761,9 +795,9 @@ impl Lowering<'_> {
                 };
                 let same_as = parent.captures.get(&like.replace(['{', '}'], "")).copied();
                 if same_as.is_none() {
-                    return Err(format!(
+                    return Err(Thrown(format!(
                         "naming at \"{key}\" is like {like}, which no ancestor path declares."
-                    ));
+                    )));
                 }
                 if let (Some(subject), Some(same_as)) = (subject, same_as) {
                     let patterns = naming_compiled
@@ -898,14 +932,13 @@ impl Lowering<'_> {
             && node.imports.as_ref().and_then(|one| one.unrestricted) != Some(true)
             && !has_allowlist
         {
-            return Err(format!(
+            return Err(Thrown(format!(
                 "\"{name}\" states an `imports` policy with no allowlist. If that is deliberate — the tier is not tightened yet and only its prohibitions apply — say `unrestricted: true`, so the gap is a sentence someone wrote rather than an omission nobody noticed."
-            ));
+            )));
         }
 
         let mut narrower_siblings = Vec::new();
         if emits_own_imports && !is_folder {
-            let self_regex = js_regex(&self_pattern)?;
             for (sibling_key, sibling) in sibling_nodes {
                 if sibling_key == key || sibling.imports.is_none() {
                     continue;
@@ -935,7 +968,9 @@ impl Lowering<'_> {
                         },
                         "",
                     );
-                    if !self_regex.test(&their_probe) {
+                    // Compiled here, as `new RegExp(selfPattern)` is, only for a sibling that
+                    // states imports too.
+                    if !js_regex(&self_pattern)?.test(&their_probe) {
                         continue;
                     }
                     if js_regex(&theirs)?.test(&scope_probe) {
@@ -997,10 +1032,10 @@ impl Lowering<'_> {
             for allowed in imported_by.allow.list() {
                 let referenced = captures_written_in(&allowed);
                 if let Some(first_reference) = referenced.first() {
-                    return Err(format!(
+                    return Err(Thrown(format!(
                         "\"{name}\" allows {} in importedBy, but a capture from this node's own path cannot be used there: importedBy patterns are matched against the importing file, and {first_reference} was declared by this file's path. Use a wildcard (the barrel rules are what stop another module reaching in), or move the restriction to that importer's own node as an `imports` allowlist.",
                         referenced.join(", ")
-                    ));
+                    )));
                 }
             }
             let as_target = |glob: &str| -> Result<String, Thrown> {
@@ -1064,8 +1099,9 @@ impl Lowering<'_> {
                     )
                     .map(|compiled| anchored(&compiled.source))
                 })
-                .collect::<Result<Vec<_>, _>>()
+                .collect::<Result<Vec<_>, GlobError>>()
                 .map(PatternList::Many)
+                .map_err(Thrown::from)
         };
 
         for (index, spec) in node.members.iter().flatten().enumerate() {
@@ -1129,9 +1165,9 @@ impl Lowering<'_> {
             .filter(|one| **one)
             .count();
             if demands > 1 {
-                return Err(format!(
+                return Err(Thrown(format!(
                     "surface rule \"{rule_name}\" states more than one of allow, convention and count. A rule makes one demand; write one entry per demand."
-                ));
+                )));
             }
             let kind = spec
                 .kinds
@@ -1173,9 +1209,9 @@ impl Lowering<'_> {
                         Some(count) if count.min.unwrap_or(0.0) > 0.0 => Vec::new(),
                         Some(count) => {
                             let Some(max) = count.max else {
-                                return Err(format!(
+                                return Err(Thrown(format!(
                                     "surface rule \"{rule_name}\" states a count with no minimum and no maximum, which nothing can violate."
-                                ));
+                                )));
                             };
                             // `Array.from({ length: max + 1 })`: ToLength truncates.
                             let length = (max + 1.0).max(0.0).floor();
@@ -1286,6 +1322,7 @@ fn captures_written_in(glob: &str) -> Vec<String> {
 #[allow(clippy::too_many_lines)]
 pub fn lower_manifest(
     manifest: &Manifest,
+    scopes: &[ResolveScope],
     languages: &[ProbeLanguage],
     substitutions: &[Substitution],
 ) -> Result<LoweredRules, Thrown> {
@@ -1293,7 +1330,7 @@ pub fn lower_manifest(
     let aliases = manifest.aliases.as_ref().unwrap_or(&empty_aliases);
     let mut lowering = Lowering {
         aliases,
-        scopes: &manifest.resolve.scopes,
+        scopes,
         languages,
         substitutions,
         rules: LoweredRules {

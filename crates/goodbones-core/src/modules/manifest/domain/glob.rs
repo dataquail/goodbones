@@ -15,6 +15,12 @@ use indexmap::IndexMap;
 /// Capture names to their group numbers, in the order declared.
 pub type CaptureIndex = IndexMap<String, usize>;
 
+/// A glob that refers to a capture no ancestor declared: the sentence the TypeScript engine
+/// throws.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[error("{0}")]
+pub struct GlobError(pub String);
+
 /// What one glob compiled to.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GlobCompilation {
@@ -140,7 +146,7 @@ pub fn glob_to_regex_source(
     glob: &str,
     captures: &CaptureIndex,
     options: GlobOptions,
-) -> Result<GlobCompilation, String> {
+) -> Result<GlobCompilation, GlobError> {
     let mut declared = captures.clone();
     let mut wildcards = Vec::new();
     let mut group = options.next_group;
@@ -163,9 +169,9 @@ pub fn glob_to_regex_source(
                     group += 1;
                 } else {
                     let Some(index) = declared.get(&name) else {
-                        return Err(format!(
+                        return Err(GlobError(format!(
                             "pattern \"{glob}\" references {{{name}}}, which no ancestor path declares"
-                        ));
+                        )));
                     };
                     out.push('$');
                     out.push_str(&index.to_string());

@@ -14,7 +14,9 @@ use crate::kernel::paths;
 use crate::kernel::value::{Object, Value, json_quote};
 use crate::modules::manifest::domain::expand::{Substitution, expand_manifest, origin_of};
 use crate::modules::manifest::domain::schema::{Issue, Schema, check, optional, required};
-use crate::ports::{ExportFix, ResolveScope};
+use crate::ports::ExportFix;
+#[cfg(doc)]
+use crate::ports::ResolveScope;
 
 /// One glob, or several.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -320,11 +322,23 @@ pub struct LimitsSpec {
     pub outside: Option<Globs>,
 }
 
+/// One `resolve.scopes` entry as the manifest writes it. `files` stays a string through
+/// decoding: the TypeScript engine compiles it only once the scope's language is found
+/// (`routesOf`), and a bad one is refused there, so the loader compiles it into the port's
+/// [`ResolveScope`] at the same point.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ResolveScopeSpec {
+    pub files: String,
+    pub language: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub options: Option<serde_json::Value>,
+}
+
 /// How an import specifier becomes a file.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ResolveConfig {
-    pub scopes: Vec<ResolveScope>,
+    pub scopes: Vec<ResolveScopeSpec>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub unresolved: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -702,7 +716,8 @@ fn normalize_legacy_members(input: Value) -> (Value, Vec<String>) {
                         ));
                         let mut spec = spec.clone();
                         spec.insert("subject", Value::String("members".to_owned()));
-                        if !spec.contains_key("declares") {
+                        // `spec.declares ?? [...]`: a null is replaced as an absent key is.
+                        if matches!(spec.get("declares"), None | Some(Value::Null)) {
                             spec.insert(
                                 "declares",
                                 Value::Array(vec![

@@ -273,6 +273,7 @@ fn dump_case(dir: &Path) -> Json {
         config: Some("architecture.json"),
         languages: &languages,
         file_system: &file_system,
+        modules: None,
         extensions: &extensions,
         uninstalled: &[],
         screen: None,

@@ -42,7 +42,7 @@ pub fn migrate_use_case(
         ));
     }
     let read =
-        read_manifest_file(file_system, from).map_err(|error| CliFailure::of_load(&error))?;
+        read_manifest_file(file_system, None, from).map_err(|error| CliFailure::of_load(&error))?;
     // Written only if it decodes: the error names why it would not load as YAML either.
     decode_manifest(
         from,

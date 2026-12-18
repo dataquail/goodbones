@@ -42,7 +42,7 @@ pub fn resolver() -> ModuleResolverFake {
 /// The policy, loaded over the fake pack. Leaked: a test's policy lives as long as the test.
 pub fn policy() -> LoadedPolicy<'static> {
     let fs = FileSystemFake::new(Vec::<String>::new(), &[("architecture.yaml", MANIFEST)]);
-    let read = read_manifest_file(&fs, "architecture.yaml").unwrap();
+    let read = read_manifest_file(&fs, None, "architecture.yaml").unwrap();
     let language: &'static LanguageFake = Box::leak(Box::new(LanguageFake::typescript(
         FactExtractorFake::new(),
         resolver(),

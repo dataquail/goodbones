@@ -69,6 +69,7 @@ fn input_of<'i, 'h>(
         config,
         languages: host.languages,
         file_system: host.file_system,
+        modules: None,
         extensions,
         uninstalled: &[],
         screen: None,

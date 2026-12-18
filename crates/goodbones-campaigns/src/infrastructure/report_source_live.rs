@@ -17,7 +17,8 @@ use crate::modules::detectors::domain::report::{
 };
 use crate::ports::{ReportSource, ReportSpec, ReportUnavailable};
 
-type Indexed = IndexMap<String, Vec<Diagnostic>>;
+/// A report, by the file each diagnostic is on.
+pub type Indexed = IndexMap<String, Vec<Diagnostic>>;
 
 /// One command named as a string and the same one as a list of one are the same report.
 fn key_of(spec: &ReportSpec) -> String {
@@ -36,6 +37,33 @@ fn key_of(spec: &ReportSpec) -> String {
 
 /// The oracle's `MAX_BUFFER`: a command that prints more is killed, and its report unavailable.
 const MAX_BUFFER: usize = 256 * 1024 * 1024;
+
+/// What a report command may print.
+pub const LIMITS: PrintLimits = PrintLimits {
+    stdout: MAX_BUFFER,
+    stderr: None,
+};
+
+/// The report a term's commands or files add up to, each one's text in the order it names them.
+pub fn report_of(
+    spec: &ReportSpec,
+    texts: &[impl AsRef<str>],
+    repo_root: &str,
+) -> Result<Indexed, ReportUnavailable> {
+    let mut diagnostics = Vec::new();
+    for text in texts {
+        diagnostics.extend(
+            parse_report(
+                &spec.format,
+                text.as_ref(),
+                repo_root,
+                spec.pattern.as_deref(),
+            )
+            .map_err(ReportUnavailable::Unparsable)?,
+        );
+    }
+    Ok(index_by_file(unique_diagnostics(diagnostics)))
+}
 
 pub struct ReportSourceLive {
     repo_root: String,
@@ -65,7 +93,7 @@ impl ReportSourceLive {
     fn command_text(&self, command: &str) -> Result<String, ReportUnavailable> {
         let limits = PrintLimits {
             stdout: self.max_buffer,
-            stderr: None,
+            ..LIMITS
         };
         printed_by(&self.repo_root, command, limits)
             .map(|bytes| decode_text(&bytes))
@@ -84,19 +112,7 @@ impl ReportSourceLive {
                 self.file_text(source)?
             });
         }
-        let mut diagnostics = Vec::new();
-        for text in texts {
-            diagnostics.extend(
-                parse_report(
-                    &spec.format,
-                    &text,
-                    &self.repo_root,
-                    spec.pattern.as_deref(),
-                )
-                .map_err(ReportUnavailable::Unparsable)?,
-            );
-        }
-        Ok(index_by_file(unique_diagnostics(diagnostics)))
+        report_of(spec, &texts, &self.repo_root)
     }
 }
 

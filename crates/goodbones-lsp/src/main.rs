@@ -13,8 +13,10 @@ mod composition;
 #[cfg(test)]
 mod families_tests;
 mod hover;
+mod jobs;
 mod matcher;
 mod mount;
+mod options;
 mod overlay;
 mod programs;
 mod ratchets;

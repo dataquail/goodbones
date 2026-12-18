@@ -56,11 +56,20 @@ impl CampaignsHost {
 pub struct Split {
     /// At every evaluation, over the text as typed.
     pub typed: CampaignPolicy,
-    /// Over the files as saved, once the programs have answered.
-    pub saved: CampaignPolicy,
+    /// Each over the files as saved, once the programs it asks have answered.
+    pub saved: Vec<Saved>,
+    /// What all of those ask.
     pub asked: Asked,
     /// Never: they name a command, and this server was told to run none.
     pub withheld: Vec<String>,
+}
+
+/// One campaign that asks other programs.
+pub struct Saved {
+    pub id: String,
+    /// The family, with this campaign alone.
+    pub policy: CampaignPolicy,
+    pub asked: Asked,
 }
 
 fn part(family: &CampaignPolicy, keep: impl Fn(&CompiledCampaign) -> bool) -> CampaignPolicy {
@@ -90,14 +99,25 @@ fn part(family: &CampaignPolicy, keep: impl Fn(&CompiledCampaign) -> bool) -> Ca
 impl Split {
     pub fn of(family: &CampaignPolicy, runs_commands: bool) -> Self {
         let asked_by = |rule: &CompiledCampaign| Asked::by(std::slice::from_ref(rule));
-        let is_withheld = |rule: &CompiledCampaign| !runs_commands && asked_by(rule).runs();
-        let saved = part(family, |rule| {
-            !asked_by(rule).is_empty() && !is_withheld(rule)
-        });
+        let is_withheld =
+            |rule: &CompiledCampaign| !runs_commands && !asked_by(rule).commands().is_empty();
+        let saving: Vec<CompiledCampaign> = family
+            .campaign_rules
+            .iter()
+            .filter(|rule| !asked_by(rule).is_empty() && !is_withheld(rule))
+            .cloned()
+            .collect();
         Self {
             typed: part(family, |rule| asked_by(rule).is_empty()),
-            asked: Asked::by(&saved.campaign_rules),
-            saved,
+            asked: Asked::by(&saving),
+            saved: saving
+                .iter()
+                .map(|rule| Saved {
+                    id: rule.id.clone(),
+                    policy: part(family, |one| one.id == rule.id),
+                    asked: asked_by(rule),
+                })
+                .collect(),
             withheld: family
                 .campaign_rules
                 .iter()
@@ -105,6 +125,11 @@ impl Split {
                 .map(|rule| rule.id.clone())
                 .collect(),
         }
+    }
+
+    /// The campaigns that are judged, whenever each is.
+    pub fn judged(&self) -> impl Iterator<Item = &CampaignPolicy> {
+        std::iter::once(&self.typed).chain(self.saved.iter().map(|one| &one.policy))
     }
 }
 

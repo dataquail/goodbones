@@ -7,8 +7,10 @@ use std::collections::{BTreeMap, HashSet};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::time::Duration;
 
+use goodbones_campaigns::infrastructure::shell::Leash;
 use goodbones_core::infrastructure::is_never_walked;
 use goodbones_core::kernel::ordering::Collation;
+use goodbones_core::kernel::paths;
 use goodbones_core::modules::manifest::infrastructure::manifest_file::MANIFEST_FILENAMES;
 use goodbones_core::ports::Language;
 use goodbones_typescript::typescript_language;
@@ -18,6 +20,7 @@ use lsp_server::{
 use lsp_types::notification::{
     Cancel, DidChangeTextDocument, DidChangeWatchedFiles, DidCloseTextDocument,
     DidOpenTextDocument, DidSaveTextDocument, Exit, Notification as _, PublishDiagnostics,
+    ShowMessage,
 };
 use lsp_types::request::{
     CodeActionRequest, GotoDefinition, HoverRequest, RegisterCapability, Request as _, Shutdown,
@@ -30,10 +33,11 @@ use lsp_types::{
     DidChangeWatchedFilesRegistrationOptions, DidCloseTextDocumentParams,
     DidOpenTextDocumentParams, DidSaveTextDocumentParams, FileChangeType, FileSystemWatcher,
     GlobPattern, GotoDefinitionParams, GotoDefinitionResponse, Hover, HoverContents, HoverParams,
-    HoverProviderCapability, InitializeParams, Location, MarkupContent, MarkupKind, NumberOrString,
-    OneOf, Position, PublishDiagnosticsParams, Range, Registration, RegistrationParams,
-    ServerCapabilities, TextDocumentSyncCapability, TextDocumentSyncKind, Unregistration,
-    UnregistrationParams, Uri, WatchKind, WorkspaceEdit,
+    HoverProviderCapability, InitializeParams, Location, MarkupContent, MarkupKind, MessageType,
+    NumberOrString, OneOf, Position, PublishDiagnosticsParams, Range, Registration,
+    RegistrationParams, RelativePattern, ServerCapabilities, ShowMessageParams,
+    TextDocumentSyncCapability, TextDocumentSyncKind, Unregistration, UnregistrationParams, Uri,
+    WatchKind, WorkspaceEdit,
 };
 use serde::de::DeserializeOwned;
 
@@ -41,8 +45,9 @@ use crate::campaigns::CampaignsHost;
 use crate::composition::{Composition, TypescriptSites};
 use crate::hover::hover_markdown;
 use crate::mount::Mount;
+use crate::options::Options;
 use crate::overlay::Overlay;
-use crate::programs::Answers;
+use crate::programs::Printed;
 use crate::rules::ManifestSite;
 use crate::rust_pack::RustPack;
 use crate::sites::SiteReader;
@@ -77,23 +82,31 @@ pub struct Environment {
     pub collation: Collation,
 }
 
-/// What the client may set in `initializationOptions`.
-#[derive(Debug, Default, serde::Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct Options {
-    roots: Option<Vec<String>>,
-    config: Option<String>,
-    /// Whether the commands a campaign names may be run.
-    commands: Option<bool>,
-}
-
 /// What the server waits for.
 enum Event {
     Heard(Message),
     /// The client's end of the connection is gone, or it said `exit`.
     Closed,
-    /// The campaigns' commands have answered.
-    Ran(Box<Answers>),
+    /// A campaign's command has answered, under the number it was started with.
+    Ran(u64, Printed),
+}
+
+/// The command that is running, if any. Whatever way the server ends, it does not outlive it.
+#[derive(Default)]
+struct Runner(Option<Leash>);
+
+impl Runner {
+    fn stop(&mut self) {
+        if let Some(leash) = self.0.take() {
+            leash.cut();
+        }
+    }
+}
+
+impl Drop for Runner {
+    fn drop(&mut self) {
+        self.stop();
+    }
 }
 
 struct Server<'c, 'a> {
@@ -112,7 +125,10 @@ struct Server<'c, 'a> {
     /// The client takes registrations of files to watch.
     watches: bool,
     /// What it was last asked to watch for the campaigns alone.
-    campaign_globs: Vec<String>,
+    campaign_globs: Vec<GlobPattern>,
+    /// The client takes a pattern relative to a folder.
+    relative_patterns: bool,
+    runner: Runner,
     /// Where what the server waits for is put.
     events: Sender<Event>,
 }
@@ -134,11 +150,7 @@ pub fn run(connection: &Connection, environment: Environment) -> Result<(), Serv
         }
     };
     let mount = Mount::of(&root_of(&params).unwrap_or(environment.cwd));
-    let options: Options = params
-        .initialization_options
-        .clone()
-        .and_then(|value| serde_json::from_value(value).ok())
-        .unwrap_or_default();
+    let options = Options::of(params.initialization_options.as_ref());
     let settings = Settings {
         roots: options.roots.unwrap_or_else(|| Settings::default().roots),
         config: options
@@ -161,7 +173,7 @@ pub fn run(connection: &Connection, environment: Environment) -> Result<(), Serv
         site_readers: &site_readers,
         overlay: &overlay,
         rust: &rust,
-        campaigns: CampaignsHost::new(mount.root(), options.commands.unwrap_or(true)),
+        campaigns: CampaignsHost::new(mount.root(), options.commands),
         collation: &environment.collation,
     };
     let extensions: Vec<String> = languages
@@ -184,13 +196,13 @@ pub fn run(connection: &Connection, environment: Environment) -> Result<(), Serv
         }),
     )?;
 
-    let watches = params
+    let watched = params
         .capabilities
         .workspace
         .as_ref()
-        .and_then(|workspace| workspace.did_change_watched_files)
-        .and_then(|watched| watched.dynamic_registration)
-        .unwrap_or(false);
+        .and_then(|workspace| workspace.did_change_watched_files);
+    let watches = watched.and_then(|one| one.dynamic_registration) == Some(true);
+    let relative_patterns = watched.and_then(|one| one.relative_pattern_support) == Some(true);
 
     let (events, queue) = channel();
     let mut server = Server {
@@ -208,8 +220,19 @@ pub fn run(connection: &Connection, environment: Environment) -> Result<(), Serv
         extensions,
         watches,
         campaign_globs: Vec::new(),
+        relative_patterns,
+        runner: Runner::default(),
         events,
     };
+    for mistake in options.mistakes {
+        server.send(Message::Notification(Notification::new(
+            ShowMessage::METHOD.to_owned(),
+            ShowMessageParams {
+                typ: MessageType::WARNING,
+                message: format!("goodbones: {mistake}"),
+            },
+        )))?;
+    }
     if watches {
         server.register_watchers()?;
     }
@@ -325,10 +348,7 @@ impl Server<'_, '_> {
                 match event {
                     Event::Heard(message) => batch.push(message),
                     Event::Closed => closed = true,
-                    Event::Ran(answers) => {
-                        self.workspace.ran(*answers);
-                        self.dirty = true;
-                    }
+                    Event::Ran(id, said) => self.ran(id, said),
                 }
             }
             if self.handle(batch, queue)? || closed {
@@ -344,35 +364,86 @@ impl Server<'_, '_> {
             self.workspace.load();
             self.reload = false;
             self.dirty = true;
-            self.watch_for_campaigns()?;
         }
         if self.dirty {
-            self.run_commands();
             self.workspace.evaluate();
             self.dirty = false;
             self.publish()?;
+            // An evaluation may have loaded the policy again, over a Rust workspace that moved.
+            self.watch_for_campaigns()?;
         }
+        // After what the last command said is published: the next never holds it up.
+        self.run_commands();
         Ok(())
     }
 
-    /// Starts the campaigns' commands when they are due, on a thread of their own: nothing the
-    /// editor asks waits for them.
+    /// Starts the campaigns' next command when one is due, on a thread of its own: nothing the
+    /// editor asks waits for it. One the policy no longer names is killed.
     fn run_commands(&mut self) {
-        let Some(run) = self.workspace.next_run() else {
+        // A policy that does not load names nothing, and takes nothing back either.
+        let Some(commands) = self.workspace.commands() else {
             return;
         };
+        let programs = self.workspace.programs();
+        if programs.jobs.borrow_mut().name(commands) {
+            self.runner.stop();
+        }
+        let Some(job) = programs.next() else {
+            return;
+        };
+        let leash = Leash::default();
+        self.runner.0 = Some(leash.clone());
         let events = self.events.clone();
+        let repo_root = self.mount.root().to_owned();
         std::thread::spawn(move || {
+            let said = job.command.run(&repo_root, &leash);
             // Nobody listens once the server has stopped.
-            let _ = events.send(Event::Ran(Box::new(run.answer())));
+            let _ = events.send(Event::Ran(job.id, said));
         });
+    }
+
+    fn ran(&mut self, id: u64, said: Printed) {
+        let programs = self.workspace.programs();
+        if programs.jobs.borrow_mut().finished(id, said) {
+            self.runner.0 = None;
+            self.dirty = true;
+        }
+    }
+
+    /// What the client is to watch for the policy's campaigns alone.
+    fn campaign_patterns(&self) -> Vec<GlobPattern> {
+        let reports = self.workspace.report_files().into_iter().map(|file| {
+            let named = self.mount.named_of(&file);
+            // Each character a glob gives a meaning stands for any one character.
+            let literal = |path: &str| path.replace(['*', '?', '[', ']', '{', '}', '!'], "?");
+            let base = self
+                .relative_patterns
+                .then(|| uri_of(&paths::dirname(&named)))
+                .flatten();
+            match base {
+                Some(base_uri) => GlobPattern::Relative(RelativePattern {
+                    base_uri: OneOf::Right(base_uri),
+                    pattern: literal(&paths::basename(&named)),
+                }),
+                // Without one a client tests a pattern against the whole path.
+                None => {
+                    let relative = self.workspace.relative(&file);
+                    GlobPattern::String(format!(
+                        "**/{}",
+                        literal(relative.trim_start_matches("../"))
+                    ))
+                }
+            }
+        });
+        let sources = self.workspace.campaign_globs().into_iter();
+        sources.map(GlobPattern::String).chain(reports).collect()
     }
 
     /// Asks the client to watch what only the policy's campaigns read, in place of what the last
     /// policy's did.
     fn watch_for_campaigns(&mut self) -> Result<(), ServerError> {
         const ID: &str = "goodbones-campaign-files";
-        let globs = self.workspace.campaign_globs();
+        let globs = self.campaign_patterns();
         if !self.watches || globs == self.campaign_globs {
             return Ok(());
         }
@@ -392,7 +463,7 @@ impl Server<'_, '_> {
             let watchers = globs
                 .iter()
                 .map(|glob| FileSystemWatcher {
-                    glob_pattern: GlobPattern::String(glob.clone()),
+                    glob_pattern: glob.clone(),
                     kind: None,
                 })
                 .collect();
@@ -517,6 +588,7 @@ impl Server<'_, '_> {
             }
             match message {
                 Message::Request(request) if request.method == Shutdown::METHOD => {
+                    self.runner.stop();
                     self.send(Message::Response(Response::new_ok(request.id, ())))?;
                     // Nothing but `exit` may follow.
                     if !batch.any(|message| is_exit(&message)) {
@@ -524,7 +596,7 @@ impl Server<'_, '_> {
                             match event {
                                 Event::Heard(message) if is_exit(&message) => break,
                                 Event::Closed => break,
-                                Event::Heard(_) | Event::Ran(_) => {}
+                                Event::Heard(_) | Event::Ran(..) => {}
                             }
                         }
                     }
@@ -635,7 +707,7 @@ impl Server<'_, '_> {
         let path = self.workspace.absolute(&relative);
         if self.workspace.is_ledger(&path) {
             // The ledgers are read as the policy loads, and a command may read them too.
-            self.workspace.saved();
+            self.workspace.ledger_moved();
             self.reload = true;
         }
         if self.reload {
@@ -648,6 +720,7 @@ impl Server<'_, '_> {
         if self.workspace.would_walk(&relative) {
             if change == FileChangeType::CHANGED {
                 self.workspace.touched(&relative);
+                self.workspace.disk_moved();
                 self.dirty = true;
             } else {
                 // A file created or deleted changes the walk, and what the resolvers have seen.
@@ -658,6 +731,7 @@ impl Server<'_, '_> {
         if self.workspace.is_indexed(&relative) {
             if change == FileChangeType::CHANGED && self.workspace.is_loaded() {
                 self.workspace.touched(&relative);
+                self.workspace.disk_moved();
                 self.dirty = true;
             } else {
                 self.reload = true;
@@ -691,6 +765,11 @@ impl Server<'_, '_> {
             .workspace
             .campaigns_ask(&relative, change != FileChangeType::CHANGED)
         {
+            self.workspace.disk_moved();
+            self.dirty = true;
+        }
+        if change == FileChangeType::CREATED && self.workspace.may_hold_crates(&relative) {
+            self.workspace.index_moved();
             self.dirty = true;
         }
     }

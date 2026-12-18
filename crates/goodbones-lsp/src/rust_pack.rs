@@ -5,7 +5,6 @@
 //! the index has moved.
 
 use std::cell::RefCell;
-use std::collections::BTreeMap;
 use std::rc::Rc;
 
 use goodbones_core::kernel::errors::ScopeInvalid;
@@ -21,16 +20,22 @@ use goodbones_rust::{
 };
 
 use crate::sites::{Placed, SiteBinding, SiteEdge, SiteReader, Sites, Span};
+use crate::text::is_or_holds;
 
 pub struct RustPack<'fs> {
     file_system: &'fs dyn FileSystem,
     /// Answers what no tree changes: the extensions, the kinds.
     shape: RustLanguage<'fs>,
     held: RefCell<Rc<RustLanguage<'fs>>>,
-    /// Each workspace manifest the policy reads an index from, and the index it was given; `None`
-    /// for one that could not be read.
-    asked: RefCell<BTreeMap<String, Option<Rc<WorkspaceIndex>>>>,
+    /// Each workspace manifest an index was read from, and what it gave, in the order they were
+    /// first asked for: a file two indexes hold is read over the first.
+    asked: RefCell<Vec<(String, Given)>>,
+    /// The manifests the scopes of the policy loaded last name, in their order.
+    scoped: RefCell<Vec<String>>,
 }
+
+/// An index, or why there is none.
+type Given = Result<Rc<WorkspaceIndex>, String>;
 
 /// Whether the pack reads a file: a Rust source, or a `Cargo.toml`.
 pub fn is_rust_input(file: &str) -> bool {
@@ -41,13 +46,18 @@ pub fn is_rust(file: &str) -> bool {
     paths::extname(file) == ".rs"
 }
 
+fn given(index: &Result<Rc<WorkspaceIndex>, IndexUnreadable>) -> Given {
+    index.as_ref().map(Rc::clone).map_err(ToString::to_string)
+}
+
 impl<'fs> RustPack<'fs> {
     pub fn new(file_system: &'fs dyn FileSystem) -> Self {
         Self {
             file_system,
             shape: rust_language(file_system),
             held: RefCell::new(Rc::new(rust_language(file_system))),
-            asked: RefCell::new(BTreeMap::new()),
+            asked: RefCell::new(Vec::new()),
+            scoped: RefCell::new(Vec::new()),
         }
     }
 
@@ -58,10 +68,10 @@ impl<'fs> RustPack<'fs> {
     /// The index read from a workspace manifest, in the tree's current state.
     pub fn index(&self, manifest: &str) -> Result<Rc<WorkspaceIndex>, IndexUnreadable> {
         let index = self.held().rust_extractor().index(manifest);
-        self.asked
-            .borrow_mut()
-            .entry(manifest.to_owned())
-            .or_insert_with(|| index.as_ref().ok().cloned());
+        let mut asked = self.asked.borrow_mut();
+        if !asked.iter().any(|(one, _)| one == manifest) {
+            asked.push((manifest.to_owned(), given(&index)));
+        }
         index
     }
 
@@ -74,15 +84,13 @@ impl<'fs> RustPack<'fs> {
     /// facts and the resolvers made from the old ones are then out of date.
     pub fn refresh(&self) -> bool {
         let fresh = rust_language(self.file_system);
-        let now: BTreeMap<String, Option<Rc<WorkspaceIndex>>> = self
+        let now: Vec<(String, Given)> = self
             .asked
             .borrow()
-            .keys()
-            .map(|manifest| {
-                (
-                    manifest.clone(),
-                    fresh.rust_extractor().index(manifest).ok(),
-                )
+            .iter()
+            .map(|(manifest, _)| {
+                let index = fresh.rust_extractor().index(manifest);
+                (manifest.clone(), given(&index))
             })
             .collect();
         if now == *self.asked.borrow() {
@@ -91,6 +99,73 @@ impl<'fs> RustPack<'fs> {
         *self.held.borrow_mut() = Rc::new(fresh);
         *self.asked.borrow_mut() = now;
         true
+    }
+
+    /// A policy is about to be loaded: its scopes are to be named again.
+    pub fn loading(&self) {
+        self.scoped.borrow_mut().clear();
+    }
+
+    /// Whether the indexes read so far are those the policy just loaded names, in its order, with
+    /// at most the default one and the cargo family's after them. When not, they are all
+    /// forgotten: a file would be read over an index nothing names any more, so what came from
+    /// them, the policy's resolvers included, is to be made again.
+    pub fn holds_only(&self, cargo: Option<&str>) -> bool {
+        let scoped = self.scoped.borrow();
+        let rust = !scoped.is_empty();
+        let kept = {
+            let asked = self.asked.borrow();
+            let mut names = asked.iter().map(|(one, _)| one.as_str());
+            scoped.iter().all(|one| names.next() == Some(one))
+                && names.all(|one| (rust && one == DEFAULT_MANIFEST) || Some(one) == cargo)
+        };
+        if !kept {
+            *self.held.borrow_mut() = Rc::new(rust_language(self.file_system));
+            self.asked.borrow_mut().clear();
+        }
+        kept
+    }
+
+    /// The folder of each crate the indexes hold, repo-relative.
+    fn crate_dirs(&self) -> Vec<String> {
+        self.asked
+            .borrow()
+            .iter()
+            .filter_map(|(_, index)| index.as_ref().ok())
+            .flat_map(|index| index.crates.iter().map(|one| one.dir.clone()))
+            .collect()
+    }
+
+    /// Whether a folder is a crate's, or holds one.
+    pub fn holds_a_crate(&self, folder: &str) -> bool {
+        self.crate_dirs().iter().any(|dir| is_or_holds(folder, dir))
+    }
+
+    /// Whether a path is in the `target` a build fills: one beside a `Cargo.toml`, which a crate
+    /// that happens to be named `target` is not.
+    pub fn is_build_output(&self, path: &str) -> bool {
+        if !self.is_asked() {
+            return false;
+        }
+        let crates = self.crate_dirs();
+        // Under the innermost crate there is, if any: what is above it was written by hand.
+        let own = crates
+            .iter()
+            .filter(|dir| !dir.is_empty() && is_or_holds(dir, path))
+            .map(String::len)
+            .max()
+            .unwrap_or(0);
+        path.match_indices("target")
+            .filter(|(at, _)| *at >= own)
+            .any(|(at, name)| {
+                let before = path.get(..at).unwrap_or("");
+                let after = path.get(at + name.len()..).unwrap_or("");
+                (before.is_empty() || before.ends_with('/'))
+                    && (after.is_empty() || after.starts_with('/'))
+                    && self
+                        .file_system
+                        .exists(&format!("{before}{DEFAULT_MANIFEST}"))
+            })
     }
 
     fn read(&self, file: &str, text: &str) -> ReadFacts {
@@ -149,6 +224,10 @@ impl Language for RustPack<'_> {
         scope: &ResolveScope,
     ) -> Result<Box<dyn ModuleResolver>, ScopeInvalid> {
         if let Ok(options) = decode_rust_scope_options(scope) {
+            let mut scoped = self.scoped.borrow_mut();
+            if !scoped.contains(&options.manifest) {
+                scoped.push(options.manifest.clone());
+            }
             let _ = self.index(&options.manifest);
         }
         self.held().make_resolver(repo_root, scope)
@@ -248,5 +327,64 @@ impl SiteReader for RustPack<'_> {
 
     fn parses(&self, file: &str, text: &str) -> Option<bool> {
         is_rust_input(file).then(|| parses(file, text))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use goodbones_core::kernel::js_regex::JsRegex;
+    use goodbones_core::ports::{Language, ResolveScope};
+
+    use super::RustPack;
+    use crate::overlay::Overlay;
+
+    fn scope(manifest: &str) -> ResolveScope {
+        ResolveScope {
+            files: JsRegex::new("").unwrap(),
+            language: "rust".to_owned(),
+            options: Some(serde_json::json!({ "manifest": manifest })),
+        }
+    }
+
+    #[test]
+    fn an_index_no_scope_names_any_more_is_forgotten() {
+        let dir = tempfile::tempdir().unwrap();
+        for at in ["Cargo.toml", "alt/Cargo.toml"] {
+            let file = dir.path().join(at);
+            std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+            std::fs::write(file, "[workspace]\nmembers = []\n").unwrap();
+        }
+        let root = dir.path().to_string_lossy().into_owned();
+        let overlay = Overlay::new(&root);
+        let pack = RustPack::new(&overlay);
+        let load = |manifests: &[&str]| {
+            pack.loading();
+            for one in manifests {
+                pack.make_resolver(&root, &scope(one)).ok().unwrap();
+            }
+        };
+        let asked = || -> Vec<String> {
+            let asked = pack.asked.borrow();
+            asked.iter().map(|(one, _)| one.clone()).collect()
+        };
+        load(&["alt/Cargo.toml"]);
+        assert!(pack.holds_only(None));
+        // A file no scope's index places asks for the default one.
+        let _ = pack.read("a.rs", "");
+        load(&["alt/Cargo.toml"]);
+        assert!(pack.holds_only(None));
+        assert_eq!(asked(), ["alt/Cargo.toml", "Cargo.toml"]);
+
+        load(&["Cargo.toml"]);
+        assert!(!pack.holds_only(None));
+        load(&["Cargo.toml"]);
+        assert!(pack.holds_only(None));
+        assert_eq!(asked(), ["Cargo.toml"]);
+
+        load(&[]);
+        assert!(pack.holds_only(Some("Cargo.toml")));
+        load(&[]);
+        assert!(!pack.holds_only(None));
+        assert!(!pack.is_asked());
     }
 }

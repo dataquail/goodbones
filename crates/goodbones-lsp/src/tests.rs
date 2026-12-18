@@ -320,6 +320,10 @@ pub struct Client {
     connection: Connection,
     next: i32,
     diagnostics: HashMap<String, Vec<Diagnostic>>,
+    /// What the server asked to be shown.
+    pub shown: Vec<String>,
+    /// What it last registered under each id, less what it took back.
+    pub registered: HashMap<String, Value>,
 }
 
 impl Client {
@@ -329,6 +333,28 @@ impl Client {
                 serde_json::from_value(notification.params).unwrap();
             self.diagnostics
                 .insert(path_of(&params.uri).unwrap(), params.diagnostics);
+        } else if notification.method == "window/showMessage" {
+            let message = notification.params["message"].as_str().unwrap();
+            self.shown.push(message.to_owned());
+        }
+    }
+
+    fn registration(&mut self, request: &Request) {
+        let id = |one: &Value| one["id"].as_str().unwrap().to_owned();
+        for one in request.params["registrations"]
+            .as_array()
+            .into_iter()
+            .flatten()
+        {
+            self.registered
+                .insert(id(one), one["registerOptions"].clone());
+        }
+        for one in request.params["unregisterations"]
+            .as_array()
+            .into_iter()
+            .flatten()
+        {
+            self.registered.remove(&id(one));
         }
     }
 
@@ -348,7 +374,8 @@ impl Client {
                 Message::Response(response) if response.id == id => return response,
                 Message::Notification(notification) => self.take(notification),
                 Message::Request(request) => {
-                    // `client/registerCapability`: accept it.
+                    // `client/registerCapability`, or its opposite: accept it.
+                    self.registration(&request);
                     self.connection
                         .sender
                         .send(Message::Response(Response::new_ok(request.id, Value::Null)))
@@ -422,6 +449,12 @@ pub fn serve(root: &Path, roots: &[&str], body: impl FnOnce(&mut Client)) {
 }
 
 pub fn serve_with(root: &Path, options: &Value, body: impl FnOnce(&mut Client)) {
+    let watched = json!({ "dynamicRegistration": true });
+    serve_as(root, options, &watched, body);
+}
+
+/// `watched` is what the client says it can do with files it is asked to watch.
+pub fn serve_as(root: &Path, options: &Value, watched: &Value, body: impl FnOnce(&mut Client)) {
     let (server_end, client_end) = Connection::memory();
     std::thread::scope(|scope| {
         let server = scope.spawn(move || {
@@ -440,12 +473,14 @@ pub fn serve_with(root: &Path, options: &Value, body: impl FnOnce(&mut Client)) 
             connection: client_end,
             next: 0,
             diagnostics: HashMap::new(),
+            shown: Vec::new(),
+            registered: HashMap::new(),
         };
         let initialized = client.request(
             "initialize",
             json!({
                 "capabilities": {
-                    "workspace": { "didChangeWatchedFiles": { "dynamicRegistration": true } },
+                    "workspace": { "didChangeWatchedFiles": watched },
                 },
                 "workspaceFolders": [{
                     "uri": uri_of(&root.to_string_lossy()).unwrap().as_str(),

@@ -9,8 +9,8 @@ use lsp_types::{Diagnostic, DiagnosticSeverity, FileChangeType, NumberOrString};
 use serde_json::{Value, json};
 
 use crate::tests::{
-    Client, LEDGERED, errors_at, expected, opened, owned, root_of, serve, serve_with, watched,
-    write,
+    Client, LEDGERED, errors_at, expected, opened, owned, root_of, serve, serve_as, serve_with,
+    watched, write,
 };
 
 const ROOTS: [&str; 2] = ["src", "crates"];
@@ -536,6 +536,9 @@ fn a_command_still_running_holds_nothing_up_and_the_manifest_says_it_is_awaited(
             !with_code(client.at(&root, "src/fine.ts"), code).is_empty()
         });
         assert!(!waiting(client));
+        until(client, "the one more run", |_| runs(&root) == 2);
+        std::thread::sleep(Duration::from_millis(100));
+        client.sync();
         assert_eq!(runs(&root), 2);
     });
 }
@@ -588,6 +591,460 @@ fn a_report_file_is_read_again_when_it_is_written() {
         watched(client, &root, "errors.txt", FileChangeType::CHANGED);
         client.sync();
         assert!(with_code(client.at(&root, "src/fine.ts"), code).is_empty());
+        assert_eq!(client.published(), expected(&root, &owned(&ROOTS)));
+    });
+}
+
+#[cfg(unix)]
+const TSC: &str = "campaign/type-errors/tsc";
+
+/// Replaces the manifest on the disk, and says so.
+#[cfg(unix)]
+fn rewrite(client: &mut Client, root: &Path, from: &str, to: &str) {
+    let manifest = std::fs::read_to_string(root.join("architecture.yaml")).unwrap();
+    assert!(manifest.contains(from), "{from}");
+    write(root, "architecture.yaml", &manifest.replace(from, to));
+    watched(client, root, "architecture.yaml", FileChangeType::CHANGED);
+    client.sync();
+}
+
+/// The report's script, waiting for a file named `go` before it answers.
+#[cfg(unix)]
+const GATED: &str =
+    "echo ran >> runs.log\nwhile [ ! -f go ]; do sleep 0.01; done\ncat errors.txt\n";
+
+#[cfg(unix)]
+fn reported(client: &Client, root: &Path) -> bool {
+    !with_code(client.at(root, "src/fine.ts"), TSC).is_empty()
+}
+
+#[cfg(unix)]
+#[test]
+fn a_mistake_in_another_option_does_not_let_commands_run() {
+    let dir = fixture();
+    let root = root_of(&dir);
+    with_commands(&root);
+    // `packages` is walked then, so that there is a walk to make.
+    std::fs::create_dir(root.join("packages")).unwrap();
+    for options in [
+        json!({ "roots": "src", "commands": false }),
+        json!({ "roots": ["src"], "commands": "false" }),
+        json!("commands: false"),
+    ] {
+        serve_with(&root, &options, |client| {
+            saved(client, &root, "src/fine.ts");
+            client.sync();
+            assert_eq!(client.shown.len(), 1, "{options}: {:?}", client.shown);
+        });
+    }
+    std::thread::sleep(Duration::from_millis(100));
+    assert_eq!(runs(&root), 0);
+}
+
+#[cfg(unix)]
+#[test]
+fn a_rust_edit_typed_while_a_command_runs_does_not_run_it_again() {
+    let dir = fixture();
+    let root = root_of(&dir);
+    with_commands(&root);
+    write(&root, "report.sh", GATED);
+    serve(&root, &ROOTS, |client| {
+        let kernel = Client::uri(&root, "crates/kernel/src/lib.rs");
+        for text in ["pub mod bus {\n    pub struct Bus;\n}\n", "pub mod bus;\n"] {
+            opened(client, &kernel, text);
+            client.sync();
+        }
+        write(&root, "go", "");
+        until(client, "the report", |client| reported(client, &root));
+        std::thread::sleep(Duration::from_millis(100));
+        client.sync();
+        assert_eq!(runs(&root), 1);
+    });
+}
+
+#[cfg(unix)]
+#[test]
+fn a_save_while_the_policy_does_not_load_is_not_forgotten() {
+    let dir = fixture();
+    let root = root_of(&dir);
+    with_commands(&root);
+    serve(&root, &ROOTS, |client| {
+        until(client, "the first report", |client| reported(client, &root));
+        rewrite(client, &root, "tree:\n", "tree: 7\ntrees:\n");
+        assert!(!reported(client, &root));
+        write(&root, "errors.txt", "src/old.ts(2,1): error TS1: no.\n");
+        saved(client, &root, "src/fine.ts");
+        client.sync();
+        assert_eq!(runs(&root), 1);
+        rewrite(client, &root, "tree: 7\ntrees:\n", "tree:\n");
+        until(client, "the second report", |client| {
+            !with_code(client.at(&root, "src/old.ts"), TSC).is_empty()
+        });
+        assert_eq!(runs(&root), 2);
+        assert_eq!(client.published(), expected(&root, &owned(&ROOTS)));
+    });
+}
+
+#[cfg(unix)]
+#[test]
+fn a_command_changed_and_changed_back_has_its_answer() {
+    let dir = fixture();
+    let root = root_of(&dir);
+    with_commands(&root);
+    write(&root, "other.sh", "echo other >> other.log\nsleep 600\n");
+    serve(&root, &ROOTS, |client| {
+        until(client, "the first report", |client| reported(client, &root));
+        rewrite(
+            client,
+            &root,
+            "command: sh report.sh",
+            "command: sh other.sh",
+        );
+        until(client, "the other", |_| root.join("other.log").exists());
+        rewrite(
+            client,
+            &root,
+            "command: sh other.sh",
+            "command: sh report.sh",
+        );
+        assert!(reported(client, &root));
+        assert!(!said_to_wait(client, &root));
+        assert_eq!(runs(&root), 1);
+        assert_eq!(client.published(), expected(&root, &owned(&ROOTS)));
+    });
+}
+
+#[cfg(unix)]
+fn said_to_wait(client: &Client, root: &Path) -> bool {
+    with_code(client.at(root, "architecture.yaml"), "campaign/type-errors")
+        .iter()
+        .any(|one| one.message.contains("is judged once"))
+}
+
+#[cfg(unix)]
+#[test]
+fn saving_without_pause_does_not_starve_the_report() {
+    let dir = fixture();
+    let root = root_of(&dir);
+    with_commands(&root);
+    write(
+        &root,
+        "report.sh",
+        "echo ran >> runs.log\nsleep 0.05\ncat errors.txt\n",
+    );
+    serve(&root, &ROOTS, |client| {
+        let start = Instant::now();
+        while !reported(client, &root) {
+            assert!(start.elapsed() < Duration::from_secs(30), "starved");
+            saved(client, &root, "src/fine.ts");
+            client.sync();
+        }
+    });
+}
+
+#[cfg(unix)]
+#[test]
+fn a_command_that_never_ends_is_killed_once_the_manifest_does_not_name_it() {
+    let dir = fixture();
+    let root = root_of(&dir);
+    with_commands(&root);
+    write(
+        &root,
+        "hangs.sh",
+        "sleep 600 & echo $! > pid.tmp; mv pid.tmp pid; wait\n",
+    );
+    rewrite_quietly(&root, "command: sh report.sh", "command: sh hangs.sh");
+    serve(&root, &ROOTS, |client| {
+        until(client, "it starts", |_| root.join("pid").exists());
+        assert!(alive(&root));
+        assert!(said_to_wait(client, &root));
+        rewrite(
+            client,
+            &root,
+            "command: sh hangs.sh",
+            "command: sh report.sh",
+        );
+        until(client, "the one named now", |client| {
+            reported(client, &root)
+        });
+        until(client, "the other is gone", |_| !alive(&root));
+    });
+}
+
+#[cfg(unix)]
+fn rewrite_quietly(root: &Path, from: &str, to: &str) {
+    let manifest = std::fs::read_to_string(root.join("architecture.yaml")).unwrap();
+    assert!(manifest.contains(from), "{from}");
+    write(root, "architecture.yaml", &manifest.replace(from, to));
+}
+
+/// Whether the process whose number `pid` holds is still there.
+#[cfg(unix)]
+fn alive(root: &Path) -> bool {
+    let pid = std::fs::read_to_string(root.join("pid")).unwrap();
+    let out = std::process::Command::new("ps")
+        .args(["-o", "state=", "-p", pid.trim()])
+        .output()
+        .unwrap();
+    !out.stdout.is_empty() && !out.stdout.starts_with(b"Z")
+}
+
+#[cfg(unix)]
+#[test]
+fn a_policy_loaded_by_an_evaluation_is_the_one_run_and_watched_for() {
+    let dir = fixture();
+    let root = root_of(&dir);
+    serve(&root, &ROOTS, |client| {
+        assert!(!client.registered.contains_key("goodbones-campaign-files"));
+        // On the disk with its event still to come, when an edit loads the policy again.
+        with_commands(&root);
+        rewrite_quietly(
+            &root,
+            "match: { report: { command: sh report.sh, format: tsc } }",
+            "match: { any: [{ report: { command: sh report.sh, format: tsc } }, { report: { file: more.txt, format: tsc } }] }",
+        );
+        write(&root, "more.txt", "");
+        opened(
+            client,
+            &Client::uri(&root, "crates/kernel/src/lib.rs"),
+            "pub mod bus {\n    pub struct Bus;\n}\n",
+        );
+        client.sync();
+        assert!(client.registered.contains_key("goodbones-campaign-files"));
+        until(client, "the report", |client| reported(client, &root));
+        assert_eq!(runs(&root), 1);
+    });
+}
+
+#[cfg(unix)]
+#[test]
+fn what_a_campaign_no_longer_asks_goes_while_its_command_still_runs() {
+    let dir = fixture();
+    let root = root_of(&dir);
+    with_commands(&root);
+    serve(&root, &ROOTS, |client| {
+        until(client, "the first report", |client| reported(client, &root));
+        // The next run answers only once it is let.
+        write(&root, "report.sh", GATED);
+        saved(client, &root, "src/fine.ts");
+        until(client, "the second run", |_| runs(&root) == 2);
+        assert!(reported(client, &root));
+
+        // The same command, for another objective: the first one's findings are nobody's.
+        rewrite(client, &root, "      tsc:\n", "      checks:\n");
+        assert!(!reported(client, &root));
+        rewrite(client, &root, "      checks:\n", "      tsc:\n");
+        // The campaign gone, all it held goes, and its command with it.
+        rewrite(client, &root, "  type-errors:\n", "  other-errors:\n");
+        assert!(
+            with_code(
+                client.at(&root, "architecture.yaml"),
+                "campaign/type-errors"
+            )
+            .is_empty()
+        );
+        write(&root, "go", "");
+    });
+}
+
+#[cfg(unix)]
+#[test]
+fn a_ledger_is_held_to_the_answers_there_are_without_waiting_for_a_command() {
+    let dir = fixture();
+    let root = root_of(&dir);
+    with_commands(&root);
+    serve(&root, &ROOTS, |client| {
+        until(client, "the first report", |client| reported(client, &root));
+        let severity = |client: &Client| {
+            with_code(client.at(&root, "src/fine.ts"), TSC)
+                .first()
+                .and_then(|one| one.severity)
+        };
+        assert_eq!(severity(client), Some(DiagnosticSeverity::ERROR));
+        let entry = client
+            .published()
+            .into_iter()
+            .find_map(|(_, key)| Some(key.split_once("src/fine.ts|")?.1.to_owned()))
+            .unwrap();
+        // Run again for the ledger, and never to answer.
+        write(&root, "report.sh", GATED);
+        let held = ledger(&[&format!("src/fine.ts#{entry}")])
+            .replace("no-fetch", "type-errors")
+            .replace("\"fetches\"", "\"tsc\"");
+        write(&root, ".ledgers/type-errors/tsc.json", &held);
+        watched(
+            client,
+            &root,
+            ".ledgers/type-errors/tsc.json",
+            FileChangeType::CREATED,
+        );
+        client.sync();
+        assert_eq!(severity(client), Some(DiagnosticSeverity::INFORMATION));
+    });
+}
+
+#[cfg(unix)]
+#[test]
+fn a_campaign_over_a_report_file_follows_the_sources_on_the_disk() {
+    let dir = fixture();
+    let root = root_of(&dir);
+    with_commands(&root);
+    rewrite_quietly(&root, "command: sh report.sh", "file: errors.txt");
+    serve(&root, &ROOTS, |client| {
+        let before = client.published();
+        // The diagnostic is now in another declaration, which is what it is ledgered by.
+        write(&root, "src/fine.ts", "export function other() {}\n");
+        watched(client, &root, "src/fine.ts", FileChangeType::CHANGED);
+        client.sync();
+        assert_ne!(client.published(), before);
+        assert_eq!(client.published(), expected(&root, &owned(&ROOTS)));
+    });
+}
+
+#[test]
+fn a_crate_folder_that_goes_takes_its_findings_along() {
+    let dir = fixture();
+    let root = root_of(&dir);
+    // The crates are outside what is walked: only the workspace's index knows of them.
+    write(
+        &root,
+        "architecture.yaml",
+        &MANIFEST.replace("    - { files: \"^crates/\", language: rust }\n", ""),
+    );
+    serve(&root, &["src"], |client| {
+        assert!(!client.at(&root, "crates/app/Cargo.toml").is_empty());
+        std::fs::remove_dir_all(root.join("crates/app")).unwrap();
+        watched(client, &root, "crates/app", FileChangeType::DELETED);
+        client.sync();
+        assert!(client.at(&root, "crates/app/Cargo.toml").is_empty());
+        assert_eq!(client.published(), expected(&root, &owned(&["src"])));
+    });
+}
+
+#[test]
+fn a_crate_in_a_folder_named_as_an_output_is_followed_on_the_disk() {
+    let dir = fixture();
+    let root = root_of(&dir);
+    let names = ["target", "build", "coverage", "dist"];
+    for name in names {
+        write(
+            &root,
+            &format!("crates/{name}/Cargo.toml"),
+            &crate_of(name, ""),
+        );
+        write(&root, &format!("crates/{name}/src/lib.rs"), "");
+    }
+    serve(&root, &ROOTS, |client| {
+        for name in names {
+            let file = format!("crates/{name}/Cargo.toml");
+            assert!(client.at(&root, &file).is_empty(), "{name}");
+            write(&root, &file, &crate_of(name, "rand = \"1\"\n"));
+            watched(client, &root, &file, FileChangeType::CHANGED);
+            client.sync();
+            assert_eq!(client.at(&root, &file).len(), 1, "{name}");
+        }
+        assert_eq!(client.published(), expected(&root, &owned(&ROOTS)));
+
+        // Gone and moved back in, each as one event.
+        let away = root.join("away");
+        for name in names {
+            let folder = format!("crates/{name}");
+            std::fs::rename(root.join(&folder), &away).unwrap();
+            watched(client, &root, &folder, FileChangeType::DELETED);
+            client.sync();
+            let file = format!("{folder}/Cargo.toml");
+            assert!(client.at(&root, &file).is_empty(), "{name}");
+            std::fs::rename(&away, root.join(&folder)).unwrap();
+            watched(client, &root, &folder, FileChangeType::CREATED);
+            client.sync();
+            assert_eq!(client.at(&root, &file).len(), 1, "{name}");
+        }
+    });
+}
+
+#[test]
+fn a_half_typed_rust_file_keeps_its_findings_when_another_moves_the_workspace() {
+    let dir = fixture();
+    let root = root_of(&dir);
+    let app = "crates/app/src/lib.rs";
+    write(&root, app, "use kernel::Bus;\npub type One = Bus;\n");
+    serve(&root, &ROOTS, |client| {
+        assert!(client.at(&root, app).is_empty());
+        let uri = Client::uri(&root, app);
+        // Never saved so: the disk's text says nothing of it.
+        opened(client, &uri, "use other::Thing;\npub type One = Thing;\n");
+        client.sync();
+        assert_eq!(client.at(&root, app).len(), 1);
+        opened(client, &uri, "use other::Thing;\npub type One = \n");
+        client.sync();
+        assert_eq!(client.at(&root, app).len(), 1);
+        for text in ["pub mod bus {\n    pub struct Bus;\n}\n", "pub mod bus;\n"] {
+            opened(
+                client,
+                &Client::uri(&root, "crates/kernel/src/lib.rs"),
+                text,
+            );
+            client.sync();
+            assert_eq!(client.at(&root, app).len(), 1);
+        }
+        // Nor does a manifest that changes forget it.
+        write(&root, "architecture.yaml", &format!("{MANIFEST}# more\n"));
+        watched(client, &root, "architecture.yaml", FileChangeType::CHANGED);
+        client.sync();
+        assert_eq!(client.at(&root, app).len(), 1);
+    });
+}
+
+#[cfg(unix)]
+#[test]
+fn a_report_file_is_watched_by_a_pattern_that_matches_its_whole_path() {
+    let dir = fixture();
+    let root = root_of(&dir);
+    with_commands(&root);
+    rewrite_quietly(&root, "command: sh report.sh", "file: out/errors.txt");
+    let options = json!({ "roots": ROOTS });
+    let patterns = |client: &Client| {
+        client.registered["goodbones-campaign-files"]["watchers"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|one| one["globPattern"].clone())
+            .collect::<Vec<Value>>()
+    };
+    serve_with(&root, &options, |client| {
+        assert_eq!(patterns(client), [json!("**/out/errors.txt")]);
+    });
+    let able = json!({ "dynamicRegistration": true, "relativePatternSupport": true });
+    serve_as(&root, &options, &able, |client| {
+        let base = Client::uri(&root, "out");
+        assert_eq!(
+            patterns(client),
+            [json!({ "baseUri": base, "pattern": "errors.txt" })]
+        );
+    });
+}
+
+#[test]
+fn a_rust_workspace_no_scope_names_any_more_reads_no_file() {
+    let dir = fixture();
+    let root = root_of(&dir);
+    // A second workspace takes `app`'s source for its own crate, which knows no `other`.
+    write(
+        &root,
+        "alt/Cargo.toml",
+        "[package]\nname = \"alt\"\nversion = \"0.0.0\"\nedition = \"2024\"\n\n[lib]\npath = \"../crates/app/src/lib.rs\"\n",
+    );
+    let scope =
+        "    - { files: \"^alt/\", language: rust, options: { manifest: alt/Cargo.toml } }\n";
+    let before = MANIFEST.replace("  scopes:\n", &format!("  scopes:\n{scope}"));
+    write(&root, "architecture.yaml", &before);
+    serve(&root, &ROOTS, |client| {
+        let with_both = client.published();
+        assert_eq!(with_both, expected(&root, &owned(&ROOTS)));
+        write(&root, "architecture.yaml", MANIFEST);
+        watched(client, &root, "architecture.yaml", FileChangeType::CHANGED);
+        client.sync();
+        assert_ne!(client.published(), with_both);
         assert_eq!(client.published(), expected(&root, &owned(&ROOTS)));
     });
 }

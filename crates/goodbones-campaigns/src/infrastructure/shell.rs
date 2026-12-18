@@ -3,9 +3,14 @@
 //! hang the host, and both pipes are read at once, so a full one cannot either.
 
 use std::io::{self, Read};
+use std::os::unix::process::CommandExt;
 use std::process::{Child, Command, Stdio};
 use std::sync::mpsc::{Sender, channel};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::thread;
+use std::time::Duration;
+
+use rustix::process::{Pid, Signal, kill_process_group};
 
 /// How many bytes a command may print.
 #[derive(Debug, Clone, Copy)]
@@ -21,6 +26,8 @@ pub enum ShellFailed {
     NotRun(#[from] io::Error),
     #[error("{stream} exceeded {limit} bytes")]
     Exceeded { stream: &'static str, limit: usize },
+    #[error("it was stopped")]
+    Stopped,
 }
 
 type Drained = Result<Vec<u8>, ShellFailed>;
@@ -66,20 +73,79 @@ fn both(child: &mut Child, limits: PrintLimits) -> Drained {
     Ok(printed)
 }
 
+/// Holds one command that another thread may stop. Cutting it kills the command and whatever it
+/// started that stayed in its process group, and a command not yet started on it never starts.
+#[derive(Debug, Clone, Default)]
+pub struct Leash(Arc<Mutex<Held>>);
+
+#[derive(Debug, Default)]
+enum Held {
+    #[default]
+    Nothing,
+    /// The group of a command whose shell has not been waited for, so its number is still its own.
+    Group(Pid),
+    Cut,
+}
+
+impl Leash {
+    fn with<T>(&self, act: impl FnOnce(&mut Held) -> T) -> T {
+        act(&mut self.0.lock().unwrap_or_else(PoisonError::into_inner))
+    }
+
+    pub fn cut(&self) {
+        self.with(|held| {
+            if let Held::Group(group) = *held {
+                // One that has already gone is not there to kill.
+                let _ = kill_process_group(group, Signal::KILL);
+            }
+            *held = Held::Cut;
+        });
+    }
+}
+
+/// [`printed_by`], on a leash: the command leads a process group of its own.
+pub fn printed_on(leash: &Leash, directory: &str, command: &str, limits: PrintLimits) -> Drained {
+    let mut shell = shell(directory, command, limits);
+    shell.process_group(0);
+    let mut child = leash.with(|held| {
+        if matches!(held, Held::Cut) {
+            return Err(ShellFailed::Stopped);
+        }
+        let child = shell.spawn()?;
+        *held = Held::Group(Pid::from_child(&child));
+        Ok(child)
+    })?;
+    let printed = both(&mut child, limits);
+    if printed.is_err() {
+        leash.cut();
+    }
+    // It may go on with its pipes closed, and is killed meanwhile if the leash is cut: the wait
+    // that frees its number is never under way while another thread could be using it.
+    let mut pause = Duration::from_millis(1);
+    loop {
+        let (ended, cut) = leash.with(|held| {
+            let cut = matches!(held, Held::Cut);
+            let ended = child.try_wait().map(|status| status.is_some());
+            if !cut && !matches!(ended, Ok(false)) {
+                *held = Held::Nothing;
+            }
+            (ended, cut)
+        });
+        if ended? {
+            return if cut && printed.is_ok() {
+                Err(ShellFailed::Stopped)
+            } else {
+                printed
+            };
+        }
+        thread::sleep(pause);
+        pause = (pause * 2).min(Duration::from_millis(50));
+    }
+}
+
 /// What `command` prints on stdout, run from `directory`, whatever its exit code.
 pub fn printed_by(directory: &str, command: &str, limits: PrintLimits) -> Drained {
-    let mut child = Command::new("/bin/sh")
-        .arg("-c")
-        .arg(command)
-        .current_dir(directory)
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(if limits.stderr.is_some() {
-            Stdio::piped()
-        } else {
-            Stdio::null()
-        })
-        .spawn()?;
+    let mut child = shell(directory, command, limits).spawn()?;
     let printed = both(&mut child, limits);
     if printed.is_err() {
         // One that has already exited is not there to kill.
@@ -89,9 +155,29 @@ pub fn printed_by(directory: &str, command: &str, limits: PrintLimits) -> Draine
     printed
 }
 
+fn shell(directory: &str, command: &str, limits: PrintLimits) -> Command {
+    let mut shell = Command::new("/bin/sh");
+    shell
+        .arg("-c")
+        .arg(command)
+        .current_dir(directory)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(if limits.stderr.is_some() {
+            Stdio::piped()
+        } else {
+            Stdio::null()
+        });
+    shell
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{PrintLimits, ShellFailed, printed_by};
+    use std::path::Path;
+    use std::thread;
+    use std::time::{Duration, Instant};
+
+    use super::{Leash, PrintLimits, ShellFailed, printed_by, printed_on};
 
     const LIMITS: PrintLimits = PrintLimits {
         stdout: 1 << 20,
@@ -136,6 +222,59 @@ mod tests {
             stderr: None,
         };
         assert_eq!(printed_by("/", loud, limits).unwrap(), b"done");
+    }
+
+    fn until(what: &str, holds: impl Fn() -> bool) {
+        let start = Instant::now();
+        while !holds() {
+            assert!(start.elapsed() < Duration::from_secs(20), "never: {what}");
+            thread::sleep(Duration::from_millis(5));
+        }
+    }
+
+    /// Whether a process a command wrote the number of is still there.
+    fn alive(pid_file: &Path) -> bool {
+        let pid = std::fs::read_to_string(pid_file).unwrap();
+        // A zombie nobody has reaped yet is gone for what this asks.
+        let state = printed_by("/", &format!("ps -o state= -p {}", pid.trim()), LIMITS).unwrap();
+        !state.is_empty() && !state.starts_with(b"Z")
+    }
+
+    #[test]
+    fn cutting_a_leash_kills_the_command_and_what_it_started() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().to_string_lossy().into_owned();
+        let (inner, outer) = (dir.path().join("inner"), dir.path().join("outer"));
+        for command in [
+            "sleep 600 & echo $! > inner.tmp; mv inner.tmp inner; echo $$ > outer.tmp; mv outer.tmp outer; wait",
+            // With its pipes closed there is nothing left to read, and it is still waited for.
+            "exec >&- 2>&-; sleep 600 & echo $! > inner.tmp; mv inner.tmp inner; echo $$ > outer.tmp; mv outer.tmp outer; wait",
+        ] {
+            let leash = Leash::default();
+            let run = {
+                let (leash, root) = (leash.clone(), root.clone());
+                thread::spawn(move || printed_on(&leash, &root, command, LIMITS))
+            };
+            until("the command starts", || outer.exists());
+            assert!(alive(&inner) && alive(&outer));
+            leash.cut();
+            assert!(matches!(run.join().unwrap(), Err(ShellFailed::Stopped)));
+            until("both go", || !alive(&inner) && !alive(&outer));
+            assert!(matches!(
+                printed_on(&leash, &root, "touch late", LIMITS),
+                Err(ShellFailed::Stopped)
+            ));
+            assert!(!dir.path().join("late").exists());
+            std::fs::remove_file(&inner).unwrap();
+            std::fs::remove_file(&outer).unwrap();
+        }
+    }
+
+    #[test]
+    fn on_a_leash_a_command_prints_as_it_does_off_one() {
+        let on = |command: &str| printed_on(&Leash::default(), "/", command, LIMITS);
+        assert_eq!(on("printf 1; exit 3").unwrap(), b"1");
+        assert!(matches!(on("yes"), Err(ShellFailed::Exceeded { .. })));
     }
 
     #[test]

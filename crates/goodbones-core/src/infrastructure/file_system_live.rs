@@ -64,6 +64,17 @@ impl FileSystem for FileSystemLive {
     fn is_link(&self, path: &str) -> bool {
         std::fs::symlink_metadata(self.at(path)).is_ok_and(|found| found.is_symlink())
     }
+
+    fn real_path(&self, path: &str) -> String {
+        let real = self.at(path).canonicalize().ok();
+        let root = self.repo_root.canonicalize().ok();
+        real.zip(root)
+            .and_then(|(real, root)| {
+                let inside = real.strip_prefix(root).ok()?;
+                Some(inside.to_string_lossy().into_owned())
+            })
+            .unwrap_or_else(|| path.to_owned())
+    }
 }
 
 #[cfg(test)]
@@ -104,6 +115,9 @@ mod tests {
         assert!(fs.is_link("real/up"));
         assert!(!fs.is_link("real"));
         assert!(!fs.is_link("nowhere"));
+        std::fs::write(dir.path().join("real/a"), "").unwrap();
+        assert_eq!(fs.real_path("real/up/real/a"), "real/a");
+        assert_eq!(fs.real_path("nowhere/a"), "nowhere/a");
     }
 
     #[test]

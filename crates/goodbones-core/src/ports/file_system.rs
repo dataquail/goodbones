@@ -15,6 +15,11 @@ pub trait FileSystem {
     fn is_link(&self, _path: &str) -> bool {
         false
     }
+    /// The path with the symbolic links in it followed, so that two names of one file are equal.
+    /// The path as it is where that is unknown, or leads out of the repository.
+    fn real_path(&self, path: &str) -> String {
+        path.to_owned()
+    }
 }
 
 /// Why a file could not be read. The manifest reader words it as Node's `String(error)` for

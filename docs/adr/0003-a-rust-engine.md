@@ -43,7 +43,7 @@ oracle: the Rust engine is correct where it answers as the TypeScript one does.
 5. **Packs and families are compiled in, with no plugin ABI.** The one seam for user code is
    JavaScript. `fn` terms and `.mjs` manifests run in an embedded QuickJS (`rquickjs`) that
    reads only through the engine's own tree, never the disk, so base mode can evaluate the tree
-   git holds at a ref. `report` terms stay subprocesses.
+   git holds at a ref (see "The JavaScript sandbox"). `report` terms stay subprocesses.
 6. **The Rust conventions** (see "Rust conventions" below).
 7. **The fact model is decided once,** here, and holds for the epic.
 8. **No new rule vocabulary before parity.** Where the TypeScript behaviour looks wrong, the Rust
@@ -750,6 +750,64 @@ manifest-file.ts`).
 
 A parse error's text is the TypeScript engine's `yaml` library's (`DUPLICATE_KEY: …`). It is
 prose, so the Rust reader says the same thing in its own words, with the same position.
+
+### The JavaScript sandbox
+
+`goodbones-js` (#173) runs `fn` terms and module manifests in QuickJS-ng, through `rquickjs`
+pinned `=0.15.0`. A policy comes from a repository someone cloned, so the runtime is a security
+boundary, which Node's `import()` is not: the TypeScript engine runs a module with everything the
+user can do.
+
+- **What a module sees.** The language, its relative siblings, and what it is handed (`file`,
+  `text`, `facts`, `syntax`). No file, network, process, timer or clock.
+- **When one runs.** At a policy load, once the manifest is read and before it is decoded, as the
+  TypeScript host does, so a term in a `defs` fragment nothing uses is loaded too. A command that
+  loads no policy runs none. `migrate` evaluates the module manifest it rewrites. Each load
+  evaluates every module afresh; the TypeScript engine, in one process, keeps an edited sibling
+  stale.
+- **Which file is loaded.** Only a regular `.mjs`, `.js` or (with `type: "json"`) `.json` file,
+  and only inside the repository once every symlink is followed. Files are read through the
+  `ModuleFiles` port, so base mode can hand it the tree git holds at a ref; the TypeScript engine
+  materializes that tree and loads the modules from it.
+- **The bounds** are constants in `crates/goodbones-js/src/bounds.rs`: 10 s for one import or
+  call (the first 60 s the engine itself spends answering `findAll` are not counted), 16 MiB of stack, 512 MiB of
+  memory, and 64 MiB and 512 levels for a value handed back. An error names the bound and the
+  module or `module#export`. `rquickjs` reads a stack limit above 16 MiB as none, and the process
+  then dies on a recursion, so the limit may not be raised.
+- **A module that times out.** QuickJS looks at its interrupt between operations, and a few
+  built-ins written in C (`new Array(2 ** 31).join("")`) never do. So the engine runs on a thread
+  of its own, and one that overstays is left behind, busy until the built-in returns. After a
+  timeout that load's engine refuses every further call at once with the same error. A host that
+  loads policies for as long as it lives (the LSP, #175) keeps one `Quarantine` and gives it to
+  every engine (`JsOptions::with_quarantine`): a module that timed out is then not run again
+  until its file, a file it imports or the manifest changes. So an edit elsewhere starts no
+  second stuck thread.
+
+**Modules the TypeScript engine accepts and this one refuses**, each with a sentence:
+
+- an import of a package, a `node:` module, an absolute path or a URL;
+- a module, or a sibling, outside the repository, through a symlink or not;
+- CommonJS (`.cjs`, `module.exports`, `require`), told to use `export`;
+- TypeScript (`.ts`, `.mts`), which newer Nodes strip the types of;
+- a specifier with a query, a fragment or a percent escape;
+- anything of Node's or the platform's (`process`, `Buffer`, `URL`, timers, `fetch`, `Intl`);
+- `Date`, `performance` and `Math.random`, since an answer may not depend on when it was computed;
+  `WeakRef`, `FinalizationRegistry`, `SharedArrayBuffer` and `Atomics` are absent;
+- `localeCompare` with a locale or options, `toLocaleString`, and `toLocaleUpperCase` and
+  `toLocaleLowerCase` with a locale. Plain `localeCompare` orders as the host's locale does;
+- a module manifest holding what YAML could not (a `Map`, a class instance, a `RegExp`,
+  `undefined`, a function outside a `fn` term), where the TypeScript engine accepts it in a place
+  its codec never reads;
+- anything past a bound.
+
+**Where the two differ on purpose:**
+
+- **`console`** (`log`, `info`, `warn`, `error`, `debug`) writes to standard error. In the
+  TypeScript engine `console.log` writes to standard output, into the middle of `--json`.
+- **A predicate's subject must be a string**, an exception to Decision 8. The TypeScript engine
+  records one such hit as `src/a.ts#undefined` (or `#7`) in the ledger and passes `check`, and
+  with two in a file fails with `left.key.localeCompare is not a function`. This one refuses the
+  answer, naming the term and the file.
 
 ## Consequences
 

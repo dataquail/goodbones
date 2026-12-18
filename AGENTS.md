@@ -549,6 +549,11 @@ parity contract and the conventions. Read it before touching `crates/`.
 goodbones-cargo --test schema`. A family adds a field to a tree node through
   `ManifestExtension::node_fields`, and the CLI's verbs share `evaluation.rs`, which is where a
   family's findings join the tree's.
+- **A `fn` module and a `.mjs` manifest run in `goodbones-js`**, an embedded QuickJS with no
+  file, network or clock, bounded by `crates/goodbones-js/src/bounds.rs`. What it refuses that
+  Node accepts is listed in ADR 3, "The JavaScript sandbox". `rquickjs` is compiled from C, so a
+  build needs a C compiler. A host that lives long keeps one `Quarantine` and gives it to every
+  `JsEngine`, or a module stuck in a built-in costs it a thread per load.
 - **Commands.** `pnpm run check:rust` runs rustfmt's check, clippy over every target with
   warnings denied, and the tests, all with `--locked`; `precommit` runs it after the Nx targets,
   and CI's `rust` job runs it on every pull request and on `main`. `cargo fmt` fixes formatting.

@@ -1,0 +1,52 @@
+# e2e: campaigns.test.ts
+resolve:
+  scopes:
+    - files: ""
+      language: typescript
+      options:
+        tsconfig: tsconfig.json
+  unresolved: off
+campaigns:
+  legacy-to-modern:
+    title: Out of legacy/
+    why: Nothing new is written under legacy/.
+    how: Move the module under src/modern/ and update its importers.
+    owner: "@team/platform"
+    scope:
+      - src/**
+    staleAfter: 14d
+    onComplete: remove
+    objectives:
+      out-of-legacy:
+        holdout: file
+        match:
+          path:
+            file: ^src/legacy/
+        probes:
+          fires:
+            - path: src/legacy/old.ts
+          ignores:
+            - path: src/new.ts
+  no-throw:
+    why: Errors are returned, not thrown.
+    how: Return a Result instead of throwing.
+    scope:
+      - src/**
+    staleAfter: 30d
+    objectives:
+      throws:
+        holdout: match
+        match:
+          syntax:
+            pattern: throw new Error($$$)
+        probes:
+          fires:
+            - path: src/a.ts
+              source: function f() { throw new Error('x'); }
+          ignores:
+            - path: src/b.ts
+              source: function f() { return 1; }
+tree:
+  src/:
+    layout: open
+    children: {}

@@ -1,0 +1,23 @@
+# e2e: baseline round trip > baseline then check is ok with every finding carried and no entry stale
+resolve:
+  scopes:
+    - files: ""
+      language: typescript
+      options:
+        tsconfig: tsconfig.json
+  unresolved: error
+graph:
+  cycles:
+    - name: no-cycles
+      message: These files import each other.
+      within: src/**
+tree:
+  src/:
+    message: src/ may reach only itself.
+    layout: open
+    imports:
+      message: src/ may reach only itself.
+      allow:
+        - src/**
+    children: {}
+baseline: .architecture-baseline.json

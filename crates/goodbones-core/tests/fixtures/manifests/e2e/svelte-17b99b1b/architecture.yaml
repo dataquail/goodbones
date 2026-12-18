@@ -1,0 +1,29 @@
+# e2e: svelte.test.ts
+resolve:
+  scopes:
+    - files: ""
+      language: typescript
+      options:
+        tsconfig: tsconfig.json
+  unresolved: error
+graph:
+  orphans:
+    - name: no-orphans
+      message: Nothing imports this.
+      within: ui/**
+      entry:
+        - ui/index.ts
+tree:
+  ui/:
+    message: ui/ admits components, their stories and their helpers.
+    imports:
+      message: ui/ may reach only itself.
+      allow:
+        - ui/**
+    children:
+      "*.svelte":
+        message: A component owes its story.
+        requires:
+          - "{base}.stories.svelte"
+      "*.stories.svelte": {}
+      "*.ts": {}

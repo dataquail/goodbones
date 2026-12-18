@@ -1,0 +1,144 @@
+{
+  "files": [
+    "architecture.yaml"
+  ],
+  "config": {
+    "resolve": {
+      "scopes": [
+        {
+          "files": "",
+          "language": "typescript",
+          "options": {
+            "tsconfig": "tsconfig.json"
+          }
+        }
+      ],
+      "unresolved": "off"
+    },
+    "graph": {
+      "cycles": [
+        {
+          "name": "no-cycles",
+          "message": "These files import each other.",
+          "within": "src/**"
+        }
+      ]
+    },
+    "tree": {
+      "src/": {
+        "message": "src/ reaches itself and the runtime.",
+        "layout": "open",
+        "imports": {
+          "message": "m",
+          "allow": [
+            "src/**",
+            "node:**"
+          ],
+          "external": [
+            "effect",
+            "lodash"
+          ]
+        },
+        "children": {}
+      }
+    }
+  },
+  "notices": [],
+  "lowered": {
+    "imports": [
+      {
+        "name": "src/imports",
+        "message": "m",
+        "probe": {
+          "from": "src/zzprobe.ts",
+          "to": "packages/zzprobe/nowhere.ts"
+        },
+        "from": "^src/",
+        "toNot": [
+          "^src(/.*)?",
+          "^node:.*"
+        ],
+        "externals": [
+          "effect",
+          "lodash"
+        ],
+        "allowances": [
+          {
+            "node": "src",
+            "kind": "allow",
+            "entry": "src/**",
+            "pattern": "^src(/.*)?"
+          },
+          {
+            "node": "src",
+            "kind": "allow",
+            "entry": "node:**",
+            "pattern": "^node:.*"
+          },
+          {
+            "node": "src",
+            "kind": "external",
+            "entry": "effect"
+          },
+          {
+            "node": "src",
+            "kind": "external",
+            "entry": "lodash"
+          }
+        ]
+      }
+    ],
+    "exports": [],
+    "members": [],
+    "surface": [],
+    "graph": {
+      "cycles": [
+        {
+          "name": "no-cycles",
+          "message": "These files import each other.",
+          "probe": {
+            "edges": [
+              [
+                "src/deep/zz-alpha.ts",
+                "src/deep/zz-beta.ts"
+              ],
+              [
+                "src/deep/zz-beta.ts",
+                "src/deep/zz-alpha.ts"
+              ]
+            ]
+          },
+          "within": [
+            "^src(/.*)?"
+          ]
+        }
+      ],
+      "orphans": [],
+      "reach": []
+    },
+    "adoption": {
+      "unrestricted": [],
+      "partial": []
+    },
+    "structure": {
+      "roots": [],
+      "folders": [
+        {
+          "name": "src/layout",
+          "message": "src/ reaches itself and the runtime.",
+          "probe": {
+            "path": "src/zzprobe-stray.ts"
+          },
+          "folder": "^src$",
+          "files": [
+            "^.*$"
+          ]
+        }
+      ],
+      "parity": [],
+      "naming": []
+    },
+    "refusals": []
+  },
+  "probeFacts": []
+}

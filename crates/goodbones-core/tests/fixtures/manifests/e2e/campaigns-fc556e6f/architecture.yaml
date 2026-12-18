@@ -1,0 +1,83 @@
+# e2e: campaigns.test.ts
+resolve:
+  scopes:
+    - files: ""
+      language: typescript
+      options:
+        tsconfig: tsconfig.json
+  unresolved: off
+campaigns:
+  billing-ddd:
+    why: The billing mud becomes bounded contexts.
+    how: Move the call behind the port.
+    scope: src/**
+    perimeter:
+      marker: "**/context.ts"
+    phases:
+      - id: domain
+        objectives:
+          - no-io
+      - id: repository
+        objectives:
+          - no-knex
+          - has-migration
+      - id: dual-write
+        objectives:
+          - has-flag
+      - id: backfilled
+        intent: rows copied
+        attested: true
+      - id: cutover
+        objectives:
+          - no-flag
+      - id: aggregates
+        intent: Model refunds inside billing, or split them out.
+    objectives:
+      no-io:
+        holdout: match
+        match:
+          syntax:
+            pattern: readFileSync($$$)
+        probes:
+          fires:
+            - path: src/a.ts
+              source: readFileSync('x')
+      no-knex:
+        holdout: match
+        match:
+          syntax:
+            pattern: knex($$$)
+        probes:
+          fires:
+            - path: src/a.ts
+              source: knex('x')
+      has-migration:
+        holdout: sector
+        sector:
+          has:
+            path:
+              file: /migrations/
+      has-flag:
+        holdout: sector
+        until: cutover
+        sector:
+          has:
+            content:
+              regex: flags\.dualWrite
+        probes:
+          fires:
+            - path: src/a.ts
+              source: flags.dualWrite
+      no-flag:
+        holdout: file
+        match:
+          content:
+            regex: flags\.dualWrite
+        probes:
+          fires:
+            - path: src/a.ts
+              source: flags.dualWrite
+tree:
+  src/:
+    layout: open
+    children: {}

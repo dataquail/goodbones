@@ -1,0 +1,43 @@
+# e2e: scalar.test.ts
+resolve:
+  scopes:
+    - files: ""
+      language: typescript
+      options:
+        tsconfig: tsconfig.json
+  unresolved: off
+campaigns:
+  shrink:
+    why: The service shrinks until the port is all that is left.
+    how: Move a use case behind the port.
+    scope:
+      - src/**
+    perimeter:
+      marker: "**/context.ts"
+    phases:
+      - id: small
+        objectives:
+          - lines
+      - id: ported
+        objectives:
+          - no-services
+    objectives:
+      lines:
+        measure:
+          lines: true
+        direction: down
+        target: 3
+      no-services:
+        holdout: file
+        match:
+          path:
+            file: service
+        probes:
+          fires:
+            - path: src/a/service.ts
+          ignores:
+            - path: src/a/port.ts
+tree:
+  src/:
+    layout: open
+    children: {}

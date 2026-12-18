@@ -1,0 +1,42 @@
+# e2e: conformance > attributes an entry shared through `use` to the fragment, once, and tells slack from concentration
+resolve:
+  scopes:
+    - files: ""
+      language: typescript
+      options:
+        tsconfig: tsconfig.json
+  unresolved: off
+graph:
+  cycles:
+    - name: no-cycles
+      message: These files import each other.
+      within: src/**
+tree:
+  src/:
+    message: src/ reaches itself and the runtime.
+    layout: open
+    imports:
+      message: Not on the allowlist.
+      allow:
+        - src/**
+        - node:**
+      external:
+        - effect
+    children:
+      server.ts:
+        imports:
+          use: shared
+      a.ts:
+        imports:
+          use: shared
+      b.ts:
+        imports:
+          use: shared
+defs:
+  shared:
+    message: m
+    allow:
+      - src/**
+    external:
+      - effect
+      - lodash

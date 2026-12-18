@@ -1,0 +1,265 @@
+# yaml-language-server: $schema=https://dataquail.github.io/goodbones/schema/architecture.schema.json
+#
+# The architecture policy: every boundary in this monorepo's TypeScript packages, as one
+# manifest. The server is a Rust workspace (crates/), governed by crates/architecture.toml,
+# the xtask and deny.toml (ADR-0042); nothing here reaches it.
+# This file holds what is true of the whole repository — resolution, the
+# prohibitions, the export restrictions, the graph rules, the ratchets and the
+# fragments every package shares — and includes one node file per package,
+# kept beside the package it governs. Read the `tree` at the bottom and you
+# have seen every file that takes part.
+#
+# It reads like a directory listing — a key ending in `/` is a folder, anything
+# else is a file — and everything the architecture says about a part of the tree
+# is written at that part of the tree: what it may import, who may import it,
+# which names it may declare, and which siblings its files owe.
+#
+# Patterns are globs over repo-relative paths, matched against FULLY RESOLVED
+# targets:
+#
+#   *          part of one path segment          {name}   captures one segment
+#   **         any number of segments            [A-Z]    a character class
+#   a/**       `a` itself as well as a/b/c       |        several patterns, one node
+#
+# Every glob and every message is quoted: `*`, `@`, a backtick and `{` all mean
+# something to YAML when bare.
+#
+# The default is tight. A folder admits only the children it lists; a file may
+# import only what it or an ancestor allows. Laxity is opted into by name:
+# `reset` drops inherited allowances, `unrestricted` says a tier has no
+# allowlist yet, `layout: open` says a folder does not enumerate its files.
+# Prohibitions are the exception — a `deny` always accumulates, so no node can
+# make a subtree quieter than its ancestors.
+#
+# Every rule this compiles to carries a probe it must report, generated from
+# the node's own path. The plugin refuses to load if any rule fails its own —
+# a rule that has drifted into matching nothing is the failure this whole
+# apparatus exists to prevent. See `.claude/rules/architecture-rules.md`.
+
+# Where a repository adopting this policy records the violations it is
+# carrying. This one has none, so the file is absent — and `architecture
+# baseline` would write an empty list rather than a place to hide.
+baseline: .architecture-baseline.json
+
+resolve:
+  # The web app and the acceptance suite resolve `@/*` to their own roots;
+  # everything else resolves through the shared mapping. The catch-all must
+  # come last.
+  scopes:
+    - files: "^packages/web/"
+      language: typescript
+      options: { tsconfig: tsconfig.resolve-web.json }
+    - files: "^packages/acceptance/"
+      language: typescript
+      options: { tsconfig: packages/acceptance/tsconfig.json }
+    - files: ""
+      language: typescript
+      options: { tsconfig: tsconfig.resolve.json }
+  # An import nobody can resolve is an import no rule can police. Loud by
+  # default; anything listed here needs a reason next to it.
+  unresolved: error
+  ignoreUnresolved: []
+
+# Ratchets on the policy itself. The ceilings are how many tiers may say
+# "not tightened yet"; the floors are how much of the tree each family must
+# reach, as `architecture coverage packages` reported it on the day the
+# floor was written, rounded down. Raise a floor when coverage rises; never
+# lower one to make a red run green — the fix is a rule that reaches the
+# files, or a file moved under one. Structure counts enumerated folders
+# only: an open folder is claimed, not policed by name.
+# The conformance ceilings are what `architecture conformance packages`
+# reports for residue, vacant nodes, slack and concentration; lower one when
+# the number falls, never raise one — the fix is deleting the allowance or
+# reaching the file. The cutover (ADR-0041) re-measured every floor over the
+# 375 TypeScript files left once packages/server, packages/jobs and
+# packages/database were deleted: the server was the tightest-governed tree,
+# so imports and structure fell with its share of the denominator.
+limits:
+  unrestricted: 0
+  partial: 0
+  coverage: { imports: 0.94, structure: 0.79, members: 0.40, surface: 0.94, graph: 1 }
+  conformance: { residue: 0, vacant: 0, slack: 2, concentration: 0 }
+
+aliases:
+  "~": packages
+
+# Prohibitions that hold for every file in the repo.
+deny:
+  - match: "**/*.test.ts"
+    message: >-
+      This file depends on a spec (test) file. The sole responsibility of a spec file is to test
+      code — if two tests need the same fixture, the fixture belongs beside them in a harness,
+      not inside one of the tests.
+  - match: "**/node_modules/@effect/sql-pg/**"
+    message: >-
+      No TypeScript package speaks SQL to the app database. Its schemas, migrations and queries
+      belong to the Rust server (crates/database, ADR-0041); a client reaches that data over HTTP
+      through @org/contracts, and the identity Worker keeps its own database behind Better Auth's
+      adapter.
+  - match: "**/node_modules/effect/dist/rpc/**"
+    message: >-
+      The server speaks HTTP, as @org/contracts declares it, and nothing else. A client reaching
+      for effect/rpc is speaking a protocol no server here answers.
+  - match: ["**/node_modules/alchemy/**", "**/node_modules/@alchemy.run/**"]
+    except: ["~/infra/**"]
+    message: >-
+      Alchemy is infrastructure-as-code and stays in @org/infra. Application code is deployed by
+      the stack, it does not describe it: a module that names Alchemy couples its use cases to one
+      host and one provisioning tool, and drags the IaC engine into every test that loads it.
+  - match: ["**/node_modules/better-auth/**", "**/node_modules/@better-auth/**"]
+    except: ["~/identity/**"]
+    message: >-
+      Better Auth is the identity provider's implementation and stays in @org/identity. The server
+      is an OIDC relying party: it knows the issuer by its discovery document and a client id, so
+      swapping the provider changes a URL, not the code that signs users in.
+  - match:
+      - "**/node_modules/bits-ui/**"
+      - "**/node_modules/@lucide/svelte/**"
+      - "**/node_modules/svelte-sonner/**"
+    except: ["~/components/primitives/**"]
+    message: >-
+      Only the Svelte component library's primitives/ may name a third-party visual library. A
+      pattern or a screen composes primitives, so the library's prop surface stops at one tier and
+      can be swapped there (ADR-0015).
+  # `cloudflare:workers` has no file on disk; tsconfig.resolve.json maps it to
+  # this declaration, so the rule fences the runtime module and the binding
+  # types together.
+  - match: "**/node_modules/@cloudflare/workers-types/**"
+    except: ["**/platform/worker/**"]
+    message: >-
+      Only a Worker entrypoint, in a platform/worker/ folder, may import cloudflare:workers or
+      name the Workers binding types. Everything below the entrypoint takes what a binding gives
+      it as an ordinary port or value, so the same code still runs on Node and in a unit test.
+
+# Which importers may name a given exported symbol, and in which binding form.
+# A path rule cannot say this: every importer of a barrel resolves to the same
+# file, so only the imported name separates one export from the next.
+exports:
+  - name: no-effect-namespace-imports
+    message: >-
+      Import an Effect module by its own subpath as a namespace — `import * as Effect from
+      "effect/Effect"` — not as a named import off the package barrel. The barrel pulls the whole
+      module graph into the import, and the namespace form is what every file in this repo reads
+      like.
+    # The barrel only. `effect/Effect` resolves to `dist/Effect.js` and is the
+    # form this rule steers toward, so matching the package root is what keeps
+    # the rule from firing on its own advice.
+    module:
+      - "**/node_modules/effect/dist/index.js"
+      - "**/node_modules/@effect/platform/dist/index.js"
+      - "**/node_modules/@effect/rpc/dist/index.js"
+      - "**/node_modules/@effect/sql/dist/index.js"
+      - "**/node_modules/@effect/platform-browser/dist/index.js"
+      - "**/node_modules/@effect/platform-node/dist/index.js"
+    fix: subpath-namespace-import
+    probe:
+      source: 'import { Effect } from "effect";'
+      symbol: Effect
+
+# Rules about the shape of the whole import graph — cycles, files nothing
+# imports, and what a tier can reach transitively. A per-edge allowlist cannot
+# say these: they need every file resolved at once, so `architecture check`
+# evaluates them and the plugin, which sees one file at a time, only compiles
+# and probes them. A vacuous graph rule still fails `pnpm lint`; a violated
+# one fails `pnpm lint:architecture`.
+graph:
+  cycles:
+    - name: no-cycles
+      message: >-
+        These files import each other, so none of them can be understood, tested or loaded
+        without the rest. Break the cycle by moving the shared piece below both, or by inverting
+        one edge through a port.
+      within: "~/**"
+  orphans:
+    - name: no-orphans
+      message: >-
+        Nothing imports this file and it is not an entry point, so it is code the type checker,
+        the linter and the reader still pay for. Delete it — or, if something outside the walked
+        tree loads it by design, list it under `entry` beside this rule.
+      within: "~/**"
+      # A fake is owed to its port by the taxonomy, not to a consumer:
+      # whether a test takes it is that test's business, so an unused one is
+      # not an orphan. Everything else nothing imports is dead.
+      withinNot: "**/*-fake.ts"
+      # Imported by nothing, on purpose: what a process, a framework, a test
+      # runner or a package manifest loads directly rather than through an
+      # import. Each entry is a claim that something outside the graph reaches
+      # the file; a path listed here to silence a finding is a lie the
+      # policy then repeats.
+      entry:
+        # Test runners load these by glob.
+        - "**/*.test.ts"
+        - "**/*.spec.ts"
+        - "**/*.setup.ts"
+        - "**/*.stories.svelte"
+        - "**/vitest.config.ts"
+        - "**/global-setup.ts"
+        - "~/components/test/setup.ts"
+        - "~/web/test/setup.ts"
+        # Vitest resolves `$app/*` to these stubs by alias; the graph resolves it to Kit.
+        - "~/web/test/kit/**"
+        - "~/acceptance/playwright.config.ts"
+        # The golden-fixture generator loads the CLI's contract, which the Rust client speaks.
+        - "~/contracts/src/CliApi.ts"
+        # The Alchemy CLI loads the stack by convention, and the identity Worker by path.
+        - "~/infra/alchemy.run.ts"
+        - "~/identity/src/platform/worker/identity-worker.ts"
+        - "~/identity/src/scripts/**"
+        # Framework-loaded by convention.
+        - "~/components/.storybook/**"
+        - "~/components/vite.config.ts"
+        - "~/web/vite.config.ts"
+        - "~/web/src/routes/**"
+        - "~/web/src/app.d.ts"
+        - "~/web/src/hooks.server.ts"
+        - "~/web/src/hooks.client.ts"
+  reach:
+    - name: contracts-reach-nothing
+      message: >-
+        @org/contracts transitively reaches another package. It is the root of the TypeScript
+        dependency graph — every client depends on it — so anything it reaches becomes a
+        dependency of every client.
+      from: "~/contracts/**"
+      to:
+        - "~/components/**"
+        - "~/identity/**"
+        - "~/infra/**"
+        - "~/web/**"
+
+# Fragments the tree reuses. `{ use: <name> }` anywhere below is replaced by a
+# copy of the fragment before the manifest is decoded; a key written beside
+# `use` overrides the fragment's key of the same name, shallowly — a list
+# replaces the list. A fragment that needs partial override is two fragments.
+defs:
+  # ── shared by every root ──────────────────────────────────────────────
+  # A default export has no canonical name — every importer invents one and
+  # the symbol becomes ungreppable — so it is admitted only where a framework
+  # demands one. Each root that exempts more repeats the vitest config beside
+  # its own exemptions, since an override replaces the list.
+  no-default-exports:
+    message: >-
+      No default exports: a default has no canonical name, so every importer invents one and the
+      symbol becomes ungreppable. Export it by name. Only a file a framework requires a default
+      from — a SvelteKit route, a migration, a story, a vitest globalSetup — is exempt, and the
+      exemption is listed beside this rule in the manifest.
+    kinds: [default]
+    except: ["**/vitest.config.ts"]
+
+  # Nothing may import a test, so an export from one has no consumer. A fixture
+  # two tests share belongs in a harness beside them.
+  test-exports-nothing:
+    message: >-
+      A test exports nothing. Nothing may import a test, so an export here has no consumer; a
+      fixture two tests share belongs in a harness beside them, not inside one of them.
+    count: { max: 0 }
+
+# The tree, one file per package beside the package it governs. An `include` is
+# replaced whole by the node that file holds; the policy is still evaluated as
+# one, so an inbound rule and a repo-wide prohibition reach every file in the
+# repo, and this list is the index of every file that takes part.
+tree:
+  "~/contracts/": { include: packages/contracts/architecture.yaml }
+  "~/infra/": { include: packages/infra/architecture.yaml }
+  "~/identity/": { include: packages/identity/architecture.yaml }
+  "~/components/": { include: packages/components/architecture.yaml }
+  "~/web/": { include: packages/web/architecture.yaml }

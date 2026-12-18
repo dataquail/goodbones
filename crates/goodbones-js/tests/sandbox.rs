@@ -837,6 +837,13 @@ fn a_promise_rejected_and_never_handled_fails_the_load() {
         &manifest("Promise.reject(new Error('boom')); export default {};").unwrap_err(),
         "Error: boom",
     );
+    for rejects in [
+        "Promise.reject(new Error('boom'))",
+        "Promise.resolve().then(() => { throw new Error('boom'); })",
+    ] {
+        let source = format!("export default {{ get a() {{ {rejects}; return 1; }} }};");
+        has(&manifest(&source).unwrap_err(), "never handled");
+    }
     for source in [
         "const p = Promise.reject(1); p.catch(() => {}); export const f = () => true;",
         "const p = Promise.reject(1); Promise.resolve().then(() => p.catch(() => {})); export const f = () => true;",

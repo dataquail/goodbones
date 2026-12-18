@@ -269,9 +269,10 @@ fn dump_case(dir: &Path) -> Json {
     let file_system = FileSystemLive::new(&root);
     let engine = Rc::new(JsEngine::new(JsOptions::live(&root, collation.locale())));
     let functions = Rc::new(CampaignFunctionsLive::new(Rc::clone(&engine)));
-    let import_functions = |config_path: &str, manifest: &goodbones_core::kernel::value::Value| {
-        functions.load(config_path, manifest)
-    };
+    let import_functions =
+        |config_path: &str, files: &[String], manifest: &goodbones_core::kernel::value::Value| {
+            functions.load(config_path, files, manifest)
+        };
     let config = if repo.join("architecture.json").exists() {
         "architecture.json"
     } else {

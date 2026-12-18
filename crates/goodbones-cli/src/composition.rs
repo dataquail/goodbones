@@ -103,9 +103,10 @@ pub fn load_policy_from_file<'h>(
     let campaigns = campaigns(host).with_functions(functions.clone());
     // The `fn` modules are imported once the manifest is read and before it is decoded, as the
     // TypeScript host imports them.
-    let import_functions = |config_path: &str, manifest: &Value| -> Result<(), LoadError> {
-        functions.load(config_path, manifest)
-    };
+    let import_functions =
+        |config_path: &str, files: &[String], manifest: &Value| -> Result<(), LoadError> {
+            functions.load(config_path, files, manifest)
+        };
     load_policy_file_use_case(&LoadPolicyFileInput {
         modules: Some(engine.as_ref()),
         screen: Some(&import_functions),

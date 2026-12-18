@@ -40,10 +40,19 @@ impl CampaignFunctionsLive {
         }
     }
 
-    /// Loads every function the manifest names, modules resolved relative to it.
-    pub fn load(&self, config_path: &str, manifest: &Value) -> Result<(), LoadError> {
-        // A module that ran out of time may run again once the manifest changes.
-        self.engine.watch(config_path);
+    /// Loads every function the manifest names, modules resolved relative to it. `files` are all
+    /// those it was read from.
+    pub fn load(
+        &self,
+        config_path: &str,
+        files: &[String],
+        manifest: &Value,
+    ) -> Result<(), LoadError> {
+        // A module that ran out of time may run again once the manifest changes, a file it
+        // includes as much as its own.
+        for file in files {
+            self.engine.watch(file);
+        }
         self.walk(config_path, manifest).map_err(|detail| {
             LoadError::Config(ConfigInvalid {
                 config_path: config_path.to_owned(),

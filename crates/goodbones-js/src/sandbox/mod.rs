@@ -520,6 +520,11 @@ impl Sandbox {
             .catch(ctx)
             .map_err(|error| self.failed(what, error))?;
         let value = converted.map_err(JsError::Refused)?;
+        // What a getter queued or rejected as it was read.
+        drain(ctx)
+            .catch(ctx)
+            .map_err(|error| self.failed(what, error))?;
+        self.unhandled(ctx, what)?;
         Ok(Done::Manifest(
             goodbones_core::ports::ModuleManifest {
                 value,

@@ -81,7 +81,7 @@ export const cli = (
 // The shape `check --json` prints. Declared here rather than imported, since
 // this is the contract under test.
 export type ViolationKind =
-  "import" | "export" | "structure" | "member" | "surface" | "graph" | "campaign";
+  "import" | "export" | "structure" | "member" | "surface" | "graph" | "campaign" | "cargo";
 
 export type CheckJson = {
   readonly version: 1;

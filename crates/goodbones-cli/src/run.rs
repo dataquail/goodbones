@@ -17,6 +17,9 @@ use goodbones_core::modules::policy::use_cases::explain_file::explain_file_use_c
 
 const UNKNOWN: &str = "Try: check [--json] | conformance [--json] [--against <manifest>] | baseline | campaigns [status --changed | attest | note | history] | objectives [clear | concede] | coverage | explain <file> | facts <file> [--json] | init | infer | migrate";
 
+/// The verbs that evaluate a campaign, and so read every `report` one names first.
+const READS_REPORTS: [&str; 4] = ["check", "conformance", "baseline", "explain"];
+
 fn infer(host: &Host<'_>, rest: &[String]) -> Result<(), CliFailure> {
     let flags = parse_infer_flags(rest).map_err(CliFailure::new)?;
     let outcome = use_cases::infer_use_case(host, &flags, &iso_date(host.clock))?;
@@ -87,18 +90,24 @@ pub fn run(host: &Host<'_>, argv: &[String]) -> Result<(), CliFailure> {
         })
         .map(|(_, argument)| argument.clone())
         .collect();
+    let default = vec!["packages".to_owned()];
     let roots: Vec<String> = if positional.is_empty() {
-        vec!["packages".to_owned()]
+        default.clone()
     } else {
         positional.clone()
     };
-    let baselines = BaselineRepositoryLive::new(host.file_system, &host.repo_root);
-
+    if READS_REPORTS.contains(&command) {
+        use_cases::campaigns::read_reports(&policy)?;
+    }
     let tree = Tree {
+        policy: &policy,
         file_system: host.file_system,
         workspace: host.workspace,
         cargo: host.cargo,
+        collation: host.collation,
+        roots: &roots,
     };
+    let baselines = BaselineRepositoryLive::new(host.file_system, &host.repo_root);
 
     match command {
         "campaigns" | "objectives" => Err(CliFailure::new(format!(
@@ -106,35 +115,21 @@ pub fn run(host: &Host<'_>, argv: &[String]) -> Result<(), CliFailure> {
         ))),
         "check" => {
             let manifest_path = manifest_path_of(host, config)?;
-            let outcome =
-                use_cases::check_use_case(&policy, tree, &baselines, &roots, &manifest_path)?;
+            let outcome = use_cases::check_use_case(&tree, &baselines, &manifest_path)?;
             let (printed, failure) = interface::check::render(&outcome, json);
             host.terminal.out(&printed);
             failure.map_or(Ok(()), Err)
         }
         "conformance" => {
             let manifest_path = manifest_path_of(host, manifest_filename)?;
-            let snapshot = use_cases::conformance_use_case(
-                &policy,
-                tree,
-                &baselines,
-                &roots,
-                &manifest_path,
-                host.collation,
-            )?;
+            let snapshot = use_cases::conformance_use_case(&tree, &baselines, &manifest_path)?;
             host.terminal
                 .out(&interface::conformance::render(&snapshot, json));
             Ok(())
         }
         "baseline" => {
             let manifest_path = manifest_path_of(host, config)?;
-            let written = use_cases::write_baseline_use_case(
-                &policy,
-                tree,
-                &baselines,
-                &roots,
-                &manifest_path,
-            )?;
+            let written = use_cases::write_baseline_use_case(&tree, &baselines, &manifest_path)?;
             host.terminal.out(&interface::baseline::render(&written));
             Ok(())
         }
@@ -143,12 +138,20 @@ pub fn run(host: &Host<'_>, argv: &[String]) -> Result<(), CliFailure> {
                 return Err(CliFailure::new("explain needs a file path"));
             };
             let explanation = explain_file_use_case(&policy, file);
+            let named = positional.get(1..).unwrap_or_default();
+            let tree = Tree {
+                roots: if named.is_empty() { &default } else { named },
+                ..tree
+            };
+            let campaigns =
+                use_cases::campaigns::explain_campaigns_use_case(&tree, &explanation.file)?;
             // As the rules name it, however it was asked for.
             let relative =
                 paths::relative(&policy.repo_root, &paths::resolve(&policy.repo_root, file));
             let manifest =
                 cargo_of(&policy).and_then(|cargo| explain_manifest_use_case(cargo, &relative));
-            host.terminal.out(&interface::explain::render(&explanation));
+            host.terminal
+                .out(&interface::explain::render(&explanation, &campaigns));
             if let Some(manifest) = manifest {
                 host.terminal
                     .out(&interface::explain::render_manifest(&manifest));

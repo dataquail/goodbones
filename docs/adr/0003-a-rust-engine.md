@@ -95,7 +95,9 @@ like Rust, and what this ADR does about it.
   object.
 - **`SyntaxMatcher` and `SyntaxTree.anchorAt` are language-neutral in shape,** but the one
   matcher is ast-grep's napi build, which reads JavaScript and TypeScript. The Rust engine
-  matches through `ast-grep-core` with the grammar of the file's language (#172).
+  matches through `ast-grep-core` with the grammar of the file's language (#172). `syntax` terms
+  cover TypeScript's grammars only until a follow-up compiles the Rust grammar in; until then a
+  `syntax` term probed on another language's file is refused at load.
 - **`FileSystem`, `CampaignPredicate`, `CampaignMeasure` and `ReportSource`** are
   language-neutral as they stand.
 - **The facts are position-free.** The oxlint plugin reports at the node each fact came from

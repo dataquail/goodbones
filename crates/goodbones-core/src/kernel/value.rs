@@ -242,6 +242,20 @@ pub fn json_quote(text: &str) -> String {
     serde_json::Value::String(text.to_owned()).to_string()
 }
 
+/// The shortest digits that read back as `value`, and the position of the decimal point relative
+/// to them (ECMA-262 Number::toString's `s` and `n`). They are `serde_json`'s: of two equally near
+/// it takes the even one, as V8 does, where the standard library's formatter takes the upper.
+fn shortest_digits(value: f64) -> (String, i64) {
+    let text = serde_json::Number::from_f64(value).map_or_else(String::new, |one| one.to_string());
+    let (mantissa, exponent) = text.split_once('e').unwrap_or((&text, "0"));
+    let (whole, fraction) = mantissa.split_once('.').unwrap_or((mantissa, ""));
+    let all = format!("{whole}{fraction}");
+    let digits = all.trim_start_matches('0');
+    let place = |length: usize| i64::try_from(length).unwrap_or(0);
+    let n = exponent.parse().unwrap_or(0) + place(whole.len()) - place(all.len() - digits.len());
+    (digits.trim_end_matches('0').to_owned(), n)
+}
+
 /// `String(number)`: JavaScript's Number::toString, shortest round-trip digits.
 pub fn js_number(value: f64) -> String {
     if value.is_nan() {
@@ -254,14 +268,8 @@ pub fn js_number(value: f64) -> String {
         return "0".to_owned();
     }
     let negative = value < 0.0;
-    // `{:e}` gives the shortest round-trip digits: `d.ddddde±x`.
-    let scientific = format!("{:e}", value.abs());
-    let (mantissa, exponent) = scientific.split_once('e').unwrap_or((&scientific, "0"));
-    let digits: String = mantissa.chars().filter(char::is_ascii_digit).collect();
-    let exponent: i64 = exponent.parse().unwrap_or(0);
+    let (digits, n) = shortest_digits(value.abs());
     let k = i64::try_from(digits.len()).unwrap_or(0);
-    // n is the position of the decimal point relative to the digits (ECMA-262 Number::toString).
-    let n = exponent + 1;
     let mut out = String::new();
     if negative {
         out.push('-');
@@ -328,6 +336,10 @@ mod tests {
             (1e-7, "1e-7"),
             (-0.5, "-0.5"),
             (1.5e300, "1.5e+300"),
+            // Halfway between two shortest forms, the even digit.
+            (9_326_906_569_651.0 + 0.3125, "9326906569651.312"),
+            (677_459_252_575_653.0 + 0.25, "677459252575653.2"),
+            (677_459_252_575_653.0 + 0.75, "677459252575653.8"),
             (f64::NAN, "NaN"),
             (f64::INFINITY, "Infinity"),
         ] {

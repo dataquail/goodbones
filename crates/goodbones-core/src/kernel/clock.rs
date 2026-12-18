@@ -38,6 +38,27 @@ pub fn iso_date(ms: f64) -> String {
     civil_from_days(days)
 }
 
+/// `new Date(ms).toISOString()`: an instant to the millisecond, in UTC. A year past 9999 or
+/// before 0 is written with its sign and six digits, as JavaScript writes it.
+pub fn iso_instant(ms: f64) -> String {
+    #[allow(clippy::cast_possible_truncation)]
+    let whole = ms.trunc() as i64;
+    let date = civil_from_days(whole.div_euclid(86_400_000));
+    let date = match date.split_once('-') {
+        Some((year, rest)) if year.len() > 4 => format!("+{year:0>6}-{rest}"),
+        Some(("", rest)) => format!("-{rest:0>12}"),
+        _ => date,
+    };
+    let of_day = whole.rem_euclid(86_400_000);
+    format!(
+        "{date}T{:02}:{:02}:{:02}.{:03}Z",
+        of_day / 3_600_000,
+        of_day / 60_000 % 60,
+        of_day / 1000 % 60,
+        of_day % 1000
+    )
+}
+
 /// Days from 1970-01-01 to a proleptic Gregorian date, `month` 1-based.
 fn days_from_civil(year: i64, month: i64, day: i64) -> i64 {
     let year = if month <= 2 { year - 1 } else { year };
@@ -769,7 +790,20 @@ pub fn parse_date(text: &str) -> Option<f64> {
 
 #[cfg(test)]
 mod tests {
-    use super::{civil_from_days, iso_date, now_of, parse_date};
+    use super::{civil_from_days, iso_date, iso_instant, now_of, parse_date};
+
+    #[test]
+    fn it_writes_an_instant_as_to_iso_string_does() {
+        for (ms, expected) in [
+            (0.0, "1970-01-01T00:00:00.000Z"),
+            (1_797_552_000_123.9, "2026-12-18T00:00:00.123Z"),
+            (-1.0, "1969-12-31T23:59:59.999Z"),
+            (253_402_300_800_000.0, "+010000-01-01T00:00:00.000Z"),
+            (-62_198_755_200_000.0, "-000001-01-01T00:00:00.000Z"),
+        ] {
+            assert_eq!(iso_instant(ms), expected);
+        }
+    }
 
     #[test]
     fn it_reads_the_dates_date_parse_reads() {

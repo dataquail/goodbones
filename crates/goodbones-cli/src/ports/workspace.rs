@@ -1,6 +1,7 @@
 //! The repository the CLI is run in, as the use-cases read it: the walk, the packages under it,
 //! and the manifest's bytes. A source file's text is read through the core's `FileSystem`.
 
+use goodbones_core::infrastructure::walk::WorkspaceProject;
 use goodbones_core::infrastructure::{PackageRoot, WalkError};
 use goodbones_core::modules::policy::domain::report::ManifestIdentity;
 use goodbones_core::ports::Language;
@@ -13,6 +14,15 @@ pub trait Workspace {
         languages: &[&dyn Language],
         roots: &[String],
     ) -> Result<Vec<String>, WalkError>;
+    /// [`Workspace::source_files`], widened by the extensions a campaign's scope names.
+    fn widened_files(
+        &self,
+        languages: &[&dyn Language],
+        roots: &[String],
+        widened: &[String],
+    ) -> Result<Vec<String>, WalkError>;
+    /// The workspace's projects under `roots` (`listWorkspaceProjects`).
+    fn projects(&self, roots: &[String]) -> Result<Vec<WorkspaceProject>, WalkError>;
     /// The packages of `languages` under and above `roots` (`listPackageRoots`).
     fn package_roots(
         &self,

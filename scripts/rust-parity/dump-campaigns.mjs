@@ -34,7 +34,9 @@ const { campaignsExtension } = await import(at("campaigns", "load/extension.js")
 const { campaignsOf } = await import(at("campaigns", "load/campaign-policy.js"));
 const { decodeCampaigns } = await import(at("campaigns", "load/decode.js"));
 const { lowerCampaigns } = await import(at("campaigns", "manifest/lower.js"));
-const { makeReportSourceLive } = await import(at("campaigns", "infrastructure/report-source-live.js"));
+const { makeReportSourceLive } = await import(
+  at("campaigns", "infrastructure/report-source-live.js")
+);
 const campaigns = await import(at("campaigns", "core/campaigns.js"));
 const { discoverSectors } = await import(at("campaigns", "core/sectors.js"));
 const Result = await import(path.join(root, "packages/core/node_modules/effect/dist/Result.js"));
@@ -154,8 +156,7 @@ const dumpCase = async (dir) => {
       files: seen,
       readText: (file) => readFileSync(path.join(repoRoot, file), "utf8"),
       globToRegExp: core.globToRegExp,
-      projects:
-        perimeter?.kind === "nx" ? core.listWorkspaceProjects(repoRoot, ["."]) : [],
+      projects: perimeter?.kind === "nx" ? core.listWorkspaceProjects(repoRoot, ["."]) : [],
       perimeterMatches:
         perimeter?.kind === "match"
           ? (file) =>

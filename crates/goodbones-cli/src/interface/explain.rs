@@ -1,8 +1,13 @@
 //! `explain`'s text (`explain.command.ts`).
 
-use crate::interface::lines;
+use goodbones_campaigns::presentation::campaign_explanation::{
+    render_campaign_explanation, render_measure_here, render_truth_table,
+};
 use goodbones_cargo::ManifestExplanation;
 use goodbones_core::modules::policy::use_cases::explain_file::{Explanation, Named};
+
+use crate::interface::lines;
+use crate::use_cases::campaigns::{CampaignHere, ObjectiveHere};
 
 /// The message's first sentence, ending in one full stop.
 fn first_sentence(message: &str) -> String {
@@ -23,7 +28,30 @@ fn section(out: &mut Vec<String>, title: &str, body: Vec<String>) {
     out.extend(body);
 }
 
-pub fn render(explanation: &Explanation) -> String {
+/// Each campaign selecting the file: the sector the file is in, its phase, what fires here and the
+/// nearest holdouts, then each objective's truth table, so a detector that "should fire" and does
+/// not shows which term is not saying what its author thinks.
+fn campaign_lines(campaigns: &[CampaignHere<'_>]) -> Vec<String> {
+    let mut out = Vec::new();
+    for one in campaigns {
+        if let Some(explanation) = &one.explanation {
+            out.extend(render_campaign_explanation(explanation));
+        }
+        for objective in &one.objectives {
+            match objective {
+                ObjectiveHere::Measure(objective, here) => {
+                    out.push(render_measure_here(objective, here));
+                }
+                ObjectiveHere::Detector(objective, table) => {
+                    out.extend(render_truth_table(objective, table));
+                }
+            }
+        }
+    }
+    out
+}
+
+pub fn render(explanation: &Explanation, campaigns: &[CampaignHere<'_>]) -> String {
     let mut out = vec![
         explanation.file.clone(),
         String::new(),
@@ -99,6 +127,7 @@ pub fn render(explanation: &Explanation) -> String {
             .map(|(rule, kind)| format!("{} ({kind})", named(rule)))
             .collect(),
     );
+    section(&mut out, "  campaigns:", campaign_lines(campaigns));
     lines(&out)
 }
 

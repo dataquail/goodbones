@@ -5,11 +5,10 @@ use goodbones_core::modules::baseline::domain::ports::BaselineRepository;
 use goodbones_core::modules::baseline::use_cases::write_baseline::{
     WriteBaselineError, write_baseline_use_case as write,
 };
-use goodbones_core::modules::policy::load::LoadedPolicy;
 use goodbones_core::modules::policy::use_cases::collect_findings::CollectOptions;
 
 use crate::domain::CliFailure;
-use crate::evaluation::{Tree, evaluate};
+use crate::evaluation::Tree;
 
 /// What was written: how many entries, and where, repo-relative.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -19,19 +18,18 @@ pub struct Written {
 }
 
 pub fn write_baseline_use_case(
-    policy: &LoadedPolicy<'_>,
-    tree: Tree<'_>,
+    tree: &Tree<'_, '_>,
     baselines: &dyn BaselineRepository,
-    roots: &[String],
     config_path: &str,
 ) -> Result<Written, CliFailure> {
+    let policy = tree.policy;
     let Some(at) = policy.config.baseline.clone() else {
         return Err(CliFailure::new(
             WriteBaselineError::NoBaselinePath.to_string(),
         ));
     };
-    let evaluated = evaluate(policy, tree, roots, config_path, CollectOptions::default())?;
-    let baseline = write(baselines, Some(&at), &evaluated.findings.violations)
+    let found = tree.findings(config_path, CollectOptions::default())?;
+    let baseline = write(baselines, Some(&at), &found.tree.findings.violations)
         .map_err(|error| CliFailure::new(error.to_string()))?;
     Ok(Written {
         entries: baseline.entries.len(),

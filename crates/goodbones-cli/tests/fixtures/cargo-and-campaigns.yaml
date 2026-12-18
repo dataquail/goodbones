@@ -1,0 +1,19 @@
+resolve: { scopes: [{ files: "", language: rust }] }
+baseline: .architecture-baseline.json
+campaigns:
+  no-todo:
+    why: A todo is a promise nobody keeps.
+    how: Write it.
+    scope: ["crates/**"]
+    staleAfter: 30d
+    perimeter: { glob: ["crates/*/"] }
+    objectives:
+      todos:
+        intent: Nothing is left to do. At all.
+        holdout: file
+        match: { content: { regex: "todo!" } }
+        probes: { fires: [{ path: crates/a/src/lib.rs, source: "fn f() { todo!() }" }] }
+tree:
+  "crates/{module}/":
+    layout: open
+    cargo: { message: A crate takes serde. Nothing else., external: [serde] }

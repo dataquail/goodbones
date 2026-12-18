@@ -19,16 +19,26 @@ use super::clear_objectives::clear_objectives_use_case;
 use super::concede_objective::{Concession, concede_objective_use_case};
 use super::evaluate_campaigns::evaluate_campaigns_use_case;
 use super::note_sector::note_sector_use_case;
+use super::nudge::{Nudge, Verdict};
+use super::nudge_changes::{Hotfix, NudgeInput, nudge_changes_use_case};
 use super::preview_sector_moves::preview_sector_moves_use_case;
+use super::read_base_side::read_base_side_use_case;
+use super::replay_history::replay_history_use_case;
 use super::view_sector::view_sector_use_case;
 use crate::load::extension::{CampaignPolicy, CampaignsExtension, campaigns_of};
 use crate::load::read_ledgers::read_ledgers;
+use crate::modules::ledgers::domain::base_side::BaseSide;
+use crate::modules::ledgers::domain::git::{Commit, Diff, Hunk};
+use crate::modules::ledgers::domain::ports::clients::{BaseSideKey, GitFailed};
 use crate::modules::ledgers::domain::ports::repositories::{
     LedgerId, LedgerRepositories, ObjectiveLedger, ObjectiveLedgersRepository, StoreFailed,
     StoredUnreadable,
 };
 use crate::modules::ledgers::domain::services::campaign_evaluation::Readers;
 use crate::modules::ledgers::domain::services::concession::ConcessionReceipt;
+use crate::modules::ledgers::infrastructure::clients::base_sides_fake::BaseSidesFake;
+use crate::modules::ledgers::infrastructure::clients::git_fake::GitFake;
+use crate::modules::ledgers::infrastructure::clients::ledgers_at_fake::LedgersAtFake;
 use crate::modules::ledgers::infrastructure::repositories::fakes::{
     ObjectiveLedgersFake, PlansFake, SectorRecordsFake,
 };
@@ -298,4 +308,115 @@ fn a_ledger_that_cannot_be_saved_fails_the_clear() {
     assert_eq!(failed.to_string(), "old cannot be written: no space");
     // The plan is recorded last, so it does not say a clear happened.
     assert!(kept.plans.held.borrow().is_empty());
+}
+
+/// The nudge for a diff that touched `files`, judged against `base` or else the ledgers.
+fn nudge(kept: &Kept, files: &[&str], base: Option<&BaseSide>, hotfix: Option<&str>) -> Nudge {
+    let diff = Diff {
+        against: "head".to_owned(),
+        touched: files
+            .iter()
+            .map(|file| ((*file).to_owned(), vec![Hunk::WHOLE]))
+            .collect(),
+        ..Diff::default()
+    };
+    over(kept, files, |family, evaluation| {
+        nudge_changes_use_case(NudgeInput {
+            family,
+            repositories: kept.repositories(),
+            git: &GitFake::default(),
+            ledgers_at: &LedgersAtFake::default(),
+            evaluations: std::slice::from_ref(evaluation),
+            diff: &diff,
+            base,
+            head_tree: None,
+            hotfix: hotfix.map(|reason| Hotfix { reason, by: "me" }),
+            now: NOW,
+            collation: &Collation::root(),
+        })
+        .unwrap()
+    })
+}
+
+fn side(kept: &Kept, files: &[&str]) -> BaseSide {
+    over(kept, files, |_, evaluation| {
+        BaseSide::of(std::slice::from_ref(evaluation))
+    })
+}
+
+#[test]
+fn growth_is_held_against_the_phase_the_sector_was_found_at_until_a_hotfix_concedes_it() {
+    let kept = Kept::default();
+    clear(&kept, &CLEAN);
+    let found = nudge(&kept, &OLD, Some(&side(&kept, &CLEAN)), None);
+    let sector = &found.sectors[0];
+    assert_eq!(
+        (sector.judged.index, sector.phase.index, sector.verdict),
+        (1, 0, Verdict::Back)
+    );
+    assert!(!found.ok);
+
+    let before = kept.ledgers.held.borrow().clone();
+    let mended = nudge(&kept, &OLD, None, Some("a fire"));
+    assert!(mended.ok);
+    assert_eq!(mended.sectors[0].verdict, Verdict::Hotfix);
+    assert_ne!(*kept.ledgers.held.borrow(), before);
+    // The ledger carries it now, so the next nudge has nothing to say against it.
+    assert!(nudge(&kept, &OLD, None, None).ok);
+}
+
+#[test]
+fn a_nudge_without_a_hotfix_writes_nothing() {
+    let kept = Kept::default();
+    clear(&kept, &CLEAN);
+    let before = kept.ledgers.held.borrow().clone();
+    nudge(&kept, &OLD, None, None);
+    assert_eq!(*kept.ledgers.held.borrow(), before);
+}
+
+#[test]
+fn a_base_tree_is_evaluated_once_and_a_failed_one_is_not_kept() {
+    let (git, sides) = (GitFake::default(), BaseSidesFake::default());
+    let key = BaseSideKey {
+        commit: "head".to_owned(),
+        roots: vec!["src".to_owned()],
+        manifest: None,
+        locale: None,
+    };
+    let answer = side(&Kept::default(), &OLD);
+    let ask = |evaluate: &dyn Fn() -> Result<BaseSide, GitFailed>| {
+        read_base_side_use_case(&git, &sides, &key, |_| evaluate())
+    };
+    assert!(ask(&|| Err(GitFailed::NoCommit("x".to_owned()))).is_err());
+    assert!(sides.held.borrow().is_empty());
+    assert_eq!(ask(&|| Ok(answer.clone())).unwrap(), answer);
+    let again = ask(&|| panic!("the tree was evaluated again"));
+    assert_eq!(again.unwrap(), answer);
+}
+
+#[test]
+fn a_history_row_is_a_commit_with_the_counts_it_left() {
+    let kept = Kept::default();
+    clear(&kept, &OLD);
+    let at = LedgersAtFake {
+        ledgers: kept.ledgers,
+        ..LedgersAtFake::default()
+    };
+    let git = GitFake {
+        commits: vec![Commit {
+            sha: "0123456789abcdef".to_owned(),
+            at: "2026-09-01T00:00:00Z".to_owned(),
+            subject: "feat: start".to_owned(),
+            files: vec!["architecture.yaml".to_owned()],
+        }],
+        ..GitFake::default()
+    };
+    let manifests = ["architecture.yaml".to_owned()];
+    let rows = over(&Kept::default(), &OLD, |family, evaluation| {
+        let dir = &family.ledger_dir;
+        replay_history_use_case(&git, &at, dir, evaluation.rule, None, &manifests).unwrap()
+    });
+    assert_eq!(rows[0].sha, "0123456789");
+    assert_eq!(rows[0].counts.get("old"), Some(&1.0));
+    assert!(rows[0].plan_changed);
 }

@@ -56,8 +56,13 @@ impl MeasureLedger {
     }
 
     fn bound(&self, limit: f64, tolerance: f64) -> Bound {
+        Self::bound_for(&self.direction, limit, tolerance)
+    }
+
+    /// The limit a value in this direction is held to.
+    pub fn bound_for(direction: &str, limit: f64, tolerance: f64) -> Bound {
         Bound {
-            direction: if self.direction == "down" {
+            direction: if direction == "down" {
                 BoundDirection::Down
             } else {
                 BoundDirection::Up

@@ -1,0 +1,38 @@
+# The Rust engine (ADR 3, docs/adr/0003-a-rust-engine.md). The TypeScript engine under
+# `packages/` is the oracle until cutover; see "Rust workspace" in AGENTS.md.
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+
+[workspace.package]
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.100"
+license = "MIT"
+publish = false
+
+# Every third-party crate is pinned exactly (`=x.y.z`) here, by the change that first uses it,
+# and a crate names its dependencies with `.workspace = true`. The path entries are the crate
+# graph ADR 3 allows: a crate names only those its row there lists.
+[workspace.dependencies]
+goodbones-core = { path = "crates/goodbones-core" }
+goodbones-js = { path = "crates/goodbones-js" }
+goodbones-campaigns = { path = "crates/goodbones-campaigns" }
+goodbones-cargo = { path = "crates/goodbones-cargo" }
+goodbones-typescript = { path = "crates/goodbones-typescript" }
+goodbones-rust = { path = "crates/goodbones-rust" }
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+# The engine never panics: every way to abort outside a test is denied, and the
+# exemptions for tests are in clippy.toml.
+[workspace.lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+indexing_slicing = "deny"
+string_slice = "deny"
+todo = "deny"
+unimplemented = "deny"
+unreachable = "deny"

@@ -83,3 +83,6 @@ packages/*/src/**/*.cjs
 packages/*/src/**/*.d.ts
 packages/*/src/**/*.map
 .chernabog/local.yaml
+
+# Rust
+/target

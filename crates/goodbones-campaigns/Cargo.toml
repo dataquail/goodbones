@@ -1,0 +1,15 @@
+[package]
+name = "goodbones-campaigns"
+description = "The campaigns family: a refactor as objectives with ledgers, over sectors, through phases."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+goodbones-core.workspace = true
+goodbones-js.workspace = true

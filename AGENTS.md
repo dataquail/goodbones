@@ -503,6 +503,35 @@ use-case) and `interface/` (one `<verb>.command.ts` per verb, which renders text
 node is added to the policy in the same pull request as its first file, and no flag, output or
 exit code changes.
 
+## Rust workspace
+
+A Rust engine is being built beside the TypeScript one, under epic #162, and
+[ADR 3](docs/adr/0003-a-rust-engine.md) decides it: the polyglot fact model, the crate graph, the
+parity contract and the conventions. Read it before touching `crates/`.
+
+- **The TypeScript engine is the oracle.** The Rust engine is right where it answers as the
+  TypeScript one does: `--json` equal as JSON values, the same exit code and fingerprints, and
+  byte-identical written files (baseline, ledgers, sector records, `plan.json`). The e2e suite is
+  the arbiter. Where the oracle looks wrong, the Rust engine reproduces it and a separate issue
+  names the behaviour. No behaviour under `packages/*/src` changes for the Rust engine's sake.
+- **The crates** are `crates/goodbones-{core,js,campaigns,cargo,typescript,rust,cli,lsp}`. The
+  core names no other crate; a family or pack names the core (and `goodbones-js` where it runs
+  user code); the two hosts (`goodbones-cli`, bin `architecture`, and `goodbones-lsp`) never name
+  each other. The root `architecture.yaml` stays scoped to `^packages/`.
+- **Commands.** `pnpm run check:rust` runs rustfmt's check, clippy over every target with
+  warnings denied, and the tests, all with `--locked`; `precommit` runs it after the Nx targets,
+  and CI's `rust` job runs it on every pull request and on `main`. `cargo fmt` fixes formatting.
+- **Rust is keg-only on the maintainer's machine**: put `/opt/homebrew/opt/rustup/bin` first on
+  `PATH` before anything that runs cargo, including the pre-commit hook.
+- **Conventions.** The toolchain is pinned in `rust-toolchain.toml`, edition 2024.
+  `unsafe_code` is forbidden workspace-wide and `#![forbid(unsafe_code)]` heads every target
+  root. The engine never panics: clippy denies `unwrap`, `expect`, `panic!`, `todo!`,
+  `unimplemented!`, `unreachable!`, indexing and string slicing (tests are exempt from the
+  first four through `clippy.toml`), and errors are `thiserror` types. Every third-party crate
+  is pinned exactly (`=x.y.z`) in `[workspace.dependencies]` by the change that first uses it,
+  and `Cargo.lock` is committed. Cargo's unused-dependency warning is on, so a skeleton names
+  the crates it may use with `use x as _;` until it uses them.
+
 ## Releasing
 
 `nx release` with `projectsRelationship: "independent"`. Push to `main` → version + tag + GitHub

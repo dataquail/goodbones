@@ -172,16 +172,32 @@ is read only when it parses as comma-separated expressions, as omni-template's
 are expanded (`use a::{b, c::d as e}` is the leaves `a::b` and `a::c::d`, bound as `b` and `e`);
 `use a::{self}` is `a`.
 
-Each path is classified by its first segment, **in this order**, the order rustc's name lookup
-follows (a name in scope shadows the preludes):
+**Scopes follow Rust's, not source order.** A scope is a module (the file's top level or an
+inline `mod` body) or a block (a function body, or any `{ … }` that holds items or `use`s).
+
+- A `use` and an item are in scope throughout the scope that holds them, before and after the
+  line they are written on, and in every block nested inside it.
+- They are not in scope in a nested `mod`, which starts a fresh scope, as in rustc.
+- An inner scope's name shadows an outer one's.
+
+So `fn f() { use crate::util::log; log::debug() }` expands `log` inside `f` only. A later
+`fn g() { log::warn() }` reads `log` as the extern crate. And `use crate::a::Foo;` written below
+`fn h() { Foo::new() }` still expands `Foo` in `h`. Generic parameters are in scope over the item
+that declares them.
+
+Each path is classified by its first segment, looked up in the scopes enclosing it, innermost
+first, **in this order**. That is the order rustc's name lookup follows: a name in scope shadows
+the preludes, and Rust 2018's uniform paths let a `use` start from any name in scope.
 
 1. **`Self`, or a generic parameter in scope:** no edge.
-2. **A name a `use` binds in scope** (in this module, by its leaf or its rename): the alias is
-   expanded, and the expanded path is classified again. `use crate::a::b; b::f()` reads as
+2. **A name a `use` binds in scope** (by its leaf or its rename): the alias is expanded, and the
+   expanded path is classified again, in the scope of the `use`. `use crate::a::b; b::f()` reads as
    `crate::a::b::f`.
 3. **A name an item declares in scope** (a struct, enum, union, trait, type, function, const,
    static, macro, or inline `mod`): no edge. The path stays inside the file. An **out-of-line
-   `mod x;`** declared in scope reads as `self::x…`: it is an edge into the child's file.
+   `mod x;`** declared in scope reads as `self::x…`, an edge into the child's file. This holds
+   in a `use` as in a body: `mod domain; pub use domain::Ledger;` and a call to
+   `domain::open()` in `lib.rs` are both `crate::domain`, with the bindings `Ledger` and `open`.
 4. **`crate`, `self` or `super`:** made crate-absolute from the module path at the position (above).
    A `super` past the crate root is a limit.
 5. **`::name`, or a name in the package's extern prelude** (its dependencies by the names it

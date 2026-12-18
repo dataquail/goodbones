@@ -73,8 +73,16 @@ impl<'t> Tree<'t, '_> {
         let refused = family.map_or_else(Vec::new, |family| {
             kind_refusals_over(&policy.capabilities(), &family.campaign_rules, &seen)
         });
-        let mut tree =
-            evaluate_tree_through(&cache, walked, config_path, refused, options).map_err(failed)?;
+        let mut tree = evaluate_tree_through(
+            policy,
+            self.file_system,
+            &cache,
+            walked,
+            config_path,
+            refused,
+            options,
+        )
+        .map_err(failed)?;
         if let Some(cargo) = cargo_of(policy) {
             let found =
                 evaluate_manifests_use_case(cargo, self.cargo, self.file_system).map_err(failed)?;

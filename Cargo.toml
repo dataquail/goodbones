@@ -45,7 +45,8 @@ regress = "=0.12.0"
 saphyr-parser = "=0.4.1"
 semver = "=1.0.28"
 serde = { version = "=1.0.230", features = ["derive"] }
-serde_json = { version = "=1.0.157", features = ["preserve_order"] }
+# `float_roundtrip`: JSON.parse reads the nearest double, and serde_json only does with it.
+serde_json = { version = "=1.0.157", features = ["float_roundtrip", "preserve_order"] }
 sha2 = "=0.11.3"
 syn = { version = "=2.0.119", default-features = false, features = ["full", "visit", "parsing", "printing", "clone-impls"] }
 thiserror = "=2.0.21"

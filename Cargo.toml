@@ -27,6 +27,11 @@ unsafe_code = "forbid"
 
 # The engine never panics: every way to abort outside a test is denied, and the
 # exemptions for tests are in clippy.toml.
+# A crate names only the dependencies it uses. Cargo reports an unused one itself, as a
+# manifest lint that `-- -D warnings` does not reach, so it is denied here.
+[workspace.lints.cargo]
+unused_dependencies = "deny"
+
 [workspace.lints.clippy]
 unwrap_used = "deny"
 expect_used = "deny"

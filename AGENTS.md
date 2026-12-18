@@ -531,8 +531,9 @@ parity contract and the conventions. Read it before touching `crates/`.
   exemption for `string_slice`, so a `#[cfg(test)]` module that slices strings allows it on
   itself. Errors are `thiserror` types. Every third-party crate is pinned exactly (`=x.y.z`)
   in `[workspace.dependencies]` by the change that first uses it, and `Cargo.lock` is
-  committed. Cargo's unused-dependency warning is on, so a skeleton names
-  the crates it may use with `use x as _;` until it uses them.
+  committed. `[workspace.lints.cargo] unused_dependencies = "deny"` fails the build on a
+  dependency a crate does not use (`-- -D warnings` does not reach Cargo's own lint), so a
+  skeleton names the crates it may use with `use x as _;` until it uses them.
 
 ## Releasing
 

@@ -135,25 +135,56 @@ omitted when empty, so no TypeScript output changes.
 #### The workspace index
 
 The Rust pack is built over a **workspace index**, read once when the pack is made for a
-repository, and shared by its extractor and its resolver:
+repository (or for a ref, below), and shared by its extractor and its resolver.
 
-- from `cargo metadata --format-version 1`: each package, its library name, each target's root
-  and kind (lib, bin, test, example, bench, build script), and each package's dependencies with
-  the names it writes them by (after a `package = "…"` rename);
-- for every target of every workspace package, the **`mod` tree**, walked from the target root
-  through each out-of-line `mod x;` (to `x.rs` or `x/mod.rs` beside the declaring file's module
-  directory; both existing is an error, as rustc says) and read through the core's `FileSystem`
-  port. An inline `mod x { … }` is a module in the declaring file. A `mod` behind a `#[cfg(…)]`
-  is walked: the tree is read as written, not per configuration. A `#[path = "…"]` module is
-  recorded as unsupported and not walked.
+- **The crates, from the `Cargo.toml` files, read through the core's `FileSystem` port.** The
+  pack does not run `cargo metadata`. It reads the manifests itself:
+  - the root manifest's `[workspace]` `members` and `exclude`;
+  - each package's name, `[lib]` name (default: the package name with `-` as `_`), and targets
+    (explicit `[lib]`/`[[bin]]`/`[[test]]`/`[[example]]`/`[[bench]]`, Cargo's auto-discovery
+    under `src/`, `src/bin/`, `tests/`, `examples/` and `benches/` unless an `auto*` key turns it
+    off, and `build.rs` or `package.build`);
+  - each package's dependency tables, `[target.'…'.dependencies]` included, with
+    `workspace = true` inherited from `[workspace.dependencies]`, under the name the package
+    writes each one by (after a `package = "…"` rename).
+  - A `path` dependency inside the repository is read in turn, whether or not it is a workspace
+    member.
+
+  A **crate identity** is an in-repository package's manifest directory, or a foreign package's
+  name. Everything below is keyed on identity, never on how a path spells the crate.
+
+- **Why not `cargo metadata`.** A subprocess reads the working tree, can touch the network, and
+  can rewrite `Cargo.lock`. Read through `FileSystem`, the index needs none of that. At a ref (base
+  mode, `readersAt(ref)`, `--base`), the pack is handed the ref's `FileSystem`, so the base side's
+  crates, dependencies, extern prelude and `mod` tree all come from the same tree. #170 decides
+  within these bounds:
+  - the exact subset of Cargo's manifest format it reads;
+  - that a key it cannot interpret is a limit on the manifest, not a guess.
+
+  Its tests compare the index with `cargo metadata --locked --offline --format-version 1` over
+  the fixtures (omni-template's `xtask/fixtures/workspace/` among them). Those are the only flags
+  the pack ever runs cargo with, and only in tests.
+
+- **The `mod` tree, for every target of every in-repository crate,** walked from the target root
+  through each out-of-line `mod x;`, read through the same `FileSystem`. The file `mod x;` names
+  is found as rustc finds it:
+  1. Start from the declaring file's **module directory**. That is the file's own directory for
+     a crate root or a `mod.rs`, and `foo/` beside `foo.rs` for any other file.
+  2. Add one directory per inline `mod` enclosing the declaration.
+  3. The file is `x.rs` or `x/mod.rs` there; both existing is an error, as rustc says.
+
+  So `mod inner { mod x; }` in `src/b.rs` is `src/b/inner/x.rs` (or `src/b/inner/x/mod.rs`). An
+  inline `mod x { … }` is a module in the declaring file. A `mod` behind a `#[cfg(…)]` is walked:
+  the tree is read as written, not per configuration. A `#[path = "…"]` module is recorded as
+  unsupported and not walked.
 
 So a file's facts depend on the `mod` tree and `Cargo.toml`, not on its text alone. A host that
 keeps facts (the LSP, #175) re-reads a crate's facts when a `mod` declaration or a `Cargo.toml`
 in it changes. A probe snippet is read as if it sat at its `from` path.
 
 - **A file's module path** is the path the `mod` tree reaches it at (`crate`, `crate::b`,
-  `crate::b::c`). A file reached by more than one target takes the first target in cargo
-  metadata's order.
+  `crate::b::c`). A file reached by more than one target takes the first in the index's
+  order: the lib, then bins, tests, examples, benches and the build script, each by name.
   - A file under a target root that the tree does not reach (an orphan) takes the module path
     its layout gives (`foo.rs` and `foo/mod.rs` are both `foo`), and records a limit.
   - A file under no target root has no module path. Its `self::`, `super::` and `crate::` paths
@@ -200,11 +231,15 @@ the preludes, and Rust 2018's uniform paths let a `use` start from any name in s
    `domain::open()` in `lib.rs` are both `crate::domain`, with the bindings `Ledger` and `open`.
 4. **`crate`, `self` or `super`:** made crate-absolute from the module path at the position (above).
    A `super` past the crate root is a limit.
-5. **`::name`, or a name in the package's extern prelude** (its dependencies by the names it
-   writes them, and `std`, `core` and `alloc`; `proc_macro` in a proc-macro crate; `test` in a
-   test target): an edge into that crate.
-6. **A name of the language prelude or a primitive type:** no edge, as a JavaScript global
-   (`Array`, `Map`) is none for the TypeScript pack.
+5. **`::name`, or a name in the target's extern prelude:** an edge into that crate, by its
+   identity. The extern prelude is the package's dependencies, by the names it writes them, and
+   `std`, `core` and `alloc`; `proc_macro` in a proc-macro crate; and, in a bin, test, example or
+   bench target, the package's own library by its library name.
+6. **A name of the language prelude, the tool prelude, or a primitive type:** no edge, as a
+   JavaScript global (`Array`, `Map`) is none for the TypeScript pack.
+   - The tool prelude is `rustfmt`, `clippy`, `diagnostic`, `miri` and `rust_analyzer`. So
+     `#[rustfmt::skip]`, `#[expect(clippy::too_many_arguments)]` and
+     `#[diagnostic::on_unimplemented(…)]` are no edges, wherever their paths are read.
    - The language prelude is the names `std::prelude::rust_2024` re-exports for the pinned
      toolchain (`Vec`, `String`, `Box`, `Option`, `Some`, `None`, `Result`, `Ok`, `Err`,
      `ToString`, `Iterator`, `Default`, `From`, `Into`, …), listed in the pack as a constant
@@ -228,16 +263,31 @@ the preludes, and Rust 2018's uniform paths let a `use` start from any name in s
 A crate-absolute path (from rules 4 and 5) is split into a **module** and the **rest**, and the
 split is the index's, not a guess about naming:
 
-- **Into a workspace crate** (`crate::…`, or a workspace package's library name such as
-  `goodbones_core::…`): the path walks that crate's `mod` tree from its root, one segment at a
-  time, while each segment names a module. The module is the deepest one reached, written as
-  the path spells it up to there (`crate::domain`, `goodbones_core::manifest`). The rest is what
-  follows.
+- **Into an in-repository crate** (the importing target's own crate through `crate::`, or any
+  crate the index holds a `mod` tree for, workspace member or not): the path walks that crate's
+  tree from its root, one segment at a time, while each segment names a module. The module is
+  the deepest one reached, and the rest is what follows.
 - **Into any other crate** (registry, git, a path dependency outside the repository, or `std`,
-  `core` and `alloc`): the index has no `mod` tree for it, so the module is the crate root (the
-  first segment, as written), and the rest is what follows. `std::sync::Arc` is the module `std`
-  with the rest `sync::Arc`. Finer rules over a foreign crate's inner modules are vocabulary for
-  after cutover.
+  `core` and `alloc`): the index has no `mod` tree for it, so the module is the crate root, and
+  the rest is what follows. `std::sync::Arc` is the module `std` with the rest `sync::Arc`. Finer
+  rules over a foreign crate's inner modules are vocabulary for after cutover.
+
+**The module is spelled by the crate's identity, not by the path:**
+
+- `crate` for the importing target's own crate;
+- an in-repository crate's library name, otherwise;
+- a foreign crate's package name with `-` as `_`.
+
+So `gb::manifest::lower()`, under `gb = { package = "goodbones-core", path = "…" }`, and
+`goodbones_core::manifest::lower()` are both the specifier `goodbones_core::manifest` with the
+binding `lower`. The split and the resolver use the same identity, so one dependency gives one
+fact whatever it is written as.
+
+**A module that is the importing file is no edge.** When the module a path splits at is held in
+the importing file itself (the file's own module, or an inline module in it), the path stays
+inside the file, as rule 3's do: no specifier and no binding. Examples are `use self::Kind::*;`
+in `src/b.rs`, `crate::Foo::new()` in `lib.rs`, and `mod inner { use super::Foo; }`. That keeps
+a Rust file from importing itself, which the `graph` family would count as a cycle of one.
 
 The **specifier is the module**, and the **binding is the first segment of the rest**:
 
@@ -262,7 +312,7 @@ one segment, or is empty, because only then is the bound name the binding's.
 - **Edges are deduplicated** into `specifiers` in the order first written, and every binding is
   kept on its specifier in source order, as the TypeScript pack does: `use crate::domain::Ledger;`
   then `Ledger::new()` is one specifier with two `Ledger` bindings, the first with `local`.
-- **The resolver's job is then exact.** A workspace module path resolves to the file the index
+- **The resolver's job is then exact.** An in-repository module resolves to the file the index
   holds it in. A foreign crate root resolves as "Rust module resolution" says. A specifier that
   walks into a `#[path]` module is `…::x` for that module, and resolves as unsupported.
 - `default` is never produced. An inline `mod x { … }` is no edge: its contents are this file's
@@ -373,14 +423,32 @@ The manifest's authored forms lower to these rules, so the check runs on the low
 a kind an authored form defaults (`members`' deprecated `declares: [type, interface]`) is
 checked like a written one.
 
-**How a rule is routed to a language.**
+**How a rule is routed to languages: by every file it can reach.** A rule or objective must be
+answerable in every language its files are in, so it is routed to each language any of those
+files routes to, through `resolve.scopes` as any file is. It is refused if any of them cannot
+produce a kind it names.
 
-- A core rule is routed by its probe's `from` file, as any file is routed: the `resolve.scopes`
-  entry whose `files` matches, and that entry's language.
-- A campaigns detector is routed by the `path` of every probe of the objective or perimeter rule
-  that holds it (`fires` and `ignores`). Each of those paths' languages must produce the kinds.
-- A detector whose holder has no probe is checked against the loaded languages together, and is
-  refused only when none of them produces the kind, as an unimplemented fix is.
+- **At load, by the probes.** A core rule is routed by its probe's `from`. A campaigns detector
+  is routed by the `path` of every probe (`fires` and `ignores`) of the objective or perimeter
+  rule that holds it.
+- **After the walk, by the files themselves.** Once the host knows the walked files, before any
+  rule is evaluated, the check runs again:
+  - a core rule, over every walked file its `from` and `fromNot` select;
+  - a campaign's detectors, over every file in the campaign's scope;
+  - a `sector` objective's `has`, over every file of every sector, the `shared` files included
+    when `over: shared`.
+
+  A refusal here is the same `ConfigInvalid`, with the same exit code, as one at load.
+
+- **The oxlint plugin and the LSP.** The plugin, which sees one file at a time, has no Rust
+  equivalent: the Rust engine's hosts are the CLI and the LSP. The LSP sees the whole workspace
+  and runs the second check as the CLI does.
+
+So a campaign over `crates/**` whose `sector: { has: { exports: { kinds: [default] } } }` loads
+alongside the TypeScript pack is refused once its sectors' files are known to be Rust, rather
+than read as done in every Rust sector. A core rule whose `from` spans TypeScript and Rust
+files is checked against both. A rule that selects no file is checked by its probes alone;
+reaching nothing is `coverage`'s concern, not this check's.
 
 **The seam for families the core does not own.** The core hands every `PolicyExtension`'s
 `load`, beside `describe`, a read-only view of the loaded languages' capabilities. That view
@@ -401,15 +469,14 @@ manifest that loads today is refused, and the oracle's behaviour is unchanged.
 `Cargo.toml` is the pack's package marker, and `src` its source root. A specifier (always a
 module, above) resolves by its first segment:
 
-- **`crate`:** the importing file's own crate. The module path is looked up in that crate's `mod`
-  tree, and the target is the file holding the module (`local`). So `crate::domain` is
+- **`crate`:** the importing target's own crate. The module path is looked up in that crate's
+  `mod` tree, and the target is the file holding the module (`local`). So `crate::domain` is
   `src/domain.rs` or `src/domain/mod.rs`, and an inline module is the file that declares it.
-- **A workspace package's library name** (`goodbones_core`), or a path dependency inside the
-  repository: the same lookup in that crate's tree, `local`.
+- **An in-repository crate's library name** (`goodbones_core`), whether it is a workspace member
+  or a path dependency outside the workspace: the same lookup in that crate's tree, `local`.
 - **`std`, `core`, `alloc`, `proc_macro`, `test`:** `builtin`, with `path` the crate name.
-- **Any other name in the importing package's extern prelude** (registry, git, or a path outside
-  the repository): `external`, with `package` the Cargo package name (not the library name, and
-  after a `package = "…"` rename) and `path` that same name. The crate's source is outside the
+- **A foreign crate's name** (registry, git, or a path outside the repository): `external`, with
+  `package` the Cargo package name (after a `package = "…"` rename) and `path` that same name. The crate's source is outside the
   repository and has no repo-relative path.
 - **Unresolved:** a module behind `#[path]`, and an `include!("…")`, which is an edge whose
   specifier is the literal path. Each fails with a detail saying the form is unsupported (above).
@@ -437,7 +504,7 @@ not a neighbour of it. It reads Svelte script blocks as `svelte.ts` does.
 | `goodbones-campaigns`  | the `campaigns` family, a `PolicyExtension`                                                             | core, js                              |
 | `goodbones-cargo`      | the `cargo` family (what a `Cargo.toml` may say), a `PolicyExtension`                                   | core                                  |
 | `goodbones-typescript` | the TypeScript pack (oxc)                                                                               | core                                  |
-| `goodbones-rust`       | the Rust pack (`syn`, cargo metadata)                                                                   | core                                  |
+| `goodbones-rust`       | the Rust pack (`syn`, the Cargo manifests)                                                              | core                                  |
 | `goodbones-cli`        | the `architecture` bin, a drop-in for the npm one                                                       | every crate above, never another host |
 | `goodbones-lsp`        | the language server                                                                                     | every crate above, never another host |
 
@@ -479,9 +546,12 @@ The scaffold's crates already name exactly these dependencies. #176 makes a good
     module that slices strings writes `#[allow(clippy::string_slice)]` on itself, and nowhere
     else may.
   - Errors are typed, with `thiserror`, and a failure is a value the host renders.
-- **`cargo fmt`, and `cargo clippy -- -D warnings`.** Cargo's own unused-dependency warning is
-  kept: a crate names only the dependencies it uses. The scaffold's skeletons name theirs with
-  `use x as _;` until code uses them.
+- **`cargo fmt`, and `cargo clippy -- -D warnings`.**
+- **A crate names only the dependencies it uses.** `[workspace.lints.cargo]` sets
+  `unused_dependencies = "deny"`. That is Cargo's own manifest lint, which `-- -D warnings` does
+  not reach. In Cargo 1.100 it replaces rustc's `unused_crate_dependencies`, which no longer
+  fires. A planted unused dependency fails `check:rust` with exit 101. The scaffold's skeletons
+  name their allowed crates with `use x as _;` until code uses them.
 - **Every third-party crate is pinned exactly** (`=x.y.z`) in `[workspace.dependencies]`, by the
   change that first uses it. A crate names its dependencies with `.workspace = true`.
   `Cargo.lock` is committed, and `check:rust` runs with `--locked`.
@@ -527,7 +597,21 @@ prose, so the Rust reader says the same thing in its own words, with the same po
 - Every later sub-issue cites this ADR for the fact model, the crate graph, the parity contract
   and the conventions. A change to any of them is a new ADR, not an edit in a sub-issue.
 - The Rust engine produces no fact and accepts no manifest word the TypeScript engine lacks,
-  apart from `limits`, which only a Rust file can carry, and the Rust pack's own scope options.
+  with these exceptions:
+  - `limits`, which only a Rust file can carry;
+  - the Rust pack's own scope options;
+  - **the `cargo` family**, the one explicit exception to Decision 8. It is settled in the epic
+    (Decision 2, #171).
+- **How the `cargo` exception stays contained.**
+  - Its top-level key is claimed by a `PolicyExtension`, `goodbones-cargo`, which only the Rust
+    bin composes.
+  - The TypeScript bin keeps refusing that key exactly as it refuses any key no extension claims
+    today. Nothing under `packages/` changes (Decision 1).
+  - Only the Rust bin's composed `architecture.schema.json` includes the key. The TypeScript
+    engine's generated schema stays byte-identical.
+  - A manifest that uses the key is Rust-engine-only. #176's both-engines-agree check runs over
+    manifests that do not use it (this repository's `packages/` policy). The `crates/` policy,
+    which will, is evaluated by the Rust engine alone.
 - A Rust policy's `declares: [class]` means a struct. That reads oddly, and it is the price of
   one schema across both engines until cutover.
 - A Rust file's facts depend on its crate's `mod` tree and `Cargo.toml`, not on its text alone,

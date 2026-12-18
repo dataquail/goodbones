@@ -1,0 +1,731 @@
+//! The server, driven in-process over `lsp-server`'s channels, against a repository on disk.
+//!
+//! Parity: the set of published diagnostics equals what `check --json` reports for the same tree,
+//! computed here through the same core path the CLI's `check` runs (`evaluate_tree_use_case`, then
+//! `check_report_use_case`): every violation that is not baselined, by file and fingerprint, and
+//! every unresolved edge, by file and specifier.
+
+use std::collections::{BTreeSet, HashMap};
+use std::path::{Path, PathBuf};
+
+use goodbones_core::infrastructure::{FileSystemLive, list_source_files};
+use goodbones_core::kernel::paths;
+use goodbones_core::modules::baseline::infrastructure::baseline_repository_live::BaselineRepositoryLive;
+use goodbones_core::modules::policy::domain::check::{CampaignsInput, ReportInput};
+use goodbones_core::modules::policy::domain::report::manifest_identity;
+use goodbones_core::modules::policy::use_cases::check_report::check_report_use_case;
+use goodbones_core::modules::policy::use_cases::collect_findings::CollectOptions;
+use goodbones_core::modules::policy::use_cases::evaluate_tree::evaluate_tree_use_case;
+use goodbones_core::modules::policy::use_cases::load_policy_file::{
+    LoadPolicyFileInput, load_policy_file_use_case,
+};
+use goodbones_core::ports::Language;
+use goodbones_typescript::typescript_language;
+use lsp_server::{Connection, Message, Notification, Request, RequestId, Response};
+use lsp_types::{
+    CodeActionOrCommand, Diagnostic, DiagnosticSeverity, FileChangeType, GotoDefinitionResponse,
+    Hover, HoverContents, PublishDiagnosticsParams,
+};
+use serde_json::{Value, json};
+
+use crate::campaigns::{CampaignsHost, CampaignsNone};
+use crate::composition::{Composition, TypescriptSites};
+use crate::server::{self, Environment, SOURCE};
+use crate::sites::SiteReader;
+use crate::text::{path_of, uri_of};
+
+fn write(root: &Path, file: &str, text: &str) {
+    let at = root.join(file);
+    std::fs::create_dir_all(at.parent().unwrap()).unwrap();
+    std::fs::write(at, text).unwrap();
+}
+
+/// e2e's every-family fixture, with an `exports` fix, an unresolved edge and a `campaigns` key.
+const MANIFEST: &str = r#"resolve:
+  scopes:
+    - files: ""
+      language: typescript
+      options:
+        tsconfig: tsconfig.json
+graph:
+  cycles:
+    - name: no-cycles
+      message: These files import each other.
+      within: lib/**
+  orphans:
+    - name: no-orphans
+      message: Nothing imports this file.
+      within: lib/**
+      entry: [lib/main.ts]
+  reach:
+    - name: pure-reaches-no-adapter
+      message: The pure tier reaches no adapter.
+      from: src/pure/**
+      to: src/adapters/**
+exports:
+  - name: no-factories
+    message: A factory is built at a composition root.
+    module: lib/**
+    symbols: [makeBus]
+    fix: subpath-namespace-import
+campaigns:
+  legacy-to-modern:
+    scope: ["src/**"]
+tree:
+  src/:
+    message: src/ admits pure/, adapters/, ports/ and a view.
+    imports:
+      message: src/ may reach only itself.
+      allow: ["src/**"]
+    children:
+      pure/: { layout: open, children: {} }
+      adapters/: { layout: open, children: {} }
+      ports/:
+        message: ports/ holds a *.repository.ts beside its -live.ts.
+        children:
+          "*.repository.ts":
+            message: A port needs its adapter.
+            requires: ["{base}-live.ts"]
+            members:
+              - message: Port method "{name}" is not in the vocabulary.
+                subject: members
+                declares: [type]
+                in: "*RepositoryShape"
+                allow: [findOne]
+          "*-live.ts": {}
+      "*.view.ts":
+        surface:
+          - message: A view exports nothing named.
+            kinds: [named]
+        members:
+          - message: "`{name}` puts state in the View."
+            subject: calls
+            match: use[A-Z]*
+            allow: [useAtomValue]
+"#;
+
+const VIEW: &str =
+    "import { useState } from \"./pure/react.ts\";\nexport const V = () => useState();\n";
+
+fn fixture() -> tempfile::TempDir {
+    let dir = tempfile::tempdir().unwrap();
+    // The resolver realpaths its answers; macOS's temp folder is behind a link.
+    let root = dir.path().canonicalize().unwrap();
+    write(
+        &root,
+        "tsconfig.json",
+        "{\n  \"compilerOptions\": {\n    \"baseUrl\": \".\"\n  }\n}\n",
+    );
+    write(&root, "architecture.yaml", MANIFEST);
+    write(
+        &root,
+        "src/pure/calc.ts",
+        "import { db } from \"../adapters/db.ts\";\nexport const calc = db;\n",
+    );
+    write(
+        &root,
+        "src/pure/react.ts",
+        "export const useState = () => 1;\n",
+    );
+    write(
+        &root,
+        "src/pure/broken.ts",
+        "import { gone } from \"./missing.ts\";\nexport const broken = gone;\n",
+    );
+    write(&root, "src/adapters/db.ts", "export const db = 1;\n");
+    write(
+        &root,
+        "src/ports/thing.repository.ts",
+        "import { makeBus } from \"../../lib/bus.ts\";\nexport type ThingRepositoryShape = {\n  findOneById: () => void;\n};\nexport const bus = makeBus;\n",
+    );
+    write(&root, "src/ports/stray.ts", "export const stray = 1;\n");
+    write(&root, "src/thing.view.ts", VIEW);
+    write(
+        &root,
+        "lib/main.ts",
+        "import { a } from \"./a.ts\";\nexport const main = a;\n",
+    );
+    write(
+        &root,
+        "lib/a.ts",
+        "import { b } from \"./b.ts\";\nexport const a = b;\n",
+    );
+    write(
+        &root,
+        "lib/b.ts",
+        "import { a } from \"./a.ts\";\nexport const b = a;\n",
+    );
+    write(&root, "lib/orphan.ts", "export const orphan = 1;\n");
+    write(&root, "lib/bus.ts", "export const makeBus = () => 1;\n");
+    dir
+}
+
+fn root_of(dir: &tempfile::TempDir) -> PathBuf {
+    dir.path().canonicalize().unwrap()
+}
+
+/// What `check --json` reports, keyed as the server's diagnostics are.
+fn expected(root: &Path, roots: &[String]) -> BTreeSet<(String, String)> {
+    let repo_root = root.to_string_lossy().into_owned();
+    let typescript = typescript_language();
+    let languages: [&dyn Language; 1] = [&typescript];
+    let file_system = FileSystemLive::new(&repo_root);
+    let extensions = CampaignsNone.extensions();
+    let loaded = load_policy_file_use_case(&LoadPolicyFileInput {
+        repo_root: &repo_root,
+        config: None,
+        languages: &languages,
+        file_system: &file_system,
+        modules: None,
+        extensions: &extensions,
+        uninstalled: &[],
+        screen: None,
+        pinned_now: None,
+        clock: 0.0,
+    })
+    .ok()
+    .unwrap();
+    let (policy, config_path) = (loaded.policy, loaded.config_path);
+    let walked = list_source_files(root, roots, &languages, &[]).unwrap();
+    let evaluated = evaluate_tree_use_case(
+        &policy,
+        &file_system,
+        walked,
+        &config_path,
+        CollectOptions::default(),
+    )
+    .unwrap();
+    let manifest = manifest_identity(
+        &paths::relative(&repo_root, &config_path),
+        std::fs::read(&config_path).ok().as_deref(),
+    );
+    let outcome = check_report_use_case(
+        &policy,
+        &BaselineRepositoryLive::new(&file_system, &repo_root),
+        &evaluated.findings,
+        ReportInput {
+            roots,
+            files: &evaluated.files,
+            manifest: &manifest,
+            campaigns: &CampaignsInput::default(),
+        },
+    )
+    .unwrap();
+    let absolute = |file: &str| paths::resolve(&repo_root, file);
+    let mut out: BTreeSet<(String, String)> = outcome
+        .report
+        .violations
+        .iter()
+        .filter(|one| !one.baselined)
+        .map(|one| (absolute(&one.file), one.fingerprint.clone()))
+        .collect();
+    out.extend(
+        outcome
+            .report
+            .unresolved
+            .iter()
+            .map(|one| (absolute(&one.file), format!("unresolved:{}", one.specifier))),
+    );
+    out
+}
+
+/// The client end: what it last heard for each file.
+struct Client {
+    connection: Connection,
+    next: i32,
+    diagnostics: HashMap<String, Vec<Diagnostic>>,
+}
+
+impl Client {
+    fn take(&mut self, notification: Notification) {
+        if notification.method == "textDocument/publishDiagnostics" {
+            let params: PublishDiagnosticsParams =
+                serde_json::from_value(notification.params).unwrap();
+            self.diagnostics
+                .insert(path_of(&params.uri).unwrap(), params.diagnostics);
+        }
+    }
+
+    fn request(&mut self, method: &str, params: Value) -> Response {
+        self.next += 1;
+        let id = RequestId::from(self.next);
+        self.connection
+            .sender
+            .send(Message::Request(Request::new(
+                id.clone(),
+                method.to_owned(),
+                params,
+            )))
+            .unwrap();
+        loop {
+            match self.connection.receiver.recv().unwrap() {
+                Message::Response(response) if response.id == id => return response,
+                Message::Notification(notification) => self.take(notification),
+                Message::Request(request) => {
+                    // `client/registerCapability`: accept it.
+                    self.connection
+                        .sender
+                        .send(Message::Response(Response::new_ok(request.id, Value::Null)))
+                        .unwrap();
+                }
+                Message::Response(_) => {}
+            }
+        }
+    }
+
+    fn notify(&self, method: &str, params: Value) {
+        self.connection
+            .sender
+            .send(Message::Notification(Notification::new(
+                method.to_owned(),
+                params,
+            )))
+            .unwrap();
+    }
+
+    /// Waits until the server has handled everything sent before: it evaluates and publishes
+    /// before it answers any request.
+    fn sync(&mut self) {
+        let _ = self.request("goodbones/sync", Value::Null);
+    }
+
+    /// Every violation and unresolved edge published, keyed as [`expected`] keys them.
+    fn published(&self) -> BTreeSet<(String, String)> {
+        let mut out = BTreeSet::new();
+        for (file, diagnostics) in &self.diagnostics {
+            for diagnostic in diagnostics {
+                let Some(data) = &diagnostic.data else {
+                    continue;
+                };
+                if let Some(fingerprint) = data.get("fingerprint").and_then(Value::as_str) {
+                    out.insert((file.clone(), fingerprint.to_owned()));
+                }
+                if let Some(specifier) = data.get("specifier").and_then(Value::as_str) {
+                    out.insert((file.clone(), format!("unresolved:{specifier}")));
+                }
+            }
+        }
+        out
+    }
+
+    fn at(&self, root: &Path, file: &str) -> &[Diagnostic] {
+        self.diagnostics
+            .get(&root.join(file).to_string_lossy().into_owned())
+            .map_or(&[], Vec::as_slice)
+    }
+
+    fn uri(root: &Path, file: &str) -> String {
+        uri_of(&root.join(file).to_string_lossy())
+            .unwrap()
+            .as_str()
+            .to_owned()
+    }
+}
+
+/// Runs the server over `root`, hands the client to `body`, and shuts the server down.
+fn serve(root: &Path, roots: &[&str], body: impl FnOnce(&mut Client)) {
+    let (server_end, client_end) = Connection::memory();
+    std::thread::scope(|scope| {
+        let server = scope.spawn(move || {
+            let typescript = typescript_language();
+            let languages: [&dyn Language; 1] = [&typescript];
+            let sites = TypescriptSites {
+                language: &typescript,
+            };
+            let readers: [&dyn SiteReader; 1] = [&sites];
+            server::run(
+                &server_end,
+                Composition {
+                    languages: &languages,
+                    site_readers: &readers,
+                    campaigns: &CampaignsNone,
+                },
+                Environment {
+                    cwd: String::new(),
+                    config: None,
+                    now: None,
+                    clock: 0.0,
+                },
+            )
+        });
+        let mut client = Client {
+            connection: client_end,
+            next: 0,
+            diagnostics: HashMap::new(),
+        };
+        let initialized = client.request(
+            "initialize",
+            json!({
+                "capabilities": {
+                    "workspace": { "didChangeWatchedFiles": { "dynamicRegistration": true } },
+                },
+                "workspaceFolders": [{
+                    "uri": uri_of(&root.to_string_lossy()).unwrap().as_str(),
+                    "name": "fixture",
+                }],
+                "initializationOptions": { "roots": roots },
+            }),
+        );
+        assert!(initialized.response_result.is_ok(), "{initialized:?}");
+        client.notify("initialized", json!({}));
+        client.sync();
+
+        body(&mut client);
+
+        let _ = client.request("shutdown", Value::Null);
+        client.notify("exit", Value::Null);
+        server.join().unwrap().unwrap();
+    });
+}
+
+fn watched(client: &Client, root: &Path, file: &str, change: FileChangeType) {
+    client.notify(
+        "workspace/didChangeWatchedFiles",
+        json!({ "changes": [{ "uri": Client::uri(root, file), "type": change }] }),
+    );
+}
+
+const ROOTS: [&str; 2] = ["src", "lib"];
+
+fn owned(roots: &[&str]) -> Vec<String> {
+    roots.iter().map(|one| (*one).to_owned()).collect()
+}
+
+#[test]
+fn publishes_what_check_reports_over_every_family() {
+    let dir = fixture();
+    let root = root_of(&dir);
+    // One violation carried by the baseline: it is not published, as `check` does not fail on it.
+    let mut manifest = MANIFEST.replace("graph:\n", "baseline: baseline.json\ngraph:\n");
+    manifest.push('\n');
+    write(&root, "architecture.yaml", &manifest);
+    write(
+        &root,
+        "baseline.json",
+        "{\n  \"version\": 1,\n  \"entries\": [\n    \"graph|no-orphans|lib/orphan.ts|\"\n  ]\n}\n",
+    );
+    let expected = expected(&root, &owned(&ROOTS));
+    assert!(expected.len() >= 10, "{expected:?}");
+    assert!(!expected.iter().any(|(_, key)| key.contains("no-orphans")));
+
+    serve(&root, &ROOTS, |client| {
+        assert_eq!(client.published(), expected);
+
+        // Each violation carries its rule, and points at the manifest node that states it.
+        let view = client.at(&root, "src/thing.view.ts");
+        let surface = view
+            .iter()
+            .find(|one| one.message.starts_with("[src/*.view.ts/surface-0]"))
+            .unwrap();
+        assert_eq!(surface.source.as_deref(), Some(SOURCE));
+        assert_eq!(surface.range.start.line, 1);
+        let related = surface.related_information.as_ref().unwrap();
+        let stated = &related[0].location;
+        assert_eq!(
+            path_of(&stated.uri).unwrap(),
+            root.join("architecture.yaml").to_string_lossy()
+        );
+        let lines: Vec<&str> = manifest.lines().collect();
+        // The rule is the node's first `surface` entry.
+        assert!(
+            lines[stated.range.start.line as usize].contains("A view exports nothing named."),
+            "{:?}",
+            lines[stated.range.start.line as usize]
+        );
+
+        // A graph finding is shown on the edge it names; an unresolved edge on its import.
+        let cycle = client
+            .at(&root, "lib/a.ts")
+            .iter()
+            .find(|one| one.message.starts_with("[no-cycles]"))
+            .unwrap();
+        assert_eq!(
+            (cycle.range.start.line, cycle.range.start.character),
+            (0, 0)
+        );
+        assert!(cycle.range.end.character > 20);
+        let broken = &client.at(&root, "src/pure/broken.ts");
+        assert!(
+            broken
+                .iter()
+                .any(|one| one.severity == Some(DiagnosticSeverity::WARNING))
+        );
+
+        // The campaigns key is set aside, and the manifest says so where it is written.
+        let notes = client.at(&root, "architecture.yaml");
+        let note = notes
+            .iter()
+            .find(|one| one.severity == Some(DiagnosticSeverity::INFORMATION))
+            .unwrap();
+        assert!(note.message.contains("#172"));
+        assert!(lines[note.range.start.line as usize].starts_with("campaigns:"));
+    });
+}
+
+#[test]
+fn an_edit_moves_the_diagnostics_without_touching_the_disk() {
+    let dir = fixture();
+    let root = root_of(&dir);
+    serve(&root, &ROOTS, |client| {
+        let uri = Client::uri(&root, "src/thing.view.ts");
+        assert_eq!(client.at(&root, "src/thing.view.ts").len(), 2);
+        client.notify(
+            "textDocument/didOpen",
+            json!({ "textDocument": { "uri": uri, "languageId": "typescript", "version": 1, "text": VIEW } }),
+        );
+        client.notify(
+            "textDocument/didChange",
+            json!({
+                "textDocument": { "uri": uri, "version": 2 },
+                "contentChanges": [{ "text": "export default 1;\n" }],
+            }),
+        );
+        client.sync();
+        assert!(client.at(&root, "src/thing.view.ts").is_empty());
+        assert_eq!(
+            std::fs::read_to_string(root.join("src/thing.view.ts")).unwrap(),
+            VIEW
+        );
+
+        client.notify(
+            "textDocument/didClose",
+            json!({ "textDocument": { "uri": uri } }),
+        );
+        client.sync();
+        assert_eq!(client.at(&root, "src/thing.view.ts").len(), 2);
+        assert_eq!(client.published(), expected(&root, &owned(&ROOTS)));
+    });
+}
+
+#[test]
+fn a_manifest_change_reloads_the_policy_and_a_broken_one_is_shown_where_it_breaks() {
+    let dir = fixture();
+    let root = root_of(&dir);
+    serve(&root, &ROOTS, |client| {
+        let had_export = |client: &Client| {
+            client
+                .published()
+                .iter()
+                .any(|(_, key)| key.starts_with("export|no-factories"))
+        };
+        assert!(had_export(client));
+
+        let without = MANIFEST.replace("    symbols: [makeBus]\n", "    symbols: [makeNothing]\n");
+        write(&root, "architecture.yaml", &without);
+        watched(client, &root, "architecture.yaml", FileChangeType::CHANGED);
+        client.sync();
+        let manifest = client.at(&root, "architecture.yaml");
+        // Either the rule is gone or the manifest says why it does not load; here it loads.
+        assert!(
+            manifest
+                .iter()
+                .all(|one| one.severity != Some(DiagnosticSeverity::ERROR)),
+            "{manifest:?}"
+        );
+        assert!(!had_export(client));
+        assert_eq!(client.published(), expected(&root, &owned(&ROOTS)));
+
+        // A manifest that does not decode: an error at the line, and no stale source findings.
+        let broken = MANIFEST.replace(
+            "    within: lib/**\n  orphans:",
+            "    within: 7\n  orphans:",
+        );
+        write(&root, "architecture.yaml", &broken);
+        watched(client, &root, "architecture.yaml", FileChangeType::CHANGED);
+        client.sync();
+        let errors: Vec<&Diagnostic> = client
+            .at(&root, "architecture.yaml")
+            .iter()
+            .filter(|one| one.severity == Some(DiagnosticSeverity::ERROR))
+            .collect();
+        assert_eq!(errors.len(), 1, "{errors:?}");
+        let line = broken
+            .lines()
+            .nth(errors[0].range.start.line as usize)
+            .unwrap();
+        assert!(line.contains("within: 7"), "{line:?} {:?}", errors[0]);
+        assert!(client.published().is_empty());
+
+        write(&root, "architecture.yaml", MANIFEST);
+        watched(client, &root, "architecture.yaml", FileChangeType::CHANGED);
+        client.sync();
+        assert_eq!(client.published(), expected(&root, &owned(&ROOTS)));
+    });
+}
+
+#[test]
+fn a_rule_that_does_not_report_its_probe_is_shown_on_its_node() {
+    let dir = fixture();
+    let root = root_of(&dir);
+    // A members rule whose authored probe declares no site of the name it is about.
+    let vacuous = MANIFEST.replace(
+        "                allow: [findOne]\n",
+        "                allow: [findOne]\n                probe:\n                  source: \"export const x = 1;\"\n                  name: findOneById\n",
+    );
+    write(&root, "architecture.yaml", &vacuous);
+    serve(&root, &ROOTS, |client| {
+        let errors: Vec<&Diagnostic> = client
+            .at(&root, "architecture.yaml")
+            .iter()
+            .filter(|one| one.severity == Some(DiagnosticSeverity::ERROR))
+            .collect();
+        assert_eq!(errors.len(), 1, "{errors:?}");
+        let line = vacuous
+            .lines()
+            .nth(errors[0].range.start.line as usize)
+            .unwrap();
+        assert!(
+            line.contains("- message: Port method"),
+            "{line:?} {:?}",
+            errors[0].message
+        );
+    });
+}
+
+#[test]
+fn a_deleted_file_clears_its_diagnostics_and_moves_the_graph() {
+    let dir = fixture();
+    let root = root_of(&dir);
+    serve(&root, &ROOTS, |client| {
+        let cycles = |client: &Client| {
+            client
+                .published()
+                .iter()
+                .any(|(_, key)| key.starts_with("graph|no-cycles"))
+        };
+        assert!(cycles(client));
+        std::fs::remove_file(root.join("lib/b.ts")).unwrap();
+        watched(client, &root, "lib/b.ts", FileChangeType::DELETED);
+        client.sync();
+        assert!(client.at(&root, "lib/b.ts").is_empty());
+        assert!(!cycles(client));
+        let now = client.published();
+        assert_eq!(now, expected(&root, &owned(&ROOTS)));
+    });
+}
+
+#[test]
+fn a_baseline_written_since_is_read() {
+    let dir = fixture();
+    let root = root_of(&dir);
+    let manifest = MANIFEST.replace("graph:\n", "baseline: baseline.json\ngraph:\n");
+    write(&root, "architecture.yaml", &manifest);
+    serve(&root, &ROOTS, |client| {
+        assert!(!client.at(&root, "lib/orphan.ts").is_empty());
+        write(
+            &root,
+            "baseline.json",
+            "{\n  \"version\": 1,\n  \"entries\": [\n    \"graph|no-orphans|lib/orphan.ts|\"\n  ]\n}\n",
+        );
+        watched(client, &root, "baseline.json", FileChangeType::CREATED);
+        client.sync();
+        assert!(client.at(&root, "lib/orphan.ts").is_empty());
+    });
+}
+
+#[test]
+fn hover_explains_definition_goes_to_the_rule_and_the_fix_is_offered() {
+    let dir = fixture();
+    let root = root_of(&dir);
+    serve(&root, &ROOTS, |client| {
+        let calc = Client::uri(&root, "src/pure/calc.ts");
+        let hover = client.request(
+            "textDocument/hover",
+            json!({ "textDocument": { "uri": calc }, "position": { "line": 0, "character": 25 } }),
+        );
+        let hover: Hover = serde_json::from_value(hover.response_result.unwrap()).unwrap();
+        let HoverContents::Markup(markup) = hover.contents else {
+            panic!("markdown")
+        };
+        assert!(
+            markup
+                .value
+                .contains("`../adapters/db.ts` → `src/adapters/db.ts` (local)")
+        );
+        assert!(markup.value.contains("`src/imports`"), "{}", markup.value);
+        assert!(markup.value.contains("pure-reaches-no-adapter"));
+
+        let view = Client::uri(&root, "src/thing.view.ts");
+        let definition = client.request(
+            "textDocument/definition",
+            json!({ "textDocument": { "uri": view }, "position": { "line": 1, "character": 14 } }),
+        );
+        let definition: GotoDefinitionResponse =
+            serde_json::from_value(definition.response_result.unwrap()).unwrap();
+        let locations = match definition {
+            GotoDefinitionResponse::Scalar(one) => vec![one],
+            GotoDefinitionResponse::Array(many) => many,
+            GotoDefinitionResponse::Link(_) => panic!("links"),
+        };
+        let lines: Vec<&str> = MANIFEST.lines().collect();
+        let stated: Vec<&str> = locations
+            .iter()
+            .map(|one| lines[one.range.start.line as usize].trim())
+            .collect();
+        assert!(
+            stated
+                .iter()
+                .any(|one| one.contains("A view exports nothing named.")),
+            "{stated:?}"
+        );
+
+        let repository = Client::uri(&root, "src/ports/thing.repository.ts");
+        let actions = client.request(
+            "textDocument/codeAction",
+            json!({
+                "textDocument": { "uri": repository },
+                "range": { "start": { "line": 0, "character": 3 }, "end": { "line": 0, "character": 3 } },
+                "context": { "diagnostics": [] },
+            }),
+        );
+        let actions: Vec<CodeActionOrCommand> =
+            serde_json::from_value(actions.response_result.unwrap()).unwrap();
+        assert_eq!(actions.len(), 1, "{actions:?}");
+        let CodeActionOrCommand::CodeAction(action) = &actions[0] else {
+            panic!("an action")
+        };
+        let edits: Vec<_> = action
+            .edit
+            .as_ref()
+            .unwrap()
+            .changes
+            .as_ref()
+            .unwrap()
+            .values()
+            .flatten()
+            .collect();
+        assert_eq!(
+            edits[0].new_text,
+            "import * as makeBus from \"../../lib/bus.ts/makeBus\";"
+        );
+        assert_eq!(edits[0].range.start.line, 0);
+        assert_eq!(edits[0].range.start.character, 0);
+    });
+}
+
+#[test]
+fn publishes_what_check_reports_over_this_repository() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../..")
+        .canonicalize()
+        .unwrap();
+    let expected = expected(&root, &owned(&["packages"]));
+    serve(&root, &["packages"], |client| {
+        assert_eq!(client.published(), expected);
+        // Every rule a violation names is placed in the manifest.
+        for (file, diagnostics) in &client.diagnostics {
+            for diagnostic in diagnostics {
+                if diagnostic
+                    .data
+                    .as_ref()
+                    .is_some_and(|one| one.get("fingerprint").is_some())
+                {
+                    assert!(
+                        diagnostic.related_information.is_some(),
+                        "{file}: {diagnostic:?}"
+                    );
+                }
+            }
+        }
+    });
+}

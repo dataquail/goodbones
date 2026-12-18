@@ -1,0 +1,148 @@
+//! Hover: which rules govern the file under the pointer, and why (`explain`), and, on an import,
+//! where it lands.
+
+use std::fmt::Write as _;
+
+use goodbones_core::modules::policy::use_cases::explain_file::{
+    Explanation, Named, explain_file_use_case,
+};
+use goodbones_core::ports::ModuleResolver;
+use lsp_types::Position;
+
+use crate::text::{LineIndex, contains};
+use crate::workspace::Workspace;
+
+/// The message's first sentence, ending in one full stop.
+fn first_sentence(message: &str) -> String {
+    let first = message.split(". ").next().unwrap_or(message);
+    format!("{}.", first.strip_suffix('.').unwrap_or(first))
+}
+
+fn named(out: &mut String, rule: &Named) {
+    let _ = writeln!(out, "- `{}`: {}", rule.name, first_sentence(&rule.message));
+}
+
+fn section(out: &mut String, title: &str, rules: &[Named]) {
+    if rules.is_empty() {
+        return;
+    }
+    let _ = writeln!(out, "\n**{title}**\n");
+    for rule in rules {
+        named(out, rule);
+    }
+}
+
+/// `explain`, as markdown.
+pub fn explanation_markdown(explanation: &Explanation) -> String {
+    let mut out = format!("**{}**\n\n", explanation.file);
+    if explanation.allowlists.is_empty() {
+        out.push_str("May import anything: no tier above this file states an allowlist.\n");
+    } else {
+        out.push_str("**May import**\n\n");
+        for rule in &explanation.allowlists {
+            let _ = writeln!(out, "- `{}`", rule.name);
+            for pattern in &rule.patterns {
+                let _ = writeln!(out, "  - `{pattern}`");
+            }
+            for name in &rule.externals {
+                let _ = writeln!(out, "  - external `{name}`");
+            }
+        }
+    }
+    section(&mut out, "May not import", &explanation.prohibitions);
+    let _ = writeln!(
+        out,
+        "\nLives in: {}",
+        if explanation.lives_in.is_empty() {
+            "a folder no rule governs".to_owned()
+        } else {
+            explanation
+                .lives_in
+                .iter()
+                .map(|one| format!("`{one}`"))
+                .collect::<Vec<_>>()
+                .join(", ")
+        }
+    );
+    if !explanation.named_by.is_empty() {
+        out.push_str("\n**Named by**\n\n");
+        for (name, by) in &explanation.named_by {
+            let _ = writeln!(out, "- `{name}`: {by}");
+        }
+    }
+    if !explanation.owes.is_empty() {
+        out.push_str("\n**Owes**\n\n");
+        for one in &explanation.owes {
+            let _ = writeln!(out, "- `{one}`");
+        }
+    }
+    section(&mut out, "May not name (exports)", &explanation.exports);
+    section(&mut out, "Vocabulary (members)", &explanation.members);
+    section(&mut out, "May export (surface)", &explanation.surface);
+    if !explanation.graph.is_empty() {
+        out.push_str("\n**Graph**\n\n");
+        for (rule, kind) in &explanation.graph {
+            let _ = writeln!(
+                out,
+                "- `{}` ({kind}): {}",
+                rule.name,
+                first_sentence(&rule.message)
+            );
+        }
+    }
+    out
+}
+
+/// What the hover shows at a position of a repo-relative file: on an import, where it lands and
+/// what governs that file; elsewhere, what governs this one.
+pub fn hover_markdown(
+    workspace: &Workspace<'_>,
+    file: &str,
+    text: &str,
+    position: Position,
+) -> Option<String> {
+    let policy = workspace.policy()?;
+    let lines = LineIndex::new(text);
+    let sites = workspace.sites(file, text);
+    let edge = sites
+        .edges
+        .iter()
+        .find(|edge| contains(&lines.range(edge.span.start, edge.span.end), position));
+    let Some(edge) = edge else {
+        return Some(explanation_markdown(&explain_file_use_case(policy, file)));
+    };
+    let mut out = String::new();
+    match policy.resolver.resolve(file, &edge.specifier) {
+        Err(error) => {
+            let _ = writeln!(
+                out,
+                "`{}` does not resolve: {}",
+                edge.specifier, error.detail
+            );
+        }
+        Ok(target) => {
+            let kind = serde_json::to_value(target.kind)
+                .ok()
+                .and_then(|value| value.as_str().map(ToOwned::to_owned))
+                .unwrap_or_default();
+            let _ = writeln!(
+                out,
+                "`{}` → `{}` ({kind})\n\n---\n",
+                edge.specifier, target.path
+            );
+            out.push_str(&explanation_markdown(&explain_file_use_case(policy, file)));
+        }
+    }
+    Some(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::first_sentence;
+
+    #[test]
+    fn keeps_the_first_sentence() {
+        assert_eq!(first_sentence("One. Two."), "One.");
+        assert_eq!(first_sentence("No stop"), "No stop.");
+    }
+}

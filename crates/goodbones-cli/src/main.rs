@@ -11,6 +11,8 @@ mod cargo_tests;
 mod composition;
 mod domain;
 mod evaluation;
+#[cfg(test)]
+mod families_tests;
 mod host;
 mod infrastructure;
 mod interface;

@@ -138,8 +138,12 @@ fn the_committed_schemas_are_the_published_ones_with_the_familys_keys() {
 fn the_schema_holds_the_family_to_its_keys() {
     let schema = jsonschema::validator_for(&manifest_schema()).unwrap();
     let valid = |text: &str| schema.is_valid(&parse_yaml(text).unwrap().value.to_serde());
-    let omni = root().join("crates/goodbones-cli/tests/fixtures/omni-cargo.yaml");
-    assert!(valid(&std::fs::read_to_string(omni).unwrap()));
+    for name in ["omni-cargo.yaml", "cargo-and-campaigns.yaml"] {
+        let fixture = root()
+            .join("crates/goodbones-cli/tests/fixtures")
+            .join(name);
+        assert!(valid(&std::fs::read_to_string(fixture).unwrap()), "{name}");
+    }
     let with = |top: &str, node: &str| {
         format!(
             "resolve: {{ scopes: [{{ files: \"\", language: rust }}] }}\ncargo: {top}\ntree: {{ \"a/\": {{ cargo: {node} }} }}\n"

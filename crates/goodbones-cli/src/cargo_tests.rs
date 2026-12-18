@@ -213,7 +213,6 @@ fn a_root_that_cannot_be_read_is_no_pass() {
 
 /// Cargo makes a path dependency of a member a member, listed or not.
 #[test]
-#[ignore = "waits for #170's reader to follow a member's path dependencies"]
 fn a_members_path_dependency_is_judged_as_a_member() {
     let dir = repository("b = { path = \"../../libs/b\" }\n");
     write(

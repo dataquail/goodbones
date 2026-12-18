@@ -1,4 +1,5 @@
 import { spawnSync } from "node:child_process";
+import { realpathSync } from "node:fs";
 import * as path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -10,7 +11,32 @@ import type { Repo } from "./repo.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 
-export const BIN = path.resolve(here, "../../packages/cli/build/esm/main.js");
+export const ROOT = path.resolve(here, "../..");
+
+// The bin under test: `GOODBONES_BIN`, relative to the repository root when it
+// is not absolute, else this checkout's TypeScript build. `pnpm run e2e:rust`
+// points it at the Rust engine's `architecture` (see `parity.ts`).
+export const BIN = path.resolve(
+  ROOT,
+  process.env.GOODBONES_BIN ?? "packages/cli/build/esm/main.js",
+);
+
+// A JavaScript bin runs through this Node; anything else is a native
+// executable, spawned as it is. Judged on the realpath, so an installed
+// `.bin/architecture` link to `main.js` still runs through Node.
+const SCRIPT = /\.[cm]?js$/u;
+
+const commandOf = (bin: string, argv: ReadonlyArray<string>): [string, Array<string>] => {
+  let target = bin;
+
+  try {
+    target = realpathSync(bin);
+  } catch {
+    // A missing bin is reported by the spawn, with its own error.
+  }
+
+  return SCRIPT.test(target) ? [process.execPath, [bin, ...argv]] : [bin, [...argv]];
+};
 
 export type CliResult = {
   readonly code: number;
@@ -32,9 +58,9 @@ export const cli = (
   argv: ReadonlyArray<string>,
   options: CliOptions = {},
 ): CliResult => {
-  const bin = options.bin ?? BIN;
+  const [command, args] = commandOf(options.bin ?? BIN, argv);
 
-  const run = spawnSync(process.execPath, [bin, ...argv], {
+  const run = spawnSync(command, args, {
     cwd: repo.root,
     env: { ...process.env, ...options.env },
     encoding: "utf8",

@@ -169,6 +169,10 @@ pnpm run e2e
 FC_NUM_RUNS=3 FC_END_ON_FAILURE=1 pnpm run e2e   # the property tier, quickly
 FC_SEED=<n> FC_NUM_RUNS=1 pnpm run e2e           # replay one property failure
 
+# The parity run: the Rust bin (release build) against the tests e2e/src/parity.ts lists
+pnpm run e2e:rust
+GOODBONES_BIN=packages/cli/build/esm/main.js GOODBONES_PARITY=all pnpm run e2e:rust  # prove the harness
+
 # Docs site
 pnpm run dev:website
 pnpm run build:website
@@ -509,6 +513,14 @@ A Rust engine is being built beside the TypeScript one, under epic #162, and
 [ADR 3](docs/adr/0003-a-rust-engine.md) decides it: the polyglot fact model, the crate graph, the
 parity contract and the conventions. Read it before touching `crates/`.
 
+- **The parity list is how parity is judged.** `e2e/src/cli.ts` runs the bin `GOODBONES_BIN`
+  names (relative to the repository root; a `.js` realpath through Node, anything else
+  directly), and `pnpm run e2e:rust` builds `goodbones-cli` and runs the suite through
+  `e2e/vitest.parity.config.ts`, which runs only the tests `e2e/src/parity.ts` lists and skips
+  the rest. The list only grows; a sub-issue adds the tests it makes pass, a listed test that
+  fails is a failure, and an entry that names no test, an excluded file's test or a test that
+  did not run fails the run. Host-specific scenarios are in its `EXCLUDED`, with their reasons.
+  CI's `e2e-rust` job runs it on push to `main`, and does not gate `release`.
 - **The TypeScript engine is the oracle.** The Rust engine is right where it answers as the
   TypeScript one does: `--json` equal as JSON values, the same exit code and fingerprints, and
   byte-identical written files (baseline, ledgers, sector records, `plan.json`). The e2e suite is

@@ -60,6 +60,10 @@ impl FileSystem for FileSystemLive {
         names.sort_by(|left, right| crate::kernel::ordering::compare_utf16(left, right));
         names
     }
+
+    fn is_link(&self, path: &str) -> bool {
+        std::fs::symlink_metadata(self.at(path)).is_ok_and(|found| found.is_symlink())
+    }
 }
 
 #[cfg(test)]
@@ -88,6 +92,18 @@ mod tests {
             fs.read_text(&absolute.to_string_lossy()).as_deref(),
             Ok("a")
         );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_link_is_told_from_the_folder_it_names() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::create_dir(dir.path().join("real")).unwrap();
+        std::os::unix::fs::symlink(dir.path(), dir.path().join("real/up")).unwrap();
+        let fs = FileSystemLive::new(dir.path());
+        assert!(fs.is_link("real/up"));
+        assert!(!fs.is_link("real"));
+        assert!(!fs.is_link("nowhere"));
     }
 
     #[test]

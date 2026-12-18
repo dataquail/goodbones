@@ -4,11 +4,14 @@
 //! keystrokes costs one evaluation more, not one each.
 
 use std::collections::{BTreeMap, HashSet};
-use std::sync::mpsc::{Receiver, channel};
+use std::sync::mpsc::{Receiver, Sender, channel};
 use std::time::Duration;
 
 use goodbones_core::infrastructure::is_never_walked;
+use goodbones_core::kernel::ordering::Collation;
 use goodbones_core::modules::manifest::infrastructure::manifest_file::MANIFEST_FILENAMES;
+use goodbones_core::ports::Language;
+use goodbones_typescript::typescript_language;
 use lsp_server::{
     Connection, ErrorCode, Message, Notification, ProtocolError, Request, RequestId, Response,
 };
@@ -18,27 +21,33 @@ use lsp_types::notification::{
 };
 use lsp_types::request::{
     CodeActionRequest, GotoDefinition, HoverRequest, RegisterCapability, Request as _, Shutdown,
+    UnregisterCapability,
 };
 use lsp_types::{
     CodeAction, CodeActionKind, CodeActionOrCommand, CodeActionParams,
-    CodeActionProviderCapability, Diagnostic, DiagnosticRelatedInformation,
+    CodeActionProviderCapability, Diagnostic, DiagnosticRelatedInformation, DiagnosticSeverity,
     DidChangeTextDocumentParams, DidChangeWatchedFilesParams,
     DidChangeWatchedFilesRegistrationOptions, DidCloseTextDocumentParams,
     DidOpenTextDocumentParams, DidSaveTextDocumentParams, FileChangeType, FileSystemWatcher,
     GlobPattern, GotoDefinitionParams, GotoDefinitionResponse, Hover, HoverContents, HoverParams,
     HoverProviderCapability, InitializeParams, Location, MarkupContent, MarkupKind, NumberOrString,
     OneOf, Position, PublishDiagnosticsParams, Range, Registration, RegistrationParams,
-    ServerCapabilities, TextDocumentSyncCapability, TextDocumentSyncKind, Uri, WatchKind,
-    WorkspaceEdit,
+    ServerCapabilities, TextDocumentSyncCapability, TextDocumentSyncKind, Unregistration,
+    UnregistrationParams, Uri, WatchKind, WorkspaceEdit,
 };
 use serde::de::DeserializeOwned;
 
-use crate::composition::Composition;
+use crate::campaigns::CampaignsHost;
+use crate::composition::{Composition, TypescriptSites};
 use crate::hover::hover_markdown;
 use crate::mount::Mount;
+use crate::overlay::Overlay;
+use crate::programs::Answers;
 use crate::rules::ManifestSite;
+use crate::rust_pack::RustPack;
+use crate::sites::SiteReader;
 use crate::text::{LineIndex, contains, overlaps, path_of, repair_uris, uri_of};
-use crate::workspace::{Finding, Settings, Workspace};
+use crate::workspace::{Finding, Settings, Severity, Workspace};
 
 /// The name every diagnostic carries as its source.
 pub const SOURCE: &str = "goodbones";
@@ -62,8 +71,10 @@ pub struct Environment {
     pub config: Option<String>,
     /// `ARCHITECTURE_NOW`.
     pub now: Option<String>,
-    /// The clock, in epoch milliseconds.
-    pub clock: f64,
+    /// The clock, in epoch milliseconds, read at each load.
+    pub clock: fn() -> f64,
+    /// The order `localeCompare` sorts by in this process's locale.
+    pub collation: Collation,
 }
 
 /// What the client may set in `initializationOptions`.
@@ -72,6 +83,17 @@ pub struct Environment {
 struct Options {
     roots: Option<Vec<String>>,
     config: Option<String>,
+    /// Whether the commands a campaign names may be run.
+    commands: Option<bool>,
+}
+
+/// What the server waits for.
+enum Event {
+    Heard(Message),
+    /// The client's end of the connection is gone, or it said `exit`.
+    Closed,
+    /// The campaigns' commands have answered.
+    Ran(Box<Answers>),
 }
 
 struct Server<'c, 'a> {
@@ -87,14 +109,16 @@ struct Server<'c, 'a> {
     reload: bool,
     /// The extensions of a source file, which the client is asked to watch.
     extensions: Vec<String>,
+    /// The client takes registrations of files to watch.
+    watches: bool,
+    /// What it was last asked to watch for the campaigns alone.
+    campaign_globs: Vec<String>,
+    /// Where what the server waits for is put.
+    events: Sender<Event>,
 }
 
 /// Runs the server over a connection until the client shuts it down.
-pub fn run(
-    connection: &Connection,
-    composition: Composition<'_>,
-    environment: Environment,
-) -> Result<(), ServerError> {
+pub fn run(connection: &Connection, environment: Environment) -> Result<(), ServerError> {
     let (id, params) = connection.initialize_start()?;
     let params: InitializeParams = match read(params) {
         Ok(params) => params,
@@ -123,8 +147,24 @@ pub fn run(
             .map(|config| mount.real_of(&config)),
         now: environment.now,
     };
-    let extensions: Vec<String> = composition
-        .languages
+    let overlay = Overlay::new(mount.root());
+    let typescript = typescript_language();
+    let rust = RustPack::new(&overlay);
+    let typescript_sites = TypescriptSites {
+        language: &typescript,
+    };
+    // TypeScript first: the default of a manifest that names no language.
+    let languages: [&dyn Language; 2] = [&typescript, &rust];
+    let site_readers: [&dyn SiteReader; 2] = [&typescript_sites, &rust];
+    let composition = Composition {
+        languages: &languages,
+        site_readers: &site_readers,
+        overlay: &overlay,
+        rust: &rust,
+        campaigns: CampaignsHost::new(mount.root(), options.commands.unwrap_or(true)),
+        collation: &environment.collation,
+    };
+    let extensions: Vec<String> = languages
         .iter()
         .flat_map(|language| language.extensions().iter().cloned())
         .collect();
@@ -152,6 +192,7 @@ pub fn run(
         .and_then(|watched| watched.dynamic_registration)
         .unwrap_or(false);
 
+    let (events, queue) = channel();
     let mut server = Server {
         connection,
         workspace: Workspace::new(
@@ -165,11 +206,14 @@ pub fn run(
         dirty: true,
         reload: true,
         extensions,
+        watches,
+        campaign_globs: Vec::new(),
+        events,
     };
     if watches {
         server.register_watchers()?;
     }
-    server.serve()
+    server.serve(&queue)
 }
 
 #[allow(deprecated)]
@@ -226,7 +270,7 @@ impl Server<'_, '_> {
             .extensions
             .iter()
             .map(|one| one.trim_start_matches('.'))
-            .chain(["yaml", "yml", "json", "mjs"])
+            .chain(["yaml", "yml", "json", "mjs", "toml"])
             .collect();
         let options = DidChangeWatchedFilesRegistrationOptions {
             watchers: vec![
@@ -256,17 +300,18 @@ impl Server<'_, '_> {
         )))
     }
 
-    fn serve(&mut self) -> Result<(), ServerError> {
+    fn serve(&mut self, queue: &Receiver<Event>) -> Result<(), ServerError> {
         // stdio hands over one message at a time, when it is asked for: this thread asks.
-        let (sender, queue) = channel();
+        let events = self.events.clone();
         let incoming = self.connection.receiver.clone();
         std::thread::spawn(move || {
             for message in incoming {
                 let last = is_exit(&message);
-                if sender.send(message).is_err() || last {
-                    break;
+                if events.send(Event::Heard(message)).is_err() || last {
+                    return;
                 }
             }
+            let _ = events.send(Event::Closed);
         });
 
         self.settle()?;
@@ -274,8 +319,19 @@ impl Server<'_, '_> {
             let Ok(first) = queue.recv() else {
                 return Ok(());
             };
-            let batch: Vec<Message> = std::iter::once(first).chain(queue.try_iter()).collect();
-            if self.handle(batch, &queue)? {
+            let mut batch = Vec::new();
+            let mut closed = false;
+            for event in std::iter::once(first).chain(queue.try_iter()) {
+                match event {
+                    Event::Heard(message) => batch.push(message),
+                    Event::Closed => closed = true,
+                    Event::Ran(answers) => {
+                        self.workspace.ran(*answers);
+                        self.dirty = true;
+                    }
+                }
+            }
+            if self.handle(batch, queue)? || closed {
                 return Ok(());
             }
             self.settle()?;
@@ -288,12 +344,74 @@ impl Server<'_, '_> {
             self.workspace.load();
             self.reload = false;
             self.dirty = true;
+            self.watch_for_campaigns()?;
         }
         if self.dirty {
+            self.run_commands();
             self.workspace.evaluate();
             self.dirty = false;
             self.publish()?;
         }
+        Ok(())
+    }
+
+    /// Starts the campaigns' commands when they are due, on a thread of their own: nothing the
+    /// editor asks waits for them.
+    fn run_commands(&mut self) {
+        let Some(run) = self.workspace.next_run() else {
+            return;
+        };
+        let events = self.events.clone();
+        std::thread::spawn(move || {
+            // Nobody listens once the server has stopped.
+            let _ = events.send(Event::Ran(Box::new(run.answer())));
+        });
+    }
+
+    /// Asks the client to watch what only the policy's campaigns read, in place of what the last
+    /// policy's did.
+    fn watch_for_campaigns(&mut self) -> Result<(), ServerError> {
+        const ID: &str = "goodbones-campaign-files";
+        let globs = self.workspace.campaign_globs();
+        if !self.watches || globs == self.campaign_globs {
+            return Ok(());
+        }
+        if !self.campaign_globs.is_empty() {
+            self.send(Message::Request(Request::new(
+                "goodbones/unregister-campaign-files".to_owned().into(),
+                UnregisterCapability::METHOD.to_owned(),
+                UnregistrationParams {
+                    unregisterations: vec![Unregistration {
+                        id: ID.to_owned(),
+                        method: DidChangeWatchedFiles::METHOD.to_owned(),
+                    }],
+                },
+            )))?;
+        }
+        if !globs.is_empty() {
+            let watchers = globs
+                .iter()
+                .map(|glob| FileSystemWatcher {
+                    glob_pattern: GlobPattern::String(glob.clone()),
+                    kind: None,
+                })
+                .collect();
+            self.send(Message::Request(Request::new(
+                "goodbones/register-campaign-files".to_owned().into(),
+                RegisterCapability::METHOD.to_owned(),
+                RegistrationParams {
+                    registrations: vec![Registration {
+                        id: ID.to_owned(),
+                        method: DidChangeWatchedFiles::METHOD.to_owned(),
+                        register_options: serde_json::to_value(
+                            DidChangeWatchedFilesRegistrationOptions { watchers },
+                        )
+                        .ok(),
+                    }],
+                },
+            )))?;
+        }
+        self.campaign_globs = globs;
         Ok(())
     }
 
@@ -360,12 +478,19 @@ impl Server<'_, '_> {
             });
         Diagnostic {
             range: finding.range,
-            severity: Some(finding.severity),
+            severity: Some(match finding.severity {
+                Severity::Error => DiagnosticSeverity::ERROR,
+                Severity::Warning => DiagnosticSeverity::WARNING,
+                Severity::Information => DiagnosticSeverity::INFORMATION,
+            }),
             code: Some(NumberOrString::String(finding.code.clone())),
             source: Some(SOURCE.to_owned()),
             message: finding.message.clone(),
             related_information: related,
             data: match (&finding.fingerprint, &finding.specifier, &finding.ratchet) {
+                (Some(fingerprint), _, _) if finding.ledgered => {
+                    Some(serde_json::json!({ "fingerprint": fingerprint, "ledgered": true }))
+                }
                 (Some(fingerprint), _, _) => {
                     Some(serde_json::json!({ "fingerprint": fingerprint }))
                 }
@@ -382,7 +507,7 @@ impl Server<'_, '_> {
     fn handle(
         &mut self,
         batch: Vec<Message>,
-        queue: &Receiver<Message>,
+        queue: &Receiver<Event>,
     ) -> Result<bool, ServerError> {
         let cancelled = cancelled_in(&batch);
         let mut batch = batch.into_iter();
@@ -395,9 +520,11 @@ impl Server<'_, '_> {
                     self.send(Message::Response(Response::new_ok(request.id, ())))?;
                     // Nothing but `exit` may follow.
                     if !batch.any(|message| is_exit(&message)) {
-                        while let Ok(message) = queue.recv_timeout(Duration::from_secs(30)) {
-                            if is_exit(&message) {
-                                break;
+                        while let Ok(event) = queue.recv_timeout(Duration::from_secs(30)) {
+                            match event {
+                                Event::Heard(message) if is_exit(&message) => break,
+                                Event::Closed => break,
+                                Event::Heard(_) | Event::Ran(_) => {}
                             }
                         }
                     }
@@ -477,6 +604,9 @@ impl Server<'_, '_> {
                     extract::<DidSaveTextDocumentParams>(&notification.method, notification.params)
                     && let Some(file) = self.relative_of(&params.text_document.uri)
                 {
+                    if self.workspace.saved() {
+                        self.dirty = true;
+                    }
                     if !self.workspace.would_walk(&file) {
                         self.watched(&params.text_document.uri, FileChangeType::CHANGED);
                     } else if !self.workspace.is_walked(&file) {
@@ -499,19 +629,37 @@ impl Server<'_, '_> {
     }
 
     fn watched(&mut self, uri: &Uri, change: FileChangeType) {
-        if self.reload {
-            return;
-        }
         let Some(relative) = self.relative_of(uri) else {
             return;
         };
         let path = self.workspace.absolute(&relative);
+        if self.workspace.is_ledger(&path) {
+            // The ledgers are read as the policy loads, and a command may read them too.
+            self.workspace.saved();
+            self.reload = true;
+        }
+        if self.reload {
+            return;
+        }
+        if self.workspace.is_report(&path) {
+            self.workspace.reported();
+            self.dirty = true;
+        }
         if self.workspace.would_walk(&relative) {
             if change == FileChangeType::CHANGED {
                 self.workspace.touched(&relative);
                 self.dirty = true;
             } else {
                 // A file created or deleted changes the walk, and what the resolvers have seen.
+                self.reload = true;
+            }
+            return;
+        }
+        if self.workspace.is_indexed(&relative) {
+            if change == FileChangeType::CHANGED && self.workspace.is_loaded() {
+                self.workspace.touched(&relative);
+                self.dirty = true;
+            } else {
                 self.reload = true;
             }
             return;
@@ -539,6 +687,11 @@ impl Server<'_, '_> {
                     .matters(&relative, change == FileChangeType::CREATED))
         {
             self.reload = true;
+        } else if self
+            .workspace
+            .campaigns_ask(&relative, change != FileChangeType::CHANGED)
+        {
+            self.dirty = true;
         }
     }
 

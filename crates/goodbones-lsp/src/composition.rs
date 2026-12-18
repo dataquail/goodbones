@@ -1,18 +1,27 @@
 //! What this host is composed of: the language packs, each with the reader that places its facts,
-//! and the families it carries. `main` builds these once.
+//! and the families it carries. The server builds these once, when it learns the repository.
 
 use goodbones_core::kernel::facts::{ExportSite, MemberSite};
+use goodbones_core::kernel::ordering::Collation;
 use goodbones_core::ports::Language;
 use goodbones_typescript::{EdgeForm, ReadFacts, TypescriptLanguage, parses, read_text};
 
 use crate::campaigns::CampaignsHost;
+use crate::overlay::Overlay;
+use crate::rust_pack::RustPack;
 use crate::sites::{Placed, SiteBinding, SiteEdge, SiteReader, Sites, Span};
 
 /// Everything the server is composed with.
 pub struct Composition<'a> {
     pub languages: &'a [&'a dyn Language],
     pub site_readers: &'a [&'a dyn SiteReader],
-    pub campaigns: &'a dyn CampaignsHost,
+    /// The files the packs and the families read.
+    pub overlay: &'a Overlay,
+    /// The Rust pack, which is also the one reader of a `Cargo.toml`.
+    pub rust: &'a RustPack<'a>,
+    pub campaigns: CampaignsHost,
+    /// The order `localeCompare` sorts by in this process's locale.
+    pub collation: &'a Collation,
 }
 
 /// The TypeScript pack's spans (#167), for the files the pack reads.

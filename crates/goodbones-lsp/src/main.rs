@@ -2,21 +2,24 @@
 //! `goodbones-lsp`: the language server over the Rust engine (#175). It speaks the protocol over
 //! stdio, holds the whole repository, and shows every family's findings — the graph family's
 //! included — where `check` would report them. This is the composition root: it reads the
-//! process and picks the packs and the families the server is composed with.
+//! process; the server composes the packs and the families once it knows the repository.
 
-// The crates ADR 3 lets this one name, named until the code that uses them lands: the Rust pack
-// (#170), the cargo family (#171), the campaigns family (#172) and the embedded JavaScript (#173).
-use goodbones_campaigns as _;
-use goodbones_cargo as _;
+// The embedded JavaScript (#173), named until the code that uses it lands.
 use goodbones_js as _;
-use goodbones_rust as _;
 
 mod campaigns;
+mod cargo;
 mod composition;
+#[cfg(test)]
+mod families_tests;
 mod hover;
+mod matcher;
 mod mount;
+mod overlay;
+mod programs;
 mod ratchets;
 mod rules;
+mod rust_pack;
 mod server;
 mod sites;
 #[cfg(test)]
@@ -27,35 +30,23 @@ mod workspace;
 use std::process::ExitCode;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use goodbones_core::ports::Language;
-use goodbones_typescript::typescript_language;
+use goodbones_core::kernel::ordering::Collation;
 use lsp_server::Connection;
 
-use crate::campaigns::CampaignsNone;
-use crate::composition::{Composition, TypescriptSites};
 use crate::server::Environment;
-use crate::sites::SiteReader;
 
 fn env(name: &str) -> Option<String> {
     std::env::var_os(name).map(|value| value.to_string_lossy().into_owned())
 }
 
-fn main() -> ExitCode {
-    let typescript = typescript_language();
-    let languages: [&dyn Language; 1] = [&typescript];
-    let typescript_sites = TypescriptSites {
-        language: &typescript,
-    };
-    let site_readers: [&dyn SiteReader; 1] = [&typescript_sites];
-    let composition = Composition {
-        languages: &languages,
-        site_readers: &site_readers,
-        campaigns: &CampaignsNone,
-    };
-    #[allow(clippy::cast_precision_loss)]
-    let clock = SystemTime::now()
+#[allow(clippy::cast_precision_loss)]
+fn clock() -> f64 {
+    SystemTime::now()
         .duration_since(UNIX_EPOCH)
-        .map_or(0.0, |elapsed| elapsed.as_millis() as f64);
+        .map_or(0.0, |elapsed| elapsed.as_millis() as f64)
+}
+
+fn main() -> ExitCode {
     let environment = Environment {
         cwd: std::env::current_dir()
             .map(|cwd| cwd.to_string_lossy().into_owned())
@@ -63,10 +54,15 @@ fn main() -> ExitCode {
         config: env("ARCHITECTURE_CONFIG"),
         now: env("ARCHITECTURE_NOW"),
         clock,
+        collation: Collation::from_env(
+            env("LC_ALL").as_deref(),
+            env("LC_MESSAGES").as_deref(),
+            env("LANG").as_deref(),
+        ),
     };
 
     let (connection, threads) = Connection::stdio();
-    let served = server::run(&connection, composition, environment);
+    let served = server::run(&connection, environment);
     drop(connection);
     if let Err(error) = served {
         eprintln!("goodbones-lsp: {error}");

@@ -99,6 +99,17 @@ enum Class {
     Object,
 }
 
+fn flatten_union(members: &[Schema]) -> Vec<&Schema> {
+    let mut out = Vec::new();
+    for member in members {
+        match member {
+            Schema::Union(inner) => out.extend(flatten_union(inner)),
+            other => out.push(other),
+        }
+    }
+    out
+}
+
 fn class_of(value: &Value) -> Class {
     match value {
         Value::Null => Class::Null,
@@ -359,8 +370,10 @@ pub fn check(schema: &Schema, value: &Value, path: &[Segment], issues: &mut Vec<
         }
         Schema::Union(members) => {
             let class = class_of(value);
-            let candidates: Vec<&Schema> = members
-                .iter()
+            // Effect flattens a union nested in a union into its members.
+            let flattened = flatten_union(members);
+            let candidates: Vec<&Schema> = flattened
+                .into_iter()
                 .filter(|member| member.class().is_none_or(|one| one == class))
                 .filter(|member| !excluded_by_sentinel(member, value))
                 .collect();
@@ -436,6 +449,23 @@ mod tests {
                 "[Key(\"tree\")]: Expected object, got 5",
             ]
         );
+    }
+
+    #[test]
+    fn names_every_member_of_a_union_nested_in_a_union() {
+        use super::Schema;
+        let globs = Schema::Union(vec![
+            Schema::String,
+            Schema::Array(Box::new(Schema::String)),
+        ]);
+        let scope = Schema::Union(vec![
+            globs,
+            Schema::Struct(vec![required("path", Schema::String)]),
+        ]);
+        let mut issues = Vec::new();
+        check(&scope, &Value::Number(5.0), &[], &mut issues);
+        let messages: Vec<&str> = issues.iter().map(|one| one.message.as_str()).collect();
+        assert_eq!(messages, vec!["Expected string | array | object, got 5"]);
     }
 
     #[test]

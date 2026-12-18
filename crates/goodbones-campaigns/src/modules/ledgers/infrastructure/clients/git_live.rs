@@ -89,22 +89,18 @@ impl GitClient for GitLive {
         if named.is_empty() || named.starts_with('-') {
             return Err(none());
         }
-        let peeled = format!("{named}^{{commit}}");
-        let found = self
-            .ask(&[
-                "rev-parse",
-                "--verify",
-                "--quiet",
-                "--end-of-options",
-                &peeled,
-            ])
-            .map_err(|_| none())?;
-        let commit = found.trim();
-        if !commit.is_empty() && commit.bytes().all(|one| one.is_ascii_hexdigit()) {
-            Ok(commit.to_owned())
-        } else {
-            Err(none())
-        }
+        let object = |named: &str| {
+            let found = self
+                .ask(&["rev-parse", "--verify", "--quiet", named])
+                .ok()?;
+            let found = found.trim();
+            let sha = !found.is_empty() && found.bytes().all(|one| one.is_ascii_hexdigit());
+            sha.then(|| found.to_owned())
+        };
+        // The name first and then its commit: `:/text^{commit}` would look for that very text.
+        object(named)
+            .and_then(|sha| object(&format!("{sha}^{{commit}}")))
+            .ok_or_else(none)
     }
 
     fn diff(&self, base: Option<&str>) -> Result<Diff, GitFailed> {
@@ -277,6 +273,8 @@ mod tests {
             "HEAD:a.ts",
             "HEAD~9",
             "main..main",
+            "^main",
+            ":/nothing",
         ] {
             assert_eq!(
                 live.commit_of(named),
@@ -285,6 +283,11 @@ mod tests {
             assert!(live.diff(Some(named)).is_err(), "{named}");
             assert!(live.commits_touching(&[], Some(named)).is_err(), "{named}");
         }
+        assert_eq!(live.commit_of(":/one"), Ok(first.clone()));
+        assert_eq!(
+            live.commit_of("HEAD^{tree}"),
+            Err(GitFailed::NoCommit("HEAD^{tree}".to_owned()))
+        );
         // A branch may be named almost anything, and is a name all the same.
         let odd = "x$(touch${IFS}ran);y`id`";
         repo.run(&["branch", "--", odd]);

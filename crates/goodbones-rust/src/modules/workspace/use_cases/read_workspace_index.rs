@@ -3,6 +3,7 @@
 //! path dependency in turn, and the `mod` tree of every target, walked as rustc finds files.
 
 use std::collections::{HashMap, HashSet, VecDeque};
+use std::rc::Rc;
 
 use goodbones_core::ports::FileSystem;
 use indexmap::IndexMap;
@@ -17,7 +18,8 @@ use crate::modules::workspace::domain::workspace_index::{
     Crate, CrateId, Dependency, DependencyTarget, IndexLimit, ModKind, ModNode, ModTree, Place,
     Target, TargetKind, WorkspaceIndex,
 };
-use crate::syntax::{has_path_attribute, is_cfg_test};
+use crate::scope::{Scope, scope_of};
+use crate::syntax::{has_conditional_path, has_path_attribute, is_cfg_test, name_of};
 
 /// Why the index could not be read at all.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -137,38 +139,51 @@ fn members_of(
     members
 }
 
-/// One parsed file's `mod` items, nested as written.
-#[derive(Debug, Clone)]
+/// One module as its source writes it: its `mod` items, nested, and what it names.
+#[derive(Debug, Default)]
+struct ModBody {
+    decls: Vec<ModDecl>,
+    names: Scope,
+}
+
+#[derive(Debug)]
 struct ModDecl {
     name: String,
-    inline: Option<Vec<ModDecl>>,
+    inline: Option<Rc<ModBody>>,
     path_attribute: bool,
+    /// A `cfg_attr` may name its file instead.
+    conditional_path: bool,
     test: bool,
     position: Position,
 }
 
-fn decls_of(items: &[Item], lines: &LineTable) -> Vec<ModDecl> {
-    items
+fn body_of(items: &[Item], lines: &LineTable) -> ModBody {
+    let decls = items
         .iter()
         .filter_map(|item| match item {
             Item::Mod(module) => Some(ModDecl {
-                name: module.ident.to_string(),
+                name: name_of(&module.ident),
                 inline: module
                     .content
                     .as_ref()
-                    .map(|(_, items)| decls_of(items, lines)),
+                    .map(|(_, items)| Rc::new(body_of(items, lines))),
                 path_attribute: has_path_attribute(&module.attrs),
+                conditional_path: has_conditional_path(&module.attrs),
                 test: is_cfg_test(&module.attrs),
                 position: lines.position(module.ident.span().start()),
             }),
             _ => None,
         })
-        .collect()
+        .collect();
+    ModBody {
+        decls,
+        names: scope_of(items.iter(), None, lines),
+    }
 }
 
 struct Reader<'a> {
     fs: &'a dyn FileSystem,
-    parsed: HashMap<String, Vec<ModDecl>>,
+    parsed: HashMap<String, Rc<ModBody>>,
     limits: HashMap<String, Vec<IndexLimit>>,
 }
 
@@ -181,27 +196,28 @@ impl Reader<'_> {
         }
     }
 
-    /// A file's `mod` items, parsed once for every target that reaches it. A file that does not
-    /// parse declares none; the extractor reports it.
-    fn decls(&mut self, file: &str) -> Vec<ModDecl> {
+    /// A file's module, parsed once for every target that reaches it. A file that does not parse
+    /// declares nothing; the extractor reports it.
+    fn body(&mut self, file: &str) -> Rc<ModBody> {
         if let Some(found) = self.parsed.get(file) {
-            return found.clone();
+            return Rc::clone(found);
         }
-        let decls = self
+        let body = self
             .fs
             .read_text(file)
             .ok()
             .and_then(|text| {
                 syn::parse_file(&text)
                     .ok()
-                    .map(|parsed| decls_of(&parsed.items, &LineTable::new(&text)))
+                    .map(|parsed| Rc::new(body_of(&parsed.items, &LineTable::new(&text))))
             })
             .unwrap_or_default();
-        self.parsed.insert(file.to_owned(), decls.clone());
-        decls
+        self.parsed.insert(file.to_owned(), Rc::clone(&body));
+        body
     }
 
     fn tree(&mut self, root: &str) -> ModTree {
+        let body = self.body(root);
         let mut tree = ModTree {
             nodes: vec![ModNode {
                 name: "crate".to_owned(),
@@ -210,12 +226,12 @@ impl Reader<'_> {
                 kind: ModKind::File,
                 parent: None,
                 children: IndexMap::new(),
+                names: body.names.clone(),
                 test: false,
             }],
         };
         let mut seen = HashSet::from([root.to_owned()]);
-        let decls = self.decls(root);
-        self.walk(&mut tree, 0, &decls, &mut seen);
+        self.walk(&mut tree, 0, &body.decls, &mut seen);
         tree
     }
 
@@ -241,11 +257,12 @@ impl Reader<'_> {
                 kind: ModKind::Inline,
                 parent: Some(at),
                 children: IndexMap::new(),
+                names: Scope::default(),
                 test: test || decl.test,
             };
-            let mut nested = Vec::new();
+            let mut nested = Rc::default();
             if let Some(inline) = &decl.inline {
-                nested.clone_from(inline);
+                nested = Rc::clone(inline);
             } else if decl.path_attribute {
                 node.kind = ModKind::PathAttribute;
             } else {
@@ -265,6 +282,10 @@ impl Reader<'_> {
                     }
                     (true, false) => Some(flat),
                     (false, true) => Some(folder),
+                    (false, false) if decl.conditional_path => {
+                        node.kind = ModKind::PathAttribute;
+                        Some(file.clone())
+                    }
                     (false, false) => {
                         self.limit(
                             &file,
@@ -278,19 +299,57 @@ impl Reader<'_> {
                     }
                 };
                 let Some(found) = found else { continue };
-                if !seen.insert(found.clone()) {
-                    continue;
+                if node.kind != ModKind::PathAttribute {
+                    if decl.conditional_path {
+                        self.limit(
+                            &file,
+                            format!(
+                                "`mod {};` is read as {found}; the file a `cfg_attr` names instead is not followed",
+                                decl.name
+                            ),
+                            decl.position,
+                        );
+                    }
+                    if !seen.insert(found.clone()) {
+                        continue;
+                    }
+                    node.kind = ModKind::File;
+                    node.file.clone_from(&found);
+                    nested = self.body(&found);
                 }
-                node.kind = ModKind::File;
-                node.file.clone_from(&found);
-                nested = self.decls(&found);
+            }
+            node.names = nested.names.clone();
+            // One name declared twice is the variants a `cfg` picks between. A path reaches the
+            // one with a file, so a `#[path]` one beside it is not followed.
+            let variants = tree
+                .node(at)
+                .and_then(|owner| owner.children.get(&decl.name))
+                .map_or(&[][..], Vec::as_slice);
+            let unfollowed = |kind: ModKind| kind == ModKind::PathAttribute;
+            let mixed = variants
+                .iter()
+                .filter_map(|id| tree.node(*id))
+                .any(|one| unfollowed(one.kind) != unfollowed(node.kind));
+            if mixed {
+                self.limit(
+                    &file,
+                    format!(
+                        "`mod {}` has several declarations, and the one `#[path]` names is not followed",
+                        decl.name
+                    ),
+                    decl.position,
+                );
             }
             let id = tree.nodes.len();
             tree.nodes.push(node);
             if let Some(owner) = tree.nodes.get_mut(at) {
-                owner.children.insert(decl.name.clone(), id);
+                owner
+                    .children
+                    .entry(decl.name.clone())
+                    .or_default()
+                    .push(id);
             }
-            self.walk(tree, id, &nested, seen);
+            self.walk(tree, id, &nested.decls, seen);
         }
     }
 }
@@ -328,7 +387,11 @@ fn targets_of(
             continue;
         };
         let root = match &spec.path {
-            Some(path) => join(dir, path),
+            // Normalized, so discovery finds it taken.
+            Some(path) => {
+                let root = join(dir, path);
+                inside(&root).unwrap_or(root)
+            }
             None => {
                 let flat = join(dir, &format!("{folder}/{name}.rs"));
                 let nested = join(dir, &format!("{folder}/{name}/main.rs"));
@@ -356,17 +419,42 @@ fn targets_of(
     targets
 }
 
+/// The name a package's library goes by, whether or not it has one.
+fn lib_name_of(package: &PackageSection) -> String {
+    package
+        .lib
+        .as_ref()
+        .and_then(|lib| lib.name.clone())
+        .unwrap_or_else(|| package.name.replace('-', "_"))
+}
+
+/// Every target, its root normalized. One whose root lies outside the repository is a limit.
 fn crate_targets(
+    fs: &dyn FileSystem,
+    dir: &str,
+    package: &PackageSection,
+    limits: &mut Vec<String>,
+) -> Vec<(TargetKind, String, String)> {
+    let mut targets = Vec::new();
+    for (kind, name, root) in written_targets(fs, dir, package) {
+        match inside(&root) {
+            Some(root) => targets.push((kind, name, root)),
+            None => limits.push(format!(
+                "the {} target `{name}` has its root outside the repository",
+                kind.as_str()
+            )),
+        }
+    }
+    targets
+}
+
+fn written_targets(
     fs: &dyn FileSystem,
     dir: &str,
     package: &PackageSection,
 ) -> Vec<(TargetKind, String, String)> {
     let mut targets = Vec::new();
-    let lib_name = package
-        .lib
-        .as_ref()
-        .and_then(|lib| lib.name.clone())
-        .unwrap_or_else(|| package.name.replace('-', "_"));
+    let lib_name = lib_name_of(package);
     let lib_root = package
         .lib
         .as_ref()
@@ -448,7 +536,92 @@ struct Pending {
     dir: String,
     package: PackageSection,
     member: bool,
+    /// The workspace its `workspace = true` dependencies inherit from.
+    workspace: Option<Workspace>,
     limits: Vec<String>,
+}
+
+/// One workspace: its root's folder, and what the root declares.
+#[derive(Clone)]
+struct Workspace {
+    dir: String,
+    section: Rc<WorkspaceSection>,
+}
+
+impl Workspace {
+    /// Whether the workspace leaves out the package at `dir`: under an `exclude` entry and no
+    /// `members` one, as Cargo decides it.
+    fn excludes(&self, dir: &str) -> bool {
+        let under = |entries: &[String]| {
+            entries
+                .iter()
+                .filter_map(|one| inside(&join(&self.dir, one)))
+                .any(|one| is_under(dir, &one))
+        };
+        under(&self.section.exclude) && !under(&self.section.members)
+    }
+}
+
+/// Finds the workspace a package belongs to as Cargo does, each manifest on the way up read once.
+struct Workspaces<'a> {
+    fs: &'a dyn FileSystem,
+    read: HashMap<String, Option<Workspace>>,
+}
+
+impl Workspaces<'_> {
+    /// The workspace whose root is the manifest in `dir`, if it is one.
+    fn rooted_at(&mut self, dir: &str) -> Option<Workspace> {
+        if let Some(found) = self.read.get(dir) {
+            return found.clone();
+        }
+        let path = join(dir, "Cargo.toml");
+        let found = self
+            .fs
+            .exists(&path)
+            .then(|| read_manifest(self.fs, &path).ok())
+            .flatten()
+            .and_then(|manifest| manifest.workspace)
+            .map(|section| Workspace {
+                dir: dir.to_owned(),
+                section: Rc::new(section),
+            });
+        self.read.insert(dir.to_owned(), found.clone());
+        found
+    }
+
+    /// The package's own `[workspace]`, else the root `package.workspace` names, else the
+    /// nearest one above that does not exclude it.
+    fn of(&mut self, dir: &str, package: &PackageSection) -> Option<Workspace> {
+        if let Some(own) = self.rooted_at(dir) {
+            return Some(own);
+        }
+        if let Some(named) = &package.workspace {
+            return inside(&join(dir, named)).and_then(|root| self.rooted_at(&root));
+        }
+        let mut above = dir.to_owned();
+        while !above.is_empty() {
+            above = parent(&above);
+            if let Some(found) = self.rooted_at(&above)
+                && !found.excludes(dir)
+            {
+                return Some(found);
+            }
+        }
+        None
+    }
+}
+
+impl Pending {
+    /// What a dependency comes to once inherited: the folder its `path` is relative to, and the
+    /// entry that says where it is. `None` when the workspace does not name it.
+    fn effective<'p>(&'p self, spec: &'p DependencySpec) -> Option<(&'p str, &'p DependencySpec)> {
+        if !spec.workspace {
+            return Some((&self.dir, spec));
+        }
+        let workspace = self.workspace.as_ref()?;
+        let inherited = workspace.section.dependencies.get(&spec.key)?;
+        Some((&workspace.dir, inherited))
+    }
 }
 
 fn read_manifest(fs: &dyn FileSystem, path: &str) -> Result<CargoManifest, IndexUnreadable> {
@@ -491,13 +664,22 @@ pub fn read_workspace_index(
         }
     }
 
+    let mut workspaces = Workspaces {
+        fs,
+        read: HashMap::new(),
+    };
+    // A member the root lists from outside its folder is found from the root alone.
+    let listed = root.workspace.is_some().then(|| Workspace {
+        dir: root_dir.clone(),
+        section: Rc::new(workspace.clone()),
+    });
     let mut pending: Vec<Pending> = Vec::new();
     let mut seen: HashSet<String> = HashSet::new();
     while let Some((dir, member)) = queue.pop_front() {
         if !seen.insert(dir.clone()) {
             continue;
         }
-        let (manifest, mut limits) = if dir == root_dir {
+        let (manifest, limits) = if dir == root_dir {
             (root.clone(), std::mem::take(&mut root_limits))
         } else {
             match read_manifest(fs, &join(&dir, "Cargo.toml")) {
@@ -514,31 +696,30 @@ pub fn read_workspace_index(
         let Some(package) = manifest.package else {
             continue;
         };
-        for spec in &package.dependencies {
-            let (base, effective) = if spec.workspace {
-                match workspace.dependencies.get(&spec.key) {
-                    Some(inherited) => (root_dir.as_str(), inherited),
-                    None => {
-                        limits.push(format!(
-                            "the dependency `{}` inherits from `[workspace.dependencies]`, which does not name it",
-                            spec.key
-                        ));
-                        continue;
-                    }
-                }
-            } else {
-                (dir.as_str(), spec)
-            };
-            if let Some(found) = path_of(fs, base, effective) {
-                queue.push_back((found, false));
-            }
-        }
-        pending.push(Pending {
+        let own = if member { listed.clone() } else { None };
+        let mut one = Pending {
+            workspace: own.or_else(|| workspaces.of(&dir, &package)),
             dir,
             package,
             member,
             limits,
-        });
+        };
+        let mut missing = Vec::new();
+        for spec in &one.package.dependencies {
+            match one.effective(spec) {
+                Some((base, effective)) => {
+                    if let Some(found) = path_of(fs, base, effective) {
+                        queue.push_back((found, false));
+                    }
+                }
+                None => missing.push(format!(
+                    "the dependency `{}` inherits from `[workspace.dependencies]`, which does not name it",
+                    spec.key
+                )),
+            }
+        }
+        one.limits.extend(missing);
+        pending.push(one);
     }
 
     let ids: HashMap<String, CrateId> = pending
@@ -555,12 +736,11 @@ pub fn read_workspace_index(
     for one in &pending {
         let mut dependencies = Vec::new();
         for spec in &one.package.dependencies {
-            let (base, effective) = match (spec.workspace, workspace.dependencies.get(&spec.key)) {
-                (true, Some(inherited)) => (root_dir.as_str(), inherited),
-                (true, None) => continue,
-                (false, _) => (one.dir.as_str(), spec),
+            let Some((base, effective)) = one.effective(spec) else {
+                continue;
             };
-            let target = match path_of(fs, base, effective).and_then(|dir| ids.get(&dir)) {
+            let found = path_of(fs, base, effective).and_then(|dir| ids.get(&dir));
+            let target = match found {
                 Some(id) => DependencyTarget::InRepository(*id),
                 None => DependencyTarget::Foreign(
                     effective
@@ -569,14 +749,22 @@ pub fn read_workspace_index(
                         .unwrap_or_else(|| spec.key.clone()),
                 ),
             };
+            let name = found
+                .filter(|_| effective.package.is_none())
+                .and_then(|id| pending.get(*id))
+                .map_or_else(
+                    || spec.key.replace('-', "_"),
+                    |krate| lib_name_of(&krate.package),
+                );
             dependencies.push(Dependency {
-                name: spec.key.replace('-', "_"),
+                name,
                 key: spec.key.clone(),
                 kind: spec.kind,
                 target,
             });
         }
-        let targets: Vec<Target> = crate_targets(fs, &one.dir, &one.package)
+        let mut limits = one.limits.clone();
+        let targets: Vec<Target> = crate_targets(fs, &one.dir, &one.package, &mut limits)
             .into_iter()
             .map(|(kind, name, root)| Target {
                 kind,
@@ -585,7 +773,7 @@ pub fn read_workspace_index(
                 root,
             })
             .collect();
-        for reason in &one.limits {
+        for reason in &limits {
             for target in &targets {
                 reader.limit(
                     &target.root,

@@ -16,7 +16,7 @@ use goodbones_core::kernel::facts::{
 };
 use syn::punctuated::Punctuated;
 use syn::visit::{self, Visit};
-use syn::{Attribute, Expr, Fields, Generics, Item, LitStr, Path, Token, Type, Visibility};
+use syn::{Attribute, Expr, Fields, Generics, Item, LitStr, Meta, Path, Token, Type, Visibility};
 
 use crate::kernel::{LineTable, Position};
 use crate::modules::facts::domain::prelude::{
@@ -25,11 +25,11 @@ use crate::modules::facts::domain::prelude::{
 use crate::modules::facts::domain::read_facts::{
     ReadEdge, ReadExportSite, ReadFacts, ReadLimit, ReadMemberSite,
 };
-use crate::modules::facts::domain::scope::{Scope, scope_of, use_leaves};
 use crate::modules::workspace::domain::workspace_index::{
-    CrateId, CrateRef, ModTree, Place, TargetKind, WorkspaceIndex,
+    CrateId, CrateRef, ModKind, ModTree, NameKind, Place, TargetKind, WorkspaceIndex,
 };
-use crate::syntax::{is_cfg_test, item_attrs};
+use crate::scope::{Scope, UseBinding, scope_of, use_leaves};
+use crate::syntax::{applied, has_path_attribute, is_cfg_test, item_attrs, name_of};
 
 /// A crate-absolute path: the crate it starts at and the segments after the crate root.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -72,6 +72,14 @@ impl Context<'_> {
         let test = self.place.as_ref().is_some_and(|place| place.test);
         self.index.extern_prelude(self.krate, self.kind, test, name)
     }
+
+    /// The namespace of the name a crate-absolute path ends at.
+    fn name_kind(&self, absolute: &Absolute) -> NameKind {
+        self.place.as_ref().map_or(NameKind::Unknown, |place| {
+            self.index
+                .name_kind(place.krate, place.target, &absolute.krate, &absolute.path)
+        })
+    }
 }
 
 struct Reader<'c, 'i> {
@@ -81,13 +89,19 @@ struct Reader<'c, 'i> {
     generics: Vec<Vec<String>>,
     /// What each type this file declares is declared as, for an `impl` block's members.
     declared: HashMap<String, DeclarationKind>,
+    /// The next path visited is what follows a bare `<Type>`, as `::method` in `<u8>::method`: a
+    /// name of the type, not a path of its own.
+    after_bare_type: bool,
     out: ReadFacts,
 }
+
+/// What every item under `#[cfg(test)]` records.
+const TEST_ITEM: &str = "an item under `#[cfg(test)]` is not read";
 
 fn segments_of(path: &Path) -> Vec<String> {
     path.segments
         .iter()
-        .map(|segment| segment.ident.to_string())
+        .map(|segment| name_of(&segment.ident))
         .collect()
 }
 
@@ -96,8 +110,8 @@ fn generic_names(generics: &Generics) -> Vec<String> {
         .params
         .iter()
         .filter_map(|param| match param {
-            syn::GenericParam::Type(one) => Some(one.ident.to_string()),
-            syn::GenericParam::Const(one) => Some(one.ident.to_string()),
+            syn::GenericParam::Type(one) => Some(name_of(&one.ident)),
+            syn::GenericParam::Const(one) => Some(name_of(&one.ident)),
             syn::GenericParam::Lifetime(_) => None,
         })
         .collect()
@@ -121,7 +135,7 @@ fn declared_types(items: &[Item], out: &mut HashMap<String, DeclarationKind>) {
             _ => None,
         };
         if let Some((ident, kind)) = found {
-            out.entry(ident.to_string()).or_insert(kind);
+            out.entry(name_of(ident)).or_insert(kind);
         }
     }
 }
@@ -198,17 +212,11 @@ impl Reader<'_, '_> {
                     path: rest.to_vec(),
                 });
             }
-            "self" => {
-                let mut path = self.module_at(from);
-                path.extend(rest.iter().cloned());
-                return Class::Edge(Absolute {
-                    krate: CrateRef::Own,
-                    path,
-                });
-            }
-            "super" => {
+            "self" | "super" => {
                 let mut path = self.module_at(from);
                 let mut remaining = segments.iter().peekable();
+                // `self::super::x` is `super::x`.
+                remaining.next_if(|one| *one == "self");
                 while remaining.next_if(|one| *one == "super").is_some() {
                     if path.pop().is_none() {
                         return Class::Limit(format!("`{written}` climbs past the crate root"));
@@ -227,16 +235,20 @@ impl Reader<'_, '_> {
                 continue;
             };
             let key = (at, first.clone());
-            if let Some(binding) = scope.uses.get(first)
+            if let Some(bindings) = scope.uses.get(first)
                 && !excluded.contains(&key)
             {
-                let mut expanded = binding.path.clone();
-                expanded.extend(rest.iter().cloned());
                 let mut seen = excluded.to_vec();
                 seen.push(key);
-                return self.classify(&expanded, binding.absolute, at, &seen);
+                if let Some(class) = self.through_alias(bindings, segments, at, &seen) {
+                    return class;
+                }
             }
-            if scope.items.contains(first) {
+            if scope.types.contains(first) && !scope.modules.contains(first) {
+                return Class::Internal;
+            }
+            // A value is what a path of one segment may name, beside a crate of the same name.
+            if rest.is_empty() && scope.values.contains(first) && self.cx.prelude(first).is_none() {
                 return Class::Internal;
             }
             if scope.modules.contains(first) {
@@ -278,6 +290,69 @@ impl Reader<'_, '_> {
             Class::Internal
         } else {
             unattributable()
+        }
+    }
+
+    /// A path whose first segment `use`s in the scope `at` bind, expanded. Rust looks the first
+    /// segment of a longer path up among types, modules and crates alone, so `None` sends the
+    /// lookup on when every binding is known to be a function, a const, a static or a macro.
+    fn through_alias(
+        &self,
+        bindings: &[UseBinding],
+        segments: &[String],
+        at: usize,
+        seen: &[(usize, String)],
+    ) -> Option<Class> {
+        let (first, rest) = segments.split_first()?;
+        let expand = |binding: &UseBinding| {
+            let path: Vec<String> = binding.path.iter().chain(rest).cloned().collect();
+            self.classify(&path, binding.absolute, at, seen)
+        };
+        if rest.is_empty() {
+            return bindings.first().map(expand);
+        }
+        let mut unknown = None;
+        for binding in bindings {
+            match self.alias_kind(binding, at, seen) {
+                NameKind::Type => return Some(expand(binding)),
+                NameKind::Unknown => unknown = unknown.or(Some(binding)),
+                NameKind::Value => {}
+            }
+        }
+        let class = expand(unknown?);
+        // Nothing in the prelude competes with the alias. Nor does `alloc`, which rustc puts
+        // there only by an `extern crate`, itself a binding in scope.
+        let krate = match self.cx.prelude(first) {
+            None => return Some(class),
+            Some(CrateRef::Builtin(name)) if name == "alloc" => return Some(class),
+            Some(krate) => krate,
+        };
+        Some(match class {
+            Class::Edge(absolute) if absolute.krate == krate => Class::Edge(Absolute {
+                krate,
+                path: rest.to_vec(),
+            }),
+            _ => Class::Limit(format!(
+                "`{}` starts with `{first}`, which is either the name a `use` binds here or the crate `{first}`: the pack cannot see whether the `use` binds a type or module, or only a function, const, static or macro",
+                segments.join("::")
+            )),
+        })
+    }
+
+    /// The namespace of what a `use` in the scope `at` binds.
+    fn alias_kind(&self, binding: &UseBinding, at: usize, seen: &[(usize, String)]) -> NameKind {
+        match self.classify(&binding.path, binding.absolute, at, seen) {
+            Class::Edge(absolute) => self.cx.name_kind(&absolute),
+            // A name of this very file, which the index holds under the module it is in.
+            Class::Internal => {
+                let mut path = self.module_at(at);
+                path.extend(binding.path.iter().cloned());
+                self.cx.name_kind(&Absolute {
+                    krate: CrateRef::Own,
+                    path,
+                })
+            }
+            Class::Limit(_) => NameKind::Unknown,
         }
     }
 
@@ -377,8 +452,26 @@ impl Reader<'_, '_> {
     fn procedural_limits(&mut self, attrs: &[Attribute]) {
         let mut derived = false;
         let mut unknown = Vec::new();
+        let mut metas = Vec::new();
         for attr in attrs {
-            let path = attr.path();
+            let read = applied(attr);
+            let refused = if read.test_only {
+                Some("what `#[cfg_attr(test, …)]` applies is not read")
+            } else if read.unparsed {
+                Some(
+                    "the arguments of `#[cfg_attr(…)]` do not parse, so the paths in them are not read",
+                )
+            } else {
+                None
+            };
+            if let Some(reason) = refused {
+                let position = self.position_of(syn::spanned::Spanned::span(attr.path()));
+                self.limit(reason.to_owned(), position);
+            }
+            metas.extend(read.metas);
+        }
+        for meta in &metas {
+            let path = meta.path();
             let segments = segments_of(path);
             let position = path
                 .segments
@@ -386,12 +479,7 @@ impl Reader<'_, '_> {
                 .map_or(Position::START, |one| self.position_of(one.ident.span()));
             match segments.as_slice() {
                 [name] if name == "derive" => {
-                    let Ok(paths) =
-                        attr.parse_args_with(Punctuated::<Path, Token![,]>::parse_terminated)
-                    else {
-                        continue;
-                    };
-                    for derive in paths {
+                    for derive in derives_of(meta) {
                         let names = segments_of(&derive);
                         let last = names.last().cloned().unwrap_or_default();
                         let builtin = BUILTIN_DERIVES.contains(&last.as_str())
@@ -460,10 +548,12 @@ impl Reader<'_, '_> {
         self.member(MemberSubject::Calls, name, None, None, span);
     }
 
-    /// An out-of-line `mod x;`: the edge parent to child, `self::x` from here.
-    fn module_edge(&mut self, ident: &syn::Ident) {
-        let position = self.position_of(ident.span());
-        let name = ident.to_string();
+    /// An out-of-line `mod x;`: the edge parent to child, `self::x` from here, when the tree
+    /// holds the child. One it does not (no file, or a declaring file the tree does not reach) is
+    /// a limit; only a `#[path]` one is an edge the resolver refuses.
+    fn module_edge(&mut self, module: &syn::ItemMod) {
+        let position = self.position_of(module.ident.span());
+        let name = name_of(&module.ident);
         if self.cx.place.is_none() {
             self.limit(
                 format!("`mod {name};` cannot be placed: this file is under no target root"),
@@ -473,6 +563,24 @@ impl Reader<'_, '_> {
         }
         let mut path = self.module_at(self.current());
         path.push(name.clone());
+        let held = has_path_attribute(&module.attrs)
+            || self.cx.tree().is_some_and(|tree| {
+                let (node, taken) = tree.walk(&path);
+                taken == path.len()
+                    && tree
+                        .node(node)
+                        .is_some_and(|found| found.kind != ModKind::Inline)
+            });
+        if !held {
+            // The index says so itself when it looked for the file and found none.
+            if !self.out.limits.iter().any(|one| one.position == position) {
+                self.limit(
+                    format!("`mod {name};` is not in the module tree the workspace index reads"),
+                    position,
+                );
+            }
+            return;
+        }
         let specifier = std::iter::once("crate".to_owned())
             .chain(path)
             .collect::<Vec<_>>()
@@ -487,6 +595,46 @@ impl Reader<'_, '_> {
             position,
         });
     }
+
+    /// The out-of-line modules an inline test module declares, however deep: the one thing read
+    /// there, so that their files are not orphans.
+    fn test_modules(&mut self, module: &syn::ItemMod) {
+        let Some((_, items)) = &module.content else {
+            self.module_edge(module);
+            return;
+        };
+        let mut path = self.module_at(self.current());
+        path.push(name_of(&module.ident));
+        self.scopes.push(Scope {
+            module: Some(path),
+            ..Scope::default()
+        });
+        for item in items {
+            if let Item::Mod(inner) = item {
+                self.test_modules(inner);
+            }
+        }
+        self.scopes.pop();
+    }
+
+    /// Whether an item inside another (a trait's, an `impl`'s, an `extern` block's) is skipped as
+    /// a test one, recording it.
+    fn skips(&mut self, attrs: &[Attribute], span: proc_macro2::Span) -> bool {
+        let skipped = is_cfg_test(attrs);
+        if skipped {
+            let position = self.position_of(span);
+            self.limit(TEST_ITEM.to_owned(), position);
+        }
+        skipped
+    }
+}
+
+/// The paths a `derive(…)` lists.
+fn derives_of(meta: &Meta) -> Vec<Path> {
+    meta.require_list()
+        .and_then(|list| list.parse_args_with(Punctuated::<Path, Token![,]>::parse_terminated))
+        .map(|paths| paths.into_iter().collect())
+        .unwrap_or_default()
 }
 
 impl<'ast> Visit<'ast> for Reader<'_, '_> {
@@ -495,14 +643,14 @@ impl<'ast> Visit<'ast> for Reader<'_, '_> {
             if let Item::Mod(module) = item
                 && module.content.is_none()
             {
-                self.module_edge(&module.ident);
+                self.module_edge(module);
                 return;
             }
             let position = self.position_of(syn::spanned::Spanned::span(item));
-            self.limit(
-                "an item under `#[cfg(test)]` is not read".to_owned(),
-                position,
-            );
+            self.limit(TEST_ITEM.to_owned(), position);
+            if let Item::Mod(module) = item {
+                self.test_modules(module);
+            }
             return;
         }
         self.procedural_limits(item_attrs(item));
@@ -528,7 +676,7 @@ impl<'ast> Visit<'ast> for Reader<'_, '_> {
     }
 
     fn visit_item_extern_crate(&mut self, item: &'ast syn::ItemExternCrate) {
-        let name = item.ident.to_string();
+        let name = name_of(&item.ident);
         if name == "self" {
             return;
         }
@@ -536,7 +684,7 @@ impl<'ast> Visit<'ast> for Reader<'_, '_> {
         let bound = item
             .rename
             .as_ref()
-            .map_or_else(|| name.clone(), |(_, rename)| rename.to_string());
+            .map_or_else(|| name.clone(), |(_, rename)| name_of(rename));
         let class = match self.cx.prelude(&name) {
             Some(krate) => Class::Edge(Absolute {
                 krate,
@@ -559,11 +707,11 @@ impl<'ast> Visit<'ast> for Reader<'_, '_> {
             self.visit_attribute(attr);
         }
         let Some((_, items)) = &item.content else {
-            self.module_edge(&item.ident);
+            self.module_edge(item);
             return;
         };
         let mut path = self.module_at(self.current());
-        path.push(item.ident.to_string());
+        path.push(name_of(&item.ident));
         let scope = scope_of(items.iter(), Some(path), &self.lines);
         self.scopes.push(scope);
         for inner in items {
@@ -596,13 +744,13 @@ impl<'ast> Visit<'ast> for Reader<'_, '_> {
     }
 
     fn visit_item_struct(&mut self, item: &'ast syn::ItemStruct) {
-        let owner = item.ident.to_string();
+        let owner = name_of(&item.ident);
         if let Fields::Named(fields) = &item.fields {
             for field in &fields.named {
                 if let Some(ident) = &field.ident {
                     self.member(
                         MemberSubject::Members,
-                        ident.to_string(),
+                        name_of(ident),
                         Some(owner.clone()),
                         Some(DeclarationKind::Class),
                         ident.span(),
@@ -614,12 +762,12 @@ impl<'ast> Visit<'ast> for Reader<'_, '_> {
     }
 
     fn visit_item_union(&mut self, item: &'ast syn::ItemUnion) {
-        let owner = item.ident.to_string();
+        let owner = name_of(&item.ident);
         for field in &item.fields.named {
             if let Some(ident) = &field.ident {
                 self.member(
                     MemberSubject::Members,
-                    ident.to_string(),
+                    name_of(ident),
                     Some(owner.clone()),
                     Some(DeclarationKind::Class),
                     ident.span(),
@@ -642,23 +790,24 @@ impl<'ast> Visit<'ast> for Reader<'_, '_> {
     }
 
     fn visit_item_trait(&mut self, item: &'ast syn::ItemTrait) {
-        let owner = item.ident.to_string();
+        let owner = name_of(&item.ident);
         for inner in &item.items {
-            let ident = match inner {
-                syn::TraitItem::Fn(one) => Some(&one.sig.ident),
-                syn::TraitItem::Type(one) => Some(&one.ident),
-                syn::TraitItem::Const(one) => Some(&one.ident),
-                _ => None,
+            let (ident, attrs) = match inner {
+                syn::TraitItem::Fn(one) => (&one.sig.ident, &one.attrs),
+                syn::TraitItem::Type(one) => (&one.ident, &one.attrs),
+                syn::TraitItem::Const(one) => (&one.ident, &one.attrs),
+                _ => continue,
             };
-            if let Some(ident) = ident {
-                self.member(
-                    MemberSubject::Members,
-                    ident.to_string(),
-                    Some(owner.clone()),
-                    Some(DeclarationKind::Interface),
-                    ident.span(),
-                );
+            if is_cfg_test(attrs) {
+                continue;
             }
+            self.member(
+                MemberSubject::Members,
+                name_of(ident),
+                Some(owner.clone()),
+                Some(DeclarationKind::Interface),
+                ident.span(),
+            );
         }
         self.with_generics(&item.generics, |me| visit::visit_item_trait(me, item));
     }
@@ -669,7 +818,7 @@ impl<'ast> Visit<'ast> for Reader<'_, '_> {
                 .path
                 .segments
                 .last()
-                .map(|segment| segment.ident.to_string()),
+                .map(|segment| name_of(&segment.ident)),
             _ => None,
         };
         if let Some(owner) = owner {
@@ -690,7 +839,7 @@ impl<'ast> Visit<'ast> for Reader<'_, '_> {
                 }
                 self.member(
                     MemberSubject::Members,
-                    ident.to_string(),
+                    name_of(ident),
                     Some(owner.clone()),
                     Some(declares),
                     ident.span(),
@@ -708,12 +857,7 @@ impl<'ast> Visit<'ast> for Reader<'_, '_> {
             syn::ImplItem::Macro(one) => one.attrs.as_slice(),
             _ => &[],
         };
-        if is_cfg_test(attrs) {
-            let position = self.position_of(syn::spanned::Spanned::span(item));
-            self.limit(
-                "an item under `#[cfg(test)]` is not read".to_owned(),
-                position,
-            );
+        if self.skips(attrs, syn::spanned::Spanned::span(item)) {
             return;
         }
         self.procedural_limits(attrs);
@@ -728,6 +872,9 @@ impl<'ast> Visit<'ast> for Reader<'_, '_> {
             syn::TraitItem::Macro(one) => one.attrs.as_slice(),
             _ => &[],
         };
+        if self.skips(attrs, syn::spanned::Spanned::span(item)) {
+            return;
+        }
         self.procedural_limits(attrs);
         visit::visit_trait_item(self, item);
     }
@@ -750,6 +897,19 @@ impl<'ast> Visit<'ast> for Reader<'_, '_> {
         self.with_generics(&item.generics, |me| visit::visit_trait_item_type(me, item));
     }
 
+    fn visit_foreign_item(&mut self, item: &'ast syn::ForeignItem) {
+        let attrs = match item {
+            syn::ForeignItem::Fn(one) => one.attrs.as_slice(),
+            syn::ForeignItem::Static(one) => one.attrs.as_slice(),
+            syn::ForeignItem::Type(one) => one.attrs.as_slice(),
+            syn::ForeignItem::Macro(one) => one.attrs.as_slice(),
+            _ => &[],
+        };
+        if !self.skips(attrs, syn::spanned::Spanned::span(item)) {
+            visit::visit_foreign_item(self, item);
+        }
+    }
+
     fn visit_foreign_item_fn(&mut self, item: &'ast syn::ForeignItemFn) {
         self.with_generics(&item.sig.generics, |me| {
             visit::visit_foreign_item_fn(me, item)
@@ -759,21 +919,30 @@ impl<'ast> Visit<'ast> for Reader<'_, '_> {
     // `pub(in crate::a)` names where a name is visible, not something it uses.
     fn visit_vis_restricted(&mut self, _restricted: &'ast syn::VisRestricted) {}
 
-    /// An attribute's own path, and the paths a `derive` lists. Other arguments are tokens the
-    /// attribute reads, not paths.
+    /// An attribute's own path, and the paths a `derive` lists, through any `cfg_attr`. Other
+    /// arguments are tokens the attribute reads, not paths.
     fn visit_attribute(&mut self, attr: &'ast Attribute) {
-        self.read_path(attr.path());
-        if attr.path().is_ident("derive")
-            && let Ok(paths) = attr.parse_args_with(Punctuated::<Path, Token![,]>::parse_terminated)
-        {
-            for derive in &paths {
-                self.read_path(derive);
+        for meta in &applied(attr).metas {
+            self.read_path(meta.path());
+            if meta.path().is_ident("derive") {
+                for derive in &derives_of(meta) {
+                    self.read_path(derive);
+                }
             }
         }
     }
 
+    /// The type in `<Type as Trait>::name`, visited just before the path that follows it, which
+    /// starts with the trait or, when there is none, with a name of the type's own.
+    fn visit_qself(&mut self, qself: &'ast syn::QSelf) {
+        visit::visit_qself(self, qself);
+        self.after_bare_type = qself.position == 0;
+    }
+
     fn visit_path(&mut self, path: &'ast Path) {
-        self.read_path(path);
+        if !std::mem::take(&mut self.after_bare_type) {
+            self.read_path(path);
+        }
         visit::visit_path(self, path);
     }
 
@@ -781,13 +950,13 @@ impl<'ast> Visit<'ast> for Reader<'_, '_> {
         if let Expr::Path(callee) = call.func.as_ref()
             && let Some(last) = callee.path.segments.last()
         {
-            self.call(last.ident.to_string(), last.ident.span());
+            self.call(name_of(&last.ident), last.ident.span());
         }
         visit::visit_expr_call(self, call);
     }
 
     fn visit_expr_method_call(&mut self, call: &'ast syn::ExprMethodCall) {
-        self.call(call.method.to_string(), call.method.span());
+        self.call(name_of(&call.method), call.method.span());
         visit::visit_expr_method_call(self, call);
     }
 
@@ -797,7 +966,7 @@ impl<'ast> Visit<'ast> for Reader<'_, '_> {
         let Some(last) = mac.path.segments.last() else {
             return;
         };
-        let name = last.ident.to_string();
+        let name = name_of(&last.ident);
         self.call(format!("{name}!"), last.ident.span());
         let position = self.position_of(last.ident.span());
         let include = name == "include"
@@ -869,7 +1038,7 @@ fn export_sites(file: &str, items: &[Item], lines: &LineTable) -> Vec<ReadExport
                     let name = one
                         .rename
                         .as_ref()
-                        .map_or_else(|| one.ident.to_string(), |(_, rename)| rename.to_string());
+                        .map_or_else(|| name_of(&one.ident), |(_, rename)| name_of(rename));
                     sites.push(site(
                         name,
                         BindingKind::Named,
@@ -887,7 +1056,7 @@ fn export_sites(file: &str, items: &[Item], lines: &LineTable) -> Vec<ReadExport
                     .any(|attr| attr.path().is_ident("macro_export"));
                 if let (Some(ident), true) = (&one.ident, exported) {
                     sites.push(site(
-                        ident.to_string(),
+                        name_of(ident),
                         BindingKind::Named,
                         DeclarationKind::Other,
                         false,
@@ -927,7 +1096,7 @@ fn export_sites(file: &str, items: &[Item], lines: &LineTable) -> Vec<ReadExport
         };
         if !matches!(vis, Visibility::Inherited) {
             sites.push(site(
-                ident.to_string(),
+                name_of(ident),
                 BindingKind::Named,
                 declares,
                 false,
@@ -1004,6 +1173,7 @@ pub fn read_file_facts(index: &WorkspaceIndex, file: &str, text: &str) -> ReadFa
         scopes: vec![scope_of(parsed.items.iter(), Some(module), &lines)],
         generics: Vec::new(),
         declared,
+        after_bare_type: false,
         out,
         lines,
     };

@@ -1,8 +1,14 @@
 //! What the index and the extractor both read off syn's tree: which items only exist under
 //! `cfg(test)`, and which `mod` names its file with `#[path]`.
 
+use syn::ext::IdentExt;
 use syn::punctuated::Punctuated;
-use syn::{Attribute, Item, Meta, Token};
+use syn::{Attribute, Ident, Item, Meta, Token};
+
+/// The name an identifier stands for: `r#type` is the name `type`.
+pub fn name_of(ident: &Ident) -> String {
+    ident.unraw().to_string()
+}
 
 /// Whether a `cfg` predicate holds only when `test` does: `test`, an `all(…)` holding such a
 /// predicate, or an `any(…)` of nothing else. `not(test)` is not.
@@ -33,6 +39,58 @@ pub fn is_cfg_test(attrs: &[Attribute]) -> bool {
             && attr
                 .parse_args::<Meta>()
                 .is_ok_and(|predicate| test_only(&predicate))
+    })
+}
+
+/// What an attribute stands for once its `cfg_attr` is looked through.
+#[derive(Default)]
+pub struct Applied {
+    /// The attribute itself, or every one a `cfg_attr` may apply, however deep.
+    pub metas: Vec<Meta>,
+    /// A `cfg_attr(test, …)`: what it applies exists only under test, as a `#[cfg(test)]` item.
+    pub test_only: bool,
+    /// A `cfg_attr` whose arguments do not parse.
+    pub unparsed: bool,
+}
+
+fn apply(meta: &Meta, out: &mut Applied) {
+    if !meta.path().is_ident("cfg_attr") {
+        out.metas.push(meta.clone());
+        return;
+    }
+    let arguments = meta
+        .require_list()
+        .and_then(|list| list.parse_args_with(Punctuated::<Meta, Token![,]>::parse_terminated));
+    let Ok(arguments) = arguments else {
+        out.unparsed = true;
+        return;
+    };
+    let mut arguments = arguments.iter();
+    if arguments.next().is_some_and(test_only) {
+        out.test_only = true;
+        return;
+    }
+    for one in arguments {
+        apply(one, out);
+    }
+}
+
+/// An attribute with every `cfg_attr` looked through: written for some configuration, it is read
+/// for all of them, as a `#[cfg(…)]` item is.
+pub fn applied(attr: &Attribute) -> Applied {
+    let mut out = Applied::default();
+    apply(&attr.meta, &mut out);
+    out
+}
+
+/// Whether a `cfg_attr` among the attributes may apply `path = "…"`.
+pub fn has_conditional_path(attrs: &[Attribute]) -> bool {
+    attrs.iter().any(|attr| {
+        attr.path().is_ident("cfg_attr")
+            && applied(attr)
+                .metas
+                .iter()
+                .any(|meta| meta.path().is_ident("path"))
     })
 }
 

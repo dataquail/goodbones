@@ -58,6 +58,8 @@ pub enum BuildScript {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PackageSection {
     pub name: String,
+    /// `package.workspace`: the folder of the workspace root the package names.
+    pub workspace: Option<String>,
     pub build: BuildScript,
     pub autolib: bool,
     pub autobins: bool,
@@ -176,11 +178,9 @@ fn package_of(root: &Table, package: &Table, limits: &mut Vec<String>) -> Option
         limits.push("`package.name` is not a string".to_owned());
         return None;
     };
-    if package.contains_key("workspace") {
-        limits.push(
-            "`package.workspace` names a workspace root elsewhere, which the pack does not follow"
-                .to_owned(),
-        );
+    let workspace = string_of(package.get("workspace"));
+    if package.contains_key("workspace") && workspace.is_none() {
+        limits.push("`package.workspace` is not a string".to_owned());
     }
     let build = match package.get("build") {
         None => BuildScript::Auto,
@@ -206,6 +206,7 @@ fn package_of(root: &Table, package: &Table, limits: &mut Vec<String>) -> Option
     }
     Some(PackageSection {
         name,
+        workspace,
         build,
         autolib: flag(package, "autolib", true),
         autobins: flag(package, "autobins", true),
@@ -343,10 +344,9 @@ cc = "1"
 
     #[test]
     fn what_it_cannot_interpret_is_a_limit() {
-        let manifest = read_cargo_manifest(
-            "[package]\nname = \"a\"\nworkspace = \"..\"\n[dependencies]\nx = 1\n",
-        )
-        .unwrap();
+        let manifest =
+            read_cargo_manifest("[package]\nname = \"a\"\nworkspace = 1\n[dependencies]\nx = 1\n")
+                .unwrap();
         assert_eq!(manifest.limits.len(), 2);
         assert!(read_cargo_manifest("[package").is_err());
     }

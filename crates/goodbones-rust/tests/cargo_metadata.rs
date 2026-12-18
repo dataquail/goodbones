@@ -161,8 +161,9 @@ fn the_index_reads_the_omni_workspace_as_cargo_does() -> Result<(), String> {
 
 /// What the omni workspace does not have: a root package, every target kind, discovered and
 /// declared, a proc-macro, renames, inherited, dev, build and target-specific dependencies, and
-/// an excluded folder that is still a path dependency.
-const EVERY_SHAPE: [(&str, &str); 24] = [
+/// an excluded folder that is still a path dependency, target paths written with `.` and `..`,
+/// and a path dependency that inherits from a workspace of its own.
+const EVERY_SHAPE: [(&str, &str); 30] = [
     (
         "Cargo.toml",
         r#"[package]
@@ -172,7 +173,7 @@ edition = "2024"
 
 [workspace]
 members = ["crates/*", "tools/gen"]
-exclude = ["crates/left-out"]
+exclude = ["crates/left-out", "other"]
 
 [workspace.dependencies]
 core-lib = { path = "crates/core-lib" }
@@ -181,6 +182,7 @@ shared = { package = "left-out", path = "crates/left-out" }
 [dependencies]
 core-lib.workspace = true
 renamed = { package = "macros", path = "crates/macros" }
+nest = { path = "other/nest" }
 
 [dev-dependencies]
 shared.workspace = true
@@ -227,6 +229,21 @@ shared.workspace = true
     ("tools/gen/src/lib.rs", ""),
     ("tools/gen/src/bin/ignored.rs", "fn main() {}\n"),
     ("tools/gen/tests/declared.rs", ""),
+    (
+        "other/Cargo.toml",
+        "[workspace]\nmembers = [\"nest\"]\nresolver = \"3\"\n\n[workspace.dependencies]\nnear = { path = \"near\" }\n",
+    ),
+    (
+        "other/nest/Cargo.toml",
+        "[package]\nname = \"nest\"\nversion = \"0.0.0\"\nedition = \"2024\"\n\n[lib]\npath = \"./src/lib.rs\"\n\n[[bin]]\nname = \"tool\"\npath = \"./src/../src/bin/tool.rs\"\n\n[dependencies]\nnear.workspace = true\n",
+    ),
+    ("other/nest/src/lib.rs", ""),
+    ("other/nest/src/bin/tool.rs", "fn main() {}\n"),
+    (
+        "other/near/Cargo.toml",
+        "[package]\nname = \"near\"\nversion = \"0.0.0\"\nedition = \"2024\"\n",
+    ),
+    ("other/near/src/lib.rs", ""),
 ];
 
 #[test]

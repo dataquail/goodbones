@@ -64,54 +64,55 @@ impl RustModuleResolver {
         Ok(found.file.clone())
     }
 
-    /// The in-repository crate a library name stands for, seen from a file: a dependency of
-    /// the file's crate first, else any crate the index reads.
-    fn crate_named(&self, from_file: &str, name: &str) -> Option<CrateId> {
-        let named = |id: &CrateId| {
+    /// The crate a package depends on, or is, by the identity a specifier spells it with: a
+    /// library's name, or a foreign package's.
+    fn named_by(&self, from: CrateId, name: &str) -> Option<DependencyTarget> {
+        let is_lib = |id: &CrateId| {
             self.index
                 .krate(*id)
                 .is_some_and(|krate| krate.lib_name.as_deref() == Some(name))
         };
-        let from = self
-            .index
-            .place_of(from_file)
-            .map(|place| place.krate)
-            .or_else(|| self.index.crate_holding(from_file));
-        let own = from.and_then(|id| self.index.krate(id)).and_then(|krate| {
-            krate
-                .dependencies
-                .iter()
-                .filter_map(|dependency| match dependency.target {
-                    DependencyTarget::InRepository(id) => Some(id),
-                    DependencyTarget::Foreign(_) => None,
+        let krate = self.index.krate(from)?;
+        krate
+            .dependencies
+            .iter()
+            .filter_map(|dependency| match dependency.target {
+                DependencyTarget::InRepository(id) => Some(id),
+                DependencyTarget::Foreign(_) => None,
+            })
+            .chain([from])
+            .find(is_lib)
+            .map(DependencyTarget::InRepository)
+            .or_else(|| {
+                krate.dependencies.iter().find_map(|one| match &one.target {
+                    DependencyTarget::Foreign(package) if package.replace('-', "_") == name => {
+                        Some(one.target.clone())
+                    }
+                    _ => None,
                 })
-                .chain(from)
-                .find(named)
-        });
-        own.or_else(|| (0..self.index.crates.len()).find(named))
+            })
     }
 
-    /// The foreign package a crate name stands for, seen from a file.
-    fn package_named(&self, from_file: &str, name: &str) -> Option<String> {
+    /// The crate a name stands for, seen from a file: its own package's first, whatever others
+    /// are called, else any library the index reads, else any package one depends on.
+    fn crate_named(&self, from_file: &str, name: &str) -> Option<DependencyTarget> {
         let from = self
             .index
             .place_of(from_file)
             .map(|place| place.krate)
             .or_else(|| self.index.crate_holding(from_file));
-        let ordered = from
-            .into_iter()
-            .chain(0..self.index.crates.len())
-            .filter_map(|id| self.index.krate(id));
-        for krate in ordered {
-            for dependency in &krate.dependencies {
-                if let DependencyTarget::Foreign(package) = &dependency.target
-                    && package.replace('-', "_") == name
-                {
-                    return Some(package.clone());
-                }
-            }
-        }
-        None
+        let is_lib = |id: &CrateId| {
+            self.index
+                .krate(*id)
+                .is_some_and(|krate| krate.lib_name.as_deref() == Some(name))
+        };
+        from.and_then(|id| self.named_by(id, name))
+            .or_else(|| {
+                (0..self.index.crates.len())
+                    .find(is_lib)
+                    .map(DependencyTarget::InRepository)
+            })
+            .or_else(|| (0..self.index.crates.len()).find_map(|id| self.named_by(id, name)))
     }
 }
 
@@ -157,32 +158,40 @@ impl ModuleResolver for RustModuleResolver {
                 .map(local)
                 .map_err(|detail| Self::unresolved(from_file, specifier, detail));
         }
-        if BUILTIN_CRATES.contains(&first.as_str()) || SHIPPED.contains(&first.as_str()) {
-            return Ok(ResolvedTarget {
+        let builtin = || {
+            Ok(ResolvedTarget {
                 path: first.clone(),
                 kind: DependencyKind::Builtin,
                 package: None,
-            });
+            })
+        };
+        if BUILTIN_CRATES.contains(&first.as_str()) {
+            return builtin();
         }
-        if let Some(id) = self.crate_named(from_file, first) {
-            let tree = self
-                .index
-                .krate(id)
-                .and_then(|krate| krate.lib())
-                .map(|lib| &lib.tree)
-                .ok_or_else(|| {
-                    Self::unresolved(from_file, specifier, "the crate has no library".to_owned())
-                })?;
-            return Self::in_tree(tree, rest)
-                .map(local)
-                .map_err(|detail| Self::unresolved(from_file, specifier, detail));
-        }
-        match self.package_named(from_file, first) {
-            Some(package) => Ok(ResolvedTarget {
+        match self.crate_named(from_file, first) {
+            Some(DependencyTarget::InRepository(id)) => {
+                let tree = self
+                    .index
+                    .krate(id)
+                    .and_then(|krate| krate.lib())
+                    .map(|lib| &lib.tree)
+                    .ok_or_else(|| {
+                        Self::unresolved(
+                            from_file,
+                            specifier,
+                            "the crate has no library".to_owned(),
+                        )
+                    })?;
+                Self::in_tree(tree, rest)
+                    .map(local)
+                    .map_err(|detail| Self::unresolved(from_file, specifier, detail))
+            }
+            Some(DependencyTarget::Foreign(package)) => Ok(ResolvedTarget {
                 path: package.clone(),
                 kind: DependencyKind::External,
                 package: Some(package),
             }),
+            None if SHIPPED.contains(&first.as_str()) => builtin(),
             None => Err(Self::unresolved(
                 from_file,
                 specifier,

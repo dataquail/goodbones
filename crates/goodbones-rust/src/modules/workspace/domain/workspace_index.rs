@@ -9,6 +9,7 @@ use indexmap::IndexMap;
 
 use crate::kernel::{Position, is_under, parent};
 use crate::modules::workspace::domain::cargo_manifest::DependencyKind;
+use crate::scope::{Scope, UseBinding};
 
 /// An in-repository crate, by its index in [`WorkspaceIndex::crates`].
 pub type CrateId = usize;
@@ -58,7 +59,11 @@ pub struct ModNode {
     pub dir: String,
     pub kind: ModKind,
     pub parent: Option<usize>,
-    pub children: IndexMap<String, usize>,
+    /// The child modules by name, in the order declared: several under one name are the variants
+    /// a `cfg` picks between.
+    pub children: IndexMap<String, Vec<usize>>,
+    /// What the module's own items and `use`s name.
+    pub names: Scope,
     /// Reached through a `#[cfg(test)] mod`, here or above.
     pub test: bool,
 }
@@ -88,29 +93,42 @@ impl ModTree {
         names
     }
 
-    /// Walks `segments` from the root while each names a child module: the deepest node reached
-    /// and how many segments that took.
-    pub fn walk(&self, segments: &[String]) -> (usize, usize) {
-        let mut at = 0;
+    /// Walks `segments` from the root while each names a child module, through every `cfg`
+    /// variant at once: the variants of the deepest module reached, and how many segments that
+    /// took.
+    pub fn variants(&self, segments: &[String]) -> (Vec<usize>, usize) {
+        let mut at = vec![0];
         let mut taken = 0;
         for segment in segments {
-            let Some(next) = self
-                .node(at)
-                .and_then(|node| node.children.get(segment))
+            let next: Vec<usize> = at
+                .iter()
+                .filter_map(|id| self.node(*id))
+                .filter_map(|node| node.children.get(segment))
+                .flatten()
                 .copied()
-            else {
-                break;
-            };
-            at = next;
-            taken += 1;
-            if self
-                .node(at)
-                .is_some_and(|node| node.kind == ModKind::PathAttribute)
-            {
+                .collect();
+            if next.is_empty() {
                 break;
             }
+            at = next;
+            taken += 1;
         }
         (at, taken)
+    }
+
+    /// The one module [`Self::variants`] reaches: of several, the first with a file of its own,
+    /// then the first inline, and only then one `#[path]` names.
+    pub fn walk(&self, segments: &[String]) -> (usize, usize) {
+        let (variants, taken) = self.variants(segments);
+        let preferred = [ModKind::File, ModKind::Inline, ModKind::PathAttribute]
+            .iter()
+            .find_map(|kind| {
+                variants
+                    .iter()
+                    .copied()
+                    .find(|id| self.node(*id).is_some_and(|node| node.kind == *kind))
+            });
+        (preferred.unwrap_or(0), taken)
     }
 }
 
@@ -134,7 +152,9 @@ pub enum DependencyTarget {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Dependency {
-    /// The name the package writes it by in source: the key, with `-` as `_`.
+    /// The name the package writes it by in source: the key when `package = "…"` renames it, else
+    /// the library name of the crate it is, which only an in-repository one shows; the key again
+    /// for a foreign one. `-` is `_`.
     pub name: String,
     /// The key as the manifest writes it.
     pub key: String,
@@ -190,6 +210,37 @@ pub struct Place {
     pub test: bool,
 }
 
+/// Which of Rust's namespaces a name is in, as far as the index can tell. Only a name in the
+/// type namespace can start a path of two segments or more.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NameKind {
+    /// A type, a trait, a module or a crate.
+    Type,
+    /// A function, a const, a static or a macro, and nothing else by that name.
+    Value,
+    /// A foreign crate's name, or one the index cannot follow.
+    Unknown,
+}
+
+impl NameKind {
+    /// What several readings of one name come to: a type by any of them is a type, and it is a
+    /// value only when every one says so.
+    pub fn of_all(kinds: impl IntoIterator<Item = NameKind>) -> NameKind {
+        let mut all = None;
+        for kind in kinds {
+            match (kind, all) {
+                (NameKind::Type, _) => return NameKind::Type,
+                (NameKind::Unknown, _) | (_, None) => all = Some(kind),
+                (NameKind::Value, Some(_)) => {}
+            }
+        }
+        all.unwrap_or(NameKind::Unknown)
+    }
+}
+
+/// How many re-exports a name is followed through.
+const MAX_REEXPORTS: usize = 16;
+
 /// A limit the index found on one file.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct IndexLimit {
@@ -244,20 +295,30 @@ impl WorkspaceIndex {
         self.places.contains_key(file)
     }
 
-    /// Where a file sits: reached by a tree, or an orphan under a target root's folder (the
-    /// first such target, in the index's order), or `None` under no target root. The build
-    /// script's folder is the package's own, so it adopts no orphan.
+    /// Where a file sits: reached by a tree, or an orphan under a target root's folder, or `None`
+    /// under no target root. An orphan belongs to the package whose folder holds it most closely,
+    /// at the first of its targets above the file; another package's target takes it only from
+    /// inside that folder. The build script's folder is the package's own, so it adopts no orphan.
     pub fn place_of(&self, file: &str) -> Option<Place> {
         if let Some(place) = self.places.get(file) {
             return Some(place.clone());
         }
-        for (krate, entry) in self.crates.iter().enumerate() {
-            for (target, one) in entry.targets.iter().enumerate() {
+        if !file.ends_with(".rs") {
+            return None;
+        }
+        let holder = self.crate_holding(file);
+        let within = holder
+            .and_then(|id| self.krate(id))
+            .map_or("", |krate| krate.dir.as_str());
+        let others = (0..self.crates.len()).filter(|id| Some(*id) != holder);
+        for krate in holder.into_iter().chain(others) {
+            let targets = self.krate(krate).map_or(&[][..], |entry| &entry.targets);
+            for (target, one) in targets.iter().enumerate() {
                 let root_dir = parent(&one.root);
                 if one.kind != TargetKind::Build
                     && one.root != file
                     && is_under(file, &root_dir)
-                    && file.ends_with(".rs")
+                    && is_under(&root_dir, within)
                 {
                     return Some(Place {
                         krate,
@@ -322,6 +383,141 @@ impl WorkspaceIndex {
             return krate.map(CrateRef::InRepository);
         }
         None
+    }
+
+    /// The namespace of the name a crate-absolute path ends at, seen from a target.
+    pub fn name_kind(
+        &self,
+        krate: CrateId,
+        target: usize,
+        of: &CrateRef,
+        path: &[String],
+    ) -> NameKind {
+        self.kind_at(krate, target, of, path, 0)
+    }
+
+    fn kind_at(
+        &self,
+        krate: CrateId,
+        target: usize,
+        of: &CrateRef,
+        path: &[String],
+        depth: usize,
+    ) -> NameKind {
+        let (krate, target) = match of {
+            _ if path.is_empty() => return NameKind::Type,
+            CrateRef::Own => (krate, target),
+            CrateRef::InRepository(id) => {
+                let lib = self.krate(*id).and_then(|entry| {
+                    entry
+                        .targets
+                        .iter()
+                        .position(|one| one.kind == TargetKind::Lib)
+                });
+                let Some(lib) = lib else {
+                    return NameKind::Unknown;
+                };
+                (*id, lib)
+            }
+            CrateRef::Foreign(_) | CrateRef::Builtin(_) => return NameKind::Unknown,
+        };
+        let Some(tree) = self
+            .krate(krate)
+            .and_then(|entry| entry.targets.get(target))
+            .map(|one| &one.tree)
+        else {
+            return NameKind::Unknown;
+        };
+        let (variants, taken) = tree.variants(path);
+        let name = match path.get(taken..) {
+            Some([]) => return NameKind::Type,
+            Some([name]) if depth < MAX_REEXPORTS => name,
+            _ => return NameKind::Unknown,
+        };
+        NameKind::of_all(variants.into_iter().map(|id| {
+            let Some(node) = tree.node(id) else {
+                return NameKind::Unknown;
+            };
+            if node.names.types.contains(name) {
+                return NameKind::Type;
+            }
+            let reexported = node
+                .names
+                .uses
+                .get(name)
+                .into_iter()
+                .flatten()
+                .map(|binding| self.reexport_kind(krate, target, id, binding, depth + 1));
+            let macro_at_root = id == 0
+                && tree
+                    .nodes
+                    .iter()
+                    .any(|one| one.names.exported_macros.contains(name));
+            let declared =
+                (node.names.values.contains(name) || macro_at_root).then_some(NameKind::Value);
+            NameKind::of_all(reexported.chain(declared))
+        }))
+    }
+
+    /// The namespace of what a `use` in the module `at` binds.
+    fn reexport_kind(
+        &self,
+        krate: CrateId,
+        target: usize,
+        at: usize,
+        binding: &UseBinding,
+        depth: usize,
+    ) -> NameKind {
+        let Some(one) = self
+            .krate(krate)
+            .and_then(|entry| entry.targets.get(target))
+        else {
+            return NameKind::Unknown;
+        };
+        let Some((first, rest)) = binding.path.split_first() else {
+            return NameKind::Unknown;
+        };
+        let mut module = one.tree.path_of(at);
+        let own = |module: &[String], rest: &[String]| {
+            let path: Vec<String> = module.iter().chain(rest).cloned().collect();
+            self.kind_at(krate, target, &CrateRef::Own, &path, depth)
+        };
+        let node = one.tree.node(at);
+        match first.as_str() {
+            _ if binding.absolute => {}
+            "crate" => return own(&[], rest),
+            "self" | "super" => {
+                let mut rest = binding.path.as_slice();
+                while let Some((step, after)) = rest.split_first() {
+                    match step.as_str() {
+                        "self" => {}
+                        "super" if module.pop().is_some() => {}
+                        "super" => return NameKind::Unknown,
+                        _ => break,
+                    }
+                    rest = after;
+                }
+                return own(&module, rest);
+            }
+            name if node.is_some_and(|node| {
+                node.children.contains_key(name)
+                    || node.names.types.contains(name)
+                    || if rest.is_empty() {
+                        node.names.values.contains(name)
+                    } else {
+                        node.names.uses.contains_key(name)
+                    }
+            }) =>
+            {
+                return own(&module, &binding.path);
+            }
+            _ => {}
+        }
+        let test = node.is_some_and(|node| node.test);
+        match self.extern_prelude(Some(krate), Some(one.kind), test, first) {
+            Some(of) => self.kind_at(krate, target, &of, rest, depth),
+            None => NameKind::Unknown,
+        }
     }
 
     /// The limits the index found on a file.

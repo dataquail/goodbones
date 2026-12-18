@@ -280,13 +280,18 @@ fn super_past_the_crate_root_is_a_limit() {
 
 #[test]
 fn cfg_test_items_are_skipped_but_an_out_of_line_test_module_is_still_an_edge() {
-    let facts = read(
-        "#[cfg(test)]\nmod tests { use crate::util::Ledger; }\n#[cfg(test)]\nmod list_test;\n",
+    let text =
+        "#[cfg(test)]\nmod tests { use crate::util::Ledger; }\n#[cfg(test)]\nmod list_test;\n";
+    let fs = FileSystemFake::new(
+        Vec::<String>::new(),
+        &[
+            ("Cargo.toml", "[package]\nname = \"a\"\n"),
+            ("src/lib.rs", text),
+            ("src/list_test.rs", ""),
+        ],
     );
-    assert_eq!(
-        edges(&facts),
-        ["crate::queries::list::list_test * namespace list_test"]
-    );
+    let facts = facts_of(&fs, "src/lib.rs", text);
+    assert_eq!(edges(&facts), ["crate::list_test * namespace list_test"]);
     assert_eq!(
         reasons(&facts),
         ["an item under `#[cfg(test)]` is not read"]

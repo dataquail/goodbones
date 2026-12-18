@@ -18,6 +18,7 @@
 
 mod kernel;
 pub mod modules;
+pub mod scope;
 mod syntax;
 
 use std::cell::RefCell;
@@ -33,6 +34,7 @@ use indexmap::IndexMap;
 use serde_json::Value;
 
 pub use kernel::Position;
+use kernel::inside;
 pub use modules::facts::domain::read_facts::{
     ReadEdge, ReadExportSite, ReadFacts, ReadLimit, ReadMemberSite, source_facts_of,
 };
@@ -72,7 +74,13 @@ pub fn decode_rust_scope_options(scope: &ResolveScope) -> Result<RustScopeOption
     };
     for (key, value) in object {
         match (key.as_str(), value) {
-            ("manifest", Value::String(path)) => options.manifest.clone_from(path),
+            ("manifest", Value::String(path)) => {
+                options.manifest = inside(path).ok_or_else(|| {
+                    refuse(format!(
+                        "`manifest` ({path}) is not a path inside the repository"
+                    ))
+                })?;
+            }
             ("manifest", _) => return Err(refuse("`manifest` must be a string".to_owned())),
             (other, _) => return Err(refuse(format!("`{other}` is not a Rust resolver option"))),
         }

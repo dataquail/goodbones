@@ -80,6 +80,9 @@ like Rust, and what this ADR does about it.
 - **`extensions`, `ignoredFiles`, `packageMarkers` and `sourceRoots`** are `.ts`/`.tsx`/
   `.mts`/`.cts`/`.svelte`, `.d.ts`, `package.json` and `src`. Svelte's script extraction is the
   TypeScript pack's alone.
+  A host that carries several packs walks, and infers packages, by the markers and extensions of
+  the languages the manifest's scopes name alone (its first pack, TypeScript, when they name
+  none). So a manifest the TypeScript bin accepts is walked exactly as that bin walks it.
 - **`ResolvedTarget.path` is repo-relative,** including for a package under `node_modules/`, and
   a builtin is the runtime's name (`node:fs`). A Cargo registry crate lives outside the
   repository.
@@ -146,7 +149,11 @@ repository (or for a ref, below), and shared by its extractor and its resolver.
     off, and `build.rs` or `package.build`);
   - each package's dependency tables, `[target.'…'.dependencies]` included, with
     `workspace = true` inherited from `[workspace.dependencies]`, under the name the package
-    writes each one by (after a `package = "…"` rename).
+    writes each one by: the key when `package = "…"` renames it, and otherwise the dependency's
+    `[lib]` name, which is the key with `-` as `_` for a crate outside the repository. The
+    `[workspace.dependencies]` are those of the package's own workspace, found as Cargo finds it
+    (its own `[workspace]`, `package.workspace`, or the nearest root above that does not exclude
+    it), not always the scope's.
   - A `path` dependency inside the repository is read in turn, whether or not it is a workspace
     member.
 
@@ -175,8 +182,9 @@ repository (or for a ref, below), and shared by its extractor and its resolver.
 
   So `mod inner { mod x; }` in `src/b.rs` is `src/b/inner/x.rs` (or `src/b/inner/x/mod.rs`). An
   inline `mod x { … }` is a module in the declaring file. A `mod` behind a `#[cfg(…)]` is walked:
-  the tree is read as written, not per configuration. A `#[path = "…"]` module is recorded as
-  unsupported and not walked.
+  the tree is read as written, not per configuration. Two declarations of one name are the
+  variants a `cfg` picks between: both are walked, and a path through the name reaches the one
+  with a file of its own. A `#[path = "…"]` module is recorded as unsupported and not walked.
 
 So a file's facts depend on the `mod` tree and `Cargo.toml`, not on its text alone. A host that
 keeps facts (the LSP, #175) re-reads a crate's facts when a `mod` declaration or a `Cargo.toml`
@@ -186,7 +194,9 @@ in it changes. A probe snippet is read as if it sat at its `from` path.
   `crate::b::c`). A file reached by more than one target takes the first in the index's
   order: the lib, then bins, tests, examples, benches and the build script, each by name.
   - A file under a target root that the tree does not reach (an orphan) takes the module path
-    its layout gives (`foo.rs` and `foo/mod.rs` are both `foo`), and records a limit.
+    its layout gives (`foo.rs` and `foo/mod.rs` are both `foo`), and records a limit. It belongs
+    to the package whose folder holds it most closely. A `mod x;` in it is a limit, not an edge,
+    since the tree does not hold the child.
   - A file under no target root has no module path. Its `self::`, `super::` and `crate::` paths
     are no edges, and each records a limit.
 - **The module path at a position** is the file's module path, followed by the names of the
@@ -197,7 +207,10 @@ in it changes. A probe snippet is read as if it sat at its `from` path.
 #### Which paths are edges
 
 The Rust pack reads every leaf of every `use` tree, and every path of two or more segments, in
-an expression, a type, a pattern, an attribute, or the body of a macro invocation. A macro body
+an expression, a type, a pattern, an attribute, or the body of a macro invocation. What a
+`#[cfg_attr(…, …)]` applies is read as the attribute it applies (`cfg_attr(test, …)` is skipped,
+as a `#[cfg(test)]` item is), and what follows a bare `<Type>`, as in `<u8>::max_value`, is a name
+of the type, not a path. A macro body
 is read only when it parses as comma-separated expressions, as omni-template's
 `xtask/src/syntax.rs` does; one that does not parse is a limit. A `use` tree's groups and renames
 are expanded (`use a::{b, c::d as e}` is the leaves `a::b` and `a::c::d`, bound as `b` and `e`);
@@ -220,12 +233,28 @@ Each path is classified by its first segment, looked up in the scopes enclosing 
 first, **in this order**. That is the order rustc's name lookup follows: a name in scope shadows
 the preludes, and Rust 2018's uniform paths let a `use` start from any name in scope.
 
+**Namespaces follow rustc's too.** The first segment of a path of two or more is looked up among
+types, traits, modules and crates alone. A name known to be a function, const, static or macro
+cannot start one, so in rules 2 and 3 such a name is passed over, and the lookup goes on to the
+next scope and the next rule. A path of one segment (`use log;`) may name any of them.
+
 1. **`Self`, or a generic parameter in scope:** no edge.
 2. **A name a `use` binds in scope** (by its leaf or its rename): the alias is expanded, and the
    expanded path is classified again, in the scope of the `use`. `use crate::a::b; b::f()` reads as
    `crate::a::b::f`.
+   - What the alias names is read off the index, through re-exports, when its target is in the
+     repository. After `use crate::util::log;`, where `log` is a function, `log::warn!()` is the
+     crate `log`.
+   - When it cannot be known (the target is in a foreign crate, or behind a glob) and no crate in
+     the extern prelude has the alias's name, the alias is the only reading, and is expanded.
+   - When it cannot be known and a crate does have that name, the crate is read if both readings
+     name the same crate: after `use anyhow::anyhow;`, `anyhow::Result` is `anyhow` with the
+     binding `Result`. If they name different crates (`use tracing::log;` beside a dependency on
+     `log`), the path is a limit. `alloc` competes with no alias, since rustc has it in the
+     prelude only after `extern crate alloc`.
 3. **A name an item declares in scope** (a struct, enum, union, trait, type, function, const,
-   static, macro, or inline `mod`): no edge. The path stays inside the file. An **out-of-line
+   static, macro, or inline `mod`): no edge. The path stays inside the file. A function, const,
+   static or macro is matched by a path of one segment alone (above). An **out-of-line
    `mod x;`** declared in scope reads as `self::x…`, an edge into the child's file. This holds
    in a `use` as in a body: `mod domain; pub use domain::Ledger;` and a call to
    `domain::open()` in `lib.rs` are both `crate::domain`, with the bindings `Ledger` and `open`.
@@ -378,7 +407,9 @@ calls and exports), and records each skipped item as a limit. It does not guess.
   path of its own. Skipping is what keeps a production layer's rules from firing on its own
   tests.
 - One exception: an out-of-line `#[cfg(test)] mod x_test;` is still an edge. Without it the
-  test file is an orphan, and omni-template's xtask requires exactly that declaration.
+  test file is an orphan, and omni-template's xtask requires exactly that declaration. The same
+  holds for an out-of-line `mod x;` nested inside an inline `#[cfg(test)]` module
+  (`#[cfg(test)] mod tests { mod helpers; }`), whose other contents are still skipped.
 - #170 may add a Rust scope option to read test items. It is the pack's own option, not
   manifest vocabulary.
 
@@ -394,7 +425,9 @@ and never turned into an edge, a binding or a site. The Rust pack's limits are:
 - a file that does not parse (empty facts, as for TypeScript, plus this limit);
 - a file under a target root that the `mod` tree does not reach, and a file under no target root;
 - a `super` past the crate root;
-- a path whose first segment the pack cannot attribute, with no glob `use` in scope;
+- a path whose first segment the pack cannot attribute, with no glob `use` in scope, or that may
+  start at an alias or at a crate, when the pack cannot tell which;
+- a `mod x;` whose file does not exist, or whose declaring file the `mod` tree does not reach;
 - a skipped `#[cfg(test)]` item.
 
 Two forms are not limits but **unresolved edges**: `#[path = "…"] mod x;` and

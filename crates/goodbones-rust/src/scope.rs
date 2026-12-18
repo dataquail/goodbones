@@ -1,4 +1,4 @@
-//! Rust's scopes, as ADR 3 reads them: a module (a file's top level or an inline `mod`) or a
+//! Rust's scopes, which the index and the extractor both read, as ADR 3 reads them: a module (a file's top level or an inline `mod`) or a
 //! block. A `use` and an item are in scope throughout the scope holding them and every block
 //! nested inside, never in a nested `mod`, and an inner scope's name shadows an outer one's.
 
@@ -7,7 +7,7 @@ use std::collections::{HashMap, HashSet};
 use syn::{Item, UseTree};
 
 use crate::kernel::{LineTable, Position};
-use crate::syntax::{is_cfg_test, item_attrs};
+use crate::syntax::{is_cfg_test, item_attrs, name_of};
 
 /// What a name a `use` (or `extern crate`) binds stands for.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -21,10 +21,17 @@ pub struct UseBinding {
 pub struct Scope {
     /// The module path of a module scope (`crate` left out); `None` for a block.
     pub module: Option<Vec<String>>,
-    pub uses: HashMap<String, UseBinding>,
-    /// Names an item declares here: types, traits, functions, consts, statics, macros and
-    /// inline modules.
-    pub items: HashSet<String>,
+    /// What each name a `use` binds here may stand for, in the order written: one name can be
+    /// bound once in each namespace, and again per `cfg`.
+    pub uses: HashMap<String, Vec<UseBinding>>,
+    /// Names an item declares here in the type namespace: types, traits and inline modules.
+    /// Only these, of the items of a file, can start a path of two segments or more.
+    pub types: HashSet<String>,
+    /// Names an item declares here in the value or macro namespace alone: functions, consts,
+    /// statics and macros.
+    pub values: HashSet<String>,
+    /// The macros `#[macro_export]` puts at the crate root, wherever they are written.
+    pub exported_macros: HashSet<String>,
     /// Out-of-line `mod x;` declarations, `#[path]` ones included.
     pub modules: HashSet<String>,
     /// A glob `use m::*` is in this scope.
@@ -46,11 +53,11 @@ pub fn use_leaves(tree: &UseTree, prefix: &[String], lines: &LineTable, out: &mu
     match tree {
         UseTree::Path(path) => {
             let mut next = prefix.to_vec();
-            next.push(path.ident.to_string());
+            next.push(name_of(&path.ident));
             use_leaves(&path.tree, &next, lines, out);
         }
         UseTree::Name(name) => {
-            let ident = name.ident.to_string();
+            let ident = name_of(&name.ident);
             let position = lines.position(name.ident.span().start());
             if ident == "self" {
                 out.push(UseLeaf {
@@ -71,12 +78,12 @@ pub fn use_leaves(tree: &UseTree, prefix: &[String], lines: &LineTable, out: &mu
             }
         }
         UseTree::Rename(rename) => {
-            let ident = rename.ident.to_string();
+            let ident = name_of(&rename.ident);
             let mut path = prefix.to_vec();
             if ident != "self" {
                 path.push(ident);
             }
-            let alias = rename.rename.to_string();
+            let alias = name_of(&rename.rename);
             out.push(UseLeaf {
                 path,
                 bound: (alias != "_").then_some(alias),
@@ -118,12 +125,24 @@ pub fn scope_of<'i>(
         if is_cfg_test(attrs) && !out_of_line_test {
             continue;
         }
-        let name = match item {
+        let value = match item {
             Item::Const(one) => Some(&one.ident),
-            Item::Enum(one) => Some(&one.ident),
             Item::Fn(one) => Some(&one.sig.ident),
             Item::Macro(one) => one.ident.as_ref(),
             Item::Static(one) => Some(&one.ident),
+            _ => None,
+        };
+        if let Some(name) = value {
+            scope.values.insert(name_of(name));
+            if attrs
+                .iter()
+                .any(|attr| attr.path().is_ident("macro_export"))
+            {
+                scope.exported_macros.insert(name_of(name));
+            }
+        }
+        let name = match item {
+            Item::Enum(one) => Some(&one.ident),
             Item::Struct(one) => Some(&one.ident),
             Item::Trait(one) => Some(&one.ident),
             Item::TraitAlias(one) => Some(&one.ident),
@@ -131,7 +150,7 @@ pub fn scope_of<'i>(
             Item::Union(one) => Some(&one.ident),
             Item::Mod(one) if one.content.is_some() => Some(&one.ident),
             Item::Mod(one) => {
-                scope.modules.insert(one.ident.to_string());
+                scope.modules.insert(name_of(&one.ident));
                 None
             }
             Item::Use(one) => {
@@ -141,32 +160,26 @@ pub fn scope_of<'i>(
                     if leaf.glob {
                         scope.glob = true;
                     } else if let Some(bound) = leaf.bound {
-                        scope.uses.insert(
-                            bound,
-                            UseBinding {
-                                path: leaf.path,
-                                absolute: one.leading_colon.is_some(),
-                            },
-                        );
+                        scope.uses.entry(bound).or_default().push(UseBinding {
+                            path: leaf.path,
+                            absolute: one.leading_colon.is_some(),
+                        });
                     }
                 }
                 None
             }
             Item::ExternCrate(one) => {
-                let crate_name = one.ident.to_string();
+                let crate_name = name_of(&one.ident);
                 if crate_name != "self" {
                     let bound = one
                         .rename
                         .as_ref()
-                        .map_or_else(|| crate_name.clone(), |(_, rename)| rename.to_string());
+                        .map_or_else(|| crate_name.clone(), |(_, rename)| name_of(rename));
                     if bound != "_" {
-                        scope.uses.insert(
-                            bound,
-                            UseBinding {
-                                path: vec![crate_name],
-                                absolute: true,
-                            },
-                        );
+                        scope.uses.entry(bound).or_default().push(UseBinding {
+                            path: vec![crate_name],
+                            absolute: true,
+                        });
                     }
                 }
                 None
@@ -174,7 +187,7 @@ pub fn scope_of<'i>(
             _ => None,
         };
         if let Some(name) = name {
-            scope.items.insert(name.to_string());
+            scope.types.insert(name_of(name));
         }
     }
     scope

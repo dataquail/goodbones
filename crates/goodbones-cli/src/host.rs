@@ -1,6 +1,7 @@
 //! What the composition root hands every command: the repository, the packs, the ports, and
 //! what the environment pins.
 
+use goodbones_cargo::CargoWorkspaceClient;
 use goodbones_core::kernel::ordering::Collation;
 use goodbones_core::ports::{FileSystem, Language};
 
@@ -14,6 +15,8 @@ pub struct Host<'h> {
     pub languages: &'h [&'h dyn Language],
     pub file_system: &'h dyn FileSystem,
     pub workspace: &'h dyn Workspace,
+    /// What the cargo family reads the `Cargo.toml` files through.
+    pub cargo: &'h dyn CargoWorkspaceClient,
     pub writer: &'h dyn FileWriter,
     pub terminal: &'h dyn Terminal,
     /// The order `localeCompare` sorts by in this process's locale.

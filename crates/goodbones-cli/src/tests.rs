@@ -2,6 +2,7 @@
 
 use std::path::Path;
 
+use goodbones_cargo::testing::CargoWorkspaceFake;
 use goodbones_core::infrastructure::FileSystemLive;
 use goodbones_core::kernel::ordering::Collation;
 use goodbones_core::ports::Language;
@@ -12,7 +13,7 @@ use crate::host::Host;
 use crate::infrastructure::{FileWriterFake, FileWriterLive, TerminalFake, WorkspaceLive};
 use crate::run::run;
 
-fn write(root: &Path, file: &str, text: &str) {
+pub fn write(root: &Path, file: &str, text: &str) {
     let at = root.join(file);
     std::fs::create_dir_all(at.parent().unwrap()).unwrap();
     std::fs::write(at, text).unwrap();
@@ -42,7 +43,7 @@ fn repository() -> tempfile::TempDir {
 }
 
 /// Runs `argv` in `root` with a terminal answering `answers`, and answers what it printed.
-fn invoke(
+pub fn invoke(
     root: &Path,
     argv: &[&str],
     answers: &[bool],
@@ -52,6 +53,7 @@ fn invoke(
     let file_system = FileSystemLive::new(&repo_root);
     let packs = crate::composition::packs(&file_system);
     let languages = packs.languages();
+    let cargo = packs.cargo_workspace();
     let collation = Collation::root();
     let workspace = WorkspaceLive::new(repo_root.clone(), &collation);
     let terminal = TerminalFake::answering(answers);
@@ -62,6 +64,7 @@ fn invoke(
             languages: &languages,
             file_system: &file_system,
             workspace: &workspace,
+            cargo: &cargo,
             writer: if fake_writer {
                 &writer
             } else {
@@ -250,6 +253,7 @@ fn infer_writes_nothing_when_standard_input_ends_under_a_question() {
     let root = dir.path().canonicalize().unwrap();
     let typescript = typescript_language();
     let languages: [&dyn Language; 1] = [&typescript];
+    let cargo = CargoWorkspaceFake::default();
     let collation = Collation::root();
     let repo_root = root.to_string_lossy().into_owned();
     let file_system = FileSystemLive::new(&repo_root);
@@ -261,6 +265,7 @@ fn infer_writes_nothing_when_standard_input_ends_under_a_question() {
         languages: &languages,
         file_system: &file_system,
         workspace: &workspace,
+        cargo: &cargo,
         writer: &writer,
         terminal: &terminal,
         collation: &collation,
@@ -286,6 +291,7 @@ fn the_notice_off_a_terminal_stands_when_infer_then_fails() {
         .into_owned();
     let typescript = typescript_language();
     let languages: [&dyn Language; 1] = [&typescript];
+    let cargo = CargoWorkspaceFake::default();
     let collation = Collation::root();
     let file_system = FileSystemLive::new(&repo_root);
     let workspace = WorkspaceLive::new(repo_root.clone(), &collation);
@@ -296,6 +302,7 @@ fn the_notice_off_a_terminal_stands_when_infer_then_fails() {
         languages: &languages,
         file_system: &file_system,
         workspace: &workspace,
+        cargo: &cargo,
         writer: &writer,
         terminal: &terminal,
         collation: &collation,

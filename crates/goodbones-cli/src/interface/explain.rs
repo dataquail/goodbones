@@ -1,6 +1,7 @@
 //! `explain`'s text (`explain.command.ts`).
 
 use crate::interface::lines;
+use goodbones_cargo::ManifestExplanation;
 use goodbones_core::modules::policy::use_cases::explain_file::{Explanation, Named};
 
 /// The message's first sentence, ending in one full stop.
@@ -98,6 +99,36 @@ pub fn render(explanation: &Explanation) -> String {
             .map(|(rule, kind)| format!("{} ({kind})", named(rule)))
             .collect(),
     );
+    lines(&out)
+}
+
+/// What the cargo family says of a `Cargo.toml`, after what the core says of the file.
+pub fn render_manifest(explanation: &ManifestExplanation) -> String {
+    let mut out = Vec::new();
+    let mut body: Vec<String> = explanation
+        .rules
+        .iter()
+        .map(|(name, message)| format!("    {name} — {}", first_sentence(message)))
+        .collect();
+    body.extend(
+        explanation
+            .package
+            .iter()
+            .map(|name| format!("    package: {name}")),
+    );
+    body.extend(
+        explanation
+            .takes
+            .iter()
+            .map(|(list, names)| format!("    {list}: {}", names.join(", "))),
+    );
+    body.extend(
+        explanation
+            .conditions
+            .iter()
+            .map(|one| format!("    {one}")),
+    );
+    section(&mut out, "  as a Cargo.toml (cargo):", body);
     lines(&out)
 }
 

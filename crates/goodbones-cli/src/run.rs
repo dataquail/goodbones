@@ -3,10 +3,12 @@
 
 use goodbones_core::modules::baseline::infrastructure::baseline_repository_live::BaselineRepositoryLive;
 
+use goodbones_cargo::{cargo_of, explain_manifest_use_case};
 use goodbones_core::kernel::clock::iso_date;
 
 use crate::composition::{load_policy_from_file, manifest_path_of};
 use crate::domain::CliFailure;
+use crate::evaluation::Tree;
 use crate::host::Host;
 use crate::interface;
 use crate::use_cases::{self, infer::parse_infer_flags};
@@ -91,20 +93,20 @@ pub fn run(host: &Host<'_>, argv: &[String]) -> Result<(), CliFailure> {
     };
     let baselines = BaselineRepositoryLive::new(host.file_system, &host.repo_root);
 
+    let tree = Tree {
+        file_system: host.file_system,
+        workspace: host.workspace,
+        cargo: host.cargo,
+    };
+
     match command {
         "campaigns" | "objectives" => Err(CliFailure::new(format!(
             "`{command}` is not in this engine yet: it arrives with #174 of epic #162. Until then, run the TypeScript bin (@goodbones/cli) for it."
         ))),
         "check" => {
             let manifest_path = manifest_path_of(host, config)?;
-            let outcome = use_cases::check_use_case(
-                &policy,
-                host.file_system,
-                host.workspace,
-                &baselines,
-                &roots,
-                &manifest_path,
-            )?;
+            let outcome =
+                use_cases::check_use_case(&policy, tree, &baselines, &roots, &manifest_path)?;
             let (printed, failure) = interface::check::render(&outcome, json);
             host.terminal.out(&printed);
             failure.map_or(Ok(()), Err)
@@ -113,8 +115,7 @@ pub fn run(host: &Host<'_>, argv: &[String]) -> Result<(), CliFailure> {
             let manifest_path = manifest_path_of(host, manifest_filename)?;
             let snapshot = use_cases::conformance_use_case(
                 &policy,
-                host.file_system,
-                host.workspace,
+                tree,
                 &baselines,
                 &roots,
                 &manifest_path,
@@ -128,8 +129,7 @@ pub fn run(host: &Host<'_>, argv: &[String]) -> Result<(), CliFailure> {
             let manifest_path = manifest_path_of(host, config)?;
             let written = use_cases::write_baseline_use_case(
                 &policy,
-                host.file_system,
-                host.workspace,
+                tree,
                 &baselines,
                 &roots,
                 &manifest_path,
@@ -142,7 +142,13 @@ pub fn run(host: &Host<'_>, argv: &[String]) -> Result<(), CliFailure> {
                 return Err(CliFailure::new("explain needs a file path"));
             };
             let explanation = explain_file_use_case(&policy, file);
+            let manifest =
+                cargo_of(&policy).and_then(|cargo| explain_manifest_use_case(cargo, file));
             host.terminal.out(&interface::explain::render(&explanation));
+            if let Some(manifest) = manifest {
+                host.terminal
+                    .out(&interface::explain::render_manifest(&manifest));
+            }
             Ok(())
         }
         "coverage" => {

@@ -5,14 +5,18 @@
 
 // The crates ADR 3 lets this one name, named until the code that uses them lands.
 use goodbones_campaigns as _;
-use goodbones_cargo as _;
 use goodbones_js as _;
 
+#[cfg(test)]
+mod cargo_tests;
 mod composition;
 mod domain;
+mod evaluation;
 mod host;
 mod infrastructure;
 mod interface;
+#[cfg(test)]
+mod omni_tests;
 mod ports;
 mod run;
 #[cfg(test)]
@@ -49,6 +53,7 @@ fn main() -> ExitCode {
     let file_system = FileSystemLive::new(&repo_root);
     let packs = composition::packs(&file_system);
     let languages = packs.languages();
+    let cargo = packs.cargo_workspace();
     let collation = Collation::from_env(
         env("LC_ALL").as_deref(),
         env("LC_MESSAGES").as_deref(),
@@ -65,6 +70,7 @@ fn main() -> ExitCode {
         languages: &languages,
         file_system: &file_system,
         workspace: &workspace,
+        cargo: &cargo,
         writer: &FileWriterLive,
         terminal: &terminal,
         collation: &collation,

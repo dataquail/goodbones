@@ -684,6 +684,8 @@ How it is built:
   meaning where families are compiled in) is excluded with its reason. `e2e/src/profile.ts` gets
   a Rust profile in #170.
 - **Assertions are on `--json`, the exit code, fingerprints and written files,** never on prose.
+- **A cache is not part of parity.** The contract is the TypeScript answer on a cold cache; each
+  engine keeps its own files under `node_modules/.cache/goodbones/`, and neither reads the other's.
 - **Facts are compared byte for byte.** A dev-only script under `scripts/` dumps the TypeScript
   engine's `facts --json` for a corpus, and the Rust pack's tests compare against it.
 - **Where the oracle looks wrong, the Rust engine matches it,** and a separate issue names the

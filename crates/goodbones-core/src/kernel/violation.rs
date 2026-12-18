@@ -62,15 +62,55 @@ impl Violation {
     }
 
     /// `[rule] message`, every `{name}` in the message replaced by the subject (empty when there
-    /// is none), as `formatMessage` writes it.
+    /// is none), as `formatMessage` writes it. That is `String.prototype.replaceAll` with the
+    /// subject as a replacement string, so a `$` pattern in the subject is expanded as JavaScript
+    /// expands it: a Svelte `$$props` prints as `$props`.
     pub fn formatted_message(&self) -> String {
         format!(
             "[{}] {}",
             self.rule_name,
-            self.message
-                .replace("{name}", self.subject.as_deref().unwrap_or(""))
+            replace_all_js(
+                &self.message,
+                "{name}",
+                self.subject.as_deref().unwrap_or("")
+            )
         )
     }
+}
+
+/// `haystack.replaceAll(search, replacement)` for a non-empty string `search`: each match is
+/// replaced by `replacement` with its `$` patterns expanded (`GetSubstitution` with no captures).
+/// `$$` is `$`, `$&` the match, `` $` `` what precedes it, `$'` what follows it; anything else,
+/// `$1` and `$<name>` included, stays as written.
+fn replace_all_js(haystack: &str, search: &str, replacement: &str) -> String {
+    let mut out = String::with_capacity(haystack.len());
+    let mut copied = 0;
+    for (position, matched) in haystack.match_indices(search) {
+        out.push_str(haystack.get(copied..position).unwrap_or(""));
+        let before = haystack.get(..position).unwrap_or("");
+        let after = haystack.get(position + matched.len()..).unwrap_or("");
+        let mut chars = replacement.chars().peekable();
+        while let Some(one) = chars.next() {
+            if one != '$' {
+                out.push(one);
+                continue;
+            }
+            match chars.peek() {
+                Some('$') => out.push('$'),
+                Some('&') => out.push_str(matched),
+                Some('`') => out.push_str(before),
+                Some('\'') => out.push_str(after),
+                _ => {
+                    out.push('$');
+                    continue;
+                }
+            }
+            chars.next();
+        }
+        copied = position + matched.len();
+    }
+    out.push_str(haystack.get(copied..).unwrap_or(""));
+    out
 }
 
 /// The fingerprint of a violation's parts, for a host that holds them apart.
@@ -129,6 +169,26 @@ mod tests {
             violation(None).formatted_message(),
             "[ports/members] `` is not camelCase, and neither is ."
         );
+    }
+
+    #[test]
+    fn expands_replacement_patterns_in_the_subject_as_javascript_does() {
+        // Each expected line is what `"a {name} b {name} c".replaceAll("{name}", subject)` gives.
+        for (subject, expected) in [
+            ("x#$$props", "a x#$props b x#$props c"),
+            ("$&!", "a {name}! b {name}! c"),
+            ("[$`]", "a [a ] b [a {name} b ] c"),
+            ("[$']", "a [ b {name} c] b [ c] c"),
+            ("$1$<n>$", "a $1$<n>$ b $1$<n>$ c"),
+            ("$", "a $ b $ c"),
+        ] {
+            let mut one = violation(Some(subject));
+            one.message = "a {name} b {name} c".to_owned();
+            assert_eq!(
+                one.formatted_message(),
+                format!("[ports/members] {expected}")
+            );
+        }
     }
 
     #[test]

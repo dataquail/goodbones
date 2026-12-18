@@ -5,7 +5,7 @@ use indexmap::IndexMap;
 use crate::ports::{Position, Range, SyntaxMatch, SyntaxMatcher, SyntaxRuleInvalid, SyntaxTree};
 
 /// One match as a test states it: the text, its captures, the anchor, and optionally a line; the
-/// rest of the range is filled in. `rule` narrows it to one rule (compared as JSON), so a test
+/// rest of the range is filled in. `rule` narrows it to one rule (compared as its JSON text), so a test
 /// about two `syntax` terms can answer each differently.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct StagedMatch {
@@ -69,7 +69,13 @@ impl SyntaxTree for FakeTree {
         Ok(self
             .matches
             .iter()
-            .filter(|one| one.rule.as_ref().is_none_or(|staged| staged == rule))
+            // Compared as written, key order included, as the TypeScript fake compares
+            // `JSON.stringify` of each.
+            .filter(|one| {
+                one.rule.as_ref().is_none_or(|staged| {
+                    serde_json::to_string(staged).ok() == serde_json::to_string(rule).ok()
+                })
+            })
             .map(|one| SyntaxMatch {
                 text: one.text.clone(),
                 captures: one.captures.clone(),
@@ -97,5 +103,30 @@ impl SyntaxTree for FakeTree {
             .iter()
             .find(|one| one.line == Some(position.line))
             .and_then(|one| one.anchor.clone())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::{StagedMatch, SyntaxMatcherFake};
+    use crate::ports::SyntaxMatcher;
+
+    #[test]
+    fn narrows_to_a_rule_written_in_the_same_key_order() {
+        let matcher = SyntaxMatcherFake::new().with(
+            "f()",
+            vec![StagedMatch {
+                text: "f()".to_owned(),
+                rule: Some(json!({ "pattern": "f()", "kind": "call" })),
+                ..StagedMatch::default()
+            }],
+        );
+        let tree = matcher.parse("a.ts", "f()").unwrap();
+        let same = json!({ "pattern": "f()", "kind": "call" });
+        let reordered = json!({ "kind": "call", "pattern": "f()" });
+        assert_eq!(tree.find_all(&same).unwrap().len(), 1);
+        assert!(tree.find_all(&reordered).unwrap().is_empty());
     }
 }

@@ -94,7 +94,13 @@ const compile = (lowered) => ({
   structure: unwrap(core.compileStructure(lowered.structure)),
 });
 
-// The per-file loop of `collectFindings`, over given facts.
+// The per-file loop of `collectFindings`, over given facts: a copy of the `for (const file of
+// files)` body in `packages/cli/src/findings.ts`, which it must follow statement for statement.
+// The real function is not called because it walks the repository and reads each file from disk,
+// and a case is facts with no files behind them. So a reorder there (structure, surface, members,
+// then per specifier the import and its bindings) leaves this corpus green until it is copied
+// here; change both, and `evaluate_file_use_case` in
+// `crates/goodbones-core/src/modules/policy/use_cases/evaluate_file.rs` with them.
 const evaluate = (compiled, spec) => {
   const fileSystem = testing.makeFileSystemFake(spec.exists ?? []);
   const resolver = resolverOf(spec.resolve ?? {});

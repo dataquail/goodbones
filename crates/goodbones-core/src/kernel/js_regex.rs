@@ -38,11 +38,16 @@ enum Previous {
     Quantifiable,
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 enum Group {
     Plain,
     Lookbehind,
+    /// A named capture: V8 records its name, and refuses a duplicate, when the group closes.
+    Named(String),
 }
+
+/// V8's `kInfinity`: a bound past it is read as it.
+const MAX_BOUND: u64 = 2_147_483_647;
 
 #[doc(hidden)]
 struct V8Scan {
@@ -51,16 +56,21 @@ struct V8Scan {
     groups: Vec<Group>,
     names: Vec<String>,
     references: Vec<String>,
+    /// Whether the source holds a named group anywhere, which makes `\k` a reference.
+    has_named: bool,
 }
 
 impl V8Scan {
     fn new(source: &str) -> Self {
+        let chars: Vec<char> = source.chars().collect();
+        let has_named = has_named_captures(&chars);
         Self {
-            chars: source.chars().collect(),
+            chars,
             at: 0,
             groups: Vec::new(),
             names: Vec::new(),
             references: Vec::new(),
+            has_named,
         }
     }
 
@@ -79,9 +89,15 @@ impl V8Scan {
                     self.at += 2;
                     previous = match next {
                         'b' | 'B' => Previous::Unquantifiable,
-                        'k' if self.peek(0) == Some('<') => {
-                            let name = self.name_until_close();
-                            self.references.extend(name);
+                        'k' if self.has_named => {
+                            if self.peek(0) != Some('<') {
+                                return Some("Invalid named reference");
+                            }
+                            self.at += 1;
+                            match self.group_name() {
+                                Ok(name) => self.references.push(name),
+                                Err(error) => return Some(error),
+                            }
                             Previous::Quantifiable
                         }
                         _ => Previous::Quantifiable,
@@ -107,6 +123,13 @@ impl V8Scan {
                     previous = match group {
                         Group::Plain => Previous::Quantifiable,
                         Group::Lookbehind => Previous::Lookbehind,
+                        Group::Named(name) => {
+                            if self.names.contains(&name) {
+                                return Some("Duplicate capture group name");
+                            }
+                            self.names.push(name);
+                            Previous::Quantifiable
+                        }
                     };
                 }
                 '*' | '+' | '?' => {
@@ -121,11 +144,15 @@ impl V8Scan {
                 }
                 '{' => match self.braced() {
                     Some((low, high)) => {
-                        if let Some(error) = quantify(previous) {
-                            return Some(error);
+                        // V8's order: nothing to repeat, then the bounds, then a lookbehind.
+                        if previous == Previous::Unquantifiable {
+                            return Some("Nothing to repeat");
                         }
                         if high.is_some_and(|high| high < low) {
                             return Some("numbers out of order in {} quantifier");
+                        }
+                        if let Some(error) = quantify(previous) {
+                            return Some(error);
                         }
                         if self.peek(0) == Some('?') {
                             self.at += 1;
@@ -150,11 +177,6 @@ impl V8Scan {
         if !self.groups.is_empty() {
             return Some("Unterminated group");
         }
-        for (index, name) in self.names.iter().enumerate() {
-            if self.names.iter().take(index).any(|earlier| earlier == name) {
-                return Some("Duplicate capture group name");
-            }
-        }
         if !self.names.is_empty()
             && self
                 .references
@@ -166,16 +188,82 @@ impl V8Scan {
         None
     }
 
-    /// After `\k`: the name up to `>`, consumed, or nothing if no `>` follows.
-    fn name_until_close(&mut self) -> Option<String> {
-        let rest: String = self.chars.iter().skip(self.at + 1).collect();
-        let close = rest.find('>')?;
-        let name: String = rest
-            .chars()
-            .take(rest.get(..close)?.chars().count())
-            .collect();
-        self.at += 1 + name.chars().count() + 1;
-        Some(name)
+    /// A group name after `<`, through its `>`, as V8 reads one: `\u` escapes decoded (a
+    /// surrogate pair as one), the first character `ID_Start`, `$` or `_`, the rest
+    /// `ID_Continue`, `$`, ZWNJ or ZWJ.
+    fn group_name(&mut self) -> Result<String, &'static str> {
+        let mut name = String::new();
+        loop {
+            let Some(one) = self.peek(0) else {
+                return Err("Invalid capture group name");
+            };
+            self.at += 1;
+            if one == '>' {
+                return if name.is_empty() {
+                    Err("Invalid capture group name")
+                } else {
+                    Ok(name)
+                };
+            }
+            let code = if one == '\\' {
+                if self.peek(0) != Some('u') {
+                    return Err("Invalid capture group name");
+                }
+                self.at += 1;
+                self.unicode_escape().ok_or("Invalid Unicode escape")?
+            } else {
+                u32::from(one)
+            };
+            let valid = char::from_u32(code).is_some_and(|one| {
+                if name.is_empty() {
+                    one == '$' || one == '_' || unicode_ident::is_xid_start(one)
+                } else {
+                    one == '$'
+                        || one == '\u{200c}'
+                        || one == '\u{200d}'
+                        || unicode_ident::is_xid_continue(one)
+                }
+            });
+            match char::from_u32(code) {
+                Some(one) if valid => name.push(one),
+                _ => return Err("Invalid capture group name"),
+            }
+        }
+    }
+
+    /// After `\u` in a group name: `{hex}` up to U+10FFFF, or four hex digits, a high surrogate
+    /// joined with a `\u` low surrogate that follows it.
+    fn unicode_escape(&mut self) -> Option<u32> {
+        if self.peek(0) == Some('{') {
+            self.at += 1;
+            let mut value: u32 = 0;
+            let mut digits = 0;
+            while let Some(digit) = self.peek(0).and_then(|one| one.to_digit(16)) {
+                value = value.saturating_mul(16).saturating_add(digit);
+                digits += 1;
+                self.at += 1;
+            }
+            if digits == 0 || value > 0x10_ffff || self.peek(0) != Some('}') {
+                return None;
+            }
+            self.at += 1;
+            return Some(value);
+        }
+        let high = self.hex(4)?;
+        if (0xd800..0xdc00).contains(&high)
+            && self.peek(0) == Some('\\')
+            && self.peek(1) == Some('u')
+        {
+            let back = self.at;
+            self.at += 2;
+            match self.hex(4) {
+                Some(low) if (0xdc00..0xe000).contains(&low) => {
+                    return Some(0x10000 + ((high - 0xd800) << 10) + (low - 0xdc00));
+                }
+                _ => self.at = back,
+            }
+        }
+        Some(high)
     }
 
     /// `(`, `(?:`, `(?=`, `(?!`, `(?<=`, `(?<!` or `(?<name>`.
@@ -198,26 +286,13 @@ impl V8Scan {
             }
             (Some('<'), _) => {
                 self.at += 2;
-                let mut name = String::new();
-                while let Some(one) = self.peek(0).filter(|one| *one != '>') {
-                    let valid = if name.is_empty() {
-                        one.is_ascii_alphabetic() || one == '_' || one == '$'
-                    } else {
-                        one.is_ascii_alphanumeric() || one == '_' || one == '$'
-                    };
-                    if !valid {
-                        return Some("Invalid capture group name");
+                match self.group_name() {
+                    Ok(name) => {
+                        self.groups.push(Group::Named(name));
+                        None
                     }
-                    name.push(one);
-                    self.at += 1;
+                    Err(error) => Some(error),
                 }
-                if name.is_empty() || self.peek(0) != Some('>') {
-                    return Some("Invalid capture group name");
-                }
-                self.at += 1;
-                self.names.push(name);
-                self.groups.push(Group::Plain);
-                None
             }
             _ => Some("Invalid group"),
         }
@@ -230,7 +305,10 @@ impl V8Scan {
             let start = *at;
             let mut value: u64 = 0;
             while let Some(digit) = self.chars.get(*at).and_then(|one| one.to_digit(10)) {
-                value = value.saturating_mul(10).saturating_add(u64::from(digit));
+                value = value
+                    .saturating_mul(10)
+                    .saturating_add(u64::from(digit))
+                    .min(MAX_BOUND);
                 *at += 1;
             }
             (*at > start).then_some(value)
@@ -269,7 +347,7 @@ impl V8Scan {
                 && self.peek(1).is_some_and(|next| next != ']')
             {
                 self.at += 1;
-                let high = match self.class_atom() {
+                let (high, trailing) = match self.class_atom() {
                     Ok(high) => high,
                     Err(error) => return Some(error),
                 };
@@ -279,30 +357,40 @@ impl V8Scan {
                     return Some("Range out of order in character class");
                 }
                 items.push(None);
+                items.extend(trailing.map(Some));
                 continue;
             }
             match self.class_atom() {
-                Ok(value) => items.push(value),
+                Ok((value, trailing)) => {
+                    items.push(value);
+                    items.extend(trailing.map(Some));
+                }
                 Err(error) => return Some(error),
             }
         }
         None
     }
 
-    /// One class atom, consumed: its code point, or `None` for a class escape such as `\d`.
-    fn class_atom(&mut self) -> Result<Option<u32>, &'static str> {
+    /// One class atom, consumed: its UTF-16 code unit, or `None` for a class escape such as
+    /// `\d`; and, for a character past U+FFFF, its low surrogate, which V8 reads as the next atom.
+    fn class_atom(&mut self) -> Result<(Option<u32>, Option<u32>), &'static str> {
         let Some(one) = self.peek(0) else {
             return Err("Unterminated character class");
         };
         self.at += 1;
         if one != '\\' {
-            return Ok(Some(u32::from(one)));
+            let mut units = [0_u16; 2];
+            let units = one.encode_utf16(&mut units);
+            return Ok((
+                units.first().map(|unit| u32::from(*unit)),
+                units.get(1).map(|unit| u32::from(*unit)),
+            ));
         }
         let Some(escaped) = self.peek(0) else {
             return Err("\\ at end of pattern");
         };
         self.at += 1;
-        Ok(match escaped {
+        let value = match escaped {
             'd' | 'D' | 'w' | 'W' | 's' | 'S' => None,
             'n' => Some(0x0a),
             't' => Some(0x09),
@@ -310,11 +398,48 @@ impl V8Scan {
             'f' => Some(0x0c),
             'v' => Some(0x0b),
             'b' => Some(0x08),
-            '0' => Some(0),
+            'k' if self.has_named => return Err("Invalid escape"),
+            // Annex B: `\cX` for a letter, digit or `_` in a class; otherwise a literal `\`.
+            'c' => match self
+                .peek(0)
+                .filter(|one| one.is_ascii_alphanumeric() || *one == '_')
+            {
+                Some(letter) => {
+                    self.at += 1;
+                    Some(u32::from(letter) % 32)
+                }
+                None => {
+                    self.at -= 1;
+                    Some(u32::from('\\'))
+                }
+            },
+            // Annex B: a legacy octal escape, of three digits only while it stays below 0o400.
+            '0'..='7' => {
+                let mut value = escaped.to_digit(8).unwrap_or(0);
+                if let Some(digit) = self.peek(0).and_then(|one| one.to_digit(8)) {
+                    value = value * 8 + digit;
+                    self.at += 1;
+                    if value < 0o40
+                        && let Some(digit) = self.peek(0).and_then(|one| one.to_digit(8))
+                    {
+                        value = value * 8 + digit;
+                        self.at += 1;
+                    }
+                }
+                Some(value)
+            }
             'x' => self.hex(2).or(Some(u32::from('x'))),
             'u' => self.hex(4).or(Some(u32::from('u'))),
-            other => Some(u32::from(other)),
-        })
+            other => {
+                let mut units = [0_u16; 2];
+                let units = other.encode_utf16(&mut units);
+                return Ok((
+                    units.first().map(|unit| u32::from(*unit)),
+                    units.get(1).map(|unit| u32::from(*unit)),
+                ));
+            }
+        };
+        Ok((value, None))
     }
 
     fn hex(&mut self, count: usize) -> Option<u32> {
@@ -325,6 +450,91 @@ impl V8Scan {
         self.at += count;
         u32::from_str_radix(&digits, 16).ok()
     }
+}
+
+/// V8's scan for a named group, which decides whether `\k` is a reference: escapes and classes
+/// are skipped, and `(?<` not followed by `=` or `!` is one.
+fn has_named_captures(chars: &[char]) -> bool {
+    let mut at = 0;
+    let mut in_class = false;
+    while let Some(one) = chars.get(at) {
+        match one {
+            '\\' => at += 1,
+            '[' => in_class = true,
+            ']' => in_class = false,
+            '(' if !in_class
+                && chars.get(at + 1) == Some(&'?')
+                && chars.get(at + 2) == Some(&'<')
+                && !matches!(chars.get(at + 3), Some('=' | '!')) =>
+            {
+                return true;
+            }
+            _ => {}
+        }
+        at += 1;
+    }
+    false
+}
+
+/// The source with every `{n,m}` bound past 2^31-1 written as 2^31-1, which is how V8 reads
+/// it; regress refuses such a bound instead.
+fn clamped_bounds(source: &str) -> String {
+    let chars: Vec<char> = source.chars().collect();
+    let mut out = String::with_capacity(source.len());
+    let mut at = 0;
+    let mut in_class = false;
+    while let Some(&one) = chars.get(at) {
+        match one {
+            '\\' => {
+                out.push(one);
+                out.extend(chars.get(at + 1));
+                at += 2;
+                continue;
+            }
+            '[' => in_class = true,
+            ']' => in_class = false,
+            '{' if !in_class => {
+                let mut end = at + 1;
+                while chars
+                    .get(end)
+                    .is_some_and(|next| next.is_ascii_digit() || *next == ',')
+                {
+                    end += 1;
+                }
+                if chars.get(end) == Some(&'}') && end > at + 1 {
+                    let inside: String = chars.iter().skip(at + 1).take(end - at - 1).collect();
+                    let bounds: Vec<String> = inside
+                        .split(',')
+                        .map(|digits| {
+                            if digits.is_empty() {
+                                String::new()
+                            } else {
+                                digits
+                                    .chars()
+                                    .filter_map(|digit| digit.to_digit(10))
+                                    .fold(0_u64, |total, digit| {
+                                        total
+                                            .saturating_mul(10)
+                                            .saturating_add(u64::from(digit))
+                                            .min(MAX_BOUND)
+                                    })
+                                    .to_string()
+                            }
+                        })
+                        .collect();
+                    out.push('{');
+                    out.push_str(&bounds.join(","));
+                    out.push('}');
+                    at = end + 1;
+                    continue;
+                }
+            }
+            _ => {}
+        }
+        out.push(one);
+        at += 1;
+    }
+    out
 }
 
 fn quantify(previous: Previous) -> Option<&'static str> {
@@ -355,7 +565,7 @@ impl JsRegex {
         // `d` only asks for match indices, which every match here carries; regress does not
         // take it.
         let engine_flags: String = flags.chars().filter(|one| *one != 'd').collect();
-        Regex::with_flags(source, engine_flags.as_str())
+        Regex::with_flags(&clamped_bounds(source), engine_flags.as_str())
             .map(|regex| Self {
                 source: source.to_owned(),
                 flags: flags.to_owned(),
@@ -456,8 +666,9 @@ mod tests {
 mod v8_errors {
     use super::JsRegex;
 
-    /// Every invalid source in `tests/fixtures/regex/errors.json`, which
-    /// `scripts/rust-parity/dump-regex-errors.mjs` dumps from node, refused in V8's words.
+    /// Every source in `tests/fixtures/regex/errors.json`, which
+    /// `scripts/rust-parity/dump-regex-errors.mjs` dumps from node: refused in V8's words, or
+    /// compiled where V8 compiles it.
     #[test]
     fn refuses_as_v8_does() {
         let table: serde_json::Value =

@@ -4,6 +4,12 @@
 // (crates/goodbones-core/tests/fixtures/yaml/tags.json). A Buffer, Date, Set or Map is printed as
 // the decoder prints it: a Buffer by index, the rest as `{}`.
 // Usage: node scripts/rust-parity/dump-yaml-tags.mjs > crates/goodbones-core/tests/fixtures/yaml/tags.json
+// A `!!timestamp` key is stringified by `Date.prototype.toString`, in the process's time zone;
+// the Rust engine reads it as UTC, so the table is dumped in UTC.
+process.env.TZ = "UTC";
+// yaml warns once per object key it stringifies; the table records the key itself.
+process.removeAllListeners("warning");
+
 import { createRequire } from "node:module";
 
 const require = createRequire(new URL("../../packages/core/package.json", import.meta.url));
@@ -27,6 +33,25 @@ const TEXTS = [
   "%TAG !e! tag:example.com,2000:\n---\na: !e!x y", "%TAG !e! tag:yaml.org,2002:\n---\na: !e!str 1",
   "<<: !!map {b: 1}", "<<: !<tag:yaml.org,2002:map> {b: 1}", "!!merge <<: {b: 1}\nc: 2",
   "a: &s !!set {x: ~}\nb: [*s, *s]", "a: &t !!timestamp 2001-01-01\nb: *t",
+  // Keys: an object key stringified as yaml does, an alias key counted, an anchored key registered.
+  "? !!binary aGk=\n: 1", "? !!binary /w==\n: 1", "? !!binary 4pyT\n: 1", "x: &b !!binary aGk=\n*b : 1",
+  "x: &d !!timestamp 2001-01-01\n*d : 1", "x: &k [1, 2]\n*k : 2", "x: &k {a: 1}\n*k : 2", "x: &k s\n*k : 2",
+  "? !!timestamp 2001-12-14t21:59:43.10-05:00\n: 1", "? !!timestamp 0099-01-31\n: 1",
+  "? !!timestamp 2001-13-45 25:61:61.5\n: 1", "? !!timestamp 2001-1-1 1:2:3 +5\n: 1",
+  "? !!timestamp 2001-01-01 00:00:00 -03:30\n: 1", "? !!timestamp 0001-01-01\n: 1",
+  "? !!timestamp 2001-01-01 00:00:00.123456\n: 1", "? !!timestamp 1969-12-31 23:59:59\n: 1",
+  "? !!timestamp 2000-02-29\n: 1", "? !!timestamp 9999-99-99\n: 1",
+  "k: &k z\n*k : 1\nz: 2", "&k a: 1\n*k : 2", "? .nan\n: 1\n? .nan\n: 2", "a: 1\n? *x\n: 2",
+  "k: &k s\n" + Array.from({ length: 101 }, (_, index) => `m${index}: {*k : 1}`).join("\n"),
+  "k: &k s\n" + Array.from({ length: 98 }, (_, index) => `m${index}: {*k : 1}`).join("\n"),
+  "m: {&k s: 1}\n" + Array.from({ length: 100 }, (_, index) => `n${index}: *k`).join("\n"),
+  // A merge tag on a collection, and `!<!>` only as a tag, never as text.
+  "a: !!merge [1]", "a: !!merge {b: 1}", "a: ! \"!<!>\"", "a: &x ! \"!<!>\"", "a: &x !<!> y", "a: !<!> &x y",
+  // An ordered map repeating a key through an alias.
+  "k: &k z\na: !!omap [*k : 1, *k : 2]", "k: &k z\na: !!omap [z: 1, *k : 2]", "k: &k [1]\na: !!omap [*k : 1, *k : 2]",
+  "k: &k [1]\na: !!omap [[1]: 1, *k : 2]",
+  // A parse failure after a listed problem.
+  "a: 1\na: 2\nb: *x", "a: !nope 1\nb: *x", "b: *x\na: 1\na: 2",
 ];
 
 const shown = (value) => {

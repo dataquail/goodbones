@@ -17,6 +17,10 @@
 // family is #172's). Every snippet an authored probe parses is recorded with what the pack read
 // out of it, so the Rust test's fake extractor answers the same.
 
+// A `!!timestamp` key is stringified in the process's time zone; the Rust engine reads it as UTC.
+process.env.TZ = "UTC";
+process.removeAllListeners("warning");
+
 import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import * as path from "node:path";
 import { fileURLToPath } from "node:url";

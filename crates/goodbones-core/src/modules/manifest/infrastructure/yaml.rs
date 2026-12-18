@@ -59,11 +59,14 @@ enum Kind {
     Scalar(Scalar),
     Seq(Vec<Rc<Node>>),
     Map(Vec<(Rc<Node>, Rc<Node>)>),
-    Alias(Rc<Node>),
+    /// An alias, with the anchor name it was written with (`*name` when stringified as a key).
+    Alias(Rc<Node>, String),
+    /// An alias to no anchor: converting it throws yaml's sentence.
+    Hole(String),
     /// `!!binary`: Node's `Buffer`, which reaches the decoder as `{"0": …, "1": …}`.
     Bytes(Vec<u8>),
-    /// `!!timestamp`: a `Date`, which reaches the decoder as `{}`.
-    Date,
+    /// `!!timestamp`: a `Date`, its time in milliseconds, which reaches the decoder as `{}`.
+    Date(f64),
     /// `!!set` and `!!omap`: a `Set` and a `Map`, which reach the decoder as `{}`. yaml still
     /// converts what they hold (a set its keys only), so the aliases in them are counted.
     Opaque {
@@ -114,6 +117,145 @@ static TIMESTAMP: LazyLock<Option<JsRegex>> = LazyLock::new(|| {
         r"^([0-9]{4})-([0-9]{1,2})-([0-9]{1,2})(?:(?:t|T|[ \t]+)([0-9]{1,2}):([0-9]{1,2}):([0-9]{1,2}(\.[0-9]+)?)(?:[ \t]*(Z|[-+][012]?[0-9](?::[0-9]{2})?))?)?$",
     )
 });
+
+/// The node's properties, written from `at`: each whitespace-separated word that starts with `&`
+/// or `!`, up to the first that does not, so a tag is never looked for in the node's text.
+fn properties(source: &[char], at: usize) -> Vec<String> {
+    let rest: String = source.iter().skip(at).take(1024).collect();
+    rest.split([' ', '\t', '\n', '\r'])
+        .filter(|word| !word.is_empty())
+        .take_while(|word| word.starts_with(['&', '!']))
+        .map(ToOwned::to_owned)
+        .collect()
+}
+
+/// The anchor name an alias at `at` was written with: what follows `*`, up to whitespace or a
+/// flow indicator.
+fn alias_name(source: &[char], at: usize) -> String {
+    source
+        .iter()
+        .skip(at + 1)
+        .take_while(|one| !one.is_whitespace() && !matches!(one, ',' | '[' | ']' | '{' | '}'))
+        .collect()
+}
+
+/// Days from 1970-01-01 to a proleptic Gregorian date (month 1-12).
+fn days_from_civil(year: i64, month: i64, day: i64) -> i64 {
+    let year = if month <= 2 { year - 1 } else { year };
+    let era = year.div_euclid(400);
+    let of_era = year - era * 400;
+    let month_index = (month + 9) % 12;
+    let of_year = (153 * month_index + 2) / 5 + day - 1;
+    let of_era_days = of_era * 365 + of_era / 4 - of_era / 100 + of_year;
+    era * 146_097 + of_era_days - 719_468
+}
+
+/// The date of a day count from 1970-01-01: year, month (1-12), day.
+fn civil_from_days(days: i64) -> (i64, i64, i64) {
+    let days = days + 719_468;
+    let era = days.div_euclid(146_097);
+    let of_era = days - era * 146_097;
+    let year_of_era = (of_era - of_era / 1460 + of_era / 36_524 - of_era / 146_096) / 365;
+    let of_year = of_era - (365 * year_of_era + year_of_era / 4 - year_of_era / 100);
+    let month_index = (5 * of_year + 2) / 153;
+    let day = of_year - (153 * month_index + 2) / 5 + 1;
+    let month = if month_index < 10 {
+        month_index + 3
+    } else {
+        month_index - 9
+    };
+    let year = year_of_era + era * 400 + i64::from(month <= 2);
+    (year, month, day)
+}
+
+/// yaml's `!!timestamp` resolver: `Date.UTC` over the fields (a year below 100 is 1900's, and a
+/// field past its range carries over), less the zone, in milliseconds.
+fn timestamp(text: &str) -> f64 {
+    let Some(groups) = TIMESTAMP.as_ref().and_then(|pattern| pattern.exec(text)) else {
+        return f64::NAN;
+    };
+    let field = |index: usize| -> i64 {
+        groups
+            .get(index)
+            .and_then(Option::as_deref)
+            .and_then(|digits| digits.split('.').next())
+            .and_then(|digits| digits.parse::<i64>().ok())
+            .unwrap_or(0)
+    };
+    let fraction = groups.get(7).and_then(Option::as_deref).unwrap_or("");
+    let millis: i64 = if fraction.is_empty() {
+        0
+    } else {
+        format!("{fraction}00")
+            .chars()
+            .skip(1)
+            .take(3)
+            .collect::<String>()
+            .parse()
+            .unwrap_or(0)
+    };
+    let year = field(1);
+    let year = if (0..=99).contains(&year) {
+        1900 + year
+    } else {
+        year
+    };
+    let month = field(2) - 1;
+    let days =
+        days_from_civil(year + month.div_euclid(12), month.rem_euclid(12) + 1, 1) + field(3) - 1;
+    let mut time =
+        days * 86_400_000 + field(4) * 3_600_000 + field(5) * 60_000 + field(6) * 1000 + millis;
+    if let Some(zone) = groups
+        .get(8)
+        .and_then(Option::as_deref)
+        .filter(|zone| *zone != "Z")
+    {
+        let negative = zone.starts_with('-');
+        let minutes = zone
+            .trim_start_matches(['-', '+'])
+            .split(':')
+            .fold(0_i64, |total, part| {
+                total * 60 + part.parse::<i64>().unwrap_or(0)
+            });
+        let minutes = if minutes.abs() < 30 {
+            minutes * 60
+        } else {
+            minutes
+        };
+        time -= 60_000 * if negative { -minutes } else { minutes };
+    }
+    #[allow(clippy::cast_precision_loss)]
+    let time = time as f64;
+    time
+}
+
+/// `Date.prototype.toString` in UTC, which is how a `!!timestamp` key is stringified. The
+/// TypeScript engine uses the process's time zone; this engine reads every key as UTC.
+fn date_string(time: f64) -> String {
+    #[allow(clippy::cast_possible_truncation)]
+    let time = time as i64;
+    let days = time.div_euclid(86_400_000);
+    let of_day = time.rem_euclid(86_400_000) / 1000;
+    let (year, month, day) = civil_from_days(days);
+    let weekdays = ["Thu", "Fri", "Sat", "Sun", "Mon", "Tue", "Wed"];
+    let months = [
+        "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+    ];
+    let weekday = usize::try_from(days.rem_euclid(7))
+        .ok()
+        .and_then(|index| weekdays.get(index))
+        .unwrap_or(&"Thu");
+    let month = usize::try_from(month - 1)
+        .ok()
+        .and_then(|index| months.get(index))
+        .unwrap_or(&"Jan");
+    format!(
+        "{weekday} {month} {day:02} {year:04} {:02}:{:02}:{:02} GMT+0000 (Coordinated Universal Time)",
+        of_day / 3600,
+        of_day / 60 % 60,
+        of_day % 60
+    )
+}
 
 /// `Buffer.from(text, "base64")`: both alphabets, anything else skipped, the first `=` ends it,
 /// and a trailing sextet too short for a byte is dropped.
@@ -245,7 +387,7 @@ fn resolve_tagged(text: &str, name: &str) -> Tagged {
         // yaml resolves the tag whatever its text: a merge key.
         "merge" => scalar(Some(Scalar::Merge)),
         "binary" => Tagged::Resolved(Kind::Bytes(base64(text))),
-        "timestamp" if matches(&TIMESTAMP, text) => Tagged::Resolved(Kind::Date),
+        "timestamp" if matches(&TIMESTAMP, text) => Tagged::Resolved(Kind::Date(timestamp(text))),
         "timestamp" => Tagged::Refused("!!timestamp expects a date, starting with yyyy-mm-dd"),
         _ => Tagged::Unresolved,
     }
@@ -282,7 +424,7 @@ fn collection_tag(name: &str, map: bool) -> (CollectionTag, Option<(&'static str
         ("pairs", false) => (CollectionTag::Pairs, None),
         ("set", false) => (CollectionTag::Plain, known("map")),
         ("omap" | "pairs", true) => (CollectionTag::Plain, known("seq")),
-        ("binary" | "timestamp", _) => (CollectionTag::Plain, known("scalar")),
+        ("binary" | "timestamp" | "merge", _) => (CollectionTag::Plain, known("scalar")),
         _ => (CollectionTag::Plain, unresolved()),
     }
 }
@@ -319,6 +461,8 @@ enum Frame {
         anchor: usize,
         tagged: bool,
         tag: CollectionTag,
+        /// Where the tag is written, which yaml reports its problems at.
+        tag_at: (usize, usize),
         items: Vec<Rc<Node>>,
     },
     Map {
@@ -327,18 +471,19 @@ enum Frame {
         anchor: usize,
         tagged: bool,
         tag: CollectionTag,
+        tag_at: (usize, usize),
         pairs: Vec<(Rc<Node>, Rc<Node>)>,
         key: Option<Rc<Node>>,
     },
 }
 
 /// Two keys are the same key when their scalars are, type and value.
+/// yaml's `uniqueKeys` test, `a === b || (isScalar(a) && isScalar(b) && a.value === b.value)`:
+/// an alias is never the scalar it names, and `.nan` is never itself.
 fn same_key(a: &Node, b: &Node) -> bool {
-    match (&resolved(a).kind, &resolved(b).kind) {
+    match (&a.kind, &b.kind) {
         (Kind::Scalar(Scalar::Merge), _) | (_, Kind::Scalar(Scalar::Merge)) => false,
-        (Kind::Scalar(Scalar::Number(x)), Kind::Scalar(Scalar::Number(y))) => {
-            x == y || (x.is_nan() && y.is_nan())
-        }
+        (Kind::Scalar(Scalar::Number(x)), Kind::Scalar(Scalar::Number(y))) => x == y,
         (Kind::Scalar(x), Kind::Scalar(y)) => x == y,
         _ => false,
     }
@@ -358,7 +503,7 @@ fn same_value_zero(a: &Node, b: &Node) -> bool {
 
 fn resolved(node: &Node) -> &Node {
     match &node.kind {
-        Kind::Alias(target) => resolved(target),
+        Kind::Alias(target, _) => resolved(target),
         _ => node,
     }
 }
@@ -366,6 +511,9 @@ fn resolved(node: &Node) -> &Node {
 struct Composer {
     /// The text, by character, as saphyr's markers count: `!<!>` and `!` are one tag to saphyr.
     source: Vec<char>,
+    /// Aliases to no anchor, blanked out of the text so saphyr reads on, by where each starts:
+    /// yaml throws for one only when it converts it, which a listed problem prevents.
+    holes: Vec<(usize, String)>,
     anchors: Vec<(usize, Rc<Node>)>,
     stack: Vec<Frame>,
     root: Option<Rc<Node>>,
@@ -409,6 +557,33 @@ impl Composer {
         ));
     }
 
+    /// Where a node's tag is written: past any anchor before it, as yaml reports a tag's problems
+    /// at the tag; the node's own position when it has none.
+    fn tag_position(&self, span: &Span, line: usize, column: usize) -> (usize, usize) {
+        let (mut at, mut tag_line, mut tag_column) = (span.start.index(), line, column);
+        loop {
+            match self.source.get(at) {
+                Some('!') => return (tag_line, tag_column),
+                Some('&') => {
+                    while self.source.get(at).is_some_and(|one| !one.is_whitespace()) {
+                        at += 1;
+                        tag_column += 1;
+                    }
+                }
+                Some('\n') => {
+                    at += 1;
+                    tag_line += 1;
+                    tag_column = 1;
+                }
+                Some(one) if one.is_whitespace() => {
+                    at += 1;
+                    tag_column += 1;
+                }
+                _ => return (line, column),
+            }
+        }
+    }
+
     /// The tag's full name, or `None` where yaml's `directives.tagName` refuses it: `!<!>` and
     /// `!<!!>`, which saphyr hands over as the non-specific `!` and `!!`.
     fn tag_of(
@@ -420,14 +595,8 @@ impl Composer {
     ) -> Option<String> {
         let name = tag_name(tag?);
         if name == "!" || name == "!!" {
-            let written: String = self
-                .source
-                .iter()
-                .skip(span.start.index())
-                .take(span.end.index().saturating_sub(span.start.index()).max(5))
-                .collect();
             let verbatim = format!("!<{name}>");
-            if written.contains(&verbatim) {
+            if properties(&self.source, span.start.index()).contains(&verbatim) {
                 self.errors.push(problem(
                     line,
                     column,
@@ -441,7 +610,11 @@ impl Composer {
     }
 
     /// yaml's checks of a `!!set`, `!!omap` or `!!pairs` once the collection is read.
-    fn tagged_map(&mut self, line: usize, column: usize, pairs: Vec<(Rc<Node>, Rc<Node>)>) -> Kind {
+    fn tagged_map(
+        &mut self,
+        (line, column): (usize, usize),
+        pairs: Vec<(Rc<Node>, Rc<Node>)>,
+    ) -> Kind {
         let all_null = pairs
             .iter()
             .all(|(_, value)| !value.tagged && matches!(value.kind, Kind::Scalar(Scalar::Null)));
@@ -462,8 +635,7 @@ impl Composer {
 
     fn tagged_seq(
         &mut self,
-        line: usize,
-        column: usize,
+        (line, column): (usize, usize),
         tag: CollectionTag,
         items: Vec<Rc<Node>>,
     ) -> Kind {
@@ -540,8 +712,7 @@ impl Composer {
         &mut self,
         tag: Option<&Tag>,
         span: &Span,
-        line: usize,
-        column: usize,
+        (line, column): (usize, usize),
         map: bool,
     ) -> CollectionTag {
         let Some(name) = self.tag_of(tag, span, line, column) else {
@@ -577,18 +748,29 @@ impl Composer {
             }
             Event::Scalar(text, style, anchor, tag) => {
                 let tagged = tag.is_some();
-                let name = self.tag_of(tag.as_deref(), span, line, column);
+                let (tag_line, tag_column) = self.tag_position(span, line, column);
+                let name = self.tag_of(tag.as_deref(), span, tag_line, tag_column);
+                let hole = self
+                    .holes
+                    .iter()
+                    .find(|(at, _)| *at == span.start.index())
+                    .map(|(_, message)| message.clone());
                 let kind = match name.as_deref() {
+                    _ if let Some(message) = hole => Kind::Hole(message),
                     Some("!") => Kind::Scalar(Scalar::String(text.to_string())),
                     Some(name) => match resolve_tagged(&text, name) {
                         Tagged::Resolved(kind) => kind,
                         Tagged::Unresolved => {
-                            self.unresolved_tag(line, column, name);
+                            self.unresolved_tag(tag_line, tag_column, name);
                             Kind::Scalar(Scalar::String(text.to_string()))
                         }
                         Tagged::Refused(message) => {
-                            self.errors
-                                .push(problem(line, column, "TAG_RESOLVE_FAILED", message));
+                            self.errors.push(problem(
+                                tag_line,
+                                tag_column,
+                                "TAG_RESOLVE_FAILED",
+                                message,
+                            ));
                             Kind::Scalar(Scalar::String(text.to_string()))
                         }
                     },
@@ -611,26 +793,30 @@ impl Composer {
             }
             Event::SequenceStart(anchor, tag) => {
                 let tagged = tag.is_some();
-                let tag = self.collection_start(tag.as_deref(), span, line, column, false);
+                let tag_at = self.tag_position(span, line, column);
+                let tag = self.collection_start(tag.as_deref(), span, tag_at, false);
                 self.stack.push(Frame::Seq {
                     line,
                     column,
                     anchor,
                     tagged,
                     tag,
+                    tag_at,
                     items: Vec::new(),
                 });
                 Ok(())
             }
             Event::MappingStart(anchor, tag) => {
                 let tagged = tag.is_some();
-                let tag = self.collection_start(tag.as_deref(), span, line, column, true);
+                let tag_at = self.tag_position(span, line, column);
+                let tag = self.collection_start(tag.as_deref(), span, tag_at, true);
                 self.stack.push(Frame::Map {
                     line,
                     column,
                     anchor,
                     tagged,
                     tag,
+                    tag_at,
                     pairs: Vec::new(),
                     key: None,
                 });
@@ -644,12 +830,13 @@ impl Composer {
                         anchor,
                         tagged,
                         tag,
+                        tag_at,
                         items,
                     }) => {
                         let kind = match tag {
                             CollectionTag::Plain | CollectionTag::Set => Kind::Seq(items),
                             CollectionTag::Omap | CollectionTag::Pairs => {
-                                self.tagged_seq(line, column, tag, items)
+                                self.tagged_seq(tag_at, tag, items)
                             }
                         };
                         let node = Rc::new(Node {
@@ -668,11 +855,12 @@ impl Composer {
                         anchor,
                         tagged,
                         tag,
+                        tag_at,
                         pairs,
                         ..
                     }) => {
                         let kind = if tag == CollectionTag::Set {
-                            self.tagged_map(line, column, pairs)
+                            self.tagged_map(tag_at, pairs)
                         } else {
                             Kind::Map(pairs)
                         };
@@ -703,12 +891,13 @@ impl Composer {
                             "Unresolved alias (the anchor must be set before the alias)".to_owned(),
                         )
                     })?;
+                let name = alias_name(&self.source, span.start.index());
                 self.place(Rc::new(Node {
                     line,
                     column,
                     anchored: false,
                     tagged: false,
-                    kind: Kind::Alias(target),
+                    kind: Kind::Alias(target, name),
                 }));
                 Ok(())
             }
@@ -718,77 +907,105 @@ impl Composer {
 }
 
 fn compose(text: &str) -> Result<Option<Rc<Node>>, YamlError> {
-    let mut composer = Composer {
-        source: text.chars().collect(),
-        anchors: Vec::new(),
-        stack: Vec::new(),
-        root: None,
-        documents: 0,
-        errors: Vec::new(),
-        warnings: Vec::new(),
-    };
-    for next in Parser::new_from_str(text) {
-        // Only the first document is read; yaml reports nothing from the others.
-        if composer.documents > 1 {
-            break;
-        }
-        match next {
-            Ok((event, span)) => composer.event(event, &span)?,
-            Err(error) => {
-                let marker = error.marker();
-                let (line, column) = (marker.line(), marker.col() + 1);
-                let message = unknown_anchor(error.info(), text, marker.index())
-                    .unwrap_or_else(|| error.info().to_owned());
-                if message.starts_with("Unresolved alias") {
-                    return Err(YamlError::Compose(message));
+    let mut source: Vec<char> = text.chars().collect();
+    let mut holes: Vec<(usize, String)> = Vec::new();
+    // saphyr stops at an alias to no anchor, where yaml reads on and throws only if it converts
+    // it: each one is blanked out (`~`, padded to its width) and the text read again.
+    'read: loop {
+        let edited: String = source.iter().collect();
+        let mut composer = Composer {
+            source: source.clone(),
+            holes: holes.clone(),
+            anchors: Vec::new(),
+            stack: Vec::new(),
+            root: None,
+            documents: 0,
+            errors: Vec::new(),
+            warnings: Vec::new(),
+        };
+        for next in Parser::new_from_str(&edited) {
+            // Only the first document is read; yaml reports nothing from the others.
+            if composer.documents > 1 {
+                break;
+            }
+            match next {
+                Ok((event, span)) => composer.event(event, &span)?,
+                Err(error) => {
+                    let marker = error.marker();
+                    if let Some((star, name)) = unknown_alias(error.info(), &source, marker.index())
+                        && !holes.iter().any(|(at, _)| *at == star)
+                    {
+                        for (offset, slot) in source
+                            .iter_mut()
+                            .skip(star)
+                            .take(1 + name.chars().count())
+                            .enumerate()
+                        {
+                            *slot = if offset == 0 { '~' } else { ' ' };
+                        }
+                        holes.push((
+                            star,
+                            format!(
+                                "Unresolved alias (the anchor must be set before the alias): {name}"
+                            ),
+                        ));
+                        continue 'read;
+                    }
+                    let (line, column) = (marker.line(), marker.col() + 1);
+                    composer
+                        .errors
+                        .push(problem(line, column, "BAD_YAML", error.info()));
+                    // saphyr reads no further, so what yaml would find past here is not seen.
+                    let mut problems = composer.errors;
+                    problems.extend(composer.warnings);
+                    return Err(YamlError::Parse(problems));
                 }
-                return Err(YamlError::Parse(vec![problem(
-                    line, column, "BAD_YAML", &message,
-                )]));
             }
         }
+        if composer.errors.is_empty() && composer.warnings.is_empty() {
+            return Ok(composer.root);
+        }
+        let mut problems = composer.errors;
+        problems.extend(composer.warnings);
+        return Err(YamlError::Parse(problems));
     }
-    if composer.errors.is_empty() && composer.warnings.is_empty() {
-        return Ok(composer.root);
-    }
-    let mut problems = composer.errors;
-    problems.extend(composer.warnings);
-    Err(YamlError::Parse(problems))
 }
 
-/// saphyr refuses an alias to no anchor while parsing; the TypeScript reader says so this way,
-/// naming the alias, which saphyr's marker points at (by character).
-fn unknown_anchor(info: &str, text: &str, at: usize) -> Option<String> {
+/// saphyr refuses an alias to no anchor while parsing, its marker at the `*` or just past it
+/// (by character): where the alias starts, and the name it was written with.
+fn unknown_alias(info: &str, source: &[char], at: usize) -> Option<(usize, String)> {
     if !info.contains("unknown anchor") {
         return None;
     }
-    let from_marker: String = text.chars().skip(at).collect();
-    let start = if from_marker.starts_with('*') {
-        at + 1
+    let star = if source.get(at) == Some(&'*') {
+        at
     } else {
-        let before: String = text.chars().take(at).collect();
-        before.rfind('*').map_or(at, |star| {
-            before.get(..star).map_or(0, |head| head.chars().count()) + 1
-        })
+        source.iter().take(at).rposition(|one| *one == '*')?
     };
-    let name: String = text
-        .chars()
-        .skip(start)
-        .take_while(|one| !one.is_whitespace() && !",[]{}".contains(*one))
+    let name: String = source
+        .iter()
+        .skip(star + 1)
+        .take_while(|one| !one.is_whitespace() && !",[]{}".contains(**one))
         .collect();
-    Some(format!(
-        "Unresolved alias (the anchor must be set before the alias): {name}"
-    ))
+    Some((star, name))
 }
 
 /// The key a pair is set under in a JavaScript object (`yaml`'s `stringifyKey`).
-fn key_string(node: &Node) -> Result<String, YamlError> {
-    match &resolved(node).kind {
-        Kind::Scalar(Scalar::Null) => Ok(String::new()),
-        Kind::Scalar(Scalar::Bool(value)) => Ok(value.to_string()),
-        Kind::Scalar(Scalar::Number(value)) => Ok(js_number(*value)),
-        Kind::Scalar(Scalar::String(text)) => Ok(text.clone()),
-        Kind::Scalar(Scalar::Merge) => Ok("<<".to_owned()),
+fn key_string(node: &Node, js: &Value) -> Result<String, YamlError> {
+    match js {
+        Value::Null => return Ok(String::new()),
+        Value::Bool(value) => return Ok(value.to_string()),
+        Value::Number(value) => return Ok(js_number(*value)),
+        Value::String(text) => return Ok(text.clone()),
+        Value::Array(_) | Value::Object(_) => {}
+    }
+    // An object key is stringified from its node: an alias as itself, a Buffer by `toString`
+    // (UTF-8), a Date by `toString`. A collection key is written in yaml's flow style, which is
+    // not reproduced: it is refused.
+    match &node.kind {
+        Kind::Alias(_, name) => Ok(format!("*{name}")),
+        Kind::Bytes(bytes) => Ok(String::from_utf8_lossy(bytes).into_owned()),
+        Kind::Date(time) => Ok(date_string(*time)),
         _ => Err(YamlError::Parse(vec![problem(
             node.line,
             node.column,
@@ -829,7 +1046,7 @@ struct Converter {
 impl Converter {
     /// yaml's `toJS(node)`: an anchored node is registered afresh before it is converted.
     fn convert(&mut self, node: &Node) -> Result<Value, YamlError> {
-        if !node.anchored || matches!(node.kind, Kind::Alias(_)) {
+        if !node.anchored || matches!(node.kind, Kind::Alias(..)) {
             return self.convert_node(node);
         }
         let key: *const Node = node;
@@ -851,7 +1068,7 @@ impl Converter {
     /// yaml's `node.toJSON(…)`.
     fn convert_node(&mut self, node: &Node) -> Result<Value, YamlError> {
         match &node.kind {
-            Kind::Alias(target) => self.alias(target),
+            Kind::Alias(target, _) => self.alias(target),
             Kind::Scalar(Scalar::Null) => Ok(Value::Null),
             Kind::Scalar(Scalar::Bool(value)) => Ok(Value::Bool(*value)),
             Kind::Scalar(Scalar::Number(value)) => Ok(Value::Number(*value)),
@@ -864,12 +1081,30 @@ impl Converter {
                 }
                 Ok(Value::Object(object))
             }
-            Kind::Date => Ok(Value::Object(Object::new())),
+            Kind::Date(_) => Ok(Value::Object(Object::new())),
+            Kind::Hole(message) => Err(YamlError::Compose(message.clone())),
             Kind::Opaque { pairs, keys_only } => {
+                // An ordered map's `toJSON` refuses a key `Map.has` already holds: a primitive by
+                // value, an object only as itself, as two aliases of one anchor are.
+                let mut seen: Vec<(Value, *const Node)> = Vec::new();
                 for (key, value) in pairs {
-                    self.convert(key)?;
+                    let js = self.convert(key)?;
                     if !keys_only {
                         self.convert(value)?;
+                        let target: *const Node = resolved(key);
+                        let repeated = seen.iter().any(|(earlier, at)| match (earlier, &js) {
+                            (Value::Object(_) | Value::Array(_), _) => *at == target,
+                            (Value::Number(x), Value::Number(y)) => {
+                                x == y || (x.is_nan() && y.is_nan())
+                            }
+                            (earlier, js) => earlier == js,
+                        });
+                        if repeated {
+                            return Err(YamlError::Compose(
+                                "Ordered maps must not include duplicate keys".to_owned(),
+                            ));
+                        }
+                        seen.push((js, target));
                     }
                 }
                 Ok(Value::Object(Object::new()))
@@ -887,7 +1122,9 @@ impl Converter {
                     if matches!(key.kind, Kind::Scalar(Scalar::Merge)) {
                         self.merge_into(&mut object, value)?;
                     } else {
-                        let key = key_string(key)?;
+                        // `toJS(key)` first: an alias key is counted, an anchored key registered.
+                        let js = self.convert(key)?;
+                        let key = key_string(key, &js)?;
                         let value = self.convert(value)?;
                         object.insert(key, value);
                     }
@@ -928,7 +1165,7 @@ impl Converter {
     /// yaml's `getAliasCount`.
     fn alias_count_of(&self, node: &Node) -> f64 {
         match &node.kind {
-            Kind::Alias(target) => self
+            Kind::Alias(target, _) => self
                 .anchors
                 .get(&Rc::as_ptr(target))
                 .map_or(0.0, |data| data.count * data.alias_count),
@@ -940,7 +1177,7 @@ impl Converter {
                 .iter()
                 .map(|(key, value)| self.alias_count_of(key).max(self.alias_count_of(value)))
                 .fold(0.0, f64::max),
-            Kind::Scalar(_) | Kind::Bytes(_) | Kind::Date => 1.0,
+            Kind::Scalar(_) | Kind::Bytes(_) | Kind::Date(_) | Kind::Hole(_) => 1.0,
         }
     }
 

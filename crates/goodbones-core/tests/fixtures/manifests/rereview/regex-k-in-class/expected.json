@@ -1,0 +1,5 @@
+{
+  "error": "Invalid regular expression: /(?<a>x)[\\k]/: Invalid escape",
+  "thrown": "Error",
+  "probeFacts": []
+}

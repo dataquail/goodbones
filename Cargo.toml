@@ -28,6 +28,7 @@ saphyr-parser = "=0.4.1"
 serde = { version = "=1.0.230", features = ["derive"] }
 serde_json = { version = "=1.0.157", features = ["preserve_order"] }
 thiserror = "=2.0.21"
+unicode-ident = "=1.0.27"
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

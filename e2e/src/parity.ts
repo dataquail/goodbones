@@ -30,8 +30,7 @@ export type ParityEntry = ReadonlyArray<string>;
 
 export const PARITY: ReadonlyArray<ParityEntry> = [
   // #169: the bin, over fixtures with no campaigns, `fn` term or module manifest.
-  // "every family fires" and "fingerprints are position-free" write a
-  // `campaigns` key and wait for #172; "manifest formats" needs #173.
+  // "manifest formats" needs #173.
   ["adoption"],
   ["conformance"],
   ["discovery and options"],
@@ -41,6 +40,16 @@ export const PARITY: ReadonlyArray<ParityEntry> = [
   ["explain agrees with check"],
   ["inference is sound"],
   ["one edge, one finding"],
+  // #172: campaigns, as `check`, `conformance` and `explain` read them. Every other campaign
+  // scenario first writes a ledger with `objectives clear`, which is #174's: the rest of "an
+  // objective's ledger", "a campaign with sectors and phases", "a scalar objective", "a report
+  // term" and "ledger round trip".
+  ["every family fires"],
+  ["fingerprints are position-free"],
+  [
+    "an objective's ledger",
+    "check fails on a campaign with hits and no ledger, naming the command to run",
+  ],
   // #170: the Rust pack, which only this engine carries; the TypeScript bin skips these.
   ["a Cargo workspace"],
   ["baseline round trip (rust)"],
@@ -97,7 +106,6 @@ export const entryMatches = (entry: ParityEntry, fullName: string): boolean => {
 // file that keeps its intent — and removes it from here. Lines as of #164.
 export const PROSE: Readonly<Record<string, ReadonlyArray<string>>> = {
   "scenarios/campaigns.test.ts": [
-    "an objective's ledger > check fails on a campaign with hits and no ledger, naming the command to run",
     "an objective's ledger > clear writes each ledger from what fires today, and check is then ok",
     "an objective's ledger > fails on a fixed holdout until it is cleared, and clear stamps lastCleared",
     "an objective's ledger > treats an edit inside the anchored declaration as the same match entry",

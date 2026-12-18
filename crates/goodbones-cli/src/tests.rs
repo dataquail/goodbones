@@ -49,10 +49,10 @@ fn invoke(
     fake_writer: bool,
 ) -> (Result<(), CliFailure>, TerminalFake, FileWriterFake) {
     let repo_root = root.canonicalize().unwrap().to_string_lossy().into_owned();
-    let typescript = typescript_language();
-    let languages: [&dyn Language; 1] = [&typescript];
-    let collation = Collation::root();
     let file_system = FileSystemLive::new(&repo_root);
+    let packs = crate::composition::packs(&file_system);
+    let languages = packs.languages();
+    let collation = Collation::root();
     let workspace = WorkspaceLive::new(repo_root.clone(), &languages, &collation);
     let terminal = TerminalFake::answering(answers);
     let writer = FileWriterFake::default();

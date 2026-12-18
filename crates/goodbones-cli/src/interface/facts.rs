@@ -1,7 +1,7 @@
 //! `facts`' text and `--json` (`facts.command.ts`): what the rules selecting a file are
 //! evaluated against.
 
-use goodbones_core::kernel::facts::{Binding, ExportSite, MemberSite, MemberSubject};
+use goodbones_core::kernel::facts::{Binding, ExportSite, Limit, MemberSite, MemberSubject};
 use serde::Serialize;
 
 use crate::domain::text::pad_end;
@@ -21,6 +21,10 @@ struct Document<'f> {
     edges: Vec<Edge<'f>>,
     member_sites: &'f [MemberSite],
     export_sites: &'f [ExportSite],
+    /// What the pack could not read (ADR 3); only a Rust file has any, so a TypeScript file's
+    /// document is unchanged.
+    #[serde(skip_serializing_if = "<[Limit]>::is_empty")]
+    limits: &'f [Limit],
 }
 
 pub fn render(read: &FileFacts, json: bool) -> String {
@@ -39,6 +43,7 @@ pub fn render(read: &FileFacts, json: bool) -> String {
             edges,
             member_sites: &facts.member_sites,
             export_sites: &facts.export_sites,
+            limits: &facts.limits,
         });
     }
     let declared: Vec<&MemberSite> = facts
@@ -104,5 +109,15 @@ pub fn render(read: &FileFacts, json: bool) -> String {
             }
         )
     }));
+    if !facts.limits.is_empty() {
+        out.push(String::new());
+        out.push("  limits:".to_owned());
+        out.extend(
+            facts
+                .limits
+                .iter()
+                .map(|limit| format!("    {}:{}  {}", limit.line, limit.column, limit.reason)),
+        );
+    }
     lines(&out)
 }

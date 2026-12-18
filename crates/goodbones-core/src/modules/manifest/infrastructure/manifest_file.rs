@@ -1,0 +1,147 @@
+//! The manifest, as the files on disk state it, before any decoding. A data file — YAML, or
+//! JSON, which YAML 1.2 contains — is read here; a JavaScript module is the embedded runtime's
+//! (#173), and is refused until then. Either way, an `include` names a data file.
+
+use crate::kernel::errors::{ConfigInvalid, LoadError};
+use crate::kernel::manifest_path::ManifestLocator;
+use crate::kernel::paths;
+use crate::kernel::value::{Value, json_quote};
+use crate::modules::manifest::infrastructure::manifest_include::{
+    IncludeReader, SourceDocument, expand_includes,
+};
+use crate::modules::manifest::infrastructure::yaml::{YamlError, parse_yaml};
+use crate::ports::FileSystem;
+
+/// In discovery order. A repository with none is told all four; one with more than one is
+/// refused, so nobody edits the wrong file for a week.
+pub const MANIFEST_FILENAMES: [&str; 4] = [
+    "architecture.yaml",
+    "architecture.yml",
+    "architecture.json",
+    "architecture.config.mjs",
+];
+
+/// The manifest as read: one value, a locator over every file it came from, and those files.
+pub struct ManifestFile {
+    pub config_path: String,
+    pub manifest: Value,
+    pub locate: Option<ManifestLocator>,
+    pub files: Vec<String>,
+}
+
+/// The one manifest in `repo_root`, by name.
+pub fn find_manifest_file(fs: &dyn FileSystem, repo_root: &str) -> Result<String, ConfigInvalid> {
+    let present: Vec<&str> = MANIFEST_FILENAMES
+        .iter()
+        .copied()
+        .filter(|name| fs.exists(&paths::resolve(repo_root, name)))
+        .collect();
+    match present.as_slice() {
+        [] => Err(ConfigInvalid {
+            config_path: repo_root.to_owned(),
+            detail: format!(
+                "no architecture manifest found. Looked for {} in this directory; `architecture init` writes a starter architecture.yaml.",
+                MANIFEST_FILENAMES.join(", ")
+            ),
+        }),
+        [found] => Ok(paths::resolve(repo_root, found)),
+        several => Err(ConfigInvalid {
+            config_path: repo_root.to_owned(),
+            detail: format!(
+                "more than one architecture manifest is present ({}), and only one can be the policy. Delete the others, or name one with ARCHITECTURE_CONFIG.",
+                several.join(", ")
+            ),
+        }),
+    }
+}
+
+fn is_data_manifest(config_path: &str) -> bool {
+    [".yaml", ".yml", ".json"].contains(&paths::extension(config_path).as_str())
+}
+
+fn is_module_manifest(config_path: &str) -> bool {
+    [".mjs", ".js", ".cjs"].contains(&paths::extension(config_path).as_str())
+}
+
+/// Reads one data file through the port.
+pub fn parse_data_file(
+    fs: &dyn FileSystem,
+    config_path: &str,
+) -> Result<SourceDocument, LoadError> {
+    let Some(text) = fs.read_text(config_path) else {
+        return Err(LoadError::Config(ConfigInvalid {
+            config_path: config_path.to_owned(),
+            detail: format!("Error: ENOENT: no such file or directory, open '{config_path}'"),
+        }));
+    };
+    match parse_yaml(&text) {
+        Ok(document) => Ok(SourceDocument {
+            value: document.value,
+            locate: Some(document.locate),
+        }),
+        Err(YamlError::Compose(message)) => Err(LoadError::Thrown(message)),
+        Err(YamlError::Parse(problems)) => {
+            let file = paths::basename(config_path);
+            let lines: Vec<String> = problems
+                .iter()
+                .map(|one| {
+                    format!(
+                        "  {file}:{}:{}  {}: {}",
+                        one.line, one.column, one.code, one.message
+                    )
+                })
+                .collect();
+            Err(LoadError::Config(ConfigInvalid {
+                config_path: config_path.to_owned(),
+                detail: format!("the manifest does not parse:\n{}", lines.join("\n")),
+            }))
+        }
+    }
+}
+
+struct Reader<'f> {
+    fs: &'f dyn FileSystem,
+}
+
+impl IncludeReader for Reader<'_> {
+    fn exists(&self, file: &str) -> bool {
+        self.fs.exists(file)
+    }
+
+    fn read(&self, file: &str) -> Result<SourceDocument, LoadError> {
+        parse_data_file(self.fs, file)
+    }
+}
+
+/// Reads the manifest at `config_path` and every file it includes.
+pub fn read_manifest_file(
+    fs: &dyn FileSystem,
+    config_path: &str,
+) -> Result<ManifestFile, LoadError> {
+    if is_module_manifest(config_path) {
+        return Err(LoadError::Config(ConfigInvalid {
+            config_path: config_path.to_owned(),
+            detail: format!(
+                "{} is a JavaScript manifest, which this engine reads through its embedded JavaScript runtime, and that support is not built yet. Write the manifest as architecture.yaml (`architecture migrate` converts one), or run the TypeScript engine.",
+                json_quote(&paths::basename(config_path))
+            ),
+        }));
+    }
+    if !is_data_manifest(config_path) {
+        return Err(LoadError::Config(ConfigInvalid {
+            config_path: config_path.to_owned(),
+            detail: format!(
+                "a manifest is a .yaml, .yml or .json file, or a .mjs/.js module — not {}.",
+                json_quote(&paths::basename(config_path))
+            ),
+        }));
+    }
+    let root = parse_data_file(fs, config_path)?;
+    let assembled = expand_includes(config_path, root, &Reader { fs })?;
+    Ok(ManifestFile {
+        config_path: config_path.to_owned(),
+        manifest: assembled.value,
+        locate: assembled.locate,
+        files: assembled.files,
+    })
+}

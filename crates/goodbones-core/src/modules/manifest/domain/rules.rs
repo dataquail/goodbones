@@ -1,0 +1,324 @@
+//! The flat rules a manifest lowers to: the machine's form of the policy, as
+//! `packages/core/src/domain/architecture-config.ts` states it. Every pattern is a JavaScript
+//! regular-expression source matched against a repo-relative path. The serde shapes print as the
+//! TypeScript engine's `lowerManifest` does, so the differential corpus compares them as JSON.
+
+use serde::{Deserialize, Serialize};
+
+use crate::kernel::facts::{BindingKind, DeclarationKind, MemberSubject};
+use crate::modules::manifest::domain::manifest::Count;
+use crate::ports::ExportFix;
+
+/// One pattern, or several; a list matches when any member does.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum PatternList {
+    One(String),
+    Many(Vec<String>),
+}
+
+impl PatternList {
+    pub fn sources(&self) -> Vec<String> {
+        match self {
+            PatternList::One(one) => vec![one.clone()],
+            PatternList::Many(many) => many.clone(),
+        }
+    }
+}
+
+/// Where an import probe lands: a repo path (`local`), or a package or runtime module by name.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum ImportProbeTarget {
+    Local(String),
+    External { external: String },
+    Builtin { builtin: String },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ImportProbe {
+    pub from: String,
+    pub to: ImportProbeTarget,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum AllowanceKind {
+    Allow,
+    External,
+}
+
+/// One entry of an `imports` allowlist, as the author wrote it and where.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Allowance {
+    pub node: String,
+    pub kind: AllowanceKind,
+    pub entry: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pattern: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fragment: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ImportRule {
+    pub name: String,
+    pub message: String,
+    pub probe: ImportProbe,
+    pub from: PatternList,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub from_not: Option<PatternList>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub to: Option<PatternList>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub to_not: Option<PatternList>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub externals: Option<Vec<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub allowances: Option<Vec<Allowance>>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ExportProbe {
+    pub from: String,
+    pub to: String,
+    pub symbol: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kind: Option<BindingKind>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ExportRule {
+    pub name: String,
+    pub message: String,
+    pub probe: ExportProbe,
+    pub from: PatternList,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub from_not: Option<PatternList>,
+    pub to: PatternList,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub symbols: Option<Vec<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kinds: Option<Vec<BindingKind>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fix: Option<ExportFix>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MemberProbe {
+    pub from: String,
+    pub name: String,
+    #[serde(default, rename = "in", skip_serializing_if = "Option::is_none")]
+    pub in_: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub declares: Option<DeclarationKind>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MemberRule {
+    pub name: String,
+    pub message: String,
+    pub probe: MemberProbe,
+    pub from: PatternList,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub from_not: Option<PatternList>,
+    pub subject: MemberSubject,
+    #[serde(default, rename = "in", skip_serializing_if = "Option::is_none")]
+    pub in_: Option<PatternList>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub declares: Option<Vec<DeclarationKind>>,
+    #[serde(default, rename = "match", skip_serializing_if = "Option::is_none")]
+    pub match_: Option<PatternList>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub match_not: Option<PatternList>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub allow: Option<PatternList>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SurfaceSite {
+    pub name: String,
+    pub kind: BindingKind,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub declares: Option<DeclarationKind>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reexport: Option<bool>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SurfaceProbe {
+    pub from: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sites: Option<Vec<SurfaceSite>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SurfaceRule {
+    pub name: String,
+    pub message: String,
+    pub probe: SurfaceProbe,
+    pub from: PatternList,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub from_not: Option<PatternList>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kinds: Option<Vec<BindingKind>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub declares: Option<Vec<DeclarationKind>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reexport: Option<bool>,
+    #[serde(default, rename = "match", skip_serializing_if = "Option::is_none")]
+    pub match_: Option<PatternList>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub match_not: Option<PatternList>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub forbid: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub allow: Option<PatternList>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub convention: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub count: Option<Count>,
+}
+
+/// A small synthetic graph a graph rule must report on.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct GraphProbe {
+    pub edges: Vec<(String, String)>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub files: Option<Vec<String>>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GraphCycleRule {
+    pub name: String,
+    pub message: String,
+    pub probe: GraphProbe,
+    pub within: PatternList,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub within_not: Option<PatternList>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GraphOrphanRule {
+    pub name: String,
+    pub message: String,
+    pub probe: GraphProbe,
+    pub within: PatternList,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub within_not: Option<PatternList>,
+    pub entry: PatternList,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GraphReachRule {
+    pub name: String,
+    pub message: String,
+    pub probe: GraphProbe,
+    pub from: PatternList,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub from_not: Option<PatternList>,
+    pub to: PatternList,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub to_not: Option<PatternList>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub via: Option<PatternList>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct GraphConfig {
+    pub cycles: Vec<GraphCycleRule>,
+    pub orphans: Vec<GraphOrphanRule>,
+    pub reach: Vec<GraphReachRule>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PathProbe {
+    pub path: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct StructureRoot {
+    pub name: String,
+    pub message: String,
+    pub probe: PathProbe,
+    pub path: PatternList,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct StructureFolder {
+    pub name: String,
+    pub message: String,
+    pub probe: PathProbe,
+    pub folder: PatternList,
+    pub files: PatternList,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StructureParity {
+    pub name: String,
+    pub message: String,
+    pub probe: PathProbe,
+    pub file: PatternList,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub file_not: Option<PatternList>,
+    pub requires: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StructureNaming {
+    pub name: String,
+    pub message: String,
+    pub probe: PathProbe,
+    pub file: PatternList,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub file_not: Option<PatternList>,
+    pub subject: usize,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub convention: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub same_as: Option<usize>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct StructureConfig {
+    pub roots: Vec<StructureRoot>,
+    pub folders: Vec<StructureFolder>,
+    pub parity: Vec<StructureParity>,
+    pub naming: Vec<StructureNaming>,
+}
+
+/// The nodes that said "not tightened yet", by name: what `limits` puts a ceiling on.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Adoption {
+    pub unrestricted: Vec<String>,
+    pub partial: Vec<String>,
+}
+
+/// Everything a manifest lowers to.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct LoweredRules {
+    pub imports: Vec<ImportRule>,
+    pub exports: Vec<ExportRule>,
+    pub members: Vec<MemberRule>,
+    pub surface: Vec<SurfaceRule>,
+    pub graph: GraphConfig,
+    pub adoption: Adoption,
+    pub structure: StructureConfig,
+    /// What lowering refuses, as sentences, made a `ConfigInvalid` by the loader.
+    pub refusals: Vec<String>,
+}

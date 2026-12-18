@@ -58,6 +58,16 @@ impl JsRegex {
         self.regex.find(text).is_some()
     }
 
+    /// The byte range group `group` matched in the first match, as `exec` with the `d` flag
+    /// reports it in `indices`.
+    pub fn group_range(&self, text: &str, group: usize) -> Option<std::ops::Range<usize>> {
+        let found = self.regex.find(text)?;
+        if group == 0 {
+            return Some(found.range());
+        }
+        found.groups().nth(group).flatten()
+    }
+
     /// `regex.exec(text)`: the whole match and each group, `None` for a group that took no part.
     pub fn exec(&self, text: &str) -> Option<Vec<Option<String>>> {
         let found = self.regex.find(text)?;

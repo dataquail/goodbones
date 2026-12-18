@@ -5,5 +5,6 @@
 //! name; the sub-issues of epic #162 fill it in.
 
 pub mod kernel;
+pub mod modules;
 pub mod ports;
 pub mod testing;

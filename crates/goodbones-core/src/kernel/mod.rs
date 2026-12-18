@@ -4,3 +4,6 @@
 pub mod errors;
 pub mod facts;
 pub mod js_regex;
+pub mod manifest_path;
+pub mod paths;
+pub mod value;

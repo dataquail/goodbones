@@ -47,6 +47,11 @@ pub enum LoadError {
     Config(#[from] ConfigInvalid),
     #[error(transparent)]
     Pattern(#[from] PatternInvalid),
+    /// What the TypeScript engine throws as a plain `Error` rather than a `ConfigInvalid`: an
+    /// alias to no anchor, a merge of something that is not a map, a sentence lowering refuses
+    /// a manifest with. The host prints the message as it is.
+    #[error("{0}")]
+    Thrown(String),
 }
 
 /// `JSON.stringify` of a string.

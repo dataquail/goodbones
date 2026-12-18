@@ -720,6 +720,15 @@ fn path_of(fs: &dyn FileSystem, base: &str, spec: &DependencySpec) -> Option<Str
     fs.exists(&join(&dir, "Cargo.toml")).then_some(dir)
 }
 
+/// Whether the package in `dir` says `workspace = "<root>"`.
+fn names_workspace(fs: &dyn FileSystem, dir: &str, root: &str) -> bool {
+    read_manifest(fs, &join(dir, "Cargo.toml"))
+        .ok()
+        .and_then(|manifest| manifest.package?.workspace)
+        .and_then(|named| inside(&join(dir, &named)))
+        .is_some_and(|named| named == root)
+}
+
 /// The patches whose crate lies in the repository. Cargo reads them from the root of the
 /// workspace it builds, so one set applies to every package the index reads.
 fn patches_from(
@@ -833,12 +842,17 @@ pub fn read_workspace_index(
             match one.effective(spec) {
                 Some((base, effective)) => {
                     if let Some(found) = place(base, effective) {
-                        // A member's path dependency under the root is a member too. What `[patch]`
-                        // puts in is not: the manifest names no path.
+                        // A member's path dependency under the root is a member too, and so is one
+                        // elsewhere whose `package.workspace` names the root. What `[patch]` puts
+                        // in is not: the manifest names no path.
                         let joins = one.member
                             && effective.path.is_some()
                             && listed.as_ref().is_some_and(|workspace| {
-                                is_under(&found, &workspace.dir) && !workspace.excludes(&found)
+                                if is_under(&found, &workspace.dir) {
+                                    !workspace.excludes(&found)
+                                } else {
+                                    names_workspace(fs, &found, &workspace.dir)
+                                }
                             });
                         if joins {
                             members.push_back(found);
@@ -1185,6 +1199,34 @@ mod tests {
             unread,
             ["a/Cargo.toml", "broken/Cargo.toml", "nameless/Cargo.toml"]
         );
+    }
+
+    /// As `cargo metadata` lists `workspace_members`, for a workspace below the repository's root.
+    #[test]
+    fn a_path_dependency_elsewhere_is_a_member_when_it_names_the_workspace() {
+        let members = |named: &str| {
+            let b = format!("[package]\nname = \"b\"\n{named}");
+            let fs = FileSystemFake::new(
+                Vec::<String>::new(),
+                &[
+                    ("ws/Cargo.toml", "[workspace]\nmembers = [\"a\"]\n"),
+                    (
+                        "ws/a/Cargo.toml",
+                        "[package]\nname = \"a\"\n[dependencies]\nb = { path = \"../../b\" }\n",
+                    ),
+                    ("b/Cargo.toml", b.as_str()),
+                ],
+            );
+            read_workspace_index(&fs, "ws/Cargo.toml")
+                .unwrap()
+                .crates
+                .iter()
+                .map(|one| one.workspace_member)
+                .collect::<Vec<bool>>()
+        };
+        assert_eq!(members("workspace = \"../ws\"\n"), [true, true]);
+        assert_eq!(members("workspace = \"../other\"\n"), [true, false]);
+        assert_eq!(members(""), [true, false]);
     }
 
     #[test]

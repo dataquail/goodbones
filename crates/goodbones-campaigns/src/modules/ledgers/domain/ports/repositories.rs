@@ -42,6 +42,8 @@ impl ObjectiveLedger {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Unreadable {
+    /// It is there, or may be, and the system would not hand it over, in these words.
+    Unread(String),
     /// The text does not parse.
     NotJson(String),
     /// The file at a campaign's first-layout path is in another layout.

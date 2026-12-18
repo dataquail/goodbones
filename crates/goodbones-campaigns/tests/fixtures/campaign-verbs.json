@@ -3163,5 +3163,119 @@
         }
       }
     ]
+  },
+  {
+    "name": "a ledger folder named through one that is not there",
+    "steps": [
+      {
+        "files": {
+          "architecture.yaml": "resolve:\n  scopes:\n    - files: \"\"\n      language: typescript\n      options:\n        tsconfig: tsconfig.json\n  unresolved: off\ncampaigns:\n  no-throw:\n    title: A campaign\n    why: Because of the mud.\n    how: Dig.\n    scope:\n      - src/**\n    staleAfter: 14d\n    objectives:\n      throws:\n        intent: No throw $X.\n        holdout: match\n        match:\n          syntax:\n            pattern: throw $X\n        probes:\n          fires:\n            - path: src/a.ts\n              source: throw 1;\ntree:\n  src/:\n    layout: open\n    children: {}\nledger: a/../kept\nbaseline: a/../baseline.json\n",
+          "src/a.ts": "throw 1;\n",
+          "tsconfig.json": "{}\n"
+        },
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "objectives",
+          "clear",
+          "src"
+        ],
+        "status": 0,
+        "stdout": "no-throw/throws: 1 sector entered (scope); 1 holdout left.\n",
+        "stderr": "",
+        "wrote": {
+          "kept/no-throw/plan.json": "{\n  \"version\": 2,\n  \"campaign\": \"no-throw\",\n  \"phases\": []\n}\n",
+          "kept/no-throw/sectors/scope.json": "{\n  \"version\": 1,\n  \"campaign\": \"no-throw\",\n  \"sector\": \"scope\",\n  \"reached\": null,\n  \"since\": \"2026-09-01T00:00:00.000Z\",\n  \"attested\": [],\n  \"notes\": []\n}\n",
+          "kept/no-throw/throws.json": "{\n  \"version\": 2,\n  \"campaign\": \"no-throw\",\n  \"objective\": \"throws\",\n  \"created\": \"2026-09-01T00:00:00.000Z\",\n  \"sectors\": {\n    \"scope\": {\n      \"entered\": \"2026-09-01T00:00:00.000Z\",\n      \"initial\": 1,\n      \"cleared\": 0,\n      \"closed\": 0,\n      \"lastCleared\": \"2026-09-01T00:00:00.000Z\",\n      \"holdouts\": [\n        \"src/a.ts##44769c6d\"\n      ]\n    }\n  },\n  \"concessions\": []\n}\n"
+        }
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "campaigns",
+          "note",
+          "scope",
+          "first",
+          "--by",
+          "me@example.com",
+          "src"
+        ],
+        "status": 0,
+        "stdout": "no-throw: note left on scope, in a/../kept/no-throw/sectors/scope.json.\n",
+        "stderr": "",
+        "wrote": {
+          "kept/no-throw/sectors/scope.json": "{\n  \"version\": 1,\n  \"campaign\": \"no-throw\",\n  \"sector\": \"scope\",\n  \"reached\": null,\n  \"since\": \"2026-09-01T00:00:00.000Z\",\n  \"attested\": [],\n  \"notes\": [\n    {\n      \"phase\": null,\n      \"text\": \"first\",\n      \"by\": \"me@example.com\",\n      \"at\": \"2026-09-01T00:00:00.000Z\"\n    }\n  ]\n}\n"
+        }
+      },
+      {
+        "files": {
+          "src/a.ts": "throw 1;\nthrow 2;\n"
+        },
+        "now": "2026-09-02T00:00:00Z",
+        "args": [
+          "objectives",
+          "clear",
+          "src"
+        ],
+        "status": 0,
+        "stdout": "no-throw/throws: nothing to clear; 1 holdout left.\n",
+        "stderr": "",
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-02T00:00:00Z",
+        "args": [
+          "campaigns",
+          "note",
+          "scope",
+          "second",
+          "--by",
+          "me@example.com",
+          "src"
+        ],
+        "status": 0,
+        "stdout": "no-throw: note left on scope, in a/../kept/no-throw/sectors/scope.json.\n",
+        "stderr": "",
+        "wrote": {
+          "kept/no-throw/sectors/scope.json": "{\n  \"version\": 1,\n  \"campaign\": \"no-throw\",\n  \"sector\": \"scope\",\n  \"reached\": null,\n  \"since\": \"2026-09-01T00:00:00.000Z\",\n  \"attested\": [],\n  \"notes\": [\n    {\n      \"at\": \"2026-09-01T00:00:00.000Z\",\n      \"by\": \"me@example.com\",\n      \"phase\": null,\n      \"text\": \"first\"\n    },\n    {\n      \"phase\": null,\n      \"text\": \"second\",\n      \"by\": \"me@example.com\",\n      \"at\": \"2026-09-02T00:00:00.000Z\"\n    }\n  ]\n}\n"
+        }
+      },
+      {
+        "now": "2026-09-02T00:00:00Z",
+        "args": [
+          "check",
+          "--json",
+          "src"
+        ],
+        "status": 1,
+        "stdout": "{\n  \"version\": 1,\n  \"files\": 1,\n  \"outside\": 0,\n  \"roots\": [\n    \"src\"\n  ],\n  \"ok\": false,\n  \"manifest\": {\n    \"path\": \"architecture.yaml\",\n    \"sha256\": \"c123827f35a742fd5ebfeb449a4b3b5b4e9c92fb64d46fc8e49955800d558227\"\n  },\n  \"violations\": [\n    {\n      \"kind\": \"campaign\",\n      \"ruleName\": \"campaign/no-throw/throws\",\n      \"message\": \"Dig.\",\n      \"file\": \"src/a.ts\",\n      \"subject\": \"#44769c6d\",\n      \"fingerprint\": \"campaign|campaign/no-throw/throws|src/a.ts|#44769c6d\",\n      \"baselined\": false,\n      \"ledgered\": true,\n      \"objective\": \"throws\",\n      \"sector\": \"scope\",\n      \"entry\": \"src/a.ts##44769c6d\"\n    },\n    {\n      \"kind\": \"campaign\",\n      \"ruleName\": \"campaign/no-throw/throws\",\n      \"message\": \"Dig.\",\n      \"file\": \"src/a.ts\",\n      \"subject\": \"#447d5832\",\n      \"fingerprint\": \"campaign|campaign/no-throw/throws|src/a.ts|#447d5832\",\n      \"baselined\": false,\n      \"ledgered\": false,\n      \"objective\": \"throws\",\n      \"sector\": \"scope\",\n      \"entry\": \"src/a.ts##447d5832\"\n    }\n  ],\n  \"unresolved\": [],\n  \"stale\": [],\n  \"coverage\": {\n    \"imports\": {\n      \"covered\": 0,\n      \"total\": 1\n    },\n    \"structure\": {\n      \"covered\": 0,\n      \"total\": 1\n    },\n    \"members\": {\n      \"covered\": 0,\n      \"total\": 1\n    },\n    \"surface\": {\n      \"covered\": 0,\n      \"total\": 1\n    },\n    \"graph\": {\n      \"covered\": 0,\n      \"total\": 1\n    }\n  },\n  \"conformance\": {\n    \"residue\": {\n      \"count\": 1\n    },\n    \"vacant\": {\n      \"count\": 0\n    },\n    \"slack\": {\n      \"count\": 0\n    },\n    \"concentration\": {\n      \"count\": 0\n    }\n  },\n  \"adoption\": {\n    \"unrestricted\": [],\n    \"partial\": []\n  },\n  \"campaigns\": [\n    {\n      \"id\": \"no-throw\",\n      \"count\": 2,\n      \"new\": [\n        {\n          \"objective\": \"throws\",\n          \"sector\": \"scope\",\n          \"entry\": \"src/a.ts##447d5832\"\n        }\n      ],\n      \"stale\": [],\n      \"drifted\": 0,\n      \"missingLedger\": false,\n      \"unmeasured\": [],\n      \"arithmetic\": true,\n      \"complete\": false,\n      \"stalled\": false,\n      \"onComplete\": \"keep\",\n      \"objectives\": [\n        {\n          \"id\": \"throws\",\n          \"count\": 2,\n          \"ledgered\": true,\n          \"sectors\": [\n            {\n              \"sector\": \"scope\",\n              \"count\": 2,\n              \"new\": [\n                \"src/a.ts##447d5832\"\n              ],\n              \"stale\": [],\n              \"drifted\": 0,\n              \"unrecorded\": false,\n              \"arithmetic\": true\n            }\n          ]\n        }\n      ],\n      \"sectors\": [\n        {\n          \"name\": \"scope\",\n          \"phase\": null,\n          \"reached\": null,\n          \"files\": 1,\n          \"residue\": {\n            \"throws\": 2\n          }\n        }\n      ],\n      \"drift\": [],\n      \"plan\": {\n        \"refined\": [],\n        \"changed\": [],\n        \"unreceipted\": []\n      }\n    }\n  ]\n}\n",
+        "stderr": "\nunrecorded campaign growth\n",
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-02T00:00:00Z",
+        "args": [
+          "baseline",
+          "src"
+        ],
+        "status": 0,
+        "stdout": "0 violations recorded in baseline.json.\nEach one is debt the policy is carrying. Fixing one means deleting its line.\n",
+        "stderr": "",
+        "wrote": {
+          "baseline.json": "{\n  \"version\": 1,\n  \"entries\": []\n}\n"
+        }
+      },
+      {
+        "now": "2026-09-02T00:00:00Z",
+        "args": [
+          "check",
+          "--json",
+          "src"
+        ],
+        "status": 1,
+        "stdout": "{\n  \"version\": 1,\n  \"files\": 1,\n  \"outside\": 0,\n  \"roots\": [\n    \"src\"\n  ],\n  \"ok\": false,\n  \"manifest\": {\n    \"path\": \"architecture.yaml\",\n    \"sha256\": \"c123827f35a742fd5ebfeb449a4b3b5b4e9c92fb64d46fc8e49955800d558227\"\n  },\n  \"violations\": [\n    {\n      \"kind\": \"campaign\",\n      \"ruleName\": \"campaign/no-throw/throws\",\n      \"message\": \"Dig.\",\n      \"file\": \"src/a.ts\",\n      \"subject\": \"#44769c6d\",\n      \"fingerprint\": \"campaign|campaign/no-throw/throws|src/a.ts|#44769c6d\",\n      \"baselined\": false,\n      \"ledgered\": true,\n      \"objective\": \"throws\",\n      \"sector\": \"scope\",\n      \"entry\": \"src/a.ts##44769c6d\"\n    },\n    {\n      \"kind\": \"campaign\",\n      \"ruleName\": \"campaign/no-throw/throws\",\n      \"message\": \"Dig.\",\n      \"file\": \"src/a.ts\",\n      \"subject\": \"#447d5832\",\n      \"fingerprint\": \"campaign|campaign/no-throw/throws|src/a.ts|#447d5832\",\n      \"baselined\": false,\n      \"ledgered\": false,\n      \"objective\": \"throws\",\n      \"sector\": \"scope\",\n      \"entry\": \"src/a.ts##447d5832\"\n    }\n  ],\n  \"unresolved\": [],\n  \"stale\": [],\n  \"coverage\": {\n    \"imports\": {\n      \"covered\": 0,\n      \"total\": 1\n    },\n    \"structure\": {\n      \"covered\": 0,\n      \"total\": 1\n    },\n    \"members\": {\n      \"covered\": 0,\n      \"total\": 1\n    },\n    \"surface\": {\n      \"covered\": 0,\n      \"total\": 1\n    },\n    \"graph\": {\n      \"covered\": 0,\n      \"total\": 1\n    }\n  },\n  \"conformance\": {\n    \"residue\": {\n      \"count\": 1\n    },\n    \"vacant\": {\n      \"count\": 0\n    },\n    \"slack\": {\n      \"count\": 0\n    },\n    \"concentration\": {\n      \"count\": 0\n    }\n  },\n  \"adoption\": {\n    \"unrestricted\": [],\n    \"partial\": []\n  },\n  \"campaigns\": [\n    {\n      \"id\": \"no-throw\",\n      \"count\": 2,\n      \"new\": [\n        {\n          \"objective\": \"throws\",\n          \"sector\": \"scope\",\n          \"entry\": \"src/a.ts##447d5832\"\n        }\n      ],\n      \"stale\": [],\n      \"drifted\": 0,\n      \"missingLedger\": false,\n      \"unmeasured\": [],\n      \"arithmetic\": true,\n      \"complete\": false,\n      \"stalled\": false,\n      \"onComplete\": \"keep\",\n      \"objectives\": [\n        {\n          \"id\": \"throws\",\n          \"count\": 2,\n          \"ledgered\": true,\n          \"sectors\": [\n            {\n              \"sector\": \"scope\",\n              \"count\": 2,\n              \"new\": [\n                \"src/a.ts##447d5832\"\n              ],\n              \"stale\": [],\n              \"drifted\": 0,\n              \"unrecorded\": false,\n              \"arithmetic\": true\n            }\n          ]\n        }\n      ],\n      \"sectors\": [\n        {\n          \"name\": \"scope\",\n          \"phase\": null,\n          \"reached\": null,\n          \"files\": 1,\n          \"residue\": {\n            \"throws\": 2\n          }\n        }\n      ],\n      \"drift\": [],\n      \"plan\": {\n        \"refined\": [],\n        \"changed\": [],\n        \"unreceipted\": []\n      }\n    }\n  ]\n}\n",
+        "stderr": "\nunrecorded campaign growth\n",
+        "wrote": {}
+      }
+    ]
   }
 ]

@@ -677,6 +677,29 @@ scenario(
   },
 );
 
+scenario(
+  "a ledger folder named through one that is not there",
+  {
+    "architecture.yaml": manifest(
+      { "no-throw": campaign({ throws: THROWS }) },
+      { ledger: "a/../kept", baseline: "a/../baseline.json" },
+    ),
+    "src/a.ts": "throw 1;\n",
+  },
+  ({ write, at, run }) => {
+    run("objectives", "clear", "src");
+    run("campaigns", "note", "scope", "first", ...BY, "src");
+    at("2026-09-02T00:00:00Z");
+    write({ "src/a.ts": "throw 1;\nthrow 2;\n" });
+    // Growth is not cleared in, and a second note is left beside the first.
+    run("objectives", "clear", "src");
+    run("campaigns", "note", "scope", "second", ...BY, "src");
+    run("check", "--json", "src");
+    run("baseline", "src");
+    run("check", "--json", "src");
+  },
+);
+
 if (binAt === -1) {
   writeFileSync(out, `${JSON.stringify(scenarios, null, 2)}\n`);
   console.log(

@@ -1,6 +1,7 @@
 //! The ledgers read as the policy loads (`readLedgers` in `load/extension.ts`). An absent one is
-//! an objective with no ledger yet; a malformed one is refused, since reading it as empty would
-//! report every hit as unrecorded growth.
+//! an objective with no ledger yet; one that cannot be read or is malformed is refused, since
+//! reading it as empty would report every hit as unrecorded growth, and a `clear` would then write
+//! a new one over it.
 
 use crate::modules::detectors::domain::compile::{CompiledCampaign, CompiledObjective};
 use crate::modules::ledgers::domain::ports::repositories::{
@@ -13,6 +14,7 @@ use crate::modules::ledgers::infrastructure::repositories::paths::ledger_path_of
 fn refused_file(failure: &StoredUnreadable, kept: &str, misplaced: &str) -> String {
     let at = &failure.at;
     match &failure.reason {
+        Unreadable::Unread(detail) => format!("the {kept} {at} cannot be read: {detail}"),
         Unreadable::NotJson(detail) => format!("the ledger {at} is not JSON: {detail}"),
         Unreadable::Undecodable(detail) => {
             format!("the {kept} {at} does not decode:\n{detail}")

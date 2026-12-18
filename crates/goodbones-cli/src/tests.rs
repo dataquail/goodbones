@@ -162,3 +162,24 @@ fn the_flags_are_refused_as_the_typescript_bin_refuses_them() {
             .contains("no architecture manifest found")
     );
 }
+
+#[cfg(unix)]
+#[test]
+fn infer_fails_on_a_folder_it_cannot_walk_as_the_typescript_bin_does() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    write(root, "tsconfig.json", "{}");
+    write(root, "app/a.ts", "export const a = 1;\n");
+    std::fs::create_dir_all(root.join("lib")).unwrap();
+    std::os::unix::fs::symlink("nowhere.ts", root.join("lib/broken.ts")).unwrap();
+    // A dangling link at the top is no folder, and no failure.
+    std::os::unix::fs::symlink("nowhere", root.join("top")).unwrap();
+    let (result, _, writer) = invoke(root, &["infer", "--exhaustive", "--write"], &[], true);
+    let message = result.unwrap_err().message;
+    assert!(
+        message.starts_with("Error: ENOENT: no such file or directory, stat '")
+            && message.ends_with("/lib/broken.ts'"),
+        "{message}"
+    );
+    assert!(writer.written.borrow().is_empty());
+}

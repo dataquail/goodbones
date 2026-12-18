@@ -58,10 +58,9 @@ impl Workspace for WorkspaceLive<'_> {
         self.at(path).is_dir()
     }
 
-    fn top_level_folders(&self) -> Vec<String> {
-        let Ok(entries) = std::fs::read_dir(&self.repo_root) else {
-            return Vec::new();
-        };
+    fn top_level_folders(&self) -> Result<Vec<String>, WalkError> {
+        let entries = std::fs::read_dir(&self.repo_root)
+            .map_err(|error| WalkError::of(&error, "scandir", &self.repo_root))?;
         let mut folders: Vec<String> = entries
             .filter_map(Result::ok)
             .map(|entry| entry.file_name().to_string_lossy().into_owned())
@@ -69,7 +68,7 @@ impl Workspace for WorkspaceLive<'_> {
             .collect();
         // Node's `readdirSync` answers libuv's `scandir`, sorted bytewise.
         folders.sort_unstable();
-        folders
+        Ok(folders)
     }
 
     fn manifest_identity(&self, config_path: &str) -> ManifestIdentity {

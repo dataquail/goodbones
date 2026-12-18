@@ -35,7 +35,8 @@ pub struct WalkError {
 }
 
 impl WalkError {
-    fn of(error: &std::io::Error, syscall: &str, path: &str) -> Self {
+    /// An I/O error of `syscall` on `path`, as Node words it.
+    pub fn of(error: &std::io::Error, syscall: &str, path: &str) -> Self {
         let (code, description) = match error.kind() {
             std::io::ErrorKind::NotFound => ("ENOENT", "no such file or directory".to_owned()),
             std::io::ErrorKind::PermissionDenied => ("EACCES", "permission denied".to_owned()),

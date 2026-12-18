@@ -15,7 +15,7 @@ pub trait Workspace {
     fn is_directory(&self, path: &str) -> bool;
     /// The repository's top-level entries that are folders and do not start with a dot, in the
     /// order `readdirSync` lists them: bytewise.
-    fn top_level_folders(&self) -> Vec<String>;
+    fn top_level_folders(&self) -> Result<Vec<String>, WalkError>;
     /// The manifest at the absolute `config_path`, as a report names it.
     fn manifest_identity(&self, config_path: &str) -> ManifestIdentity;
 }

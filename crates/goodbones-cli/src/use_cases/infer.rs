@@ -5,6 +5,7 @@
 
 use std::collections::{HashMap, HashSet};
 
+use goodbones_core::infrastructure::WalkError;
 use goodbones_core::kernel::paths;
 use goodbones_core::kernel::value::{Object, Value};
 use goodbones_core::modules::manifest::domain::infer::{
@@ -167,20 +168,24 @@ fn roots_of_manifest(manifest: &Manifest) -> Vec<String> {
 }
 
 /// With no manifest to read them from: `src/` when there is one, otherwise every top-level
-/// folder that holds a source file.
-fn roots_of_repository(host: &Host<'_>) -> Vec<String> {
+/// folder that holds a source file. A folder the walk cannot read fails the command, as Node's
+/// `fs` throws, with the `Error:` the TypeScript host's `String(cause)` puts in front.
+fn roots_of_repository(host: &Host<'_>) -> Result<Vec<String>, CliFailure> {
+    let thrown = |error: WalkError| CliFailure::new(format!("Error: {error}"));
     if host.workspace.exists("src") {
-        return vec!["src".to_owned()];
+        return Ok(vec!["src".to_owned()]);
     }
-    host.workspace
-        .top_level_folders()
-        .into_iter()
-        .filter(|folder| {
-            host.workspace
-                .source_files(std::slice::from_ref(folder))
-                .is_ok_and(|files| !files.is_empty())
-        })
-        .collect()
+    let mut roots = Vec::new();
+    for folder in host.workspace.top_level_folders().map_err(thrown)? {
+        let files = host
+            .workspace
+            .source_files(std::slice::from_ref(&folder))
+            .map_err(thrown)?;
+        if !files.is_empty() {
+            roots.push(folder);
+        }
+    }
+    Ok(roots)
 }
 
 /// A policy that can resolve the tree and nothing else.
@@ -234,7 +239,7 @@ fn setting_of<'h>(host: &Host<'h>, flags: &InferFlags) -> Result<Setting<'h>, Cl
         } else if !from_manifest.is_empty() {
             from_manifest
         } else {
-            roots_of_repository(host)
+            roots_of_repository(host)?
         };
         let aliases = policy.config.aliases.as_ref().map(|aliases| {
             aliases
@@ -262,7 +267,7 @@ fn setting_of<'h>(host: &Host<'h>, flags: &InferFlags) -> Result<Setting<'h>, Cl
         )));
     }
     let roots: Vec<String> = if flags.roots.is_empty() {
-        roots_of_repository(host)
+        roots_of_repository(host)?
     } else {
         flags.roots.iter().map(|one| normalize_root(one)).collect()
     };

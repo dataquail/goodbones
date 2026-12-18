@@ -1,38 +1,38 @@
 //! A `command` measure run from the repository root through the shell
 //! (`measure-commands.client-live.ts`).
 
-use std::process::{Command, Stdio};
-
 use goodbones_core::ports::decode_text;
 
+use crate::infrastructure::shell::{PrintLimits, printed_by};
 use crate::modules::ledgers::domain::ports::clients::MeasureCommandsClient;
 
-/// The oracle's `maxBuffer`: a command that prints more is killed, and measures nothing.
+/// The oracle's `maxBuffer`, of stdout and of stderr each: a command that prints more is killed,
+/// and measures nothing.
 const MAX_BUFFER: usize = 64 * 1024 * 1024;
 
 pub struct MeasureCommandsLive {
     repo_root: String,
+    max_buffer: usize,
 }
 
 impl MeasureCommandsLive {
     pub fn new(repo_root: &str) -> Self {
         Self {
             repo_root: repo_root.to_owned(),
+            max_buffer: MAX_BUFFER,
         }
     }
 }
 
 impl MeasureCommandsClient for MeasureCommandsLive {
     fn output_of(&self, command: &str) -> Option<String> {
-        let run = Command::new("/bin/sh")
-            .arg("-c")
-            .arg(command)
-            .current_dir(&self.repo_root)
-            .stdin(Stdio::null())
-            .stderr(Stdio::null())
-            .output()
-            .ok()?;
-        (run.stdout.len() <= MAX_BUFFER).then(|| decode_text(&run.stdout))
+        let limits = PrintLimits {
+            stdout: self.max_buffer,
+            stderr: Some(self.max_buffer),
+        };
+        printed_by(&self.repo_root, command, limits)
+            .ok()
+            .map(|bytes| decode_text(&bytes))
     }
 }
 
@@ -52,5 +52,15 @@ mod tests {
         );
         let gone = MeasureCommandsLive::new("/nowhere/at/all");
         assert_eq!(gone.output_of("echo 1"), None);
+    }
+
+    #[test]
+    fn a_command_that_prints_without_end_measures_nothing() {
+        let client = MeasureCommandsLive {
+            max_buffer: 1 << 20,
+            ..MeasureCommandsLive::new("/")
+        };
+        assert_eq!(client.output_of("yes"), None);
+        assert_eq!(client.output_of("echo 1; yes >&2"), None);
     }
 }

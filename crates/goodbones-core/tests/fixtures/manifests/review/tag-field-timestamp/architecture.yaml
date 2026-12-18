@@ -1,0 +1,11 @@
+resolve:
+  scopes:
+    - files: "^src/"
+      language: typescript
+tree:
+  src/:
+    layout: open
+    members:
+      - message: !!timestamp 2001-12-14
+        subject: type-members
+        match: "I*"

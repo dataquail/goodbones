@@ -17,7 +17,8 @@ use goodbones_core::kernel::facts::{
 };
 use goodbones_core::kernel::js_regex::JsRegex;
 use goodbones_core::ports::{
-    ExportFix, FactExtractor, FileSystem, Language, ModuleResolver, ResolveScope, ResolvedTarget,
+    ExportFix, FactExtractor, FileSystem, Language, ModuleResolver, ReadError, ResolveScope,
+    ResolvedTarget, decode_text,
 };
 use goodbones_core::testing::FactExtractorFake;
 
@@ -41,8 +42,10 @@ impl FileSystem for DirectoryFileSystem {
         self.at(path).exists()
     }
 
-    fn read_text(&self, path: &str) -> Option<String> {
-        std::fs::read_to_string(self.at(path)).ok()
+    fn read_text(&self, path: &str) -> Result<String, ReadError> {
+        std::fs::read(self.at(path))
+            .map(|bytes| decode_text(&bytes))
+            .map_err(|error| ReadError::of(&error))
     }
 
     fn list(&self, dir: &str) -> Vec<String> {

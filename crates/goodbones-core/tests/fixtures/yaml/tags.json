@@ -1,0 +1,505 @@
+[
+  {
+    "text": "a: !<tag:yaml.org,2002:str> x",
+    "value": {
+      "a": "x"
+    }
+  },
+  {
+    "text": "a: !<tag:yaml.org,2002:int> 7",
+    "value": {
+      "a": 7
+    }
+  },
+  {
+    "text": "a: !<tag:yaml.org,2002:float> 1.5",
+    "value": {
+      "a": 1.5
+    }
+  },
+  {
+    "text": "a: !<tag:yaml.org,2002:bool> true",
+    "value": {
+      "a": true
+    }
+  },
+  {
+    "text": "a: !<tag:yaml.org,2002:null> ''",
+    "value": {
+      "a": null
+    }
+  },
+  {
+    "text": "a: !<tag:yaml.org,2002:map> {b: 1}",
+    "value": {
+      "a": {
+        "b": 1
+      }
+    }
+  },
+  {
+    "text": "a: !<tag:yaml.org,2002:seq> [1]",
+    "value": {
+      "a": [
+        1
+      ]
+    }
+  },
+  {
+    "text": "a: !<tag:yaml.org,2002:binary> aGk=",
+    "value": {
+      "a": {
+        "0": 104,
+        "1": 105
+      }
+    }
+  },
+  {
+    "text": "!<tag:yaml.org,2002:merge> x: {b: 1}\nc: 2",
+    "value": {
+      "b": 1,
+      "c": 2
+    }
+  },
+  {
+    "text": "!!merge x: {b: 1}",
+    "value": {
+      "b": 1
+    }
+  },
+  {
+    "text": "a: !!str 1",
+    "value": {
+      "a": "1"
+    }
+  },
+  {
+    "text": "a: !!int 7",
+    "value": {
+      "a": 7
+    }
+  },
+  {
+    "text": "a: !!int x",
+    "problems": [
+      "1:4 TAG_RESOLVE_FAILED: Unresolved tag: tag:yaml.org,2002:int at line 1, column 4:"
+    ]
+  },
+  {
+    "text": "a: !!float 1",
+    "problems": [
+      "1:4 TAG_RESOLVE_FAILED: Unresolved tag: tag:yaml.org,2002:float at line 1, column 4:"
+    ]
+  },
+  {
+    "text": "a: !!float 1.5",
+    "value": {
+      "a": 1.5
+    }
+  },
+  {
+    "text": "a: !!bool yes",
+    "problems": [
+      "1:4 TAG_RESOLVE_FAILED: Unresolved tag: tag:yaml.org,2002:bool at line 1, column 4:"
+    ]
+  },
+  {
+    "text": "a: !!bool true",
+    "value": {
+      "a": true
+    }
+  },
+  {
+    "text": "a: !!null ~",
+    "value": {
+      "a": null
+    }
+  },
+  {
+    "text": "a: !!null x",
+    "problems": [
+      "1:4 TAG_RESOLVE_FAILED: Unresolved tag: tag:yaml.org,2002:null at line 1, column 4:"
+    ]
+  },
+  {
+    "text": "a: !!int 0x1F",
+    "value": {
+      "a": 31
+    }
+  },
+  {
+    "text": "a: !!int 0o17",
+    "value": {
+      "a": 15
+    }
+  },
+  {
+    "text": "a: !!float 1e3",
+    "value": {
+      "a": 1000
+    }
+  },
+  {
+    "text": "a: !!str",
+    "value": {
+      "a": ""
+    }
+  },
+  {
+    "text": "a: !!null",
+    "value": {
+      "a": null
+    }
+  },
+  {
+    "text": "a: !!int",
+    "problems": [
+      "1:4 TAG_RESOLVE_FAILED: Unresolved tag: tag:yaml.org,2002:int at line 1, column 4:"
+    ]
+  },
+  {
+    "text": "a: !!binary aGVsbG8=",
+    "value": {
+      "a": {
+        "0": 104,
+        "1": 101,
+        "2": 108,
+        "3": 108,
+        "4": 111
+      }
+    }
+  },
+  {
+    "text": "a: !!binary '!!'",
+    "value": {
+      "a": {}
+    }
+  },
+  {
+    "text": "a: !!binary",
+    "value": {
+      "a": {}
+    }
+  },
+  {
+    "text": "a: !!binary aG=k",
+    "value": {
+      "a": {
+        "0": 104
+      }
+    }
+  },
+  {
+    "text": "a: !!binary -_8=",
+    "value": {
+      "a": {
+        "0": 251,
+        "1": 255
+      }
+    }
+  },
+  {
+    "text": "a: !!timestamp 2001-12-14",
+    "value": {
+      "a": {}
+    }
+  },
+  {
+    "text": "a: !!timestamp 2001-12-14t21:59:43.10-05:00",
+    "value": {
+      "a": {}
+    }
+  },
+  {
+    "text": "a: !!timestamp nope",
+    "problems": [
+      "1:4 TAG_RESOLVE_FAILED: !!timestamp expects a date, starting with yyyy-mm-dd at line 1, column 4:"
+    ]
+  },
+  {
+    "text": "a: !!timestamp",
+    "problems": [
+      "1:4 TAG_RESOLVE_FAILED: !!timestamp expects a date, starting with yyyy-mm-dd at line 1, column 4:"
+    ]
+  },
+  {
+    "text": "a: !!set {x: null}",
+    "value": {
+      "a": {}
+    }
+  },
+  {
+    "text": "a: !!set {x: 1}",
+    "problems": [
+      "1:4 TAG_RESOLVE_FAILED: Set items must all have null values at line 1, column 4:"
+    ]
+  },
+  {
+    "text": "a: !!set {x: , y: ~}",
+    "value": {
+      "a": {}
+    }
+  },
+  {
+    "text": "a: !!set {x: !!null ~}",
+    "problems": [
+      "1:4 TAG_RESOLVE_FAILED: Set items must all have null values at line 1, column 4:"
+    ]
+  },
+  {
+    "text": "a: !!set",
+    "problems": [
+      "1:4 TAG_RESOLVE_FAILED: Unresolved tag: tag:yaml.org,2002:set at line 1, column 4:"
+    ]
+  },
+  {
+    "text": "a: !!set [1]",
+    "problems": [
+      "1:4 BAD_COLLECTION_TYPE: tag:yaml.org,2002:set used for seq collection, but expects map at line 1, column 4:"
+    ]
+  },
+  {
+    "text": "a: !!omap [{x: 1}]",
+    "value": {
+      "a": {}
+    }
+  },
+  {
+    "text": "a: !!omap [1]",
+    "value": {
+      "a": {}
+    }
+  },
+  {
+    "text": "a: !!omap [{x: 1}, {x: 2}]",
+    "problems": [
+      "1:4 TAG_RESOLVE_FAILED: Ordered maps must not include duplicate keys: x at line 1, column 4:"
+    ]
+  },
+  {
+    "text": "a: !!omap [{x: 1, y: 2}]",
+    "problems": [
+      "1:4 TAG_RESOLVE_FAILED: Each pair must have its own sequence indicator at line 1, column 4:"
+    ]
+  },
+  {
+    "text": "a: !!omap [{}]",
+    "value": {
+      "a": {}
+    }
+  },
+  {
+    "text": "a: !!omap {b: 1}",
+    "problems": [
+      "1:4 BAD_COLLECTION_TYPE: tag:yaml.org,2002:omap used for map collection, but expects seq at line 1, column 4:"
+    ]
+  },
+  {
+    "text": "a: !!omap [{1: a}, {1.0: b}]",
+    "problems": [
+      "1:4 TAG_RESOLVE_FAILED: Ordered maps must not include duplicate keys: 1 at line 1, column 4:"
+    ]
+  },
+  {
+    "text": "a: !!pairs [{x: 1}]",
+    "value": {
+      "a": [
+        {
+          "x": 1
+        }
+      ]
+    }
+  },
+  {
+    "text": "a: !!pairs [{x: 1}, {x: 2}]",
+    "value": {
+      "a": [
+        {
+          "x": 1
+        },
+        {
+          "x": 2
+        }
+      ]
+    }
+  },
+  {
+    "text": "a: !!pairs [1, {}]",
+    "value": {
+      "a": [
+        {
+          "1": null
+        },
+        {
+          "": null
+        }
+      ]
+    }
+  },
+  {
+    "text": "a: !!pairs {b: 1}",
+    "problems": [
+      "1:4 BAD_COLLECTION_TYPE: tag:yaml.org,2002:pairs used for map collection, but expects seq at line 1, column 4:"
+    ]
+  },
+  {
+    "text": "a: !!timestamp [1]",
+    "problems": [
+      "1:4 BAD_COLLECTION_TYPE: tag:yaml.org,2002:timestamp used for seq collection, but expects scalar at line 1, column 4:"
+    ]
+  },
+  {
+    "text": "a: !!binary [1]",
+    "problems": [
+      "1:4 BAD_COLLECTION_TYPE: tag:yaml.org,2002:binary used for seq collection, but expects scalar at line 1, column 4:"
+    ]
+  },
+  {
+    "text": "a: !!value x",
+    "problems": [
+      "1:4 TAG_RESOLVE_FAILED: Unresolved tag: tag:yaml.org,2002:value at line 1, column 4:"
+    ]
+  },
+  {
+    "text": "a: !!yaml x",
+    "problems": [
+      "1:4 TAG_RESOLVE_FAILED: Unresolved tag: tag:yaml.org,2002:yaml at line 1, column 4:"
+    ]
+  },
+  {
+    "text": "a: !custom x",
+    "problems": [
+      "1:4 TAG_RESOLVE_FAILED: Unresolved tag: !custom at line 1, column 4:"
+    ]
+  },
+  {
+    "text": "a: !<tag:example.com,2000:x> y",
+    "problems": [
+      "1:4 TAG_RESOLVE_FAILED: Unresolved tag: tag:example.com,2000:x at line 1, column 4:"
+    ]
+  },
+  {
+    "text": "a: !!map {b: 1}",
+    "value": {
+      "a": {
+        "b": 1
+      }
+    }
+  },
+  {
+    "text": "a: !!seq [1]",
+    "value": {
+      "a": [
+        1
+      ]
+    }
+  },
+  {
+    "text": "a: !!map [1]",
+    "problems": [
+      "1:4 TAG_RESOLVE_FAILED: Unresolved tag: tag:yaml.org,2002:map at line 1, column 4:"
+    ]
+  },
+  {
+    "text": "a: !!seq {b: 1}",
+    "problems": [
+      "1:4 TAG_RESOLVE_FAILED: Unresolved tag: tag:yaml.org,2002:seq at line 1, column 4:"
+    ]
+  },
+  {
+    "text": "a: !!str [1]",
+    "problems": [
+      "1:4 TAG_RESOLVE_FAILED: Unresolved tag: tag:yaml.org,2002:str at line 1, column 4:"
+    ]
+  },
+  {
+    "text": "a: !!str {b: 1}",
+    "problems": [
+      "1:4 TAG_RESOLVE_FAILED: Unresolved tag: tag:yaml.org,2002:str at line 1, column 4:"
+    ]
+  },
+  {
+    "text": "a: ! x",
+    "value": {
+      "a": "x"
+    }
+  },
+  {
+    "text": "a: ! 1",
+    "value": {
+      "a": "1"
+    }
+  },
+  {
+    "text": "a: !<!> x",
+    "problems": [
+      "1:4 TAG_RESOLVE_FAILED: Verbatim tags aren't resolved, so !<!> is invalid. at line 1, column 4:"
+    ]
+  },
+  {
+    "text": "a: !<!> 1",
+    "problems": [
+      "1:4 TAG_RESOLVE_FAILED: Verbatim tags aren't resolved, so !<!> is invalid. at line 1, column 4:"
+    ]
+  },
+  {
+    "text": "a: !<!!> x",
+    "problems": [
+      "1:4 TAG_RESOLVE_FAILED: Verbatim tags aren't resolved, so !<!!> is invalid. at line 1, column 4:"
+    ]
+  },
+  {
+    "text": "a: !<!x> y",
+    "problems": [
+      "1:4 TAG_RESOLVE_FAILED: Unresolved tag: !x at line 1, column 4:"
+    ]
+  },
+  {
+    "text": "%TAG !e! tag:example.com,2000:\n---\na: !e!x y",
+    "problems": [
+      "3:4 TAG_RESOLVE_FAILED: Unresolved tag: tag:example.com,2000:x at line 3, column 4:"
+    ]
+  },
+  {
+    "text": "%TAG !e! tag:yaml.org,2002:\n---\na: !e!str 1",
+    "value": {
+      "a": "1"
+    }
+  },
+  {
+    "text": "<<: !!map {b: 1}",
+    "value": {
+      "b": 1
+    }
+  },
+  {
+    "text": "<<: !<tag:yaml.org,2002:map> {b: 1}",
+    "value": {
+      "b": 1
+    }
+  },
+  {
+    "text": "!!merge <<: {b: 1}\nc: 2",
+    "value": {
+      "b": 1,
+      "c": 2
+    }
+  },
+  {
+    "text": "a: &s !!set {x: ~}\nb: [*s, *s]",
+    "value": {
+      "a": {},
+      "b": [
+        {},
+        {}
+      ]
+    }
+  },
+  {
+    "text": "a: &t !!timestamp 2001-01-01\nb: *t",
+    "value": {
+      "a": {},
+      "b": {}
+    }
+  }
+]

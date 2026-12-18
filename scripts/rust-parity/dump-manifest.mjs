@@ -136,11 +136,17 @@ const casesUnder = (dir) =>
     .filter((one) => statSync(one).isDirectory())
     .flatMap((one) => (isCase(one) ? [one] : casesUnder(one)));
 
+// The core is handed a relative manifest path here, and `path.resolve` makes an included file's
+// absolute against the working directory, which is the case's folder. A host hands it an absolute
+// path, so that prefix is where the case sits on this machine, not behaviour: it is taken out.
+const portable = (dumped, dir) =>
+  JSON.parse(JSON.stringify(dumped).split(`${dir}${path.sep}`).join(""));
+
 const [first, second] = process.argv.slice(2);
 
 if (first === "--write") {
   for (const dir of casesUnder(path.resolve(second))) {
-    const dumped = await dumpCase(dir);
+    const dumped = portable(await dumpCase(dir), dir);
     writeFileSync(path.join(dir, "expected.json"), `${JSON.stringify(dumped, null, 2)}\n`);
     process.stdout.write(`${path.relative(root, dir)}: ${dumped.error === undefined ? "loads" : "refused"}\n`);
   }
@@ -149,7 +155,7 @@ if (first === "--write") {
   if (second !== undefined) {
     writeFileSync(path.join(dir, "case.json"), JSON.stringify({ manifest: second }));
   }
-  process.stdout.write(`${JSON.stringify(await dumpCase(dir), null, 2)}\n`);
+  process.stdout.write(`${JSON.stringify(portable(await dumpCase(dir), dir), null, 2)}\n`);
 } else {
   process.stderr.write("usage: dump-manifest.mjs <case-dir> | --write <corpus-dir>\n");
   process.exitCode = 2;

@@ -1,0 +1,70 @@
+resolve:
+  scopes:
+    - files: "^src/"
+      language: typescript
+defs:
+  s: &s "x"
+  base: &base { message: *s, layout: open }
+  n0: { <<: *base }
+  n1: { <<: *base }
+  n2: { <<: *base }
+  n3: { <<: *base }
+  n4: { <<: *base }
+  n5: { <<: *base }
+  n6: { <<: *base }
+  n7: { <<: *base }
+  n8: { <<: *base }
+  n9: { <<: *base }
+  n10: { <<: *base }
+  n11: { <<: *base }
+  n12: { <<: *base }
+  n13: { <<: *base }
+  n14: { <<: *base }
+  n15: { <<: *base }
+  n16: { <<: *base }
+  n17: { <<: *base }
+  n18: { <<: *base }
+  n19: { <<: *base }
+  n20: { <<: *base }
+  n21: { <<: *base }
+  n22: { <<: *base }
+  n23: { <<: *base }
+  n24: { <<: *base }
+  n25: { <<: *base }
+  n26: { <<: *base }
+  n27: { <<: *base }
+  n28: { <<: *base }
+  n29: { <<: *base }
+  n30: { <<: *base }
+  n31: { <<: *base }
+  n32: { <<: *base }
+  n33: { <<: *base }
+  n34: { <<: *base }
+  n35: { <<: *base }
+  n36: { <<: *base }
+  n37: { <<: *base }
+  n38: { <<: *base }
+  n39: { <<: *base }
+  n40: { <<: *base }
+  n41: { <<: *base }
+  n42: { <<: *base }
+  n43: { <<: *base }
+  n44: { <<: *base }
+  n45: { <<: *base }
+  n46: { <<: *base }
+  n47: { <<: *base }
+  n48: { <<: *base }
+  n49: { <<: *base }
+  n50: { <<: *base }
+  n51: { <<: *base }
+  n52: { <<: *base }
+  n53: { <<: *base }
+  n54: { <<: *base }
+  n55: { <<: *base }
+  n56: { <<: *base }
+  n57: { <<: *base }
+  n58: { <<: *base }
+  n59: { <<: *base }
+tree:
+  src/:
+    <<: *base

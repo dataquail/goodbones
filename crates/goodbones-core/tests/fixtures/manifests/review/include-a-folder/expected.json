@@ -1,0 +1,5 @@
+{
+  "error": "nested.yaml: Error: EISDIR: illegal operation on a directory, read",
+  "thrown": "ConfigInvalid",
+  "probeFacts": []
+}

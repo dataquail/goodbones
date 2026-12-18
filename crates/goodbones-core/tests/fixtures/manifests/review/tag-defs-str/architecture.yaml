@@ -1,0 +1,8 @@
+resolve:
+  scopes:
+    - files: "^src/"
+      language: typescript
+defs:
+  unused: !<tag:yaml.org,2002:str> x
+tree:
+  src/: { layout: open }

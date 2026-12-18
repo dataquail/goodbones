@@ -1,9 +1,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::ports::FileSystem;
+use crate::ports::{FileSystem, ReadError};
 
 /// The files that exist, and what some of them say. A file staged by name alone exists and
-/// reads as nothing.
+/// cannot be read (`PermissionDenied`); a path with staged files under it is a folder.
 #[derive(Debug, Clone, Default)]
 pub struct FileSystemFake {
     paths: BTreeSet<String>,
@@ -41,8 +41,18 @@ impl FileSystem for FileSystemFake {
         self.paths.contains(path)
     }
 
-    fn read_text(&self, path: &str) -> Option<String> {
-        self.contents.get(path).cloned()
+    fn read_text(&self, path: &str) -> Result<String, ReadError> {
+        if let Some(text) = self.contents.get(path) {
+            return Ok(text.clone());
+        }
+        let folder = format!("{path}/");
+        if self.paths.iter().any(|one| one.starts_with(&folder)) {
+            return Err(ReadError::IsADirectory);
+        }
+        if self.paths.contains(path) {
+            return Err(ReadError::PermissionDenied);
+        }
+        Err(ReadError::NotFound)
     }
 
     fn list(&self, dir: &str) -> Vec<String> {

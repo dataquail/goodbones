@@ -68,12 +68,12 @@ pub fn parse_data_file(
     fs: &dyn FileSystem,
     config_path: &str,
 ) -> Result<SourceDocument, LoadError> {
-    let Some(text) = fs.read_text(config_path) else {
-        return Err(LoadError::Config(ConfigInvalid {
+    let text = fs.read_text(config_path).map_err(|error| {
+        LoadError::Config(ConfigInvalid {
             config_path: config_path.to_owned(),
-            detail: format!("Error: ENOENT: no such file or directory, open '{config_path}'"),
-        }));
-    };
+            detail: error.node_message(config_path),
+        })
+    })?;
     match parse_yaml(&text) {
         Ok(document) => Ok(SourceDocument {
             value: document.value,
@@ -144,4 +144,48 @@ pub fn read_manifest_file(
         locate: assembled.locate,
         files: assembled.files,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::parse_data_file;
+    use crate::kernel::errors::LoadError;
+    use crate::ports::decode_text;
+    use crate::testing::FileSystemFake;
+
+    fn refusal(fs: &FileSystemFake, path: &str) -> String {
+        match parse_data_file(fs, path) {
+            Err(LoadError::Config(invalid)) => invalid.detail,
+            Err(other) => format!("{other:?}"),
+            Ok(_) => "loads".to_owned(),
+        }
+    }
+
+    /// Each failure is worded as Node words it, not all of them as a missing file.
+    #[test]
+    fn names_why_the_file_could_not_be_read() {
+        let fs = FileSystemFake::new(["/repo/locked.yaml", "/repo/folder.yaml/inside.yaml"], &[]);
+        assert_eq!(
+            refusal(&fs, "/repo/absent.yaml"),
+            "Error: ENOENT: no such file or directory, open '/repo/absent.yaml'"
+        );
+        assert_eq!(
+            refusal(&fs, "/repo/locked.yaml"),
+            "Error: EACCES: permission denied, open '/repo/locked.yaml'"
+        );
+        assert_eq!(
+            refusal(&fs, "/repo/folder.yaml"),
+            "Error: EISDIR: illegal operation on a directory, read"
+        );
+    }
+
+    /// Bytes that are not UTF-8 read as U+FFFD, one per maximal invalid subpart, as Node reads them.
+    #[test]
+    fn decodes_as_node_does() {
+        assert_eq!(
+            decode_text(b"caf\xe9 \xff\xfe x"),
+            "caf\u{fffd} \u{fffd}\u{fffd} x"
+        );
+        assert_eq!(decode_text(b"\xe2\x82 \xf0\x9f\x98"), "\u{fffd} \u{fffd}");
+    }
 }

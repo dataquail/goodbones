@@ -5,6 +5,7 @@
 //! then into a [`Value`] as the TypeScript engine's `yaml` library (`toJS`) does, and answers a
 //! locator over the tree as written.
 
+use std::collections::HashMap;
 use std::rc::Rc;
 use std::sync::LazyLock;
 
@@ -46,6 +47,10 @@ pub struct YamlDocument {
 struct Node {
     line: usize,
     column: usize,
+    /// Whether the node carries an anchor: yaml registers such a node when it converts it.
+    anchored: bool,
+    /// Whether the node carries a tag: a set's value must be an untagged null.
+    tagged: bool,
     kind: Kind,
 }
 
@@ -55,6 +60,25 @@ enum Kind {
     Seq(Vec<Rc<Node>>),
     Map(Vec<(Rc<Node>, Rc<Node>)>),
     Alias(Rc<Node>),
+    /// `!!binary`: Node's `Buffer`, which reaches the decoder as `{"0": …, "1": …}`.
+    Bytes(Vec<u8>),
+    /// `!!timestamp`: a `Date`, which reaches the decoder as `{}`.
+    Date,
+    /// `!!set` and `!!omap`: a `Set` and a `Map`, which reach the decoder as `{}`. yaml still
+    /// converts what they hold (a set its keys only), so the aliases in them are counted.
+    Opaque {
+        pairs: Vec<(Rc<Node>, Rc<Node>)>,
+        keys_only: bool,
+    },
+}
+
+/// A collection's tag, as yaml resolves it: the ones it checks once the collection is read.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum CollectionTag {
+    Plain,
+    Set,
+    Omap,
+    Pairs,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -83,6 +107,39 @@ static FLOAT_EXP: LazyLock<Option<JsRegex>> =
     LazyLock::new(|| regex(r"^[-+]?(?:\.[0-9]+|[0-9]+(?:\.[0-9]*)?)[eE][-+]?[0-9]+$"));
 static FLOAT: LazyLock<Option<JsRegex>> =
     LazyLock::new(|| regex(r"^[-+]?(?:\.[0-9]+|[0-9]+\.[0-9]*)$"));
+
+/// yaml's `!!timestamp` test (YAML 1.1), which the core schema knows by name.
+static TIMESTAMP: LazyLock<Option<JsRegex>> = LazyLock::new(|| {
+    regex(
+        r"^([0-9]{4})-([0-9]{1,2})-([0-9]{1,2})(?:(?:t|T|[ \t]+)([0-9]{1,2}):([0-9]{1,2}):([0-9]{1,2}(\.[0-9]+)?)(?:[ \t]*(Z|[-+][012]?[0-9](?::[0-9]{2})?))?)?$",
+    )
+});
+
+/// `Buffer.from(text, "base64")`: both alphabets, anything else skipped, the first `=` ends it,
+/// and a trailing sextet too short for a byte is dropped.
+fn base64(text: &str) -> Vec<u8> {
+    let mut bits: u32 = 0;
+    let mut held = 0;
+    let mut bytes = Vec::new();
+    for one in text.chars() {
+        let value = match one {
+            'A'..='Z' => u32::from(one) - u32::from('A'),
+            'a'..='z' => u32::from(one) - u32::from('a') + 26,
+            '0'..='9' => u32::from(one) - u32::from('0') + 52,
+            '+' | '-' => 62,
+            '/' | '_' => 63,
+            '=' => break,
+            _ => continue,
+        };
+        bits = (bits << 6) | value;
+        held += 6;
+        if held >= 8 {
+            held -= 8;
+            bytes.push(u8::try_from((bits >> held) & 0xff).unwrap_or(0));
+        }
+    }
+    bytes
+}
 
 fn matches(pattern: &LazyLock<Option<JsRegex>>, text: &str) -> bool {
     pattern.as_ref().is_some_and(|one| one.test(text))
@@ -148,6 +205,8 @@ fn resolve_plain(text: &str) -> Scalar {
         .unwrap_or_else(|| Scalar::String(text.to_owned()))
 }
 
+/// The tag's full name, as yaml's `directives.tagName` gives it: a verbatim tag as written, a
+/// shorthand expanded through its handle.
 fn tag_name(tag: &Tag) -> String {
     if tag.handle == "!" {
         format!("!{}", tag.suffix)
@@ -158,20 +217,84 @@ fn tag_name(tag: &Tag) -> String {
 
 const CORE: &str = "tag:yaml.org,2002:";
 
-/// A scalar with an explicit tag: only the core schema's are known.
-fn resolve_tagged(text: &str, tag: &Tag) -> Option<Scalar> {
-    if tag.handle == "!" && tag.suffix.is_empty() {
-        return Some(Scalar::String(text.to_owned()));
+/// What one scalar's explicit tag resolves to, by yaml's `findScalarTagByName` and the
+/// resolvers of the core schema's tags and the YAML 1.1 tags it knows by name.
+enum Tagged {
+    Resolved(Kind),
+    /// No tag answers the name: a warning, and the text as a string.
+    Unresolved,
+    /// The tag's own resolver refused the text: an error, and the text as a string.
+    Refused(&'static str),
+}
+
+fn resolve_tagged(text: &str, name: &str) -> Tagged {
+    let Some(suffix) = name.strip_prefix(CORE) else {
+        return Tagged::Unresolved;
+    };
+    let scalar = |one: Option<Scalar>| {
+        one.map_or(Tagged::Unresolved, |one| {
+            Tagged::Resolved(Kind::Scalar(one))
+        })
+    };
+    match suffix {
+        "str" => scalar(Some(Scalar::String(text.to_owned()))),
+        "null" => scalar(resolve_null(text)),
+        "bool" => scalar(resolve_bool(text)),
+        "int" => scalar(resolve_int(text)),
+        "float" => scalar(resolve_float(text)),
+        // yaml resolves the tag whatever its text: a merge key.
+        "merge" => scalar(Some(Scalar::Merge)),
+        "binary" => Tagged::Resolved(Kind::Bytes(base64(text))),
+        "timestamp" if matches(&TIMESTAMP, text) => Tagged::Resolved(Kind::Date),
+        "timestamp" => Tagged::Refused("!!timestamp expects a date, starting with yyyy-mm-dd"),
+        _ => Tagged::Unresolved,
     }
-    if tag.handle != CORE {
-        return None;
+}
+
+/// What a collection's explicit tag resolves to, by yaml's `composeCollection`: the problem to
+/// report, if any, with whether it is a warning.
+fn collection_tag(name: &str, map: bool) -> (CollectionTag, Option<(&'static str, String, bool)>) {
+    let expected = if map { "map" } else { "seq" };
+    let unresolved = || {
+        Some((
+            "TAG_RESOLVE_FAILED",
+            format!("Unresolved tag: {name}"),
+            true,
+        ))
+    };
+    let Some(suffix) = name.strip_prefix(CORE) else {
+        return (
+            CollectionTag::Plain,
+            if name == "!" { None } else { unresolved() },
+        );
+    };
+    let known = |collection: &str| {
+        Some((
+            "BAD_COLLECTION_TYPE",
+            format!("{name} used for {expected} collection, but expects {collection}"),
+            true,
+        ))
+    };
+    match (suffix, map) {
+        ("map", true) | ("seq", false) => (CollectionTag::Plain, None),
+        ("set", true) => (CollectionTag::Set, None),
+        ("omap", false) => (CollectionTag::Omap, None),
+        ("pairs", false) => (CollectionTag::Pairs, None),
+        ("set", false) => (CollectionTag::Plain, known("map")),
+        ("omap" | "pairs", true) => (CollectionTag::Plain, known("seq")),
+        ("binary" | "timestamp", _) => (CollectionTag::Plain, known("scalar")),
+        _ => (CollectionTag::Plain, unresolved()),
     }
-    match tag.suffix.as_str() {
-        "str" => Some(Scalar::String(text.to_owned())),
-        "null" => resolve_null(text),
-        "bool" => resolve_bool(text),
-        "int" => resolve_int(text),
-        "float" => resolve_float(text),
+}
+
+/// `String(value)` of a scalar key, as yaml names a duplicate in an ordered map.
+fn js_string(node: &Node) -> Option<String> {
+    match &node.kind {
+        Kind::Scalar(Scalar::Null) => Some("null".to_owned()),
+        Kind::Scalar(Scalar::Bool(value)) => Some(value.to_string()),
+        Kind::Scalar(Scalar::Number(value)) => Some(js_number(*value)),
+        Kind::Scalar(Scalar::String(text)) => Some(text.clone()),
+        Kind::Scalar(Scalar::Merge) => Some("Symbol(<<)".to_owned()),
         _ => None,
     }
 }
@@ -194,12 +317,16 @@ enum Frame {
         line: usize,
         column: usize,
         anchor: usize,
+        tagged: bool,
+        tag: CollectionTag,
         items: Vec<Rc<Node>>,
     },
     Map {
         line: usize,
         column: usize,
         anchor: usize,
+        tagged: bool,
+        tag: CollectionTag,
         pairs: Vec<(Rc<Node>, Rc<Node>)>,
         key: Option<Rc<Node>>,
     },
@@ -217,6 +344,18 @@ fn same_key(a: &Node, b: &Node) -> bool {
     }
 }
 
+/// `Array.prototype.includes` over scalar values: `SameValueZero`.
+fn same_value_zero(a: &Node, b: &Node) -> bool {
+    match (&a.kind, &b.kind) {
+        (Kind::Scalar(Scalar::Number(x)), Kind::Scalar(Scalar::Number(y))) => {
+            x == y || (x.is_nan() && y.is_nan())
+        }
+        (Kind::Scalar(Scalar::Merge), Kind::Scalar(Scalar::Merge)) => false,
+        (Kind::Scalar(x), Kind::Scalar(y)) => x == y,
+        _ => false,
+    }
+}
+
 fn resolved(node: &Node) -> &Node {
     match &node.kind {
         Kind::Alias(target) => resolved(target),
@@ -225,6 +364,8 @@ fn resolved(node: &Node) -> &Node {
 }
 
 struct Composer {
+    /// The text, by character, as saphyr's markers count: `!<!>` and `!` are one tag to saphyr.
+    source: Vec<char>,
     anchors: Vec<(usize, Rc<Node>)>,
     stack: Vec<Frame>,
     root: Option<Rc<Node>>,
@@ -259,13 +400,158 @@ impl Composer {
         }
     }
 
-    fn unresolved_tag(&mut self, line: usize, column: usize, tag: &Tag) {
+    fn unresolved_tag(&mut self, line: usize, column: usize, name: &str) {
         self.warnings.push(problem(
             line,
             column,
             "TAG_RESOLVE_FAILED",
-            &format!("Unresolved tag: {}", tag_name(tag)),
+            &format!("Unresolved tag: {name}"),
         ));
+    }
+
+    /// The tag's full name, or `None` where yaml's `directives.tagName` refuses it: `!<!>` and
+    /// `!<!!>`, which saphyr hands over as the non-specific `!` and `!!`.
+    fn tag_of(
+        &mut self,
+        tag: Option<&Tag>,
+        span: &Span,
+        line: usize,
+        column: usize,
+    ) -> Option<String> {
+        let name = tag_name(tag?);
+        if name == "!" || name == "!!" {
+            let written: String = self
+                .source
+                .iter()
+                .skip(span.start.index())
+                .take(span.end.index().saturating_sub(span.start.index()).max(5))
+                .collect();
+            let verbatim = format!("!<{name}>");
+            if written.contains(&verbatim) {
+                self.errors.push(problem(
+                    line,
+                    column,
+                    "TAG_RESOLVE_FAILED",
+                    &format!("Verbatim tags aren't resolved, so {verbatim} is invalid."),
+                ));
+                return None;
+            }
+        }
+        Some(name)
+    }
+
+    /// yaml's checks of a `!!set`, `!!omap` or `!!pairs` once the collection is read.
+    fn tagged_map(&mut self, line: usize, column: usize, pairs: Vec<(Rc<Node>, Rc<Node>)>) -> Kind {
+        let all_null = pairs
+            .iter()
+            .all(|(_, value)| !value.tagged && matches!(value.kind, Kind::Scalar(Scalar::Null)));
+        if all_null {
+            return Kind::Opaque {
+                pairs,
+                keys_only: true,
+            };
+        }
+        self.errors.push(problem(
+            line,
+            column,
+            "TAG_RESOLVE_FAILED",
+            "Set items must all have null values",
+        ));
+        Kind::Map(pairs)
+    }
+
+    fn tagged_seq(
+        &mut self,
+        line: usize,
+        column: usize,
+        tag: CollectionTag,
+        items: Vec<Rc<Node>>,
+    ) -> Kind {
+        let null = || {
+            Rc::new(Node {
+                line,
+                column,
+                anchored: false,
+                tagged: false,
+                kind: Kind::Scalar(Scalar::Null),
+            })
+        };
+        // yaml's `resolvePairs`: a one-entry map is its pair; anything else is a key with no value.
+        let mut pairs = Vec::with_capacity(items.len());
+        for item in items {
+            match &item.kind {
+                Kind::Map(entries) => {
+                    if entries.len() > 1 {
+                        self.errors.push(problem(
+                            line,
+                            column,
+                            "TAG_RESOLVE_FAILED",
+                            "Each pair must have its own sequence indicator",
+                        ));
+                    }
+                    pairs.push(entries.first().map_or_else(
+                        || (null(), null()),
+                        |(key, value)| (Rc::clone(key), Rc::clone(value)),
+                    ));
+                }
+                _ => pairs.push((item, null())),
+            }
+        }
+        if tag == CollectionTag::Pairs {
+            return Kind::Seq(
+                pairs
+                    .into_iter()
+                    .map(|pair| {
+                        Rc::new(Node {
+                            line,
+                            column,
+                            anchored: false,
+                            tagged: false,
+                            kind: Kind::Map(vec![pair]),
+                        })
+                    })
+                    .collect(),
+            );
+        }
+        let mut seen: Vec<&Node> = Vec::new();
+        for (key, _) in &pairs {
+            if !matches!(key.kind, Kind::Scalar(_)) {
+                continue;
+            }
+            if seen.iter().any(|one| same_value_zero(one, key)) {
+                let name = js_string(key).unwrap_or_default();
+                self.errors.push(problem(
+                    line,
+                    column,
+                    "TAG_RESOLVE_FAILED",
+                    &format!("Ordered maps must not include duplicate keys: {name}"),
+                ));
+            } else {
+                seen.push(key);
+            }
+        }
+        Kind::Opaque {
+            pairs,
+            keys_only: false,
+        }
+    }
+
+    fn collection_start(
+        &mut self,
+        tag: Option<&Tag>,
+        span: &Span,
+        line: usize,
+        column: usize,
+        map: bool,
+    ) -> CollectionTag {
+        let Some(name) = self.tag_of(tag, span, line, column) else {
+            return CollectionTag::Plain;
+        };
+        let (tag, problem_of) = collection_tag(&name, map);
+        if let Some((code, message, _)) = problem_of {
+            self.warnings.push(problem(line, column, code, &message));
+        }
+        tag
     }
 
     fn anchor(&mut self, id: usize, node: &Rc<Node>) {
@@ -290,44 +576,61 @@ impl Composer {
                 Ok(())
             }
             Event::Scalar(text, style, anchor, tag) => {
-                let scalar = match &tag {
-                    Some(tag) => resolve_tagged(&text, tag).unwrap_or_else(|| {
-                        self.unresolved_tag(line, column, tag);
-                        Scalar::String(text.to_string())
-                    }),
-                    None if style == ScalarStyle::Plain && text == "<<" => Scalar::Merge,
-                    None if style == ScalarStyle::Plain => resolve_plain(&text),
-                    None => Scalar::String(text.into_owned()),
+                let tagged = tag.is_some();
+                let name = self.tag_of(tag.as_deref(), span, line, column);
+                let kind = match name.as_deref() {
+                    Some("!") => Kind::Scalar(Scalar::String(text.to_string())),
+                    Some(name) => match resolve_tagged(&text, name) {
+                        Tagged::Resolved(kind) => kind,
+                        Tagged::Unresolved => {
+                            self.unresolved_tag(line, column, name);
+                            Kind::Scalar(Scalar::String(text.to_string()))
+                        }
+                        Tagged::Refused(message) => {
+                            self.errors
+                                .push(problem(line, column, "TAG_RESOLVE_FAILED", message));
+                            Kind::Scalar(Scalar::String(text.to_string()))
+                        }
+                    },
+                    None if style == ScalarStyle::Plain && text == "<<" => {
+                        Kind::Scalar(Scalar::Merge)
+                    }
+                    None if style == ScalarStyle::Plain => Kind::Scalar(resolve_plain(&text)),
+                    None => Kind::Scalar(Scalar::String(text.into_owned())),
                 };
                 let node = Rc::new(Node {
                     line,
                     column,
-                    kind: Kind::Scalar(scalar),
+                    anchored: anchor > 0,
+                    tagged,
+                    kind,
                 });
                 self.anchor(anchor, &node);
                 self.place(node);
                 Ok(())
             }
             Event::SequenceStart(anchor, tag) => {
-                if let Some(tag) = tag.filter(|one| !(one.handle == CORE && one.suffix == "seq")) {
-                    self.unresolved_tag(line, column, &tag);
-                }
+                let tagged = tag.is_some();
+                let tag = self.collection_start(tag.as_deref(), span, line, column, false);
                 self.stack.push(Frame::Seq {
                     line,
                     column,
                     anchor,
+                    tagged,
+                    tag,
                     items: Vec::new(),
                 });
                 Ok(())
             }
             Event::MappingStart(anchor, tag) => {
-                if let Some(tag) = tag.filter(|one| !(one.handle == CORE && one.suffix == "map")) {
-                    self.unresolved_tag(line, column, &tag);
-                }
+                let tagged = tag.is_some();
+                let tag = self.collection_start(tag.as_deref(), span, line, column, true);
                 self.stack.push(Frame::Map {
                     line,
                     column,
                     anchor,
+                    tagged,
+                    tag,
                     pairs: Vec::new(),
                     key: None,
                 });
@@ -339,12 +642,22 @@ impl Composer {
                         line,
                         column,
                         anchor,
+                        tagged,
+                        tag,
                         items,
                     }) => {
+                        let kind = match tag {
+                            CollectionTag::Plain | CollectionTag::Set => Kind::Seq(items),
+                            CollectionTag::Omap | CollectionTag::Pairs => {
+                                self.tagged_seq(line, column, tag, items)
+                            }
+                        };
                         let node = Rc::new(Node {
                             line,
                             column,
-                            kind: Kind::Seq(items),
+                            anchored: anchor > 0,
+                            tagged,
+                            kind,
                         });
                         self.anchor(anchor, &node);
                         node
@@ -353,13 +666,22 @@ impl Composer {
                         line,
                         column,
                         anchor,
+                        tagged,
+                        tag,
                         pairs,
                         ..
                     }) => {
+                        let kind = if tag == CollectionTag::Set {
+                            self.tagged_map(line, column, pairs)
+                        } else {
+                            Kind::Map(pairs)
+                        };
                         let node = Rc::new(Node {
                             line,
                             column,
-                            kind: Kind::Map(pairs),
+                            anchored: anchor > 0,
+                            tagged,
+                            kind,
                         });
                         self.anchor(anchor, &node);
                         node
@@ -384,6 +706,8 @@ impl Composer {
                 self.place(Rc::new(Node {
                     line,
                     column,
+                    anchored: false,
+                    tagged: false,
                     kind: Kind::Alias(target),
                 }));
                 Ok(())
@@ -395,6 +719,7 @@ impl Composer {
 
 fn compose(text: &str) -> Result<Option<Rc<Node>>, YamlError> {
     let mut composer = Composer {
+        source: text.chars().collect(),
         anchors: Vec::new(),
         stack: Vec::new(),
         root: None,
@@ -484,58 +809,180 @@ fn locator_key(node: &Node) -> Option<String> {
     }
 }
 
-fn merge_into(object: &mut Object, source: &Node) -> Result<(), YamlError> {
-    let refuse = || YamlError::Compose("Merge sources must be maps or map aliases".to_owned());
-    let merge_one = |object: &mut Object, one: &Node| -> Result<(), YamlError> {
-        let Value::Object(fields) = to_value(resolved(one))? else {
-            return Err(refuse());
-        };
-        if !matches!(resolved(one).kind, Kind::Map(_)) {
-            return Err(refuse());
+/// yaml's default `maxAliasCount`, which `readManifestFile` leaves as it is.
+const MAX_ALIAS_COUNT: f64 = 100.0;
+
+/// What yaml keeps per anchored node while it converts a document (`ctx.anchors`).
+struct AnchorData {
+    count: f64,
+    alias_count: f64,
+    res: Option<Value>,
+}
+
+/// yaml's `toJS` over the composed tree: an anchored node's value is converted once and handed
+/// to each alias, and every alias is counted against `maxAliasCount` as yaml counts it, so a
+/// document built to expand without bound is refused with yaml's sentence rather than expanded.
+struct Converter {
+    anchors: HashMap<*const Node, AnchorData>,
+}
+
+impl Converter {
+    /// yaml's `toJS(node)`: an anchored node is registered afresh before it is converted.
+    fn convert(&mut self, node: &Node) -> Result<Value, YamlError> {
+        if !node.anchored || matches!(node.kind, Kind::Alias(_)) {
+            return self.convert_node(node);
         }
+        let key: *const Node = node;
+        self.anchors.insert(
+            key,
+            AnchorData {
+                count: 1.0,
+                alias_count: 0.0,
+                res: None,
+            },
+        );
+        let value = self.convert_node(node)?;
+        if let Some(data) = self.anchors.get_mut(&key) {
+            data.res = Some(value.clone());
+        }
+        Ok(value)
+    }
+
+    /// yaml's `node.toJSON(…)`.
+    fn convert_node(&mut self, node: &Node) -> Result<Value, YamlError> {
+        match &node.kind {
+            Kind::Alias(target) => self.alias(target),
+            Kind::Scalar(Scalar::Null) => Ok(Value::Null),
+            Kind::Scalar(Scalar::Bool(value)) => Ok(Value::Bool(*value)),
+            Kind::Scalar(Scalar::Number(value)) => Ok(Value::Number(*value)),
+            Kind::Scalar(Scalar::String(text)) => Ok(Value::String(text.clone())),
+            Kind::Scalar(Scalar::Merge) => Ok(Value::String("<<".to_owned())),
+            Kind::Bytes(bytes) => {
+                let mut object = Object::new();
+                for (index, byte) in bytes.iter().enumerate() {
+                    object.insert(index.to_string(), Value::Number(f64::from(*byte)));
+                }
+                Ok(Value::Object(object))
+            }
+            Kind::Date => Ok(Value::Object(Object::new())),
+            Kind::Opaque { pairs, keys_only } => {
+                for (key, value) in pairs {
+                    self.convert(key)?;
+                    if !keys_only {
+                        self.convert(value)?;
+                    }
+                }
+                Ok(Value::Object(Object::new()))
+            }
+            Kind::Seq(items) => {
+                let mut values = Vec::with_capacity(items.len());
+                for item in items {
+                    values.push(self.convert(item)?);
+                }
+                Ok(Value::Array(values))
+            }
+            Kind::Map(pairs) => {
+                let mut object = Object::new();
+                for (key, value) in pairs {
+                    if matches!(key.kind, Kind::Scalar(Scalar::Merge)) {
+                        self.merge_into(&mut object, value)?;
+                    } else {
+                        let key = key_string(key)?;
+                        let value = self.convert(value)?;
+                        object.insert(key, value);
+                    }
+                }
+                Ok(Value::Object(object))
+            }
+        }
+    }
+
+    /// `Alias.toJSON`: the anchor's value, after counting this alias.
+    fn alias(&mut self, target: &Rc<Node>) -> Result<Value, YamlError> {
+        let key: *const Node = Rc::as_ptr(target);
+        if !self.anchors.contains_key(&key) {
+            self.convert(target)?;
+        }
+        let alias_count = match self.anchors.get(&key) {
+            Some(data) if data.alias_count == 0.0 => self.alias_count_of(target),
+            Some(data) => data.alias_count,
+            None => 0.0,
+        };
+        let Some(data) = self.anchors.get_mut(&key) else {
+            return Err(YamlError::Compose(
+                "This should not happen: Alias anchor was not resolved?".to_owned(),
+            ));
+        };
+        data.count += 1.0;
+        data.alias_count = alias_count;
+        if data.count * data.alias_count > MAX_ALIAS_COUNT {
+            return Err(YamlError::Compose(
+                "Excessive alias count indicates a resource exhaustion attack".to_owned(),
+            ));
+        }
+        data.res.clone().ok_or_else(|| {
+            YamlError::Compose("This should not happen: Alias anchor was not resolved?".to_owned())
+        })
+    }
+
+    /// yaml's `getAliasCount`.
+    fn alias_count_of(&self, node: &Node) -> f64 {
+        match &node.kind {
+            Kind::Alias(target) => self
+                .anchors
+                .get(&Rc::as_ptr(target))
+                .map_or(0.0, |data| data.count * data.alias_count),
+            Kind::Seq(items) => items
+                .iter()
+                .map(|item| self.alias_count_of(item))
+                .fold(0.0, f64::max),
+            Kind::Map(pairs) | Kind::Opaque { pairs, .. } => pairs
+                .iter()
+                .map(|(key, value)| self.alias_count_of(key).max(self.alias_count_of(value)))
+                .fold(0.0, f64::max),
+            Kind::Scalar(_) | Kind::Bytes(_) | Kind::Date => 1.0,
+        }
+    }
+
+    /// yaml's `addMergeToJSMap`: an alias is followed without being counted, a sequence merges
+    /// each map in turn, and a merged map is converted afresh (`source.toJSON`), so the aliases
+    /// inside it are counted again.
+    fn merge_into(&mut self, object: &mut Object, source: &Node) -> Result<(), YamlError> {
+        match &resolved(source).kind {
+            Kind::Seq(items) => {
+                for item in items {
+                    self.merge_one(object, item)?;
+                }
+                Ok(())
+            }
+            _ => self.merge_one(object, source),
+        }
+    }
+
+    fn merge_one(&mut self, object: &mut Object, one: &Node) -> Result<(), YamlError> {
+        let source = resolved(one);
+        if !matches!(source.kind, Kind::Map(_)) {
+            return Err(YamlError::Compose(
+                "Merge sources must be maps or map aliases".to_owned(),
+            ));
+        }
+        let Value::Object(fields) = self.convert_node(source)? else {
+            return Ok(());
+        };
         for (key, value) in fields {
             if !object.contains_key(&key) {
                 object.insert(key, value);
             }
         }
         Ok(())
-    };
-    match &resolved(source).kind {
-        Kind::Seq(items) => {
-            for item in items {
-                merge_one(object, item)?;
-            }
-            Ok(())
-        }
-        _ => merge_one(object, source),
     }
 }
 
 fn to_value(node: &Node) -> Result<Value, YamlError> {
-    match &node.kind {
-        Kind::Alias(target) => to_value(target),
-        Kind::Scalar(Scalar::Null) => Ok(Value::Null),
-        Kind::Scalar(Scalar::Bool(value)) => Ok(Value::Bool(*value)),
-        Kind::Scalar(Scalar::Number(value)) => Ok(Value::Number(*value)),
-        Kind::Scalar(Scalar::String(text)) => Ok(Value::String(text.clone())),
-        Kind::Scalar(Scalar::Merge) => Ok(Value::String("<<".to_owned())),
-        Kind::Seq(items) => items
-            .iter()
-            .map(|item| to_value(item))
-            .collect::<Result<Vec<_>, _>>()
-            .map(Value::Array),
-        Kind::Map(pairs) => {
-            let mut object = Object::new();
-            for (key, value) in pairs {
-                if matches!(key.kind, Kind::Scalar(Scalar::Merge)) {
-                    merge_into(&mut object, value)?;
-                } else {
-                    object.insert(key_string(key)?, to_value(value)?);
-                }
-            }
-            Ok(Value::Object(object))
-        }
+    Converter {
+        anchors: HashMap::new(),
     }
+    .convert(node)
 }
 
 /// The locator over the tree as written: a map key is reported at the key, a sequence item at
@@ -592,6 +1039,44 @@ pub fn parse_yaml(text: &str) -> Result<YamlDocument, YamlError> {
 #[cfg(test)]
 mod tests {
     use super::{YamlError, parse_yaml};
+
+    /// Every text in the table answers as yaml does: the same problems, or the same value.
+    #[test]
+    fn resolves_tags_as_yaml_does() {
+        let table: Vec<serde_json::Value> =
+            serde_json::from_str(include_str!("../../../../tests/fixtures/yaml/tags.json"))
+                .unwrap();
+        let mut differ = Vec::new();
+        for case in &table {
+            let text = case["text"].as_str().unwrap();
+            let expected = if let Some(problems) = case.get("problems") {
+                problems
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .map(|one| one.as_str().unwrap().to_owned())
+                    .collect::<Vec<_>>()
+                    .join("\n")
+            } else if let Some(thrown) = case.get("thrown") {
+                format!("thrown: {}", thrown.as_str().unwrap())
+            } else {
+                serde_json::to_string(&case["value"]).unwrap()
+            };
+            let actual = match parse_yaml(text) {
+                Ok(document) => document.value.to_json_string(),
+                Err(YamlError::Parse(problems)) => problems
+                    .iter()
+                    .map(|one| format!("{}:{} {}: {}", one.line, one.column, one.code, one.message))
+                    .collect::<Vec<_>>()
+                    .join("\n"),
+                Err(YamlError::Compose(message)) => format!("thrown: {message}"),
+            };
+            if actual != expected {
+                differ.push(format!("{text:?}\n  yaml: {expected}\n  rust: {actual}"));
+            }
+        }
+        assert!(differ.is_empty(), "{}", differ.join("\n"));
+    }
     use crate::kernel::manifest_path::ManifestPosition;
     use crate::manifest_path;
 

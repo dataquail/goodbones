@@ -1,0 +1,4 @@
+{
+  "manifest": "../../../manifests/e2e/baseline-round-trip-c88a2413",
+  "evaluation": "../../../evaluations/probes/e2e-baseline-round-trip-c88a2413"
+}

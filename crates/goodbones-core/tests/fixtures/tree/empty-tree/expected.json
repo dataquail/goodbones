@@ -1,0 +1,218 @@
+{
+  "probeFacts": [
+    {
+      "file": "src/zzprobe.ts",
+      "source": "eval(\"x\");",
+      "facts": {
+        "specifiers": [],
+        "bindings": [],
+        "memberSites": [
+          {
+            "file": "src/zzprobe.ts",
+            "subject": "calls",
+            "name": "eval"
+          }
+        ],
+        "exportSites": []
+      }
+    }
+  ],
+  "walked": [],
+  "check": {
+    "version": 1,
+    "files": 0,
+    "outside": 0,
+    "roots": [
+      "."
+    ],
+    "ok": false,
+    "manifest": {
+      "path": "architecture.yaml",
+      "sha256": "ba8fd490ac7bef97a9f2ef8183f293538225097d2d4add5c533e5566eb9b86ff"
+    },
+    "violations": [],
+    "unresolved": [],
+    "stale": [],
+    "coverage": {
+      "imports": {
+        "covered": 0,
+        "total": 0,
+        "floor": 0.9,
+        "ceiling": 0
+      },
+      "structure": {
+        "covered": 0,
+        "total": 0
+      },
+      "members": {
+        "covered": 0,
+        "total": 0,
+        "floor": 0.5
+      },
+      "surface": {
+        "covered": 0,
+        "total": 0,
+        "floor": 0,
+        "ceiling": 20
+      },
+      "graph": {
+        "covered": 0,
+        "total": 0,
+        "floor": 1
+      }
+    },
+    "conformance": {
+      "residue": {
+        "count": 0,
+        "ceiling": 0
+      },
+      "vacant": {
+        "count": 5,
+        "ceiling": 1
+      },
+      "slack": {
+        "count": 0,
+        "ceiling": 0
+      },
+      "concentration": {
+        "count": 0,
+        "ceiling": 2
+      }
+    },
+    "adoption": {
+      "unrestricted": [],
+      "partial": []
+    },
+    "campaigns": []
+  },
+  "snapshot": {
+    "version": 2,
+    "manifest": {
+      "path": "architecture.yaml",
+      "sha256": "ba8fd490ac7bef97a9f2ef8183f293538225097d2d4add5c533e5566eb9b86ff"
+    },
+    "roots": [
+      "."
+    ],
+    "files": 0,
+    "outside": 0,
+    "ok": false,
+    "coverage": {
+      "imports": {
+        "covered": 0,
+        "total": 0,
+        "floor": 0.9,
+        "ceiling": 0
+      },
+      "structure": {
+        "covered": 0,
+        "total": 0
+      },
+      "members": {
+        "covered": 0,
+        "total": 0,
+        "floor": 0.5
+      },
+      "surface": {
+        "covered": 0,
+        "total": 0,
+        "floor": 0,
+        "ceiling": 20
+      },
+      "graph": {
+        "covered": 0,
+        "total": 0,
+        "floor": 1
+      }
+    },
+    "conformance": {
+      "residue": {
+        "count": 0,
+        "ceiling": 0
+      },
+      "vacant": {
+        "count": 5,
+        "ceiling": 1
+      },
+      "slack": {
+        "count": 0,
+        "ceiling": 0
+      },
+      "concentration": {
+        "count": 0,
+        "ceiling": 2
+      }
+    },
+    "residue": {
+      "files": [],
+      "folders": []
+    },
+    "vacant": [
+      {
+        "node": "src",
+        "allowances": 3
+      },
+      {
+        "node": "src/domain",
+        "allowances": 3
+      },
+      {
+        "node": "src/app",
+        "allowances": 3
+      },
+      {
+        "node": "src/lib",
+        "allowances": 3
+      },
+      {
+        "node": "src/ghost",
+        "allowances": 2
+      }
+    ],
+    "violations": [],
+    "unresolved": [],
+    "stale": [],
+    "baseline": {
+      "size": 0
+    },
+    "cycles": 0,
+    "slack": [],
+    "concentration": [],
+    "adoption": {
+      "unrestricted": [],
+      "partial": []
+    },
+    "campaigns": []
+  },
+  "coverage": {
+    "walked": 0,
+    "outside": 0,
+    "coverage": {
+      "files": 0,
+      "imports": {
+        "covered": 0,
+        "total": 0
+      },
+      "structure": {
+        "enumerated": 0,
+        "open": 0,
+        "total": 0
+      },
+      "members": {
+        "covered": 0,
+        "total": 0
+      },
+      "surface": {
+        "covered": 0,
+        "total": 0
+      },
+      "graph": {
+        "covered": 0,
+        "total": 0
+      }
+    }
+  },
+  "baselineFile": "{\n  \"version\": 1,\n  \"entries\": []\n}\n",
+  "cycles": [],
+  "heights": {}
+}

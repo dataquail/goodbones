@@ -1,0 +1,296 @@
+{
+  "probeFacts": [],
+  "walked": [
+    "ui/zz.svelte",
+    "ui/zzprobe.ts",
+    "ui/zzprobe/stray.ts"
+  ],
+  "check": {
+    "version": 1,
+    "files": 3,
+    "outside": 0,
+    "roots": [
+      "."
+    ],
+    "ok": false,
+    "manifest": {
+      "path": "architecture.yaml",
+      "sha256": "6bdf39c3b7b0ad444d5df493f39aacad19b0df20c1f11f53bc0cedbbc9af8756"
+    },
+    "violations": [
+      {
+        "kind": "graph",
+        "ruleName": "no-orphans",
+        "message": "Nothing imports this.",
+        "file": "ui/zz.svelte",
+        "subject": null,
+        "fingerprint": "graph|no-orphans|ui/zz.svelte|",
+        "baselined": false,
+        "ledgered": false
+      },
+      {
+        "kind": "graph",
+        "ruleName": "no-orphans",
+        "message": "Nothing imports this.",
+        "file": "ui/zzprobe.ts",
+        "subject": null,
+        "fingerprint": "graph|no-orphans|ui/zzprobe.ts|",
+        "baselined": false,
+        "ledgered": false
+      },
+      {
+        "kind": "graph",
+        "ruleName": "no-orphans",
+        "message": "Nothing imports this.",
+        "file": "ui/zzprobe/stray.ts",
+        "subject": null,
+        "fingerprint": "graph|no-orphans|ui/zzprobe/stray.ts|",
+        "baselined": false,
+        "ledgered": false
+      },
+      {
+        "kind": "structure",
+        "ruleName": "ui/*.svelte/requires",
+        "message": "A component owes its story.",
+        "file": "ui/zz.svelte",
+        "subject": "ui/zz.stories.svelte",
+        "fingerprint": "structure|ui/*.svelte/requires|ui/zz.svelte|ui/zz.stories.svelte",
+        "baselined": false,
+        "ledgered": false
+      },
+      {
+        "kind": "import",
+        "ruleName": "ui/imports",
+        "message": "ui/ may reach only itself.",
+        "file": "ui/zzprobe.ts",
+        "subject": "packages/zzprobe/nowhere.ts",
+        "fingerprint": "import|ui/imports|ui/zzprobe.ts|packages/zzprobe/nowhere.ts",
+        "baselined": false,
+        "ledgered": false
+      },
+      {
+        "kind": "structure",
+        "ruleName": "ui/taxonomy",
+        "message": "ui/ admits components, their stories and their helpers.",
+        "file": "ui/zzprobe/stray.ts",
+        "subject": "ui/zzprobe",
+        "fingerprint": "structure|ui/taxonomy|ui/zzprobe/stray.ts|ui/zzprobe",
+        "baselined": false,
+        "ledgered": false
+      }
+    ],
+    "unresolved": [],
+    "stale": [],
+    "coverage": {
+      "imports": {
+        "covered": 3,
+        "total": 3
+      },
+      "structure": {
+        "covered": 2,
+        "total": 3
+      },
+      "members": {
+        "covered": 0,
+        "total": 3
+      },
+      "surface": {
+        "covered": 0,
+        "total": 3
+      },
+      "graph": {
+        "covered": 3,
+        "total": 3
+      }
+    },
+    "conformance": {
+      "residue": {
+        "count": 0
+      },
+      "vacant": {
+        "count": 0
+      },
+      "slack": {
+        "count": 1
+      },
+      "concentration": {
+        "count": 0
+      }
+    },
+    "adoption": {
+      "unrestricted": [],
+      "partial": []
+    },
+    "campaigns": []
+  },
+  "snapshot": {
+    "version": 2,
+    "manifest": {
+      "path": "architecture.yaml",
+      "sha256": "6bdf39c3b7b0ad444d5df493f39aacad19b0df20c1f11f53bc0cedbbc9af8756"
+    },
+    "roots": [
+      "."
+    ],
+    "files": 3,
+    "outside": 0,
+    "ok": false,
+    "coverage": {
+      "imports": {
+        "covered": 3,
+        "total": 3
+      },
+      "structure": {
+        "covered": 2,
+        "total": 3
+      },
+      "members": {
+        "covered": 0,
+        "total": 3
+      },
+      "surface": {
+        "covered": 0,
+        "total": 3
+      },
+      "graph": {
+        "covered": 3,
+        "total": 3
+      }
+    },
+    "conformance": {
+      "residue": {
+        "count": 0
+      },
+      "vacant": {
+        "count": 0
+      },
+      "slack": {
+        "count": 1
+      },
+      "concentration": {
+        "count": 0
+      }
+    },
+    "residue": {
+      "files": [],
+      "folders": []
+    },
+    "vacant": [],
+    "violations": [
+      {
+        "kind": "graph",
+        "ruleName": "no-orphans",
+        "message": "Nothing imports this.",
+        "file": "ui/zz.svelte",
+        "subject": null,
+        "fingerprint": "graph|no-orphans|ui/zz.svelte|",
+        "baselined": false,
+        "ledgered": false
+      },
+      {
+        "kind": "graph",
+        "ruleName": "no-orphans",
+        "message": "Nothing imports this.",
+        "file": "ui/zzprobe.ts",
+        "subject": null,
+        "fingerprint": "graph|no-orphans|ui/zzprobe.ts|",
+        "baselined": false,
+        "ledgered": false
+      },
+      {
+        "kind": "graph",
+        "ruleName": "no-orphans",
+        "message": "Nothing imports this.",
+        "file": "ui/zzprobe/stray.ts",
+        "subject": null,
+        "fingerprint": "graph|no-orphans|ui/zzprobe/stray.ts|",
+        "baselined": false,
+        "ledgered": false
+      },
+      {
+        "kind": "import",
+        "ruleName": "ui/imports",
+        "message": "ui/ may reach only itself.",
+        "file": "ui/zzprobe.ts",
+        "subject": "packages/zzprobe/nowhere.ts",
+        "fingerprint": "import|ui/imports|ui/zzprobe.ts|packages/zzprobe/nowhere.ts",
+        "baselined": false,
+        "ledgered": false
+      },
+      {
+        "kind": "structure",
+        "ruleName": "ui/*.svelte/requires",
+        "message": "A component owes its story.",
+        "file": "ui/zz.svelte",
+        "subject": "ui/zz.stories.svelte",
+        "fingerprint": "structure|ui/*.svelte/requires|ui/zz.svelte|ui/zz.stories.svelte",
+        "baselined": false,
+        "ledgered": false
+      },
+      {
+        "kind": "structure",
+        "ruleName": "ui/taxonomy",
+        "message": "ui/ admits components, their stories and their helpers.",
+        "file": "ui/zzprobe/stray.ts",
+        "subject": "ui/zzprobe",
+        "fingerprint": "structure|ui/taxonomy|ui/zzprobe/stray.ts|ui/zzprobe",
+        "baselined": false,
+        "ledgered": false
+      }
+    ],
+    "unresolved": [],
+    "stale": [],
+    "baseline": {
+      "size": 0
+    },
+    "cycles": 0,
+    "slack": [
+      {
+        "node": "ui",
+        "kind": "allow",
+        "entry": "ui/**"
+      }
+    ],
+    "concentration": [],
+    "adoption": {
+      "unrestricted": [],
+      "partial": []
+    },
+    "campaigns": []
+  },
+  "coverage": {
+    "walked": 3,
+    "outside": 0,
+    "coverage": {
+      "files": 3,
+      "imports": {
+        "covered": 3,
+        "total": 3
+      },
+      "structure": {
+        "enumerated": 2,
+        "open": 0,
+        "total": 3
+      },
+      "members": {
+        "covered": 0,
+        "total": 3
+      },
+      "surface": {
+        "covered": 0,
+        "total": 3
+      },
+      "graph": {
+        "covered": 3,
+        "total": 3
+      }
+    }
+  },
+  "baselineFile": "{\n  \"version\": 1,\n  \"entries\": [\n    \"graph|no-orphans|ui/zz.svelte|\",\n    \"graph|no-orphans|ui/zzprobe.ts|\",\n    \"graph|no-orphans|ui/zzprobe/stray.ts|\",\n    \"import|ui/imports|ui/zzprobe.ts|packages/zzprobe/nowhere.ts\",\n    \"structure|ui/*.svelte/requires|ui/zz.svelte|ui/zz.stories.svelte\",\n    \"structure|ui/taxonomy|ui/zzprobe/stray.ts|ui/zzprobe\"\n  ]\n}\n",
+  "cycles": [],
+  "heights": {
+    "ui/zz.svelte": 0,
+    "ui/zzprobe.ts": 0,
+    "ui/zzprobe/stray.ts": 0
+  }
+}

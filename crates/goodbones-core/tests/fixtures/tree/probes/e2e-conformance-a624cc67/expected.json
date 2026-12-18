@@ -1,0 +1,238 @@
+{
+  "probeFacts": [],
+  "walked": [
+    "src/ghost/zzprobe-stray.ts",
+    "src/ghost/zzprobe.ts",
+    "src/zzprobe-stray.ts",
+    "src/zzprobe.ts"
+  ],
+  "check": {
+    "version": 1,
+    "files": 4,
+    "outside": 0,
+    "roots": [
+      "."
+    ],
+    "ok": false,
+    "manifest": {
+      "path": "architecture.yaml",
+      "sha256": "18ae5933875c6023cb0902e9bea844eafc7dc6e81f9ec22118304c6864ce1b2d"
+    },
+    "violations": [
+      {
+        "kind": "import",
+        "ruleName": "src/ghost/imports",
+        "message": "m",
+        "file": "src/ghost/zzprobe.ts",
+        "subject": "packages/zzprobe/nowhere.ts",
+        "fingerprint": "import|src/ghost/imports|src/ghost/zzprobe.ts|packages/zzprobe/nowhere.ts",
+        "baselined": false,
+        "ledgered": false
+      },
+      {
+        "kind": "import",
+        "ruleName": "src/imports",
+        "message": "Not on the allowlist.",
+        "file": "src/zzprobe.ts",
+        "subject": "packages/zzprobe/nowhere.ts",
+        "fingerprint": "import|src/imports|src/zzprobe.ts|packages/zzprobe/nowhere.ts",
+        "baselined": false,
+        "ledgered": false
+      }
+    ],
+    "unresolved": [],
+    "stale": [],
+    "coverage": {
+      "imports": {
+        "covered": 4,
+        "total": 4
+      },
+      "structure": {
+        "covered": 0,
+        "total": 4
+      },
+      "members": {
+        "covered": 0,
+        "total": 4
+      },
+      "surface": {
+        "covered": 0,
+        "total": 4
+      },
+      "graph": {
+        "covered": 4,
+        "total": 4
+      }
+    },
+    "conformance": {
+      "residue": {
+        "count": 0
+      },
+      "vacant": {
+        "count": 0
+      },
+      "slack": {
+        "count": 5
+      },
+      "concentration": {
+        "count": 0
+      }
+    },
+    "adoption": {
+      "unrestricted": [],
+      "partial": []
+    },
+    "campaigns": []
+  },
+  "snapshot": {
+    "version": 2,
+    "manifest": {
+      "path": "architecture.yaml",
+      "sha256": "18ae5933875c6023cb0902e9bea844eafc7dc6e81f9ec22118304c6864ce1b2d"
+    },
+    "roots": [
+      "."
+    ],
+    "files": 4,
+    "outside": 0,
+    "ok": false,
+    "coverage": {
+      "imports": {
+        "covered": 4,
+        "total": 4
+      },
+      "structure": {
+        "covered": 0,
+        "total": 4
+      },
+      "members": {
+        "covered": 0,
+        "total": 4
+      },
+      "surface": {
+        "covered": 0,
+        "total": 4
+      },
+      "graph": {
+        "covered": 4,
+        "total": 4
+      }
+    },
+    "conformance": {
+      "residue": {
+        "count": 0
+      },
+      "vacant": {
+        "count": 0
+      },
+      "slack": {
+        "count": 5
+      },
+      "concentration": {
+        "count": 0
+      }
+    },
+    "residue": {
+      "files": [],
+      "folders": []
+    },
+    "vacant": [],
+    "violations": [
+      {
+        "kind": "import",
+        "ruleName": "src/ghost/imports",
+        "message": "m",
+        "file": "src/ghost/zzprobe.ts",
+        "subject": "packages/zzprobe/nowhere.ts",
+        "fingerprint": "import|src/ghost/imports|src/ghost/zzprobe.ts|packages/zzprobe/nowhere.ts",
+        "baselined": false,
+        "ledgered": false
+      },
+      {
+        "kind": "import",
+        "ruleName": "src/imports",
+        "message": "Not on the allowlist.",
+        "file": "src/zzprobe.ts",
+        "subject": "packages/zzprobe/nowhere.ts",
+        "fingerprint": "import|src/imports|src/zzprobe.ts|packages/zzprobe/nowhere.ts",
+        "baselined": false,
+        "ledgered": false
+      }
+    ],
+    "unresolved": [],
+    "stale": [],
+    "baseline": {
+      "size": 0
+    },
+    "cycles": 0,
+    "slack": [
+      {
+        "node": "src",
+        "kind": "allow",
+        "entry": "src/**"
+      },
+      {
+        "node": "src",
+        "kind": "allow",
+        "entry": "node:**"
+      },
+      {
+        "node": "src",
+        "kind": "external",
+        "entry": "effect"
+      },
+      {
+        "node": "src/ghost",
+        "kind": "allow",
+        "entry": "src/**"
+      },
+      {
+        "node": "src/ghost",
+        "kind": "external",
+        "entry": "ghostpkg"
+      }
+    ],
+    "concentration": [],
+    "adoption": {
+      "unrestricted": [],
+      "partial": []
+    },
+    "campaigns": []
+  },
+  "coverage": {
+    "walked": 4,
+    "outside": 0,
+    "coverage": {
+      "files": 4,
+      "imports": {
+        "covered": 4,
+        "total": 4
+      },
+      "structure": {
+        "enumerated": 0,
+        "open": 4,
+        "total": 4
+      },
+      "members": {
+        "covered": 0,
+        "total": 4
+      },
+      "surface": {
+        "covered": 0,
+        "total": 4
+      },
+      "graph": {
+        "covered": 4,
+        "total": 4
+      }
+    }
+  },
+  "baselineFile": "{\n  \"version\": 1,\n  \"entries\": [\n    \"import|src/ghost/imports|src/ghost/zzprobe.ts|packages/zzprobe/nowhere.ts\",\n    \"import|src/imports|src/zzprobe.ts|packages/zzprobe/nowhere.ts\"\n  ]\n}\n",
+  "cycles": [],
+  "heights": {
+    "src/ghost/zzprobe-stray.ts": 0,
+    "src/ghost/zzprobe.ts": 0,
+    "src/zzprobe-stray.ts": 0,
+    "src/zzprobe.ts": 0
+  }
+}

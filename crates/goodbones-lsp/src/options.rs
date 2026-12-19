@@ -1,6 +1,7 @@
 //! What the client may set in `initializationOptions`, read one by one: a mistake in one is said,
 //! and takes nothing from the others. `commands` is the one that must not be lost, since it keeps
-//! a repository that is not trusted from running anything: whatever is not plainly a yes is a no.
+//! a repository that is not trusted from running anything: whatever is not plainly a yes is a no,
+//! and so is a key nobody reads, which may be how somebody wrote it.
 
 use serde_json::Value;
 
@@ -13,6 +14,8 @@ pub struct Options {
     /// What could not be read, to be said to the user.
     pub mistakes: Vec<String>,
 }
+
+const KEYS: [&str; 3] = ["roots", "config", "commands"];
 
 fn strings(value: &Value) -> Option<Vec<String>> {
     value
@@ -42,6 +45,15 @@ impl Options {
                 return out;
             }
         };
+        for key in fields.keys() {
+            if !KEYS.contains(&key.as_str()) {
+                out.commands = false;
+                let key = Value::from(key.as_str());
+                out.mistakes.push(format!(
+                    "{key} is not an option, so no command a campaign names is run. The options are `roots`, `config` and `commands`, at the top of initializationOptions."
+                ));
+            }
+        }
         // An editor with nothing to say may say so with a null, except of `commands`.
         if let Some(value) = fields.get("roots").filter(|one| !one.is_null()) {
             out.roots = strings(value);
@@ -58,7 +70,7 @@ impl Options {
             }
         }
         if let Some(value) = fields.get("commands") {
-            out.commands = value.as_bool().unwrap_or(false);
+            out.commands &= value.as_bool().unwrap_or(false);
             if !value.is_boolean() {
                 out.mistakes.push(
                     "`commands` must be true or false; no command a campaign names is run."
@@ -92,6 +104,28 @@ mod tests {
                 .mistakes
                 .is_empty()
         );
+    }
+
+    #[test]
+    fn a_key_nobody_reads_runs_no_command_and_is_named() {
+        for (value, key) in [
+            (json!({ "command": false }), "\"command\""),
+            (json!({ "Commands": false }), "\"Commands\""),
+            (
+                json!({ "goodbones": { "commands": false } }),
+                "\"goodbones\"",
+            ),
+            (
+                json!({ "initializationOptions": { "commands": false } }),
+                "\"initializationOptions\"",
+            ),
+            (json!({ "root": ["src"], "commands": true }), "\"root\""),
+        ] {
+            let options = Options::of(Some(&value));
+            assert!(!options.commands, "{value}");
+            assert_eq!(options.mistakes.len(), 1, "{value}");
+            assert!(options.mistakes[0].contains(key), "{:?}", options.mistakes);
+        }
     }
 
     #[test]

@@ -27,6 +27,7 @@ mod sites;
 #[cfg(test)]
 mod tests;
 mod text;
+mod transport;
 mod workspace;
 
 use std::process::ExitCode;
@@ -65,7 +66,15 @@ fn main() -> ExitCode {
         bounds: Bounds::default(),
     };
 
-    let (connection, threads) = Connection::stdio();
+    let first = match transport::until_initialize(&mut std::io::stdin().lock()) {
+        Ok(first) => first,
+        Err(error) => {
+            eprintln!("goodbones-lsp: {error}");
+            return ExitCode::FAILURE;
+        }
+    };
+    let (stdio, threads) = Connection::stdio();
+    let connection = transport::preceded_by(first, stdio);
     let served = server::run(&connection, environment);
     drop(connection);
     if let Err(error) = served {

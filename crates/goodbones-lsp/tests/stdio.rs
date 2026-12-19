@@ -288,3 +288,67 @@ fn a_command_does_not_outlive_the_server_however_it_ends() {
         std::fs::remove_file(root.join("pids")).unwrap();
     }
 }
+
+#[cfg(unix)]
+#[test]
+fn of_two_keys_alike_a_no_keeps_every_command_from_running() {
+    let campaign = "campaigns:
+  type-errors:
+    why: The types hold.
+    how: Fix the type.
+    scope: [\"src/**\"]
+    staleAfter: 30d
+    objectives:
+      tsc:
+        intent: Nothing fails to check.
+        holdout: match
+        match: { report: { command: touch ran, format: tsc } }
+        probes: { fires: [{ path: src/a.ts, report: [{ line: 1, code: TS1, message: m }] }] }
+tree:
+";
+    for (options, runs) in [
+        (
+            r#"{"roots":["src"],"commands":false,"commands":true}"#,
+            false,
+        ),
+        (
+            r#"{"roots":["src"],"commands":true,"commands":false}"#,
+            false,
+        ),
+        (r#"{"roots":["src"],"commands":true,"commands":true}"#, true),
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().canonicalize().unwrap();
+        std::fs::create_dir(root.join("src")).unwrap();
+        std::fs::write(root.join("src/a.ts"), "export const a = 1;\n").unwrap();
+        std::fs::write(
+            root.join("architecture.yaml"),
+            MANIFEST.replace("tree:\n", campaign),
+        )
+        .unwrap();
+        std::fs::write(root.join("tsconfig.json"), "{}").unwrap();
+        let mut server = Server::start();
+        let initialize = format!(
+            r#"{{"jsonrpc":"2.0","id":1,"method":"initialize","params":{{"capabilities":{{}},"rootUri":"file://{}","initializationOptions":{options}}}}}"#,
+            root.to_string_lossy()
+        );
+        server.send(&format!(
+            "Content-Length: {}\r\n\r\n{initialize}",
+            initialize.len()
+        ));
+        server.until(1);
+        server.send(&framed(
+            &json!({ "jsonrpc": "2.0", "method": "initialized", "params": {} }),
+        ));
+        let start = Instant::now();
+        let waited = if runs {
+            PATIENCE
+        } else {
+            Duration::from_millis(500)
+        };
+        while start.elapsed() < waited && !root.join("ran").exists() {
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        assert_eq!(root.join("ran").exists(), runs, "{options}");
+    }
+}

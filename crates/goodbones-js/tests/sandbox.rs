@@ -182,7 +182,7 @@ fn a_query_is_bounded_as_the_module_is() {
     let error = engine.call(function, "./m.mjs#f", &asking).unwrap_err();
     assert!(matches!(error, JsError::TimedOut { .. }), "{error}");
     // The next load starts no second thread for it.
-    assert_eq!(world.engine().import("/repo/m.mjs"), Err(error));
+    assert_eq!(world.quarantine.held(), ["/repo/m.mjs"]);
     assert_eq!(world.console.printed(), ["run"]);
 }
 
@@ -271,18 +271,18 @@ fn only_so_many_stuck_threads_are_left_and_none_is_let_go_while_one_runs() {
         JsEngine::new(options).import("/repo/m.mjs")
     };
     for version in 0..STUCK_THREADS {
+        assert!(world.quarantine.has_room());
         assert!(matches!(import(version), Err(JsError::TimedOut { .. })));
-        assert!(!world.quarantine.lift());
+        assert!(!world.quarantine.lift("/repo/m.mjs"));
     }
     let running = STUCK_THREADS;
     assert_eq!(import(100).unwrap_err(), JsError::Crowded { running });
-    assert!(world.quarantine.is_holding());
+    assert!(!world.quarantine.has_room());
 
     drop(shut);
-    while !world.quarantine.lift() {
+    while !world.quarantine.has_room() {
         std::thread::sleep(Duration::from_millis(5));
     }
-    assert!(!world.quarantine.is_holding());
     import(100).unwrap();
 }
 
@@ -290,8 +290,8 @@ fn only_so_many_stuck_threads_are_left_and_none_is_let_go_while_one_runs() {
 fn a_module_that_timed_out_is_not_run_again_until_a_file_it_came_from_changes() {
     let world = World::new(&[
         ("/repo/architecture.yaml", "one"),
-        ("/repo/m.mjs", "import { stop } from './n.mjs';\nexport const f = () => { while (stop) {} return true; };"),
-        ("/repo/n.mjs", "console.log('run'); export const stop = true;"),
+        ("/repo/m.mjs", "import { stop } from './n.mjs';\nexport const f = () => { console.log('called'); while (stop) {} return true; };"),
+        ("/repo/n.mjs", "export const stop = true;"),
         ("/repo/other.mjs", ""),
     ])
     .hurried();
@@ -301,7 +301,11 @@ fn a_module_that_timed_out_is_not_run_again_until_a_file_it_came_from_changes() 
         let function = load(&engine, "f")?;
         engine.call(function, "./m.mjs#f", &input(&SourceFacts::default()))
     };
-    let runs = || world.console.printed().len();
+    // It is imported again with whatever else a policy names, and not called.
+    let runs = || {
+        let printed = world.console.printed();
+        printed.iter().filter(|one| one.contains("called")).count()
+    };
 
     let first = attempt().unwrap_err();
     assert_eq!(runs(), 1);
@@ -314,12 +318,78 @@ fn a_module_that_timed_out_is_not_run_again_until_a_file_it_came_from_changes() 
     world.files.write("/repo/architecture.yaml", "two");
     assert!(attempt().is_err());
     assert_eq!(runs(), 2);
-    world.files.write(
-        "/repo/n.mjs",
-        "console.log('run'); export const stop = false;",
-    );
+    world
+        .files
+        .write("/repo/n.mjs", "export const stop = false;");
     assert_eq!(attempt(), Ok(Answer::Boolean(true)));
     assert_eq!(runs(), 3);
+}
+
+#[test]
+fn a_module_held_since_a_call_is_imported_and_answers_what_a_load_probes() {
+    let world = World::new(&[(
+        "/repo/m.mjs",
+        "export const f = ({ text }) => { if (text === 'spin') for (;;) {} return true; };",
+    )])
+    .hurried();
+    let facts = SourceFacts::default();
+    let spin = CallInput {
+        text: "spin",
+        ..input(&facts)
+    };
+    let engine = world.engine();
+    let f = load(&engine, "f").unwrap();
+    let error = engine.call(f, "f", &spin).unwrap_err();
+    assert!(engine.has_failed());
+
+    let engine = world.engine();
+    let f = load(&engine, "f").unwrap();
+    assert_eq!(
+        engine.held(f),
+        Some(("/repo/m.mjs".to_owned(), error.clone()))
+    );
+    assert_eq!(engine.call(f, "f", &input(&facts)), Err(error));
+    assert!(!engine.has_failed());
+    assert_eq!(
+        engine.probe(f, "f", &input(&facts)),
+        Ok(Answer::Boolean(true))
+    );
+}
+
+#[test]
+fn a_module_that_is_not_there_is_among_the_files_looked_at() {
+    let world = World::new(&[("/repo/m.mjs", "import './gone.mjs';")]);
+    let engine = world.engine();
+    engine.import("/repo/m.mjs").unwrap_err();
+    let gone = |files: Vec<(String, Option<_>)>| {
+        files
+            .into_iter()
+            .any(|(file, stamp)| file == "/repo/gone.mjs" && stamp.is_none())
+    };
+    assert!(gone(engine.files()));
+}
+
+#[cfg(unix)]
+#[test]
+fn a_module_is_looked_at_by_every_name_it_is_reached_by() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().canonicalize().unwrap();
+    let at = |name: &str| root.join(name).to_string_lossy().into_owned();
+    std::fs::create_dir_all(root.join("shared/rules")).unwrap();
+    std::fs::write(root.join("shared/rules/m.mjs"), "export const f = 1;").unwrap();
+    std::os::unix::fs::symlink("shared", root.join("tools")).unwrap();
+    std::os::unix::fs::symlink("tools/rules/m.mjs", root.join("m.mjs")).unwrap();
+    let engine = JsEngine::new(JsOptions::live(&at(""), None));
+    engine.import(&at("m.mjs")).unwrap();
+    let files: Vec<String> = engine.files().into_iter().map(|(file, _)| file).collect();
+    assert_eq!(
+        files,
+        [
+            at("m.mjs"),
+            at("tools/rules/m.mjs"),
+            at("shared/rules/m.mjs")
+        ]
+    );
 }
 
 #[test]
@@ -1165,7 +1235,7 @@ fn an_error_that_loops_as_it_is_read_stops_the_engine() {
     .hurried();
     let error = run(&world).unwrap_err();
     assert!(matches!(error, JsError::TimedOut { .. }), "{error}");
-    assert_eq!(world.engine().import("/repo/m.mjs"), Err(error));
+    assert_eq!(world.quarantine.held(), ["/repo/m.mjs"]);
 }
 
 #[test]

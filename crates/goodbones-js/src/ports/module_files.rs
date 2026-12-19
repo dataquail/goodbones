@@ -28,6 +28,10 @@ pub enum ModuleFileError {
 pub trait ModuleFiles: Send + Sync {
     /// The file's one true path, every symlink in it followed.
     fn real_path(&self, path: &str) -> Result<String, ModuleFileError>;
+    /// The path as it is written, and as it reads each time a symlink in it is followed.
+    fn names_of(&self, path: &str) -> Vec<String> {
+        vec![path.to_owned()]
+    }
     /// The text of a regular file of at most `limit` bytes.
     fn read(&self, real: &str, limit: u64) -> Result<String, ModuleFileError>;
     /// `None` when the file cannot be looked at.

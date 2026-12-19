@@ -99,8 +99,12 @@ The client may pass `initializationOptions`:
 | `config`   | discovered     | The manifest, relative to the workspace root, instead of the discovered one.        |
 | `commands` | `true`         | Whether the commands the campaigns name may run.                                    |
 
-An option of the wrong type is left out, and the editor shows a warning. If `commands` is anything
-but `true` or `false`, or the options are not an object, no command is run.
+An option of the wrong type is left out, and the editor shows a warning. No command is run when:
+
+- `commands` is anything but `true` or `false`, or is written twice and one of the two is not `true`;
+- there is a key that is not in the table, such as `command`, or the options under another key. The
+  warning names it;
+- the options are not an object.
 
 The server also reads `ARCHITECTURE_CONFIG` and `ARCHITECTURE_NOW` from its environment, as the CLI
 does.
@@ -118,6 +122,9 @@ because of a keystroke:
   more.
 - A file that changes on disk without being saved in the editor does not run them, so a command
   that writes files cannot start itself again. After a `git checkout`, save any file to refresh.
+- A ledger has changed when what is in it has. Any other file a command writes in the ledger
+  folder runs nothing. A command that rewrites a ledger itself runs the commands once more, and
+  not again for what that run writes.
 
 Between runs, what a command last found stays where it was, and can be a line or two off until it
 has run again. A campaign that reads a report or a command is judged over the files as saved,
@@ -149,15 +156,17 @@ runs it in a sandbox with no file, network or clock, and one import or one call 
 - When an answer is later than that, the campaign keeps what it last found, and its key in the
   manifest says that it is waiting. Every other campaign and rule goes on as usual. The result
   appears when the function has answered.
-- While a changed manifest waits for its modules, the policy loaded before it stays in force.
+- While a changed manifest waits for its modules, the policy loaded before it stays in force. Other
+  events meanwhile do not start the import again; a change to the manifest or a module does.
 - Each answer is kept for the text it was given, so an edit asks only about the file you edited.
 
 A module is read from the disk as it was last saved. Saving it, or a module it imports, runs it
-again.
+again, by whichever name it is saved: a symlink to it counts.
 
-A function that runs past the 10 seconds is stopped, and the error is shown on the manifest. Typing does
-not run it again, since a function that never ends would then cost another 10 seconds at each edit.
-It runs again when:
+A function that runs past the 10 seconds is stopped, with every function of its module. The error is
+shown on the manifest and names the file it was judging. Campaigns that use other modules go on. Typing
+does not run it again, since a function that never ends would then cost another 10 seconds at each
+edit. It runs again when:
 
 - you save any document;
 - the file it was asked about changes on disk;
@@ -166,3 +175,7 @@ It runs again when:
 If it runs out of time again, it is stopped again until the next of these. A few built-in
 operations cannot be interrupted. While one still runs, a save waits for it to end, and the
 function is run again then.
+
+At most four functions may be left running like that. Past that no JavaScript is run until one
+ends: the last policy that loaded stays in force, each campaign that needs an answer keeps its last
+findings, and the manifest says so. The server goes on by itself once one has ended.

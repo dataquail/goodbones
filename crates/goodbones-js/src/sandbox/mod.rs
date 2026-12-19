@@ -26,8 +26,8 @@ use crate::error::{JsError, printable, quoted};
 use crate::ports::{Console, ModuleFiles, Stamp};
 use crate::wire::{Answer, Done, Exported, FunctionId, Job, ModuleId, Subject};
 use convert::{Budget, plain_data};
-pub(crate) use loader::contained;
 use loader::{ENTRY, SiblingLoader, SiblingResolver, declare};
+pub(crate) use loader::{contained, note_names};
 use query::Unanswered;
 
 const PRELUDE: &str = include_str!("prelude.js");
@@ -38,7 +38,8 @@ pub(crate) struct Shared {
     pub deadline: Mutex<Instant>,
     /// Whether the interrupt stopped the running job.
     pub interrupted: AtomicBool,
-    /// Every module loaded so far, by its real path, and what its file was as it was read.
+    /// Every module looked for so far, by its real path and the names it was reached by, and what
+    /// its file was as it was read.
     pub loaded: Mutex<Vec<(String, Option<Stamp>)>>,
 }
 
@@ -60,10 +61,13 @@ impl Shared {
     }
 
     pub fn note_loaded(&self, real: &str, stamp: Option<Stamp>) {
-        self.loaded
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .push((real.to_owned(), stamp));
+        let mut loaded = self.loaded.lock().unwrap_or_else(PoisonError::into_inner);
+        if !loaded
+            .iter()
+            .any(|(file, held)| file == real && *held == stamp)
+        {
+            loaded.push((real.to_owned(), stamp));
+        }
     }
 
     pub fn loaded(&self) -> Vec<(String, Option<Stamp>)> {
@@ -180,6 +184,7 @@ pub(crate) fn run(setup: Setup, jobs: &Receiver<Job>, done: &Sender<Result<Done,
         SiblingResolver {
             root: setup.root.clone(),
             files: Arc::clone(&setup.files),
+            shared: Arc::clone(&setup.shared),
         },
         SiblingLoader {
             files: Arc::clone(&setup.files),

@@ -3,7 +3,9 @@
 //! what the policy names, what has moved, and what each answer was taken at.
 //!
 //! Two things make an answer old: a document was saved, or a ledger moved. Each is counted, and an
-//! answer carries the counts it was started at. Nothing here runs anything or reads a clock: the
+//! answer carries the counts it was started at. A ledger that moves while a command runs may be
+//! its own doing, so that is counted apart: it is worth one more run of each command, and not
+//! one more for what that run writes. Nothing here runs anything or reads a clock: the
 //! server hands it what happened and starts what [`Jobs::next`] gives it.
 
 use std::collections::HashMap;
@@ -14,6 +16,15 @@ use std::hash::Hash;
 struct Moment {
     saves: u64,
     ledgers: u64,
+    /// The ledgers, while a command ran.
+    echoes: u64,
+}
+
+impl Moment {
+    /// Whether nothing but a command may have moved anything since.
+    fn only_echoes_since(&self, taken: &Self) -> bool {
+        (self.saves, self.ledgers) == (taken.saves, taken.ledgers)
+    }
 }
 
 /// What a command last said.
@@ -23,6 +34,14 @@ pub struct Answer<A> {
     /// Which answer of all it is: another number is another answer.
     pub serial: u64,
     taken: Moment,
+    /// It was asked for nothing but what a command may have written.
+    echoed: bool,
+}
+
+impl<A> Answer<A> {
+    fn is_due(&self, now: &Moment) -> bool {
+        self.taken != *now && !(self.echoed && now.only_echoes_since(&self.taken))
+    }
 }
 
 /// A command to start, and the number to hand its answer back with.
@@ -36,6 +55,7 @@ struct Running<C> {
     id: u64,
     command: C,
     started: Moment,
+    echoed: bool,
 }
 
 pub struct Jobs<C, A> {
@@ -67,7 +87,11 @@ impl<C: Clone + Eq + Hash, A> Jobs<C, A> {
 
     /// A ledger moved. A command may read it, but the sources are as they were.
     pub fn ledger_moved(&mut self) {
-        self.now.ledgers += 1;
+        if self.running.is_some() {
+            self.now.echoes += 1;
+        } else {
+            self.now.ledgers += 1;
+        }
     }
 
     /// A policy was loaded, and names these. `true` when the command that is running is not among
@@ -94,15 +118,20 @@ impl<C: Clone + Eq + Hash, A> Jobs<C, A> {
         let command = self
             .named
             .iter()
-            .map(|one| (self.answers.get(one).map(|answer| answer.taken), one))
-            .filter(|(taken, _)| *taken != Some(now))
-            .min_by_key(|(taken, _)| *taken)
+            .map(|one| (self.answers.get(one), one))
+            .filter(|(answer, _)| answer.is_none_or(|one| one.is_due(&now)))
+            .min_by_key(|(answer, _)| answer.map(|one| one.taken))
             .map(|(_, one)| one.clone())?;
+        let echoed = self
+            .answers
+            .get(&command)
+            .is_some_and(|one| now.only_echoes_since(&one.taken));
         self.last += 1;
         self.running = Some(Running {
             id: self.last,
             command: command.clone(),
             started: now,
+            echoed,
         });
         Some(Job {
             id: self.last,
@@ -120,6 +149,7 @@ impl<C: Clone + Eq + Hash, A> Jobs<C, A> {
             said,
             serial: self.last,
             taken: job.started,
+            echoed: job.echoed,
         };
         self.answers.insert(job.command, answer);
         true
@@ -253,6 +283,28 @@ mod tests {
         jobs.ledger_moved();
         assert!(jobs.reads_what_is_saved(&"a"));
         assert_eq!(started(&mut jobs).1, "a");
+    }
+
+    #[test]
+    fn commands_that_write_a_ledger_each_time_they_run_do_not_run_for_ever() {
+        let mut jobs = Table::new();
+        jobs.name(vec!["a", "b"]);
+        let run_out = |jobs: &mut Table| {
+            let mut ran = 0;
+            while let Some(job) = jobs.next() {
+                jobs.ledger_moved();
+                jobs.finished(job.id, "x");
+                ran += 1;
+                assert!(ran < 10);
+            }
+            ran
+        };
+        assert_eq!(run_out(&mut jobs), 4);
+        // What somebody else moves asks them all again.
+        jobs.ledger_moved();
+        assert_eq!(run_out(&mut jobs), 4);
+        jobs.saved();
+        assert_eq!(run_out(&mut jobs), 4);
     }
 
     #[test]

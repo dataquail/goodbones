@@ -2,12 +2,33 @@
 
 use std::fs::File;
 use std::io::{ErrorKind, Read as _};
+use std::path::{Path, PathBuf};
 
+use goodbones_core::kernel::paths;
 use goodbones_core::ports::decode_text;
 
 use crate::ports::{ModuleFileError, ModuleFiles, Stamp};
 
 pub struct ModuleFilesLive;
+
+/// How many symlinks a path may go through, as the system bounds it.
+const LINKS: usize = 40;
+
+/// The path with the first symlink in it replaced by where that leads.
+fn followed_once(path: &str) -> Option<String> {
+    let mut at = PathBuf::new();
+    let mut parts = Path::new(path).components();
+    while let Some(part) = parts.next() {
+        let folder = at.clone();
+        at.push(part);
+        if let Ok(target) = std::fs::read_link(&at) {
+            let rest = parts.as_path().to_str()?;
+            let target = paths::resolve(folder.to_str()?, target.to_str()?);
+            return Some(paths::resolve(&target, rest));
+        }
+    }
+    None
+}
 
 fn failed(error: &std::io::Error) -> ModuleFileError {
     match error.kind() {
@@ -22,6 +43,12 @@ impl ModuleFiles for ModuleFilesLive {
         real.into_os_string()
             .into_string()
             .map_err(|_| ModuleFileError::Other("its path is not UTF-8".to_owned()))
+    }
+
+    fn names_of(&self, path: &str) -> Vec<String> {
+        std::iter::successors(Some(path.to_owned()), |one| followed_once(one))
+            .take(LINKS)
+            .collect()
     }
 
     fn read(&self, real: &str, limit: u64) -> Result<String, ModuleFileError> {

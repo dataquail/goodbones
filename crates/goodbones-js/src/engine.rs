@@ -20,8 +20,8 @@ use crate::bounds::{Bounds, THREAD_STACK_BYTES};
 use crate::error::JsError;
 use crate::infrastructure::{ConsoleLive, ModuleFilesLive};
 use crate::ports::{Console, ModuleFiles, Stamp};
-use crate::quarantine::{Alive, Quarantine};
-use crate::sandbox::{Setup, Shared, contained, run};
+use crate::quarantine::{Alive, Held, Quarantine};
+use crate::sandbox::{Setup, Shared, contained, note_names, run};
 use crate::wire::{Answer, Done, Exported, FunctionId, Job, ModuleId};
 
 /// What an engine is built from.
@@ -113,7 +113,8 @@ impl JsEngine {
     }
 
     /// Every file that can change what a module answers, and what it was as it was read: those
-    /// named to [`JsEngine::watch`], and each module loaded so far, by its real path.
+    /// named to [`JsEngine::watch`], and each module asked for so far, by its real path and by
+    /// every other name it was reached by. One that was not there is among them.
     pub fn files(&self) -> Vec<(String, Option<Stamp>)> {
         self.files_of(&self.state.borrow())
     }
@@ -133,15 +134,17 @@ impl JsEngine {
                 self.options.repo_root
             ))
         })?;
+        note_names(&self.shared, files, path);
         let real =
             contained(files, &root, path).map_err(|detail| JsError::Refused(detail).printable())?;
         if let Some(known) = self.state.borrow().modules.get(&real) {
             return Ok(*known);
         }
         self.refuse_failed()?;
-        if let Some(held) = self.options.quarantine.holds(&real, files) {
-            self.state.borrow_mut().failed = Some(held.clone());
-            return Err(held);
+        let held = self.options.quarantine.holds(&real, files);
+        if let Some(held) = held.filter(|one| !one.in_a_call) {
+            self.state.borrow_mut().failed = Some(held.error.clone());
+            return Err(held.error);
         }
         self.start(root)?;
         let what = format!("the module {}", json_quote(&self.shown(path)));
@@ -182,6 +185,28 @@ impl JsEngine {
         self.state.borrow().inline.get(name).copied()
     }
 
+    /// Whether nothing more is run in this engine.
+    pub fn has_failed(&self) -> bool {
+        self.state.borrow().failed.is_some()
+    }
+
+    /// The module a function came from and why it is not called, when the module is in quarantine.
+    pub fn held(&self, function: FunctionId) -> Option<(String, JsError)> {
+        let entry = self.entry_of_function(function);
+        let files = self.options.files.as_ref();
+        let held = self.options.quarantine.holds(&entry, files)?;
+        Some((entry, held.error))
+    }
+
+    fn entry_of_function(&self, function: FunctionId) -> String {
+        let state = self.state.borrow();
+        state
+            .functions
+            .get(&function.0)
+            .cloned()
+            .unwrap_or_default()
+    }
+
     /// Calls a function with one file. `what` names it in an error: its `module#export`.
     pub fn call(
         &self,
@@ -189,13 +214,22 @@ impl JsEngine {
         what: &str,
         input: &CallInput<'_>,
     ) -> Result<Answer, JsError> {
-        let entry = self
-            .state
-            .borrow()
-            .functions
-            .get(&function.0)
-            .cloned()
-            .unwrap_or_default();
+        self.refuse_failed()?;
+        match self.held(function) {
+            Some((_, error)) => Err(error),
+            None => self.probe(function, what, input),
+        }
+    }
+
+    /// The same, of a module held since a call too: a policy that is loaded again asks its
+    /// probes again, which are not what the module ran out of time on.
+    pub fn probe(
+        &self,
+        function: FunctionId,
+        what: &str,
+        input: &CallInput<'_>,
+    ) -> Result<Answer, JsError> {
+        let entry = self.entry_of_function(function);
         let what = format!("the function {}", json_quote(what));
         let job = Job::Call {
             function,
@@ -271,24 +305,28 @@ impl JsEngine {
     /// Sends a job and waits until it is done or out of time.
     fn ask(&self, job: Job, what: &str, entry: &str) -> Result<Done, JsError> {
         self.refuse_failed()?;
+        let in_a_call = matches!(job, Job::Call { .. });
         let answered = self.answered(job, what).map_err(JsError::printable);
         if let Err(error @ (JsError::TimedOut { .. } | JsError::Stopped(_))) = &answered {
-            self.fail(error, entry);
+            self.fail(error, entry, in_a_call);
         }
         answered
     }
 
-    /// Nothing more runs in this engine, and a module that timed out is held out of the next.
-    fn fail(&self, error: &JsError, entry: &str) {
+    /// Nothing more runs in this engine, and what timed out is held out of the next.
+    fn fail(&self, error: &JsError, entry: &str, in_a_call: bool) {
         let mut state = self.state.borrow_mut();
         state.failed = Some(error.clone());
         // Dropping the channels ends the thread once it comes back, if it ever does.
         let alive = state.thread.take().map(|thread| thread.alive);
         if matches!(error, JsError::TimedOut { .. }) {
-            let files = self.files_of(&state);
-            self.options
-                .quarantine
-                .hold(entry, files, error.clone(), alive);
+            self.options.quarantine.hold(Held {
+                entry: entry.to_owned(),
+                files: self.files_of(&state),
+                error: error.clone(),
+                in_a_call,
+                thread: alive.unwrap_or_default(),
+            });
         }
     }
 

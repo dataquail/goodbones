@@ -38,6 +38,15 @@ pub(crate) fn contained(files: &dyn ModuleFiles, root: &str, path: &str) -> Resu
     }
 }
 
+/// Notes a module before it is looked for: one that is not there, or is reached through a symlink,
+/// is another once what stands at any of its names is.
+pub(crate) fn note_names(shared: &Shared, files: &dyn ModuleFiles, path: &str) {
+    for name in files.names_of(path) {
+        let stamp = files.stamp(&name);
+        shared.note_loaded(&name, stamp);
+    }
+}
+
 /// A module's text. `kind` is the `type` its import was written with.
 pub(crate) fn source_of(
     files: &dyn ModuleFiles,
@@ -86,6 +95,7 @@ pub(crate) fn declare<'js>(
 pub(crate) struct SiblingResolver {
     pub root: String,
     pub files: Arc<dyn ModuleFiles>,
+    pub shared: Arc<Shared>,
 }
 
 impl Resolver for SiblingResolver {
@@ -111,6 +121,7 @@ impl Resolver for SiblingResolver {
             )));
         }
         let path = paths::resolve(&paths::dirname(from), name);
+        note_names(&self.shared, self.files.as_ref(), &path);
         contained(self.files.as_ref(), &self.root, &path)
             .map_err(|detail| refuse(format!("{detail}, imported from {from}")))
     }

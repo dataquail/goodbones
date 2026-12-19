@@ -56,9 +56,10 @@ use goodbones_js::bounds::CALL_TIMEOUT;
 use lsp_types::{Position, Range, TextEdit};
 use sha2::{Digest, Sha256};
 
-use crate::campaigns::{Apart, CAMPAIGNS, Split, ledger_dir_of, said_of};
+use crate::campaigns::{Apart, CAMPAIGNS, Split, said_of};
 use crate::cargo::spots as cargo_spots;
 use crate::composition::Composition;
+use crate::ledgers::{Contents, Ledgers};
 use crate::programs::{Program, Programs};
 use crate::ratchets::{Place, ratchets_of};
 use crate::rules::{ManifestSite, RuleIndex, site_of};
@@ -157,11 +158,18 @@ struct Loaded<'a> {
     campaigns: Option<Split>,
 }
 
+/// A policy with the manifest it was read from, and what that carried.
+struct Stood<'a> {
+    loaded: Loaded<'a>,
+    manifest: ManifestState,
+    load_findings: Vec<(String, Finding)>,
+}
+
 /// What a campaign that asks other programs was last judged by. It is judged again when any of it
 /// is another, and when a function it asks had yet to answer: nothing typed moves it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct Basis {
-    /// How often the policy or a report file was read.
+    /// How often a policy was put in force or a report file was read.
     reads: u64,
     /// How often a source moved on the disk, for a campaign that runs no command. One that does
     /// is about the sources its command read.
@@ -182,6 +190,9 @@ struct Judged {
 /// How the notice of a campaign that waits for an answer starts.
 const AWAITED: &str = "This campaign is judged once";
 
+/// Why nothing more is run.
+const CROWDED: &str = "as many functions as may be ran out of time and cannot be interrupted, and no other is started until one ends.";
+
 /// One file as a campaign reads it.
 type Reading = (Rc<str>, Rc<SourceFacts>);
 
@@ -196,8 +207,9 @@ struct ManifestState {
     /// The manifest, or a file it includes, did not read: which files it spans is not known, so
     /// any manifest-like file may be the one that fixes it.
     unread: bool,
-    /// Where the campaigns' ledgers are, absolute, when the manifest states a campaign.
-    ledgers: Option<String>,
+    /// Where the campaigns' ledgers are, when the manifest states a campaign: where they last
+    /// were while it does not read.
+    ledgers: Option<Ledgers>,
 }
 
 pub struct Workspace<'a> {
@@ -228,12 +240,16 @@ pub struct Workspace<'a> {
     bare_unresolved: bool,
     manifest: ManifestState,
     loaded: Option<Loaded<'a>>,
+    /// The last policy that loaded, while the manifest as it is now does not.
+    stood: Option<Stood<'a>>,
     /// The policy as the manifest states it now waits for the JavaScript it names; what was
     /// loaded before it stands meanwhile.
     load_waits: bool,
     /// What the manifest itself carries: a load failure, a root that does not read.
     load_findings: Vec<(String, Finding)>,
-    /// How often the policy or a report file was read again.
+    /// What the ledgers last held; none before they were first looked at.
+    ledgers: Option<Contents>,
+    /// How often a policy was put in force or a report file was read again.
     reads: u64,
     /// How often a source moved on the disk.
     disk: u64,
@@ -273,8 +289,10 @@ impl<'a> Workspace<'a> {
             bare_unresolved: false,
             manifest: ManifestState::default(),
             loaded: None,
+            stood: None,
             load_waits: false,
             load_findings: Vec::new(),
+            ledgers: None,
             reads: 0,
             disk: 0,
             judged: BTreeMap::new(),
@@ -308,9 +326,14 @@ impl<'a> Workspace<'a> {
     /// them. Where no policy stands, or one waits to be loaded, it may be any: the one that is
     /// missing, or is being imported right now, is not known.
     pub fn is_module(&self, absolute: &str) -> bool {
-        self.modules().iter().any(|one| is_or_holds(absolute, one))
+        let modules = self.modules();
+        let is_one = |path: &str| modules.iter().any(|one| is_or_holds(path, one));
+        let may_be = is_script(absolute) || absolute.ends_with(".json");
+        // It may be changed by a name the policy does not reach it by.
+        is_one(absolute)
+            || (may_be && !modules.is_empty() && is_one(&real_path_of(absolute)))
             || ((self.loaded.is_none() || self.load_waits)
-                && (is_script(absolute) || absolute.ends_with(".json"))
+                && may_be
                 && !absolute.split('/').any(|one| one == "node_modules"))
     }
 
@@ -480,19 +503,42 @@ impl<'a> Workspace<'a> {
     pub fn is_ledger(&self, absolute: &str) -> bool {
         self.manifest
             .ledgers
-            .as_deref()
-            .is_some_and(|dir| is_or_holds(dir, absolute) || is_or_holds(absolute, dir))
+            .as_ref()
+            .is_some_and(|one| one.concern(absolute))
     }
 
-    /// Whether a path is a report an earlier step writes and a campaign reads.
+    /// The manifest says where the ledgers are. Other ones are not a change to those there were.
+    fn ledgers_at(&mut self, ledgers: Option<Ledgers>) {
+        if self.ledgers.is_none() || ledgers != self.manifest.ledgers {
+            self.ledgers = Some(ledgers.as_ref().map(Ledgers::read).unwrap_or_default());
+        }
+        self.manifest.ledgers = ledgers;
+    }
+
+    /// Reads the ledgers again; `true` when they hold something else than the last time.
+    pub fn read_ledgers(&mut self) -> bool {
+        let ledgers = self.manifest.ledgers.as_ref();
+        let now = ledgers.map(Ledgers::read).unwrap_or_default();
+        let before = self.ledgers.replace(now);
+        let moved = before.is_some_and(|before| Some(&before) != self.ledgers.as_ref());
+        if moved {
+            let programs = &self.composition.campaigns.programs;
+            programs.jobs.borrow_mut().ledger_moved();
+        }
+        moved
+    }
+
+    /// Whether a path is a report an earlier step writes and a campaign reads, or a folder
+    /// holding one.
     pub fn is_report(&self, absolute: &str) -> bool {
-        self.campaigns().is_some_and(|split| {
-            split
-                .asked
-                .files()
-                .iter()
-                .any(|file| self.absolute(file) == absolute)
-        })
+        let reports = self.report_files();
+        let is_one = |path: &str, report: &str| is_or_holds(path, report);
+        !reports.is_empty()
+            && (reports.iter().any(|one| is_one(absolute, one)) || {
+                // The client may name either by a link, above all outside the repository.
+                let real = real_path_of(absolute);
+                reports.iter().any(|one| is_one(&real, &real_path_of(one)))
+            })
     }
 
     /// Whether a campaign could ask about a file no family reads: whether it is there, or which
@@ -556,12 +602,6 @@ impl<'a> Workspace<'a> {
         scripts.changed(relative, || self.disk_text(relative));
     }
 
-    /// A ledger moved, which a command may read.
-    pub fn ledger_moved(&mut self) {
-        let programs = &self.composition.campaigns.programs;
-        programs.jobs.borrow_mut().ledger_moved();
-    }
-
     pub fn programs(&self) -> Rc<Programs> {
         Rc::clone(&self.composition.campaigns.programs)
     }
@@ -581,9 +621,13 @@ impl<'a> Workspace<'a> {
         self.stale.extend(self.cache.keys().cloned());
         self.composition.overlay.refresh();
         self.refresh_index();
-        self.reads += 1;
-        let afresh = self.loaded.is_none() || self.load_waits;
-        self.composition.campaigns.scripts.begin(afresh);
+        // Before the policy reads them: what moves after this is heard of, and another change.
+        self.read_ledgers();
+        // A load that waits goes on from where it is. Only a module or the manifest moving
+        // starts its imports again, or one slow enough would never end.
+        let afresh = self.loaded.is_none() && !self.load_waits;
+        let scripts = &self.composition.campaigns.scripts;
+        scripts.begin(afresh, self.load_waits);
         self.load_policy();
     }
 
@@ -634,19 +678,27 @@ impl<'a> Workspace<'a> {
             pinned_now: self.settings.now.as_deref(),
             clock: (self.clock)(),
         };
-        let (outcome, waits) = scripts.hearing(|| load_policy_file_use_case(&input));
-        self.load_waits = waits;
-        if waits {
+        let heard = scripts.hearing_load(|| load_policy_file_use_case(&input));
+        self.load_waits = heard.waits;
+        if heard.waits {
             self.say_it_waits();
             return;
         }
-        let (loaded, read) = match outcome {
+        let (loaded, read) = match heard.made {
             Ok(file) => (Ok((file.policy, file.config_path)), Some(file.read)),
             Err(refused) => (Err(refused.error), refused.read.map(|read| *read)),
         };
-        self.loaded = None;
-        self.load_findings.clear();
-        let before = std::mem::take(&mut self.manifest).texts;
+        let load_findings = std::mem::take(&mut self.load_findings);
+        let manifest = std::mem::take(&mut self.manifest);
+        let before = manifest.texts.clone();
+        self.manifest.ledgers.clone_from(&manifest.ledgers);
+        if let Some(loaded) = self.loaded.take() {
+            self.stood = Some(Stood {
+                loaded,
+                manifest,
+                load_findings,
+            });
+        }
 
         let Some(read) = read else {
             // Nothing was read: no manifest, or two, is said where one is or would be; one that
@@ -692,7 +744,7 @@ impl<'a> Workspace<'a> {
             self.forget(|_| true);
         }
 
-        self.manifest.ledgers = ledger_dir_of(&read.manifest).map(|dir| self.absolute(&dir));
+        self.ledgers_at(Ledgers::of(&read.manifest, &self.repo_root));
 
         match loaded {
             Ok((policy, config_path)) => {
@@ -733,6 +785,10 @@ impl<'a> Workspace<'a> {
                     config_path,
                     campaigns,
                 });
+                self.stood = None;
+                // Counted as it is put in force, not as it is asked for: what is judged while it
+                // waits for its JavaScript is judged by the one before.
+                self.reads += 1;
             }
             Err(error) => {
                 let origin = origin_of(&error, &config_path);
@@ -1019,19 +1075,39 @@ impl<'a> Workspace<'a> {
         scripts.patient();
         // The resolvers hold the index as it was: where it moved, the policy is loaded over it.
         let index_moved = self.rust_moved && self.refresh_index();
-        let lifted = scripts.lifted();
-        if lifted {
-            scripts.begin(true);
-        }
-        if index_moved || lifted || (self.load_waits && scripts.is_idle()) {
+        // A module let go is imported again only where a load had been refused for it.
+        let refused = if self.load_waits {
+            !scripts.is_loading()
+        } else {
+            self.loaded.is_none()
+        };
+        if scripts.lifted() && refused {
+            self.load_waits = false;
+            self.load();
+        } else if scripts.moved() {
+            self.load();
+        } else if index_moved || (self.load_waits && !scripts.is_loading()) {
             self.load_policy();
         }
-        self.ensure_facts();
-        if !self.load_waits {
-            scripts.evaluating();
+        let is_kept_out = self.load_waits && scripts.is_crowded();
+        if is_kept_out && self.loaded.is_none() {
+            self.stand_again();
         }
+        self.ensure_facts();
+        scripts.evaluating();
         self.judge_apart();
         let mut findings: BTreeMap<String, Vec<Finding>> = BTreeMap::new();
+        if is_kept_out && let Some(config_path) = self.manifest.config_path.clone() {
+            let finding = Finding {
+                severity: Severity::Information,
+                code: MANIFEST.to_owned(),
+                message: format!(
+                    "The policy is loaded again once there is room to run its JavaScript: {CROWDED} Until then the last policy that loaded stays in force."
+                ),
+                ..Finding::default()
+            };
+            findings.entry(config_path).or_default().push(finding);
+        }
         let found = self.found();
         self.beyond = found.beyond;
         self.bare_unresolved = found.bare_unresolved;
@@ -1055,6 +1131,17 @@ impl<'a> Workspace<'a> {
             }
         }
         self.findings = findings;
+    }
+
+    /// Puts the last policy that loaded back in force.
+    fn stand_again(&mut self) {
+        if let Some(stood) = self.stood.take() {
+            self.loaded = Some(stood.loaded);
+            self.ledgers_at(stood.manifest.ledgers.clone());
+            self.manifest = stood.manifest;
+            self.load_findings = stood.load_findings;
+            self.reads += 1;
+        }
     }
 
     /// What the policy finds in the tree, each finding in the file it is about.
@@ -1139,7 +1226,7 @@ impl<'a> Workspace<'a> {
         if let Some(split) = &loaded.campaigns {
             placed.extend(self.campaign_findings(loaded, &split.typed, &|file| self.typed(file)));
             placed.extend(split.withheld.iter().map(|campaign| {
-                self.campaign_notice(loaded, campaign, "This campaign asks a command, and this server was started with `commands: false`, so it is not judged here. `architecture check` judges it.".to_owned())
+                self.campaign_notice(loaded, campaign, "This campaign asks a command, and this server was started with `commands: false`, or with options it could not read, so it is not judged here. `architecture check` judges it.".to_owned())
             }));
         }
         let policy_file = self.relative(&loaded.config_path);
@@ -1413,22 +1500,34 @@ impl<'a> Workspace<'a> {
         read: &dyn Fn(&str) -> Reading,
     ) -> Judged {
         let scripts = &self.composition.campaigns.scripts;
-        let (found, waits) = scripts.hearing(|| match one.policy.read_reports() {
+        let heard = scripts.hearing(|| match one.policy.read_reports() {
             Ok(()) => self.campaign_findings(loaded, &one.policy, read),
             Err(detail) => vec![self.campaigns_failed(loaded, format!("Error: {detail}"))],
         });
-        let findings = if waits {
-            let seconds = CALL_TIMEOUT.as_secs();
-            let message = format!(
-                "{AWAITED} its `fn` terms have answered, which may take each up to {seconds} s."
-            );
+        // A function that is not called fails its campaigns as it failed the one that ran it.
+        if let Some(message) = heard.stopped {
+            return Judged {
+                basis,
+                waits: true,
+                findings: vec![self.campaigns_failed(loaded, message)],
+            };
+        }
+        let findings = if heard.waits {
+            let message = if scripts.is_crowded() {
+                format!("{AWAITED} there is room to run its `fn` terms: {CROWDED}")
+            } else {
+                let seconds = CALL_TIMEOUT.as_secs();
+                format!(
+                    "{AWAITED} its `fn` terms have answered, which may take each up to {seconds} s."
+                )
+            };
             self.awaiting(loaded, one, last, message)
         } else {
-            found
+            heard.made
         };
         Judged {
             basis,
-            waits,
+            waits: heard.waits,
             findings,
         }
     }
@@ -1651,15 +1750,15 @@ impl<'a> Workspace<'a> {
             if !selects(&one.policy) || !campaigns.programs.awaited(&one.asked).is_empty() {
                 continue;
             }
-            let (lines, waits) = campaigns.scripts.hearing(|| {
+            let heard = campaigns.scripts.hearing(|| {
                 if one.reads_what_is_saved() {
                     explained(&one.policy, &|file| self.as_saved(&loaded.policy, file))
                 } else {
                     explained(&one.policy, &|file| self.typed(file))
                 }
             });
-            if !waits {
-                out.extend(lines);
+            if !heard.waits {
+                out.extend(heard.made);
             }
         }
         out
@@ -1698,6 +1797,20 @@ impl Found {
             ..Self::default()
         }
     }
+}
+
+/// A path with every link in it followed; of one that is not there, what there is of its folder.
+fn real_path_of(absolute: &str) -> String {
+    let real = |path: &str| {
+        let real = std::fs::canonicalize(path).ok()?;
+        real.to_str().map(ToOwned::to_owned)
+    };
+    real(absolute)
+        .or_else(|| {
+            let folder = real(&paths::dirname(absolute))?;
+            Some(format!("{folder}/{}", paths::basename(absolute)))
+        })
+        .unwrap_or_else(|| absolute.to_owned())
 }
 
 fn is_folder(absolute: &str) -> bool {

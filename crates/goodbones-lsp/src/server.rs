@@ -129,6 +129,8 @@ struct Server<'c, 'a> {
     dirty: bool,
     /// The policy must be loaded again first.
     reload: bool,
+    /// Something was heard of the ledgers since they were last read.
+    ledgers: bool,
     /// The extensions of a source file, which the client is asked to watch.
     extensions: Vec<String>,
     /// The client takes registrations of files to watch.
@@ -240,6 +242,7 @@ pub fn run(connection: &Connection, environment: Environment) -> Result<(), Serv
         published: BTreeMap::new(),
         dirty: true,
         reload: true,
+        ledgers: false,
         extensions,
         watches,
         campaign_globs: Vec::new(),
@@ -384,6 +387,10 @@ impl Server<'_, '_> {
 
     /// Loads, evaluates and publishes what moved since the last time.
     fn settle(&mut self) -> Result<(), ServerError> {
+        // They are read as the policy loads, and a command may read them too.
+        if std::mem::take(&mut self.ledgers) {
+            self.reload |= self.workspace.read_ledgers();
+        }
         if self.reload {
             self.workspace.load();
             self.reload = false;
@@ -427,6 +434,8 @@ impl Server<'_, '_> {
     }
 
     fn ran(&mut self, id: u64, said: Printed) {
+        // While it still counts as running: what it wrote there itself is not to start it again.
+        self.reload |= self.workspace.read_ledgers();
         let programs = self.workspace.programs();
         if programs.jobs.borrow_mut().finished(id, said) {
             self.runner.0 = None;
@@ -694,12 +703,16 @@ impl Server<'_, '_> {
                 }
             }
             DidSaveTextDocument::METHOD => {
+                // Of a document outside the repository only a report is anything to this server.
                 // A client that watches nothing still saves: what it saves has changed on disk. An
                 // open source is already evaluated as it stands, unless it is new to the tree.
                 if let Some(params) =
                     extract::<DidSaveTextDocumentParams>(&notification.method, notification.params)
-                    && let Some(file) = self.relative_of(&params.text_document.uri)
                 {
+                    let Some(file) = self.relative_of(&params.text_document.uri) else {
+                        self.watched(&params.text_document.uri, FileChangeType::CHANGED);
+                        return;
+                    };
                     if self.workspace.saved() {
                         self.dirty = true;
                     }
@@ -727,15 +740,16 @@ impl Server<'_, '_> {
 
     fn watched(&mut self, uri: &Uri, change: FileChangeType) {
         let Some(relative) = self.relative_of(uri) else {
+            let is_report = |path: String| self.workspace.is_report(&path);
+            if self.path_at(uri).is_some_and(is_report) {
+                self.workspace.reported();
+                self.dirty = true;
+            }
             return;
         };
         let path = self.workspace.absolute(&relative);
         self.workspace.changed(&relative);
-        if self.workspace.is_ledger(&path) {
-            // The ledgers are read as the policy loads, and a command may read them too.
-            self.workspace.ledger_moved();
-            self.reload = true;
-        }
+        self.ledgers |= self.workspace.is_ledger(&path);
         if self.workspace.is_module(&path) {
             self.reload = true;
         }

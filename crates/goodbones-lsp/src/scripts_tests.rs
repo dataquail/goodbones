@@ -358,3 +358,386 @@ export default {
         assert!(errors_at(client, &root, "architecture.config.mjs").is_empty());
     });
 }
+
+/// A second campaign with a predicate, in a module of its own.
+const OTHER: &str = r#"campaigns:
+  todo:
+    why: Say it in the tracker.
+    how: Open an issue.
+    scope: ["src/**"]
+    staleAfter: 30d
+    objectives:
+      todos:
+        intent: None is written down here.
+        holdout: match
+        match: { fn: "./rules/todo.mjs#todos" }
+        probes: { fires: [{ path: src/zz.ts, source: "// TODO" }] }
+"#;
+const TODOS: &str = "campaign/todo/todos";
+const TODO_MODULE: &str = "export const todos = ({ text }) => text.split(\"TODO\").slice(1).map((_, at) => ({ subject: `todo@${at}` }));\n";
+
+fn two_functions() -> (tempfile::TempDir, PathBuf) {
+    let (dir, root) = function_fixture();
+    let manifest = std::fs::read_to_string(root.join("architecture.yaml")).unwrap();
+    write(
+        &root,
+        "architecture.yaml",
+        &manifest.replace("campaigns:\n", OTHER),
+    );
+    write(&root, "rules/todo.mjs", TODO_MODULE);
+    (dir, root)
+}
+
+fn todos(client: &Client, root: &Path, file: &str) -> usize {
+    with_code(client.at(root, file), TODOS).len()
+}
+
+/// Long enough that a load gives up waiting for it, and no test for that.
+const SLOW: &str = "let n = 0;\nfor (let i = 0; i < 3e7; i++) n += i;\n";
+
+#[test]
+fn a_policy_with_many_probes_of_one_path_loads() {
+    let (_dir, root) = function_fixture();
+    let manifest = std::fs::read_to_string(root.join("architecture.yaml")).unwrap();
+    let probes: Vec<String> = (0..9)
+        .map(|one| format!("{{ path: src/zz.ts, source: \"legacy(); const a{one} = 1;\" }}"))
+        .collect();
+    let one = r#"{ path: src/zz.ts, source: "legacy(); fetch(1); const a = 1;" }"#;
+    assert!(manifest.contains(one));
+    write(
+        &root,
+        "architecture.yaml",
+        &manifest.replace(one, &probes.join(", ")),
+    );
+    // No one load can wait for all of them.
+    let slow = "for (let i = 0; i < 1e7; i++);\n  if (text.includes(\"SPIN\")) for (;;) {}";
+    write(
+        &root,
+        "rules/legacy.mjs",
+        &MODULE.replace("if (text.includes(\"SPIN\")) for (;;) {}", slow),
+    );
+    serve(&root, &ROOTS, |client| {
+        until(client, "the policy", |client| {
+            hits(client, &root, "src/fine.ts") == 1
+        });
+        assert_eq!(client.published(), expected(&root, &owned(&ROOTS)));
+    });
+}
+
+#[cfg(unix)]
+#[test]
+fn a_campaign_over_a_command_is_judged_by_the_policy_that_waited_for_its_javascript() {
+    let (_dir, root) = function_fixture();
+    let manifest = std::fs::read_to_string(root.join("architecture.yaml")).unwrap();
+    let campaigns = r#"campaigns:
+  type-errors:
+    why: The types hold.
+    how: The first reason.
+    scope: ["src/**"]
+    staleAfter: 30d
+    objectives:
+      tsc:
+        intent: Nothing fails to check.
+        holdout: match
+        match: { report: { command: cat errors.txt, format: tsc } }
+        probes: { fires: [{ path: src/a.ts, report: [{ line: 1, code: TS1, message: m }] }] }
+"#;
+    let manifest = manifest.replace("campaigns:\n", campaigns);
+    write(&root, "architecture.yaml", &manifest);
+    write(&root, "errors.txt", "src/fine.ts(1,14): error TS1: no.\n");
+    let says = |client: &Client, reason: &str| {
+        with_code(client.at(&root, "src/fine.ts"), "campaign/type-errors/tsc")
+            .iter()
+            .any(|one| one.message.contains(reason))
+    };
+    serve(&root, &ROOTS, |client| {
+        until(client, "the report", |client| {
+            says(client, "The first reason")
+        });
+        write(&root, "rules/legacy.mjs", &format!("{SLOW}{MODULE}"));
+        write(
+            &root,
+            "architecture.yaml",
+            &manifest.replace("The first reason", "The second reason"),
+        );
+        watched(client, &root, "architecture.yaml", FileChangeType::CHANGED);
+        until(client, "the new policy's word", |client| {
+            says(client, "The second reason")
+        });
+    });
+}
+
+#[test]
+fn events_without_pause_do_not_keep_a_slow_module_from_loading() {
+    let (_dir, root) = function_fixture();
+    write(
+        &root,
+        "rules/legacy.mjs",
+        &format!("{}{MODULE}", SLOW.replace("3e7", "1e8")),
+    );
+    serve(&root, &ROOTS, |client| {
+        let mut events = 0;
+        until(client, "the policy", |client| {
+            for file in ["tsconfig.json", "package.json", "src/new.ts"] {
+                watched(client, &root, file, FileChangeType::CREATED);
+            }
+            events += 1;
+            hits(client, &root, "src/fine.ts") == 1
+        });
+        assert!(events > 3, "{events}");
+    });
+}
+
+#[test]
+fn a_manifest_that_holds_no_number_says_so() {
+    let (_dir, root) = function_fixture();
+    let manifest = std::fs::read_to_string(root.join("architecture.yaml")).unwrap();
+    write(
+        &root,
+        "architecture.yaml",
+        &manifest.replace("staleAfter: 30d\n", "staleAfter: .nan\n"),
+    );
+    serve(&root, &ROOTS, |client| {
+        until(client, "the error", |client| {
+            errors_at(client, &root, "architecture.yaml")
+                .iter()
+                .any(|one| one.message.contains("staleAfter"))
+        });
+    });
+}
+
+#[test]
+fn a_function_out_of_time_stops_its_own_module_and_no_other() {
+    let (_dir, root) = two_functions();
+    serve_within(&root, Duration::from_millis(500), |client| {
+        until(client, "the first answers", |client| {
+            hits(client, &root, "src/fine.ts") == 1
+        });
+        let (old, new) = (
+            Client::uri(&root, "src/old.ts"),
+            Client::uri(&root, "src/new.ts"),
+        );
+        opened(client, &old, "legacy(); // SPIN\n");
+        let said = |client: &Client| {
+            errors_at(client, &root, "architecture.yaml")
+                .into_iter()
+                .filter(|one| one.message.contains("ran past"))
+                .map(|one| one.message)
+                .collect::<Vec<_>>()
+        };
+        until(client, "the end of its time", |client| {
+            !said(client).is_empty()
+        });
+        // Whichever file is asked about first from now on, it is this one it ran out of time on.
+        for count in 1..=3 {
+            opened(client, &new, &"// TODO\n".repeat(count));
+            until(client, "the other function", |client| {
+                todos(client, &root, "src/new.ts") == count
+            });
+            let said = said(client);
+            assert_eq!(said.len(), 1, "{said:?}");
+            assert!(said[0].contains("legacy.mjs#calls"), "{said:?}");
+            assert!(said[0].contains("failed on src/old.ts"), "{said:?}");
+        }
+        // The other's module may change too, and the policy loads with the stopped one in it.
+        write(
+            &root,
+            "rules/todo.mjs",
+            &TODO_MODULE.replace("\"TODO\"", "\"DO\""),
+        );
+        watched(client, &root, "rules/todo.mjs", FileChangeType::CHANGED);
+        opened(client, &new, "// TO DO DO\n");
+        until(client, "the other's new module", |client| {
+            todos(client, &root, "src/new.ts") == 2
+        });
+        assert_eq!(said(client).len(), 1);
+        assert!(said(client)[0].contains("failed on src/old.ts"));
+
+        opened(client, &old, "legacy();\n");
+        saved(client, &root, "src/old.ts");
+        until(client, "the mended file", |client| {
+            hits(client, &root, "src/old.ts") == 1 && said(client).is_empty()
+        });
+        assert_eq!(todos(client, &root, "src/new.ts"), 2);
+    });
+}
+
+#[test]
+fn with_as_many_stuck_as_may_be_the_policy_stands_until_one_ends() {
+    let (_dir, root) = two_functions();
+    // A built-in no interrupt reaches, for some seconds.
+    let sticks = |version: usize| {
+        let stuck = "new Array(2 ** 28).join(\"\")";
+        let module = MODULE.replace("for (;;) {}", &format!("{stuck}; // {version}"));
+        write(&root, "rules/legacy.mjs", &module);
+    };
+    sticks(0);
+    let crowded = |client: &Client| {
+        client
+            .at(&root, "architecture.yaml")
+            .iter()
+            .filter(|one| one.message.contains("no other is started until one ends"))
+            .count()
+    };
+    let bounds = Bounds {
+        call_timeout: Duration::from_millis(100),
+        abandon_grace: Duration::from_millis(50),
+        ..Bounds::default()
+    };
+    let options = json!({ "roots": ROOTS });
+    let watches = json!({ "dynamicRegistration": true });
+    serve_bounded(&root, &options, &watches, bounds, |client| {
+        until(client, "the first answers", |client| {
+            hits(client, &root, "src/fine.ts") == 1
+        });
+        let uri = Client::uri(&root, "src/old.ts");
+        opened(client, &uri, "legacy(); // SPIN\n");
+        until(client, "the end of its time", |client| {
+            errors_at(client, &root, "architecture.yaml")
+                .iter()
+                .any(|one| one.message.contains("ran past"))
+        });
+        // Each edit lets the module run, and leaves one more thread behind.
+        let mut version = 0;
+        until(client, "the cap", |client| {
+            if version % 20 == 0 {
+                sticks(version);
+                watched(client, &root, "rules/legacy.mjs", FileChangeType::CHANGED);
+            }
+            version += 1;
+            crowded(client) > 0
+        });
+        // Everything else goes on, under the last policy that loaded.
+        opened(client, &uri, "fetch(1);\nfetch(2);\nfetch(3);\n");
+        client.sync();
+        assert!(crowded(client) > 0);
+        assert_eq!(with_code(client.at(&root, "src/old.ts"), FETCHES).len(), 3);
+        assert!(!with_code(client.at(&root, "src/new.ts"), FETCHES).is_empty());
+
+        // Nobody saves anything: the server tries again by itself.
+        until(client, "the first to end", |client| {
+            crowded(client) == 0 && hits(client, &root, "src/fine.ts") == 1
+        });
+        assert!(
+            !errors_at(client, &root, "architecture.yaml")
+                .iter()
+                .any(|one| one.message.contains("ran past"))
+        );
+    });
+}
+
+#[test]
+fn a_module_that_sticks_as_it_is_imported_gives_the_last_policy_back() {
+    let (_dir, root) = two_functions();
+    let sticks = |version: usize| {
+        let module = format!("new Array(2 ** 28).join(\"\"); // {version}\n{MODULE}");
+        write(&root, "rules/legacy.mjs", &module);
+    };
+    let bounds = Bounds {
+        call_timeout: Duration::from_millis(100),
+        abandon_grace: Duration::from_millis(50),
+        ..Bounds::default()
+    };
+    let options = json!({ "roots": ROOTS });
+    let watches = json!({ "dynamicRegistration": true });
+    serve_bounded(&root, &options, &watches, bounds, |client| {
+        let is_judged =
+            |client: &Client| !with_code(client.at(&root, "src/new.ts"), FETCHES).is_empty();
+        until(client, "the first answers", |client| {
+            hits(client, &root, "src/fine.ts") == 1
+        });
+        for version in 1..=4 {
+            sticks(version);
+            watched(client, &root, "rules/legacy.mjs", FileChangeType::CHANGED);
+            if version == 1 {
+                until(client, "the refusal", |client| !is_judged(client));
+            }
+            std::thread::sleep(Duration::from_millis(400));
+            client.sync();
+        }
+        write(&root, "rules/legacy.mjs", MODULE);
+        watched(client, &root, "rules/legacy.mjs", FileChangeType::CHANGED);
+        until(client, "the last policy", is_judged);
+        assert!(client.at(&root, "architecture.yaml").iter().any(|one| {
+            one.message
+                .contains("the last policy that loaded stays in force")
+        }));
+        until(client, "the mended module", |client| {
+            client.published() == expected(&root, &owned(&ROOTS))
+        });
+    });
+}
+
+#[cfg(unix)]
+#[test]
+fn a_module_reached_through_a_link_is_followed_by_every_name_it_has() {
+    let (_dir, root) = function_fixture();
+    std::fs::rename(root.join("rules"), root.join("shared")).unwrap();
+    std::os::unix::fs::symlink("shared", root.join("rules")).unwrap();
+    std::os::unix::fs::symlink("shared", root.join("alias")).unwrap();
+    serve(&root, &ROOTS, |client| {
+        until(client, "the first answers", |client| {
+            hits(client, &root, "src/fine.ts") == 1
+        });
+        let mut found = 1;
+        for name in ["rules/word.js", "shared/word.js", "alias/word.js"] {
+            found = 1 - found;
+            let word = if found == 1 { "legacy()" } else { "const a" };
+            write(
+                &root,
+                "shared/word.js",
+                &format!("export const word = \"{word}\";\n"),
+            );
+            watched(client, &root, name, FileChangeType::CHANGED);
+            until(client, name, |client| {
+                hits(client, &root, "src/fine.ts") == found
+            });
+        }
+        // The link leads elsewhere.
+        write(&root, "next/legacy.mjs", MODULE);
+        write(&root, "next/word.js", "export const word = \"const a\";\n");
+        write(
+            &root,
+            "shared/word.js",
+            "export const word = \"legacy()\";\n",
+        );
+        watched(client, &root, "rules/word.js", FileChangeType::CHANGED);
+        until(client, "the shared word", |client| {
+            hits(client, &root, "src/fine.ts") == 1
+        });
+        std::fs::remove_file(root.join("rules")).unwrap();
+        std::os::unix::fs::symlink("next", root.join("rules")).unwrap();
+        watched(client, &root, "rules", FileChangeType::CHANGED);
+        until(client, "the next folder", |client| {
+            hits(client, &root, "src/fine.ts") == 0
+        });
+    });
+}
+
+#[test]
+fn a_built_folder_with_a_module_in_it_may_be_replaced_whole() {
+    let (_dir, root) = function_fixture();
+    let manifest = std::fs::read_to_string(root.join("architecture.yaml")).unwrap();
+    write(
+        &root,
+        "architecture.yaml",
+        &manifest.replace("./rules/", "./dist/"),
+    );
+    std::fs::rename(root.join("rules"), root.join("dist")).unwrap();
+    serve(&root, &ROOTS, |client| {
+        until(client, "the first answers", |client| {
+            hits(client, &root, "src/fine.ts") == 1
+        });
+        std::fs::remove_dir_all(root.join("dist")).unwrap();
+        watched(client, &root, "dist", FileChangeType::DELETED);
+        until(client, "the refusal", |client| {
+            hits(client, &root, "src/fine.ts") == 0
+        });
+        write(&root, "dist/legacy.mjs", MODULE);
+        write(&root, "dist/word.js", "export const word = \"legacy()\";\n");
+        watched(client, &root, "dist", FileChangeType::CREATED);
+        until(client, "the new build", |client| {
+            hits(client, &root, "src/fine.ts") == 1
+        });
+    });
+}

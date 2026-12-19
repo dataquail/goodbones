@@ -1058,3 +1058,146 @@ fn a_rust_workspace_no_scope_names_any_more_reads_no_file() {
         assert_eq!(client.published(), expected(&root, &owned(&ROOTS)));
     });
 }
+
+#[cfg(unix)]
+#[test]
+fn an_option_nobody_reads_runs_no_command_and_is_named() {
+    let dir = fixture();
+    let root = root_of(&dir);
+    with_commands(&root);
+    for (options, key) in [
+        (json!({ "roots": ROOTS, "command": false }), "command"),
+        (json!({ "roots": ROOTS, "Commands": false }), "Commands"),
+        (
+            json!({ "roots": ROOTS, "goodbones": { "commands": false } }),
+            "goodbones",
+        ),
+    ] {
+        serve_with(&root, &options, |client| {
+            saved(client, &root, "src/fine.ts");
+            client.sync();
+            assert_eq!(client.shown.len(), 1, "{options}");
+            assert!(client.shown[0].contains(&format!("\"{key}\"")));
+        });
+    }
+    std::thread::sleep(Duration::from_millis(100));
+    assert_eq!(runs(&root), 0);
+}
+
+/// Waits until the command has run `count` times, and then long enough for one more to show.
+#[cfg(unix)]
+fn runs_settle_at(client: &mut Client, root: &Path, count: usize) {
+    until(client, "the run", |_| runs(root) >= count);
+    for _ in 0..30 {
+        std::thread::sleep(Duration::from_millis(10));
+        client.sync();
+    }
+    assert_eq!(runs(root), count);
+}
+
+#[cfg(unix)]
+#[test]
+fn a_ledger_saved_and_then_heard_of_runs_a_command_once() {
+    let dir = fixture();
+    let root = root_of(&dir);
+    with_commands(&root);
+    serve(&root, &ROOTS, |client| {
+        runs_settle_at(client, &root, 1);
+        write(
+            &root,
+            LEDGER,
+            &ledger(&["src/new.ts#load#b1cbe110", "src/old.ts##328acefb"]),
+        );
+        saved(client, &root, LEDGER);
+        runs_settle_at(client, &root, 2);
+        watched(client, &root, LEDGER, FileChangeType::CHANGED);
+        runs_settle_at(client, &root, 2);
+        assert_eq!(client.published(), expected(&root, &owned(&ROOTS)));
+    });
+}
+
+#[cfg(unix)]
+#[test]
+fn a_command_that_writes_among_the_ledgers_does_not_start_itself() {
+    let dir = fixture();
+    let root = root_of(&dir);
+    with_commands(&root);
+    let other = ".ledgers/last-run.json";
+    write(
+        &root,
+        "report.sh",
+        "echo ran >> runs.log\ndate +%s%N > .ledgers/last-run.json\ncat errors.txt\n",
+    );
+    serve(&root, &ROOTS, |client| {
+        runs_settle_at(client, &root, 1);
+        for _ in 0..3 {
+            watched(client, &root, other, FileChangeType::CHANGED);
+            runs_settle_at(client, &root, 1);
+        }
+        // One that writes a ledger anew each time it runs is run once for that.
+        write(
+            &root,
+            "report.sh",
+            "echo ran >> runs.log\nwc -l runs.log > .ledgers/type-errors/note.json\ncat errors.txt\n",
+        );
+        std::fs::create_dir_all(root.join(".ledgers/type-errors")).unwrap();
+        saved(client, &root, "report.sh");
+        runs_settle_at(client, &root, 3);
+        watched(
+            client,
+            &root,
+            ".ledgers/type-errors/note.json",
+            FileChangeType::CHANGED,
+        );
+        runs_settle_at(client, &root, 3);
+    });
+}
+
+#[cfg(unix)]
+#[test]
+fn a_ledger_that_moves_while_the_manifest_does_not_parse_is_not_forgotten() {
+    let dir = fixture();
+    let root = root_of(&dir);
+    with_commands(&root);
+    serve(&root, &ROOTS, |client| {
+        runs_settle_at(client, &root, 1);
+        rewrite(client, &root, "tree:\n", "tree: [\n");
+        assert!(!reported(client, &root));
+        write(
+            &root,
+            LEDGER,
+            &ledger(&["src/new.ts#load#b1cbe110", "src/old.ts##328acefb"]),
+        );
+        watched(client, &root, LEDGER, FileChangeType::CHANGED);
+        client.sync();
+        assert_eq!(runs(&root), 1);
+        rewrite(client, &root, "tree: [\n", "tree:\n");
+        runs_settle_at(client, &root, 2);
+        assert_eq!(client.published(), expected(&root, &owned(&ROOTS)));
+    });
+}
+
+#[cfg(unix)]
+#[test]
+fn a_report_file_is_followed_outside_the_repository_and_in_a_folder_replaced_whole() {
+    for report in ["../out/errors.txt", "build/errors.txt"] {
+        let dir = tempfile::tempdir().unwrap();
+        let root = root_of(&dir).join("repository");
+        std::fs::rename(root_of(&fixture()), &root).unwrap();
+        with_commands(&root);
+        rewrite_quietly(&root, "command: sh report.sh", &format!("file: {report}"));
+        let at = |line: &str| write(&root, report, line);
+        at("src/fine.ts(1,14): error TS1: no.\n");
+        serve(&root, &ROOTS, |client| {
+            assert!(reported(client, &root), "{report}");
+            at("src/old.ts(2,1): error TS1: no.\n");
+            // The outside one is heard of itself, and the build as the one folder it is.
+            let heard = report.strip_suffix("/errors.txt").unwrap();
+            let heard = if heard == "build" { heard } else { report };
+            watched(client, &root, heard, FileChangeType::CHANGED);
+            client.sync();
+            assert!(!reported(client, &root), "{report}");
+            assert_eq!(with_code(client.at(&root, "src/old.ts"), TSC).len(), 1);
+        });
+    }
+}

@@ -677,6 +677,40 @@ describe("makeGitClientLive, below the top of the repository", { concurrent: fal
     expect(() => git.materializeTree("HEAD")).toThrow(/in\.bin: smudge filter my\.big failed/);
   });
 
+  it("runs the filters of its folder, wherever they are named", () => {
+    const { root, top } = below();
+    const here = gitIn(top);
+
+    const layers = {
+      "own.txt": [`${FOLDER}/.gitattributes`, "own.txt filter=up\n"],
+      "top.txt": [".gitattributes", "a?b/*/top.txt filter=up\n"],
+      "info.txt": [".git/info/attributes", "a?b/*/info.txt filter=up\n"],
+    } as const;
+
+    for (const [file, [attributes, line]] of Object.entries(layers)) {
+      put(top, attributes, line);
+      put(top, `${FOLDER}/${file}`, "pointer\n");
+    }
+
+    here("add", "-A");
+    here("commit", "-q", "-m", "filtered");
+    here("config", "filter.up.smudge", "sed s/pointer/real/");
+    const git = makeGitClientLive(root);
+    const tree = git.materializeTree("HEAD");
+
+    for (const file of Object.keys(layers)) {
+      expect(readFileSync(path.join(tree.root, file), "utf8"), file).toBe("real\n");
+    }
+
+    tree.dispose();
+
+    // A folder newer than the commit has no files for a filter to run on.
+    put(top, "newer/app/a.ts", "");
+    const newer = makeGitClientLive(path.join(top, "newer/app")).materializeTree("HEAD");
+    expect(readdirSync(newer.root)).toEqual([]);
+    newer.dispose();
+  });
+
   it("follows a committed node_modules link that leads out of the tree from the checkout", () => {
     const { root, top } = below();
     const shared = folder("goodbones-shared-");
@@ -684,13 +718,17 @@ describe("makeGitClientLive, below the top of the repository", { concurrent: fal
     symlinkSync(path.join("..", path.basename(shared)), path.join(top, "node_modules"));
     // Nothing is behind this one, there or here.
     symlinkSync("../nowhere", path.join(top, "a b/node_modules"));
-    gitIn(top)("add", "-f", "node_modules", "a b/node_modules");
+    symlinkSync(path.join("../../..", path.basename(shared)), path.join(root, "node_modules"));
+    gitIn(top)("add", "-f", "node_modules", "a b/node_modules", `:(literal)${FOLDER}/node_modules`);
     gitIn(top)("commit", "-q", "-m", "linked");
+    // With one set up, the folder's files are laid out twice.
+    gitIn(top)("config", "filter.any.smudge", "cat");
 
     for (const at of [root, top]) {
       const tree = makeGitClientLive(at).materializeTree("HEAD");
       const inTree = path.join(tree.root, path.relative(at, top));
       expect(readFileSync(path.join(inTree, "node_modules/dep/index.js"), "utf8")).toBe("shared");
+      expect(existsSync(path.join(tree.root, "node_modules/dep/index.js"))).toBe(true);
       expect(readlinkSync(path.join(inTree, "a b/node_modules"))).toBe("../nowhere");
       tree.dispose();
     }

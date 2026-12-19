@@ -186,19 +186,20 @@ const run = (program: string, args: ReadonlyArray<string>, cwd: string): void =>
   });
 };
 
-// What `commit` holds of the folder git is run in, laid out in `into`. git
+// What `commit` holds, or what it holds under `paths`, laid out in `into`. git
 // writes the archive to a file and tar reads it, rather than one piped to the
 // other: no shell sees a name, and either program's failure is seen.
 const layOut = (
-  from: string,
+  top: string,
   commit: string,
   into: string,
-  archive: string,
   config: ReadonlyArray<string>,
+  paths: ReadonlyArray<string>,
 ): void => {
-  run("git", [...config, "archive", "--format=tar", `--output=${archive}`, commit], from);
+  const archive = `${into}.tar`;
+  run("git", [...config, "archive", "--format=tar", `--output=${archive}`, commit, ...paths], top);
   // Named relative to the folder: some tars read `C:` as a host.
-  run("tar", ["-x", "-f", path.relative(into, archive)], into);
+  run("tar", ["-x", "-f", `../${path.basename(archive)}`], into);
   rmSync(archive);
 };
 
@@ -254,7 +255,6 @@ export const materializeTree = (
   const commit = commitOf(repoRoot, ref);
   const folder = realpathSync(mkdtempSync(path.join(tmpdir(), "goodbones-base-")));
   const tree = path.join(folder, "tree");
-  const archive = path.join(folder, "tree.tar");
 
   const dispose = (): void => {
     rmSync(folder, { recursive: true, force: true });
@@ -270,7 +270,16 @@ export const materializeTree = (
 
     mkdirSync(tree);
     const bare = prefix === "" ? [] : withoutFilters(repoRoot);
-    layOut(top, commit, tree, archive, bare);
+    layOut(top, commit, tree, bare, []);
+
+    // The folder's own files again, as its filters have them. Asked for from
+    // the top, since git run in the folder would match the attributes against
+    // paths without its name; and only if the commit has it, since git fails on
+    // a path that matches nothing.
+    if (bare.length > 0 && fileSystemAt(repoRoot, commit).exists("")) {
+      layOut(top, commit, tree, [], [`:(top,literal)${prefix.slice(0, -1)}`]);
+    }
+
     let at = "";
 
     for (const name of ["", ...prefix.split("/").slice(0, -1)]) {
@@ -287,12 +296,7 @@ export const materializeTree = (
       linkModules(path.join(top, at), here);
     }
 
-    const root = path.join(tree, at);
-
-    // The folder's own files again, as its filters have them.
-    if (bare.length > 0) layOut(repoRoot, commit, root, archive, []);
-
-    return { root, dispose };
+    return { root: path.join(tree, at), dispose };
   } catch (cause) {
     dispose();
     throw cause;

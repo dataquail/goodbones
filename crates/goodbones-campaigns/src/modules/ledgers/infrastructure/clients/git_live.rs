@@ -192,15 +192,16 @@ impl GitClient for GitLive {
         } else {
             self.without_filters()
         };
-        let archive = tree.with_extension("tar");
         std::fs::create_dir(&tree).map_err(|error| failed(&format!("mkdir: {error}")))?;
-        lay_out(
-            &top,
-            commit,
-            (&tree, Path::new("../tree.tar")),
-            &archive,
-            &bare,
-        )?;
+        lay_out(&top, commit, &tree, &bare, None)?;
+        // The folder's own files again, as its filters have them. Asked for from the top, since
+        // git run in the folder would match the attributes against paths without its name; and
+        // only if the commit has it, since git fails on a path that matches nothing.
+        let held = || self.ask(&["cat-file", "-e", &format!("{commit}:./")]);
+        if !bare.is_empty() && held().is_ok() {
+            let own = format!(":(top,literal){}", prefix.trim_end_matches('/'));
+            lay_out(&top, commit, &tree, &[], Some(&own))?;
+        }
         let mut at = PathBuf::new();
         for name in std::iter::once("").chain(prefix.split_terminator('/')) {
             at.push(name);
@@ -217,12 +218,6 @@ impl GitClient for GitLive {
         }
         // Collected again, to end in no `/`.
         let root: PathBuf = tree.join(&at).components().collect();
-        // The folder's own files again, as its filters have them.
-        if !bare.is_empty() {
-            let up: PathBuf = at.components().map(|_| "..").collect();
-            let named = up.join("../tree.tar");
-            lay_out(&self.repo_root, commit, (&root, &named), &archive, &[])?;
-        }
         Ok(MaterializedTree {
             root: root.to_string_lossy().into_owned(),
             kept: Box::new(folder),
@@ -266,24 +261,27 @@ impl GitClient for GitLive {
     }
 }
 
-/// What a commit holds of the folder git is run in, laid out in a folder that is there, from which
-/// the archive is at a path given beside it. git writes the archive to a file and tar reads that,
+/// What a commit holds, or what it holds under one pathspec, laid out in a folder that is there,
+/// by way of an archive beside it. git writes the archive to a file and tar reads that,
 /// rather than one piped to the other: a tar may stop at the marker that ends an archive, and git,
 /// still writing the padding after it, would be killed and seem to have failed.
 fn lay_out(
-    from: &str,
+    top: &str,
     commit: &str,
-    (into, named): (&Path, &Path),
-    archive: &Path,
+    into: &Path,
     config: &[String],
+    only: Option<&str>,
 ) -> Result<(), GitFailed> {
+    let archive = into.with_extension("tar");
+    let named = Path::new("..").join(archive.file_name().unwrap_or_default());
     let failed = |what: &str| GitFailed::Command(what.to_owned());
     let asked = format!("git archive {commit}");
-    let archived = git(from)
+    let archived = git(top)
         .args(config)
         .args(["archive", "--format=tar", "-o"])
-        .arg(archive)
+        .arg(&archive)
         .arg(commit)
+        .args(only)
         .stdout(Stdio::null())
         .status();
     if !archived.is_ok_and(|status| status.success()) {
@@ -882,6 +880,35 @@ mod tests {
 
     #[cfg(unix)]
     #[test]
+    fn the_folders_filters_run_wherever_they_are_named() {
+        let (repo, live, _) = below();
+        let own = format!("{FOLDER}/.gitattributes");
+        let layers = [
+            ("own.txt", own.as_str(), "own.txt"),
+            ("top.txt", ".gitattributes", "a?b/*/top.txt"),
+            ("info.txt", ".git/info/attributes", "a?b/*/info.txt"),
+        ];
+        for (file, attributes, pattern) in layers {
+            repo.write(attributes, &format!("{pattern} filter=up\n"));
+            repo.write(&format!("{FOLDER}/{file}"), "pointer\n");
+        }
+        let filtered = repo.commit("filtered");
+        repo.run(&["config", "filter.up.smudge", "sed s/pointer/real/"]);
+        let tree = live.materialize(&filtered).unwrap();
+        for (file, ..) in layers {
+            let text = std::fs::read_to_string(Path::new(&tree.root).join(file)).unwrap();
+            assert_eq!(text, "real\n", "{file}");
+        }
+
+        // A folder newer than the commit has no files for a filter to run on.
+        repo.write("newer/app/a.ts", "");
+        let newer = GitLive::new(&repo.0.path().join("newer/app").to_string_lossy());
+        let tree = newer.materialize(&filtered).unwrap();
+        assert_eq!(std::fs::read_dir(&tree.root).unwrap().count(), 0);
+    }
+
+    #[cfg(unix)]
+    #[test]
     fn a_committed_link_out_of_the_tree_leads_where_it_does_from_the_checkout() {
         use std::os::unix::fs::symlink;
 
@@ -893,12 +920,18 @@ mod tests {
         symlink(Path::new("..").join(name), top.join("node_modules")).unwrap();
         // Nothing is behind this one, there or here.
         symlink("../nowhere", top.join("a b/node_modules")).unwrap();
-        repo.run(&["add", "-f", "node_modules", "a b/node_modules"]);
+        let own = format!("{FOLDER}/node_modules");
+        symlink(Path::new("../../..").join(name), top.join(&own)).unwrap();
+        let literal = format!(":(literal){own}");
+        repo.run(&["add", "-f", "node_modules", "a b/node_modules", &literal]);
         let linked = repo.commit("linked");
+        // With one set up, the folder's files are laid out twice.
+        repo.run(&["config", "filter.any.smudge", "cat"]);
         for (live, up) in [(live, "../.."), (GitLive::new(&repo.root()), ".")] {
             let tree = live.materialize(&linked).unwrap();
             let root = Path::new(&tree.root).join(up);
             assert!(root.join("node_modules/dep").is_dir());
+            assert!(Path::new(&tree.root).join("node_modules/dep").is_dir());
             let nowhere = std::fs::read_link(root.join("a b/node_modules")).unwrap();
             assert_eq!(nowhere, Path::new("../nowhere"));
         }

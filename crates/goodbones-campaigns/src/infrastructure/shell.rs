@@ -3,14 +3,11 @@
 //! hang the host, and both pipes are read at once, so a full one cannot either.
 
 use std::io::{self, Read};
-use std::os::unix::process::CommandExt;
-use std::process::{Child, Command, Stdio};
+use std::process::{Child, ChildStderr, ChildStdout, Command, Stdio};
 use std::sync::mpsc::{Sender, channel};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::thread;
 use std::time::Duration;
-
-use rustix::process::{Pid, Signal, kill_process_group};
 
 /// How many bytes a command may print.
 #[derive(Debug, Clone, Copy)]
@@ -54,12 +51,18 @@ fn drain(
     thread::Builder::new().spawn(read).map(|_| ())
 }
 
-fn both(child: &mut Child, limits: PrintLimits) -> Drained {
+type Pipes = (Option<ChildStdout>, Option<ChildStderr>);
+
+fn pipes_of(child: &mut Child) -> Pipes {
+    (child.stdout.take(), child.stderr.take())
+}
+
+fn both((stdout, stderr): Pipes, limits: PrintLimits) -> Drained {
     let (done, drained) = channel();
-    if let Some(pipe) = child.stdout.take() {
+    if let Some(pipe) = stdout {
         drain(pipe, "stdout", limits.stdout, done.clone())?;
     }
-    if let (Some(pipe), Some(limit)) = (child.stderr.take(), limits.stderr) {
+    if let (Some(pipe), Some(limit)) = (stderr, limits.stderr) {
         drain(pipe, "stderr", limit, done.clone())?;
     }
     drop(done);
@@ -73,18 +76,39 @@ fn both(child: &mut Child, limits: PrintLimits) -> Drained {
     Ok(printed)
 }
 
+/// Makes a command the first of a process group, so that what it starts is stopped with it.
+#[cfg(unix)]
+fn lead(shell: &mut Command) {
+    use std::os::unix::process::CommandExt as _;
+    shell.process_group(0);
+}
+
+/// Elsewhere only the shell itself is stopped.
+#[cfg(not(unix))]
+fn lead(_: &mut Command) {}
+
+/// Kills a command that leads its group. One that has already gone is not there to kill.
+#[cfg(unix)]
+fn kill(child: &mut Child) {
+    use rustix::process::{Pid, Signal, kill_process_group};
+    let _ = kill_process_group(Pid::from_child(child), Signal::KILL);
+}
+
+#[cfg(not(unix))]
+fn kill(child: &mut Child) {
+    let _ = child.kill();
+}
+
 /// Holds one command that another thread may stop. Cutting it kills the command and whatever it
 /// started that stayed in its process group, and a command not yet started on it never starts.
 #[derive(Debug, Clone, Default)]
 pub struct Leash(Arc<Mutex<Held>>);
 
 #[derive(Debug, Default)]
-enum Held {
-    #[default]
-    Nothing,
-    /// The group of a command whose shell has not been waited for, so its number is still its own.
-    Group(Pid),
-    Cut,
+struct Held {
+    /// A command that has not been waited for, so its number is still its own.
+    running: Option<Child>,
+    cut: bool,
 }
 
 impl Leash {
@@ -94,11 +118,10 @@ impl Leash {
 
     pub fn cut(&self) {
         self.with(|held| {
-            if let Held::Group(group) = *held {
-                // One that has already gone is not there to kill.
-                let _ = kill_process_group(group, Signal::KILL);
+            if let Some(child) = &mut held.running {
+                kill(child);
             }
-            *held = Held::Cut;
+            held.cut = true;
         });
     }
 }
@@ -106,16 +129,17 @@ impl Leash {
 /// [`printed_by`], on a leash: the command leads a process group of its own.
 pub fn printed_on(leash: &Leash, directory: &str, command: &str, limits: PrintLimits) -> Drained {
     let mut shell = shell(directory, command, limits);
-    shell.process_group(0);
-    let mut child = leash.with(|held| {
-        if matches!(held, Held::Cut) {
+    lead(&mut shell);
+    let pipes = leash.with(|held| {
+        if held.cut {
             return Err(ShellFailed::Stopped);
         }
-        let child = shell.spawn()?;
-        *held = Held::Group(Pid::from_child(&child));
-        Ok(child)
+        let mut child = shell.spawn()?;
+        let pipes = pipes_of(&mut child);
+        held.running = Some(child);
+        Ok(pipes)
     })?;
-    let printed = both(&mut child, limits);
+    let printed = both(pipes, limits);
     if printed.is_err() {
         leash.cut();
     }
@@ -124,12 +148,14 @@ pub fn printed_on(leash: &Leash, directory: &str, command: &str, limits: PrintLi
     let mut pause = Duration::from_millis(1);
     loop {
         let (ended, cut) = leash.with(|held| {
-            let cut = matches!(held, Held::Cut);
-            let ended = child.try_wait().map(|status| status.is_some());
-            if !cut && !matches!(ended, Ok(false)) {
-                *held = Held::Nothing;
+            let ended = held
+                .running
+                .as_mut()
+                .map_or(Ok(true), |child| child.try_wait().map(|one| one.is_some()));
+            if !matches!(ended, Ok(false)) {
+                held.running = None;
             }
-            (ended, cut)
+            (ended, held.cut)
         });
         if ended? {
             return if cut && printed.is_ok() {
@@ -146,7 +172,7 @@ pub fn printed_on(leash: &Leash, directory: &str, command: &str, limits: PrintLi
 /// What `command` prints on stdout, run from `directory`, whatever its exit code.
 pub fn printed_by(directory: &str, command: &str, limits: PrintLimits) -> Drained {
     let mut child = shell(directory, command, limits).spawn()?;
-    let printed = both(&mut child, limits);
+    let printed = both(pipes_of(&mut child), limits);
     if printed.is_err() {
         // One that has already exited is not there to kill.
         let _ = child.kill();
@@ -155,8 +181,11 @@ pub fn printed_by(directory: &str, command: &str, limits: PrintLimits) -> Draine
     printed
 }
 
+/// The shell; elsewhere than on Unix, whichever `sh` the path has.
+const SHELL: &str = if cfg!(unix) { "/bin/sh" } else { "sh" };
+
 fn shell(directory: &str, command: &str, limits: PrintLimits) -> Command {
-    let mut shell = Command::new("/bin/sh");
+    let mut shell = Command::new(SHELL);
     shell
         .arg("-c")
         .arg(command)

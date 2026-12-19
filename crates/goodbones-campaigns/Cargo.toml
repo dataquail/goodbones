@@ -17,11 +17,14 @@ ast-grep-config.workspace = true
 ast-grep-core.workspace = true
 ast-grep-language.workspace = true
 indexmap.workspace = true
-rustix.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 tempfile.workspace = true
 thiserror.workspace = true
+
+# What a campaign's command started is stopped with it, through its process group.
+[target.'cfg(unix)'.dependencies]
+rustix.workspace = true
 
 [dev-dependencies]
 goodbones-typescript.workspace = true

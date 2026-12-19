@@ -5,7 +5,7 @@ use goodbones_core::kernel::facts::{Binding, ExportSite, Limit, MemberSite, Memb
 use serde::Serialize;
 
 use crate::domain::text::pad_end;
-use crate::interface::{json_document, lines};
+use crate::interface::output::{json_document, lines};
 use crate::use_cases::facts::FileFacts;
 
 #[derive(Serialize)]

@@ -14,7 +14,7 @@ use crate::domain::text::{
     unreached_mark,
 };
 use crate::interface::check::family_name;
-use crate::interface::{json_document, lines};
+use crate::interface::output::{json_document, lines};
 
 fn kind_name(kind: AllowanceKind) -> &'static str {
     match kind {

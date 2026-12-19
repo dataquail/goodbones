@@ -7,9 +7,9 @@ use goodbones_core::modules::policy::domain::check::{CheckOutcome, ReportInput};
 use goodbones_core::modules::policy::use_cases::check_report::check_report_use_case;
 use goodbones_core::modules::policy::use_cases::collect_findings::CollectOptions;
 
+use crate::campaigns::campaigns_said;
 use crate::domain::CliFailure;
 use crate::evaluation::Tree;
-use crate::use_cases::campaigns::campaigns_said;
 
 pub struct Checked {
     pub outcome: CheckOutcome,

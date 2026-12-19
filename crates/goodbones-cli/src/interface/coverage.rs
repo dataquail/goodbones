@@ -8,7 +8,7 @@ use goodbones_core::modules::policy::use_cases::measure_coverage::CoverageMeasur
 
 use crate::domain::text::{floor_mark, outside_note, pad_end, pad_start, percent, unreached_mark};
 use crate::interface::check::family_name;
-use crate::interface::lines;
+use crate::interface::output::lines;
 
 pub fn render(measure: &CoverageMeasure, roots: &[String], adoption: &Adoption) -> String {
     let found = &measure.coverage;

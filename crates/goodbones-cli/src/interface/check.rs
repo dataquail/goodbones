@@ -8,7 +8,7 @@ use goodbones_core::modules::policy::domain::limits::{Overrun, Shortfall};
 
 use crate::domain::CliFailure;
 use crate::domain::text::{count, count_s, describe, number, percent};
-use crate::interface::{json_document, lines};
+use crate::interface::output::{json_document, lines};
 use crate::use_cases::check::Checked;
 
 pub fn family_name(family: CoverageFamily) -> &'static str {

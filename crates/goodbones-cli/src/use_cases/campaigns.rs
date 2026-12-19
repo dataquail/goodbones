@@ -1,6 +1,4 @@
-//! What the campaigns contribute to this host's verbs (`packages/cli/src/campaigns/live.ts`):
-//! the hits that count and the reports for `check`, the rows for `conformance`, and a file's
-//! paragraph for `explain`.
+//! What the campaigns say of one file, for `explain`.
 
 use goodbones_campaigns::load::campaign_policy::CampaignPolicy;
 use goodbones_campaigns::modules::detectors::domain::compile::{
@@ -9,76 +7,16 @@ use goodbones_campaigns::modules::detectors::domain::compile::{
 use goodbones_campaigns::modules::detectors::domain::evaluate::{
     CampaignInput, EvaluationError, TermAnswer, explain_detector, measure_file, value_of_parts,
 };
-use goodbones_campaigns::modules::ledgers::domain::services::campaign_report::CampaignReport;
 use goodbones_campaigns::modules::ledgers::use_cases::explain_campaign::{
     CampaignExplanation, explain_campaign_use_case,
 };
-use goodbones_campaigns::modules::ledgers::use_cases::report_campaigns::report_campaigns_use_case;
-use goodbones_campaigns::modules::ledgers::use_cases::snapshot_campaigns::snapshot_campaigns_use_case;
-use goodbones_campaigns::modules::phases::domain::campaign_state::CampaignEvaluation;
 use goodbones_campaigns::modules::phases::domain::campaign_state::{FileReading, Surroundings};
 use goodbones_campaigns::ports::NoReports;
 use goodbones_core::kernel::value::js_number;
-use goodbones_core::modules::policy::domain::check::CampaignsInput;
-use goodbones_core::modules::policy::domain::report::ReportedViolation;
-use goodbones_core::modules::policy::load::LoadedPolicy;
 use goodbones_core::ports::FactExtractor;
 
 use crate::domain::CliFailure;
 use crate::evaluation::{Tree, family_of};
-
-/// What the campaigns say of a tree.
-#[derive(Default)]
-pub struct CampaignsSaid {
-    /// What the core's report carries of them.
-    pub input: CampaignsInput,
-    pub reports: Vec<CampaignReport>,
-    /// Why they fail `check`, in the order it explains them.
-    pub failures: Vec<String>,
-}
-
-pub fn campaigns_said(
-    policy: &LoadedPolicy<'_>,
-    evaluations: &[CampaignEvaluation<'_>],
-) -> Result<CampaignsSaid, CliFailure> {
-    let Some(family) = family_of(policy) else {
-        return Ok(CampaignsSaid::default());
-    };
-    let reported = report_campaigns_use_case(family, policy.now, evaluations);
-    let hits = reported.hits.iter().map(|one| ReportedViolation {
-        ledgered: one.ledgered,
-        objective: Some(one.hit.objective.clone()),
-        sector: Some(one.hit.sector.clone()),
-        entry: Some(one.hit.entry.clone()),
-        ..ReportedViolation::of(&one.hit.violation, false)
-    });
-    let mut documents = Vec::new();
-    for report in &reported.reports {
-        documents.push(
-            serde_json::to_value(report).map_err(|error| CliFailure::new(error.to_string()))?,
-        );
-    }
-    Ok(CampaignsSaid {
-        input: CampaignsInput {
-            hits: hits.collect(),
-            reports: documents,
-            failures: reported.failures.len(),
-            snapshot: snapshot_campaigns_use_case(family, policy.now, evaluations),
-        },
-        reports: reported.reports,
-        failures: reported.failures,
-    })
-}
-
-/// Every `report` a campaign names, read before any file asks: one that does not parse is
-/// refused. The verbs that evaluate a campaign ask for it.
-pub fn read_reports(policy: &LoadedPolicy<'_>) -> Result<(), CliFailure> {
-    family_of(policy).map_or(Ok(()), |family| {
-        family
-            .read_reports()
-            .map_err(|detail| CliFailure::new(format!("Error: {detail}")))
-    })
-}
 
 /// What an objective says of one file.
 pub enum ObjectiveHere<'t> {

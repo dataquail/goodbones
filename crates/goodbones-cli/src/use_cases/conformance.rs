@@ -6,9 +6,9 @@ use goodbones_core::modules::policy::domain::report::Snapshot;
 use goodbones_core::modules::policy::use_cases::collect_findings::CollectOptions;
 use goodbones_core::modules::policy::use_cases::conformance_snapshot::conformance_snapshot_use_case;
 
+use crate::campaigns::campaigns_said;
 use crate::domain::CliFailure;
 use crate::evaluation::Tree;
-use crate::use_cases::campaigns::campaigns_said;
 
 pub fn conformance_use_case(
     tree: &Tree<'_, '_>,

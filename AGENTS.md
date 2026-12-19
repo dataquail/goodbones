@@ -528,8 +528,9 @@ parity contract and the conventions. Read it before touching `crates/`.
   the rest. The list only grows; a sub-issue adds the tests it makes pass, a listed test that
   fails is a failure, and an entry that names no test, an excluded file's test, a test that
   did not run or a test whose predecessors in its scenario were skipped fails the run (a
-  scenario's tests share one fixture, so list whole scenarios). `PROSE` there names the
-  eligible tests that still assert on prose, for the sub-issue that lists them, and
+  scenario's tests share one fixture, so list whole scenarios). So does a test that is neither
+  listed nor excluded: a new scenario is listed, or put in `EXCLUDED_TESTS` with its reason.
+  `PROSE` there names the eligible tests that still assert on prose, for the sub-issue that lists them, and
   host-specific scenarios are in its `EXCLUDED`, with their reasons. CI's `e2e-rust` job runs it on push to `main`, and does not gate `release`.
 - **The TypeScript engine is the oracle.** The Rust engine is right where it answers as the
   TypeScript one does: `--json` equal as JSON values, the same exit code and fingerprints, and
@@ -539,7 +540,35 @@ parity contract and the conventions. Read it before touching `crates/`.
 - **The crates** are `crates/goodbones-{core,js,campaigns,cargo,typescript,rust,cli,lsp}`. The
   core names no other crate; a family or pack names the core (and `goodbones-js` where it runs
   user code); the two hosts (`goodbones-cli`, bin `architecture`, and `goodbones-lsp`) never name
-  each other. The root `architecture.yaml` stays scoped to `^packages/`.
+  each other. The root `architecture.yaml` stays scoped to `^packages/`; `crates/` has a policy of
+  its own (below).
+- **`crates/architecture.yaml` is the Rust workspace's policy**, run by the Rust engine through its
+  own Rust pack: `pnpm run lint:architecture:rust`, the last step of `check:rust`, and so of
+  `precommit` and CI's `rust` job. It includes `crates/<crate>/architecture.yaml` for each crate.
+  Every folder is closed, every tier has an allowlist, and there is no baseline: a finding is
+  fixed, or allowed at its node beside the reason. `architecture.yaml` at the root says nothing of
+  `crates/`, and the TypeScript bin refuses this manifest at its `cargo` key. Its header lists
+  what it cannot hold, with the issues.
+  - _A file or a tier_ is a key in its crate's `architecture.yaml`, with an `imports` allowlist of
+    what it names today: an allowance nothing uses fails the run. A child's `imports` adds to its
+    ancestors'. A `use_cases/` file takes `one-use-case`, a port `port-is-a-trait`, and a
+    tier of a crate where something may print (`cli`, `js`, `lsp`) `no-talking`; in the others
+    `src/` has it, and a folder's rule holds everything under it.
+  - _A crate_ is a `crates/<crate>/architecture.yaml` with its `cargo:` row (what it may depend
+    on, by name), its include and an alias in `crates/architecture.yaml`, and its place in the
+    `reach` rules, each of which lists crates by alias. Until then it fails as undeclared.
+  - _The limits_ are whole or zero on purpose, so that only the change that breaks one meets it:
+    every file is under an allowlist and in a closed folder, and residue, vacancy and slack are
+    none. Do not move one to make a run green. Where one has to give, state the number beside the
+    reason at the limit, in the change that needs it.
+  - _Before trusting a rule_, plant the violation and watch it fail, as for `packages/`.
+- **CI's `engines-agree` job holds the two bins to one answer over this repository**, on every pull
+  request and on `main`: `pnpm run parity:bins` (`scripts/rust-parity/diff-bins.mjs`) compares
+  `check`, `conformance`, `coverage`, `explain` and `campaigns status`. A failure names the
+  command and the JSON paths or the line that differ, TypeScript's value first; both whole outputs
+  are in `target/parity/`, which CI uploads as `engines-differ`. Where both bins fail alike it
+  still fails, since neither printed a report. Locally, build the packages and `goodbones-cli`
+  first; it takes the newer of the debug and the release bin, and prints which.
 - **The `cargo` family is the one thing a manifest may say that only the Rust engine reads**
   (ADR 3, "The cargo family"): a top-level `cargo` and a `cargo` on a tree node, over the
   workspace's `Cargo.toml` files. The npm packages refuse both, and
@@ -555,8 +584,8 @@ goodbones-cargo --test schema`. A family adds a field to a tree node through
   build needs a C compiler. A host that lives long keeps one `Quarantine` and gives it to every
   `JsEngine`, or a module stuck in a built-in costs it a thread per load.
 - **Commands.** `pnpm run check:rust` runs rustfmt's check, clippy over every target with
-  warnings denied, and the tests, all with `--locked`; `precommit` runs it after the Nx targets,
-  and CI's `rust` job runs it on every pull request and on `main`. `cargo fmt` fixes formatting.
+  warnings denied, the tests, and the crates' own policy, all with `--locked`; `precommit` runs it
+  after the Nx targets, and CI's `rust` job runs it on every pull request and on `main`. `cargo fmt` fixes formatting.
 - **Rust is keg-only on the maintainer's machine**: put `/opt/homebrew/opt/rustup/bin` first on
   `PATH` before anything that runs cargo, including the pre-commit hook.
 - **Conventions.** The toolchain is pinned in `rust-toolchain.toml`, edition 2024.

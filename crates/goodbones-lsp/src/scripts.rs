@@ -11,9 +11,13 @@
 //! An answer is kept by the text and the facts it was given, so that an edit asks about the one
 //! file it moved. A module may hold nothing but itself and its relative siblings, so those are all
 //! an answer can depend on: they make a session, and a session ends when one of them moves.
+//!
+//! A module that ran out of time is in quarantine until it moves, or until the user shows they are
+//! done with an edit: a save, or a change on the disk to the file it timed out on. Then, once its
+//! thread has ended, the quarantine is lifted and a new session begins.
 
 use std::cell::Cell;
-use std::collections::{HashMap, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::rc::Rc;
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
@@ -30,7 +34,6 @@ use goodbones_core::kernel::facts::SourceFacts;
 use goodbones_core::kernel::value::Value;
 use goodbones_core::ports::syntax_matcher::SyntaxMatcher;
 use goodbones_core::ports::{ModuleManifest, ModuleReader};
-use goodbones_js::bounds::Bounds;
 use goodbones_js::infrastructure::ModuleFilesLive;
 use goodbones_js::ports::{ModuleFiles as _, Stamp};
 use goodbones_js::{JsEngine, JsOptions, Quarantine};
@@ -41,6 +44,9 @@ pub const PATIENCE: Duration = Duration::from_millis(100);
 /// How many texts of a file a function's answers are kept for: as typed and as saved, the two one
 /// evaluation may ask of, and as many before them.
 const VERSIONS: usize = 4;
+
+/// How often a thread left behind is looked at, while a save waits for it to end.
+const ENDS: Duration = Duration::from_millis(100);
 
 type Answered = Result<FunctionAnswer, FunctionFailed>;
 
@@ -96,6 +102,14 @@ struct State {
     late: bool,
     /// Somebody went on without an answer, and is to be told when there is one.
     owed: bool,
+    /// The quarantine keeps a module from running.
+    held: bool,
+    /// The files whose calls ran out of time since it last kept none.
+    timed_out_on: HashSet<String>,
+    /// The quarantine is to be lifted as soon as it may be.
+    lifting: bool,
+    /// It was lifted: the modules are to be loaded again.
+    lifted: bool,
     closed: bool,
 }
 
@@ -203,26 +217,19 @@ impl Scripts {
     /// Starts the thread. `wake` is called on it once everything asked has been answered, when
     /// somebody went on without.
     pub fn new(
-        repo_root: &str,
-        locale: Option<&str>,
-        bounds: Bounds,
+        options: impl Fn() -> JsOptions + Send + 'static,
         wake: impl Fn() + Send + 'static,
     ) -> std::io::Result<Self> {
         let shared = Arc::new(Shared::default());
-        let (theirs, repo_root) = (Arc::clone(&shared), repo_root.to_owned());
-        let locale = locale.map(ToOwned::to_owned);
+        let theirs = Arc::clone(&shared);
         std::thread::Builder::new()
             .name("goodbones-scripts".to_owned())
             .spawn(move || {
                 let quarantine = Quarantine::new();
                 let thread = Thread {
                     matcher: AstGrepMatcher::typescript(),
-                    engine: &|| {
-                        let mut options = JsOptions::live(&repo_root, locale.as_deref())
-                            .with_quarantine(&quarantine);
-                        options.bounds = bounds;
-                        JsEngine::new(options)
-                    },
+                    engine: &|| JsEngine::new(options().with_quarantine(&quarantine)),
+                    quarantine: &quarantine,
                 };
                 thread.serve(&theirs, &wake);
             })?;
@@ -248,10 +255,44 @@ impl Scripts {
                 session: state.session + 1,
                 running: state.running.take(),
                 late: state.late,
+                held: state.held,
+                timed_out_on: std::mem::take(&mut state.timed_out_on),
+                lifting: state.lifting,
                 closed: state.closed,
                 ..State::default()
             };
         }
+    }
+
+    /// A document was saved: a module that ran out of time, or that is about to, may run again.
+    pub fn saved(&self) {
+        let mut state = self.shared.lock();
+        if state.held || !state.is_idle() {
+            state.lifting = true;
+            self.shared.moved.notify_all();
+        }
+    }
+
+    /// A file may have changed on the disk: the same, for a function that ran out of time on it.
+    pub fn changed(&self, file: &str, read: impl FnOnce() -> Option<String>) {
+        let mut state = self.shared.lock();
+        let is_running = match &state.running {
+            // The change a save made is heard after the save, when what the save let run may
+            // already be reading it.
+            Some((_, Ask::Call { file: at, text, .. })) if at == file => {
+                read().is_none_or(|now| **text != *now)
+            }
+            _ => false,
+        };
+        if is_running || state.timed_out_on.contains(file) {
+            state.lifting = true;
+            self.shared.moved.notify_all();
+        }
+    }
+
+    /// Whether the quarantine was lifted since this was last asked.
+    pub fn lifted(&self) -> bool {
+        std::mem::take(&mut self.shared.lock().lifted)
     }
 
     /// What follows may wait a moment again.
@@ -425,6 +466,7 @@ impl CampaignFunctions for Functions {
 struct Thread<'e> {
     matcher: AstGrepMatcher,
     engine: &'e dyn Fn() -> JsEngine,
+    quarantine: &'e Quarantine,
 }
 
 struct Held {
@@ -447,6 +489,20 @@ impl Thread<'_> {
             if state.closed {
                 return;
             }
+            if state.lifting && state.held {
+                if self.quarantine.lift() {
+                    (state.held, state.lifting, state.lifted) = (false, false, true);
+                    state.timed_out_on.clear();
+                    wake();
+                } else if state.queue.is_empty() {
+                    state = shared
+                        .moved
+                        .wait_timeout(state, ENDS)
+                        .unwrap_or_else(PoisonError::into_inner)
+                        .0;
+                    continue;
+                }
+            }
             let Some(ask) = state.queue.pop_front() else {
                 state = shared
                     .moved
@@ -462,12 +518,23 @@ impl Thread<'_> {
                 .take()
                 .filter(|one| one.session == session)
                 .unwrap_or_else(|| self.fresh(session));
+            let before = self.quarantine.timeouts();
             let said = self.answer(&mut engine, &ask);
+            let timed_out = self.quarantine.timeouts() != before;
             let read = engine.engine.files();
             held = Some(engine);
 
             state = shared.lock();
             state.running = None;
+            state.held = self.quarantine.is_holding();
+            if timed_out && let Ask::Call { file, .. } = &ask {
+                state.timed_out_on.insert(file.clone());
+            }
+            if !state.held {
+                state.timed_out_on.clear();
+                // A save while all that ran was healthy has nothing to lift.
+                state.lifting &= !state.queue.is_empty();
+            }
             if state.session == session {
                 state.read = read;
                 state.keep(ask, said);
@@ -567,28 +634,52 @@ mod tests {
     use std::path::Path;
     use std::rc::Rc;
     use std::sync::mpsc::{Receiver, channel};
+    use std::sync::{Arc, Mutex, PoisonError};
     use std::time::{Duration, Instant};
 
     use goodbones_campaigns::ports::{FunctionAnswer, FunctionInput};
     use goodbones_core::kernel::facts::SourceFacts;
     use goodbones_core::kernel::value::{Object, Value};
+    use goodbones_js::JsOptions;
     use goodbones_js::bounds::Bounds;
+    use goodbones_js::ports::Console;
+    use goodbones_js::testing::ConsoleFake;
 
     use super::{PATIENCE, Scripts};
 
     const CONFIG: &str = "architecture.yaml";
 
     fn scripts(root: &Path, module: &str, limit: Duration) -> (Rc<Scripts>, Receiver<()>) {
+        printing(root, module, limit, Arc::new(ConsoleFake::default()))
+    }
+
+    /// A module is stopped at the first `console.log` for as long as `console` does not return.
+    fn printing(
+        root: &Path,
+        module: &str,
+        limit: Duration,
+        console: Arc<dyn Console>,
+    ) -> (Rc<Scripts>, Receiver<()>) {
         std::fs::write(root.join("m.mjs"), module).unwrap();
         std::fs::write(root.join(CONFIG), "").unwrap();
         let (wake, woken) = channel();
         let bounds = Bounds {
             call_timeout: limit,
+            abandon_grace: Duration::from_millis(100),
             ..Bounds::default()
         };
-        let made = Scripts::new(&root.to_string_lossy(), None, bounds, move || {
-            let _ = wake.send(());
-        });
+        let root = root.to_string_lossy().into_owned();
+        let made = Scripts::new(
+            move || {
+                let mut options = JsOptions::live(&root, None);
+                options.bounds = bounds;
+                options.console = Arc::clone(&console);
+                options
+            },
+            move || {
+                let _ = wake.send(());
+            },
+        );
         (Rc::new(made.unwrap()), woken)
     }
 
@@ -665,6 +756,68 @@ mod tests {
         std::fs::write(root.join("m.mjs"), NUMBERS).unwrap();
         scripts.begin(true);
         assert_eq!(loaded(&scripts, &root, &woken), Ok(()));
+    }
+
+    /// Counts who comes, and holds each until the gate is opened.
+    #[derive(Default)]
+    struct Gate {
+        come: Mutex<usize>,
+        shut: Mutex<()>,
+    }
+
+    impl Gate {
+        fn come(&self) -> usize {
+            *self.come.lock().unwrap()
+        }
+    }
+
+    impl Console for Gate {
+        fn print(&self, _: &str) {
+            *self.come.lock().unwrap() += 1;
+            drop(self.shut.lock().unwrap_or_else(PoisonError::into_inner));
+        }
+    }
+
+    #[test]
+    fn saving_again_and_again_starts_no_second_thread_while_one_is_stuck() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().canonicalize().unwrap();
+        let sticks =
+            "export const f = ({ text }) => { if (text === \"stick\") console.log(1); return 1; };";
+        let gate = Arc::new(Gate::default());
+        let shut = gate.shut.lock().unwrap();
+        let (scripts, woken) = printing(
+            &root,
+            sticks,
+            Duration::from_millis(300),
+            Arc::clone(&gate) as _,
+        );
+        loaded(&scripts, &root, &woken).unwrap();
+        let finished = || loop {
+            if let Some(answered) = called(&scripts, "stick") {
+                return answered;
+            }
+            woken.recv_timeout(Duration::from_secs(60)).unwrap();
+        };
+        assert!(finished().unwrap_err().contains("ran past"));
+        for _ in 0..20 {
+            scripts.saved();
+            scripts.changed("src/a.ts", || None);
+            std::thread::sleep(Duration::from_millis(20));
+            assert!(!scripts.lifted());
+            assert!(finished().is_err());
+        }
+        assert_eq!(gate.come(), 1);
+
+        // It ends: the save that waited for that is heard, and once for all of them.
+        drop(shut);
+        while !scripts.lifted() {
+            woken.recv_timeout(Duration::from_secs(60)).unwrap();
+        }
+        scripts.begin(true);
+        loaded(&scripts, &root, &woken).unwrap();
+        assert_eq!(finished(), Ok(FunctionAnswer::Number(1.0)));
+        assert_eq!(gate.come(), 2);
     }
 
     #[test]

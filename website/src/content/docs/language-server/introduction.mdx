@@ -155,7 +155,14 @@ runs it in a sandbox with no file, network or clock, and one import or one call 
 A module is read from the disk as it was last saved. Saving it, or a module it imports, runs it
 again.
 
-A function that runs past the 10 seconds is stopped, and the error is shown on the manifest. It is not run
-again until its module, a module it imports or the manifest changes, even if the file it was asked
-about is mended first: a module that never ends would otherwise cost another 10 seconds at each
-edit.
+A function that runs past the 10 seconds is stopped, and the error is shown on the manifest. Typing does
+not run it again, since a function that never ends would then cost another 10 seconds at each edit.
+It runs again when:
+
+- you save any document;
+- the file it was asked about changes on disk;
+- its module, a module it imports or the manifest changes.
+
+If it runs out of time again, it is stopped again until the next of these. A few built-in
+operations cannot be interrupted. While one still runs, a save waits for it to end, and the
+function is run again then.

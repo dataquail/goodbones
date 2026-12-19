@@ -13,6 +13,7 @@ use goodbones_core::kernel::ordering::Collation;
 use goodbones_core::kernel::paths;
 use goodbones_core::modules::manifest::infrastructure::manifest_file::MANIFEST_FILENAMES;
 use goodbones_core::ports::Language;
+use goodbones_js::JsOptions;
 use goodbones_js::bounds::Bounds;
 use goodbones_typescript::typescript_language;
 use lsp_server::{
@@ -178,10 +179,14 @@ pub fn run(connection: &Connection, environment: Environment) -> Result<(), Serv
     let site_readers: [&dyn SiteReader; 2] = [&typescript_sites, &rust];
     let (events, queue) = channel();
     let scripted = events.clone();
+    let (repo_root, bounds) = (mount.root().to_owned(), environment.bounds);
+    let locale = environment.collation.locale().map(ToOwned::to_owned);
     let scripts = Scripts::new(
-        mount.root(),
-        environment.collation.locale(),
-        environment.bounds,
+        move || {
+            let mut options = JsOptions::live(&repo_root, locale.as_deref());
+            options.bounds = bounds;
+            options
+        },
         move || {
             // Nobody listens once the server has stopped.
             let _ = scripted.send(Event::Scripted);
@@ -725,6 +730,7 @@ impl Server<'_, '_> {
             return;
         };
         let path = self.workspace.absolute(&relative);
+        self.workspace.changed(&relative);
         if self.workspace.is_ledger(&path) {
             // The ledgers are read as the policy loads, and a command may read them too.
             self.workspace.ledger_moved();

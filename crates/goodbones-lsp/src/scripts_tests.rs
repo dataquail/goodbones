@@ -234,6 +234,62 @@ fn a_function_out_of_time_is_said_and_runs_again_once_its_module_changes() {
 }
 
 #[test]
+fn a_save_or_a_change_on_the_disk_lets_a_function_out_of_time_run_again() {
+    let (_dir, root) = function_fixture();
+    serve_within(&root, Duration::from_millis(500), |client| {
+        let timed_out = |client: &Client| {
+            !waits(client, &root)
+                && errors_at(client, &root, "architecture.yaml")
+                    .iter()
+                    .any(|one| one.message.contains("ran past the 0.5 s"))
+        };
+        until(client, "the first answers", |client| {
+            hits(client, &root, "src/fine.ts") == 1
+        });
+        let uri = Client::uri(&root, "src/old.ts");
+        opened(client, &uri, "legacy(); // SPIN\n");
+        client.sync();
+        until(client, "the end of its time", timed_out);
+
+        // Mended, it is asked again at a save of any document, and not before.
+        opened(client, &uri, "legacy();\n");
+        client.sync();
+        assert!(timed_out(client));
+        saved(client, &root, "src/fine.ts");
+        until(client, "the save", |client| {
+            hits(client, &root, "src/old.ts") == 1
+        });
+        assert!(!timed_out(client));
+
+        // One that still runs out of time is back where it was.
+        opened(client, &uri, "legacy(); // SPIN\n");
+        client.sync();
+        until(client, "the end of its time again", timed_out);
+        saved(client, &root, "src/old.ts");
+        until(client, "the save that mends nothing", |client| {
+            waits(client, &root)
+        });
+        until(client, "the end of its time once more", timed_out);
+
+        // A change on the disk is one to the file it was asked about.
+        client.notify(
+            "textDocument/didClose",
+            json!({ "textDocument": { "uri": uri } }),
+        );
+        watched(client, &root, "src/fine.ts", FileChangeType::CHANGED);
+        client.sync();
+        std::thread::sleep(Duration::from_millis(300));
+        client.sync();
+        assert!(timed_out(client));
+        write(&root, "src/old.ts", "legacy();\nlegacy();\n");
+        watched(client, &root, "src/old.ts", FileChangeType::CHANGED);
+        until(client, "the change on the disk", |client| {
+            hits(client, &root, "src/old.ts") == 2
+        });
+    });
+}
+
+#[test]
 fn what_a_module_kept_from_earlier_edits_is_not_held_against_it() {
     let (_dir, root) = function_fixture();
     // Enough for the files of one run of `check`, and not for a day of edits.

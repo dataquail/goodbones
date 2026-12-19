@@ -13,7 +13,8 @@ use goodbones_core::ports::ModuleReader;
 use goodbones_core::ports::syntax_matcher::{
     Position, QueryFailed, QueryLimits, Range, SyntaxMatch, SyntaxRuleInvalid, SyntaxTree,
 };
-use goodbones_js::bounds::{Bounds, STACK_BYTES};
+use goodbones_js::bounds::{Bounds, STACK_BYTES, STUCK_THREADS};
+use goodbones_js::ports::Console;
 use goodbones_js::testing::{ConsoleFake, ModuleFilesFake};
 use goodbones_js::{
     Answer, CallInput, Exported, FunctionId, JsEngine, JsError, JsOptions, Quarantine, Subject,
@@ -241,6 +242,48 @@ fn after_a_timeout_the_engine_runs_nothing_more() {
     for _ in 0..50 {
         assert_eq!(engine.call(g, "g", &input(&facts)), Err(timed_out.clone()));
     }
+}
+
+/// Holds whoever prints until it is opened.
+#[derive(Default)]
+struct Gate(std::sync::Mutex<()>);
+
+impl Console for Gate {
+    fn print(&self, _: &str) {
+        drop(self.0.lock());
+    }
+}
+
+#[test]
+fn only_so_many_stuck_threads_are_left_and_none_is_let_go_while_one_runs() {
+    let world = World::new(&[]).hurried();
+    let gate = Arc::new(Gate::default());
+    let shut = gate.0.lock().unwrap();
+    let import = |version: usize| {
+        let mut options = JsOptions::live("/repo", None).with_quarantine(&world.quarantine);
+        options.files = world.files.clone();
+        options.bounds = world.bounds;
+        options.console = gate.clone();
+        // An edit lets the module run again, whatever became of the last version's thread.
+        world
+            .files
+            .write("/repo/m.mjs", &format!("console.log({version});"));
+        JsEngine::new(options).import("/repo/m.mjs")
+    };
+    for version in 0..STUCK_THREADS {
+        assert!(matches!(import(version), Err(JsError::TimedOut { .. })));
+        assert!(!world.quarantine.lift());
+    }
+    let running = STUCK_THREADS;
+    assert_eq!(import(100).unwrap_err(), JsError::Crowded { running });
+    assert!(world.quarantine.is_holding());
+
+    drop(shut);
+    while !world.quarantine.lift() {
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    assert!(!world.quarantine.is_holding());
+    import(100).unwrap();
 }
 
 #[test]

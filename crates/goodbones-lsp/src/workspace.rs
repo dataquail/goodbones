@@ -545,8 +545,15 @@ impl<'a> Workspace<'a> {
             .borrow_mut()
             .saved();
         self.disk += 1;
+        self.composition.campaigns.scripts.saved();
         self.campaigns()
             .is_some_and(|split| split.apart.iter().any(Apart::reads_what_is_saved))
+    }
+
+    /// A file may have changed on the disk.
+    pub fn changed(&self, relative: &str) {
+        let scripts = &self.composition.campaigns.scripts;
+        scripts.changed(relative, || self.disk_text(relative));
     }
 
     /// A ledger moved, which a command may read.
@@ -1012,7 +1019,11 @@ impl<'a> Workspace<'a> {
         scripts.patient();
         // The resolvers hold the index as it was: where it moved, the policy is loaded over it.
         let index_moved = self.rust_moved && self.refresh_index();
-        if index_moved || (self.load_waits && scripts.is_idle()) {
+        let lifted = scripts.lifted();
+        if lifted {
+            scripts.begin(true);
+        }
+        if index_moved || lifted || (self.load_waits && scripts.is_idle()) {
             self.load_policy();
         }
         self.ensure_facts();

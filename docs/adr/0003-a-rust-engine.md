@@ -817,7 +817,12 @@ user can do.
   loads policies for as long as it lives (the LSP, #175) keeps one `Quarantine` and gives it to
   every engine (`JsOptions::with_quarantine`): a module that timed out is then not run again
   until its file, a file it imports or the manifest changes. So an edit elsewhere starts no
-  second stuck thread.
+  second stuck thread. The host may also lift the quarantine (`Quarantine::lift`), and the LSP
+  does when any document is saved and when the file the predicate timed out on changes on disk:
+  neither is a keystroke, and `check` would run the module again then too. It cannot be lifted
+  while a thread left behind still runs, so repeated saves start no second one; the LSP lifts it
+  once that thread ends. A module that times out again goes straight back. However they arise, at
+  most `STUCK_THREADS` (4) are left running: past that, no module is run until one ends.
 
 **Modules the TypeScript engine accepts and this one refuses**, each with a sentence:
 

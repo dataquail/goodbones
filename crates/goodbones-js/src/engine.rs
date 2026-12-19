@@ -20,7 +20,7 @@ use crate::bounds::{Bounds, THREAD_STACK_BYTES};
 use crate::error::JsError;
 use crate::infrastructure::{ConsoleLive, ModuleFilesLive};
 use crate::ports::{Console, ModuleFiles, Stamp};
-use crate::quarantine::Quarantine;
+use crate::quarantine::{Alive, Quarantine};
 use crate::sandbox::{Setup, Shared, contained, run};
 use crate::wire::{Answer, Done, Exported, FunctionId, Job, ModuleId};
 
@@ -68,6 +68,7 @@ pub struct CallInput<'i> {
 struct Thread {
     jobs: Sender<Job>,
     done: Receiver<Result<Done, JsError>>,
+    alive: Alive,
 }
 
 #[derive(Default)]
@@ -239,6 +240,7 @@ impl JsEngine {
         if state.thread.is_some() {
             return Ok(());
         }
+        self.options.quarantine.admits()?;
         let (jobs, jobs_in) = channel();
         let (done_out, done) = channel();
         let setup = Setup {
@@ -251,12 +253,18 @@ impl JsEngine {
         };
         self.shared
             .set_deadline(Instant::now() + self.options.bounds.call_timeout);
+        let token = Arc::new(());
+        let alive = Arc::downgrade(&token);
         std::thread::Builder::new()
             .name("goodbones-js".to_owned())
             .stack_size(THREAD_STACK_BYTES)
-            .spawn(move || run(setup, &jobs_in, &done_out))
+            .spawn(move || {
+                // Held until the module, and all that is left of it, is gone.
+                let _token = token;
+                run(setup, &jobs_in, &done_out);
+            })
             .map_err(|error| JsError::Stopped(format!("its thread: {error}")))?;
-        state.thread = Some(Thread { jobs, done });
+        state.thread = Some(Thread { jobs, done, alive });
         Ok(())
     }
 
@@ -275,10 +283,12 @@ impl JsEngine {
         let mut state = self.state.borrow_mut();
         state.failed = Some(error.clone());
         // Dropping the channels ends the thread once it comes back, if it ever does.
-        state.thread = None;
+        let alive = state.thread.take().map(|thread| thread.alive);
         if matches!(error, JsError::TimedOut { .. }) {
             let files = self.files_of(&state);
-            self.options.quarantine.hold(entry, files, error.clone());
+            self.options
+                .quarantine
+                .hold(entry, files, error.clone(), alive);
         }
     }
 

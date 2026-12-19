@@ -1,6 +1,14 @@
 import * as fc from "fast-check";
 
-import { type FileSpec, type ImportSpec, type Profile, source } from "../profile.js";
+import { CARRIES_RUST } from "../cli.js";
+import {
+  type FileSpec,
+  type ImportSpec,
+  type Profile,
+  rust,
+  source,
+  typescript,
+} from "../profile.js";
 import { createRepo, type Repo } from "../repo.js";
 
 // Generated repositories: a tree of folders from a small alphabet, five to
@@ -11,11 +19,22 @@ import { createRepo, type Repo } from "../repo.js";
 // tree changes — never a model of the evaluators: a model of the evaluators is
 // the evaluators again, in a test.
 
+// The languages a property is run over: the name its suite adds to the
+// property's, and whether the bin under test carries the language.
+export const LANGUAGES: ReadonlyArray<{
+  readonly suffix: string;
+  readonly profile: Profile;
+  readonly carried: boolean;
+}> = [
+  { suffix: "", profile: typescript, carried: true },
+  { suffix: " (rust)", profile: rust, carried: CARRIES_RUST },
+];
+
 const FOLDERS = ["auth", "billing", "orders", "shared", "platform", "domain", "commands"];
 const NAMES = ["index", "service", "handler", "model", "util", "client", "types", "main"];
 
-// Each external the profile stubs, with the subpaths it exposes, and the
-// specifiers a file may import from it.
+// Each external a file may use, with the subpaths it exposes, and what a file
+// may name of it: `zod`, `effect/Schema`. The profile spells the specifier.
 export const EXTERNALS: Readonly<Record<string, ReadonlyArray<string>>> = {
   effect: ["Effect", "Schema"],
   zod: [],
@@ -73,7 +92,7 @@ export const specsOf = (tree: Tree, profile: Profile): Readonly<Record<string, F
 
       const imports: ReadonlyArray<ImportSpec> = [
         ...edge.local.map((other) => profile.specifier(file, tree.files[other] ?? file)),
-        ...edge.external,
+        ...edge.external.map(profile.external),
       ];
 
       return [file, source({ imports, exports: ["value"] })];

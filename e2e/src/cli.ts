@@ -26,17 +26,22 @@ export const BIN = path.resolve(
 // `.bin/architecture` link to `main.js` still runs through Node.
 const SCRIPT = /\.[cm]?js$/u;
 
-const commandOf = (bin: string, argv: ReadonlyArray<string>): [string, Array<string>] => {
-  let target = bin;
-
+const isScript = (bin: string): boolean => {
   try {
-    target = realpathSync(bin);
+    return SCRIPT.test(realpathSync(bin));
   } catch {
     // A missing bin is reported by the spawn, with its own error.
+    return SCRIPT.test(bin);
   }
-
-  return SCRIPT.test(target) ? [process.execPath, [bin, ...argv]] : [bin, [...argv]];
 };
+
+// Whether the bin under test is the Rust engine's. It carries the Rust pack,
+// which the TypeScript one does not, so a test over a Rust repository is
+// skipped without it.
+export const CARRIES_RUST = !isScript(BIN);
+
+const commandOf = (bin: string, argv: ReadonlyArray<string>): [string, Array<string>] =>
+  isScript(bin) ? [process.execPath, [bin, ...argv]] : [bin, [...argv]];
 
 export type CliResult = {
   readonly code: number;

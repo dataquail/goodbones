@@ -14,7 +14,7 @@ pub fn coverage_use_case(
     roots: &[String],
 ) -> Result<CoverageMeasure, CliFailure> {
     let files = workspace
-        .source_files(roots)
+        .source_files(&policy.languages, roots)
         .map_err(|error| CliFailure::new(error.to_string()))?;
     measure_coverage_use_case(policy, &files).map_err(|error| CliFailure::new(error.to_string()))
 }

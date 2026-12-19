@@ -1,6 +1,6 @@
-//! This host's composition of a policy: the TypeScript pack, no extensions yet, and a screen that
-//! refuses the campaigns family until this engine carries it (#172). Loading itself is the
-//! core's (`load_policy_file_use_case`).
+//! This host's composition of a policy: the TypeScript and Rust packs, no extensions yet, and a
+//! screen that refuses the campaigns family until this engine carries it (#172). Loading itself
+//! is the core's (`load_policy_file_use_case`).
 
 use goodbones_core::kernel::errors::{ConfigInvalid, LoadError};
 use goodbones_core::kernel::value::Value;
@@ -10,9 +10,34 @@ use goodbones_core::modules::policy::use_cases::load_policy_file::{
     LoadPolicyFileInput, load_policy_file_use_case, load_policy_value_use_case,
     manifest_path_of as core_manifest_path_of,
 };
+use goodbones_core::ports::{FileSystem, Language};
+
+use goodbones_rust::{RustLanguage, rust_language};
+use goodbones_typescript::{TypescriptLanguage, typescript_language};
 
 use crate::domain::CliFailure;
 use crate::host::Host;
+
+/// The language packs this bin carries. The Rust pack reads its workspace index through the
+/// file system it is handed, so it is built per tree.
+pub struct Packs<'fs> {
+    typescript: TypescriptLanguage,
+    rust: RustLanguage<'fs>,
+}
+
+pub fn packs(file_system: &dyn FileSystem) -> Packs<'_> {
+    Packs {
+        typescript: typescript_language(),
+        rust: rust_language(file_system),
+    }
+}
+
+impl Packs<'_> {
+    /// The packs, TypeScript first: the default of a manifest that names no language.
+    pub fn languages(&self) -> [&dyn Language; 2] {
+        [&self.typescript, &self.rust]
+    }
+}
 
 /// The keys of the `campaigns` family, which this bin carries from #172. A manifest using one is
 /// refused before it is decoded, in words that say where the support is.

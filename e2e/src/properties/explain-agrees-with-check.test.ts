@@ -2,9 +2,9 @@ import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 
 import { check, cli } from "../cli.js";
-import { typescript } from "../profile.js";
 import {
   arbTree,
+  LANGUAGES,
   parameters,
   PROPERTY_TIMEOUT,
   repoOf,
@@ -18,14 +18,14 @@ import {
 
 const EXPLAINED_PER_TREE = 3;
 
-describe("explain agrees with check", () => {
-  it(
+describe.each(LANGUAGES)("explain agrees with check$suffix", ({ carried, profile }) => {
+  it.skipIf(!carried)(
     "explain names every rule check reported for a file",
     async () => {
       await fc.assert(
-        fc.asyncProperty(arbTree(typescript), async (tree) => {
+        fc.asyncProperty(arbTree(profile), async (tree) => {
           await tick();
-          const repo = repoOf(tree);
+          const repo = repoOf(tree, profile);
 
           try {
             repo.writeManifest(tightManifest(repo.profile));

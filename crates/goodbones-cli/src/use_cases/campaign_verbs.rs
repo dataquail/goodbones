@@ -8,9 +8,10 @@ use goodbones_campaigns::load::campaign_policy::CampaignPolicy;
 use goodbones_campaigns::modules::detectors::domain::compile::CompiledCampaign;
 use goodbones_campaigns::modules::ledgers::domain::base_side::BaseSide;
 use goodbones_campaigns::modules::ledgers::domain::ports::clients::{
-    AuthorClient, GitClient, GitFailed, LedgersAtClient, author_of,
+    AuthorClient, GitClient, GitFailed, LedgersAtClient,
 };
 use goodbones_campaigns::modules::ledgers::domain::ports::repositories::LedgerRepositories;
+use goodbones_campaigns::modules::ledgers::domain::services::author::author_of;
 use goodbones_campaigns::modules::ledgers::domain::services::concession::ConcessionReceipt;
 use goodbones_campaigns::modules::ledgers::use_cases::attest_sector::{
     AttestedStep, attest_sector_use_case,

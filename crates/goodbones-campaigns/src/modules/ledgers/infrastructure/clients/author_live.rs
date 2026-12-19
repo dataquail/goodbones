@@ -42,7 +42,7 @@ impl AuthorClient for AuthorLive {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::modules::ledgers::domain::ports::clients::author_of;
+    use crate::modules::ledgers::domain::services::author::author_of;
 
     #[test]
     fn it_is_the_repositorys_configured_email_then_the_environments() {

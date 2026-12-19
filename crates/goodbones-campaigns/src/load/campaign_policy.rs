@@ -13,6 +13,9 @@ use crate::modules::ledgers::domain::services::campaign_ledgers::CampaignLedgers
 use crate::modules::manifest::domain::rules::CampaignRule;
 use crate::ports::{CampaignFunctions, ReportSource, ReportUnavailable};
 
+/// The id the core keys the family's state by.
+pub const CAMPAIGNS_EXTENSION_ID: &str = "campaigns";
+
 /// What the extension loaded: the lowered and compiled campaigns, where their ledgers live, and
 /// the adapters the host composed, which an evaluation reads through.
 pub struct CampaignPolicy {

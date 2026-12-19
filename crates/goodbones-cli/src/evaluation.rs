@@ -3,8 +3,10 @@
 //! own walk, wider where a campaign's scope names an extension no pack walks. One cache serves
 //! all of it, so each file is read and parsed at most once.
 
-use goodbones_campaigns::load::campaign_policy::{CampaignPolicy, campaigns_of};
-use goodbones_campaigns::load::extension::{CAMPAIGNS_EXTENSION_ID, kind_refusals_over};
+use goodbones_campaigns::load::campaign_policy::{
+    CAMPAIGNS_EXTENSION_ID, CampaignPolicy, campaigns_of,
+};
+use goodbones_campaigns::load::kind_refusals::kind_refusals_over;
 use goodbones_campaigns::modules::ledgers::domain::services::campaign_evaluation::Readers;
 use goodbones_campaigns::modules::ledgers::use_cases::evaluate_campaigns::evaluate_campaigns_use_case;
 use goodbones_campaigns::modules::phases::domain::campaign_state::CampaignEvaluation;

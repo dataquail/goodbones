@@ -11,8 +11,10 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::Path;
 use std::rc::Rc;
 
-use goodbones_campaigns::load::campaign_policy::{CampaignPolicy, campaigns_of};
-use goodbones_campaigns::load::extension::{CAMPAIGNS_EXTENSION_ID, kind_refusals_over};
+use goodbones_campaigns::load::campaign_policy::{
+    CAMPAIGNS_EXTENSION_ID, CampaignPolicy, campaigns_of,
+};
+use goodbones_campaigns::load::kind_refusals::kind_refusals_over;
 use goodbones_campaigns::modules::ledgers::domain::services::campaign_evaluation::Readers;
 use goodbones_campaigns::modules::ledgers::domain::services::campaign_report::LedgeredHit;
 use goodbones_campaigns::modules::ledgers::use_cases::evaluate_campaigns::evaluate_campaigns_use_case;

@@ -8,7 +8,6 @@ use std::collections::HashMap;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
-use std::time::Instant;
 
 use goodbones_core::kernel::facts::SourceFacts;
 use goodbones_core::kernel::paths;
@@ -18,8 +17,8 @@ use goodbones_core::ports::{ModuleManifest, ModuleReader};
 
 use crate::bounds::{Bounds, THREAD_STACK_BYTES};
 use crate::error::JsError;
-use crate::infrastructure::{ConsoleLive, ModuleFilesLive};
-use crate::ports::{Console, ModuleFiles, Stamp};
+use crate::infrastructure::{ConsoleLive, ModuleFilesLive, StopwatchLive};
+use crate::ports::{Console, ModuleFiles, Stamp, Stopwatch};
 use crate::quarantine::{Alive, Held, Quarantine};
 use crate::sandbox::{Setup, Shared, contained, note_names, run};
 use crate::wire::{Answer, Done, Exported, FunctionId, Job, ModuleId};
@@ -30,6 +29,8 @@ pub struct JsOptions {
     pub repo_root: String,
     pub files: Arc<dyn ModuleFiles>,
     pub console: Arc<dyn Console>,
+    /// What the time in `bounds` is read from.
+    pub stopwatch: Arc<dyn Stopwatch>,
     /// The locale `localeCompare` orders by, as `Collation::locale` gives it.
     pub locale: Option<String>,
     pub bounds: Bounds,
@@ -38,12 +39,13 @@ pub struct JsOptions {
 }
 
 impl JsOptions {
-    /// The disk, standard error and the bounds as they are.
+    /// The disk, standard error, the clock and the bounds as they are.
     pub fn live(repo_root: &str, locale: Option<&str>) -> Self {
         Self {
             repo_root: repo_root.to_owned(),
             files: Arc::new(ModuleFilesLive),
             console: Arc::new(ConsoleLive),
+            stopwatch: Arc::new(StopwatchLive),
             locale: locale.map(ToOwned::to_owned),
             bounds: Bounds::default(),
             quarantine: Quarantine::new(),
@@ -96,9 +98,10 @@ pub struct JsEngine {
 
 impl JsEngine {
     pub fn new(options: JsOptions) -> Self {
+        let shared = Arc::new(Shared::new(Arc::clone(&options.stopwatch)));
         Self {
             options,
-            shared: Arc::new(Shared::new()),
+            shared,
             state: RefCell::default(),
         }
     }
@@ -286,7 +289,7 @@ impl JsEngine {
             shared: Arc::clone(&self.shared),
         };
         self.shared
-            .set_deadline(Instant::now() + self.options.bounds.call_timeout);
+            .set_deadline(self.shared.now() + self.options.bounds.call_timeout);
         let token = Arc::new(());
         let alive = Arc::downgrade(&token);
         std::thread::Builder::new()
@@ -336,19 +339,24 @@ impl JsEngine {
         let thread = state.thread.as_ref().ok_or_else(stopped)?;
         let bounds = self.options.bounds;
         self.shared.interrupted.store(false, Ordering::SeqCst);
-        self.shared
-            .set_deadline(Instant::now() + bounds.call_timeout);
+        let deadline = self.shared.now() + bounds.call_timeout;
+        self.shared.set_deadline(deadline);
         thread.jobs.send(job).map_err(|_| stopped())?;
-        match thread
-            .done
-            .recv_timeout(bounds.call_timeout + bounds.abandon_grace)
-        {
-            Ok(done) => done,
-            Err(RecvTimeoutError::Timeout) => Err(JsError::TimedOut {
-                what: what.to_owned(),
-                limit: bounds.call_timeout,
-            }),
-            Err(RecvTimeoutError::Disconnected) => Err(stopped()),
+        let abandoned = deadline + bounds.abandon_grace;
+        loop {
+            let left = abandoned.saturating_duration_since(self.shared.now());
+            match thread.done.recv_timeout(left) {
+                Ok(done) => return done,
+                // Waited for by the process's clock, and judged by the one it was given.
+                Err(RecvTimeoutError::Timeout) if self.shared.now() < abandoned => {}
+                Err(RecvTimeoutError::Timeout) => {
+                    return Err(JsError::TimedOut {
+                        what: what.to_owned(),
+                        limit: bounds.call_timeout,
+                    });
+                }
+                Err(RecvTimeoutError::Disconnected) => return Err(stopped()),
+            }
         }
     }
 }

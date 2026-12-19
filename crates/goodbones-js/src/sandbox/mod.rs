@@ -23,7 +23,7 @@ use rquickjs::{
 
 use crate::bounds::{Bounds, CONSOLE_BYTES, RULE_BYTES, STACK_BYTES, VALUE_BYTES};
 use crate::error::{JsError, printable, quoted};
-use crate::ports::{Console, ModuleFiles, Stamp};
+use crate::ports::{Console, ModuleFiles, Stamp, Stopwatch};
 use crate::wire::{Answer, Done, Exported, FunctionId, Job, ModuleId, Subject};
 use convert::{Budget, plain_data};
 use loader::{ENTRY, SiblingLoader, SiblingResolver, declare};
@@ -34,6 +34,7 @@ const PRELUDE: &str = include_str!("prelude.js");
 
 /// What both sides look at while a job runs.
 pub(crate) struct Shared {
+    pub stopwatch: Arc<dyn Stopwatch>,
     /// When the running job is out of time.
     pub deadline: Mutex<Instant>,
     /// Whether the interrupt stopped the running job.
@@ -44,16 +45,22 @@ pub(crate) struct Shared {
 }
 
 impl Shared {
-    pub fn new() -> Self {
+    pub fn new(stopwatch: Arc<dyn Stopwatch>) -> Self {
         Self {
-            deadline: Mutex::new(Instant::now()),
+            deadline: Mutex::new(stopwatch.now()),
+            stopwatch,
             interrupted: AtomicBool::new(false),
             loaded: Mutex::new(Vec::new()),
         }
     }
 
-    pub fn deadline(&self) -> Instant {
-        *self.deadline.lock().unwrap_or_else(PoisonError::into_inner)
+    pub fn now(&self) -> Instant {
+        self.stopwatch.now()
+    }
+
+    /// Whether the running job is out of time.
+    pub fn is_late(&self) -> bool {
+        self.now() >= *self.deadline.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     pub fn set_deadline(&self, at: Instant) {
@@ -174,7 +181,7 @@ pub(crate) fn run(setup: Setup, jobs: &Receiver<Job>, done: &Sender<Result<Done,
     let shared = Arc::clone(&setup.shared);
     let asking = Rc::clone(&current);
     runtime.set_interrupt_handler(Some(Box::new(move || {
-        let late = Instant::now() >= shared.deadline();
+        let late = shared.is_late();
         if late {
             shared.interrupted.store(true, Atomic::SeqCst);
         }
@@ -290,7 +297,7 @@ fn prelude_of<'js>(
             ctx.clone(),
             move |ctx: Ctx<'js>, call: u32, rule: String| {
                 let syntax = asked.syntax(call).map_err(|detail| thrown(&ctx, &detail))?;
-                let late = || Instant::now() >= shared.deadline();
+                let late = || shared.is_late();
                 let file = asked.file.borrow().clone();
                 query::find_all(syntax.as_ref(), &file, &rule, &late).map_err(|why| match why {
                     Unanswered::Invalid(detail) => thrown(&ctx, &detail),

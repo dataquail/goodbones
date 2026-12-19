@@ -16,7 +16,7 @@ use goodbones_core::modules::manifest::infrastructure::manifest_file::MANIFEST_F
 use goodbones_core::ports::Language;
 use goodbones_js::JsOptions;
 use goodbones_js::bounds::Bounds;
-use goodbones_js::ports::Console;
+use goodbones_js::ports::{Console, Stopwatch};
 use goodbones_typescript::typescript_language;
 use lsp_server::{
     Connection, ErrorCode, Message, Notification, ProtocolError, Request, RequestId, Response,
@@ -93,6 +93,8 @@ pub struct Environment {
     pub patience: Duration,
     /// Where it prints.
     pub console: Arc<dyn Console>,
+    /// What the time in `bounds` is read from.
+    pub stopwatch: Arc<dyn Stopwatch>,
 }
 
 /// What the server waits for.
@@ -188,13 +190,14 @@ pub fn run(connection: &Connection, environment: Environment) -> Result<(), Serv
     let (events, queue) = channel();
     let scripted = events.clone();
     let (repo_root, bounds) = (mount.root().to_owned(), environment.bounds);
-    let console = environment.console;
+    let (console, stopwatch) = (environment.console, environment.stopwatch);
     let locale = environment.collation.locale().map(ToOwned::to_owned);
     let scripts = Scripts::new(
         move || {
             let mut options = JsOptions::live(&repo_root, locale.as_deref());
             options.bounds = bounds;
             options.console = Arc::clone(&console);
+            options.stopwatch = Arc::clone(&stopwatch);
             options
         },
         move || {

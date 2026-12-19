@@ -37,7 +37,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use goodbones_core::kernel::ordering::Collation;
 use goodbones_js::bounds::Bounds;
-use goodbones_js::infrastructure::ConsoleLive;
+use goodbones_js::infrastructure::{ConsoleLive, StopwatchLive};
 use lsp_server::Connection;
 
 use crate::server::Environment;
@@ -69,6 +69,7 @@ fn main() -> ExitCode {
         bounds: Bounds::default(),
         patience: scripts::PATIENCE,
         console: Arc::new(ConsoleLive),
+        stopwatch: Arc::new(StopwatchLive),
     };
 
     let first = match transport::until_initialize(&mut std::io::stdin().lock()) {

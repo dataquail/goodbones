@@ -42,7 +42,8 @@ use goodbones_core::modules::policy::use_cases::load_policy_file::{
 };
 use goodbones_core::ports::Language;
 use goodbones_js::bounds::Bounds;
-use goodbones_js::ports::Console;
+use goodbones_js::infrastructure::StopwatchLive;
+use goodbones_js::ports::{Console, Stopwatch};
 use goodbones_js::testing::ConsoleFake;
 use goodbones_js::{JsEngine, JsOptions};
 use goodbones_typescript::typescript_language;
@@ -470,22 +471,7 @@ pub fn serve_with(root: &Path, options: &Value, body: impl FnOnce(&mut Client)) 
 
 /// `watched` is what the client says it can do with files it is asked to watch.
 pub fn serve_as(root: &Path, options: &Value, watched: &Value, body: impl FnOnce(&mut Client)) {
-    serve_bounded(root, options, watched, Bounds::default(), body);
-}
-
-/// `bounds` is what the policy's JavaScript may take.
-pub fn serve_bounded(
-    root: &Path,
-    options: &Value,
-    watched: &Value,
-    bounds: Bounds,
-    body: impl FnOnce(&mut Client),
-) {
-    let javascript = JavaScript {
-        bounds,
-        ..JavaScript::default()
-    };
-    serve_scripted(root, options, watched, javascript, body);
+    serve_scripted(root, options, watched, JavaScript::default(), body);
 }
 
 /// What the server runs the policy's JavaScript with.
@@ -493,6 +479,7 @@ pub struct JavaScript {
     pub bounds: Bounds,
     pub patience: Duration,
     pub console: Arc<dyn Console>,
+    pub stopwatch: Arc<dyn Stopwatch>,
 }
 
 impl Default for JavaScript {
@@ -501,6 +488,7 @@ impl Default for JavaScript {
             bounds: Bounds::default(),
             patience: PATIENCE,
             console: Arc::new(ConsoleFake::default()),
+            stopwatch: Arc::new(StopwatchLive),
         }
     }
 }
@@ -516,6 +504,7 @@ pub fn serve_scripted(
         bounds,
         patience,
         console,
+        stopwatch,
     } = javascript;
     let (server_end, client_end) = Connection::memory();
     std::thread::scope(|scope| {
@@ -531,6 +520,7 @@ pub fn serve_scripted(
                     bounds,
                     patience,
                     console,
+                    stopwatch,
                 },
             )
         });

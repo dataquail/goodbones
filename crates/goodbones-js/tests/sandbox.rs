@@ -4,7 +4,7 @@
 // An integration test is all helpers, which clippy's test exemptions do not reach.
 #![allow(clippy::unwrap_used, clippy::panic)]
 
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use goodbones_core::kernel::facts::{Binding, BindingKind, SourceFacts};
@@ -14,16 +14,40 @@ use goodbones_core::ports::syntax_matcher::{
     Position, QueryFailed, QueryLimits, Range, SyntaxMatch, SyntaxRuleInvalid, SyntaxTree,
 };
 use goodbones_js::bounds::{Bounds, STACK_BYTES, STUCK_THREADS};
-use goodbones_js::ports::Console;
+use goodbones_js::infrastructure::StopwatchLive;
+use goodbones_js::ports::{Console, Stopwatch};
 use goodbones_js::testing::{ConsoleFake, ModuleFilesFake};
 use goodbones_js::{
     Answer, CallInput, Exported, FunctionId, JsEngine, JsError, JsOptions, Quarantine, Subject,
 };
 use indexmap::IndexMap;
 
+/// Time passes when a module prints `TIME`, and at no other moment: one that is well never runs out
+/// of it, however slow the machine.
+struct Timer {
+    now: Mutex<Instant>,
+    console: Arc<ConsoleFake>,
+}
+
+impl Stopwatch for Timer {
+    fn now(&self) -> Instant {
+        *self.now.lock().unwrap()
+    }
+}
+
+impl Console for Timer {
+    fn print(&self, text: &str) {
+        if text == "TIME" {
+            *self.now.lock().unwrap() += Duration::from_secs(3600);
+        }
+        self.console.print(text);
+    }
+}
+
 struct World {
     files: Arc<ModuleFilesFake>,
     console: Arc<ConsoleFake>,
+    timer: Option<Arc<Timer>>,
     quarantine: Quarantine,
     bounds: Bounds,
     locale: Option<String>,
@@ -34,6 +58,7 @@ impl World {
         Self {
             files: Arc::new(ModuleFilesFake::new(files)),
             console: Arc::default(),
+            timer: None,
             quarantine: Quarantine::new(),
             bounds: Bounds::default(),
             locale: None,
@@ -47,11 +72,28 @@ impl World {
         self
     }
 
+    /// The same, where a module says when its time has passed.
+    fn timed(self) -> Self {
+        let timer = Timer {
+            now: Mutex::new(Instant::now()),
+            console: self.console.clone(),
+        };
+        Self {
+            timer: Some(Arc::new(timer)),
+            ..self.hurried()
+        }
+    }
+
     fn engine(&self) -> JsEngine {
+        let (console, stopwatch): (Arc<dyn Console>, Arc<dyn Stopwatch>) = match &self.timer {
+            Some(timer) => (timer.clone(), timer.clone()),
+            None => (self.console.clone(), Arc::new(StopwatchLive)),
+        };
         JsEngine::new(JsOptions {
             repo_root: "/repo".to_owned(),
             files: self.files.clone(),
-            console: self.console.clone(),
+            console,
+            stopwatch,
             locale: self.locale.clone(),
             bounds: self.bounds,
             quarantine: self.quarantine.clone(),
@@ -228,9 +270,9 @@ fn a_rule_is_measured_before_the_matcher_sees_it() {
 fn after_a_timeout_the_engine_runs_nothing_more() {
     let world = World::new(&[(
         "/repo/m.mjs",
-        "export const f = () => { for (;;) {} };\nexport const g = () => true;",
+        "export const f = () => { console.log('TIME'); for (;;) {} };\nexport const g = () => true;",
     )])
-    .hurried();
+    .timed();
     let engine = world.engine();
     let (f, g) = (load(&engine, "f").unwrap(), load(&engine, "g").unwrap());
     let facts = SourceFacts::default();
@@ -244,30 +286,41 @@ fn after_a_timeout_the_engine_runs_nothing_more() {
     }
 }
 
-/// Holds whoever prints until it is opened.
-#[derive(Default)]
-struct Gate(std::sync::Mutex<()>);
+/// Holds whoever prints until it is opened, and until their time has passed.
+struct Gate {
+    timer: Arc<Timer>,
+    shut: Mutex<()>,
+}
 
 impl Console for Gate {
-    fn print(&self, _: &str) {
-        drop(self.0.lock());
+    fn print(&self, text: &str) {
+        if let Ok(_open) = self.shut.try_lock() {
+            return;
+        }
+        self.timer.print(text);
+        drop(self.shut.lock());
     }
 }
 
 #[test]
 fn only_so_many_stuck_threads_are_left_and_none_is_let_go_while_one_runs() {
-    let world = World::new(&[]).hurried();
-    let gate = Arc::new(Gate::default());
-    let shut = gate.0.lock().unwrap();
+    let world = World::new(&[]).timed();
+    let timer = world.timer.clone().unwrap();
+    let gate = Arc::new(Gate {
+        timer: timer.clone(),
+        shut: Mutex::default(),
+    });
+    let shut = gate.shut.lock().unwrap();
     let import = |version: usize| {
         let mut options = JsOptions::live("/repo", None).with_quarantine(&world.quarantine);
         options.files = world.files.clone();
         options.bounds = world.bounds;
         options.console = gate.clone();
+        options.stopwatch = timer.clone();
         // An edit lets the module run again, whatever became of the last version's thread.
         world
             .files
-            .write("/repo/m.mjs", &format!("console.log({version});"));
+            .write("/repo/m.mjs", &format!("console.log('TIME'); // {version}"));
         JsEngine::new(options).import("/repo/m.mjs")
     };
     for version in 0..STUCK_THREADS {
@@ -290,11 +343,11 @@ fn only_so_many_stuck_threads_are_left_and_none_is_let_go_while_one_runs() {
 fn a_module_that_timed_out_is_not_run_again_until_a_file_it_came_from_changes() {
     let world = World::new(&[
         ("/repo/architecture.yaml", "one"),
-        ("/repo/m.mjs", "import { stop } from './n.mjs';\nexport const f = () => { console.log('called'); while (stop) {} return true; };"),
+        ("/repo/m.mjs", "import { stop } from './n.mjs';\nexport const f = () => { console.log('called'); if (stop) console.log('TIME'); while (stop) {} return true; };"),
         ("/repo/n.mjs", "export const stop = true;"),
         ("/repo/other.mjs", ""),
     ])
-    .hurried();
+    .timed();
     let attempt = || {
         let engine = world.engine();
         engine.watch("/repo/architecture.yaml");
@@ -329,9 +382,9 @@ fn a_module_that_timed_out_is_not_run_again_until_a_file_it_came_from_changes() 
 fn a_module_held_since_a_call_is_imported_and_answers_what_a_load_probes() {
     let world = World::new(&[(
         "/repo/m.mjs",
-        "export const f = ({ text }) => { if (text === 'spin') for (;;) {} return true; };",
+        "export const f = ({ text }) => { if (text === 'spin') { console.log('TIME'); for (;;) {} } return true; };",
     )])
-    .hurried();
+    .timed();
     let facts = SourceFacts::default();
     let spin = CallInput {
         text: "spin",

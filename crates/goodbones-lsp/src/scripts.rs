@@ -383,6 +383,15 @@ impl State {
         }
     }
 
+    /// Why a function is not called of a text, where it is not.
+    fn refusal(&self, about: &About, text: &str, by_load: bool) -> Option<&Stop> {
+        let (name, file) = about;
+        let ran_out = |(at, held): &(String, Arc<str>)| at == file && **held == *text;
+        // What a load probes with is not what the function ran out of time on, as a rule.
+        let stop = self.stopped.get(name)?;
+        (!by_load || stop.on.iter().any(ran_out)).then_some(stop)
+    }
+
     fn lift_all(&mut self) {
         self.lifting.extend(self.held.iter().cloned());
         self.lifting_next = !self.is_idle();
@@ -620,6 +629,13 @@ impl Scripts {
         }
     }
 
+    fn refuse(&self, stop: &Stop, by_load: bool) -> Answered {
+        if !by_load {
+            self.refused.replace(Some(stop.message.clone()));
+        }
+        Err(FunctionFailed(stop.detail.clone()))
+    }
+
     fn ask(&self, ask: Ask) -> Option<Said> {
         let asked = Asked {
             ask: Arc::new(ask),
@@ -644,6 +660,13 @@ impl Scripts {
             self.left.set(left.saturating_sub(started.elapsed()));
             if let Some(said) = state.known(&asked.ask, asked.by_load) {
                 return Some(said);
+            }
+            // It ran out of time while this waited. That is no answer to keep, and nobody is told
+            // of it who has not gone on without one yet.
+            if let Ask::Call { about, text, .. } = &*asked.ask
+                && let Some(stop) = state.refusal(about, text, asked.by_load)
+            {
+                return Some(Said::Call(self.refuse(stop, asked.by_load)));
             }
             if timed_out {
                 // Not when the thread finished this moment and has nothing left to catch up on.
@@ -697,16 +720,8 @@ impl Functions {
     fn known(&self, about: &About, input: &FunctionInput<'_>) -> Option<Answered> {
         let by_load = self.scripts.loading.get();
         let mut state = self.state()?;
-        if let Some(stop) = state.stopped.get(&about.0) {
-            let ran_out =
-                |(file, text): &(String, Arc<str>)| *file == *input.file && **text == *input.text;
-            // What a load probes with is not what the function ran out of time on, as a rule.
-            if !by_load || stop.on.iter().any(ran_out) {
-                if !by_load {
-                    self.scripts.refused.replace(Some(stop.message.clone()));
-                }
-                return Some(Err(FunctionFailed(stop.detail.clone())));
-            }
+        if let Some(stop) = state.refusal(about, input.text, by_load) {
+            return Some(self.scripts.refuse(stop, by_load));
         }
         let syntax = input.syntax.is_some();
         let said = state.answered(about, by_load, |one| {
@@ -1026,45 +1041,45 @@ mod tests {
     use goodbones_core::kernel::value::{Object, Value};
     use goodbones_js::JsOptions;
     use goodbones_js::bounds::Bounds;
-    use goodbones_js::ports::Console;
-    use goodbones_js::testing::ConsoleFake;
 
     use super::{PATIENCE, Scripts};
     use crate::scripts_tests::Gate;
 
     const CONFIG: &str = "architecture.yaml";
 
-    fn scripts(root: &Path, module: &str, limit: Duration) -> (Rc<Scripts>, Receiver<()>) {
-        printing(root, module, limit, Arc::new(ConsoleFake::default()))
+    fn scripts(root: &Path, module: &str) -> (Rc<Scripts>, Receiver<()>) {
+        printing(root, module, &Gate::shut(), PATIENCE)
     }
 
-    /// A module is stopped at the first `console.log` for as long as `console` does not return.
+    /// A module that prints comes to `gate`, by which all of them are timed.
     fn printing(
         root: &Path,
         module: &str,
-        limit: Duration,
-        console: Arc<dyn Console>,
+        gate: &Arc<Gate>,
+        patience: Duration,
     ) -> (Rc<Scripts>, Receiver<()>) {
         std::fs::write(root.join("m.mjs"), module).unwrap();
         std::fs::write(root.join(CONFIG), "").unwrap();
         let (wake, woken) = channel();
         let bounds = Bounds {
-            call_timeout: limit,
+            call_timeout: Duration::from_millis(300),
             abandon_grace: Duration::from_millis(100),
             ..Bounds::default()
         };
         let root = root.to_string_lossy().into_owned();
+        let gate = Arc::clone(gate);
         let made = Scripts::new(
             move || {
                 let mut options = JsOptions::live(&root, None);
                 options.bounds = bounds;
-                options.console = Arc::clone(&console);
+                options.console = Arc::clone(&gate) as _;
+                options.stopwatch = Arc::clone(&gate) as _;
                 options
             },
             move || {
                 let _ = wake.send(());
             },
-            PATIENCE,
+            patience,
         );
         (Rc::new(made.unwrap()), woken)
     }
@@ -1106,13 +1121,15 @@ mod tests {
         (!heard.waits).then(|| heard.made.map_err(|error| error.0))
     }
 
-    const NUMBERS: &str = "export const f = ({ text }) => { if (text === \"spin\") for (;;) {} return text.length; };";
+    const NUMBERS: &str = "export const f = ({ text }) => { if (text === \"spin\") console.log(1); return text.length; };";
 
     #[test]
     fn nobody_waits_again_while_one_answer_is_late() {
         let dir = tempfile::tempdir().unwrap();
         let root = dir.path().canonicalize().unwrap();
-        let (scripts, woken) = scripts(&root, NUMBERS, Duration::from_secs(5));
+        let gate = Gate::shut();
+        let patience = Duration::from_secs(1);
+        let (scripts, woken) = printing(&root, NUMBERS, &gate, patience);
         loaded(&scripts, &root, &woken).unwrap();
         scripts.patient();
         assert_eq!(called(&scripts, "spin"), None);
@@ -1122,27 +1139,28 @@ mod tests {
             scripts.evaluating();
             assert_eq!(called(&scripts, &format!("text {text}")), None);
         }
-        assert!(start.elapsed() < PATIENCE * 20, "{:?}", start.elapsed());
+        assert!(start.elapsed() < patience * 20, "{:?}", start.elapsed());
+        gate.time_passes();
         // Only what was asked last is still wanted, and the one waiting for it is woken.
         woken.recv_timeout(Duration::from_secs(60)).unwrap();
         let late = called(&scripts, "text 39").unwrap().unwrap_err();
-        assert!(late.contains("ran past the 5 s"), "{late}");
+        assert!(late.contains("ran past the 0.3 s"), "{late}");
     }
 
     #[test]
     fn a_module_out_of_time_is_quarantined_until_it_changes_however_often_it_is_loaded() {
         let dir = tempfile::tempdir().unwrap();
         let root = dir.path().canonicalize().unwrap();
-        let spins = "for (;;) {}\nexport const f = () => 1;\n";
-        let (scripts, woken) = scripts(&root, spins, Duration::from_secs(1));
+        let spins = "console.log(1);\nfor (;;) {}\nexport const f = () => 1;\n";
+        let gate = Gate::late();
+        let (scripts, woken) = printing(&root, spins, &gate, PATIENCE);
         let first = loaded(&scripts, &root, &woken).unwrap_err();
-        assert!(first.contains("ran past the 1 s"), "{first}");
-        let start = Instant::now();
+        assert!(first.contains("ran past the 0.3 s"), "{first}");
         for _ in 0..10 {
             scripts.begin(true, false);
             assert_eq!(loaded(&scripts, &root, &woken), Err(first.clone()));
         }
-        assert!(start.elapsed() < Duration::from_secs(5));
+        assert_eq!(gate.come(), 1);
         std::fs::write(root.join("m.mjs"), NUMBERS).unwrap();
         scripts.begin(true, false);
         assert_eq!(loaded(&scripts, &root, &woken), Ok(()));
@@ -1154,13 +1172,8 @@ mod tests {
         let root = dir.path().canonicalize().unwrap();
         let sticks =
             "export const f = ({ text }) => { if (text === \"stick\") console.log(1); return 1; };";
-        let gate = Gate::shut();
-        let (scripts, woken) = printing(
-            &root,
-            sticks,
-            Duration::from_millis(300),
-            Arc::clone(&gate) as _,
-        );
+        let gate = Gate::stuck();
+        let (scripts, woken) = printing(&root, sticks, &gate, PATIENCE);
         loaded(&scripts, &root, &woken).unwrap();
         let finished = || loop {
             if let Some(answered) = called(&scripts, "stick") {
@@ -1192,7 +1205,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let root = dir.path().canonicalize().unwrap();
         let counts = "let n = 0;\nexport const f = () => ++n;\n";
-        let (scripts, woken) = scripts(&root, counts, Duration::from_secs(60));
+        let (scripts, woken) = scripts(&root, counts);
         loaded(&scripts, &root, &woken).unwrap();
         let probes: Vec<String> = (0..12).map(|one| format!("probe {one}")).collect();
         let functions = scripts.functions();
@@ -1225,7 +1238,7 @@ mod tests {
     fn a_manifest_that_moves_nothing_the_modules_read_is_the_same_question() {
         let dir = tempfile::tempdir().unwrap();
         let root = dir.path().canonicalize().unwrap();
-        let (scripts, woken) = scripts(&root, NUMBERS, Duration::from_secs(60));
+        let (scripts, woken) = scripts(&root, NUMBERS);
         let config = root.join(CONFIG).to_string_lossy().into_owned();
         let mut term = Object::default();
         term.insert("fn".to_owned(), Value::String("./m.mjs#f".to_owned()));
@@ -1251,7 +1264,7 @@ mod tests {
                 "export const f = ({{ text }}) => {{ if (text === \"throw\") throw new Error(\"no\"); return {answer}; }};\n"
             )
         };
-        let (scripts, woken) = scripts(&root, &throws(1), Duration::from_secs(60));
+        let (scripts, woken) = scripts(&root, &throws(1));
         loaded(&scripts, &root, &woken).unwrap();
         let answer = |text: &str| {
             loop {
@@ -1281,8 +1294,8 @@ mod tests {
         let (scripts, woken) = printing(
             &root,
             "console.log(1);\nexport const f = () => 1;\n",
-            Duration::from_secs(60),
-            Arc::clone(&gate) as _,
+            &gate,
+            PATIENCE,
         );
         let config = root.join(CONFIG).to_string_lossy().into_owned();
         let mut term = Object::default();
@@ -1330,7 +1343,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let root = dir.path().canonicalize().unwrap();
         let counts = "let n = 0;\nexport const f = () => ++n;\n";
-        let (scripts, woken) = scripts(&root, counts, Duration::from_secs(60));
+        let (scripts, woken) = scripts(&root, counts);
         let ask = |text: &str| loop {
             scripts.patient();
             if let Some(Ok(FunctionAnswer::Number(number))) = called(&scripts, text) {

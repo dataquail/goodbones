@@ -12,8 +12,9 @@ export type WatchOptions = {
   readonly repoRoot: string;
   // File extensions that count as source, with their dots.
   readonly extensions: ReadonlyArray<string>;
-  // Repo-relative directory of the ledgers.
-  readonly ledgerDir: string;
+  // Repo-relative directory of the ledgers, or what answers it: the manifest
+  // may name another one while the watch goes on.
+  readonly ledgerDir: string | (() => string);
   // Files outside what the walk sees whose change still redraws, absolute:
   // git's `HEAD` and index, which a commit moves and nothing else does.
   readonly also?: ReadonlyArray<string> | undefined;
@@ -41,6 +42,8 @@ export const isRelevant = (
 
 export const watchRepository = (options: WatchOptions): (() => void) => {
   const delay = options.debounceMs ?? 150;
+  const { ledgerDir } = options;
+  const ledgersIn = typeof ledgerDir === "string" ? () => ledgerDir : ledgerDir;
   let pending = new Set<string>();
   let timer: NodeJS.Timeout | null = null;
 
@@ -79,7 +82,7 @@ export const watchRepository = (options: WatchOptions): (() => void) => {
       if (filename === null) return;
       const file = String(filename).split(path.sep).join("/");
 
-      if (isRelevant(file, options.extensions, options.ledgerDir)) changed(file);
+      if (isRelevant(file, options.extensions, ledgersIn())) changed(file);
     }),
   );
   // Each extra file by its folder, since git replaces `HEAD` and the index

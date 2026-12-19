@@ -71,6 +71,26 @@ export type LoadedManifest = {
   readonly files: ReadonlyArray<string>;
 };
 
+// The ledger directory the manifest names, before anything is decoded or any
+// ledger read: what to watch while the policy does not load. `undefined` when
+// it names none, and `null` when the manifest cannot say.
+export const ledgerDirNamed = async (
+  repoRoot: string,
+  configFilename?: string,
+): Promise<string | null | undefined> => {
+  try {
+    const { manifest } = await readManifestFile(manifestPathOf(repoRoot, configFilename));
+
+    if (typeof manifest !== "object" || manifest === null) return null;
+
+    if (!("ledger" in manifest)) return undefined;
+
+    return typeof manifest.ledger === "string" ? manifest.ledger : null;
+  } catch {
+    return null;
+  }
+};
+
 // `given` is the family to compose: found by `hostCampaigns` unless a test
 // names one, which is how the browser is run as if the package were absent.
 export const loadPolicyFromFile = async (

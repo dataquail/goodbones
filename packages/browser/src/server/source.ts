@@ -1,5 +1,7 @@
+import * as path from "node:path";
+
 import { collect, type Collected, type CollectOptions } from "./collect.js";
-import { hostCampaigns } from "./compose.js";
+import { hostCampaigns, ledgerDirNamed } from "./compose.js";
 import { watchRepository } from "./watch.js";
 
 // What the handler serves: the two models, computed once and kept until the
@@ -22,10 +24,33 @@ export type SourceOptions = CollectOptions & {
   readonly compute?: (() => Promise<Collected>) | undefined;
 };
 
+const DEFAULT_LEDGER_DIR = ".architecture-campaigns";
+
+// `./kept/` as the watcher reports what is under it.
+const watchedDir = (dir: string): string => path.posix.normalize(dir).replace(/\/$/, "");
+
 export const makeSource = (options: SourceOptions): Source => {
   const listeners = new Set<(change: Change) => void>();
   let cached: Promise<Collected> | null = null;
-  const compute = options.compute ?? (() => collect(options));
+  let ledgerDir = DEFAULT_LEDGER_DIR;
+
+  // The watch is pointed at the manifest's ledger directory before the
+  // ledgers are read, not once they have been: one that cannot be read fails
+  // the load, and its repair is the change to report. A manifest that cannot
+  // say leaves the last answer, and its own repair is watched anyway.
+  const aim = async (): Promise<void> => {
+    const named = await ledgerDirNamed(options.repoRoot, options.configFilename);
+
+    if (named !== null) ledgerDir = watchedDir(named ?? DEFAULT_LEDGER_DIR);
+  };
+
+  const load = options.compute ?? (() => collect(options));
+
+  const compute = async (): Promise<Collected> => {
+    if (options.watch === true) await aim();
+
+    return load();
+  };
 
   const current = (): Promise<Collected> => {
     if (cached === null) {
@@ -52,33 +77,30 @@ export const makeSource = (options: SourceOptions): Source => {
   let closed = false;
 
   if (options.watch === true) {
-    const watching = (also: ReadonlyArray<string>, ledgerDir: string): void => {
+    const watching = (also: ReadonlyArray<string>): void => {
       if (closed) return;
       stopWatching?.();
       stopWatching = watchRepository({
         repoRoot: options.repoRoot,
         extensions: [".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs"],
-        ledgerDir,
+        ledgerDir: () => ledgerDir,
         also,
         debounceMs: options.debounceMs,
         onChange: invalidate,
       });
     };
 
-    // Until the policy has loaded, every change under the roots counts.
-    watching([], ".architecture-campaigns");
+    watching([]);
     void (async () => {
       // A commit redraws too, when the campaigns family is there to say what
       // the working tree's nudge against `HEAD` is.
       const git = (await hostCampaigns()).host.gitPaths(options.repoRoot);
-      const also = git === null ? [] : [git.head, git.index];
-      watching(also, ".architecture-campaigns");
-      // The ledger directory comes from the policy, once it has loaded.
-      const collected = await current();
-      watching(also, collected.campaigns.ledgerDir);
+
+      if (git !== null) watching([git.head, git.index]);
+      await current();
     })().catch(() => {
-      // Keep the watcher there is: the manifest that failed to load is one of
-      // the files it watches, and its fix is the next change.
+      // The failure is the next request's to report, and the watch stands:
+      // the repair of what failed is the next change.
     });
   }
 

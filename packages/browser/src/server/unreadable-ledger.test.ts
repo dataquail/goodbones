@@ -1,17 +1,26 @@
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import * as path from "node:path";
 
 import { describe, expect, it, onTestFinished } from "vitest";
 
-import { makeSource } from "./source.js";
+import { collect } from "./collect.js";
+import { makeSource, type Source } from "./source.js";
 
 // The server outlives the fault: a ledger that cannot be read fails the
 // model, and once it can be read the feed says so and the next model has it.
 // A folder in the ledger's place stands for the fault, as it does for anyone
 // the tests run as, root included.
 
-const LEDGER = ".architecture-campaigns/c/old.json";
+const DEFAULT_DIR = ".architecture-campaigns";
 
 const MANIFEST = {
   resolve: {
@@ -53,57 +62,170 @@ const STORED = {
   concessions: [],
 };
 
-describe("a server over a ledger that cannot be read", { concurrent: false }, () => {
-  it(
-    "refuses the model by the ledger's name, and recovers by itself",
-    { timeout: 40_000 },
-    async () => {
-      const root = realpathSync(mkdtempSync(path.join(tmpdir(), "goodbones-unread-")));
-      const on = (at: string): string => path.join(root, at);
-      mkdirSync(on("src"));
-      mkdirSync(on(LEDGER), { recursive: true });
-      writeFileSync(on("tsconfig.json"), "{}");
-      writeFileSync(on("src/old.ts"), "export const old = 1;\n");
-      writeFileSync(on("architecture.json"), JSON.stringify(MANIFEST));
+const on = (root: string, at: string): string => path.join(root, at);
 
-      const source = makeSource({
-        repoRoot: root,
-        roots: ["src"],
-        watch: true,
-        nudge: false,
-        debounceMs: 20,
-      });
+// A server over a repository whose ledgers are kept in `dir`, and what its
+// feed has reported. `manifest` is the text it starts with.
+const served = (dir: string, manifest: string) => {
+  const root = realpathSync(mkdtempSync(path.join(tmpdir(), "goodbones-unread-")));
+  mkdirSync(on(root, "src"));
+  mkdirSync(on(root, `${dir}/c`), { recursive: true });
+  writeFileSync(on(root, "tsconfig.json"), "{}");
+  writeFileSync(on(root, "src/old.ts"), "export const old = 1;\n");
+  writeFileSync(on(root, "architecture.json"), manifest);
 
-      onTestFinished(() => {
-        source.close();
-        rmSync(root, { recursive: true, force: true });
-      });
-      const changed: Array<string> = [];
-      source.subscribe((change) => {
-        for (const file of change.files) changed.push(file);
-      });
+  const options = { repoRoot: root, roots: ["src"], nudge: false };
+  let loads = 0;
 
-      await expect(source.current()).rejects.toMatchObject({
-        detail: `the ledger ${LEDGER} cannot be read: illegal operation on a directory`,
-      });
+  const source = makeSource({
+    ...options,
+    watch: true,
+    debounceMs: 20,
+    compute: () => {
+      loads += 1;
 
-      // A watcher takes a moment to start, so the ledger is put back until the
-      // feed has said so.
+      return collect(options);
+    },
+  });
+
+  const changed: Array<string> = [];
+  source.subscribe((change) => {
+    for (const file of change.files) changed.push(file);
+  });
+  onTestFinished(() => {
+    source.close();
+    rmSync(root, { recursive: true, force: true });
+  });
+
+  return {
+    root,
+    source,
+    loads: () => loads,
+    // A watcher takes a moment to start, so the change is made again until
+    // the feed has reported it. No request is made meanwhile.
+    reports: async (file: string, change: () => void): Promise<void> => {
+      changed.length = 0;
       await expect
         .poll(
           () => {
-            rmSync(on(LEDGER), { recursive: true, force: true });
-            writeFileSync(on(LEDGER), JSON.stringify(STORED));
+            change();
 
             return changed;
           },
           { timeout: 20_000, interval: 100 },
         )
-        .toContain(LEDGER);
+        .toContain(file);
+    },
+  };
+};
 
+// Why the model is refused, or `null` when it is not.
+const refusal = async (source: Source): Promise<string | null> => {
+  try {
+    await source.current();
+
+    return null;
+  } catch (cause) {
+    return typeof cause === "object" && cause !== null && "detail" in cause
+      ? String(cause.detail)
+      : String(cause);
+  }
+};
+
+const ledgerText = (initial: number): string => {
+  const { scope } = STORED.sectors;
+
+  return JSON.stringify({ ...STORED, sectors: { scope: { ...scope, initial } } });
+};
+
+describe("a server over a ledger that cannot be read", { concurrent: false }, () => {
+  it.each([
+    ["the default folder", undefined, DEFAULT_DIR],
+    ["a folder the manifest names", "kept", "kept"],
+    ["a folder named with a dot", "./kept/", "kept"],
+  ])(
+    "refuses the model by name, and recovers by itself, in %s",
+    { timeout: 60_000 },
+    async (_where, named, dir) => {
+      const manifest = named === undefined ? MANIFEST : { ...MANIFEST, ledger: named };
+      const { reports, root, source } = served(dir, JSON.stringify(manifest));
+      const ledger = `${dir}/c/old.json`;
+      mkdirSync(on(root, ledger));
+
+      expect(await refusal(source)).toBe(
+        `the ledger ${named ?? dir}/c/old.json cannot be read: illegal operation on a directory`,
+      );
+
+      // The repair is reported, with no request between.
+      await reports(ledger, () => {
+        rmSync(on(root, ledger), { recursive: true, force: true });
+        writeFileSync(on(root, ledger), ledgerText(1));
+      });
       const { campaigns } = await source.current();
       expect(campaigns.campaigns.map((one) => one.id)).toEqual(["c"]);
-      expect(JSON.stringify(campaigns)).toContain("2026-12-01T00:00:00.000Z");
+
+      // And so is an edit after it, which the next model is made from.
+      await reports(ledger, () => {
+        writeFileSync(on(root, ledger), "{");
+      });
+      expect(await refusal(source)).toContain("is not JSON");
+    },
+  );
+
+  it(
+    "reports a ledger made readable by its permissions alone",
+    { timeout: 60_000 },
+    async (context) => {
+      const { reports, root, source } = served(
+        "kept",
+        JSON.stringify({ ...MANIFEST, ledger: "kept" }),
+      );
+
+      const ledger = "kept/c/old.json";
+      writeFileSync(on(root, ledger), ledgerText(1));
+      chmodSync(on(root, ledger), 0o200);
+
+      try {
+        readFileSync(on(root, ledger));
+      } catch {
+        expect(await refusal(source)).toBe(
+          `the ledger ${ledger} cannot be read: permission denied`,
+        );
+
+        await reports(ledger, () => {
+          chmodSync(on(root, ledger), 0o200);
+          chmodSync(on(root, ledger), 0o644);
+        });
+        await expect(source.current()).resolves.toBeDefined();
+
+        return;
+      }
+
+      context.skip("run as root, which may read anything");
+    },
+  );
+
+  it(
+    "watches the folder a manifest names once the manifest is repaired",
+    { timeout: 60_000 },
+    async () => {
+      const { loads, reports, root, source } = served("kept", "{");
+      const ledger = "kept/c/old.json";
+      writeFileSync(on(root, ledger), ledgerText(1));
+      // The server's own first load is the one that fails, before any request.
+      await expect.poll(loads, { timeout: 20_000 }).toBe(1);
+      expect(await refusal(source)).not.toBeNull();
+
+      await reports("architecture.json", () => {
+        writeFileSync(
+          on(root, "architecture.json"),
+          JSON.stringify({ ...MANIFEST, ledger: "kept" }),
+        );
+      });
+      await source.current();
+      await reports(ledger, () => {
+        writeFileSync(on(root, ledger), ledgerText(2));
+      });
     },
   );
 });

@@ -45,11 +45,12 @@ export const PARITY: ReadonlyArray<ParityEntry> = [
   // #173: JavaScript, as a manifest and as `fn` terms.
   ["manifest formats"],
   ["fn terms"],
-  // #174: the verbs that write the ledgers. "a campaign with sectors and phases" and
-  // "a scalar objective" wait for the nudge.
+  // #174: the verbs that write the ledgers, and the nudge.
   ["an objective's ledger"],
   ["a report term"],
   ["ledger round trip"],
+  ["a campaign with sectors and phases"],
+  ["a scalar objective"],
   // #170: the Rust pack, which only this engine carries; the TypeScript bin skips these.
   ["a Cargo workspace"],
   ["baseline round trip (rust)"],
@@ -104,8 +105,4 @@ export const entryMatches = (entry: ParityEntry, fullName: string): boolean => {
 // so a sub-issue listing one of these either makes the Rust bin print the
 // same words or rewrites the assertion to `--json`, an exit code or a written
 // file that keeps its intent — and removes it from here. Lines as of #164.
-export const PROSE: Readonly<Record<string, ReadonlyArray<string>>> = {
-  "scenarios/campaigns.test.ts": [
-    "a campaign with sectors and phases > nudges a diff: the phase, what would move it on, and a verdict a hook reads",
-  ],
-};
+export const PROSE: Readonly<Record<string, ReadonlyArray<string>>> = {};

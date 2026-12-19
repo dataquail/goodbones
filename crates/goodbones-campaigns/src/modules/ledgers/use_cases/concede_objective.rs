@@ -90,7 +90,9 @@ pub fn concede_objective_use_case(
         reason: &reason,
         ..*receipt
     };
-    let (sent_back, records) = send_back_of(&family.ledgers, rule, &conceded, &ledger, &revocation);
+    let sectors: Vec<&str> = conceded.iter().map(|one| one.sector.as_str()).collect();
+    let (sent_back, records) =
+        send_back_of(&family.ledgers, rule, &sectors, &[ledger], &revocation);
     for record in &records {
         repositories.sector_records.save(record)?;
     }

@@ -227,6 +227,20 @@ pub fn on_touch_of(rule: &CompiledCampaign, phase: usize) -> &str {
         })
 }
 
+/// What a sector owes for work done ahead of the plan: the objective's own word, else the phase's,
+/// else the campaign's, else `advise`.
+pub fn on_ahead_of<'r>(
+    rule: &'r CompiledCampaign,
+    phase: usize,
+    objective: Option<&'r CompiledObjective>,
+) -> &'r str {
+    objective
+        .and_then(|one| one.on_ahead.as_deref())
+        .or_else(|| rule.phases.get(phase)?.on_ahead.as_deref())
+        .or(rule.on_ahead.as_deref())
+        .unwrap_or("advise")
+}
+
 /// Whether a phase expects a scalar objective to rise: `grows` on the phase. For a sector
 /// standing there a rise is recorded, not refused.
 pub fn grows_at(rule: &CompiledCampaign, phase: usize, objective: &str) -> bool {

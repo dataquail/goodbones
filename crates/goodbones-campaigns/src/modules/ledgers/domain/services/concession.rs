@@ -47,20 +47,20 @@ pub struct SentBack {
     pub revoked: Vec<String>,
 }
 
-/// For each sector, where the ledger about to be written places it against where the loaded ones
-/// did. A sector it places earlier is sent back, and the live attestations of the attested phases
+/// For each sector, where the ledgers about to be written place it against where the loaded ones
+/// did. A sector they place earlier is sent back, and the live attestations of the attested phases
 /// between are revoked in its record, which is returned to be saved. A sector no `clear` has
 /// placed has no position to lose.
 pub fn send_back_of(
     ledgers: &CampaignLedgers,
     rule: &CompiledCampaign,
-    conceded: &[ConcededEntry],
-    written: &ObjectiveLedger,
+    sectors: &[&str],
+    written: &[ObjectiveLedger],
     revocation: &ConcessionReceipt<'_>,
 ) -> (Vec<SentBack>, Vec<SectorRecord>) {
     let (mut sent, mut records) = (Vec::new(), Vec::new());
     let mut seen = HashSet::new();
-    for ConcededEntry { sector, .. } in conceded {
+    for sector in sectors {
         let Some(record) = ledgers.record_of(rule, sector) else {
             continue;
         };
@@ -68,7 +68,7 @@ pub fn send_back_of(
             continue;
         }
         let before = ledgers.phase_of(rule, sector);
-        let after = ledgers.phase_with(rule, sector, Some(written));
+        let after = ledgers.phase_with(rule, sector, Some(record), written);
         if after >= before {
             continue;
         }
@@ -90,7 +90,7 @@ pub fn send_back_of(
             ));
         }
         sent.push(SentBack {
-            sector: sector.clone(),
+            sector: (*sector).to_owned(),
             from: phase_id_of(rule, before),
             to: phase_id_of(rule, after),
             revoked,

@@ -1,6 +1,7 @@
 //! The facts, read out of one source text, as `packages/typescript/src/extractor.ts` reads them.
 
 mod exports;
+mod facts;
 mod names;
 mod read;
 
@@ -10,9 +11,8 @@ use oxc_allocator::Allocator;
 use oxc_parser::{ParseOptions, Parser, ParserReturn};
 use oxc_span::SourceType;
 
-pub use read::{
-    EdgeForm, ReadBinding, ReadEdge, ReadExportSite, ReadFacts, ReadMemberSite, read_program,
-};
+pub use facts::{EdgeForm, ReadBinding, ReadEdge, ReadExportSite, ReadFacts, ReadMemberSite};
+pub use read::read_program;
 
 use crate::svelte::{is_svelte_component, script_of_svelte_component};
 

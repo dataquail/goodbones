@@ -1,0 +1,210 @@
+# The goodbones-core node of the Rust workspace's policy, included from `crates/architecture.yaml`,
+# where the aliases, the `defs` and the graph rules are. A tier inherits `std` and nothing else.
+message: "goodbones-core is the engine without a language: the manifest, the families, the ports. It names no other crate."
+name: snake_case
+cargo:
+  message: "The core's row in ADR 3: no workspace crate, and no parser of a language."
+  package: goodbones-core
+  external:
+    - icu_collator
+    - icu_locale_core
+    - indexmap
+    - regress
+    - saphyr-parser
+    - serde
+    - serde_json
+    - sha2
+    - thiserror
+    - unicode-ident
+  devExternal: [jsonschema, tempfile]
+imports: { message: "Not on this tier's allowlist.", allow: [std] }
+children:
+  "src/":
+    members: [{ use: no-talking }]
+    children:
+      "lib.rs":
+        imports: { message: "The crate root declares the tiers.", allow: ["@core/**/mod.rs"] }
+      "kernel/":
+        message: "Primitives every module shares. The bottom of the graph."
+        imports:
+          message: "The kernel names itself."
+          allow: ["@core/kernel/**"]
+          external:
+            - icu_collator
+            - icu_locale_core
+            - indexmap
+            - regress
+            - serde
+            - serde_json
+            - thiserror
+            - unicode-ident
+        children: { "*.rs": {} }
+      "ports/":
+        message: "What a host and a pack fill: traits and the values in their signatures."
+        imports:
+          message: "A port names the kernel and other ports."
+          allow: ["@core/kernel/**", "@core/ports/**"]
+          external: [indexmap, serde, serde_json, thiserror]
+        surface: [{ use: port-is-a-trait }]
+        children: { "*.rs": {} }
+      "infrastructure/":
+        message: "The live file system and the walker."
+        imports:
+          message: "An adapter names its port and the kernel."
+          allow: ["@core/kernel/**", "@core/ports/**", "@core/infrastructure/**"]
+          external: [indexmap, serde_json]
+        children: { "*.rs": {} }
+      "testing/":
+        message: "A fake per port, which tests of every crate drive."
+        imports:
+          message: "A fake names the port it fills."
+          allow:
+            - "@core/kernel/**"
+            - "@core/ports/**"
+            - "@core/modules/baseline/domain/**"
+            - "@core/testing/**"
+          external: [indexmap, serde_json]
+        children: { "*.rs": {} }
+      "modules/":
+        message: "One folder per module: a domain, its use-cases and its adapters (ADR 2)."
+        children:
+          "mod.rs":
+            imports: { message: "It declares the modules.", allow: ["@core/modules/*/mod.rs"] }
+          "manifest/":
+            message: "The manifest: read, expanded, decoded and lowered to rules."
+            children:
+              "mod.rs":
+                imports:
+                  message: "It declares its tiers."
+                  allow: ["@core/modules/manifest/*/mod.rs"]
+              "domain/":
+                message: "The manifest's schema, its lowering and what `infer` writes."
+                imports:
+                  message: "The manifest's domain names the kernel, the ports and itself."
+                  allow:
+                    - "@core/kernel/**"
+                    - "@core/ports/**"
+                    - "@core/modules/manifest/domain/**"
+                  external: [indexmap, serde, serde_json, thiserror]
+                children: { "*.rs": {} }
+              "infrastructure/":
+                message: "The manifest's files: YAML in and out, and `include`, over the `FileSystem` port."
+                imports:
+                  message: "The reader names the port it reads through and the manifest's domain."
+                  allow: ["@core/kernel/**", "@core/ports/**", "@core/modules/manifest/**"]
+                  external: [saphyr-parser, thiserror]
+                children: { "*.rs": {} }
+          "baseline/":
+            message: "The baseline: an aggregate behind a repository."
+            children:
+              "mod.rs":
+                imports:
+                  message: "It declares its tiers."
+                  allow: ["@core/modules/baseline/*/mod.rs"]
+              "domain/":
+                message: "The aggregate, its operations and its port."
+                imports:
+                  message: "The aggregate names itself and the kernel."
+                  allow: ["@core/kernel/**", "@core/modules/baseline/domain/**"]
+                  external: [serde, serde_json, thiserror]
+                children:
+                  "mod.rs": {}
+                  "baseline.rs": {}
+                  "ports.rs":
+                    surface: [{ use: port-is-a-trait }]
+                    members: [{ use: repository-vocabulary }]
+              "use_cases/":
+                message: "One use-case a file."
+                imports:
+                  message: "A use-case names its domain and the kernel."
+                  allow: ["@core/kernel/**", "@core/modules/baseline/domain/**"]
+                  external: [thiserror]
+                children:
+                  "mod.rs":
+                    imports:
+                      message: "It declares the use-cases."
+                      allow: ["@core/modules/baseline/use_cases/**"]
+                  "*.rs": { surface: [{ use: one-use-case }] }
+              "infrastructure/":
+                message: "The baseline's file."
+                imports:
+                  message: "An adapter names its port and the kernel."
+                  allow:
+                    - "@core/kernel/**"
+                    - "@core/ports/**"
+                    - "@core/modules/baseline/domain/**"
+                    - "@core/modules/baseline/infrastructure/**"
+                children: { "mod.rs": {}, "*_live.rs": {} }
+          "policy/":
+            message: "A policy: loaded from a manifest, and asked of a file or a tree."
+            children:
+              "mod.rs":
+                imports:
+                  message: "It declares its tiers."
+                  allow: ["@core/modules/policy/*/mod.rs", "@core/modules/policy/load.rs"]
+              "load.rs":
+                message: "Decodes, lowers, compiles and probes a manifest."
+                imports:
+                  message: "The loader names the two domains it joins."
+                  allow:
+                    - "@core/kernel/**"
+                    - "@core/ports/**"
+                    - "@core/modules/manifest/domain/**"
+                    - "@core/modules/policy/domain/**"
+              "domain/":
+                message: "The compiled rules, the evaluators and the reports. Given facts, they answer."
+                imports:
+                  message: "The policy's domain names the manifest's, the kernel and the ports."
+                  allow:
+                    - "@core/kernel/**"
+                    - "@core/ports/**"
+                    - "@core/modules/manifest/domain/**"
+                    - "@core/modules/policy/domain/**"
+                  external: [indexmap, serde, serde_json, sha2, thiserror]
+                children:
+                  # A report says which violations the baseline holds.
+                  "check.rs":
+                    imports:
+                      message: "The report reads the baseline."
+                      allow: ["@core/modules/baseline/domain/baseline.rs"]
+                  "*.rs": {}
+                  "evaluate/":
+                    message: "One evaluator a family."
+                    children: { "*.rs": {} }
+              "use_cases/":
+                message: "One use-case a file."
+                imports:
+                  message: "A use-case names the domains, the ports and the loaded policy, and no other use-case."
+                  allow:
+                    - "@core/kernel/**"
+                    - "@core/ports/**"
+                    - "@core/modules/baseline/domain/**"
+                    - "@core/modules/policy/domain/**"
+                    - "@core/modules/policy/load.rs"
+                  external: [thiserror]
+                children:
+                  "mod.rs":
+                    imports:
+                      message: "It declares the use-cases."
+                      allow: ["@core/modules/policy/use_cases/**"]
+                  "fixture.rs":
+                    message: "The policy the use-cases' tests share."
+                    imports:
+                      message: "It composes one from the fakes."
+                      allow:
+                        - "@core/testing/**"
+                        - "@core/modules/manifest/infrastructure/manifest_file.rs"
+                  # It reads a manifest through the `FileSystem` port, so no file system is reached.
+                  "load_policy_file.rs":
+                    surface: [{ use: one-use-case }]
+                    imports:
+                      message: "It reads the manifest's files."
+                      allow: ["@core/modules/manifest/infrastructure/manifest_file.rs"]
+                  "*.rs": { surface: [{ use: one-use-case }] }
+  "tests/":
+    message: "The core against the corpora the TypeScript engine wrote."
+    imports:
+      message: "A test names what it drives."
+      allow: ["@core/**", "crates/goodbones-core/tests/support/**"]
+      external: [jsonschema, serde, serde_json]
+    children: { "*.rs": {}, "support/": { children: { "mod.rs": {} } } }

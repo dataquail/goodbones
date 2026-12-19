@@ -900,4 +900,4 @@ user can do.
   are written with the module tree in mind.
 - The scaffold builds, lints and tests in `pnpm run check:rust`, which `precommit` and CI run.
   The root `architecture.yaml` stays scoped to `^packages/`, so the TypeScript engine never walks
-  `crates/`. Governing `crates/` is #176.
+  `crates/`. Those are governed by a manifest of their own, `crates/architecture.yaml` (#176).

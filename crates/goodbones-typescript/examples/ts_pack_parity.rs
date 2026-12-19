@@ -8,7 +8,7 @@
 //! `pnpm run parity:ts-pack -- <root>` runs both halves.
 
 #[path = "../tests/support/parity.rs"]
-mod parity;
+mod ts_pack_parity_harness;
 
 use std::process::ExitCode;
 
@@ -26,7 +26,7 @@ fn main() -> ExitCode {
 
     let report = std::fs::read_to_string(&path)
         .map_err(|error| format!("{path}: {error}"))
-        .and_then(|dump| parity::compare(&dump, None, &read, true));
+        .and_then(|dump| ts_pack_parity_harness::compare(&dump, None, &read, true));
 
     match report {
         Err(error) => {

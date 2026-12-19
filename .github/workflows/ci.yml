@@ -123,6 +123,57 @@ jobs:
         run: rustup toolchain install
 
       - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: rust
 
       - name: Check the Rust workspace
         run: pnpm run check:rust
+
+  # Both `architecture` bins over this repository, compared (ADR 3, "The parity contract"): the
+  # reports, the exit codes and stderr, through `scripts/rust-parity/diff-bins.mjs`. It takes no
+  # secret, so the builds run without Nx Cloud, and it only reads the `rust` job's cache.
+  engines-agree:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    env:
+      NX_CLOUD_ACCESS_TOKEN: ""
+      NX_NO_CLOUD: "true"
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: pnpm/action-setup@v5
+
+      - name: Setup Node
+        uses: actions/setup-node@v6
+        with:
+          node-version-file: .nvmrc
+          cache: "pnpm"
+
+      - name: Install the pinned toolchain
+        run: rustup toolchain install
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: rust
+          save-if: false
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build the TypeScript bin
+        run: pnpm run build:packages
+
+      - name: Build the Rust bin
+        run: cargo build --locked -p goodbones-cli
+
+      - name: Compare the two over this repository
+        run: pnpm run parity:bins
+
+      - name: Keep both outputs
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: engines-differ
+          path: target/parity
+          if-no-files-found: ignore

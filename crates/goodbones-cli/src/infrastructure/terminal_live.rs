@@ -1,5 +1,10 @@
 //! The process's own standard streams.
 
+#![expect(
+    clippy::disallowed_methods,
+    reason = "this is the adapter that holds the process's streams"
+)]
+
 use std::io::{BufRead, IsTerminal, Write};
 
 use crate::ports::Terminal;

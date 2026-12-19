@@ -821,6 +821,10 @@ impl<'a> Workspace<'a> {
 
     /// No manifest is found, or more than one: said on each there is, or on the first name that
     /// would be found.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the server handles files itself, until it has tiers (#225)"
+    )]
     fn unplaced_manifest(&mut self, message: &str) {
         let candidates: Vec<String> = MANIFEST_FILENAMES
             .iter()
@@ -1816,6 +1820,10 @@ fn real_path_of(absolute: &str) -> String {
         .unwrap_or_else(|| absolute.to_owned())
 }
 
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the server handles files itself, until it has tiers (#225)"
+)]
 fn is_folder(absolute: &str) -> bool {
     Path::new(absolute).is_dir()
 }

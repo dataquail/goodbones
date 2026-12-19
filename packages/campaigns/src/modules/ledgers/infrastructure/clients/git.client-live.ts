@@ -70,6 +70,7 @@ const DIFF = [
   "--src-prefix=a/",
   "--dst-prefix=b/",
   "--submodule=short",
+  "--ignore-submodules=untracked",
   "-M",
   "-l1000",
 ];

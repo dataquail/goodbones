@@ -28,7 +28,7 @@ const PATHS: [&str; 4] = ["-c", "core.quotePath=true", "-c", "diff.relative=fals
 /// hunks fall is part of what the nudge answers. The values are git's own defaults. The algorithm
 /// is a flag because a file's attributes win over the configuration; the heuristic is not, since
 /// older gits refuse it.
-pub const DIFF: [&str; 14] = [
+pub const DIFF: [&str; 15] = [
     "-c",
     "diff.indentHeuristic=true",
     "diff",
@@ -41,6 +41,7 @@ pub const DIFF: [&str; 14] = [
     "--src-prefix=a/",
     "--dst-prefix=b/",
     "--submodule=short",
+    "--ignore-submodules=untracked",
     "-M",
     "-l1000",
 ];

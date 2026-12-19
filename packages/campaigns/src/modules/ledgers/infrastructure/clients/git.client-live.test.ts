@@ -431,6 +431,52 @@ describe("makeGitClientLive", { concurrent: false }, () => {
     expect(git.diff(null).touched.get("kept.ts")).toEqual([WHOLE]);
   });
 
+  it("sees a submodule a file replaced, whatever submodules git is told to ignore", () => {
+    const root = repository();
+    const git = gitIn(root);
+
+    for (const name of ["gone.ts", "left"]) {
+      const module = ["-C", name, "-c", "user.name=A", "-c", "user.email=a@example.com"];
+      git("init", "-q", name);
+      git(...module, "commit", "-q", "--allow-empty", "-m", "module");
+    }
+
+    const modules = (ignore: string): string =>
+      ["gone.ts", "left"]
+        .map((name) => `[submodule "${name}"]\n\tpath = ${name}\n\turl = ./${name}\n${ignore}`)
+        .join("");
+
+    write(root, { ".gitmodules": modules("") });
+    git("add", "-A");
+    git("commit", "-q", "-m", "modules");
+    rmSync(path.join(root, "gone.ts"), { recursive: true });
+    // Untracked files alone are no change to the submodule that holds them.
+    write(root, { "gone.ts": "throw 1;\n", "left/new.ts": "x\n" });
+
+    const touched = (): ReadonlyArray<unknown> => {
+      const diff = makeGitClientLive(root).diff(null);
+
+      return [[...diff.touched.entries()], diff.deleted, diff.added];
+    };
+
+    const whole = ["gone.ts", [{ start: 1, end: 1 }]];
+    expect(touched()).toEqual([[whole], [], []]);
+
+    for (const [key, value] of [
+      ["diff.ignoreSubmodules", "all"],
+      ["diff.ignoreSubmodules", "none"],
+      ["submodule.gone.ts.ignore", "all"],
+    ] as const) {
+      git("config", key, value);
+      expect(touched(), `${key}=${value}`).toEqual([[whole], [], []]);
+      git("config", "--unset", key);
+    }
+
+    write(root, { ".gitmodules": modules("\tignore = all\n") });
+    git("commit", "-q", "-m", "ignored", ".gitmodules");
+    expect(touched(), ".gitmodules").toEqual([[whole], [], []]);
+  });
+
   it("names a path as it is in the log and in a tree", () => {
     const root = repository();
     write(root, named("ledgers/odd", "x\n"));

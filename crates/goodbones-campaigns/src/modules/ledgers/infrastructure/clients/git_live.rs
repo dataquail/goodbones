@@ -511,6 +511,54 @@ mod tests {
     }
 
     #[test]
+    fn it_sees_a_submodule_a_file_replaced_whatever_git_is_told_to_ignore() {
+        let repo = Repo::new();
+        let names = ["gone.ts", "left"];
+        for name in names {
+            repo.run(&["init", "-q", name]);
+            repo.run(&["-C", name, "commit", "-q", "--allow-empty", "-m", "module"]);
+        }
+        let modules = |ignore: &str| {
+            names
+                .map(|name| {
+                    format!("[submodule \"{name}\"]\n\tpath = {name}\n\turl = ./{name}\n{ignore}")
+                })
+                .concat()
+        };
+        repo.write(".gitmodules", &modules(""));
+        repo.commit("modules");
+        std::fs::remove_dir_all(repo.0.path().join("gone.ts")).unwrap();
+        repo.write("gone.ts", "throw 1;\n");
+        // Untracked files alone are no change to the submodule that holds them.
+        repo.write("left/new.ts", "x\n");
+
+        let live = GitLive::new(&repo.root());
+        let sees_it = |set: &str| {
+            let diff = live.diff(None).unwrap();
+            assert_eq!(diff.touched.len(), 1, "{set}");
+            assert_eq!(
+                diff.touched.get("gone.ts"),
+                Some(&vec![Hunk { start: 1, end: 1 }]),
+                "{set}"
+            );
+            assert!(diff.deleted.is_empty() && diff.added.is_empty(), "{set}");
+        };
+        sees_it("nothing");
+        for (key, value) in [
+            ("diff.ignoreSubmodules", "all"),
+            ("diff.ignoreSubmodules", "none"),
+            ("submodule.gone.ts.ignore", "all"),
+        ] {
+            repo.run(&["config", key, value]);
+            sees_it(key);
+            repo.run(&["config", "--unset", key]);
+        }
+        repo.write(".gitmodules", &modules("\tignore = all\n"));
+        repo.run(&["commit", "-q", "-m", "ignored", ".gitmodules"]);
+        sees_it(".gitmodules");
+    }
+
+    #[test]
     fn it_names_a_path_as_it_is_in_the_log_and_in_a_tree() {
         let repo = Repo::new();
         for name in NAMES {

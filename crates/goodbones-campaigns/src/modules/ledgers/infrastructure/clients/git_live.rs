@@ -103,11 +103,13 @@ impl GitClient for GitLive {
             sha.then(|| found.to_owned())
         };
         // The name first and then its commit: `:/text^{commit}` would look for that very text. A
-        // short sha that a blob or a tree shares names nothing until git is told a commit is meant.
+        // short sha that a blob or a tree shares names nothing until git is told a commit is meant;
+        // no other name is asked again, since the hint's brace would close `HEAD@{2`.
+        let short = named.len() >= 4 && named.bytes().all(|one| one.is_ascii_hexdigit());
         let asked = match object(named) {
             Some(sha) => format!("{sha}^{{commit}}"),
-            None if named.starts_with(":/") => return Err(none()),
-            None => format!("{named}^{{commit}}"),
+            None if short => format!("{named}^{{commit}}"),
+            None => return Err(none()),
         };
         object(&asked).ok_or_else(none)
     }
@@ -284,6 +286,9 @@ mod tests {
             "main..main",
             "^main",
             ":/nothing",
+            "HEAD@{2",
+            "HEAD@{0",
+            "HEAD@{yesterday",
         ] {
             assert_eq!(
                 live.commit_of(named),

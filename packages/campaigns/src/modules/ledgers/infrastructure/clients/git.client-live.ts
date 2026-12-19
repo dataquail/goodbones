@@ -71,12 +71,12 @@ export const gitPathsOf = (
   }
 };
 
-// The commit a ref names. A ref is whatever the user passed, so it is
-// resolved here first and git is given the sha alone afterwards: a name that
-// starts with `-` would be read as an option, and a branch may hold any
-// character a shell acts on. The name first and then its commit, because
-// `:/text^{commit}` would look for that very text. A short sha that a blob
-// or a tree shares names nothing until git is told a commit is meant.
+// The commit a ref names, found first so that git is given the sha alone: a
+// name that starts with `-` would be read as an option, and a branch may hold
+// any character a shell acts on. The name first and then its commit, because
+// `:/text^{commit}` would look for that very text, and the hint's brace would
+// close `HEAD@{2`. Only a short sha, which a blob or a tree may share, is
+// asked for again with the hint.
 export const commitOf = (repoRoot: string, ref: string): string => {
   const objectOf = (name: string): string | null => {
     try {
@@ -88,7 +88,8 @@ export const commitOf = (repoRoot: string, ref: string): string => {
     }
   };
 
-  const named = /^(-|$)/.test(ref) ? null : (objectOf(ref) ?? (ref.startsWith(":/") ? null : ref));
+  const short = /^[0-9a-f]{4,}$/i.test(ref) ? ref : null;
+  const named = /^(-|$)/.test(ref) ? null : (objectOf(ref) ?? short);
   const commit = named === null ? null : objectOf(`${named}^{commit}`);
 
   if (commit === null) throw new Error(`"${ref}" names no commit here`);

@@ -150,6 +150,9 @@ describe("makeGitClientLive", () => {
       "HEAD^{tree}",
       "HEAD...HEAD",
       "^HEAD",
+      "HEAD@{2",
+      "HEAD@{0",
+      "HEAD@{yesterday",
     ]) {
       const refused = `"${ref}" names no commit here`;
 

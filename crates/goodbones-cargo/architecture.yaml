@@ -1,0 +1,78 @@
+# The goodbones-cargo node, included from `crates/architecture.yaml`.
+message: "goodbones-cargo is the `cargo` family: what a manifest says of a workspace's `Cargo.toml` files. Only the Rust engine has it."
+name: snake_case
+cargo:
+  message: "A family's row in ADR 3: the core. It reads the workspace through a port, so it names no pack."
+  package: goodbones-cargo
+  workspace: [goodbones-core]
+  external: [indexmap, serde, serde_json, thiserror]
+  devExternal: [jsonschema]
+imports: { message: "Not on this tier's allowlist.", allow: [std] }
+children:
+  "src/":
+    members: [{ use: no-talking }]
+    children:
+      "lib.rs":
+        imports: { message: "The crate root declares the modules.", allow: ["@cargo/**"] }
+      "extension.rs":
+        message: "The family as the core loads it."
+        imports:
+          message: "The extension joins the family's domain to the core's loader."
+          allow:
+            - "@core/kernel/**"
+            - "@core/modules/manifest/domain/**"
+            - "@core/modules/policy/load.rs"
+            - "@cargo/modules/manifests/domain/**"
+          external: [indexmap, serde, serde_json]
+      "testing.rs":
+        message: "The workspace client's fake."
+        imports:
+          message: "A fake names the port it fills."
+          allow: ["@cargo/modules/manifests/domain/**"]
+      "modules/":
+        message: "One module."
+        children:
+          "mod.rs":
+            imports: { message: "It declares the module.", allow: ["@cargo/modules/*/mod.rs"] }
+          "manifests/":
+            message: "The rules over the `Cargo.toml` files."
+            children:
+              "mod.rs":
+                imports:
+                  message: "It declares its tiers."
+                  allow: ["@cargo/modules/manifests/*/mod.rs"]
+              "domain/":
+                message: "The rules, decoded, compiled, probed and evaluated."
+                imports:
+                  message: "The family's domain names the core's."
+                  allow:
+                    - "@core/kernel/**"
+                    - "@core/modules/manifest/domain/**"
+                    - "@core/modules/policy/domain/**"
+                    - "@cargo/modules/manifests/domain/**"
+                  external: [indexmap, serde, thiserror]
+                children:
+                  "ports.rs": { surface: [{ use: port-is-a-trait }] }
+                  "*.rs": {}
+              "use_cases/":
+                message: "One use-case a file."
+                imports:
+                  message: "A use-case names its domain and the ports."
+                  allow:
+                    - "@core/kernel/**"
+                    - "@core/ports/**"
+                    - "@cargo/modules/manifests/domain/**"
+                  external: [thiserror]
+                children:
+                  "mod.rs":
+                    imports:
+                      message: "It declares the use-cases."
+                      allow: ["@cargo/modules/manifests/use_cases/**"]
+                  "*.rs": { surface: [{ use: one-use-case }] }
+  "tests/":
+    message: "The family through the core's loader, and its schemas."
+    imports:
+      message: "A test names what it drives."
+      allow: ["@core/**", "@cargo/**"]
+      external: [jsonschema, serde_json]
+    children: { "*.rs": {} }

@@ -1,0 +1,210 @@
+# yaml-language-server: $schema=goodbones-cargo/schema/architecture.schema.json
+#
+# The architecture policy of the Rust workspace (#176), read by the Rust engine through its own
+# Rust pack. The root `architecture.yaml` governs `packages/` and says nothing of these crates;
+# this manifest is the other way round. It holds what the crates share, and each crate's tree is
+# in `crates/<crate>/architecture.yaml`.
+#
+#   pnpm run lint:architecture:rust
+#
+# The TypeScript bin refuses this file at its `cargo` key, which only the Rust engine reads (ADR 3,
+# "The cargo family").
+#
+# What it cannot hold, each with its issue:
+#   - that a use-case, an op or a port has a test or a fake beside it: Rust tests are inline, and
+#     `requires` does not see them (#224);
+#   - a tier inside `goodbones-lsp`, whose source is one flat folder (#225);
+#   - a path written in a `matches!` pattern (#227) or in a `macro_rules!` body. The pack lists
+#     both as limits: `architecture facts <file> --json`;
+#   - a file named in a tree (`"gone.rs": {}`) after it is deleted, where its node allows nothing.
+# `unwrap`, `panic!` and the like are clippy's, which denies them workspace-wide.
+
+# There is no baseline, and the file is absent: a fault is fixed, or allowed beside its reason.
+baseline: crates/.architecture-baseline.json
+
+resolve:
+  scopes:
+    # Every Rust file but the fixtures. It would say `^crates/`, but the engine proves a root
+    # `exports` rule at `packages/zzprobe/anywhere`, which that would leave in no scope (#226).
+    # `check crates` walks nothing else, so a new crate is governed the day it is added.
+    - files: "^(?!crates/[^/]+/tests/fixtures/)"
+      language: rust
+      options: { manifest: Cargo.toml }
+  unresolved: error
+  ignoreUnresolved:
+    # `goodbones-typescript`'s example and its corpus test share a harness through `#[path]`,
+    # which the pack does not follow (ADR 3). No other file may.
+    - "crate::parity"
+
+aliases:
+  "@core": crates/goodbones-core/src
+  "@js": crates/goodbones-js/src
+  "@camp": crates/goodbones-campaigns/src
+  "@cargo": crates/goodbones-cargo/src
+  "@ts": crates/goodbones-typescript/src
+  "@rust": crates/goodbones-rust/src
+  "@cli": crates/goodbones-cli/src
+  "@lsp": crates/goodbones-lsp/src
+
+# The crate graph of ADR 3, held in the `Cargo.toml` files. Each crate's own list is at its node.
+cargo:
+  manifest: Cargo.toml
+  checks:
+    declared:
+      message: "A workspace crate has a node in this policy, which says what it may depend on."
+    members:
+      message: "A `Cargo.toml` under crates/ is a workspace member, or nothing here governs it."
+      within: ["crates/*"]
+    noRenames:
+      message: "A workspace crate is taken under its own name, so a reader can tell which it is."
+    lints:
+      message: "A member inherits the workspace's lints, which is where clippy's denials are."
+    workspaceForbidsUnsafe: { message: "The workspace forbids unsafe code." }
+    forbidUnsafe:
+      message: "Every target root opens with `#![forbid(unsafe_code)]`, which no `allow` below it undoes."
+  slack:
+    message: "Drop the grant: a dependency no crate takes is one nobody argued for."
+    ceiling: 0
+
+exports:
+  - name: the-process-is-behind-a-port
+    message: "The file system, processes, the environment and the network are an adapter's. Take the port, or the fake in a test."
+    module: std
+    symbols: [fs, process, env, net]
+    except:
+      - "crates/*/src/infrastructure/**"
+      - "crates/*/src/modules/*/infrastructure/**"
+      - "crates/*/src/main.rs"
+      - "crates/*/src/tests.rs"
+      - "crates/*/src/*_tests.rs"
+      - "crates/*/src/**/tests.rs"
+      - "crates/*/tests/**"
+      - "crates/*/examples/**"
+      # It reads the working directory, as the `path.resolve` it reproduces does.
+      - "@ts/resolve/paths.rs"
+      # The server's own file handling, until it has tiers (#225).
+      - "@lsp/ledgers.rs"
+      - "@lsp/mount.rs"
+      - "@lsp/workspace.rs"
+    probe: { source: 'fn f() { std::fs::read("x"); }', symbol: fs }
+  - name: std-is-named
+    message: "A glob over `std` brings in `fs` and `process` without naming them."
+    module: std
+    kinds: [namespace]
+    probe: { source: "use std::*;", symbol: "*" }
+
+graph:
+  cycles:
+    - name: no-cycles
+      message: "These files import each other. Give what they share a file of its own."
+      within: "crates/*/src/**"
+  orphans:
+    - name: no-dead-modules
+      message: "Nothing imports this file, so no target compiles it."
+      within: "crates/*/src/**"
+      entry: ["crates/*/src/lib.rs", "crates/*/src/main.rs"]
+  # A `via` is a file no route crosses: a `mod.rs` declares `tests.rs`, which names adapters.
+  reach:
+    - name: core-reaches-no-other-crate
+      message: "The core names no family, pack or host, through any number of files."
+      from: "@core/**"
+      to: ["@js/**", "@camp/**", "@cargo/**", "@ts/**", "@rust/**", "@cli/**", "@lsp/**"]
+    - name: packs-js-and-cargo-reach-no-host-or-campaign
+      message: "A pack, the JavaScript runtime and the cargo family reach no host, and not the campaigns."
+      from: ["@ts/**", "@rust/**", "@cargo/**", "@js/**"]
+      to: ["@camp/**", "@cli/**", "@lsp/**"]
+    - name: campaigns-reach-the-core-and-js
+      message: "The campaigns reach the core and the JavaScript runtime. Their tests alone name a pack."
+      from: "@camp/**"
+      fromNot: "@camp/**/tests.rs"
+      via: ["@camp/**/tests.rs"]
+      to: ["@cargo/**", "@ts/**", "@rust/**", "@cli/**", "@lsp/**"]
+    - name: hosts-never-reach-each-other
+      message: "The bin and the language server share the core, never each other."
+      from: "@cli/**"
+      to: "@lsp/**"
+    - name: the-server-never-reaches-the-bin
+      message: "The bin and the language server share the core, never each other."
+      from: "@lsp/**"
+      to: "@cli/**"
+    - name: domains-reach-no-adapter
+      message: "A domain, a kernel and a port reach no adapter, use-case or presenter, through any number of files."
+      from:
+        - "crates/*/src/modules/*/domain/**"
+        - "crates/*/src/domain/**"
+        - "crates/*/src/kernel/**"
+        - "crates/*/src/ports/**"
+      to:
+        - "crates/*/src/infrastructure/**"
+        - "crates/*/src/modules/*/infrastructure/**"
+        - "crates/*/src/modules/*/use_cases/**"
+        - "@cli/use_cases/**"
+        - "@cli/interface/**"
+        - "@camp/load/**"
+        - "@camp/presentation/**"
+    - name: use-cases-reach-no-adapter
+      message: "A use-case takes a port. It reaches no live adapter, walker or shell, through any number of files."
+      from: ["crates/*/src/modules/*/use_cases/**", "@cli/use_cases/**"]
+      fromNot: "**/tests.rs"
+      via: ["**/tests.rs"]
+      to:
+        - "**/*_live.rs"
+        - "@core/infrastructure/walk.rs"
+        - "@camp/infrastructure/shell.rs"
+        - "@camp/modules/ledgers/infrastructure/repositories/live.rs"
+        - "@camp/modules/ledgers/infrastructure/clients/git_process.rs"
+
+limits:
+  unrestricted: 0
+  partial: 0
+  # Fixtures are the corpora's: other repositories' files, under no rule here.
+  outside: ["crates/*/tests/fixtures/**"]
+  # Every file is under an import allowlist and in a folder that lists it. Both are whole, so they
+  # hold however many files there are. The other families state no floor: their share moves with
+  # any file added, and an unrelated change should not meet it.
+  coverage: { imports: 1, structure: 1 }
+  # No file outside every family, no allowlist no file carries, no allowance nothing uses. These are zero, so
+  # only the change that leaves one behind meets it: delete the node or the allowance with the code.
+  conformance: { residue: 0, vacant: 0, slack: 0 }
+
+defs:
+  no-talking:
+    message: "`{name}` prints, or ends the process. Return a value: the host says what a reader sees."
+    subject: calls
+    match: ["println!", "eprintln!", "print!", "eprint!", "dbg!", exit, abort]
+    probe: { source: 'fn f() { println!("x"); }', name: "println!" }
+  nothing-on-stdout:
+    message: "`{name}` writes to stdout, which is the protocol's, or ends the process. Say it on stderr."
+    subject: calls
+    match: ["println!", "print!", "dbg!", exit, abort]
+    probe: { source: 'fn f() { println!("x"); }', name: "println!" }
+  port-is-a-trait:
+    message: "A port declares a shape, and `{name}` is a value. A function goes in the kernel."
+    declares: [function, variable]
+    probe: { source: "pub fn f() {}" }
+  one-use-case:
+    message: "A use-case file exports one `<verb_noun>_use_case`."
+    declares: [function]
+    match: "*_use_case"
+    count: { min: 1, max: 1 }
+    probe: { source: "pub fn a_use_case() {} pub fn b_use_case() {}" }
+  repository-vocabulary:
+    message: "`{name}` is not how a repository speaks. A finder that answers a question is an op on the aggregate."
+    subject: members
+    declares: [interface]
+    in: "*Repository"
+    allow: ["find_all", "find_one", "save", "remove"]
+    probe: { source: "pub trait ZzRepository { fn paused(&self); }", name: paused }
+
+tree:
+  "crates/":
+    message: "A folder of crates, each with its own node."
+    children:
+      "goodbones-core/": { include: goodbones-core/architecture.yaml }
+      "goodbones-js/": { include: goodbones-js/architecture.yaml }
+      "goodbones-campaigns/": { include: goodbones-campaigns/architecture.yaml }
+      "goodbones-cargo/": { include: goodbones-cargo/architecture.yaml }
+      "goodbones-typescript/": { include: goodbones-typescript/architecture.yaml }
+      "goodbones-rust/": { include: goodbones-rust/architecture.yaml }
+      "goodbones-cli/": { include: goodbones-cli/architecture.yaml }
+      "goodbones-lsp/": { include: goodbones-lsp/architecture.yaml }

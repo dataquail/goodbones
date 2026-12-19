@@ -1,0 +1,89 @@
+# The goodbones-js node, included from `crates/architecture.yaml`.
+message: "goodbones-js runs a user's JavaScript: a `fn` term, a module manifest. It has no file, network or clock of its own."
+name: snake_case
+cargo:
+  message: "The runtime's row in ADR 3: the core, and the engine it embeds."
+  package: goodbones-js
+  workspace: [goodbones-core]
+  external: [rquickjs, serde_json, thiserror]
+  devExternal: [tempfile, indexmap]
+imports: { message: "Not on this tier's allowlist.", allow: [std] }
+children:
+  "src/":
+    children:
+      "lib.rs":
+        members: [{ use: no-talking }]
+        imports: { message: "The crate root declares the modules.", allow: ["@js/**"] }
+      "bounds.rs": { members: [{ use: no-talking }] }
+      "error.rs":
+        members: [{ use: no-talking }]
+        imports: { message: "An error is words.", external: [thiserror] }
+      "wire.rs":
+        members: [{ use: no-talking }]
+        message: "What the engine and its thread send each other."
+        imports:
+          message: "The wire carries the core's values."
+          allow: ["@core/kernel/**", "@core/ports/**"]
+      "quarantine.rs":
+        members: [{ use: no-talking }]
+        message: "The threads a module never gave back."
+        imports:
+          message: "It counts, and refuses."
+          allow: ["@js/bounds.rs", "@js/error.rs", "@js/ports/**"]
+      "engine.rs":
+        members: [{ use: no-talking }]
+        message: "What a host holds. It composes the live ports by default."
+        imports:
+          message: "The engine names its own parts."
+          allow:
+            - "@core/kernel/**"
+            - "@core/ports/**"
+            - "@js/bounds.rs"
+            - "@js/error.rs"
+            - "@js/quarantine.rs"
+            - "@js/wire.rs"
+            - "@js/infrastructure/**"
+            - "@js/ports/**"
+            - "@js/sandbox/**"
+      "ports/":
+        members: [{ use: no-talking }]
+        message: "What a module may ask of this host: a file beside it, and a line on the console."
+        imports:
+          message: "A port names itself."
+          allow: ["@js/ports/**"]
+          external: [thiserror]
+        surface: [{ use: port-is-a-trait }]
+        children: { "*.rs": {} }
+      "infrastructure/":
+        message: "The live ports. The console prints, which is its whole job."
+        imports:
+          message: "An adapter names its port."
+          allow: ["@core/kernel/**", "@js/ports/**", "@js/infrastructure/**"]
+        children: { "mod.rs": {}, "*_live.rs": {} }
+      "sandbox/":
+        members: [{ use: no-talking }]
+        message: "The thread QuickJS runs on. The only folder that names `rquickjs`."
+        imports:
+          message: "The sandbox names the bounds, the ports and the wire."
+          allow:
+            - "@core/kernel/**"
+            - "@core/ports/**"
+            - "@js/bounds.rs"
+            - "@js/error.rs"
+            - "@js/wire.rs"
+            - "@js/ports/**"
+            - "@js/sandbox/**"
+          external: [rquickjs, serde_json]
+        children: { "*.rs": {} }
+      "testing/":
+        members: [{ use: no-talking }]
+        message: "A fake per port."
+        imports: { message: "A fake names the port it fills.", allow: ["@js/ports/**"] }
+        children: { "mod.rs": {} }
+  "tests/":
+    message: "The sandbox's refusals and bounds."
+    imports:
+      message: "A test names what it drives."
+      allow: ["@core/**", "@js/**"]
+      external: [indexmap, serde_json, tempfile]
+    children: { "*.rs": {} }

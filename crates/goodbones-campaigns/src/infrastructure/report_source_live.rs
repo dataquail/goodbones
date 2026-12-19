@@ -8,7 +8,8 @@
 use std::path::Path;
 use std::sync::Mutex;
 
-use goodbones_core::ports::{ReadError, decode_text};
+use goodbones_core::kernel::js_text::decode_text;
+use goodbones_core::ports::ReadError;
 use indexmap::IndexMap;
 
 use super::shell::{PrintLimits, printed_by};

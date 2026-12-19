@@ -1,5 +1,6 @@
 //! `format_manifest_yaml` against the TypeScript core's `formatManifestYaml`, over the corpus
 //! `scripts/rust-parity/dump-yaml.mjs` writes: byte for byte.
+#![forbid(unsafe_code)]
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,

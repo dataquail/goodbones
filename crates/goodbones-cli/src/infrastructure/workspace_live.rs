@@ -2,12 +2,11 @@
 
 use std::path::{Path, PathBuf};
 
-use goodbones_core::infrastructure::walk::{WorkspaceProject, list_workspace_projects};
-use goodbones_core::infrastructure::{
-    PackageRoot, WalkError, list_package_roots, list_source_files,
-};
+use goodbones_core::infrastructure::walk::list_workspace_projects;
+use goodbones_core::infrastructure::{list_package_roots, list_source_files};
 use goodbones_core::kernel::ordering::Collation;
 use goodbones_core::kernel::paths;
+use goodbones_core::kernel::walked::{PackageRoot, WalkError, WorkspaceProject};
 use goodbones_core::modules::policy::domain::report::{ManifestIdentity, manifest_identity};
 use goodbones_core::ports::Language;
 

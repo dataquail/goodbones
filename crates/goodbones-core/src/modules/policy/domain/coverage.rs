@@ -11,6 +11,7 @@ use indexmap::{IndexMap, IndexSet};
 use crate::kernel::js_regex::JsRegex;
 use crate::kernel::ordering::compare_utf16;
 use crate::modules::manifest::domain::rules::AllowanceKind;
+use crate::modules::policy::domain::coverage_family::CoverageFamily;
 use crate::modules::policy::domain::graph::CompiledGraph;
 use crate::modules::policy::domain::imports::CompiledImportRule;
 use crate::modules::policy::domain::members::CompiledMemberRule;
@@ -56,24 +57,6 @@ pub struct Coverage {
     pub surface: FamilyCoverage,
     pub graph: FamilyCoverage,
 }
-
-/// The five families coverage counts, in the order every report lists them.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum CoverageFamily {
-    Imports,
-    Structure,
-    Members,
-    Surface,
-    Graph,
-}
-
-pub const COVERAGE_FAMILIES: [CoverageFamily; 5] = [
-    CoverageFamily::Imports,
-    CoverageFamily::Structure,
-    CoverageFamily::Members,
-    CoverageFamily::Surface,
-    CoverageFamily::Graph,
-];
 
 impl Coverage {
     /// What a family covers: for structure, the enumerated folders only.

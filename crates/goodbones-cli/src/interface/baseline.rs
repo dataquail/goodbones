@@ -1,6 +1,6 @@
 //! `baseline`'s text (`baseline.command.ts`).
 
-use crate::interface::lines;
+use crate::interface::output::lines;
 use crate::use_cases::baseline::Written;
 
 pub fn render(written: &Written) -> String {

@@ -2,12 +2,13 @@
 //! family, with the adoption backlog beneath it. It has no `--json`.
 
 use goodbones_core::modules::manifest::domain::rules::Adoption;
-use goodbones_core::modules::policy::domain::coverage::{CoverageFamily, fraction_of};
+use goodbones_core::modules::policy::domain::coverage::fraction_of;
+use goodbones_core::modules::policy::domain::coverage_family::CoverageFamily;
 use goodbones_core::modules::policy::use_cases::measure_coverage::CoverageMeasure;
 
 use crate::domain::text::{floor_mark, outside_note, pad_end, pad_start, percent, unreached_mark};
 use crate::interface::check::family_name;
-use crate::interface::lines;
+use crate::interface::output::lines;
 
 pub fn render(measure: &CoverageMeasure, roots: &[String], adoption: &Adoption) -> String {
     let found = &measure.coverage;

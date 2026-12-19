@@ -38,12 +38,12 @@ use kernel::inside;
 pub use modules::facts::domain::read_facts::{
     ReadEdge, ReadExportSite, ReadFacts, ReadLimit, ReadMemberSite, source_facts_of,
 };
-pub use modules::facts::use_cases::read_file_facts::read_file_facts;
+pub use modules::facts::use_cases::read_file_facts::read_file_facts_use_case;
 pub use modules::resolve::RustModuleResolver;
 use modules::workspace::domain::cargo_manifest::read_cargo_manifest;
 pub use modules::workspace::domain::workspace_index::WorkspaceIndex;
 pub use modules::workspace::use_cases::read_workspace_index::{
-    IndexUnreadable, read_workspace_index,
+    IndexUnreadable, read_workspace_index_use_case,
 };
 
 /// The name a `resolve.scopes` entry selects the pack by.
@@ -105,7 +105,7 @@ impl RustFactExtractor<'_> {
         if let Some(found) = self.indexes.borrow().get(manifest) {
             return Ok(Rc::clone(found));
         }
-        let index = Rc::new(read_workspace_index(self.file_system, manifest)?);
+        let index = Rc::new(read_workspace_index_use_case(self.file_system, manifest)?);
         self.indexes
             .borrow_mut()
             .insert(manifest.to_owned(), Rc::clone(&index));
@@ -134,7 +134,7 @@ impl RustFactExtractor<'_> {
 
     /// The facts with the position each came from.
     pub fn read(&self, file: &str, text: &str) -> ReadFacts {
-        read_file_facts(&self.index_for(file), file, text)
+        read_file_facts_use_case(&self.index_for(file), file, text)
     }
 }
 

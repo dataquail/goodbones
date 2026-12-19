@@ -9,7 +9,7 @@ use goodbones_core::modules::policy::domain::report::{
 };
 
 use crate::kernel::stamps::{latest, older_than};
-use crate::load::extension::CampaignPolicy;
+use crate::load::campaign_policy::CampaignPolicy;
 use crate::modules::detectors::domain::compile::{CompiledCampaign, CompiledObjective};
 use crate::modules::ledgers::domain::ledger::root_ops::sector_progress_of;
 use crate::modules::ledgers::domain::measure_ledger::root_ops::measure_sector_progress_of;

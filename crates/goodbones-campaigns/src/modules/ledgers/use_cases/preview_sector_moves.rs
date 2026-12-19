@@ -2,7 +2,7 @@
 //! sectors the working tree carried to another phase than the one the ledgers the policy was
 //! loaded with placed them at.
 
-use crate::load::extension::CampaignPolicy;
+use crate::load::campaign_policy::CampaignPolicy;
 use crate::modules::ledgers::domain::services::campaign_ledgers::phase_id_of;
 use crate::modules::phases::domain::campaign_state::CampaignEvaluation;
 use crate::modules::sectors::domain::sectors::{LEGACY_SECTOR, is_shared};

@@ -10,13 +10,13 @@ use goodbones_core::kernel::ordering::Collation;
 use goodbones_core::kernel::paths::{basename, dirname};
 use goodbones_core::kernel::value::js_number;
 
-use super::nudge::{
+use super::nudge_result::{
     Ahead, Ask, BeforeAfter, Direction, Entered, Held, JudgedPhase, Mode, Nudge, NudgeHoldout,
     NudgeHoldouts, NudgeMeasure, NudgeSentBack, NudgedNote, NudgedPhase, Prerequisite,
     SectorHoldout, SectorNudge, Unbirth, Verdict, Working,
 };
 use crate::kernel::stamps::sorted_unique;
-use crate::load::extension::CampaignPolicy;
+use crate::load::campaign_policy::CampaignPolicy;
 use crate::modules::detectors::domain::compile::{
     CompiledCampaign, CompiledObjective, CompiledPerimeter,
 };

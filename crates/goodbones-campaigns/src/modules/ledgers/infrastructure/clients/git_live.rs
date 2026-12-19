@@ -4,8 +4,8 @@
 use std::path::Path;
 use std::process::{Command, Stdio};
 
+use goodbones_core::kernel::js_text::decode_text;
 use goodbones_core::kernel::js_text::is_js_whitespace;
-use goodbones_core::ports::decode_text;
 use goodbones_core::ports::file_system::{FileSystem, ReadError};
 
 use super::git_process::git;

@@ -966,8 +966,17 @@ impl<'ast> Visit<'ast> for Reader<'_, '_> {
     }
 
     fn visit_item_macro(&mut self, item: &'ast syn::ItemMacro) {
-        // `macro_rules!` defines a macro; its body is a pattern, not code.
-        if item.ident.is_some() {
+        // `macro_rules!` defines a macro; its body is a pattern, not code. What it expands to is
+        // read at no call, so an import or a call written in it reaches no rule.
+        if let Some(name) = &item.ident {
+            let position = self.position_of(syn::spanned::Spanned::span(&item.mac.path));
+            self.limit(
+                format!(
+                    "`macro_rules! {}` is a pattern: what its arms name is not read",
+                    name_of(name)
+                ),
+                position,
+            );
             return;
         }
         visit::visit_item_macro(self, item);
@@ -1425,7 +1434,7 @@ fn export_sites(file: &str, items: &[Item], lines: &LineTable) -> Vec<ReadExport
 }
 
 /// Reads one file's facts, as if it sat at `file` in the index.
-pub fn read_file_facts(index: &WorkspaceIndex, file: &str, text: &str) -> ReadFacts {
+pub fn read_file_facts_use_case(index: &WorkspaceIndex, file: &str, text: &str) -> ReadFacts {
     let place = index.place_of(file);
     let krate = place
         .as_ref()

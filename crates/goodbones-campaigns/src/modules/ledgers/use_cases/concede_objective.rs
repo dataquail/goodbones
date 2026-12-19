@@ -2,8 +2,8 @@
 //! or, for a scalar, each sector in window whose number is worse than its record is held to it.
 //! A concession that sends a sector back below an attested phase revokes that attestation.
 
-use super::VerbFailed;
-use crate::load::extension::CampaignPolicy;
+use super::verb_failed::VerbFailed;
+use crate::load::campaign_policy::CampaignPolicy;
 use crate::modules::ledgers::domain::ports::repositories::{LedgerRepositories, ObjectiveLedger};
 use crate::modules::ledgers::domain::services::concession::{
     Conceded, ConcededEntry, ConcessionReceipt, SentBack, conceded_holdouts_of,

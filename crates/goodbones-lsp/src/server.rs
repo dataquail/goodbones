@@ -12,7 +12,7 @@ use goodbones_campaigns::infrastructure::shell::Leash;
 use goodbones_core::infrastructure::is_never_walked;
 use goodbones_core::kernel::ordering::Collation;
 use goodbones_core::kernel::paths;
-use goodbones_core::modules::manifest::infrastructure::manifest_file::MANIFEST_FILENAMES;
+use goodbones_core::modules::manifest::domain::file_names::MANIFEST_FILENAMES;
 use goodbones_core::ports::Language;
 use goodbones_js::JsOptions;
 use goodbones_js::bounds::Bounds;

@@ -4,7 +4,7 @@
 
 use goodbones_core::modules::policy::domain::bound::Standing;
 
-use crate::load::extension::CampaignPolicy;
+use crate::load::campaign_policy::CampaignPolicy;
 use crate::modules::detectors::domain::compile::CompiledObjective;
 use crate::modules::ledgers::domain::ledger::root::Ledger;
 use crate::modules::ledgers::domain::measure_ledger::root::MeasureLedger;

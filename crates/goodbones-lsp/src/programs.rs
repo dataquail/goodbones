@@ -15,7 +15,7 @@ use goodbones_campaigns::modules::detectors::domain::report::Diagnostic;
 use goodbones_campaigns::modules::ledgers::domain::ports::clients::MeasureCommandsClient;
 use goodbones_campaigns::modules::ledgers::infrastructure::clients::measure_commands_live;
 use goodbones_campaigns::ports::{ReportSource, ReportSpec, ReportUnavailable};
-use goodbones_core::ports::decode_text;
+use goodbones_core::kernel::js_text::decode_text;
 
 use crate::jobs::{Job, Jobs};
 

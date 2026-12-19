@@ -5,9 +5,10 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
+use crate::kernel::js_text::decode_text;
 use crate::kernel::paths::resolve;
 use crate::ports::FileSystem;
-use crate::ports::file_system::{ReadError, decode_text};
+use crate::ports::file_system::ReadError;
 
 /// One run asks about the same sibling many times, so `exists` is memoised for the life of the
 /// value, as the TypeScript one is for the life of the run.

@@ -11,9 +11,10 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::Path;
 use std::rc::Rc;
 
-use goodbones_campaigns::load::extension::{
-    CAMPAIGNS_EXTENSION_ID, CampaignPolicy, campaigns_of, kind_refusals_over,
+use goodbones_campaigns::load::campaign_policy::{
+    CAMPAIGNS_EXTENSION_ID, CampaignPolicy, campaigns_of,
 };
+use goodbones_campaigns::load::kind_refusals::kind_refusals_over;
 use goodbones_campaigns::modules::ledgers::domain::services::campaign_evaluation::Readers;
 use goodbones_campaigns::modules::ledgers::domain::services::campaign_report::LedgeredHit;
 use goodbones_campaigns::modules::ledgers::use_cases::evaluate_campaigns::evaluate_campaigns_use_case;
@@ -25,33 +26,35 @@ use goodbones_campaigns::presentation::campaign_explanation::render_campaign_exp
 use goodbones_cargo::{CargoExtension, cargo_of, evaluate_manifests_use_case};
 use goodbones_core::infrastructure::walk::list_workspace_projects;
 use goodbones_core::infrastructure::{
-    FileSystemLive, WalkError, is_never_walked, list_readable_source_files, walks_source_file,
+    FileSystemLive, is_never_walked, list_readable_source_files, walks_source_file,
 };
 use goodbones_core::kernel::errors::LoadError;
 use goodbones_core::kernel::facts::{Binding, BindingKind, SourceFacts};
+use goodbones_core::kernel::js_text::decode_text;
 use goodbones_core::kernel::manifest_path::{ManifestLocator, Segment};
 use goodbones_core::kernel::paths;
 use goodbones_core::kernel::value::Value;
 use goodbones_core::kernel::violation::{Violation, ViolationKind};
+use goodbones_core::kernel::walked::WalkError;
 use goodbones_core::modules::baseline::infrastructure::baseline_repository_live::BaselineRepositoryLive;
-use goodbones_core::modules::manifest::infrastructure::manifest_file::MANIFEST_FILENAMES;
+use goodbones_core::modules::manifest::domain::file_names::MANIFEST_FILENAMES;
 use goodbones_core::modules::policy::domain::check::{CampaignsInput, CheckOutcome, ReportInput};
 use goodbones_core::modules::policy::domain::edges::UnresolvedEdge;
 use goodbones_core::modules::policy::domain::exports::covers;
 use goodbones_core::modules::policy::domain::members::reports_site;
 use goodbones_core::modules::policy::domain::report::{ReportedViolation, manifest_identity};
 use goodbones_core::modules::policy::domain::surface::reports_sites;
-use goodbones_core::modules::policy::load::{LoadedPolicy, PolicyExtension};
+use goodbones_core::modules::policy::load::{LoadPolicyFileInput, LoadedPolicy, PolicyExtension};
 use goodbones_core::modules::policy::use_cases::check_report::check_report_use_case;
 use goodbones_core::modules::policy::use_cases::collect_findings::CollectOptions;
 use goodbones_core::modules::policy::use_cases::evaluate_tree::{
     FactsSource, evaluate_tree_through,
 };
 use goodbones_core::modules::policy::use_cases::load_policy_file::{
-    LoadPolicyFileInput, load_policy_file_use_case, manifest_path_of,
+    load_policy_file_use_case, manifest_path_of,
 };
 use goodbones_core::ports::syntax_matcher::Position as SyntaxPosition;
-use goodbones_core::ports::{ExportFix, FactExtractor, Language, ModuleResolver, decode_text};
+use goodbones_core::ports::{ExportFix, FactExtractor, Language, ModuleResolver};
 use goodbones_js::bounds::CALL_TIMEOUT;
 use lsp_types::{Position, Range, TextEdit};
 use sha2::{Digest, Sha256};

@@ -1,6 +1,6 @@
 //! What `check` reads of every campaign: the reports, why they fail, and the hits that count.
 
-use crate::load::extension::CampaignPolicy;
+use crate::load::campaign_policy::CampaignPolicy;
 use crate::modules::ledgers::domain::services::campaign_report::{
     CampaignReport, LedgeredHit, campaign_failures_of, campaign_reports_of, ledgered_hits_of,
 };

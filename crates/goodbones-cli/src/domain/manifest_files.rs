@@ -1,7 +1,7 @@
 //! What the commands that write a manifest share: the comment that heads one, and which
 //! manifests a repository already holds.
 
-use goodbones_core::modules::manifest::infrastructure::manifest_file::MANIFEST_FILENAMES;
+use goodbones_core::modules::manifest::domain::file_names::MANIFEST_FILENAMES;
 
 /// The comment that points an editor at the manifest's JSON Schema.
 pub const SCHEMA_HEADER: &str = "# yaml-language-server: $schema=https://dataquail.github.io/goodbones/schema/architecture.schema.json\n";

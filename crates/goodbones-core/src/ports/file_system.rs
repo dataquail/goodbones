@@ -6,7 +6,7 @@
 pub trait FileSystem {
     fn exists(&self, path: &str) -> bool;
     /// The file's text, decoded as Node's `readFileSync(path, "utf8")` decodes it (see
-    /// [`decode_text`]), or why it could not be read.
+    /// [`decode_text`](crate::kernel::js_text::decode_text)), or why it could not be read.
     fn read_text(&self, path: &str) -> Result<String, ReadError>;
     /// The names in a folder, sorted. Empty when the folder is absent.
     fn list(&self, dir: &str) -> Vec<String>;
@@ -59,10 +59,4 @@ impl ReadError {
             Self::Other(message) => format!("Error: {message}"),
         }
     }
-}
-
-/// A file's bytes as Node's `"utf8"` decoding reads them: what is not UTF-8 becomes U+FFFD, a
-/// replacement per maximal invalid subpart, as WHATWG decoding and `from_utf8_lossy` both do.
-pub fn decode_text(bytes: &[u8]) -> String {
-    String::from_utf8_lossy(bytes).into_owned()
 }

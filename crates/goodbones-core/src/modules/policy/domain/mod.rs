@@ -6,8 +6,10 @@
 
 pub mod bound;
 pub mod check;
+pub mod collect;
 pub mod conformance;
 pub mod coverage;
+pub mod coverage_family;
 pub mod edges;
 pub mod evaluate;
 pub mod exports;

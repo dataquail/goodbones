@@ -6,7 +6,7 @@
 use goodbones_core::kernel::value::js_number;
 use goodbones_core::modules::policy::domain::check::CheckOutcome;
 use goodbones_core::modules::policy::domain::conformance::ConformanceMeasure;
-use goodbones_core::modules::policy::domain::coverage::CoverageFamily;
+use goodbones_core::modules::policy::domain::coverage_family::CoverageFamily;
 
 /// Where a ratchet is shown.
 #[derive(Debug, Clone, PartialEq, Eq)]

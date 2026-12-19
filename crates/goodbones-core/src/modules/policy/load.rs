@@ -40,7 +40,7 @@ use crate::modules::policy::domain::surface::{
     CompiledSurfaceRule, compile_surface_rules, surface_rules_failing_their_probe,
 };
 use crate::ports::{
-    FactExtractor, FileSystem, Language, ModuleResolver, ResolveScope, ResolvedTarget,
+    FactExtractor, FileSystem, Language, ModuleReader, ModuleResolver, ResolveScope, ResolvedTarget,
 };
 
 /// A scope, paired with the language it names.
@@ -288,6 +288,31 @@ pub struct LoadPolicyInput<'i, 'a> {
     pub extensions: &'i [&'i dyn PolicyExtension],
     pub uninstalled: &'i [UninstalledExtension],
     pub now: f64,
+}
+
+/// A host's look at a manifest it has read, before it is decoded: what it refuses that the core
+/// would not, and what it loads that the manifest names (a campaign's `fn` modules). It is handed
+/// the manifest's path, every file it was read from (that one and each `include`), and its value.
+pub type ManifestScreen<'s> = &'s dyn Fn(&str, &[String], &Value) -> Result<(), LoadError>;
+
+/// What a host composes a policy from.
+pub struct LoadPolicyFileInput<'i, 'a> {
+    /// The repository, absolute.
+    pub repo_root: &'i str,
+    /// The manifest the host names (`ARCHITECTURE_CONFIG`, `--against`), relative to the
+    /// repository; `None` discovers it by name.
+    pub config: Option<&'i str>,
+    pub languages: &'a [&'a dyn Language],
+    pub file_system: &'i dyn FileSystem,
+    /// What runs a JavaScript manifest; without it, one is refused.
+    pub modules: Option<&'i dyn ModuleReader>,
+    pub extensions: &'i [&'i dyn PolicyExtension],
+    pub uninstalled: &'i [UninstalledExtension],
+    pub screen: Option<ManifestScreen<'i>>,
+    /// `ARCHITECTURE_NOW`, as the environment has it.
+    pub pinned_now: Option<&'i str>,
+    /// The process's clock, in epoch milliseconds.
+    pub clock: f64,
 }
 
 /// The policy the hosts evaluate.

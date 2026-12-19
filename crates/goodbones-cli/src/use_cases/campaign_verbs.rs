@@ -4,13 +4,14 @@
 //! ledgers are written by `objectives clear`, reconciled with the code wherever that is not a
 //! regression, and by `objectives concede`, the one way a holdout is added by hand.
 
-use goodbones_campaigns::load::extension::CampaignPolicy;
+use goodbones_campaigns::load::campaign_policy::CampaignPolicy;
 use goodbones_campaigns::modules::detectors::domain::compile::CompiledCampaign;
 use goodbones_campaigns::modules::ledgers::domain::base_side::BaseSide;
 use goodbones_campaigns::modules::ledgers::domain::ports::clients::{
-    AuthorClient, GitClient, GitFailed, LedgersAtClient, author_of,
+    AuthorClient, GitClient, GitFailed, LedgersAtClient,
 };
 use goodbones_campaigns::modules::ledgers::domain::ports::repositories::LedgerRepositories;
+use goodbones_campaigns::modules::ledgers::domain::services::author::author_of;
 use goodbones_campaigns::modules::ledgers::domain::services::concession::ConcessionReceipt;
 use goodbones_campaigns::modules::ledgers::use_cases::attest_sector::{
     AttestedStep, attest_sector_use_case,
@@ -22,10 +23,10 @@ use goodbones_campaigns::modules::ledgers::use_cases::concede_objective::{
     ConcedeOutcome, Concession, concede_objective_use_case,
 };
 use goodbones_campaigns::modules::ledgers::use_cases::note_sector::note_sector_use_case;
-use goodbones_campaigns::modules::ledgers::use_cases::nudge::{Nudge, Verdict};
 use goodbones_campaigns::modules::ledgers::use_cases::nudge_changes::{
     Hotfix, NudgeInput, nudge_changes_use_case,
 };
+use goodbones_campaigns::modules::ledgers::use_cases::nudge_result::{Nudge, Verdict};
 use goodbones_campaigns::modules::ledgers::use_cases::preview_sector_moves::{
     SectorMove, preview_sector_moves_use_case,
 };

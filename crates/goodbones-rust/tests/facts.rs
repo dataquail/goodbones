@@ -1,5 +1,6 @@
 //! The Rust pack's facts and resolution, rule by rule (ADR 3, "The fact model"), over a small
 //! workspace held in memory.
+#![forbid(unsafe_code)]
 
 use goodbones_core::kernel::facts::{BindingKind, DeclarationKind, MemberSubject, SourceFacts};
 use goodbones_core::kernel::js_regex::JsRegex;

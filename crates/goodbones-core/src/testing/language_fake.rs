@@ -5,7 +5,8 @@ use crate::kernel::errors::ScopeInvalid;
 use crate::kernel::facts::{BindingKind, DeclarationKind};
 use crate::kernel::js_regex::JsRegex;
 use crate::ports::{ExportFix, FactExtractor, Language, ModuleResolver, ResolveScope};
-use crate::testing::{FactExtractorFake, ModuleResolverFake};
+use crate::testing::fact_extractor_fake::FactExtractorFake;
+use crate::testing::module_resolver_fake::ModuleResolverFake;
 
 #[derive(Debug, Clone)]
 pub struct LanguageFake {

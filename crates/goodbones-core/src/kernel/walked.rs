@@ -1,0 +1,48 @@
+//! What a walk of the repository answers: the values a host's port speaks, which the walker
+//! (`infrastructure::walk`) makes.
+
+/// A folder the walk could not read, in the words Node's `fs` throws with, since that is what
+/// the TypeScript bin prints.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[error("{code}: {description}, {syscall} '{path}'")]
+pub struct WalkError {
+    pub code: String,
+    pub description: String,
+    pub syscall: String,
+    pub path: String,
+}
+
+impl WalkError {
+    /// An I/O error of `syscall` on `path`, as Node words it.
+    pub fn of(error: &std::io::Error, syscall: &str, path: &str) -> Self {
+        let (code, description) = match error.kind() {
+            std::io::ErrorKind::NotFound => ("ENOENT", "no such file or directory".to_owned()),
+            std::io::ErrorKind::PermissionDenied => ("EACCES", "permission denied".to_owned()),
+            std::io::ErrorKind::NotADirectory => ("ENOTDIR", "not a directory".to_owned()),
+            _ => ("EIO", error.to_string()),
+        };
+        Self {
+            code: code.to_owned(),
+            description,
+            syscall: syscall.to_owned(),
+            path: path.to_owned(),
+        }
+    }
+}
+
+/// A workspace project, for an `nx` perimeter: its name and its folder, repo-relative.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WorkspaceProject {
+    pub name: String,
+    pub root: String,
+}
+
+/// A package `infer` found: a folder holding one of the languages' marker files.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PackageRoot {
+    /// Repo-relative with forward slashes; `""` is the repository itself.
+    pub root: String,
+    /// The package's source folder, repo-relative, when one of the languages' `source_roots`
+    /// exists under it; `None` when its source sits at the root.
+    pub source: Option<String>,
+}

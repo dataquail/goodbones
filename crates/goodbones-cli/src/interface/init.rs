@@ -1,6 +1,6 @@
 //! `init`'s text (`init.command.ts`).
 
-use crate::interface::lines;
+use crate::interface::output::lines;
 
 pub fn render() -> String {
     lines(&[

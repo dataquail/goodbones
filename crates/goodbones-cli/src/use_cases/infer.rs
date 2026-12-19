@@ -5,29 +5,36 @@
 
 use std::collections::{HashMap, HashSet};
 
-use goodbones_core::infrastructure::WalkError;
+use goodbones_core::kernel::errors::LoadError;
 use goodbones_core::kernel::paths;
 use goodbones_core::kernel::value::{Object, Value};
+use goodbones_core::kernel::walked::WalkError;
 use goodbones_core::modules::manifest::domain::infer::{
     Candidate, Generalization, InferInput, InferOptions, InferPackage, InferredTarget,
     candidates_of, infer_manifest,
 };
 use goodbones_core::modules::manifest::domain::manifest::Manifest;
 use goodbones_core::modules::manifest::infrastructure::yaml_format::format_manifest_yaml;
-use goodbones_core::modules::policy::domain::coverage::{
-    COVERAGE_FAMILIES, Coverage, CoverageFamily, coverage_of, fraction_of,
-};
+use goodbones_core::modules::policy::domain::coverage::{Coverage, coverage_of, fraction_of};
+use goodbones_core::modules::policy::domain::coverage_family::{COVERAGE_FAMILIES, CoverageFamily};
 use goodbones_core::modules::policy::domain::graph::{build_graph, cycles_in};
 use goodbones_core::modules::policy::load::{LoadedPolicy, reached_languages};
 use goodbones_core::ports::{DependencyKind, Language, ModuleResolver};
 
-use crate::composition::{load_policy_from_file, load_policy_from_manifest};
 use crate::domain::CliFailure;
 use crate::domain::manifest_files::present_manifests;
 use crate::host::Host;
 use goodbones_core::modules::policy::use_cases::evaluate_tree::FactsCache;
 
 pub const INFER_USAGE: &str = "infer [--depth N] [--root DIR]... [--tsconfig PATH] [--write] [--yes | --exhaustive] [--collapse]";
+
+/// How a policy is loaded, which the composition root knows: it builds the extensions.
+pub struct PolicyLoads<'l, 'h> {
+    /// The manifest a path names, or the discovered one.
+    pub from_file: &'l dyn Fn(Option<&str>) -> Result<LoadedPolicy<'h>, CliFailure>,
+    /// A manifest held as a value.
+    pub from_manifest: &'l dyn Fn(&Value) -> Result<LoadedPolicy<'h>, LoadError>,
+}
 
 /// How the questions are answered: at the terminal, all yes, or not asked.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -232,11 +239,15 @@ fn resolve_value(manifest: &Manifest) -> Value {
     serde_json::to_value(&manifest.resolve).map_or(Value::Null, |json| Value::from_serde(&json))
 }
 
-fn setting_of<'h>(host: &Host<'h>, flags: &InferFlags) -> Result<Setting<'h>, CliFailure> {
+fn setting_of<'h>(
+    host: &Host<'h>,
+    loads: &PolicyLoads<'_, 'h>,
+    flags: &InferFlags,
+) -> Result<Setting<'h>, CliFailure> {
     let has_manifest =
         host.config.is_some() || !present_manifests(|name| host.workspace.exists(name)).is_empty();
     if has_manifest && flags.tsconfig.is_none() {
-        let (policy, _) = load_policy_from_file(host, host.config.as_deref())?;
+        let policy = (loads.from_file)(host.config.as_deref())?;
         let from_manifest = roots_of_manifest(&policy.config);
         let roots = if !flags.roots.is_empty() {
             flags.roots.iter().map(|one| normalize_root(one)).collect()
@@ -281,7 +292,7 @@ fn setting_of<'h>(host: &Host<'h>, flags: &InferFlags) -> Result<Setting<'h>, Cl
             "no source files found under any top-level folder. Name the folder to describe with --root <dir>.",
         ));
     }
-    let policy = load_policy_from_manifest(host, &bootstrap_manifest(&roots, tsconfig))
+    let policy = (loads.from_manifest)(&bootstrap_manifest(&roots, tsconfig))
         .map_err(|error| CliFailure::of_load(&error))?;
     let mut resolve = resolve_value(&policy.config);
     if let Value::Object(object) = &mut resolve {
@@ -437,8 +448,9 @@ pub const NOT_A_TERMINAL: &str = "not a terminal, so no questions: every folder 
 /// The questions are asked at the host's terminal, where `decide` writes them. With no one at it,
 /// none is asked, and the notice saying so is written where the TypeScript bin writes it: before
 /// deciding, so it stands even when the command then fails.
-pub fn infer_use_case(
-    host: &Host<'_>,
+pub fn infer_use_case<'h>(
+    host: &Host<'h>,
+    loads: &PolicyLoads<'_, 'h>,
     flags: &InferFlags,
     date: &str,
 ) -> Result<InferOutcome, CliFailure> {
@@ -457,7 +469,7 @@ pub fn infer_use_case(
             )));
         }
     }
-    let setting = setting_of(host, flags)?;
+    let setting = setting_of(host, loads, flags)?;
     for root in &setting.roots {
         if !host.workspace.is_directory(root) {
             return Err(CliFailure::new(format!(
@@ -469,7 +481,7 @@ pub fn infer_use_case(
 
     let policy = &setting.policy;
     let walk_failure =
-        |error: goodbones_core::infrastructure::WalkError| CliFailure::new(error.to_string());
+        |error: goodbones_core::kernel::walked::WalkError| CliFailure::new(error.to_string());
     let files = host
         .workspace
         .source_files(&policy.languages, &setting.roots)
@@ -547,7 +559,7 @@ pub fn infer_use_case(
 
     // The proof: what was written loads, every probe passes, and the floors are the numbers it
     // reaches today.
-    let loaded = load_policy_from_manifest(host, &inferred.manifest).map_err(|error| {
+    let loaded = (loads.from_manifest)(&inferred.manifest).map_err(|error| {
         CliFailure::new(format!(
             "infer wrote a manifest that does not load — this is a bug: {}",
             CliFailure::of_load(&error).message

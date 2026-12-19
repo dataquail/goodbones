@@ -1,6 +1,6 @@
 //! `migrate`'s text (`migrate.command.ts`).
 
-use crate::interface::lines;
+use crate::interface::output::lines;
 use crate::use_cases::migrate::Migrated;
 
 pub fn render(migrated: &Migrated) -> String {

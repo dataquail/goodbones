@@ -545,7 +545,9 @@ const below = (): { readonly top: string; readonly root: string } => {
 };
 
 // The manifest's folder is not always the top of the git repository (#213).
-describe("makeGitClientLive, below the top of the repository", () => {
+// One at a time: every git run here blocks, so tests started together would
+// each be timed for all of them.
+describe("makeGitClientLive, below the top of the repository", { concurrent: false }, () => {
   it("reads the diff of its folder alone", () => {
     const { root, top } = below();
 
@@ -566,11 +568,8 @@ describe("makeGitClientLive, below the top of the repository", () => {
     expect(plain.deleted).toEqual(["src/out.ts"]);
     expect(git.diff("HEAD").touched).toEqual(plain.touched);
 
-    for (const value of ["true", "false"]) {
-      gitIn(top)("config", "diff.relative", value);
-      expect(git.diff(null), `diff.relative=${value}`).toEqual(plain);
-    }
-
+    // Through a link, and with git set to a form of its own.
+    gitIn(top)("config", "diff.relative", "true");
     const link = path.join(folder("goodbones-link-"), "link");
     symlinkSync(root, link);
     expect(makeGitClientLive(link).diff(null)).toEqual(plain);

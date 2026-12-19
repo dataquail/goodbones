@@ -1,0 +1,84 @@
+//! This host's composition of a policy: the TypeScript pack, no extensions yet, and a screen that
+//! refuses the campaigns family until this engine carries it (#172). Loading itself is the
+//! core's (`load_policy_file_use_case`).
+
+use goodbones_core::kernel::errors::{ConfigInvalid, LoadError};
+use goodbones_core::kernel::value::Value;
+use goodbones_core::modules::manifest::domain::manifest::UninstalledExtension;
+use goodbones_core::modules::policy::load::LoadedPolicy;
+use goodbones_core::modules::policy::use_cases::load_policy_file::{
+    LoadPolicyFileInput, load_policy_file_use_case, load_policy_value_use_case,
+    manifest_path_of as core_manifest_path_of,
+};
+
+use crate::domain::CliFailure;
+use crate::host::Host;
+
+/// The keys of the `campaigns` family, which this bin carries from #172. A manifest using one is
+/// refused before it is decoded, in words that say where the support is.
+const CAMPAIGN_KEYS: [&str; 2] = ["campaigns", "ledger"];
+
+fn uninstalled() -> Vec<UninstalledExtension> {
+    vec![UninstalledExtension {
+        manifest_keys: CAMPAIGN_KEYS.iter().map(|key| (*key).to_owned()).collect(),
+        install: "@goodbones/campaigns".to_owned(),
+    }]
+}
+
+fn refuse_campaigns(config_path: &str, manifest: &Value) -> Result<(), LoadError> {
+    let Value::Object(object) = manifest else {
+        return Ok(());
+    };
+    match CAMPAIGN_KEYS.iter().find(|key| object.contains_key(key)) {
+        None => Ok(()),
+        Some(key) => Err(LoadError::Config(ConfigInvalid {
+            config_path: config_path.to_owned(),
+            detail: format!(
+                "`{key}` belongs to the campaigns family, which this engine does not carry yet: it arrives with #172 of epic #162. Until then, run the TypeScript bin (@goodbones/cli) over a manifest with campaigns."
+            ),
+        })),
+    }
+}
+
+fn input_of<'i, 'h>(
+    host: &'i Host<'h>,
+    config: Option<&'i str>,
+    uninstalled: &'i [UninstalledExtension],
+) -> LoadPolicyFileInput<'i, 'h> {
+    LoadPolicyFileInput {
+        repo_root: &host.repo_root,
+        config,
+        languages: host.languages,
+        file_system: host.file_system,
+        extensions: &[],
+        uninstalled,
+        screen: Some(&refuse_campaigns),
+        pinned_now: host.now.as_deref(),
+        clock: host.clock,
+    }
+}
+
+/// The manifest's absolute path: named, or discovered.
+pub fn manifest_path_of(host: &Host<'_>, config: Option<&str>) -> Result<String, CliFailure> {
+    core_manifest_path_of(host.file_system, &host.repo_root, config)
+        .map_err(|error| CliFailure::new(format!("ConfigInvalid: {error}")))
+}
+
+/// The policy the manifest at `config` (or the discovered one) states, and its absolute path.
+pub fn load_policy_from_file<'h>(
+    host: &Host<'h>,
+    config: Option<&str>,
+) -> Result<(LoadedPolicy<'h>, String), CliFailure> {
+    let uninstalled = uninstalled();
+    load_policy_file_use_case(&input_of(host, config, &uninstalled))
+        .map_err(|error| CliFailure::of_load(&error))
+}
+
+/// A manifest the host holds as a value, as if it were `architecture.yaml`.
+pub fn load_policy_from_manifest<'h>(
+    host: &Host<'h>,
+    manifest: &Value,
+) -> Result<LoadedPolicy<'h>, LoadError> {
+    let uninstalled = uninstalled();
+    load_policy_value_use_case(&input_of(host, None, &uninstalled), manifest)
+}

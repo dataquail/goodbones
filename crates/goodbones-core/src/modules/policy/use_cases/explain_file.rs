@@ -1,0 +1,175 @@
+//! `architecture explain <file>`: which rules govern a file (`explain.command.ts`). A flat config
+//! you grep; a tree you have to walk.
+
+use crate::kernel::js_regex::JsRegex;
+use crate::kernel::paths;
+use crate::modules::policy::domain::evaluate::structure::required_siblings_of;
+use crate::modules::policy::domain::exports::export_rules_selecting;
+use crate::modules::policy::domain::imports::rules_selecting;
+use crate::modules::policy::domain::members::member_rules_selecting;
+use crate::modules::policy::domain::surface::surface_rules_selecting;
+use crate::modules::policy::load::LoadedPolicy;
+
+/// A rule as `explain` names it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Named {
+    pub name: String,
+    pub message: String,
+}
+
+/// An import allowlist selecting the file: what it admits.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Allowlist {
+    pub name: String,
+    pub patterns: Vec<String>,
+    pub externals: Vec<String>,
+}
+
+/// What governs one file.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Explanation {
+    /// The file, repo-relative.
+    pub file: String,
+    pub allowlists: Vec<Allowlist>,
+    pub prohibitions: Vec<Named>,
+    /// The folder rules governing the file's folder, by name.
+    pub lives_in: Vec<String>,
+    /// The naming rules, each with what it names the file by.
+    pub named_by: Vec<(String, String)>,
+    /// The siblings a parity rule says the file owes.
+    pub owes: Vec<String>,
+    pub exports: Vec<Named>,
+    pub members: Vec<Named>,
+    pub surface: Vec<Named>,
+    /// The graph rules, each with its kind: `cycles`, `orphans` or `reach`.
+    pub graph: Vec<(Named, &'static str)>,
+}
+
+fn matches(patterns: &[JsRegex], text: &str) -> bool {
+    patterns.iter().any(|pattern| pattern.test(text))
+}
+
+fn scoped(within: &[JsRegex], within_not: &[JsRegex], file: &str) -> bool {
+    matches(within, file) && !matches(within_not, file)
+}
+
+fn named(name: &str, message: &str) -> Named {
+    Named {
+        name: name.to_owned(),
+        message: message.to_owned(),
+    }
+}
+
+pub fn explain_file_use_case(policy: &LoadedPolicy<'_>, file: &str) -> Explanation {
+    let relative = paths::relative(&policy.repo_root, &paths::resolve(&policy.repo_root, file));
+    let selected = rules_selecting(&policy.import_rules, &relative);
+
+    // An allowlist names no `to`: it fires when the target matches none of its patterns. A
+    // prohibition names one. Its externals are listed in the order the manifest wrote them.
+    let externals_of = |rule: &crate::modules::policy::domain::imports::CompiledImportRule| {
+        let index = policy
+            .import_rules
+            .iter()
+            .position(|one| std::ptr::eq(one, rule));
+        let mut out: Vec<String> = Vec::new();
+        let lowered = index.and_then(|at| policy.lowered.imports.get(at));
+        for name in lowered
+            .and_then(|one| one.externals.as_ref())
+            .into_iter()
+            .flatten()
+        {
+            if !out.contains(name) {
+                out.push(name.clone());
+            }
+        }
+        out
+    };
+    let allowlists = selected
+        .iter()
+        .filter(|(rule, _)| rule.to.is_empty() && !rule.to_not.is_empty())
+        .map(|(rule, _)| Allowlist {
+            name: rule.name.clone(),
+            patterns: rule.to_not.clone(),
+            externals: externals_of(rule),
+        })
+        .collect();
+    let prohibitions = selected
+        .iter()
+        .filter(|(rule, _)| !rule.to.is_empty())
+        .map(|(rule, _)| named(&rule.name, &rule.message))
+        .collect();
+
+    let structure = &policy.structure;
+    let owes = structure
+        .parity
+        .iter()
+        .filter(|rule| scoped(&rule.file, &rule.file_not, &relative))
+        .flat_map(|rule| required_siblings_of(rule, &relative))
+        .collect();
+    let folder = paths::dirname(&relative);
+    let lives_in = structure
+        .folders
+        .iter()
+        .filter(|rule| matches(&rule.folder, &folder))
+        .map(|rule| rule.name.clone())
+        .collect();
+    let named_by = structure
+        .naming
+        .iter()
+        .filter(|rule| scoped(&rule.file, &rule.file_not, &relative))
+        .map(|rule| {
+            let by = if rule.same_as.is_some() {
+                "its folder's own name".to_owned()
+            } else {
+                rule.convention
+                    .as_ref()
+                    .map_or_else(String::new, |one| one.source().to_owned())
+            };
+            (rule.name.clone(), by)
+        })
+        .collect();
+
+    let exports = export_rules_selecting(&policy.export_rules, &relative)
+        .into_iter()
+        .map(|(rule, _)| named(&rule.name, &rule.message))
+        .collect();
+    let members = member_rules_selecting(&policy.member_rules, &relative)
+        .into_iter()
+        .map(|rule| named(&rule.name, &rule.message))
+        .collect();
+    let surface = surface_rules_selecting(&policy.surface_rules, &relative)
+        .into_iter()
+        .map(|rule| named(&rule.name, &rule.message))
+        .collect();
+
+    let graph_rules = &policy.graph;
+    let mut graph: Vec<(Named, &'static str)> = Vec::new();
+    for rule in &graph_rules.cycles {
+        if scoped(&rule.within, &rule.within_not, &relative) {
+            graph.push((named(&rule.name, &rule.message), "cycles"));
+        }
+    }
+    for rule in &graph_rules.orphans {
+        if scoped(&rule.within, &rule.within_not, &relative) {
+            graph.push((named(&rule.name, &rule.message), "orphans"));
+        }
+    }
+    for rule in &graph_rules.reach {
+        if scoped(&rule.from, &rule.from_not, &relative) {
+            graph.push((named(&rule.name, &rule.message), "reach"));
+        }
+    }
+
+    Explanation {
+        file: relative,
+        allowlists,
+        prohibitions,
+        lives_in,
+        named_by,
+        owes,
+        exports,
+        members,
+        surface,
+        graph,
+    }
+}

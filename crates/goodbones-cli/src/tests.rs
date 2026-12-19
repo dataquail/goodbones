@@ -1,0 +1,255 @@
+//! `run` over a repository on disk, with the terminal and the writer faked.
+
+use std::path::Path;
+
+use goodbones_core::infrastructure::FileSystemLive;
+use goodbones_core::kernel::ordering::Collation;
+use goodbones_core::ports::Language;
+use goodbones_typescript::typescript_language;
+
+use crate::domain::CliFailure;
+use crate::host::Host;
+use crate::infrastructure::{FileWriterFake, FileWriterLive, TerminalFake, WorkspaceLive};
+use crate::run::run;
+
+fn write(root: &Path, file: &str, text: &str) {
+    let at = root.join(file);
+    std::fs::create_dir_all(at.parent().unwrap()).unwrap();
+    std::fs::write(at, text).unwrap();
+}
+
+fn repository() -> tempfile::TempDir {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    write(
+        root,
+        "tsconfig.json",
+        r#"{ "compilerOptions": { "module": "NodeNext" } }"#,
+    );
+    for one in ["a", "b"] {
+        write(
+            root,
+            &format!("src/{one}/domain/x.ts"),
+            "export const x = 1;\n",
+        );
+        write(
+            root,
+            &format!("src/{one}/app/y.ts"),
+            "import { x } from \"../domain/x.js\";\nexport const y = x;\n",
+        );
+    }
+    dir
+}
+
+/// Runs `argv` in `root` with a terminal answering `answers`, and answers what it printed.
+fn invoke(
+    root: &Path,
+    argv: &[&str],
+    answers: &[bool],
+    fake_writer: bool,
+) -> (Result<(), CliFailure>, TerminalFake, FileWriterFake) {
+    let repo_root = root.canonicalize().unwrap().to_string_lossy().into_owned();
+    let typescript = typescript_language();
+    let languages: [&dyn Language; 1] = [&typescript];
+    let collation = Collation::root();
+    let file_system = FileSystemLive::new(&repo_root);
+    let workspace = WorkspaceLive::new(repo_root.clone(), &languages, &collation);
+    let terminal = TerminalFake::answering(answers);
+    let writer = FileWriterFake::default();
+    let result = {
+        let host = Host {
+            repo_root,
+            languages: &languages,
+            file_system: &file_system,
+            workspace: &workspace,
+            writer: if fake_writer {
+                &writer
+            } else {
+                &FileWriterLive
+            },
+            terminal: &terminal,
+            collation: &collation,
+            config: None,
+            now: None,
+            clock: 1_797_552_000_000.0,
+        };
+        let argv: Vec<String> = argv.iter().map(|one| (*one).to_owned()).collect();
+        run(&host, &argv)
+    };
+    (result, terminal, writer)
+}
+
+#[test]
+fn init_writes_a_starter_and_refuses_to_overwrite_it() {
+    let dir = repository();
+    let (result, terminal, _) = invoke(dir.path(), &["init"], &[], false);
+    assert_eq!(result, Ok(()));
+    assert!(
+        terminal
+            .stdout
+            .borrow()
+            .starts_with("wrote architecture.yaml.\n")
+    );
+    let (result, _, _) = invoke(dir.path(), &["init"], &[], false);
+    assert_eq!(
+        result.unwrap_err().message,
+        "architecture.yaml already exists. `init` writes a starter manifest for a repository that has none, and does not overwrite one."
+    );
+}
+
+#[test]
+fn infer_asks_and_a_declined_group_is_not_asked_again() {
+    let dir = repository();
+    let (result, terminal, writer) = invoke(dir.path(), &["infer", "--write"], &[false], true);
+    assert_eq!(result, Ok(()));
+    let questions = terminal.questions.borrow();
+    assert_eq!(questions.len(), 1, "{questions:?}");
+    assert!(questions[0].contains("src/: a, b each have"));
+    let written = writer.written.borrow();
+    assert_eq!(written.len(), 1);
+    assert!(written[0].1.contains("inferred on 2026-12-18"));
+    assert!(written[0].1.contains("\n  src/:\n"));
+    assert!(
+        terminal.stderr.borrow()[0].starts_with("wrote architecture.yaml. 4 files under src: ")
+    );
+    assert_eq!(terminal.stdout.borrow().as_str(), "");
+}
+
+#[test]
+fn an_inferred_manifest_checks_clean_and_a_campaign_is_refused() {
+    let dir = repository();
+    let (result, _, _) = invoke(dir.path(), &["infer", "--yes", "--write"], &[], false);
+    assert_eq!(result, Ok(()));
+    let (result, terminal, _) = invoke(dir.path(), &["check", "src"], &[], false);
+    assert_eq!(result, Ok(()));
+    assert!(
+        terminal
+            .stdout
+            .borrow()
+            .ends_with("\n4 files, 0 violations\n")
+    );
+
+    let manifest = dir.path().join("architecture.yaml");
+    let text = std::fs::read_to_string(&manifest).unwrap();
+    std::fs::write(&manifest, format!("{text}campaigns: {{}}\n")).unwrap();
+    let (result, _, _) = invoke(dir.path(), &["check", "src"], &[], false);
+    assert!(
+        result
+            .unwrap_err()
+            .message
+            .contains("`campaigns` belongs to the campaigns family")
+    );
+}
+
+#[test]
+fn the_flags_are_refused_as_the_typescript_bin_refuses_them() {
+    let dir = repository();
+    let (result, _, _) = invoke(dir.path(), &["conformance", "--against"], &[], false);
+    assert_eq!(
+        result.unwrap_err().message,
+        "--against needs a manifest path"
+    );
+    let (result, _, _) = invoke(dir.path(), &["check", "--against", "x.yaml"], &[], false);
+    assert_eq!(
+        result.unwrap_err().message,
+        "--against is a `conformance` flag; check does not take it"
+    );
+    let (result, _, _) = invoke(dir.path(), &["check"], &[], false);
+    assert!(
+        result
+            .unwrap_err()
+            .message
+            .contains("no architecture manifest found")
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn infer_fails_on_a_folder_it_cannot_walk_as_the_typescript_bin_does() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    write(root, "tsconfig.json", "{}");
+    write(root, "app/a.ts", "export const a = 1;\n");
+    std::fs::create_dir_all(root.join("lib")).unwrap();
+    std::os::unix::fs::symlink("nowhere.ts", root.join("lib/broken.ts")).unwrap();
+    // A dangling link at the top is no folder, and no failure.
+    std::os::unix::fs::symlink("nowhere", root.join("top")).unwrap();
+    let (result, _, writer) = invoke(root, &["infer", "--exhaustive", "--write"], &[], true);
+    let message = result.unwrap_err().message;
+    assert!(
+        message.starts_with("Error: ENOENT: no such file or directory, stat '")
+            && message.ends_with("/lib/broken.ts'"),
+        "{message}"
+    );
+    assert!(writer.written.borrow().is_empty());
+}
+
+#[test]
+fn infer_writes_nothing_when_standard_input_ends_under_a_question() {
+    let dir = repository();
+    let root = dir.path().canonicalize().unwrap();
+    let typescript = typescript_language();
+    let languages: [&dyn Language; 1] = [&typescript];
+    let collation = Collation::root();
+    let repo_root = root.to_string_lossy().into_owned();
+    let file_system = FileSystemLive::new(&repo_root);
+    let workspace = WorkspaceLive::new(repo_root.clone(), &languages, &collation);
+    let terminal = TerminalFake::closing_after(&[]);
+    let writer = FileWriterFake::default();
+    let host = Host {
+        repo_root,
+        languages: &languages,
+        file_system: &file_system,
+        workspace: &workspace,
+        writer: &writer,
+        terminal: &terminal,
+        collation: &collation,
+        config: None,
+        now: None,
+        clock: 0.0,
+    };
+    let failure = run(&host, &["infer".to_owned(), "--write".to_owned()]).unwrap_err();
+    assert_eq!(failure.code, 13);
+    assert_eq!(terminal.questions.borrow().len(), 1);
+    assert!(writer.written.borrow().is_empty());
+    assert_eq!(terminal.stdout.borrow().as_str(), "");
+}
+
+#[test]
+fn the_notice_off_a_terminal_stands_when_infer_then_fails() {
+    let dir = repository();
+    let repo_root = dir
+        .path()
+        .canonicalize()
+        .unwrap()
+        .to_string_lossy()
+        .into_owned();
+    let typescript = typescript_language();
+    let languages: [&dyn Language; 1] = [&typescript];
+    let collation = Collation::root();
+    let file_system = FileSystemLive::new(&repo_root);
+    let workspace = WorkspaceLive::new(repo_root.clone(), &languages, &collation);
+    let terminal = TerminalFake::default();
+    let writer = FileWriterFake::failing("EACCES: permission denied, open 'architecture.yaml'");
+    let host = Host {
+        repo_root,
+        languages: &languages,
+        file_system: &file_system,
+        workspace: &workspace,
+        writer: &writer,
+        terminal: &terminal,
+        collation: &collation,
+        config: None,
+        now: None,
+        clock: 0.0,
+    };
+    let failure = run(&host, &["infer".to_owned(), "--write".to_owned()]).unwrap_err();
+    assert_eq!(
+        failure.message,
+        "EACCES: permission denied, open 'architecture.yaml'"
+    );
+    assert_eq!(
+        terminal.stderr.borrow().as_slice(),
+        [crate::use_cases::infer::NOT_A_TERMINAL]
+    );
+}

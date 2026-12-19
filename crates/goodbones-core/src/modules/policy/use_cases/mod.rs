@@ -6,6 +6,9 @@ pub mod check_report;
 pub mod collect_findings;
 pub mod conformance_snapshot;
 pub mod evaluate_file;
+pub mod evaluate_tree;
+pub mod explain_file;
+pub mod load_policy_file;
 pub mod measure_coverage;
 
 #[cfg(test)]

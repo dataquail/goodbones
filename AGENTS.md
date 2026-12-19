@@ -561,6 +561,12 @@ parity contract and the conventions. Read it before touching `crates/`.
     every file is under an allowlist and in a closed folder, and residue, vacancy and slack are
     none. Do not move one to make a run green. Where one has to give, state the number beside the
     reason at the limit, in the change that needs it.
+  - _What names neither `std::fs` nor `println!`_ (`Path::exists` and its like, `std::io::stdout`)
+    is clippy's: `disallowed-methods` in `clippy.toml`, which `check:rust` denies over the
+    libraries and the bins only, so tests may use them. An adapter that needs one says
+    `#![expect(clippy::disallowed_methods, reason = "…")]`.
+  - _A test module in a file of its own_ that reads the disk is named in the exceptions of
+    `the-process-is-behind-a-port`: the pack does not see that it is `cfg(test)`.
   - _Before trusting a rule_, plant the violation and watch it fail, as for `packages/`.
 - **CI's `engines-agree` job holds the two bins to one answer over this repository**, on every pull
   request and on `main`: `pnpm run parity:bins` (`scripts/rust-parity/diff-bins.mjs`) compares

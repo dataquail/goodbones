@@ -17,10 +17,11 @@
 #   - a path written in a `matches!` pattern (#227) or in a `macro_rules!` body. The pack lists
 #     both as limits: `architecture facts <file> --json`;
 #   - a file named in a tree (`"gone.rs": {}`) after it is deleted, where its node allows nothing.
-# `unwrap`, `panic!` and the like are clippy's, which denies them workspace-wide.
+# `unwrap`, `panic!` and the like are clippy's, which denies them workspace-wide. So are the
+# `Path` methods that read the disk and `std::io`'s `stdin`, `stdout` and `stderr`, which name
+# neither `std::fs` nor `println!`: `disallowed-methods` in `clippy.toml`.
 
-# There is no baseline, and the file is absent: a fault is fixed, or allowed beside its reason.
-baseline: crates/.architecture-baseline.json
+# It states no `baseline`, so none can be written: a fault is fixed, or allowed beside its reason.
 
 resolve:
   scopes:
@@ -32,9 +33,10 @@ resolve:
       options: { manifest: Cargo.toml }
   unresolved: error
   ignoreUnresolved:
-    # `goodbones-typescript`'s example and its corpus test share a harness through `#[path]`,
-    # which the pack does not follow (ADR 3). No other file may.
-    - "crate::parity"
+    # `goodbones-typescript`'s example takes its corpus test's harness through `#[path]`, which the
+    # pack does not follow (ADR 3). This is matched by path in every crate, so the name is one no
+    # other module would have: a `#[path]` module of that name at another crate's root would pass.
+    - "crate::ts_pack_parity_harness"
 
 aliases:
   "@core": crates/goodbones-core/src
@@ -70,14 +72,20 @@ exports:
   - name: the-process-is-behind-a-port
     message: "The file system, processes, the environment and the network are an adapter's. Take the port, or the fake in a test."
     module: std
-    symbols: [fs, process, env, net]
+    symbols: [fs, process, env, net, os]
     except:
       - "crates/*/src/infrastructure/**"
       - "crates/*/src/modules/*/infrastructure/**"
       - "crates/*/src/main.rs"
-      - "crates/*/src/tests.rs"
-      - "crates/*/src/*_tests.rs"
-      - "crates/*/src/**/tests.rs"
+      # Tests in a file of their own, by name: the pack does not see that they are `cfg(test)`.
+      - "@camp/modules/ledgers/use_cases/tests.rs"
+      - "@cli/tests.rs"
+      - "@cli/cargo_tests.rs"
+      - "@cli/families_tests.rs"
+      - "@cli/omni_tests.rs"
+      - "@lsp/tests.rs"
+      - "@lsp/families_tests.rs"
+      - "@lsp/scripts_tests.rs"
       - "crates/*/tests/**"
       - "crates/*/examples/**"
       # It reads the working directory, as the `path.resolve` it reproduces does.
@@ -198,7 +206,7 @@ defs:
 
 tree:
   "crates/":
-    message: "A folder of crates, each with its own node."
+    message: "No node governs this. A new crate takes a `crates/<crate>/architecture.yaml`, included here under its folder's name; a new folder takes a key under its parent in its crate's file."
     children:
       "goodbones-core/": { include: goodbones-core/architecture.yaml }
       "goodbones-js/": { include: goodbones-js/architecture.yaml }

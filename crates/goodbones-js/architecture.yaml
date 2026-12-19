@@ -55,7 +55,8 @@ children:
         surface: [{ use: port-is-a-trait }]
         children: { "*.rs": {} }
       "infrastructure/":
-        message: "The live ports. The console prints, which is its whole job."
+        members: [{ use: no-talking }]
+        message: "The live ports. The console writes to standard error, which clippy is told to expect."
         imports:
           message: "An adapter names its port."
           allow: ["@core/kernel/**", "@js/ports/**", "@js/infrastructure/**"]

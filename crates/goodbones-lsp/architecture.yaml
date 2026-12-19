@@ -154,7 +154,7 @@ children:
           allow: ["@core/kernel/**", "@lsp/campaigns.rs", "@lsp/text.rs"]
           external: [sha2]
       "transport.rs":
-        members: [{ use: nothing-on-stdout }]
+        members: [{ use: no-talking }]
         message: "The first messages off stdin, read before the protocol's own reader takes over."
         imports:
           message: "It names the protocol, and no policy."

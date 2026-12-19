@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import * as path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -357,6 +357,34 @@ describe(
           }),
         ]);
         expect(text.trimEnd().endsWith("not ok")).toBe(true);
+      }
+    });
+
+    it("answers for a base whose branch name is shell code, and runs none of it", async () => {
+      const branch = "x$(touch${IFS}PROBE)";
+      git("branch", branch);
+      const named = await nudge("--base", branch);
+      const plain = await nudge("--base", "HEAD");
+
+      expect(named.todo).toEqual(plain.todo);
+      expect(named.todo.verdict).toBe("back");
+      expect(existsSync(path.join(root, "PROBE"))).toBe(false);
+    });
+
+    it("fails on a ref that names no commit, as text and as JSON", async () => {
+      for (const json of [[], ["--json"]]) {
+        for (const ref of ["no-such-ref", "-R"]) {
+          for (const verb of [
+            ["status", "--changed", "--base", ref],
+            ["history", "--since", ref],
+          ]) {
+            const run = await capture(campaigns(await policyAt(), ["src"], [...verb, ...json]));
+
+            expect(Exit.isFailure(run.exit), verb.join(" ")).toBe(true);
+            expect(run.failure).toContain(`"${ref}" names no commit here`);
+            expect(run.output).toBe("");
+          }
+        }
       }
     });
 

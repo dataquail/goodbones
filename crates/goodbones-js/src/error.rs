@@ -18,7 +18,7 @@ pub enum JsError {
     Refused(String),
     /// The time bound.
     #[error(
-        "{what} ran past the {} s one import or call may take, and was stopped. It is not run again until the module, a file it imports or the manifest changes", seconds(*limit)
+        "{what} ran past the {} s one import or call may take, and was stopped. It is not run again until the module, a file it imports or the manifest changes, or, in an editor, a document is saved", seconds(*limit)
     )]
     TimedOut { what: String, limit: Duration },
     #[error("{what} ran out of the {} MiB of memory a module may use", mib(*limit))]
@@ -32,6 +32,11 @@ pub enum JsError {
     /// engine would have answered.
     #[error("{what} asked `syntax.findAll` for more than it may: {detail}")]
     Query { what: String, detail: String },
+    /// Modules that timed out still hold as many threads as they may.
+    #[error(
+        "{running} functions that ran out of time are still running, and no other is started until one ends"
+    )]
+    Crowded { running: usize },
     /// The runtime itself failed: its thread did not start, or ended.
     #[error("the JavaScript runtime stopped while running {0}")]
     Stopped(String),
@@ -71,6 +76,7 @@ impl JsError {
         match self {
             Self::Threw(text) => Self::Threw(quoted(&text)),
             Self::Refused(text) => Self::Refused(quoted(&text)),
+            Self::Crowded { running } => Self::Crowded { running },
             Self::Stopped(text) => Self::Stopped(quoted(&text)),
             Self::Value { what, detail } => Self::Value {
                 what: printable(&what),

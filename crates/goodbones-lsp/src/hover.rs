@@ -3,6 +3,8 @@
 
 use std::fmt::Write as _;
 
+use goodbones_cargo::{ManifestExplanation, cargo_of, explain_manifest_use_case};
+use goodbones_core::modules::policy::load::LoadedPolicy;
 use goodbones_core::modules::policy::use_cases::explain_file::{
     Explanation, Named, explain_file_use_case,
 };
@@ -93,6 +95,40 @@ pub fn explanation_markdown(explanation: &Explanation) -> String {
     out
 }
 
+/// The lines `explain` prints, as they stand.
+fn verbatim(out: &mut String, title: &str, lines: &[String]) {
+    if !lines.is_empty() {
+        let _ = writeln!(out, "\n**{title}**\n\n```text\n{}\n```", lines.join("\n"));
+    }
+}
+
+fn cargo_markdown(out: &mut String, explanation: &ManifestExplanation) {
+    out.push_str("\n**As a Cargo.toml**\n\n");
+    for (name, message) in &explanation.rules {
+        let _ = writeln!(out, "- `{name}`: {}", first_sentence(message));
+    }
+    for name in &explanation.package {
+        let _ = writeln!(out, "- package: `{name}`");
+    }
+    for (list, names) in &explanation.takes {
+        let _ = writeln!(out, "- {list}: `{}`", names.join("`, `"));
+    }
+    for condition in &explanation.conditions {
+        let _ = writeln!(out, "- {condition}");
+    }
+}
+
+/// What governs a file, every family's word.
+fn governs(workspace: &Workspace<'_>, policy: &LoadedPolicy<'_>, file: &str) -> String {
+    let mut out = explanation_markdown(&explain_file_use_case(policy, file));
+    let cargo = cargo_of(policy).and_then(|cargo| explain_manifest_use_case(cargo, file));
+    if let Some(cargo) = cargo {
+        cargo_markdown(&mut out, &cargo);
+    }
+    verbatim(&mut out, "Campaigns", &workspace.campaign_lines(file));
+    out
+}
+
 /// What the hover shows at a position of a repo-relative file: on an import, where it lands and
 /// what governs that file; elsewhere, what governs this one.
 pub fn hover_markdown(
@@ -109,7 +145,7 @@ pub fn hover_markdown(
         .iter()
         .find(|edge| contains(&lines.range(edge.span.start, edge.span.end), position));
     let Some(edge) = edge else {
-        return Some(explanation_markdown(&explain_file_use_case(policy, file)));
+        return Some(governs(workspace, policy, file));
     };
     let mut out = String::new();
     match policy.resolver.resolve(file, &edge.specifier) {
@@ -130,7 +166,7 @@ pub fn hover_markdown(
                 "`{}` → `{}` ({kind})\n\n---\n",
                 edge.specifier, target.path
             );
-            out.push_str(&explanation_markdown(&explain_file_use_case(policy, file)));
+            out.push_str(&governs(workspace, policy, file));
         }
     }
     Some(out)

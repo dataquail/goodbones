@@ -103,7 +103,11 @@ fn field_of(suffix: &str) -> Option<ManifestPath> {
     if let Some(index) = indexed("surface-") {
         return Some(vec![key("surface"), Segment::from(index)]);
     }
+    if let Some(index) = indexed("cargo-features-") {
+        return Some(vec![key("cargo"), key("features"), Segment::from(index)]);
+    }
     let field = match suffix {
+        "cargo" => "cargo",
         "imports" => "imports",
         "imported-by" => "importedBy",
         "requires" => "requires",
@@ -140,6 +144,31 @@ impl RuleIndex {
             for kind in ["cycles", "orphans", "reach"] {
                 index.flat(field(graph, kind), &[key("graph"), key(kind)]);
             }
+        }
+        if let Some(cargo) = field(manifest, "cargo") {
+            let checks = field(cargo, "checks").and_then(Value::as_object);
+            for check in checks.into_iter().flat_map(|one| one.keys()) {
+                let path = vec![key("cargo"), key("checks"), key(check)];
+                index.named.insert(format!("cargo/{check}"), path);
+            }
+            let slack = vec![key("cargo"), key("slack")];
+            index.named.insert("cargo/slack".to_owned(), slack);
+        }
+        for (id, campaign) in field(manifest, "campaigns")
+            .and_then(Value::as_object)
+            .into_iter()
+            .flat_map(|one| one.iter())
+        {
+            let at = vec![key("campaigns"), key(id)];
+            let objectives = field(campaign, "objectives").and_then(Value::as_object);
+            for objective in objectives.into_iter().flat_map(|one| one.keys()) {
+                let mut path = at.clone();
+                path.extend([key("objectives"), key(objective)]);
+                index
+                    .named
+                    .insert(format!("campaign/{id}/{objective}"), path);
+            }
+            index.named.insert(format!("campaign/{id}"), at);
         }
         index
     }
@@ -179,6 +208,8 @@ impl RuleIndex {
             return Some(path.clone());
         }
         let (slug, suffix) = rule.rsplit_once('/')?;
+        // The cargo family names a node at the repository's root `.`.
+        let slug = if slug == "." { "" } else { slug };
         let node = self.nodes.get(slug)?;
         let mut path = node.clone();
         path.extend(field_of(suffix).unwrap_or_default());

@@ -5,14 +5,26 @@ description: Running goodbones-lsp from VS Code, Neovim and Helix.
 
 `goodbones-lsp` speaks the Language Server Protocol over stdin and stdout. It takes no arguments,
 and it treats the first workspace folder as the repository. Each editor below runs it beside the
-language server you already use for TypeScript, not instead of it.
+language server you already use for TypeScript or Rust, not instead of it.
 
 In every editor, attach it to these languages:
 
 - TypeScript (`typescript`, `typescriptreact`) and Svelte, for the source diagnostics, hover and
   quick fixes;
+- JavaScript (`javascript`), so that saving a module a `fn` term names, or
+  `architecture.config.mjs`, loads the policy again, and for the `.js` sources a campaign's scope
+  may take in;
+- Rust, and TOML for `Cargo.toml`, when the policy has a `rust` scope or a `cargo` key;
 - YAML, so that saving `architecture.yaml` reloads the policy in an editor that does not watch
   files.
+
+:::caution[Opening a repository runs its commands]
+The server runs the `report` and `measure` commands that the repository's campaigns name, with your
+permissions. For repositories you do not trust, add `commands = false` beside `roots` in the setup
+below (`"commands": false` in JSON).
+[When they run](/goodbones/language-server/introduction/#campaigns-that-run-a-command) has the
+details.
+:::
 
 ## VS Code
 
@@ -20,7 +32,8 @@ No goodbones extension is published. Use a generic LSP client extension from the
 are several), and configure it to:
 
 - run the command `goodbones-lsp`;
-- attach it to the `typescript`, `typescriptreact`, `svelte` and `yaml` languages;
+- attach it to the `typescript`, `typescriptreact`, `javascript`, `svelte`, `rust`, `toml` and `yaml`
+  languages;
 - pass `{ "roots": ["packages"] }` as the initialization options, with the roots your
   `architecture check` walks.
 
@@ -31,7 +44,7 @@ With Neovim 0.11 or later:
 ```lua
 vim.lsp.config("goodbones", {
   cmd = { "goodbones-lsp" },
-  filetypes = { "typescript", "typescriptreact", "svelte", "yaml" },
+  filetypes = { "typescript", "typescriptreact", "javascript", "svelte", "rust", "toml", "yaml" },
   root_markers = { ".git" },
   init_options = { roots = { "packages" } },
 })
@@ -61,6 +74,18 @@ language-servers = ["typescript-language-server", "goodbones"]
 [[language]]
 name = "tsx"
 language-servers = ["typescript-language-server", "goodbones"]
+
+[[language]]
+name = "javascript"
+language-servers = ["typescript-language-server", "goodbones"]
+
+[[language]]
+name = "rust"
+language-servers = ["rust-analyzer", "goodbones"]
+
+[[language]]
+name = "toml"
+language-servers = ["taplo", "goodbones"]
 
 [[language]]
 name = "yaml"

@@ -6,10 +6,24 @@
 //! `check_report_use_case`), so the editor and the CLI cannot disagree. The baseline is read
 //! through its repository at each evaluation, so a baseline written since is seen.
 
+use std::cell::RefCell;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::Path;
 use std::rc::Rc;
 
+use goodbones_campaigns::load::extension::{
+    CAMPAIGNS_EXTENSION_ID, CampaignPolicy, campaigns_of, kind_refusals_over,
+};
+use goodbones_campaigns::modules::ledgers::domain::services::campaign_evaluation::Readers;
+use goodbones_campaigns::modules::ledgers::domain::services::campaign_report::LedgeredHit;
+use goodbones_campaigns::modules::ledgers::use_cases::evaluate_campaigns::evaluate_campaigns_use_case;
+use goodbones_campaigns::modules::ledgers::use_cases::explain_campaign::explain_campaign_use_case;
+use goodbones_campaigns::modules::ledgers::use_cases::report_campaigns::report_campaigns_use_case;
+use goodbones_campaigns::modules::phases::domain::campaign_state::CampaignEvaluation;
+use goodbones_campaigns::modules::sectors::domain::sectors::Project;
+use goodbones_campaigns::presentation::campaign_explanation::render_campaign_explanation;
+use goodbones_cargo::{CargoExtension, cargo_of, evaluate_manifests_use_case};
+use goodbones_core::infrastructure::walk::list_workspace_projects;
 use goodbones_core::infrastructure::{
     FileSystemLive, WalkError, is_never_walked, list_readable_source_files, walks_source_file,
 };
@@ -17,6 +31,7 @@ use goodbones_core::kernel::errors::LoadError;
 use goodbones_core::kernel::facts::{Binding, BindingKind, SourceFacts};
 use goodbones_core::kernel::manifest_path::{ManifestLocator, Segment};
 use goodbones_core::kernel::paths;
+use goodbones_core::kernel::value::Value;
 use goodbones_core::kernel::violation::{Violation, ViolationKind};
 use goodbones_core::modules::baseline::infrastructure::baseline_repository_live::BaselineRepositoryLive;
 use goodbones_core::modules::manifest::infrastructure::manifest_file::MANIFEST_FILENAMES;
@@ -26,7 +41,7 @@ use goodbones_core::modules::policy::domain::exports::covers;
 use goodbones_core::modules::policy::domain::members::reports_site;
 use goodbones_core::modules::policy::domain::report::{ReportedViolation, manifest_identity};
 use goodbones_core::modules::policy::domain::surface::reports_sites;
-use goodbones_core::modules::policy::load::LoadedPolicy;
+use goodbones_core::modules::policy::load::{LoadedPolicy, PolicyExtension};
 use goodbones_core::modules::policy::use_cases::check_report::check_report_use_case;
 use goodbones_core::modules::policy::use_cases::collect_findings::CollectOptions;
 use goodbones_core::modules::policy::use_cases::evaluate_tree::{
@@ -35,15 +50,22 @@ use goodbones_core::modules::policy::use_cases::evaluate_tree::{
 use goodbones_core::modules::policy::use_cases::load_policy_file::{
     LoadPolicyFileInput, load_policy_file_use_case, manifest_path_of,
 };
-use goodbones_core::ports::{ExportFix, FactExtractor, ModuleResolver, decode_text};
-use lsp_types::{DiagnosticSeverity, Range, TextEdit};
+use goodbones_core::ports::syntax_matcher::Position as SyntaxPosition;
+use goodbones_core::ports::{ExportFix, FactExtractor, Language, ModuleResolver, decode_text};
+use goodbones_js::bounds::CALL_TIMEOUT;
+use lsp_types::{Position, Range, TextEdit};
 use sha2::{Digest, Sha256};
 
+use crate::campaigns::{Apart, CAMPAIGNS, Split, said_of};
+use crate::cargo::spots as cargo_spots;
 use crate::composition::Composition;
+use crate::ledgers::{Contents, Ledgers};
+use crate::programs::{Program, Programs};
 use crate::ratchets::{Place, ratchets_of};
 use crate::rules::{ManifestSite, RuleIndex, site_of};
+use crate::rust_pack::{is_rust, is_rust_input};
 use crate::sites::{SiteBinding, SiteEdge, Sites, Span, parses, sites_of};
-use crate::text::LineIndex;
+use crate::text::{LineIndex, is_or_holds};
 
 /// What the editor configured, or the environment pinned.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -66,11 +88,20 @@ impl Default for Settings {
     }
 }
 
+/// How much a finding matters: an error is what `check` fails on.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum Severity {
+    #[default]
+    Error,
+    Warning,
+    Information,
+}
+
 /// One thing to show in a file.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct Finding {
     pub range: Range,
-    pub severity: DiagnosticSeverity,
+    pub severity: Severity,
     /// The rule's name, or `unresolved`, or `manifest`.
     pub code: String,
     pub message: String,
@@ -78,6 +109,8 @@ pub struct Finding {
     pub rule_site: Option<ManifestSite>,
     /// The violation's fingerprint; none for what is not a violation.
     pub fingerprint: Option<String>,
+    /// A campaign's hit its ledger already carries: work still owed, which `check` passes.
+    pub ledgered: bool,
     /// The unresolved specifier, for an unresolved edge.
     pub specifier: Option<String>,
     /// What a stale baseline entry or a limit is keyed by (`ratchets.rs`).
@@ -95,8 +128,8 @@ struct Cached {
     /// Of the text the facts were read from.
     digest: Vec<u8>,
     facts: Rc<SourceFacts>,
-    /// That text, held while the file is open.
-    text: Option<String>,
+    /// That text, which a campaign reads beside the facts.
+    text: Rc<str>,
     /// The open document does not parse as it stands, and these are the last facts that did.
     kept: bool,
 }
@@ -122,7 +155,46 @@ impl FactsSource for Held<'_> {
 struct Loaded<'a> {
     policy: LoadedPolicy<'a>,
     config_path: String,
+    campaigns: Option<Split>,
 }
+
+/// A policy with the manifest it was read from, and what that carried.
+struct Stood<'a> {
+    loaded: Loaded<'a>,
+    manifest: ManifestState,
+    load_findings: Vec<(String, Finding)>,
+}
+
+/// What a campaign that asks other programs was last judged by. It is judged again when any of it
+/// is another, and when a function it asks had yet to answer: nothing typed moves it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Basis {
+    /// How often a policy was put in force or a report file was read.
+    reads: u64,
+    /// How often a source moved on the disk, for a campaign that runs no command. One that does
+    /// is about the sources its command read.
+    disk: u64,
+    /// Which answer each of its commands had given.
+    serials: Vec<u64>,
+}
+
+/// What a campaign judged on its own was found to hold.
+struct Judged {
+    /// `None` while one of its commands has yet to answer, and where it asks none.
+    basis: Option<Basis>,
+    /// A function had yet to answer: these are what it held before.
+    waits: bool,
+    findings: Vec<(String, Finding)>,
+}
+
+/// How the notice of a campaign that waits for an answer starts.
+const AWAITED: &str = "This campaign is judged once";
+
+/// Why nothing more is run.
+const CROWDED: &str = "as many functions as may be ran out of time and cannot be interrupted, and no other is started until one ends.";
+
+/// One file as a campaign reads it.
+type Reading = (Rc<str>, Rc<SourceFacts>);
 
 /// The manifest as last read: where it is, the files it spans, and where each rule is stated.
 #[derive(Default)]
@@ -135,18 +207,29 @@ struct ManifestState {
     /// The manifest, or a file it includes, did not read: which files it spans is not known, so
     /// any manifest-like file may be the one that fixes it.
     unread: bool,
+    /// Where the campaigns' ledgers are, when the manifest states a campaign: where they last
+    /// were while it does not read.
+    ledgers: Option<Ledgers>,
 }
 
 pub struct Workspace<'a> {
     repo_root: String,
     composition: Composition<'a>,
     settings: Settings,
-    clock: f64,
+    clock: fn() -> f64,
     /// Open documents' text, by repo-relative path: it wins over the disk.
     open: HashMap<String, String>,
     cache: HashMap<String, Cached>,
+    /// The last text of an open document that had facts, where those facts were forgotten: the
+    /// document may not parse as it stands, and the disk's text need not be what it last said.
+    last_texts: HashMap<String, Rc<str>>,
     stale: HashSet<String>,
+    /// A Rust source or a `Cargo.toml` moved since the workspace index was read.
+    rust_moved: bool,
     files: Vec<String>,
+    /// The files a campaign may see: the walk's, and those of an extension only a campaign's
+    /// scope names.
+    seen: Vec<String>,
     /// What the last walk could not read.
     walk_errors: Vec<WalkError>,
     /// The name, less what follows its first dot, every import in the tree ends in.
@@ -157,8 +240,22 @@ pub struct Workspace<'a> {
     bare_unresolved: bool,
     manifest: ManifestState,
     loaded: Option<Loaded<'a>>,
-    /// What the manifest itself carries: a load failure, a key set aside.
+    /// The last policy that loaded, while the manifest as it is now does not.
+    stood: Option<Stood<'a>>,
+    /// The policy as the manifest states it now waits for the JavaScript it names; what was
+    /// loaded before it stands meanwhile.
+    load_waits: bool,
+    /// What the manifest itself carries: a load failure, a root that does not read.
     load_findings: Vec<(String, Finding)>,
+    /// What the ledgers last held; none before they were first looked at.
+    ledgers: Option<Contents>,
+    /// How often a policy was put in force or a report file was read again.
+    reads: u64,
+    /// How often a source moved on the disk.
+    disk: u64,
+    /// The campaigns judged on their own, by id. What one was found to hold stands
+    /// until it is judged again.
+    judged: BTreeMap<String, Judged>,
     /// By absolute path.
     findings: BTreeMap<String, Vec<Finding>>,
 }
@@ -172,7 +269,7 @@ impl<'a> Workspace<'a> {
         repo_root: String,
         composition: Composition<'a>,
         settings: Settings,
-        clock: f64,
+        clock: fn() -> f64,
     ) -> Self {
         Self {
             repo_root,
@@ -181,15 +278,24 @@ impl<'a> Workspace<'a> {
             clock,
             open: HashMap::new(),
             cache: HashMap::new(),
+            last_texts: HashMap::new(),
             stale: HashSet::new(),
+            rust_moved: false,
             files: Vec::new(),
+            seen: Vec::new(),
             walk_errors: Vec::new(),
             mentioned: HashSet::new(),
             beyond: HashSet::new(),
             bare_unresolved: false,
             manifest: ManifestState::default(),
             loaded: None,
+            stood: None,
+            load_waits: false,
             load_findings: Vec::new(),
+            ledgers: None,
+            reads: 0,
+            disk: 0,
+            judged: BTreeMap::new(),
             findings: BTreeMap::new(),
         }
     }
@@ -216,9 +322,29 @@ impl<'a> Workspace<'a> {
                 && !absolute.split('/').any(|one| one == "node_modules"))
     }
 
+    /// Whether a path is a module the policy runs, one such a module imports, or a folder holding
+    /// them. Where no policy stands, or one waits to be loaded, it may be any: the one that is
+    /// missing, or is being imported right now, is not known.
+    pub fn is_module(&self, absolute: &str) -> bool {
+        let modules = self.modules();
+        let is_one = |path: &str| modules.iter().any(|one| is_or_holds(path, one));
+        let may_be = is_script(absolute) || absolute.ends_with(".json");
+        // It may be changed by a name the policy does not reach it by.
+        is_one(absolute)
+            || (may_be && !modules.is_empty() && is_one(&real_path_of(absolute)))
+            || ((self.loaded.is_none() || self.load_waits)
+                && may_be
+                && !absolute.split('/').any(|one| one == "node_modules"))
+    }
+
+    /// The files the policy's JavaScript was loaded from, absolute.
+    pub fn modules(&self) -> Vec<String> {
+        self.composition.campaigns.scripts.modules()
+    }
+
     /// Whether the last walk took a file in.
     pub fn is_walked(&self, relative: &str) -> bool {
-        self.files.iter().any(|one| one == relative)
+        self.seen.iter().any(|one| one == relative)
     }
 
     /// Whether a file or folder the walk does not take in, appearing or going, could move a
@@ -237,15 +363,19 @@ impl<'a> Workspace<'a> {
             .iter()
             .any(|error| is_or_holds(&absolute, &error.path) || is_or_holds(&error.path, &absolute))
             || self.mentions(relative)
+            || (!created && self.composition.rust.holds_a_crate(relative))
         {
             return true;
         }
         if created {
             // A folder moved in whole may be all a client says of the files in it.
-            return (self.bare_unresolved && !is_folder(&absolute))
-                || (is_folder(&absolute) && !is_never_walked(relative));
+            return if is_folder(&absolute) {
+                !self.is_output(relative)
+            } else {
+                self.bare_unresolved && !self.is_cargo_output(relative)
+            };
         }
-        self.files
+        self.seen
             .iter()
             .chain(&self.beyond)
             .any(|file| is_or_holds(relative, file))
@@ -299,47 +429,276 @@ impl<'a> Workspace<'a> {
     }
 
     pub fn open(&mut self, relative: String, text: String) {
-        self.stale.insert(relative.clone());
+        // The index of a Rust workspace keeps the last text of a document that parsed, as the
+        // facts do: a module that does not parse declares none of the modules beneath it.
+        if is_rust_input(&relative) && parses(self.composition.site_readers, &relative, &text) {
+            self.composition.overlay.open(&relative, &text);
+        }
+        self.touched(&relative);
         self.open.insert(relative, text);
     }
 
     pub fn close(&mut self, relative: &str) {
         self.open.remove(relative);
-        self.stale.insert(relative.to_owned());
+        self.last_texts.remove(relative);
+        self.composition.overlay.close(relative);
+        self.touched(relative);
     }
 
-    /// A file's text may have moved on disk.
+    /// A file's text may have moved.
     pub fn touched(&mut self, relative: &str) {
         self.stale.insert(relative.to_owned());
+        self.rust_moved |= is_rust_input(relative);
+    }
+
+    /// Whether a file the walk may not take in can still move the workspace index: a source
+    /// outside the roots, or a `Cargo.toml`.
+    pub fn is_indexed(&self, relative: &str) -> bool {
+        self.composition.rust.is_asked() && is_rust_input(relative) && !self.is_set_aside(relative)
+    }
+
+    /// Whether a folder that appeared may hold a crate where the walk never looks (`crates/build`,
+    /// moved in whole): only the workspace's index can say.
+    pub fn may_hold_crates(&self, relative: &str) -> bool {
+        self.composition.rust.is_asked()
+            && is_never_walked(relative)
+            && !self.is_set_aside(relative)
+            && is_folder(&self.absolute(relative))
+    }
+
+    /// The index of the Rust workspace is to be read again.
+    pub fn index_moved(&mut self) {
+        self.rust_moved = true;
+    }
+
+    /// Whether no crate of this repository is written at a path: a package store, the VCS, or
+    /// what a Cargo build wrote. A folder the walk passes over by its name can hold one.
+    fn is_set_aside(&self, relative: &str) -> bool {
+        relative
+            .split('/')
+            .any(|one| one == "node_modules" || one == ".git")
+            || self.is_cargo_output(relative)
+    }
+
+    /// Whether a path is where no one writes by hand: a folder the walk never enters, or, beside a
+    /// Cargo workspace, the `target` that every build fills with files.
+    fn is_output(&self, relative: &str) -> bool {
+        is_never_walked(relative) || self.is_cargo_output(relative)
+    }
+
+    fn is_cargo_output(&self, relative: &str) -> bool {
+        self.composition.rust.is_build_output(relative)
+    }
+
+    pub fn is_loaded(&self) -> bool {
+        self.loaded.is_some()
+    }
+
+    /// A file moved on the disk, where a campaign that reads a report file may read it.
+    pub fn disk_moved(&mut self) {
+        self.disk += 1;
+    }
+
+    /// Whether a path is a ledger, a sector's record or a plan, or a folder holding them.
+    pub fn is_ledger(&self, absolute: &str) -> bool {
+        self.manifest
+            .ledgers
+            .as_ref()
+            .is_some_and(|one| one.concern(absolute))
+    }
+
+    /// The manifest says where the ledgers are. Other ones are not a change to those there were.
+    fn ledgers_at(&mut self, ledgers: Option<Ledgers>) {
+        if self.ledgers.is_none() || ledgers != self.manifest.ledgers {
+            self.ledgers = Some(ledgers.as_ref().map(Ledgers::read).unwrap_or_default());
+        }
+        self.manifest.ledgers = ledgers;
+    }
+
+    /// Reads the ledgers again; `true` when they hold something else than the last time.
+    pub fn read_ledgers(&mut self) -> bool {
+        let ledgers = self.manifest.ledgers.as_ref();
+        let now = ledgers.map(Ledgers::read).unwrap_or_default();
+        let before = self.ledgers.replace(now);
+        let moved = before.is_some_and(|before| Some(&before) != self.ledgers.as_ref());
+        if moved {
+            let programs = &self.composition.campaigns.programs;
+            programs.jobs.borrow_mut().ledger_moved();
+        }
+        moved
+    }
+
+    /// Whether a path is a report an earlier step writes and a campaign reads, or a folder
+    /// holding one.
+    pub fn is_report(&self, absolute: &str) -> bool {
+        let reports = self.report_files();
+        let is_one = |path: &str, report: &str| is_or_holds(path, report);
+        !reports.is_empty()
+            && (reports.iter().any(|one| is_one(absolute, one)) || {
+                // The client may name either by a link, above all outside the repository.
+                let real = real_path_of(absolute);
+                reports.iter().any(|one| is_one(&real, &real_path_of(one)))
+            })
+    }
+
+    /// Whether a campaign could ask about a file no family reads: whether it is there, or which
+    /// project it makes of its folder.
+    pub fn campaigns_ask(&self, relative: &str, moved: bool) -> bool {
+        self.campaigns().is_some()
+            && !self.is_output(relative)
+            && (moved || paths::basename(relative) == "project.json")
+    }
+
+    fn campaigns(&self) -> Option<&Split> {
+        self.loaded.as_ref().and_then(|one| one.campaigns.as_ref())
+    }
+
+    /// The report files the campaigns read, absolute.
+    pub fn report_files(&self) -> Vec<String> {
+        self.campaigns().map_or_else(Vec::new, |split| {
+            let files = split.asked.files().iter();
+            files.map(|file| self.absolute(file)).collect()
+        })
+    }
+
+    /// The globs of the sources a campaign reads that no pack does.
+    pub fn campaign_globs(&self) -> Vec<String> {
+        let Some(split) = self.campaigns() else {
+            return Vec::new();
+        };
+        let mut globs: Vec<String> = split
+            .judged()
+            .flat_map(CampaignPolicy::widened_extensions)
+            .map(|extension| format!("**/*{extension}"))
+            .collect();
+        globs.sort();
+        globs.dedup();
+        globs
+    }
+
+    /// A report file was written again.
+    pub fn reported(&mut self) {
+        self.reads += 1;
+    }
+
+    /// A document was saved: what the campaigns' programs said is out of date, whether or not a
+    /// policy stands to ask them. `true` when a campaign could be judged otherwise now.
+    pub fn saved(&mut self) -> bool {
+        self.composition
+            .campaigns
+            .programs
+            .jobs
+            .borrow_mut()
+            .saved();
+        self.disk += 1;
+        self.composition.campaigns.scripts.saved();
+        self.campaigns()
+            .is_some_and(|split| split.apart.iter().any(Apart::reads_what_is_saved))
+    }
+
+    /// A file may have changed on the disk.
+    pub fn changed(&self, relative: &str) {
+        let scripts = &self.composition.campaigns.scripts;
+        scripts.changed(relative, || self.disk_text(relative));
+    }
+
+    pub fn programs(&self) -> Rc<Programs> {
+        Rc::clone(&self.composition.campaigns.programs)
+    }
+
+    /// The commands the policy names; `None` while there is no policy to say.
+    pub fn commands(&self) -> Option<Vec<Program>> {
+        self.loaded.as_ref()?;
+        let asked = self
+            .campaigns()
+            .map(|split| split.asked.commands().to_vec());
+        Some(asked.unwrap_or_default())
     }
 
     /// Reads the manifest, loads the policy, and walks the roots again. Every file's text is
     /// read again, and its facts too when the manifest moved: a scope's language may have changed.
     pub fn load(&mut self) {
-        self.loaded = None;
-        self.load_findings.clear();
-        let before = std::mem::take(&mut self.manifest).texts;
         self.stale.extend(self.cache.keys().cloned());
-        self.walk();
+        self.composition.overlay.refresh();
+        self.refresh_index();
+        // Before the policy reads them: what moves after this is heard of, and another change.
+        self.read_ledgers();
+        // A load that waits goes on from where it is. Only a module or the manifest moving
+        // starts its imports again, or one slow enough would never end.
+        let afresh = self.loaded.is_none() && !self.load_waits;
+        let scripts = &self.composition.campaigns.scripts;
+        scripts.begin(afresh, self.load_waits);
+        self.load_policy();
+    }
 
+    /// Forgets the facts of some files, and keeps what each open one last said.
+    fn forget(&mut self, which: impl Fn(&str) -> bool) {
+        let open = &self.open;
+        let last_texts = &mut self.last_texts;
+        self.cache.retain(|file, cached| {
+            let goes = which(file);
+            if goes && open.contains_key(file) {
+                last_texts.insert(file.clone(), Rc::clone(&cached.text));
+            }
+            !goes
+        });
+    }
+
+    /// Reads the Rust workspace's index again; `true` when it moved, and every Rust file's facts
+    /// with it.
+    fn refresh_index(&mut self) -> bool {
+        self.rust_moved = false;
+        let moved = self.composition.rust.is_asked() && self.composition.rust.refresh();
+        if moved {
+            self.forget(is_rust);
+        }
+        moved
+    }
+
+    fn load_policy(&mut self) {
+        self.composition.rust.loading();
         let file_system = FileSystemLive::new(&self.repo_root);
-        let extensions = self.composition.campaigns.extensions();
+        let scripts = Rc::clone(&self.composition.campaigns.scripts);
+        let campaigns = self.composition.campaigns.extension();
+        let extensions: [&dyn PolicyExtension; 2] = [&campaigns, &CargoExtension];
+        // The `fn` modules are imported once the manifest is read and before it is decoded, as
+        // `check` imports them.
+        let import = |config_path: &str, files: &[String], manifest: &Value| {
+            scripts.load(config_path, files, manifest)
+        };
         let input = LoadPolicyFileInput {
             repo_root: &self.repo_root,
             config: self.settings.config.as_deref(),
             languages: self.composition.languages,
             file_system: &file_system,
-            modules: None,
+            modules: Some(scripts.as_ref()),
             extensions: &extensions,
             uninstalled: &[],
-            screen: None,
+            screen: Some(&import),
             pinned_now: self.settings.now.as_deref(),
-            clock: self.clock,
+            clock: (self.clock)(),
         };
-        let (loaded, read) = match load_policy_file_use_case(&input) {
+        let heard = scripts.hearing_load(|| load_policy_file_use_case(&input));
+        self.load_waits = heard.waits;
+        if heard.waits {
+            self.say_it_waits();
+            return;
+        }
+        let (loaded, read) = match heard.made {
             Ok(file) => (Ok((file.policy, file.config_path)), Some(file.read)),
             Err(refused) => (Err(refused.error), refused.read.map(|read| *read)),
         };
+        let load_findings = std::mem::take(&mut self.load_findings);
+        let manifest = std::mem::take(&mut self.manifest);
+        let before = manifest.texts.clone();
+        self.manifest.ledgers.clone_from(&manifest.ledgers);
+        if let Some(loaded) = self.loaded.take() {
+            self.stood = Some(Stood {
+                loaded,
+                manifest,
+                load_findings,
+            });
+        }
 
         let Some(read) = read else {
             // Nothing was read: no manifest, or two, is said where one is or would be; one that
@@ -381,60 +740,79 @@ impl<'a> Workspace<'a> {
         self.manifest.locate.clone_from(&read.locate);
         self.remember_texts();
         // A module's value can move with no file the manifest spans moving.
-        if before != self.manifest.texts || config_path.ends_with(".mjs") {
-            self.cache.clear();
+        if before != self.manifest.texts || is_script(&config_path) {
+            self.forget(|_| true);
         }
 
-        for key in &self.composition.campaigns.set_aside(&read.manifest) {
-            let site = site_of(
-                read.locate.as_ref(),
-                &config_path,
-                &[Segment::from(key.as_str())],
-            );
-            let finding = Finding {
-                range: Range::default(),
-                severity: DiagnosticSeverity::INFORMATION,
-                code: MANIFEST.to_owned(),
-                message: self.composition.campaigns.notice(key),
-                rule_site: None,
-                fingerprint: None,
-                specifier: None,
-                ratchet: None,
-                fix: None,
-            };
-            let placed = self.manifest_finding(site, &config_path, finding);
-            self.load_findings.push(placed);
-        }
+        self.ledgers_at(Ledgers::of(&read.manifest, &self.repo_root));
 
         match loaded {
             Ok((policy, config_path)) => {
+                let cargo = cargo_of(&policy).map(|one| one.manifest.clone());
+                if !self.composition.rust.holds_only(cargo.as_deref()) {
+                    // An index the last policy named and this one does not: every fact and every
+                    // resolver is made again without it. The pack has read nothing yet then, so
+                    // the load this starts does not come here.
+                    self.forget(is_rust);
+                    drop(policy);
+                    self.load_policy();
+                    return;
+                }
                 if let Some(baseline) = policy.config.baseline.as_deref() {
                     self.manifest.files.push(self.absolute(baseline));
                 }
+                let campaigns = policy
+                    .extensions
+                    .iter()
+                    .find(|(id, _)| id == CAMPAIGNS_EXTENSION_ID)
+                    .and_then(|(_, value)| campaigns_of(value.as_ref()))
+                    .filter(|family| !family.campaign_rules.is_empty())
+                    .map(|family| Split::of(family, self.composition.campaigns.runs_commands));
+                self.walk(&policy.languages, campaigns.as_ref());
                 // `check` fails on the first of these; the rest of the tree is evaluated here.
                 for error in &self.walk_errors {
                     let finding = Finding {
                         range: Range::default(),
-                        severity: DiagnosticSeverity::ERROR,
+                        severity: Severity::Error,
                         code: "walk".to_owned(),
                         message: format!("The walk over the sources cannot read this: {error}"),
-                        rule_site: None,
-                        fingerprint: None,
-                        specifier: None,
-                        ratchet: None,
-                        fix: None,
+                        ..Finding::default()
                     };
                     self.load_findings.push((config_path.clone(), finding));
                 }
                 self.loaded = Some(Loaded {
                     policy,
                     config_path,
+                    campaigns,
                 });
+                self.stood = None;
+                // Counted as it is put in force, not as it is asked for: what is judged while it
+                // waits for its JavaScript is judged by the one before.
+                self.reads += 1;
             }
             Err(error) => {
                 let origin = origin_of(&error, &config_path);
                 self.refused(&message_of(&error), &origin);
             }
+        }
+    }
+
+    /// The policy waits for its JavaScript. What stands says nothing of it; with nothing yet to
+    /// stand, the manifest does.
+    fn say_it_waits(&mut self) {
+        if self.manifest.config_path.is_some() || !self.load_findings.is_empty() {
+            return;
+        }
+        let file_system = FileSystemLive::new(&self.repo_root);
+        let config = self.settings.config.as_deref();
+        if let Ok(config_path) = manifest_path_of(&file_system, &self.repo_root, config) {
+            let finding = Finding {
+                severity: Severity::Information,
+                code: MANIFEST.to_owned(),
+                message: "The policy is loaded once the JavaScript it names has run.".to_owned(),
+                ..Finding::default()
+            };
+            self.load_findings.push((config_path, finding));
         }
     }
 
@@ -456,14 +834,10 @@ impl<'a> Workspace<'a> {
         for file in present {
             let finding = Finding {
                 range: Range::default(),
-                severity: DiagnosticSeverity::ERROR,
+                severity: Severity::Error,
                 code: MANIFEST.to_owned(),
                 message: message.to_owned(),
-                rule_site: None,
-                fingerprint: None,
-                specifier: None,
-                ratchet: None,
-                fix: None,
+                ..Finding::default()
             };
             self.load_findings.push((file, finding));
         }
@@ -482,28 +856,43 @@ impl<'a> Workspace<'a> {
             .collect();
     }
 
-    /// The source files under the roots, of the composed languages, as `check` walks them, less
-    /// what cannot be read.
-    pub fn walk(&mut self) {
-        let walked = list_readable_source_files(
-            Path::new(&self.repo_root),
-            &self.settings.roots,
-            self.composition.languages,
-            &[],
-        );
+    /// The source files under the roots, of the languages the policy's scopes reach, as `check`
+    /// walks them, less what cannot be read; and those a campaign's scope widens the walk to.
+    fn walk(&mut self, languages: &[&dyn Language], campaigns: Option<&Split>) {
+        let root = Path::new(&self.repo_root);
+        let walked = list_readable_source_files(root, &self.settings.roots, languages, &[]);
+        let widened: Vec<String> = campaigns
+            .into_iter()
+            .flat_map(Split::judged)
+            .flat_map(CampaignPolicy::widened_extensions)
+            .collect();
+        self.seen = if widened.is_empty() {
+            walked.files.clone()
+        } else {
+            list_readable_source_files(root, &self.settings.roots, languages, &widened).files
+        };
         self.files = walked.files;
         self.walk_errors = walked.errors;
-        let files: HashSet<&String> = self.files.iter().collect();
+        let files: HashSet<&String> = self.seen.iter().collect();
         self.cache.retain(|file, _| files.contains(file));
     }
 
     /// Whether the walk takes in a repo-relative file, by its path.
     pub fn would_walk(&self, relative: &str) -> bool {
+        let widened: Vec<String> = self
+            .campaigns()
+            .into_iter()
+            .flat_map(Split::judged)
+            .flat_map(CampaignPolicy::widened_extensions)
+            .collect();
+        let languages = self
+            .policy()
+            .map_or(self.composition.languages, |policy| &policy.languages);
         walks_source_file(
             Path::new(&self.repo_root),
             &self.settings.roots,
-            self.composition.languages,
-            &[],
+            languages,
+            &widened,
             relative,
         )
     }
@@ -542,14 +931,11 @@ impl<'a> Workspace<'a> {
         let mut out = Vec::new();
         let error = |range: Range, code: &str, message: &str, rule_site| Finding {
             range,
-            severity: DiagnosticSeverity::ERROR,
+            severity: Severity::Error,
             code: code.to_owned(),
             message: message.to_owned(),
             rule_site,
-            fingerprint: None,
-            specifier: None,
-            ratchet: None,
-            fix: None,
+            ..Finding::default()
         };
 
         let positioned = positions_in(message);
@@ -610,7 +996,7 @@ impl<'a> Workspace<'a> {
             return;
         };
         let extractor = loaded.policy.extractor();
-        for file in &self.files {
+        for file in &self.seen {
             if self.cache.contains_key(file) && !self.stale.contains(file) {
                 continue;
             }
@@ -621,29 +1007,26 @@ impl<'a> Workspace<'a> {
                 .or_else(|| self.disk_text(file))
                 .unwrap_or_default();
             let digest = digest_of(&text);
-            let held = open.map(|_| text.clone());
             if let Some(cached) = self.cache.get_mut(file)
                 && cached.digest == digest
             {
                 cached.kept = false;
-                cached.text = held;
                 continue;
             }
-            let facts = extractor.facts_of(file, &text);
             if open.is_some()
-                && facts == SourceFacts::default()
                 && !parses(self.composition.site_readers, file, &text)
                 && let Some(last) = self.last_parsed(file, &extractor)
             {
                 self.cache.insert(file.clone(), last);
                 continue;
             }
+            let facts = extractor.facts_of(file, &text);
             self.cache.insert(
                 file.clone(),
                 Cached {
                     digest,
                     facts: Rc::new(facts),
-                    text: held,
+                    text: text.into(),
                     kept: false,
                 },
             );
@@ -664,42 +1047,101 @@ impl<'a> Workspace<'a> {
     /// The last facts an open file had, with the text they were read from: what it keeps while
     /// it is typed in and does not parse, so that the files it imports are not orphans meanwhile.
     fn last_parsed(&self, file: &str, extractor: &dyn FactExtractor) -> Option<Cached> {
+        let readers = self.composition.site_readers;
         if let Some(cached) = self.cache.get(file) {
-            if *cached.facts == SourceFacts::default() {
-                return None;
-            }
-            let text = cached.text.clone().or_else(|| {
-                self.disk_text(file)
-                    .filter(|text| digest_of(text) == cached.digest)
-            });
-            return Some(Cached {
+            return parses(readers, file, &cached.text).then(|| Cached {
                 digest: cached.digest.clone(),
                 facts: Rc::clone(&cached.facts),
-                text,
+                text: Rc::clone(&cached.text),
                 kept: true,
             });
         }
-        let text = self.disk_text(file)?;
-        let facts = extractor.facts_of(file, &text);
-        (facts != SourceFacts::default()).then(|| Cached {
+        let text = match self.last_texts.get(file) {
+            Some(last) if parses(readers, file, last) => last.to_string(),
+            _ => self.disk_text(file)?,
+        };
+        parses(readers, file, &text).then(|| Cached {
             digest: digest_of(&text),
-            facts: Rc::new(facts),
-            text: Some(text),
+            facts: Rc::new(extractor.facts_of(file, &text)),
+            text: text.into(),
             kept: true,
         })
     }
 
     /// Evaluates the tree and places what it finds.
     pub fn evaluate(&mut self) {
+        self.composition.overlay.refresh();
+        let scripts = Rc::clone(&self.composition.campaigns.scripts);
+        scripts.patient();
+        // The resolvers hold the index as it was: where it moved, the policy is loaded over it.
+        let index_moved = self.rust_moved && self.refresh_index();
+        // A module let go is imported again only where a load had been refused for it.
+        let refused = if self.load_waits {
+            !scripts.is_loading()
+        } else {
+            self.loaded.is_none()
+        };
+        if scripts.lifted() && refused {
+            self.load_waits = false;
+            self.load();
+        } else if scripts.moved() {
+            self.load();
+        } else if index_moved || (self.load_waits && !scripts.is_loading()) {
+            self.load_policy();
+        }
+        let is_kept_out = self.load_waits && scripts.is_crowded();
+        if is_kept_out && self.loaded.is_none() {
+            self.stand_again();
+        }
         self.ensure_facts();
+        scripts.evaluating();
+        self.judge_apart();
         let mut findings: BTreeMap<String, Vec<Finding>> = BTreeMap::new();
+        if is_kept_out && let Some(config_path) = self.manifest.config_path.clone() {
+            let finding = Finding {
+                severity: Severity::Information,
+                code: MANIFEST.to_owned(),
+                message: format!(
+                    "The policy is loaded again once there is room to run its JavaScript: {CROWDED} Until then the last policy that loaded stays in force, and the findings shown come from that earlier policy."
+                ),
+                ..Finding::default()
+            };
+            findings.entry(config_path).or_default().push(finding);
+        }
         let found = self.found();
         self.beyond = found.beyond;
         self.bare_unresolved = found.bare_unresolved;
-        for (file, finding) in self.load_findings.iter().cloned().chain(found.findings) {
-            findings.entry(file).or_default().push(finding);
+        // A manifest that does not load shows nothing but why.
+        let apart = self
+            .judged
+            .values()
+            .filter(|_| self.loaded.is_some())
+            .flat_map(|one| &one.findings);
+        for (file, finding) in self
+            .load_findings
+            .iter()
+            .chain(apart)
+            .cloned()
+            .chain(found.findings)
+        {
+            let there = findings.entry(file).or_default();
+            // What fails every campaign alike is said once.
+            if finding.code != CAMPAIGNS || !there.contains(&finding) {
+                there.push(finding);
+            }
         }
         self.findings = findings;
+    }
+
+    /// Puts the last policy that loaded back in force.
+    fn stand_again(&mut self) {
+        if let Some(stood) = self.stood.take() {
+            self.loaded = Some(stood.loaded);
+            self.ledgers_at(stood.manifest.ledgers.clone());
+            self.manifest = stood.manifest;
+            self.load_findings = stood.load_findings;
+            self.reads += 1;
+        }
     }
 
     /// What the policy finds in the tree, each finding in the file it is about.
@@ -708,16 +1150,26 @@ impl<'a> Workspace<'a> {
             return Found::default();
         };
         let policy = &loaded.policy;
-        let file_system = FileSystemLive::new(&self.repo_root);
+        let file_system = self.composition.overlay;
+        // What a campaign's detector names that the language of a file it selects cannot produce
+        // is refused with the rest.
+        let refused = loaded.campaigns.as_ref().map_or_else(Vec::new, |split| {
+            split
+                .judged()
+                .flat_map(|family| {
+                    kind_refusals_over(&policy.capabilities(), &family.campaign_rules, &self.seen)
+                })
+                .collect()
+        });
         // A tree the policy refuses (ADR 3's second kind check) is said on the manifest, as
         // `check` fails with it, until the tree or the manifest changes.
-        let evaluated = match evaluate_tree_through(
+        let mut evaluated = match evaluate_tree_through(
             policy,
-            &file_system,
+            file_system,
             &Held(&self.cache),
             self.files.clone(),
             &loaded.config_path,
-            Vec::new(),
+            refused,
             CollectOptions::default(),
         ) {
             Ok(evaluated) => evaluated,
@@ -727,8 +1179,23 @@ impl<'a> Workspace<'a> {
                 );
             }
         };
+        let mut unjudged = Vec::new();
+        if let Some(cargo) = cargo_of(policy) {
+            match evaluate_manifests_use_case(cargo, self.composition.rust, file_system) {
+                Ok(found) => evaluated.findings.violations.extend(found),
+                Err(error) => {
+                    let site = self.manifest_site(&[Segment::from("cargo")]);
+                    let finding = Finding {
+                        code: "cargo".to_owned(),
+                        message: error.to_string(),
+                        ..Finding::default()
+                    };
+                    unjudged.push(self.manifest_finding(site, &loaded.config_path, finding));
+                }
+            }
+        }
         let findings = &evaluated.findings;
-        let baselines = BaselineRepositoryLive::new(&file_system, &self.repo_root);
+        let baselines = BaselineRepositoryLive::new(file_system, &self.repo_root);
         let manifest = manifest_identity(
             &self.relative(&loaded.config_path),
             std::fs::read(&loaded.config_path).ok().as_deref(),
@@ -755,6 +1222,14 @@ impl<'a> Workspace<'a> {
         };
 
         let mut placed = self.ratchet_findings(&loaded.config_path, policy, &outcome);
+        placed.extend(unjudged);
+        if let Some(split) = &loaded.campaigns {
+            placed.extend(self.campaign_findings(loaded, &split.typed, &|file| self.typed(file)));
+            placed.extend(split.withheld.iter().map(|campaign| {
+                self.campaign_notice(loaded, campaign, "This campaign asks a command, and this server was started with `commands: false`, or with options it could not read, so it is not judged here. `architecture check` judges it.".to_owned())
+            }));
+        }
+        let policy_file = self.relative(&loaded.config_path);
         let mut by_file: BTreeMap<&str, (Vec<&ReportedViolation>, Vec<&UnresolvedEdge>)> =
             BTreeMap::new();
         for violation in outcome
@@ -763,6 +1238,13 @@ impl<'a> Workspace<'a> {
             .iter()
             .filter(|one| !one.baselined)
         {
+            // The cargo family's slack is about the policy itself.
+            if violation.file == policy_file {
+                let site = self.rule_site(&violation.rule_name);
+                let finding = self.finding_of(violation, Range::default(), None);
+                placed.push(self.manifest_finding(site, &loaded.config_path, finding));
+                continue;
+            }
             by_file
                 .entry(&violation.file)
                 .or_default()
@@ -777,7 +1259,7 @@ impl<'a> Workspace<'a> {
             // document has moved on.
             let kept = self.cache.get(file).filter(|one| one.kept);
             let text = match kept {
-                Some(cached) => cached.text.clone(),
+                Some(cached) => Some(cached.text.to_string()),
                 None => self.text_of(file),
             }
             .unwrap_or_default();
@@ -787,6 +1269,7 @@ impl<'a> Workspace<'a> {
                 policy,
                 file,
                 sites: &sites,
+                text: &text,
                 lines: &lines,
             };
             let absolute = self.absolute(file);
@@ -850,14 +1333,11 @@ impl<'a> Workspace<'a> {
             .map(|ratchet| {
                 let finding = Finding {
                     range: Range::default(),
-                    severity: DiagnosticSeverity::ERROR,
+                    severity: Severity::Error,
                     code: ratchet.code.to_owned(),
                     message: ratchet.message,
-                    rule_site: None,
-                    fingerprint: None,
-                    specifier: None,
                     ratchet: Some(ratchet.key),
-                    fix: None,
+                    ..Finding::default()
                 };
                 match ratchet.place {
                     Place::Baseline(entry) => {
@@ -886,29 +1366,420 @@ impl<'a> Workspace<'a> {
         violation: &ReportedViolation,
         nth: usize,
     ) -> Vec<Finding> {
-        let whole = Violation {
-            kind: violation.kind,
-            rule_name: violation.rule_name.clone(),
-            message: violation.message.clone(),
-            file: violation.file.clone(),
-            subject: violation.subject.clone(),
-        };
         place
-            .violation(&whole, nth)
+            .violation(&whole_of(violation), nth)
             .into_iter()
-            .map(|(range, fix)| Finding {
-                range,
-                severity: DiagnosticSeverity::ERROR,
-                code: violation.rule_name.clone(),
-                message: whole.formatted_message(),
-                rule_site: self.rule_site(&violation.rule_name),
-                fingerprint: Some(violation.fingerprint.clone()),
-                specifier: None,
-                ratchet: None,
-                fix,
+            .map(|(range, fix)| self.finding_of(violation, range, fix))
+            .collect()
+    }
+
+    fn finding_of(
+        &self,
+        violation: &ReportedViolation,
+        range: Range,
+        fix: Option<TextEdit>,
+    ) -> Finding {
+        Finding {
+            range,
+            code: violation.rule_name.clone(),
+            message: whole_of(violation).formatted_message(),
+            rule_site: self.rule_site(&violation.rule_name),
+            fingerprint: Some(violation.fingerprint.clone()),
+            fix,
+            ..Finding::default()
+        }
+    }
+
+    fn manifest_site(&self, path: &[Segment]) -> Option<ManifestSite> {
+        let config_path = self.manifest.config_path.as_deref()?;
+        site_of(self.manifest.locate.as_ref(), config_path, path)
+    }
+
+    /// A file as it stands in the editor, with the facts of that same text.
+    fn typed(&self, file: &str) -> Reading {
+        self.cache.get(file).map_or_else(
+            || (Rc::from(""), Rc::default()),
+            |one| (Rc::clone(&one.text), Rc::clone(&one.facts)),
+        )
+    }
+
+    /// A file as it was last saved.
+    fn as_saved(&self, policy: &LoadedPolicy<'_>, file: &str) -> Reading {
+        if self.open.contains_key(file) {
+            let text = self.disk_text(file).unwrap_or_default();
+            let held = self.cache.get(file);
+            if held.is_none_or(|one| *one.text != *text) {
+                let facts = policy.extractor().facts_of(file, &text);
+                return (text.into(), Rc::new(facts));
+            }
+        }
+        self.typed(file)
+    }
+
+    /// Judges the campaigns that may have to wait for an answer, each on its own. One that asks
+    /// other programs is judged when what it reads has moved, never because of a keystroke.
+    fn judge_apart(&mut self) {
+        let Some(loaded) = &self.loaded else {
+            return;
+        };
+        let apart = loaded.campaigns.as_ref().map_or(&[][..], |one| &one.apart);
+        let mut before = std::mem::take(&mut self.judged);
+        let mut now = BTreeMap::new();
+        // One campaign's judgement reads the same files as the next one's.
+        let read: RefCell<HashMap<String, Reading>> = RefCell::default();
+        let as_saved = |file: &str| {
+            read.borrow_mut()
+                .entry(file.to_owned())
+                .or_insert_with(|| self.as_saved(&loaded.policy, file))
+                .clone()
+        };
+        let programs = &self.composition.campaigns.programs;
+        let mut reread = false;
+        for one in apart {
+            let last = before.remove(&one.id);
+            if !one.reads_what_is_saved() {
+                let judged = self.judge(loaded, one, None, last, &|file| self.typed(file));
+                now.insert(one.id.clone(), judged);
+                continue;
+            }
+            let Some(serials) = programs.serials(&one.asked) else {
+                let commands = programs.awaited(&one.asked).join("`, `");
+                let judged = Judged {
+                    basis: None,
+                    waits: true,
+                    findings: self.awaiting(
+                        loaded,
+                        one,
+                        last,
+                        format!("{AWAITED} these commands have answered: `{commands}`."),
+                    ),
+                };
+                now.insert(one.id.clone(), judged);
+                continue;
+            };
+            let answered = last
+                .as_ref()
+                .and_then(|last| last.basis.as_ref())
+                .is_none_or(|basis| basis.serials != serials);
+            let basis = Basis {
+                reads: self.reads,
+                disk: if serials.is_empty() { self.disk } else { 0 },
+                serials,
+            };
+            // A report of the sources before the last save is not held to them twice: only as it
+            // arrives, when nothing newer has been said.
+            let moved = last
+                .as_ref()
+                .is_none_or(|last| last.waits || last.basis.as_ref() != Some(&basis));
+            let judged = match last {
+                Some(last) if !moved => last,
+                Some(last) if !answered && !programs.read_what_is_saved(&one.asked) => Judged {
+                    findings: self.standing(loaded, one, last.findings),
+                    ..last
+                },
+                last => {
+                    if !std::mem::replace(&mut reread, true) {
+                        programs.reread();
+                    }
+                    self.judge(loaded, one, Some(basis), last, &as_saved)
+                }
+            };
+            now.insert(one.id.clone(), judged);
+        }
+        self.judged = now;
+    }
+
+    /// Evaluates a campaign. Where a function it asks has yet to answer, what it last held
+    /// stands, and the manifest says why.
+    fn judge(
+        &self,
+        loaded: &Loaded<'_>,
+        one: &Apart,
+        basis: Option<Basis>,
+        last: Option<Judged>,
+        read: &dyn Fn(&str) -> Reading,
+    ) -> Judged {
+        let scripts = &self.composition.campaigns.scripts;
+        let heard = scripts.hearing(|| match one.policy.read_reports() {
+            Ok(()) => self.campaign_findings(loaded, &one.policy, read),
+            Err(detail) => vec![self.campaigns_failed(loaded, format!("Error: {detail}"))],
+        });
+        // A function that is not called fails its campaigns as it failed the one that ran it.
+        if let Some(message) = heard.stopped {
+            return Judged {
+                basis,
+                waits: true,
+                findings: vec![self.campaigns_failed(loaded, message)],
+            };
+        }
+        let findings = if heard.waits {
+            let message = if scripts.is_crowded() {
+                format!("{AWAITED} there is room to run its `fn` terms: {CROWDED}")
+            } else {
+                let seconds = CALL_TIMEOUT.as_secs();
+                format!(
+                    "{AWAITED} its `fn` terms have answered, which may take each up to {seconds} s."
+                )
+            };
+            self.awaiting(loaded, one, last, message)
+        } else {
+            heard.made
+        };
+        Judged {
+            basis,
+            waits: heard.waits,
+            findings,
+        }
+    }
+
+    /// What a campaign that waits last held, and what it is waiting for.
+    fn awaiting(
+        &self,
+        loaded: &Loaded<'_>,
+        one: &Apart,
+        last: Option<Judged>,
+        message: String,
+    ) -> Vec<(String, Finding)> {
+        let last = last.map_or_else(Vec::new, |last| last.findings);
+        let mut findings = self.standing(loaded, one, last);
+        findings.retain(|(_, finding)| !finding.message.starts_with(AWAITED));
+        findings.push(self.campaign_notice(loaded, &one.id, message));
+        findings
+    }
+
+    /// What is left of a campaign's findings under the policy as it is now: those of the
+    /// objectives it still has, each pointing at where the manifest states it today.
+    fn standing(
+        &self,
+        loaded: &Loaded<'_>,
+        one: &Apart,
+        findings: Vec<(String, Finding)>,
+    ) -> Vec<(String, Finding)> {
+        let own = format!("campaign/{}", one.id);
+        let objectives: HashSet<String> = one
+            .policy
+            .campaign_rules
+            .iter()
+            .flat_map(|rule| &rule.objectives)
+            .map(|objective| format!("{own}/{}", objective.id))
+            .collect();
+        findings
+            .into_iter()
+            .filter(|(_, finding)| {
+                finding.fingerprint.is_none() || objectives.contains(&finding.code)
+            })
+            .map(|(file, finding)| {
+                if finding.fingerprint.is_none() {
+                    let site = self.campaign_site(&one.id);
+                    return self.manifest_finding(site, &loaded.config_path, finding);
+                }
+                let rule_site = self.rule_site(&finding.code);
+                (
+                    file,
+                    Finding {
+                        rule_site,
+                        ..finding
+                    },
+                )
             })
             .collect()
     }
+
+    fn campaign_site(&self, campaign: &str) -> Option<ManifestSite> {
+        self.manifest_site(&[Segment::from(CAMPAIGNS), Segment::from(campaign)])
+    }
+
+    /// Something to know of a campaign that `check` does not fail on, or cannot be asked here.
+    fn campaign_notice(
+        &self,
+        loaded: &Loaded<'_>,
+        campaign: &str,
+        message: String,
+    ) -> (String, Finding) {
+        let finding = Finding {
+            severity: Severity::Information,
+            code: format!("campaign/{campaign}"),
+            message,
+            ..Finding::default()
+        };
+        self.manifest_finding(self.campaign_site(campaign), &loaded.config_path, finding)
+    }
+
+    /// The campaigns could not be evaluated at all: `check` fails with the same sentence.
+    fn campaigns_failed(&self, loaded: &Loaded<'_>, message: String) -> (String, Finding) {
+        let finding = Finding {
+            code: CAMPAIGNS.to_owned(),
+            message,
+            ..Finding::default()
+        };
+        let site = self.manifest_site(&[Segment::from(CAMPAIGNS)]);
+        self.manifest_finding(site, &loaded.config_path, finding)
+    }
+
+    fn evaluate_campaigns<'f, T>(
+        &self,
+        loaded: &Loaded<'_>,
+        family: &'f CampaignPolicy,
+        read: &dyn Fn(&str) -> Reading,
+        ask: impl FnOnce(&[CampaignEvaluation<'f>]) -> T,
+    ) -> Result<T, String> {
+        let projects = || {
+            let root = Path::new(&self.repo_root);
+            let collation = self.composition.collation;
+            list_workspace_projects(root, &self.settings.roots, collation)
+                .map(|found| {
+                    found
+                        .into_iter()
+                        .map(|one| Project {
+                            name: one.name,
+                            root: one.root,
+                        })
+                        .collect()
+                })
+                .map_err(|error| error.to_string())
+        };
+        evaluate_campaigns_use_case(
+            &loaded.policy,
+            family,
+            &self.seen,
+            &Readers {
+                text_of: &|file| read(file).0,
+                facts_of: &|file| read(file).1,
+                file_system: self.composition.overlay,
+                collation: self.composition.collation,
+            },
+            &projects,
+        )
+        .map(|evaluations| ask(&evaluations))
+        .map_err(|error| error.to_string())
+    }
+
+    /// Every hit in window, where it was found, and what else `check` says of each campaign, on
+    /// the key that states it.
+    fn campaign_findings(
+        &self,
+        loaded: &Loaded<'_>,
+        family: &CampaignPolicy,
+        read: &dyn Fn(&str) -> Reading,
+    ) -> Vec<(String, Finding)> {
+        let found = self.evaluate_campaigns(loaded, family, read, |evaluations| {
+            let reported = report_campaigns_use_case(family, loaded.policy.now, evaluations);
+            let mut out: Vec<(String, Finding)> = reported
+                .hits
+                .iter()
+                .map(|one| self.hit_finding(loaded, one, read))
+                .collect();
+            out.extend(said_of(&reported).into_iter().map(|said| {
+                let (file, notice) = self.campaign_notice(loaded, &said.campaign, said.message);
+                if !said.fails {
+                    return (file, notice);
+                }
+                let finding = Finding {
+                    severity: Severity::Error,
+                    ratchet: Some(notice.code.clone()),
+                    ..notice
+                };
+                (file, finding)
+            }));
+            out
+        });
+        found.unwrap_or_else(|message| vec![self.campaigns_failed(loaded, message)])
+    }
+
+    /// A hit the ledger does not carry fails `check`; one it carries is what the campaign has
+    /// left to do.
+    fn hit_finding(
+        &self,
+        loaded: &Loaded<'_>,
+        one: &LedgeredHit<'_>,
+        read: &dyn Fn(&str) -> Reading,
+    ) -> (String, Finding) {
+        let violation = &one.hit.violation;
+        let reported = ReportedViolation::of(violation, false);
+        let range = one.hit.range.map_or_else(
+            || LineIndex::new(&read(&violation.file).0).first_line(),
+            |range| Range::new(position_of(range.start), position_of(range.end)),
+        );
+        let finding = Finding {
+            severity: if one.ledgered {
+                Severity::Information
+            } else {
+                Severity::Error
+            },
+            ledgered: one.ledgered,
+            ..self.finding_of(&reported, range, None)
+        };
+        // A sector no file is in has none to be shown on.
+        if violation.file.is_empty() {
+            return self.manifest_finding(finding.rule_site.clone(), &loaded.config_path, finding);
+        }
+        (self.absolute(&violation.file), finding)
+    }
+
+    /// Where a file stands in each campaign selecting it, and what is left to do there.
+    pub fn campaign_lines(&self, file: &str) -> Vec<String> {
+        let Some((loaded, split)) = self
+            .loaded
+            .as_ref()
+            .and_then(|loaded| Some((loaded, loaded.campaigns.as_ref()?)))
+        else {
+            return Vec::new();
+        };
+        let selects = |family: &CampaignPolicy| {
+            family
+                .campaign_rules
+                .iter()
+                .any(|rule| rule.scope.iter().any(|pattern| pattern.test(file)))
+        };
+        let explained = |family: &CampaignPolicy, read: &dyn Fn(&str) -> Reading| {
+            self.evaluate_campaigns(loaded, family, read, |evaluations| {
+                evaluations
+                    .iter()
+                    .filter_map(|one| explain_campaign_use_case(family, one, file))
+                    .flat_map(|one| render_campaign_explanation(&one))
+                    .collect::<Vec<String>>()
+            })
+            .unwrap_or_default()
+        };
+        let mut out = Vec::new();
+        if selects(&split.typed) {
+            out.extend(explained(&split.typed, &|one| self.typed(one)));
+        }
+        let campaigns = &self.composition.campaigns;
+        for one in &split.apart {
+            if !selects(&one.policy) || !campaigns.programs.awaited(&one.asked).is_empty() {
+                continue;
+            }
+            let heard = campaigns.scripts.hearing(|| {
+                if one.reads_what_is_saved() {
+                    explained(&one.policy, &|file| self.as_saved(&loaded.policy, file))
+                } else {
+                    explained(&one.policy, &|file| self.typed(file))
+                }
+            });
+            if !heard.waits {
+                out.extend(heard.made);
+            }
+        }
+        out
+    }
+}
+
+fn whole_of(violation: &ReportedViolation) -> Violation {
+    Violation {
+        kind: violation.kind,
+        rule_name: violation.rule_name.clone(),
+        message: violation.message.clone(),
+        file: violation.file.clone(),
+        subject: violation.subject.clone(),
+    }
+}
+
+/// A syntax match's position, which is the protocol's. A report may carry line or column -1 where
+/// it means the file.
+fn position_of(at: SyntaxPosition) -> Position {
+    let unsigned = |value: i64| u32::try_from(value.max(0)).unwrap_or(u32::MAX);
+    Position::new(unsigned(at.line), unsigned(at.column))
 }
 
 /// What one evaluation found, and what outside the walk it depended on.
@@ -928,10 +1799,18 @@ impl Found {
     }
 }
 
-/// Whether `path` is `file`, or a folder it is under.
-fn is_or_holds(path: &str, file: &str) -> bool {
-    file.strip_prefix(path)
-        .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
+/// A path with every link in it followed; of one that is not there, what there is of its folder.
+fn real_path_of(absolute: &str) -> String {
+    let real = |path: &str| {
+        let real = std::fs::canonicalize(path).ok()?;
+        real.to_str().map(ToOwned::to_owned)
+    };
+    real(absolute)
+        .or_else(|| {
+            let folder = real(&paths::dirname(absolute))?;
+            Some(format!("{folder}/{}", paths::basename(absolute)))
+        })
+        .unwrap_or_else(|| absolute.to_owned())
 }
 
 fn is_folder(absolute: &str) -> bool {
@@ -965,6 +1844,13 @@ fn origin_of(error: &LoadError, config_path: &str) -> String {
 
 fn is_manifest_file(file: &str) -> bool {
     [".yaml", ".yml", ".json", ".mjs"]
+        .iter()
+        .any(|extension| file.ends_with(extension))
+}
+
+/// Whether a file is JavaScript the engine runs.
+fn is_script(file: &str) -> bool {
+    [".mjs", ".js"]
         .iter()
         .any(|extension| file.ends_with(extension))
 }
@@ -1020,6 +1906,7 @@ struct Placer<'p, 'a> {
     policy: &'p LoadedPolicy<'a>,
     file: &'p str,
     sites: &'p Sites,
+    text: &'p str,
     lines: &'p LineIndex<'p>,
 }
 
@@ -1121,7 +2008,11 @@ impl Placer<'_, '_> {
                     .into_iter()
                     .collect()
             }
-            ViolationKind::Structure | ViolationKind::Campaign | ViolationKind::Cargo => Vec::new(),
+            ViolationKind::Cargo => cargo_spots(self.text, violation.subject.as_deref())
+                .into_iter()
+                .map(|span| (self.range(span), None))
+                .collect(),
+            ViolationKind::Structure | ViolationKind::Campaign => Vec::new(),
         };
         if spots.is_empty() {
             return vec![(self.lines.first_line(), None)];
@@ -1217,14 +2108,11 @@ impl Placer<'_, '_> {
             .into_iter()
             .map(|range| Finding {
                 range,
-                severity: DiagnosticSeverity::WARNING,
+                severity: Severity::Warning,
                 code: UNRESOLVED.to_owned(),
                 message: format!("{} does not resolve: {}", edge.specifier, edge.detail),
-                rule_site: None,
-                fingerprint: None,
                 specifier: Some(edge.specifier.clone()),
-                ratchet: None,
-                fix: None,
+                ..Finding::default()
             })
             .collect()
     }

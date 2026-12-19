@@ -10,6 +10,12 @@ use crate::modules::ledgers::domain::ports::clients::MeasureCommandsClient;
 /// and measures nothing.
 const MAX_BUFFER: usize = 64 * 1024 * 1024;
 
+/// What a measure command may print.
+pub const LIMITS: PrintLimits = PrintLimits {
+    stdout: MAX_BUFFER,
+    stderr: Some(MAX_BUFFER),
+};
+
 pub struct MeasureCommandsLive {
     repo_root: String,
     max_buffer: usize,

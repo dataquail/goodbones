@@ -112,6 +112,11 @@ impl Server {
         self.until(2);
     }
 
+    /// Closes the server's stdin, as an editor that is gone does.
+    fn hang_up(&mut self) {
+        self.child.stdin = None;
+    }
+
     fn exited(&mut self) -> Option<i32> {
         let start = Instant::now();
         while start.elapsed() < PATIENCE {
@@ -212,4 +217,138 @@ fn a_root_with_raw_brackets_is_opened() {
     std::fs::write(root.join("architecture.yaml"), MANIFEST).unwrap();
     let mut server = Server::start();
     server.initialize(&root);
+}
+
+/// A campaign whose command never ends, and leaves a child of its own behind.
+const HANGS: &str = "campaigns:
+  type-errors:
+    why: w
+    how: h
+    scope: [\"src/**\"]
+    staleAfter: 30d
+    objectives:
+      tsc:
+        intent: None.
+        holdout: match
+        match: { report: { command: sh hangs.sh, format: tsc } }
+        probes: { fires: [{ path: src/a.ts, report: [{ line: 1, code: TS1, message: m }] }] }
+";
+
+fn alive(pid: &str) -> bool {
+    let out = Command::new("ps")
+        .args(["-o", "state=", "-p", pid.trim()])
+        .output()
+        .unwrap();
+    !out.stdout.is_empty() && !out.stdout.starts_with(b"Z")
+}
+
+fn until(what: &str, holds: impl Fn() -> bool) {
+    let start = Instant::now();
+    while !holds() {
+        assert!(start.elapsed() < PATIENCE, "never: {what}");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn a_command_does_not_outlive_the_server_however_it_ends() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().canonicalize().unwrap();
+    std::fs::create_dir(root.join("src")).unwrap();
+    std::fs::write(root.join("architecture.yaml"), format!("{MANIFEST}{HANGS}")).unwrap();
+    std::fs::write(root.join("tsconfig.json"), "{}").unwrap();
+    std::fs::write(
+        root.join("hangs.sh"),
+        "sleep 600 & echo $! $$ > pids.tmp; mv pids.tmp pids; wait\n",
+    )
+    .unwrap();
+    let exit = framed(&json!({ "jsonrpc": "2.0", "method": "exit" }));
+    let shutdown = framed(&json!({ "jsonrpc": "2.0", "id": 9, "method": "shutdown" }));
+    for end in ["stdin", "exit", "shutdown"] {
+        let mut server = Server::start();
+        server.initialize(&root);
+        until("the command starts", || root.join("pids").exists());
+        let pids = std::fs::read_to_string(root.join("pids")).unwrap();
+        let pids: Vec<&str> = pids.split_whitespace().collect();
+        assert!(pids.iter().all(|pid| alive(pid)), "{end}");
+        match end {
+            "stdin" => server.hang_up(),
+            "exit" => server.send(&exit),
+            _ => {
+                server.send(&shutdown);
+                server.until(9);
+                // Gone already, whenever the client gets to `exit`.
+                until("gone at shutdown", || pids.iter().all(|pid| !alive(pid)));
+                server.send(&exit);
+            }
+        }
+        assert_eq!(server.exited(), Some(0), "{end}");
+        until(end, || pids.iter().all(|pid| !alive(pid)));
+        std::fs::remove_file(root.join("pids")).unwrap();
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn of_two_keys_alike_a_no_keeps_every_command_from_running() {
+    let campaign = "campaigns:
+  type-errors:
+    why: The types hold.
+    how: Fix the type.
+    scope: [\"src/**\"]
+    staleAfter: 30d
+    objectives:
+      tsc:
+        intent: Nothing fails to check.
+        holdout: match
+        match: { report: { command: touch ran, format: tsc } }
+        probes: { fires: [{ path: src/a.ts, report: [{ line: 1, code: TS1, message: m }] }] }
+tree:
+";
+    for (options, runs) in [
+        (
+            r#"{"roots":["src"],"commands":false,"commands":true}"#,
+            false,
+        ),
+        (
+            r#"{"roots":["src"],"commands":true,"commands":false}"#,
+            false,
+        ),
+        (r#"{"roots":["src"],"commands":true,"commands":true}"#, true),
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().canonicalize().unwrap();
+        std::fs::create_dir(root.join("src")).unwrap();
+        std::fs::write(root.join("src/a.ts"), "export const a = 1;\n").unwrap();
+        std::fs::write(
+            root.join("architecture.yaml"),
+            MANIFEST.replace("tree:\n", campaign),
+        )
+        .unwrap();
+        std::fs::write(root.join("tsconfig.json"), "{}").unwrap();
+        let mut server = Server::start();
+        let initialize = format!(
+            r#"{{"jsonrpc":"2.0","id":1,"method":"initialize","params":{{"capabilities":{{}},"rootUri":"file://{}","initializationOptions":{options}}}}}"#,
+            root.to_string_lossy()
+        );
+        server.send(&format!(
+            "Content-Length: {}\r\n\r\n{initialize}",
+            initialize.len()
+        ));
+        server.until(1);
+        server.send(&framed(
+            &json!({ "jsonrpc": "2.0", "method": "initialized", "params": {} }),
+        ));
+        let start = Instant::now();
+        let waited = if runs {
+            PATIENCE
+        } else {
+            Duration::from_millis(500)
+        };
+        while start.elapsed() < waited && !root.join("ran").exists() {
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        assert_eq!(root.join("ran").exists(), runs, "{options}");
+    }
 }

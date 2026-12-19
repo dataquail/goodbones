@@ -8,7 +8,6 @@ use std::collections::HashMap;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
-use std::time::Instant;
 
 use goodbones_core::kernel::facts::SourceFacts;
 use goodbones_core::kernel::paths;
@@ -18,10 +17,10 @@ use goodbones_core::ports::{ModuleManifest, ModuleReader};
 
 use crate::bounds::{Bounds, THREAD_STACK_BYTES};
 use crate::error::JsError;
-use crate::infrastructure::{ConsoleLive, ModuleFilesLive};
-use crate::ports::{Console, ModuleFiles, Stamp};
-use crate::quarantine::Quarantine;
-use crate::sandbox::{Setup, Shared, contained, run};
+use crate::infrastructure::{ConsoleLive, ModuleFilesLive, StopwatchLive};
+use crate::ports::{Console, ModuleFiles, Stamp, Stopwatch};
+use crate::quarantine::{Alive, Held, Quarantine};
+use crate::sandbox::{Setup, Shared, contained, note_names, run};
 use crate::wire::{Answer, Done, Exported, FunctionId, Job, ModuleId};
 
 /// What an engine is built from.
@@ -30,6 +29,8 @@ pub struct JsOptions {
     pub repo_root: String,
     pub files: Arc<dyn ModuleFiles>,
     pub console: Arc<dyn Console>,
+    /// What the time in `bounds` is read from.
+    pub stopwatch: Arc<dyn Stopwatch>,
     /// The locale `localeCompare` orders by, as `Collation::locale` gives it.
     pub locale: Option<String>,
     pub bounds: Bounds,
@@ -38,12 +39,13 @@ pub struct JsOptions {
 }
 
 impl JsOptions {
-    /// The disk, standard error and the bounds as they are.
+    /// The disk, standard error, the clock and the bounds as they are.
     pub fn live(repo_root: &str, locale: Option<&str>) -> Self {
         Self {
             repo_root: repo_root.to_owned(),
             files: Arc::new(ModuleFilesLive),
             console: Arc::new(ConsoleLive),
+            stopwatch: Arc::new(StopwatchLive),
             locale: locale.map(ToOwned::to_owned),
             bounds: Bounds::default(),
             quarantine: Quarantine::new(),
@@ -68,6 +70,7 @@ pub struct CallInput<'i> {
 struct Thread {
     jobs: Sender<Job>,
     done: Receiver<Result<Done, JsError>>,
+    alive: Alive,
 }
 
 #[derive(Default)]
@@ -95,9 +98,10 @@ pub struct JsEngine {
 
 impl JsEngine {
     pub fn new(options: JsOptions) -> Self {
+        let shared = Arc::new(Shared::new(Arc::clone(&options.stopwatch)));
         Self {
             options,
-            shared: Arc::new(Shared::new()),
+            shared,
             state: RefCell::default(),
         }
     }
@@ -111,6 +115,19 @@ impl JsEngine {
             .push((path.to_owned(), stamp));
     }
 
+    /// Every file that can change what a module answers, and what it was as it was read: those
+    /// named to [`JsEngine::watch`], and each module asked for so far, by its real path and by
+    /// every other name it was reached by. One that was not there is among them.
+    pub fn files(&self) -> Vec<(String, Option<Stamp>)> {
+        self.files_of(&self.state.borrow())
+    }
+
+    fn files_of(&self, state: &State) -> Vec<(String, Option<Stamp>)> {
+        let mut files = self.shared.loaded();
+        files.extend(state.watched.iter().cloned());
+        files
+    }
+
     /// Evaluates the module at an absolute path, once.
     pub fn import(&self, path: &str) -> Result<ModuleId, JsError> {
         let files = self.options.files.as_ref();
@@ -120,15 +137,17 @@ impl JsEngine {
                 self.options.repo_root
             ))
         })?;
+        note_names(&self.shared, files, path);
         let real =
             contained(files, &root, path).map_err(|detail| JsError::Refused(detail).printable())?;
         if let Some(known) = self.state.borrow().modules.get(&real) {
             return Ok(*known);
         }
         self.refuse_failed()?;
-        if let Some(held) = self.options.quarantine.holds(&real, files) {
-            self.state.borrow_mut().failed = Some(held.clone());
-            return Err(held);
+        let held = self.options.quarantine.holds(&real, files);
+        if let Some(held) = held.filter(|one| !one.in_a_call) {
+            self.state.borrow_mut().failed = Some(held.error.clone());
+            return Err(held.error);
         }
         self.start(root)?;
         let what = format!("the module {}", json_quote(&self.shown(path)));
@@ -169,6 +188,28 @@ impl JsEngine {
         self.state.borrow().inline.get(name).copied()
     }
 
+    /// Whether nothing more is run in this engine.
+    pub fn has_failed(&self) -> bool {
+        self.state.borrow().failed.is_some()
+    }
+
+    /// The module a function came from and why it is not called, when the module is in quarantine.
+    pub fn held(&self, function: FunctionId) -> Option<(String, JsError)> {
+        let entry = self.entry_of_function(function);
+        let files = self.options.files.as_ref();
+        let held = self.options.quarantine.holds(&entry, files)?;
+        Some((entry, held.error))
+    }
+
+    fn entry_of_function(&self, function: FunctionId) -> String {
+        let state = self.state.borrow();
+        state
+            .functions
+            .get(&function.0)
+            .cloned()
+            .unwrap_or_default()
+    }
+
     /// Calls a function with one file. `what` names it in an error: its `module#export`.
     pub fn call(
         &self,
@@ -176,13 +217,22 @@ impl JsEngine {
         what: &str,
         input: &CallInput<'_>,
     ) -> Result<Answer, JsError> {
-        let entry = self
-            .state
-            .borrow()
-            .functions
-            .get(&function.0)
-            .cloned()
-            .unwrap_or_default();
+        self.refuse_failed()?;
+        match self.held(function) {
+            Some((_, error)) => Err(error),
+            None => self.probe(function, what, input),
+        }
+    }
+
+    /// The same, of a module held since a call too: a policy that is loaded again asks its
+    /// probes again, which are not what the module ran out of time on.
+    pub fn probe(
+        &self,
+        function: FunctionId,
+        what: &str,
+        input: &CallInput<'_>,
+    ) -> Result<Answer, JsError> {
+        let entry = self.entry_of_function(function);
         let what = format!("the function {}", json_quote(what));
         let job = Job::Call {
             function,
@@ -227,6 +277,7 @@ impl JsEngine {
         if state.thread.is_some() {
             return Ok(());
         }
+        self.options.quarantine.admits()?;
         let (jobs, jobs_in) = channel();
         let (done_out, done) = channel();
         let setup = Setup {
@@ -238,36 +289,47 @@ impl JsEngine {
             shared: Arc::clone(&self.shared),
         };
         self.shared
-            .set_deadline(Instant::now() + self.options.bounds.call_timeout);
+            .set_deadline(self.shared.now() + self.options.bounds.call_timeout);
+        let token = Arc::new(());
+        let alive = Arc::downgrade(&token);
         std::thread::Builder::new()
             .name("goodbones-js".to_owned())
             .stack_size(THREAD_STACK_BYTES)
-            .spawn(move || run(setup, &jobs_in, &done_out))
+            .spawn(move || {
+                // Held until the module, and all that is left of it, is gone.
+                let _token = token;
+                run(setup, &jobs_in, &done_out);
+            })
             .map_err(|error| JsError::Stopped(format!("its thread: {error}")))?;
-        state.thread = Some(Thread { jobs, done });
+        state.thread = Some(Thread { jobs, done, alive });
         Ok(())
     }
 
     /// Sends a job and waits until it is done or out of time.
     fn ask(&self, job: Job, what: &str, entry: &str) -> Result<Done, JsError> {
         self.refuse_failed()?;
+        let in_a_call = matches!(job, Job::Call { .. });
         let answered = self.answered(job, what).map_err(JsError::printable);
         if let Err(error @ (JsError::TimedOut { .. } | JsError::Stopped(_))) = &answered {
-            self.fail(error, entry);
+            self.fail(error, entry, in_a_call);
         }
         answered
     }
 
-    /// Nothing more runs in this engine, and a module that timed out is held out of the next.
-    fn fail(&self, error: &JsError, entry: &str) {
+    /// Nothing more runs in this engine, and what timed out is held out of the next.
+    fn fail(&self, error: &JsError, entry: &str, in_a_call: bool) {
         let mut state = self.state.borrow_mut();
         state.failed = Some(error.clone());
         // Dropping the channels ends the thread once it comes back, if it ever does.
-        state.thread = None;
+        let alive = state.thread.take().map(|thread| thread.alive);
         if matches!(error, JsError::TimedOut { .. }) {
-            let mut files = self.shared.loaded();
-            files.extend(state.watched.iter().cloned());
-            self.options.quarantine.hold(entry, files, error.clone());
+            self.options.quarantine.hold(Held {
+                entry: entry.to_owned(),
+                files: self.files_of(&state),
+                error: error.clone(),
+                in_a_call,
+                thread: alive.unwrap_or_default(),
+            });
         }
     }
 
@@ -277,19 +339,24 @@ impl JsEngine {
         let thread = state.thread.as_ref().ok_or_else(stopped)?;
         let bounds = self.options.bounds;
         self.shared.interrupted.store(false, Ordering::SeqCst);
-        self.shared
-            .set_deadline(Instant::now() + bounds.call_timeout);
+        let deadline = self.shared.now() + bounds.call_timeout;
+        self.shared.set_deadline(deadline);
         thread.jobs.send(job).map_err(|_| stopped())?;
-        match thread
-            .done
-            .recv_timeout(bounds.call_timeout + bounds.abandon_grace)
-        {
-            Ok(done) => done,
-            Err(RecvTimeoutError::Timeout) => Err(JsError::TimedOut {
-                what: what.to_owned(),
-                limit: bounds.call_timeout,
-            }),
-            Err(RecvTimeoutError::Disconnected) => Err(stopped()),
+        let abandoned = deadline + bounds.abandon_grace;
+        loop {
+            let left = abandoned.saturating_duration_since(self.shared.now());
+            match thread.done.recv_timeout(left) {
+                Ok(done) => return done,
+                // Waited for by the process's clock, and judged by the one it was given.
+                Err(RecvTimeoutError::Timeout) if self.shared.now() < abandoned => {}
+                Err(RecvTimeoutError::Timeout) => {
+                    return Err(JsError::TimedOut {
+                        what: what.to_owned(),
+                        limit: bounds.call_timeout,
+                    });
+                }
+                Err(RecvTimeoutError::Disconnected) => return Err(stopped()),
+            }
         }
     }
 }

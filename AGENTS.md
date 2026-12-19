@@ -540,6 +540,15 @@ parity contract and the conventions. Read it before touching `crates/`.
   core names no other crate; a family or pack names the core (and `goodbones-js` where it runs
   user code); the two hosts (`goodbones-cli`, bin `architecture`, and `goodbones-lsp`) never name
   each other. The root `architecture.yaml` stays scoped to `^packages/`.
+- **The `cargo` family is the one thing a manifest may say that only the Rust engine reads**
+  (ADR 3, "The cargo family"): a top-level `cargo` and a `cargo` on a tree node, over the
+  workspace's `Cargo.toml` files. The npm packages refuse both, and
+  `e2e/src/scenarios/cargo.test.ts` pins each side. Its schemas are in
+  `crates/goodbones-cargo/schema/`, derived from the published TypeScript ones, so a change to
+  either under `packages/core/schema/` is followed by `UPDATE_SCHEMA=1 cargo test -p
+goodbones-cargo --test schema`. A family adds a field to a tree node through
+  `ManifestExtension::node_fields`, and the CLI's verbs share `evaluation.rs`, which is where a
+  family's findings join the tree's.
 - **Commands.** `pnpm run check:rust` runs rustfmt's check, clippy over every target with
   warnings denied, and the tests, all with `--locked`; `precommit` runs it after the Nx targets,
   and CI's `rust` job runs it on every pull request and on `main`. `cargo fmt` fixes formatting.

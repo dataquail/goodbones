@@ -10,6 +10,16 @@ pub trait FileSystem {
     fn read_text(&self, path: &str) -> Result<String, ReadError>;
     /// The names in a folder, sorted. Empty when the folder is absent.
     fn list(&self, dir: &str) -> Vec<String>;
+    /// Whether the path is itself a symbolic link, which a walk must not follow: a link may lead
+    /// back to a folder above it. `false` where the tree tells no link from what it names.
+    fn is_link(&self, _path: &str) -> bool {
+        false
+    }
+    /// The path with the symbolic links in it followed, so that two names of one file are equal.
+    /// The path as it is where that is unknown, or leads out of the repository.
+    fn real_path(&self, path: &str) -> String {
+        path.to_owned()
+    }
 }
 
 /// Why a file could not be read. The manifest reader words it as Node's `String(error)` for

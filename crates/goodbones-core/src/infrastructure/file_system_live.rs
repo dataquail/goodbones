@@ -60,6 +60,21 @@ impl FileSystem for FileSystemLive {
         names.sort_by(|left, right| crate::kernel::ordering::compare_utf16(left, right));
         names
     }
+
+    fn is_link(&self, path: &str) -> bool {
+        std::fs::symlink_metadata(self.at(path)).is_ok_and(|found| found.is_symlink())
+    }
+
+    fn real_path(&self, path: &str) -> String {
+        let real = self.at(path).canonicalize().ok();
+        let root = self.repo_root.canonicalize().ok();
+        real.zip(root)
+            .and_then(|(real, root)| {
+                let inside = real.strip_prefix(root).ok()?;
+                Some(inside.to_string_lossy().into_owned())
+            })
+            .unwrap_or_else(|| path.to_owned())
+    }
 }
 
 #[cfg(test)]
@@ -88,6 +103,21 @@ mod tests {
             fs.read_text(&absolute.to_string_lossy()).as_deref(),
             Ok("a")
         );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_link_is_told_from_the_folder_it_names() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::create_dir(dir.path().join("real")).unwrap();
+        std::os::unix::fs::symlink(dir.path(), dir.path().join("real/up")).unwrap();
+        let fs = FileSystemLive::new(dir.path());
+        assert!(fs.is_link("real/up"));
+        assert!(!fs.is_link("real"));
+        assert!(!fs.is_link("nowhere"));
+        std::fs::write(dir.path().join("real/a"), "").unwrap();
+        assert_eq!(fs.real_path("real/up/real/a"), "real/a");
+        assert_eq!(fs.real_path("nowhere/a"), "nowhere/a");
     }
 
     #[test]

@@ -9,11 +9,11 @@ use serde::{Deserialize, Serialize};
 
 use crate::kernel::errors::ConfigInvalid;
 use crate::kernel::facts::{BindingKind, DeclarationKind, MemberSubject};
-use crate::kernel::manifest_path::{ManifestLocator, Segment, render_manifest_path};
+use crate::kernel::manifest_path::{ManifestLocator, ManifestPath, Segment, render_manifest_path};
 use crate::kernel::paths;
 use crate::kernel::value::{Object, Value, json_quote};
 use crate::modules::manifest::domain::expand::{Substitution, expand_manifest, origin_of};
-use crate::modules::manifest::domain::schema::{Issue, Schema, check, optional, required};
+use crate::modules::manifest::domain::schema::{Field, Issue, Schema, check, optional, required};
 use crate::ports::ExportFix;
 #[cfg(doc)]
 use crate::ports::ResolveScope;
@@ -593,6 +593,11 @@ pub trait ManifestExtension {
     fn id(&self) -> &str;
     /// The top-level keys of the manifest this family owns.
     fn manifest_keys(&self) -> Vec<String>;
+    /// The fields this family adds to a tree node, checked where the core checks its own and
+    /// handed to the family's `load` placed (`PlacedNode`). None by default.
+    fn node_fields(&self) -> Vec<Field> {
+        Vec::new()
+    }
     /// Decodes the claimed keys that were present, after `include` and `defs`/`use`. Failure is a
     /// list of lines rendered through `describe`.
     fn decode(&self, slice: &Object, describe: &Describe<'_>) -> Result<Box<dyn Any>, Vec<String>>;
@@ -605,11 +610,21 @@ pub struct UninstalledExtension {
     pub install: String,
 }
 
+/// A tree node's fields that one family claims, and where the node is written.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ClaimedNode {
+    pub path: ManifestPath,
+    pub fields: Object,
+}
+
 /// What `decode_manifest` hands back.
 pub struct DecodedManifest {
     pub manifest: Manifest,
     /// What each family the core does not own decoded, by the extension's id.
     pub extensions: Vec<(String, Box<dyn Any>)>,
+    /// The tree nodes that state a field of a family the core does not own, by the extension's
+    /// id, for each family that claims one.
+    pub nodes: Vec<(String, Vec<ClaimedNode>)>,
     /// Forms that still load but are on their way out.
     pub notices: Vec<String>,
     /// Every `use` the expansion replaced.
@@ -825,6 +840,80 @@ fn refused(config_path: &str, detail: String) -> ConfigInvalid {
     }
 }
 
+/// Takes the named fields off every node of a tree, and answers the nodes that had any.
+fn take_node_fields(
+    nodes: &Object,
+    at: &[Segment],
+    names: &[&'static str],
+    claimed: &mut Vec<ClaimedNode>,
+) -> Object {
+    nodes
+        .iter()
+        .map(|(key, node)| {
+            let Value::Object(node) = node else {
+                return (key.clone(), node.clone());
+            };
+            let mut path = at.to_vec();
+            path.push(Segment::from(key.as_str()));
+            let mut rest = node.clone();
+            let mut fields = Object::new();
+            for name in names {
+                if let Some(value) = rest.remove(name) {
+                    fields.insert(*name, value);
+                }
+            }
+            if !fields.is_empty() {
+                claimed.push(ClaimedNode {
+                    path: path.clone(),
+                    fields,
+                });
+            }
+            if let Some(Value::Object(children)) = node.get("children") {
+                path.push(Segment::from("children"));
+                let children = take_node_fields(children, &path, names, claimed);
+                rest.insert("children", Value::Object(children));
+            }
+            (key.clone(), Value::Object(rest))
+        })
+        .collect()
+}
+
+/// The fields each family adds to a tree node, refused when the core or another family already
+/// has one by that name.
+fn claimed_node_fields(
+    config_path: &str,
+    extensions: &[&dyn ManifestExtension],
+) -> Result<Vec<(String, Vec<Field>)>, ConfigInvalid> {
+    let mut taken: Vec<(&'static str, String)> = match node_schema() {
+        Schema::Struct(fields) => fields
+            .iter()
+            .map(|field| (field.name, "core".to_owned()))
+            .collect(),
+        _ => Vec::new(),
+    };
+    let mut out = Vec::new();
+    for extension in extensions {
+        let fields = extension.node_fields();
+        for field in &fields {
+            if let Some((_, already)) = taken.iter().find(|(name, _)| *name == field.name) {
+                return Err(refused(
+                    config_path,
+                    format!(
+                        "two loaded families both claim the tree node key `{}` (\"{already}\" and \"{}\"). Load one of them.",
+                        field.name,
+                        extension.id()
+                    ),
+                ));
+            }
+            taken.push((field.name, extension.id().to_owned()));
+        }
+        if !fields.is_empty() {
+            out.push((extension.id().to_owned(), fields));
+        }
+    }
+    Ok(out)
+}
+
 /// Expands, splits off the families the core does not own, and decodes what is left.
 pub fn decode_manifest(
     config_path: &str,
@@ -906,8 +995,34 @@ pub fn decode_manifest(
     let (core, member_notices) = normalize_legacy_members(core);
     notices.extend(member_notices);
 
+    let mut core = core;
+    let mut nodes: Vec<(String, Vec<ClaimedNode>)> = Vec::new();
+    let node_fields = claimed_node_fields(config_path, options.extensions)?;
+    for (id, fields) in &node_fields {
+        let names: Vec<&'static str> = fields.iter().map(|field| field.name).collect();
+        let mut claimed = Vec::new();
+        if let Value::Object(object) = &mut core
+            && let Some(Value::Object(tree)) = object.get("tree")
+        {
+            let rest = take_node_fields(tree, &[Segment::from("tree")], &names, &mut claimed);
+            object.insert("tree", Value::Object(rest));
+        }
+        nodes.push((id.clone(), claimed));
+    }
+
     let mut issues: Vec<Issue> = Vec::new();
     check(&manifest_schema(), &core, &[], &mut issues);
+    for ((_, fields), (_, claimed)) in node_fields.iter().zip(&nodes) {
+        for node in claimed {
+            for field in fields {
+                if let Some(value) = node.fields.get(field.name) {
+                    let mut path = node.path.clone();
+                    path.push(Segment::from(field.name));
+                    check(&field.schema, value, &path, &mut issues);
+                }
+            }
+        }
+    }
     if !issues.is_empty() {
         let lines: Vec<String> = issues
             .iter()
@@ -947,6 +1062,7 @@ pub fn decode_manifest(
     Ok(DecodedManifest {
         manifest,
         extensions: decoded_extensions,
+        nodes,
         notices,
         substitutions,
     })

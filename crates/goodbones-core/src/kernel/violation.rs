@@ -14,6 +14,8 @@ pub enum ViolationKind {
     Surface,
     Graph,
     Campaign,
+    /// What a `Cargo.toml` says (`goodbones-cargo`), a family only this engine carries (ADR 3).
+    Cargo,
 }
 
 impl ViolationKind {
@@ -27,6 +29,7 @@ impl ViolationKind {
             Self::Surface => "surface",
             Self::Graph => "graph",
             Self::Campaign => "campaign",
+            Self::Cargo => "cargo",
         }
     }
 }

@@ -5,6 +5,7 @@
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::rc::Rc;
 
+use goodbones_core::kernel::paths;
 use goodbones_core::ports::FileSystem;
 use indexmap::IndexMap;
 use syn::Item;
@@ -21,7 +22,7 @@ use crate::modules::workspace::domain::workspace_index::{
 };
 use crate::scope::{Scope, scope_of};
 use crate::syntax::{
-    has_conditional_path, has_path_attribute, is_cfg_test, name_of, path_attribute,
+    forbids_unsafe, has_conditional_path, has_path_attribute, is_cfg_test, name_of, path_attribute,
 };
 
 /// Why the index could not be read at all.
@@ -183,6 +184,8 @@ fn body_of(items: &[Item], lines: &LineTable) -> ModBody {
 struct Reader<'a> {
     fs: &'a dyn FileSystem,
     parsed: HashMap<String, Rc<ModBody>>,
+    /// Whether each file that parsed forbids unsafe code.
+    forbids: HashMap<String, bool>,
     limits: HashMap<String, Vec<IndexLimit>>,
 }
 
@@ -201,19 +204,17 @@ impl Reader<'_> {
         if let Some(found) = self.parsed.get(file) {
             return Rc::clone(found);
         }
-        let body = self
-            .fs
-            .read_text(file)
-            .ok()
-            .and_then(|text| {
-                syn::parse_file(&text).ok().map(|parsed| {
-                    Rc::new(ModBody {
-                        test: is_cfg_test(&parsed.attrs),
-                        ..body_of(&parsed.items, &LineTable::new(&text))
-                    })
-                })
-            })
-            .unwrap_or_default();
+        let mut body = Rc::default();
+        if let Ok(text) = self.fs.read_text(file)
+            && let Ok(parsed) = syn::parse_file(&text)
+        {
+            body = Rc::new(ModBody {
+                test: is_cfg_test(&parsed.attrs),
+                ..body_of(&parsed.items, &LineTable::new(&text))
+            });
+            self.forbids
+                .insert(file.to_owned(), forbids_unsafe(&parsed.attrs));
+        }
         self.parsed.insert(file.to_owned(), Rc::clone(&body));
         body
     }
@@ -480,15 +481,19 @@ fn crate_targets(
     dir: &str,
     package: &PackageSection,
     limits: &mut Vec<String>,
+    outside: &mut Vec<String>,
 ) -> Vec<(TargetKind, String, String)> {
     let mut targets = Vec::new();
     for (kind, name, root) in written_targets(fs, dir, package) {
         match inside(&root) {
             Some(root) => targets.push((kind, name, root)),
-            None => limits.push(format!(
-                "the {} target `{name}` has its root outside the repository",
-                kind.as_str()
-            )),
+            None => {
+                limits.push(format!(
+                    "the {} target `{name}` has its root outside the repository",
+                    kind.as_str()
+                ));
+                outside.push(paths::normalize(&root));
+            }
         }
     }
     targets
@@ -575,6 +580,30 @@ fn written_targets(
         targets.push((TargetKind::Build, "build-script-build".to_owned(), root));
     }
     targets
+}
+
+/// The limits on a manifest, each with the manifest it is on.
+fn unread_of(dir: &str, limits: &[String]) -> Vec<(String, String)> {
+    limits
+        .iter()
+        .map(|reason| (join(dir, "Cargo.toml"), reason.clone()))
+        .collect()
+}
+
+/// What an entry turns on, over the `[workspace.dependencies]` entry it inherits: features add
+/// up, and a member may turn the defaults back on but not off.
+fn features_of(spec: &DependencySpec, inherited: Option<&DependencySpec>) -> (Vec<String>, bool) {
+    let mut features = inherited
+        .map(|one| one.features.clone())
+        .unwrap_or_default();
+    features.extend(spec.features.iter().cloned());
+    let default_features = match inherited {
+        None => spec.default_features.unwrap_or(true),
+        Some(inherited) => {
+            inherited.default_features.unwrap_or(true) || spec.default_features == Some(true)
+        }
+    };
+    (features, default_features)
 }
 
 /// A package read, its dependencies not yet attributed.
@@ -691,6 +720,15 @@ fn path_of(fs: &dyn FileSystem, base: &str, spec: &DependencySpec) -> Option<Str
     fs.exists(&join(&dir, "Cargo.toml")).then_some(dir)
 }
 
+/// Whether the package in `dir` says `workspace = "<root>"`.
+fn names_workspace(fs: &dyn FileSystem, dir: &str, root: &str) -> bool {
+    read_manifest(fs, &join(dir, "Cargo.toml"))
+        .ok()
+        .and_then(|manifest| manifest.package?.workspace)
+        .and_then(|named| inside(&join(dir, &named)))
+        .is_some_and(|named| named == root)
+}
+
 /// The patches whose crate lies in the repository. Cargo reads them from the root of the
 /// workspace it builds, so one set applies to every package the index reads.
 fn patches_from(
@@ -756,6 +794,10 @@ pub fn read_workspace_index(
     let place = |base: &str, spec: &DependencySpec| {
         path_of(fs, base, spec).or_else(|| patch_for(&patches, spec).map(|one| one.dir.clone()))
     };
+    let mut unread: Vec<(String, String)> = root_limits
+        .iter()
+        .map(|reason| (manifest.to_owned(), reason.clone()))
+        .collect();
     let mut pending: Vec<Pending> = Vec::new();
     let mut seen: HashSet<String> = HashSet::new();
     while let Some((dir, member)) = members
@@ -776,11 +818,15 @@ pub fn read_workspace_index(
                 }
                 Err(error) => {
                     root_limits.push(error.to_string());
+                    unread.push((join(&dir, "Cargo.toml"), error.to_string()));
                     continue;
                 }
             }
         };
         let Some(package) = manifest.package else {
+            if member && dir != root_dir {
+                unread.extend(unread_of(&dir, &limits));
+            }
             continue;
         };
         let own = if member { listed.clone() } else { None };
@@ -796,12 +842,17 @@ pub fn read_workspace_index(
             match one.effective(spec) {
                 Some((base, effective)) => {
                     if let Some(found) = place(base, effective) {
-                        // A member's path dependency under the root is a member too. What `[patch]`
-                        // puts in is not: the manifest names no path.
+                        // A member's path dependency under the root is a member too, and so is one
+                        // elsewhere whose `package.workspace` names the root. What `[patch]` puts
+                        // in is not: the manifest names no path.
                         let joins = one.member
                             && effective.path.is_some()
                             && listed.as_ref().is_some_and(|workspace| {
-                                is_under(&found, &workspace.dir) && !workspace.excludes(&found)
+                                if is_under(&found, &workspace.dir) {
+                                    !workspace.excludes(&found)
+                                } else {
+                                    names_workspace(fs, &found, &workspace.dir)
+                                }
                             });
                         if joins {
                             members.push_back(found);
@@ -816,6 +867,13 @@ pub fn read_workspace_index(
                 )),
             }
         }
+        if member {
+            // The root's own limits are there already.
+            if one.dir != root_dir {
+                unread.extend(unread_of(&one.dir, &one.limits));
+            }
+            unread.extend(unread_of(&one.dir, &missing));
+        }
         one.limits.extend(missing);
         pending.push(one);
     }
@@ -828,6 +886,7 @@ pub fn read_workspace_index(
     let mut reader = Reader {
         fs,
         parsed: HashMap::new(),
+        forbids: HashMap::new(),
         limits: HashMap::new(),
     };
     let mut crates = Vec::new();
@@ -854,20 +913,28 @@ pub fn read_workspace_index(
                     || spec.key.replace('-', "_"),
                     |krate| lib_name_of(&krate.package),
                 );
+            let (features, default_features) =
+                features_of(spec, spec.workspace.then_some(effective));
             dependencies.push(Dependency {
                 name,
                 key: spec.key.clone(),
                 kind: spec.kind,
                 target,
+                features,
+                default_features,
+                optional: spec.optional,
             });
         }
         let mut limits = one.limits.clone();
-        let targets: Vec<Target> = crate_targets(fs, &one.dir, &one.package, &mut limits)
+        let mut outside_roots = Vec::new();
+        let written = crate_targets(fs, &one.dir, &one.package, &mut limits, &mut outside_roots);
+        let targets: Vec<Target> = written
             .into_iter()
             .map(|(kind, name, root)| Target {
                 kind,
                 name,
                 tree: reader.tree(&root),
+                forbids_unsafe: reader.forbids.get(&root).copied(),
                 root,
             })
             .collect();
@@ -890,7 +957,10 @@ pub fn read_workspace_index(
             proc_macro: one.package.proc_macro,
             workspace_member: one.member,
             targets,
+            outside_roots,
             dependencies,
+            features: one.package.features.clone(),
+            lints_workspace: one.package.lints_workspace,
         });
     }
     let mut limits = reader.limits;
@@ -932,6 +1002,8 @@ pub fn read_workspace_index(
         crates,
         places,
         limits,
+        unread,
+        unsafe_code: root.workspace.and_then(|one| one.unsafe_code),
     })
 }
 
@@ -1091,6 +1163,70 @@ mod tests {
         assert_eq!(stray.node, None);
         assert_eq!(stray.module_path, ["stray"]);
         assert_eq!(index.place_of("crates/app/other.rs"), None);
+    }
+
+    #[test]
+    fn what_a_policy_over_the_manifests_judges_is_read() {
+        let fs = FileSystemFake::new(
+            Vec::<String>::new(),
+            &[
+                (
+                    "Cargo.toml",
+                    "[workspace]\nmembers = [\"a\", \"broken\", \"nameless\"]\n[workspace.lints.rust]\nunsafe_code = { level = \"forbid\", priority = 1 }\n",
+                ),
+                (
+                    "a/Cargo.toml",
+                    "[package]\nname = \"a\"\nworkspace = \"..\"\n[[bin]]\nname = \"far\"\npath = \"../../far.rs\"\n[lints]\nworkspace = true\n[features]\nfull = [\"dep:x\"]\n[dependencies]\nx = { version = \"1\", optional = true }\nodd = 3\n",
+                ),
+                ("a/src/lib.rs", "#![forbid(unsafe_code)]\n"),
+                ("a/src/main.rs", "fn main() {}\n"),
+                ("a/tests/t.rs", "fn ("),
+                ("broken/Cargo.toml", "[package"),
+                ("nameless/Cargo.toml", "[package]\nname = 3\n"),
+            ],
+        );
+        let index = read_workspace_index(&fs, "Cargo.toml").unwrap();
+        assert_eq!(index.unsafe_code.as_deref(), Some("forbid"));
+        let a = &index.crates[0];
+        assert!(a.lints_workspace);
+        assert_eq!(a.features["full"], ["dep:x"]);
+        assert!(a.dependencies[0].optional);
+        let forbids: Vec<Option<bool>> = a.targets.iter().map(|one| one.forbids_unsafe).collect();
+        assert_eq!(forbids, [Some(true), Some(false), None]);
+        assert_eq!(a.outside_roots, ["../far.rs"]);
+        let unread: Vec<&str> = index.unread.iter().map(|(at, _)| at.as_str()).collect();
+        assert_eq!(
+            unread,
+            ["a/Cargo.toml", "broken/Cargo.toml", "nameless/Cargo.toml"]
+        );
+    }
+
+    /// As `cargo metadata` lists `workspace_members`, for a workspace below the repository's root.
+    #[test]
+    fn a_path_dependency_elsewhere_is_a_member_when_it_names_the_workspace() {
+        let members = |named: &str| {
+            let b = format!("[package]\nname = \"b\"\n{named}");
+            let fs = FileSystemFake::new(
+                Vec::<String>::new(),
+                &[
+                    ("ws/Cargo.toml", "[workspace]\nmembers = [\"a\"]\n"),
+                    (
+                        "ws/a/Cargo.toml",
+                        "[package]\nname = \"a\"\n[dependencies]\nb = { path = \"../../b\" }\n",
+                    ),
+                    ("b/Cargo.toml", b.as_str()),
+                ],
+            );
+            read_workspace_index(&fs, "ws/Cargo.toml")
+                .unwrap()
+                .crates
+                .iter()
+                .map(|one| one.workspace_member)
+                .collect::<Vec<bool>>()
+        };
+        assert_eq!(members("workspace = \"../ws\"\n"), [true, true]);
+        assert_eq!(members("workspace = \"../other\"\n"), [true, false]);
+        assert_eq!(members(""), [true, false]);
     }
 
     #[test]

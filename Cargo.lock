@@ -306,6 +306,11 @@ name = "goodbones-cargo"
 version = "0.0.0"
 dependencies = [
  "goodbones-core",
+ "indexmap",
+ "jsonschema",
+ "serde",
+ "serde_json",
+ "thiserror",
 ]
 
 [[package]]

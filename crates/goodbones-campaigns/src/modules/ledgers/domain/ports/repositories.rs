@@ -42,6 +42,8 @@ impl ObjectiveLedger {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Unreadable {
+    /// It is there, or may be, and the system would not hand it over, in these words.
+    Unread(String),
     /// The text does not parse.
     NotJson(String),
     /// The file at a campaign's first-layout path is in another layout.
@@ -94,4 +96,12 @@ pub trait SectorRecordsRepository {
 pub trait PlansRepository {
     fn find_one(&self, campaign: &str) -> Result<Option<PlanRecord>, StoredUnreadable>;
     fn save(&self, plan: &PlanRecord) -> Result<(), StoreFailed>;
+}
+
+/// Where the family's state is kept: what a load reads, and what every verb saves through.
+#[derive(Clone, Copy)]
+pub struct LedgerRepositories<'r> {
+    pub ledgers: &'r dyn ObjectiveLedgersRepository,
+    pub sector_records: &'r dyn SectorRecordsRepository,
+    pub plans: &'r dyn PlansRepository,
 }

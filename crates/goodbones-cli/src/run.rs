@@ -7,18 +7,27 @@ use goodbones_cargo::{cargo_of, explain_manifest_use_case};
 use goodbones_core::kernel::clock::iso_date;
 use goodbones_core::kernel::paths;
 
-use crate::composition::{js_engine, load_policy_from_file, manifest_path_of};
+use crate::composition::{js_engine, ledgers, load_policy_from_file, manifest_path_of};
 use crate::domain::CliFailure;
-use crate::evaluation::Tree;
+use crate::domain::campaign_args::Argv;
+use crate::evaluation::{Tree, family_of};
 use crate::host::Host;
 use crate::interface;
+use crate::use_cases::campaign_verbs::CampaignVerbs;
 use crate::use_cases::{self, infer::parse_infer_flags};
 use goodbones_core::modules::policy::use_cases::explain_file::explain_file_use_case;
 
 const UNKNOWN: &str = "Try: check [--json] | conformance [--json] [--against <manifest>] | baseline | campaigns [status --changed | attest | note | history] | objectives [clear | concede] | coverage | explain <file> | facts <file> [--json] | init | infer | migrate";
 
 /// The verbs that evaluate a campaign, and so read every `report` one names first.
-const READS_REPORTS: [&str; 4] = ["check", "conformance", "baseline", "explain"];
+const READS_REPORTS: [&str; 6] = [
+    "check",
+    "conformance",
+    "baseline",
+    "campaigns",
+    "objectives",
+    "explain",
+];
 
 fn infer(host: &Host<'_>, rest: &[String]) -> Result<(), CliFailure> {
     let flags = parse_infer_flags(rest).map_err(CliFailure::new)?;
@@ -111,9 +120,29 @@ pub fn run(host: &Host<'_>, argv: &[String]) -> Result<(), CliFailure> {
     let baselines = BaselineRepositoryLive::new(host.file_system, &host.repo_root);
 
     match command {
-        "campaigns" | "objectives" => Err(CliFailure::new(format!(
-            "`{command}` is not in this engine yet: it arrives with #174 of epic #162. Until then, run the TypeScript bin (@goodbones/cli) for it."
-        ))),
+        "campaigns" | "objectives" => {
+            let manifest_path = manifest_path_of(host, config)?;
+            let family = family_of(&policy);
+            let ledgers = ledgers(host, family.map_or("", |one| &one.ledger_dir));
+            let verbs = CampaignVerbs {
+                tree: Tree {
+                    roots: &default,
+                    ..tree
+                },
+                config_path: &manifest_path,
+                repositories: ledgers.repositories(),
+                author: host.author,
+                argv: Argv(rest),
+            };
+            let answer = if command == "campaigns" {
+                verbs.campaigns()?
+            } else {
+                verbs.objectives()?
+            };
+            host.terminal
+                .out(&interface::campaigns::render(&answer, json));
+            Ok(())
+        }
         "check" => {
             let manifest_path = manifest_path_of(host, config)?;
             let outcome = use_cases::check_use_case(&tree, &baselines, &manifest_path)?;

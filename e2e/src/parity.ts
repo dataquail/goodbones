@@ -39,19 +39,17 @@ export const PARITY: ReadonlyArray<ParityEntry> = [
   ["explain agrees with check"],
   ["inference is sound"],
   ["one edge, one finding"],
-  // #172: campaigns, as `check`, `conformance` and `explain` read them. Every other campaign
-  // scenario first writes a ledger with `objectives clear`, which is #174's: the rest of "an
-  // objective's ledger", "a campaign with sectors and phases", "a scalar objective", "a report
-  // term" and "ledger round trip".
+  // #172: campaigns, as `check`, `conformance` and `explain` read them.
   ["every family fires"],
   ["fingerprints are position-free"],
-  [
-    "an objective's ledger",
-    "check fails on a campaign with hits and no ledger, naming the command to run",
-  ],
   // #173: JavaScript, as a manifest and as `fn` terms.
   ["manifest formats"],
   ["fn terms"],
+  // #174: the verbs that write the ledgers. "a campaign with sectors and phases" and
+  // "a scalar objective" wait for the nudge.
+  ["an objective's ledger"],
+  ["a report term"],
+  ["ledger round trip"],
   // #170: the Rust pack, which only this engine carries; the TypeScript bin skips these.
   ["a Cargo workspace"],
   ["baseline round trip (rust)"],
@@ -108,17 +106,6 @@ export const entryMatches = (entry: ParityEntry, fullName: string): boolean => {
 // file that keeps its intent — and removes it from here. Lines as of #164.
 export const PROSE: Readonly<Record<string, ReadonlyArray<string>>> = {
   "scenarios/campaigns.test.ts": [
-    "an objective's ledger > clear writes each ledger from what fires today, and check is then ok",
-    "an objective's ledger > fails on a fixed holdout until it is cleared, and clear stamps lastCleared",
-    "an objective's ledger > treats an edit inside the anchored declaration as the same match entry",
-    "an objective's ledger > fails on unrecorded growth, and concede records it with a reason and an author",
-    "an objective's ledger > fails when the ledger does not add up",
-    "an objective's ledger > conformance reports progress, and a stall once staleAfter has passed",
-    "an objective's ledger > fails a complete campaign declared onComplete: remove, and keeps one declared keep",
     "a campaign with sectors and phases > nudges a diff: the phase, what would move it on, and a verdict a hook reads",
-  ],
-  "scenarios/report-term.test.ts": ["a report term > fails to load when the command cannot run"],
-  "properties/ledger-round-trip.test.ts": [
-    "ledger round trip > clear then check is ok with every hit ledgered, and clear reproduces the entries",
   ],
 };

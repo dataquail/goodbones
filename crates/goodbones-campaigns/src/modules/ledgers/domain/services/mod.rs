@@ -3,3 +3,4 @@
 pub mod campaign_evaluation;
 pub mod campaign_ledgers;
 pub mod campaign_report;
+pub mod concession;

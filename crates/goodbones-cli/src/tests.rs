@@ -2,6 +2,7 @@
 
 use std::path::Path;
 
+use goodbones_campaigns::modules::ledgers::infrastructure::clients::author_fake::AuthorFake;
 use goodbones_cargo::testing::CargoWorkspaceFake;
 use goodbones_core::infrastructure::FileSystemLive;
 use goodbones_core::kernel::ordering::Collation;
@@ -55,6 +56,7 @@ pub fn invoke(
     let languages = packs.languages();
     let cargo = packs.cargo_workspace();
     let collation = Collation::root();
+    let author = AuthorFake(Some("me@example.com".to_owned()));
     let workspace = WorkspaceLive::new(repo_root.clone(), &collation);
     let terminal = TerminalFake::answering(answers);
     let writer = FileWriterFake::default();
@@ -71,6 +73,7 @@ pub fn invoke(
                 &FileWriterLive
             },
             terminal: &terminal,
+            author: &author,
             collation: &collation,
             config: None,
             now: None,
@@ -179,9 +182,14 @@ fn a_campaign_is_checked_measured_and_explained() {
         "{text}"
     );
 
-    // Writing a ledger is #174's.
-    let (result, _, _) = invoke(root, &["objectives", "clear", "src"], &[], false);
-    assert!(result.unwrap_err().message.contains("#174"));
+    let (result, terminal, _) = invoke(root, &["objectives", "clear", "src"], &[], false);
+    assert_eq!(result, Ok(()));
+    assert_eq!(
+        terminal.stdout.take(),
+        "no-throw/throws: 1 sector entered (scope); 1 holdout left.\n"
+    );
+    let (result, _, _) = invoke(root, &["check", "src"], &[], false);
+    assert_eq!(result, Ok(()));
 }
 
 #[test]
@@ -317,6 +325,7 @@ fn infer_writes_nothing_when_standard_input_ends_under_a_question() {
     let languages: [&dyn Language; 1] = [&typescript];
     let cargo = CargoWorkspaceFake::default();
     let collation = Collation::root();
+    let author = AuthorFake(Some("me@example.com".to_owned()));
     let repo_root = root.to_string_lossy().into_owned();
     let file_system = FileSystemLive::new(&repo_root);
     let workspace = WorkspaceLive::new(repo_root.clone(), &collation);
@@ -330,6 +339,7 @@ fn infer_writes_nothing_when_standard_input_ends_under_a_question() {
         cargo: &cargo,
         writer: &writer,
         terminal: &terminal,
+        author: &author,
         collation: &collation,
         config: None,
         now: None,
@@ -355,6 +365,7 @@ fn the_notice_off_a_terminal_stands_when_infer_then_fails() {
     let languages: [&dyn Language; 1] = [&typescript];
     let cargo = CargoWorkspaceFake::default();
     let collation = Collation::root();
+    let author = AuthorFake(Some("me@example.com".to_owned()));
     let file_system = FileSystemLive::new(&repo_root);
     let workspace = WorkspaceLive::new(repo_root.clone(), &collation);
     let terminal = TerminalFake::default();
@@ -367,6 +378,7 @@ fn the_notice_off_a_terminal_stands_when_infer_then_fails() {
         cargo: &cargo,
         writer: &writer,
         terminal: &terminal,
+        author: &author,
         collation: &collation,
         config: None,
         now: None,

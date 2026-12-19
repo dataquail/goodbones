@@ -77,32 +77,27 @@ impl MeasureLedger {
         Some(self.bound(own.recorded, tolerance).standing_of(value))
     }
 
-    fn with_sector(&self, sector: &str, own: MeasureSectorLedger) -> MeasureLedger {
-        let mut out = self.clone();
-        out.sectors.insert(sector, own);
-        out
-    }
-
     /// `clear` for a sector in the window: entering it (recorded at its value), or inside it (an
     /// improvement past the tolerance becomes the record). A sector born again after it was
     /// closed enters again at its value, and the move from its old record is a concession `by`
-    /// whoever cleared.
+    /// whoever cleared. Answers whether the record moved.
     // The record moved or it did not: JavaScript's `===`.
     #[allow(clippy::float_cmp)]
-    pub fn cleared_inside(
-        &self,
+    pub fn clear_inside(
+        &mut self,
         sector: &str,
         value: f64,
         tolerance: f64,
         now: f64,
         by: &str,
-    ) -> MeasureLedger {
+    ) -> bool {
         if value.is_nan() {
-            return self.clone();
+            return false;
         }
         let at = iso_instant(now);
-        let Some(own) = self.sectors.get(sector) else {
-            return self.with_sector(
+        let standing = self.standing_of(sector, value, tolerance);
+        let Some(own) = self.sectors.get_mut(sector) else {
+            self.sectors.insert(
                 sector,
                 MeasureSectorLedger {
                     entered: at.clone(),
@@ -113,89 +108,70 @@ impl MeasureLedger {
                     last_improved: at,
                 },
             );
+            return true;
         };
+        let from = own.recorded;
         if own.closed.is_some() {
-            let mut out = self.with_sector(
-                sector,
-                MeasureSectorLedger {
-                    recorded: value,
-                    closed: None,
-                    ..own.clone()
-                },
-            );
-            if own.recorded != value {
-                out.concessions.push(MeasureConcession {
+            own.recorded = value;
+            own.closed = None;
+            if from != value {
+                self.concessions.push(MeasureConcession {
                     sector: sector.to_owned(),
                     at,
                     by: by.to_owned(),
-                    from: own.recorded,
+                    from,
                     to: value,
                     reason: "entered the window again".to_owned(),
                 });
             }
-            return out;
+            return true;
         }
-        if self.bound(own.recorded, tolerance).standing_of(value) != Standing::Surpassed {
-            return self.clone();
+        if standing != Some(Standing::Surpassed) {
+            return false;
         }
-        self.with_sector(
-            sector,
-            MeasureSectorLedger {
-                recorded: value,
-                improved: round_measure(
-                    own.improved - worse_by(&self.direction, own.recorded, value),
-                ),
-                last_improved: at,
-                ..own.clone()
-            },
-        )
+        own.improved = round_measure(own.improved - worse_by(&self.direction, from, value));
+        own.recorded = value;
+        own.last_improved = at;
+        true
     }
 
-    /// `clear` for a sector past the window: closed at the value it left with.
-    pub fn cleared_outside(&self, sector: &str, value: f64) -> MeasureLedger {
-        match self.sectors.get(sector) {
-            Some(own) if own.closed.is_none() => self.with_sector(
-                sector,
-                MeasureSectorLedger {
-                    closed: Some(if value.is_nan() { own.recorded } else { value }),
-                    ..own.clone()
-                },
-            ),
-            _ => self.clone(),
+    /// `clear` for a sector past the window: closed at the value it left with. Answers whether it
+    /// was open.
+    pub fn clear_outside(&mut self, sector: &str, value: f64) -> bool {
+        match self.sectors.get_mut(sector) {
+            Some(own) if own.closed.is_none() => {
+                own.closed = Some(if value.is_nan() { own.recorded } else { value });
+                true
+            }
+            _ => false,
         }
     }
 
     /// `concede`, or a re-baseline: the sector is held to its value from now, and a concession
-    /// records the move with its reason. A sector not recorded is `clear`'s to enter.
+    /// records the move with its reason. A sector not recorded is `clear`'s to enter. Answers
+    /// whether the record moved.
     #[allow(clippy::float_cmp)]
-    pub fn conceded(
-        &self,
-        sector: &str,
-        value: f64,
-        record: &ConcessionRecord<'_>,
-    ) -> MeasureLedger {
-        let Some(own) = self.sectors.get(sector).filter(|own| own.closed.is_none()) else {
-            return self.clone();
+    pub fn concede(&mut self, sector: &str, value: f64, record: &ConcessionRecord<'_>) -> bool {
+        let Some(own) = self
+            .sectors
+            .get_mut(sector)
+            .filter(|own| own.closed.is_none())
+        else {
+            return false;
         };
         if value.is_nan() || own.recorded == value {
-            return self.clone();
+            return false;
         }
-        let mut out = self.with_sector(
-            sector,
-            MeasureSectorLedger {
-                recorded: value,
-                ..own.clone()
-            },
-        );
-        out.concessions.push(MeasureConcession {
+        let from = std::mem::replace(&mut own.recorded, value);
+        self.concessions.push(MeasureConcession {
             sector: sector.to_owned(),
             at: iso_instant(record.at),
             by: record.by.to_owned(),
-            from: own.recorded,
+            from,
             to: value,
             reason: record.reason.to_owned(),
         });
-        out
+        true
     }
 
     fn open(&self) -> impl Iterator<Item = &MeasureSectorLedger> {
@@ -257,8 +233,21 @@ mod tests {
     const DAY: f64 = 86_400_000.0;
     const T0: f64 = 1_789_430_400_000.0;
 
+    /// The ledger once `clear` has seen the sector at `value`.
+    fn cleared(ledger: &MeasureLedger, value: f64, tolerance: f64, now: f64) -> MeasureLedger {
+        let mut out = ledger.clone();
+        let moved = out.clear_inside("s", value, tolerance, now, "me");
+        assert_eq!(moved, out != *ledger);
+        out
+    }
+
     fn entered(value: f64, direction: &str) -> MeasureLedger {
-        MeasureLedger::empty("c", "o", direction, T0).cleared_inside("s", value, 0.0, T0, "me")
+        cleared(
+            &MeasureLedger::empty("c", "o", direction, T0),
+            value,
+            0.0,
+            T0,
+        )
     }
 
     fn conceding(at: f64) -> ConcessionRecord<'static> {
@@ -283,27 +272,23 @@ mod tests {
         assert_eq!(ledger.standing_of("s", 9.0, 0.0), Some(Standing::Surpassed));
         assert_eq!(ledger.standing_of("other", 1.0, 0.0), None);
         // An improvement inside the tolerance is not recorded, nor is a value that is no number.
-        assert_eq!(ledger.cleared_inside("s", 8.5, 2.0, T0 + DAY, "me"), ledger);
-        assert_eq!(
-            ledger.cleared_inside("s", f64::NAN, 0.0, T0 + DAY, "me"),
-            ledger
-        );
+        assert_eq!(cleared(&ledger, 8.5, 2.0, T0 + DAY), ledger);
+        assert_eq!(cleared(&ledger, f64::NAN, 0.0, T0 + DAY), ledger);
     }
 
     #[test]
     fn an_improvement_is_clears_and_a_rise_is_concedes() {
-        let better = entered(14.2, "down").cleared_inside("s", 9.8, 0.0, T0 + DAY, "me");
+        let better = cleared(&entered(14.2, "down"), 9.8, 0.0, T0 + DAY);
         let own = better.sectors.get("s").unwrap();
         close(own.recorded, 9.8);
         close(own.improved, 4.4);
         assert_eq!(own.last_improved, iso_instant(T0 + DAY));
         assert!(better.arithmetic_holds());
-        assert_eq!(
-            better.cleared_inside("s", 11.0, 0.0, T0 + DAY, "me"),
-            better
-        );
+        assert_eq!(cleared(&better, 11.0, 0.0, T0 + DAY), better);
 
-        let risen = better.conceded("s", 11.0, &conceding(T0));
+        let mut risen = better.clone();
+        assert!(risen.concede("s", 11.0, &conceding(T0)));
+        assert!(!risen.concede("s", 11.0, &conceding(T0)));
         close(risen.recorded(), 11.0);
         close(risen.concessions[0].from, 9.8);
         assert!(risen.arithmetic_holds());
@@ -317,25 +302,24 @@ mod tests {
 
     #[test]
     fn a_number_that_should_rise_runs_the_other_way() {
-        let better = entered(40.0, "up").cleared_inside("s", 55.0, 0.0, T0 + DAY, "me");
+        let mut better = cleared(&entered(40.0, "up"), 55.0, 0.0, T0 + DAY);
         close(better.sectors.get("s").unwrap().improved, 15.0);
         assert_eq!(better.standing_of("s", 50.0, 0.0), Some(Standing::Breached));
-        assert!(
-            better
-                .conceded("s", 50.0, &conceding(T0))
-                .arithmetic_holds()
-        );
+        assert!(better.concede("s", 50.0, &conceding(T0)));
+        assert!(better.arithmetic_holds());
     }
 
     #[test]
     fn a_closed_sector_is_held_to_nothing_and_enters_again_with_a_concession() {
-        let closed = entered(8.0, "down").cleared_outside("s", 7.0);
+        let mut closed = entered(8.0, "down");
+        assert!(closed.clear_outside("s", 7.0));
+        assert!(!closed.clear_outside("s", 6.0));
         assert_eq!(closed.sectors.get("s").unwrap().closed, Some(7.0));
         assert_eq!(closed.standing_of("s", 100.0, 0.0), None);
         close(closed.recorded(), 0.0);
         close(closed.progress(None), 1.0);
 
-        let again = closed.cleared_inside("s", 12.0, 0.0, T0 + DAY, "me");
+        let again = cleared(&closed, 12.0, 0.0, T0 + DAY);
         let moved = again.concessions.last().unwrap();
         close(moved.from, 8.0);
         close(moved.to, 12.0);
@@ -344,7 +328,7 @@ mod tests {
 
     #[test]
     fn progress_is_read_toward_the_target() {
-        let ledger = entered(100.0, "down").cleared_inside("s", 40.0, 0.0, T0 + DAY, "me");
+        let ledger = cleared(&entered(100.0, "down"), 40.0, 0.0, T0 + DAY);
         close(ledger.progress(Some(0.0)), 0.6);
         close(ledger.progress(Some(40.0)), 1.0);
         close(

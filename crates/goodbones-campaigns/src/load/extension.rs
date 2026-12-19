@@ -35,12 +35,13 @@ use goodbones_core::ports::syntax_matcher::{SyntaxMatcher, SyntaxTree};
 use indexmap::IndexMap;
 
 use crate::kernel::value::text_of;
-use crate::load::read_ledgers::{LedgerRepositories, read_ledgers};
+use crate::load::read_ledgers::read_ledgers;
 use crate::modules::detectors::domain::compile::{
     CompiledCampaign, CompiledDetector, CompiledPerimeter, compile_campaigns,
 };
 use crate::modules::detectors::domain::probes::campaigns_failing_their_probe;
 use crate::modules::ledgers::domain::ports::clients::MeasureCommandsClient;
+use crate::modules::ledgers::domain::ports::repositories::LedgerRepositories;
 use crate::modules::ledgers::domain::services::campaign_ledgers::CampaignLedgers;
 use crate::modules::ledgers::infrastructure::repositories::live::{
     LedgerStore, ObjectiveLedgersLive, PlansLive, SectorRecordsLive,

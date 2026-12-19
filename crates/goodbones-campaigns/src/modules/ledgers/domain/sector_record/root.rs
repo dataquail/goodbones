@@ -23,8 +23,6 @@ pub struct Attestation {
     pub revoked: Option<Revocation>,
 }
 
-/// The oracle writes a note's keys in this order once it has read it back, and as `phase`, `text`,
-/// `by`, `at` in the one save that adds it: the verb that takes a note (#174) owes that order.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Note {
     pub at: String,
@@ -32,6 +30,9 @@ pub struct Note {
     /// The phase the sector stood at when the note was left.
     pub phase: Option<String>,
     pub text: String,
+    /// Left by this run, not read back from a file. The oracle writes the keys of such a note as
+    /// `phase`, `text`, `by`, `at`, and as `at`, `by`, `phase`, `text` ever after.
+    pub fresh: bool,
 }
 
 /// `SectorRecord`, version 1.

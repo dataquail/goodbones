@@ -8,6 +8,7 @@ use std::rc::Rc;
 use goodbones_core::kernel::paths::resolve;
 use goodbones_core::kernel::value::Value;
 use goodbones_core::ports::FileSystem;
+use goodbones_core::ports::file_system::ReadError;
 
 use super::mapper::{
     decode_ledger, decode_measure_ledger, decode_plan_record, decode_sector_record,
@@ -33,14 +34,32 @@ pub struct LedgerStore<'s> {
 }
 
 impl LedgerStore<'_> {
-    /// The file at `at` as JSON; `None` when there is none to read.
+    /// The file at `at` as JSON; `None` when there is none. Any other failure is a refusal: what
+    /// is taken for absent is written anew, over the history it holds.
     fn read(&self, at: &str) -> Result<Option<Value>, StoredUnreadable> {
-        let Ok(text) = self.file_system.read_text(at) else {
-            return Ok(None);
+        let text = match self.file_system.read_text(at) {
+            Ok(text) => text,
+            Err(ReadError::NotFound) => return Ok(None),
+            Err(error) => return Err(refusal(at, Unreadable::Unread(error.to_string()), false)),
         };
         parse(&text)
             .map(Some)
             .map_err(|detail| refusal(at, Unreadable::NotJson(detail), false))
+    }
+
+    /// The names in a folder. One that is there and will not be listed is a refusal, where the
+    /// port lists nothing; read as a file, a folder says which it is.
+    fn list(&self, dir: &str) -> Result<Vec<String>, StoredUnreadable> {
+        let names = self.file_system.list(dir);
+        if names.is_empty() {
+            match self.file_system.read_text(dir) {
+                Ok(_) | Err(ReadError::NotFound | ReadError::IsADirectory) => {}
+                Err(error) => {
+                    return Err(refusal(dir, Unreadable::Unread(error.to_string()), false));
+                }
+            }
+        }
+        Ok(names)
     }
 
     fn write(&self, at: &str, value: &Value) -> Result<(), StoreFailed> {
@@ -145,7 +164,7 @@ impl SectorRecordsRepository for SectorRecordsLive<'_> {
     fn find_all(&self, campaign: &str) -> Result<Vec<SectorRecord>, StoredUnreadable> {
         let dir = sector_records_dir_of(&self.0.ledger_dir, campaign);
         let mut records = Vec::new();
-        for name in self.0.file_system.list(&dir) {
+        for name in self.0.list(&dir)? {
             if name.strip_suffix(".json").is_some() {
                 records.extend(self.read_at(&format!("{dir}/{name}"), campaign)?);
             }
@@ -178,5 +197,91 @@ impl PlansRepository for PlansLive<'_> {
             &plan_path_of(&self.0.ledger_dir, &plan.campaign),
             &plan_record_value(plan),
         )
+    }
+}
+
+#[cfg(test)]
+#[cfg(unix)]
+mod tests {
+    use std::os::unix::fs::PermissionsExt as _;
+
+    use goodbones_core::infrastructure::FileSystemLive;
+
+    use super::*;
+
+    const LEDGER: &str = "kept/c/throws.json";
+    const RECORDS: &str = "kept/c/sectors";
+
+    /// What each repository answers with one path refused to a reader, and writable.
+    fn over(dir: &Path, ask: impl FnOnce(LedgerStore<'_>)) {
+        let file_system = FileSystemLive::new(dir);
+        ask(LedgerStore {
+            file_system: &file_system,
+            repo_root: dir.to_string_lossy().into(),
+            ledger_dir: "kept".into(),
+        });
+    }
+
+    fn unread<T: std::fmt::Debug>(found: Result<T, StoredUnreadable>) -> String {
+        match found.unwrap_err().reason {
+            Unreadable::Unread(detail) => detail,
+            other => panic!("{other:?}"),
+        }
+    }
+
+    const ID: LedgerId<'static> = LedgerId {
+        campaign: "c",
+        objective: Some("throws"),
+    };
+
+    #[test]
+    fn only_a_file_that_is_not_there_is_none() {
+        let dir = tempfile::tempdir().unwrap();
+        over(dir.path(), |store| {
+            assert_eq!(ObjectiveLedgersLive(store.clone()).find_one(ID), Ok(None));
+            assert_eq!(PlansLive(store.clone()).find_one("c"), Ok(None));
+            assert_eq!(SectorRecordsLive(store).find_all("c"), Ok(Vec::new()));
+        });
+        std::fs::create_dir_all(dir.path().join(LEDGER)).unwrap();
+        std::fs::create_dir_all(dir.path().join(RECORDS)).unwrap();
+        over(dir.path(), |store| {
+            let found = ObjectiveLedgersLive(store.clone()).find_one(ID);
+            assert_eq!(unread(found), "illegal operation on a directory");
+            // A folder of no records is one of none.
+            assert_eq!(SectorRecordsLive(store).find_all("c"), Ok(Vec::new()));
+        });
+    }
+
+    #[test]
+    fn a_record_that_may_be_written_and_not_read_is_refused() {
+        let dir = tempfile::tempdir().unwrap();
+        let records = dir.path().join(RECORDS);
+        std::fs::create_dir_all(&records).unwrap();
+        let set = |at: &Path, mode| {
+            std::fs::set_permissions(at, std::fs::Permissions::from_mode(mode)).unwrap();
+        };
+        for at in [dir.path().join(LEDGER), records.join("scope.json")] {
+            std::fs::write(&at, "{}").unwrap();
+            set(&at, 0o200);
+        }
+        // Whoever may read anything is refused nothing, and proves nothing.
+        if std::fs::read(dir.path().join(LEDGER)).is_ok() {
+            return;
+        }
+        over(dir.path(), |store| {
+            let found = ObjectiveLedgersLive(store.clone()).find_one(ID);
+            assert_eq!(unread(found), "permission denied");
+            assert_eq!(
+                unread(SectorRecordsLive(store).find_all("c")),
+                "permission denied"
+            );
+        });
+        set(&records.join("scope.json"), 0o600);
+        set(&records, 0o300);
+        over(dir.path(), |store| {
+            let found = SectorRecordsLive(store).find_all("c");
+            set(&records, 0o700);
+            assert_eq!(unread(found), "permission denied");
+        });
     }
 }

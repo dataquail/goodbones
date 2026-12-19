@@ -1,14 +1,20 @@
 //! What may happen to a sector's record, where it places the sector, and when it last moved
-//! (`sector-record.root-ops.ts`). `attest` and `note` land with the verbs that write them (#174).
+//! (`sector-record.root-ops.ts`).
 
 use goodbones_core::kernel::clock::iso_instant;
 
-use super::root::{Revocation, SectorRecord};
+use super::root::{Attestation, Note, Revocation, SectorRecord};
 use crate::kernel::stamps::latest;
 use crate::modules::detectors::domain::compile::CompiledCampaign;
 use crate::modules::phases::domain::phases::{
     RecordedPosition, SectorPosition, position_of_record,
 };
+
+/// How many notes a sector keeps, and how long each may be, in UTF-16 code units. The file is
+/// reviewed like any other and the nudge hands its notes to an agent, so past either the note is
+/// refused, never cut or made room for.
+pub const NOTE_CAP: usize = 20;
+pub const NOTE_LENGTH: usize = 500;
 
 impl SectorRecord {
     /// What the phase logic reads of it.
@@ -57,6 +63,30 @@ impl SectorRecord {
         out
     }
 
+    #[must_use]
+    pub fn attesting(mut self, entry: Attestation) -> SectorRecord {
+        self.attested.push(entry);
+        self
+    }
+
+    /// The note left on the sector, or why it is refused.
+    pub fn noting(mut self, note: Note) -> Result<SectorRecord, String> {
+        let length = note.text.encode_utf16().count();
+        if length > NOTE_LENGTH {
+            return Err(format!(
+                "a note is at most {NOTE_LENGTH} characters, and this one is {length}: split it, or say less. Nothing was recorded."
+            ));
+        }
+        if self.notes.len() >= NOTE_CAP {
+            return Err(format!(
+                "{} already holds {NOTE_CAP} notes, the most a sector keeps: remove one from its record in its own commit, then leave this one. Nothing was recorded.",
+                self.sector
+            ));
+        }
+        self.notes.push(note);
+        Ok(self)
+    }
+
     /// The sector's own clock: when it last advanced, or was attested or noted.
     pub fn clock(&self) -> &str {
         let said = self
@@ -71,9 +101,29 @@ impl SectorRecord {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::modules::ledgers::domain::sector_record::root::Attestation;
 
     const T0: f64 = 1_789_430_400_000.0;
+
+    #[test]
+    fn a_note_past_either_cap_is_refused() {
+        let note = |text: String| Note {
+            at: iso_instant(T0),
+            by: "me".to_owned(),
+            phase: None,
+            text,
+            fresh: true,
+        };
+        let empty = SectorRecord::empty("c", "s", T0);
+        // Two code units each, so 251 of them are 502 characters.
+        let refused = empty.clone().noting(note("😀".repeat(251))).unwrap_err();
+        assert!(refused.contains("this one is 502"), "{refused}");
+        let mut full = empty;
+        for _ in 0..NOTE_CAP {
+            full = full.noting(note("😀".repeat(250))).unwrap();
+        }
+        let refused = full.noting(note("one more".to_owned())).unwrap_err();
+        assert!(refused.starts_with("s already holds 20 notes"), "{refused}");
+    }
 
     #[test]
     fn a_revoked_attestation_is_kept_and_no_longer_counts() {

@@ -24,6 +24,7 @@ mod use_cases;
 use std::process::ExitCode;
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use goodbones_campaigns::modules::ledgers::infrastructure::clients::author_live::AuthorLive;
 use goodbones_core::infrastructure::FileSystemLive;
 use goodbones_core::kernel::ordering::Collation;
 
@@ -63,6 +64,8 @@ fn main() -> ExitCode {
         .duration_since(UNIX_EPOCH)
         .map_or(0.0, |elapsed| elapsed.as_millis() as f64);
 
+    let author = AuthorLive::new(&repo_root, env("GIT_AUTHOR_EMAIL"));
+
     let host = Host {
         repo_root,
         languages: &languages,
@@ -71,6 +74,7 @@ fn main() -> ExitCode {
         cargo: &cargo,
         writer: &FileWriterLive,
         terminal: &terminal,
+        author: &author,
         collation: &collation,
         config: env("ARCHITECTURE_CONFIG"),
         now: env("ARCHITECTURE_NOW"),

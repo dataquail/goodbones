@@ -5,6 +5,7 @@ import {
   readFileSync,
   realpathSync,
   rmSync,
+  statSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -156,11 +157,18 @@ describe("a server over a ledger that cannot be read", { concurrent: false }, ()
         `the ledger ${named ?? dir}/c/old.json cannot be read: illegal operation on a directory`,
       );
 
-      // The repair is reported, with no request between.
+      // The repair is reported, with no request between. The folder goes in one
+      // turn and the file comes in a later one: on Linux Node's recursive
+      // watcher knows a path by name, and one replaced within a turn is the
+      // same path to it, whose later edits it then never reports.
       await reports(ledger, () => {
-        rmSync(on(root, ledger), { recursive: true, force: true });
-        writeFileSync(on(root, ledger), ledgerText(1));
+        if (statSync(on(root, ledger), { throwIfNoEntry: false })?.isDirectory() === true) {
+          rmSync(on(root, ledger), { recursive: true });
+        } else {
+          writeFileSync(on(root, ledger), ledgerText(1));
+        }
       });
+      writeFileSync(on(root, ledger), ledgerText(1));
       const { campaigns } = await source.current();
       expect(campaigns.campaigns.map((one) => one.id)).toEqual(["c"]);
 

@@ -11,7 +11,8 @@ use std::rc::Rc;
 use goodbones_campaigns::infrastructure::campaign_functions_live::CampaignFunctionsLive;
 use goodbones_campaigns::infrastructure::report_source_live::ReportSourceLive;
 use goodbones_campaigns::infrastructure::syntax_matcher_live::AstGrepMatcher;
-use goodbones_campaigns::load::extension::{CampaignPolicy, CampaignsExtension, campaigns_of};
+use goodbones_campaigns::load::campaign_policy::{CampaignPolicy, campaigns_of};
+use goodbones_campaigns::load::extension::CampaignsExtension;
 use goodbones_campaigns::modules::detectors::domain::compile::{
     CompiledMeasure, CompiledPerimeter,
 };

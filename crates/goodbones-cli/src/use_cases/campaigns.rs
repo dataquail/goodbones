@@ -2,7 +2,7 @@
 //! the hits that count and the reports for `check`, the rows for `conformance`, and a file's
 //! paragraph for `explain`.
 
-use goodbones_campaigns::load::extension::CampaignPolicy;
+use goodbones_campaigns::load::campaign_policy::CampaignPolicy;
 use goodbones_campaigns::modules::detectors::domain::compile::{
     CompiledCampaign, CompiledMeasure, CompiledObjective,
 };

@@ -4,7 +4,7 @@ use goodbones_core::kernel::clock::parse_date;
 use goodbones_core::kernel::value::{js_number, json_quote};
 
 use super::lines::{count_s, day};
-use crate::modules::ledgers::use_cases::nudge::{
+use crate::modules::ledgers::use_cases::nudge_result::{
     Ahead, Ask, Direction, Mode, Nudge, NudgeHoldout, NudgeMeasure, SectorNudge, Verdict,
 };
 

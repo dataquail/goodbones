@@ -3,8 +3,8 @@
 
 use goodbones_core::kernel::clock::iso_instant;
 
-use super::VerbFailed;
-use crate::load::extension::CampaignPolicy;
+use super::verb_failed::VerbFailed;
+use crate::load::campaign_policy::CampaignPolicy;
 use crate::modules::ledgers::domain::ports::repositories::LedgerRepositories;
 use crate::modules::ledgers::domain::sector_record::root::{Note, SectorRecord};
 use crate::modules::ledgers::domain::services::campaign_ledgers::phase_id_of;

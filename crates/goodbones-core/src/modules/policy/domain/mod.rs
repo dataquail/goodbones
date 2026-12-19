@@ -4,11 +4,20 @@
 //! families (#166) and the graph family (#168) extend them with evaluation; they do not replace
 //! them.
 
+pub mod bound;
+pub mod check;
+pub mod conformance;
+pub mod coverage;
+pub mod edges;
 pub mod evaluate;
 pub mod exports;
+pub mod findings;
 pub mod graph;
 pub mod imports;
+pub mod limits;
 pub mod members;
 pub mod patterns;
+pub mod report;
+pub mod slack;
 pub mod structure;
 pub mod surface;

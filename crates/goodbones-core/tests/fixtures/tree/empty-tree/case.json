@@ -1,0 +1,5 @@
+{
+  "manifest": "../graph-shapes/manifest",
+  "roots": ["."],
+  "files": {}
+}

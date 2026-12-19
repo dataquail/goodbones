@@ -1,0 +1,216 @@
+{
+  "probeFacts": [],
+  "walked": [
+    "src/zz.view.ts",
+    "src/zzprobe-stray.ts",
+    "src/zzprobe.ts"
+  ],
+  "check": {
+    "version": 1,
+    "files": 3,
+    "outside": 0,
+    "roots": [
+      "."
+    ],
+    "ok": false,
+    "manifest": {
+      "path": "architecture.yaml",
+      "sha256": "c5b15057a97ec017446ad4d0abc52d96ee7d19ab2c2006415b7cbbc918f257bb"
+    },
+    "violations": [
+      {
+        "kind": "member",
+        "ruleName": "src/*.view.ts/members-0",
+        "message": "`{name}` puts state in the View.",
+        "file": "src/zz.view.ts",
+        "subject": "useAZzProbe",
+        "fingerprint": "member|src/*.view.ts/members-0|src/zz.view.ts|useAZzProbe",
+        "baselined": false,
+        "ledgered": false
+      },
+      {
+        "kind": "import",
+        "ruleName": "src/imports",
+        "message": "src/ may reach only itself.",
+        "file": "src/zzprobe.ts",
+        "subject": "packages/zzprobe/nowhere.ts",
+        "fingerprint": "import|src/imports|src/zzprobe.ts|packages/zzprobe/nowhere.ts",
+        "baselined": false,
+        "ledgered": false
+      }
+    ],
+    "unresolved": [],
+    "stale": [],
+    "coverage": {
+      "imports": {
+        "covered": 3,
+        "total": 3
+      },
+      "structure": {
+        "covered": 0,
+        "total": 3
+      },
+      "members": {
+        "covered": 1,
+        "total": 3
+      },
+      "surface": {
+        "covered": 0,
+        "total": 3
+      },
+      "graph": {
+        "covered": 0,
+        "total": 3
+      }
+    },
+    "conformance": {
+      "residue": {
+        "count": 0
+      },
+      "vacant": {
+        "count": 0
+      },
+      "slack": {
+        "count": 1
+      },
+      "concentration": {
+        "count": 0
+      }
+    },
+    "adoption": {
+      "unrestricted": [],
+      "partial": []
+    },
+    "campaigns": []
+  },
+  "snapshot": {
+    "version": 2,
+    "manifest": {
+      "path": "architecture.yaml",
+      "sha256": "c5b15057a97ec017446ad4d0abc52d96ee7d19ab2c2006415b7cbbc918f257bb"
+    },
+    "roots": [
+      "."
+    ],
+    "files": 3,
+    "outside": 0,
+    "ok": false,
+    "coverage": {
+      "imports": {
+        "covered": 3,
+        "total": 3
+      },
+      "structure": {
+        "covered": 0,
+        "total": 3
+      },
+      "members": {
+        "covered": 1,
+        "total": 3
+      },
+      "surface": {
+        "covered": 0,
+        "total": 3
+      },
+      "graph": {
+        "covered": 0,
+        "total": 3
+      }
+    },
+    "conformance": {
+      "residue": {
+        "count": 0
+      },
+      "vacant": {
+        "count": 0
+      },
+      "slack": {
+        "count": 1
+      },
+      "concentration": {
+        "count": 0
+      }
+    },
+    "residue": {
+      "files": [],
+      "folders": []
+    },
+    "vacant": [],
+    "violations": [
+      {
+        "kind": "import",
+        "ruleName": "src/imports",
+        "message": "src/ may reach only itself.",
+        "file": "src/zzprobe.ts",
+        "subject": "packages/zzprobe/nowhere.ts",
+        "fingerprint": "import|src/imports|src/zzprobe.ts|packages/zzprobe/nowhere.ts",
+        "baselined": false,
+        "ledgered": false
+      },
+      {
+        "kind": "member",
+        "ruleName": "src/*.view.ts/members-0",
+        "message": "`{name}` puts state in the View.",
+        "file": "src/zz.view.ts",
+        "subject": "useAZzProbe",
+        "fingerprint": "member|src/*.view.ts/members-0|src/zz.view.ts|useAZzProbe",
+        "baselined": false,
+        "ledgered": false
+      }
+    ],
+    "unresolved": [],
+    "stale": [],
+    "baseline": {
+      "size": 0
+    },
+    "cycles": 0,
+    "slack": [
+      {
+        "node": "src",
+        "kind": "allow",
+        "entry": "src/**"
+      }
+    ],
+    "concentration": [],
+    "adoption": {
+      "unrestricted": [],
+      "partial": []
+    },
+    "campaigns": []
+  },
+  "coverage": {
+    "walked": 3,
+    "outside": 0,
+    "coverage": {
+      "files": 3,
+      "imports": {
+        "covered": 3,
+        "total": 3
+      },
+      "structure": {
+        "enumerated": 0,
+        "open": 3,
+        "total": 3
+      },
+      "members": {
+        "covered": 1,
+        "total": 3
+      },
+      "surface": {
+        "covered": 0,
+        "total": 3
+      },
+      "graph": {
+        "covered": 0,
+        "total": 3
+      }
+    }
+  },
+  "baselineFile": "{\n  \"version\": 1,\n  \"entries\": [\n    \"import|src/imports|src/zzprobe.ts|packages/zzprobe/nowhere.ts\",\n    \"member|src/*.view.ts/members-0|src/zz.view.ts|useAZzProbe\"\n  ]\n}\n",
+  "cycles": [],
+  "heights": {
+    "src/zz.view.ts": 0,
+    "src/zzprobe-stray.ts": 0,
+    "src/zzprobe.ts": 0
+  }
+}

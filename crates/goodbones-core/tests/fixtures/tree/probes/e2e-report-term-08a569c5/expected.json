@@ -1,0 +1,168 @@
+{
+  "probeFacts": [],
+  "walked": [
+    "src/zzprobe-stray.ts"
+  ],
+  "check": {
+    "version": 1,
+    "files": 1,
+    "outside": 0,
+    "roots": [
+      "."
+    ],
+    "ok": true,
+    "manifest": {
+      "path": "architecture.yaml",
+      "sha256": "80efb1020a8456c3e4a2196f8adab114fc3c1951671c84e7f1308faf333ed013"
+    },
+    "violations": [],
+    "unresolved": [],
+    "stale": [],
+    "coverage": {
+      "imports": {
+        "covered": 0,
+        "total": 1
+      },
+      "structure": {
+        "covered": 0,
+        "total": 1
+      },
+      "members": {
+        "covered": 0,
+        "total": 1
+      },
+      "surface": {
+        "covered": 0,
+        "total": 1
+      },
+      "graph": {
+        "covered": 0,
+        "total": 1
+      }
+    },
+    "conformance": {
+      "residue": {
+        "count": 1
+      },
+      "vacant": {
+        "count": 0
+      },
+      "slack": {
+        "count": 0
+      },
+      "concentration": {
+        "count": 0
+      }
+    },
+    "adoption": {
+      "unrestricted": [],
+      "partial": []
+    },
+    "campaigns": []
+  },
+  "snapshot": {
+    "version": 2,
+    "manifest": {
+      "path": "architecture.yaml",
+      "sha256": "80efb1020a8456c3e4a2196f8adab114fc3c1951671c84e7f1308faf333ed013"
+    },
+    "roots": [
+      "."
+    ],
+    "files": 1,
+    "outside": 0,
+    "ok": true,
+    "coverage": {
+      "imports": {
+        "covered": 0,
+        "total": 1
+      },
+      "structure": {
+        "covered": 0,
+        "total": 1
+      },
+      "members": {
+        "covered": 0,
+        "total": 1
+      },
+      "surface": {
+        "covered": 0,
+        "total": 1
+      },
+      "graph": {
+        "covered": 0,
+        "total": 1
+      }
+    },
+    "conformance": {
+      "residue": {
+        "count": 1
+      },
+      "vacant": {
+        "count": 0
+      },
+      "slack": {
+        "count": 0
+      },
+      "concentration": {
+        "count": 0
+      }
+    },
+    "residue": {
+      "files": [
+        "src/zzprobe-stray.ts"
+      ],
+      "folders": [
+        "src"
+      ]
+    },
+    "vacant": [],
+    "violations": [],
+    "unresolved": [],
+    "stale": [],
+    "baseline": {
+      "size": 0
+    },
+    "cycles": 0,
+    "slack": [],
+    "concentration": [],
+    "adoption": {
+      "unrestricted": [],
+      "partial": []
+    },
+    "campaigns": []
+  },
+  "coverage": {
+    "walked": 1,
+    "outside": 0,
+    "coverage": {
+      "files": 1,
+      "imports": {
+        "covered": 0,
+        "total": 1
+      },
+      "structure": {
+        "enumerated": 0,
+        "open": 1,
+        "total": 1
+      },
+      "members": {
+        "covered": 0,
+        "total": 1
+      },
+      "surface": {
+        "covered": 0,
+        "total": 1
+      },
+      "graph": {
+        "covered": 0,
+        "total": 1
+      }
+    }
+  },
+  "baselineFile": "{\n  \"version\": 1,\n  \"entries\": []\n}\n",
+  "cycles": [],
+  "heights": {
+    "src/zzprobe-stray.ts": 0
+  }
+}

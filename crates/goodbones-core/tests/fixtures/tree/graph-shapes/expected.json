@@ -1,0 +1,609 @@
+{
+  "probeFacts": [
+    {
+      "file": "src/zzprobe.ts",
+      "source": "eval(\"x\");",
+      "facts": {
+        "specifiers": [],
+        "bindings": [],
+        "memberSites": [
+          {
+            "file": "src/zzprobe.ts",
+            "subject": "calls",
+            "name": "eval"
+          }
+        ],
+        "exportSites": []
+      }
+    }
+  ],
+  "walked": [
+    "other/loose.ts",
+    "scripts/tool.ts",
+    "src/app/svc.ts",
+    "src/domain/a.test.ts",
+    "src/domain/a.ts",
+    "src/domain/b.ts",
+    "src/domain/c.ts",
+    "src/domain/d.ts",
+    "src/domain/e.ts",
+    "src/domain/f.ts",
+    "src/domain/self.ts",
+    "src/index.ts",
+    "src/infra/db.ts",
+    "src/infra/pool.ts",
+    "src/lib/dead.ts",
+    "src/lib/x.ts",
+    "src/lib/y.ts"
+  ],
+  "check": {
+    "version": 1,
+    "files": 17,
+    "outside": 1,
+    "roots": [
+      "."
+    ],
+    "ok": false,
+    "manifest": {
+      "path": "architecture.yaml",
+      "sha256": "ba8fd490ac7bef97a9f2ef8183f293538225097d2d4add5c533e5566eb9b86ff"
+    },
+    "violations": [
+      {
+        "kind": "graph",
+        "ruleName": "no-cycles",
+        "message": "These files import each other.",
+        "file": "src/lib/x.ts",
+        "subject": "src/lib/x.ts ↔ src/lib/y.ts",
+        "fingerprint": "graph|no-cycles|src/lib/x.ts|src/lib/x.ts ↔ src/lib/y.ts",
+        "baselined": false,
+        "ledgered": false
+      },
+      {
+        "kind": "graph",
+        "ruleName": "no-cycles",
+        "message": "These files import each other.",
+        "file": "src/domain/a.ts",
+        "subject": "src/domain/a.ts ↔ src/domain/b.ts ↔ src/domain/c.ts",
+        "fingerprint": "graph|no-cycles|src/domain/a.ts|src/domain/a.ts ↔ src/domain/b.ts ↔ src/domain/c.ts",
+        "baselined": false,
+        "ledgered": false
+      },
+      {
+        "kind": "graph",
+        "ruleName": "no-cycles",
+        "message": "These files import each other.",
+        "file": "src/domain/self.ts",
+        "subject": "src/domain/self.ts",
+        "fingerprint": "graph|no-cycles|src/domain/self.ts|src/domain/self.ts",
+        "baselined": false,
+        "ledgered": false
+      },
+      {
+        "kind": "graph",
+        "ruleName": "no-dead-modules",
+        "message": "Nothing imports this file.",
+        "file": "src/lib/dead.ts",
+        "subject": null,
+        "fingerprint": "graph|no-dead-modules|src/lib/dead.ts|",
+        "baselined": true,
+        "ledgered": false
+      },
+      {
+        "kind": "graph",
+        "ruleName": "domain-reaches-no-infra",
+        "message": "The domain reaches the database. (route: src/domain/a.test.ts → src/domain/a.ts → src/domain/b.ts → src/domain/c.ts → src/lib/x.ts → src/lib/y.ts → src/infra/pool.ts)",
+        "file": "src/domain/a.test.ts",
+        "subject": "src/infra/pool.ts",
+        "fingerprint": "graph|domain-reaches-no-infra|src/domain/a.test.ts|src/infra/pool.ts",
+        "baselined": false,
+        "ledgered": false
+      },
+      {
+        "kind": "graph",
+        "ruleName": "domain-reaches-no-infra",
+        "message": "The domain reaches the database. (route: src/domain/a.test.ts → src/domain/a.ts → src/domain/b.ts → src/domain/c.ts → src/lib/x.ts → src/lib/y.ts → src/infra/pool.ts → src/infra/db.ts)",
+        "file": "src/domain/a.test.ts",
+        "subject": "src/infra/db.ts",
+        "fingerprint": "graph|domain-reaches-no-infra|src/domain/a.test.ts|src/infra/db.ts",
+        "baselined": false,
+        "ledgered": false
+      },
+      {
+        "kind": "graph",
+        "ruleName": "domain-reaches-no-infra",
+        "message": "The domain reaches the database. (route: src/domain/a.ts → src/domain/b.ts → src/domain/c.ts → src/lib/x.ts → src/lib/y.ts → src/infra/pool.ts)",
+        "file": "src/domain/a.ts",
+        "subject": "src/infra/pool.ts",
+        "fingerprint": "graph|domain-reaches-no-infra|src/domain/a.ts|src/infra/pool.ts",
+        "baselined": false,
+        "ledgered": false
+      },
+      {
+        "kind": "graph",
+        "ruleName": "domain-reaches-no-infra",
+        "message": "The domain reaches the database. (route: src/domain/a.ts → src/domain/b.ts → src/domain/c.ts → src/lib/x.ts → src/lib/y.ts → src/infra/pool.ts → src/infra/db.ts)",
+        "file": "src/domain/a.ts",
+        "subject": "src/infra/db.ts",
+        "fingerprint": "graph|domain-reaches-no-infra|src/domain/a.ts|src/infra/db.ts",
+        "baselined": false,
+        "ledgered": false
+      },
+      {
+        "kind": "graph",
+        "ruleName": "domain-reaches-no-infra",
+        "message": "The domain reaches the database. (route: src/domain/b.ts → src/domain/c.ts → src/lib/x.ts → src/lib/y.ts → src/infra/pool.ts)",
+        "file": "src/domain/b.ts",
+        "subject": "src/infra/pool.ts",
+        "fingerprint": "graph|domain-reaches-no-infra|src/domain/b.ts|src/infra/pool.ts",
+        "baselined": false,
+        "ledgered": false
+      },
+      {
+        "kind": "graph",
+        "ruleName": "domain-reaches-no-infra",
+        "message": "The domain reaches the database. (route: src/domain/b.ts → src/domain/c.ts → src/lib/x.ts → src/lib/y.ts → src/infra/pool.ts → src/infra/db.ts)",
+        "file": "src/domain/b.ts",
+        "subject": "src/infra/db.ts",
+        "fingerprint": "graph|domain-reaches-no-infra|src/domain/b.ts|src/infra/db.ts",
+        "baselined": false,
+        "ledgered": false
+      },
+      {
+        "kind": "graph",
+        "ruleName": "domain-reaches-no-infra",
+        "message": "The domain reaches the database. (route: src/domain/c.ts → src/lib/x.ts → src/lib/y.ts → src/infra/pool.ts)",
+        "file": "src/domain/c.ts",
+        "subject": "src/infra/pool.ts",
+        "fingerprint": "graph|domain-reaches-no-infra|src/domain/c.ts|src/infra/pool.ts",
+        "baselined": false,
+        "ledgered": false
+      },
+      {
+        "kind": "graph",
+        "ruleName": "domain-reaches-no-infra",
+        "message": "The domain reaches the database. (route: src/domain/c.ts → src/lib/x.ts → src/lib/y.ts → src/infra/pool.ts → src/infra/db.ts)",
+        "file": "src/domain/c.ts",
+        "subject": "src/infra/db.ts",
+        "fingerprint": "graph|domain-reaches-no-infra|src/domain/c.ts|src/infra/db.ts",
+        "baselined": false,
+        "ledgered": false
+      },
+      {
+        "kind": "graph",
+        "ruleName": "domain-reaches-no-infra",
+        "message": "The domain reaches the database. (route: src/domain/d.ts → src/infra/db.ts)",
+        "file": "src/domain/d.ts",
+        "subject": "src/infra/db.ts",
+        "fingerprint": "graph|domain-reaches-no-infra|src/domain/d.ts|src/infra/db.ts",
+        "baselined": false,
+        "ledgered": false
+      },
+      {
+        "kind": "graph",
+        "ruleName": "domain-reaches-no-infra",
+        "message": "The domain reaches the database. (route: src/domain/f.ts → src/lib/x.ts → src/lib/y.ts → src/infra/pool.ts)",
+        "file": "src/domain/f.ts",
+        "subject": "src/infra/pool.ts",
+        "fingerprint": "graph|domain-reaches-no-infra|src/domain/f.ts|src/infra/pool.ts",
+        "baselined": false,
+        "ledgered": false
+      },
+      {
+        "kind": "graph",
+        "ruleName": "domain-reaches-no-infra",
+        "message": "The domain reaches the database. (route: src/domain/f.ts → src/lib/x.ts → src/lib/y.ts → src/infra/pool.ts → src/infra/db.ts)",
+        "file": "src/domain/f.ts",
+        "subject": "src/infra/db.ts",
+        "fingerprint": "graph|domain-reaches-no-infra|src/domain/f.ts|src/infra/db.ts",
+        "baselined": false,
+        "ledgered": false
+      },
+      {
+        "kind": "member",
+        "ruleName": "src/members-0",
+        "message": "`{name}` is not called here.",
+        "file": "src/domain/d.ts",
+        "subject": "eval",
+        "fingerprint": "member|src/members-0|src/domain/d.ts|eval",
+        "baselined": false,
+        "ledgered": false
+      }
+    ],
+    "unresolved": [
+      {
+        "file": "src/domain/e.ts",
+        "specifier": "./missing.js",
+        "detail": "not staged in the case"
+      }
+    ],
+    "stale": [
+      "import|gone|src/x.ts|"
+    ],
+    "coverage": {
+      "imports": {
+        "covered": 15,
+        "total": 16,
+        "floor": 0.9,
+        "ceiling": 0
+      },
+      "structure": {
+        "covered": 2,
+        "total": 16
+      },
+      "members": {
+        "covered": 15,
+        "total": 16,
+        "floor": 0.5
+      },
+      "surface": {
+        "covered": 0,
+        "total": 16,
+        "floor": 0,
+        "ceiling": 20
+      },
+      "graph": {
+        "covered": 14,
+        "total": 16,
+        "floor": 1
+      }
+    },
+    "conformance": {
+      "residue": {
+        "count": 1,
+        "ceiling": 0
+      },
+      "vacant": {
+        "count": 1,
+        "ceiling": 1
+      },
+      "slack": {
+        "count": 1,
+        "ceiling": 0
+      },
+      "concentration": {
+        "count": 1,
+        "ceiling": 2
+      }
+    },
+    "adoption": {
+      "unrestricted": [],
+      "partial": []
+    },
+    "campaigns": []
+  },
+  "snapshot": {
+    "version": 2,
+    "manifest": {
+      "path": "architecture.yaml",
+      "sha256": "ba8fd490ac7bef97a9f2ef8183f293538225097d2d4add5c533e5566eb9b86ff"
+    },
+    "roots": [
+      "."
+    ],
+    "files": 17,
+    "outside": 1,
+    "ok": false,
+    "coverage": {
+      "imports": {
+        "covered": 15,
+        "total": 16,
+        "floor": 0.9,
+        "ceiling": 0
+      },
+      "structure": {
+        "covered": 2,
+        "total": 16
+      },
+      "members": {
+        "covered": 15,
+        "total": 16,
+        "floor": 0.5
+      },
+      "surface": {
+        "covered": 0,
+        "total": 16,
+        "floor": 0,
+        "ceiling": 20
+      },
+      "graph": {
+        "covered": 14,
+        "total": 16,
+        "floor": 1
+      }
+    },
+    "conformance": {
+      "residue": {
+        "count": 1,
+        "ceiling": 0
+      },
+      "vacant": {
+        "count": 1,
+        "ceiling": 1
+      },
+      "slack": {
+        "count": 1,
+        "ceiling": 0
+      },
+      "concentration": {
+        "count": 1,
+        "ceiling": 2
+      }
+    },
+    "residue": {
+      "files": [
+        "other/loose.ts"
+      ],
+      "folders": [
+        "other"
+      ]
+    },
+    "vacant": [
+      {
+        "node": "src/ghost",
+        "allowances": 2
+      }
+    ],
+    "violations": [
+      {
+        "kind": "graph",
+        "ruleName": "domain-reaches-no-infra",
+        "message": "The domain reaches the database. (route: src/domain/a.test.ts → src/domain/a.ts → src/domain/b.ts → src/domain/c.ts → src/lib/x.ts → src/lib/y.ts → src/infra/pool.ts → src/infra/db.ts)",
+        "file": "src/domain/a.test.ts",
+        "subject": "src/infra/db.ts",
+        "fingerprint": "graph|domain-reaches-no-infra|src/domain/a.test.ts|src/infra/db.ts",
+        "baselined": false,
+        "ledgered": false
+      },
+      {
+        "kind": "graph",
+        "ruleName": "domain-reaches-no-infra",
+        "message": "The domain reaches the database. (route: src/domain/a.ts → src/domain/b.ts → src/domain/c.ts → src/lib/x.ts → src/lib/y.ts → src/infra/pool.ts → src/infra/db.ts)",
+        "file": "src/domain/a.ts",
+        "subject": "src/infra/db.ts",
+        "fingerprint": "graph|domain-reaches-no-infra|src/domain/a.ts|src/infra/db.ts",
+        "baselined": false,
+        "ledgered": false
+      },
+      {
+        "kind": "graph",
+        "ruleName": "domain-reaches-no-infra",
+        "message": "The domain reaches the database. (route: src/domain/b.ts → src/domain/c.ts → src/lib/x.ts → src/lib/y.ts → src/infra/pool.ts → src/infra/db.ts)",
+        "file": "src/domain/b.ts",
+        "subject": "src/infra/db.ts",
+        "fingerprint": "graph|domain-reaches-no-infra|src/domain/b.ts|src/infra/db.ts",
+        "baselined": false,
+        "ledgered": false
+      },
+      {
+        "kind": "graph",
+        "ruleName": "domain-reaches-no-infra",
+        "message": "The domain reaches the database. (route: src/domain/c.ts → src/lib/x.ts → src/lib/y.ts → src/infra/pool.ts → src/infra/db.ts)",
+        "file": "src/domain/c.ts",
+        "subject": "src/infra/db.ts",
+        "fingerprint": "graph|domain-reaches-no-infra|src/domain/c.ts|src/infra/db.ts",
+        "baselined": false,
+        "ledgered": false
+      },
+      {
+        "kind": "graph",
+        "ruleName": "domain-reaches-no-infra",
+        "message": "The domain reaches the database. (route: src/domain/d.ts → src/infra/db.ts)",
+        "file": "src/domain/d.ts",
+        "subject": "src/infra/db.ts",
+        "fingerprint": "graph|domain-reaches-no-infra|src/domain/d.ts|src/infra/db.ts",
+        "baselined": false,
+        "ledgered": false
+      },
+      {
+        "kind": "graph",
+        "ruleName": "domain-reaches-no-infra",
+        "message": "The domain reaches the database. (route: src/domain/f.ts → src/lib/x.ts → src/lib/y.ts → src/infra/pool.ts → src/infra/db.ts)",
+        "file": "src/domain/f.ts",
+        "subject": "src/infra/db.ts",
+        "fingerprint": "graph|domain-reaches-no-infra|src/domain/f.ts|src/infra/db.ts",
+        "baselined": false,
+        "ledgered": false
+      },
+      {
+        "kind": "graph",
+        "ruleName": "no-cycles",
+        "message": "These files import each other.",
+        "file": "src/domain/self.ts",
+        "subject": "src/domain/self.ts",
+        "fingerprint": "graph|no-cycles|src/domain/self.ts|src/domain/self.ts",
+        "baselined": false,
+        "ledgered": false
+      },
+      {
+        "kind": "graph",
+        "ruleName": "domain-reaches-no-infra",
+        "message": "The domain reaches the database. (route: src/domain/a.test.ts → src/domain/a.ts → src/domain/b.ts → src/domain/c.ts → src/lib/x.ts → src/lib/y.ts → src/infra/pool.ts)",
+        "file": "src/domain/a.test.ts",
+        "subject": "src/infra/pool.ts",
+        "fingerprint": "graph|domain-reaches-no-infra|src/domain/a.test.ts|src/infra/pool.ts",
+        "baselined": false,
+        "ledgered": false
+      },
+      {
+        "kind": "graph",
+        "ruleName": "domain-reaches-no-infra",
+        "message": "The domain reaches the database. (route: src/domain/a.ts → src/domain/b.ts → src/domain/c.ts → src/lib/x.ts → src/lib/y.ts → src/infra/pool.ts)",
+        "file": "src/domain/a.ts",
+        "subject": "src/infra/pool.ts",
+        "fingerprint": "graph|domain-reaches-no-infra|src/domain/a.ts|src/infra/pool.ts",
+        "baselined": false,
+        "ledgered": false
+      },
+      {
+        "kind": "graph",
+        "ruleName": "domain-reaches-no-infra",
+        "message": "The domain reaches the database. (route: src/domain/b.ts → src/domain/c.ts → src/lib/x.ts → src/lib/y.ts → src/infra/pool.ts)",
+        "file": "src/domain/b.ts",
+        "subject": "src/infra/pool.ts",
+        "fingerprint": "graph|domain-reaches-no-infra|src/domain/b.ts|src/infra/pool.ts",
+        "baselined": false,
+        "ledgered": false
+      },
+      {
+        "kind": "graph",
+        "ruleName": "domain-reaches-no-infra",
+        "message": "The domain reaches the database. (route: src/domain/c.ts → src/lib/x.ts → src/lib/y.ts → src/infra/pool.ts)",
+        "file": "src/domain/c.ts",
+        "subject": "src/infra/pool.ts",
+        "fingerprint": "graph|domain-reaches-no-infra|src/domain/c.ts|src/infra/pool.ts",
+        "baselined": false,
+        "ledgered": false
+      },
+      {
+        "kind": "graph",
+        "ruleName": "domain-reaches-no-infra",
+        "message": "The domain reaches the database. (route: src/domain/f.ts → src/lib/x.ts → src/lib/y.ts → src/infra/pool.ts)",
+        "file": "src/domain/f.ts",
+        "subject": "src/infra/pool.ts",
+        "fingerprint": "graph|domain-reaches-no-infra|src/domain/f.ts|src/infra/pool.ts",
+        "baselined": false,
+        "ledgered": false
+      },
+      {
+        "kind": "member",
+        "ruleName": "src/members-0",
+        "message": "`{name}` is not called here.",
+        "file": "src/domain/d.ts",
+        "subject": "eval",
+        "fingerprint": "member|src/members-0|src/domain/d.ts|eval",
+        "baselined": false,
+        "ledgered": false
+      },
+      {
+        "kind": "graph",
+        "ruleName": "no-cycles",
+        "message": "These files import each other.",
+        "file": "src/lib/x.ts",
+        "subject": "src/lib/x.ts ↔ src/lib/y.ts",
+        "fingerprint": "graph|no-cycles|src/lib/x.ts|src/lib/x.ts ↔ src/lib/y.ts",
+        "baselined": false,
+        "ledgered": false
+      },
+      {
+        "kind": "graph",
+        "ruleName": "no-cycles",
+        "message": "These files import each other.",
+        "file": "src/domain/a.ts",
+        "subject": "src/domain/a.ts ↔ src/domain/b.ts ↔ src/domain/c.ts",
+        "fingerprint": "graph|no-cycles|src/domain/a.ts|src/domain/a.ts ↔ src/domain/b.ts ↔ src/domain/c.ts",
+        "baselined": false,
+        "ledgered": false
+      },
+      {
+        "kind": "graph",
+        "ruleName": "no-dead-modules",
+        "message": "Nothing imports this file.",
+        "file": "src/lib/dead.ts",
+        "subject": null,
+        "fingerprint": "graph|no-dead-modules|src/lib/dead.ts|",
+        "baselined": true,
+        "ledgered": false
+      }
+    ],
+    "unresolved": [
+      {
+        "file": "src/domain/e.ts",
+        "specifier": "./missing.js",
+        "detail": "not staged in the case"
+      }
+    ],
+    "stale": [
+      "import|gone|src/x.ts|"
+    ],
+    "baseline": {
+      "size": 2
+    },
+    "cycles": 3,
+    "slack": [
+      {
+        "node": "domain-floor",
+        "kind": "external",
+        "entry": "lodash",
+        "fragment": "domain-floor",
+        "of": 3
+      }
+    ],
+    "concentration": [
+      {
+        "fragment": "domain-floor",
+        "kind": "external",
+        "entry": "pg",
+        "usedAt": 1,
+        "of": 3
+      }
+    ],
+    "adoption": {
+      "unrestricted": [],
+      "partial": []
+    },
+    "campaigns": []
+  },
+  "coverage": {
+    "walked": 17,
+    "outside": 1,
+    "coverage": {
+      "files": 16,
+      "imports": {
+        "covered": 15,
+        "total": 16
+      },
+      "structure": {
+        "enumerated": 2,
+        "open": 13,
+        "total": 16
+      },
+      "members": {
+        "covered": 15,
+        "total": 16
+      },
+      "surface": {
+        "covered": 0,
+        "total": 16
+      },
+      "graph": {
+        "covered": 14,
+        "total": 16
+      }
+    }
+  },
+  "baselineFile": "{\n  \"version\": 1,\n  \"entries\": [\n    \"graph|domain-reaches-no-infra|src/domain/a.test.ts|src/infra/db.ts\",\n    \"graph|domain-reaches-no-infra|src/domain/a.test.ts|src/infra/pool.ts\",\n    \"graph|domain-reaches-no-infra|src/domain/a.ts|src/infra/db.ts\",\n    \"graph|domain-reaches-no-infra|src/domain/a.ts|src/infra/pool.ts\",\n    \"graph|domain-reaches-no-infra|src/domain/b.ts|src/infra/db.ts\",\n    \"graph|domain-reaches-no-infra|src/domain/b.ts|src/infra/pool.ts\",\n    \"graph|domain-reaches-no-infra|src/domain/c.ts|src/infra/db.ts\",\n    \"graph|domain-reaches-no-infra|src/domain/c.ts|src/infra/pool.ts\",\n    \"graph|domain-reaches-no-infra|src/domain/d.ts|src/infra/db.ts\",\n    \"graph|domain-reaches-no-infra|src/domain/f.ts|src/infra/db.ts\",\n    \"graph|domain-reaches-no-infra|src/domain/f.ts|src/infra/pool.ts\",\n    \"graph|no-cycles|src/domain/a.ts|src/domain/a.ts ↔ src/domain/b.ts ↔ src/domain/c.ts\",\n    \"graph|no-cycles|src/domain/self.ts|src/domain/self.ts\",\n    \"graph|no-cycles|src/lib/x.ts|src/lib/x.ts ↔ src/lib/y.ts\",\n    \"graph|no-dead-modules|src/lib/dead.ts|\",\n    \"member|src/members-0|src/domain/d.ts|eval\"\n  ]\n}\n",
+  "cycles": [
+    [
+      "src/lib/x.ts",
+      "src/lib/y.ts"
+    ],
+    [
+      "src/domain/a.ts",
+      "src/domain/b.ts",
+      "src/domain/c.ts"
+    ],
+    [
+      "src/domain/self.ts"
+    ]
+  ],
+  "heights": {
+    "other/loose.ts": 0,
+    "scripts/tool.ts": 3,
+    "src/app/svc.ts": 3,
+    "src/domain/a.test.ts": 4,
+    "src/domain/a.ts": 3,
+    "src/domain/b.ts": 3,
+    "src/domain/c.ts": 3,
+    "src/domain/d.ts": 1,
+    "src/domain/e.ts": 4,
+    "src/domain/f.ts": 3,
+    "src/domain/self.ts": 0,
+    "src/index.ts": 5,
+    "src/infra/db.ts": 0,
+    "src/infra/pool.ts": 1,
+    "src/lib/dead.ts": 3,
+    "src/lib/x.ts": 2,
+    "src/lib/y.ts": 2
+  }
+}

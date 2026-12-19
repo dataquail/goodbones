@@ -1,0 +1,4 @@
+{
+  "manifest": "../../../manifests/omni-template",
+  "evaluation": "../../../evaluations/probes/omni-template"
+}

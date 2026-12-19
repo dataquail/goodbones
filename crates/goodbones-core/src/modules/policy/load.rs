@@ -15,6 +15,8 @@ use crate::modules::manifest::domain::manifest::{
     decode_manifest,
 };
 use crate::modules::manifest::domain::rules::{Adoption, LoweredRules};
+use crate::modules::policy::domain::check::ReportPolicy;
+use crate::modules::policy::domain::coverage::CoverageInputs;
 use crate::modules::policy::domain::exports::{
     CompiledExportRule, compile_export_rules, export_rules_failing_their_probe,
 };
@@ -276,6 +278,21 @@ impl<'a> LoadedPolicy<'a> {
     pub fn extractor(&self) -> RoutingExtractor<'_, 'a> {
         RoutingExtractor {
             routes: &self.routes,
+        }
+    }
+
+    /// The parts of the policy a report reads.
+    pub fn report_policy(&self) -> ReportPolicy<'_> {
+        ReportPolicy {
+            rules: CoverageInputs {
+                imports: &self.import_rules,
+                structure: &self.structure,
+                members: &self.member_rules,
+                surface: &self.surface_rules,
+                graph: &self.graph,
+            },
+            config: &self.config,
+            adoption: &self.adoption,
         }
     }
 

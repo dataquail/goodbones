@@ -13,7 +13,7 @@ import * as path from "node:path";
 
 import { describe, expect, it, onTestFinished } from "vitest";
 
-import { collect } from "./collect.js";
+import { collect, type Collected } from "./collect.js";
 import { makeSource, type Source } from "./source.js";
 
 // The server outlives the fault: a ledger that cannot be read fails the
@@ -63,11 +63,38 @@ const STORED = {
   concessions: [],
 };
 
+// Each way a manifest can say where its ledgers are: what it adds to
+// `MANIFEST`, the folder as the policy then names it, and as the watcher does.
+const LEDGER_FOLDERS: ReadonlyArray<
+  readonly [where: string, added: Readonly<Record<string, unknown>>, named: string, dir: string]
+> = [
+  ["the default folder", {}, DEFAULT_DIR, DEFAULT_DIR],
+  ["a folder the manifest names", { ledger: "kept" }, "kept", "kept"],
+  ["a folder named with a dot", { ledger: "./kept/" }, "./kept/", "kept"],
+  [
+    "a folder a fragment names",
+    { defs: { where: "kept" }, ledger: { use: "where" } },
+    "kept",
+    "kept",
+  ],
+  [
+    "a folder named in the fragment the whole manifest uses",
+    { defs: { base: { ledger: "kept" } }, use: "base" },
+    "kept",
+    "kept",
+  ],
+];
+
 const on = (root: string, at: string): string => path.join(root, at);
 
 // A server over a repository whose ledgers are kept in `dir`, and what its
-// feed has reported. `manifest` is the text it starts with.
-const served = (dir: string, manifest: string) => {
+// feed has reported. `manifest` is the text it starts with, and `model` what is
+// made of each model it computes.
+const served = (
+  dir: string,
+  manifest: string,
+  model: (collected: Collected) => Collected = (collected) => collected,
+) => {
   const root = realpathSync(mkdtempSync(path.join(tmpdir(), "goodbones-unread-")));
   mkdirSync(on(root, "src"));
   mkdirSync(on(root, `${dir}/c`), { recursive: true });
@@ -82,10 +109,10 @@ const served = (dir: string, manifest: string) => {
     ...options,
     watch: true,
     debounceMs: 20,
-    compute: () => {
+    compute: async () => {
       loads += 1;
 
-      return collect(options);
+      return model(await collect(options));
     },
   });
 
@@ -140,21 +167,16 @@ const ledgerText = (initial: number): string => {
 };
 
 describe("a server over a ledger that cannot be read", { concurrent: false }, () => {
-  it.each([
-    ["the default folder", undefined, DEFAULT_DIR],
-    ["a folder the manifest names", "kept", "kept"],
-    ["a folder named with a dot", "./kept/", "kept"],
-  ])(
+  it.each(LEDGER_FOLDERS)(
     "refuses the model by name, and recovers by itself, in %s",
     { timeout: 60_000 },
-    async (_where, named, dir) => {
-      const manifest = named === undefined ? MANIFEST : { ...MANIFEST, ledger: named };
-      const { reports, root, source } = served(dir, JSON.stringify(manifest));
+    async (_where, added, named, dir) => {
+      const { reports, root, source } = served(dir, JSON.stringify({ ...MANIFEST, ...added }));
       const ledger = `${dir}/c/old.json`;
       mkdirSync(on(root, ledger));
 
       expect(await refusal(source)).toBe(
-        `the ledger ${named ?? dir}/c/old.json cannot be read: illegal operation on a directory`,
+        `the ledger ${named}/c/old.json cannot be read: illegal operation on a directory`,
       );
 
       // The repair is reported, with no request between. The folder goes in one
@@ -233,6 +255,42 @@ describe("a server over a ledger that cannot be read", { concurrent: false }, ()
       await source.current();
       await reports(ledger, () => {
         writeFileSync(on(root, ledger), ledgerText(2));
+      });
+    },
+  );
+});
+
+describe("a server over ledgers that load", { concurrent: false }, () => {
+  it.each(LEDGER_FOLDERS)(
+    "reports an edit to one, and serves it, in %s",
+    { timeout: 60_000 },
+    async (_where, added, _named, dir) => {
+      const { reports, root, source } = served(dir, JSON.stringify({ ...MANIFEST, ...added }));
+      const ledger = `${dir}/c/old.json`;
+      writeFileSync(on(root, ledger), ledgerText(1));
+      expect(await refusal(source)).toBeNull();
+
+      await reports(ledger, () => {
+        writeFileSync(on(root, ledger), "{");
+      });
+      expect(await refusal(source)).toContain("is not JSON");
+    },
+  );
+
+  // Whatever the reading of the manifest before a load misses.
+  it(
+    "watches the folder the loaded policy names over the manifest's",
+    { timeout: 60_000 },
+    async () => {
+      const { reports, root, source } = served(
+        "kept",
+        JSON.stringify(MANIFEST),
+        ({ atlas, campaigns }) => ({ atlas, campaigns: { ...campaigns, ledgerDir: "kept" } }),
+      );
+
+      expect(await refusal(source)).toBeNull();
+      await reports("kept/c/old.json", () => {
+        writeFileSync(on(root, "kept/c/old.json"), ledgerText(1));
       });
     },
   );

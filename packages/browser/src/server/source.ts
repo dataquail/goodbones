@@ -56,11 +56,18 @@ export const makeSource = (options: SourceOptions): Source => {
     if (cached === null) {
       const started = compute();
       cached = started;
-      // A failed computation is not kept: the next request tries again,
-      // after the author has fixed the manifest.
-      started.catch(() => {
-        if (cached === started) cached = null;
-      });
+      started.then(
+        // The policy that loaded has the last word on where its ledgers are.
+        // One the repository has changed under since does not.
+        ({ campaigns }) => {
+          if (cached === started) ledgerDir = watchedDir(campaigns.ledgerDir);
+        },
+        // A failed computation is not kept: the next request tries again,
+        // after the author has fixed the manifest.
+        () => {
+          if (cached === started) cached = null;
+        },
+      );
     }
 
     return cached;

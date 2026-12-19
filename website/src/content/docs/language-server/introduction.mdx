@@ -37,16 +37,25 @@ run it from a generic client.
   the baseline. A floor or ceiling in the manifest's
   [`limits`](/goodbones/architecture-rules/enforcement/adoption/) that the tree does not meet is an
   error on the key that states it. So the editor is clean exactly when `check` passes.
+- **Campaign holdouts.** Each place a [campaign](/goodbones/campaigns/getting-started/introduction/)'s
+  objective still finds is shown where it was found: an error when its ledger does not carry it,
+  which fails `check`, and information when it does. Whatever else `check` says of a campaign (a
+  stale entry, a number past its record) is on the campaign's key in the manifest.
+- **What a `Cargo.toml` may say.** In a Cargo workspace, a finding of the `cargo` family is shown on
+  the dependency it is about, or on the manifest's first line when it is about the whole file. An
+  allowance no crate uses is shown on the `slack` that forbids it.
 - **The manifest's own errors.** A manifest that does not load is reported at the line and column
   the error names, in the manifest or in the included file it names. A rule that does not report its own
   [probe](/goodbones/architecture-rules/enforcement/probes/) is reported on the node that states
   it. While the manifest does not load, no other diagnostic is shown. No manifest, or more than
-  one, is reported as `check` refuses it.
+  one, is reported as `check` refuses it. A campaign's ledger that is broken, or is there and cannot
+  be read, also keeps the manifest from loading, and is reported on the manifest's first line.
 - **What the walk cannot read.** A root that does not exist, or a link to nothing, is an error on
   the manifest. `check` stops there; the language server goes on and evaluates the rest.
 - **Hover.** On a source file: which rules govern it and why, as
   [`architecture explain`](/goodbones/architecture-rules/enforcement/cli/) prints it. On an import:
-  where it resolves to, and then the same.
+  where it resolves to, and then the same. A file in a campaign's scope adds where it stands in
+  the campaign, and a `Cargo.toml` adds what the `cargo` family allows it.
 - **Go to definition** from a diagnostic to the manifest node that states its rule.
 - **Quick fix.** An `exports` rule with `fix: subpath-namespace-import` offers the same rewrite the
   oxlint plugin does.
@@ -57,15 +66,22 @@ Diagnostics follow the editor as you type: an open document's text is used in pl
 disk's. The facts of each file are cached by a hash of its text, so an edit re-reads only that
 file and then re-evaluates the tree.
 
+A Rust file is read over the whole Cargo workspace, since a module declared in one file names
+another. When an edit moves what the workspace declares, every Rust file is read again.
+
 A document that does not parse, as most do halfway through a line, keeps the facts it last had
 until it parses again or is closed. `check` reads such a file as having none, so for that while the
 two can differ.
 
 The server also asks the editor to watch the files that can change a diagnostic:
 
-- the sources;
+- the sources, and any other file a campaign's scope takes in;
+- every `Cargo.toml`;
+- the campaigns' ledgers, sector records and plans;
+- the report files a campaign reads;
 - the manifest and every file it includes (while the manifest does not read, any `.yaml`,
   `.yml` or `.json` file, since which files it includes is not known);
+- the JavaScript modules the manifest names, and every module they import;
 - the baseline;
 - the `tsconfig.json` and `package.json` files the resolver reads;
 - any file or folder that appears or goes, since an import can resolve to a file of any kind.
@@ -77,17 +93,91 @@ saves, and saving the manifest reloads it.
 
 The client may pass `initializationOptions`:
 
-| Option   | Default        | Meaning                                                                             |
-| -------- | -------------- | ----------------------------------------------------------------------------------- |
-| `roots`  | `["packages"]` | The folders to walk, as the positional arguments of `architecture check` name them. |
-| `config` | discovered     | The manifest, relative to the workspace root, instead of the discovered one.        |
+| Option     | Default        | Meaning                                                                             |
+| ---------- | -------------- | ----------------------------------------------------------------------------------- |
+| `roots`    | `["packages"]` | The folders to walk, as the positional arguments of `architecture check` name them. |
+| `config`   | discovered     | The manifest, relative to the workspace root, instead of the discovered one.        |
+| `commands` | `true`         | Whether the commands the campaigns name may run.                                    |
+
+An option of the wrong type is left out, and the editor shows a warning. No command is run when:
+
+- `commands` is anything but `true` or `false`, or is written twice and one of the two is not `true`;
+- there is a key that is not in the table, such as `command`, or the options under another key. The
+  warning names it;
+- the options are not an object.
 
 The server also reads `ARCHITECTURE_CONFIG` and `ARCHITECTURE_NOW` from its environment, as the CLI
 does.
 
-## Campaigns
+## Campaigns that run a command
 
-The language server does not carry the [campaigns](/goodbones/campaigns/getting-started/introduction/)
-family yet. A manifest with `campaigns` or `ledger` is loaded without them, and an information
-diagnostic on the key says so. Every other rule is still enforced. Campaign holdouts become
-diagnostics when the family lands in the Rust engine.
+A campaign's [`report`](/goodbones/campaigns/manifest/detectors/) can name a command, such as `tsc`, and
+so can a
+[`measure`](/goodbones/campaigns/manifest/scalars/). A command like that can take a minute, so the language server never runs one
+because of a keystroke:
+
+- Each command runs once, in the background, when a policy that names it first loads.
+- It runs again after a document is saved, and after a ledger changes. One command runs at a time.
+  However often you save while it runs, its answer is shown when it arrives and it then runs once
+  more.
+- A file that changes on disk without being saved in the editor does not run them, so a command
+  that writes files cannot start itself again. After a `git checkout`, save any file to refresh.
+- A ledger has changed when what is in it has. Any other file a command writes in the ledger
+  folder runs nothing. A command that rewrites a ledger itself runs the commands once more, and
+  not again for what that run writes. A ledger you change by hand during that extra run is picked up
+  by the commands at your next save.
+
+Between runs, what a command last found stays where it was, and can be a line or two off until it
+has run again. A campaign that reads a report or a command is judged over the files as saved,
+because those are the files the command read. Until each of its commands has answered once, the
+campaign's key in the manifest says which are awaited. Every other campaign follows you as you type.
+
+There is no time limit, as `architecture check` has none. A command that never ends, such as one
+left in watch mode, keeps the ones after it waiting: the campaigns that need them say so, and
+everything else is still judged. Take it out of the manifest and it is stopped, with whatever it
+started in its process group. The same happens to a running command when the editor closes the
+server.
+
+:::caution[Opening a repository runs its commands]
+The commands are the ones the repository's manifest names, and they run with your permissions, as
+they do under `architecture check`. That is every `report` command, which the oxlint plugin also
+runs when an editor loads it, and every `measure` command, which the plugin never runs. In a
+repository you do not trust, pass `"commands": false`: none is run, and each campaign that needs one
+says that it is not judged.
+:::
+
+## JavaScript the manifest names
+
+A [`fn` term](/goodbones/campaigns/manifest/detectors/) and an `architecture.config.mjs` are JavaScript. The Rust engine
+runs it in a sandbox with no file, network or clock, and one import or one call may take up to
+10 seconds. The language server runs it on a thread of its own, so that typing never waits for it:
+
+- A load or an evaluation waits for JavaScript a tenth of a second at most, over everything it
+  asks. A healthy function answers well within that, and its campaign follows you as you type.
+- When an answer is later than that, the campaign keeps what it last found, and its key in the
+  manifest says that it is waiting. Every other campaign and rule goes on as usual. The result
+  appears when the function has answered.
+- While a changed manifest waits for its modules, the policy loaded before it stays in force. Other
+  events meanwhile do not start the import again; a change to the manifest or a module does.
+- Each answer is kept for the text it was given, so an edit asks only about the file you edited.
+
+A module is read from the disk as it was last saved. Saving it, or a module it imports, runs it
+again, by whichever name it is saved: a symlink to it counts.
+
+A function that runs past the 10 seconds is stopped, with every function of its module. The error is
+shown on the manifest and names the file it was judging. Campaigns that use other modules go on. Typing
+does not run it again, since a function that never ends would then cost another 10 seconds at each
+edit. It runs again when:
+
+- you save any document;
+- the file it was asked about changes on disk;
+- its module, a module it imports or the manifest changes.
+
+If it runs out of time again, it is stopped again until the next of these. A few built-in
+operations cannot be interrupted. While one still runs, a save waits for it to end, and the
+function is run again then.
+
+At most four functions may be left running like that. Past that no JavaScript is run until one
+ends: the last policy that loaded stays in force, and each campaign that needs an answer keeps its
+last findings. A notice on the manifest says so, and that the findings shown come from the earlier
+policy when a newer one is waiting. The server goes on by itself once one has ended.

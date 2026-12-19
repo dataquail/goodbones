@@ -3,24 +3,49 @@
 //! Parity: the set of published diagnostics equals what `check --json` reports for the same tree,
 //! computed here through the same core path the CLI's `check` runs (`evaluate_tree_use_case`, then
 //! `check_report_use_case`): every violation that is not baselined, by file and fingerprint, every
-//! unresolved edge, by file and specifier, and every stale baseline entry and unmet limit, by key.
+//! unresolved edge, by file and specifier, every stale baseline entry and unmet limit, by key, every
+//! campaign hit, by file, fingerprint and whether its ledger carries it, and every campaign that
+//! fails, by its id.
 //! `check` is `ok` exactly when that set is empty, so the editor and `check` agree on pass/fail.
 
 use std::collections::{BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
+use std::sync::Arc;
+use std::time::Duration;
 
+use goodbones_campaigns::infrastructure::campaign_functions_live::CampaignFunctionsLive;
+use goodbones_campaigns::infrastructure::report_source_live::ReportSourceLive;
+use goodbones_campaigns::infrastructure::syntax_matcher_live::AstGrepMatcher;
+use goodbones_campaigns::load::extension::{CampaignsExtension, campaigns_of};
+use goodbones_campaigns::modules::ledgers::domain::services::campaign_evaluation::Readers;
+use goodbones_campaigns::modules::ledgers::domain::services::campaign_report::campaign_failures_of;
+use goodbones_campaigns::modules::ledgers::infrastructure::clients::measure_commands_live::MeasureCommandsLive;
+use goodbones_campaigns::modules::ledgers::use_cases::evaluate_campaigns::evaluate_campaigns_use_case;
+use goodbones_campaigns::modules::ledgers::use_cases::report_campaigns::report_campaigns_use_case;
+use goodbones_cargo::{CargoExtension, cargo_of, evaluate_manifests_use_case};
 use goodbones_core::infrastructure::{FileSystemLive, list_source_files};
+use goodbones_core::kernel::ordering::Collation;
 use goodbones_core::kernel::paths;
+use goodbones_core::kernel::value::Value as ManifestValue;
 use goodbones_core::modules::baseline::infrastructure::baseline_repository_live::BaselineRepositoryLive;
 use goodbones_core::modules::policy::domain::check::{CampaignsInput, ReportInput};
-use goodbones_core::modules::policy::domain::report::manifest_identity;
+use goodbones_core::modules::policy::domain::report::{ReportedViolation, manifest_identity};
+use goodbones_core::modules::policy::load::PolicyExtension;
 use goodbones_core::modules::policy::use_cases::check_report::check_report_use_case;
 use goodbones_core::modules::policy::use_cases::collect_findings::CollectOptions;
-use goodbones_core::modules::policy::use_cases::evaluate_tree::evaluate_tree_use_case;
+use goodbones_core::modules::policy::use_cases::evaluate_tree::{
+    FactsCache, evaluate_tree_use_case,
+};
 use goodbones_core::modules::policy::use_cases::load_policy_file::{
     LoadPolicyFileInput, load_policy_file_use_case,
 };
 use goodbones_core::ports::Language;
+use goodbones_js::bounds::Bounds;
+use goodbones_js::infrastructure::StopwatchLive;
+use goodbones_js::ports::{Console, Stopwatch};
+use goodbones_js::testing::ConsoleFake;
+use goodbones_js::{JsEngine, JsOptions};
 use goodbones_typescript::typescript_language;
 use lsp_server::{Connection, Message, Notification, Request, RequestId, Response};
 use lsp_types::{
@@ -29,20 +54,19 @@ use lsp_types::{
 };
 use serde_json::{Value, json};
 
-use crate::campaigns::{CampaignsHost, CampaignsNone};
-use crate::composition::{Composition, TypescriptSites};
 use crate::ratchets::{Place, ratchets_of};
+use crate::rust_pack::RustPack;
+use crate::scripts::PATIENCE;
 use crate::server::{self, Environment, SOURCE};
-use crate::sites::SiteReader;
 use crate::text::{path_of, uri_of};
 
-fn write(root: &Path, file: &str, text: &str) {
+pub fn write(root: &Path, file: &str, text: &str) {
     let at = root.join(file);
     std::fs::create_dir_all(at.parent().unwrap()).unwrap();
     std::fs::write(at, text).unwrap();
 }
 
-/// e2e's every-family fixture, with an `exports` fix, an unresolved edge and a `campaigns` key.
+/// e2e's every-family fixture, with an `exports` fix and an unresolved edge.
 const MANIFEST: &str = r#"resolve:
   scopes:
     - files: ""
@@ -70,9 +94,6 @@ exports:
     module: lib/**
     symbols: [makeBus]
     fix: subpath-namespace-import
-campaigns:
-  legacy-to-modern:
-    scope: ["src/**"]
 tree:
   src/:
     message: src/ admits pure/, adapters/, ports/ and a view.
@@ -162,34 +183,46 @@ fn fixture() -> tempfile::TempDir {
     dir
 }
 
-fn root_of(dir: &tempfile::TempDir) -> PathBuf {
+pub fn root_of(dir: &tempfile::TempDir) -> PathBuf {
     dir.path().canonicalize().unwrap()
 }
 
 /// What `check --json` reports, keyed as the server's diagnostics are.
-fn expected(root: &Path, roots: &[String]) -> BTreeSet<(String, String)> {
+pub fn expected(root: &Path, roots: &[String]) -> BTreeSet<(String, String)> {
     let repo_root = root.to_string_lossy().into_owned();
-    let typescript = typescript_language();
-    let languages: [&dyn Language; 1] = [&typescript];
     let file_system = FileSystemLive::new(&repo_root);
-    let extensions = CampaignsNone.extensions();
+    let typescript = typescript_language();
+    let rust = RustPack::new(&file_system);
+    let languages: [&dyn Language; 2] = [&typescript, &rust];
+    // As the CLI composes them: every program is run where it is asked for.
+    let engine = Rc::new(JsEngine::new(JsOptions::live(&repo_root, None)));
+    let functions = Rc::new(CampaignFunctionsLive::new(Rc::clone(&engine)));
+    let import = |config_path: &str, files: &[String], manifest: &ManifestValue| {
+        functions.load(config_path, files, manifest)
+    };
+    let family = CampaignsExtension::new()
+        .with_functions(functions.clone())
+        .with_reports(Rc::new(ReportSourceLive::new(&repo_root)))
+        .with_commands(Rc::new(MeasureCommandsLive::new(&repo_root)))
+        .with_matcher("typescript", Rc::new(AstGrepMatcher::typescript()));
+    let extensions: [&dyn PolicyExtension; 2] = [&family, &CargoExtension];
     let loaded = load_policy_file_use_case(&LoadPolicyFileInput {
         repo_root: &repo_root,
         config: None,
         languages: &languages,
         file_system: &file_system,
-        modules: None,
+        modules: Some(engine.as_ref()),
         extensions: &extensions,
         uninstalled: &[],
-        screen: None,
-        pinned_now: None,
+        screen: Some(&import),
+        pinned_now: Some(NOW),
         clock: 0.0,
     })
     .ok()
     .unwrap();
     let (policy, config_path) = (loaded.policy, loaded.config_path);
-    let walked = list_source_files(root, roots, &languages, &[]).unwrap();
-    let evaluated = evaluate_tree_use_case(
+    let walked = list_source_files(root, roots, &policy.languages, &[]).unwrap();
+    let mut evaluated = evaluate_tree_use_case(
         &policy,
         &file_system,
         walked,
@@ -197,6 +230,35 @@ fn expected(root: &Path, roots: &[String]) -> BTreeSet<(String, String)> {
         CollectOptions::default(),
     )
     .unwrap();
+    if let Some(cargo) = cargo_of(&policy) {
+        let found = evaluate_manifests_use_case(cargo, &rust, &file_system).unwrap();
+        evaluated.findings.violations.extend(found);
+    }
+
+    let family = policy
+        .extensions
+        .iter()
+        .find_map(|(_, value)| campaigns_of(value.as_ref()))
+        .unwrap();
+    let seen =
+        list_source_files(root, roots, &policy.languages, &family.widened_extensions()).unwrap();
+    let cache = FactsCache::new(&policy, &file_system);
+    let collation = Collation::from_env(None, None, None);
+    let evaluations = evaluate_campaigns_use_case(
+        &policy,
+        family,
+        &seen,
+        &Readers {
+            text_of: &|file| cache.text_of(file),
+            facts_of: &|file| cache.facts_of(file),
+            file_system: &file_system,
+            collation: &collation,
+        },
+        &|| Ok(Vec::new()),
+    )
+    .unwrap();
+    let campaigns = report_campaigns_use_case(family, policy.now, &evaluations);
+
     let manifest = manifest_identity(
         &paths::relative(&repo_root, &config_path),
         std::fs::read(&config_path).ok().as_deref(),
@@ -209,7 +271,10 @@ fn expected(root: &Path, roots: &[String]) -> BTreeSet<(String, String)> {
             roots,
             files: &evaluated.files,
             manifest: &manifest,
-            campaigns: &CampaignsInput::default(),
+            campaigns: &CampaignsInput {
+                failures: campaigns.failures.len(),
+                ..CampaignsInput::default()
+            },
         },
     )
     .unwrap();
@@ -244,15 +309,37 @@ fn expected(root: &Path, roots: &[String]) -> BTreeSet<(String, String)> {
         };
         (file, one.key)
     }));
+    for report in &campaigns.reports {
+        if !campaign_failures_of(std::slice::from_ref(report)).is_empty() {
+            out.insert((config_path.clone(), format!("campaign/{}", report.id)));
+        }
+    }
     assert_eq!(outcome.report.ok, out.is_empty(), "{out:?}");
+    out.extend(campaigns.hits.iter().map(|one| {
+        let fingerprint = ReportedViolation::of(&one.hit.violation, false).fingerprint;
+        let carried = if one.ledgered { LEDGERED } else { "" };
+        (
+            absolute(&one.hit.violation.file),
+            format!("{carried}{fingerprint}"),
+        )
+    }));
     out
 }
 
+/// Marks a hit its ledger carries, which `check` passes.
+pub const LEDGERED: &str = "ledgered:";
+
+const NOW: &str = "2026-12-18T00:00:00.000Z";
+
 /// The client end: what it last heard for each file.
-struct Client {
+pub struct Client {
     connection: Connection,
     next: i32,
     diagnostics: HashMap<String, Vec<Diagnostic>>,
+    /// What the server asked to be shown.
+    pub shown: Vec<String>,
+    /// What it last registered under each id, less what it took back.
+    pub registered: HashMap<String, Value>,
 }
 
 impl Client {
@@ -262,10 +349,32 @@ impl Client {
                 serde_json::from_value(notification.params).unwrap();
             self.diagnostics
                 .insert(path_of(&params.uri).unwrap(), params.diagnostics);
+        } else if notification.method == "window/showMessage" {
+            let message = notification.params["message"].as_str().unwrap();
+            self.shown.push(message.to_owned());
         }
     }
 
-    fn request(&mut self, method: &str, params: Value) -> Response {
+    fn registration(&mut self, request: &Request) {
+        let id = |one: &Value| one["id"].as_str().unwrap().to_owned();
+        for one in request.params["registrations"]
+            .as_array()
+            .into_iter()
+            .flatten()
+        {
+            self.registered
+                .insert(id(one), one["registerOptions"].clone());
+        }
+        for one in request.params["unregisterations"]
+            .as_array()
+            .into_iter()
+            .flatten()
+        {
+            self.registered.remove(&id(one));
+        }
+    }
+
+    pub fn request(&mut self, method: &str, params: Value) -> Response {
         self.next += 1;
         let id = RequestId::from(self.next);
         self.connection
@@ -281,7 +390,8 @@ impl Client {
                 Message::Response(response) if response.id == id => return response,
                 Message::Notification(notification) => self.take(notification),
                 Message::Request(request) => {
-                    // `client/registerCapability`: accept it.
+                    // `client/registerCapability`, or its opposite: accept it.
+                    self.registration(&request);
                     self.connection
                         .sender
                         .send(Message::Response(Response::new_ok(request.id, Value::Null)))
@@ -292,7 +402,7 @@ impl Client {
         }
     }
 
-    fn notify(&self, method: &str, params: Value) {
+    pub fn notify(&self, method: &str, params: Value) {
         self.connection
             .sender
             .send(Message::Notification(Notification::new(
@@ -304,12 +414,12 @@ impl Client {
 
     /// Waits until the server has handled everything sent before: it evaluates and publishes
     /// before it answers any request.
-    fn sync(&mut self) {
+    pub fn sync(&mut self) {
         let _ = self.request("goodbones/sync", Value::Null);
     }
 
     /// Every violation and unresolved edge published, keyed as [`expected`] keys them.
-    fn published(&self) -> BTreeSet<(String, String)> {
+    pub fn published(&self) -> BTreeSet<(String, String)> {
         let mut out = BTreeSet::new();
         for (file, diagnostics) in &self.diagnostics {
             for diagnostic in diagnostics {
@@ -317,7 +427,12 @@ impl Client {
                     continue;
                 };
                 if let Some(fingerprint) = data.get("fingerprint").and_then(Value::as_str) {
-                    out.insert((file.clone(), fingerprint.to_owned()));
+                    let carried = if data.get("ledgered").is_some() {
+                        LEDGERED
+                    } else {
+                        ""
+                    };
+                    out.insert((file.clone(), format!("{carried}{fingerprint}")));
                 }
                 if let Some(specifier) = data.get("specifier").and_then(Value::as_str) {
                     out.insert((file.clone(), format!("unresolved:{specifier}")));
@@ -330,13 +445,13 @@ impl Client {
         out
     }
 
-    fn at(&self, root: &Path, file: &str) -> &[Diagnostic] {
+    pub fn at(&self, root: &Path, file: &str) -> &[Diagnostic] {
         self.diagnostics
             .get(&root.join(file).to_string_lossy().into_owned())
             .map_or(&[], Vec::as_slice)
     }
 
-    fn uri(root: &Path, file: &str) -> String {
+    pub fn uri(root: &Path, file: &str) -> String {
         uri_of(&root.join(file).to_string_lossy())
             .unwrap()
             .as_str()
@@ -345,28 +460,67 @@ impl Client {
 }
 
 /// Runs the server over `root`, hands the client to `body`, and shuts the server down.
-fn serve(root: &Path, roots: &[&str], body: impl FnOnce(&mut Client)) {
+pub fn serve(root: &Path, roots: &[&str], body: impl FnOnce(&mut Client)) {
+    serve_with(root, &json!({ "roots": roots }), body);
+}
+
+pub fn serve_with(root: &Path, options: &Value, body: impl FnOnce(&mut Client)) {
+    let watched = json!({ "dynamicRegistration": true });
+    serve_as(root, options, &watched, body);
+}
+
+/// `watched` is what the client says it can do with files it is asked to watch.
+pub fn serve_as(root: &Path, options: &Value, watched: &Value, body: impl FnOnce(&mut Client)) {
+    serve_scripted(root, options, watched, JavaScript::default(), body);
+}
+
+/// What the server runs the policy's JavaScript with.
+pub struct JavaScript {
+    pub bounds: Bounds,
+    pub patience: Duration,
+    pub console: Arc<dyn Console>,
+    pub stopwatch: Arc<dyn Stopwatch>,
+}
+
+impl Default for JavaScript {
+    fn default() -> Self {
+        Self {
+            bounds: Bounds::default(),
+            patience: PATIENCE,
+            console: Arc::new(ConsoleFake::default()),
+            stopwatch: Arc::new(StopwatchLive),
+        }
+    }
+}
+
+pub fn serve_scripted(
+    root: &Path,
+    options: &Value,
+    watched: &Value,
+    javascript: JavaScript,
+    body: impl FnOnce(&mut Client),
+) {
+    let JavaScript {
+        bounds,
+        patience,
+        console,
+        stopwatch,
+    } = javascript;
     let (server_end, client_end) = Connection::memory();
     std::thread::scope(|scope| {
         let server = scope.spawn(move || {
-            let typescript = typescript_language();
-            let languages: [&dyn Language; 1] = [&typescript];
-            let sites = TypescriptSites {
-                language: &typescript,
-            };
-            let readers: [&dyn SiteReader; 1] = [&sites];
             server::run(
                 &server_end,
-                Composition {
-                    languages: &languages,
-                    site_readers: &readers,
-                    campaigns: &CampaignsNone,
-                },
                 Environment {
                     cwd: String::new(),
                     config: None,
-                    now: None,
-                    clock: 0.0,
+                    now: Some(NOW.to_owned()),
+                    clock: || 0.0,
+                    collation: Collation::from_env(None, None, None),
+                    bounds,
+                    patience,
+                    console,
+                    stopwatch,
                 },
             )
         });
@@ -374,18 +528,20 @@ fn serve(root: &Path, roots: &[&str], body: impl FnOnce(&mut Client)) {
             connection: client_end,
             next: 0,
             diagnostics: HashMap::new(),
+            shown: Vec::new(),
+            registered: HashMap::new(),
         };
         let initialized = client.request(
             "initialize",
             json!({
                 "capabilities": {
-                    "workspace": { "didChangeWatchedFiles": { "dynamicRegistration": true } },
+                    "workspace": { "didChangeWatchedFiles": watched },
                 },
                 "workspaceFolders": [{
                     "uri": uri_of(&root.to_string_lossy()).unwrap().as_str(),
                     "name": "fixture",
                 }],
-                "initializationOptions": { "roots": roots },
+                "initializationOptions": options,
             }),
         );
         assert!(initialized.response_result.is_ok(), "{initialized:?}");
@@ -400,7 +556,7 @@ fn serve(root: &Path, roots: &[&str], body: impl FnOnce(&mut Client)) {
     });
 }
 
-fn watched(client: &Client, root: &Path, file: &str, change: FileChangeType) {
+pub fn watched(client: &Client, root: &Path, file: &str, change: FileChangeType) {
     client.notify(
         "workspace/didChangeWatchedFiles",
         json!({ "changes": [{ "uri": Client::uri(root, file), "type": change }] }),
@@ -409,7 +565,7 @@ fn watched(client: &Client, root: &Path, file: &str, change: FileChangeType) {
 
 const ROOTS: [&str; 2] = ["src", "lib"];
 
-fn owned(roots: &[&str]) -> Vec<String> {
+pub fn owned(roots: &[&str]) -> Vec<String> {
     roots.iter().map(|one| (*one).to_owned()).collect()
 }
 
@@ -472,15 +628,6 @@ fn publishes_what_check_reports_over_every_family() {
                 .iter()
                 .any(|one| one.severity == Some(DiagnosticSeverity::WARNING))
         );
-
-        // The campaigns key is set aside, and the manifest says so where it is written.
-        let notes = client.at(&root, "architecture.yaml");
-        let note = notes
-            .iter()
-            .find(|one| one.severity == Some(DiagnosticSeverity::INFORMATION))
-            .unwrap();
-        assert!(note.message.contains("#172"));
-        assert!(lines[note.range.start.line as usize].starts_with("campaigns:"));
     });
 }
 
@@ -878,7 +1025,7 @@ fn the_same_finding_twice_in_a_file_is_shown_at_each_site() {
     });
 }
 
-fn errors_at(client: &Client, root: &Path, file: &str) -> Vec<Diagnostic> {
+pub fn errors_at(client: &Client, root: &Path, file: &str) -> Vec<Diagnostic> {
     client
         .at(root, file)
         .iter()
@@ -887,7 +1034,7 @@ fn errors_at(client: &Client, root: &Path, file: &str) -> Vec<Diagnostic> {
         .collect()
 }
 
-fn opened(client: &Client, uri: &str, text: &str) {
+pub fn opened(client: &Client, uri: &str, text: &str) {
     client.notify(
         "textDocument/didOpen",
         json!({ "textDocument": { "uri": uri, "languageId": "typescript", "version": 1, "text": text } }),

@@ -10,7 +10,7 @@ use std::rc::Rc;
 use goodbones_core::kernel::errors::{ConfigInvalid, LoadError};
 use goodbones_core::kernel::paths;
 use goodbones_core::kernel::value::{Value, json_quote};
-use goodbones_js::{Answer, CallInput, Exported, FunctionId, JsEngine};
+use goodbones_js::{Answer, CallInput, Exported, FunctionId, JsEngine, JsError};
 
 use crate::ports::{
     CampaignFunctions, FunctionAnswer, FunctionFailed, FunctionInput, FunctionSubject,
@@ -32,6 +32,23 @@ fn reference_of(reference: &str) -> Option<(&str, &str)> {
     (starts && reads && is_line && !module.is_empty()).then_some((module, export))
 }
 
+/// What each `fn` term of a manifest names, in the order written: a term is an object whose one
+/// key is `fn`.
+pub fn functions_named_in(manifest: &Value) -> Vec<&str> {
+    match manifest {
+        Value::Array(items) => items.iter().flat_map(functions_named_in).collect(),
+        Value::Object(object) => match object.get("fn").filter(|_| object.len() == 1) {
+            Some(Value::String(reference)) => vec![reference],
+            Some(_) => Vec::new(),
+            None => object
+                .iter()
+                .flat_map(|(_, one)| functions_named_in(one))
+                .collect(),
+        },
+        _ => Vec::new(),
+    }
+}
+
 impl CampaignFunctionsLive {
     pub fn new(engine: Rc<JsEngine>) -> Self {
         Self {
@@ -48,32 +65,86 @@ impl CampaignFunctionsLive {
         files: &[String],
         manifest: &Value,
     ) -> Result<(), LoadError> {
+        self.load_named(config_path, files, functions_named_in(manifest))
+    }
+
+    /// The same, of functions read off the manifest already.
+    pub fn load_named<'r>(
+        &self,
+        config_path: &str,
+        files: &[String],
+        references: impl IntoIterator<Item = &'r str>,
+    ) -> Result<(), LoadError> {
         // A module that ran out of time may run again once the manifest changes, a file it
         // includes as much as its own.
         for file in files {
             self.engine.watch(file);
         }
-        self.walk(config_path, manifest).map_err(|detail| {
-            LoadError::Config(ConfigInvalid {
-                config_path: config_path.to_owned(),
-                detail,
+        references
+            .into_iter()
+            .try_for_each(|reference| self.import(config_path, reference))
+            .map_err(|detail| {
+                LoadError::Config(ConfigInvalid {
+                    config_path: config_path.to_owned(),
+                    detail,
+                })
             })
-        })
     }
 
-    fn walk(&self, config_path: &str, value: &Value) -> Result<(), String> {
-        match value {
-            Value::Array(items) => items.iter().try_for_each(|one| self.walk(config_path, one)),
-            // A `fn` term is an object whose one key is `fn`.
-            Value::Object(object) => match object.get("fn").filter(|_| object.len() == 1) {
-                Some(Value::String(reference)) => self.import(config_path, reference),
-                Some(_) => Ok(()),
-                None => object
-                    .iter()
-                    .try_for_each(|(_, one)| self.walk(config_path, one)),
-            },
-            _ => Ok(()),
-        }
+    /// The functions loaded so far, by the name their terms give them.
+    pub fn names(&self) -> Vec<String> {
+        self.loaded.borrow().keys().cloned().collect()
+    }
+
+    /// The functions whose module is in quarantine: each one's name, its module, and why.
+    pub fn held(&self) -> Vec<(String, String, String)> {
+        let loaded = self.loaded.borrow();
+        loaded
+            .iter()
+            .filter_map(|(name, id)| {
+                let (entry, error) = self.engine.held(*id)?;
+                Some((name.clone(), entry, error.to_string()))
+            })
+            .collect()
+    }
+
+    /// [`CampaignFunctions::call`], of a module in quarantine since a call too.
+    pub fn probe(
+        &self,
+        name: &str,
+        input: &FunctionInput<'_>,
+    ) -> Option<Result<FunctionAnswer, FunctionFailed>> {
+        self.put(name, input, JsEngine::probe)
+    }
+
+    fn put(
+        &self,
+        name: &str,
+        input: &FunctionInput<'_>,
+        ask: impl Fn(&JsEngine, FunctionId, &str, &CallInput<'_>) -> Result<Answer, JsError>,
+    ) -> Option<Result<FunctionAnswer, FunctionFailed>> {
+        let id = self.loaded.borrow().get(name).copied()?;
+        let asked = CallInput {
+            file: input.file,
+            text: input.text,
+            facts: input.facts,
+            syntax: input.syntax,
+        };
+        Some(match ask(&self.engine, id, name, &asked) {
+            Ok(Answer::Boolean(verdict)) => Ok(FunctionAnswer::Verdict(verdict)),
+            Ok(Answer::Number(number)) => Ok(FunctionAnswer::Number(number)),
+            Ok(Answer::Subjects(found)) => Ok(FunctionAnswer::Subjects(
+                found
+                    .into_iter()
+                    .map(|one| FunctionSubject {
+                        subject: one.subject,
+                        range: one.range,
+                    })
+                    .collect(),
+            )),
+            Ok(Answer::Other(described)) => Ok(FunctionAnswer::Other(described)),
+            Err(error) => Err(FunctionFailed(error.to_string())),
+        })
     }
 
     fn import(&self, config_path: &str, reference: &str) -> Result<(), String> {
@@ -122,28 +193,7 @@ impl CampaignFunctions for CampaignFunctionsLive {
         name: &str,
         input: &FunctionInput<'_>,
     ) -> Option<Result<FunctionAnswer, FunctionFailed>> {
-        let id = self.loaded.borrow().get(name).copied()?;
-        let asked = CallInput {
-            file: input.file,
-            text: input.text,
-            facts: input.facts,
-            syntax: input.syntax,
-        };
-        Some(match self.engine.call(id, name, &asked) {
-            Ok(Answer::Boolean(verdict)) => Ok(FunctionAnswer::Verdict(verdict)),
-            Ok(Answer::Number(number)) => Ok(FunctionAnswer::Number(number)),
-            Ok(Answer::Subjects(found)) => Ok(FunctionAnswer::Subjects(
-                found
-                    .into_iter()
-                    .map(|one| FunctionSubject {
-                        subject: one.subject,
-                        range: one.range,
-                    })
-                    .collect(),
-            )),
-            Ok(Answer::Other(described)) => Ok(FunctionAnswer::Other(described)),
-            Err(error) => Err(FunctionFailed(error.to_string())),
-        })
+        self.put(name, input, JsEngine::call)
     }
 }
 

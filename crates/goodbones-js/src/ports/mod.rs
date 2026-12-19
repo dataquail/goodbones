@@ -2,6 +2,8 @@
 
 pub mod console;
 pub mod module_files;
+pub mod stopwatch;
 
 pub use console::Console;
 pub use module_files::{ModuleFileError, ModuleFiles, Stamp};
+pub use stopwatch::Stopwatch;

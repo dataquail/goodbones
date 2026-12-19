@@ -498,6 +498,7 @@ dependencies = [
  "goodbones-js",
  "goodbones-typescript",
  "indexmap",
+ "rustix",
  "serde",
  "serde_json",
  "tempfile",

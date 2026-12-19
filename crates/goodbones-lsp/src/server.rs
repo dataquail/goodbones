@@ -4,41 +4,60 @@
 //! keystrokes costs one evaluation more, not one each.
 
 use std::collections::{BTreeMap, HashSet};
-use std::sync::mpsc::{Receiver, channel};
+use std::sync::Arc;
+use std::sync::mpsc::{Receiver, Sender, channel};
 use std::time::Duration;
 
+use goodbones_campaigns::infrastructure::shell::Leash;
 use goodbones_core::infrastructure::is_never_walked;
+use goodbones_core::kernel::ordering::Collation;
+use goodbones_core::kernel::paths;
 use goodbones_core::modules::manifest::infrastructure::manifest_file::MANIFEST_FILENAMES;
+use goodbones_core::ports::Language;
+use goodbones_js::JsOptions;
+use goodbones_js::bounds::Bounds;
+use goodbones_js::ports::{Console, Stopwatch};
+use goodbones_typescript::typescript_language;
 use lsp_server::{
     Connection, ErrorCode, Message, Notification, ProtocolError, Request, RequestId, Response,
 };
 use lsp_types::notification::{
     Cancel, DidChangeTextDocument, DidChangeWatchedFiles, DidCloseTextDocument,
     DidOpenTextDocument, DidSaveTextDocument, Exit, Notification as _, PublishDiagnostics,
+    ShowMessage,
 };
 use lsp_types::request::{
     CodeActionRequest, GotoDefinition, HoverRequest, RegisterCapability, Request as _, Shutdown,
+    UnregisterCapability,
 };
 use lsp_types::{
     CodeAction, CodeActionKind, CodeActionOrCommand, CodeActionParams,
-    CodeActionProviderCapability, Diagnostic, DiagnosticRelatedInformation,
+    CodeActionProviderCapability, Diagnostic, DiagnosticRelatedInformation, DiagnosticSeverity,
     DidChangeTextDocumentParams, DidChangeWatchedFilesParams,
     DidChangeWatchedFilesRegistrationOptions, DidCloseTextDocumentParams,
     DidOpenTextDocumentParams, DidSaveTextDocumentParams, FileChangeType, FileSystemWatcher,
     GlobPattern, GotoDefinitionParams, GotoDefinitionResponse, Hover, HoverContents, HoverParams,
-    HoverProviderCapability, InitializeParams, Location, MarkupContent, MarkupKind, NumberOrString,
-    OneOf, Position, PublishDiagnosticsParams, Range, Registration, RegistrationParams,
-    ServerCapabilities, TextDocumentSyncCapability, TextDocumentSyncKind, Uri, WatchKind,
-    WorkspaceEdit,
+    HoverProviderCapability, InitializeParams, Location, MarkupContent, MarkupKind, MessageType,
+    NumberOrString, OneOf, Position, PublishDiagnosticsParams, Range, Registration,
+    RegistrationParams, RelativePattern, ServerCapabilities, ShowMessageParams,
+    TextDocumentSyncCapability, TextDocumentSyncKind, Unregistration, UnregistrationParams, Uri,
+    WatchKind, WorkspaceEdit,
 };
 use serde::de::DeserializeOwned;
 
-use crate::composition::Composition;
+use crate::campaigns::CampaignsHost;
+use crate::composition::{Composition, TypescriptSites};
 use crate::hover::hover_markdown;
 use crate::mount::Mount;
+use crate::options::Options;
+use crate::overlay::Overlay;
+use crate::programs::Printed;
 use crate::rules::ManifestSite;
+use crate::rust_pack::RustPack;
+use crate::scripts::Scripts;
+use crate::sites::SiteReader;
 use crate::text::{LineIndex, contains, overlaps, path_of, repair_uris, uri_of};
-use crate::workspace::{Finding, Settings, Workspace};
+use crate::workspace::{Finding, Settings, Severity, Workspace};
 
 /// The name every diagnostic carries as its source.
 pub const SOURCE: &str = "goodbones";
@@ -50,6 +69,8 @@ pub enum ServerError {
     Protocol(#[from] ProtocolError),
     #[error("the connection to the client closed")]
     Disconnected,
+    #[error("the thread JavaScript runs on did not start: {0}")]
+    Thread(#[from] std::io::Error),
     #[error("initialize: {0}")]
     Initialize(String),
 }
@@ -62,16 +83,47 @@ pub struct Environment {
     pub config: Option<String>,
     /// `ARCHITECTURE_NOW`.
     pub now: Option<String>,
-    /// The clock, in epoch milliseconds.
-    pub clock: f64,
+    /// The clock, in epoch milliseconds, read at each load.
+    pub clock: fn() -> f64,
+    /// The order `localeCompare` sorts by in this process's locale.
+    pub collation: Collation,
+    /// What one import or call of the policy's JavaScript may take.
+    pub bounds: Bounds,
+    /// How long one load or one evaluation waits for it.
+    pub patience: Duration,
+    /// Where it prints.
+    pub console: Arc<dyn Console>,
+    /// What the time in `bounds` is read from.
+    pub stopwatch: Arc<dyn Stopwatch>,
 }
 
-/// What the client may set in `initializationOptions`.
-#[derive(Debug, Default, serde::Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct Options {
-    roots: Option<Vec<String>>,
-    config: Option<String>,
+/// What the server waits for.
+enum Event {
+    Heard(Message),
+    /// The client's end of the connection is gone, or it said `exit`.
+    Closed,
+    /// A campaign's command has answered, under the number it was started with.
+    Ran(u64, Printed),
+    /// The JavaScript somebody went on without has answered.
+    Scripted,
+}
+
+/// The command that is running, if any. Whatever way the server ends, it does not outlive it.
+#[derive(Default)]
+struct Runner(Option<Leash>);
+
+impl Runner {
+    fn stop(&mut self) {
+        if let Some(leash) = self.0.take() {
+            leash.cut();
+        }
+    }
+}
+
+impl Drop for Runner {
+    fn drop(&mut self) {
+        self.stop();
+    }
 }
 
 struct Server<'c, 'a> {
@@ -85,16 +137,23 @@ struct Server<'c, 'a> {
     dirty: bool,
     /// The policy must be loaded again first.
     reload: bool,
+    /// Something was heard of the ledgers since they were last read.
+    ledgers: bool,
     /// The extensions of a source file, which the client is asked to watch.
     extensions: Vec<String>,
+    /// The client takes registrations of files to watch.
+    watches: bool,
+    /// What it was last asked to watch for the campaigns alone.
+    campaign_globs: Vec<GlobPattern>,
+    /// The client takes a pattern relative to a folder.
+    relative_patterns: bool,
+    runner: Runner,
+    /// Where what the server waits for is put.
+    events: Sender<Event>,
 }
 
 /// Runs the server over a connection until the client shuts it down.
-pub fn run(
-    connection: &Connection,
-    composition: Composition<'_>,
-    environment: Environment,
-) -> Result<(), ServerError> {
+pub fn run(connection: &Connection, environment: Environment) -> Result<(), ServerError> {
     let (id, params) = connection.initialize_start()?;
     let params: InitializeParams = match read(params) {
         Ok(params) => params,
@@ -110,11 +169,7 @@ pub fn run(
         }
     };
     let mount = Mount::of(&root_of(&params).unwrap_or(environment.cwd));
-    let options: Options = params
-        .initialization_options
-        .clone()
-        .and_then(|value| serde_json::from_value(value).ok())
-        .unwrap_or_default();
+    let options = Options::of(params.initialization_options.as_ref());
     let settings = Settings {
         roots: options.roots.unwrap_or_else(|| Settings::default().roots),
         config: options
@@ -123,8 +178,43 @@ pub fn run(
             .map(|config| mount.real_of(&config)),
         now: environment.now,
     };
-    let extensions: Vec<String> = composition
-        .languages
+    let overlay = Overlay::new(mount.root());
+    let typescript = typescript_language();
+    let rust = RustPack::new(&overlay);
+    let typescript_sites = TypescriptSites {
+        language: &typescript,
+    };
+    // TypeScript first: the default of a manifest that names no language.
+    let languages: [&dyn Language; 2] = [&typescript, &rust];
+    let site_readers: [&dyn SiteReader; 2] = [&typescript_sites, &rust];
+    let (events, queue) = channel();
+    let scripted = events.clone();
+    let (repo_root, bounds) = (mount.root().to_owned(), environment.bounds);
+    let (console, stopwatch) = (environment.console, environment.stopwatch);
+    let locale = environment.collation.locale().map(ToOwned::to_owned);
+    let scripts = Scripts::new(
+        move || {
+            let mut options = JsOptions::live(&repo_root, locale.as_deref());
+            options.bounds = bounds;
+            options.console = Arc::clone(&console);
+            options.stopwatch = Arc::clone(&stopwatch);
+            options
+        },
+        move || {
+            // Nobody listens once the server has stopped.
+            let _ = scripted.send(Event::Scripted);
+        },
+        environment.patience,
+    )?;
+    let composition = Composition {
+        languages: &languages,
+        site_readers: &site_readers,
+        overlay: &overlay,
+        rust: &rust,
+        campaigns: CampaignsHost::new(mount.root(), options.commands, scripts),
+        collation: &environment.collation,
+    };
+    let extensions: Vec<String> = languages
         .iter()
         .flat_map(|language| language.extensions().iter().cloned())
         .collect();
@@ -144,13 +234,13 @@ pub fn run(
         }),
     )?;
 
-    let watches = params
+    let watched = params
         .capabilities
         .workspace
         .as_ref()
-        .and_then(|workspace| workspace.did_change_watched_files)
-        .and_then(|watched| watched.dynamic_registration)
-        .unwrap_or(false);
+        .and_then(|workspace| workspace.did_change_watched_files);
+    let watches = watched.and_then(|one| one.dynamic_registration) == Some(true);
+    let relative_patterns = watched.and_then(|one| one.relative_pattern_support) == Some(true);
 
     let mut server = Server {
         connection,
@@ -164,12 +254,27 @@ pub fn run(
         published: BTreeMap::new(),
         dirty: true,
         reload: true,
+        ledgers: false,
         extensions,
+        watches,
+        campaign_globs: Vec::new(),
+        relative_patterns,
+        runner: Runner::default(),
+        events,
     };
+    for mistake in options.mistakes {
+        server.send(Message::Notification(Notification::new(
+            ShowMessage::METHOD.to_owned(),
+            ShowMessageParams {
+                typ: MessageType::WARNING,
+                message: format!("goodbones: {mistake}"),
+            },
+        )))?;
+    }
     if watches {
         server.register_watchers()?;
     }
-    server.serve()
+    server.serve(&queue)
 }
 
 #[allow(deprecated)]
@@ -220,13 +325,13 @@ impl Server<'_, '_> {
     }
 
     /// Asks the client to watch every file a change to could move a diagnostic: the sources,
-    /// the manifests and what they include, the baseline, and the resolver's configuration.
+    /// the manifests and what they include, the modules they name, the baseline, and the resolver's configuration.
     fn register_watchers(&self) -> Result<(), ServerError> {
         let extensions: Vec<&str> = self
             .extensions
             .iter()
             .map(|one| one.trim_start_matches('.'))
-            .chain(["yaml", "yml", "json", "mjs"])
+            .chain(["yaml", "yml", "json", "mjs", "js", "toml"])
             .collect();
         let options = DidChangeWatchedFilesRegistrationOptions {
             watchers: vec![
@@ -256,17 +361,18 @@ impl Server<'_, '_> {
         )))
     }
 
-    fn serve(&mut self) -> Result<(), ServerError> {
+    fn serve(&mut self, queue: &Receiver<Event>) -> Result<(), ServerError> {
         // stdio hands over one message at a time, when it is asked for: this thread asks.
-        let (sender, queue) = channel();
+        let events = self.events.clone();
         let incoming = self.connection.receiver.clone();
         std::thread::spawn(move || {
             for message in incoming {
                 let last = is_exit(&message);
-                if sender.send(message).is_err() || last {
-                    break;
+                if events.send(Event::Heard(message)).is_err() || last {
+                    return;
                 }
             }
+            let _ = events.send(Event::Closed);
         });
 
         self.settle()?;
@@ -274,8 +380,17 @@ impl Server<'_, '_> {
             let Ok(first) = queue.recv() else {
                 return Ok(());
             };
-            let batch: Vec<Message> = std::iter::once(first).chain(queue.try_iter()).collect();
-            if self.handle(batch, &queue)? {
+            let mut batch = Vec::new();
+            let mut closed = false;
+            for event in std::iter::once(first).chain(queue.try_iter()) {
+                match event {
+                    Event::Heard(message) => batch.push(message),
+                    Event::Closed => closed = true,
+                    Event::Ran(id, said) => self.ran(id, said),
+                    Event::Scripted => self.dirty = true,
+                }
+            }
+            if self.handle(batch, queue)? || closed {
                 return Ok(());
             }
             self.settle()?;
@@ -284,6 +399,10 @@ impl Server<'_, '_> {
 
     /// Loads, evaluates and publishes what moved since the last time.
     fn settle(&mut self) -> Result<(), ServerError> {
+        // They are read as the policy loads, and a command may read them too.
+        if std::mem::take(&mut self.ledgers) {
+            self.reload |= self.workspace.read_ledgers();
+        }
         if self.reload {
             self.workspace.load();
             self.reload = false;
@@ -293,7 +412,122 @@ impl Server<'_, '_> {
             self.workspace.evaluate();
             self.dirty = false;
             self.publish()?;
+            // An evaluation may have loaded the policy again, over a Rust workspace that moved.
+            self.watch_for_campaigns()?;
         }
+        // After what the last command said is published: the next never holds it up.
+        self.run_commands();
+        Ok(())
+    }
+
+    /// Starts the campaigns' next command when one is due, on a thread of its own: nothing the
+    /// editor asks waits for it. One the policy no longer names is killed.
+    fn run_commands(&mut self) {
+        // A policy that does not load names nothing, and takes nothing back either.
+        let Some(commands) = self.workspace.commands() else {
+            return;
+        };
+        let programs = self.workspace.programs();
+        if programs.jobs.borrow_mut().name(commands) {
+            self.runner.stop();
+        }
+        let Some(job) = programs.next() else {
+            return;
+        };
+        let leash = Leash::default();
+        self.runner.0 = Some(leash.clone());
+        let events = self.events.clone();
+        let repo_root = self.mount.root().to_owned();
+        std::thread::spawn(move || {
+            let said = job.command.run(&repo_root, &leash);
+            // Nobody listens once the server has stopped.
+            let _ = events.send(Event::Ran(job.id, said));
+        });
+    }
+
+    fn ran(&mut self, id: u64, said: Printed) {
+        // While it still counts as running: what it wrote there itself is not to start it again.
+        self.reload |= self.workspace.read_ledgers();
+        let programs = self.workspace.programs();
+        if programs.jobs.borrow_mut().finished(id, said) {
+            self.runner.0 = None;
+            self.dirty = true;
+        }
+    }
+
+    /// What the client is to watch for the policy's campaigns alone.
+    fn campaign_patterns(&self) -> Vec<GlobPattern> {
+        let reports = self.workspace.report_files().into_iter().map(|file| {
+            let named = self.mount.named_of(&file);
+            // Each character a glob gives a meaning stands for any one character.
+            let literal = |path: &str| path.replace(['*', '?', '[', ']', '{', '}', '!'], "?");
+            let base = self
+                .relative_patterns
+                .then(|| uri_of(&paths::dirname(&named)))
+                .flatten();
+            match base {
+                Some(base_uri) => GlobPattern::Relative(RelativePattern {
+                    base_uri: OneOf::Right(base_uri),
+                    pattern: literal(&paths::basename(&named)),
+                }),
+                // Without one a client tests a pattern against the whole path.
+                None => {
+                    let relative = self.workspace.relative(&file);
+                    GlobPattern::String(format!(
+                        "**/{}",
+                        literal(relative.trim_start_matches("../"))
+                    ))
+                }
+            }
+        });
+        let sources = self.workspace.campaign_globs().into_iter();
+        sources.map(GlobPattern::String).chain(reports).collect()
+    }
+
+    /// Asks the client to watch what only the policy's campaigns read, in place of what the last
+    /// policy's did.
+    fn watch_for_campaigns(&mut self) -> Result<(), ServerError> {
+        const ID: &str = "goodbones-campaign-files";
+        let globs = self.campaign_patterns();
+        if !self.watches || globs == self.campaign_globs {
+            return Ok(());
+        }
+        if !self.campaign_globs.is_empty() {
+            self.send(Message::Request(Request::new(
+                "goodbones/unregister-campaign-files".to_owned().into(),
+                UnregisterCapability::METHOD.to_owned(),
+                UnregistrationParams {
+                    unregisterations: vec![Unregistration {
+                        id: ID.to_owned(),
+                        method: DidChangeWatchedFiles::METHOD.to_owned(),
+                    }],
+                },
+            )))?;
+        }
+        if !globs.is_empty() {
+            let watchers = globs
+                .iter()
+                .map(|glob| FileSystemWatcher {
+                    glob_pattern: glob.clone(),
+                    kind: None,
+                })
+                .collect();
+            self.send(Message::Request(Request::new(
+                "goodbones/register-campaign-files".to_owned().into(),
+                RegisterCapability::METHOD.to_owned(),
+                RegistrationParams {
+                    registrations: vec![Registration {
+                        id: ID.to_owned(),
+                        method: DidChangeWatchedFiles::METHOD.to_owned(),
+                        register_options: serde_json::to_value(
+                            DidChangeWatchedFilesRegistrationOptions { watchers },
+                        )
+                        .ok(),
+                    }],
+                },
+            )))?;
+        }
+        self.campaign_globs = globs;
         Ok(())
     }
 
@@ -360,12 +594,19 @@ impl Server<'_, '_> {
             });
         Diagnostic {
             range: finding.range,
-            severity: Some(finding.severity),
+            severity: Some(match finding.severity {
+                Severity::Error => DiagnosticSeverity::ERROR,
+                Severity::Warning => DiagnosticSeverity::WARNING,
+                Severity::Information => DiagnosticSeverity::INFORMATION,
+            }),
             code: Some(NumberOrString::String(finding.code.clone())),
             source: Some(SOURCE.to_owned()),
             message: finding.message.clone(),
             related_information: related,
             data: match (&finding.fingerprint, &finding.specifier, &finding.ratchet) {
+                (Some(fingerprint), _, _) if finding.ledgered => {
+                    Some(serde_json::json!({ "fingerprint": fingerprint, "ledgered": true }))
+                }
                 (Some(fingerprint), _, _) => {
                     Some(serde_json::json!({ "fingerprint": fingerprint }))
                 }
@@ -382,7 +623,7 @@ impl Server<'_, '_> {
     fn handle(
         &mut self,
         batch: Vec<Message>,
-        queue: &Receiver<Message>,
+        queue: &Receiver<Event>,
     ) -> Result<bool, ServerError> {
         let cancelled = cancelled_in(&batch);
         let mut batch = batch.into_iter();
@@ -392,12 +633,15 @@ impl Server<'_, '_> {
             }
             match message {
                 Message::Request(request) if request.method == Shutdown::METHOD => {
+                    self.runner.stop();
                     self.send(Message::Response(Response::new_ok(request.id, ())))?;
                     // Nothing but `exit` may follow.
                     if !batch.any(|message| is_exit(&message)) {
-                        while let Ok(message) = queue.recv_timeout(Duration::from_secs(30)) {
-                            if is_exit(&message) {
-                                break;
+                        while let Ok(event) = queue.recv_timeout(Duration::from_secs(30)) {
+                            match event {
+                                Event::Heard(message) if is_exit(&message) => break,
+                                Event::Closed => break,
+                                Event::Heard(_) | Event::Ran(..) | Event::Scripted => {}
                             }
                         }
                     }
@@ -471,13 +715,21 @@ impl Server<'_, '_> {
                 }
             }
             DidSaveTextDocument::METHOD => {
+                // Of a document outside the repository only a report is anything to this server.
                 // A client that watches nothing still saves: what it saves has changed on disk. An
                 // open source is already evaluated as it stands, unless it is new to the tree.
                 if let Some(params) =
                     extract::<DidSaveTextDocumentParams>(&notification.method, notification.params)
-                    && let Some(file) = self.relative_of(&params.text_document.uri)
                 {
-                    if !self.workspace.would_walk(&file) {
+                    let Some(file) = self.relative_of(&params.text_document.uri) else {
+                        self.watched(&params.text_document.uri, FileChangeType::CHANGED);
+                        return;
+                    };
+                    if self.workspace.saved() {
+                        self.dirty = true;
+                    }
+                    let path = self.workspace.absolute(&file);
+                    if !self.workspace.would_walk(&file) || self.workspace.is_module(&path) {
                         self.watched(&params.text_document.uri, FileChangeType::CHANGED);
                     } else if !self.workspace.is_walked(&file) {
                         self.reload = true;
@@ -499,19 +751,44 @@ impl Server<'_, '_> {
     }
 
     fn watched(&mut self, uri: &Uri, change: FileChangeType) {
-        if self.reload {
-            return;
-        }
         let Some(relative) = self.relative_of(uri) else {
+            let is_report = |path: String| self.workspace.is_report(&path);
+            if self.path_at(uri).is_some_and(is_report) {
+                self.workspace.reported();
+                self.dirty = true;
+            }
             return;
         };
         let path = self.workspace.absolute(&relative);
+        self.workspace.changed(&relative);
+        self.ledgers |= self.workspace.is_ledger(&path);
+        if self.workspace.is_module(&path) {
+            self.reload = true;
+        }
+        if self.reload {
+            return;
+        }
+        if self.workspace.is_report(&path) {
+            self.workspace.reported();
+            self.dirty = true;
+        }
         if self.workspace.would_walk(&relative) {
             if change == FileChangeType::CHANGED {
                 self.workspace.touched(&relative);
+                self.workspace.disk_moved();
                 self.dirty = true;
             } else {
                 // A file created or deleted changes the walk, and what the resolvers have seen.
+                self.reload = true;
+            }
+            return;
+        }
+        if self.workspace.is_indexed(&relative) {
+            if change == FileChangeType::CHANGED && self.workspace.is_loaded() {
+                self.workspace.touched(&relative);
+                self.workspace.disk_moved();
+                self.dirty = true;
+            } else {
                 self.reload = true;
             }
             return;
@@ -539,6 +816,16 @@ impl Server<'_, '_> {
                     .matters(&relative, change == FileChangeType::CREATED))
         {
             self.reload = true;
+        } else if self
+            .workspace
+            .campaigns_ask(&relative, change != FileChangeType::CHANGED)
+        {
+            self.workspace.disk_moved();
+            self.dirty = true;
+        }
+        if change == FileChangeType::CREATED && self.workspace.may_hold_crates(&relative) {
+            self.workspace.index_moved();
+            self.dirty = true;
         }
     }
 

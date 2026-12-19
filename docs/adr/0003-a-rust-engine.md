@@ -815,9 +815,23 @@ user can do.
   of its own, and one that overstays is left behind, busy until it returns. After a
   timeout that load's engine refuses every further call at once with the same error. A host that
   loads policies for as long as it lives (the LSP, #175) keeps one `Quarantine` and gives it to
-  every engine (`JsOptions::with_quarantine`): a module that timed out is then not run again
-  until its file, a file it imports or the manifest changes. So an edit elsewhere starts no
-  second stuck thread.
+  every engine (`JsOptions::with_quarantine`): what timed out is then not run again until the
+  module's file, a file it imports or the manifest changes. So an edit elsewhere starts no
+  second stuck thread. A module that timed out as it was imported is not imported again, which
+  refuses the policy, as `check` fails. One that timed out in a call is imported with the others
+  and answers no call but a load's probes (`JsEngine::probe`), so in the LSP it stops its own
+  campaigns, and the others go on in a fresh engine. The host may also let a module go
+  (`Quarantine::lift`), and the LSP does when any document is saved and when the file a predicate
+  timed out on changes on disk: neither is a keystroke, and `check` would run the module again
+  then too. It cannot be let go while the thread it was left on still runs, so repeated saves
+  start no second one; the LSP lets it go once that thread ends. A module that times out again
+  goes straight back. However they arise, at most `STUCK_THREADS` (4) are left running: past
+  that, no module is run until one ends, and the LSP keeps the last policy that loaded and each
+  campaign's last findings, with a notice, until it can go on.
+- **In the LSP an answer is used only for what it was made from.** A set of modules is a session,
+  over as soon as one of their files has another stamp; an answer belongs to a session, and in it
+  to the text and the facts it was given. A policy load keeps its number for as long as it waits,
+  and no answer it asked for is let go of until it stands.
 
 **Modules the TypeScript engine accepts and this one refuses**, each with a sentence:
 

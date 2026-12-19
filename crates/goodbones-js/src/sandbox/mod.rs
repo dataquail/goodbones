@@ -23,36 +23,44 @@ use rquickjs::{
 
 use crate::bounds::{Bounds, CONSOLE_BYTES, RULE_BYTES, STACK_BYTES, VALUE_BYTES};
 use crate::error::{JsError, printable, quoted};
-use crate::ports::{Console, ModuleFiles, Stamp};
+use crate::ports::{Console, ModuleFiles, Stamp, Stopwatch};
 use crate::wire::{Answer, Done, Exported, FunctionId, Job, ModuleId, Subject};
 use convert::{Budget, plain_data};
-pub(crate) use loader::contained;
 use loader::{ENTRY, SiblingLoader, SiblingResolver, declare};
+pub(crate) use loader::{contained, note_names};
 use query::Unanswered;
 
 const PRELUDE: &str = include_str!("prelude.js");
 
 /// What both sides look at while a job runs.
 pub(crate) struct Shared {
+    pub stopwatch: Arc<dyn Stopwatch>,
     /// When the running job is out of time.
     pub deadline: Mutex<Instant>,
     /// Whether the interrupt stopped the running job.
     pub interrupted: AtomicBool,
-    /// Every module loaded so far, by its real path, and what its file was as it was read.
+    /// Every module looked for so far, by its real path and the names it was reached by, and what
+    /// its file was as it was read.
     pub loaded: Mutex<Vec<(String, Option<Stamp>)>>,
 }
 
 impl Shared {
-    pub fn new() -> Self {
+    pub fn new(stopwatch: Arc<dyn Stopwatch>) -> Self {
         Self {
-            deadline: Mutex::new(Instant::now()),
+            deadline: Mutex::new(stopwatch.now()),
+            stopwatch,
             interrupted: AtomicBool::new(false),
             loaded: Mutex::new(Vec::new()),
         }
     }
 
-    pub fn deadline(&self) -> Instant {
-        *self.deadline.lock().unwrap_or_else(PoisonError::into_inner)
+    pub fn now(&self) -> Instant {
+        self.stopwatch.now()
+    }
+
+    /// Whether the running job is out of time.
+    pub fn is_late(&self) -> bool {
+        self.now() >= *self.deadline.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     pub fn set_deadline(&self, at: Instant) {
@@ -60,10 +68,13 @@ impl Shared {
     }
 
     pub fn note_loaded(&self, real: &str, stamp: Option<Stamp>) {
-        self.loaded
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .push((real.to_owned(), stamp));
+        let mut loaded = self.loaded.lock().unwrap_or_else(PoisonError::into_inner);
+        if !loaded
+            .iter()
+            .any(|(file, held)| file == real && *held == stamp)
+        {
+            loaded.push((real.to_owned(), stamp));
+        }
     }
 
     pub fn loaded(&self) -> Vec<(String, Option<Stamp>)> {
@@ -170,7 +181,7 @@ pub(crate) fn run(setup: Setup, jobs: &Receiver<Job>, done: &Sender<Result<Done,
     let shared = Arc::clone(&setup.shared);
     let asking = Rc::clone(&current);
     runtime.set_interrupt_handler(Some(Box::new(move || {
-        let late = Instant::now() >= shared.deadline();
+        let late = shared.is_late();
         if late {
             shared.interrupted.store(true, Atomic::SeqCst);
         }
@@ -180,6 +191,7 @@ pub(crate) fn run(setup: Setup, jobs: &Receiver<Job>, done: &Sender<Result<Done,
         SiblingResolver {
             root: setup.root.clone(),
             files: Arc::clone(&setup.files),
+            shared: Arc::clone(&setup.shared),
         },
         SiblingLoader {
             files: Arc::clone(&setup.files),
@@ -285,7 +297,7 @@ fn prelude_of<'js>(
             ctx.clone(),
             move |ctx: Ctx<'js>, call: u32, rule: String| {
                 let syntax = asked.syntax(call).map_err(|detail| thrown(&ctx, &detail))?;
-                let late = || Instant::now() >= shared.deadline();
+                let late = || shared.is_late();
                 let file = asked.file.borrow().clone();
                 query::find_all(syntax.as_ref(), &file, &rule, &late).map_err(|why| match why {
                     Unanswered::Invalid(detail) => thrown(&ctx, &detail),

@@ -15,6 +15,10 @@ pub const CALL_TIMEOUT: Duration = Duration::from_secs(10);
 /// and the next.
 pub const ABANDON_GRACE: Duration = Duration::from_secs(1);
 
+/// How many threads whose module never noticed the timeout may be running at once, in a host that
+/// loads policies for as long as it lives. Past it no module is run until one of them ends.
+pub const STUCK_THREADS: usize = 4;
+
 /// The stack a module may use. `rquickjs` reads a limit ABOVE 16 MiB as no limit at all, and
 /// recursion then overflows the thread's real stack and aborts the process: this is the most it
 /// may be. It is deeper than Node's default for a simple function.

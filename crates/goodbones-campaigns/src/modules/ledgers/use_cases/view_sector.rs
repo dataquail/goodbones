@@ -5,7 +5,7 @@ use goodbones_core::kernel::ordering::Collation;
 use goodbones_core::modules::policy::domain::report::{js_number, js_number_opt};
 use serde::Serialize;
 
-use crate::load::extension::CampaignPolicy;
+use crate::load::campaign_policy::CampaignPolicy;
 use crate::modules::ledgers::domain::services::campaign_ledgers::phase_id_of;
 use crate::modules::phases::domain::campaign_state::CampaignEvaluation;
 use crate::modules::phases::domain::phases::{Residue, is_open_phase};

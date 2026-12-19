@@ -15,7 +15,7 @@ use goodbones_core::modules::policy::domain::report::SnapshotCampaign;
 use serde::Serialize;
 
 use crate::domain::text::{count_s, number};
-use crate::interface::{json_document, lines};
+use crate::interface::output::{json_document, lines};
 use crate::use_cases::campaign_verbs::CampaignAnswer;
 
 const HELP: [&str; 7] = [

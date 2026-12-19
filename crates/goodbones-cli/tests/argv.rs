@@ -1,6 +1,6 @@
 //! The bin over argv the process hands it as it is: an argument that is not UTF-8 is read
 //! lossily, never a panic (exit 101).
-
+#![forbid(unsafe_code)]
 #![cfg(unix)]
 
 use std::ffi::OsString;

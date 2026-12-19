@@ -7,6 +7,6 @@ pub mod walk;
 
 pub use file_system_live::FileSystemLive;
 pub use walk::{
-    PackageRoot, ReadableFiles, WalkError, is_never_walked, list_package_roots,
-    list_readable_source_files, list_source_files, walks_source_file,
+    ReadableFiles, is_never_walked, list_package_roots, list_readable_source_files,
+    list_source_files, walks_source_file,
 };

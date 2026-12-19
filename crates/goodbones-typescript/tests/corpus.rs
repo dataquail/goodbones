@@ -3,6 +3,7 @@
 //! is the TypeScript pack's answer; after changing the corpus, regenerate it from that folder with
 //!
 //!   node ../../../../../scripts/rust-parity/ts-pack-dump.mjs . --widen .js --root-as . --out expected.jsonl
+#![forbid(unsafe_code)]
 
 mod support;
 
@@ -10,7 +11,7 @@ use std::path::Path;
 
 fn read(root: &str, file: &str) -> Option<String> {
     let bytes = std::fs::read(Path::new(root).join(file)).ok()?;
-    Some(goodbones_core::ports::decode_text(&bytes))
+    Some(goodbones_core::kernel::js_text::decode_text(&bytes))
 }
 
 #[test]

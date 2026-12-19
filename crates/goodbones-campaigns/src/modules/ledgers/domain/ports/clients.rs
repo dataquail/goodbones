@@ -21,14 +21,6 @@ pub trait AuthorClient {
     fn email(&self) -> Option<String>;
 }
 
-/// `authorOf`: the author a record names. `--by` as it was given, unless it is empty.
-pub fn author_of(given: Option<&str>, client: &dyn AuthorClient) -> Option<String> {
-    match given {
-        Some(given) if !given.is_empty() => Some(given.to_owned()),
-        _ => client.email(),
-    }
-}
-
 /// What git did not answer.
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
 pub enum GitFailed {

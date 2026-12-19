@@ -11,8 +11,8 @@ use oxc_ast::ast::{
 };
 use oxc_span::{GetSpan as _, Span};
 
+use super::facts::ReadExportSite;
 use super::names::{export_name, pattern_names};
-use super::read::ReadExportSite;
 
 /// The names a declaration introduces, with what it declares them as. A destructuring pattern
 /// introduces names too; they read as `variable` like the rest.

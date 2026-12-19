@@ -1,8 +1,7 @@
 //! The repository the CLI is run in, as the use-cases read it: the walk, the packages under it,
 //! and the manifest's bytes. A source file's text is read through the core's `FileSystem`.
 
-use goodbones_core::infrastructure::walk::WorkspaceProject;
-use goodbones_core::infrastructure::{PackageRoot, WalkError};
+use goodbones_core::kernel::walked::{PackageRoot, WalkError, WorkspaceProject};
 use goodbones_core::modules::policy::domain::report::ManifestIdentity;
 use goodbones_core::ports::Language;
 

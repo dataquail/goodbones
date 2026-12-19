@@ -1,27 +1,25 @@
-//! The whole-tree loop of `check` (`collectFindings` in `packages/cli/src/findings.ts`): the
-//! import graph when a graph rule or the caller needs it, the graph family's violations, then the
-//! per-file families over every walked file, in that order.
-//!
-//! The host walks the tree and owns the parse cache: `facts_of` is asked for a file's facts as
-//! often as the graph pass and the per-file pass need them, and a host answers from its cache.
-//! Campaigns are evaluated beside this loop by the family that owns them (#172).
+//! The whole tree under a loaded policy, for a host that holds the facts (`domain::collect`).
 
 use std::borrow::Borrow;
 
 use crate::kernel::facts::SourceFacts;
-use crate::modules::policy::domain::evaluate::file::{
-    PerFileRules, UnresolvedPolicy, evaluate_file,
-};
+pub use crate::modules::policy::domain::collect::CollectOptions;
+use crate::modules::policy::domain::collect::{TreeRules, collect_findings};
+use crate::modules::policy::domain::evaluate::file::{PerFileRules, UnresolvedPolicy};
 pub use crate::modules::policy::domain::findings::Findings;
-use crate::modules::policy::domain::graph::{build_graph, evaluate_graph, has_graph_rules};
 use crate::modules::policy::load::LoadedPolicy;
 use crate::ports::FileSystem;
 
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub struct CollectOptions {
-    /// Build the graph even when no rule needs it: the snapshot counts cycles and orders
-    /// violations by it.
-    pub graph: bool,
+impl<'a> TreeRules<'a> {
+    /// The rules of a loaded policy.
+    pub fn of(policy: &'a LoadedPolicy<'_>) -> Self {
+        Self {
+            graph: &policy.graph,
+            per_file: PerFileRules::of(policy),
+            unresolved: UnresolvedPolicy::of(policy),
+            resolver: &policy.resolver,
+        }
+    }
 }
 
 /// Evaluates every file of `files` (walked, sorted, and of a loaded language's extensions).
@@ -29,45 +27,14 @@ pub fn collect_findings_use_case<F, S>(
     policy: &LoadedPolicy<'_>,
     file_system: &dyn FileSystem,
     files: &[String],
-    mut facts_of: F,
+    facts_of: F,
     options: CollectOptions,
 ) -> Findings
 where
     F: FnMut(&str) -> S,
     S: Borrow<SourceFacts>,
 {
-    let mut findings = Findings {
-        files: files.len(),
-        ..Findings::default()
-    };
-
-    let needs_graph = has_graph_rules(&policy.graph);
-    if options.graph || needs_graph {
-        let graph = build_graph(files, &policy.resolver, &mut facts_of);
-        if needs_graph {
-            findings
-                .violations
-                .extend(evaluate_graph(&policy.graph, &graph));
-        }
-        findings.graph = Some(graph);
-    }
-
-    let rules = PerFileRules::of(policy);
-    let unresolved = UnresolvedPolicy::of(policy);
-    for file in files {
-        let one = evaluate_file(
-            rules,
-            unresolved,
-            file_system,
-            &policy.resolver,
-            file,
-            || facts_of(file),
-        );
-        findings.violations.extend(one.violations);
-        findings.unresolved.extend(one.unresolved);
-        findings.edges.extend(one.edges);
-    }
-    findings
+    collect_findings(TreeRules::of(policy), file_system, files, facts_of, options)
 }
 
 #[cfg(test)]

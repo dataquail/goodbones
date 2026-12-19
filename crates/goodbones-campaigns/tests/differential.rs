@@ -4,6 +4,7 @@
 //! — the load's refusal, or the lowered campaigns and, per campaign, the files it sees, every
 //! objective's hits, `explain` lines and measured parts per file, and the sectors its perimeter
 //! births. The Rust engine must answer the same, as JSON values.
+#![forbid(unsafe_code)]
 
 use std::path::Path;
 use std::rc::Rc;
@@ -11,7 +12,8 @@ use std::rc::Rc;
 use goodbones_campaigns::infrastructure::campaign_functions_live::CampaignFunctionsLive;
 use goodbones_campaigns::infrastructure::report_source_live::ReportSourceLive;
 use goodbones_campaigns::infrastructure::syntax_matcher_live::AstGrepMatcher;
-use goodbones_campaigns::load::extension::{CampaignPolicy, CampaignsExtension, campaigns_of};
+use goodbones_campaigns::load::campaign_policy::{CampaignPolicy, campaigns_of};
+use goodbones_campaigns::load::extension::CampaignsExtension;
 use goodbones_campaigns::modules::detectors::domain::compile::{
     CompiledMeasure, CompiledPerimeter,
 };
@@ -27,10 +29,9 @@ use goodbones_core::infrastructure::walk::list_workspace_projects;
 use goodbones_core::kernel::errors::LoadError;
 use goodbones_core::kernel::ordering::{Collation, compare_utf16};
 use goodbones_core::kernel::value::number_to_serde;
+use goodbones_core::modules::policy::load::LoadPolicyFileInput;
 use goodbones_core::modules::policy::load::LoadedPolicy;
-use goodbones_core::modules::policy::use_cases::load_policy_file::{
-    LoadPolicyFileInput, load_policy_file_use_case,
-};
+use goodbones_core::modules::policy::use_cases::load_policy_file::load_policy_file_use_case;
 use goodbones_core::ports::syntax_matcher::{SyntaxMatcher, SyntaxTree};
 use goodbones_core::ports::{FactExtractor, Language};
 use goodbones_js::{JsEngine, JsOptions};

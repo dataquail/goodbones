@@ -1,7 +1,7 @@
 //! `explain <file>`'s account of one campaign (`explain-campaign.use-case.ts`), read off its
 //! evaluation and the sector's record and ledgers.
 
-use crate::load::extension::CampaignPolicy;
+use crate::load::campaign_policy::CampaignPolicy;
 use crate::modules::phases::domain::campaign_state::{CampaignEvaluation, ObjectiveHit};
 use crate::modules::phases::domain::phases::is_open_phase;
 use crate::modules::sectors::domain::sectors::is_shared;

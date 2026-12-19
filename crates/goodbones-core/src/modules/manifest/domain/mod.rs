@@ -1,6 +1,7 @@
 //! The manifest's pure rules.
 
 pub mod expand;
+pub mod file_names;
 pub mod glob;
 pub mod infer;
 pub mod lower;

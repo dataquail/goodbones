@@ -10,9 +10,8 @@ use std::time::Duration;
 use goodbones_campaigns::infrastructure::campaign_functions_live::CampaignFunctionsLive;
 use goodbones_core::infrastructure::file_system_live::FileSystemLive;
 use goodbones_core::kernel::value::Value;
-use goodbones_core::modules::policy::use_cases::load_policy_file::{
-    LoadPolicyFileInput, load_policy_file_use_case,
-};
+use goodbones_core::modules::policy::load::LoadPolicyFileInput;
+use goodbones_core::modules::policy::use_cases::load_policy_file::load_policy_file_use_case;
 use goodbones_js::testing::ConsoleFake;
 use goodbones_js::{JsEngine, JsOptions, Quarantine};
 

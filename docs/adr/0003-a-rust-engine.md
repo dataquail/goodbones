@@ -441,12 +441,15 @@ or a parameter. It records each as a limit. It does not guess.
 #### What a pack cannot see is a limit, never a guess
 
 A **limit** is a fact the pack knows it could not read. It is listed on the file's facts with a
-reason and a span (`{ "reason": "…", "line": …, "column": … }`), shown by `facts` and `explain`,
+reason and a span (`{ "reason": "…", "line": …, "column": … }`), shown by `facts`,
 and never turned into an edge, a binding or a site. The Rust pack's limits are:
 
 - the output of a procedural macro (an attribute or derive whose expansion is not in the
   source);
 - a macro body that does not parse as comma-separated expressions;
+- the body of a `macro_rules!` definition, one limit per definition, naming the macro: its arms are
+  patterns, not code, so a path or a call written in one is read neither there nor where the macro
+  is used;
 - a file that does not parse (empty facts, as for TypeScript, plus this limit);
 - a file under a target root that the `mod` tree does not reach, and a file under no target root;
 - a `super` past the crate root;

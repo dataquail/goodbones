@@ -28,11 +28,10 @@ use std::path::Path;
 
 use goodbones_core::infrastructure::{FileSystemLive, list_source_files};
 use goodbones_core::kernel::violation::Violation;
+use goodbones_core::modules::policy::load::LoadPolicyFileInput;
 use goodbones_core::modules::policy::use_cases::collect_findings::CollectOptions;
 use goodbones_core::modules::policy::use_cases::evaluate_tree::evaluate_tree_use_case;
-use goodbones_core::modules::policy::use_cases::load_policy_file::{
-    LoadPolicyFileInput, load_policy_file_use_case,
-};
+use goodbones_core::modules::policy::use_cases::load_policy_file::load_policy_file_use_case;
 use goodbones_core::ports::Language;
 use goodbones_rust::rust_language;
 

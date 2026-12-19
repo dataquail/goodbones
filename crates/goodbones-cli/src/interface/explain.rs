@@ -6,7 +6,7 @@ use goodbones_campaigns::presentation::campaign_explanation::{
 use goodbones_cargo::ManifestExplanation;
 use goodbones_core::modules::policy::use_cases::explain_file::{Explanation, Named};
 
-use crate::interface::lines;
+use crate::interface::output::lines;
 use crate::use_cases::campaigns::{CampaignHere, ObjectiveHere};
 
 /// The message's first sentence, ending in one full stop.

@@ -8,8 +8,10 @@ use goodbones_cargo::{cargo_of, explain_manifest_use_case};
 use goodbones_core::kernel::clock::iso_date;
 use goodbones_core::kernel::paths;
 
+use crate::campaigns::read_reports;
 use crate::composition::{
-    evaluate_base_tree, js_engine, ledgers, load_policy_from_file, manifest_path_of,
+    evaluate_base_tree, js_engine, ledgers, load_policy_from_file, load_policy_from_manifest,
+    manifest_path_of,
 };
 use crate::domain::CliFailure;
 use crate::domain::campaign_args::Argv;
@@ -17,7 +19,10 @@ use crate::evaluation::{Tree, family_of};
 use crate::host::Host;
 use crate::interface;
 use crate::use_cases::campaign_verbs::CampaignVerbs;
-use crate::use_cases::{self, infer::parse_infer_flags};
+use crate::use_cases::{
+    self,
+    infer::{PolicyLoads, parse_infer_flags},
+};
 use goodbones_core::modules::policy::use_cases::explain_file::explain_file_use_case;
 
 const UNKNOWN: &str = "Try: check [--json] | conformance [--json] [--against <manifest>] | baseline | campaigns [status --changed | attest | note | history] | objectives [clear | concede] | coverage | explain <file> | facts <file> [--json] | init | infer | migrate";
@@ -34,7 +39,11 @@ const READS_REPORTS: [&str; 6] = [
 
 fn infer(host: &Host<'_>, rest: &[String]) -> Result<(), CliFailure> {
     let flags = parse_infer_flags(rest).map_err(CliFailure::new)?;
-    let outcome = use_cases::infer_use_case(host, &flags, &iso_date(host.clock))?;
+    let loads = PolicyLoads {
+        from_file: &|config| load_policy_from_file(host, config).map(|(policy, _)| policy),
+        from_manifest: &|manifest| load_policy_from_manifest(host, manifest),
+    };
+    let outcome = use_cases::infer_use_case(host, &loads, &flags, &iso_date(host.clock))?;
     interface::infer::render(&outcome, host.terminal);
     Ok(())
 }
@@ -110,7 +119,7 @@ pub fn run(host: &Host<'_>, argv: &[String]) -> Result<(), CliFailure> {
         positional.clone()
     };
     if READS_REPORTS.contains(&command) {
-        use_cases::campaigns::read_reports(&policy)?;
+        read_reports(&policy)?;
     }
     let tree = Tree {
         policy: &policy,

@@ -4,7 +4,8 @@
 use goodbones_campaigns::presentation::campaign_rows::render_campaign_rows;
 use goodbones_core::modules::manifest::domain::rules::AllowanceKind;
 use goodbones_core::modules::policy::domain::conformance::ConformanceMeasure;
-use goodbones_core::modules::policy::domain::coverage::{COVERAGE_FAMILIES, fraction_of};
+use goodbones_core::modules::policy::domain::coverage::fraction_of;
+use goodbones_core::modules::policy::domain::coverage_family::COVERAGE_FAMILIES;
 use goodbones_core::modules::policy::domain::report::Snapshot;
 use goodbones_core::modules::policy::domain::slack::is_concentrated;
 
@@ -13,7 +14,7 @@ use crate::domain::text::{
     unreached_mark,
 };
 use crate::interface::check::family_name;
-use crate::interface::{json_document, lines};
+use crate::interface::output::{json_document, lines};
 
 fn kind_name(kind: AllowanceKind) -> &'static str {
     match kind {

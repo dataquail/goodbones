@@ -9,9 +9,8 @@ use crate::modules::manifest::domain::glob::{GlobOptions, glob_to_regex_source, 
 use crate::modules::manifest::domain::lower::expand_aliases;
 use crate::modules::manifest::domain::manifest::{Globs, LimitsSpec, Manifest, PerFamily};
 use crate::modules::policy::domain::bound::Bound;
-use crate::modules::policy::domain::coverage::{
-    COVERAGE_FAMILIES, Coverage, CoverageFamily, fraction_of,
-};
+use crate::modules::policy::domain::coverage::{Coverage, fraction_of};
+use crate::modules::policy::domain::coverage_family::{COVERAGE_FAMILIES, CoverageFamily};
 use crate::modules::policy::domain::report::{CoverageReport, FamilyCoverageReport};
 
 /// A `limits.outside` glob that does not compile: the sentence the TypeScript engine throws.

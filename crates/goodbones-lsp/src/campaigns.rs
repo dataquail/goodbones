@@ -11,7 +11,8 @@
 
 use std::rc::Rc;
 
-use goodbones_campaigns::load::extension::{CampaignPolicy, CampaignsExtension};
+use goodbones_campaigns::load::campaign_policy::CampaignPolicy;
+use goodbones_campaigns::load::extension::CampaignsExtension;
 use goodbones_campaigns::modules::detectors::domain::compile::CompiledCampaign;
 use goodbones_campaigns::modules::ledgers::domain::services::campaign_report::campaign_failures_of;
 use goodbones_campaigns::modules::ledgers::use_cases::report_campaigns::ReportedCampaigns;

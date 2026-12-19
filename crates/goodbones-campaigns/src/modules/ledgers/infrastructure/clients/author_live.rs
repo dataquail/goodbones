@@ -1,8 +1,8 @@
 //! The author git is configured with (`authorOf` in `git.client-live.ts`), else the one
 //! `GIT_AUTHOR_EMAIL` names.
 
+use goodbones_core::kernel::js_text::decode_text;
 use goodbones_core::kernel::js_text::is_js_whitespace;
-use goodbones_core::ports::decode_text;
 
 use super::git_process::git;
 use crate::modules::ledgers::domain::ports::clients::AuthorClient;
@@ -42,7 +42,7 @@ impl AuthorClient for AuthorLive {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::modules::ledgers::domain::ports::clients::author_of;
+    use crate::modules::ledgers::domain::services::author::author_of;
 
     #[test]
     fn it_is_the_repositorys_configured_email_then_the_environments() {

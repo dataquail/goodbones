@@ -1,6 +1,7 @@
 //! `infer_manifest` and `candidates_of` against the TypeScript core's, over the corpus
 //! `scripts/rust-parity/dump-infer.mjs` writes: every round of `infer --yes`'s candidates, then the
 //! manifest as YAML, byte for byte, and its counts.
+#![forbid(unsafe_code)]
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,

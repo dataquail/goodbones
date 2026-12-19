@@ -453,7 +453,13 @@ fn a_function_const_static_or_macro_cannot_start_a_longer_path() {
             "{lib}: {:?}",
             seen.edges
         );
-        assert!(seen.limits.is_empty(), "{lib}: {:?}", seen.limits);
+        // The path is no limit; a macro's own definition is.
+        let limits: Vec<&String> = seen
+            .limits
+            .iter()
+            .filter(|one| !one.contains("`macro_rules! log`"))
+            .collect();
+        assert!(limits.is_empty(), "{lib}: {limits:?}");
     }
 }
 
@@ -906,4 +912,22 @@ fn an_extern_crate_at_the_root_is_in_every_modules_prelude() {
     let root = within(&files, "src/lib.rs");
     assert_eq!(root.edges[0], "serde * -> serde");
     assert!(root.edges.contains(&"crate::c *,W -> src/c.rs".to_owned()));
+}
+
+#[test]
+fn a_macro_definition_is_a_limit_naming_it_wherever_it_is_written() {
+    let seen = package(
+        "macro_rules! one { () => { std::fs::read(\"x\") }; ($a:expr) => { crate::util::f($a) }; }\nfn f() {\n    macro_rules! two { () => {}; }\n}\n#[cfg(test)]\nmacro_rules! three { () => {}; }\n",
+        &[("src/util.rs", "")],
+    );
+    assert!(seen.edges.is_empty(), "{:?}", seen.edges);
+    // One per definition, not per arm, and a test's own is the test item it is.
+    let named: Vec<&String> = seen
+        .limits
+        .iter()
+        .filter(|one| one.contains("macro_rules!"))
+        .collect();
+    assert_eq!(named.len(), 2, "{:?}", seen.limits);
+    assert!(named[0].contains("`macro_rules! one`"));
+    assert!(named[1].contains("`macro_rules! two`"));
 }

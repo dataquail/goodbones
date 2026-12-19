@@ -17,7 +17,8 @@ use std::time::Duration;
 use goodbones_campaigns::infrastructure::campaign_functions_live::CampaignFunctionsLive;
 use goodbones_campaigns::infrastructure::report_source_live::ReportSourceLive;
 use goodbones_campaigns::infrastructure::syntax_matcher_live::AstGrepMatcher;
-use goodbones_campaigns::load::extension::{CampaignsExtension, campaigns_of};
+use goodbones_campaigns::load::campaign_policy::campaigns_of;
+use goodbones_campaigns::load::extension::CampaignsExtension;
 use goodbones_campaigns::modules::ledgers::domain::services::campaign_evaluation::Readers;
 use goodbones_campaigns::modules::ledgers::domain::services::campaign_report::campaign_failures_of;
 use goodbones_campaigns::modules::ledgers::infrastructure::clients::measure_commands_live::MeasureCommandsLive;
@@ -31,15 +32,13 @@ use goodbones_core::kernel::value::Value as ManifestValue;
 use goodbones_core::modules::baseline::infrastructure::baseline_repository_live::BaselineRepositoryLive;
 use goodbones_core::modules::policy::domain::check::{CampaignsInput, ReportInput};
 use goodbones_core::modules::policy::domain::report::{ReportedViolation, manifest_identity};
-use goodbones_core::modules::policy::load::PolicyExtension;
+use goodbones_core::modules::policy::load::{LoadPolicyFileInput, PolicyExtension};
 use goodbones_core::modules::policy::use_cases::check_report::check_report_use_case;
 use goodbones_core::modules::policy::use_cases::collect_findings::CollectOptions;
 use goodbones_core::modules::policy::use_cases::evaluate_tree::{
     FactsCache, evaluate_tree_use_case,
 };
-use goodbones_core::modules::policy::use_cases::load_policy_file::{
-    LoadPolicyFileInput, load_policy_file_use_case,
-};
+use goodbones_core::modules::policy::use_cases::load_policy_file::load_policy_file_use_case;
 use goodbones_core::ports::Language;
 use goodbones_js::bounds::Bounds;
 use goodbones_js::infrastructure::StopwatchLive;

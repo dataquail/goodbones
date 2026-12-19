@@ -9,7 +9,7 @@ use rquickjs::loader::{ImportAttributes, Loader, Resolver};
 use rquickjs::module::Declared;
 use rquickjs::{Ctx, Exception, Module};
 
-use super::Shared;
+use super::shared::Shared;
 use crate::bounds::MODULE_BYTES;
 use crate::ports::ModuleFiles;
 

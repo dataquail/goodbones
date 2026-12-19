@@ -1434,7 +1434,7 @@ fn export_sites(file: &str, items: &[Item], lines: &LineTable) -> Vec<ReadExport
 }
 
 /// Reads one file's facts, as if it sat at `file` in the index.
-pub fn read_file_facts(index: &WorkspaceIndex, file: &str, text: &str) -> ReadFacts {
+pub fn read_file_facts_use_case(index: &WorkspaceIndex, file: &str, text: &str) -> ReadFacts {
     let place = index.place_of(file);
     let krate = place
         .as_ref()

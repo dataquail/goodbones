@@ -11,7 +11,7 @@ use std::process::Command;
 use goodbones_core::infrastructure::FileSystemLive;
 use goodbones_rust::modules::workspace::domain::cargo_manifest::DependencyKind;
 use goodbones_rust::modules::workspace::domain::workspace_index::DependencyTarget;
-use goodbones_rust::read_workspace_index;
+use goodbones_rust::read_workspace_index_use_case;
 use serde_json::Value;
 
 fn run_cargo(root: &Path, arguments: &[&str]) -> Result<Vec<u8>, String> {
@@ -124,7 +124,7 @@ fn from_cargo(root: &Path) -> Result<BTreeSet<String>, String> {
 }
 
 fn from_index(root: &Path) -> Result<BTreeSet<String>, String> {
-    let index = read_workspace_index(&FileSystemLive::new(root), "Cargo.toml")
+    let index = read_workspace_index_use_case(&FileSystemLive::new(root), "Cargo.toml")
         .map_err(|error| error.to_string())?;
     let mut lines = BTreeSet::new();
     for one in &index.crates {

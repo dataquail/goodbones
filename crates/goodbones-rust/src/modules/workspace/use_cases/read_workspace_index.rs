@@ -764,7 +764,7 @@ fn patches_from(
 }
 
 /// Reads the index from the manifest at `manifest` (repo-relative).
-pub fn read_workspace_index(
+pub fn read_workspace_index_use_case(
     fs: &dyn FileSystem,
     manifest: &str,
 ) -> Result<WorkspaceIndex, IndexUnreadable> {
@@ -1011,7 +1011,7 @@ pub fn read_workspace_index(
 mod tests {
     use goodbones_core::testing::FileSystemFake;
 
-    use super::{read_workspace_index, segment_matches};
+    use super::{read_workspace_index_use_case, segment_matches};
     use crate::modules::workspace::domain::workspace_index::{
         CrateRef, DependencyTarget, ModKind, TargetKind,
     };
@@ -1070,7 +1070,7 @@ mod tests {
     #[test]
     fn it_reads_members_targets_dependencies_and_trees() {
         let fs = workspace();
-        let index = read_workspace_index(&fs, "Cargo.toml").unwrap();
+        let index = read_workspace_index_use_case(&fs, "Cargo.toml").unwrap();
         let dirs: Vec<&str> = index.crates.iter().map(|one| one.dir.as_str()).collect();
         assert_eq!(dirs, ["crates/app", "crates/core", "vendor/local"]);
         let app = &index.crates[0];
@@ -1185,7 +1185,7 @@ mod tests {
                 ("nameless/Cargo.toml", "[package]\nname = 3\n"),
             ],
         );
-        let index = read_workspace_index(&fs, "Cargo.toml").unwrap();
+        let index = read_workspace_index_use_case(&fs, "Cargo.toml").unwrap();
         assert_eq!(index.unsafe_code.as_deref(), Some("forbid"));
         let a = &index.crates[0];
         assert!(a.lints_workspace);
@@ -1217,7 +1217,7 @@ mod tests {
                     ("b/Cargo.toml", b.as_str()),
                 ],
             );
-            read_workspace_index(&fs, "ws/Cargo.toml")
+            read_workspace_index_use_case(&fs, "ws/Cargo.toml")
                 .unwrap()
                 .crates
                 .iter()
@@ -1232,7 +1232,7 @@ mod tests {
     #[test]
     fn the_extern_prelude_is_the_targets_own() {
         let fs = workspace();
-        let index = read_workspace_index(&fs, "Cargo.toml").unwrap();
+        let index = read_workspace_index_use_case(&fs, "Cargo.toml").unwrap();
         let lib = Some(TargetKind::Lib);
         assert_eq!(
             index.declared_crate(Some(0), lib, false, "gb"),

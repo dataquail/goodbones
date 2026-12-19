@@ -106,7 +106,7 @@ fn run(dir: &Path) -> Value {
             Err(error) => return json!({ "error": error.to_string(), "thrown": "ConfigInvalid" }),
         },
     };
-    let read = match read_manifest_file(&fs, &config_path) {
+    let read = match read_manifest_file(&fs, None, &config_path) {
         Ok(read) => read,
         Err(error) => {
             let thrown = if matches!(error, LoadError::Thrown(_)) {

@@ -1,0 +1,5 @@
+{
+  "load": {
+    "error": "<root>/architecture.json: the `fn` term \"./terms.mjs#o\" names an export that is not a function (object)."
+  }
+}

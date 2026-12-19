@@ -31,7 +31,7 @@ use crate::modules::sectors::domain::sectors::{
     LEGACY_SECTOR, Project, SECTOR_HOLDOUT, SHARED_SECTOR, Sector, SectorDiscovery, SectorError,
     SectorIndex, discover_sectors, entry_of, is_shared, root_of, sector_named, under,
 };
-use crate::ports::ReportSource;
+use crate::ports::{CampaignFunctions, ReportSource};
 
 /// A hit, placed: the sector it is in, and its ledger entry, relative to the sector's root.
 #[derive(Debug, Clone, PartialEq)]
@@ -87,6 +87,7 @@ pub struct Surroundings<'s> {
     pub resolver: &'s dyn ModuleResolver,
     pub file_system: &'s dyn FileSystem,
     pub reports: &'s dyn ReportSource,
+    pub functions: &'s dyn CampaignFunctions,
     pub collation: &'s Collation,
 }
 
@@ -103,6 +104,7 @@ impl<'s> Surroundings<'s> {
             file_system: self.file_system,
             syntax: reading.syntax.as_deref(),
             reports: self.reports,
+            functions: self.functions,
             collation: self.collation,
         }
     }

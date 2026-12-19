@@ -3,9 +3,6 @@
 //! composition root: it reads the process (the working directory, argv, the environment), builds
 //! the TypeScript and Rust packs, the live file system and the walker, and hands them to `run`.
 
-// The crates ADR 3 lets this one name, named until the code that uses them lands.
-use goodbones_js as _;
-
 #[cfg(test)]
 mod cargo_tests;
 mod composition;

@@ -1,0 +1,5 @@
+{
+  "load": {
+    "error": "<root>/architecture.json: these rules do not report their own probe, so they enforce nothing: campaign/c/o (fires probe src/probe.ts did not fire). Fix the rule or its probe — a rule that cannot flag a violation it was written for is worse than no rule. A probe with a source snippet fails when the parser reads no site of that name out of it; `architecture facts` shows what the parser reads."
+  }
+}

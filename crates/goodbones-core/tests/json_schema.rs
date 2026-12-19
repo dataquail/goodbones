@@ -63,7 +63,8 @@ fn manifests() -> Vec<(String, Value)> {
         let Ok(found) = find_manifest_file(&fs, ".") else {
             continue;
         };
-        let Ok(read) = read_manifest_file(&fs, &goodbones_core::kernel::paths::basename(&found))
+        let Ok(read) =
+            read_manifest_file(&fs, None, &goodbones_core::kernel::paths::basename(&found))
         else {
             continue;
         };

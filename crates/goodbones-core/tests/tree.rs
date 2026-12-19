@@ -238,7 +238,7 @@ fn run(dir: &Path, expected: &Value) -> (Value, String) {
     };
     let config_path =
         goodbones_core::kernel::paths::basename(&find_manifest_file(&directory, ".").unwrap());
-    let read = read_manifest_file(&directory, &config_path).unwrap();
+    let read = read_manifest_file(&directory, None, &config_path).unwrap();
     let baseline_path = match &read.manifest {
         ManifestValue::Object(object) => match object.get("baseline") {
             Some(ManifestValue::String(at)) => Some(at.clone()),

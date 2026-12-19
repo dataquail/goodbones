@@ -7,7 +7,7 @@ use goodbones_cargo::{cargo_of, explain_manifest_use_case};
 use goodbones_core::kernel::clock::iso_date;
 use goodbones_core::kernel::paths;
 
-use crate::composition::{load_policy_from_file, manifest_path_of};
+use crate::composition::{js_engine, load_policy_from_file, manifest_path_of};
 use crate::domain::CliFailure;
 use crate::evaluation::Tree;
 use crate::host::Host;
@@ -48,6 +48,7 @@ pub fn run(host: &Host<'_>, argv: &[String]) -> Result<(), CliFailure> {
                 &host.repo_root,
                 &from,
                 host.file_system,
+                &js_engine(host),
                 host.workspace,
                 host.writer,
             )?;

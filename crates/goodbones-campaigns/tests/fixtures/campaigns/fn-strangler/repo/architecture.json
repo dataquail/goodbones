@@ -1,0 +1,124 @@
+{
+  "tree": {},
+  "resolve": {
+    "scopes": [
+      {
+        "files": "",
+        "language": "typescript",
+        "options": {
+          "tsconfig": "tsconfig.json"
+        }
+      }
+    ],
+    "unresolved": "off"
+  },
+  "campaigns": {
+    "strangle-hapi": {
+      "why": "Each hapi module is rebuilt on the Nest server.",
+      "scope": [
+        "packages/legacy-api/**",
+        "packages/server/src/modules/**"
+      ],
+      "objectives": {
+        "no-cross-module-reach": {
+          "holdout": "match",
+          "how": "Reach the peer through the substrate — a port under src/lib the container wires — not by importing its folder or naming its factory id.",
+          "match": {
+            "all": [
+              {
+                "path": {
+                  "file": "^packages/legacy-api/src/application/[^/]+/",
+                  "fileNot": "\\.spec\\.ts$"
+                }
+              },
+              {
+                "fn": "./campaigns/strangle-hapi.mjs#crossModuleReach"
+              }
+            ]
+          },
+          "probes": {
+            "fires": [
+              {
+                "path": "packages/legacy-api/src/application/todo/todo-service.ts",
+                "source": "import type UserService = require(\"../user/user-service\"); TodoService[\"@require\"] = [\"bookshelf\", \"user/user-service\"];"
+              }
+            ],
+            "ignores": [
+              {
+                "path": "packages/legacy-api/src/application/todo/todo-service.ts",
+                "source": "import { problem } from \"../../lib/problem\"; import model = require(\"./todo-model\"); TodoService[\"@require\"] = [\"bookshelf\", \"todo/todo-model\"];"
+              },
+              {
+                "path": "packages/legacy-api/src/lib/access/acl.ts",
+                "source": "import { userAccess } from \"../../application/user/user-access\";"
+              }
+            ]
+          }
+        },
+        "shared-state-split": {
+          "holdout": "match",
+          "intent": "Write operations that share rows leave hapi together: once one is served by the Nest server, the rows it writes stop reaching the legacy table the others still use.",
+          "how": "Proxy every operation of this group in the same change, or none: a group part served by hapi and part forwarded to the Nest server loses writes between the two tables. The groups are declared per sector in campaigns/strangle-hapi.mjs (SHARED_STATE_GROUPS); an `undeclared` holdout means the group names an operation its route file no longer has.",
+          "match": {
+            "all": [
+              {
+                "path": {
+                  "file": "^packages/legacy-api/src/application/[^/]+/[^/]*route[^/]*\\.ts$",
+                  "fileNot": "\\.spec\\.ts$"
+                }
+              },
+              {
+                "fn": "./campaigns/strangle-hapi.mjs#sharedStateSplit"
+              }
+            ]
+          },
+          "probes": {
+            "fires": [
+              {
+                "path": "packages/legacy-api/src/application/billing/billing-routes.ts",
+                "source": "const billingRoutes = (billingService) => [\n  { method: \"POST\", path: \"/orgs/{orgId}/billing/subscriptions\", handler: proxyToNest() },\n  {\n    method: \"DELETE\",\n    path: \"/orgs/{orgId}/billing/subscriptions/current\",\n    handler: (request) => billingService.cancelSubscription(request.params.orgId),\n    options: { ext: { onPreHandler: [{ method: can(\"manage\", \"params.orgId\") }] } },\n  },\n  { method: \"POST\", path: \"/webhooks/stripe\", handler: proxyToNest() },\n];\n"
+              }
+            ],
+            "ignores": [
+              {
+                "path": "packages/legacy-api/src/application/billing/billing-routes.ts",
+                "source": "const billingRoutes = (billingService) => [\n  { method: \"GET\", path: \"/orgs/{orgId}/billing/subscriptions/current\", handler: proxyToNest() },\n  { method: \"POST\", path: \"/orgs/{orgId}/billing/subscriptions\", handler: (r) => billingService.start(r) },\n  { method: \"DELETE\", path: \"/orgs/{orgId}/billing/subscriptions/current\", handler: (r) => billingService.cancel(r) },\n  { method: \"POST\", path: \"/webhooks/stripe\", handler: (r) => billingService.ingest(r) },\n];\n"
+              },
+              {
+                "path": "packages/legacy-api/src/application/billing/billing-routes.ts",
+                "source": "const billingRoutes = () => [\n  { method: \"POST\", path: \"/orgs/{orgId}/billing/subscriptions\", handler: proxyToNest() },\n  { method: \"DELETE\", path: \"/orgs/{orgId}/billing/subscriptions/current\", handler: proxyToNest() },\n  { method: \"POST\", path: \"/webhooks/stripe\", handler: proxyToNest() },\n];\n"
+              },
+              {
+                "path": "packages/legacy-api/src/application/todo/todo-routes.ts",
+                "source": "const todoRoutes = (todoService) => [\n  { method: \"POST\", path: \"/orgs/{orgId}/todos\", handler: proxyToNest() },\n  { method: \"DELETE\", path: \"/orgs/{orgId}/todos/{id}\", handler: (r) => todoService.remove(r) },\n];\n"
+              }
+            ]
+          }
+        },
+        "hapi-lines": {
+          "how": "The number only falls when hapi code is deleted; a rebuilt module on the Nest side weighs nothing.",
+          "measure": {
+            "fn": "./campaigns/strangle-hapi.mjs#hapiLines"
+          },
+          "direction": "down",
+          "tolerance": 20,
+          "probes": {
+            "fires": [
+              {
+                "path": "packages/legacy-api/src/application/todo/todo-service.ts",
+                "source": "a\n\nb\n",
+                "value": 2
+              }
+            ],
+            "ignores": [
+              {
+                "path": "packages/server/src/modules/todos/todos.module.ts",
+                "source": "a\n"
+              }
+            ]
+          }
+        }
+      }
+    }
+  }
+}

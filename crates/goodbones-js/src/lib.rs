@@ -1,8 +1,21 @@
 #![forbid(unsafe_code)]
-//! Embedded QuickJS for `fn` terms and `.mjs` manifests, reading only through the engine's own tree, never the disk.
+//! Embedded `QuickJS` for `fn` terms and JavaScript manifests (ADR 3, "The JavaScript sandbox").
 //!
-//! A skeleton: ADR 3 (`docs/adr/0003-a-rust-engine.md`) says what this crate holds and which
-//! crates it may name. The sub-issues of epic #162 fill it in.
+//! A policy comes from a repository someone cloned, so this is a security boundary. A module sees
+//! the language, its relative siblings inside the repository, and what the engine hands it: no
+//! file, network, process or clock. Every bound it runs under is in [`bounds`].
 
-// The crates ADR 3 lets this one name, named until the code that uses them lands.
-use goodbones_core as _;
+pub mod bounds;
+mod engine;
+mod error;
+pub mod infrastructure;
+pub mod ports;
+mod quarantine;
+mod sandbox;
+pub mod testing;
+mod wire;
+
+pub use engine::{CallInput, JsEngine, JsOptions};
+pub use error::JsError;
+pub use quarantine::Quarantine;
+pub use wire::{Answer, Exported, FunctionId, ModuleId, Subject};

@@ -1,0 +1,462 @@
+{
+  "load": {
+    "ok": true
+  },
+  "lowered": [
+    {
+      "name": "campaign/strangle-hapi",
+      "id": "strangle-hapi",
+      "why": "Each hapi module is rebuilt on the Nest server.",
+      "scope": [
+        "^packages/legacy-api(/.*)?",
+        "^packages/server/src/modules(/.*)?"
+      ],
+      "extensions": [],
+      "phases": [],
+      "objectives": [
+        {
+          "name": "campaign/strangle-hapi/no-cross-module-reach",
+          "id": "no-cross-module-reach",
+          "campaign": "strangle-hapi",
+          "message": "Reach the peer through the substrate — a port under src/lib the container wires — not by importing its folder or naming its factory id.",
+          "holdout": "match",
+          "match": {
+            "all": [
+              {
+                "path": {
+                  "file": [
+                    "^packages/legacy-api/src/application/[^/]+/"
+                  ],
+                  "fileNot": [
+                    "\\.spec\\.ts$"
+                  ]
+                }
+              },
+              {
+                "fn": "./campaigns/strangle-hapi.mjs#crossModuleReach"
+              }
+            ]
+          },
+          "probes": {
+            "fires": [
+              {
+                "path": "packages/legacy-api/src/application/todo/todo-service.ts",
+                "source": "import type UserService = require(\"../user/user-service\"); TodoService[\"@require\"] = [\"bookshelf\", \"user/user-service\"];"
+              }
+            ],
+            "ignores": [
+              {
+                "path": "packages/legacy-api/src/application/todo/todo-service.ts",
+                "source": "import { problem } from \"../../lib/problem\"; import model = require(\"./todo-model\"); TodoService[\"@require\"] = [\"bookshelf\", \"todo/todo-model\"];"
+              },
+              {
+                "path": "packages/legacy-api/src/lib/access/acl.ts",
+                "source": "import { userAccess } from \"../../application/user/user-access\";"
+              }
+            ]
+          }
+        },
+        {
+          "name": "campaign/strangle-hapi/shared-state-split",
+          "id": "shared-state-split",
+          "campaign": "strangle-hapi",
+          "message": "Proxy every operation of this group in the same change, or none: a group part served by hapi and part forwarded to the Nest server loses writes between the two tables. The groups are declared per sector in campaigns/strangle-hapi.mjs (SHARED_STATE_GROUPS); an `undeclared` holdout means the group names an operation its route file no longer has.",
+          "intent": "Write operations that share rows leave hapi together: once one is served by the Nest server, the rows it writes stop reaching the legacy table the others still use.",
+          "holdout": "match",
+          "match": {
+            "all": [
+              {
+                "path": {
+                  "file": [
+                    "^packages/legacy-api/src/application/[^/]+/[^/]*route[^/]*\\.ts$"
+                  ],
+                  "fileNot": [
+                    "\\.spec\\.ts$"
+                  ]
+                }
+              },
+              {
+                "fn": "./campaigns/strangle-hapi.mjs#sharedStateSplit"
+              }
+            ]
+          },
+          "probes": {
+            "fires": [
+              {
+                "path": "packages/legacy-api/src/application/billing/billing-routes.ts",
+                "source": "const billingRoutes = (billingService) => [\n  { method: \"POST\", path: \"/orgs/{orgId}/billing/subscriptions\", handler: proxyToNest() },\n  {\n    method: \"DELETE\",\n    path: \"/orgs/{orgId}/billing/subscriptions/current\",\n    handler: (request) => billingService.cancelSubscription(request.params.orgId),\n    options: { ext: { onPreHandler: [{ method: can(\"manage\", \"params.orgId\") }] } },\n  },\n  { method: \"POST\", path: \"/webhooks/stripe\", handler: proxyToNest() },\n];\n"
+              }
+            ],
+            "ignores": [
+              {
+                "path": "packages/legacy-api/src/application/billing/billing-routes.ts",
+                "source": "const billingRoutes = (billingService) => [\n  { method: \"GET\", path: \"/orgs/{orgId}/billing/subscriptions/current\", handler: proxyToNest() },\n  { method: \"POST\", path: \"/orgs/{orgId}/billing/subscriptions\", handler: (r) => billingService.start(r) },\n  { method: \"DELETE\", path: \"/orgs/{orgId}/billing/subscriptions/current\", handler: (r) => billingService.cancel(r) },\n  { method: \"POST\", path: \"/webhooks/stripe\", handler: (r) => billingService.ingest(r) },\n];\n"
+              },
+              {
+                "path": "packages/legacy-api/src/application/billing/billing-routes.ts",
+                "source": "const billingRoutes = () => [\n  { method: \"POST\", path: \"/orgs/{orgId}/billing/subscriptions\", handler: proxyToNest() },\n  { method: \"DELETE\", path: \"/orgs/{orgId}/billing/subscriptions/current\", handler: proxyToNest() },\n  { method: \"POST\", path: \"/webhooks/stripe\", handler: proxyToNest() },\n];\n"
+              },
+              {
+                "path": "packages/legacy-api/src/application/todo/todo-routes.ts",
+                "source": "const todoRoutes = (todoService) => [\n  { method: \"POST\", path: \"/orgs/{orgId}/todos\", handler: proxyToNest() },\n  { method: \"DELETE\", path: \"/orgs/{orgId}/todos/{id}\", handler: (r) => todoService.remove(r) },\n];\n"
+              }
+            ]
+          }
+        },
+        {
+          "name": "campaign/strangle-hapi/hapi-lines",
+          "id": "hapi-lines",
+          "campaign": "strangle-hapi",
+          "message": "The number only falls when hapi code is deleted; a rebuilt module on the Nest side weighs nothing.",
+          "measure": {
+            "fn": "./campaigns/strangle-hapi.mjs#hapiLines"
+          },
+          "direction": "down",
+          "tolerance": 20,
+          "probes": {
+            "fires": [
+              {
+                "path": "packages/legacy-api/src/application/todo/todo-service.ts",
+                "source": "a\n\nb\n",
+                "value": 2
+              }
+            ],
+            "ignores": [
+              {
+                "path": "packages/server/src/modules/todos/todos.module.ts",
+                "source": "a\n"
+              }
+            ]
+          }
+        }
+      ],
+      "onComplete": "keep"
+    }
+  ],
+  "campaigns": [
+    {
+      "id": "strangle-hapi",
+      "files": [
+        "packages/legacy-api/src/application/billing/billing-routes.ts",
+        "packages/legacy-api/src/application/organization/organization-routes.ts",
+        "packages/legacy-api/src/application/todo/todo-service.spec.ts",
+        "packages/legacy-api/src/application/todo/todo-service.ts",
+        "packages/server/src/modules/todos/todos.module.ts"
+      ],
+      "objectives": {
+        "no-cross-module-reach": {
+          "packages/legacy-api/src/application/billing/billing-routes.ts": {
+            "hits": [],
+            "explain": [
+              {
+                "term": "path /^packages\\/legacy-api\\/src\\/application\\/[^/]+\\//",
+                "answer": true
+              },
+              {
+                "term": "fn ./campaigns/strangle-hapi.mjs#crossModuleReach",
+                "answer": false,
+                "count": 0
+              }
+            ]
+          },
+          "packages/legacy-api/src/application/organization/organization-routes.ts": {
+            "hits": [],
+            "explain": [
+              {
+                "term": "path /^packages\\/legacy-api\\/src\\/application\\/[^/]+\\//",
+                "answer": true
+              },
+              {
+                "term": "fn ./campaigns/strangle-hapi.mjs#crossModuleReach",
+                "answer": false,
+                "count": 0
+              }
+            ]
+          },
+          "packages/legacy-api/src/application/todo/todo-service.spec.ts": {
+            "hits": [],
+            "explain": [
+              {
+                "term": "path /^packages\\/legacy-api\\/src\\/application\\/[^/]+\\//",
+                "answer": false
+              },
+              {
+                "term": "fn ./campaigns/strangle-hapi.mjs#crossModuleReach",
+                "answer": true,
+                "count": 1
+              }
+            ]
+          },
+          "packages/legacy-api/src/application/todo/todo-service.ts": {
+            "hits": [
+              {
+                "subject": "imports:../billing/plan",
+                "range": {
+                  "start": {
+                    "line": 5,
+                    "column": 30
+                  },
+                  "end": {
+                    "line": 5,
+                    "column": 30
+                  }
+                }
+              },
+              {
+                "subject": "imports:../user/user-service",
+                "range": {
+                  "start": {
+                    "line": 0,
+                    "column": 26
+                  },
+                  "end": {
+                    "line": 0,
+                    "column": 26
+                  }
+                }
+              },
+              {
+                "subject": "requires:auth/session",
+                "range": {
+                  "start": {
+                    "line": 7,
+                    "column": 64
+                  },
+                  "end": {
+                    "line": 7,
+                    "column": 64
+                  }
+                }
+              },
+              {
+                "subject": "requires:user/user-service",
+                "range": {
+                  "start": {
+                    "line": 7,
+                    "column": 24
+                  },
+                  "end": {
+                    "line": 7,
+                    "column": 24
+                  }
+                }
+              }
+            ],
+            "explain": [
+              {
+                "term": "path /^packages\\/legacy-api\\/src\\/application\\/[^/]+\\//",
+                "answer": true
+              },
+              {
+                "term": "fn ./campaigns/strangle-hapi.mjs#crossModuleReach",
+                "answer": true,
+                "count": 4
+              }
+            ]
+          },
+          "packages/server/src/modules/todos/todos.module.ts": {
+            "hits": [],
+            "explain": [
+              {
+                "term": "path /^packages\\/legacy-api\\/src\\/application\\/[^/]+\\//",
+                "answer": false
+              },
+              {
+                "term": "fn ./campaigns/strangle-hapi.mjs#crossModuleReach",
+                "answer": false,
+                "count": 0
+              }
+            ]
+          }
+        },
+        "shared-state-split": {
+          "packages/legacy-api/src/application/billing/billing-routes.ts": {
+            "hits": [
+              {
+                "subject": "subscription-lifecycle",
+                "range": {
+                  "start": {
+                    "line": 2,
+                    "column": 2
+                  },
+                  "end": {
+                    "line": 6,
+                    "column": 3
+                  }
+                }
+              }
+            ],
+            "explain": [
+              {
+                "term": "path /^packages\\/legacy-api\\/src\\/application\\/[^/]+\\/[^/]*route[^/]*\\.ts$/",
+                "answer": true
+              },
+              {
+                "term": "fn ./campaigns/strangle-hapi.mjs#sharedStateSplit",
+                "answer": true,
+                "count": 1
+              }
+            ]
+          },
+          "packages/legacy-api/src/application/organization/organization-routes.ts": {
+            "hits": [
+              {
+                "subject": "organization-writes:undeclared:DELETE /orgs/{id}",
+                "range": null
+              },
+              {
+                "subject": "organization-writes:undeclared:DELETE /orgs/{orgId}/invitations/{invitationId}",
+                "range": null
+              },
+              {
+                "subject": "organization-writes:undeclared:DELETE /orgs/{orgId}/members/{userId}",
+                "range": null
+              },
+              {
+                "subject": "organization-writes:undeclared:DELETE /orgs/{orgId}/members/{userId}/admin",
+                "range": null
+              },
+              {
+                "subject": "organization-writes:undeclared:POST /invitations/{token}/accept",
+                "range": null
+              },
+              {
+                "subject": "organization-writes:undeclared:POST /orgs/{id}/restore",
+                "range": null
+              },
+              {
+                "subject": "organization-writes:undeclared:POST /orgs/{orgId}/invitations",
+                "range": null
+              },
+              {
+                "subject": "organization-writes:undeclared:POST /orgs/{orgId}/invitations/{invitationId}/resend",
+                "range": null
+              },
+              {
+                "subject": "organization-writes:undeclared:POST /orgs/{orgId}/leave",
+                "range": null
+              },
+              {
+                "subject": "organization-writes:undeclared:POST /orgs/{orgId}/members/{userId}/admin",
+                "range": null
+              }
+            ],
+            "explain": [
+              {
+                "term": "path /^packages\\/legacy-api\\/src\\/application\\/[^/]+\\/[^/]*route[^/]*\\.ts$/",
+                "answer": true
+              },
+              {
+                "term": "fn ./campaigns/strangle-hapi.mjs#sharedStateSplit",
+                "answer": true,
+                "count": 10
+              }
+            ]
+          },
+          "packages/legacy-api/src/application/todo/todo-service.spec.ts": {
+            "hits": [],
+            "explain": [
+              {
+                "term": "path /^packages\\/legacy-api\\/src\\/application\\/[^/]+\\/[^/]*route[^/]*\\.ts$/",
+                "answer": false
+              },
+              {
+                "term": "fn ./campaigns/strangle-hapi.mjs#sharedStateSplit",
+                "answer": false,
+                "count": 0
+              }
+            ]
+          },
+          "packages/legacy-api/src/application/todo/todo-service.ts": {
+            "hits": [],
+            "explain": [
+              {
+                "term": "path /^packages\\/legacy-api\\/src\\/application\\/[^/]+\\/[^/]*route[^/]*\\.ts$/",
+                "answer": false
+              },
+              {
+                "term": "fn ./campaigns/strangle-hapi.mjs#sharedStateSplit",
+                "answer": false,
+                "count": 0
+              }
+            ]
+          },
+          "packages/server/src/modules/todos/todos.module.ts": {
+            "hits": [],
+            "explain": [
+              {
+                "term": "path /^packages\\/legacy-api\\/src\\/application\\/[^/]+\\/[^/]*route[^/]*\\.ts$/",
+                "answer": false
+              },
+              {
+                "term": "fn ./campaigns/strangle-hapi.mjs#sharedStateSplit",
+                "answer": false,
+                "count": 0
+              }
+            ]
+          }
+        },
+        "hapi-lines": {
+          "packages/legacy-api/src/application/billing/billing-routes.ts": {
+            "measured": {
+              "of": 9,
+              "per": 0
+            }
+          },
+          "packages/legacy-api/src/application/organization/organization-routes.ts": {
+            "measured": {
+              "of": 1,
+              "per": 0
+            }
+          },
+          "packages/legacy-api/src/application/todo/todo-service.spec.ts": {
+            "measured": {
+              "of": 1,
+              "per": 0
+            }
+          },
+          "packages/legacy-api/src/application/todo/todo-service.ts": {
+            "measured": {
+              "of": 8,
+              "per": 0
+            }
+          },
+          "packages/server/src/modules/todos/todos.module.ts": {
+            "measured": {
+              "of": 0,
+              "per": 0
+            }
+          }
+        }
+      },
+      "sectors": [
+        {
+          "name": "scope",
+          "roots": [
+            ""
+          ],
+          "files": [
+            "packages/legacy-api/src/application/billing/billing-routes.ts",
+            "packages/legacy-api/src/application/organization/organization-routes.ts",
+            "packages/legacy-api/src/application/todo/todo-service.spec.ts",
+            "packages/legacy-api/src/application/todo/todo-service.ts",
+            "packages/server/src/modules/todos/todos.module.ts"
+          ],
+          "marker": null,
+          "declaration": null,
+          "unmatchedOwns": null
+        }
+      ],
+      "legacy": [],
+      "shared": [],
+      "drift": [],
+      "sectorOf": {
+        "packages/legacy-api/src/application/billing/billing-routes.ts": "scope",
+        "packages/legacy-api/src/application/organization/organization-routes.ts": "scope",
+        "packages/legacy-api/src/application/todo/todo-service.spec.ts": "scope",
+        "packages/legacy-api/src/application/todo/todo-service.ts": "scope",
+        "packages/server/src/modules/todos/todos.module.ts": "scope"
+      }
+    }
+  ]
+}

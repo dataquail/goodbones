@@ -1,0 +1,40 @@
+{
+  "tree": {},
+  "resolve": {
+    "scopes": [
+      {
+        "files": "",
+        "language": "typescript",
+        "options": {
+          "tsconfig": "tsconfig.json"
+        }
+      }
+    ],
+    "unresolved": "off"
+  },
+  "campaigns": {
+    "c": {
+      "why": "w",
+      "scope": [
+        "src/**"
+      ],
+      "objectives": {
+        "o": {
+          "holdout": "match",
+          "how": "Remove it.",
+          "match": {
+            "fn": "./terms.mjs#o"
+          },
+          "probes": {
+            "fires": [
+              {
+                "path": "src/probe.ts",
+                "source": "probe();"
+              }
+            ]
+          }
+        }
+      }
+    }
+  }
+}

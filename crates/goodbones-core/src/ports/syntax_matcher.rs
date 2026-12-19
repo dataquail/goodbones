@@ -3,6 +3,8 @@
 //! rule is the engine's own (ast-grep's, for the one matcher there is) and is carried opaquely;
 //! the matcher validates it. The matcher knows nothing about imports.
 
+use std::sync::Arc;
+
 use indexmap::IndexMap;
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
@@ -40,13 +42,48 @@ pub struct SyntaxRuleInvalid {
     pub detail: String,
 }
 
+/// What a query nobody vouches for may cost. An engine that recurses, or copies what it found,
+/// has to look at each before it is too late to.
+#[derive(Clone, Copy)]
+pub struct QueryLimits<'l> {
+    /// How many levels of the file's tree may be on the stack at once.
+    pub depth: usize,
+    /// What the matches may hold together, in bytes.
+    pub bytes: usize,
+    /// Whether nobody waits for the answer any more.
+    pub late: &'l dyn Fn() -> bool,
+}
+
+/// Why a query under limits has no answer.
+#[derive(Debug, Clone, PartialEq, Eq, Error)]
+pub enum QueryFailed {
+    #[error(transparent)]
+    Invalid(#[from] SyntaxRuleInvalid),
+    /// The file nests deeper than this rule may look.
+    #[error("the file nests {depth} levels deep, past the {limit} this rule may look through")]
+    TooDeep { depth: usize, limit: usize },
+    #[error("the matches hold more than the {limit} bytes they may")]
+    TooLarge { limit: usize },
+    #[error("the query ran out of time")]
+    Late,
+}
+
 /// One parsed file.
 pub trait SyntaxTree {
     /// Every node the rule matches, in source order.
     fn find_all(&self, rule: &serde_json::Value) -> Result<Vec<SyntaxMatch>, SyntaxRuleInvalid>;
+    /// The same, refused or stopped where it would pass a limit.
+    fn find_within(
+        &self,
+        rule: &serde_json::Value,
+        limits: &QueryLimits<'_>,
+    ) -> Result<Vec<SyntaxMatch>, QueryFailed>;
     /// The name of the innermost named declaration enclosing a position, or `None` at the top
     /// level: how a diagnostic another tool reported at a line is anchored on a declaration.
     fn anchor_at(&self, position: Position) -> Option<String>;
+    /// The same tree, for another thread to ask: a query cannot be interrupted, so a caller that
+    /// may have to stop waiting for one runs it where it can be left behind.
+    fn shared(&self) -> Arc<dyn SyntaxTree + Send + Sync>;
 }
 
 pub trait SyntaxMatcher {

@@ -3,6 +3,7 @@
 //! is the TypeScript pack's answer; after changing the corpus, regenerate it from that folder with
 //!
 //!   node ../../../../../scripts/rust-parity/ts-pack-dump.mjs . --widen .js --root-as . --out expected.jsonl
+#![forbid(unsafe_code)]
 
 mod support;
 

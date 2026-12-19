@@ -4,6 +4,7 @@
 //! — the load's refusal, or the lowered campaigns and, per campaign, the files it sees, every
 //! objective's hits, `explain` lines and measured parts per file, and the sectors its perimeter
 //! births. The Rust engine must answer the same, as JSON values.
+#![forbid(unsafe_code)]
 
 use std::path::Path;
 use std::rc::Rc;

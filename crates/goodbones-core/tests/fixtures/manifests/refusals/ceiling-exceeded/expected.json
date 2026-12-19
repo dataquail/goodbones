@@ -1,0 +1,7 @@
+{
+  "files": [
+    "architecture.yaml"
+  ],
+  "error": "architecture.yaml: the policy exceeds its own adoption ceiling — unrestricted: 1 nodes against a ceiling of 0 (src); partial: 2 nodes against a ceiling of 1 (src/a, src/b). Tighten a tier, or raise the ceiling in `limits` on purpose.",
+  "probeFacts": []
+}

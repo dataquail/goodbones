@@ -1,0 +1,8 @@
+resolve:
+  scopes:
+    - files: "^src/"
+      language: typescript
+tree:
+  src/:
+    children:
+      "*": {}

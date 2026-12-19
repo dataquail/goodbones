@@ -1,0 +1,11 @@
+resolve:
+  scopes:
+    - files: "^src/"
+      language: typescript
+tree:
+  src/:
+    layout: open
+    children:
+      "[z-a].ts":
+        imports:
+          allow: "src/**"

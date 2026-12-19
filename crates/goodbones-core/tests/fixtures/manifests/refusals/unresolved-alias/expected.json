@@ -1,0 +1,5 @@
+{
+  "error": "Unresolved alias (the anchor must be set before the alias): nope",
+  "thrown": "Error",
+  "probeFacts": []
+}

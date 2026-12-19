@@ -1,0 +1,15 @@
+resolve:
+  scopes:
+    - files: "^src/"
+      language: typescript
+limits:
+  unrestricted: 0
+  partial: 1
+tree:
+  src/:
+    layout: open
+    imports:
+      unrestricted: true
+    children:
+      a/: { partial: true }
+      b/: { partial: true }

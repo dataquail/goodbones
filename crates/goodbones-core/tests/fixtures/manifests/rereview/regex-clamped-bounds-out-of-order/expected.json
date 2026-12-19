@@ -1,0 +1,5 @@
+{
+  "error": "Invalid regular expression: /x{2147483647,2147483646}/: numbers out of order in {} quantifier",
+  "thrown": "Error",
+  "probeFacts": []
+}

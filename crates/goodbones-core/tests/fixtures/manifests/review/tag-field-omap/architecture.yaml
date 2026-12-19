@@ -1,0 +1,11 @@
+resolve:
+  scopes:
+    - files: "^src/"
+      language: typescript
+tree:
+  src/:
+    layout: open
+    members:
+      - message: !!omap [{x: 1}]
+        subject: type-members
+        match: "I*"

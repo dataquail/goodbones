@@ -1,0 +1,26 @@
+# e2e: plugin parity > refuses to load a manifest whose rule fails its probe, naming the rule
+resolve:
+  scopes:
+    - files: ""
+      language: typescript
+      options:
+        tsconfig: tsconfig.json
+  unresolved: error
+tree:
+  src/:
+    layout: open
+    imports:
+      message: src/ may reach only itself.
+      allow:
+        - src/**
+    children:
+      "*.view.ts":
+        members:
+          - message: "`{name}` puts state in the View."
+            subject: calls
+            match: use[A-Z]*
+            allow:
+              - useAtomValue
+            probe:
+              source: export const nothing = 1;
+              name: useState

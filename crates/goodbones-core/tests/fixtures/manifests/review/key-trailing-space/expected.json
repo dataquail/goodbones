@@ -1,0 +1,47 @@
+{
+  "files": [
+    "architecture.yaml"
+  ],
+  "config": {
+    "resolve": {
+      "scopes": [
+        {
+          "files": "^src/",
+          "language": "typescript"
+        }
+      ]
+    },
+    "tree": {
+      "src/ ": {
+        "layout": "open"
+      },
+      "lib/ | app/ ": {
+        "layout": "open"
+      }
+    }
+  },
+  "notices": [],
+  "lowered": {
+    "imports": [],
+    "exports": [],
+    "members": [],
+    "surface": [],
+    "graph": {
+      "cycles": [],
+      "orphans": [],
+      "reach": []
+    },
+    "adoption": {
+      "unrestricted": [],
+      "partial": []
+    },
+    "structure": {
+      "roots": [],
+      "folders": [],
+      "parity": [],
+      "naming": []
+    },
+    "refusals": []
+  },
+  "probeFacts": []
+}

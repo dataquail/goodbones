@@ -1,0 +1,1032 @@
+[
+  {
+    "text": "a: !<tag:yaml.org,2002:str> x",
+    "value": {
+      "a": "x"
+    }
+  },
+  {
+    "text": "a: !<tag:yaml.org,2002:int> 7",
+    "value": {
+      "a": 7
+    }
+  },
+  {
+    "text": "a: !<tag:yaml.org,2002:float> 1.5",
+    "value": {
+      "a": 1.5
+    }
+  },
+  {
+    "text": "a: !<tag:yaml.org,2002:bool> true",
+    "value": {
+      "a": true
+    }
+  },
+  {
+    "text": "a: !<tag:yaml.org,2002:null> ''",
+    "value": {
+      "a": null
+    }
+  },
+  {
+    "text": "a: !<tag:yaml.org,2002:map> {b: 1}",
+    "value": {
+      "a": {
+        "b": 1
+      }
+    }
+  },
+  {
+    "text": "a: !<tag:yaml.org,2002:seq> [1]",
+    "value": {
+      "a": [
+        1
+      ]
+    }
+  },
+  {
+    "text": "a: !<tag:yaml.org,2002:binary> aGk=",
+    "value": {
+      "a": {
+        "0": 104,
+        "1": 105
+      }
+    }
+  },
+  {
+    "text": "!<tag:yaml.org,2002:merge> x: {b: 1}\nc: 2",
+    "value": {
+      "b": 1,
+      "c": 2
+    }
+  },
+  {
+    "text": "!!merge x: {b: 1}",
+    "value": {
+      "b": 1
+    }
+  },
+  {
+    "text": "a: !!str 1",
+    "value": {
+      "a": "1"
+    }
+  },
+  {
+    "text": "a: !!int 7",
+    "value": {
+      "a": 7
+    }
+  },
+  {
+    "text": "a: !!int x",
+    "problems": [
+      "1:4 TAG_RESOLVE_FAILED: Unresolved tag: tag:yaml.org,2002:int at line 1, column 4:"
+    ]
+  },
+  {
+    "text": "a: !!float 1",
+    "problems": [
+      "1:4 TAG_RESOLVE_FAILED: Unresolved tag: tag:yaml.org,2002:float at line 1, column 4:"
+    ]
+  },
+  {
+    "text": "a: !!float 1.5",
+    "value": {
+      "a": 1.5
+    }
+  },
+  {
+    "text": "a: !!bool yes",
+    "problems": [
+      "1:4 TAG_RESOLVE_FAILED: Unresolved tag: tag:yaml.org,2002:bool at line 1, column 4:"
+    ]
+  },
+  {
+    "text": "a: !!bool true",
+    "value": {
+      "a": true
+    }
+  },
+  {
+    "text": "a: !!null ~",
+    "value": {
+      "a": null
+    }
+  },
+  {
+    "text": "a: !!null x",
+    "problems": [
+      "1:4 TAG_RESOLVE_FAILED: Unresolved tag: tag:yaml.org,2002:null at line 1, column 4:"
+    ]
+  },
+  {
+    "text": "a: !!int 0x1F",
+    "value": {
+      "a": 31
+    }
+  },
+  {
+    "text": "a: !!int 0o17",
+    "value": {
+      "a": 15
+    }
+  },
+  {
+    "text": "a: !!float 1e3",
+    "value": {
+      "a": 1000
+    }
+  },
+  {
+    "text": "a: !!str",
+    "value": {
+      "a": ""
+    }
+  },
+  {
+    "text": "a: !!null",
+    "value": {
+      "a": null
+    }
+  },
+  {
+    "text": "a: !!int",
+    "problems": [
+      "1:4 TAG_RESOLVE_FAILED: Unresolved tag: tag:yaml.org,2002:int at line 1, column 4:"
+    ]
+  },
+  {
+    "text": "a: !!binary aGVsbG8=",
+    "value": {
+      "a": {
+        "0": 104,
+        "1": 101,
+        "2": 108,
+        "3": 108,
+        "4": 111
+      }
+    }
+  },
+  {
+    "text": "a: !!binary '!!'",
+    "value": {
+      "a": {}
+    }
+  },
+  {
+    "text": "a: !!binary",
+    "value": {
+      "a": {}
+    }
+  },
+  {
+    "text": "a: !!binary aG=k",
+    "value": {
+      "a": {
+        "0": 104
+      }
+    }
+  },
+  {
+    "text": "a: !!binary -_8=",
+    "value": {
+      "a": {
+        "0": 251,
+        "1": 255
+      }
+    }
+  },
+  {
+    "text": "a: !!timestamp 2001-12-14",
+    "value": {
+      "a": {}
+    }
+  },
+  {
+    "text": "a: !!timestamp 2001-12-14t21:59:43.10-05:00",
+    "value": {
+      "a": {}
+    }
+  },
+  {
+    "text": "a: !!timestamp nope",
+    "problems": [
+      "1:4 TAG_RESOLVE_FAILED: !!timestamp expects a date, starting with yyyy-mm-dd at line 1, column 4:"
+    ]
+  },
+  {
+    "text": "a: !!timestamp",
+    "problems": [
+      "1:4 TAG_RESOLVE_FAILED: !!timestamp expects a date, starting with yyyy-mm-dd at line 1, column 4:"
+    ]
+  },
+  {
+    "text": "a: !!set {x: null}",
+    "value": {
+      "a": {}
+    }
+  },
+  {
+    "text": "a: !!set {x: 1}",
+    "problems": [
+      "1:4 TAG_RESOLVE_FAILED: Set items must all have null values at line 1, column 4:"
+    ]
+  },
+  {
+    "text": "a: !!set {x: , y: ~}",
+    "value": {
+      "a": {}
+    }
+  },
+  {
+    "text": "a: !!set {x: !!null ~}",
+    "problems": [
+      "1:4 TAG_RESOLVE_FAILED: Set items must all have null values at line 1, column 4:"
+    ]
+  },
+  {
+    "text": "a: !!set",
+    "problems": [
+      "1:4 TAG_RESOLVE_FAILED: Unresolved tag: tag:yaml.org,2002:set at line 1, column 4:"
+    ]
+  },
+  {
+    "text": "a: !!set [1]",
+    "problems": [
+      "1:4 BAD_COLLECTION_TYPE: tag:yaml.org,2002:set used for seq collection, but expects map at line 1, column 4:"
+    ]
+  },
+  {
+    "text": "a: !!omap [{x: 1}]",
+    "value": {
+      "a": {}
+    }
+  },
+  {
+    "text": "a: !!omap [1]",
+    "value": {
+      "a": {}
+    }
+  },
+  {
+    "text": "a: !!omap [{x: 1}, {x: 2}]",
+    "problems": [
+      "1:4 TAG_RESOLVE_FAILED: Ordered maps must not include duplicate keys: x at line 1, column 4:"
+    ]
+  },
+  {
+    "text": "a: !!omap [{x: 1, y: 2}]",
+    "problems": [
+      "1:4 TAG_RESOLVE_FAILED: Each pair must have its own sequence indicator at line 1, column 4:"
+    ]
+  },
+  {
+    "text": "a: !!omap [{}]",
+    "value": {
+      "a": {}
+    }
+  },
+  {
+    "text": "a: !!omap {b: 1}",
+    "problems": [
+      "1:4 BAD_COLLECTION_TYPE: tag:yaml.org,2002:omap used for map collection, but expects seq at line 1, column 4:"
+    ]
+  },
+  {
+    "text": "a: !!omap [{1: a}, {1.0: b}]",
+    "problems": [
+      "1:4 TAG_RESOLVE_FAILED: Ordered maps must not include duplicate keys: 1 at line 1, column 4:"
+    ]
+  },
+  {
+    "text": "a: !!pairs [{x: 1}]",
+    "value": {
+      "a": [
+        {
+          "x": 1
+        }
+      ]
+    }
+  },
+  {
+    "text": "a: !!pairs [{x: 1}, {x: 2}]",
+    "value": {
+      "a": [
+        {
+          "x": 1
+        },
+        {
+          "x": 2
+        }
+      ]
+    }
+  },
+  {
+    "text": "a: !!pairs [1, {}]",
+    "value": {
+      "a": [
+        {
+          "1": null
+        },
+        {
+          "": null
+        }
+      ]
+    }
+  },
+  {
+    "text": "a: !!pairs {b: 1}",
+    "problems": [
+      "1:4 BAD_COLLECTION_TYPE: tag:yaml.org,2002:pairs used for map collection, but expects seq at line 1, column 4:"
+    ]
+  },
+  {
+    "text": "a: !!timestamp [1]",
+    "problems": [
+      "1:4 BAD_COLLECTION_TYPE: tag:yaml.org,2002:timestamp used for seq collection, but expects scalar at line 1, column 4:"
+    ]
+  },
+  {
+    "text": "a: !!binary [1]",
+    "problems": [
+      "1:4 BAD_COLLECTION_TYPE: tag:yaml.org,2002:binary used for seq collection, but expects scalar at line 1, column 4:"
+    ]
+  },
+  {
+    "text": "a: !!value x",
+    "problems": [
+      "1:4 TAG_RESOLVE_FAILED: Unresolved tag: tag:yaml.org,2002:value at line 1, column 4:"
+    ]
+  },
+  {
+    "text": "a: !!yaml x",
+    "problems": [
+      "1:4 TAG_RESOLVE_FAILED: Unresolved tag: tag:yaml.org,2002:yaml at line 1, column 4:"
+    ]
+  },
+  {
+    "text": "a: !custom x",
+    "problems": [
+      "1:4 TAG_RESOLVE_FAILED: Unresolved tag: !custom at line 1, column 4:"
+    ]
+  },
+  {
+    "text": "a: !<tag:example.com,2000:x> y",
+    "problems": [
+      "1:4 TAG_RESOLVE_FAILED: Unresolved tag: tag:example.com,2000:x at line 1, column 4:"
+    ]
+  },
+  {
+    "text": "a: !!map {b: 1}",
+    "value": {
+      "a": {
+        "b": 1
+      }
+    }
+  },
+  {
+    "text": "a: !!seq [1]",
+    "value": {
+      "a": [
+        1
+      ]
+    }
+  },
+  {
+    "text": "a: !!map [1]",
+    "problems": [
+      "1:4 TAG_RESOLVE_FAILED: Unresolved tag: tag:yaml.org,2002:map at line 1, column 4:"
+    ]
+  },
+  {
+    "text": "a: !!seq {b: 1}",
+    "problems": [
+      "1:4 TAG_RESOLVE_FAILED: Unresolved tag: tag:yaml.org,2002:seq at line 1, column 4:"
+    ]
+  },
+  {
+    "text": "a: !!str [1]",
+    "problems": [
+      "1:4 TAG_RESOLVE_FAILED: Unresolved tag: tag:yaml.org,2002:str at line 1, column 4:"
+    ]
+  },
+  {
+    "text": "a: !!str {b: 1}",
+    "problems": [
+      "1:4 TAG_RESOLVE_FAILED: Unresolved tag: tag:yaml.org,2002:str at line 1, column 4:"
+    ]
+  },
+  {
+    "text": "a: ! x",
+    "value": {
+      "a": "x"
+    }
+  },
+  {
+    "text": "a: ! 1",
+    "value": {
+      "a": "1"
+    }
+  },
+  {
+    "text": "a: !<!> x",
+    "problems": [
+      "1:4 TAG_RESOLVE_FAILED: Verbatim tags aren't resolved, so !<!> is invalid. at line 1, column 4:"
+    ]
+  },
+  {
+    "text": "a: !<!> 1",
+    "problems": [
+      "1:4 TAG_RESOLVE_FAILED: Verbatim tags aren't resolved, so !<!> is invalid. at line 1, column 4:"
+    ]
+  },
+  {
+    "text": "a: !<!!> x",
+    "problems": [
+      "1:4 TAG_RESOLVE_FAILED: Verbatim tags aren't resolved, so !<!!> is invalid. at line 1, column 4:"
+    ]
+  },
+  {
+    "text": "a: !<!x> y",
+    "problems": [
+      "1:4 TAG_RESOLVE_FAILED: Unresolved tag: !x at line 1, column 4:"
+    ]
+  },
+  {
+    "text": "%TAG !e! tag:example.com,2000:\n---\na: !e!x y",
+    "problems": [
+      "3:4 TAG_RESOLVE_FAILED: Unresolved tag: tag:example.com,2000:x at line 3, column 4:"
+    ]
+  },
+  {
+    "text": "%TAG !e! tag:yaml.org,2002:\n---\na: !e!str 1",
+    "value": {
+      "a": "1"
+    }
+  },
+  {
+    "text": "<<: !!map {b: 1}",
+    "value": {
+      "b": 1
+    }
+  },
+  {
+    "text": "<<: !<tag:yaml.org,2002:map> {b: 1}",
+    "value": {
+      "b": 1
+    }
+  },
+  {
+    "text": "!!merge <<: {b: 1}\nc: 2",
+    "value": {
+      "b": 1,
+      "c": 2
+    }
+  },
+  {
+    "text": "a: &s !!set {x: ~}\nb: [*s, *s]",
+    "value": {
+      "a": {},
+      "b": [
+        {},
+        {}
+      ]
+    }
+  },
+  {
+    "text": "a: &t !!timestamp 2001-01-01\nb: *t",
+    "value": {
+      "a": {},
+      "b": {}
+    }
+  },
+  {
+    "text": "? !!binary aGk=\n: 1",
+    "value": {
+      "hi": 1
+    }
+  },
+  {
+    "text": "? !!binary /w==\n: 1",
+    "value": {
+      "�": 1
+    }
+  },
+  {
+    "text": "? !!binary 4pyT\n: 1",
+    "value": {
+      "✓": 1
+    }
+  },
+  {
+    "text": "x: &b !!binary aGk=\n*b : 1",
+    "value": {
+      "x": {
+        "0": 104,
+        "1": 105
+      },
+      "*b": 1
+    }
+  },
+  {
+    "text": "x: &d !!timestamp 2001-01-01\n*d : 1",
+    "value": {
+      "x": {},
+      "*d": 1
+    }
+  },
+  {
+    "text": "x: &k [1, 2]\n*k : 2",
+    "value": {
+      "x": [
+        1,
+        2
+      ],
+      "*k": 2
+    }
+  },
+  {
+    "text": "x: &k {a: 1}\n*k : 2",
+    "value": {
+      "x": {
+        "a": 1
+      },
+      "*k": 2
+    }
+  },
+  {
+    "text": "x: &k s\n*k : 2",
+    "value": {
+      "x": "s",
+      "s": 2
+    }
+  },
+  {
+    "text": "? !!timestamp 2001-12-14t21:59:43.10-05:00\n: 1",
+    "value": {
+      "Sat Dec 15 2001 02:59:43 GMT+0000 (Coordinated Universal Time)": 1
+    }
+  },
+  {
+    "text": "? !!timestamp 0099-01-31\n: 1",
+    "value": {
+      "Sun Jan 31 1999 00:00:00 GMT+0000 (Coordinated Universal Time)": 1
+    }
+  },
+  {
+    "text": "? !!timestamp 2001-13-45 25:61:61.5\n: 1",
+    "value": {
+      "Fri Feb 15 2002 02:02:01 GMT+0000 (Coordinated Universal Time)": 1
+    }
+  },
+  {
+    "text": "? !!timestamp 2001-1-1 1:2:3 +5\n: 1",
+    "value": {
+      "Sun Dec 31 2000 20:02:03 GMT+0000 (Coordinated Universal Time)": 1
+    }
+  },
+  {
+    "text": "? !!timestamp 2001-01-01 00:00:00 -03:30\n: 1",
+    "value": {
+      "Mon Jan 01 2001 03:30:00 GMT+0000 (Coordinated Universal Time)": 1
+    }
+  },
+  {
+    "text": "? !!timestamp 0001-01-01\n: 1",
+    "value": {
+      "Tue Jan 01 1901 00:00:00 GMT+0000 (Coordinated Universal Time)": 1
+    }
+  },
+  {
+    "text": "? !!timestamp 2001-01-01 00:00:00.123456\n: 1",
+    "value": {
+      "Mon Jan 01 2001 00:00:00 GMT+0000 (Coordinated Universal Time)": 1
+    }
+  },
+  {
+    "text": "? !!timestamp 1969-12-31 23:59:59\n: 1",
+    "value": {
+      "Wed Dec 31 1969 23:59:59 GMT+0000 (Coordinated Universal Time)": 1
+    }
+  },
+  {
+    "text": "? !!timestamp 2000-02-29\n: 1",
+    "value": {
+      "Tue Feb 29 2000 00:00:00 GMT+0000 (Coordinated Universal Time)": 1
+    }
+  },
+  {
+    "text": "? !!timestamp 9999-99-99\n: 1",
+    "value": {
+      "Thu Jun 07 10007 00:00:00 GMT+0000 (Coordinated Universal Time)": 1
+    }
+  },
+  {
+    "text": "k: &k z\n*k : 1\nz: 2",
+    "value": {
+      "k": "z",
+      "z": 2
+    }
+  },
+  {
+    "text": "&k a: 1\n*k : 2",
+    "value": {
+      "a": 2
+    }
+  },
+  {
+    "text": "? .nan\n: 1\n? .nan\n: 2",
+    "value": {
+      "NaN": 2
+    }
+  },
+  {
+    "text": "a: 1\n? *x\n: 2",
+    "thrown": "Unresolved alias (the anchor must be set before the alias): x"
+  },
+  {
+    "text": "k: &k s\nm0: {*k : 1}\nm1: {*k : 1}\nm2: {*k : 1}\nm3: {*k : 1}\nm4: {*k : 1}\nm5: {*k : 1}\nm6: {*k : 1}\nm7: {*k : 1}\nm8: {*k : 1}\nm9: {*k : 1}\nm10: {*k : 1}\nm11: {*k : 1}\nm12: {*k : 1}\nm13: {*k : 1}\nm14: {*k : 1}\nm15: {*k : 1}\nm16: {*k : 1}\nm17: {*k : 1}\nm18: {*k : 1}\nm19: {*k : 1}\nm20: {*k : 1}\nm21: {*k : 1}\nm22: {*k : 1}\nm23: {*k : 1}\nm24: {*k : 1}\nm25: {*k : 1}\nm26: {*k : 1}\nm27: {*k : 1}\nm28: {*k : 1}\nm29: {*k : 1}\nm30: {*k : 1}\nm31: {*k : 1}\nm32: {*k : 1}\nm33: {*k : 1}\nm34: {*k : 1}\nm35: {*k : 1}\nm36: {*k : 1}\nm37: {*k : 1}\nm38: {*k : 1}\nm39: {*k : 1}\nm40: {*k : 1}\nm41: {*k : 1}\nm42: {*k : 1}\nm43: {*k : 1}\nm44: {*k : 1}\nm45: {*k : 1}\nm46: {*k : 1}\nm47: {*k : 1}\nm48: {*k : 1}\nm49: {*k : 1}\nm50: {*k : 1}\nm51: {*k : 1}\nm52: {*k : 1}\nm53: {*k : 1}\nm54: {*k : 1}\nm55: {*k : 1}\nm56: {*k : 1}\nm57: {*k : 1}\nm58: {*k : 1}\nm59: {*k : 1}\nm60: {*k : 1}\nm61: {*k : 1}\nm62: {*k : 1}\nm63: {*k : 1}\nm64: {*k : 1}\nm65: {*k : 1}\nm66: {*k : 1}\nm67: {*k : 1}\nm68: {*k : 1}\nm69: {*k : 1}\nm70: {*k : 1}\nm71: {*k : 1}\nm72: {*k : 1}\nm73: {*k : 1}\nm74: {*k : 1}\nm75: {*k : 1}\nm76: {*k : 1}\nm77: {*k : 1}\nm78: {*k : 1}\nm79: {*k : 1}\nm80: {*k : 1}\nm81: {*k : 1}\nm82: {*k : 1}\nm83: {*k : 1}\nm84: {*k : 1}\nm85: {*k : 1}\nm86: {*k : 1}\nm87: {*k : 1}\nm88: {*k : 1}\nm89: {*k : 1}\nm90: {*k : 1}\nm91: {*k : 1}\nm92: {*k : 1}\nm93: {*k : 1}\nm94: {*k : 1}\nm95: {*k : 1}\nm96: {*k : 1}\nm97: {*k : 1}\nm98: {*k : 1}\nm99: {*k : 1}\nm100: {*k : 1}",
+    "thrown": "Excessive alias count indicates a resource exhaustion attack"
+  },
+  {
+    "text": "k: &k s\nm0: {*k : 1}\nm1: {*k : 1}\nm2: {*k : 1}\nm3: {*k : 1}\nm4: {*k : 1}\nm5: {*k : 1}\nm6: {*k : 1}\nm7: {*k : 1}\nm8: {*k : 1}\nm9: {*k : 1}\nm10: {*k : 1}\nm11: {*k : 1}\nm12: {*k : 1}\nm13: {*k : 1}\nm14: {*k : 1}\nm15: {*k : 1}\nm16: {*k : 1}\nm17: {*k : 1}\nm18: {*k : 1}\nm19: {*k : 1}\nm20: {*k : 1}\nm21: {*k : 1}\nm22: {*k : 1}\nm23: {*k : 1}\nm24: {*k : 1}\nm25: {*k : 1}\nm26: {*k : 1}\nm27: {*k : 1}\nm28: {*k : 1}\nm29: {*k : 1}\nm30: {*k : 1}\nm31: {*k : 1}\nm32: {*k : 1}\nm33: {*k : 1}\nm34: {*k : 1}\nm35: {*k : 1}\nm36: {*k : 1}\nm37: {*k : 1}\nm38: {*k : 1}\nm39: {*k : 1}\nm40: {*k : 1}\nm41: {*k : 1}\nm42: {*k : 1}\nm43: {*k : 1}\nm44: {*k : 1}\nm45: {*k : 1}\nm46: {*k : 1}\nm47: {*k : 1}\nm48: {*k : 1}\nm49: {*k : 1}\nm50: {*k : 1}\nm51: {*k : 1}\nm52: {*k : 1}\nm53: {*k : 1}\nm54: {*k : 1}\nm55: {*k : 1}\nm56: {*k : 1}\nm57: {*k : 1}\nm58: {*k : 1}\nm59: {*k : 1}\nm60: {*k : 1}\nm61: {*k : 1}\nm62: {*k : 1}\nm63: {*k : 1}\nm64: {*k : 1}\nm65: {*k : 1}\nm66: {*k : 1}\nm67: {*k : 1}\nm68: {*k : 1}\nm69: {*k : 1}\nm70: {*k : 1}\nm71: {*k : 1}\nm72: {*k : 1}\nm73: {*k : 1}\nm74: {*k : 1}\nm75: {*k : 1}\nm76: {*k : 1}\nm77: {*k : 1}\nm78: {*k : 1}\nm79: {*k : 1}\nm80: {*k : 1}\nm81: {*k : 1}\nm82: {*k : 1}\nm83: {*k : 1}\nm84: {*k : 1}\nm85: {*k : 1}\nm86: {*k : 1}\nm87: {*k : 1}\nm88: {*k : 1}\nm89: {*k : 1}\nm90: {*k : 1}\nm91: {*k : 1}\nm92: {*k : 1}\nm93: {*k : 1}\nm94: {*k : 1}\nm95: {*k : 1}\nm96: {*k : 1}\nm97: {*k : 1}",
+    "value": {
+      "k": "s",
+      "m0": {
+        "s": 1
+      },
+      "m1": {
+        "s": 1
+      },
+      "m2": {
+        "s": 1
+      },
+      "m3": {
+        "s": 1
+      },
+      "m4": {
+        "s": 1
+      },
+      "m5": {
+        "s": 1
+      },
+      "m6": {
+        "s": 1
+      },
+      "m7": {
+        "s": 1
+      },
+      "m8": {
+        "s": 1
+      },
+      "m9": {
+        "s": 1
+      },
+      "m10": {
+        "s": 1
+      },
+      "m11": {
+        "s": 1
+      },
+      "m12": {
+        "s": 1
+      },
+      "m13": {
+        "s": 1
+      },
+      "m14": {
+        "s": 1
+      },
+      "m15": {
+        "s": 1
+      },
+      "m16": {
+        "s": 1
+      },
+      "m17": {
+        "s": 1
+      },
+      "m18": {
+        "s": 1
+      },
+      "m19": {
+        "s": 1
+      },
+      "m20": {
+        "s": 1
+      },
+      "m21": {
+        "s": 1
+      },
+      "m22": {
+        "s": 1
+      },
+      "m23": {
+        "s": 1
+      },
+      "m24": {
+        "s": 1
+      },
+      "m25": {
+        "s": 1
+      },
+      "m26": {
+        "s": 1
+      },
+      "m27": {
+        "s": 1
+      },
+      "m28": {
+        "s": 1
+      },
+      "m29": {
+        "s": 1
+      },
+      "m30": {
+        "s": 1
+      },
+      "m31": {
+        "s": 1
+      },
+      "m32": {
+        "s": 1
+      },
+      "m33": {
+        "s": 1
+      },
+      "m34": {
+        "s": 1
+      },
+      "m35": {
+        "s": 1
+      },
+      "m36": {
+        "s": 1
+      },
+      "m37": {
+        "s": 1
+      },
+      "m38": {
+        "s": 1
+      },
+      "m39": {
+        "s": 1
+      },
+      "m40": {
+        "s": 1
+      },
+      "m41": {
+        "s": 1
+      },
+      "m42": {
+        "s": 1
+      },
+      "m43": {
+        "s": 1
+      },
+      "m44": {
+        "s": 1
+      },
+      "m45": {
+        "s": 1
+      },
+      "m46": {
+        "s": 1
+      },
+      "m47": {
+        "s": 1
+      },
+      "m48": {
+        "s": 1
+      },
+      "m49": {
+        "s": 1
+      },
+      "m50": {
+        "s": 1
+      },
+      "m51": {
+        "s": 1
+      },
+      "m52": {
+        "s": 1
+      },
+      "m53": {
+        "s": 1
+      },
+      "m54": {
+        "s": 1
+      },
+      "m55": {
+        "s": 1
+      },
+      "m56": {
+        "s": 1
+      },
+      "m57": {
+        "s": 1
+      },
+      "m58": {
+        "s": 1
+      },
+      "m59": {
+        "s": 1
+      },
+      "m60": {
+        "s": 1
+      },
+      "m61": {
+        "s": 1
+      },
+      "m62": {
+        "s": 1
+      },
+      "m63": {
+        "s": 1
+      },
+      "m64": {
+        "s": 1
+      },
+      "m65": {
+        "s": 1
+      },
+      "m66": {
+        "s": 1
+      },
+      "m67": {
+        "s": 1
+      },
+      "m68": {
+        "s": 1
+      },
+      "m69": {
+        "s": 1
+      },
+      "m70": {
+        "s": 1
+      },
+      "m71": {
+        "s": 1
+      },
+      "m72": {
+        "s": 1
+      },
+      "m73": {
+        "s": 1
+      },
+      "m74": {
+        "s": 1
+      },
+      "m75": {
+        "s": 1
+      },
+      "m76": {
+        "s": 1
+      },
+      "m77": {
+        "s": 1
+      },
+      "m78": {
+        "s": 1
+      },
+      "m79": {
+        "s": 1
+      },
+      "m80": {
+        "s": 1
+      },
+      "m81": {
+        "s": 1
+      },
+      "m82": {
+        "s": 1
+      },
+      "m83": {
+        "s": 1
+      },
+      "m84": {
+        "s": 1
+      },
+      "m85": {
+        "s": 1
+      },
+      "m86": {
+        "s": 1
+      },
+      "m87": {
+        "s": 1
+      },
+      "m88": {
+        "s": 1
+      },
+      "m89": {
+        "s": 1
+      },
+      "m90": {
+        "s": 1
+      },
+      "m91": {
+        "s": 1
+      },
+      "m92": {
+        "s": 1
+      },
+      "m93": {
+        "s": 1
+      },
+      "m94": {
+        "s": 1
+      },
+      "m95": {
+        "s": 1
+      },
+      "m96": {
+        "s": 1
+      },
+      "m97": {
+        "s": 1
+      }
+    }
+  },
+  {
+    "text": "m: {&k s: 1}\nn0: *k\nn1: *k\nn2: *k\nn3: *k\nn4: *k\nn5: *k\nn6: *k\nn7: *k\nn8: *k\nn9: *k\nn10: *k\nn11: *k\nn12: *k\nn13: *k\nn14: *k\nn15: *k\nn16: *k\nn17: *k\nn18: *k\nn19: *k\nn20: *k\nn21: *k\nn22: *k\nn23: *k\nn24: *k\nn25: *k\nn26: *k\nn27: *k\nn28: *k\nn29: *k\nn30: *k\nn31: *k\nn32: *k\nn33: *k\nn34: *k\nn35: *k\nn36: *k\nn37: *k\nn38: *k\nn39: *k\nn40: *k\nn41: *k\nn42: *k\nn43: *k\nn44: *k\nn45: *k\nn46: *k\nn47: *k\nn48: *k\nn49: *k\nn50: *k\nn51: *k\nn52: *k\nn53: *k\nn54: *k\nn55: *k\nn56: *k\nn57: *k\nn58: *k\nn59: *k\nn60: *k\nn61: *k\nn62: *k\nn63: *k\nn64: *k\nn65: *k\nn66: *k\nn67: *k\nn68: *k\nn69: *k\nn70: *k\nn71: *k\nn72: *k\nn73: *k\nn74: *k\nn75: *k\nn76: *k\nn77: *k\nn78: *k\nn79: *k\nn80: *k\nn81: *k\nn82: *k\nn83: *k\nn84: *k\nn85: *k\nn86: *k\nn87: *k\nn88: *k\nn89: *k\nn90: *k\nn91: *k\nn92: *k\nn93: *k\nn94: *k\nn95: *k\nn96: *k\nn97: *k\nn98: *k\nn99: *k",
+    "thrown": "Excessive alias count indicates a resource exhaustion attack"
+  },
+  {
+    "text": "a: !!merge [1]",
+    "problems": [
+      "1:4 BAD_COLLECTION_TYPE: tag:yaml.org,2002:merge used for seq collection, but expects scalar at line 1, column 4:"
+    ]
+  },
+  {
+    "text": "a: !!merge {b: 1}",
+    "problems": [
+      "1:4 BAD_COLLECTION_TYPE: tag:yaml.org,2002:merge used for map collection, but expects scalar at line 1, column 4:"
+    ]
+  },
+  {
+    "text": "a: ! \"!<!>\"",
+    "value": {
+      "a": "!<!>"
+    }
+  },
+  {
+    "text": "a: &x ! \"!<!>\"",
+    "value": {
+      "a": "!<!>"
+    }
+  },
+  {
+    "text": "a: &x !<!> y",
+    "problems": [
+      "1:7 TAG_RESOLVE_FAILED: Verbatim tags aren't resolved, so !<!> is invalid. at line 1, column 7:"
+    ]
+  },
+  {
+    "text": "a: !<!> &x y",
+    "problems": [
+      "1:4 TAG_RESOLVE_FAILED: Verbatim tags aren't resolved, so !<!> is invalid. at line 1, column 4:"
+    ]
+  },
+  {
+    "text": "k: &k z\na: !!omap [*k : 1, *k : 2]",
+    "thrown": "Ordered maps must not include duplicate keys"
+  },
+  {
+    "text": "k: &k z\na: !!omap [z: 1, *k : 2]",
+    "thrown": "Ordered maps must not include duplicate keys"
+  },
+  {
+    "text": "k: &k [1]\na: !!omap [*k : 1, *k : 2]",
+    "thrown": "Ordered maps must not include duplicate keys"
+  },
+  {
+    "text": "k: &k [1]\na: !!omap [[1]: 1, *k : 2]",
+    "value": {
+      "k": [
+        1
+      ],
+      "a": {}
+    }
+  },
+  {
+    "text": "a: 1\na: 2\nb: *x",
+    "problems": [
+      "2:1 DUPLICATE_KEY: Map keys must be unique at line 2, column 1:"
+    ]
+  },
+  {
+    "text": "a: !nope 1\nb: *x",
+    "problems": [
+      "1:4 TAG_RESOLVE_FAILED: Unresolved tag: !nope at line 1, column 4:"
+    ]
+  },
+  {
+    "text": "b: *x\na: 1\na: 2",
+    "problems": [
+      "3:1 DUPLICATE_KEY: Map keys must be unique at line 3, column 1:"
+    ]
+  }
+]

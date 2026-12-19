@@ -1,0 +1,12 @@
+resolve:
+  extensions: [".ts"]
+  scopes:
+    - files: "^src/"
+      tsconfig: tsconfig.json
+tree:
+  src/:
+    layout: open
+    members:
+      - message: m
+        subject: type-members
+        match: "I*"

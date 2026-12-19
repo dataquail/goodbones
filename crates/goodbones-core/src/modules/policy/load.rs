@@ -1,0 +1,626 @@
+//! A manifest, read by a host, turned into the policy the hosts evaluate: `loadPolicy`
+//! (`packages/core/src/load/policy.ts`). Decoding, lowering, compiling and probing happen here,
+//! once, with whatever languages the host hands in; this module never names one.
+
+use std::any::Any;
+
+use crate::kernel::errors::{ConfigInvalid, ImportUnresolved, LoadError};
+use crate::kernel::facts::{BindingKind, DeclarationKind, SourceFacts};
+use crate::kernel::js_regex::JsRegex;
+use crate::kernel::manifest_path::ManifestLocator;
+use crate::kernel::value::{Value, js_number, json_quote};
+use crate::modules::manifest::domain::lower::{ProbeLanguage, lower_manifest};
+use crate::modules::manifest::domain::manifest::{
+    DecodeOptions, Manifest, ManifestExtension, ResolveScopeSpec, UninstalledExtension,
+    decode_manifest,
+};
+use crate::modules::manifest::domain::rules::{Adoption, LoweredRules};
+use crate::modules::policy::domain::exports::{
+    CompiledExportRule, compile_export_rules, export_rules_failing_their_probe,
+};
+use crate::modules::policy::domain::graph::{
+    CompiledGraph, compile_graph_rules, graph_rules_failing_their_probe,
+};
+use crate::modules::policy::domain::imports::{
+    CompiledImportRule, compile_import_rules, rules_failing_their_probe,
+};
+use crate::modules::policy::domain::members::{
+    CompiledMemberRule, compile_member_rules, member_rules_failing_their_probe,
+};
+use crate::modules::policy::domain::patterns::any_matches;
+use crate::modules::policy::domain::structure::{
+    CompiledStructure, compile_structure, structure_rules_failing_their_probe,
+};
+use crate::modules::policy::domain::surface::{
+    CompiledSurfaceRule, compile_surface_rules, surface_rules_failing_their_probe,
+};
+use crate::ports::{
+    FactExtractor, FileSystem, Language, ModuleResolver, ResolveScope, ResolvedTarget,
+};
+
+/// A scope, paired with the language it names.
+pub struct Route<'a> {
+    pub scope: ResolveScope,
+    pub language: &'a dyn Language,
+}
+
+/// Which scope, and so which language, covers a file.
+pub fn route_for<'r, 'a>(routes: &'r [Route<'a>], file: &str) -> Option<&'r Route<'a>> {
+    routes.iter().find(|route| route.scope.files.test(file))
+}
+
+/// Each scope, paired with the language it names: refused when no pack answers to the name,
+/// and its `files` compiled only then, as `routesOf` does, so a bad pattern is thrown after the
+/// language check, scope by scope.
+fn routes_of<'a>(
+    config_path: &str,
+    scopes: &[ResolveScopeSpec],
+    languages: &'a [&'a dyn Language],
+) -> Result<Vec<Route<'a>>, LoadError> {
+    let mut routes = Vec::new();
+    for scope in scopes {
+        let Some(language) = languages.iter().find(|one| one.id() == scope.language) else {
+            return Err(LoadError::Config(ConfigInvalid {
+                config_path: config_path.to_owned(),
+                detail: format!(
+                    "resolve scope {} names the language \"{}\", and no language pack by that name is loaded (loaded: {}).",
+                    json_quote(&scope.files),
+                    scope.language,
+                    if languages.is_empty() {
+                        "none".to_owned()
+                    } else {
+                        languages
+                            .iter()
+                            .map(|one| one.id())
+                            .collect::<Vec<_>>()
+                            .join(", ")
+                    }
+                ),
+            }));
+        };
+        let files =
+            JsRegex::new(&scope.files).map_err(|error| LoadError::Thrown(error.to_string()))?;
+        routes.push(Route {
+            scope: ResolveScope {
+                files,
+                language: scope.language.clone(),
+                options: scope.options.clone(),
+            },
+            language: *language,
+        });
+    }
+    Ok(routes)
+}
+
+/// A file is parsed by the language whose scope covers it; a file no scope covers reads as
+/// nothing.
+pub struct RoutingExtractor<'r, 'a> {
+    routes: &'r [Route<'a>],
+}
+
+impl FactExtractor for RoutingExtractor<'_, '_> {
+    fn facts_of(&self, file: &str, text: &str) -> SourceFacts {
+        route_for(self.routes, file)
+            .map(|route| route.language.extractor().facts_of(file, text))
+            .unwrap_or_default()
+    }
+}
+
+/// One resolver per scope, behind one port that picks the scope by the importing file.
+pub struct RoutingResolver {
+    resolvers: Vec<(JsRegex, Box<dyn ModuleResolver>)>,
+}
+
+impl ModuleResolver for RoutingResolver {
+    fn resolve(
+        &self,
+        from_file: &str,
+        specifier: &str,
+    ) -> Result<ResolvedTarget, ImportUnresolved> {
+        match self
+            .resolvers
+            .iter()
+            .find(|(files, _)| files.test(from_file))
+        {
+            Some((_, resolver)) => resolver.resolve(from_file, specifier),
+            None => Err(ImportUnresolved {
+                from_file: from_file.to_owned(),
+                specifier: specifier.to_owned(),
+                detail: "no resolve scope in the architecture config matches this file".to_owned(),
+            }),
+        }
+    }
+}
+
+/// A kind a rule names that a language it is routed to cannot produce (ADR 3).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct KindRefusal {
+    pub rule: String,
+    /// The field that names the kind, as the manifest writes it (`kinds`, `probe.sites[0].declares`).
+    pub field: String,
+    pub kind: String,
+    pub language: String,
+}
+
+/// The one sentence every kind refusal, the core's and every extension's, is merged into.
+pub fn kind_refusal_sentence(refusals: &[KindRefusal]) -> String {
+    let listed: Vec<String> = refusals
+        .iter()
+        .map(|one| {
+            format!(
+                "{} ({} \"{}\", {})",
+                one.rule, one.field, one.kind, one.language
+            )
+        })
+        .collect();
+    format!(
+        "these rules name a kind a language they reach cannot produce: {}. Drop the kind, or narrow the rule to files of a language that produces it.",
+        listed.join(", ")
+    )
+}
+
+/// What the core hands every extension's `load`: which language a path routes to, the kinds it
+/// produces, and how a refusal is written. Read-only.
+pub struct Capabilities<'r, 'a> {
+    routes: &'r [Route<'a>],
+}
+
+impl<'a> Capabilities<'_, 'a> {
+    /// The language a path routes to, if a scope covers it.
+    pub fn language_of(&self, path: &str) -> Option<&'a dyn Language> {
+        route_for(self.routes, path).map(|route| route.language)
+    }
+
+    /// The refusal, if the language `path` routes to cannot produce this binding kind.
+    pub fn refuse_binding(
+        &self,
+        rule: &str,
+        field: &str,
+        kind: BindingKind,
+        path: &str,
+    ) -> Option<KindRefusal> {
+        let language = self.language_of(path)?;
+        (!language.binding_kinds().contains(&kind)).then(|| KindRefusal {
+            rule: rule.to_owned(),
+            field: field.to_owned(),
+            kind: kind.as_str().to_owned(),
+            language: language.id().to_owned(),
+        })
+    }
+
+    /// The refusal, if the language `path` routes to cannot produce this declaration kind.
+    pub fn refuse_declaration(
+        &self,
+        rule: &str,
+        field: &str,
+        kind: DeclarationKind,
+        path: &str,
+    ) -> Option<KindRefusal> {
+        let language = self.language_of(path)?;
+        (!language.declaration_kinds().contains(&kind)).then(|| KindRefusal {
+            rule: rule.to_owned(),
+            field: field.to_owned(),
+            kind: kind.as_str().to_owned(),
+            language: language.id().to_owned(),
+        })
+    }
+
+    pub fn sentence(&self, refusals: &[KindRefusal]) -> String {
+        kind_refusal_sentence(refusals)
+    }
+}
+
+/// What a family the core does not own is handed at load.
+pub struct ExtensionContext<'c, 'r, 'a> {
+    pub spec: Option<&'c dyn Any>,
+    pub config_path: &'c str,
+    pub repo_root: &'c str,
+    pub config: &'c Manifest,
+    pub languages: &'a [&'a dyn Language],
+    pub file_system: &'c dyn FileSystem,
+    pub extractor: &'c dyn FactExtractor,
+    pub capabilities: &'c Capabilities<'r, 'a>,
+    pub now: f64,
+}
+
+/// What an extension loaded: its value, the names of its rules that fail their probes, and the
+/// kinds it refuses.
+pub struct LoadedExtension {
+    pub value: Box<dyn Any>,
+    pub vacuous: Vec<String>,
+    pub refusals: Vec<KindRefusal>,
+}
+
+/// A family the core does not own: its decode half, and its load.
+pub trait PolicyExtension: ManifestExtension {
+    fn load(&self, context: &ExtensionContext<'_, '_, '_>) -> Result<LoadedExtension, LoadError>;
+}
+
+/// What `load_policy` takes.
+pub struct LoadPolicyInput<'i, 'a> {
+    pub repo_root: &'i str,
+    pub config_path: &'i str,
+    pub manifest: &'i Value,
+    pub locate: Option<&'i ManifestLocator>,
+    pub languages: &'a [&'a dyn Language],
+    pub file_system: &'i dyn FileSystem,
+    pub extensions: &'i [&'i dyn PolicyExtension],
+    pub uninstalled: &'i [UninstalledExtension],
+    pub now: f64,
+}
+
+/// The policy the hosts evaluate.
+pub struct LoadedPolicy<'a> {
+    pub repo_root: String,
+    pub config: Manifest,
+    pub lowered: LoweredRules,
+    pub import_rules: Vec<CompiledImportRule>,
+    pub export_rules: Vec<CompiledExportRule>,
+    pub member_rules: Vec<CompiledMemberRule>,
+    pub surface_rules: Vec<CompiledSurfaceRule>,
+    pub graph: CompiledGraph,
+    pub adoption: Adoption,
+    pub structure: CompiledStructure,
+    /// What each loaded extension loaded, by its id. Opaque here.
+    pub extensions: Vec<(String, Box<dyn Any>)>,
+    pub now: f64,
+    pub languages: &'a [&'a dyn Language],
+    pub routes: Vec<Route<'a>>,
+    pub resolver: RoutingResolver,
+    pub ignore_unresolved: Vec<JsRegex>,
+    pub notices: Vec<String>,
+}
+
+impl<'a> LoadedPolicy<'a> {
+    /// The extractor that routes each file to its language.
+    pub fn extractor(&self) -> RoutingExtractor<'_, 'a> {
+        RoutingExtractor {
+            routes: &self.routes,
+        }
+    }
+
+    pub fn capabilities(&self) -> Capabilities<'_, 'a> {
+        Capabilities {
+            routes: &self.routes,
+        }
+    }
+
+    /// The second kind check (ADR 3): once the host has walked the tree, each core rule is
+    /// checked against the language of every walked file its `from` and `fromNot` select.
+    pub fn kind_refusals_over(&self, files: &[String]) -> Vec<KindRefusal> {
+        let capabilities = self.capabilities();
+        let mut refusals = Vec::new();
+        let selected = |from: &[JsRegex], from_not: &[JsRegex]| -> Vec<&String> {
+            files
+                .iter()
+                .filter(|file| any_matches(from, file) && !any_matches(from_not, file))
+                .collect()
+        };
+        for (rule, compiled) in self.lowered.exports.iter().zip(&self.export_rules) {
+            for file in selected(&compiled.from, &compiled.from_not) {
+                refusals.extend(export_kind_refusals(&capabilities, rule, file));
+            }
+        }
+        for (rule, compiled) in self.lowered.members.iter().zip(&self.member_rules) {
+            for file in selected(&compiled.from, &compiled.from_not) {
+                refusals.extend(member_kind_refusals(&capabilities, rule, file));
+            }
+        }
+        for (rule, compiled) in self.lowered.surface.iter().zip(&self.surface_rules) {
+            for file in selected(&compiled.from, &compiled.from_not) {
+                refusals.extend(surface_kind_refusals(&capabilities, rule, file));
+            }
+        }
+        let mut unique = Vec::new();
+        for one in refusals {
+            if !unique.contains(&one) {
+                unique.push(one);
+            }
+        }
+        unique
+    }
+}
+
+fn export_kind_refusals(
+    capabilities: &Capabilities<'_, '_>,
+    rule: &crate::modules::manifest::domain::rules::ExportRule,
+    path: &str,
+) -> Vec<KindRefusal> {
+    let mut out = Vec::new();
+    for kind in rule.kinds.iter().flatten() {
+        out.extend(capabilities.refuse_binding(&rule.name, "kinds", *kind, path));
+    }
+    if let Some(kind) = rule.probe.kind {
+        out.extend(capabilities.refuse_binding(&rule.name, "probe.kind", kind, path));
+    }
+    out
+}
+
+fn member_kind_refusals(
+    capabilities: &Capabilities<'_, '_>,
+    rule: &crate::modules::manifest::domain::rules::MemberRule,
+    path: &str,
+) -> Vec<KindRefusal> {
+    let mut out = Vec::new();
+    for kind in rule.declares.iter().flatten() {
+        out.extend(capabilities.refuse_declaration(&rule.name, "declares", *kind, path));
+    }
+    if let Some(kind) = rule.probe.declares {
+        out.extend(capabilities.refuse_declaration(&rule.name, "probe.declares", kind, path));
+    }
+    out
+}
+
+fn surface_kind_refusals(
+    capabilities: &Capabilities<'_, '_>,
+    rule: &crate::modules::manifest::domain::rules::SurfaceRule,
+    path: &str,
+) -> Vec<KindRefusal> {
+    let mut out = Vec::new();
+    for kind in rule.kinds.iter().flatten() {
+        out.extend(capabilities.refuse_binding(&rule.name, "kinds", *kind, path));
+    }
+    for kind in rule.declares.iter().flatten() {
+        out.extend(capabilities.refuse_declaration(&rule.name, "declares", *kind, path));
+    }
+    for (index, site) in rule.probe.sites.iter().flatten().enumerate() {
+        out.extend(capabilities.refuse_binding(
+            &rule.name,
+            &format!("probe.sites[{index}].kind"),
+            site.kind,
+            path,
+        ));
+        if let Some(kind) = site.declares {
+            out.extend(capabilities.refuse_declaration(
+                &rule.name,
+                &format!("probe.sites[{index}].declares"),
+                kind,
+                path,
+            ));
+        }
+    }
+    out
+}
+
+fn refused(config_path: &str, detail: String) -> LoadError {
+    LoadError::Config(ConfigInvalid {
+        config_path: config_path.to_owned(),
+        detail,
+    })
+}
+
+/// Anything wrong with the policy — a bad shape, an uncompilable pattern, a rule that cannot
+/// report its own probe, a kind its language cannot produce — is refused.
+#[allow(clippy::too_many_lines)]
+pub fn load_policy<'a>(input: &LoadPolicyInput<'_, 'a>) -> Result<LoadedPolicy<'a>, LoadError> {
+    let config_path = input.config_path;
+    let mut manifest_extensions: Vec<&dyn ManifestExtension> = Vec::new();
+    for extension in input.extensions {
+        manifest_extensions.push(*extension);
+    }
+    let decoded = decode_manifest(
+        config_path,
+        input.manifest,
+        &DecodeOptions {
+            locate: input.locate,
+            extensions: &manifest_extensions,
+            uninstalled: input.uninstalled,
+        },
+    )?;
+    let config = decoded.manifest;
+
+    let routes = routes_of(config_path, &config.resolve.scopes, input.languages)?;
+
+    let probe_languages: Vec<ProbeLanguage> = input
+        .languages
+        .iter()
+        .map(|one| ProbeLanguage {
+            id: one.id().to_owned(),
+            extensions: one.extensions().to_vec(),
+        })
+        .collect();
+    let scopes: Vec<ResolveScope> = routes.iter().map(|route| route.scope.clone()).collect();
+    let rules = lower_manifest(&config, &scopes, &probe_languages, &decoded.substitutions)
+        .map_err(|thrown| LoadError::Thrown(thrown.0))?;
+
+    if !rules.refusals.is_empty() {
+        return Err(refused(config_path, rules.refusals.join("\n")));
+    }
+
+    let limits = config.limits.clone().unwrap_or_default();
+    let ceilings = [
+        (
+            "unrestricted",
+            &rules.adoption.unrestricted,
+            limits.unrestricted,
+        ),
+        ("partial", &rules.adoption.partial, limits.partial),
+    ];
+    let exceeded: Vec<String> = ceilings
+        .iter()
+        .filter_map(|(label, nodes, ceiling)| {
+            #[allow(clippy::cast_precision_loss)]
+            let count = nodes.len() as f64;
+            let ceiling = (*ceiling)?;
+            (count > ceiling).then(|| {
+                format!(
+                    "{label}: {} nodes against a ceiling of {} ({})",
+                    nodes.len(),
+                    js_number(ceiling),
+                    nodes.join(", ")
+                )
+            })
+        })
+        .collect();
+    if !exceeded.is_empty() {
+        return Err(refused(
+            config_path,
+            format!(
+                "the policy exceeds its own adoption ceiling — {}. Tighten a tier, or raise the ceiling in `limits` on purpose.",
+                exceeded.join("; ")
+            ),
+        ));
+    }
+
+    let import_rules = compile_import_rules(&rules.imports)?;
+    let export_rules = compile_export_rules(&rules.exports)?;
+
+    let unfixable: Vec<String> = export_rules
+        .iter()
+        .filter_map(|rule| {
+            let fix = rule.fix?;
+            (!input.languages.iter().any(|one| one.fixes().contains(&fix)))
+                .then(|| format!("{} ({})", rule.name, fix.as_str()))
+        })
+        .collect();
+    if !unfixable.is_empty() {
+        return Err(refused(
+            config_path,
+            format!(
+                "these exports rules name a fix no loaded language implements: {}. Drop the fix, or load a language pack that carries it.",
+                unfixable.join(", ")
+            ),
+        ));
+    }
+
+    let member_rules = compile_member_rules(&rules.members)?;
+    let surface_rules = compile_surface_rules(&rules.surface)?;
+    let graph = compile_graph_rules(&rules.graph)?;
+    let structure = compile_structure(&rules.structure)?;
+
+    let extractor = RoutingExtractor { routes: &routes };
+    let capabilities = Capabilities { routes: &routes };
+
+    // ADR 3: a core rule is routed to a language by its probe's `from`.
+    let mut kind_refusals = Vec::new();
+    for rule in &rules.exports {
+        kind_refusals.extend(export_kind_refusals(&capabilities, rule, &rule.probe.from));
+    }
+    for rule in &rules.members {
+        kind_refusals.extend(member_kind_refusals(&capabilities, rule, &rule.probe.from));
+    }
+    for rule in &rules.surface {
+        kind_refusals.extend(surface_kind_refusals(&capabilities, rule, &rule.probe.from));
+    }
+
+    let mut loaded_extensions = Vec::new();
+    let mut extension_vacuous = Vec::new();
+    let mut decoded_specs = decoded.extensions;
+    for extension in input.extensions {
+        let spec = decoded_specs
+            .iter()
+            .position(|(id, _)| id == extension.id())
+            .map(|at| decoded_specs.swap_remove(at).1);
+        let loaded = extension.load(&ExtensionContext {
+            spec: spec.as_deref(),
+            config_path,
+            repo_root: input.repo_root,
+            config: &config,
+            languages: input.languages,
+            file_system: input.file_system,
+            extractor: &extractor,
+            capabilities: &capabilities,
+            now: input.now,
+        })?;
+        loaded_extensions.push((extension.id().to_owned(), loaded.value));
+        extension_vacuous.extend(loaded.vacuous);
+        kind_refusals.extend(loaded.refusals);
+    }
+
+    if !kind_refusals.is_empty() {
+        return Err(refused(config_path, kind_refusal_sentence(&kind_refusals)));
+    }
+
+    let parsed_by = |from: &str| -> String {
+        match route_for(&routes, from) {
+            None => format!(
+                " — no resolve scope covers its probe {}, so no language parsed it",
+                json_quote(from)
+            ),
+            Some(route) => format!(
+                " — probe parsed by {}, selected by the scope {}",
+                route.language.id(),
+                json_quote(route.scope.files.source())
+            ),
+        }
+    };
+    let mut vacuous: Vec<String> = rules_failing_their_probe(&import_rules)
+        .iter()
+        .map(|rule| rule.name.clone())
+        .collect();
+    for rule in export_rules_failing_their_probe(&export_rules, &extractor) {
+        let suffix = if rule.probe.source.is_some() {
+            parsed_by(&rule.probe.from)
+        } else {
+            String::new()
+        };
+        vacuous.push(format!("{}{suffix}", rule.name));
+    }
+    for rule in member_rules_failing_their_probe(&member_rules, &extractor) {
+        let suffix = if rule.probe.source.is_some() {
+            parsed_by(&rule.probe.from)
+        } else {
+            String::new()
+        };
+        vacuous.push(format!("{}{suffix}", rule.name));
+    }
+    for rule in surface_rules_failing_their_probe(&surface_rules, &extractor) {
+        let suffix = if rule.probe.source.is_some() {
+            parsed_by(&rule.probe.from)
+        } else {
+            String::new()
+        };
+        vacuous.push(format!("{}{suffix}", rule.name));
+    }
+    vacuous.extend(structure_rules_failing_their_probe(&structure));
+    vacuous.extend(graph_rules_failing_their_probe(&graph));
+    vacuous.extend(extension_vacuous);
+
+    if !vacuous.is_empty() {
+        return Err(refused(
+            config_path,
+            format!(
+                "these rules do not report their own probe, so they enforce nothing: {}. Fix the rule or its probe — a rule that cannot flag a violation it was written for is worse than no rule. A probe with a source snippet fails when the parser reads no site of that name out of it; `architecture facts` shows what the parser reads.",
+                vacuous.join(", ")
+            ),
+        ));
+    }
+
+    let mut resolvers = Vec::new();
+    for route in &routes {
+        let resolver = route
+            .language
+            .make_resolver(input.repo_root, &route.scope)
+            .map_err(|error| refused(config_path, error.to_string()))?;
+        resolvers.push((route.scope.files.clone(), resolver));
+    }
+
+    let ignore_unresolved = config
+        .resolve
+        .ignore_unresolved
+        .iter()
+        .flatten()
+        .map(|pattern| JsRegex::new(pattern).map_err(|error| LoadError::Thrown(error.to_string())))
+        .collect::<Result<Vec<_>, _>>()?;
+
+    let adoption = rules.adoption.clone();
+    Ok(LoadedPolicy {
+        repo_root: input.repo_root.to_owned(),
+        config,
+        lowered: rules,
+        import_rules,
+        export_rules,
+        member_rules,
+        surface_rules,
+        graph,
+        adoption,
+        structure,
+        extensions: loaded_extensions,
+        now: input.now,
+        languages: input.languages,
+        routes,
+        resolver: RoutingResolver { resolvers },
+        ignore_unresolved,
+        notices: decoded.notices,
+    })
+}

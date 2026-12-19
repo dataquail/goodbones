@@ -1,0 +1,33 @@
+# e2e: a report term > fails to load when the command cannot run
+resolve:
+  scopes:
+    - files: ""
+      language: typescript
+      options:
+        tsconfig: tsconfig.json
+  unresolved: off
+campaigns:
+  type-errors:
+    why: w
+    how: h
+    scope:
+      - src/**
+    staleAfter: 30d
+    objectives:
+      tsc:
+        holdout: match
+        match:
+          report:
+            file: missing-report.txt
+            format: tsc
+        probes:
+          fires:
+            - path: src/a.ts
+              report:
+                - line: 1
+                  code: TS1
+                  message: m
+tree:
+  src/:
+    layout: open
+    children: {}

@@ -1,0 +1,5 @@
+{
+  "error": "Invalid regular expression: /[\\2-\\1]/: Range out of order in character class",
+  "thrown": "Error",
+  "probeFacts": []
+}

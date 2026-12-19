@@ -1,0 +1,7 @@
+{
+  "files": [
+    "architecture.yaml"
+  ],
+  "error": "architecture.yaml: the manifest does not decode:\n  architecture.yaml:6:23  defs.inner.imports.allow: Expected string | array, got 7 (via `use: \"outer\"` at architecture.yaml:9:3, via `use: \"inner\"` at architecture.yaml:7:3)",
+  "probeFacts": []
+}

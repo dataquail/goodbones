@@ -1,0 +1,30 @@
+# e2e: conformance > holds a measure to the ceiling `limits.conformance` states, in check and not in conformance
+resolve:
+  scopes:
+    - files: ""
+      language: typescript
+      options:
+        tsconfig: tsconfig.json
+  unresolved: off
+graph:
+  cycles:
+    - name: no-cycles
+      message: These files import each other.
+      within: src/**
+tree:
+  src/:
+    message: src/ reaches itself and the runtime.
+    layout: open
+    imports:
+      message: Not on the allowlist.
+      allow:
+        - src/**
+        - node:**
+        - vendor/**
+      external:
+        - effect
+    children: {}
+limits:
+  conformance:
+    slack: 0
+    residue: 0

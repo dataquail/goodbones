@@ -1,0 +1,5 @@
+{
+  "error": "Excessive alias count indicates a resource exhaustion attack",
+  "thrown": "Error",
+  "probeFacts": []
+}

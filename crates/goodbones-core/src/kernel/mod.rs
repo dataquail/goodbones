@@ -1,0 +1,9 @@
+//! Primitives every module of the core shares: the facts a language pack reads, and the
+//! errors a load or a resolution fails with.
+
+pub mod errors;
+pub mod facts;
+pub mod js_regex;
+pub mod manifest_path;
+pub mod paths;
+pub mod value;

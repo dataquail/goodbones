@@ -1,0 +1,8 @@
+resolve:
+  scopes:
+    - files: "^src/"
+      language: typescript
+defs:
+  a: !!merge [1]
+tree:
+  src/: { layout: open }

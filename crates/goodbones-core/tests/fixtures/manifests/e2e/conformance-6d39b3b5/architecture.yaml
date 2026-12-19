@@ -1,0 +1,26 @@
+# e2e: conformance > reports a planted unused allowance as slack, naming the node that wrote it
+resolve:
+  scopes:
+    - files: ""
+      language: typescript
+      options:
+        tsconfig: tsconfig.json
+  unresolved: off
+graph:
+  cycles:
+    - name: no-cycles
+      message: These files import each other.
+      within: src/**
+tree:
+  src/:
+    message: src/ reaches itself and the runtime.
+    layout: open
+    imports:
+      message: m
+      allow:
+        - src/**
+        - node:**
+      external:
+        - effect
+        - lodash
+    children: {}

@@ -7,5 +7,17 @@ rust-version.workspace = true
 license.workspace = true
 publish.workspace = true
 
+[dependencies]
+indexmap.workspace = true
+regress.workspace = true
+saphyr-parser.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+unicode-ident.workspace = true
+
+[dev-dependencies]
+jsonschema.workspace = true
+
 [lints]
 workspace = true

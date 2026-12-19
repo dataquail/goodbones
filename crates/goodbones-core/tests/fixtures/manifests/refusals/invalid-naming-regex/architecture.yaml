@@ -1,0 +1,9 @@
+resolve:
+  scopes:
+    - files: "^src/"
+      language: typescript
+tree:
+  src/:
+    name: { regex: "(" }
+    children:
+      "{m}/": { layout: open }

@@ -1,0 +1,74 @@
+# e2e: bare-install.test.ts
+resolve:
+  scopes:
+    - files: ""
+      language: typescript
+      options:
+        tsconfig: tsconfig.json
+  unresolved: error
+graph:
+  cycles:
+    - name: no-cycles
+      message: These files import each other.
+      within: lib/**
+  orphans:
+    - name: no-orphans
+      message: Nothing imports this file.
+      within: lib/**
+      entry:
+        - lib/main.ts
+  reach:
+    - name: pure-reaches-no-adapter
+      message: The pure tier reaches no adapter.
+      from: src/pure/**
+      to: src/adapters/**
+exports:
+  - name: no-factories
+    message: A factory is built at a composition root.
+    module: lib/**
+    symbols:
+      - makeBus
+tree:
+  src/:
+    message: src/ admits pure/, adapters/, ports/ and a view.
+    imports:
+      message: src/ may reach only itself.
+      allow:
+        - src/**
+    children:
+      pure/:
+        layout: open
+        children: {}
+      adapters/:
+        layout: open
+        children: {}
+      legacy/:
+        layout: open
+        children: {}
+      ports/:
+        message: ports/ holds a *.repository.ts beside its -live.ts.
+        children:
+          "*.repository.ts":
+            message: A port needs its adapter.
+            requires:
+              - "{base}-live.ts"
+            members:
+              - message: Port method "{name}" is not in the vocabulary.
+                subject: members
+                declares:
+                  - type
+                in: "*RepositoryShape"
+                allow:
+                  - findOne
+          "*-live.ts": {}
+      "*.view.ts":
+        surface:
+          - message: A view exports nothing named.
+            kinds:
+              - named
+        members:
+          - message: "`{name}` puts state in the View."
+            subject: calls
+            match: use[A-Z]*
+            allow:
+              - useAtomValue

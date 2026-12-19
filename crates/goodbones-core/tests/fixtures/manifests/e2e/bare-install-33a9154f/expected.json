@@ -1,0 +1,379 @@
+{
+  "files": [
+    "architecture.yaml"
+  ],
+  "config": {
+    "resolve": {
+      "scopes": [
+        {
+          "files": "",
+          "language": "typescript",
+          "options": {
+            "tsconfig": "tsconfig.json"
+          }
+        }
+      ],
+      "unresolved": "error"
+    },
+    "exports": [
+      {
+        "name": "no-factories",
+        "message": "A factory is built at a composition root.",
+        "module": "lib/**",
+        "symbols": [
+          "makeBus"
+        ]
+      }
+    ],
+    "graph": {
+      "cycles": [
+        {
+          "name": "no-cycles",
+          "message": "These files import each other.",
+          "within": "lib/**"
+        }
+      ],
+      "orphans": [
+        {
+          "name": "no-orphans",
+          "message": "Nothing imports this file.",
+          "within": "lib/**",
+          "entry": [
+            "lib/main.ts"
+          ]
+        }
+      ],
+      "reach": [
+        {
+          "name": "pure-reaches-no-adapter",
+          "message": "The pure tier reaches no adapter.",
+          "from": "src/pure/**",
+          "to": "src/adapters/**"
+        }
+      ]
+    },
+    "tree": {
+      "src/": {
+        "message": "src/ admits pure/, adapters/, ports/ and a view.",
+        "imports": {
+          "message": "src/ may reach only itself.",
+          "allow": [
+            "src/**"
+          ]
+        },
+        "children": {
+          "pure/": {
+            "layout": "open",
+            "children": {}
+          },
+          "adapters/": {
+            "layout": "open",
+            "children": {}
+          },
+          "legacy/": {
+            "layout": "open",
+            "children": {}
+          },
+          "ports/": {
+            "message": "ports/ holds a *.repository.ts beside its -live.ts.",
+            "children": {
+              "*.repository.ts": {
+                "message": "A port needs its adapter.",
+                "members": [
+                  {
+                    "message": "Port method \"{name}\" is not in the vocabulary.",
+                    "subject": "members",
+                    "in": "*RepositoryShape",
+                    "declares": [
+                      "type"
+                    ],
+                    "allow": [
+                      "findOne"
+                    ]
+                  }
+                ],
+                "requires": [
+                  "{base}-live.ts"
+                ]
+              },
+              "*-live.ts": {}
+            }
+          },
+          "*.view.ts": {
+            "members": [
+              {
+                "message": "`{name}` puts state in the View.",
+                "subject": "calls",
+                "match": "use[A-Z]*",
+                "allow": [
+                  "useAtomValue"
+                ]
+              }
+            ],
+            "surface": [
+              {
+                "message": "A view exports nothing named.",
+                "kinds": [
+                  "named"
+                ]
+              }
+            ]
+          }
+        }
+      }
+    }
+  },
+  "notices": [],
+  "lowered": {
+    "imports": [
+      {
+        "name": "src/imports",
+        "message": "src/ may reach only itself.",
+        "probe": {
+          "from": "src/zzprobe.ts",
+          "to": "packages/zzprobe/nowhere.ts"
+        },
+        "from": "^src/",
+        "toNot": [
+          "^src(/.*)?"
+        ],
+        "allowances": [
+          {
+            "node": "src",
+            "kind": "allow",
+            "entry": "src/**",
+            "pattern": "^src(/.*)?"
+          }
+        ]
+      }
+    ],
+    "exports": [
+      {
+        "name": "no-factories",
+        "message": "A factory is built at a composition root.",
+        "probe": {
+          "from": "packages/zzprobe/anywhere.ts",
+          "to": "lib/deep",
+          "symbol": "makeBus",
+          "kind": "named"
+        },
+        "from": "",
+        "to": [
+          "^lib(/.*)?"
+        ],
+        "symbols": [
+          "makeBus"
+        ]
+      }
+    ],
+    "members": [
+      {
+        "name": "src/ports/*.repository.ts/members-0",
+        "message": "Port method \"{name}\" is not in the vocabulary.",
+        "probe": {
+          "from": "src/ports/zz.repository.ts",
+          "name": "zzProbeMember",
+          "in": "ZzProbeRepositoryShape",
+          "declares": "type"
+        },
+        "from": "^src/ports/[^/]*\\.repository\\.ts$",
+        "subject": "members",
+        "in": [
+          "^[^/]*RepositoryShape$"
+        ],
+        "declares": [
+          "type"
+        ],
+        "allow": [
+          "^findOne$"
+        ]
+      },
+      {
+        "name": "src/*.view.ts/members-0",
+        "message": "`{name}` puts state in the View.",
+        "probe": {
+          "from": "src/zz.view.ts",
+          "name": "useAZzProbe"
+        },
+        "from": "^src/(?!(?:pure|adapters|legacy|ports)(?:/|$))[^/]*\\.view\\.ts$",
+        "subject": "calls",
+        "match": [
+          "^use[A-Z][^/]*$"
+        ],
+        "allow": [
+          "^useAtomValue$"
+        ]
+      }
+    ],
+    "surface": [
+      {
+        "name": "src/*.view.ts/surface-0",
+        "message": "A view exports nothing named.",
+        "probe": {
+          "from": "src/zz.view.ts",
+          "sites": [
+            {
+              "name": "zzProbeMember",
+              "kind": "named"
+            }
+          ]
+        },
+        "from": "^src/(?!(?:pure|adapters|legacy|ports)(?:/|$))[^/]*\\.view\\.ts$",
+        "kinds": [
+          "named"
+        ]
+      }
+    ],
+    "graph": {
+      "cycles": [
+        {
+          "name": "no-cycles",
+          "message": "These files import each other.",
+          "probe": {
+            "edges": [
+              [
+                "lib/deep/zz-alpha.ts",
+                "lib/deep/zz-beta.ts"
+              ],
+              [
+                "lib/deep/zz-beta.ts",
+                "lib/deep/zz-alpha.ts"
+              ]
+            ]
+          },
+          "within": [
+            "^lib(/.*)?"
+          ]
+        }
+      ],
+      "orphans": [
+        {
+          "name": "no-orphans",
+          "message": "Nothing imports this file.",
+          "probe": {
+            "edges": [],
+            "files": [
+              "lib/deep/zz-orphan.ts"
+            ]
+          },
+          "within": [
+            "^lib(/.*)?"
+          ],
+          "entry": [
+            "^lib/main\\.ts"
+          ]
+        }
+      ],
+      "reach": [
+        {
+          "name": "pure-reaches-no-adapter",
+          "message": "The pure tier reaches no adapter.",
+          "probe": {
+            "edges": [
+              [
+                "src/pure/deep/zz-origin.ts",
+                "src/adapters/deep/zz-target.ts"
+              ]
+            ]
+          },
+          "from": [
+            "^src/pure(/.*)?"
+          ],
+          "to": [
+            "^src/adapters(/.*)?"
+          ]
+        }
+      ]
+    },
+    "adoption": {
+      "unrestricted": [],
+      "partial": []
+    },
+    "structure": {
+      "roots": [
+        {
+          "name": "src/taxonomy",
+          "message": "src/ admits pure/, adapters/, ports/ and a view.",
+          "probe": {
+            "path": "src/zzprobe/stray.ts"
+          },
+          "path": "^src/"
+        }
+      ],
+      "folders": [
+        {
+          "name": "src/layout",
+          "message": "src/ admits pure/, adapters/, ports/ and a view.",
+          "probe": {
+            "path": "src/zzprobe-stray.ts"
+          },
+          "folder": "^src$",
+          "files": [
+            "^[^/]*\\.view\\.ts$"
+          ]
+        },
+        {
+          "name": "src/pure/layout",
+          "message": "This folder does not admit that file.",
+          "probe": {
+            "path": "src/pure/zzprobe-stray.ts"
+          },
+          "folder": "^src/pure$",
+          "files": [
+            "^.*$"
+          ]
+        },
+        {
+          "name": "src/adapters/layout",
+          "message": "This folder does not admit that file.",
+          "probe": {
+            "path": "src/adapters/zzprobe-stray.ts"
+          },
+          "folder": "^src/adapters$",
+          "files": [
+            "^.*$"
+          ]
+        },
+        {
+          "name": "src/legacy/layout",
+          "message": "This folder does not admit that file.",
+          "probe": {
+            "path": "src/legacy/zzprobe-stray.ts"
+          },
+          "folder": "^src/legacy$",
+          "files": [
+            "^.*$"
+          ]
+        },
+        {
+          "name": "src/ports/layout",
+          "message": "ports/ holds a *.repository.ts beside its -live.ts.",
+          "probe": {
+            "path": "src/ports/zzprobe-stray.ts"
+          },
+          "folder": "^src/ports$",
+          "files": [
+            "^[^/]*\\.repository\\.ts$",
+            "^[^/]*-live\\.ts$"
+          ]
+        }
+      ],
+      "parity": [
+        {
+          "name": "src/ports/*.repository.ts/requires",
+          "message": "A port needs its adapter.",
+          "probe": {
+            "path": "src/ports/zz.repository.ts"
+          },
+          "file": "^src/ports/[^/]*\\.repository\\.ts$",
+          "requires": [
+            "{base}-live.ts"
+          ]
+        }
+      ],
+      "naming": []
+    },
+    "refusals": []
+  },
+  "probeFacts": []
+}

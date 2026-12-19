@@ -1,0 +1,26 @@
+{
+  "files": [
+    "architecture.yaml"
+  ],
+  "error": "architecture.yaml: these rules do not report their own probe, so they enforce nothing: src/*.view.ts/members-0 — probe parsed by typescript, selected by the scope \"\". Fix the rule or its probe — a rule that cannot flag a violation it was written for is worse than no rule. A probe with a source snippet fails when the parser reads no site of that name out of it; `architecture facts` shows what the parser reads.",
+  "probeFacts": [
+    {
+      "file": "src/zz.view.ts",
+      "source": "export const nothing = 1;",
+      "facts": {
+        "specifiers": [],
+        "bindings": [],
+        "memberSites": [],
+        "exportSites": [
+          {
+            "file": "src/zz.view.ts",
+            "name": "nothing",
+            "kind": "named",
+            "declares": "variable",
+            "reexport": false
+          }
+        ]
+      }
+    }
+  ]
+}

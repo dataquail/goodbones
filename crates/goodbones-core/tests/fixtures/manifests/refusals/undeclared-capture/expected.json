@@ -1,0 +1,5 @@
+{
+  "error": "pattern \"src/{nope}/**\" references {nope}, which no ancestor path declares",
+  "thrown": "Error",
+  "probeFacts": []
+}

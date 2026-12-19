@@ -1,0 +1,5 @@
+{
+  "error": "Invalid regular expression: /(/: Unterminated group",
+  "thrown": "Error",
+  "probeFacts": []
+}

@@ -1,0 +1,7 @@
+resolve:
+  scopes:
+    - files: "^src/"
+      language: typescript
+  ignoreUnresolved: ["(?<a>x)(?<a>y))"]
+tree:
+  src/: { layout: open }

@@ -1,0 +1,1212 @@
+[
+  {
+    "pattern": "(",
+    "flags": "",
+    "message": "Invalid regular expression: /(/: Unterminated group"
+  },
+  {
+    "pattern": "(",
+    "flags": "d",
+    "message": "Invalid regular expression: /(/d: Unterminated group"
+  },
+  {
+    "pattern": "((a)",
+    "flags": "",
+    "message": "Invalid regular expression: /((a)/: Unterminated group"
+  },
+  {
+    "pattern": "((a)",
+    "flags": "d",
+    "message": "Invalid regular expression: /((a)/d: Unterminated group"
+  },
+  {
+    "pattern": "(?:a",
+    "flags": "",
+    "message": "Invalid regular expression: /(?:a/: Unterminated group"
+  },
+  {
+    "pattern": "(?:a",
+    "flags": "d",
+    "message": "Invalid regular expression: /(?:a/d: Unterminated group"
+  },
+  {
+    "pattern": "(?<n>a",
+    "flags": "",
+    "message": "Invalid regular expression: /(?<n>a/: Unterminated group"
+  },
+  {
+    "pattern": "(?<n>a",
+    "flags": "d",
+    "message": "Invalid regular expression: /(?<n>a/d: Unterminated group"
+  },
+  {
+    "pattern": "(?=a",
+    "flags": "",
+    "message": "Invalid regular expression: /(?=a/: Unterminated group"
+  },
+  {
+    "pattern": "(?=a",
+    "flags": "d",
+    "message": "Invalid regular expression: /(?=a/d: Unterminated group"
+  },
+  {
+    "pattern": "(?!a",
+    "flags": "",
+    "message": "Invalid regular expression: /(?!a/: Unterminated group"
+  },
+  {
+    "pattern": "(?!a",
+    "flags": "d",
+    "message": "Invalid regular expression: /(?!a/d: Unterminated group"
+  },
+  {
+    "pattern": "(?<=a",
+    "flags": "",
+    "message": "Invalid regular expression: /(?<=a/: Unterminated group"
+  },
+  {
+    "pattern": "(?<=a",
+    "flags": "d",
+    "message": "Invalid regular expression: /(?<=a/d: Unterminated group"
+  },
+  {
+    "pattern": "(?<!a",
+    "flags": "",
+    "message": "Invalid regular expression: /(?<!a/: Unterminated group"
+  },
+  {
+    "pattern": "(?<!a",
+    "flags": "d",
+    "message": "Invalid regular expression: /(?<!a/d: Unterminated group"
+  },
+  {
+    "pattern": "a)",
+    "flags": "",
+    "message": "Invalid regular expression: /a)/: Unmatched ')'"
+  },
+  {
+    "pattern": "a)",
+    "flags": "d",
+    "message": "Invalid regular expression: /a)/d: Unmatched ')'"
+  },
+  {
+    "pattern": "())",
+    "flags": "",
+    "message": "Invalid regular expression: /())/: Unmatched ')'"
+  },
+  {
+    "pattern": "())",
+    "flags": "d",
+    "message": "Invalid regular expression: /())/d: Unmatched ')'"
+  },
+  {
+    "pattern": "a)b(",
+    "flags": "",
+    "message": "Invalid regular expression: /a)b(/: Unmatched ')'"
+  },
+  {
+    "pattern": "a)b(",
+    "flags": "d",
+    "message": "Invalid regular expression: /a)b(/d: Unmatched ')'"
+  },
+  {
+    "pattern": "[z-a]",
+    "flags": "",
+    "message": "Invalid regular expression: /[z-a]/: Range out of order in character class"
+  },
+  {
+    "pattern": "[z-a]",
+    "flags": "d",
+    "message": "Invalid regular expression: /[z-a]/d: Range out of order in character class"
+  },
+  {
+    "pattern": "[b-a]x",
+    "flags": "",
+    "message": "Invalid regular expression: /[b-a]x/: Range out of order in character class"
+  },
+  {
+    "pattern": "[b-a]x",
+    "flags": "d",
+    "message": "Invalid regular expression: /[b-a]x/d: Range out of order in character class"
+  },
+  {
+    "pattern": "[a",
+    "flags": "",
+    "message": "Invalid regular expression: /[a/: Unterminated character class"
+  },
+  {
+    "pattern": "[a",
+    "flags": "d",
+    "message": "Invalid regular expression: /[a/d: Unterminated character class"
+  },
+  {
+    "pattern": "[^a",
+    "flags": "",
+    "message": "Invalid regular expression: /[^a/: Unterminated character class"
+  },
+  {
+    "pattern": "[^a",
+    "flags": "d",
+    "message": "Invalid regular expression: /[^a/d: Unterminated character class"
+  },
+  {
+    "pattern": "[a-",
+    "flags": "",
+    "message": "Invalid regular expression: /[a-/: Unterminated character class"
+  },
+  {
+    "pattern": "[a-",
+    "flags": "d",
+    "message": "Invalid regular expression: /[a-/d: Unterminated character class"
+  },
+  {
+    "pattern": "[\\",
+    "flags": "",
+    "message": "Invalid regular expression: /[\\/: \\ at end of pattern"
+  },
+  {
+    "pattern": "[\\",
+    "flags": "d",
+    "message": "Invalid regular expression: /[\\/d: \\ at end of pattern"
+  },
+  {
+    "pattern": "x[",
+    "flags": "",
+    "message": "Invalid regular expression: /x[/: Unterminated character class"
+  },
+  {
+    "pattern": "x[",
+    "flags": "d",
+    "message": "Invalid regular expression: /x[/d: Unterminated character class"
+  },
+  {
+    "pattern": "*",
+    "flags": "",
+    "message": "Invalid regular expression: /*/: Nothing to repeat"
+  },
+  {
+    "pattern": "*",
+    "flags": "d",
+    "message": "Invalid regular expression: /*/d: Nothing to repeat"
+  },
+  {
+    "pattern": "*x",
+    "flags": "",
+    "message": "Invalid regular expression: /*x/: Nothing to repeat"
+  },
+  {
+    "pattern": "*x",
+    "flags": "d",
+    "message": "Invalid regular expression: /*x/d: Nothing to repeat"
+  },
+  {
+    "pattern": "+a",
+    "flags": "",
+    "message": "Invalid regular expression: /+a/: Nothing to repeat"
+  },
+  {
+    "pattern": "+a",
+    "flags": "d",
+    "message": "Invalid regular expression: /+a/d: Nothing to repeat"
+  },
+  {
+    "pattern": "?a",
+    "flags": "",
+    "message": "Invalid regular expression: /?a/: Nothing to repeat"
+  },
+  {
+    "pattern": "?a",
+    "flags": "d",
+    "message": "Invalid regular expression: /?a/d: Nothing to repeat"
+  },
+  {
+    "pattern": "a**",
+    "flags": "",
+    "message": "Invalid regular expression: /a**/: Nothing to repeat"
+  },
+  {
+    "pattern": "a**",
+    "flags": "d",
+    "message": "Invalid regular expression: /a**/d: Nothing to repeat"
+  },
+  {
+    "pattern": "a++",
+    "flags": "",
+    "message": "Invalid regular expression: /a++/: Nothing to repeat"
+  },
+  {
+    "pattern": "a++",
+    "flags": "d",
+    "message": "Invalid regular expression: /a++/d: Nothing to repeat"
+  },
+  {
+    "pattern": "a??+",
+    "flags": "",
+    "message": "Invalid regular expression: /a??+/: Nothing to repeat"
+  },
+  {
+    "pattern": "a??+",
+    "flags": "d",
+    "message": "Invalid regular expression: /a??+/d: Nothing to repeat"
+  },
+  {
+    "pattern": "a{1}{2}",
+    "flags": "",
+    "message": "Invalid regular expression: /a{1}{2}/: Nothing to repeat"
+  },
+  {
+    "pattern": "a{1}{2}",
+    "flags": "d",
+    "message": "Invalid regular expression: /a{1}{2}/d: Nothing to repeat"
+  },
+  {
+    "pattern": "a{1}*",
+    "flags": "",
+    "message": "Invalid regular expression: /a{1}*/: Nothing to repeat"
+  },
+  {
+    "pattern": "a{1}*",
+    "flags": "d",
+    "message": "Invalid regular expression: /a{1}*/d: Nothing to repeat"
+  },
+  {
+    "pattern": "^*",
+    "flags": "",
+    "message": "Invalid regular expression: /^*/: Nothing to repeat"
+  },
+  {
+    "pattern": "^*",
+    "flags": "d",
+    "message": "Invalid regular expression: /^*/d: Nothing to repeat"
+  },
+  {
+    "pattern": "$+",
+    "flags": "",
+    "message": "Invalid regular expression: /$+/: Nothing to repeat"
+  },
+  {
+    "pattern": "$+",
+    "flags": "d",
+    "message": "Invalid regular expression: /$+/d: Nothing to repeat"
+  },
+  {
+    "pattern": "|*",
+    "flags": "",
+    "message": "Invalid regular expression: /|*/: Nothing to repeat"
+  },
+  {
+    "pattern": "|*",
+    "flags": "d",
+    "message": "Invalid regular expression: /|*/d: Nothing to repeat"
+  },
+  {
+    "pattern": "(*)",
+    "flags": "",
+    "message": "Invalid regular expression: /(*)/: Nothing to repeat"
+  },
+  {
+    "pattern": "(*)",
+    "flags": "d",
+    "message": "Invalid regular expression: /(*)/d: Nothing to repeat"
+  },
+  {
+    "pattern": "(?:*)",
+    "flags": "",
+    "message": "Invalid regular expression: /(?:*)/: Nothing to repeat"
+  },
+  {
+    "pattern": "(?:*)",
+    "flags": "d",
+    "message": "Invalid regular expression: /(?:*)/d: Nothing to repeat"
+  },
+  {
+    "pattern": "a|*",
+    "flags": "",
+    "message": "Invalid regular expression: /a|*/: Nothing to repeat"
+  },
+  {
+    "pattern": "a|*",
+    "flags": "d",
+    "message": "Invalid regular expression: /a|*/d: Nothing to repeat"
+  },
+  {
+    "pattern": "a{2,1}",
+    "flags": "",
+    "message": "Invalid regular expression: /a{2,1}/: numbers out of order in {} quantifier"
+  },
+  {
+    "pattern": "a{2,1}",
+    "flags": "d",
+    "message": "Invalid regular expression: /a{2,1}/d: numbers out of order in {} quantifier"
+  },
+  {
+    "pattern": "a{3,2}x",
+    "flags": "",
+    "message": "Invalid regular expression: /a{3,2}x/: numbers out of order in {} quantifier"
+  },
+  {
+    "pattern": "a{3,2}x",
+    "flags": "d",
+    "message": "Invalid regular expression: /a{3,2}x/d: numbers out of order in {} quantifier"
+  },
+  {
+    "pattern": "a{9,0}",
+    "flags": "",
+    "message": "Invalid regular expression: /a{9,0}/: numbers out of order in {} quantifier"
+  },
+  {
+    "pattern": "a{9,0}",
+    "flags": "d",
+    "message": "Invalid regular expression: /a{9,0}/d: numbers out of order in {} quantifier"
+  },
+  {
+    "pattern": "\\",
+    "flags": "",
+    "message": "Invalid regular expression: /\\/: \\ at end of pattern"
+  },
+  {
+    "pattern": "\\",
+    "flags": "d",
+    "message": "Invalid regular expression: /\\/d: \\ at end of pattern"
+  },
+  {
+    "pattern": "a\\",
+    "flags": "",
+    "message": "Invalid regular expression: /a\\/: \\ at end of pattern"
+  },
+  {
+    "pattern": "a\\",
+    "flags": "d",
+    "message": "Invalid regular expression: /a\\/d: \\ at end of pattern"
+  },
+  {
+    "pattern": "[a]\\",
+    "flags": "",
+    "message": "Invalid regular expression: /[a]\\/: \\ at end of pattern"
+  },
+  {
+    "pattern": "[a]\\",
+    "flags": "d",
+    "message": "Invalid regular expression: /[a]\\/d: \\ at end of pattern"
+  },
+  {
+    "pattern": "(?x)",
+    "flags": "",
+    "message": "Invalid regular expression: /(?x)/: Invalid group"
+  },
+  {
+    "pattern": "(?x)",
+    "flags": "d",
+    "message": "Invalid regular expression: /(?x)/d: Invalid group"
+  },
+  {
+    "pattern": "(?",
+    "flags": "",
+    "message": "Invalid regular expression: /(?/: Invalid group"
+  },
+  {
+    "pattern": "(?",
+    "flags": "d",
+    "message": "Invalid regular expression: /(?/d: Invalid group"
+  },
+  {
+    "pattern": "(?P<n>a)",
+    "flags": "",
+    "message": "Invalid regular expression: /(?P<n>a)/: Invalid group"
+  },
+  {
+    "pattern": "(?P<n>a)",
+    "flags": "d",
+    "message": "Invalid regular expression: /(?P<n>a)/d: Invalid group"
+  },
+  {
+    "pattern": "(?<1a>x)",
+    "flags": "",
+    "message": "Invalid regular expression: /(?<1a>x)/: Invalid capture group name"
+  },
+  {
+    "pattern": "(?<1a>x)",
+    "flags": "d",
+    "message": "Invalid regular expression: /(?<1a>x)/d: Invalid capture group name"
+  },
+  {
+    "pattern": "(?<>x)",
+    "flags": "",
+    "message": "Invalid regular expression: /(?<>x)/: Invalid capture group name"
+  },
+  {
+    "pattern": "(?<>x)",
+    "flags": "d",
+    "message": "Invalid regular expression: /(?<>x)/d: Invalid capture group name"
+  },
+  {
+    "pattern": "(?<a-b>x)",
+    "flags": "",
+    "message": "Invalid regular expression: /(?<a-b>x)/: Invalid capture group name"
+  },
+  {
+    "pattern": "(?<a-b>x)",
+    "flags": "d",
+    "message": "Invalid regular expression: /(?<a-b>x)/d: Invalid capture group name"
+  },
+  {
+    "pattern": "(?<a>x)(?<a>y)",
+    "flags": "",
+    "message": "Invalid regular expression: /(?<a>x)(?<a>y)/: Duplicate capture group name"
+  },
+  {
+    "pattern": "(?<a>x)(?<a>y)",
+    "flags": "d",
+    "message": "Invalid regular expression: /(?<a>x)(?<a>y)/d: Duplicate capture group name"
+  },
+  {
+    "pattern": "\\k<nope>(?<a>x)",
+    "flags": "",
+    "message": "Invalid regular expression: /\\k<nope>(?<a>x)/: Invalid named capture referenced"
+  },
+  {
+    "pattern": "\\k<nope>(?<a>x)",
+    "flags": "d",
+    "message": "Invalid regular expression: /\\k<nope>(?<a>x)/d: Invalid named capture referenced"
+  },
+  {
+    "pattern": "(?<a>x)\\k<b>",
+    "flags": "",
+    "message": "Invalid regular expression: /(?<a>x)\\k<b>/: Invalid named capture referenced"
+  },
+  {
+    "pattern": "(?<a>x)\\k<b>",
+    "flags": "d",
+    "message": "Invalid regular expression: /(?<a>x)\\k<b>/d: Invalid named capture referenced"
+  },
+  {
+    "pattern": "(?<=a)+",
+    "flags": "",
+    "message": "Invalid regular expression: /(?<=a)+/: Invalid quantifier"
+  },
+  {
+    "pattern": "(?<=a)+",
+    "flags": "d",
+    "message": "Invalid regular expression: /(?<=a)+/d: Invalid quantifier"
+  },
+  {
+    "pattern": "(?<!a)*",
+    "flags": "",
+    "message": "Invalid regular expression: /(?<!a)*/: Invalid quantifier"
+  },
+  {
+    "pattern": "(?<!a)*",
+    "flags": "d",
+    "message": "Invalid regular expression: /(?<!a)*/d: Invalid quantifier"
+  },
+  {
+    "pattern": "(?=a){2}",
+    "flags": "",
+    "message": "compiled"
+  },
+  {
+    "pattern": "(?=a){2}",
+    "flags": "d",
+    "message": "compiled"
+  },
+  {
+    "pattern": "\\b+",
+    "flags": "",
+    "message": "Invalid regular expression: /\\b+/: Nothing to repeat"
+  },
+  {
+    "pattern": "\\b+",
+    "flags": "d",
+    "message": "Invalid regular expression: /\\b+/d: Nothing to repeat"
+  },
+  {
+    "pattern": "\\B*",
+    "flags": "",
+    "message": "Invalid regular expression: /\\B*/: Nothing to repeat"
+  },
+  {
+    "pattern": "\\B*",
+    "flags": "d",
+    "message": "Invalid regular expression: /\\B*/d: Nothing to repeat"
+  },
+  {
+    "pattern": "^+",
+    "flags": "",
+    "message": "Invalid regular expression: /^+/: Nothing to repeat"
+  },
+  {
+    "pattern": "^+",
+    "flags": "d",
+    "message": "Invalid regular expression: /^+/d: Nothing to repeat"
+  },
+  {
+    "pattern": "a{",
+    "flags": "",
+    "message": "compiled"
+  },
+  {
+    "pattern": "a{",
+    "flags": "d",
+    "message": "compiled"
+  },
+  {
+    "pattern": "{1}",
+    "flags": "",
+    "message": "Invalid regular expression: /{1}/: Nothing to repeat"
+  },
+  {
+    "pattern": "{1}",
+    "flags": "d",
+    "message": "Invalid regular expression: /{1}/d: Nothing to repeat"
+  },
+  {
+    "pattern": "x{1,}{2}",
+    "flags": "",
+    "message": "Invalid regular expression: /x{1,}{2}/: Nothing to repeat"
+  },
+  {
+    "pattern": "x{1,}{2}",
+    "flags": "d",
+    "message": "Invalid regular expression: /x{1,}{2}/d: Nothing to repeat"
+  },
+  {
+    "pattern": "a{3000000000,2500000000}",
+    "flags": "",
+    "message": "compiled"
+  },
+  {
+    "pattern": "a{3000000000,2500000000}",
+    "flags": "d",
+    "message": "compiled"
+  },
+  {
+    "pattern": "a{2147483648,2147483647}",
+    "flags": "",
+    "message": "compiled"
+  },
+  {
+    "pattern": "a{2147483648,2147483647}",
+    "flags": "d",
+    "message": "compiled"
+  },
+  {
+    "pattern": "a{99999999999999999999}",
+    "flags": "",
+    "message": "compiled"
+  },
+  {
+    "pattern": "a{99999999999999999999}",
+    "flags": "d",
+    "message": "compiled"
+  },
+  {
+    "pattern": "a{5,99999999999}",
+    "flags": "",
+    "message": "compiled"
+  },
+  {
+    "pattern": "a{5,99999999999}",
+    "flags": "d",
+    "message": "compiled"
+  },
+  {
+    "pattern": "a{2147483647,2147483646}",
+    "flags": "",
+    "message": "Invalid regular expression: /a{2147483647,2147483646}/: numbers out of order in {} quantifier"
+  },
+  {
+    "pattern": "a{2147483647,2147483646}",
+    "flags": "d",
+    "message": "Invalid regular expression: /a{2147483647,2147483646}/d: numbers out of order in {} quantifier"
+  },
+  {
+    "pattern": "(?<é>a)",
+    "flags": "",
+    "message": "compiled"
+  },
+  {
+    "pattern": "(?<é>a)",
+    "flags": "d",
+    "message": "compiled"
+  },
+  {
+    "pattern": "(?<é>a)",
+    "flags": "",
+    "message": "compiled"
+  },
+  {
+    "pattern": "(?<é>a)",
+    "flags": "d",
+    "message": "compiled"
+  },
+  {
+    "pattern": "(?<a>a)\\k<a>",
+    "flags": "",
+    "message": "compiled"
+  },
+  {
+    "pattern": "(?<a>a)\\k<a>",
+    "flags": "d",
+    "message": "compiled"
+  },
+  {
+    "pattern": "(?<\\u0061>a)\\k<a>",
+    "flags": "",
+    "message": "compiled"
+  },
+  {
+    "pattern": "(?<\\u0061>a)\\k<a>",
+    "flags": "d",
+    "message": "compiled"
+  },
+  {
+    "pattern": "(?<\\u{61}b>x)",
+    "flags": "",
+    "message": "compiled"
+  },
+  {
+    "pattern": "(?<\\u{61}b>x)",
+    "flags": "d",
+    "message": "compiled"
+  },
+  {
+    "pattern": "(?<á>x)",
+    "flags": "",
+    "message": "compiled"
+  },
+  {
+    "pattern": "(?<á>x)",
+    "flags": "d",
+    "message": "compiled"
+  },
+  {
+    "pattern": "(?<\\uD835\\uDC9C>x)",
+    "flags": "",
+    "message": "compiled"
+  },
+  {
+    "pattern": "(?<\\uD835\\uDC9C>x)",
+    "flags": "d",
+    "message": "compiled"
+  },
+  {
+    "pattern": "(?<𝒜>x)",
+    "flags": "",
+    "message": "compiled"
+  },
+  {
+    "pattern": "(?<𝒜>x)",
+    "flags": "d",
+    "message": "compiled"
+  },
+  {
+    "pattern": "(?<1>x)",
+    "flags": "",
+    "message": "Invalid regular expression: /(?<1>x)/: Invalid capture group name"
+  },
+  {
+    "pattern": "(?<1>x)",
+    "flags": "d",
+    "message": "Invalid regular expression: /(?<1>x)/d: Invalid capture group name"
+  },
+  {
+    "pattern": "(?<\\u0031>x)",
+    "flags": "",
+    "message": "Invalid regular expression: /(?<\\u0031>x)/: Invalid capture group name"
+  },
+  {
+    "pattern": "(?<\\u0031>x)",
+    "flags": "d",
+    "message": "Invalid regular expression: /(?<\\u0031>x)/d: Invalid capture group name"
+  },
+  {
+    "pattern": "(?<a\\x41>x)",
+    "flags": "",
+    "message": "Invalid regular expression: /(?<a\\x41>x)/: Invalid capture group name"
+  },
+  {
+    "pattern": "(?<a\\x41>x)",
+    "flags": "d",
+    "message": "Invalid regular expression: /(?<a\\x41>x)/d: Invalid capture group name"
+  },
+  {
+    "pattern": "(?<a\\u>x)",
+    "flags": "",
+    "message": "Invalid regular expression: /(?<a\\u>x)/: Invalid Unicode escape"
+  },
+  {
+    "pattern": "(?<a\\u>x)",
+    "flags": "d",
+    "message": "Invalid regular expression: /(?<a\\u>x)/d: Invalid Unicode escape"
+  },
+  {
+    "pattern": "(?<ab\\u{110000}>x)",
+    "flags": "",
+    "message": "Invalid regular expression: /(?<ab\\u{110000}>x)/: Invalid Unicode escape"
+  },
+  {
+    "pattern": "(?<ab\\u{110000}>x)",
+    "flags": "d",
+    "message": "Invalid regular expression: /(?<ab\\u{110000}>x)/d: Invalid Unicode escape"
+  },
+  {
+    "pattern": "(?<a‌b>x)",
+    "flags": "",
+    "message": "compiled"
+  },
+  {
+    "pattern": "(?<a‌b>x)",
+    "flags": "d",
+    "message": "compiled"
+  },
+  {
+    "pattern": "(?<‌>x)",
+    "flags": "",
+    "message": "Invalid regular expression: /(?<‌>x)/: Invalid capture group name"
+  },
+  {
+    "pattern": "(?<‌>x)",
+    "flags": "d",
+    "message": "Invalid regular expression: /(?<‌>x)/d: Invalid capture group name"
+  },
+  {
+    "pattern": "(?<π>x)\\k<π>",
+    "flags": "",
+    "message": "compiled"
+  },
+  {
+    "pattern": "(?<π>x)\\k<π>",
+    "flags": "d",
+    "message": "compiled"
+  },
+  {
+    "pattern": "(?<π>x)\\k<\\u03c0>",
+    "flags": "",
+    "message": "compiled"
+  },
+  {
+    "pattern": "(?<π>x)\\k<\\u03c0>",
+    "flags": "d",
+    "message": "compiled"
+  },
+  {
+    "pattern": "(?<a>x)(?<\\u0061>y)",
+    "flags": "",
+    "message": "Invalid regular expression: /(?<a>x)(?<\\u0061>y)/: Duplicate capture group name"
+  },
+  {
+    "pattern": "(?<a>x)(?<\\u0061>y)",
+    "flags": "d",
+    "message": "Invalid regular expression: /(?<a>x)(?<\\u0061>y)/d: Duplicate capture group name"
+  },
+  {
+    "pattern": "[😀-😁]",
+    "flags": "",
+    "message": "Invalid regular expression: /[😀-😁]/: Range out of order in character class"
+  },
+  {
+    "pattern": "[😀-😁]",
+    "flags": "d",
+    "message": "Invalid regular expression: /[😀-😁]/d: Range out of order in character class"
+  },
+  {
+    "pattern": "[😁-😀]",
+    "flags": "",
+    "message": "Invalid regular expression: /[😁-😀]/: Range out of order in character class"
+  },
+  {
+    "pattern": "[😁-😀]",
+    "flags": "d",
+    "message": "Invalid regular expression: /[😁-😀]/d: Range out of order in character class"
+  },
+  {
+    "pattern": "[a-😀]",
+    "flags": "",
+    "message": "compiled"
+  },
+  {
+    "pattern": "[a-😀]",
+    "flags": "d",
+    "message": "compiled"
+  },
+  {
+    "pattern": "[😀-a]",
+    "flags": "",
+    "message": "Invalid regular expression: /[😀-a]/: Range out of order in character class"
+  },
+  {
+    "pattern": "[😀-a]",
+    "flags": "d",
+    "message": "Invalid regular expression: /[😀-a]/d: Range out of order in character class"
+  },
+  {
+    "pattern": "[\\2-\\1]",
+    "flags": "",
+    "message": "Invalid regular expression: /[\\2-\\1]/: Range out of order in character class"
+  },
+  {
+    "pattern": "[\\2-\\1]",
+    "flags": "d",
+    "message": "Invalid regular expression: /[\\2-\\1]/d: Range out of order in character class"
+  },
+  {
+    "pattern": "[\\2]",
+    "flags": "",
+    "message": "compiled"
+  },
+  {
+    "pattern": "[\\2]",
+    "flags": "d",
+    "message": "compiled"
+  },
+  {
+    "pattern": "[\\377-\\1]",
+    "flags": "",
+    "message": "Invalid regular expression: /[\\377-\\1]/: Range out of order in character class"
+  },
+  {
+    "pattern": "[\\377-\\1]",
+    "flags": "d",
+    "message": "Invalid regular expression: /[\\377-\\1]/d: Range out of order in character class"
+  },
+  {
+    "pattern": "[\\400-\\1]",
+    "flags": "",
+    "message": "Invalid regular expression: /[\\400-\\1]/: Range out of order in character class"
+  },
+  {
+    "pattern": "[\\400-\\1]",
+    "flags": "d",
+    "message": "Invalid regular expression: /[\\400-\\1]/d: Range out of order in character class"
+  },
+  {
+    "pattern": "[\\8-\\1]",
+    "flags": "",
+    "message": "Invalid regular expression: /[\\8-\\1]/: Range out of order in character class"
+  },
+  {
+    "pattern": "[\\8-\\1]",
+    "flags": "d",
+    "message": "Invalid regular expression: /[\\8-\\1]/d: Range out of order in character class"
+  },
+  {
+    "pattern": "[\\cA-\\c@]",
+    "flags": "",
+    "message": "compiled"
+  },
+  {
+    "pattern": "[\\cA-\\c@]",
+    "flags": "d",
+    "message": "compiled"
+  },
+  {
+    "pattern": "[\\c]",
+    "flags": "",
+    "message": "compiled"
+  },
+  {
+    "pattern": "[\\c]",
+    "flags": "d",
+    "message": "compiled"
+  },
+  {
+    "pattern": "[\\c1-\\cA]",
+    "flags": "",
+    "message": "Invalid regular expression: /[\\c1-\\cA]/: Range out of order in character class"
+  },
+  {
+    "pattern": "[\\c1-\\cA]",
+    "flags": "d",
+    "message": "Invalid regular expression: /[\\c1-\\cA]/d: Range out of order in character class"
+  },
+  {
+    "pattern": "[\\c_-\\cA]",
+    "flags": "",
+    "message": "Invalid regular expression: /[\\c_-\\cA]/: Range out of order in character class"
+  },
+  {
+    "pattern": "[\\c_-\\cA]",
+    "flags": "d",
+    "message": "Invalid regular expression: /[\\c_-\\cA]/d: Range out of order in character class"
+  },
+  {
+    "pattern": "[\\07-\\1]",
+    "flags": "",
+    "message": "Invalid regular expression: /[\\07-\\1]/: Range out of order in character class"
+  },
+  {
+    "pattern": "[\\07-\\1]",
+    "flags": "d",
+    "message": "Invalid regular expression: /[\\07-\\1]/d: Range out of order in character class"
+  },
+  {
+    "pattern": "[\\18-\\2]",
+    "flags": "",
+    "message": "Invalid regular expression: /[\\18-\\2]/: Range out of order in character class"
+  },
+  {
+    "pattern": "[\\18-\\2]",
+    "flags": "d",
+    "message": "Invalid regular expression: /[\\18-\\2]/d: Range out of order in character class"
+  },
+  {
+    "pattern": "[\\u{61}-a]",
+    "flags": "",
+    "message": "Invalid regular expression: /[\\u{61}-a]/: Range out of order in character class"
+  },
+  {
+    "pattern": "[\\u{61}-a]",
+    "flags": "d",
+    "message": "Invalid regular expression: /[\\u{61}-a]/d: Range out of order in character class"
+  },
+  {
+    "pattern": "(?<a>x)(?<a>y",
+    "flags": "",
+    "message": "Invalid regular expression: /(?<a>x)(?<a>y/: Unterminated group"
+  },
+  {
+    "pattern": "(?<a>x)(?<a>y",
+    "flags": "d",
+    "message": "Invalid regular expression: /(?<a>x)(?<a>y/d: Unterminated group"
+  },
+  {
+    "pattern": "(?<a>(?<a>",
+    "flags": "",
+    "message": "Invalid regular expression: /(?<a>(?<a>/: Unterminated group"
+  },
+  {
+    "pattern": "(?<a>(?<a>",
+    "flags": "d",
+    "message": "Invalid regular expression: /(?<a>(?<a>/d: Unterminated group"
+  },
+  {
+    "pattern": "(?<a>x)(?<a>y)(",
+    "flags": "",
+    "message": "Invalid regular expression: /(?<a>x)(?<a>y)(/: Duplicate capture group name"
+  },
+  {
+    "pattern": "(?<a>x)(?<a>y)(",
+    "flags": "d",
+    "message": "Invalid regular expression: /(?<a>x)(?<a>y)(/d: Duplicate capture group name"
+  },
+  {
+    "pattern": "(?<a>x)(?<a>y))",
+    "flags": "",
+    "message": "Invalid regular expression: /(?<a>x)(?<a>y))/: Duplicate capture group name"
+  },
+  {
+    "pattern": "(?<a>x)(?<a>y))",
+    "flags": "d",
+    "message": "Invalid regular expression: /(?<a>x)(?<a>y))/d: Duplicate capture group name"
+  },
+  {
+    "pattern": "(?<a>x)(?<a>y)[",
+    "flags": "",
+    "message": "Invalid regular expression: /(?<a>x)(?<a>y)[/: Duplicate capture group name"
+  },
+  {
+    "pattern": "(?<a>x)(?<a>y)[",
+    "flags": "d",
+    "message": "Invalid regular expression: /(?<a>x)(?<a>y)[/d: Duplicate capture group name"
+  },
+  {
+    "pattern": "(?<a>x)(?<a>y)\\k<b>",
+    "flags": "",
+    "message": "Invalid regular expression: /(?<a>x)(?<a>y)\\k<b>/: Duplicate capture group name"
+  },
+  {
+    "pattern": "(?<a>x)(?<a>y)\\k<b>",
+    "flags": "d",
+    "message": "Invalid regular expression: /(?<a>x)(?<a>y)\\k<b>/d: Duplicate capture group name"
+  },
+  {
+    "pattern": "(?<=a){2,1}",
+    "flags": "",
+    "message": "Invalid regular expression: /(?<=a){2,1}/: numbers out of order in {} quantifier"
+  },
+  {
+    "pattern": "(?<=a){2,1}",
+    "flags": "d",
+    "message": "Invalid regular expression: /(?<=a){2,1}/d: numbers out of order in {} quantifier"
+  },
+  {
+    "pattern": "(?<=a){2}",
+    "flags": "",
+    "message": "Invalid regular expression: /(?<=a){2}/: Invalid quantifier"
+  },
+  {
+    "pattern": "(?<=a){2}",
+    "flags": "d",
+    "message": "Invalid regular expression: /(?<=a){2}/d: Invalid quantifier"
+  },
+  {
+    "pattern": "{2,1}",
+    "flags": "",
+    "message": "Invalid regular expression: /{2,1}/: Nothing to repeat"
+  },
+  {
+    "pattern": "{2,1}",
+    "flags": "d",
+    "message": "Invalid regular expression: /{2,1}/d: Nothing to repeat"
+  },
+  {
+    "pattern": "^{2,1}",
+    "flags": "",
+    "message": "Invalid regular expression: /^{2,1}/: Nothing to repeat"
+  },
+  {
+    "pattern": "^{2,1}",
+    "flags": "d",
+    "message": "Invalid regular expression: /^{2,1}/d: Nothing to repeat"
+  },
+  {
+    "pattern": "(?<!a){3,1}",
+    "flags": "",
+    "message": "Invalid regular expression: /(?<!a){3,1}/: numbers out of order in {} quantifier"
+  },
+  {
+    "pattern": "(?<!a){3,1}",
+    "flags": "d",
+    "message": "Invalid regular expression: /(?<!a){3,1}/d: numbers out of order in {} quantifier"
+  },
+  {
+    "pattern": "(?<a>x)\\k",
+    "flags": "",
+    "message": "Invalid regular expression: /(?<a>x)\\k/: Invalid named reference"
+  },
+  {
+    "pattern": "(?<a>x)\\k",
+    "flags": "d",
+    "message": "Invalid regular expression: /(?<a>x)\\k/d: Invalid named reference"
+  },
+  {
+    "pattern": "(?<a>x)\\ka",
+    "flags": "",
+    "message": "Invalid regular expression: /(?<a>x)\\ka/: Invalid named reference"
+  },
+  {
+    "pattern": "(?<a>x)\\ka",
+    "flags": "d",
+    "message": "Invalid regular expression: /(?<a>x)\\ka/d: Invalid named reference"
+  },
+  {
+    "pattern": "(?<a>x)\\k<",
+    "flags": "",
+    "message": "Invalid regular expression: /(?<a>x)\\k</: Invalid capture group name"
+  },
+  {
+    "pattern": "(?<a>x)\\k<",
+    "flags": "d",
+    "message": "Invalid regular expression: /(?<a>x)\\k</d: Invalid capture group name"
+  },
+  {
+    "pattern": "(?<a>x)\\k<1>",
+    "flags": "",
+    "message": "Invalid regular expression: /(?<a>x)\\k<1>/: Invalid capture group name"
+  },
+  {
+    "pattern": "(?<a>x)\\k<1>",
+    "flags": "d",
+    "message": "Invalid regular expression: /(?<a>x)\\k<1>/d: Invalid capture group name"
+  },
+  {
+    "pattern": "(?<a>x)[\\k]",
+    "flags": "",
+    "message": "Invalid regular expression: /(?<a>x)[\\k]/: Invalid escape"
+  },
+  {
+    "pattern": "(?<a>x)[\\k]",
+    "flags": "d",
+    "message": "Invalid regular expression: /(?<a>x)[\\k]/d: Invalid escape"
+  },
+  {
+    "pattern": "\\k",
+    "flags": "",
+    "message": "compiled"
+  },
+  {
+    "pattern": "\\k",
+    "flags": "d",
+    "message": "compiled"
+  },
+  {
+    "pattern": "[\\k]",
+    "flags": "",
+    "message": "compiled"
+  },
+  {
+    "pattern": "[\\k]",
+    "flags": "d",
+    "message": "compiled"
+  },
+  {
+    "pattern": "\\k<a",
+    "flags": "",
+    "message": "compiled"
+  },
+  {
+    "pattern": "\\k<a",
+    "flags": "d",
+    "message": "compiled"
+  },
+  {
+    "pattern": "(?<a>x)\\k<a",
+    "flags": "",
+    "message": "Invalid regular expression: /(?<a>x)\\k<a/: Invalid capture group name"
+  },
+  {
+    "pattern": "(?<a>x)\\k<a",
+    "flags": "d",
+    "message": "Invalid regular expression: /(?<a>x)\\k<a/d: Invalid capture group name"
+  },
+  {
+    "pattern": "\\k(?<a>x)",
+    "flags": "",
+    "message": "Invalid regular expression: /\\k(?<a>x)/: Invalid named reference"
+  },
+  {
+    "pattern": "\\k(?<a>x)",
+    "flags": "d",
+    "message": "Invalid regular expression: /\\k(?<a>x)/d: Invalid named reference"
+  },
+  {
+    "pattern": "[(?<a>]\\k",
+    "flags": "",
+    "message": "compiled"
+  },
+  {
+    "pattern": "[(?<a>]\\k",
+    "flags": "d",
+    "message": "compiled"
+  },
+  {
+    "pattern": "\\(?<a>x)\\k",
+    "flags": "",
+    "message": "Invalid regular expression: /\\(?<a>x)\\k/: Unmatched ')'"
+  },
+  {
+    "pattern": "\\(?<a>x)\\k",
+    "flags": "d",
+    "message": "Invalid regular expression: /\\(?<a>x)\\k/d: Unmatched ')'"
+  },
+  {
+    "pattern": "(?<a>x)\\k<b",
+    "flags": "",
+    "message": "Invalid regular expression: /(?<a>x)\\k<b/: Invalid capture group name"
+  },
+  {
+    "pattern": "(?<a>x)\\k<b",
+    "flags": "d",
+    "message": "Invalid regular expression: /(?<a>x)\\k<b/d: Invalid capture group name"
+  },
+  {
+    "pattern": "(?<=x)\\k(?<a>y)",
+    "flags": "",
+    "message": "Invalid regular expression: /(?<=x)\\k(?<a>y)/: Invalid named reference"
+  },
+  {
+    "pattern": "(?<=x)\\k(?<a>y)",
+    "flags": "d",
+    "message": "Invalid regular expression: /(?<=x)\\k(?<a>y)/d: Invalid named reference"
+  }
+]

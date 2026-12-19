@@ -1,0 +1,5 @@
+{
+  "error": "Invalid regular expression: /^[z-a]/([^/.]+)[^/]*$/d: Range out of order in character class",
+  "thrown": "Error",
+  "probeFacts": []
+}

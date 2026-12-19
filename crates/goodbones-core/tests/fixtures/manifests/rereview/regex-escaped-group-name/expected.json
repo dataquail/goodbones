@@ -1,0 +1,5 @@
+{
+  "error": "Invalid regular expression: /(?<\\u0061>a)(?<a>b)/: Duplicate capture group name",
+  "thrown": "Error",
+  "probeFacts": []
+}

@@ -1,0 +1,27 @@
+# e2e: manifest formats > reports the same thing as yaml, json and a module
+resolve:
+  scopes:
+    - files: ""
+      language: typescript
+      options:
+        tsconfig: tsconfig.json
+  unresolved: off
+defs:
+  no-state:
+    message: "`{name}` puts state in the View."
+    subject: calls
+    match: use[A-Z]*
+    allow:
+      - useAtomValue
+tree:
+  src/:
+    message: src/ may reach only itself.
+    layout: open
+    imports:
+      message: src/ may reach only itself.
+      allow:
+        - src/**
+    children:
+      "*.view.ts":
+        members:
+          - use: no-state

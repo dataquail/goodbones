@@ -1,0 +1,8 @@
+resolve:
+  scopes:
+    - files: "^lib/"
+      language: cobol
+    - files: "**/*.ts"
+      language: typescript
+tree:
+  src/: { layout: open }

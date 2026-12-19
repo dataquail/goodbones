@@ -1,0 +1,96 @@
+{
+  "files": [
+    "architecture.yaml"
+  ],
+  "config": {
+    "resolve": {
+      "scopes": [
+        {
+          "files": "^src/",
+          "language": "typescript",
+          "options": {
+            "extensions": [
+              ".ts"
+            ],
+            "tsconfig": "tsconfig.json"
+          }
+        }
+      ]
+    },
+    "tree": {
+      "src/": {
+        "layout": "open",
+        "members": [
+          {
+            "message": "m",
+            "subject": "members",
+            "declares": [
+              "type",
+              "interface"
+            ],
+            "match": "I*"
+          }
+        ]
+      }
+    }
+  },
+  "notices": [
+    "resolve.extensions on `resolve` itself is deprecated: these are TypeScript resolver options, and belong in a TypeScript scope's `options`.",
+    "resolve.scopes[0] names a `tsconfig` with no `language`. That shape is deprecated: write { files, language: \"typescript\", options: { tsconfig } }.",
+    "\"src/\" has a members rule with `subject: \"type-members\"`. That name is deprecated: write `subject: \"members\", declares: [\"type\", \"interface\"]`."
+  ],
+  "lowered": {
+    "imports": [],
+    "exports": [],
+    "members": [
+      {
+        "name": "src/members-0",
+        "message": "m",
+        "probe": {
+          "from": "src/zzprobe.ts",
+          "name": "IZzProbe",
+          "declares": "type"
+        },
+        "from": "^src/",
+        "subject": "members",
+        "declares": [
+          "type",
+          "interface"
+        ],
+        "match": [
+          "^I[^/]*$"
+        ]
+      }
+    ],
+    "surface": [],
+    "graph": {
+      "cycles": [],
+      "orphans": [],
+      "reach": []
+    },
+    "adoption": {
+      "unrestricted": [],
+      "partial": []
+    },
+    "structure": {
+      "roots": [],
+      "folders": [
+        {
+          "name": "src/layout",
+          "message": "This folder does not admit that file.",
+          "probe": {
+            "path": "src/zzprobe-stray.ts"
+          },
+          "folder": "^src$",
+          "files": [
+            "^.*$"
+          ]
+        }
+      ],
+      "parity": [],
+      "naming": []
+    },
+    "refusals": []
+  },
+  "probeFacts": []
+}

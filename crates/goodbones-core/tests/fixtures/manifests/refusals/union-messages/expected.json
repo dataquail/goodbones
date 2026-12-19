@@ -1,0 +1,7 @@
+{
+  "files": [
+    "architecture.yaml"
+  ],
+  "error": "architecture.yaml: the manifest does not decode:\n  architecture.yaml:8:5  exports[0].module: Expected string | array, got 5\n  architecture.yaml:9:5  exports[0].fix: Expected \"subpath-namespace-import\", got \"other\"\n  architecture.yaml:14:16  graph.cycles[0].within[0]: Expected string, got 1\n  architecture.yaml:17:23  tree[\"src/\"].name.like: Unexpected key with value 2\n  architecture.yaml:17:13  tree[\"src/\"].name.regex: Expected string, got 1\n  architecture.yaml:17:13  tree[\"src/\"].name.regex: Unexpected key with value 1\n  architecture.yaml:17:23  tree[\"src/\"].name.like: Expected string, got 2\n  architecture.yaml:21:23  tree[\"src/\"].surface[0].convention.pattern: Unexpected key with value \"x\"\n  architecture.yaml:21:9  tree[\"src/\"].surface[0].convention.regex: Missing key\n  architecture.yaml:22:18  tree[\"src/\"].surface[0].count.min: Expected a finite number, got Infinity",
+  "probeFacts": []
+}

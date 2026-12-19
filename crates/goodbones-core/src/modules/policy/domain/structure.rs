@@ -1,0 +1,334 @@
+//! The `structure` family, compiled. Evaluation over a walked tree is #166's; the layout check
+//! here is the part of `evaluateStructure` its probe needs.
+
+use crate::kernel::errors::PatternInvalid;
+use crate::kernel::js_regex::JsRegex;
+use crate::modules::manifest::domain::lower::ANY_FILE;
+use crate::modules::manifest::domain::rules::{PatternList, StructureConfig};
+use crate::modules::policy::domain::patterns::{any_matches, compile_patterns};
+
+#[derive(Debug, Clone)]
+pub struct CompiledStructureRoot {
+    pub name: String,
+    pub message: String,
+    pub path: Vec<JsRegex>,
+    pub probe: String,
+}
+
+#[derive(Debug, Clone)]
+pub struct CompiledStructureFolder {
+    pub name: String,
+    pub message: String,
+    pub folder: Vec<JsRegex>,
+    pub files: Vec<JsRegex>,
+    pub probe: String,
+}
+
+#[derive(Debug, Clone)]
+pub struct CompiledStructureParity {
+    pub name: String,
+    pub message: String,
+    pub file: Vec<JsRegex>,
+    pub file_not: Vec<JsRegex>,
+    pub requires: Vec<String>,
+    pub probe: String,
+}
+
+#[derive(Debug, Clone)]
+pub struct CompiledStructureNaming {
+    pub name: String,
+    pub message: String,
+    pub file: Vec<JsRegex>,
+    pub file_not: Vec<JsRegex>,
+    pub subject: usize,
+    pub convention: Option<JsRegex>,
+    pub same_as: Option<usize>,
+    pub probe: String,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct CompiledStructure {
+    pub roots: Vec<CompiledStructureRoot>,
+    pub folders: Vec<CompiledStructureFolder>,
+    pub parity: Vec<CompiledStructureParity>,
+    pub naming: Vec<CompiledStructureNaming>,
+}
+
+pub fn compile_structure(config: &StructureConfig) -> Result<CompiledStructure, PatternInvalid> {
+    let roots = config
+        .roots
+        .iter()
+        .map(|rule| {
+            Ok(CompiledStructureRoot {
+                name: rule.name.clone(),
+                message: rule.message.clone(),
+                path: compile_patterns(&rule.name, "path", Some(&rule.path))?,
+                probe: rule.probe.path.clone(),
+            })
+        })
+        .collect::<Result<_, PatternInvalid>>()?;
+    let folders = config
+        .folders
+        .iter()
+        .map(|rule| {
+            Ok(CompiledStructureFolder {
+                name: rule.name.clone(),
+                message: rule.message.clone(),
+                folder: compile_patterns(&rule.name, "folder", Some(&rule.folder))?,
+                files: compile_patterns(&rule.name, "files", Some(&rule.files))?,
+                probe: rule.probe.path.clone(),
+            })
+        })
+        .collect::<Result<_, PatternInvalid>>()?;
+    let parity = config
+        .parity
+        .iter()
+        .map(|rule| {
+            Ok(CompiledStructureParity {
+                name: rule.name.clone(),
+                message: rule.message.clone(),
+                file: compile_patterns(&rule.name, "file", Some(&rule.file))?,
+                file_not: compile_patterns(&rule.name, "fileNot", rule.file_not.as_ref())?,
+                requires: rule.requires.clone(),
+                probe: rule.probe.path.clone(),
+            })
+        })
+        .collect::<Result<_, PatternInvalid>>()?;
+    let naming = config
+        .naming
+        .iter()
+        .map(|rule| {
+            let convention = rule.convention.clone().map(PatternList::One);
+            Ok(CompiledStructureNaming {
+                name: rule.name.clone(),
+                message: rule.message.clone(),
+                file: compile_patterns(&rule.name, "file", Some(&rule.file))?,
+                file_not: compile_patterns(&rule.name, "fileNot", rule.file_not.as_ref())?,
+                subject: rule.subject,
+                convention: compile_patterns(&rule.name, "convention", convention.as_ref())?
+                    .into_iter()
+                    .next(),
+                same_as: rule.same_as,
+                probe: rule.probe.path.clone(),
+            })
+        })
+        .collect::<Result<_, PatternInvalid>>()?;
+    Ok(CompiledStructure {
+        roots,
+        folders,
+        parity,
+        naming,
+    })
+}
+
+pub fn dirname_of(file: &str) -> &str {
+    file.rfind('/')
+        .and_then(|cut| file.get(..cut))
+        .unwrap_or("")
+}
+
+pub fn basename_of(file: &str) -> &str {
+    file.rfind('/')
+        .and_then(|cut| file.get(cut + 1..))
+        .unwrap_or(file)
+}
+
+fn base_of(basename: &str) -> &str {
+    match basename.rfind('.') {
+        Some(cut) if cut > 0 => basename.get(..cut).unwrap_or(basename),
+        _ => basename,
+    }
+}
+
+fn resolve_sibling(folder: &str, relative: &str) -> String {
+    let mut segments: Vec<&str> = if folder.is_empty() {
+        Vec::new()
+    } else {
+        folder.split('/').collect()
+    };
+    for segment in relative.split('/') {
+        if segment == ".." {
+            segments.pop();
+        } else if segment != "." && !segment.is_empty() {
+            segments.push(segment);
+        }
+    }
+    segments.join("/")
+}
+
+/// `siblingsOf`: each template, `{base}` filled, resolved against the file's folder.
+pub fn siblings_of(templates: &[String], file: &str) -> Vec<String> {
+    let base = base_of(basename_of(file));
+    let folder = dirname_of(file);
+    templates
+        .iter()
+        .map(|template| resolve_sibling(folder, &template.replace("{base}", base)))
+        .collect()
+}
+
+/// What a naming rule read off a file: the subject, and what it must equal.
+pub struct NamingMatch {
+    pub subject: String,
+    pub expected: Option<String>,
+    pub comparing: bool,
+}
+
+pub fn first_naming_match(rule: &CompiledStructureNaming, file: &str) -> Option<NamingMatch> {
+    rule.file.iter().find_map(|pattern| {
+        let found = pattern.exec(file)?;
+        let subject = found.get(rule.subject).cloned().flatten()?;
+        Some(NamingMatch {
+            subject,
+            expected: rule
+                .same_as
+                .and_then(|index| found.get(index).cloned().flatten()),
+            comparing: rule.same_as.is_some(),
+        })
+    })
+}
+
+pub fn naming_satisfied(rule: &CompiledStructureNaming, named: &NamingMatch) -> bool {
+    if named.comparing {
+        return named.expected.as_ref() == Some(&named.subject);
+    }
+    rule.convention
+        .as_ref()
+        .is_none_or(|convention| convention.test(&named.subject))
+}
+
+/// The layout half of `evaluateStructure`: which folder or root rule names this file, if any.
+pub fn layout_rule_reporting<'s>(structure: &'s CompiledStructure, file: &str) -> Option<&'s str> {
+    let folder = dirname_of(file);
+    let basename = basename_of(file);
+    let governing: Vec<&CompiledStructureFolder> = structure
+        .folders
+        .iter()
+        .filter(|rule| any_matches(&rule.folder, folder))
+        .collect();
+    if let Some(first) = governing.first() {
+        if governing
+            .iter()
+            .any(|rule| any_matches(&rule.files, basename))
+        {
+            return None;
+        }
+        return Some(&first.name);
+    }
+    structure
+        .roots
+        .iter()
+        .find(|root| any_matches(&root.path, file))
+        .map(|root| root.name.as_str())
+}
+
+/// What `evaluateStructure` reports for a file with parity left out (so no file system is
+/// consulted): the names of the naming rules it breaks, then the layout rule, if any.
+pub fn rules_reporting_without_parity<'s>(
+    structure: &'s CompiledStructure,
+    file: &str,
+) -> Vec<&'s str> {
+    let mut out: Vec<&str> = structure
+        .naming
+        .iter()
+        .filter(|rule| {
+            !any_matches(&rule.file_not, file)
+                && first_naming_match(rule, file)
+                    .is_some_and(|named| !naming_satisfied(rule, &named))
+        })
+        .map(|rule| rule.name.as_str())
+        .collect();
+    out.extend(layout_rule_reporting(structure, file));
+    out
+}
+
+/// Every naming, parity, folder and root rule must report its own probe.
+pub fn structure_rules_failing_their_probe(structure: &CompiledStructure) -> Vec<String> {
+    let mut failing = Vec::new();
+    for rule in &structure.naming {
+        let named = first_naming_match(rule, &rule.probe);
+        if named.is_none_or(|named| naming_satisfied(rule, &named))
+            || any_matches(&rule.file_not, &rule.probe)
+        {
+            failing.push(rule.name.clone());
+        }
+    }
+    for rule in &structure.parity {
+        let selects =
+            any_matches(&rule.file, &rule.probe) && !any_matches(&rule.file_not, &rule.probe);
+        let demands = siblings_of(&rule.requires, &rule.probe)
+            .iter()
+            .any(|one| !one.is_empty());
+        if !selects || !demands {
+            failing.push(rule.name.clone());
+        }
+    }
+    // As the TypeScript check does: a folder rule's probe passes when anything but parity
+    // reports it, a naming rule included.
+    for rule in &structure.folders {
+        if rule
+            .files
+            .iter()
+            .any(|pattern| pattern.source() == ANY_FILE)
+        {
+            continue;
+        }
+        let governs = any_matches(&rule.folder, dirname_of(&rule.probe));
+        if !governs || rules_reporting_without_parity(structure, &rule.probe).is_empty() {
+            failing.push(rule.name.clone());
+        }
+    }
+    for rule in &structure.roots {
+        if !rules_reporting_without_parity(structure, &rule.probe).contains(&rule.name.as_str()) {
+            failing.push(rule.name.clone());
+        }
+    }
+    failing
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{
+        CompiledStructure, CompiledStructureFolder, CompiledStructureNaming,
+        structure_rules_failing_their_probe,
+    };
+    use crate::kernel::js_regex::JsRegex;
+
+    fn regex(source: &str) -> JsRegex {
+        JsRegex::new(source).unwrap()
+    }
+
+    #[test]
+    fn a_folder_probe_a_naming_rule_reports_is_not_vacuous() {
+        // Two folder rules govern `src`, and one admits the probe's name, so the layout says
+        // nothing; the naming rule reports it, which is enough, as it is in the TypeScript check.
+        let folder = |name: &str, files: &str| CompiledStructureFolder {
+            name: name.to_owned(),
+            message: String::new(),
+            folder: vec![regex("^src$")],
+            files: vec![regex(files)],
+            probe: "src/zzprobe-stray.ts".to_owned(),
+        };
+        let mut structure = CompiledStructure {
+            folders: vec![
+                folder("src/layout", "^index\\.ts$"),
+                folder("src/other", "^.*\\.ts$"),
+            ],
+            ..CompiledStructure::default()
+        };
+        assert_eq!(
+            structure_rules_failing_their_probe(&structure),
+            ["src/layout", "src/other"]
+        );
+        structure.naming.push(CompiledStructureNaming {
+            name: "src/naming".to_owned(),
+            message: String::new(),
+            file: vec![regex("^src/([^/.]+)[^/]*$")],
+            file_not: Vec::new(),
+            subject: 1,
+            convention: Some(regex("^[a-z]+$")),
+            same_as: None,
+            probe: "src/zzProbe.ts".to_owned(),
+        });
+        assert!(structure_rules_failing_their_probe(&structure).is_empty());
+    }
+}

@@ -1,0 +1,5 @@
+{
+  "error": ".: more than one architecture manifest is present (architecture.yaml, architecture.json), and only one can be the policy. Delete the others, or name one with ARCHITECTURE_CONFIG.",
+  "thrown": "ConfigInvalid",
+  "probeFacts": []
+}

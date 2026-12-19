@@ -1,0 +1,953 @@
+//! A manifest is a tree of nodes keyed by path pattern, where everything the architecture says
+//! about a part of the tree is written at that part of the tree. This is its vocabulary, its
+//! decoder, and the seam through which a family the core does not own claims its own keys.
+
+use std::any::Any;
+
+use indexmap::IndexMap;
+use serde::{Deserialize, Serialize};
+
+use crate::kernel::errors::ConfigInvalid;
+use crate::kernel::facts::{BindingKind, DeclarationKind, MemberSubject};
+use crate::kernel::manifest_path::{ManifestLocator, Segment, render_manifest_path};
+use crate::kernel::paths;
+use crate::kernel::value::{Object, Value, json_quote};
+use crate::modules::manifest::domain::expand::{Substitution, expand_manifest, origin_of};
+use crate::modules::manifest::domain::schema::{Issue, Schema, check, optional, required};
+use crate::ports::ExportFix;
+#[cfg(doc)]
+use crate::ports::ResolveScope;
+
+/// One glob, or several.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum Globs {
+    One(String),
+    Many(Vec<String>),
+}
+
+impl Globs {
+    /// `globsOf`.
+    pub fn list(&self) -> Vec<String> {
+        match self {
+            Globs::One(one) => vec![one.clone()],
+            Globs::Many(many) => many.clone(),
+        }
+    }
+}
+
+/// A prohibition: `match`/`matchNot` describe the target, `except` the importers it does not
+/// apply to.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Denial {
+    #[serde(rename = "match")]
+    pub match_: Globs,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub match_not: Option<Globs>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub except: Option<Globs>,
+    pub message: String,
+}
+
+/// Outbound: what this part of the tree may reach.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct ImportsSpec {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub message: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub allow: Option<Globs>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub external: Option<Vec<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub deny: Option<Vec<Denial>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reset: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unrestricted: Option<bool>,
+}
+
+/// Inbound: who may reach this part of the tree.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ImportedBySpec {
+    pub message: String,
+    pub allow: Globs,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub match_not: Option<Globs>,
+}
+
+/// What shape the variable part of a name must have.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum NamingSpec {
+    Convention(String),
+    Regex {
+        regex: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        message: Option<String>,
+    },
+    Like {
+        like: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        message: Option<String>,
+    },
+}
+
+/// An authored probe for a `members` rule.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct MembersProbeSpec {
+    pub source: String,
+    pub name: String,
+}
+
+/// Which names a file may declare or call.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MembersSpec {
+    pub message: String,
+    pub subject: MemberSubject,
+    #[serde(default, rename = "in", skip_serializing_if = "Option::is_none")]
+    pub in_: Option<Globs>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub declares: Option<Vec<DeclarationKind>>,
+    #[serde(default, rename = "match", skip_serializing_if = "Option::is_none")]
+    pub match_: Option<Globs>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub match_not: Option<Globs>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub allow: Option<Globs>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub probe: Option<MembersProbeSpec>,
+}
+
+/// A `surface` rule's naming demand.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum SurfaceConvention {
+    Named(String),
+    Regex { regex: String },
+}
+
+/// How many selected sites a file may have.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Count {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub min: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max: Option<f64>,
+}
+
+/// An authored probe for a `surface` rule.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SourceProbeSpec {
+    pub source: String,
+}
+
+/// What a file may export.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SurfaceSpec {
+    pub message: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kinds: Option<Vec<BindingKind>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub declares: Option<Vec<DeclarationKind>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reexport: Option<bool>,
+    #[serde(default, rename = "match", skip_serializing_if = "Option::is_none")]
+    pub match_: Option<Globs>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub match_not: Option<Globs>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub forbid: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub allow: Option<Globs>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub convention: Option<SurfaceConvention>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub count: Option<Count>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub except: Option<Globs>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub probe: Option<SourceProbeSpec>,
+}
+
+/// An authored probe for an `exports` restriction.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ExportProbeSpec {
+    pub source: String,
+    pub symbol: String,
+}
+
+/// Which importers may name a given exported symbol.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ExportRestriction {
+    pub name: String,
+    pub message: String,
+    pub module: Globs,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub symbols: Option<Vec<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kinds: Option<Vec<BindingKind>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub except: Option<Globs>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fix: Option<ExportFix>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub probe: Option<ExportProbeSpec>,
+}
+
+/// One node of the tree.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ManifestNode {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub message: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub partial: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub layout: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<NamingSpec>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub imports: Option<ImportsSpec>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub imported_by: Option<ImportedBySpec>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub members: Option<Vec<MembersSpec>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub surface: Option<Vec<SurfaceSpec>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub requires: Option<Vec<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub requires_not: Option<Vec<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub children: Option<IndexMap<String, ManifestNode>>,
+}
+
+impl ManifestNode {
+    pub fn is_open(&self) -> bool {
+        self.layout.as_deref() == Some("open")
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GraphCyclesSpec {
+    pub name: String,
+    pub message: String,
+    pub within: Globs,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub within_not: Option<Globs>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GraphOrphansSpec {
+    pub name: String,
+    pub message: String,
+    pub within: Globs,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub within_not: Option<Globs>,
+    pub entry: Globs,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GraphReachSpec {
+    pub name: String,
+    pub message: String,
+    pub from: Globs,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub from_not: Option<Globs>,
+    pub to: Globs,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub to_not: Option<Globs>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub via: Option<Globs>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct GraphSpec {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cycles: Option<Vec<GraphCyclesSpec>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub orphans: Option<Vec<GraphOrphansSpec>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reach: Option<Vec<GraphReachSpec>>,
+}
+
+/// A number per family; absent families say nothing.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct PerFamily {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub imports: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub structure: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub members: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub surface: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub graph: Option<f64>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct ConformanceCeilings {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub residue: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub vacant: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub slack: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub concentration: Option<f64>,
+}
+
+/// Ratchets on the policy itself.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct LimitsSpec {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unrestricted: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub partial: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub coverage: Option<PerFamily>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unreached: Option<PerFamily>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub conformance: Option<ConformanceCeilings>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub outside: Option<Globs>,
+}
+
+/// One `resolve.scopes` entry as the manifest writes it. `files` stays a string through
+/// decoding: the TypeScript engine compiles it only once the scope's language is found
+/// (`routesOf`), and a bad one is refused there, so the loader compiles it into the port's
+/// [`ResolveScope`] at the same point.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ResolveScopeSpec {
+    pub files: String,
+    pub language: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub options: Option<serde_json::Value>,
+}
+
+/// How an import specifier becomes a file.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ResolveConfig {
+    pub scopes: Vec<ResolveScopeSpec>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unresolved: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ignore_unresolved: Option<Vec<String>>,
+}
+
+/// The manifest the core decodes: every key but those a family the core does not own claims.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Manifest {
+    pub resolve: ResolveConfig,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub baseline: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub deny: Option<Vec<Denial>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub exports: Option<Vec<ExportRestriction>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub graph: Option<GraphSpec>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub limits: Option<LimitsSpec>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub aliases: Option<IndexMap<String, String>>,
+    pub tree: IndexMap<String, ManifestNode>,
+}
+
+const CONVENTIONS: &[&str] = &["kebab-case", "camelCase", "PascalCase", "snake_case"];
+const DECLARATION_KINDS: &[&str] = &[
+    "function",
+    "class",
+    "variable",
+    "type",
+    "interface",
+    "enum",
+    "expression",
+    "other",
+];
+const BINDING_KINDS: &[&str] = &["named", "default", "namespace"];
+
+fn globs() -> Schema {
+    Schema::Union(vec![
+        Schema::String,
+        Schema::Array(Box::new(Schema::String)),
+    ])
+}
+
+fn strings() -> Schema {
+    Schema::Array(Box::new(Schema::String))
+}
+
+fn array(item: Schema) -> Schema {
+    Schema::Array(Box::new(item))
+}
+
+fn denial() -> Schema {
+    Schema::Struct(vec![
+        required("match", globs()),
+        optional("matchNot", globs()),
+        optional("except", globs()),
+        required("message", Schema::String),
+    ])
+}
+
+fn node_schema() -> Schema {
+    let naming = Schema::Union(vec![
+        Schema::Literals(CONVENTIONS),
+        Schema::Struct(vec![
+            required("regex", Schema::String),
+            optional("message", Schema::String),
+        ]),
+        Schema::Struct(vec![
+            required("like", Schema::String),
+            optional("message", Schema::String),
+        ]),
+    ]);
+    let imports = Schema::Struct(vec![
+        optional("message", Schema::String),
+        optional("allow", globs()),
+        optional("external", strings()),
+        optional("deny", array(denial())),
+        optional("reset", Schema::Boolean),
+        optional("unrestricted", Schema::Boolean),
+    ]);
+    let imported_by = Schema::Struct(vec![
+        required("message", Schema::String),
+        required("allow", globs()),
+        optional("matchNot", globs()),
+    ]);
+    let members = Schema::Struct(vec![
+        required("message", Schema::String),
+        required("subject", Schema::Literals(&["members", "calls"])),
+        optional("in", globs()),
+        optional("declares", array(Schema::Literals(DECLARATION_KINDS))),
+        optional("match", globs()),
+        optional("matchNot", globs()),
+        optional("allow", globs()),
+        optional(
+            "probe",
+            Schema::Struct(vec![
+                required("source", Schema::String),
+                required("name", Schema::String),
+            ]),
+        ),
+    ]);
+    let surface = Schema::Struct(vec![
+        required("message", Schema::String),
+        optional("kinds", array(Schema::Literals(BINDING_KINDS))),
+        optional("declares", array(Schema::Literals(DECLARATION_KINDS))),
+        optional("reexport", Schema::Boolean),
+        optional("match", globs()),
+        optional("matchNot", globs()),
+        optional("forbid", Schema::Boolean),
+        optional("allow", globs()),
+        optional(
+            "convention",
+            Schema::Union(vec![
+                Schema::Literals(CONVENTIONS),
+                Schema::Struct(vec![required("regex", Schema::String)]),
+            ]),
+        ),
+        optional(
+            "count",
+            Schema::Struct(vec![
+                optional("min", Schema::Finite),
+                optional("max", Schema::Finite),
+            ]),
+        ),
+        optional("except", globs()),
+        optional(
+            "probe",
+            Schema::Struct(vec![required("source", Schema::String)]),
+        ),
+    ]);
+    Schema::Struct(vec![
+        optional("message", Schema::String),
+        optional("partial", Schema::Boolean),
+        optional("layout", Schema::Literals(&["open"])),
+        optional("name", naming),
+        optional("imports", imports),
+        optional("importedBy", imported_by),
+        optional("members", array(members)),
+        optional("surface", array(surface)),
+        optional("requires", strings()),
+        optional("requiresNot", strings()),
+        optional(
+            "children",
+            Schema::Record(Box::new(Schema::Lazy(node_schema))),
+        ),
+    ])
+}
+
+fn per_family() -> Schema {
+    Schema::Struct(vec![
+        optional("imports", Schema::Finite),
+        optional("structure", Schema::Finite),
+        optional("members", Schema::Finite),
+        optional("surface", Schema::Finite),
+        optional("graph", Schema::Finite),
+    ])
+}
+
+/// The manifest's schema, as `Manifest` in `packages/core/src/manifest/manifest.ts` states it.
+pub fn manifest_schema() -> Schema {
+    let scope = Schema::Struct(vec![
+        required("files", Schema::String),
+        required("language", Schema::String),
+        optional("options", Schema::Unknown),
+    ]);
+    let resolve = Schema::Struct(vec![
+        required("scopes", array(scope)),
+        optional("unresolved", Schema::Literals(&["error", "off"])),
+        optional("ignoreUnresolved", strings()),
+    ]);
+    let export_restriction = Schema::Struct(vec![
+        required("name", Schema::String),
+        required("message", Schema::String),
+        required("module", globs()),
+        optional("symbols", strings()),
+        optional("kinds", array(Schema::Literals(BINDING_KINDS))),
+        optional("except", globs()),
+        optional("fix", Schema::Literals(&["subpath-namespace-import"])),
+        optional(
+            "probe",
+            Schema::Struct(vec![
+                required("source", Schema::String),
+                required("symbol", Schema::String),
+            ]),
+        ),
+    ]);
+    let cycles = Schema::Struct(vec![
+        required("name", Schema::String),
+        required("message", Schema::String),
+        required("within", globs()),
+        optional("withinNot", globs()),
+    ]);
+    let orphans = Schema::Struct(vec![
+        required("name", Schema::String),
+        required("message", Schema::String),
+        required("within", globs()),
+        optional("withinNot", globs()),
+        required("entry", globs()),
+    ]);
+    let reach = Schema::Struct(vec![
+        required("name", Schema::String),
+        required("message", Schema::String),
+        required("from", globs()),
+        optional("fromNot", globs()),
+        required("to", globs()),
+        optional("toNot", globs()),
+        optional("via", globs()),
+    ]);
+    let graph = Schema::Struct(vec![
+        optional("cycles", array(cycles)),
+        optional("orphans", array(orphans)),
+        optional("reach", array(reach)),
+    ]);
+    let limits = Schema::Struct(vec![
+        optional("unrestricted", Schema::Finite),
+        optional("partial", Schema::Finite),
+        optional("coverage", per_family()),
+        optional("unreached", per_family()),
+        optional(
+            "conformance",
+            Schema::Struct(vec![
+                optional("residue", Schema::Finite),
+                optional("vacant", Schema::Finite),
+                optional("slack", Schema::Finite),
+                optional("concentration", Schema::Finite),
+            ]),
+        ),
+        optional("outside", globs()),
+    ]);
+    Schema::Struct(vec![
+        required("resolve", resolve),
+        optional("baseline", Schema::String),
+        optional("deny", array(denial())),
+        optional("exports", array(export_restriction)),
+        optional("graph", graph),
+        optional("limits", limits),
+        optional("aliases", Schema::Record(Box::new(Schema::String))),
+        required("tree", Schema::Record(Box::new(Schema::Lazy(node_schema)))),
+    ])
+}
+
+/// Renders one issue the way the core's decoder does: the position, the path, and the `use` it
+/// came through.
+pub type Describe<'a> = dyn Fn(&[Segment], &str) -> String + 'a;
+
+/// The decode half of a family the core does not own: the top-level keys it claims, and how it
+/// decodes them. The load half is `PolicyExtension` in the policy module.
+pub trait ManifestExtension {
+    /// Names the family in errors, and keys what it loads.
+    fn id(&self) -> &str;
+    /// The top-level keys of the manifest this family owns.
+    fn manifest_keys(&self) -> Vec<String>;
+    /// Decodes the claimed keys that were present, after `include` and `defs`/`use`. Failure is a
+    /// list of lines rendered through `describe`.
+    fn decode(&self, slice: &Object, describe: &Describe<'_>) -> Result<Box<dyn Any>, Vec<String>>;
+}
+
+/// A family the host knows of but could not load: the keys it would claim, and what to install.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct UninstalledExtension {
+    pub manifest_keys: Vec<String>,
+    pub install: String,
+}
+
+/// What `decode_manifest` hands back.
+pub struct DecodedManifest {
+    pub manifest: Manifest,
+    /// What each family the core does not own decoded, by the extension's id.
+    pub extensions: Vec<(String, Box<dyn Any>)>,
+    /// Forms that still load but are on their way out.
+    pub notices: Vec<String>,
+    /// Every `use` the expansion replaced.
+    pub substitutions: Vec<Substitution>,
+}
+
+const LEGACY_RESOLVER_OPTIONS: [&str; 3] = ["extensions", "conditionNames", "mainFields"];
+
+/// Until the beta ends, `{ files, tsconfig }` reads as a TypeScript scope with
+/// `options: { tsconfig }`, and resolver options on `resolve` itself fold into every TypeScript
+/// scope. Rewritten on the raw input.
+fn normalize_legacy_resolve(input: Value) -> (Value, Vec<String>) {
+    let Value::Object(mut root) = input else {
+        return (input, Vec::new());
+    };
+    let Some(Value::Object(resolve)) = root.get("resolve").cloned() else {
+        return (Value::Object(root), Vec::new());
+    };
+    let Some(Value::Array(raw_scopes)) = resolve.get("scopes").cloned() else {
+        return (Value::Object(root), Vec::new());
+    };
+    let mut notices = Vec::new();
+    let hoisted: Object = LEGACY_RESOLVER_OPTIONS
+        .iter()
+        .filter_map(|key| {
+            resolve
+                .get(key)
+                .map(|value| ((*key).to_owned(), value.clone()))
+        })
+        .collect();
+    if !hoisted.is_empty() {
+        let keys: Vec<&str> = hoisted.keys().map(String::as_str).collect();
+        notices.push(format!(
+            "resolve.{} on `resolve` itself is deprecated: these are TypeScript resolver options, and belong in a TypeScript scope's `options`.",
+            keys.join(", resolve.")
+        ));
+    }
+    let mut scopes = Vec::new();
+    for (index, scope) in raw_scopes.into_iter().enumerate() {
+        let Value::Object(scope) = scope else {
+            scopes.push(scope);
+            continue;
+        };
+        let tsconfig = scope.get("tsconfig").cloned();
+        if tsconfig.is_none() || scope.contains_key("language") {
+            let typescript = scope.get("language") == Some(&Value::String("typescript".to_owned()));
+            match scope.get("options") {
+                Some(Value::Object(options)) if typescript && !hoisted.is_empty() => {
+                    let mut merged = hoisted.clone();
+                    for (key, value) in options.iter() {
+                        merged.insert(key.clone(), value.clone());
+                    }
+                    let mut rewritten = scope.clone();
+                    rewritten.insert("options", Value::Object(merged));
+                    scopes.push(Value::Object(rewritten));
+                }
+                _ => scopes.push(Value::Object(scope)),
+            }
+            continue;
+        }
+        notices.push(format!(
+            "resolve.scopes[{index}] names a `tsconfig` with no `language`. That shape is deprecated: write {{ files, language: \"typescript\", options: {{ tsconfig }} }}."
+        ));
+        let mut rest = scope.clone();
+        rest.remove("tsconfig");
+        rest.insert("language", Value::String("typescript".to_owned()));
+        let mut options = hoisted.clone();
+        if let Some(tsconfig) = tsconfig {
+            options.insert("tsconfig", tsconfig);
+        }
+        rest.insert("options", Value::Object(options));
+        scopes.push(Value::Object(rest));
+    }
+    let mut rest_of_resolve = resolve;
+    for key in LEGACY_RESOLVER_OPTIONS {
+        rest_of_resolve.remove(key);
+    }
+    rest_of_resolve.insert("scopes", Value::Array(scopes));
+    root.insert("resolve", Value::Object(rest_of_resolve));
+    (Value::Object(root), notices)
+}
+
+/// Until the beta ends, `subject: "type-members"` reads as `subject: "members"` with
+/// `declares: ["type", "interface"]`.
+fn normalize_legacy_members(input: Value) -> (Value, Vec<String>) {
+    let Value::Object(mut root) = input else {
+        return (input, Vec::new());
+    };
+    let Some(Value::Object(tree)) = root.get("tree").cloned() else {
+        return (Value::Object(root), Vec::new());
+    };
+    fn node(key: &str, value: &Object, notices: &mut Vec<String>) -> Object {
+        let mut out = value.clone();
+        if let Some(Value::Array(members)) = value.get("members") {
+            let rewritten: Vec<Value> = members
+                .iter()
+                .map(|spec| match spec {
+                    Value::Object(spec)
+                        if spec.get("subject")
+                            == Some(&Value::String("type-members".to_owned())) =>
+                    {
+                        notices.push(format!(
+                            "\"{key}\" has a members rule with `subject: \"type-members\"`. That name is deprecated: write `subject: \"members\", declares: [\"type\", \"interface\"]`."
+                        ));
+                        let mut spec = spec.clone();
+                        spec.insert("subject", Value::String("members".to_owned()));
+                        // `spec.declares ?? [...]`: a null is replaced as an absent key is.
+                        if matches!(spec.get("declares"), None | Some(Value::Null)) {
+                            spec.insert(
+                                "declares",
+                                Value::Array(vec![
+                                    Value::String("type".to_owned()),
+                                    Value::String("interface".to_owned()),
+                                ]),
+                            );
+                        }
+                        Value::Object(spec)
+                    }
+                    other => other.clone(),
+                })
+                .collect();
+            out.insert("members", Value::Array(rewritten));
+        }
+        if let Some(Value::Object(children)) = value.get("children") {
+            let rewritten: Object = children
+                .iter()
+                .map(|(child_key, child)| {
+                    let child = match child {
+                        Value::Object(child) => Value::Object(node(child_key, child, notices)),
+                        other => other.clone(),
+                    };
+                    (child_key.clone(), child)
+                })
+                .collect();
+            out.insert("children", Value::Object(rewritten));
+        }
+        out
+    }
+    let mut notices = Vec::new();
+    let rewritten: Object = tree
+        .iter()
+        .map(|(key, value)| {
+            let value = match value {
+                Value::Object(value) => Value::Object(node(key, value, &mut notices)),
+                other => other.clone(),
+            };
+            (key.clone(), value)
+        })
+        .collect();
+    root.insert("tree", Value::Object(rewritten));
+    (Value::Object(root), notices)
+}
+
+/// One line per issue: where in the file, which path, what was wrong, and the `use` that pulled
+/// the value in.
+pub fn describe_issue(
+    config_path: &str,
+    locate: Option<&ManifestLocator>,
+    substitutions: &[Substitution],
+    path: &[Segment],
+    detail: &str,
+) -> String {
+    let file = paths::basename(config_path);
+    let position_of = |at: &[Segment]| -> Option<String> {
+        let found = locate?(at)?;
+        Some(format!(
+            "{}:{}:{}",
+            found.file.unwrap_or_else(|| file.clone()),
+            found.line,
+            found.column
+        ))
+    };
+    let origin = origin_of(substitutions, path);
+    let at = position_of(&origin.path);
+    let via: Vec<String> = origin
+        .via
+        .iter()
+        .map(|one| {
+            let position = position_of(&one.at);
+            format!(
+                "via `use: {}`{}",
+                json_quote(&one.name),
+                position
+                    .map(|shown| format!(" at {shown}"))
+                    .unwrap_or_default()
+            )
+        })
+        .collect();
+    format!(
+        "  {}{}: {detail}{}",
+        at.map(|shown| format!("{shown}  ")).unwrap_or_default(),
+        render_manifest_path(&origin.path),
+        if via.is_empty() {
+            String::new()
+        } else {
+            format!(" ({})", via.join(", "))
+        }
+    )
+}
+
+/// Options for [`decode_manifest`].
+#[derive(Default)]
+pub struct DecodeOptions<'a> {
+    pub locate: Option<&'a ManifestLocator>,
+    pub extensions: &'a [&'a dyn ManifestExtension],
+    pub uninstalled: &'a [UninstalledExtension],
+}
+
+fn refused(config_path: &str, detail: String) -> ConfigInvalid {
+    ConfigInvalid {
+        config_path: config_path.to_owned(),
+        detail,
+    }
+}
+
+/// Expands, splits off the families the core does not own, and decodes what is left.
+pub fn decode_manifest(
+    config_path: &str,
+    input: &Value,
+    options: &DecodeOptions<'_>,
+) -> Result<DecodedManifest, ConfigInvalid> {
+    let expanded = expand_manifest(input).map_err(|issue| {
+        refused(
+            config_path,
+            format!(
+                "the manifest does not expand:\n{}",
+                describe_issue(config_path, options.locate, &[], &issue.path, &issue.detail)
+            ),
+        )
+    })?;
+    let substitutions = expanded.substitutions;
+    let value = expanded.value;
+    let describe = |path: &[Segment], detail: &str| -> String {
+        describe_issue(config_path, options.locate, &substitutions, path, detail)
+    };
+
+    let mut claimed: Vec<(String, String)> = Vec::new();
+    for extension in options.extensions {
+        for key in extension.manifest_keys() {
+            if let Some((_, already)) = claimed.iter().find(|(one, _)| *one == key) {
+                return Err(refused(
+                    config_path,
+                    format!(
+                        "two loaded families both claim the manifest key `{key}` (\"{already}\" and \"{}\"). Load one of them.",
+                        extension.id()
+                    ),
+                ));
+            }
+            claimed.push((key, extension.id().to_owned()));
+        }
+    }
+    let is_claimed = |key: &str| claimed.iter().any(|(one, _)| one == key);
+
+    if let Value::Object(object) = &value {
+        let uninstalled: Vec<String> = options
+            .uninstalled
+            .iter()
+            .flat_map(|family| {
+                family
+                    .manifest_keys
+                    .iter()
+                    .filter(|key| object.contains_key(key) && !is_claimed(key))
+                    .map(|key| {
+                        describe(
+                            &[Segment::from(key.as_str())],
+                            &format!(
+                                "belongs to a family that is not installed. Install `{}` beside this host to use it.",
+                                family.install
+                            ),
+                        )
+                    })
+                    .collect::<Vec<_>>()
+            })
+            .collect();
+        if !uninstalled.is_empty() {
+            return Err(refused(
+                config_path,
+                format!("the manifest does not decode:\n{}", uninstalled.join("\n")),
+            ));
+        }
+    }
+
+    let core = match &value {
+        Value::Object(object) => Value::Object(
+            object
+                .iter()
+                .filter(|(key, _)| !is_claimed(key))
+                .map(|(key, item)| (key.clone(), item.clone()))
+                .collect(),
+        ),
+        other => other.clone(),
+    };
+    let (core, mut notices) = normalize_legacy_resolve(core);
+    let (core, member_notices) = normalize_legacy_members(core);
+    notices.extend(member_notices);
+
+    let mut issues: Vec<Issue> = Vec::new();
+    check(&manifest_schema(), &core, &[], &mut issues);
+    if !issues.is_empty() {
+        let lines: Vec<String> = issues
+            .iter()
+            .map(|one| describe(&one.path, &one.message))
+            .collect();
+        return Err(refused(
+            config_path,
+            format!("the manifest does not decode:\n{}", lines.join("\n")),
+        ));
+    }
+    let manifest: Manifest = serde_json::from_value(core.to_serde()).map_err(|error| {
+        refused(
+            config_path,
+            format!("the manifest does not decode:\n  (root): {error}"),
+        )
+    })?;
+
+    let mut decoded_extensions = Vec::new();
+    for extension in options.extensions {
+        let slice: Object = match &value {
+            Value::Object(object) => extension
+                .manifest_keys()
+                .into_iter()
+                .filter_map(|key| object.get(&key).map(|item| (key.clone(), item.clone())))
+                .collect(),
+            _ => Object::new(),
+        };
+        let spec = extension.decode(&slice, &describe).map_err(|lines| {
+            refused(
+                config_path,
+                format!("the manifest does not decode:\n{}", lines.join("\n")),
+            )
+        })?;
+        decoded_extensions.push((extension.id().to_owned(), spec));
+    }
+
+    Ok(DecodedManifest {
+        manifest,
+        extensions: decoded_extensions,
+        notices,
+        substitutions,
+    })
+}

@@ -1,0 +1,6 @@
+resolve:
+  scopes:
+    - files: "^src/"
+      language: typescript
+tree:
+  src/: { include: nested.yaml }

@@ -1,0 +1,5 @@
+{
+  "error": "Invalid regular expression: /(?<a>x)\\k/: Invalid named reference",
+  "thrown": "Error",
+  "probeFacts": []
+}

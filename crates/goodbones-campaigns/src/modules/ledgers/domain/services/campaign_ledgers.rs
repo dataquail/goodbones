@@ -65,21 +65,23 @@ impl CampaignLedgers {
     /// objective's holdouts for it, a scalar's record, its own `reached` and attestations — and
     /// never from a walk.
     pub fn phase_of(&self, rule: &CompiledCampaign, sector: &str) -> usize {
-        self.phase_with(rule, sector, None)
+        self.phase_with(rule, sector, self.record_of(rule, sector), &[])
     }
 
-    /// [`CampaignLedgers::phase_of`], were `written` saved in its objective's place.
+    /// [`CampaignLedgers::phase_of`], were `record` the sector's and each of `written` saved in
+    /// its objective's place.
     pub fn phase_with(
         &self,
         rule: &CompiledCampaign,
         sector: &str,
-        written: Option<&ObjectiveLedger>,
+        record: Option<&SectorRecord>,
+        written: &[ObjectiveLedger],
     ) -> usize {
         // The shared files stand on no phase.
         if is_shared(rule, sector) {
             return done_phase_of(rule);
         }
-        let record = match self.record_of(rule, sector) {
+        let record = match record {
             Some(record) if sector != LEGACY_SECTOR => record,
             _ => return LEGACY_PHASE,
         };
@@ -103,7 +105,9 @@ impl CampaignLedgers {
                 (Some(from), Some(reached)) if from <= reached => 0.0,
                 _ => 1.0,
             };
-            let written = written.filter(|one| one.id() == (&rule.id, &objective.id));
+            let written = written
+                .iter()
+                .find(|one| one.id() == (&rule.id, &objective.id));
             if objective.measure.is_some() {
                 let ledger = match written {
                     Some(ObjectiveLedger::Measure(one)) => Some(one),

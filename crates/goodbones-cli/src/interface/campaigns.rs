@@ -6,7 +6,10 @@ use goodbones_campaigns::modules::ledgers::use_cases::clear_objectives::{
 };
 use goodbones_campaigns::modules::ledgers::use_cases::concede_objective::ConcedeOutcome;
 use goodbones_campaigns::modules::ledgers::use_cases::preview_sector_moves::SectorMove;
+use goodbones_campaigns::modules::ledgers::use_cases::replay_history::HistoryRow;
 use goodbones_campaigns::presentation::campaign_rows::render_campaign_rows;
+use goodbones_campaigns::presentation::history::render_history;
+use goodbones_campaigns::presentation::nudge::render_nudge;
 use goodbones_campaigns::presentation::sector_view::render_sector_view;
 use goodbones_core::modules::policy::domain::report::SnapshotCampaign;
 use serde::Serialize;
@@ -238,7 +241,13 @@ struct SectorsDocument<'a, S> {
     sectors: &'a [S],
 }
 
-pub fn render(answer: &CampaignAnswer, json: bool) -> String {
+#[derive(Serialize)]
+struct HistoryDocument<'a> {
+    campaign: &'a str,
+    rows: &'a [HistoryRow],
+}
+
+pub fn render(answer: &CampaignAnswer<'_>, json: bool) -> String {
     lines(&match answer {
         CampaignAnswer::NoCampaigns => vec!["this policy declares no campaigns.".to_owned()],
         CampaignAnswer::Overview { campaigns, .. } if json => {
@@ -257,6 +266,25 @@ pub fn render(answer: &CampaignAnswer, json: bool) -> String {
         CampaignAnswer::Sector(views) => {
             let views: Vec<Vec<String>> = views.iter().map(render_sector_view).collect();
             views.join(&String::new())
+        }
+        CampaignAnswer::Nudged(nudge, _) if json => return json_document(nudge),
+        CampaignAnswer::Nudged(nudge, now) => render_nudge(nudge, *now),
+        // One document per campaign.
+        CampaignAnswer::History(all) if json => {
+            let documents = all.iter().map(|(rule, rows)| {
+                json_document(&HistoryDocument {
+                    campaign: &rule.id,
+                    rows,
+                })
+            });
+            return documents.collect();
+        }
+        CampaignAnswer::History(all) => {
+            let all: Vec<Vec<String>> = all
+                .iter()
+                .map(|(rule, rows)| render_history(rule, rows))
+                .collect();
+            all.join(&String::new())
         }
         CampaignAnswer::Attested {
             campaign,

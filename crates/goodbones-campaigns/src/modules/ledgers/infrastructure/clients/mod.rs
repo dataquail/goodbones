@@ -1,5 +1,9 @@
 pub mod author_fake;
 pub mod author_live;
+pub mod git_fake;
+pub mod git_live;
 pub mod git_process;
+pub mod ledgers_at_fake;
+pub mod ledgers_at_live;
 pub mod measure_commands_fake;
 pub mod measure_commands_live;

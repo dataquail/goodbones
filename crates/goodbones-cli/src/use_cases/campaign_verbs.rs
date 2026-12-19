@@ -1,11 +1,15 @@
 //! The campaign commands (`packages/cli/src/campaigns/verbs.ts`). `campaigns` alone is the status
-//! table, `status --sector` one sector's; `attest` and `note` write a sector's record. The
+//! table, `status --sector` one sector's and `status --changed` the nudge; `attest` and `note`
+//! write a sector's record, and `history` replays the ledgers' git history. The
 //! ledgers are written by `objectives clear`, reconciled with the code wherever that is not a
 //! regression, and by `objectives concede`, the one way a holdout is added by hand.
 
 use goodbones_campaigns::load::extension::CampaignPolicy;
 use goodbones_campaigns::modules::detectors::domain::compile::CompiledCampaign;
-use goodbones_campaigns::modules::ledgers::domain::ports::clients::{AuthorClient, author_of};
+use goodbones_campaigns::modules::ledgers::domain::base_side::BaseSide;
+use goodbones_campaigns::modules::ledgers::domain::ports::clients::{
+    AuthorClient, GitClient, GitFailed, LedgersAtClient, author_of,
+};
 use goodbones_campaigns::modules::ledgers::domain::ports::repositories::LedgerRepositories;
 use goodbones_campaigns::modules::ledgers::domain::services::concession::ConcessionReceipt;
 use goodbones_campaigns::modules::ledgers::use_cases::attest_sector::{
@@ -18,14 +22,23 @@ use goodbones_campaigns::modules::ledgers::use_cases::concede_objective::{
     ConcedeOutcome, Concession, concede_objective_use_case,
 };
 use goodbones_campaigns::modules::ledgers::use_cases::note_sector::note_sector_use_case;
+use goodbones_campaigns::modules::ledgers::use_cases::nudge::{Nudge, Verdict};
+use goodbones_campaigns::modules::ledgers::use_cases::nudge_changes::{
+    Hotfix, NudgeInput, nudge_changes_use_case,
+};
 use goodbones_campaigns::modules::ledgers::use_cases::preview_sector_moves::{
     SectorMove, preview_sector_moves_use_case,
+};
+use goodbones_campaigns::modules::ledgers::use_cases::read_base_side::read_base_side_use_case;
+use goodbones_campaigns::modules::ledgers::use_cases::replay_history::{
+    HistoryRow, replay_history_use_case,
 };
 use goodbones_campaigns::modules::ledgers::use_cases::snapshot_campaigns::snapshot_campaigns_use_case;
 use goodbones_campaigns::modules::ledgers::use_cases::view_sector::{
     SectorView, view_sector_use_case,
 };
 use goodbones_campaigns::modules::phases::domain::campaign_state::CampaignEvaluation;
+use goodbones_core::kernel::paths::relative;
 use goodbones_core::modules::policy::domain::report::SnapshotCampaign;
 use goodbones_core::modules::policy::use_cases::collect_findings::CollectOptions;
 
@@ -35,6 +48,9 @@ use crate::domain::campaign_args::{
 };
 use crate::evaluation::{Tree, family_of};
 
+/// The campaigns over the tree at an absolute root, from the roots asked for.
+type EvaluateBase<'e> = dyn Fn(&str, &[String]) -> Result<BaseSide, CliFailure> + 'e;
+
 /// What the campaign commands are answered with.
 #[derive(Clone, Copy)]
 pub struct CampaignVerbs<'v, 'h> {
@@ -43,6 +59,10 @@ pub struct CampaignVerbs<'v, 'h> {
     pub config_path: &'v str,
     pub repositories: LedgerRepositories<'v>,
     pub author: &'v dyn AuthorClient,
+    pub git: &'v dyn GitClient,
+    pub ledgers_at: &'v dyn LedgersAtClient,
+    /// The campaigns over the tree at an absolute root, as its own manifest states them.
+    pub evaluate_base: &'v EvaluateBase<'v>,
     pub argv: Argv<'v>,
 }
 
@@ -53,7 +73,7 @@ pub struct Cleared {
 }
 
 /// What a campaign command answers.
-pub enum CampaignAnswer {
+pub enum CampaignAnswer<'v> {
     /// The policy declares none.
     NoCampaigns,
     Overview {
@@ -61,6 +81,9 @@ pub enum CampaignAnswer {
         campaigns: Vec<SnapshotCampaign>,
     },
     Sector(Vec<SectorView>),
+    /// What the diff owes, and the clock it is told by.
+    Nudged(Box<Nudge>, f64),
+    History(Vec<(&'v CompiledCampaign, Vec<HistoryRow>)>),
     Attested {
         campaign: String,
         sector: String,
@@ -82,19 +105,38 @@ pub enum CampaignAnswer {
     },
 }
 
+impl CampaignAnswer<'_> {
+    /// What the command fails with once it has answered: a nudge that lets nothing through.
+    pub fn failure(&self) -> Option<CliFailure> {
+        let CampaignAnswer::Nudged(nudge, _) = self else {
+            return None;
+        };
+        let any = |of: &dyn Fn(Verdict) -> bool| nudge.sectors.iter().any(|one| of(one.verdict));
+        let back = any(&|one| !one.passes() && one != Verdict::Ahead);
+        let ahead = any(&|one| one == Verdict::Ahead);
+        let said: Vec<&str> = [
+            back.then_some("the diff sends a sector back under its onTouch"),
+            ahead.then_some("the diff works ahead of a sector's phase under its onAhead"),
+        ]
+        .into_iter()
+        .flatten()
+        .collect();
+        (!nudge.ok).then(|| CliFailure::new(said.join("; ")))
+    }
+}
+
+impl From<GitFailed> for CliFailure {
+    fn from(error: GitFailed) -> Self {
+        Self::new(error.to_string())
+    }
+}
+
 fn refused<T>(sentence: impl Into<String>) -> Result<T, CliFailure> {
     Err(CliFailure::new(sentence))
 }
 
 fn failed(error: impl std::fmt::Display) -> CliFailure {
     CliFailure::new(error.to_string())
-}
-
-/// Verbs this engine has yet to take.
-fn not_yet(verb: &str) -> CliFailure {
-    CliFailure::new(format!(
-        "`campaigns {verb}` is not in this engine yet: it arrives with #174 of epic #162. Until then, run the TypeScript bin (@goodbones/cli) for it."
-    ))
 }
 
 impl<'v> CampaignVerbs<'v, '_> {
@@ -186,7 +228,7 @@ impl<'v> CampaignVerbs<'v, '_> {
         family: &'v CampaignPolicy,
         roots: &[String],
         sector: &str,
-    ) -> Result<CampaignAnswer, CliFailure> {
+    ) -> Result<CampaignAnswer<'v>, CliFailure> {
         let only = if self.argv.has("--campaign") {
             Some(self.campaign_for(family)?)
         } else {
@@ -215,11 +257,91 @@ impl<'v> CampaignVerbs<'v, '_> {
         }
     }
 
+    /// The campaigns over the tree at a commit, evaluated whole: a run asks it once.
+    fn base_side(&self, commit: &str, roots: &[String]) -> Result<BaseSide, CliFailure> {
+        read_base_side_use_case(self.git, commit, |root| (self.evaluate_base)(root, roots))
+    }
+
+    fn changed(
+        &self,
+        family: &'v CampaignPolicy,
+        roots: &[String],
+    ) -> Result<CampaignAnswer<'v>, CliFailure> {
+        let base = self.argv.flag("--base");
+        let diff = self
+            .git
+            .diff(base)
+            .map_err(|error| CliFailure::new(format!("could not read the diff: Error: {error}")))?;
+        let evaluations = self.evaluate(roots)?;
+        let roots = self.roots_or_default(roots);
+        let side = |doing: &str| {
+            self.base_side(&diff.against, roots)
+                .map(Some)
+                .map_err(|failure| failure.while_doing(doing))
+        };
+        let (base, head_tree) = match base {
+            Some(base) => (
+                side(&format!("could not evaluate the base tree at {base}"))?,
+                None,
+            ),
+            // HEAD's tree is asked only where there is a ladder to be ahead on.
+            None if evaluations.iter().any(|one| !one.rule.phases.is_empty()) => {
+                (None, side("could not evaluate the tree at HEAD")?)
+            }
+            None => (None, None),
+        };
+        let reason = self.argv.flag("--hotfix");
+        let by = reason.and_then(|_| author_of(self.argv.flag("--by"), self.author));
+        let now = self.tree.policy.now;
+        let nudge = nudge_changes_use_case(NudgeInput {
+            family,
+            repositories: self.repositories,
+            git: self.git,
+            ledgers_at: self.ledgers_at,
+            evaluations: &evaluations,
+            diff: &diff,
+            base: base.as_ref(),
+            head_tree: head_tree.as_ref(),
+            hotfix: reason
+                .zip(by.as_deref())
+                .map(|(reason, by)| Hotfix { reason, by }),
+            now,
+            collation: self.tree.collation,
+        })
+        .map_err(|error| failed(format!("Error: {error}")))?;
+        Ok(CampaignAnswer::Nudged(Box::new(nudge), now))
+    }
+
+    fn history(
+        &self,
+        family: &'v CampaignPolicy,
+        parsed: &CampaignArgs,
+    ) -> Result<CampaignAnswer<'v>, CliFailure> {
+        let named = parsed.args.first();
+        let manifests = [relative(&self.tree.policy.repo_root, self.config_path)];
+        let mut out = Vec::new();
+        for rule in &family.campaign_rules {
+            if named.is_some_and(|named| *named != rule.id) {
+                continue;
+            }
+            let rows = replay_history_use_case(
+                self.git,
+                self.ledgers_at,
+                &family.ledger_dir,
+                rule,
+                self.argv.flag("--since"),
+                &manifests,
+            )?;
+            out.push((rule, rows));
+        }
+        Ok(CampaignAnswer::History(out))
+    }
+
     fn attest(
         &self,
         family: &'v CampaignPolicy,
         parsed: &CampaignArgs,
-    ) -> Result<CampaignAnswer, CliFailure> {
+    ) -> Result<CampaignAnswer<'v>, CliFailure> {
         let [sector, phase] = parsed.args.as_slice() else {
             return refused(
                 "campaigns attest needs a sector and a phase: `campaigns attest <sector> <phase> --reason \"<why>\"`",
@@ -254,7 +376,7 @@ impl<'v> CampaignVerbs<'v, '_> {
         &self,
         family: &'v CampaignPolicy,
         parsed: &CampaignArgs,
-    ) -> Result<CampaignAnswer, CliFailure> {
+    ) -> Result<CampaignAnswer<'v>, CliFailure> {
         let [sector, text] = parsed.args.as_slice() else {
             return refused(
                 "campaigns note needs a sector and a text: `campaigns note <sector> \"<text>\"`",
@@ -281,7 +403,7 @@ impl<'v> CampaignVerbs<'v, '_> {
         })
     }
 
-    pub fn campaigns(&self) -> Result<CampaignAnswer, CliFailure> {
+    pub fn campaigns(&self) -> Result<CampaignAnswer<'v>, CliFailure> {
         let Some(family) = self.family() else {
             return Ok(CampaignAnswer::NoCampaigns);
         };
@@ -296,8 +418,8 @@ impl<'v> CampaignVerbs<'v, '_> {
             Some("status") if let Some(sector) = self.argv.flag("--sector") => {
                 self.sector(family, &parsed.roots, sector)
             }
-            Some("status") if self.argv.has("--changed") => Err(not_yet("status --changed")),
-            Some("history") => Err(not_yet("history")),
+            Some("status") if self.argv.has("--changed") => self.changed(family, &parsed.roots),
+            Some("history") => self.history(family, &parsed),
             Some("attest") => self.attest(family, &parsed),
             Some("note") => self.note(family, &parsed),
             // The ledger verbs answer under `objectives`; accepted here too.
@@ -313,7 +435,7 @@ impl<'v> CampaignVerbs<'v, '_> {
         }
     }
 
-    pub fn objectives(&self) -> Result<CampaignAnswer, CliFailure> {
+    pub fn objectives(&self) -> Result<CampaignAnswer<'v>, CliFailure> {
         let Some(family) = self.family() else {
             return Ok(CampaignAnswer::NoCampaigns);
         };
@@ -332,7 +454,7 @@ impl<'v> CampaignVerbs<'v, '_> {
         &self,
         family: &'v CampaignPolicy,
         parsed: &ObjectiveArgs,
-    ) -> Result<CampaignAnswer, CliFailure> {
+    ) -> Result<CampaignAnswer<'v>, CliFailure> {
         let target = parsed.target.as_ref();
         let only = target.and_then(|one| one.objective.as_deref());
         let by =
@@ -366,7 +488,7 @@ impl<'v> CampaignVerbs<'v, '_> {
         &self,
         family: &'v CampaignPolicy,
         parsed: &ObjectiveArgs,
-    ) -> Result<CampaignAnswer, CliFailure> {
+    ) -> Result<CampaignAnswer<'v>, CliFailure> {
         let Some(target) = &parsed.target else {
             return refused(
                 "objectives concede needs a campaign: `objectives concede <campaign>[/<objective>] --reason <text>`",

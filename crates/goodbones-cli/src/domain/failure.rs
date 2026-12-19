@@ -24,6 +24,15 @@ impl CliFailure {
         }
     }
 
+    /// The same failure, under what was being done when it came.
+    #[must_use]
+    pub fn while_doing(self, doing: &str) -> Self {
+        Self {
+            message: format!("{doing}: {}", self.message),
+            ..self
+        }
+    }
+
     /// A question no answer can come to: standard input ended.
     pub fn unanswered(message: impl Into<String>) -> Self {
         Self {

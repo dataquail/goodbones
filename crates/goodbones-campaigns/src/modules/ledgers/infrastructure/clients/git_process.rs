@@ -4,8 +4,9 @@
 use std::process::{Command, Stdio};
 
 /// What a git hook sets for its children. Inherited, it would point every read here at the
-/// repository whose hook is running, or at its index.
-const AMBIENT_GIT: [&str; 10] = [
+/// repository whose hook is running, or at its index. `GIT_DIFF_OPTS` is the one that is not
+/// about which repository: it wins over `-U0`, and no flag wins over it.
+const AMBIENT_GIT: [&str; 11] = [
     "GIT_DIR",
     "GIT_WORK_TREE",
     "GIT_INDEX_FILE",
@@ -16,6 +17,26 @@ const AMBIENT_GIT: [&str; 10] = [
     "GIT_PREFIX",
     "GIT_CEILING_DIRECTORIES",
     "GIT_QUARANTINE_PATH",
+    "GIT_DIFF_OPTS",
+];
+
+/// How git prints a path, whatever the configuration of whoever runs this: from the top of the
+/// repository, and quoted unless it is ASCII, so that no path holds a line break and one that is
+/// not UTF-8 is seen to be.
+const PATHS: [&str; 4] = ["-c", "core.quotePath=true", "-c", "diff.relative=false"];
+
+/// How it prints a diff, likewise: `Diff::parse` reads this form and no other.
+pub const DIFF: [&str; 10] = [
+    "diff",
+    "-U0",
+    "--inter-hunk-context=0",
+    "--no-color",
+    "--no-ext-diff",
+    "--no-textconv",
+    "--src-prefix=a/",
+    "--dst-prefix=b/",
+    "--submodule=short",
+    "-M",
 ];
 
 /// `git`, in `dir`, taking no lock it can do without.
@@ -33,6 +54,7 @@ pub fn git(dir: &str) -> Command {
         }
     }
     command
+        .args(PATHS)
         .env("GIT_OPTIONAL_LOCKS", "0")
         .current_dir(dir)
         .stdin(Stdio::null())

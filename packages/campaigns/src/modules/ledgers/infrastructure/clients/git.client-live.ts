@@ -6,7 +6,8 @@ import * as path from "node:path";
 import type { FileSystem } from "@goodbones/core";
 
 import type { Commit } from "../../domain/git/commit.value-object.js";
-import { type Diff, parseDiff } from "../../domain/git/diff.value-object.js";
+import { type Diff, parseDiff, WHOLE } from "../../domain/git/diff.value-object.js";
+import { pathOf, pathsOf } from "../../domain/git/quoted-path.value-object.js";
 import type { GitClient } from "../../domain/ports/clients/git.client.js";
 
 // The git client over the `git` binary, run in the repository it is told
@@ -22,6 +23,9 @@ import type { GitClient } from "../../domain/ports/clients/git.client.js";
 //
 // Stripped, so `cwd` governs. In the ordinary case — a hook on the same
 // repository the tool was pointed at — this changes nothing.
+//
+// `GIT_DIFF_OPTS` is the one that is not about which repository: it wins over
+// `-U0`, and no flag wins over it.
 const AMBIENT_GIT = [
   "GIT_DIR",
   "GIT_WORK_TREE",
@@ -33,6 +37,7 @@ const AMBIENT_GIT = [
   "GIT_PREFIX",
   "GIT_CEILING_DIRECTORIES",
   "GIT_QUARANTINE_PATH",
+  "GIT_DIFF_OPTS",
 ];
 
 // Every git run here reads. `GIT_OPTIONAL_LOCKS=0` keeps a read from
@@ -43,8 +48,27 @@ export const gitEnv = (): NodeJS.ProcessEnv => ({
   GIT_OPTIONAL_LOCKS: "0",
 });
 
+// How git prints a path, whatever the configuration of whoever runs this:
+// from the top of the repository, and quoted unless it is ASCII, so that no
+// path holds a line break and one that is not UTF-8 is seen to be.
+const PATHS = ["-c", "core.quotePath=true", "-c", "diff.relative=false"];
+
+// How it prints a diff, likewise: `parseDiff` reads this form and no other.
+const DIFF = [
+  "diff",
+  "-U0",
+  "--inter-hunk-context=0",
+  "--no-color",
+  "--no-ext-diff",
+  "--no-textconv",
+  "--src-prefix=a/",
+  "--dst-prefix=b/",
+  "--submodule=short",
+  "-M",
+];
+
 const git = (repoRoot: string, args: ReadonlyArray<string>): string =>
-  execFileSync("git", args, {
+  execFileSync("git", [...PATHS, ...args], {
     cwd: repoRoot,
     encoding: "utf8",
     env: gitEnv(),
@@ -101,18 +125,15 @@ export const commitOf = (repoRoot: string, ref: string): string => {
 export const readDiff = (repoRoot: string, base: string | null): Diff => {
   const against = commitOf(repoRoot, base ?? "HEAD");
 
-  const parsed = parseDiff(
-    git(repoRoot, ["diff", "-U0", "--no-color", "--no-ext-diff", against, "--"]),
-  );
+  const parsed = parseDiff(git(repoRoot, [...DIFF, against, "--"]));
 
-  const untracked = git(repoRoot, ["ls-files", "--others", "--exclude-standard"])
-    .split("\n")
-    .map((one) => one.trim())
-    .filter((one) => one !== "");
+  const untracked = pathsOf(
+    git(repoRoot, ["ls-files", "--others", "--exclude-standard"]).split("\n"),
+  );
 
   for (const file of untracked) {
     if (parsed.touched.has(file)) continue;
-    parsed.touched.set(file, [{ start: 1, end: Number.MAX_SAFE_INTEGER }]);
+    parsed.touched.set(file, [WHOLE]);
     parsed.added.push(file);
   }
 
@@ -201,7 +222,7 @@ export const commitsTouching = (
       sha,
       at,
       subject: subject.join("\t"),
-      files: rest.map((one) => one.trim()).filter((one) => one !== ""),
+      files: pathsOf(rest),
     });
   }
 
@@ -230,10 +251,11 @@ export const fileSystemAt = (repoRoot: string, ref: string): FileSystem => {
   return {
     exists: (file) => ask(["cat-file", "-e"], file) !== null,
     readText: (file) => ask(["show"], file),
+    // A name that is not UTF-8 is none a ledger is read by.
     list: (dir) =>
       (ask(["ls-tree", "--name-only"], dir) ?? "")
         .split("\n")
-        .filter((one) => one !== "")
+        .flatMap((one) => pathOf(one) ?? [])
         .sort(),
   };
 };

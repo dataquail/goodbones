@@ -208,7 +208,11 @@ children:
                     imports:
                       message: "It declares its tiers."
                       allow: ["@camp/modules/ledgers/domain/**"]
-                  "git.rs": { message: "What git says, as values." }
+                  "git.rs":
+                    message: "What git says, as values."
+                    imports:
+                      message: "A line of git's that cannot be read is an error, and errors are thiserror types."
+                      external: [thiserror]
                   "base_side.rs":
                     message: "What the base tree said."
                     imports:

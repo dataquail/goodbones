@@ -14,6 +14,11 @@ architecture campaigns status --changed [--base <ref>] [--json] [--hotfix "<reas
 It reads the working-tree diff against `HEAD`, or against `--base <ref>`. See
 [Commands](/goodbones/campaigns/running/cli/) for the flags.
 
+Your own git settings (`diff.noprefix`, `diff.renames`, `core.quotePath` and the like) don't change
+the answer. A file git treats as binary, or that `.gitattributes` marks `-diff`, counts as touched
+whole, because git doesn't say which lines changed. If the diff holds something the nudge can't
+read, such as a path that isn't UTF-8, it fails and names the line rather than passing.
+
 ## Output
 
 At a **defined phase**, it lists what is left and the holdouts nearest your change:

@@ -225,7 +225,7 @@
     "packages/campaigns/src/modules/ledgers/infrastructure/clients/git.client-live": {
       "entered": "2026-10-25T14:51:01.887Z",
       "initial": 203,
-      "recorded": 236,
+      "recorded": 256,
       "improved": 0,
       "closed": null,
       "lastImproved": "2026-10-25T14:51:01.887Z"
@@ -335,6 +335,14 @@
       "from": 203,
       "to": 236,
       "reason": "A ref is resolved to a commit before git is given it, and git archive and tar run without a shell, each failure seen and cleaned up after (#231)."
+    },
+    {
+      "sector": "packages/campaigns/src/modules/ledgers/infrastructure/clients/git.client-live",
+      "at": "2026-12-19T15:13:39.267Z",
+      "by": "zweidenbach@gmail.com",
+      "from": 236,
+      "to": 256,
+      "reason": "The flags that fix git's output whatever the user's configuration, each said once in the client; reading and unquoting what it prints is a value object of its own (#217)."
     }
   ]
 }

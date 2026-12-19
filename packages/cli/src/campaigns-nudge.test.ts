@@ -371,6 +371,24 @@ describe(
       expect(existsSync(path.join(root, "PROBE"))).toBe(false);
     });
 
+    it("holds a diff to its sector whatever prefixes git is set to write", async () => {
+      // Staged, so that the sector is touched by what the diff says alone.
+      git("add", "-A");
+      const plain = await nudge();
+      expect(plain.todo.verdict).toBe("back");
+
+      for (const key of ["diff.noprefix", "diff.mnemonicPrefix"]) {
+        git("config", key, "true");
+        const set = await nudge();
+        git("config", "--unset", key);
+
+        expect(Exit.isFailure(set.exit), key).toBe(true);
+        expect(set.todo, key).toEqual(plain.todo);
+      }
+
+      git("reset", "-q");
+    });
+
     it("fails on a ref that names no commit, as text and as JSON", async () => {
       for (const json of [[], ["--json"]]) {
         for (const ref of ["no-such-ref", "-R"]) {

@@ -13,8 +13,8 @@ use goodbones_core::kernel::js_text::decode_text;
 use goodbones_core::kernel::js_text::is_js_whitespace;
 use goodbones_core::ports::file_system::{FileSystem, ReadError};
 
-use super::git_process::git;
-use crate::modules::ledgers::domain::git::{Commit, Diff};
+use super::git_process::{DIFF, git};
+use crate::modules::ledgers::domain::git::{Commit, Diff, Unreadable, path_of};
 use crate::modules::ledgers::domain::ports::clients::{GitClient, GitFailed, MaterializedTree};
 
 pub struct GitLive {
@@ -68,23 +68,22 @@ impl FileSystem for GitTree<'_> {
 
     fn list(&self, dir: &str) -> Vec<String> {
         let listed = self.git.ask(&["ls-tree", "--name-only", &self.named(dir)]);
+        // A name that is not UTF-8 is none a ledger is read by.
         let mut names: Vec<String> = listed
             .unwrap_or_default()
             .split('\n')
-            .filter(|one| !one.is_empty())
-            .map(ToOwned::to_owned)
+            .filter_map(path_of)
             .collect();
         names.sort_by(|left, right| goodbones_core::kernel::ordering::compare_utf16(left, right));
         names
     }
 }
 
-/// The lines, trimmed, that are not blank.
-fn trimmed<'t>(lines: impl Iterator<Item = &'t str>) -> Vec<String> {
+/// The paths git printed, one to a line.
+fn paths_of<'t>(lines: impl Iterator<Item = &'t str>) -> Result<Vec<String>, Unreadable> {
     lines
-        .map(|one| one.trim_matches(is_js_whitespace))
-        .filter(|one| !one.is_empty())
-        .map(ToOwned::to_owned)
+        .filter(|line| !line.is_empty())
+        .map(|line| path_of(line).ok_or_else(|| Unreadable(line.to_owned())))
         .collect()
 }
 
@@ -116,12 +115,12 @@ impl GitClient for GitLive {
 
     fn diff(&self, base: Option<&str>) -> Result<Diff, GitFailed> {
         let against = self.commit_of(base.unwrap_or("HEAD"))?;
-        let text = self.ask(&["diff", "-U0", "--no-color", "--no-ext-diff", &against, "--"])?;
+        let text = self.ask(&[&DIFF[..], &[&against, "--"]].concat())?;
         let untracked = self.ask(&["ls-files", "--others", "--exclude-standard"])?;
         Ok(Diff {
             base: base.map(ToOwned::to_owned),
             against,
-            ..Diff::parse(&text).with_untracked(trimmed(untracked.split('\n')))
+            ..Diff::parse(&text)?.with_untracked(paths_of(untracked.split('\n'))?)
         })
     }
 
@@ -193,21 +192,20 @@ impl GitClient for GitLive {
         args.push("--");
         args.extend(paths.iter().map(String::as_str));
         let log = self.ask(&args)?;
-        Ok(log
-            .split('\0')
+        log.split('\0')
             .filter(|block| !block.trim_matches(is_js_whitespace).is_empty())
             .map(|block| {
                 let mut lines = block.split('\n');
                 let mut head = lines.next().unwrap_or_default().splitn(3, '\t');
                 let mut field = || head.next().unwrap_or_default().to_owned();
-                Commit {
+                Ok(Commit {
                     sha: field(),
                     at: field(),
                     subject: field(),
-                    files: trimmed(lines),
-                }
+                    files: paths_of(lines)?,
+                })
             })
-            .collect())
+            .collect()
     }
 }
 
@@ -229,6 +227,7 @@ fn link_modules(repo_root: &str, tree: &Path) -> std::io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::modules::ledgers::domain::git::Hunk;
 
     struct Repo(tempfile::TempDir);
 
@@ -366,6 +365,162 @@ mod tests {
         assert_eq!(log[0].files, ["src/a.ts"]);
         let after = live.commits_touching(&paths, Some("HEAD~1")).unwrap();
         assert_eq!(after[0].sha, second);
+    }
+
+    /// Every way a path may be printed.
+    const NAMES: [&str; 7] = [
+        "plain.ts",
+        "\u{e9}.ts",
+        "q\"q.ts",
+        "back\\slash.ts",
+        "tab\tnl\n.ts",
+        " edges ",
+        "\u{2028}.ts",
+    ];
+
+    const LONG: &str = "1\n2\n3\n4\n5\n6\n7\n8\n9\n";
+
+    const KEPT: &str = "a\nb\nc\nd\ne\nf\ng\nh\n";
+
+    /// Each of them changed every way a diff may say it.
+    fn changed() -> Repo {
+        let repo = Repo::new();
+        // Its own text in each, so that git pairs each with itself when it moves.
+        let moving = |text: &str, at: usize| text.replace('\n', &format!("-{at}\n"));
+        for (at, name) in NAMES.into_iter().enumerate() {
+            repo.write(&format!("edited/{name}"), LONG);
+            repo.write(&format!("gone/{name}"), "x\n");
+            repo.write(&format!("from/{name}"), &moving(LONG, at));
+        }
+        repo.write("d b/a.ts", LONG);
+        repo.write("kept.ts", KEPT);
+        repo.write("logo.png", "\0\u{1}");
+        repo.write("mode.ts", "x\n");
+        repo.commit("first");
+        for (at, name) in NAMES.into_iter().enumerate() {
+            repo.run(&["mv", &format!("from/{name}"), &format!("to {name}")]);
+            repo.write(
+                &format!("edited/{name}"),
+                &LONG.replace('2', "two").replace('8', "eight"),
+            );
+            repo.write(
+                &format!("to {name}"),
+                &moving(&LONG.replace('5', "five"), at),
+            );
+            std::fs::remove_file(repo.0.path().join("gone").join(name)).unwrap();
+        }
+        repo.write("d b/a.ts", &LONG.replace('3', "three"));
+        repo.write("kept.ts", &KEPT.replace('a', "A"));
+        repo.write("copy.ts", KEPT);
+        repo.write("logo.png", "\0\u{2}");
+        repo.run(&["add", "-A"]);
+        repo.run(&["update-index", "--chmod=+x", "mode.ts"]);
+        for name in NAMES {
+            repo.write(&format!("untracked/{name}"), "x\n");
+        }
+        repo
+    }
+
+    #[test]
+    fn it_reads_every_path_as_it_is_named() {
+        let diff = GitLive::new(&changed().root()).diff(None).unwrap();
+        let hunk = |start, end| Hunk { start, end };
+        for name in NAMES {
+            let edited = &diff.touched[&format!("edited/{name}")];
+            assert_eq!(*edited, [hunk(2, 2), hunk(8, 8)]);
+            assert_eq!(diff.touched[&format!("to {name}")], [hunk(5, 5)]);
+            assert_eq!(diff.touched[&format!("untracked/{name}")], [Hunk::WHOLE]);
+            assert!(diff.deleted.contains(&format!("gone/{name}")));
+            assert!(diff.added.contains(&format!("untracked/{name}")));
+        }
+        assert_eq!(diff.touched["d b/a.ts"], [hunk(3, 3)]);
+        assert_eq!(diff.touched["logo.png"], [Hunk::WHOLE]);
+        assert_eq!(diff.touched["copy.ts"], [hunk(1, 8)]);
+        assert_eq!(diff.touched.len(), 3 * NAMES.len() + 4);
+        assert_eq!(diff.deleted.len(), NAMES.len());
+        assert_eq!(diff.added.len(), NAMES.len() + 1);
+    }
+
+    #[test]
+    fn it_reads_one_diff_whatever_git_is_set_to() {
+        let repo = changed();
+        let live = GitLive::new(&repo.root());
+        let plain = live.diff(None).unwrap();
+        for (key, value) in [
+            ("diff.noprefix", "true"),
+            ("diff.mnemonicPrefix", "true"),
+            ("diff.srcPrefix", "x/"),
+            ("diff.dstPrefix", "y/"),
+            ("diff.renames", "false"),
+            ("diff.renames", "copies"),
+            ("diff.relative", "true"),
+            ("diff.interHunkContext", "50"),
+            ("diff.context", "5"),
+            ("diff.submodule", "log"),
+            ("diff.external", "true"),
+            ("core.quotePath", "false"),
+            ("color.ui", "always"),
+        ] {
+            repo.run(&["config", key, value]);
+            assert_eq!(live.diff(None).as_ref(), Ok(&plain), "{key}={value}");
+            repo.run(&["config", "--unset", key]);
+        }
+
+        // A conversion that hides the change is not asked.
+        repo.run(&["config", "diff.hides.textconv", "true"]);
+        repo.write(".git/info/attributes", "*.ts diff=hides\n");
+        assert_eq!(live.diff(None).as_ref(), Ok(&plain));
+
+        // Marked `-diff`, a file is said to change and not where.
+        repo.write(".git/info/attributes", "*.ts -diff\n");
+        let unsaid = live.diff(None).unwrap();
+        assert_eq!(unsaid.touched.len(), plain.touched.len());
+        assert!(plain.touched.keys().all(|file| unsaid.touches(file)));
+        assert_eq!(unsaid.touched["kept.ts"], [Hunk::WHOLE]);
+    }
+
+    #[test]
+    fn it_names_a_path_as_it_is_in_the_log_and_in_a_tree() {
+        let repo = Repo::new();
+        for name in NAMES {
+            repo.write(&format!("odd/{name}"), "x\n");
+        }
+        let commit = repo.commit("odd");
+        let live = GitLive::new(&repo.root());
+        let log = live.commits_touching(&["odd".to_owned()], None).unwrap();
+        let listed = live.tree_at(&commit).list("odd");
+        assert_eq!((log[0].files.len(), listed.len()), (7, 7));
+        for name in NAMES {
+            assert!(log[0].files.contains(&format!("odd/{name}")));
+            assert!(listed.contains(&name.to_owned()));
+        }
+    }
+
+    #[test]
+    fn a_path_that_is_not_utf8_is_refused_by_name() {
+        use std::io::Write as _;
+
+        let repo = Repo::new();
+        repo.write("a.ts", "1\n");
+        repo.commit("one");
+        let blob = repo.run(&["rev-parse", "HEAD:a.ts"]);
+        // Put in the index, since not every file system can hold it.
+        let mut index = git(&repo.root())
+            .args(["update-index", "--index-info"])
+            .stdin(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let entry = [format!("100644 {blob}\t").as_bytes(), b"\xe9\n"].concat();
+        index.stdin.take().unwrap().write_all(&entry).unwrap();
+        assert!(index.wait().unwrap().success());
+        repo.run(&["commit", "-q", "-m", "latin-1"]);
+
+        assert_eq!(
+            GitLive::new(&repo.root()).diff(None),
+            Err(GitFailed::Unreadable(Unreadable(
+                r#"diff --git "a/\351" "b/\351""#.to_owned()
+            )))
+        );
     }
 
     #[test]

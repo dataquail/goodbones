@@ -392,4 +392,40 @@ scenario(
   },
 );
 
+// ---------------------------------------------------------------- git, as its user has set it
+
+scenario(
+  "git set to print a diff its own way",
+  {
+    ...IGNORED,
+    "architecture.yaml": manifest({
+      "no-throw": campaign({ throws: THROWS }, { onTouch: "ratchet" }),
+    }),
+    "src/a.ts": "export const a = 1;\n",
+    "src/\u00e9.ts": "export const e = 1;\n",
+    "src/d b/c.ts": "export const c = 1;\n",
+    "logo.png": "\0one",
+  },
+  (play) => {
+    const { write, git, commit, run } = play;
+    const nudge = nudges(run);
+    started(play);
+    for (const at of ["src/a.ts", "src/\u00e9.ts", "src/d b/c.ts", 'src/new "one".ts']) {
+      write({ [at]: "throw 1;\n" });
+      nudge("main");
+      for (const key of ["diff.noprefix", "diff.mnemonicPrefix"]) {
+        git("config", key, "true");
+        nudge("main");
+        git("config", "--unset", key);
+      }
+      git("add", "-A");
+      git("reset", "-q", "--hard");
+    }
+    // A binary file outside the campaign's scope moves nothing.
+    write({ "logo.png": "\0two" });
+    nudge("main");
+    commit("chore: logo");
+  },
+);
+
 finish("nudge.json");

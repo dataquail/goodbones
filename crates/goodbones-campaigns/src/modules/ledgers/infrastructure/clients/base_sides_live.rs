@@ -132,6 +132,14 @@ mod tests {
         std::fs::create_dir(dir.path().join("node_modules")).unwrap();
         live.write(&key, &side);
         assert_eq!(live.read(&key), Some(side.clone()));
+        // Another build asks again, and one that cannot tell which it is keeps nothing.
+        for engine in [Some("0.0.0-1-2".to_owned()), None] {
+            let other = BaseSidesLive {
+                engine,
+                ..BaseSidesLive::new(&dir.path().to_string_lossy())
+            };
+            assert_eq!(other.read(&key), None);
+        }
 
         for other in [
             BaseSideKey {

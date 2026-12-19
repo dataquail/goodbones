@@ -1,0 +1,242 @@
+//! Positions and addresses as the protocol speaks them: a line and a UTF-16 column, and a
+//! `file:` URI. The engine speaks byte offsets and paths.
+
+use std::fmt::Write as _;
+
+use lsp_types::{Position, Range, Uri};
+
+/// Where each line of one text starts, to turn byte offsets into protocol positions and back.
+pub struct LineIndex<'t> {
+    text: &'t str,
+    starts: Vec<usize>,
+}
+
+impl<'t> LineIndex<'t> {
+    pub fn new(text: &'t str) -> Self {
+        let mut starts = vec![0];
+        starts.extend(
+            text.bytes()
+                .enumerate()
+                .filter(|(_, byte)| *byte == b'\n')
+                .map(|(at, _)| at + 1),
+        );
+        Self { text, starts }
+    }
+
+    /// The position of a byte offset, its column counted in UTF-16 units. An offset past the
+    /// end, or inside a character, is taken back to the nearest boundary before it.
+    pub fn position(&self, offset: usize) -> Position {
+        let mut offset = offset.min(self.text.len());
+        while !self.text.is_char_boundary(offset) {
+            offset -= 1;
+        }
+        let line = self.starts.partition_point(|start| *start <= offset) - 1;
+        let start = self.starts.get(line).copied().unwrap_or(0);
+        let column: usize = self
+            .text
+            .get(start..offset)
+            .unwrap_or("")
+            .chars()
+            .map(char::len_utf16)
+            .sum();
+        Position::new(to_u32(line), to_u32(column))
+    }
+
+    /// The range of a byte span.
+    pub fn range(&self, start: usize, end: usize) -> Range {
+        Range::new(self.position(start), self.position(end))
+    }
+
+    /// One line's text, without its line break.
+    pub fn line_text(&self, line: usize) -> &'t str {
+        let Some(start) = self.starts.get(line).copied() else {
+            return "";
+        };
+        let end = self
+            .starts
+            .get(line + 1)
+            .map_or(self.text.len(), |next| next - 1);
+        let text = self.text.get(start..end).unwrap_or("");
+        text.strip_suffix('\r').unwrap_or(text)
+    }
+
+    /// The first line, whole: where a finding about the file as a whole is shown.
+    pub fn first_line(&self) -> Range {
+        let end = self.line_text(0).len();
+        self.range(0, end)
+    }
+
+    /// A 1-based line and a 1-based column counted in characters, as the manifest's reader
+    /// names a position.
+    pub fn at_line_column(&self, line: usize, column: usize) -> Position {
+        let index = line.saturating_sub(1);
+        let text = self.line_text(index);
+        let units: usize = text
+            .chars()
+            .take(column.saturating_sub(1))
+            .map(char::len_utf16)
+            .sum();
+        Position::new(to_u32(index), to_u32(units))
+    }
+}
+
+fn to_u32(value: usize) -> u32 {
+    u32::try_from(value).unwrap_or(u32::MAX)
+}
+
+/// Whether a position lies in a range, both ends included.
+pub fn contains(range: &Range, position: Position) -> bool {
+    range.start <= position && position <= range.end
+}
+
+/// Whether two ranges share a position.
+pub fn overlaps(one: &Range, other: &Range) -> bool {
+    one.start <= other.end && other.start <= one.end
+}
+
+const UNRESERVED: &[u8] = b"-._~/";
+
+/// The `file:` URI of an absolute path.
+pub fn uri_of(path: &str) -> Option<Uri> {
+    let mut out = String::from("file://");
+    if !path.starts_with('/') {
+        out.push('/');
+    }
+    for byte in path.bytes() {
+        if byte.is_ascii_alphanumeric() || UNRESERVED.contains(&byte) {
+            out.push(char::from(byte));
+        } else {
+            let _ = write!(out, "%{byte:02X}");
+        }
+    }
+    out.parse().ok()
+}
+
+/// The absolute path a `file:` URI names.
+pub fn path_of(uri: &Uri) -> Option<String> {
+    let text = uri.as_str();
+    let rest = text.strip_prefix("file://")?;
+    // `file:///a` has an empty authority; `file://localhost/a` names this host.
+    let rest = rest.strip_prefix("localhost").unwrap_or(rest);
+    let decoded = percent_decode(rest)?;
+    // A Windows drive (`/c:/x`) loses its leading slash.
+    let bytes = decoded.as_bytes();
+    if bytes.len() > 2 && bytes.get(2) == Some(&b':') {
+        return decoded.get(1..).map(ToOwned::to_owned);
+    }
+    Some(decoded)
+}
+
+/// Rewrites every URI in a message's parameters that does not read as one, escaping what a URI
+/// may not hold: some clients send a path's `[` and `]` (a route folder's) as they stand.
+pub fn repair_uris(value: &mut serde_json::Value) {
+    match value {
+        serde_json::Value::Object(fields) => {
+            for (key, field) in fields.iter_mut() {
+                match field {
+                    serde_json::Value::String(text)
+                        if (key == "uri" || key.ends_with("Uri"))
+                            && text.parse::<Uri>().is_err() =>
+                    {
+                        *text = escaped(text);
+                    }
+                    serde_json::Value::Object(_) | serde_json::Value::Array(_) => {
+                        repair_uris(field)
+                    }
+                    _ => {}
+                }
+            }
+        }
+        serde_json::Value::Array(items) => items.iter_mut().for_each(repair_uris),
+        _ => {}
+    }
+}
+
+fn escaped(uri: &str) -> String {
+    let bytes = uri.as_bytes();
+    let mut out = String::with_capacity(uri.len());
+    for (at, byte) in bytes.iter().copied().enumerate() {
+        let escape = byte == b'%'
+            && [at + 1, at + 2]
+                .iter()
+                .all(|one| bytes.get(*one).copied().and_then(hex).is_some());
+        if escape || byte.is_ascii_alphanumeric() || b"-._~/:@!$&'()*+,;=?#".contains(&byte) {
+            out.push(char::from(byte));
+        } else {
+            let _ = write!(out, "%{byte:02X}");
+        }
+    }
+    out
+}
+
+fn percent_decode(text: &str) -> Option<String> {
+    let bytes = text.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut at = 0;
+    while let Some(byte) = bytes.get(at).copied() {
+        if byte == b'%' {
+            let high = hex(*bytes.get(at + 1)?)?;
+            let low = hex(*bytes.get(at + 2)?)?;
+            out.push(high * 16 + low);
+            at += 3;
+        } else {
+            out.push(byte);
+            at += 1;
+        }
+    }
+    String::from_utf8(out).ok()
+}
+
+fn hex(byte: u8) -> Option<u8> {
+    char::from(byte)
+        .to_digit(16)
+        .and_then(|digit| u8::try_from(digit).ok())
+}
+
+#[cfg(test)]
+mod tests {
+    use lsp_types::Position;
+
+    use super::{LineIndex, path_of, repair_uris, uri_of};
+
+    #[test]
+    fn columns_count_utf16_units() {
+        let text = "a\nxé𝄞b\n";
+        let index = LineIndex::new(text);
+        assert_eq!(index.position(0), Position::new(0, 0));
+        assert_eq!(index.position(2), Position::new(1, 0));
+        let b = text.find('b').unwrap();
+        // `x` is one unit, `é` one, `𝄞` two.
+        assert_eq!(index.position(b), Position::new(1, 4));
+        // The fourth character, `b`, is after four units.
+        assert_eq!(index.at_line_column(2, 4), Position::new(1, 4));
+    }
+
+    #[test]
+    fn a_uri_with_raw_brackets_is_read_and_one_that_reads_is_left() {
+        let mut params = serde_json::json!({
+            "textDocument": { "uri": "file:///r/[slug]/a b%20100%.ts", "text": "uri: [x]" },
+            "changes": [{ "uri": "file:///r/%5Bslug%5D/p.ts" }],
+            "rootUri": "file:///r/[demo]",
+        });
+        repair_uris(&mut params);
+        assert_eq!(
+            params,
+            serde_json::json!({
+                "textDocument": {
+                    "uri": "file:///r/%5Bslug%5D/a%20b%20100%25.ts",
+                    "text": "uri: [x]",
+                },
+                "changes": [{ "uri": "file:///r/%5Bslug%5D/p.ts" }],
+                "rootUri": "file:///r/%5Bdemo%5D",
+            })
+        );
+    }
+
+    #[test]
+    fn a_path_round_trips_through_its_uri() {
+        let uri = uri_of("/tmp/a b/ç#.ts").unwrap();
+        assert_eq!(uri.as_str(), "file:///tmp/a%20b/%C3%A7%23.ts");
+        assert_eq!(path_of(&uri).unwrap(), "/tmp/a b/ç#.ts");
+    }
+}

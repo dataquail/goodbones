@@ -248,8 +248,8 @@ fn evaluate(root: &Path) -> Result<(Vec<Violation>, Vec<String>), String> {
         pinned_now: None,
         clock: 0.0,
     };
-    let (policy, config_path) =
-        load_policy_file_use_case(&input).map_err(|error| error.to_string())?;
+    let loaded = load_policy_file_use_case(&input).map_err(|refused| refused.error.to_string())?;
+    let policy = loaded.policy;
     let roots: Vec<String> = ROOTS.iter().map(|one| (*one).to_owned()).collect();
     let walked = list_source_files(root, &roots, &languages, &[])
         .map_err(|error| format!("{}: {} {}", error.path, error.code, error.description))?;
@@ -257,7 +257,7 @@ fn evaluate(root: &Path) -> Result<(Vec<Violation>, Vec<String>), String> {
         &policy,
         &file_system,
         walked,
-        &config_path,
+        &loaded.config_path,
         CollectOptions { graph: false },
     )
     .map_err(|error| error.to_string())?;

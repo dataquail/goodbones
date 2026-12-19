@@ -1,0 +1,93 @@
+---
+title: Introduction
+description: A language server over the Rust engine that shows every rule's findings in the editor, the graph family's included, exactly where `architecture check` reports them.
+---
+
+`goodbones-lsp` is a language server. It holds the whole repository in memory and evaluates the
+policy the way [`architecture check`](/goodbones/architecture-rules/enforcement/cli/) does, so the
+editor and CI cannot disagree. Unlike the oxlint plugin, which sees one file at a time, it also
+shows the [`graph`](/goodbones/architecture-rules/manifest/graph/) family: cycles, orphans and
+reach.
+
+:::caution[Not released yet]
+The language server is part of the Rust engine, which is being built beside the TypeScript one and
+is not published. To try it, build it from a checkout of the repository:
+
+```sh
+cargo build --release -p goodbones-lsp
+# the binary is target/release/goodbones-lsp; put it on your PATH
+```
+
+No editor extension is published. [Editor setup](/goodbones/language-server/editors/) shows how to
+run it from a generic client.
+:::
+
+## What it shows
+
+- **Diagnostics.** Every violation `check` would fail on, in the file it is about. Each carries
+  the rule's name as its code, the rule's message, and a related location pointing at the node of
+  `architecture.yaml` (or the file it `include`s) that states the rule.
+  - A violation carried by the [baseline](/goodbones/architecture-rules/enforcement/adoption/) is
+    not shown, because `check` does not fail on it.
+  - An import that does not resolve is a warning on each import of it.
+  - A finding about an import, a binding, a member or an export is shown on it, and the same
+    finding twice in a file is shown at each place. A finding about the file as a whole (a missing
+    sibling, a file the folder does not admit, an orphan) is shown on its first line.
+- **What else fails `check`.** A baseline entry that no longer fires is an error on its line of
+  the baseline. A floor or ceiling in the manifest's
+  [`limits`](/goodbones/architecture-rules/enforcement/adoption/) that the tree does not meet is an
+  error on the key that states it. So the editor is clean exactly when `check` passes.
+- **The manifest's own errors.** A manifest that does not load is reported at the line and column
+  the error names, in the manifest or in the included file it names. A rule that does not report its own
+  [probe](/goodbones/architecture-rules/enforcement/probes/) is reported on the node that states
+  it. While the manifest does not load, no other diagnostic is shown. No manifest, or more than
+  one, is reported as `check` refuses it.
+- **What the walk cannot read.** A root that does not exist, or a link to nothing, is an error on
+  the manifest. `check` stops there; the language server goes on and evaluates the rest.
+- **Hover.** On a source file: which rules govern it and why, as
+  [`architecture explain`](/goodbones/architecture-rules/enforcement/cli/) prints it. On an import:
+  where it resolves to, and then the same.
+- **Go to definition** from a diagnostic to the manifest node that states its rule.
+- **Quick fix.** An `exports` rule with `fix: subpath-namespace-import` offers the same rewrite the
+  oxlint plugin does.
+
+## What it watches
+
+Diagnostics follow the editor as you type: an open document's text is used in place of the
+disk's. The facts of each file are cached by a hash of its text, so an edit re-reads only that
+file and then re-evaluates the tree.
+
+A document that does not parse, as most do halfway through a line, keeps the facts it last had
+until it parses again or is closed. `check` reads such a file as having none, so for that while the
+two can differ.
+
+The server also asks the editor to watch the files that can change a diagnostic:
+
+- the sources;
+- the manifest and every file it includes (while the manifest does not read, any `.yaml`,
+  `.yml` or `.json` file, since which files it includes is not known);
+- the baseline;
+- the `tsconfig.json` and `package.json` files the resolver reads;
+- any file or folder that appears or goes, since an import can resolve to a file of any kind.
+
+A change to any of them that could move a diagnostic is picked up without a save. An editor that cannot watch files still sends
+saves, and saving the manifest reloads it.
+
+## Options
+
+The client may pass `initializationOptions`:
+
+| Option   | Default        | Meaning                                                                             |
+| -------- | -------------- | ----------------------------------------------------------------------------------- |
+| `roots`  | `["packages"]` | The folders to walk, as the positional arguments of `architecture check` name them. |
+| `config` | discovered     | The manifest, relative to the workspace root, instead of the discovered one.        |
+
+The server also reads `ARCHITECTURE_CONFIG` and `ARCHITECTURE_NOW` from its environment, as the CLI
+does.
+
+## Campaigns
+
+The language server does not carry the [campaigns](/goodbones/campaigns/getting-started/introduction/)
+family yet. A manifest with `campaigns` or `ledger` is loaded without them, and an information
+diagnostic on the key says so. Every other rule is still enforced. Campaign holdouts become
+diagnostics when the family lands in the Rust engine.

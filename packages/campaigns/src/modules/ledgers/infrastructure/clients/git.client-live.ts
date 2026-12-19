@@ -1,5 +1,13 @@
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync } from "node:fs";
+import {
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  mkdtempSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import * as path from "node:path";
 
@@ -49,8 +57,14 @@ export const gitEnv = (): NodeJS.ProcessEnv => ({
 });
 
 // How git prints a path, whatever the configuration of whoever runs this:
-// from the top of the repository, and quoted unless it is ASCII, so that no
-// path holds a line break.
+// quoted unless it is ASCII, so that no path holds a line break.
+//
+// `repoRoot` is the manifest's folder, which may lie below the top of the git
+// repository, and every path here is relative to it. Git is not of one mind
+// about that: a diff and a log answer from the top unless given `--relative`,
+// `<commit>:<path>` is read from there unless the path starts with `./`, and
+// `ls-tree` drops what is outside the folder's own name unless given
+// `--full-tree`. `ls-files` and a pathspec are relative to the folder already.
 const PATHS = ["-c", "core.quotePath=true", "-c", "diff.relative=false"];
 
 // How it prints a diff, likewise: `parseDiff` reads this form and no other,
@@ -61,6 +75,7 @@ const DIFF = [
   "-c",
   "diff.indentHeuristic=true",
   "diff",
+  "--relative",
   "-U0",
   "--diff-algorithm=myers",
   "--inter-hunk-context=0",
@@ -153,6 +168,12 @@ export const readDiff = (repoRoot: string, base: string | null): Diff => {
   };
 };
 
+// Where `repoRoot` lies in its git repository: `""` at the top, else the
+// folders down to it, each ending in `/`. Only the line's own end is dropped,
+// since a folder's name may end in a space.
+export const prefixOf = (repoRoot: string): string =>
+  git(repoRoot, ["rev-parse", "--show-prefix"]).replace(/\r?\n$/, "");
+
 // A program run for what it writes. Its own words are in what is thrown when
 // it fails. GNU tar would add what `TAR_OPTIONS` holds to its arguments.
 const run = (program: string, args: ReadonlyArray<string>, cwd: string): void => {
@@ -167,7 +188,10 @@ const run = (program: string, args: ReadonlyArray<string>, cwd: string): void =>
 // The tree at `ref`, materialized in a temporary directory with the
 // repository's `node_modules` linked beside it, so the packs resolve as
 // they would in the checkout. The exact mode of the nudge evaluates it
-// whole; the caller disposes of it. git writes the archive to a file and tar
+// whole; the caller disposes of it. Below the top of the repository the whole
+// commit is laid out and `root` is the folder inside it, with every
+// `node_modules` on the way down: a tsconfig extends one above it, and a
+// package may be installed there. git writes the archive to a file and tar
 // reads it, rather than one piped to the other: no shell sees the ref, and
 // either program's failure is seen.
 export const materializeTree = (
@@ -176,7 +200,7 @@ export const materializeTree = (
 ): { readonly root: string; readonly dispose: () => void } => {
   const commit = commitOf(repoRoot, ref);
   const folder = realpathSync(mkdtempSync(path.join(tmpdir(), "goodbones-base-")));
-  const root = path.join(folder, "tree");
+  const tree = path.join(folder, "tree");
   const archive = path.join(folder, "tree.tar");
 
   const dispose = (): void => {
@@ -184,22 +208,43 @@ export const materializeTree = (
   };
 
   try {
-    mkdirSync(root);
-    run("git", ["archive", "--format=tar", `--output=${archive}`, commit], repoRoot);
-    // Named relative to the tree: some tars read `C:` as a host.
-    run("tar", ["-x", "-f", "../tree.tar"], root);
-    rmSync(archive);
-    const modules = path.join(repoRoot, "node_modules");
+    const prefix = prefixOf(repoRoot);
 
-    if (existsSync(modules) && !existsSync(path.join(root, "node_modules"))) {
-      symlinkSync(modules, path.join(root, "node_modules"), "dir");
+    const top =
+      prefix === ""
+        ? repoRoot
+        : git(repoRoot, ["rev-parse", "--show-toplevel"]).replace(/\r?\n$/, "");
+
+    mkdirSync(tree);
+    run("git", ["archive", "--format=tar", `--output=${archive}`, commit], top);
+    // Named relative to the tree: some tars read `C:` as a host.
+    run("tar", ["-x", "-f", "../tree.tar"], tree);
+    rmSync(archive);
+    let at = "";
+
+    for (const name of ["", ...prefix.split("/").slice(0, -1)]) {
+      at = path.join(at, name);
+      const here = path.join(tree, at);
+
+      // A link would lead out of the tree, and into what is not the commit's.
+      if (lstatSync(here, { throwIfNoEntry: false })?.isSymbolicLink() === true) {
+        throw new Error(`${at} is a symbolic link at ${commit}`);
+      }
+
+      // The folder may be newer than the commit.
+      mkdirSync(here, { recursive: true });
+      const modules = path.join(top, at, "node_modules");
+
+      if (existsSync(modules) && !existsSync(path.join(here, "node_modules"))) {
+        symlinkSync(modules, path.join(here, "node_modules"), "dir");
+      }
     }
+
+    return { root: path.join(tree, at), dispose };
   } catch (cause) {
     dispose();
     throw cause;
   }
-
-  return { root, dispose };
 };
 
 // The commits that touched any of these paths, oldest first.
@@ -212,6 +257,7 @@ export const commitsTouching = (
 
   const log = git(repoRoot, [
     "log",
+    "--relative",
     "--reverse",
     "--format=%x00%H%x09%aI%x09%s",
     "--name-only",
@@ -250,7 +296,7 @@ export const fileSystemAt = (repoRoot: string, ref: string): FileSystem => {
         commit = commitOf(repoRoot, ref);
       }
 
-      return commit === null ? null : git(repoRoot, [...command, `${commit}:${file}`]);
+      return commit === null ? null : git(repoRoot, [...command, `${commit}:./${file}`]);
     } catch {
       return null;
     }
@@ -260,7 +306,7 @@ export const fileSystemAt = (repoRoot: string, ref: string): FileSystem => {
     exists: (file) => ask(["cat-file", "-e"], file) !== null,
     readText: (file) => ask(["show"], file),
     list: (dir) =>
-      (ask(["ls-tree", "--name-only"], dir) ?? "")
+      (ask(["ls-tree", "--full-tree", "--name-only"], dir) ?? "")
         .split("\n")
         .flatMap((one) => pathOf(one) ?? [])
         .sort(),

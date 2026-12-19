@@ -516,3 +516,136 @@ describe("makeGitClientLive", { concurrent: false }, () => {
     expect(makeGitClientLive(root).diff(null).added).toEqual([walked]);
   });
 });
+
+// A repository whose manifest's folder is `FOLDER`, beside one its name
+// matches as a glob.
+const FOLDER = "a b/[x]*é";
+const BESIDE = "a b/xyé";
+
+const put = (root: string, file: string, text: string): void => {
+  mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
+  writeFileSync(path.join(root, file), text);
+};
+
+const below = (): { readonly top: string; readonly root: string } => {
+  const top = repository();
+  put(top, ".gitignore", "node_modules\n");
+  put(top, "tsconfig.base.json", "{}");
+  put(top, "lib/in.ts", "in\n");
+
+  for (const at of [FOLDER, BESIDE]) {
+    put(top, `${at}/src/a.ts`, "1\n2\n");
+    put(top, `${at}/src/out.ts`, "out\n");
+  }
+
+  gitIn(top)("add", "-A");
+  gitIn(top)("commit", "-q", "-m", "one");
+
+  return { top, root: path.join(top, FOLDER) };
+};
+
+// The manifest's folder is not always the top of the git repository (#213).
+describe("makeGitClientLive, below the top of the repository", () => {
+  it("reads the diff of its folder alone", () => {
+    const { root, top } = below();
+
+    for (const at of [FOLDER, BESIDE, "."]) {
+      put(top, `${at}/src/a.ts`, "1\n3\n");
+      put(top, `${at}/src/new.ts`, "");
+    }
+
+    gitIn(top)("add", "src");
+    gitIn(top)("mv", "lib/in.ts", `${FOLDER}/src/in.ts`);
+    gitIn(top)("mv", `${FOLDER}/src/out.ts`, "lib/out.ts");
+    const git = makeGitClientLive(root);
+    const plain = git.diff(null);
+
+    expect([...plain.touched.keys()].sort()).toEqual(["src/a.ts", "src/in.ts", "src/new.ts"]);
+    expect(plain.touched.get("src/a.ts")).toEqual([{ start: 2, end: 2 }]);
+    expect(plain.added).toEqual(["src/in.ts", "src/new.ts"]);
+    expect(plain.deleted).toEqual(["src/out.ts"]);
+    expect(git.diff("HEAD").touched).toEqual(plain.touched);
+
+    for (const value of ["true", "false"]) {
+      gitIn(top)("config", "diff.relative", value);
+      expect(git.diff(null), `diff.relative=${value}`).toEqual(plain);
+    }
+
+    const link = path.join(folder("goodbones-link-"), "link");
+    symlinkSync(root, link);
+    expect(makeGitClientLive(link).diff(null)).toEqual(plain);
+  });
+
+  it("reads a file, a folder and the log as its folder has them", () => {
+    const { root, top } = below();
+    put(top, `${BESIDE}/src/a.ts`, "beside\n");
+    gitIn(top)("commit", "-q", "-a", "-m", "beside");
+    put(top, `${FOLDER}/src/a.ts`, "3\n");
+    gitIn(top)("commit", "-q", "-a", "-m", "two");
+    const git = makeGitClientLive(root);
+    const tree = git.fileSystemAt("HEAD~1");
+
+    expect(git.textAt("HEAD~1", "src/a.ts")).toBe("1\n2\n");
+    expect(tree.exists("src")).toBe(true);
+    expect(tree.exists("lib/in.ts")).toBe(false);
+    expect(tree.list("src")).toEqual(["a.ts", "out.ts"]);
+    expect(tree.list("")).toEqual(["src"]);
+    expect(git.commitsTouching(["src/a.ts"], null).map((one) => [one.subject, one.files])).toEqual([
+      ["one", ["src/a.ts"]],
+      ["two", ["src/a.ts"]],
+    ]);
+  });
+
+  it("materializes what is above its folder too", () => {
+    const { root, top } = below();
+    put(top, "node_modules/hoisted/index.js", "top");
+    put(top, "a b/node_modules/between/index.js", "between");
+    put(top, `${FOLDER}/node_modules/own/index.js`, "own");
+    const git = makeGitClientLive(root);
+    const tree = git.materializeTree("HEAD");
+
+    expect(tree.root.endsWith(`/${FOLDER}`)).toBe(true);
+
+    for (const at of [
+      "src/a.ts",
+      "node_modules/own/index.js",
+      "../node_modules/between/index.js",
+      "../../node_modules/hoisted/index.js",
+      "../../tsconfig.base.json",
+    ]) {
+      expect(existsSync(path.join(tree.root, at)), at).toBe(true);
+    }
+
+    tree.dispose();
+    expect(existsSync(path.join(tree.root, "../.."))).toBe(false);
+    expect(existsSync(path.join(top, "node_modules/hoisted/index.js"))).toBe(true);
+
+    // One that is committed is the commit's.
+    put(top, "a b/node_modules/between/index.js", "committed");
+    gitIn(top)("add", "-f", "a b/node_modules");
+    gitIn(top)("commit", "-q", "-m", "installed");
+    put(top, "a b/node_modules/between/index.js", "since");
+    const installed = git.materializeTree("HEAD");
+    const between = path.join(installed.root, "../node_modules/between/index.js");
+    expect(readFileSync(between, "utf8")).toBe("committed");
+    installed.dispose();
+  });
+
+  it("makes its folder where the commit has none, and refuses one that was a link", () => {
+    const top = repository();
+    const outside = folder("goodbones-outside-");
+    symlinkSync(outside, path.join(top, "app"));
+    gitIn(top)("add", "-A");
+    gitIn(top)("commit", "-q", "-m", "link");
+    rmSync(path.join(top, "app"));
+    put(top, "app/web/a.ts", "1\n");
+    put(top, "app/node_modules/dep/index.js", "");
+    const git = makeGitClientLive(path.join(top, "app/web"));
+    const tree = git.materializeTree("HEAD~1");
+
+    expect(readdirSync(tree.root)).toEqual([]);
+    tree.dispose();
+    expect(() => git.materializeTree("HEAD")).toThrow(/^app is a symbolic link at /);
+    expect(readdirSync(outside)).toEqual([]);
+  });
+});

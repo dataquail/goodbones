@@ -5,7 +5,9 @@ import type { Diff } from "../../git/diff.value-object.js";
 
 // What the verbs read from git about the repository a policy was loaded
 // from: the working tree's diff, a file or a whole tree as it was at a ref,
-// and the commits that touched some paths. Every member throws where git
+// and the commits that touched some paths. Every path, given or answered, is
+// relative to the manifest's folder, which may lie below the top of the git
+// repository; what changes outside it is not seen. Every member throws where git
 // does not answer — no repository, an unknown ref — except `textAt`, for
 // which a file absent at the ref, or a ref git does not know, is `null`.
 export type GitClient = {
@@ -16,6 +18,7 @@ export type GitClient = {
   readonly commitOf: (ref: string) => string;
   // The tree at `ref`, materialized in a temporary directory with the
   // repository's `node_modules` linked beside it; the caller disposes of it.
+  // `root` is the manifest's folder there, and what is above it is there too.
   readonly materializeTree: (ref: string) => {
     readonly root: string;
     readonly dispose: () => void;

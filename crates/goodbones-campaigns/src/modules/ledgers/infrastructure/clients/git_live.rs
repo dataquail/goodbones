@@ -6,7 +6,7 @@
     reason = "a base tree is a folder on the disk"
 )]
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
 use goodbones_core::kernel::js_text::decode_text;
@@ -40,10 +40,20 @@ impl GitLive {
             Err(failed())
         }
     }
+
+    /// Where the tool runs, as `git rev-parse` says it: `--show-prefix` is empty at the top of the
+    /// repository, and else the folders down from it, each ending in `/`. Only the line's own end
+    /// is dropped, since a folder's name may end in a space.
+    fn place(&self, asked: &str) -> Result<String, GitFailed> {
+        let mut said = self.ask(&["rev-parse", asked])?;
+        if said.ends_with('\n') {
+            said.pop();
+        }
+        Ok(said)
+    }
 }
 
-/// A commit's tree. Git reads a path from the top of its repository, whichever folder the tool
-/// runs in.
+/// A commit's tree, from the folder the tool runs in: `./` is what says so to git.
 struct GitTree<'g> {
     git: &'g GitLive,
     commit: &'g str,
@@ -51,7 +61,7 @@ struct GitTree<'g> {
 
 impl GitTree<'_> {
     fn named(&self, path: &str) -> String {
-        format!("{}:{path}", self.commit)
+        format!("{}:./{path}", self.commit)
     }
 }
 
@@ -67,7 +77,10 @@ impl FileSystem for GitTree<'_> {
     }
 
     fn list(&self, dir: &str) -> Vec<String> {
-        let listed = self.git.ask(&["ls-tree", "--name-only", &self.named(dir)]);
+        let named = self.named(dir);
+        let listed = self
+            .git
+            .ask(&["ls-tree", "--full-tree", "--name-only", &named]);
         let mut names: Vec<String> = listed
             .unwrap_or_default()
             .split('\n')
@@ -133,14 +146,36 @@ impl GitClient for GitLive {
             .prefix("goodbones-base-")
             .tempdir()
             .map_err(|error| failed(&format!("mkdtemp: {error}")))?;
-        let root = folder
+        let tree = folder
             .path()
             .canonicalize()
             .map_err(|error| failed(&format!("realpath: {error}")))?
             .join("tree");
-        extract(&self.repo_root, commit, &root)?;
-
-        link_modules(&self.repo_root, &root).map_err(|error| failed(&format!("ln: {error}")))?;
+        // Below the top of the repository the whole commit is laid out: a tsconfig extends one
+        // above the manifest's folder, and a package may be installed there.
+        let prefix = self.place("--show-prefix")?;
+        let top = if prefix.is_empty() {
+            self.repo_root.clone()
+        } else {
+            self.place("--show-toplevel")?
+        };
+        extract(&top, commit, &tree)?;
+        let mut at = PathBuf::new();
+        for name in std::iter::once("").chain(prefix.split_terminator('/')) {
+            at.push(name);
+            let here = tree.join(&at);
+            // A link would lead out of the tree, and into what is not the commit's.
+            if here.symlink_metadata().is_ok_and(|one| one.is_symlink()) {
+                let link = format!("cd {}, a symbolic link at {commit}", at.display());
+                return Err(failed(&link));
+            }
+            // The folder may be newer than the commit.
+            std::fs::create_dir_all(&here).map_err(|error| failed(&format!("mkdir: {error}")))?;
+            link_modules(&Path::new(&top).join(&at), &here)
+                .map_err(|error| failed(&format!("ln: {error}")))?;
+        }
+        // Collected again, to end in no `/`.
+        let root: PathBuf = tree.join(&at).components().collect();
         Ok(MaterializedTree {
             root: root.to_string_lossy().into_owned(),
             kept: Box::new(folder),
@@ -158,6 +193,7 @@ impl GitClient for GitLive {
             .map(|since| format!("{since}..HEAD"));
         let mut args = vec![
             "log",
+            "--relative",
             "--reverse",
             "--format=%x00%H%x09%aI%x09%s",
             "--name-only",
@@ -219,12 +255,9 @@ fn extract(dir: &str, commit: &str, tree: &Path) -> Result<(), GitFailed> {
     std::fs::remove_file(&archive).map_err(|error| failed(&format!("rm: {error}")))
 }
 
-/// The repository's `node_modules` beside a tree that has none of its own.
-fn link_modules(repo_root: &str, tree: &Path) -> std::io::Result<()> {
-    let (modules, link) = (
-        Path::new(repo_root).join("node_modules"),
-        tree.join("node_modules"),
-    );
+/// A folder's `node_modules` beside its copy in a tree that has none of its own there.
+fn link_modules(checkout: &Path, tree: &Path) -> std::io::Result<()> {
+    let (modules, link) = (checkout.join("node_modules"), tree.join("node_modules"));
     if !modules.exists() || link.exists() {
         return Ok(());
     }
@@ -629,5 +662,130 @@ mod tests {
         // The link went, and not what it named.
         assert!(repo.0.path().join("node_modules/dep/index.js").exists());
         assert!(live.materialize(&"0".repeat(40)).is_err());
+    }
+
+    /// A repository whose manifest's folder is `FOLDER`, beside one its name matches as a glob.
+    const FOLDER: &str = "a b/[x]*é";
+    const BESIDE: &str = "a b/xyé";
+
+    fn below() -> (Repo, GitLive, String) {
+        let repo = Repo::new();
+        repo.write(".gitignore", "node_modules\n");
+        repo.write("tsconfig.base.json", "{}");
+        repo.write("lib/in.ts", "in\n");
+        for folder in [FOLDER, BESIDE] {
+            repo.write(&format!("{folder}/src/a.ts"), "1\n2\n");
+            repo.write(&format!("{folder}/src/out.ts"), "out\n");
+        }
+        let first = repo.commit("one");
+        let live = GitLive::new(&repo.0.path().join(FOLDER).to_string_lossy());
+        (repo, live, first)
+    }
+
+    #[test]
+    fn below_the_top_a_diff_is_the_folders_alone() {
+        let (repo, live, _) = below();
+        for folder in [FOLDER, BESIDE, "."] {
+            repo.write(&format!("{folder}/src/a.ts"), "1\n3\n");
+            repo.write(&format!("{folder}/src/new.ts"), "");
+        }
+        repo.run(&["add", "src"]);
+        repo.run(&["mv", "lib/in.ts", &format!("{FOLDER}/src/in.ts")]);
+        repo.run(&["mv", &format!("{FOLDER}/src/out.ts"), "lib/out.ts"]);
+
+        let plain = live.diff(None).unwrap();
+        let mut touched: Vec<&str> = plain.touched.keys().map(String::as_str).collect();
+        touched.sort_unstable();
+        assert_eq!(touched, ["src/a.ts", "src/in.ts", "src/new.ts"]);
+        assert_eq!(plain.touched["src/a.ts"], [Hunk { start: 2, end: 2 }]);
+        assert_eq!(plain.added, ["src/in.ts", "src/new.ts"]);
+        assert_eq!(plain.deleted, ["src/out.ts"]);
+        assert_eq!(live.diff(Some("main")).unwrap().touched, plain.touched);
+        for value in ["true", "false"] {
+            repo.run(&["config", "diff.relative", value]);
+            assert_eq!(live.diff(None).unwrap(), plain, "diff.relative={value}");
+        }
+    }
+
+    #[test]
+    fn below_the_top_a_tree_and_the_log_are_the_folders() {
+        let (repo, live, first) = below();
+        repo.write(&format!("{BESIDE}/src/a.ts"), "beside\n");
+        repo.commit("beside");
+        repo.write(&format!("{FOLDER}/src/a.ts"), "3\n");
+        repo.commit("two");
+
+        let tree = live.tree_at(&first);
+        assert_eq!(tree.read_text("src/a.ts").as_deref(), Ok("1\n2\n"));
+        assert!(tree.exists("src") && !tree.exists("lib/in.ts"));
+        assert_eq!(tree.list("src"), ["a.ts", "out.ts"]);
+        assert_eq!(tree.list(""), ["src"]);
+
+        let log = live.commits_touching(&["src/a.ts".to_owned()], None);
+        let log: Vec<(String, Vec<String>)> = log
+            .unwrap()
+            .into_iter()
+            .map(|one| (one.subject, one.files))
+            .collect();
+        let files = vec!["src/a.ts".to_owned()];
+        assert_eq!(
+            log,
+            [("one".to_owned(), files.clone()), ("two".to_owned(), files)]
+        );
+    }
+
+    #[test]
+    fn below_the_top_a_materialized_tree_holds_what_is_above_the_folder() {
+        let (repo, live, first) = below();
+        repo.write("node_modules/hoisted/index.js", "top");
+        repo.write("a b/node_modules/between/index.js", "between");
+        repo.write(&format!("{FOLDER}/node_modules/own/index.js"), "own");
+
+        let tree = live.materialize(&first).unwrap();
+        let root = PathBuf::from(&tree.root);
+        assert!(root.ends_with(FOLDER) && !tree.root.ends_with('/'));
+        for at in [
+            "src/a.ts",
+            "node_modules/own/index.js",
+            "../node_modules/between/index.js",
+            "../../node_modules/hoisted/index.js",
+            "../../tsconfig.base.json",
+        ] {
+            assert!(root.join(at).exists(), "{at}");
+        }
+        drop(tree);
+        assert!(!root.exists());
+        assert!(repo.0.path().join("node_modules/hoisted/index.js").exists());
+
+        // One that is committed is the commit's.
+        repo.write("a b/node_modules/between/index.js", "committed");
+        repo.run(&["add", "-f", "a b/node_modules"]);
+        let second = repo.commit("installed");
+        repo.write("a b/node_modules/between/index.js", "since");
+        let tree = live.materialize(&second).unwrap();
+        let between = Path::new(&tree.root).join("../node_modules/between/index.js");
+        assert_eq!(std::fs::read_to_string(between).unwrap(), "committed");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_folder_that_was_not_there_is_empty_and_one_that_was_a_link_is_refused() {
+        let repo = Repo::new();
+        let outside = tempfile::tempdir().unwrap();
+        repo.write("a.ts", "1\n");
+        let none = repo.commit("none");
+        std::os::unix::fs::symlink(outside.path(), repo.0.path().join("app")).unwrap();
+        let link = repo.commit("link");
+        std::fs::remove_file(repo.0.path().join("app")).unwrap();
+        repo.write("app/web/a.ts", "1\n");
+        repo.write("app/node_modules/dep/index.js", "");
+        repo.commit("folder");
+
+        let live = GitLive::new(&repo.0.path().join("app/web").to_string_lossy());
+        let tree = live.materialize(&none).unwrap();
+        assert_eq!(std::fs::read_dir(&tree.root).unwrap().count(), 0);
+        let refused = live.materialize(&link).map(|tree| tree.root);
+        assert!(refused.unwrap_err().to_string().contains("a symbolic link"));
+        assert_eq!(std::fs::read_dir(outside.path()).unwrap().count(), 0);
     }
 }

@@ -1,0 +1,225 @@
+# The goodbones-cli node, included from `crates/architecture.yaml`.
+message: "goodbones-cli is the `architecture` bin: one host, over every family and pack."
+name: snake_case
+cargo:
+  message: "A host takes every crate but the other host."
+  package: goodbones-cli
+  workspace:
+    - goodbones-core
+    - goodbones-js
+    - goodbones-campaigns
+    - goodbones-cargo
+    - goodbones-typescript
+    - goodbones-rust
+  external: [serde, serde_json, thiserror]
+  devExternal: [tempfile]
+imports: { message: "Not on this tier's allowlist.", allow: [std] }
+children:
+  "src/":
+    children:
+      "main.rs":
+        message: "The composition root: it reads the process and builds the live ports."
+        imports:
+          message: "The root names what it composes."
+          allow:
+            - "@core/kernel/**"
+            - "@core/infrastructure/**"
+            - "@camp/modules/ledgers/infrastructure/clients/**"
+            - "@cli/**"
+      "run.rs":
+        members: [{ use: no-talking }]
+        message: "Argv to a verb."
+        imports:
+          message: "It names the use-cases, the renderers and the composition."
+          allow:
+            - "@core/kernel/**"
+            - "@core/modules/baseline/infrastructure/**"
+            - "@core/modules/policy/use_cases/**"
+            - "@camp/modules/ledgers/infrastructure/clients/**"
+            - "@cargo/lib.rs"
+            - "@cli/campaigns.rs"
+            - "@cli/composition.rs"
+            - "@cli/evaluation.rs"
+            - "@cli/host.rs"
+            - "@cli/domain/**"
+            - "@cli/interface/**"
+            - "@cli/use_cases/**"
+      "composition.rs":
+        members: [{ use: no-talking }]
+        message: "The packs, the extensions and the loads."
+        imports:
+          message: "The composition names every crate."
+          allow:
+            - "@core/infrastructure/**"
+            - "@core/kernel/**"
+            - "@core/ports/**"
+            - "@core/modules/policy/load.rs"
+            - "@core/modules/policy/use_cases/**"
+            - "@js/lib.rs"
+            - "@camp/infrastructure/**"
+            - "@camp/load/**"
+            - "@camp/modules/ledgers/domain/**"
+            - "@camp/modules/ledgers/infrastructure/**"
+            - "@cargo/lib.rs"
+            - "@ts/lib.rs"
+            - "@rust/lib.rs"
+            - "@cli/evaluation.rs"
+            - "@cli/host.rs"
+            - "@cli/domain/**"
+            - "@cli/infrastructure/**"
+      "host.rs":
+        members: [{ use: no-talking }]
+        message: "The ports a command is handed."
+        imports:
+          message: "The host is ports."
+          allow:
+            - "@core/kernel/**"
+            - "@core/ports/**"
+            - "@camp/modules/ledgers/domain/ports/**"
+            - "@cargo/lib.rs"
+            - "@cli/ports/**"
+      "evaluation.rs":
+        members: [{ use: no-talking }]
+        message: "The pass the tree's verbs share: where a family's findings join the core's."
+        imports:
+          message: "It joins the families over the ports."
+          allow:
+            - "@core/kernel/**"
+            - "@core/ports/**"
+            - "@core/modules/policy/load.rs"
+            - "@core/modules/policy/use_cases/**"
+            - "@camp/load/**"
+            - "@camp/modules/ledgers/domain/**"
+            - "@camp/modules/phases/domain/**"
+            - "@camp/modules/sectors/domain/**"
+            - "@camp/modules/ledgers/use_cases/**"
+            - "@cargo/lib.rs"
+            - "@cli/domain/**"
+            - "@cli/ports/**"
+      "campaigns.rs":
+        members: [{ use: no-talking }]
+        message: "What the campaigns add to the verbs that are not theirs."
+        imports:
+          message: "It joins the campaigns' answers to the core's report."
+          allow:
+            - "@core/modules/policy/load.rs"
+            - "@core/modules/policy/domain/**"
+            - "@camp/modules/ledgers/domain/**"
+            - "@camp/modules/phases/domain/**"
+            - "@camp/modules/ledgers/use_cases/**"
+            - "@cli/evaluation.rs"
+            - "@cli/domain/**"
+          external: [serde_json]
+      "tests.rs|*_tests.rs":
+        members: [{ use: no-talking }]
+        message: "The bin's verbs, over a tree on disk."
+        imports:
+          message: "A test names what it drives."
+          allow: ["@core/**", "@camp/**", "@cargo/**", "@ts/**", "@cli/**"]
+          external: [serde_json, tempfile]
+      "domain/":
+        members: [{ use: no-talking }]
+        message: "The bin's own values: its flags, its failure, its wording."
+        imports:
+          message: "The bin's domain names the core's."
+          allow:
+            - "@core/kernel/**"
+            - "@core/modules/manifest/domain/**"
+            - "@core/modules/policy/domain/**"
+            - "@cli/domain/**"
+          external: [thiserror]
+        children: { "*.rs": {} }
+      "ports/":
+        members: [{ use: no-talking }]
+        message: "What a verb asks of this host: the walk, a write, the terminal."
+        imports:
+          message: "A port names the values in its signatures."
+          allow:
+            - "@core/kernel/**"
+            - "@core/ports/**"
+            - "@core/modules/policy/domain/**"
+            - "@cli/ports/**"
+        surface: [{ use: port-is-a-trait }]
+        children: { "*.rs": {} }
+      "infrastructure/":
+        message: "The live ports and their fakes. The terminal prints, which is its whole job."
+        imports:
+          message: "An adapter names its port."
+          allow:
+            - "@core/infrastructure/**"
+            - "@core/kernel/**"
+            - "@core/ports/**"
+            - "@core/modules/policy/domain/report.rs"
+            - "@cargo/lib.rs"
+            - "@rust/lib.rs"
+            - "@rust/modules/workspace/domain/**"
+            - "@cli/infrastructure/**"
+            - "@cli/ports/**"
+        children: { "mod.rs": {}, "*_live.rs": {}, "*_fake.rs": {} }
+      "use_cases/":
+        members: [{ use: no-talking }]
+        message: "One verb a file. A verb answers a value; it never prints and never loads a policy."
+        imports:
+          message: "A use-case names the families' use-cases, the ports and the shared pass, and no use-case beside it."
+          allow:
+            - "@core/kernel/**"
+            - "@core/ports/**"
+            - "@core/modules/*/domain/**"
+            - "@core/modules/*/use_cases/**"
+            - "@core/modules/policy/load.rs"
+            - "@camp/load/campaign_policy.rs"
+            - "@camp/ports/**"
+            - "@camp/modules/*/domain/**"
+            - "@camp/modules/*/use_cases/**"
+            - "@cli/campaigns.rs"
+            - "@cli/evaluation.rs"
+            - "@cli/host.rs"
+            - "@cli/domain/**"
+            - "@cli/ports/**"
+          external: [serde_json]
+        children:
+          "mod.rs":
+            imports: { message: "It declares the use-cases.", allow: ["@cli/use_cases/**"] }
+          # These two write a manifest, through the core's YAML printer and reader. Neither opens
+          # a file: the text goes through the ports.
+          "infer.rs":
+            surface: [{ use: one-use-case }]
+            imports:
+              message: "It writes YAML."
+              allow: ["@core/modules/manifest/infrastructure/yaml_format.rs"]
+          "migrate.rs":
+            surface: [{ use: one-use-case }]
+            imports:
+              message: "It reads a manifest and writes YAML."
+              allow:
+                - "@core/modules/manifest/infrastructure/manifest_file.rs"
+                - "@core/modules/manifest/infrastructure/yaml_format.rs"
+          # The campaign verbs are one parser of one argv, over the family's use-cases.
+          "campaign_verbs.rs": {}
+          "*.rs": { surface: [{ use: one-use-case }] }
+      "interface/":
+        members: [{ use: no-talking }]
+        message: "One renderer a verb: the text, or the `--json` document."
+        imports:
+          message: "A renderer names what a verb answered, and no adapter."
+          allow:
+            - "@core/kernel/**"
+            - "@core/modules/manifest/domain/**"
+            - "@core/modules/policy/domain/**"
+            - "@core/modules/policy/use_cases/**"
+            - "@camp/presentation/**"
+            - "@camp/modules/ledgers/domain/**"
+            - "@camp/modules/ledgers/use_cases/**"
+            - "@cargo/lib.rs"
+            - "@cli/domain/**"
+            - "@cli/interface/**"
+            - "@cli/ports/**"
+            - "@cli/use_cases/**"
+          external: [serde, serde_json]
+        children: { "*.rs": {} }
+  "tests/":
+    message: "The built bin, over the corpora."
+    imports:
+      message: "A test runs the bin, and names none of it."
+      external: [serde_json, tempfile]
+    children: { "*.rs": {} }

@@ -1,0 +1,217 @@
+# The goodbones-lsp node, included from `crates/architecture.yaml`.
+#
+# The server's source is one flat folder, with no tiers to hold (#225). What is held is which crate
+# each file may name, so the parser of a protocol message reads no policy and a site no protocol.
+message: "goodbones-lsp is the language server: the second host, over the same families and packs."
+name: snake_case
+cargo:
+  message: "A host takes every crate but the other host."
+  package: goodbones-lsp
+  workspace:
+    - goodbones-core
+    - goodbones-js
+    - goodbones-campaigns
+    - goodbones-cargo
+    - goodbones-typescript
+    - goodbones-rust
+  external: [lsp-server, lsp-types, serde, serde_json, sha2, thiserror]
+  devExternal: [tempfile]
+imports: { message: "Not on this file's allowlist.", allow: [std] }
+children:
+  "src/":
+    children:
+      "main.rs":
+        members: [{ use: nothing-on-stdout }]
+        message: "The composition root. It says on stderr why it could not start."
+        imports:
+          message: "The root declares the files."
+          allow:
+            - "@core/kernel/**"
+            - "@js/bounds.rs"
+            # It hands the server the live console and stopwatch. A test hands it others.
+            - "@js/infrastructure/mod.rs"
+            - "@lsp/**"
+          external: [lsp-server]
+      "server.rs":
+        members: [{ use: nothing-on-stdout }]
+        message: "The loop: a message in, its answer out."
+        imports:
+          message: "The loop names the server's parts."
+          allow:
+            - "@core/infrastructure/**"
+            - "@core/kernel/**"
+            - "@core/ports/**"
+            - "@core/modules/manifest/domain/file_names.rs"
+            - "@js/bounds.rs"
+            - "@js/lib.rs"
+            # What it is started with: where a module prints, and what its time is read from.
+            - "@js/ports/mod.rs"
+            - "@camp/infrastructure/**"
+            - "@ts/lib.rs"
+            - "@lsp/**"
+          external: [lsp-server, lsp-types, serde, serde_json, thiserror]
+      "workspace.rs":
+        members: [{ use: no-talking }]
+        message: "A repository: its policy, its files and what each says."
+        imports:
+          message: "The workspace names the families' use-cases and the live files."
+          allow:
+            - "@core/infrastructure/**"
+            - "@core/kernel/**"
+            - "@core/ports/**"
+            - "@core/modules/**"
+            - "@js/bounds.rs"
+            - "@camp/load/**"
+            - "@camp/presentation/**"
+            - "@camp/modules/**"
+            - "@cargo/lib.rs"
+            - "@lsp/**"
+          external: [lsp-types, serde_json, sha2]
+      "composition.rs":
+        members: [{ use: no-talking }]
+        message: "The packs and the extensions."
+        imports:
+          message: "The composition names the packs."
+          allow:
+            - "@core/kernel/**"
+            - "@core/ports/**"
+            - "@ts/lib.rs"
+            - "@lsp/campaigns.rs"
+            - "@lsp/overlay.rs"
+            - "@lsp/rust_pack.rs"
+            - "@lsp/sites.rs"
+      "campaigns.rs":
+        members: [{ use: no-talking }]
+        message: "The family's answers for one file."
+        imports:
+          message: "It names the campaigns, and the programs they ask."
+          allow:
+            - "@core/kernel/**"
+            - "@camp/infrastructure/**"
+            - "@camp/load/**"
+            - "@camp/presentation/**"
+            - "@camp/modules/**"
+            - "@lsp/matcher.rs"
+            - "@lsp/programs.rs"
+            - "@lsp/scripts.rs"
+      "cargo.rs":
+        members: [{ use: no-talking }]
+        message: "The cargo family's workspace, over the open editors."
+        imports:
+          message: "It names the family and the pack's index."
+          allow:
+            - "@cargo/lib.rs"
+            - "@rust/lib.rs"
+            - "@rust/modules/workspace/domain/**"
+            - "@lsp/rust_pack.rs"
+            - "@lsp/sites.rs"
+      "rust_pack.rs":
+        members: [{ use: no-talking }]
+        message: "The Rust pack, re-read as its crates change."
+        imports:
+          message: "It names the pack."
+          allow:
+            - "@core/kernel/**"
+            - "@core/ports/**"
+            - "@rust/lib.rs"
+            - "@lsp/sites.rs"
+            - "@lsp/text.rs"
+      "matcher.rs":
+        members: [{ use: no-talking }]
+        message: "ast-grep, with the last tree kept."
+        imports:
+          message: "It names the matcher."
+          allow: ["@core/ports/**", "@camp/infrastructure/**"]
+          external: [serde_json]
+      "programs.rs":
+        members: [{ use: no-talking }]
+        message: "The programs a campaign runs, off the loop."
+        imports:
+          message: "It names the adapters that run one."
+          allow:
+            - "@core/kernel/**"
+            - "@camp/infrastructure/**"
+            - "@camp/ports/**"
+            - "@camp/modules/**"
+            - "@lsp/jobs.rs"
+      "scripts.rs":
+        members: [{ use: no-talking }]
+        message: "The `fn` terms, off the loop."
+        imports:
+          message: "It names the JavaScript runtime."
+          allow:
+            - "@core/kernel/**"
+            - "@core/ports/**"
+            - "@js/**"
+            - "@camp/infrastructure/**"
+            - "@camp/modules/detectors/domain/evaluate.rs"
+            - "@camp/ports/**"
+      "ledgers.rs":
+        members: [{ use: no-talking }]
+        message: "What the ledgers' files hold, to tell a change from a second hearing of it."
+        imports:
+          message: "It names where the ledgers are, and digests what it reads."
+          allow: ["@core/kernel/**", "@lsp/campaigns.rs", "@lsp/text.rs"]
+          external: [sha2]
+      "transport.rs":
+        members: [{ use: no-talking }]
+        message: "The first messages off stdin, read before the protocol's own reader takes over."
+        imports:
+          message: "It names the protocol, and no policy."
+          external: [lsp-server, lsp-types, serde, serde_json]
+      "jobs.rs": { members: [{ use: no-talking }], message: "Work off the loop, newest first." }
+      "mount.rs": { members: [{ use: no-talking }], message: "Which file system a folder is on." }
+      "options.rs":
+        members: [{ use: no-talking }]
+        message: "What the editor sent as options."
+        imports: { message: "Options are JSON.", external: [serde_json] }
+      "overlay.rs":
+        members: [{ use: no-talking }]
+        message: "The files, with the open editors' text over them."
+        imports:
+          message: "It stands before the live file system."
+          allow: ["@core/infrastructure/**", "@core/kernel/**", "@core/ports/**"]
+      "hover.rs":
+        members: [{ use: no-talking }]
+        message: "What a file's hover says."
+        imports:
+          message: "It renders `explain`."
+          allow:
+            - "@core/ports/**"
+            - "@core/modules/policy/load.rs"
+            - "@core/modules/policy/use_cases/**"
+            - "@cargo/lib.rs"
+            - "@lsp/text.rs"
+            - "@lsp/workspace.rs"
+          external: [lsp-types, serde_json]
+      "ratchets.rs":
+        members: [{ use: no-talking }]
+        message: "The limits, as diagnostics."
+        imports:
+          message: "It words the core's shortfalls."
+          allow: ["@core/kernel/**", "@core/modules/policy/domain/**"]
+      "rules.rs":
+        members: [{ use: no-talking }]
+        message: "Where in the manifest a rule is written."
+        imports: { message: "It names the manifest's positions.", allow: ["@core/kernel/**"] }
+      "sites.rs":
+        members: [{ use: no-talking }]
+        message: "Where in a file a fact is."
+        imports: { message: "It names the facts.", allow: ["@core/kernel/**"] }
+      "text.rs":
+        members: [{ use: no-talking }]
+        message: "Offsets, in the units the protocol counts."
+        imports: { message: "It names the protocol.", external: [lsp-types, serde_json] }
+      "tests.rs|*_tests.rs":
+        members: [{ use: no-talking }]
+        message: "The server, spoken to."
+        imports:
+          message: "A test names what it drives."
+          allow: ["@core/**", "@js/**", "@camp/**", "@cargo/**", "@ts/**", "@lsp/**"]
+          external: [lsp-server, lsp-types, serde_json, tempfile]
+  "tests/":
+    message: "The built server over stdio."
+    imports:
+      message: "A test runs the server, and names none of it."
+      external: [serde_json, tempfile]
+    children: { "*.rs": {} }

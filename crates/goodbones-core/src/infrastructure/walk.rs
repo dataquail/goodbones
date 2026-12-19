@@ -1,6 +1,8 @@
 //! The walker (`packages/core/src/infrastructure/walk.ts`): the source files under the roots a
 //! host is given, and, for `infer`, the packages under and above them.
 
+#![expect(clippy::disallowed_methods, reason = "the walker reads the disk")]
+
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 

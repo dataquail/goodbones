@@ -1,6 +1,11 @@
 //! Git over the `git` binary (`git.client-live.ts`), each run a process handed a list of
 //! arguments. What a user names is resolved to a commit first, and only the commit is passed on.
 
+#![expect(
+    clippy::disallowed_methods,
+    reason = "a base tree is a folder on the disk"
+)]
+
 use std::path::Path;
 use std::process::{Command, Stdio};
 

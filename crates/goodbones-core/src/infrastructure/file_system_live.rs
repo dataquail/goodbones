@@ -1,6 +1,11 @@
 //! The disk, through the `FileSystem` port (`makeFileSystemLive`). A relative path is resolved
 //! against the repository; an absolute one, which the manifest reader hands in, is read as it is.
 
+#![expect(
+    clippy::disallowed_methods,
+    reason = "this is the adapter that reads the disk"
+)]
+
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};

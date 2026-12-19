@@ -1,5 +1,10 @@
 //! `console` on standard error.
 
+#![expect(
+    clippy::disallowed_methods,
+    reason = "a module's `console` writes to standard error"
+)]
+
 use std::io::Write as _;
 
 use crate::ports::Console;

@@ -1,0 +1,59 @@
+# The goodbones-typescript node, included from `crates/architecture.yaml`.
+message: "goodbones-typescript is the TypeScript pack: facts read with oxc, specifiers resolved with the resolver the npm pack binds."
+name: snake_case
+cargo:
+  message: "The pack's row in ADR 3: the core, and the parser and resolver it is pinned to."
+  package: goodbones-typescript
+  workspace: [goodbones-core]
+  external:
+    - oxc_allocator
+    - oxc_ast
+    - oxc_ast_visit
+    - oxc_parser
+    - oxc_span
+    - serde_json
+    - unrs_resolver
+  devExternal: [tempfile]
+imports: { message: "Not on this tier's allowlist.", allow: [std] }
+children:
+  "src/":
+    members: [{ use: no-talking }]
+    children:
+      "lib.rs":
+        message: "The `Language`, assembled."
+        imports:
+          message: "The pack names its two halves."
+          allow:
+            - "@core/kernel/**"
+            - "@core/ports/**"
+            - "@ts/extract/**"
+            - "@ts/resolve/**"
+            - "@ts/svelte.rs"
+      "svelte.rs": { message: "A component's script, cut out of its markup." }
+      "extract/":
+        message: "Facts out of a source text. No file is read."
+        imports:
+          message: "The extractor names the parser and never the resolver."
+          allow: ["@core/kernel/**", "@core/ports/**", "@ts/extract/**", "@ts/svelte.rs"]
+          external: [oxc_allocator, oxc_ast, oxc_ast_visit, oxc_parser, oxc_span]
+        children: { "*.rs": {} }
+      "resolve/":
+        message: "A specifier to a file or a package, through `unrs_resolver`, which reads the disk itself."
+        imports:
+          message: "The resolver names its crate and never the parser."
+          allow: ["@core/kernel/**", "@core/ports/**", "@ts/resolve/**"]
+          external: [serde_json, unrs_resolver]
+        children: { "*.rs": {} }
+  "tests/":
+    message: "The pack against the npm pack's answers."
+    imports:
+      message: "A test names what it drives."
+      allow: ["@core/**", "@ts/**", "crates/goodbones-typescript/tests/support/**"]
+      external: [serde_json]
+    children: { "*.rs": {}, "support/": { children: { "*.rs": {} } } }
+  "examples/":
+    message: "The dev-only half of `pnpm run parity:ts-pack`."
+    imports:
+      message: "The example decodes a file as the core does."
+      allow: ["@core/kernel/js_text.rs"]
+    children: { "ts_pack_parity.rs": {} }

@@ -1,0 +1,346 @@
+# The goodbones-campaigns node, included from `crates/architecture.yaml`.
+message: "goodbones-campaigns is a family the core does not own: a refactor as objectives over sectors, through phases."
+name: snake_case
+cargo:
+  message: "The family's row in ADR 3: the core, the JavaScript runtime its `fn` terms run in, and the syntax matcher. A pack is for its tests."
+  package: goodbones-campaigns
+  workspace: [goodbones-core, goodbones-js]
+  external:
+    - ast-grep-config
+    - ast-grep-core
+    - ast-grep-language
+    - indexmap
+    - rustix
+    - serde
+    - serde_json
+    - tempfile
+    - thiserror
+  devWorkspace: [goodbones-typescript]
+imports: { message: "Not on this tier's allowlist.", allow: [std] }
+children:
+  "src/":
+    members: [{ use: no-talking }]
+    children:
+      "lib.rs":
+        imports: { message: "The crate root declares the tiers.", allow: ["@camp/*/mod.rs"] }
+      "kernel/":
+        message: "How a record is written and dated."
+        imports:
+          message: "The kernel names the core's."
+          allow: ["@core/kernel/**", "@camp/kernel/**"]
+          external: [indexmap, serde, serde_json]
+        children: { "*.rs": {} }
+      "ports/":
+        message: "What a campaign is given: a `fn` term's answers, and another program's diagnostics."
+        imports:
+          message: "A port names the values in its signatures."
+          allow:
+            - "@core/kernel/**"
+            - "@core/ports/**"
+            - "@camp/ports/**"
+            - "@camp/modules/detectors/domain/report.rs"
+          external: [serde_json, thiserror]
+        surface: [{ use: port-is-a-trait }]
+        children: { "*.rs": {} }
+      "load/":
+        message: "The family as the core loads it, and the policy every verb reads."
+        imports:
+          message: "The extension joins the family's domains to the core's loader."
+          allow:
+            - "@core/kernel/**"
+            - "@core/ports/**"
+            - "@core/modules/manifest/domain/**"
+            - "@core/modules/policy/domain/**"
+            - "@core/modules/policy/load.rs"
+            - "@camp/kernel/**"
+            - "@camp/ports/**"
+            - "@camp/load/**"
+            - "@camp/modules/detectors/domain/**"
+            - "@camp/modules/ledgers/domain/**"
+            - "@camp/modules/manifest/domain/**"
+          external: [indexmap]
+        children:
+          "mod.rs": {}
+          "campaign_policy.rs": {}
+          "read_ledgers.rs":
+            imports:
+              message: "It says which file would not read."
+              allow: ["@camp/modules/ledgers/infrastructure/repositories/paths.rs"]
+          "kind_refusals.rs": {}
+          # The family's composition point: the ledgers are read as the policy loads, over the
+          # file system the host hands in.
+          "extension.rs":
+            imports:
+              message: "It builds the ledgers' repositories."
+              allow: ["@camp/modules/ledgers/infrastructure/repositories/live.rs"]
+      "infrastructure/":
+        message: "The live ports: the JavaScript runtime, another program through the shell, ast-grep."
+        imports:
+          message: "An adapter names its port."
+          allow:
+            - "@core/kernel/**"
+            - "@core/ports/**"
+            - "@js/lib.rs"
+            - "@camp/ports/**"
+            - "@camp/infrastructure/**"
+            - "@camp/modules/detectors/domain/**"
+          external:
+            - ast-grep-config
+            - ast-grep-core
+            - ast-grep-language
+            - indexmap
+            - rustix
+            - serde_json
+            - thiserror
+        children: { "mod.rs": {}, "shell.rs": {}, "*_live.rs": {} }
+      "presentation/":
+        message: "What a use-case answered, as lines a host prints."
+        imports:
+          message: "A presenter names results, and loads nothing."
+          allow:
+            - "@core/kernel/**"
+            - "@core/modules/policy/domain/**"
+            - "@camp/presentation/**"
+            - "@camp/modules/detectors/domain/**"
+            - "@camp/modules/ledgers/domain/services/**"
+            - "@camp/modules/ledgers/use_cases/**"
+        children: { "*.rs": {} }
+      "modules/":
+        message: "The manifest's slice, the detectors, the sectors, the phases, and the ledgers over them all."
+        children:
+          "mod.rs":
+            imports: { message: "It declares the modules.", allow: ["@camp/modules/*/mod.rs"] }
+          "manifest/":
+            message: "What a campaign says, decoded and lowered."
+            children:
+              "mod.rs":
+                imports:
+                  message: "It declares its tier."
+                  allow: ["@camp/modules/manifest/*/mod.rs"]
+              "domain/":
+                message: "The slice of the manifest the family claims."
+                imports:
+                  message: "The slice names the core's manifest, and no other module."
+                  allow:
+                    - "@core/kernel/**"
+                    - "@core/ports/**"
+                    - "@core/modules/manifest/domain/**"
+                    - "@camp/kernel/**"
+                    - "@camp/modules/manifest/domain/**"
+                  external: [indexmap, serde_json]
+                children: { "*.rs": {} }
+          "detectors/":
+            message: "What a `match` is, and what it answers of a file."
+            children:
+              "mod.rs":
+                imports:
+                  message: "It declares its tier."
+                  allow: ["@camp/modules/detectors/*/mod.rs"]
+              "domain/":
+                message: "The terms, compiled, proved and evaluated."
+                imports:
+                  message: "A detector names the manifest below it."
+                  allow:
+                    - "@core/kernel/**"
+                    - "@core/ports/**"
+                    - "@core/modules/manifest/domain/**"
+                    - "@core/modules/policy/domain/**"
+                    - "@camp/kernel/**"
+                    - "@camp/ports/**"
+                    - "@camp/modules/manifest/domain/**"
+                    - "@camp/modules/detectors/domain/**"
+                  external: [indexmap, serde, serde_json, thiserror]
+                children: { "*.rs": {} }
+          "sectors/":
+            message: "Which sector a file is in."
+            children:
+              "mod.rs":
+                imports:
+                  message: "It declares its tier."
+                  allow: ["@camp/modules/sectors/*/mod.rs"]
+              "domain/":
+                message: "The sectors a perimeter draws."
+                imports:
+                  message: "A sector names the detector that draws it."
+                  allow:
+                    - "@core/kernel/**"
+                    - "@core/modules/manifest/domain/**"
+                    - "@camp/modules/detectors/domain/**"
+                    - "@camp/modules/sectors/domain/**"
+                  external: [indexmap, serde_json, thiserror]
+                children: { "*.rs": {} }
+          "phases/":
+            message: "Where each sector stands."
+            children:
+              "mod.rs":
+                imports:
+                  message: "It declares its tier."
+                  allow: ["@camp/modules/phases/*/mod.rs"]
+              "domain/":
+                message: "A campaign evaluated, and the phase each sector's residue puts it at."
+                imports:
+                  message: "A phase names the modules below it, and never a ledger."
+                  allow:
+                    - "@core/kernel/**"
+                    - "@core/ports/**"
+                    - "@camp/kernel/**"
+                    - "@camp/ports/**"
+                    - "@camp/modules/manifest/domain/**"
+                    - "@camp/modules/detectors/domain/**"
+                    - "@camp/modules/sectors/domain/**"
+                    - "@camp/modules/phases/domain/**"
+                  external: [indexmap]
+                children: { "*.rs": {} }
+          "ledgers/":
+            message: "What the family keeps on disk, and every verb over it."
+            children:
+              "mod.rs":
+                imports:
+                  message: "It declares its tiers."
+                  allow: ["@camp/modules/ledgers/*/mod.rs"]
+              "domain/":
+                message: "The aggregates, the services the verbs share, and the ports."
+                imports:
+                  message: "Only the kernels are every tier's."
+                  allow: ["@core/kernel/**", "@camp/kernel/**"]
+                children:
+                  "mod.rs":
+                    imports:
+                      message: "It declares its tiers."
+                      allow: ["@camp/modules/ledgers/domain/**"]
+                  "git.rs": { message: "What git says, as values." }
+                  "base_side.rs":
+                    message: "What the base tree said."
+                    imports:
+                      message: "It is read off an evaluation."
+                      allow:
+                        - "@camp/modules/phases/domain/campaign_state.rs"
+                        - "@camp/modules/ledgers/domain/services/campaign_ledgers.rs"
+                  "ports/":
+                    message: "A repository per record, and a client per program."
+                    imports:
+                      message: "A port names the records in its signatures."
+                      allow: ["@core/ports/**", "@camp/modules/ledgers/domain/**"]
+                      external: [thiserror]
+                    surface: [{ use: port-is-a-trait }]
+                    children:
+                      "mod.rs": {}
+                      "clients.rs": {}
+                      "repositories.rs": { members: [{ use: repository-vocabulary }] }
+                  "services/":
+                    message: "The pure rules that belong to no one record."
+                    imports:
+                      message: "A service names any domain, and the loaded policy it evaluates."
+                      allow:
+                        - "@core/ports/**"
+                        - "@core/modules/manifest/domain/**"
+                        - "@core/modules/policy/domain/**"
+                        - "@core/modules/policy/load.rs"
+                        - "@camp/modules/*/domain/**"
+                      external: [indexmap, serde]
+                    children: { "*.rs": {} }
+                  "{aggregate}/":
+                    message: "A record: its codec, and the operations on it. One never names another."
+                    imports:
+                      message: "An aggregate names itself and the kernels."
+                      allow: ["@camp/modules/ledgers/domain/{aggregate}/**"]
+                      external: [serde]
+                    children:
+                      "mod.rs": {}
+                      "root.rs": {}
+                      # The operations read what a rule and a hit are, as TypeScript's do: a ledger is
+                      # reconciled with an evaluation, and that is whose words it speaks.
+                      "root_ops.rs":
+                        message: "Operations stand beside the record they are on."
+                        requires: ["root.rs"]
+                        imports:
+                          message: "An operation names the rules it judges by."
+                          allow:
+                            - "@camp/modules/detectors/domain/**"
+                            - "@camp/modules/manifest/domain/**"
+                            - "@camp/modules/phases/domain/**"
+                            - "@core/modules/policy/domain/bound.rs"
+              "use_cases/":
+                message: "One verb a file."
+                imports:
+                  message: "A use-case names the domains, the ports and the loaded policy, and no other use-case."
+                  allow:
+                    - "@core/kernel/**"
+                    - "@core/ports/**"
+                    - "@core/modules/policy/domain/**"
+                    - "@core/modules/policy/load.rs"
+                    - "@camp/kernel/**"
+                    - "@camp/ports/**"
+                    - "@camp/load/campaign_policy.rs"
+                    - "@camp/modules/*/domain/**"
+                    # Where a record is kept is part of what a verb answers. The file holds names,
+                    # and opens nothing.
+                    - "@camp/modules/ledgers/infrastructure/repositories/paths.rs"
+                    # What several verbs answer with. Neither holds a use-case.
+                    - "@camp/modules/ledgers/use_cases/nudge_result.rs"
+                    - "@camp/modules/ledgers/use_cases/verb_failed.rs"
+                  external: [serde, thiserror]
+                children:
+                  "mod.rs":
+                    imports:
+                      message: "It declares the use-cases."
+                      allow: ["@camp/modules/ledgers/use_cases/**"]
+                  "nudge_result.rs|verb_failed.rs": {}
+                  "tests.rs":
+                    message: "The verbs together, over ledgers in memory."
+                    imports:
+                      message: "A test names what it drives."
+                      allow: ["@core/**", "@camp/**", "@ts/**"]
+                      external: [tempfile]
+                  "*.rs": { surface: [{ use: one-use-case }] }
+              "infrastructure/":
+                message: "The records' files, and git."
+                imports:
+                  message: "An adapter names the ports and records it serves."
+                  allow:
+                    - "@core/kernel/**"
+                    - "@core/ports/**"
+                    - "@camp/kernel/**"
+                    - "@camp/modules/ledgers/domain/**"
+                    - "@camp/modules/ledgers/infrastructure/**"
+                  external: [indexmap]
+                children:
+                  "mod.rs": {}
+                  "repositories/":
+                    message: "The bytes on disk, and where they are."
+                    children:
+                      "mod.rs": {}
+                      "live.rs": {}
+                      "fakes.rs": {}
+                      "paths.rs": {}
+                      # It refuses a record in the words the manifest's codec uses, and knows the
+                      # names a sector may not take.
+                      "mapper.rs":
+                        imports:
+                          message: "The mapper owns the bytes."
+                          allow:
+                            - "@core/modules/manifest/domain/schema.rs"
+                            - "@camp/modules/sectors/domain/sectors.rs"
+                  "clients/":
+                    message: "A live client and its fake."
+                    children:
+                      "mod.rs": {}
+                      "git_process.rs": {}
+                      "*_fake.rs": {}
+                      # It materializes a base tree in a folder that deletes itself.
+                      "git_live.rs":
+                        imports:
+                          message: "A base tree is temporary."
+                          external: [tempfile]
+                      "measure_commands_live.rs":
+                        imports:
+                          message: "A command runs through the shell."
+                          allow: ["@camp/infrastructure/shell.rs"]
+                      "*_live.rs": {}
+  "tests/":
+    message: "The family against the corpora the TypeScript engine wrote."
+    imports:
+      message: "A test names what it drives."
+      allow: ["@core/**", "@js/**", "@camp/**", "@ts/**"]
+      external: [serde_json, tempfile]
+    children: { "*.rs": {} }

@@ -1,0 +1,130 @@
+# The goodbones-rust node, included from `crates/architecture.yaml`.
+message: "goodbones-rust is the Rust pack: the facts of a file, and the crates and `mod` trees its paths resolve through."
+name: snake_case
+cargo:
+  message: "The pack's row in ADR 3: the core, and what parses Rust and TOML."
+  package: goodbones-rust
+  workspace: [goodbones-core]
+  external: [indexmap, proc-macro2, semver, serde_json, syn, thiserror, toml]
+  devExternal: [tempfile]
+imports: { message: "Not on this tier's allowlist.", allow: [std] }
+children:
+  "src/":
+    members: [{ use: no-talking }]
+    children:
+      "lib.rs":
+        message: "The `Language`, assembled."
+        imports:
+          message: "The pack names its modules."
+          allow: ["@core/kernel/**", "@core/ports/**", "@rust/**"]
+          external: [indexmap, serde_json, syn]
+      "kernel.rs":
+        message: "What both modules count positions and names in."
+        imports:
+          message: "The kernel names the core's."
+          allow: ["@core/kernel/**"]
+          external: [proc-macro2]
+      "scope.rs":
+        message: "What a module's items bind."
+        imports:
+          message: "A scope is read off the syntax."
+          allow: ["@rust/kernel.rs", "@rust/syntax.rs"]
+          external: [syn]
+      "syntax.rs":
+        message: "What both modules ask of a `syn` item."
+        imports: { message: "It names the parser.", external: [syn] }
+      "modules/":
+        message: "The workspace, the facts read against it, and the resolution of a path in it."
+        children:
+          "mod.rs":
+            imports: { message: "It declares the modules.", allow: ["@rust/modules/*/mod.rs"] }
+          "facts/":
+            message: "One file's facts."
+            children:
+              "mod.rs":
+                imports:
+                  message: "It declares its tiers."
+                  allow: ["@rust/modules/facts/*/mod.rs"]
+              "domain/":
+                message: "The facts as read, and the names Rust's prelude gives."
+                imports:
+                  message: "The facts name the kernels."
+                  allow:
+                    - "@core/kernel/**"
+                    - "@rust/kernel.rs"
+                    - "@rust/modules/facts/domain/**"
+                children: { "*.rs": {} }
+              "use_cases/":
+                message: "One use-case a file."
+                imports:
+                  message: "The reader names the workspace's domain, to tell a crate from a module."
+                  allow:
+                    - "@core/kernel/**"
+                    - "@rust/kernel.rs"
+                    - "@rust/scope.rs"
+                    - "@rust/syntax.rs"
+                    - "@rust/modules/facts/domain/**"
+                    - "@rust/modules/workspace/domain/**"
+                  external: [proc-macro2, syn]
+                children:
+                  "mod.rs":
+                    imports:
+                      message: "It declares the use-cases."
+                      allow: ["@rust/modules/facts/use_cases/**"]
+                  "*.rs": { surface: [{ use: one-use-case }] }
+          "resolve/":
+            message: "A path to a file, a module or a crate."
+            imports:
+              message: "Resolution reads the index."
+              allow:
+                - "@core/kernel/**"
+                - "@core/ports/**"
+                - "@rust/modules/workspace/domain/**"
+            children: { "mod.rs": {} }
+          "workspace/":
+            message: "The workspace index: the crates, their targets and their `mod` trees, with no Cargo run."
+            children:
+              "mod.rs":
+                imports:
+                  message: "It declares its tiers."
+                  allow: ["@rust/modules/workspace/*/mod.rs"]
+              "domain/":
+                message: "A `Cargo.toml` as the pack reads it, and the index built of them."
+                imports:
+                  message: "The index names itself."
+                  allow:
+                    - "@rust/kernel.rs"
+                    - "@rust/scope.rs"
+                    - "@rust/modules/workspace/domain/**"
+                  external: [indexmap, semver, toml]
+                children: { "*.rs": {} }
+              "use_cases/":
+                message: "One use-case a file."
+                imports:
+                  message: "The index is read through the `FileSystem` port."
+                  allow:
+                    - "@core/kernel/**"
+                    - "@core/ports/**"
+                    - "@rust/kernel.rs"
+                    - "@rust/scope.rs"
+                    - "@rust/syntax.rs"
+                    - "@rust/modules/workspace/domain/**"
+                  external: [indexmap, syn, thiserror]
+                children:
+                  "mod.rs":
+                    imports:
+                      message: "It declares the use-cases."
+                      allow: ["@rust/modules/workspace/use_cases/**"]
+                  "*.rs": { surface: [{ use: one-use-case }] }
+  "tests/":
+    message: "The pack rule by rule, against `cargo metadata`, and over a whole workspace."
+    imports:
+      message: "A test names what it drives."
+      allow: ["@core/**", "@rust/**"]
+      external: [serde_json, tempfile]
+    children:
+      "*.rs": {}
+      "fixtures/":
+        message: "Other repositories' files."
+        layout: open
+        children: { "**/": { layout: open } }

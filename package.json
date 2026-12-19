@@ -36,6 +36,7 @@
     "check": "tsc -b tsconfig.json",
     "check:effect": "node scripts/check-effect-diagnostics.mjs",
     "parity:ts-pack": "node scripts/rust-parity/ts-pack-parity.mjs",
+    "parity:bins": "node scripts/rust-parity/diff-bins.mjs . packages",
     "check:rust": "cargo fmt --check && cargo clippy --workspace --all-targets --locked -- -D warnings && cargo test --workspace --locked && pnpm run lint:architecture:rust",
     "lint:architecture:rust": "ARCHITECTURE_CONFIG=crates/architecture.yaml cargo run --quiet --locked -p goodbones-cli -- check crates",
     "precommit": "nx run-many -t lint test check && pnpm run check:rust",

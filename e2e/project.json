@@ -13,6 +13,19 @@
         "cwd": "e2e"
       }
     },
+    "e2e-rust": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "dependsOn": ["^build", { "projects": ["@goodbones/oxlint"], "target": "build" }],
+      "options": {
+        "commands": [
+          "cargo build --release --locked -p goodbones-cli",
+          "pnpm --dir e2e run e2e:rust"
+        ],
+        "parallel": false,
+        "cwd": "{workspaceRoot}"
+      }
+    },
     "check": {
       "executor": "nx:run-commands",
       "cache": true,

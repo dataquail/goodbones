@@ -5,18 +5,17 @@
 
 use std::collections::{HashMap, HashSet};
 
-use goodbones_core::infrastructure::WalkError;
 use goodbones_core::kernel::paths;
 use goodbones_core::kernel::value::{Object, Value};
+use goodbones_core::kernel::walked::WalkError;
 use goodbones_core::modules::manifest::domain::infer::{
     Candidate, Generalization, InferInput, InferOptions, InferPackage, InferredTarget,
     candidates_of, infer_manifest,
 };
 use goodbones_core::modules::manifest::domain::manifest::Manifest;
 use goodbones_core::modules::manifest::infrastructure::yaml_format::format_manifest_yaml;
-use goodbones_core::modules::policy::domain::coverage::{
-    COVERAGE_FAMILIES, Coverage, CoverageFamily, coverage_of, fraction_of,
-};
+use goodbones_core::modules::policy::domain::coverage::{Coverage, coverage_of, fraction_of};
+use goodbones_core::modules::policy::domain::coverage_family::{COVERAGE_FAMILIES, CoverageFamily};
 use goodbones_core::modules::policy::domain::graph::{build_graph, cycles_in};
 use goodbones_core::modules::policy::load::{LoadedPolicy, reached_languages};
 use goodbones_core::ports::{DependencyKind, Language, ModuleResolver};
@@ -469,7 +468,7 @@ pub fn infer_use_case(
 
     let policy = &setting.policy;
     let walk_failure =
-        |error: goodbones_core::infrastructure::WalkError| CliFailure::new(error.to_string());
+        |error: goodbones_core::kernel::walked::WalkError| CliFailure::new(error.to_string());
     let files = host
         .workspace
         .source_files(&policy.languages, &setting.roots)

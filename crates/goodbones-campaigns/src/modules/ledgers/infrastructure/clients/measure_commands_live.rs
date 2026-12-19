@@ -1,7 +1,7 @@
 //! A `command` measure run from the repository root through the shell
 //! (`measure-commands.client-live.ts`).
 
-use goodbones_core::ports::decode_text;
+use goodbones_core::kernel::js_text::decode_text;
 
 use crate::infrastructure::shell::{PrintLimits, printed_by};
 use crate::modules::ledgers::domain::ports::clients::MeasureCommandsClient;

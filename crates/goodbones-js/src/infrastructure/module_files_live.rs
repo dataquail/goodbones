@@ -4,8 +4,8 @@ use std::fs::File;
 use std::io::{ErrorKind, Read as _};
 use std::path::{Path, PathBuf};
 
+use goodbones_core::kernel::js_text::decode_text;
 use goodbones_core::kernel::paths;
-use goodbones_core::ports::decode_text;
 
 use crate::ports::{ModuleFileError, ModuleFiles, Stamp};
 

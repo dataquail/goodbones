@@ -9,7 +9,7 @@ pub mod module_resolver;
 pub mod syntax_matcher;
 
 pub use fact_extractor::FactExtractor;
-pub use file_system::{FileSystem, ReadError, decode_text};
+pub use file_system::{FileSystem, ReadError};
 pub use language::{ExportFix, Language, ResolveScope};
 pub use module_reader::{ModuleManifest, ModuleReader};
 pub use module_resolver::{DependencyKind, ModuleResolver, ResolvedTarget};

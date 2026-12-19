@@ -8,11 +8,9 @@ use std::rc::Rc;
 use crate::kernel::errors::ConfigInvalid;
 use crate::kernel::facts::SourceFacts;
 use crate::kernel::paths;
+use crate::modules::policy::domain::collect::{CollectOptions, TreeRules, collect_findings};
 use crate::modules::policy::domain::findings::Findings;
 use crate::modules::policy::load::{KindRefusal, LoadedPolicy, kind_refusal_sentence};
-use crate::modules::policy::use_cases::collect_findings::{
-    CollectOptions, collect_findings_use_case,
-};
 use crate::ports::{FactExtractor, FileSystem};
 
 /// Where a whole-tree pass takes each file's facts from. The host owns it: the CLI reads each
@@ -181,8 +179,8 @@ pub fn evaluate_tree_through(
             detail: kind_refusal_sentence(&refusals),
         }));
     }
-    let findings = collect_findings_use_case(
-        policy,
+    let findings = collect_findings(
+        TreeRules::of(policy),
         file_system,
         &files,
         |file| facts.facts_of(file),
@@ -205,7 +203,7 @@ mod tests {
         EvaluateError, FactsCache, FactsSource, evaluate_tree_through, evaluate_tree_use_case,
     };
     use crate::kernel::facts::SourceFacts;
-    use crate::modules::policy::use_cases::collect_findings::CollectOptions;
+    use crate::modules::policy::domain::collect::CollectOptions;
     use crate::modules::policy::use_cases::fixture;
     use crate::testing::FileSystemFake;
 

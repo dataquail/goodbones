@@ -11,3 +11,4 @@ pub mod ordering;
 pub mod paths;
 pub mod value;
 pub mod violation;
+pub mod walked;

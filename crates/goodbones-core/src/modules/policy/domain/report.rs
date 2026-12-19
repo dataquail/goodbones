@@ -15,7 +15,7 @@ use sha2::{Digest, Sha256};
 
 use crate::kernel::violation::{Violation, ViolationKind};
 use crate::modules::manifest::domain::rules::{Adoption, AllowanceKind};
-use crate::modules::policy::domain::coverage::CoverageFamily;
+use crate::modules::policy::domain::coverage_family::CoverageFamily;
 use crate::modules::policy::domain::edges::UnresolvedEdge;
 
 /// `SNAPSHOT_VERSION`.

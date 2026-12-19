@@ -7,20 +7,12 @@ use crate::kernel::errors::{ConfigInvalid, LoadError};
 use crate::kernel::manifest_path::ManifestLocator;
 use crate::kernel::paths;
 use crate::kernel::value::{Value, json_quote};
+use crate::modules::manifest::domain::file_names::MANIFEST_FILENAMES;
 use crate::modules::manifest::infrastructure::manifest_include::{
     IncludeReader, SourceDocument, expand_includes,
 };
 use crate::modules::manifest::infrastructure::yaml::{YamlError, parse_yaml};
 use crate::ports::{FileSystem, ModuleReader};
-
-/// In discovery order. A repository with none is told all four; one with more than one is
-/// refused, so nobody edits the wrong file for a week.
-pub const MANIFEST_FILENAMES: [&str; 4] = [
-    "architecture.yaml",
-    "architecture.yml",
-    "architecture.json",
-    "architecture.config.mjs",
-];
 
 /// The manifest as read: one value, a locator over every file it came from, and those files.
 pub struct ManifestFile {
@@ -164,7 +156,7 @@ pub fn read_manifest_file(
 mod tests {
     use super::parse_data_file;
     use crate::kernel::errors::LoadError;
-    use crate::ports::decode_text;
+    use crate::kernel::js_text::decode_text;
     use crate::testing::FileSystemFake;
 
     fn refusal(fs: &FileSystemFake, path: &str) -> String {

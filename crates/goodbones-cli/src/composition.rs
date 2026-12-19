@@ -20,9 +20,9 @@ use goodbones_core::kernel::paths::resolve;
 use goodbones_core::kernel::value::Value;
 use goodbones_core::modules::policy::load::{LoadedPolicy, PolicyExtension};
 use goodbones_core::modules::policy::use_cases::load_policy_file::{
-    LoadPolicyFileInput, load_policy_file_use_case, load_policy_value_use_case,
-    manifest_path_of as core_manifest_path_of,
+    LoadPolicyFileInput, load_policy_file_use_case, manifest_path_of as core_manifest_path_of,
 };
+use goodbones_core::modules::policy::use_cases::load_policy_value::load_policy_value_use_case;
 use goodbones_core::ports::{FileSystem, Language};
 
 use goodbones_cargo::CargoExtension;

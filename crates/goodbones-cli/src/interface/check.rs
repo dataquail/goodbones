@@ -3,7 +3,7 @@
 use goodbones_campaigns::presentation::campaign_reports::{PresentedHit, render_campaign_reports};
 use goodbones_core::kernel::violation::ViolationKind;
 use goodbones_core::modules::policy::domain::conformance::{ConformanceMeasure, Excess};
-use goodbones_core::modules::policy::domain::coverage::CoverageFamily;
+use goodbones_core::modules::policy::domain::coverage_family::CoverageFamily;
 use goodbones_core::modules::policy::domain::limits::{Overrun, Shortfall};
 
 use crate::domain::CliFailure;

@@ -4,7 +4,8 @@
 use goodbones_campaigns::presentation::campaign_rows::render_campaign_rows;
 use goodbones_core::modules::manifest::domain::rules::AllowanceKind;
 use goodbones_core::modules::policy::domain::conformance::ConformanceMeasure;
-use goodbones_core::modules::policy::domain::coverage::{COVERAGE_FAMILIES, fraction_of};
+use goodbones_core::modules::policy::domain::coverage::fraction_of;
+use goodbones_core::modules::policy::domain::coverage_family::COVERAGE_FAMILIES;
 use goodbones_core::modules::policy::domain::report::Snapshot;
 use goodbones_core::modules::policy::domain::slack::is_concentrated;
 

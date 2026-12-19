@@ -9,6 +9,7 @@ use indexmap::IndexMap;
 use crate::kernel::js_regex::JsRegex;
 use crate::kernel::ordering::{Collation, compare_utf16};
 use crate::kernel::paths;
+use crate::kernel::walked::{PackageRoot, WalkError, WorkspaceProject};
 use crate::ports::Language;
 
 /// Folders no policy is written about and no linter visits: a package store, build output, the
@@ -22,35 +23,6 @@ const SKIPPED: [&str; 7] = [
     "storybook-static",
     "coverage",
 ];
-
-/// A folder the walk could not read, in the words Node's `fs` throws with, since that is what
-/// the TypeScript bin prints.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("{code}: {description}, {syscall} '{path}'")]
-pub struct WalkError {
-    pub code: String,
-    pub description: String,
-    pub syscall: String,
-    pub path: String,
-}
-
-impl WalkError {
-    /// An I/O error of `syscall` on `path`, as Node words it.
-    pub fn of(error: &std::io::Error, syscall: &str, path: &str) -> Self {
-        let (code, description) = match error.kind() {
-            std::io::ErrorKind::NotFound => ("ENOENT", "no such file or directory".to_owned()),
-            std::io::ErrorKind::PermissionDenied => ("EACCES", "permission denied".to_owned()),
-            std::io::ErrorKind::NotADirectory => ("ENOTDIR", "not a directory".to_owned()),
-            _ => ("EIO", error.to_string()),
-        };
-        Self {
-            code: code.to_owned(),
-            description,
-            syscall: syscall.to_owned(),
-            path: path.to_owned(),
-        }
-    }
-}
 
 /// `path.extname`: from the last dot of the name, unless that dot leads it. Case kept.
 fn extname(name: &str) -> &str {
@@ -263,13 +235,6 @@ pub fn is_never_walked(path: &str) -> bool {
     path.split('/').any(|one| SKIPPED.contains(&one))
 }
 
-/// A workspace project, for an `nx` perimeter: its name and its folder, repo-relative.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct WorkspaceProject {
-    pub name: String,
-    pub root: String,
-}
-
 /// The `name` a JSON file states, when it is a non-empty string.
 fn name_in(folder: &str, file: &str) -> Option<String> {
     let text = std::fs::read_to_string(join(folder, file)).ok()?;
@@ -323,16 +288,6 @@ pub fn list_workspace_projects(
     }
     found.sort_by(|left, right| collation.compare(&left.root, &right.root));
     Ok(found)
-}
-
-/// A package `infer` found: a folder holding one of the languages' marker files.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct PackageRoot {
-    /// Repo-relative with forward slashes; `""` is the repository itself.
-    pub root: String,
-    /// The package's source folder, repo-relative, when one of the languages' `source_roots`
-    /// exists under it; `None` when its source sits at the root.
-    pub source: Option<String>,
 }
 
 /// The packages under (and above) `roots`: every folder holding a marker, the walk roots' own
@@ -423,13 +378,13 @@ pub fn list_package_roots(
 #[cfg(test)]
 mod tests {
     use super::{
-        PackageRoot, list_package_roots, list_readable_source_files, list_source_files,
-        walks_source_file,
+        list_package_roots, list_readable_source_files, list_source_files, walks_source_file,
     };
     use crate::kernel::errors::ScopeInvalid;
     use crate::kernel::facts::{BindingKind, DeclarationKind};
     use crate::kernel::js_regex::JsRegex;
     use crate::kernel::ordering::Collation;
+    use crate::kernel::walked::PackageRoot;
     use crate::ports::{ExportFix, FactExtractor, Language, ModuleResolver, ResolveScope};
     use crate::testing::FactExtractorFake;
 

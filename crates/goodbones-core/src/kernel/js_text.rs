@@ -1,4 +1,6 @@
-//! JavaScript's idea of white space. `char::is_whitespace` is Unicode's `White_Space`, which
+//! JavaScript's idea of text: its white space, and how Node decodes a file.
+//!
+//! `trim` and `\s`: `char::is_whitespace` is Unicode's `White_Space`, which
 //! holds U+0085 (next line) and not U+FEFF; ECMAScript's `WhiteSpace` and `LineTerminator`, which
 //! `\s` and `String.prototype.trim` read, are the other way round.
 
@@ -24,6 +26,12 @@ pub fn is_js_whitespace_unit(unit: u16) -> bool {
 /// What `\s` matches and `trim` removes.
 pub fn is_js_whitespace(one: char) -> bool {
     u16::try_from(u32::from(one)).is_ok_and(is_js_whitespace_unit)
+}
+
+/// A file's bytes as Node's `"utf8"` decoding reads them: what is not UTF-8 becomes U+FFFD, a
+/// replacement per maximal invalid subpart, as WHATWG decoding and `from_utf8_lossy` both do.
+pub fn decode_text(bytes: &[u8]) -> String {
+    String::from_utf8_lossy(bytes).into_owned()
 }
 
 #[cfg(test)]

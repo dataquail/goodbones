@@ -16,9 +16,10 @@ use goodbones_core::kernel::facts::{
     Binding, BindingKind, DeclarationKind, ExportSite, MemberSite, SourceFacts,
 };
 use goodbones_core::kernel::js_regex::JsRegex;
+use goodbones_core::kernel::js_text::decode_text;
 use goodbones_core::ports::{
     ExportFix, FactExtractor, FileSystem, Language, ModuleResolver, ReadError, ResolveScope,
-    ResolvedTarget, decode_text,
+    ResolvedTarget,
 };
 use goodbones_core::testing::FactExtractorFake;
 

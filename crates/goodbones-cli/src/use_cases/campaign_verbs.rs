@@ -6,9 +6,9 @@
 
 use goodbones_campaigns::load::extension::CampaignPolicy;
 use goodbones_campaigns::modules::detectors::domain::compile::CompiledCampaign;
-use goodbones_campaigns::modules::ledgers::domain::base_side::{BaseSide, EvaluatedBase};
+use goodbones_campaigns::modules::ledgers::domain::base_side::BaseSide;
 use goodbones_campaigns::modules::ledgers::domain::ports::clients::{
-    AuthorClient, BaseSideKey, BaseSidesClient, GitClient, GitFailed, LedgersAtClient, author_of,
+    AuthorClient, GitClient, GitFailed, LedgersAtClient, author_of,
 };
 use goodbones_campaigns::modules::ledgers::domain::ports::repositories::LedgerRepositories;
 use goodbones_campaigns::modules::ledgers::domain::services::concession::ConcessionReceipt;
@@ -49,7 +49,7 @@ use crate::domain::campaign_args::{
 use crate::evaluation::{Tree, family_of};
 
 /// The campaigns over the tree at an absolute root, from the roots asked for.
-type EvaluateBase<'e> = dyn Fn(&str, &[String]) -> Result<EvaluatedBase, CliFailure> + 'e;
+type EvaluateBase<'e> = dyn Fn(&str, &[String]) -> Result<BaseSide, CliFailure> + 'e;
 
 /// What the campaign commands are answered with.
 #[derive(Clone, Copy)]
@@ -61,11 +61,8 @@ pub struct CampaignVerbs<'v, 'h> {
     pub author: &'v dyn AuthorClient,
     pub git: &'v dyn GitClient,
     pub ledgers_at: &'v dyn LedgersAtClient,
-    pub base_sides: &'v dyn BaseSidesClient,
     /// The campaigns over the tree at an absolute root, as its own manifest states them.
     pub evaluate_base: &'v EvaluateBase<'v>,
-    /// The manifest as it was named, if it was.
-    pub manifest: Option<&'v str>,
     pub argv: Argv<'v>,
 }
 
@@ -260,17 +257,9 @@ impl<'v> CampaignVerbs<'v, '_> {
         }
     }
 
-    /// The campaigns over the tree at a commit, evaluated once for what is asked and kept.
+    /// The campaigns over the tree at a commit, evaluated whole: a run asks it once.
     fn base_side(&self, commit: &str, roots: &[String]) -> Result<BaseSide, CliFailure> {
-        let key = BaseSideKey {
-            commit: commit.to_owned(),
-            roots: roots.to_vec(),
-            manifest: self.manifest.map(ToOwned::to_owned),
-            locale: self.tree.collation.locale().map(ToOwned::to_owned),
-        };
-        read_base_side_use_case(self.git, self.base_sides, &key, |root| {
-            (self.evaluate_base)(root, roots)
-        })
+        read_base_side_use_case(self.git, commit, |root| (self.evaluate_base)(root, roots))
     }
 
     fn changed(

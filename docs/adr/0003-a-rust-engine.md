@@ -684,10 +684,13 @@ How it is built:
   meaning where families are compiled in) is excluded with its reason. `e2e/src/profile.ts` gets
   a Rust profile in #170.
 - **Assertions are on `--json`, the exit code, fingerprints and written files,** never on prose.
-- **A cache is not part of parity.** The contract is the TypeScript answer on a cold cache; each
-  engine keeps its own files under `node_modules/.cache/goodbones/`, and neither reads the other's.
-  This one keeps a base tree's answer only when nothing outside the tree had a part in it and every
-  tool it asked ran and answered, and for the build that gave it.
+- **A base tree is evaluated again on every run.** The TypeScript engine keeps a base tree's answer
+  under `node_modules/.cache/goodbones/`; the contract is what it says on a cold cache, and this
+  engine keeps none. The answer also depends on the manifest an absolute path names, on the tools
+  that `report` and `command` terms run, and on the linked `node_modules`, and no cheap key covers
+  them all: a stale answer passes the gate. The cost is that `campaigns status --changed --base`
+  always runs the base's `report` and `command` terms, as does `--changed` without it where a
+  campaign has phases, over HEAD's tree. One run evaluates that tree once.
 - **A ref is a ref.** `--base` and `--since` name a commit. Where a name is also a path, the
   TypeScript engine fails as ambiguous, and the Rust one answers for the commit.
 - **Facts are compared byte for byte.** A dev-only script under `scripts/` dumps the TypeScript

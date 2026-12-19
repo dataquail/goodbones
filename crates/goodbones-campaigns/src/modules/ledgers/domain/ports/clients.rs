@@ -3,11 +3,9 @@
 use std::any::Any;
 
 use goodbones_core::ports::FileSystem;
-use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
 use super::repositories::{LedgerId, ObjectiveLedger, StoredUnreadable};
-use crate::modules::ledgers::domain::base_side::BaseSide;
 use crate::modules::ledgers::domain::git::{Commit, Diff};
 use crate::modules::ledgers::domain::sector_record::root::SectorRecord;
 
@@ -83,24 +81,4 @@ pub trait LedgersAtClient {
         campaign: &str,
         sector: &str,
     ) -> Result<Option<SectorRecord>, StoredUnreadable>;
-}
-
-/// Everything a base side's answer depends on beside the tools that gave it.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct BaseSideKey {
-    pub commit: String,
-    /// What was walked, as it was asked.
-    pub roots: Vec<String>,
-    /// The manifest named, or `None` for the one discovered there.
-    pub manifest: Option<String>,
-    /// What `localeCompare` sorted by.
-    pub locale: Option<String>,
-}
-
-/// The base sides already evaluated. A convenience: what it cannot keep or read back is evaluated
-/// again.
-pub trait BaseSidesClient {
-    fn read(&self, key: &BaseSideKey) -> Option<BaseSide>;
-    fn write(&self, key: &BaseSideKey, side: &BaseSide);
 }

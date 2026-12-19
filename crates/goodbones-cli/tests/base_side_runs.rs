@@ -1,5 +1,5 @@
-//! The base trees kept between runs: a warm cache answers as a cold one does, whatever the
-//! repository around it has become since.
+//! `campaigns status --changed --base`, run after run: each answers as the first run over the same
+//! repository would, whatever the one before it found.
 #![forbid(unsafe_code)]
 // An integration test is all helpers, which clippy's test exemptions do not reach.
 #![allow(clippy::unwrap_used, clippy::panic)]
@@ -30,7 +30,7 @@ fn run(program: &str, dir: &Path, args: &[&str], env: &[(&str, &str)]) -> (Optio
 }
 
 impl Repo {
-    /// A repository of `files` under `repo/`, committed once, with a `node_modules` to keep in.
+    /// A repository of `files` under `repo/`, committed once, with a `node_modules`.
     fn new(files: &[(&str, &str)]) -> Self {
         let dir = tempfile::tempdir().unwrap();
         let at = dir.path().canonicalize().unwrap().join("repo");
@@ -59,25 +59,29 @@ impl Repo {
         assert_eq!(status, Some(0), "{said}");
     }
 
-    fn cache(&self) -> PathBuf {
-        self.at.join("node_modules/.cache/goodbones")
-    }
-
-    fn kept(&self) -> usize {
-        std::fs::read_dir(self.cache()).map_or(0, Iterator::count)
-    }
-
     fn nudge(&self, env: &[(&str, &str)]) -> (Option<i32>, String) {
         let args = ["campaigns", "status", "--changed", "--base", "main", "src"];
         run(env!("CARGO_BIN_EXE_architecture"), &self.at, &args, env)
     }
 
-    /// The nudge over what is kept, held to what it says over nothing.
-    fn warm_as_cold(&self, env: &[(&str, &str)]) -> Option<i32> {
-        let warm = self.nudge(env);
-        let _ = std::fs::remove_dir_all(self.cache());
-        assert_eq!(warm, self.nudge(env));
-        warm.0
+    /// The nudge after an earlier run, held to what a first run says: the TypeScript engine's
+    /// cache folder would be here, and none is.
+    fn again(&self, env: &[(&str, &str)]) -> Option<i32> {
+        let after = self.nudge(env);
+        assert!(!self.at.join("node_modules/.cache").exists());
+        assert_eq!(after, self.nudge(env));
+        after.0
+    }
+
+    /// A tool under `node_modules`, which the base tree is linked to.
+    #[cfg(unix)]
+    fn tool(&self, script: &str) {
+        use std::os::unix::fs::PermissionsExt as _;
+
+        let name = "node_modules/.bin/count-them";
+        self.write(name, &format!("#!/bin/sh\n{script}\n"));
+        let runs = std::fs::Permissions::from_mode(0o755);
+        std::fs::set_permissions(self.at.join(name), runs).unwrap();
     }
 }
 
@@ -102,16 +106,15 @@ campaigns:
 }
 
 #[test]
-fn a_base_tree_is_kept_and_read_back() {
+fn a_second_run_says_what_the_first_did() {
     let repo = Repo::new(&[
         ("architecture.yaml", &manifest("^src/")),
         ("src/a.ts", "throw 1;\n"),
     ]);
     repo.write("src/b.ts", "throw 1;\n");
     let cold = repo.nudge(&[]);
-    assert_eq!((cold.0, repo.kept()), (Some(1), 1));
+    assert_eq!(cold.0, Some(1));
     assert_eq!(repo.nudge(&[]), cold);
-    assert_eq!(repo.kept(), 1);
 }
 
 #[test]
@@ -136,9 +139,8 @@ fn a_manifest_outside_the_base_tree_is_read_again() {
     repo.write("src/b.ts", "throw 2;\n");
     repo.write("src/c.ts", "throw 1;\n");
     assert_eq!(repo.nudge(&env).0, Some(0));
-    assert_eq!(repo.kept(), 0);
     repo.write("architecture.yaml", &wide);
-    assert_eq!(repo.warm_as_cold(&env), Some(1));
+    assert_eq!(repo.again(&env), Some(1));
 
     // One the base tree includes, by a link to a file beside the repository.
     let repo = Repo::new(&files);
@@ -152,18 +154,14 @@ fn a_manifest_outside_the_base_tree_is_read_again() {
         repo.git(&["commit", "-q", "-m", "link"]);
         repo.write("src/c.ts", "throw 1;\n");
         assert_eq!(repo.nudge(&[]).0, Some(1));
-        assert_eq!(repo.kept(), 0);
         std::fs::write(&beside, &narrow).unwrap();
-        assert_eq!(repo.warm_as_cold(&[]), Some(0));
+        assert_eq!(repo.again(&[]), Some(0));
     }
 }
 
-/// The nudge with the tool missing, and then with it there.
-#[cfg(unix)]
-fn without_and_with_the_tool(objective: &str, tool: &str) -> (Option<i32>, Option<i32>) {
-    use std::os::unix::fs::PermissionsExt as _;
-
-    let policy = format!(
+/// One campaign on `src`, asking one objective.
+fn asking(objective: &str) -> String {
+    format!(
         r#"resolve: {{ scopes: [{{ files: "", language: typescript, options: {{ tsconfig: tsconfig.json }} }}], unresolved: off }}
 tree: {{ src/: {{ layout: open, children: {{}} }} }}
 campaigns:
@@ -175,33 +173,116 @@ campaigns:
     objectives:
       found: {objective}
 "#
-    );
-    let repo = Repo::new(&[("architecture.yaml", &policy), ("src/a.ts", "x\n")]);
-    repo.write("src/a.ts", "x\ny\n");
-    let missing = repo.nudge(&[]);
-    assert!(!missing.1.contains("Invalid"), "{}", missing.1);
-    assert_eq!(repo.kept(), 0, "{missing:?}");
+    )
+}
 
-    let at = repo.at.join("node_modules/.bin/count-them");
-    repo.write("node_modules/.bin/count-them", tool);
-    std::fs::set_permissions(&at, std::fs::Permissions::from_mode(0o755)).unwrap();
-    let there = repo.warm_as_cold(&[]);
-    assert_eq!(repo.kept(), 1);
-    (missing.0, there)
+/// One error for each line of a.ts, as `tsc` prints them.
+#[cfg(unix)]
+const ERRORS: &str = "n=0\nwhile read -r line; do n=$((n+1)); echo \"src/a.ts($n,1): error TS$n: $line\"; done < src/a.ts";
+
+#[cfg(unix)]
+fn report(command: &str) -> String {
+    asking(&format!(
+        r#"{{ holdout: match, match: {{ report: {{ command: "{command}", format: tsc }} }}, probes: {{ fires: [{{ path: src/a.ts, source: "x", report: [{{ line: 1, code: "TS1", message: "m" }}] }}] }} }}"#
+    ))
+}
+
+#[cfg(unix)]
+fn measure(command: &str) -> String {
+    asking(&format!(
+        r#"{{ measure: {{ command: "{command}" }}, direction: down }}"#
+    ))
+}
+
+/// A repository whose a.ts grows from one line to two.
+#[cfg(unix)]
+fn grown(policy: &str) -> Repo {
+    let repo = Repo::new(&[("architecture.yaml", policy), ("src/a.ts", "x\n")]);
+    repo.write("src/a.ts", "x\ny\n");
+    repo
 }
 
 #[cfg(unix)]
 #[test]
 fn a_tool_that_was_missing_is_asked_again() {
-    let command = r#"{ measure: { command: "node_modules/.bin/count-them" }, direction: down }"#;
-    let (_, there) = without_and_with_the_tool(command, "#!/bin/sh\ngrep -c '' src/a.ts\n");
-    assert_eq!(there, Some(1), "two lines, and there was one");
+    let bin = "node_modules/.bin/count-them";
+    let errors = format!("{ERRORS}\nexit 2");
+    for (policy, tool) in [
+        (measure(bin), "grep -c '' src/a.ts"),
+        (report(bin), errors.as_str()),
+    ] {
+        let repo = grown(&policy);
+        let missing = repo.nudge(&[]);
+        assert!(!missing.1.contains("Invalid"), "{}", missing.1);
+        repo.tool(tool);
+        assert_eq!(repo.again(&[]), Some(1), "two, and there was one");
+    }
+}
 
-    let report = r#"{ holdout: match, match: { report: { command: "node_modules/.bin/count-them", format: tsc } }, probes: { fires: [{ path: src/a.ts, source: "x", report: [{ line: 1, code: "TS1", message: "m" }] }] } }"#;
-    // One error for each line the file has.
-    let tool = "#!/bin/sh\nn=0\nwhile read -r line; do n=$((n+1)); echo \"src/a.ts($n,1): error TS$n: $line\"; done < src/a.ts\nexit 2\n";
-    let (_, there) = without_and_with_the_tool(report, tool);
-    assert_eq!(there, Some(1), "two errors, and there was one");
+#[cfg(unix)]
+#[test]
+fn a_tool_whose_failure_the_command_hides_is_asked_again() {
+    let hidden = "node_modules/.bin/count-them 2>/dev/null";
+    for policy in [
+        measure(&format!("{{ {hidden} || true; }} | grep -c '' || true")),
+        measure(&format!("{hidden} | grep -c ''")),
+        report(&format!("{hidden} || true")),
+        report(&format!("{hidden} | cat")),
+    ] {
+        // It is not there, and the command says there is nothing to find.
+        let repo = grown(&policy);
+        let missing = repo.nudge(&[]);
+        assert_eq!(missing.0, Some(0), "{}", missing.1);
+        repo.tool(ERRORS);
+        assert_eq!(repo.again(&[]), Some(1), "two, and there was one");
+
+        // It is another one, which said more than there is.
+        let repo = grown(&policy);
+        repo.tool(&format!(
+            "{ERRORS}\necho 'src/a.ts(8,1): error TS8: no.'\necho 'src/a.ts(9,1): error TS9: no.'"
+        ));
+        repo.write("src/a.ts", "x\n");
+        assert_eq!(repo.nudge(&[]).0, Some(0));
+        repo.write("src/a.ts", "x\ny\n");
+        repo.tool(ERRORS);
+        assert_eq!(repo.again(&[]), Some(1), "two, and there was one");
+    }
+}
+
+#[test]
+fn a_package_the_base_tree_is_linked_to_is_resolved_again() {
+    let policy = asking(
+        r#"{ holdout: file, match: { imports: { resolves: { external: dep } } }, probes: { fires: [{ path: src/a.ts, source: "import 'dep';", edges: { dep: { external: dep } } }] } }"#,
+    );
+    let repo = Repo::new(&[
+        ("architecture.yaml", &policy),
+        ("src/a.ts", "import 'dep';\n"),
+        ("src/b.ts", "import 'dep';\n"),
+    ]);
+    repo.write("src/a.ts", "import 'dep';\nexport const a = 1;\n");
+    // Nothing is found while the package is not installed.
+    let missing = repo.nudge(&[]);
+    assert_eq!(missing.0, Some(0), "{}", missing.1);
+    repo.write(
+        "node_modules/dep/package.json",
+        r#"{ "name": "dep", "main": "index.js" }"#,
+    );
+    repo.write("node_modules/dep/index.js", "");
+    // Both files are found now, and were at the base too.
+    assert_eq!(repo.again(&[]), Some(0));
+}
+
+#[cfg(unix)]
+#[test]
+fn a_run_evaluates_the_base_tree_once() {
+    let repo = grown(&measure("node_modules/.bin/count-them"));
+    let asked = repo.at.join("node_modules/asked");
+    repo.tool(&format!("echo >> '{}'\necho 1", asked.display()));
+    for run in 1..=2 {
+        assert_eq!(repo.nudge(&[]).0, Some(0));
+        let times = std::fs::read_to_string(&asked).unwrap().lines().count();
+        assert_eq!(times, 2 * run, "once here and once over the base tree");
+    }
 }
 
 const TERMS: &str = "export const all = ({ text }) => text.includes('throw');\n";
@@ -222,7 +303,7 @@ fn a_base_tree_runs_the_modules_it_holds() {
     repo.write("terms.mjs", TERMS);
     repo.write("src/b.ts", "throw 2;\n");
     let cold = repo.nudge(&[]);
-    assert_eq!((cold.0, repo.kept()), (Some(1), 1), "{}", cold.1);
+    assert_eq!(cold.0, Some(1), "{}", cold.1);
     assert_eq!(repo.nudge(&[]), cold);
 
     // The manifest named by its absolute path is the live one, and asks the module beside it.
@@ -232,11 +313,11 @@ fn a_base_tree_runs_the_modules_it_holds() {
         .to_string_lossy()
         .into_owned();
     let (status, said) = repo.nudge(&[("ARCHITECTURE_CONFIG", &named)]);
-    assert_eq!((status, repo.kept()), (Some(0), 1), "{said}");
+    assert_eq!(status, Some(0), "{said}");
 }
 
 #[test]
-fn a_base_tree_whose_module_hit_a_bound_is_not_kept() {
+fn a_base_tree_whose_module_hits_a_bound_fails_the_run() {
     let by_fn = manifest("^src/").replace("content: { regex: throw }", "fn: ./terms.mjs#all");
     // It answers its probe, and recurses without end over the tree.
     let endless = "const on = () => 1 + on();\nexport const all = ({ file, text }) => text === 'throw 1;' || on() > 0;\n";
@@ -247,6 +328,6 @@ fn a_base_tree_whose_module_hit_a_bound_is_not_kept() {
     ]);
     repo.write("terms.mjs", TERMS);
     let (status, said) = repo.nudge(&[]);
-    assert_eq!((status, repo.kept()), (Some(1), 0), "{said}");
+    assert_eq!(status, Some(1), "{said}");
     assert!(said.contains("recursed past"), "{said}");
 }

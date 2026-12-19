@@ -379,7 +379,7 @@ impl<'n> Campaign<'n> {
             .base
             .and_then(|base| base.sectors.get(name))
             .and_then(|sector| sector.values.get(id));
-        let was = based.map_or(recorded, |value| value.map(|one| one.0));
+        let was = based.map_or(recorded, |value| *value);
         let now = state.values.get(id).copied().filter(|one| !one.is_nan());
         let past = |limit: f64| {
             now.is_none_or(|now| {

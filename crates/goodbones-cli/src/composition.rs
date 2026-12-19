@@ -8,7 +8,7 @@ use goodbones_campaigns::infrastructure::campaign_functions_live::CampaignFuncti
 use goodbones_campaigns::infrastructure::report_source_live::ReportSourceLive;
 use goodbones_campaigns::infrastructure::syntax_matcher_live::AstGrepMatcher;
 use goodbones_campaigns::load::extension::CampaignsExtension;
-use goodbones_campaigns::modules::ledgers::domain::base_side::{BaseSide, EvaluatedBase};
+use goodbones_campaigns::modules::ledgers::domain::base_side::BaseSide;
 use goodbones_campaigns::modules::ledgers::domain::ports::repositories::LedgerRepositories;
 use goodbones_campaigns::modules::ledgers::infrastructure::clients::measure_commands_live::MeasureCommandsLive;
 use goodbones_campaigns::modules::ledgers::infrastructure::repositories::live::{
@@ -33,7 +33,7 @@ use goodbones_typescript::{TypescriptLanguage, typescript_language};
 use crate::domain::CliFailure;
 use crate::evaluation::{Tree, family_of};
 use crate::host::Host;
-use crate::infrastructure::{CargoWorkspaceLive, WatchedTree, WorkspaceLive};
+use crate::infrastructure::{CargoWorkspaceLive, WorkspaceLive};
 
 /// The language packs this bin carries. The Rust pack reads its workspace index through the
 /// file system it is handed, so it is built per tree.
@@ -99,32 +99,12 @@ impl Ledgers<'_> {
     }
 }
 
-/// The other programs the campaigns ask, each run in the repository.
-struct Tools {
-    reports: Rc<ReportSourceLive>,
-    commands: Rc<MeasureCommandsLive>,
-}
-
-impl Tools {
-    fn new(repo_root: &str) -> Self {
-        Self {
-            reports: Rc::new(ReportSourceLive::new(repo_root)),
-            commands: Rc::new(MeasureCommandsLive::new(repo_root)),
-        }
-    }
-
-    /// Whether any of them was not there to answer, or failed.
-    fn faltered(&self) -> bool {
-        self.reports.faltered() || self.commands.faltered()
-    }
-}
-
 /// The campaigns family as this host composes it: its reports and commands run here, and the
 /// matcher the TypeScript pack's files are parsed with.
-fn campaigns(tools: &Tools) -> CampaignsExtension {
+fn campaigns(host: &Host<'_>) -> CampaignsExtension {
     CampaignsExtension::new()
-        .with_reports(tools.reports.clone())
-        .with_commands(tools.commands.clone())
+        .with_reports(Rc::new(ReportSourceLive::new(&host.repo_root)))
+        .with_commands(Rc::new(MeasureCommandsLive::new(&host.repo_root)))
         .with_matcher("typescript", Rc::new(AstGrepMatcher::typescript()))
 }
 
@@ -158,18 +138,17 @@ pub fn load_policy_from_file<'h>(
     host: &Host<'h>,
     config: Option<&str>,
 ) -> Result<(LoadedPolicy<'h>, String), CliFailure> {
-    load_policy_asking(host, config, &Tools::new(&host.repo_root), js_engine(host))
+    load_policy_running(host, config, js_engine(host))
 }
 
-fn load_policy_asking<'h>(
+fn load_policy_running<'h>(
     host: &Host<'h>,
     config: Option<&str>,
-    tools: &Tools,
     engine: JsEngine,
 ) -> Result<(LoadedPolicy<'h>, String), CliFailure> {
     let engine = Rc::new(engine);
     let functions = Rc::new(CampaignFunctionsLive::new(Rc::clone(&engine)));
-    let campaigns = campaigns(tools).with_functions(functions.clone());
+    let campaigns = campaigns(host).with_functions(functions.clone());
     // The `fn` modules are imported once the manifest is read and before it is decoded, as the
     // TypeScript host imports them.
     let import_functions =
@@ -190,10 +169,8 @@ pub fn evaluate_base_tree(
     host: &Host<'_>,
     root: &str,
     roots: &[String],
-) -> Result<EvaluatedBase, CliFailure> {
-    let disk = FileSystemLive::new(root);
-    let file_system = WatchedTree::new(&disk, root);
-    let tools = Tools::new(root);
+) -> Result<BaseSide, CliFailure> {
+    let file_system = FileSystemLive::new(root);
     let packs = packs(&file_system);
     let languages = packs.languages();
     let cargo = packs.cargo_workspace();
@@ -212,7 +189,7 @@ pub fn evaluate_base_tree(
     let config = there.config.as_deref();
     let own = config.is_none_or(|one| Path::new(&resolve(root, one)).starts_with(root));
     let engine = js_engine(if own { &there } else { host });
-    let (policy, _) = load_policy_asking(&there, config, &tools, engine)?;
+    let (policy, _) = load_policy_running(&there, config, engine)?;
     let tree = Tree {
         policy: &policy,
         file_system: &file_system,
@@ -225,10 +202,7 @@ pub fn evaluate_base_tree(
         Some(family) => tree.campaigns(family)?,
         None => Vec::new(),
     };
-    Ok(EvaluatedBase {
-        side: BaseSide::of(&evaluations),
-        settled: own && !file_system.strayed() && !tools.faltered(),
-    })
+    Ok(BaseSide::of(&evaluations))
 }
 
 /// A manifest the host holds as a value, as if it were `architecture.yaml`. It has no file for a
@@ -237,7 +211,7 @@ pub fn load_policy_from_manifest<'h>(
     host: &Host<'h>,
     manifest: &Value,
 ) -> Result<LoadedPolicy<'h>, LoadError> {
-    let campaigns = campaigns(&Tools::new(&host.repo_root));
+    let campaigns = campaigns(host);
     load_policy_value_use_case(
         &input_of(host, None, &[&campaigns, &CargoExtension]),
         manifest,

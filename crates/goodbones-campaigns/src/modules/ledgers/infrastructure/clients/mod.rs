@@ -1,7 +1,5 @@
 pub mod author_fake;
 pub mod author_live;
-pub mod base_sides_fake;
-pub mod base_sides_live;
 pub mod git_fake;
 pub mod git_live;
 pub mod git_process;

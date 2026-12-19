@@ -141,9 +141,7 @@ pub fn run(host: &Host<'_>, argv: &[String]) -> Result<(), CliFailure> {
                     git: host.git,
                     ledger_dir,
                 },
-                base_sides: host.base_sides,
                 evaluate_base: &|root, roots| evaluate_base_tree(host, root, roots),
-                manifest: config,
                 argv: Argv(rest),
             };
             let answer = if command == "campaigns" {

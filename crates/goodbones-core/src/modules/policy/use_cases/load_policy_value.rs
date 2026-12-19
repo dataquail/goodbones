@@ -4,8 +4,9 @@ use crate::kernel::clock::now_of;
 use crate::kernel::errors::LoadError;
 use crate::kernel::paths;
 use crate::kernel::value::Value;
-use crate::modules::policy::load::{LoadPolicyInput, LoadedPolicy, load_policy};
-use crate::modules::policy::use_cases::load_policy_file::LoadPolicyFileInput;
+use crate::modules::policy::load::{
+    LoadPolicyFileInput, LoadPolicyInput, LoadedPolicy, load_policy,
+};
 
 /// The composition of `load_policy_file_use_case` for a manifest the host holds as a value, as if it were
 /// `architecture.yaml` at the root (what `infer` resolves through, and proves loads).

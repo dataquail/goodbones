@@ -6,10 +6,9 @@ use std::rc::Rc;
 
 use goodbones_core::infrastructure::FileSystemLive;
 use goodbones_core::kernel::ordering::Collation;
+use goodbones_core::modules::policy::load::LoadPolicyFileInput;
 use goodbones_core::modules::policy::load::PolicyExtension;
-use goodbones_core::modules::policy::use_cases::load_policy_file::{
-    LoadPolicyFileInput, load_policy_file_use_case,
-};
+use goodbones_core::modules::policy::use_cases::load_policy_file::load_policy_file_use_case;
 use goodbones_core::ports::{FactExtractor, FileSystem, Language};
 use goodbones_typescript::typescript_language;
 

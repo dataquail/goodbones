@@ -5,38 +5,13 @@
 use crate::kernel::clock::now_of;
 use crate::kernel::errors::{ConfigInvalid, LoadError};
 use crate::kernel::paths;
-use crate::kernel::value::Value;
-use crate::modules::manifest::domain::manifest::UninstalledExtension;
 use crate::modules::manifest::infrastructure::manifest_file::{
     ManifestFile, find_manifest_file, read_manifest_file,
 };
-use crate::modules::policy::load::{LoadPolicyInput, LoadedPolicy, PolicyExtension, load_policy};
-use crate::ports::{FileSystem, Language, ModuleReader};
-
-/// A host's look at a manifest it has read, before it is decoded: what it refuses that the core
-/// would not, and what it loads that the manifest names (a campaign's `fn` modules). It is handed
-/// the manifest's path, every file it was read from (that one and each `include`), and its value.
-pub type ManifestScreen<'s> = &'s dyn Fn(&str, &[String], &Value) -> Result<(), LoadError>;
-
-/// What a host composes a policy from.
-pub struct LoadPolicyFileInput<'i, 'a> {
-    /// The repository, absolute.
-    pub repo_root: &'i str,
-    /// The manifest the host names (`ARCHITECTURE_CONFIG`, `--against`), relative to the
-    /// repository; `None` discovers it by name.
-    pub config: Option<&'i str>,
-    pub languages: &'a [&'a dyn Language],
-    pub file_system: &'i dyn FileSystem,
-    /// What runs a JavaScript manifest; without it, one is refused.
-    pub modules: Option<&'i dyn ModuleReader>,
-    pub extensions: &'i [&'i dyn PolicyExtension],
-    pub uninstalled: &'i [UninstalledExtension],
-    pub screen: Option<ManifestScreen<'i>>,
-    /// `ARCHITECTURE_NOW`, as the environment has it.
-    pub pinned_now: Option<&'i str>,
-    /// The process's clock, in epoch milliseconds.
-    pub clock: f64,
-}
+use crate::modules::policy::load::{
+    LoadPolicyFileInput, LoadPolicyInput, LoadedPolicy, load_policy,
+};
+use crate::ports::FileSystem;
 
 /// The manifest's absolute path: named, or discovered as `architecture.yaml`, `.yml`, `.json` or
 /// `.config.mjs`, exactly one of which may be present.

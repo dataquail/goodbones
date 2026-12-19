@@ -28,10 +28,9 @@ use goodbones_core::infrastructure::walk::list_workspace_projects;
 use goodbones_core::kernel::errors::LoadError;
 use goodbones_core::kernel::ordering::{Collation, compare_utf16};
 use goodbones_core::kernel::value::number_to_serde;
+use goodbones_core::modules::policy::load::LoadPolicyFileInput;
 use goodbones_core::modules::policy::load::LoadedPolicy;
-use goodbones_core::modules::policy::use_cases::load_policy_file::{
-    LoadPolicyFileInput, load_policy_file_use_case,
-};
+use goodbones_core::modules::policy::use_cases::load_policy_file::load_policy_file_use_case;
 use goodbones_core::ports::syntax_matcher::{SyntaxMatcher, SyntaxTree};
 use goodbones_core::ports::{FactExtractor, Language};
 use goodbones_js::{JsEngine, JsOptions};

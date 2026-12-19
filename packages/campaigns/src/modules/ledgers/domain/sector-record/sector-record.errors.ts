@@ -5,8 +5,9 @@ export class SectorRecordUnreadable extends Schema.TaggedError<SectorRecordUnrea
   "SectorRecordUnreadable",
   {
     at: Schema.String,
-    // `misplaced`: a record of another campaign, and `detail` names it.
-    reason: Schema.Literals(["not-json", "undecodable", "misplaced"]),
+    // `unread`: the system, or the host's file system, would not give the
+    // record or list the folder, and `detail` says why. `misplaced`: a record of another campaign, and `detail` names it.
+    reason: Schema.Literals(["unread", "not-json", "undecodable", "misplaced"]),
     detail: Schema.String,
   },
 ) {}

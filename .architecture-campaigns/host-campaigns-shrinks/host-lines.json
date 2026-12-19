@@ -225,7 +225,7 @@
     "packages/campaigns/src/modules/ledgers/infrastructure/clients/git.client-live": {
       "entered": "2026-10-25T14:51:01.887Z",
       "initial": 203,
-      "recorded": 203,
+      "recorded": 236,
       "improved": 0,
       "closed": null,
       "lastImproved": "2026-10-25T14:51:01.887Z"
@@ -327,6 +327,14 @@
       "from": 624,
       "to": 630,
       "reason": "HEAD's sector records are read per sector, lazily, and a hotfix revokes once across every dimension it conceded (review of #150)."
+    },
+    {
+      "sector": "packages/campaigns/src/modules/ledgers/infrastructure/clients/git.client-live",
+      "at": "2026-12-19T14:44:02.179Z",
+      "by": "zweidenbach@gmail.com",
+      "from": 203,
+      "to": 236,
+      "reason": "A ref is resolved to a commit before git is given it, and git archive and tar run without a shell, each failure seen and cleaned up after (#231)."
     }
   ]
 }

@@ -1,0 +1,23 @@
+[package]
+name = "goodbones-lsp"
+description = "The language server over the engine."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "goodbones-lsp"
+path = "src/main.rs"
+
+[lints]
+workspace = true
+
+[dependencies]
+goodbones-core.workspace = true
+goodbones-js.workspace = true
+goodbones-campaigns.workspace = true
+goodbones-cargo.workspace = true
+goodbones-typescript.workspace = true
+goodbones-rust.workspace = true

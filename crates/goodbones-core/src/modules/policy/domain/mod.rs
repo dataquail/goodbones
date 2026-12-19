@@ -4,6 +4,7 @@
 //! families (#166) and the graph family (#168) extend them with evaluation; they do not replace
 //! them.
 
+pub mod evaluate;
 pub mod exports;
 pub mod graph;
 pub mod imports;

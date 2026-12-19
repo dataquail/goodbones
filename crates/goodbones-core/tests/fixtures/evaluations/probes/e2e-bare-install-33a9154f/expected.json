@@ -1,0 +1,103 @@
+{
+  "violations": [
+    {
+      "kind": "structure",
+      "ruleName": "src/layout",
+      "message": "src/ admits pure/, adapters/, ports/ and a view.",
+      "file": "src/zzprobe.ts",
+      "subject": "zzprobe.ts"
+    },
+    {
+      "kind": "import",
+      "ruleName": "src/imports",
+      "message": "src/ may reach only itself.",
+      "file": "src/zzprobe.ts",
+      "subject": "packages/zzprobe/nowhere.ts"
+    },
+    {
+      "kind": "export",
+      "ruleName": "no-factories",
+      "message": "A factory is built at a composition root.",
+      "file": "packages/zzprobe/anywhere.ts",
+      "subject": "lib/deep#makeBus"
+    },
+    {
+      "kind": "structure",
+      "ruleName": "src/ports/*.repository.ts/requires",
+      "message": "A port needs its adapter.",
+      "file": "src/ports/zz.repository.ts",
+      "subject": "src/ports/zz.repository-live.ts"
+    },
+    {
+      "kind": "member",
+      "ruleName": "src/ports/*.repository.ts/members-0",
+      "message": "Port method \"{name}\" is not in the vocabulary.",
+      "file": "src/ports/zz.repository.ts",
+      "subject": "zzProbeMember"
+    },
+    {
+      "kind": "surface",
+      "ruleName": "src/*.view.ts/surface-0",
+      "message": "A view exports nothing named.",
+      "file": "src/zz.view.ts",
+      "subject": "zzProbeMember"
+    },
+    {
+      "kind": "member",
+      "ruleName": "src/*.view.ts/members-0",
+      "message": "`{name}` puts state in the View.",
+      "file": "src/zz.view.ts",
+      "subject": "useAZzProbe"
+    },
+    {
+      "kind": "structure",
+      "ruleName": "src/taxonomy",
+      "message": "src/ admits pure/, adapters/, ports/ and a view.",
+      "file": "src/zzprobe/stray.ts",
+      "subject": "src/zzprobe"
+    },
+    {
+      "kind": "structure",
+      "ruleName": "src/layout",
+      "message": "src/ admits pure/, adapters/, ports/ and a view.",
+      "file": "src/zzprobe-stray.ts",
+      "subject": "zzprobe-stray.ts"
+    },
+    {
+      "kind": "structure",
+      "ruleName": "src/ports/layout",
+      "message": "ports/ holds a *.repository.ts beside its -live.ts.",
+      "file": "src/ports/zzprobe-stray.ts",
+      "subject": "zzprobe-stray.ts"
+    }
+  ],
+  "fingerprints": [
+    "structure|src/layout|src/zzprobe.ts|zzprobe.ts",
+    "import|src/imports|src/zzprobe.ts|packages/zzprobe/nowhere.ts",
+    "export|no-factories|packages/zzprobe/anywhere.ts|lib/deep#makeBus",
+    "structure|src/ports/*.repository.ts/requires|src/ports/zz.repository.ts|src/ports/zz.repository-live.ts",
+    "member|src/ports/*.repository.ts/members-0|src/ports/zz.repository.ts|zzProbeMember",
+    "surface|src/*.view.ts/surface-0|src/zz.view.ts|zzProbeMember",
+    "member|src/*.view.ts/members-0|src/zz.view.ts|useAZzProbe",
+    "structure|src/taxonomy|src/zzprobe/stray.ts|src/zzprobe",
+    "structure|src/layout|src/zzprobe-stray.ts|zzprobe-stray.ts",
+    "structure|src/ports/layout|src/ports/zzprobe-stray.ts|zzprobe-stray.ts"
+  ],
+  "unresolved": [],
+  "edges": [
+    {
+      "importer": "src/zzprobe.ts",
+      "target": {
+        "path": "packages/zzprobe/nowhere.ts",
+        "kind": "local"
+      }
+    }
+  ],
+  "probeFailures": {
+    "imports": [],
+    "exports": [],
+    "members": [],
+    "surface": [],
+    "structure": []
+  }
+}

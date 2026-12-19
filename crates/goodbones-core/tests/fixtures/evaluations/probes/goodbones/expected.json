@@ -1,0 +1,1759 @@
+{
+  "violations": [
+    {
+      "kind": "member",
+      "ruleName": "core/src/domain/members-0",
+      "message": "`{name}` reads or writes the file system. This tier is given facts and returns violations; the file system is behind a port, and the port is what it takes.",
+      "file": "packages/core/src/domain/zzprobe.ts",
+      "subject": "readFileSync"
+    },
+    {
+      "kind": "import",
+      "ruleName": "core/src/domain/imports",
+      "message": "domain/ is the bottom of the graph. It reaches itself and the runtime, and nothing else in the package.",
+      "file": "packages/core/src/domain/zzprobe.ts",
+      "subject": "packages/zzprobe/nowhere.ts"
+    },
+    {
+      "kind": "import",
+      "ruleName": "core/src/domain/imports",
+      "message": "domain/ is the bottom of the graph. It reaches itself and the runtime, and nothing else in the package.",
+      "file": "packages/core/src/domain/zzprobe.ts",
+      "subject": "zz/node:fs"
+    },
+    {
+      "kind": "member",
+      "ruleName": "core/src/ports/members-0",
+      "message": "A port member is a verb in camelCase: \"{name}\" is not. The port is the vocabulary every adapter must speak, and its case is part of the contract.",
+      "file": "packages/core/src/ports/zzprobe.ts",
+      "subject": "Exists"
+    },
+    {
+      "kind": "import",
+      "ruleName": "core/src/ports/imports",
+      "message": "A port is a declaration. It may name the domain types that appear in its signatures, and nothing else.",
+      "file": "packages/core/src/ports/zzprobe.ts",
+      "subject": "packages/zzprobe/nowhere.ts"
+    },
+    {
+      "kind": "member",
+      "ruleName": "core/src/core/members-0",
+      "message": "`{name}` reads or writes the file system. This tier is given facts and returns violations; the file system is behind a port, and the port is what it takes.",
+      "file": "packages/core/src/core/zzprobe.ts",
+      "subject": "readFileSync"
+    },
+    {
+      "kind": "import",
+      "ruleName": "core/src/core/imports",
+      "message": "core/ evaluates. It reaches the domain, the ports it is given, and its own siblings — never a live adapter, which is what lets every rule here be tested against a fake.",
+      "file": "packages/core/src/core/zzprobe.ts",
+      "subject": "packages/zzprobe/nowhere.ts"
+    },
+    {
+      "kind": "import",
+      "ruleName": "core/src/core/imports",
+      "message": "core/ evaluates. It reaches the domain, the ports it is given, and its own siblings — never a live adapter, which is what lets every rule here be tested against a fake.",
+      "file": "packages/core/src/core/zzprobe.ts",
+      "subject": "zz/node:fs"
+    },
+    {
+      "kind": "import",
+      "ruleName": "core/src/manifest/imports",
+      "message": "Lowering is a transformation of the domain types. It reaches the domain and its own siblings; it does not evaluate, and it does not resolve.",
+      "file": "packages/core/src/manifest/zzprobe.ts",
+      "subject": "packages/zzprobe/nowhere.ts"
+    },
+    {
+      "kind": "member",
+      "ruleName": "core/src/load/members-0",
+      "message": "`{name}` reads or writes the file system. This tier is given facts and returns violations; the file system is behind a port, and the port is what it takes.",
+      "file": "packages/core/src/load/zzprobe.ts",
+      "subject": "readFileSync"
+    },
+    {
+      "kind": "import",
+      "ruleName": "core/src/load/imports",
+      "message": "load/ composes the pure tiers. It reaches the domain, the ports, the core, the manifest compiler and its own siblings; a live adapter or a language pack reaches it only as an argument.",
+      "file": "packages/core/src/load/zzprobe.ts",
+      "subject": "packages/zzprobe/nowhere.ts"
+    },
+    {
+      "kind": "import",
+      "ruleName": "core/src/load/imports",
+      "message": "load/ composes the pure tiers. It reaches the domain, the ports, the core, the manifest compiler and its own siblings; a live adapter or a language pack reaches it only as an argument.",
+      "file": "packages/core/src/load/zzprobe.ts",
+      "subject": "zz/node:fs"
+    },
+    {
+      "kind": "import",
+      "ruleName": "core/src/infrastructure/imports",
+      "message": "An adapter implements a port. It reaches the port it satisfies, the domain types in that signature, and its own siblings — and, in this package, no third-party code beyond the runtime and the YAML parser.",
+      "file": "packages/core/src/infrastructure/zzprobe.ts",
+      "subject": "packages/zzprobe/nowhere.ts"
+    },
+    {
+      "kind": "import",
+      "ruleName": "core/src/*.ts/imports",
+      "message": "A barrel re-exports the package's surface, so it names every tier.",
+      "file": "packages/core/src/zz.ts",
+      "subject": "packages/zzprobe/nowhere.ts"
+    },
+    {
+      "kind": "import",
+      "ruleName": "core/imports",
+      "message": "This import is not on this package's allowlist.",
+      "file": "packages/core/zzprobe.ts",
+      "subject": "packages/zzprobe/nowhere.ts"
+    },
+    {
+      "kind": "import",
+      "ruleName": "typescript/imports",
+      "message": "The pack reaches the core's barrels, the parser, the resolver, and its own siblings. It is the only package that may name a parser.",
+      "file": "packages/typescript/zzprobe.ts",
+      "subject": "packages/zzprobe/nowhere.ts"
+    },
+    {
+      "kind": "import",
+      "ruleName": "ast-grep/imports",
+      "message": "The matcher reaches the core's barrels, ast-grep, and its own siblings. It is the only package that may name ast-grep.",
+      "file": "packages/ast-grep/zzprobe.ts",
+      "subject": "packages/zzprobe/nowhere.ts"
+    },
+    {
+      "kind": "member",
+      "ruleName": "campaigns/src/domain/members-0",
+      "message": "`{name}` reads or writes the file system. This tier is given facts and returns violations; the file system is behind a port, and the port is what it takes.",
+      "file": "packages/campaigns/src/domain/zzprobe.ts",
+      "subject": "readFileSync"
+    },
+    {
+      "kind": "import",
+      "ruleName": "campaigns/src/domain/imports",
+      "message": "domain/ is the bottom of the graph. It reaches the core's barrel for the pattern primitives every family shares, itself, and the runtime.",
+      "file": "packages/campaigns/src/domain/zzprobe.ts",
+      "subject": "packages/zzprobe/nowhere.ts"
+    },
+    {
+      "kind": "import",
+      "ruleName": "campaigns/src/domain/imports",
+      "message": "domain/ is the bottom of the graph. It reaches the core's barrel for the pattern primitives every family shares, itself, and the runtime.",
+      "file": "packages/campaigns/src/domain/zzprobe.ts",
+      "subject": "zz/node:fs"
+    },
+    {
+      "kind": "member",
+      "ruleName": "campaigns/src/ports/members-0",
+      "message": "A port member is a verb in camelCase: \"{name}\" is not. The port is the vocabulary every adapter must speak, and its case is part of the contract.",
+      "file": "packages/campaigns/src/ports/zzprobe.ts",
+      "subject": "DiagnosticsOf"
+    },
+    {
+      "kind": "import",
+      "ruleName": "campaigns/src/ports/imports",
+      "message": "A port is a declaration. It may name the domain types that appear in its signatures, and nothing else.",
+      "file": "packages/campaigns/src/ports/zzprobe.ts",
+      "subject": "packages/zzprobe/nowhere.ts"
+    },
+    {
+      "kind": "member",
+      "ruleName": "campaigns/src/core/members-0",
+      "message": "`{name}` reads or writes the file system. This tier is given facts and returns violations; the file system is behind a port, and the port is what it takes.",
+      "file": "packages/campaigns/src/core/zzprobe.ts",
+      "subject": "readFileSync"
+    },
+    {
+      "kind": "import",
+      "ruleName": "campaigns/src/core/imports",
+      "message": "core/ evaluates. It reaches the core's barrel, this package's domain and ports, and its own siblings — never a live adapter, which is what lets every rule here be tested against a fake.",
+      "file": "packages/campaigns/src/core/zzprobe.ts",
+      "subject": "packages/zzprobe/nowhere.ts"
+    },
+    {
+      "kind": "import",
+      "ruleName": "campaigns/src/core/imports",
+      "message": "core/ evaluates. It reaches the core's barrel, this package's domain and ports, and its own siblings — never a live adapter, which is what lets every rule here be tested against a fake.",
+      "file": "packages/campaigns/src/core/zzprobe.ts",
+      "subject": "zz/node:fs"
+    },
+    {
+      "kind": "import",
+      "ruleName": "campaigns/src/manifest/imports",
+      "message": "Lowering is a transformation of the domain types. It reaches the core's barrel, this package's domain, and its own siblings; it does not evaluate, and it does not resolve.",
+      "file": "packages/campaigns/src/manifest/zzprobe.ts",
+      "subject": "packages/zzprobe/nowhere.ts"
+    },
+    {
+      "kind": "member",
+      "ruleName": "campaigns/src/load/members-0",
+      "message": "`{name}` reads or writes the file system. This tier is given facts and returns violations; the file system is behind a port, and the port is what it takes.",
+      "file": "packages/campaigns/src/load/zzprobe.ts",
+      "subject": "readFileSync"
+    },
+    {
+      "kind": "import",
+      "ruleName": "campaigns/src/load/imports",
+      "message": "load/ composes this family's pure tiers. It reaches the core's barrel, the domain, the ports, the core and the manifest compiler, and the ledgers' domain, live repositories and live clients, which it builds; any other live adapter reaches it only as an argument.",
+      "file": "packages/campaigns/src/load/zzprobe.ts",
+      "subject": "packages/zzprobe/nowhere.ts"
+    },
+    {
+      "kind": "import",
+      "ruleName": "campaigns/src/load/imports",
+      "message": "load/ composes this family's pure tiers. It reaches the core's barrel, the domain, the ports, the core and the manifest compiler, and the ledgers' domain, live repositories and live clients, which it builds; any other live adapter reaches it only as an argument.",
+      "file": "packages/campaigns/src/load/zzprobe.ts",
+      "subject": "zz/node:fs"
+    },
+    {
+      "kind": "import",
+      "ruleName": "campaigns/src/infrastructure/imports",
+      "message": "An adapter implements a port. It reaches the port it satisfies, the domain types in that signature, and its own siblings.",
+      "file": "packages/campaigns/src/infrastructure/zzprobe.ts",
+      "subject": "packages/zzprobe/nowhere.ts"
+    },
+    {
+      "kind": "member",
+      "ruleName": "campaigns/src/presentation/members-0",
+      "message": "`{name}` talks to a person or ends the process. A use-case and the domain return a result and fail with tagged errors; the adapter that called them prints and sets the exit code.",
+      "file": "packages/campaigns/src/presentation/zzprobe.ts",
+      "subject": "log"
+    },
+    {
+      "kind": "member",
+      "ruleName": "campaigns/src/members-0",
+      "message": "`{name}` prints or exits. This package reports through values it returns; the CLI and the plugin decide what a reader sees, and whether the process goes on.",
+      "file": "packages/campaigns/src/presentation/zzprobe.ts",
+      "subject": "log"
+    },
+    {
+      "kind": "member",
+      "ruleName": "campaigns/src/presentation/members-1",
+      "message": "`{name}` reads or writes the file system. This tier is given facts and returns violations; the file system is behind a port, and the port is what it takes.",
+      "file": "packages/campaigns/src/presentation/zzprobe.ts",
+      "subject": "readFileSync"
+    },
+    {
+      "kind": "import",
+      "ruleName": "campaigns/src/presentation/imports",
+      "message": "A presenter reads a result. It names the results and domain of the modules, the old pure tiers for the compiled rules a result carries, the core's barrel for the violations, and its sibling presenters; never a use-case, which it renders the answer of, and never an adapter.",
+      "file": "packages/campaigns/src/presentation/zzprobe.ts",
+      "subject": "packages/zzprobe/nowhere.ts"
+    },
+    {
+      "kind": "import",
+      "ruleName": "campaigns/src/presentation/imports",
+      "message": "A presenter reads a result. It names the results and domain of the modules, the old pure tiers for the compiled rules a result carries, the core's barrel for the violations, and its sibling presenters; never a use-case, which it renders the answer of, and never an adapter.",
+      "file": "packages/campaigns/src/presentation/zzprobe.ts",
+      "subject": "zz/node:fs"
+    },
+    {
+      "kind": "import",
+      "ruleName": "campaigns/src/compat/imports",
+      "message": "A compatibility shim composes what replaced it: the modules' use-cases and domain, the presenters, and the policy's state. It names nothing else. Its test names it, the use-cases' fixture and the test framework.",
+      "file": "packages/campaigns/src/compat/zzprobe.ts",
+      "subject": "packages/zzprobe/nowhere.ts"
+    },
+    {
+      "kind": "import",
+      "ruleName": "campaigns/src/modules/{module}/domain/ports/repositories/*.repository.ts/imported-by",
+      "message": "A port is consumed by its module's domain and use-cases, the adapter that implements it, the extension that builds the adapters and the barrel. Anything else reaching for one is bypassing the use-case boundary: call a use-case instead.",
+      "file": "packages/zzprobe/outsider.ts",
+      "subject": "packages/campaigns/src/modules/alpha/domain/ports/repositories/zz.repository.ts"
+    },
+    {
+      "kind": "import",
+      "ruleName": "campaigns/src/modules/{module}/domain/ports/clients/*.client.ts/imported-by",
+      "message": "A port is consumed by its module's domain and use-cases, the adapter that implements it, the extension that builds the adapters and the barrel. Anything else reaching for one is bypassing the use-case boundary: call a use-case instead.",
+      "file": "packages/zzprobe/outsider.ts",
+      "subject": "packages/campaigns/src/modules/alpha/domain/ports/clients/zz.client.ts"
+    },
+    {
+      "kind": "import",
+      "ruleName": "campaigns/src/modules/{module}/domain/{aggregate}/*.root-ops.ts/imported-by",
+      "message": "*.root-ops.ts is the aggregate's mutation surface. Only its module's domain and use-cases, its repository fakes, the barrel and tests may call it; anything else reaching for an op is bypassing the use-case that should own the change.",
+      "file": "packages/zzprobe/outsider.ts",
+      "subject": "packages/campaigns/src/modules/alpha/domain/beta/zz.root-ops.ts"
+    },
+    {
+      "kind": "structure",
+      "ruleName": "campaigns/src/modules/{module}/domain/ports/repositories/layout",
+      "message": "This folder does not admit that file.",
+      "file": "packages/campaigns/src/modules/alpha/domain/ports/repositories/zzprobe.ts",
+      "subject": "zzprobe.ts"
+    },
+    {
+      "kind": "import",
+      "ruleName": "campaigns/src/modules/{module}/domain/ports/repositories/imports",
+      "message": "A repository port is a declaration over its module's aggregates: it names them and effect, and nothing else.",
+      "file": "packages/campaigns/src/modules/alpha/domain/ports/repositories/zzprobe.ts",
+      "subject": "packages/zzprobe/nowhere.ts"
+    },
+    {
+      "kind": "structure",
+      "ruleName": "campaigns/src/modules/{module}/domain/ports/clients/layout",
+      "message": "This folder does not admit that file.",
+      "file": "packages/campaigns/src/modules/alpha/domain/ports/clients/zzprobe.ts",
+      "subject": "zzprobe.ts"
+    },
+    {
+      "kind": "import",
+      "ruleName": "campaigns/src/modules/{module}/domain/ports/clients/imports",
+      "message": "A client port is a declaration over what another program answers: it names its module's domain — the value objects in its signatures — and the core's barrel, and nothing else.",
+      "file": "packages/campaigns/src/modules/alpha/domain/ports/clients/zzprobe.ts",
+      "subject": "packages/zzprobe/nowhere.ts"
+    },
+    {
+      "kind": "structure",
+      "ruleName": "campaigns/src/modules/{module}/domain/services/layout",
+      "message": "domain/services/ holds the domain services: pure functions over several of the module's aggregates, which no one aggregate owns and more than one use-case asks. One concept per *.service.ts.",
+      "file": "packages/campaigns/src/modules/alpha/domain/services/zzprobe.ts",
+      "subject": "zzprobe.ts"
+    },
+    {
+      "kind": "import",
+      "ruleName": "campaigns/src/modules/{module}/domain/services/imports",
+      "message": "A domain service reads the module's aggregates and value objects, its sibling services, the old pure tiers for the primitives that still live there, and the core's barrel. It names no port, which is a use-case's to call, and no adapter.",
+      "file": "packages/campaigns/src/modules/alpha/domain/services/zzprobe.ts",
+      "subject": "packages/zzprobe/nowhere.ts"
+    },
+    {
+      "kind": "import",
+      "ruleName": "campaigns/src/modules/{module}/domain/services/deny-0",
+      "message": "A domain service decides; the port it would call is the use-case's. Take the value the port answers as an argument.",
+      "file": "packages/campaigns/src/modules/alpha/domain/services/zzprobe.ts",
+      "subject": "packages/campaigns/src/modules/alpha/domain/ports/deep"
+    },
+    {
+      "kind": "import",
+      "ruleName": "campaigns/src/modules/{module}/domain/{aggregate}/*.root-ops.test.ts/imports",
+      "message": "An aggregate's test names its subject, the old pure tiers it builds fixtures from, effect and the test framework.",
+      "file": "packages/campaigns/src/modules/alpha/domain/beta/zz.root-ops.test.ts",
+      "subject": "packages/zzprobe/nowhere.ts"
+    },
+    {
+      "kind": "structure",
+      "ruleName": "campaigns/src/modules/{module}/domain/{aggregate}/layout",
+      "message": "An aggregate's folder admits its root (*.root.ts), its operations (*.root-ops.ts, pure functions), its id (*.id.ts), its value objects (*.value-object.ts) and its errors (*.errors.ts); a value object's folder, its value objects alone. A free-standing helper is an op that hasn't found its root.",
+      "file": "packages/campaigns/src/modules/alpha/domain/beta/zzprobe.ts",
+      "subject": "zzprobe.ts"
+    },
+    {
+      "kind": "import",
+      "ruleName": "campaigns/src/modules/{module}/domain/{aggregate}/imports",
+      "message": "An aggregate sees itself, the core's barrel and effect. It does not reach another aggregate or the ports: composing aggregates is a use-case's job. Until this package has a kernel, it may also name the old pure tiers (domain/, core/) for the primitives that still live there.",
+      "file": "packages/campaigns/src/modules/alpha/domain/beta/zzprobe.ts",
+      "subject": "packages/zzprobe/nowhere.ts"
+    },
+    {
+      "kind": "import",
+      "ruleName": "campaigns/src/modules/{module}/use-cases/*.use-case.test.ts/imports",
+      "message": "A use-case's test drives it over the fakes: it names its subject, the core's fakes and the family's tiers it builds a policy from, and the test framework.",
+      "file": "packages/campaigns/src/modules/alpha/use-cases/zz.use-case.test.ts",
+      "subject": "packages/zzprobe/nowhere.ts"
+    },
+    {
+      "kind": "import",
+      "ruleName": "campaigns/src/modules/{module}/use-cases/*.test-helper.ts/imports",
+      "message": "A fixture the use-cases' tests share builds what a test would: it names the core's fakes, the family's tiers it builds a policy from, its module's use-cases and adapters, and nothing a use-case could not reach in a test.",
+      "file": "packages/campaigns/src/modules/alpha/use-cases/zz.test-helper.ts",
+      "subject": "packages/zzprobe/nowhere.ts"
+    },
+    {
+      "kind": "structure",
+      "ruleName": "campaigns/src/modules/{module}/use-cases/layout",
+      "message": "use-cases/ holds one <verb-noun>.use-case.ts per thing a host asks the module to do, the <name>.result.ts it answers with where that is a type of its own, their tests, and the *.test-helper.ts fixtures those tests share. A use-case loads through the policy's repositories and clients, decides in the domain, saves, and returns a result. A shared helper here is a domain service or a port that hasn't been written yet.",
+      "file": "packages/campaigns/src/modules/alpha/use-cases/zzprobe.ts",
+      "subject": "zzprobe.ts"
+    },
+    {
+      "kind": "member",
+      "ruleName": "campaigns/src/modules/{module}/use-cases/members-0",
+      "message": "`{name}` talks to a person or ends the process. A use-case and the domain return a result and fail with tagged errors; the adapter that called them prints and sets the exit code.",
+      "file": "packages/campaigns/src/modules/alpha/use-cases/zzprobe.ts",
+      "subject": "log"
+    },
+    {
+      "kind": "member",
+      "ruleName": "campaigns/src/members-0",
+      "message": "`{name}` prints or exits. This package reports through values it returns; the CLI and the plugin decide what a reader sees, and whether the process goes on.",
+      "file": "packages/campaigns/src/modules/alpha/use-cases/zzprobe.ts",
+      "subject": "log"
+    },
+    {
+      "kind": "member",
+      "ruleName": "campaigns/src/modules/{module}/use-cases/members-1",
+      "message": "`{name}` reads or writes the file system. This tier is given facts and returns violations; the file system is behind a port, and the port is what it takes.",
+      "file": "packages/campaigns/src/modules/alpha/use-cases/zzprobe.ts",
+      "subject": "readFileSync"
+    },
+    {
+      "kind": "member",
+      "ruleName": "campaigns/src/modules/{module}/use-cases/members-2",
+      "message": "`{name}` walks the disk: the core's walker is a live adapter. A use-case reads a tree through the WorkspaceClient on the policy's clients; the domain is handed the files.",
+      "file": "packages/campaigns/src/modules/alpha/use-cases/zzprobe.ts",
+      "subject": "listSourceFiles"
+    },
+    {
+      "kind": "import",
+      "ruleName": "campaigns/src/modules/{module}/use-cases/imports",
+      "message": "A use-case names effect, the core's barrel, its own module's domain (aggregates, services and ports), its sibling results, the family's state on the policy, and — until this package has a kernel — the old pure tiers. Never another use-case: what two do together, a host composes. Never a presenter: a use-case returns a result, and the host renders it. Never an adapter but a mapper, for the path a record is saved at.",
+      "file": "packages/campaigns/src/modules/alpha/use-cases/zzprobe.ts",
+      "subject": "packages/zzprobe/nowhere.ts"
+    },
+    {
+      "kind": "import",
+      "ruleName": "campaigns/src/modules/{module}/use-cases/imports",
+      "message": "A use-case names effect, the core's barrel, its own module's domain (aggregates, services and ports), its sibling results, the family's state on the policy, and — until this package has a kernel — the old pure tiers. Never another use-case: what two do together, a host composes. Never a presenter: a use-case returns a result, and the host renders it. Never an adapter but a mapper, for the path a record is saved at.",
+      "file": "packages/campaigns/src/modules/alpha/use-cases/zzprobe.ts",
+      "subject": "zz/node:fs"
+    },
+    {
+      "kind": "import",
+      "ruleName": "campaigns/src/modules/{module}/use-cases/imports",
+      "message": "A use-case names effect, the core's barrel, its own module's domain (aggregates, services and ports), its sibling results, the family's state on the policy, and — until this package has a kernel — the old pure tiers. Never another use-case: what two do together, a host composes. Never a presenter: a use-case returns a result, and the host renders it. Never an adapter but a mapper, for the path a record is saved at.",
+      "file": "packages/campaigns/src/modules/alpha/use-cases/zzprobe.ts",
+      "subject": "zz/@goodbones/core"
+    },
+    {
+      "kind": "import",
+      "ruleName": "campaigns/src/modules/{module}/infrastructure/repositories/*.repository-live.test.ts/imports",
+      "message": "A live repository's test drives it over a scratch directory: it names its module, the core's barrel, node, effect and the test framework.",
+      "file": "packages/campaigns/src/modules/alpha/infrastructure/repositories/zz.repository-live.test.ts",
+      "subject": "packages/zzprobe/nowhere.ts"
+    },
+    {
+      "kind": "structure",
+      "ruleName": "campaigns/src/modules/{module}/infrastructure/repositories/layout",
+      "message": "This folder does not admit that file.",
+      "file": "packages/campaigns/src/modules/alpha/infrastructure/repositories/zzprobe.ts",
+      "subject": "zzprobe.ts"
+    },
+    {
+      "kind": "import",
+      "ruleName": "campaigns/src/modules/{module}/infrastructure/repositories/imports",
+      "message": "A repository adapts its module's aggregates to their storage — JSON under the ledger directory, read through the core's file system port. It names its module's domain, its sibling adapters, the core's barrel, the file system and effect; until this package has a kernel, the old core/ tier for the reserved sector names.",
+      "file": "packages/campaigns/src/modules/alpha/infrastructure/repositories/zzprobe.ts",
+      "subject": "packages/zzprobe/nowhere.ts"
+    },
+    {
+      "kind": "import",
+      "ruleName": "campaigns/src/modules/{module}/infrastructure/clients/*.client-live.test.ts/imports",
+      "message": "A live client's test drives it over a scratch repository: it names its module, node and the test framework.",
+      "file": "packages/campaigns/src/modules/alpha/infrastructure/clients/zz.client-live.test.ts",
+      "subject": "packages/zzprobe/nowhere.ts"
+    },
+    {
+      "kind": "structure",
+      "ruleName": "campaigns/src/modules/{module}/infrastructure/clients/layout",
+      "message": "This folder does not admit that file.",
+      "file": "packages/campaigns/src/modules/alpha/infrastructure/clients/zzprobe.ts",
+      "subject": "zzprobe.ts"
+    },
+    {
+      "kind": "import",
+      "ruleName": "campaigns/src/modules/{module}/infrastructure/clients/imports",
+      "message": "A client adapts another program — git, a shell, a cache file — to its module's port. It names its module's domain, its sibling adapters, the core's barrel and node.",
+      "file": "packages/campaigns/src/modules/alpha/infrastructure/clients/zzprobe.ts",
+      "subject": "packages/zzprobe/nowhere.ts"
+    },
+    {
+      "kind": "import",
+      "ruleName": "campaigns/src/*.ts/imports",
+      "message": "A barrel re-exports the package's surface, so it names every tier.",
+      "file": "packages/campaigns/src/zz.ts",
+      "subject": "packages/zzprobe/nowhere.ts"
+    },
+    {
+      "kind": "import",
+      "ruleName": "campaigns/imports",
+      "message": "This import is not on this package's allowlist.",
+      "file": "packages/campaigns/zzprobe.ts",
+      "subject": "packages/zzprobe/nowhere.ts"
+    },
+    {
+      "kind": "import",
+      "ruleName": "cli/imports",
+      "message": "A host composes the package. It reaches the core's barrels, the language pack's, the syntax matcher's and the campaigns family's — the last two only where it loads them as optional peers — and its own siblings, never the other host.",
+      "file": "packages/cli/zzprobe.ts",
+      "subject": "packages/zzprobe/nowhere.ts"
+    },
+    {
+      "kind": "import",
+      "ruleName": "cli/deny-0",
+      "message": "@goodbones/campaigns is an optional peer. Only src/campaigns/ names it, and the composition root reaches that folder through importOptional, so a repository without the package runs every other command.",
+      "file": "packages/cli/zzprobe.ts",
+      "subject": "packages/campaigns/src/index.ts"
+    },
+    {
+      "kind": "import",
+      "ruleName": "cli/deny-1",
+      "message": "@goodbones/ast-grep is an optional peer with a native binary. The composition root imports it through importOptional and composes it into the pack when it is there; nothing else names it.",
+      "file": "packages/cli/zzprobe.ts",
+      "subject": "packages/ast-grep/src/index.ts"
+    },
+    {
+      "kind": "import",
+      "ruleName": "oxlint/imports",
+      "message": "A host composes the package. It reaches the core's barrels, the language pack's, the syntax matcher's and the campaigns family's — the last two only where it loads them as optional peers — the linter, and its own siblings — never the other host.",
+      "file": "packages/oxlint/zzprobe.ts",
+      "subject": "packages/zzprobe/nowhere.ts"
+    },
+    {
+      "kind": "import",
+      "ruleName": "oxlint/deny-0",
+      "message": "@goodbones/campaigns is an optional peer. Only src/campaigns/ names it, and the composition root reaches that folder through importOptional, so a repository without the package lints with every other rule.",
+      "file": "packages/oxlint/zzprobe.ts",
+      "subject": "packages/campaigns/src/index.ts"
+    },
+    {
+      "kind": "import",
+      "ruleName": "oxlint/deny-1",
+      "message": "@goodbones/campaigns is an optional peer. Only src/campaigns/ names it, and the composition root reaches that folder through importOptional, so a repository without the package lints with every other rule.",
+      "file": "packages/oxlint/zzprobe.ts",
+      "subject": "packages/campaigns/src/testing.ts"
+    },
+    {
+      "kind": "import",
+      "ruleName": "oxlint/deny-2",
+      "message": "@goodbones/ast-grep is an optional peer with a native binary. The composition root imports it through importOptional and composes it into the pack when it is there; nothing else names it.",
+      "file": "packages/oxlint/zzprobe.ts",
+      "subject": "packages/ast-grep/src/index.ts"
+    },
+    {
+      "kind": "member",
+      "ruleName": "browser/src/model/members-0",
+      "message": "`{name}` reads or writes the file system. This tier is given facts and returns violations; the file system is behind a port, and the port is what it takes.",
+      "file": "packages/browser/src/model/zzprobe.ts",
+      "subject": "readFileSync"
+    },
+    {
+      "kind": "import",
+      "ruleName": "browser/src/model/imports",
+      "message": "The models are a transformation of the core's and the campaigns family's values. They reach the two barrels and each other, never the server or the page.",
+      "file": "packages/browser/src/model/zzprobe.ts",
+      "subject": "packages/zzprobe/nowhere.ts"
+    },
+    {
+      "kind": "import",
+      "ruleName": "browser/src/model/imports",
+      "message": "The models are a transformation of the core's and the campaigns family's values. They reach the two barrels and each other, never the server or the page.",
+      "file": "packages/browser/src/model/zzprobe.ts",
+      "subject": "zz/node:fs"
+    },
+    {
+      "kind": "import",
+      "ruleName": "browser/src/server/imports",
+      "message": "The server composes everything below it: the barrels, the models, and its own siblings. It never reaches the page's components.",
+      "file": "packages/browser/src/server/zzprobe.ts",
+      "subject": "packages/zzprobe/nowhere.ts"
+    },
+    {
+      "kind": "member",
+      "ruleName": "browser/src/app/members-0",
+      "message": "`{name}` prints. The page reports through what it draws; a console line in a page a user opens is noise in their devtools.",
+      "file": "packages/browser/src/app/zzprobe.ts",
+      "subject": "log"
+    },
+    {
+      "kind": "import",
+      "ruleName": "browser/src/app/imports",
+      "message": "The page reaches the model types, React, and its own siblings. It never imports a server module — those need Node, and the page runs in a browser.",
+      "file": "packages/browser/src/app/zzprobe.ts",
+      "subject": "packages/zzprobe/nowhere.ts"
+    },
+    {
+      "kind": "import",
+      "ruleName": "browser/src/*.ts/imports",
+      "message": "The barrel names every server tier and the models; the bin drives the server.",
+      "file": "packages/browser/src/zz.ts",
+      "subject": "packages/zzprobe/nowhere.ts"
+    },
+    {
+      "kind": "import",
+      "ruleName": "browser/imports",
+      "message": "A host composes the package. It reaches the core's barrels, the language pack's, the syntax matcher's and the campaigns family's, the page's own toolchain, and its own siblings — never another host.",
+      "file": "packages/browser/zzprobe.ts",
+      "subject": "packages/zzprobe/nowhere.ts"
+    },
+    {
+      "kind": "import",
+      "ruleName": "browser/deny-0",
+      "message": "@goodbones/campaigns is an optional peer. On the server only server/campaigns/ names it — with the campaign model it builds — and the composition root reaches that folder through importOptional, so a repository without the package draws the Architecture Browser alone.",
+      "file": "packages/browser/zzprobe.ts",
+      "subject": "packages/campaigns/src/index.ts"
+    },
+    {
+      "kind": "import",
+      "ruleName": "browser/deny-1",
+      "message": "@goodbones/ast-grep is an optional peer with a native binary. The composition root imports it through importOptional and composes it into the pack when it is there; nothing else names it.",
+      "file": "packages/browser/zzprobe.ts",
+      "subject": "packages/ast-grep/src/index.ts"
+    },
+    {
+      "kind": "export",
+      "ruleName": "live-adapters-at-the-composition-root",
+      "message": "A live adapter is constructed once, where a host is composed. Everything else takes the port it satisfies, or the fake — which is what lets it be tested without a file system, a parser or a resolver.",
+      "file": "packages/zzprobe/anywhere.ts",
+      "subject": "packages/core/src/infrastructure/file-system-live.ts#makeFileSystemLive"
+    },
+    {
+      "kind": "export",
+      "ruleName": "language-packs-at-the-composition-root",
+      "message": "A language pack is constructed where a host is composed, and handed down as the `Language` port. Nothing in between names TypeScript — which is what lets a second language be added without editing the core.",
+      "file": "packages/zzprobe/anywhere.ts",
+      "subject": "packages/typescript/src/index.ts#typescriptLanguage"
+    },
+    {
+      "kind": "export",
+      "ruleName": "name-what-you-take",
+      "message": "Name what you take from a sibling module. A namespace import or an `export *` takes every export at once, hides which are used, and launders a restricted name past every rule about it.",
+      "file": "packages/zzprobe/anywhere.ts",
+      "subject": "packages/zz/src/deep#*"
+    },
+    {
+      "kind": "surface",
+      "ruleName": "core/src/surface-0",
+      "message": "No default exports. A default has no name to grep for, and every importer may call it something different.",
+      "file": "packages/core/src/zzprobe.ts",
+      "subject": "default"
+    },
+    {
+      "kind": "surface",
+      "ruleName": "core/src/surface-1",
+      "message": "Re-export by name, so a barrel says what the module is. `export *` takes every export at once and launders a restricted name through the barrel.",
+      "file": "packages/core/src/zzprobe.ts",
+      "subject": "*"
+    },
+    {
+      "kind": "member",
+      "ruleName": "core/src/members-0",
+      "message": "`{name}` prints or exits. The core reports through values it returns; the CLI and the plugin decide what a reader sees, and whether the process goes on.",
+      "file": "packages/core/src/zzprobe.ts",
+      "subject": "log"
+    },
+    {
+      "kind": "structure",
+      "ruleName": "campaigns/src/modules/{module}/domain/ports/repositories/*.repository.ts/requires",
+      "message": "A repository port needs its live adapter, its fake and the live adapter's test in ../../../infrastructure/repositories/.",
+      "file": "packages/campaigns/src/modules/alpha/domain/ports/repositories/zz.repository.ts",
+      "subject": "packages/campaigns/src/modules/alpha/infrastructure/repositories/zz.repository-live.ts"
+    },
+    {
+      "kind": "structure",
+      "ruleName": "campaigns/src/modules/{module}/domain/ports/repositories/*.repository.ts/requires",
+      "message": "A repository port needs its live adapter, its fake and the live adapter's test in ../../../infrastructure/repositories/.",
+      "file": "packages/campaigns/src/modules/alpha/domain/ports/repositories/zz.repository.ts",
+      "subject": "packages/campaigns/src/modules/alpha/infrastructure/repositories/zz.repository-fake.ts"
+    },
+    {
+      "kind": "surface",
+      "ruleName": "campaigns/src/modules/{module}/domain/ports/repositories/*.repository.ts/surface-0",
+      "message": "A port declares a shape. `{name}` is a value: an implementation belongs in infrastructure/ behind the port.",
+      "file": "packages/campaigns/src/modules/alpha/domain/ports/repositories/zz.repository.ts",
+      "subject": "zz"
+    },
+    {
+      "kind": "member",
+      "ruleName": "campaigns/src/modules/{module}/domain/ports/repositories/*.repository.ts/members-0",
+      "message": "Repository port member \"{name}\" is not in the persistence vocabulary: findAll, findOne, save and remove. Read the aggregates and let an op answer the question, or put the verb on the aggregate and have the use-case save the result.",
+      "file": "packages/campaigns/src/modules/alpha/domain/ports/repositories/zz.repository.ts",
+      "subject": "pausedSlugs"
+    },
+    {
+      "kind": "structure",
+      "ruleName": "campaigns/src/modules/{module}/domain/ports/clients/*.client.ts/requires",
+      "message": "A client port needs its live adapter, its fake and the live adapter's test in ../../../infrastructure/clients/.",
+      "file": "packages/campaigns/src/modules/alpha/domain/ports/clients/zz.client.ts",
+      "subject": "packages/campaigns/src/modules/alpha/infrastructure/clients/zz.client-live.ts"
+    },
+    {
+      "kind": "structure",
+      "ruleName": "campaigns/src/modules/{module}/domain/ports/clients/*.client.ts/requires",
+      "message": "A client port needs its live adapter, its fake and the live adapter's test in ../../../infrastructure/clients/.",
+      "file": "packages/campaigns/src/modules/alpha/domain/ports/clients/zz.client.ts",
+      "subject": "packages/campaigns/src/modules/alpha/infrastructure/clients/zz.client-fake.ts"
+    },
+    {
+      "kind": "surface",
+      "ruleName": "campaigns/src/modules/{module}/domain/ports/clients/*.client.ts/surface-0",
+      "message": "A port declares a shape. `{name}` is a value: an implementation belongs in infrastructure/ behind the port.",
+      "file": "packages/campaigns/src/modules/alpha/domain/ports/clients/zz.client.ts",
+      "subject": "zz"
+    },
+    {
+      "kind": "member",
+      "ruleName": "campaigns/src/modules/{module}/domain/ports/clients/*.client.ts/members-0",
+      "message": "A port member is a verb in camelCase: \"{name}\" is not. The port is the vocabulary every adapter must speak, and its case is part of the contract.",
+      "file": "packages/campaigns/src/modules/alpha/domain/ports/clients/zz.client.ts",
+      "subject": "TextAt"
+    },
+    {
+      "kind": "structure",
+      "ruleName": "campaigns/src/modules/{module}/domain/layout",
+      "message": "domain/ is a container: one folder per aggregate or value object, named for it, services/ for the rules that read several, and ports/ for the repositories and clients the use-cases load, save and read through. No files live directly in domain/.",
+      "file": "packages/campaigns/src/modules/alpha/domain/zzprobe.ts",
+      "subject": "zzprobe.ts"
+    },
+    {
+      "kind": "member",
+      "ruleName": "campaigns/src/modules/{module}/domain/members-0",
+      "message": "`{name}` talks to a person or ends the process. A use-case and the domain return a result and fail with tagged errors; the adapter that called them prints and sets the exit code.",
+      "file": "packages/campaigns/src/modules/alpha/domain/zzprobe.ts",
+      "subject": "log"
+    },
+    {
+      "kind": "member",
+      "ruleName": "campaigns/src/members-0",
+      "message": "`{name}` prints or exits. This package reports through values it returns; the CLI and the plugin decide what a reader sees, and whether the process goes on.",
+      "file": "packages/campaigns/src/modules/alpha/domain/zzprobe.ts",
+      "subject": "log"
+    },
+    {
+      "kind": "member",
+      "ruleName": "campaigns/src/modules/{module}/domain/members-1",
+      "message": "`{name}` reads or writes the file system. This tier is given facts and returns violations; the file system is behind a port, and the port is what it takes.",
+      "file": "packages/campaigns/src/modules/alpha/domain/zzprobe.ts",
+      "subject": "readFileSync"
+    },
+    {
+      "kind": "member",
+      "ruleName": "campaigns/src/modules/{module}/domain/members-2",
+      "message": "`{name}` walks the disk: the core's walker is a live adapter. A use-case reads a tree through the WorkspaceClient on the policy's clients; the domain is handed the files.",
+      "file": "packages/campaigns/src/modules/alpha/domain/zzprobe.ts",
+      "subject": "listSourceFiles"
+    },
+    {
+      "kind": "import",
+      "ruleName": "campaigns/imports",
+      "message": "This import is not on this package's allowlist.",
+      "file": "packages/campaigns/src/modules/alpha/domain/zzprobe.ts",
+      "subject": "zz/node:fs"
+    },
+    {
+      "kind": "import",
+      "ruleName": "campaigns/imports",
+      "message": "This import is not on this package's allowlist.",
+      "file": "packages/campaigns/src/modules/alpha/domain/zzprobe.ts",
+      "subject": "zz/@goodbones/core"
+    },
+    {
+      "kind": "surface",
+      "ruleName": "campaigns/src/surface-0",
+      "message": "No default exports. A default has no name to grep for, and every importer may call it something different.",
+      "file": "packages/campaigns/src/zzprobe.ts",
+      "subject": "default"
+    },
+    {
+      "kind": "surface",
+      "ruleName": "campaigns/src/surface-1",
+      "message": "Re-export by name, so a barrel says what the module is. `export *` takes every export at once and launders a restricted name through the barrel.",
+      "file": "packages/campaigns/src/zzprobe.ts",
+      "subject": "*"
+    },
+    {
+      "kind": "member",
+      "ruleName": "campaigns/src/members-0",
+      "message": "`{name}` prints or exits. This package reports through values it returns; the CLI and the plugin decide what a reader sees, and whether the process goes on.",
+      "file": "packages/campaigns/src/zzprobe.ts",
+      "subject": "log"
+    },
+    {
+      "kind": "surface",
+      "ruleName": "cli/src/surface-0",
+      "message": "No default exports. A default has no name to grep for, and every importer may call it something different.",
+      "file": "packages/cli/src/zzprobe.ts",
+      "subject": "default"
+    },
+    {
+      "kind": "surface",
+      "ruleName": "cli/src/surface-1",
+      "message": "Re-export by name, so a barrel says what the module is. `export *` takes every export at once and launders a restricted name through the barrel.",
+      "file": "packages/cli/src/zzprobe.ts",
+      "subject": "*"
+    },
+    {
+      "kind": "member",
+      "ruleName": "cli/src/members-0",
+      "message": "`{name}` prints or exits. The CLI writes through output.ts's `report` and fails through a `CliFailure`; main.ts alone decides the exit code.",
+      "file": "packages/cli/src/zzprobe.ts",
+      "subject": "log"
+    },
+    {
+      "kind": "surface",
+      "ruleName": "typescript/src/surface-0",
+      "message": "No default exports. A default has no name to grep for, and every importer may call it something different.",
+      "file": "packages/typescript/src/zzprobe.ts",
+      "subject": "default"
+    },
+    {
+      "kind": "surface",
+      "ruleName": "typescript/src/surface-1",
+      "message": "Re-export by name, so a barrel says what the module is. `export *` takes every export at once and launders a restricted name through the barrel.",
+      "file": "packages/typescript/src/zzprobe.ts",
+      "subject": "*"
+    },
+    {
+      "kind": "surface",
+      "ruleName": "ast-grep/src/surface-0",
+      "message": "No default exports. A default has no name to grep for, and every importer may call it something different.",
+      "file": "packages/ast-grep/src/zzprobe.ts",
+      "subject": "default"
+    },
+    {
+      "kind": "surface",
+      "ruleName": "ast-grep/src/surface-1",
+      "message": "Re-export by name, so a barrel says what the module is. `export *` takes every export at once and launders a restricted name through the barrel.",
+      "file": "packages/ast-grep/src/zzprobe.ts",
+      "subject": "*"
+    },
+    {
+      "kind": "surface",
+      "ruleName": "campaigns/src/modules/{module}/use-cases/*.use-case.ts/surface-0",
+      "message": "A use-case file exports exactly one `<verbNoun>UseCase`. A second one is a second use-case that wants its own file; none means this isn't a use-case.",
+      "file": "packages/campaigns/src/modules/alpha/use-cases/zz.use-case.ts",
+      "subject": null
+    },
+    {
+      "kind": "surface",
+      "ruleName": "oxlint/src/surface-0",
+      "message": "No default exports. A default has no name to grep for, and every importer may call it something different.",
+      "file": "packages/oxlint/src/zzprobe.ts",
+      "subject": "default"
+    },
+    {
+      "kind": "surface",
+      "ruleName": "oxlint/src/surface-1",
+      "message": "Re-export by name, so a barrel says what the module is. `export *` takes every export at once and launders a restricted name through the barrel.",
+      "file": "packages/oxlint/src/zzprobe.ts",
+      "subject": "*"
+    },
+    {
+      "kind": "surface",
+      "ruleName": "browser/src/surface-0",
+      "message": "No default exports. A default has no name to grep for, and every importer may call it something different.",
+      "file": "packages/browser/src/zzprobe.ts",
+      "subject": "default"
+    },
+    {
+      "kind": "surface",
+      "ruleName": "browser/src/surface-1",
+      "message": "Re-export by name, so a barrel says what the module is. `export *` takes every export at once and launders a restricted name through the barrel.",
+      "file": "packages/browser/src/zzprobe.ts",
+      "subject": "*"
+    },
+    {
+      "kind": "structure",
+      "ruleName": "campaigns/src/modules/{module}/layout",
+      "message": "A module admits domain/ (its aggregates, its value objects and services, and the ports over them), use-cases/ (what a host asks the module to do) and infrastructure/ (the adapters behind those ports).",
+      "file": "packages/campaigns/src/modules/alpha/zzprobe-stray.ts",
+      "subject": "zzprobe-stray.ts"
+    },
+    {
+      "kind": "structure",
+      "ruleName": "campaigns/src/modules/{module}/domain/layout",
+      "message": "domain/ is a container: one folder per aggregate or value object, named for it, services/ for the rules that read several, and ports/ for the repositories and clients the use-cases load, save and read through. No files live directly in domain/.",
+      "file": "packages/campaigns/src/modules/alpha/domain/zzprobe-stray.ts",
+      "subject": "zzprobe-stray.ts"
+    },
+    {
+      "kind": "structure",
+      "ruleName": "campaigns/src/modules/{module}/domain/ports/layout",
+      "message": "domain/ports/ is a container: repositories/, the module's own stores, and clients/, the other programs it reads from.",
+      "file": "packages/campaigns/src/modules/alpha/domain/ports/zzprobe-stray.ts",
+      "subject": "zzprobe-stray.ts"
+    },
+    {
+      "kind": "structure",
+      "ruleName": "campaigns/src/modules/{module}/domain/ports/repositories/layout",
+      "message": "This folder does not admit that file.",
+      "file": "packages/campaigns/src/modules/alpha/domain/ports/repositories/zzprobe-stray.ts",
+      "subject": "zzprobe-stray.ts"
+    },
+    {
+      "kind": "structure",
+      "ruleName": "campaigns/src/modules/{module}/domain/ports/clients/layout",
+      "message": "This folder does not admit that file.",
+      "file": "packages/campaigns/src/modules/alpha/domain/ports/clients/zzprobe-stray.ts",
+      "subject": "zzprobe-stray.ts"
+    },
+    {
+      "kind": "structure",
+      "ruleName": "campaigns/src/modules/{module}/domain/services/layout",
+      "message": "domain/services/ holds the domain services: pure functions over several of the module's aggregates, which no one aggregate owns and more than one use-case asks. One concept per *.service.ts.",
+      "file": "packages/campaigns/src/modules/alpha/domain/services/zzprobe-stray.ts",
+      "subject": "zzprobe-stray.ts"
+    },
+    {
+      "kind": "structure",
+      "ruleName": "campaigns/src/modules/{module}/domain/{aggregate}/layout",
+      "message": "An aggregate's folder admits its root (*.root.ts), its operations (*.root-ops.ts, pure functions), its id (*.id.ts), its value objects (*.value-object.ts) and its errors (*.errors.ts); a value object's folder, its value objects alone. A free-standing helper is an op that hasn't found its root.",
+      "file": "packages/campaigns/src/modules/alpha/domain/beta/zzprobe-stray.ts",
+      "subject": "zzprobe-stray.ts"
+    },
+    {
+      "kind": "structure",
+      "ruleName": "campaigns/src/modules/{module}/use-cases/layout",
+      "message": "use-cases/ holds one <verb-noun>.use-case.ts per thing a host asks the module to do, the <name>.result.ts it answers with where that is a type of its own, their tests, and the *.test-helper.ts fixtures those tests share. A use-case loads through the policy's repositories and clients, decides in the domain, saves, and returns a result. A shared helper here is a domain service or a port that hasn't been written yet.",
+      "file": "packages/campaigns/src/modules/alpha/use-cases/zzprobe-stray.ts",
+      "subject": "zzprobe-stray.ts"
+    },
+    {
+      "kind": "structure",
+      "ruleName": "campaigns/src/modules/{module}/infrastructure/layout",
+      "message": "infrastructure/ is a container mirroring domain/ports/: repositories/ and clients/. No files live directly in infrastructure/.",
+      "file": "packages/campaigns/src/modules/alpha/infrastructure/zzprobe-stray.ts",
+      "subject": "zzprobe-stray.ts"
+    },
+    {
+      "kind": "structure",
+      "ruleName": "campaigns/src/modules/{module}/infrastructure/repositories/layout",
+      "message": "This folder does not admit that file.",
+      "file": "packages/campaigns/src/modules/alpha/infrastructure/repositories/zzprobe-stray.ts",
+      "subject": "zzprobe-stray.ts"
+    },
+    {
+      "kind": "structure",
+      "ruleName": "campaigns/src/modules/{module}/infrastructure/clients/layout",
+      "message": "This folder does not admit that file.",
+      "file": "packages/campaigns/src/modules/alpha/infrastructure/clients/zzprobe-stray.ts",
+      "subject": "zzprobe-stray.ts"
+    },
+    {
+      "kind": "structure",
+      "ruleName": "campaigns/src/modules/{module}/domain/{aggregate}/*.root-ops.ts/naming",
+      "message": "A file here is named after its folder, so its concept name is the folder's own.",
+      "file": "packages/campaigns/src/modules/alpha/domain/beta/zz.root-ops.ts",
+      "subject": "zz"
+    },
+    {
+      "kind": "structure",
+      "ruleName": "campaigns/src/modules/{module}/naming-folder",
+      "message": "This folder's name is kebab-case here — lowercase words joined by hyphens.",
+      "file": "packages/campaigns/src/modules/zzProbeStray/zzprobe.ts",
+      "subject": "zzProbeStray"
+    },
+    {
+      "kind": "structure",
+      "ruleName": "campaigns/src/modules/{module}/layout",
+      "message": "A module admits domain/ (its aggregates, its value objects and services, and the ports over them), use-cases/ (what a host asks the module to do) and infrastructure/ (the adapters behind those ports).",
+      "file": "packages/campaigns/src/modules/zzProbeStray/zzprobe.ts",
+      "subject": "zzprobe.ts"
+    },
+    {
+      "kind": "structure",
+      "ruleName": "campaigns/src/modules/{module}/naming",
+      "message": "The concept name in front of the stereotype is kebab-case here — lowercase words joined by hyphens.",
+      "file": "packages/campaigns/src/modules/alpha/zzProbeStray.ts",
+      "subject": "zzProbeStray"
+    },
+    {
+      "kind": "structure",
+      "ruleName": "campaigns/src/modules/{module}/layout",
+      "message": "A module admits domain/ (its aggregates, its value objects and services, and the ports over them), use-cases/ (what a host asks the module to do) and infrastructure/ (the adapters behind those ports).",
+      "file": "packages/campaigns/src/modules/alpha/zzProbeStray.ts",
+      "subject": "zzProbeStray.ts"
+    },
+    {
+      "kind": "structure",
+      "ruleName": "campaigns/src/modules/{module}/domain/naming",
+      "message": "The concept name in front of the stereotype is kebab-case here — lowercase words joined by hyphens.",
+      "file": "packages/campaigns/src/modules/alpha/domain/zzProbeStray.ts",
+      "subject": "zzProbeStray"
+    },
+    {
+      "kind": "structure",
+      "ruleName": "campaigns/src/modules/{module}/domain/layout",
+      "message": "domain/ is a container: one folder per aggregate or value object, named for it, services/ for the rules that read several, and ports/ for the repositories and clients the use-cases load, save and read through. No files live directly in domain/.",
+      "file": "packages/campaigns/src/modules/alpha/domain/zzProbeStray.ts",
+      "subject": "zzProbeStray.ts"
+    },
+    {
+      "kind": "structure",
+      "ruleName": "campaigns/src/modules/{module}/domain/ports/naming",
+      "message": "The concept name in front of the stereotype is kebab-case here — lowercase words joined by hyphens.",
+      "file": "packages/campaigns/src/modules/alpha/domain/ports/zzProbeStray.ts",
+      "subject": "zzProbeStray"
+    },
+    {
+      "kind": "structure",
+      "ruleName": "campaigns/src/modules/{module}/domain/ports/layout",
+      "message": "domain/ports/ is a container: repositories/, the module's own stores, and clients/, the other programs it reads from.",
+      "file": "packages/campaigns/src/modules/alpha/domain/ports/zzProbeStray.ts",
+      "subject": "zzProbeStray.ts"
+    },
+    {
+      "kind": "structure",
+      "ruleName": "campaigns/src/modules/{module}/domain/ports/repositories/naming",
+      "message": "The concept name in front of the stereotype is kebab-case here — lowercase words joined by hyphens.",
+      "file": "packages/campaigns/src/modules/alpha/domain/ports/repositories/zzProbeStray.ts",
+      "subject": "zzProbeStray"
+    },
+    {
+      "kind": "structure",
+      "ruleName": "campaigns/src/modules/{module}/domain/ports/repositories/layout",
+      "message": "This folder does not admit that file.",
+      "file": "packages/campaigns/src/modules/alpha/domain/ports/repositories/zzProbeStray.ts",
+      "subject": "zzProbeStray.ts"
+    },
+    {
+      "kind": "structure",
+      "ruleName": "campaigns/src/modules/{module}/domain/ports/clients/naming",
+      "message": "The concept name in front of the stereotype is kebab-case here — lowercase words joined by hyphens.",
+      "file": "packages/campaigns/src/modules/alpha/domain/ports/clients/zzProbeStray.ts",
+      "subject": "zzProbeStray"
+    },
+    {
+      "kind": "structure",
+      "ruleName": "campaigns/src/modules/{module}/domain/ports/clients/layout",
+      "message": "This folder does not admit that file.",
+      "file": "packages/campaigns/src/modules/alpha/domain/ports/clients/zzProbeStray.ts",
+      "subject": "zzProbeStray.ts"
+    },
+    {
+      "kind": "structure",
+      "ruleName": "campaigns/src/modules/{module}/domain/services/naming",
+      "message": "The concept name in front of the stereotype is kebab-case here — lowercase words joined by hyphens.",
+      "file": "packages/campaigns/src/modules/alpha/domain/services/zzProbeStray.ts",
+      "subject": "zzProbeStray"
+    },
+    {
+      "kind": "structure",
+      "ruleName": "campaigns/src/modules/{module}/domain/services/layout",
+      "message": "domain/services/ holds the domain services: pure functions over several of the module's aggregates, which no one aggregate owns and more than one use-case asks. One concept per *.service.ts.",
+      "file": "packages/campaigns/src/modules/alpha/domain/services/zzProbeStray.ts",
+      "subject": "zzProbeStray.ts"
+    },
+    {
+      "kind": "structure",
+      "ruleName": "campaigns/src/modules/{module}/domain/{aggregate}/naming-folder",
+      "message": "This folder's name is kebab-case here — lowercase words joined by hyphens.",
+      "file": "packages/campaigns/src/modules/alpha/domain/zzProbeStray/zzprobe.ts",
+      "subject": "zzProbeStray"
+    },
+    {
+      "kind": "structure",
+      "ruleName": "campaigns/src/modules/{module}/domain/{aggregate}/layout",
+      "message": "An aggregate's folder admits its root (*.root.ts), its operations (*.root-ops.ts, pure functions), its id (*.id.ts), its value objects (*.value-object.ts) and its errors (*.errors.ts); a value object's folder, its value objects alone. A free-standing helper is an op that hasn't found its root.",
+      "file": "packages/campaigns/src/modules/alpha/domain/zzProbeStray/zzprobe.ts",
+      "subject": "zzprobe.ts"
+    },
+    {
+      "kind": "structure",
+      "ruleName": "campaigns/src/modules/{module}/domain/{aggregate}/naming",
+      "message": "The concept name in front of the stereotype is kebab-case here — lowercase words joined by hyphens.",
+      "file": "packages/campaigns/src/modules/alpha/domain/beta/zzProbeStray.ts",
+      "subject": "zzProbeStray"
+    },
+    {
+      "kind": "structure",
+      "ruleName": "campaigns/src/modules/{module}/domain/{aggregate}/layout",
+      "message": "An aggregate's folder admits its root (*.root.ts), its operations (*.root-ops.ts, pure functions), its id (*.id.ts), its value objects (*.value-object.ts) and its errors (*.errors.ts); a value object's folder, its value objects alone. A free-standing helper is an op that hasn't found its root.",
+      "file": "packages/campaigns/src/modules/alpha/domain/beta/zzProbeStray.ts",
+      "subject": "zzProbeStray.ts"
+    },
+    {
+      "kind": "structure",
+      "ruleName": "campaigns/src/modules/{module}/domain/{aggregate}/*.root.ts/naming",
+      "message": "A file here is named after its folder, so its concept name is the folder's own.",
+      "file": "packages/campaigns/src/modules/alpha/domain/beta/zz.root.ts",
+      "subject": "zz"
+    },
+    {
+      "kind": "structure",
+      "ruleName": "campaigns/src/modules/{module}/domain/{aggregate}/*.id.ts/naming",
+      "message": "A file here is named after its folder, so its concept name is the folder's own.",
+      "file": "packages/campaigns/src/modules/alpha/domain/beta/zz.id.ts",
+      "subject": "zz"
+    },
+    {
+      "kind": "structure",
+      "ruleName": "campaigns/src/modules/{module}/domain/{aggregate}/*.errors.ts/naming",
+      "message": "A file here is named after its folder, so its concept name is the folder's own.",
+      "file": "packages/campaigns/src/modules/alpha/domain/beta/zz.errors.ts",
+      "subject": "zz"
+    },
+    {
+      "kind": "structure",
+      "ruleName": "campaigns/src/modules/{module}/use-cases/naming",
+      "message": "The concept name in front of the stereotype is kebab-case here — lowercase words joined by hyphens.",
+      "file": "packages/campaigns/src/modules/alpha/use-cases/zzProbeStray.ts",
+      "subject": "zzProbeStray"
+    },
+    {
+      "kind": "structure",
+      "ruleName": "campaigns/src/modules/{module}/use-cases/layout",
+      "message": "use-cases/ holds one <verb-noun>.use-case.ts per thing a host asks the module to do, the <name>.result.ts it answers with where that is a type of its own, their tests, and the *.test-helper.ts fixtures those tests share. A use-case loads through the policy's repositories and clients, decides in the domain, saves, and returns a result. A shared helper here is a domain service or a port that hasn't been written yet.",
+      "file": "packages/campaigns/src/modules/alpha/use-cases/zzProbeStray.ts",
+      "subject": "zzProbeStray.ts"
+    },
+    {
+      "kind": "structure",
+      "ruleName": "campaigns/src/modules/{module}/infrastructure/naming",
+      "message": "The concept name in front of the stereotype is kebab-case here — lowercase words joined by hyphens.",
+      "file": "packages/campaigns/src/modules/alpha/infrastructure/zzProbeStray.ts",
+      "subject": "zzProbeStray"
+    },
+    {
+      "kind": "structure",
+      "ruleName": "campaigns/src/modules/{module}/infrastructure/layout",
+      "message": "infrastructure/ is a container mirroring domain/ports/: repositories/ and clients/. No files live directly in infrastructure/.",
+      "file": "packages/campaigns/src/modules/alpha/infrastructure/zzProbeStray.ts",
+      "subject": "zzProbeStray.ts"
+    },
+    {
+      "kind": "structure",
+      "ruleName": "campaigns/src/modules/{module}/infrastructure/repositories/naming",
+      "message": "The concept name in front of the stereotype is kebab-case here — lowercase words joined by hyphens.",
+      "file": "packages/campaigns/src/modules/alpha/infrastructure/repositories/zzProbeStray.ts",
+      "subject": "zzProbeStray"
+    },
+    {
+      "kind": "structure",
+      "ruleName": "campaigns/src/modules/{module}/infrastructure/repositories/layout",
+      "message": "This folder does not admit that file.",
+      "file": "packages/campaigns/src/modules/alpha/infrastructure/repositories/zzProbeStray.ts",
+      "subject": "zzProbeStray.ts"
+    },
+    {
+      "kind": "structure",
+      "ruleName": "campaigns/src/modules/{module}/infrastructure/clients/naming",
+      "message": "The concept name in front of the stereotype is kebab-case here — lowercase words joined by hyphens.",
+      "file": "packages/campaigns/src/modules/alpha/infrastructure/clients/zzProbeStray.ts",
+      "subject": "zzProbeStray"
+    },
+    {
+      "kind": "structure",
+      "ruleName": "campaigns/src/modules/{module}/infrastructure/clients/layout",
+      "message": "This folder does not admit that file.",
+      "file": "packages/campaigns/src/modules/alpha/infrastructure/clients/zzProbeStray.ts",
+      "subject": "zzProbeStray.ts"
+    }
+  ],
+  "fingerprints": [
+    "member|core/src/domain/members-0|packages/core/src/domain/zzprobe.ts|readFileSync",
+    "import|core/src/domain/imports|packages/core/src/domain/zzprobe.ts|packages/zzprobe/nowhere.ts",
+    "import|core/src/domain/imports|packages/core/src/domain/zzprobe.ts|zz/node:fs",
+    "member|core/src/ports/members-0|packages/core/src/ports/zzprobe.ts|Exists",
+    "import|core/src/ports/imports|packages/core/src/ports/zzprobe.ts|packages/zzprobe/nowhere.ts",
+    "member|core/src/core/members-0|packages/core/src/core/zzprobe.ts|readFileSync",
+    "import|core/src/core/imports|packages/core/src/core/zzprobe.ts|packages/zzprobe/nowhere.ts",
+    "import|core/src/core/imports|packages/core/src/core/zzprobe.ts|zz/node:fs",
+    "import|core/src/manifest/imports|packages/core/src/manifest/zzprobe.ts|packages/zzprobe/nowhere.ts",
+    "member|core/src/load/members-0|packages/core/src/load/zzprobe.ts|readFileSync",
+    "import|core/src/load/imports|packages/core/src/load/zzprobe.ts|packages/zzprobe/nowhere.ts",
+    "import|core/src/load/imports|packages/core/src/load/zzprobe.ts|zz/node:fs",
+    "import|core/src/infrastructure/imports|packages/core/src/infrastructure/zzprobe.ts|packages/zzprobe/nowhere.ts",
+    "import|core/src/*.ts/imports|packages/core/src/zz.ts|packages/zzprobe/nowhere.ts",
+    "import|core/imports|packages/core/zzprobe.ts|packages/zzprobe/nowhere.ts",
+    "import|typescript/imports|packages/typescript/zzprobe.ts|packages/zzprobe/nowhere.ts",
+    "import|ast-grep/imports|packages/ast-grep/zzprobe.ts|packages/zzprobe/nowhere.ts",
+    "member|campaigns/src/domain/members-0|packages/campaigns/src/domain/zzprobe.ts|readFileSync",
+    "import|campaigns/src/domain/imports|packages/campaigns/src/domain/zzprobe.ts|packages/zzprobe/nowhere.ts",
+    "import|campaigns/src/domain/imports|packages/campaigns/src/domain/zzprobe.ts|zz/node:fs",
+    "member|campaigns/src/ports/members-0|packages/campaigns/src/ports/zzprobe.ts|DiagnosticsOf",
+    "import|campaigns/src/ports/imports|packages/campaigns/src/ports/zzprobe.ts|packages/zzprobe/nowhere.ts",
+    "member|campaigns/src/core/members-0|packages/campaigns/src/core/zzprobe.ts|readFileSync",
+    "import|campaigns/src/core/imports|packages/campaigns/src/core/zzprobe.ts|packages/zzprobe/nowhere.ts",
+    "import|campaigns/src/core/imports|packages/campaigns/src/core/zzprobe.ts|zz/node:fs",
+    "import|campaigns/src/manifest/imports|packages/campaigns/src/manifest/zzprobe.ts|packages/zzprobe/nowhere.ts",
+    "member|campaigns/src/load/members-0|packages/campaigns/src/load/zzprobe.ts|readFileSync",
+    "import|campaigns/src/load/imports|packages/campaigns/src/load/zzprobe.ts|packages/zzprobe/nowhere.ts",
+    "import|campaigns/src/load/imports|packages/campaigns/src/load/zzprobe.ts|zz/node:fs",
+    "import|campaigns/src/infrastructure/imports|packages/campaigns/src/infrastructure/zzprobe.ts|packages/zzprobe/nowhere.ts",
+    "member|campaigns/src/presentation/members-0|packages/campaigns/src/presentation/zzprobe.ts|log",
+    "member|campaigns/src/members-0|packages/campaigns/src/presentation/zzprobe.ts|log",
+    "member|campaigns/src/presentation/members-1|packages/campaigns/src/presentation/zzprobe.ts|readFileSync",
+    "import|campaigns/src/presentation/imports|packages/campaigns/src/presentation/zzprobe.ts|packages/zzprobe/nowhere.ts",
+    "import|campaigns/src/presentation/imports|packages/campaigns/src/presentation/zzprobe.ts|zz/node:fs",
+    "import|campaigns/src/compat/imports|packages/campaigns/src/compat/zzprobe.ts|packages/zzprobe/nowhere.ts",
+    "import|campaigns/src/modules/{module}/domain/ports/repositories/*.repository.ts/imported-by|packages/zzprobe/outsider.ts|packages/campaigns/src/modules/alpha/domain/ports/repositories/zz.repository.ts",
+    "import|campaigns/src/modules/{module}/domain/ports/clients/*.client.ts/imported-by|packages/zzprobe/outsider.ts|packages/campaigns/src/modules/alpha/domain/ports/clients/zz.client.ts",
+    "import|campaigns/src/modules/{module}/domain/{aggregate}/*.root-ops.ts/imported-by|packages/zzprobe/outsider.ts|packages/campaigns/src/modules/alpha/domain/beta/zz.root-ops.ts",
+    "structure|campaigns/src/modules/{module}/domain/ports/repositories/layout|packages/campaigns/src/modules/alpha/domain/ports/repositories/zzprobe.ts|zzprobe.ts",
+    "import|campaigns/src/modules/{module}/domain/ports/repositories/imports|packages/campaigns/src/modules/alpha/domain/ports/repositories/zzprobe.ts|packages/zzprobe/nowhere.ts",
+    "structure|campaigns/src/modules/{module}/domain/ports/clients/layout|packages/campaigns/src/modules/alpha/domain/ports/clients/zzprobe.ts|zzprobe.ts",
+    "import|campaigns/src/modules/{module}/domain/ports/clients/imports|packages/campaigns/src/modules/alpha/domain/ports/clients/zzprobe.ts|packages/zzprobe/nowhere.ts",
+    "structure|campaigns/src/modules/{module}/domain/services/layout|packages/campaigns/src/modules/alpha/domain/services/zzprobe.ts|zzprobe.ts",
+    "import|campaigns/src/modules/{module}/domain/services/imports|packages/campaigns/src/modules/alpha/domain/services/zzprobe.ts|packages/zzprobe/nowhere.ts",
+    "import|campaigns/src/modules/{module}/domain/services/deny-0|packages/campaigns/src/modules/alpha/domain/services/zzprobe.ts|packages/campaigns/src/modules/alpha/domain/ports/deep",
+    "import|campaigns/src/modules/{module}/domain/{aggregate}/*.root-ops.test.ts/imports|packages/campaigns/src/modules/alpha/domain/beta/zz.root-ops.test.ts|packages/zzprobe/nowhere.ts",
+    "structure|campaigns/src/modules/{module}/domain/{aggregate}/layout|packages/campaigns/src/modules/alpha/domain/beta/zzprobe.ts|zzprobe.ts",
+    "import|campaigns/src/modules/{module}/domain/{aggregate}/imports|packages/campaigns/src/modules/alpha/domain/beta/zzprobe.ts|packages/zzprobe/nowhere.ts",
+    "import|campaigns/src/modules/{module}/use-cases/*.use-case.test.ts/imports|packages/campaigns/src/modules/alpha/use-cases/zz.use-case.test.ts|packages/zzprobe/nowhere.ts",
+    "import|campaigns/src/modules/{module}/use-cases/*.test-helper.ts/imports|packages/campaigns/src/modules/alpha/use-cases/zz.test-helper.ts|packages/zzprobe/nowhere.ts",
+    "structure|campaigns/src/modules/{module}/use-cases/layout|packages/campaigns/src/modules/alpha/use-cases/zzprobe.ts|zzprobe.ts",
+    "member|campaigns/src/modules/{module}/use-cases/members-0|packages/campaigns/src/modules/alpha/use-cases/zzprobe.ts|log",
+    "member|campaigns/src/members-0|packages/campaigns/src/modules/alpha/use-cases/zzprobe.ts|log",
+    "member|campaigns/src/modules/{module}/use-cases/members-1|packages/campaigns/src/modules/alpha/use-cases/zzprobe.ts|readFileSync",
+    "member|campaigns/src/modules/{module}/use-cases/members-2|packages/campaigns/src/modules/alpha/use-cases/zzprobe.ts|listSourceFiles",
+    "import|campaigns/src/modules/{module}/use-cases/imports|packages/campaigns/src/modules/alpha/use-cases/zzprobe.ts|packages/zzprobe/nowhere.ts",
+    "import|campaigns/src/modules/{module}/use-cases/imports|packages/campaigns/src/modules/alpha/use-cases/zzprobe.ts|zz/node:fs",
+    "import|campaigns/src/modules/{module}/use-cases/imports|packages/campaigns/src/modules/alpha/use-cases/zzprobe.ts|zz/@goodbones/core",
+    "import|campaigns/src/modules/{module}/infrastructure/repositories/*.repository-live.test.ts/imports|packages/campaigns/src/modules/alpha/infrastructure/repositories/zz.repository-live.test.ts|packages/zzprobe/nowhere.ts",
+    "structure|campaigns/src/modules/{module}/infrastructure/repositories/layout|packages/campaigns/src/modules/alpha/infrastructure/repositories/zzprobe.ts|zzprobe.ts",
+    "import|campaigns/src/modules/{module}/infrastructure/repositories/imports|packages/campaigns/src/modules/alpha/infrastructure/repositories/zzprobe.ts|packages/zzprobe/nowhere.ts",
+    "import|campaigns/src/modules/{module}/infrastructure/clients/*.client-live.test.ts/imports|packages/campaigns/src/modules/alpha/infrastructure/clients/zz.client-live.test.ts|packages/zzprobe/nowhere.ts",
+    "structure|campaigns/src/modules/{module}/infrastructure/clients/layout|packages/campaigns/src/modules/alpha/infrastructure/clients/zzprobe.ts|zzprobe.ts",
+    "import|campaigns/src/modules/{module}/infrastructure/clients/imports|packages/campaigns/src/modules/alpha/infrastructure/clients/zzprobe.ts|packages/zzprobe/nowhere.ts",
+    "import|campaigns/src/*.ts/imports|packages/campaigns/src/zz.ts|packages/zzprobe/nowhere.ts",
+    "import|campaigns/imports|packages/campaigns/zzprobe.ts|packages/zzprobe/nowhere.ts",
+    "import|cli/imports|packages/cli/zzprobe.ts|packages/zzprobe/nowhere.ts",
+    "import|cli/deny-0|packages/cli/zzprobe.ts|packages/campaigns/src/index.ts",
+    "import|cli/deny-1|packages/cli/zzprobe.ts|packages/ast-grep/src/index.ts",
+    "import|oxlint/imports|packages/oxlint/zzprobe.ts|packages/zzprobe/nowhere.ts",
+    "import|oxlint/deny-0|packages/oxlint/zzprobe.ts|packages/campaigns/src/index.ts",
+    "import|oxlint/deny-1|packages/oxlint/zzprobe.ts|packages/campaigns/src/testing.ts",
+    "import|oxlint/deny-2|packages/oxlint/zzprobe.ts|packages/ast-grep/src/index.ts",
+    "member|browser/src/model/members-0|packages/browser/src/model/zzprobe.ts|readFileSync",
+    "import|browser/src/model/imports|packages/browser/src/model/zzprobe.ts|packages/zzprobe/nowhere.ts",
+    "import|browser/src/model/imports|packages/browser/src/model/zzprobe.ts|zz/node:fs",
+    "import|browser/src/server/imports|packages/browser/src/server/zzprobe.ts|packages/zzprobe/nowhere.ts",
+    "member|browser/src/app/members-0|packages/browser/src/app/zzprobe.ts|log",
+    "import|browser/src/app/imports|packages/browser/src/app/zzprobe.ts|packages/zzprobe/nowhere.ts",
+    "import|browser/src/*.ts/imports|packages/browser/src/zz.ts|packages/zzprobe/nowhere.ts",
+    "import|browser/imports|packages/browser/zzprobe.ts|packages/zzprobe/nowhere.ts",
+    "import|browser/deny-0|packages/browser/zzprobe.ts|packages/campaigns/src/index.ts",
+    "import|browser/deny-1|packages/browser/zzprobe.ts|packages/ast-grep/src/index.ts",
+    "export|live-adapters-at-the-composition-root|packages/zzprobe/anywhere.ts|packages/core/src/infrastructure/file-system-live.ts#makeFileSystemLive",
+    "export|language-packs-at-the-composition-root|packages/zzprobe/anywhere.ts|packages/typescript/src/index.ts#typescriptLanguage",
+    "export|name-what-you-take|packages/zzprobe/anywhere.ts|packages/zz/src/deep#*",
+    "surface|core/src/surface-0|packages/core/src/zzprobe.ts|default",
+    "surface|core/src/surface-1|packages/core/src/zzprobe.ts|*",
+    "member|core/src/members-0|packages/core/src/zzprobe.ts|log",
+    "structure|campaigns/src/modules/{module}/domain/ports/repositories/*.repository.ts/requires|packages/campaigns/src/modules/alpha/domain/ports/repositories/zz.repository.ts|packages/campaigns/src/modules/alpha/infrastructure/repositories/zz.repository-live.ts",
+    "structure|campaigns/src/modules/{module}/domain/ports/repositories/*.repository.ts/requires|packages/campaigns/src/modules/alpha/domain/ports/repositories/zz.repository.ts|packages/campaigns/src/modules/alpha/infrastructure/repositories/zz.repository-fake.ts",
+    "surface|campaigns/src/modules/{module}/domain/ports/repositories/*.repository.ts/surface-0|packages/campaigns/src/modules/alpha/domain/ports/repositories/zz.repository.ts|zz",
+    "member|campaigns/src/modules/{module}/domain/ports/repositories/*.repository.ts/members-0|packages/campaigns/src/modules/alpha/domain/ports/repositories/zz.repository.ts|pausedSlugs",
+    "structure|campaigns/src/modules/{module}/domain/ports/clients/*.client.ts/requires|packages/campaigns/src/modules/alpha/domain/ports/clients/zz.client.ts|packages/campaigns/src/modules/alpha/infrastructure/clients/zz.client-live.ts",
+    "structure|campaigns/src/modules/{module}/domain/ports/clients/*.client.ts/requires|packages/campaigns/src/modules/alpha/domain/ports/clients/zz.client.ts|packages/campaigns/src/modules/alpha/infrastructure/clients/zz.client-fake.ts",
+    "surface|campaigns/src/modules/{module}/domain/ports/clients/*.client.ts/surface-0|packages/campaigns/src/modules/alpha/domain/ports/clients/zz.client.ts|zz",
+    "member|campaigns/src/modules/{module}/domain/ports/clients/*.client.ts/members-0|packages/campaigns/src/modules/alpha/domain/ports/clients/zz.client.ts|TextAt",
+    "structure|campaigns/src/modules/{module}/domain/layout|packages/campaigns/src/modules/alpha/domain/zzprobe.ts|zzprobe.ts",
+    "member|campaigns/src/modules/{module}/domain/members-0|packages/campaigns/src/modules/alpha/domain/zzprobe.ts|log",
+    "member|campaigns/src/members-0|packages/campaigns/src/modules/alpha/domain/zzprobe.ts|log",
+    "member|campaigns/src/modules/{module}/domain/members-1|packages/campaigns/src/modules/alpha/domain/zzprobe.ts|readFileSync",
+    "member|campaigns/src/modules/{module}/domain/members-2|packages/campaigns/src/modules/alpha/domain/zzprobe.ts|listSourceFiles",
+    "import|campaigns/imports|packages/campaigns/src/modules/alpha/domain/zzprobe.ts|zz/node:fs",
+    "import|campaigns/imports|packages/campaigns/src/modules/alpha/domain/zzprobe.ts|zz/@goodbones/core",
+    "surface|campaigns/src/surface-0|packages/campaigns/src/zzprobe.ts|default",
+    "surface|campaigns/src/surface-1|packages/campaigns/src/zzprobe.ts|*",
+    "member|campaigns/src/members-0|packages/campaigns/src/zzprobe.ts|log",
+    "surface|cli/src/surface-0|packages/cli/src/zzprobe.ts|default",
+    "surface|cli/src/surface-1|packages/cli/src/zzprobe.ts|*",
+    "member|cli/src/members-0|packages/cli/src/zzprobe.ts|log",
+    "surface|typescript/src/surface-0|packages/typescript/src/zzprobe.ts|default",
+    "surface|typescript/src/surface-1|packages/typescript/src/zzprobe.ts|*",
+    "surface|ast-grep/src/surface-0|packages/ast-grep/src/zzprobe.ts|default",
+    "surface|ast-grep/src/surface-1|packages/ast-grep/src/zzprobe.ts|*",
+    "surface|campaigns/src/modules/{module}/use-cases/*.use-case.ts/surface-0|packages/campaigns/src/modules/alpha/use-cases/zz.use-case.ts|",
+    "surface|oxlint/src/surface-0|packages/oxlint/src/zzprobe.ts|default",
+    "surface|oxlint/src/surface-1|packages/oxlint/src/zzprobe.ts|*",
+    "surface|browser/src/surface-0|packages/browser/src/zzprobe.ts|default",
+    "surface|browser/src/surface-1|packages/browser/src/zzprobe.ts|*",
+    "structure|campaigns/src/modules/{module}/layout|packages/campaigns/src/modules/alpha/zzprobe-stray.ts|zzprobe-stray.ts",
+    "structure|campaigns/src/modules/{module}/domain/layout|packages/campaigns/src/modules/alpha/domain/zzprobe-stray.ts|zzprobe-stray.ts",
+    "structure|campaigns/src/modules/{module}/domain/ports/layout|packages/campaigns/src/modules/alpha/domain/ports/zzprobe-stray.ts|zzprobe-stray.ts",
+    "structure|campaigns/src/modules/{module}/domain/ports/repositories/layout|packages/campaigns/src/modules/alpha/domain/ports/repositories/zzprobe-stray.ts|zzprobe-stray.ts",
+    "structure|campaigns/src/modules/{module}/domain/ports/clients/layout|packages/campaigns/src/modules/alpha/domain/ports/clients/zzprobe-stray.ts|zzprobe-stray.ts",
+    "structure|campaigns/src/modules/{module}/domain/services/layout|packages/campaigns/src/modules/alpha/domain/services/zzprobe-stray.ts|zzprobe-stray.ts",
+    "structure|campaigns/src/modules/{module}/domain/{aggregate}/layout|packages/campaigns/src/modules/alpha/domain/beta/zzprobe-stray.ts|zzprobe-stray.ts",
+    "structure|campaigns/src/modules/{module}/use-cases/layout|packages/campaigns/src/modules/alpha/use-cases/zzprobe-stray.ts|zzprobe-stray.ts",
+    "structure|campaigns/src/modules/{module}/infrastructure/layout|packages/campaigns/src/modules/alpha/infrastructure/zzprobe-stray.ts|zzprobe-stray.ts",
+    "structure|campaigns/src/modules/{module}/infrastructure/repositories/layout|packages/campaigns/src/modules/alpha/infrastructure/repositories/zzprobe-stray.ts|zzprobe-stray.ts",
+    "structure|campaigns/src/modules/{module}/infrastructure/clients/layout|packages/campaigns/src/modules/alpha/infrastructure/clients/zzprobe-stray.ts|zzprobe-stray.ts",
+    "structure|campaigns/src/modules/{module}/domain/{aggregate}/*.root-ops.ts/naming|packages/campaigns/src/modules/alpha/domain/beta/zz.root-ops.ts|zz",
+    "structure|campaigns/src/modules/{module}/naming-folder|packages/campaigns/src/modules/zzProbeStray/zzprobe.ts|zzProbeStray",
+    "structure|campaigns/src/modules/{module}/layout|packages/campaigns/src/modules/zzProbeStray/zzprobe.ts|zzprobe.ts",
+    "structure|campaigns/src/modules/{module}/naming|packages/campaigns/src/modules/alpha/zzProbeStray.ts|zzProbeStray",
+    "structure|campaigns/src/modules/{module}/layout|packages/campaigns/src/modules/alpha/zzProbeStray.ts|zzProbeStray.ts",
+    "structure|campaigns/src/modules/{module}/domain/naming|packages/campaigns/src/modules/alpha/domain/zzProbeStray.ts|zzProbeStray",
+    "structure|campaigns/src/modules/{module}/domain/layout|packages/campaigns/src/modules/alpha/domain/zzProbeStray.ts|zzProbeStray.ts",
+    "structure|campaigns/src/modules/{module}/domain/ports/naming|packages/campaigns/src/modules/alpha/domain/ports/zzProbeStray.ts|zzProbeStray",
+    "structure|campaigns/src/modules/{module}/domain/ports/layout|packages/campaigns/src/modules/alpha/domain/ports/zzProbeStray.ts|zzProbeStray.ts",
+    "structure|campaigns/src/modules/{module}/domain/ports/repositories/naming|packages/campaigns/src/modules/alpha/domain/ports/repositories/zzProbeStray.ts|zzProbeStray",
+    "structure|campaigns/src/modules/{module}/domain/ports/repositories/layout|packages/campaigns/src/modules/alpha/domain/ports/repositories/zzProbeStray.ts|zzProbeStray.ts",
+    "structure|campaigns/src/modules/{module}/domain/ports/clients/naming|packages/campaigns/src/modules/alpha/domain/ports/clients/zzProbeStray.ts|zzProbeStray",
+    "structure|campaigns/src/modules/{module}/domain/ports/clients/layout|packages/campaigns/src/modules/alpha/domain/ports/clients/zzProbeStray.ts|zzProbeStray.ts",
+    "structure|campaigns/src/modules/{module}/domain/services/naming|packages/campaigns/src/modules/alpha/domain/services/zzProbeStray.ts|zzProbeStray",
+    "structure|campaigns/src/modules/{module}/domain/services/layout|packages/campaigns/src/modules/alpha/domain/services/zzProbeStray.ts|zzProbeStray.ts",
+    "structure|campaigns/src/modules/{module}/domain/{aggregate}/naming-folder|packages/campaigns/src/modules/alpha/domain/zzProbeStray/zzprobe.ts|zzProbeStray",
+    "structure|campaigns/src/modules/{module}/domain/{aggregate}/layout|packages/campaigns/src/modules/alpha/domain/zzProbeStray/zzprobe.ts|zzprobe.ts",
+    "structure|campaigns/src/modules/{module}/domain/{aggregate}/naming|packages/campaigns/src/modules/alpha/domain/beta/zzProbeStray.ts|zzProbeStray",
+    "structure|campaigns/src/modules/{module}/domain/{aggregate}/layout|packages/campaigns/src/modules/alpha/domain/beta/zzProbeStray.ts|zzProbeStray.ts",
+    "structure|campaigns/src/modules/{module}/domain/{aggregate}/*.root.ts/naming|packages/campaigns/src/modules/alpha/domain/beta/zz.root.ts|zz",
+    "structure|campaigns/src/modules/{module}/domain/{aggregate}/*.id.ts/naming|packages/campaigns/src/modules/alpha/domain/beta/zz.id.ts|zz",
+    "structure|campaigns/src/modules/{module}/domain/{aggregate}/*.errors.ts/naming|packages/campaigns/src/modules/alpha/domain/beta/zz.errors.ts|zz",
+    "structure|campaigns/src/modules/{module}/use-cases/naming|packages/campaigns/src/modules/alpha/use-cases/zzProbeStray.ts|zzProbeStray",
+    "structure|campaigns/src/modules/{module}/use-cases/layout|packages/campaigns/src/modules/alpha/use-cases/zzProbeStray.ts|zzProbeStray.ts",
+    "structure|campaigns/src/modules/{module}/infrastructure/naming|packages/campaigns/src/modules/alpha/infrastructure/zzProbeStray.ts|zzProbeStray",
+    "structure|campaigns/src/modules/{module}/infrastructure/layout|packages/campaigns/src/modules/alpha/infrastructure/zzProbeStray.ts|zzProbeStray.ts",
+    "structure|campaigns/src/modules/{module}/infrastructure/repositories/naming|packages/campaigns/src/modules/alpha/infrastructure/repositories/zzProbeStray.ts|zzProbeStray",
+    "structure|campaigns/src/modules/{module}/infrastructure/repositories/layout|packages/campaigns/src/modules/alpha/infrastructure/repositories/zzProbeStray.ts|zzProbeStray.ts",
+    "structure|campaigns/src/modules/{module}/infrastructure/clients/naming|packages/campaigns/src/modules/alpha/infrastructure/clients/zzProbeStray.ts|zzProbeStray",
+    "structure|campaigns/src/modules/{module}/infrastructure/clients/layout|packages/campaigns/src/modules/alpha/infrastructure/clients/zzProbeStray.ts|zzProbeStray.ts"
+  ],
+  "unresolved": [],
+  "edges": [
+    {
+      "importer": "packages/core/src/domain/zzprobe.ts",
+      "target": {
+        "path": "packages/zzprobe/nowhere.ts",
+        "kind": "local"
+      }
+    },
+    {
+      "importer": "packages/core/src/domain/zzprobe.ts",
+      "target": {
+        "path": "zz/node:fs",
+        "kind": "local"
+      }
+    },
+    {
+      "importer": "packages/core/src/ports/zzprobe.ts",
+      "target": {
+        "path": "packages/zzprobe/nowhere.ts",
+        "kind": "local"
+      }
+    },
+    {
+      "importer": "packages/core/src/core/zzprobe.ts",
+      "target": {
+        "path": "packages/zzprobe/nowhere.ts",
+        "kind": "local"
+      }
+    },
+    {
+      "importer": "packages/core/src/core/zzprobe.ts",
+      "target": {
+        "path": "zz/node:fs",
+        "kind": "local"
+      }
+    },
+    {
+      "importer": "packages/core/src/manifest/zzprobe.ts",
+      "target": {
+        "path": "packages/zzprobe/nowhere.ts",
+        "kind": "local"
+      }
+    },
+    {
+      "importer": "packages/core/src/load/zzprobe.ts",
+      "target": {
+        "path": "packages/zzprobe/nowhere.ts",
+        "kind": "local"
+      }
+    },
+    {
+      "importer": "packages/core/src/load/zzprobe.ts",
+      "target": {
+        "path": "zz/node:fs",
+        "kind": "local"
+      }
+    },
+    {
+      "importer": "packages/core/src/infrastructure/zzprobe.ts",
+      "target": {
+        "path": "packages/zzprobe/nowhere.ts",
+        "kind": "local"
+      }
+    },
+    {
+      "importer": "packages/core/src/zz.ts",
+      "target": {
+        "path": "packages/zzprobe/nowhere.ts",
+        "kind": "local"
+      }
+    },
+    {
+      "importer": "packages/core/zzprobe.ts",
+      "target": {
+        "path": "packages/zzprobe/nowhere.ts",
+        "kind": "local"
+      }
+    },
+    {
+      "importer": "packages/typescript/zzprobe.ts",
+      "target": {
+        "path": "packages/zzprobe/nowhere.ts",
+        "kind": "local"
+      }
+    },
+    {
+      "importer": "packages/ast-grep/zzprobe.ts",
+      "target": {
+        "path": "packages/zzprobe/nowhere.ts",
+        "kind": "local"
+      }
+    },
+    {
+      "importer": "packages/campaigns/src/domain/zzprobe.ts",
+      "target": {
+        "path": "packages/zzprobe/nowhere.ts",
+        "kind": "local"
+      }
+    },
+    {
+      "importer": "packages/campaigns/src/domain/zzprobe.ts",
+      "target": {
+        "path": "zz/node:fs",
+        "kind": "local"
+      }
+    },
+    {
+      "importer": "packages/campaigns/src/ports/zzprobe.ts",
+      "target": {
+        "path": "packages/zzprobe/nowhere.ts",
+        "kind": "local"
+      }
+    },
+    {
+      "importer": "packages/campaigns/src/core/zzprobe.ts",
+      "target": {
+        "path": "packages/zzprobe/nowhere.ts",
+        "kind": "local"
+      }
+    },
+    {
+      "importer": "packages/campaigns/src/core/zzprobe.ts",
+      "target": {
+        "path": "zz/node:fs",
+        "kind": "local"
+      }
+    },
+    {
+      "importer": "packages/campaigns/src/manifest/zzprobe.ts",
+      "target": {
+        "path": "packages/zzprobe/nowhere.ts",
+        "kind": "local"
+      }
+    },
+    {
+      "importer": "packages/campaigns/src/load/zzprobe.ts",
+      "target": {
+        "path": "packages/zzprobe/nowhere.ts",
+        "kind": "local"
+      }
+    },
+    {
+      "importer": "packages/campaigns/src/load/zzprobe.ts",
+      "target": {
+        "path": "zz/node:fs",
+        "kind": "local"
+      }
+    },
+    {
+      "importer": "packages/campaigns/src/infrastructure/zzprobe.ts",
+      "target": {
+        "path": "packages/zzprobe/nowhere.ts",
+        "kind": "local"
+      }
+    },
+    {
+      "importer": "packages/campaigns/src/presentation/zzprobe.ts",
+      "target": {
+        "path": "packages/zzprobe/nowhere.ts",
+        "kind": "local"
+      }
+    },
+    {
+      "importer": "packages/campaigns/src/presentation/zzprobe.ts",
+      "target": {
+        "path": "zz/node:fs",
+        "kind": "local"
+      }
+    },
+    {
+      "importer": "packages/campaigns/src/compat/zzprobe.ts",
+      "target": {
+        "path": "packages/zzprobe/nowhere.ts",
+        "kind": "local"
+      }
+    },
+    {
+      "importer": "packages/zzprobe/outsider.ts",
+      "target": {
+        "path": "packages/campaigns/src/modules/alpha/domain/ports/repositories/zz.repository.ts",
+        "kind": "local"
+      }
+    },
+    {
+      "importer": "packages/zzprobe/outsider.ts",
+      "target": {
+        "path": "packages/campaigns/src/modules/alpha/domain/ports/clients/zz.client.ts",
+        "kind": "local"
+      }
+    },
+    {
+      "importer": "packages/zzprobe/outsider.ts",
+      "target": {
+        "path": "packages/campaigns/src/modules/alpha/domain/beta/zz.root-ops.ts",
+        "kind": "local"
+      }
+    },
+    {
+      "importer": "packages/campaigns/src/modules/alpha/domain/ports/repositories/zzprobe.ts",
+      "target": {
+        "path": "packages/zzprobe/nowhere.ts",
+        "kind": "local"
+      }
+    },
+    {
+      "importer": "packages/campaigns/src/modules/alpha/domain/ports/clients/zzprobe.ts",
+      "target": {
+        "path": "packages/zzprobe/nowhere.ts",
+        "kind": "local"
+      }
+    },
+    {
+      "importer": "packages/campaigns/src/modules/alpha/domain/services/zzprobe.ts",
+      "target": {
+        "path": "packages/zzprobe/nowhere.ts",
+        "kind": "local"
+      }
+    },
+    {
+      "importer": "packages/campaigns/src/modules/alpha/domain/services/zzprobe.ts",
+      "target": {
+        "path": "packages/campaigns/src/modules/alpha/domain/ports/deep",
+        "kind": "local"
+      }
+    },
+    {
+      "importer": "packages/campaigns/src/modules/alpha/domain/beta/zz.root-ops.test.ts",
+      "target": {
+        "path": "packages/zzprobe/nowhere.ts",
+        "kind": "local"
+      }
+    },
+    {
+      "importer": "packages/campaigns/src/modules/alpha/domain/beta/zzprobe.ts",
+      "target": {
+        "path": "packages/zzprobe/nowhere.ts",
+        "kind": "local"
+      }
+    },
+    {
+      "importer": "packages/campaigns/src/modules/alpha/use-cases/zz.use-case.test.ts",
+      "target": {
+        "path": "packages/zzprobe/nowhere.ts",
+        "kind": "local"
+      }
+    },
+    {
+      "importer": "packages/campaigns/src/modules/alpha/use-cases/zz.test-helper.ts",
+      "target": {
+        "path": "packages/zzprobe/nowhere.ts",
+        "kind": "local"
+      }
+    },
+    {
+      "importer": "packages/campaigns/src/modules/alpha/use-cases/zzprobe.ts",
+      "target": {
+        "path": "packages/zzprobe/nowhere.ts",
+        "kind": "local"
+      }
+    },
+    {
+      "importer": "packages/campaigns/src/modules/alpha/use-cases/zzprobe.ts",
+      "target": {
+        "path": "zz/node:fs",
+        "kind": "local"
+      }
+    },
+    {
+      "importer": "packages/campaigns/src/modules/alpha/use-cases/zzprobe.ts",
+      "target": {
+        "path": "zz/@goodbones/core",
+        "kind": "local"
+      }
+    },
+    {
+      "importer": "packages/campaigns/src/modules/alpha/infrastructure/repositories/zz.repository-live.test.ts",
+      "target": {
+        "path": "packages/zzprobe/nowhere.ts",
+        "kind": "local"
+      }
+    },
+    {
+      "importer": "packages/campaigns/src/modules/alpha/infrastructure/repositories/zzprobe.ts",
+      "target": {
+        "path": "packages/zzprobe/nowhere.ts",
+        "kind": "local"
+      }
+    },
+    {
+      "importer": "packages/campaigns/src/modules/alpha/infrastructure/clients/zz.client-live.test.ts",
+      "target": {
+        "path": "packages/zzprobe/nowhere.ts",
+        "kind": "local"
+      }
+    },
+    {
+      "importer": "packages/campaigns/src/modules/alpha/infrastructure/clients/zzprobe.ts",
+      "target": {
+        "path": "packages/zzprobe/nowhere.ts",
+        "kind": "local"
+      }
+    },
+    {
+      "importer": "packages/campaigns/src/zz.ts",
+      "target": {
+        "path": "packages/zzprobe/nowhere.ts",
+        "kind": "local"
+      }
+    },
+    {
+      "importer": "packages/campaigns/zzprobe.ts",
+      "target": {
+        "path": "packages/zzprobe/nowhere.ts",
+        "kind": "local"
+      }
+    },
+    {
+      "importer": "packages/cli/zzprobe.ts",
+      "target": {
+        "path": "packages/zzprobe/nowhere.ts",
+        "kind": "local"
+      }
+    },
+    {
+      "importer": "packages/cli/zzprobe.ts",
+      "target": {
+        "path": "packages/campaigns/src/index.ts",
+        "kind": "local"
+      }
+    },
+    {
+      "importer": "packages/cli/zzprobe.ts",
+      "target": {
+        "path": "packages/ast-grep/src/index.ts",
+        "kind": "local"
+      }
+    },
+    {
+      "importer": "packages/oxlint/zzprobe.ts",
+      "target": {
+        "path": "packages/zzprobe/nowhere.ts",
+        "kind": "local"
+      }
+    },
+    {
+      "importer": "packages/oxlint/zzprobe.ts",
+      "target": {
+        "path": "packages/campaigns/src/index.ts",
+        "kind": "local"
+      }
+    },
+    {
+      "importer": "packages/oxlint/zzprobe.ts",
+      "target": {
+        "path": "packages/campaigns/src/testing.ts",
+        "kind": "local"
+      }
+    },
+    {
+      "importer": "packages/oxlint/zzprobe.ts",
+      "target": {
+        "path": "packages/ast-grep/src/index.ts",
+        "kind": "local"
+      }
+    },
+    {
+      "importer": "packages/browser/src/model/zzprobe.ts",
+      "target": {
+        "path": "packages/zzprobe/nowhere.ts",
+        "kind": "local"
+      }
+    },
+    {
+      "importer": "packages/browser/src/model/zzprobe.ts",
+      "target": {
+        "path": "zz/node:fs",
+        "kind": "local"
+      }
+    },
+    {
+      "importer": "packages/browser/src/server/zzprobe.ts",
+      "target": {
+        "path": "packages/zzprobe/nowhere.ts",
+        "kind": "local"
+      }
+    },
+    {
+      "importer": "packages/browser/src/app/zzprobe.ts",
+      "target": {
+        "path": "packages/zzprobe/nowhere.ts",
+        "kind": "local"
+      }
+    },
+    {
+      "importer": "packages/browser/src/zz.ts",
+      "target": {
+        "path": "packages/zzprobe/nowhere.ts",
+        "kind": "local"
+      }
+    },
+    {
+      "importer": "packages/browser/zzprobe.ts",
+      "target": {
+        "path": "packages/zzprobe/nowhere.ts",
+        "kind": "local"
+      }
+    },
+    {
+      "importer": "packages/browser/zzprobe.ts",
+      "target": {
+        "path": "packages/campaigns/src/index.ts",
+        "kind": "local"
+      }
+    },
+    {
+      "importer": "packages/browser/zzprobe.ts",
+      "target": {
+        "path": "packages/ast-grep/src/index.ts",
+        "kind": "local"
+      }
+    },
+    {
+      "importer": "packages/zzprobe/anywhere.ts",
+      "target": {
+        "path": "packages/core/src/infrastructure/file-system-live.ts",
+        "kind": "local"
+      }
+    },
+    {
+      "importer": "packages/zzprobe/anywhere.ts",
+      "target": {
+        "path": "packages/typescript/src/index.ts",
+        "kind": "local"
+      }
+    },
+    {
+      "importer": "packages/zzprobe/anywhere.ts",
+      "target": {
+        "path": "packages/zz/src/deep",
+        "kind": "local"
+      }
+    },
+    {
+      "importer": "packages/campaigns/src/modules/alpha/domain/zzprobe.ts",
+      "target": {
+        "path": "zz/node:fs",
+        "kind": "local"
+      }
+    },
+    {
+      "importer": "packages/campaigns/src/modules/alpha/domain/zzprobe.ts",
+      "target": {
+        "path": "zz/@goodbones/core",
+        "kind": "local"
+      }
+    }
+  ],
+  "probeFailures": {
+    "imports": [],
+    "exports": [],
+    "members": [],
+    "surface": [],
+    "structure": []
+  }
+}

@@ -1,0 +1,3248 @@
+{
+  "violations": [
+    {
+      "kind": "import",
+      "ruleName": "repo/deny-0",
+      "message": "This file depends on a spec (test) file. The sole responsibility of a spec file is to test code — if two tests need the same fixture, the fixture belongs beside them in a harness, not inside one of the tests.",
+      "file": "packages/zzprobe/anywhere.ts",
+      "subject": "deep/zz.test.ts"
+    },
+    {
+      "kind": "import",
+      "ruleName": "repo/deny-1",
+      "message": "No TypeScript package speaks SQL to the app database. Its schemas, migrations and queries belong to the Rust server (crates/database, ADR-0041); a client reaches that data over HTTP through @org/contracts, and the identity Worker keeps its own database behind Better Auth's adapter.",
+      "file": "packages/zzprobe/anywhere.ts",
+      "subject": "deep/node_modules/@effect/sql-pg/deep"
+    },
+    {
+      "kind": "import",
+      "ruleName": "repo/deny-2",
+      "message": "The server speaks HTTP, as @org/contracts declares it, and nothing else. A client reaching for effect/rpc is speaking a protocol no server here answers.",
+      "file": "packages/zzprobe/anywhere.ts",
+      "subject": "deep/node_modules/effect/dist/rpc/deep"
+    },
+    {
+      "kind": "import",
+      "ruleName": "repo/deny-3",
+      "message": "Alchemy is infrastructure-as-code and stays in @org/infra. Application code is deployed by the stack, it does not describe it: a module that names Alchemy couples its use cases to one host and one provisioning tool, and drags the IaC engine into every test that loads it.",
+      "file": "packages/zzprobe/anywhere.ts",
+      "subject": "deep/node_modules/alchemy/deep"
+    },
+    {
+      "kind": "import",
+      "ruleName": "repo/deny-4",
+      "message": "Alchemy is infrastructure-as-code and stays in @org/infra. Application code is deployed by the stack, it does not describe it: a module that names Alchemy couples its use cases to one host and one provisioning tool, and drags the IaC engine into every test that loads it.",
+      "file": "packages/zzprobe/anywhere.ts",
+      "subject": "deep/node_modules/@alchemy.run/deep"
+    },
+    {
+      "kind": "import",
+      "ruleName": "repo/deny-5",
+      "message": "Better Auth is the identity provider's implementation and stays in @org/identity. The server is an OIDC relying party: it knows the issuer by its discovery document and a client id, so swapping the provider changes a URL, not the code that signs users in.",
+      "file": "packages/zzprobe/anywhere.ts",
+      "subject": "deep/node_modules/better-auth/deep"
+    },
+    {
+      "kind": "import",
+      "ruleName": "repo/deny-6",
+      "message": "Better Auth is the identity provider's implementation and stays in @org/identity. The server is an OIDC relying party: it knows the issuer by its discovery document and a client id, so swapping the provider changes a URL, not the code that signs users in.",
+      "file": "packages/zzprobe/anywhere.ts",
+      "subject": "deep/node_modules/@better-auth/deep"
+    },
+    {
+      "kind": "import",
+      "ruleName": "repo/deny-7",
+      "message": "Only the Svelte component library's primitives/ may name a third-party visual library. A pattern or a screen composes primitives, so the library's prop surface stops at one tier and can be swapped there (ADR-0015).",
+      "file": "packages/zzprobe/anywhere.ts",
+      "subject": "deep/node_modules/bits-ui/deep"
+    },
+    {
+      "kind": "import",
+      "ruleName": "repo/deny-8",
+      "message": "Only the Svelte component library's primitives/ may name a third-party visual library. A pattern or a screen composes primitives, so the library's prop surface stops at one tier and can be swapped there (ADR-0015).",
+      "file": "packages/zzprobe/anywhere.ts",
+      "subject": "deep/node_modules/@lucide/svelte/deep"
+    },
+    {
+      "kind": "import",
+      "ruleName": "repo/deny-9",
+      "message": "Only the Svelte component library's primitives/ may name a third-party visual library. A pattern or a screen composes primitives, so the library's prop surface stops at one tier and can be swapped there (ADR-0015).",
+      "file": "packages/zzprobe/anywhere.ts",
+      "subject": "deep/node_modules/svelte-sonner/deep"
+    },
+    {
+      "kind": "import",
+      "ruleName": "repo/deny-10",
+      "message": "Only a Worker entrypoint, in a platform/worker/ folder, may import cloudflare:workers or name the Workers binding types. Everything below the entrypoint takes what a binding gives it as an ordinary port or value, so the same code still runs on Node and in a unit test.",
+      "file": "packages/zzprobe/anywhere.ts",
+      "subject": "deep/node_modules/@cloudflare/workers-types/deep"
+    },
+    {
+      "kind": "export",
+      "ruleName": "no-effect-namespace-imports",
+      "message": "Import an Effect module by its own subpath as a namespace — `import * as Effect from \"effect/Effect\"` — not as a named import off the package barrel. The barrel pulls the whole module graph into the import, and the namespace form is what every file in this repo reads like.",
+      "file": "packages/zzprobe/anywhere.ts",
+      "subject": "deep/node_modules/effect/dist/index.js#Effect"
+    },
+    {
+      "kind": "surface",
+      "ruleName": "contracts/surface-0",
+      "message": "No default exports: a default has no canonical name, so every importer invents one and the symbol becomes ungreppable. Export it by name. Only a file a framework requires a default from — a SvelteKit route, a migration, a story, a vitest globalSetup — is exempt, and the exemption is listed beside this rule in the manifest.",
+      "file": "packages/contracts/zzprobe.ts",
+      "subject": "default"
+    },
+    {
+      "kind": "import",
+      "ruleName": "contracts/imports",
+      "message": "@org/contracts depends on nobody. Not the server, not the database, not a client — everything else depends on it, so anything it names becomes a dependency of the whole repo.",
+      "file": "packages/contracts/zzprobe.ts",
+      "subject": "packages/zzprobe/nowhere.ts"
+    },
+    {
+      "kind": "surface",
+      "ruleName": "infra/vitest.config.ts/surface-0",
+      "message": "A vitest config exports its config as the default and nothing else.",
+      "file": "packages/infra/vitest.config.ts",
+      "subject": null
+    },
+    {
+      "kind": "import",
+      "ruleName": "infra/vitest.config.ts/imports",
+      "message": "A build-configuration file names the tool it configures and nothing else.",
+      "file": "packages/infra/vitest.config.ts",
+      "subject": "packages/zzprobe/nowhere.ts"
+    },
+    {
+      "kind": "surface",
+      "ruleName": "infra/src/*.test.ts/surface-0",
+      "message": "A test exports nothing. Nothing may import a test, so an export here has no consumer; a fixture two tests share belongs in a harness beside them, not inside one of them.",
+      "file": "packages/infra/src/zz.test.ts",
+      "subject": null
+    },
+    {
+      "kind": "import",
+      "ruleName": "infra/src/*.test.ts/imports",
+      "message": "An infra test exercises a pure helper beside it. It does not run the stack: that needs the Alchemy engine and is what `alchemy dev` is for.",
+      "file": "packages/infra/src/zz.test.ts",
+      "subject": "packages/zzprobe/nowhere.ts"
+    },
+    {
+      "kind": "surface",
+      "ruleName": "infra/smoke/*.smoke.test.ts/surface-0",
+      "message": "A test exports nothing. Nothing may import a test, so an export here has no consumer; a fixture two tests share belongs in a harness beside them, not inside one of them.",
+      "file": "packages/infra/smoke/zz.smoke.test.ts",
+      "subject": null
+    },
+    {
+      "kind": "import",
+      "ruleName": "infra/smoke/*.smoke.test.ts/imports",
+      "message": "A smoke test deploys the stack locally through Alchemy's test harness, so it names Alchemy, effect and the vitest runner, and reaches the stack it boots.",
+      "file": "packages/infra/smoke/zz.smoke.test.ts",
+      "subject": "packages/zzprobe/nowhere.ts"
+    },
+    {
+      "kind": "structure",
+      "ruleName": "infra/layout",
+      "message": "@org/infra declares the Alchemy stack: the Neon databases, the Hyperdrive configurations in front of them, the queues and the Workers each stage provisions. alchemy.run.ts is the stack, src/stack/ holds one file per kind of resource, src/ beside it the pure helpers they share, and smoke/ the workerd smoke tests. Each Worker's code lives in its own package, named by entry path.",
+      "file": "packages/infra/zzprobe.ts",
+      "subject": "zzprobe.ts"
+    },
+    {
+      "kind": "surface",
+      "ruleName": "infra/surface-0",
+      "message": "No default exports: a default has no canonical name, so every importer invents one and the symbol becomes ungreppable. Export it by name. Only a file a framework requires a default from — a SvelteKit route, a migration, a story, a vitest globalSetup — is exempt, and the exemption is listed beside this rule in the manifest.",
+      "file": "packages/infra/zzprobe.ts",
+      "subject": "default"
+    },
+    {
+      "kind": "import",
+      "ruleName": "infra/imports",
+      "message": "@org/infra describes infrastructure and runs none of the application. It names Alchemy, its Cloudflare and Neon providers, and effect, and never the server, the database kernel or any other package — a resource that needs application code takes it as a Worker entrypoint the stack points at, not as an import.",
+      "file": "packages/infra/zzprobe.ts",
+      "subject": "packages/zzprobe/nowhere.ts"
+    },
+    {
+      "kind": "import",
+      "ruleName": "infra/imported-by",
+      "message": "Nothing outside @org/infra imports the stack. Application code reaches a provisioned resource through the binding its Worker is given, never by importing the declaration that created it.",
+      "file": "packages/zzprobe/outsider.ts",
+      "subject": "packages/infra/zzprobe.ts"
+    },
+    {
+      "kind": "import",
+      "ruleName": "identity/src/auth/imported-by",
+      "message": "Nothing outside @org/identity imports this. The server reaches the issuer over OIDC, and the seed tooling through seed-client.ts and the HTTP seed endpoint.",
+      "file": "packages/zzprobe/outsider.ts",
+      "subject": "packages/identity/src/auth/zzprobe.ts"
+    },
+    {
+      "kind": "import",
+      "ruleName": "identity/src/http/imported-by",
+      "message": "Nothing outside @org/identity imports this. The server reaches the issuer over OIDC, and the seed tooling through seed-client.ts and the HTTP seed endpoint.",
+      "file": "packages/zzprobe/outsider.ts",
+      "subject": "packages/identity/src/http/zzprobe.ts"
+    },
+    {
+      "kind": "import",
+      "ruleName": "identity/src/mail/imported-by",
+      "message": "Nothing outside @org/identity imports this. The server reaches the issuer over OIDC, and the seed tooling through seed-client.ts and the HTTP seed endpoint.",
+      "file": "packages/zzprobe/outsider.ts",
+      "subject": "packages/identity/src/mail/zzprobe.ts"
+    },
+    {
+      "kind": "import",
+      "ruleName": "identity/src/pages/imported-by",
+      "message": "Nothing outside @org/identity imports this. The server reaches the issuer over OIDC, and the seed tooling through seed-client.ts and the HTTP seed endpoint.",
+      "file": "packages/zzprobe/outsider.ts",
+      "subject": "packages/identity/src/pages/zzprobe.ts"
+    },
+    {
+      "kind": "import",
+      "ruleName": "identity/src/seed/identity-seed.ts/imported-by",
+      "message": "Nothing outside @org/identity imports this. The server reaches the issuer over OIDC, and the seed tooling through seed-client.ts and the HTTP seed endpoint.",
+      "file": "packages/zzprobe/outsider.ts",
+      "subject": "packages/identity/src/seed/identity-seed.ts"
+    },
+    {
+      "kind": "import",
+      "ruleName": "identity/src/seed/seed-client.ts/imported-by",
+      "message": "seed-client.ts is the one file a peer may import: the HTTP client for the seed endpoint, used by acceptance's global setup (and by scripts/seed-identity.mjs, outside the walked tree). It names no Better Auth and no Worker binding.",
+      "file": "packages/zzprobe/outsider.ts",
+      "subject": "packages/identity/src/seed/seed-client.ts"
+    },
+    {
+      "kind": "import",
+      "ruleName": "identity/src/scripts/imported-by",
+      "message": "Nothing outside @org/identity imports this. The server reaches the issuer over OIDC, and the seed tooling through seed-client.ts and the HTTP seed endpoint.",
+      "file": "packages/zzprobe/outsider.ts",
+      "subject": "packages/identity/src/scripts/zzprobe.ts"
+    },
+    {
+      "kind": "import",
+      "ruleName": "identity/src/test-utils/imported-by",
+      "message": "Nothing outside @org/identity imports this. The server reaches the issuer over OIDC, and the seed tooling through seed-client.ts and the HTTP seed endpoint.",
+      "file": "packages/zzprobe/outsider.ts",
+      "subject": "packages/identity/src/test-utils/zzprobe.ts"
+    },
+    {
+      "kind": "import",
+      "ruleName": "identity/src/platform/imported-by",
+      "message": "Nothing outside @org/identity imports this. The server reaches the issuer over OIDC, and the seed tooling through seed-client.ts and the HTTP seed endpoint.",
+      "file": "packages/zzprobe/outsider.ts",
+      "subject": "packages/identity/src/platform/zzprobe.ts"
+    },
+    {
+      "kind": "surface",
+      "ruleName": "identity/vitest.config.ts/surface-0",
+      "message": "A vitest config exports its config as the default and nothing else.",
+      "file": "packages/identity/vitest.config.ts",
+      "subject": null
+    },
+    {
+      "kind": "import",
+      "ruleName": "identity/vitest.config.ts/imports",
+      "message": "A build-configuration file names the tool it configures and nothing else.",
+      "file": "packages/identity/vitest.config.ts",
+      "subject": "packages/zzprobe/nowhere.ts"
+    },
+    {
+      "kind": "surface",
+      "ruleName": "identity/src/auth/*.integration.test.ts/surface-0",
+      "message": "A test exports nothing. Nothing may import a test, so an export here has no consumer; a fixture two tests share belongs in a harness beside them, not inside one of them.",
+      "file": "packages/identity/src/auth/zz.integration.test.ts",
+      "subject": null
+    },
+    {
+      "kind": "import",
+      "ruleName": "identity/src/auth/*.integration.test.ts/imports",
+      "message": "An identity integration test runs Better Auth against a real Postgres database, set up by test-utils/. It reaches its harness, which owns the pool and the per-test reset.",
+      "file": "packages/identity/src/auth/zz.integration.test.ts",
+      "subject": "packages/zzprobe/nowhere.ts"
+    },
+    {
+      "kind": "surface",
+      "ruleName": "identity/src/auth/id-token-claims.test.ts/surface-0",
+      "message": "A test exports nothing. Nothing may import a test, so an export here has no consumer; a fixture two tests share belongs in a harness beside them, not inside one of them.",
+      "file": "packages/identity/src/auth/id-token-claims.test.ts",
+      "subject": null
+    },
+    {
+      "kind": "import",
+      "ruleName": "identity/src/auth/id-token-claims.test.ts/imports",
+      "message": "An identity test exercises the module beside it with fakes and the Web platform's own Request and Response. It does not start Better Auth: that needs a database and is what the integration suite and `pnpm dev` are for.",
+      "file": "packages/identity/src/auth/id-token-claims.test.ts",
+      "subject": "packages/zzprobe/nowhere.ts"
+    },
+    {
+      "kind": "structure",
+      "ruleName": "identity/src/auth/layout",
+      "message": "auth/ configures Better Auth for this issuer and adapts it to IdentityAuthPort, the only face of it the router sees.",
+      "file": "packages/identity/src/auth/zzprobe.ts",
+      "subject": "zzprobe.ts"
+    },
+    {
+      "kind": "import",
+      "ruleName": "identity/src/auth/imports",
+      "message": "auth/ is the one folder that names Better Auth's plugins. The database arrives as a pg Pool the entrypoint builds, typed here and never constructed.",
+      "file": "packages/identity/src/auth/zzprobe.ts",
+      "subject": "packages/zzprobe/nowhere.ts"
+    },
+    {
+      "kind": "surface",
+      "ruleName": "identity/src/http/*.test.ts/surface-0",
+      "message": "A test exports nothing. Nothing may import a test, so an export here has no consumer; a fixture two tests share belongs in a harness beside them, not inside one of them.",
+      "file": "packages/identity/src/http/zz.test.ts",
+      "subject": null
+    },
+    {
+      "kind": "import",
+      "ruleName": "identity/src/http/*.test.ts/imports",
+      "message": "An identity test exercises the module beside it with fakes and the Web platform's own Request and Response. It does not start Better Auth: that needs a database and is what the integration suite and `pnpm dev` are for.",
+      "file": "packages/identity/src/http/zz.test.ts",
+      "subject": "packages/zzprobe/nowhere.ts"
+    },
+    {
+      "kind": "surface",
+      "ruleName": "identity/src/mail/*.integration.test.ts/surface-0",
+      "message": "A test exports nothing. Nothing may import a test, so an export here has no consumer; a fixture two tests share belongs in a harness beside them, not inside one of them.",
+      "file": "packages/identity/src/mail/zz.integration.test.ts",
+      "subject": null
+    },
+    {
+      "kind": "surface",
+      "ruleName": "identity/src/mail/*.test.ts/surface-0",
+      "message": "A test exports nothing. Nothing may import a test, so an export here has no consumer; a fixture two tests share belongs in a harness beside them, not inside one of them.",
+      "file": "packages/identity/src/mail/zz.integration.test.ts",
+      "subject": null
+    },
+    {
+      "kind": "import",
+      "ruleName": "identity/src/mail/*.integration.test.ts/imports",
+      "message": "An identity integration test runs Better Auth against a real Postgres database, set up by test-utils/. It reaches its harness, which owns the pool and the per-test reset.",
+      "file": "packages/identity/src/mail/zz.integration.test.ts",
+      "subject": "packages/zzprobe/nowhere.ts"
+    },
+    {
+      "kind": "surface",
+      "ruleName": "identity/src/mail/*.test.ts/surface-0",
+      "message": "A test exports nothing. Nothing may import a test, so an export here has no consumer; a fixture two tests share belongs in a harness beside them, not inside one of them.",
+      "file": "packages/identity/src/mail/zz.test.ts",
+      "subject": null
+    },
+    {
+      "kind": "import",
+      "ruleName": "identity/src/mail/*.test.ts/imports",
+      "message": "An identity test exercises the module beside it with fakes and the Web platform's own Request and Response. It does not start Better Auth: that needs a database and is what the integration suite and `pnpm dev` are for.",
+      "file": "packages/identity/src/mail/zz.test.ts",
+      "subject": "packages/zzprobe/nowhere.ts"
+    },
+    {
+      "kind": "surface",
+      "ruleName": "identity/src/pages/*.test.ts/surface-0",
+      "message": "A test exports nothing. Nothing may import a test, so an export here has no consumer; a fixture two tests share belongs in a harness beside them, not inside one of them.",
+      "file": "packages/identity/src/pages/zz.test.ts",
+      "subject": null
+    },
+    {
+      "kind": "import",
+      "ruleName": "identity/src/pages/*.test.ts/imports",
+      "message": "An identity test exercises the module beside it with fakes and the Web platform's own Request and Response. It does not start Better Auth: that needs a database and is what the integration suite and `pnpm dev` are for.",
+      "file": "packages/identity/src/pages/zz.test.ts",
+      "subject": "packages/zzprobe/nowhere.ts"
+    },
+    {
+      "kind": "surface",
+      "ruleName": "identity/src/seed/*.integration.test.ts/surface-0",
+      "message": "A test exports nothing. Nothing may import a test, so an export here has no consumer; a fixture two tests share belongs in a harness beside them, not inside one of them.",
+      "file": "packages/identity/src/seed/zz.integration.test.ts",
+      "subject": null
+    },
+    {
+      "kind": "import",
+      "ruleName": "identity/src/seed/*.integration.test.ts/imports",
+      "message": "An identity integration test runs Better Auth against a real Postgres database, set up by test-utils/. It reaches its harness, which owns the pool and the per-test reset.",
+      "file": "packages/identity/src/seed/zz.integration.test.ts",
+      "subject": "packages/zzprobe/nowhere.ts"
+    },
+    {
+      "kind": "surface",
+      "ruleName": "identity/src/seed/identity-seed.test.ts/surface-0",
+      "message": "A test exports nothing. Nothing may import a test, so an export here has no consumer; a fixture two tests share belongs in a harness beside them, not inside one of them.",
+      "file": "packages/identity/src/seed/identity-seed.test.ts",
+      "subject": null
+    },
+    {
+      "kind": "import",
+      "ruleName": "identity/src/seed/identity-seed.test.ts/imports",
+      "message": "An identity test exercises the module beside it with fakes and the Web platform's own Request and Response. It does not start Better Auth: that needs a database and is what the integration suite and `pnpm dev` are for.",
+      "file": "packages/identity/src/seed/identity-seed.test.ts",
+      "subject": "packages/zzprobe/nowhere.ts"
+    },
+    {
+      "kind": "structure",
+      "ruleName": "identity/src/scripts/layout",
+      "message": "scripts/ runs on Node against the identity database's direct URL: today, Better Auth's migrations.",
+      "file": "packages/identity/src/scripts/zzprobe.ts",
+      "subject": "zzprobe.ts"
+    },
+    {
+      "kind": "import",
+      "ruleName": "identity/src/scripts/imports",
+      "message": "A script reads the repo's .env and builds a pg Pool over the direct URL; what it runs lives in auth/.",
+      "file": "packages/identity/src/scripts/zzprobe.ts",
+      "subject": "packages/zzprobe/nowhere.ts"
+    },
+    {
+      "kind": "structure",
+      "ruleName": "identity/src/test-utils/layout",
+      "message": "test-utils/ is the integration harness: the identity test database beside the app's, migrated once by the global setup and truncated between cases, and a Better Auth wired to it with a mailer that records instead of sending.",
+      "file": "packages/identity/src/test-utils/zzprobe.ts",
+      "subject": "zzprobe.ts"
+    },
+    {
+      "kind": "import",
+      "ruleName": "identity/src/test-utils/imports",
+      "message": "The harness builds pg Pools against the identity test database.",
+      "file": "packages/identity/src/test-utils/zzprobe.ts",
+      "subject": "packages/zzprobe/nowhere.ts"
+    },
+    {
+      "kind": "structure",
+      "ruleName": "identity/src/platform/worker/layout",
+      "message": "platform/worker/ holds the identity Worker's entrypoint, the only file here that reads a binding. It builds a pg Pool over the Hyperdrive per request, picks the mailer, and hands the request to the router.",
+      "file": "packages/identity/src/platform/worker/zzprobe.ts",
+      "subject": "zzprobe.ts"
+    },
+    {
+      "kind": "surface",
+      "ruleName": "identity/src/platform/worker/surface-0",
+      "message": "A Worker entrypoint exports its handler as the default and nothing else: workerd treats every other export as a top-level entrypoint and refuses to start.",
+      "file": "packages/identity/src/platform/worker/zzprobe.ts",
+      "subject": null
+    },
+    {
+      "kind": "import",
+      "ruleName": "identity/src/platform/worker/imports",
+      "message": "The entrypoint names the Workers binding types and pg; everything below it takes plain values.",
+      "file": "packages/identity/src/platform/worker/zzprobe.ts",
+      "subject": "packages/zzprobe/nowhere.ts"
+    },
+    {
+      "kind": "structure",
+      "ruleName": "identity/layout",
+      "message": "@org/identity is the OIDC issuer the server signs users in against. src/auth/ configures Better Auth and wraps it in the port the router speaks, src/http/ routes a request, src/pages/ and src/mail/ render what a user sees and receives, src/seed/ provisions the app's client and its first users, src/scripts/ runs on Node, and src/platform/worker/ is the Worker entrypoint.",
+      "file": "packages/identity/zzprobe.ts",
+      "subject": "zzprobe.ts"
+    },
+    {
+      "kind": "surface",
+      "ruleName": "identity/surface-0",
+      "message": "No default exports: a default has no canonical name, so every importer invents one and the symbol becomes ungreppable. Export it by name. Only a file a framework requires a default from — a SvelteKit route, a migration, a story, a vitest globalSetup — is exempt, and the exemption is listed beside this rule in the manifest.",
+      "file": "packages/identity/zzprobe.ts",
+      "subject": "default"
+    },
+    {
+      "kind": "import",
+      "ruleName": "identity/imports",
+      "message": "@org/identity is a deployable of its own. It reaches effect and its own files, never the server, the database kernel or the contracts: the server knows it only as an OIDC issuer at a URL, and nothing here may know the server any better.",
+      "file": "packages/identity/zzprobe.ts",
+      "subject": "packages/zzprobe/nowhere.ts"
+    },
+    {
+      "kind": "surface",
+      "ruleName": "components/vite.config.ts/surface-0",
+      "message": "A configuration file exports its default and nothing else: the tool that loads it reads nothing named.",
+      "file": "packages/components/vite.config.ts",
+      "subject": "zzProbeMember"
+    },
+    {
+      "kind": "import",
+      "ruleName": "components/vite.config.ts/imports",
+      "message": "A build-configuration file names the tool it configures and nothing else — no web, no server.",
+      "file": "packages/components/vite.config.ts",
+      "subject": "packages/zzprobe/nowhere.ts"
+    },
+    {
+      "kind": "import",
+      "ruleName": "components/primitives/*.stories.svelte/imports",
+      "message": "A story names the component it documents, the component library around it and the Storybook runtime. Nothing from web, nothing from the server.",
+      "file": "packages/components/primitives/zz.stories.svelte",
+      "subject": "packages/zzprobe/nowhere.ts"
+    },
+    {
+      "kind": "surface",
+      "ruleName": "components/primitives/*.test.ts/surface-0",
+      "message": "A test exports nothing. Nothing may import a test, so an export here has no consumer; a fixture two tests share belongs in a harness beside them, not inside one of them.",
+      "file": "packages/components/primitives/zz.test.ts",
+      "subject": null
+    },
+    {
+      "kind": "import",
+      "ruleName": "components/primitives/*.test.ts/imports",
+      "message": "A component test renders the component through the testing library, drives it as a user would and asserts on the DOM. It reaches the component library and nothing from web or the server.",
+      "file": "packages/components/primitives/zz.test.ts",
+      "subject": "packages/zzprobe/nowhere.ts"
+    },
+    {
+      "kind": "import",
+      "ruleName": "components/primitives/*/*.stories.svelte/imports",
+      "message": "A story names the component it documents, the component library around it and the Storybook runtime. Nothing from web, nothing from the server.",
+      "file": "packages/components/primitives/zz/zz.stories.svelte",
+      "subject": "packages/zzprobe/nowhere.ts"
+    },
+    {
+      "kind": "surface",
+      "ruleName": "components/primitives/*/*.test.ts/surface-0",
+      "message": "A test exports nothing. Nothing may import a test, so an export here has no consumer; a fixture two tests share belongs in a harness beside them, not inside one of them.",
+      "file": "packages/components/primitives/zz/zz.test.ts",
+      "subject": null
+    },
+    {
+      "kind": "import",
+      "ruleName": "components/primitives/*/*.test.ts/imports",
+      "message": "A component test renders the component through the testing library and asserts on the DOM. It reaches the component library and nothing from web or the server.",
+      "file": "packages/components/primitives/zz/zz.test.ts",
+      "subject": "packages/zzprobe/nowhere.ts"
+    },
+    {
+      "kind": "structure",
+      "ruleName": "components/primitives/layout",
+      "message": "primitives/ wraps the third-party visual libraries so their prop surface is encapsulated. Every primitive is explicit props and closed unions mapped through literal class tables — no class, no style, no rest-prop spread. A compound primitive is a folder named for it.",
+      "file": "packages/components/primitives/zzprobe.ts",
+      "subject": "zzprobe.ts"
+    },
+    {
+      "kind": "import",
+      "ruleName": "components/primitives/imports",
+      "message": "@org/components is a leaf workspace package: components are consumed by the web app, never the reverse. It may not import a web package or anything under packages/web/.",
+      "file": "packages/components/primitives/zzprobe.ts",
+      "subject": "packages/zzprobe/nowhere.ts"
+    },
+    {
+      "kind": "import",
+      "ruleName": "components/patterns/*.stories.svelte/imports",
+      "message": "A story names the component it documents, the component library around it and the Storybook runtime. Nothing from web, nothing from the server.",
+      "file": "packages/components/patterns/zz.stories.svelte",
+      "subject": "packages/zzprobe/nowhere.ts"
+    },
+    {
+      "kind": "surface",
+      "ruleName": "components/patterns/*.test.ts/surface-0",
+      "message": "A test exports nothing. Nothing may import a test, so an export here has no consumer; a fixture two tests share belongs in a harness beside them, not inside one of them.",
+      "file": "packages/components/patterns/zz.test.ts",
+      "subject": null
+    },
+    {
+      "kind": "import",
+      "ruleName": "components/patterns/*.test.ts/imports",
+      "message": "A pattern test renders the pattern with the shared test snippets, drives it as a user would and asserts on the DOM.",
+      "file": "packages/components/patterns/zz.test.ts",
+      "subject": "packages/zzprobe/nowhere.ts"
+    },
+    {
+      "kind": "structure",
+      "ruleName": "components/patterns/layout",
+      "message": "patterns/ composes primitives into molecules and organisms. It consumes the third-party libraries only through primitives/, and it never reaches into a feature.",
+      "file": "packages/components/patterns/zzprobe.ts",
+      "subject": "zzprobe.ts"
+    },
+    {
+      "kind": "import",
+      "ruleName": "components/patterns/imports",
+      "message": "A pattern composes primitives and other patterns. A visual library is a primitive's to name, and a feature is the web app's.",
+      "file": "packages/components/patterns/zzprobe.ts",
+      "subject": "packages/zzprobe/nowhere.ts"
+    },
+    {
+      "kind": "surface",
+      "ruleName": "components/providers/*.test.ts/surface-0",
+      "message": "A test exports nothing. Nothing may import a test, so an export here has no consumer; a fixture two tests share belongs in a harness beside them, not inside one of them.",
+      "file": "packages/components/providers/zz.test.ts",
+      "subject": null
+    },
+    {
+      "kind": "import",
+      "ruleName": "components/providers/*.test.ts/imports",
+      "message": "A component test renders the component through the testing library and asserts on the DOM. It reaches the component library and nothing from web or the server.",
+      "file": "packages/components/providers/zz.test.ts",
+      "subject": "packages/zzprobe/nowhere.ts"
+    },
+    {
+      "kind": "structure",
+      "ruleName": "components/test/layout",
+      "message": "test/ holds the harness every component test loads before it runs, and the recorder a test hands a component in place of a callback.",
+      "file": "packages/components/test/zzprobe.ts",
+      "subject": "zzprobe.ts"
+    },
+    {
+      "kind": "import",
+      "ruleName": "components/test/imports",
+      "message": "The test harness installs the DOM matchers and names nothing else.",
+      "file": "packages/components/test/zzprobe.ts",
+      "subject": "packages/zzprobe/nowhere.ts"
+    },
+    {
+      "kind": "structure",
+      "ruleName": "components/.storybook/layout",
+      "message": "This folder does not admit that file.",
+      "file": "packages/components/.storybook/zzprobe.ts",
+      "subject": "zzprobe.ts"
+    },
+    {
+      "kind": "import",
+      "ruleName": "components/.storybook/imports",
+      "message": "The Storybook configuration names Storybook and the component tree it renders. Nothing else.",
+      "file": "packages/components/.storybook/zzprobe.ts",
+      "subject": "packages/zzprobe/nowhere.ts"
+    },
+    {
+      "kind": "structure",
+      "ruleName": "components/layout",
+      "message": "@org/components holds two trees: primitives/ (atoms) and patterns/ (molecules and organisms), plus the providers/, the test harness and the Storybook config. A new folder here is a new tier — declare it deliberately.",
+      "file": "packages/components/zzprobe.ts",
+      "subject": "zzprobe.ts"
+    },
+    {
+      "kind": "surface",
+      "ruleName": "components/surface-0",
+      "message": "No default exports: a default has no canonical name, so every importer invents one and the symbol becomes ungreppable. Export it by name. Only a file a framework requires a default from — a SvelteKit route, a migration, a story, a vitest globalSetup — is exempt, and the exemption is listed beside this rule in the manifest.",
+      "file": "packages/components/zzprobe.ts",
+      "subject": "default"
+    },
+    {
+      "kind": "member",
+      "ruleName": "components/members-0",
+      "message": "`{name}` reopens the component's surface to arbitrary paint. A component takes closed unions mapped through its own class tables; when it cannot express what a screen needs, widen the union and prove the variant in its story (ADR-0015).",
+      "file": "packages/components/zzprobe.ts",
+      "subject": "class"
+    },
+    {
+      "kind": "import",
+      "ruleName": "components/imports",
+      "message": "@org/components is a leaf workspace package: components are consumed by the web app, never the reverse. It may not import a web package or anything under packages/web/.",
+      "file": "packages/components/zzprobe.ts",
+      "subject": "packages/zzprobe/nowhere.ts"
+    },
+    {
+      "kind": "member",
+      "ruleName": "web/features/{feature}/*.view.svelte/members-0",
+      "message": "`{name}` puts state or behaviour in the View, where it can only be tested through a renderer. A View's whole contract is \"given these atom values, render this; on this interaction, write that\" — move it to the sibling *.view-model.ts as an atom and read it here with atomValue/atomSet (ADR-0026, ADR-0037).",
+      "file": "packages/web/features/alpha/zz.view.svelte",
+      "subject": "$state"
+    },
+    {
+      "kind": "import",
+      "ruleName": "web/features/{feature}/*.view.svelte/imports",
+      "message": "A View depends on its ViewModel and the bridge that reads it, and on nothing else (ADR-0026). It may not reach past them into services/ — not the API atoms, not the notification or navigation seams, not the registry. Everything it renders or dispatches arrives as an atom its own ViewModel exposes.",
+      "file": "packages/web/features/alpha/zz.view.svelte",
+      "subject": "packages/zzprobe/nowhere.ts"
+    },
+    {
+      "kind": "import",
+      "ruleName": "web/features/{feature}/*.view.svelte/imports",
+      "message": "A View depends on its ViewModel and the bridge that reads it, and on nothing else (ADR-0026). It may not reach past them into services/ — not the API atoms, not the notification or navigation seams, not the registry. Everything it renders or dispatches arrives as an atom its own ViewModel exposes.",
+      "file": "packages/web/features/alpha/zz.view.svelte",
+      "subject": "deep/effect/deep/Effect.js"
+    },
+    {
+      "kind": "import",
+      "ruleName": "web/features/{feature}/*.view.svelte/deny-0",
+      "message": "A View may not import Effect runtime primitives (ADR-0026). Reaching for Effect/Stream/Fiber/Ref/Layer/Scope/Runtime/Cause/Exit/Match means the logic belongs in the sibling *.view-model.ts. A View may still use Schema, Option, Result, Predicate, Duration, Array and the reactivity types it renders.",
+      "file": "packages/web/features/alpha/zz.view.svelte",
+      "subject": "deep/effect/deep/Effect.js"
+    },
+    {
+      "kind": "import",
+      "ruleName": "web/features/{feature}/*.view.svelte/imports",
+      "message": "A View depends on its ViewModel and the bridge that reads it, and on nothing else (ADR-0026). It may not reach past them into services/ — not the API atoms, not the notification or navigation seams, not the registry. Everything it renders or dispatches arrives as an atom its own ViewModel exposes.",
+      "file": "packages/web/features/alpha/zz.view.svelte",
+      "subject": "deep/effect/deep/Stream.js"
+    },
+    {
+      "kind": "import",
+      "ruleName": "web/features/{feature}/*.view.svelte/deny-1",
+      "message": "A View may not import Effect runtime primitives (ADR-0026). Reaching for Effect/Stream/Fiber/Ref/Layer/Scope/Runtime/Cause/Exit/Match means the logic belongs in the sibling *.view-model.ts. A View may still use Schema, Option, Result, Predicate, Duration, Array and the reactivity types it renders.",
+      "file": "packages/web/features/alpha/zz.view.svelte",
+      "subject": "deep/effect/deep/Stream.js"
+    },
+    {
+      "kind": "import",
+      "ruleName": "web/features/{feature}/*.view.svelte/imports",
+      "message": "A View depends on its ViewModel and the bridge that reads it, and on nothing else (ADR-0026). It may not reach past them into services/ — not the API atoms, not the notification or navigation seams, not the registry. Everything it renders or dispatches arrives as an atom its own ViewModel exposes.",
+      "file": "packages/web/features/alpha/zz.view.svelte",
+      "subject": "deep/effect/deep/Fiber.js"
+    },
+    {
+      "kind": "import",
+      "ruleName": "web/features/{feature}/*.view.svelte/deny-2",
+      "message": "A View may not import Effect runtime primitives (ADR-0026). Reaching for Effect/Stream/Fiber/Ref/Layer/Scope/Runtime/Cause/Exit/Match means the logic belongs in the sibling *.view-model.ts. A View may still use Schema, Option, Result, Predicate, Duration, Array and the reactivity types it renders.",
+      "file": "packages/web/features/alpha/zz.view.svelte",
+      "subject": "deep/effect/deep/Fiber.js"
+    },
+    {
+      "kind": "import",
+      "ruleName": "web/features/{feature}/*.view.svelte/imports",
+      "message": "A View depends on its ViewModel and the bridge that reads it, and on nothing else (ADR-0026). It may not reach past them into services/ — not the API atoms, not the notification or navigation seams, not the registry. Everything it renders or dispatches arrives as an atom its own ViewModel exposes.",
+      "file": "packages/web/features/alpha/zz.view.svelte",
+      "subject": "deep/effect/deep/Ref.js"
+    },
+    {
+      "kind": "import",
+      "ruleName": "web/features/{feature}/*.view.svelte/deny-3",
+      "message": "A View may not import Effect runtime primitives (ADR-0026). Reaching for Effect/Stream/Fiber/Ref/Layer/Scope/Runtime/Cause/Exit/Match means the logic belongs in the sibling *.view-model.ts. A View may still use Schema, Option, Result, Predicate, Duration, Array and the reactivity types it renders.",
+      "file": "packages/web/features/alpha/zz.view.svelte",
+      "subject": "deep/effect/deep/Ref.js"
+    },
+    {
+      "kind": "import",
+      "ruleName": "web/features/{feature}/*.view.svelte/imports",
+      "message": "A View depends on its ViewModel and the bridge that reads it, and on nothing else (ADR-0026). It may not reach past them into services/ — not the API atoms, not the notification or navigation seams, not the registry. Everything it renders or dispatches arrives as an atom its own ViewModel exposes.",
+      "file": "packages/web/features/alpha/zz.view.svelte",
+      "subject": "deep/effect/deep/SubscriptionRef.js"
+    },
+    {
+      "kind": "import",
+      "ruleName": "web/features/{feature}/*.view.svelte/deny-4",
+      "message": "A View may not import Effect runtime primitives (ADR-0026). Reaching for Effect/Stream/Fiber/Ref/Layer/Scope/Runtime/Cause/Exit/Match means the logic belongs in the sibling *.view-model.ts. A View may still use Schema, Option, Result, Predicate, Duration, Array and the reactivity types it renders.",
+      "file": "packages/web/features/alpha/zz.view.svelte",
+      "subject": "deep/effect/deep/SubscriptionRef.js"
+    },
+    {
+      "kind": "import",
+      "ruleName": "web/features/{feature}/*.view.svelte/imports",
+      "message": "A View depends on its ViewModel and the bridge that reads it, and on nothing else (ADR-0026). It may not reach past them into services/ — not the API atoms, not the notification or navigation seams, not the registry. Everything it renders or dispatches arrives as an atom its own ViewModel exposes.",
+      "file": "packages/web/features/alpha/zz.view.svelte",
+      "subject": "deep/effect/deep/Layer.js"
+    },
+    {
+      "kind": "import",
+      "ruleName": "web/features/{feature}/*.view.svelte/deny-5",
+      "message": "A View may not import Effect runtime primitives (ADR-0026). Reaching for Effect/Stream/Fiber/Ref/Layer/Scope/Runtime/Cause/Exit/Match means the logic belongs in the sibling *.view-model.ts. A View may still use Schema, Option, Result, Predicate, Duration, Array and the reactivity types it renders.",
+      "file": "packages/web/features/alpha/zz.view.svelte",
+      "subject": "deep/effect/deep/Layer.js"
+    },
+    {
+      "kind": "import",
+      "ruleName": "web/features/{feature}/*.view.svelte/imports",
+      "message": "A View depends on its ViewModel and the bridge that reads it, and on nothing else (ADR-0026). It may not reach past them into services/ — not the API atoms, not the notification or navigation seams, not the registry. Everything it renders or dispatches arrives as an atom its own ViewModel exposes.",
+      "file": "packages/web/features/alpha/zz.view.svelte",
+      "subject": "deep/effect/deep/Scope.js"
+    },
+    {
+      "kind": "import",
+      "ruleName": "web/features/{feature}/*.view.svelte/deny-6",
+      "message": "A View may not import Effect runtime primitives (ADR-0026). Reaching for Effect/Stream/Fiber/Ref/Layer/Scope/Runtime/Cause/Exit/Match means the logic belongs in the sibling *.view-model.ts. A View may still use Schema, Option, Result, Predicate, Duration, Array and the reactivity types it renders.",
+      "file": "packages/web/features/alpha/zz.view.svelte",
+      "subject": "deep/effect/deep/Scope.js"
+    },
+    {
+      "kind": "import",
+      "ruleName": "web/features/{feature}/*.view.svelte/imports",
+      "message": "A View depends on its ViewModel and the bridge that reads it, and on nothing else (ADR-0026). It may not reach past them into services/ — not the API atoms, not the notification or navigation seams, not the registry. Everything it renders or dispatches arrives as an atom its own ViewModel exposes.",
+      "file": "packages/web/features/alpha/zz.view.svelte",
+      "subject": "deep/effect/deep/Runtime.js"
+    },
+    {
+      "kind": "import",
+      "ruleName": "web/features/{feature}/*.view.svelte/deny-7",
+      "message": "A View may not import Effect runtime primitives (ADR-0026). Reaching for Effect/Stream/Fiber/Ref/Layer/Scope/Runtime/Cause/Exit/Match means the logic belongs in the sibling *.view-model.ts. A View may still use Schema, Option, Result, Predicate, Duration, Array and the reactivity types it renders.",
+      "file": "packages/web/features/alpha/zz.view.svelte",
+      "subject": "deep/effect/deep/Runtime.js"
+    },
+    {
+      "kind": "import",
+      "ruleName": "web/features/{feature}/*.view.svelte/imports",
+      "message": "A View depends on its ViewModel and the bridge that reads it, and on nothing else (ADR-0026). It may not reach past them into services/ — not the API atoms, not the notification or navigation seams, not the registry. Everything it renders or dispatches arrives as an atom its own ViewModel exposes.",
+      "file": "packages/web/features/alpha/zz.view.svelte",
+      "subject": "deep/effect/deep/ManagedRuntime.js"
+    },
+    {
+      "kind": "import",
+      "ruleName": "web/features/{feature}/*.view.svelte/deny-8",
+      "message": "A View may not import Effect runtime primitives (ADR-0026). Reaching for Effect/Stream/Fiber/Ref/Layer/Scope/Runtime/Cause/Exit/Match means the logic belongs in the sibling *.view-model.ts. A View may still use Schema, Option, Result, Predicate, Duration, Array and the reactivity types it renders.",
+      "file": "packages/web/features/alpha/zz.view.svelte",
+      "subject": "deep/effect/deep/ManagedRuntime.js"
+    },
+    {
+      "kind": "import",
+      "ruleName": "web/features/{feature}/*.view.svelte/imports",
+      "message": "A View depends on its ViewModel and the bridge that reads it, and on nothing else (ADR-0026). It may not reach past them into services/ — not the API atoms, not the notification or navigation seams, not the registry. Everything it renders or dispatches arrives as an atom its own ViewModel exposes.",
+      "file": "packages/web/features/alpha/zz.view.svelte",
+      "subject": "deep/effect/deep/Cause.js"
+    },
+    {
+      "kind": "import",
+      "ruleName": "web/features/{feature}/*.view.svelte/deny-9",
+      "message": "A View may not import Effect runtime primitives (ADR-0026). Reaching for Effect/Stream/Fiber/Ref/Layer/Scope/Runtime/Cause/Exit/Match means the logic belongs in the sibling *.view-model.ts. A View may still use Schema, Option, Result, Predicate, Duration, Array and the reactivity types it renders.",
+      "file": "packages/web/features/alpha/zz.view.svelte",
+      "subject": "deep/effect/deep/Cause.js"
+    },
+    {
+      "kind": "import",
+      "ruleName": "web/features/{feature}/*.view.svelte/imports",
+      "message": "A View depends on its ViewModel and the bridge that reads it, and on nothing else (ADR-0026). It may not reach past them into services/ — not the API atoms, not the notification or navigation seams, not the registry. Everything it renders or dispatches arrives as an atom its own ViewModel exposes.",
+      "file": "packages/web/features/alpha/zz.view.svelte",
+      "subject": "deep/effect/deep/Exit.js"
+    },
+    {
+      "kind": "import",
+      "ruleName": "web/features/{feature}/*.view.svelte/deny-10",
+      "message": "A View may not import Effect runtime primitives (ADR-0026). Reaching for Effect/Stream/Fiber/Ref/Layer/Scope/Runtime/Cause/Exit/Match means the logic belongs in the sibling *.view-model.ts. A View may still use Schema, Option, Result, Predicate, Duration, Array and the reactivity types it renders.",
+      "file": "packages/web/features/alpha/zz.view.svelte",
+      "subject": "deep/effect/deep/Exit.js"
+    },
+    {
+      "kind": "import",
+      "ruleName": "web/features/{feature}/*.view.svelte/imports",
+      "message": "A View depends on its ViewModel and the bridge that reads it, and on nothing else (ADR-0026). It may not reach past them into services/ — not the API atoms, not the notification or navigation seams, not the registry. Everything it renders or dispatches arrives as an atom its own ViewModel exposes.",
+      "file": "packages/web/features/alpha/zz.view.svelte",
+      "subject": "deep/effect/deep/Match.js"
+    },
+    {
+      "kind": "import",
+      "ruleName": "web/features/{feature}/*.view.svelte/deny-11",
+      "message": "A View may not import Effect runtime primitives (ADR-0026). Reaching for Effect/Stream/Fiber/Ref/Layer/Scope/Runtime/Cause/Exit/Match means the logic belongs in the sibling *.view-model.ts. A View may still use Schema, Option, Result, Predicate, Duration, Array and the reactivity types it renders.",
+      "file": "packages/web/features/alpha/zz.view.svelte",
+      "subject": "deep/effect/deep/Match.js"
+    },
+    {
+      "kind": "member",
+      "ruleName": "web/features/{feature}/*.view-model.ts/members-0",
+      "message": "`{name}` runs an Effect by hand, outside the atom runtime: nothing interrupts it when the registry disposes, and its failure reaches no AsyncResult a View can render. Hand the Effect to an atom — ApiAtoms.runtime.fn or an Atom.make over it — and let the registry run it (ADR-0026).",
+      "file": "packages/web/features/alpha/zz.view-model.ts",
+      "subject": "runPromise"
+    },
+    {
+      "kind": "import",
+      "ruleName": "web/features/{feature}/*.view-model.ts/imports",
+      "message": "A ViewModel is framework-agnostic: it runs under a bare AtomRegistry in a test with no renderer anywhere (ADR-0026). It may not import svelte, SvelteKit, the bridge or a View — the arrow points View → ViewModel → Model and never back. A ViewModel that needs a rune is a View that has been misfiled.",
+      "file": "packages/web/features/alpha/zz.view-model.ts",
+      "subject": "packages/zzprobe/nowhere.ts"
+    },
+    {
+      "kind": "import",
+      "ruleName": "web/features/{feature}/*.view-model.ts/imports",
+      "message": "A ViewModel is framework-agnostic: it runs under a bare AtomRegistry in a test with no renderer anywhere (ADR-0026). It may not import svelte, SvelteKit, the bridge or a View — the arrow points View → ViewModel → Model and never back. A ViewModel that needs a rune is a View that has been misfiled.",
+      "file": "packages/web/features/alpha/zz.view-model.ts",
+      "subject": "zz/effect/Effect"
+    },
+    {
+      "kind": "surface",
+      "ruleName": "web/features/{feature}/*.view-model.test.ts/surface-0",
+      "message": "A test exports nothing. Nothing may import a test, so an export here has no consumer; a fixture two tests share belongs in a harness beside them, not inside one of them.",
+      "file": "packages/web/features/alpha/zz.view-model.test.ts",
+      "subject": null
+    },
+    {
+      "kind": "import",
+      "ruleName": "web/features/{feature}/*.view-model.test.ts/imports",
+      "message": "A ViewModel or Model test runs its tier under a bare AtomRegistry, with MSW standing in for the server. It renders nothing — a test that needs the testing library is a component test — and it never reaches the server.",
+      "file": "packages/web/features/alpha/zz.view-model.test.ts",
+      "subject": "packages/zzprobe/nowhere.ts"
+    },
+    {
+      "kind": "surface",
+      "ruleName": "web/features/{feature}/*.view.test.ts/surface-0",
+      "message": "A test exports nothing. Nothing may import a test, so an export here has no consumer; a fixture two tests share belongs in a harness beside them, not inside one of them.",
+      "file": "packages/web/features/alpha/zz.view.test.ts",
+      "subject": null
+    },
+    {
+      "kind": "import",
+      "ruleName": "web/features/{feature}/*.view.test.ts/imports",
+      "message": "A component test renders a component through the testing library, drives it as a user would and asserts on the DOM. It reaches the package and its harnesses, never the server, and it never renders a route — that is the integration test under __tests__/.",
+      "file": "packages/web/features/alpha/zz.view.test.ts",
+      "subject": "packages/zzprobe/nowhere.ts"
+    },
+    {
+      "kind": "surface",
+      "ruleName": "web/features/{feature}/__tests__/*.integration.test.ts/surface-0",
+      "message": "A test exports nothing. Nothing may import a test, so an export here has no consumer; a fixture two tests share belongs in a harness beside them, not inside one of them.",
+      "file": "packages/web/features/alpha/__tests__/zz.integration.test.ts",
+      "subject": null
+    },
+    {
+      "kind": "import",
+      "ruleName": "web/features/{feature}/__tests__/*.integration.test.ts/imports",
+      "message": "A feature integration test renders a feature's Views through the integration harness and drives them through the tier-agnostic page drivers, so it names @org/test-drivers beside what a unit test may.",
+      "file": "packages/web/features/alpha/__tests__/zz.integration.test.ts",
+      "subject": "packages/zzprobe/nowhere.ts"
+    },
+    {
+      "kind": "import",
+      "ruleName": "web/features/{feature}/__tests__/test-*-page.svelte/imports",
+      "message": "A test page composes the feature's Views as their route does, around the hydration boundary, with the fixtures it passes them.",
+      "file": "packages/web/features/alpha/__tests__/test-zz-page.svelte",
+      "subject": "packages/zzprobe/nowhere.ts"
+    },
+    {
+      "kind": "member",
+      "ruleName": "web/features/{feature}/**/*.view.svelte/members-0",
+      "message": "`{name}` puts state or behaviour in the View, where it can only be tested through a renderer. A View's whole contract is \"given these atom values, render this; on this interaction, write that\" — move it to the sibling *.view-model.ts as an atom and read it here with atomValue/atomSet (ADR-0026, ADR-0037).",
+      "file": "packages/web/features/alpha/deep/zz.view.svelte",
+      "subject": "$state"
+    },
+    {
+      "kind": "import",
+      "ruleName": "web/features/{feature}/**/*.view.svelte/imports",
+      "message": "A View depends on its ViewModel and the bridge that reads it, and on nothing else (ADR-0026). It may not reach past them into services/ — not the API atoms, not the notification or navigation seams, not the registry. Everything it renders or dispatches arrives as an atom its own ViewModel exposes.",
+      "file": "packages/web/features/alpha/deep/zz.view.svelte",
+      "subject": "packages/zzprobe/nowhere.ts"
+    },
+    {
+      "kind": "import",
+      "ruleName": "web/features/{feature}/**/*.view.svelte/imports",
+      "message": "A View depends on its ViewModel and the bridge that reads it, and on nothing else (ADR-0026). It may not reach past them into services/ — not the API atoms, not the notification or navigation seams, not the registry. Everything it renders or dispatches arrives as an atom its own ViewModel exposes.",
+      "file": "packages/web/features/alpha/deep/zz.view.svelte",
+      "subject": "deep/effect/deep/Effect.js"
+    },
+    {
+      "kind": "import",
+      "ruleName": "web/features/{feature}/**/*.view.svelte/deny-0",
+      "message": "A View may not import Effect runtime primitives (ADR-0026). Reaching for Effect/Stream/Fiber/Ref/Layer/Scope/Runtime/Cause/Exit/Match means the logic belongs in the sibling *.view-model.ts. A View may still use Schema, Option, Result, Predicate, Duration, Array and the reactivity types it renders.",
+      "file": "packages/web/features/alpha/deep/zz.view.svelte",
+      "subject": "deep/effect/deep/Effect.js"
+    },
+    {
+      "kind": "import",
+      "ruleName": "web/features/{feature}/**/*.view.svelte/imports",
+      "message": "A View depends on its ViewModel and the bridge that reads it, and on nothing else (ADR-0026). It may not reach past them into services/ — not the API atoms, not the notification or navigation seams, not the registry. Everything it renders or dispatches arrives as an atom its own ViewModel exposes.",
+      "file": "packages/web/features/alpha/deep/zz.view.svelte",
+      "subject": "deep/effect/deep/Stream.js"
+    },
+    {
+      "kind": "import",
+      "ruleName": "web/features/{feature}/**/*.view.svelte/deny-1",
+      "message": "A View may not import Effect runtime primitives (ADR-0026). Reaching for Effect/Stream/Fiber/Ref/Layer/Scope/Runtime/Cause/Exit/Match means the logic belongs in the sibling *.view-model.ts. A View may still use Schema, Option, Result, Predicate, Duration, Array and the reactivity types it renders.",
+      "file": "packages/web/features/alpha/deep/zz.view.svelte",
+      "subject": "deep/effect/deep/Stream.js"
+    },
+    {
+      "kind": "import",
+      "ruleName": "web/features/{feature}/**/*.view.svelte/imports",
+      "message": "A View depends on its ViewModel and the bridge that reads it, and on nothing else (ADR-0026). It may not reach past them into services/ — not the API atoms, not the notification or navigation seams, not the registry. Everything it renders or dispatches arrives as an atom its own ViewModel exposes.",
+      "file": "packages/web/features/alpha/deep/zz.view.svelte",
+      "subject": "deep/effect/deep/Fiber.js"
+    },
+    {
+      "kind": "import",
+      "ruleName": "web/features/{feature}/**/*.view.svelte/deny-2",
+      "message": "A View may not import Effect runtime primitives (ADR-0026). Reaching for Effect/Stream/Fiber/Ref/Layer/Scope/Runtime/Cause/Exit/Match means the logic belongs in the sibling *.view-model.ts. A View may still use Schema, Option, Result, Predicate, Duration, Array and the reactivity types it renders.",
+      "file": "packages/web/features/alpha/deep/zz.view.svelte",
+      "subject": "deep/effect/deep/Fiber.js"
+    },
+    {
+      "kind": "import",
+      "ruleName": "web/features/{feature}/**/*.view.svelte/imports",
+      "message": "A View depends on its ViewModel and the bridge that reads it, and on nothing else (ADR-0026). It may not reach past them into services/ — not the API atoms, not the notification or navigation seams, not the registry. Everything it renders or dispatches arrives as an atom its own ViewModel exposes.",
+      "file": "packages/web/features/alpha/deep/zz.view.svelte",
+      "subject": "deep/effect/deep/Ref.js"
+    },
+    {
+      "kind": "import",
+      "ruleName": "web/features/{feature}/**/*.view.svelte/deny-3",
+      "message": "A View may not import Effect runtime primitives (ADR-0026). Reaching for Effect/Stream/Fiber/Ref/Layer/Scope/Runtime/Cause/Exit/Match means the logic belongs in the sibling *.view-model.ts. A View may still use Schema, Option, Result, Predicate, Duration, Array and the reactivity types it renders.",
+      "file": "packages/web/features/alpha/deep/zz.view.svelte",
+      "subject": "deep/effect/deep/Ref.js"
+    },
+    {
+      "kind": "import",
+      "ruleName": "web/features/{feature}/**/*.view.svelte/imports",
+      "message": "A View depends on its ViewModel and the bridge that reads it, and on nothing else (ADR-0026). It may not reach past them into services/ — not the API atoms, not the notification or navigation seams, not the registry. Everything it renders or dispatches arrives as an atom its own ViewModel exposes.",
+      "file": "packages/web/features/alpha/deep/zz.view.svelte",
+      "subject": "deep/effect/deep/SubscriptionRef.js"
+    },
+    {
+      "kind": "import",
+      "ruleName": "web/features/{feature}/**/*.view.svelte/deny-4",
+      "message": "A View may not import Effect runtime primitives (ADR-0026). Reaching for Effect/Stream/Fiber/Ref/Layer/Scope/Runtime/Cause/Exit/Match means the logic belongs in the sibling *.view-model.ts. A View may still use Schema, Option, Result, Predicate, Duration, Array and the reactivity types it renders.",
+      "file": "packages/web/features/alpha/deep/zz.view.svelte",
+      "subject": "deep/effect/deep/SubscriptionRef.js"
+    },
+    {
+      "kind": "import",
+      "ruleName": "web/features/{feature}/**/*.view.svelte/imports",
+      "message": "A View depends on its ViewModel and the bridge that reads it, and on nothing else (ADR-0026). It may not reach past them into services/ — not the API atoms, not the notification or navigation seams, not the registry. Everything it renders or dispatches arrives as an atom its own ViewModel exposes.",
+      "file": "packages/web/features/alpha/deep/zz.view.svelte",
+      "subject": "deep/effect/deep/Layer.js"
+    },
+    {
+      "kind": "import",
+      "ruleName": "web/features/{feature}/**/*.view.svelte/deny-5",
+      "message": "A View may not import Effect runtime primitives (ADR-0026). Reaching for Effect/Stream/Fiber/Ref/Layer/Scope/Runtime/Cause/Exit/Match means the logic belongs in the sibling *.view-model.ts. A View may still use Schema, Option, Result, Predicate, Duration, Array and the reactivity types it renders.",
+      "file": "packages/web/features/alpha/deep/zz.view.svelte",
+      "subject": "deep/effect/deep/Layer.js"
+    },
+    {
+      "kind": "import",
+      "ruleName": "web/features/{feature}/**/*.view.svelte/imports",
+      "message": "A View depends on its ViewModel and the bridge that reads it, and on nothing else (ADR-0026). It may not reach past them into services/ — not the API atoms, not the notification or navigation seams, not the registry. Everything it renders or dispatches arrives as an atom its own ViewModel exposes.",
+      "file": "packages/web/features/alpha/deep/zz.view.svelte",
+      "subject": "deep/effect/deep/Scope.js"
+    },
+    {
+      "kind": "import",
+      "ruleName": "web/features/{feature}/**/*.view.svelte/deny-6",
+      "message": "A View may not import Effect runtime primitives (ADR-0026). Reaching for Effect/Stream/Fiber/Ref/Layer/Scope/Runtime/Cause/Exit/Match means the logic belongs in the sibling *.view-model.ts. A View may still use Schema, Option, Result, Predicate, Duration, Array and the reactivity types it renders.",
+      "file": "packages/web/features/alpha/deep/zz.view.svelte",
+      "subject": "deep/effect/deep/Scope.js"
+    },
+    {
+      "kind": "import",
+      "ruleName": "web/features/{feature}/**/*.view.svelte/imports",
+      "message": "A View depends on its ViewModel and the bridge that reads it, and on nothing else (ADR-0026). It may not reach past them into services/ — not the API atoms, not the notification or navigation seams, not the registry. Everything it renders or dispatches arrives as an atom its own ViewModel exposes.",
+      "file": "packages/web/features/alpha/deep/zz.view.svelte",
+      "subject": "deep/effect/deep/Runtime.js"
+    },
+    {
+      "kind": "import",
+      "ruleName": "web/features/{feature}/**/*.view.svelte/deny-7",
+      "message": "A View may not import Effect runtime primitives (ADR-0026). Reaching for Effect/Stream/Fiber/Ref/Layer/Scope/Runtime/Cause/Exit/Match means the logic belongs in the sibling *.view-model.ts. A View may still use Schema, Option, Result, Predicate, Duration, Array and the reactivity types it renders.",
+      "file": "packages/web/features/alpha/deep/zz.view.svelte",
+      "subject": "deep/effect/deep/Runtime.js"
+    },
+    {
+      "kind": "import",
+      "ruleName": "web/features/{feature}/**/*.view.svelte/imports",
+      "message": "A View depends on its ViewModel and the bridge that reads it, and on nothing else (ADR-0026). It may not reach past them into services/ — not the API atoms, not the notification or navigation seams, not the registry. Everything it renders or dispatches arrives as an atom its own ViewModel exposes.",
+      "file": "packages/web/features/alpha/deep/zz.view.svelte",
+      "subject": "deep/effect/deep/ManagedRuntime.js"
+    },
+    {
+      "kind": "import",
+      "ruleName": "web/features/{feature}/**/*.view.svelte/deny-8",
+      "message": "A View may not import Effect runtime primitives (ADR-0026). Reaching for Effect/Stream/Fiber/Ref/Layer/Scope/Runtime/Cause/Exit/Match means the logic belongs in the sibling *.view-model.ts. A View may still use Schema, Option, Result, Predicate, Duration, Array and the reactivity types it renders.",
+      "file": "packages/web/features/alpha/deep/zz.view.svelte",
+      "subject": "deep/effect/deep/ManagedRuntime.js"
+    },
+    {
+      "kind": "import",
+      "ruleName": "web/features/{feature}/**/*.view.svelte/imports",
+      "message": "A View depends on its ViewModel and the bridge that reads it, and on nothing else (ADR-0026). It may not reach past them into services/ — not the API atoms, not the notification or navigation seams, not the registry. Everything it renders or dispatches arrives as an atom its own ViewModel exposes.",
+      "file": "packages/web/features/alpha/deep/zz.view.svelte",
+      "subject": "deep/effect/deep/Cause.js"
+    },
+    {
+      "kind": "import",
+      "ruleName": "web/features/{feature}/**/*.view.svelte/deny-9",
+      "message": "A View may not import Effect runtime primitives (ADR-0026). Reaching for Effect/Stream/Fiber/Ref/Layer/Scope/Runtime/Cause/Exit/Match means the logic belongs in the sibling *.view-model.ts. A View may still use Schema, Option, Result, Predicate, Duration, Array and the reactivity types it renders.",
+      "file": "packages/web/features/alpha/deep/zz.view.svelte",
+      "subject": "deep/effect/deep/Cause.js"
+    },
+    {
+      "kind": "import",
+      "ruleName": "web/features/{feature}/**/*.view.svelte/imports",
+      "message": "A View depends on its ViewModel and the bridge that reads it, and on nothing else (ADR-0026). It may not reach past them into services/ — not the API atoms, not the notification or navigation seams, not the registry. Everything it renders or dispatches arrives as an atom its own ViewModel exposes.",
+      "file": "packages/web/features/alpha/deep/zz.view.svelte",
+      "subject": "deep/effect/deep/Exit.js"
+    },
+    {
+      "kind": "import",
+      "ruleName": "web/features/{feature}/**/*.view.svelte/deny-10",
+      "message": "A View may not import Effect runtime primitives (ADR-0026). Reaching for Effect/Stream/Fiber/Ref/Layer/Scope/Runtime/Cause/Exit/Match means the logic belongs in the sibling *.view-model.ts. A View may still use Schema, Option, Result, Predicate, Duration, Array and the reactivity types it renders.",
+      "file": "packages/web/features/alpha/deep/zz.view.svelte",
+      "subject": "deep/effect/deep/Exit.js"
+    },
+    {
+      "kind": "import",
+      "ruleName": "web/features/{feature}/**/*.view.svelte/imports",
+      "message": "A View depends on its ViewModel and the bridge that reads it, and on nothing else (ADR-0026). It may not reach past them into services/ — not the API atoms, not the notification or navigation seams, not the registry. Everything it renders or dispatches arrives as an atom its own ViewModel exposes.",
+      "file": "packages/web/features/alpha/deep/zz.view.svelte",
+      "subject": "deep/effect/deep/Match.js"
+    },
+    {
+      "kind": "import",
+      "ruleName": "web/features/{feature}/**/*.view.svelte/deny-11",
+      "message": "A View may not import Effect runtime primitives (ADR-0026). Reaching for Effect/Stream/Fiber/Ref/Layer/Scope/Runtime/Cause/Exit/Match means the logic belongs in the sibling *.view-model.ts. A View may still use Schema, Option, Result, Predicate, Duration, Array and the reactivity types it renders.",
+      "file": "packages/web/features/alpha/deep/zz.view.svelte",
+      "subject": "deep/effect/deep/Match.js"
+    },
+    {
+      "kind": "member",
+      "ruleName": "web/features/{feature}/**/*.view-model.ts/members-0",
+      "message": "`{name}` runs an Effect by hand, outside the atom runtime: nothing interrupts it when the registry disposes, and its failure reaches no AsyncResult a View can render. Hand the Effect to an atom — ApiAtoms.runtime.fn or an Atom.make over it — and let the registry run it (ADR-0026).",
+      "file": "packages/web/features/alpha/deep/zz.view-model.ts",
+      "subject": "runPromise"
+    },
+    {
+      "kind": "import",
+      "ruleName": "web/features/{feature}/**/*.view-model.ts/imports",
+      "message": "A ViewModel is framework-agnostic: it runs under a bare AtomRegistry in a test with no renderer anywhere (ADR-0026). It may not import svelte, SvelteKit, the bridge or a View — the arrow points View → ViewModel → Model and never back. A ViewModel that needs a rune is a View that has been misfiled.",
+      "file": "packages/web/features/alpha/deep/zz.view-model.ts",
+      "subject": "packages/zzprobe/nowhere.ts"
+    },
+    {
+      "kind": "import",
+      "ruleName": "web/features/{feature}/**/*.view-model.ts/imports",
+      "message": "A ViewModel is framework-agnostic: it runs under a bare AtomRegistry in a test with no renderer anywhere (ADR-0026). It may not import svelte, SvelteKit, the bridge or a View — the arrow points View → ViewModel → Model and never back. A ViewModel that needs a rune is a View that has been misfiled.",
+      "file": "packages/web/features/alpha/deep/zz.view-model.ts",
+      "subject": "zz/effect/Effect"
+    },
+    {
+      "kind": "surface",
+      "ruleName": "web/features/{feature}/**/*.view-model.test.ts/surface-0",
+      "message": "A test exports nothing. Nothing may import a test, so an export here has no consumer; a fixture two tests share belongs in a harness beside them, not inside one of them.",
+      "file": "packages/web/features/alpha/deep/zz.view-model.test.ts",
+      "subject": null
+    },
+    {
+      "kind": "import",
+      "ruleName": "web/features/{feature}/**/*.view-model.test.ts/imports",
+      "message": "A ViewModel or Model test runs its tier under a bare AtomRegistry, with MSW standing in for the server. It renders nothing — a test that needs the testing library is a component test — and it never reaches the server.",
+      "file": "packages/web/features/alpha/deep/zz.view-model.test.ts",
+      "subject": "packages/zzprobe/nowhere.ts"
+    },
+    {
+      "kind": "surface",
+      "ruleName": "web/features/{feature}/**/*.view.test.ts/surface-0",
+      "message": "A test exports nothing. Nothing may import a test, so an export here has no consumer; a fixture two tests share belongs in a harness beside them, not inside one of them.",
+      "file": "packages/web/features/alpha/deep/zz.view.test.ts",
+      "subject": null
+    },
+    {
+      "kind": "import",
+      "ruleName": "web/features/{feature}/**/*.view.test.ts/imports",
+      "message": "A component test renders a component through the testing library, drives it as a user would and asserts on the DOM. It reaches the package and its harnesses, never the server, and it never renders a route — that is the integration test under __tests__/.",
+      "file": "packages/web/features/alpha/deep/zz.view.test.ts",
+      "subject": "packages/zzprobe/nowhere.ts"
+    },
+    {
+      "kind": "surface",
+      "ruleName": "web/vite.config.ts/surface-0",
+      "message": "A configuration file exports its default and nothing else: the tool that loads it reads nothing named.",
+      "file": "packages/web/vite.config.ts",
+      "subject": "zzProbeMember"
+    },
+    {
+      "kind": "import",
+      "ruleName": "web/vite.config.ts/imports",
+      "message": "A build-configuration file names the tool it configures and nothing else — no features, no services, no components.",
+      "file": "packages/web/vite.config.ts",
+      "subject": "packages/zzprobe/nowhere.ts"
+    },
+    {
+      "kind": "surface",
+      "ruleName": "web/src/hooks.server.test.ts/surface-0",
+      "message": "A test exports nothing. Nothing may import a test, so an export here has no consumer; a fixture two tests share belongs in a harness beside them, not inside one of them.",
+      "file": "packages/web/src/hooks.server.test.ts",
+      "subject": null
+    },
+    {
+      "kind": "import",
+      "ruleName": "web/src/hooks.server.test.ts/imports",
+      "message": "A ViewModel or Model test runs its tier under a bare AtomRegistry, with MSW standing in for the server. It renders nothing — a test that needs the testing library is a component test — and it never reaches the server.",
+      "file": "packages/web/src/hooks.server.test.ts",
+      "subject": "packages/zzprobe/nowhere.ts"
+    },
+    {
+      "kind": "import",
+      "ruleName": "web/src/imports",
+      "message": "src/ is SvelteKit's framework surface. It composes the Model and reads the Effect values the Model hands it (an Option for \"no session\", an Exit), so it names effect beside Kit.",
+      "file": "packages/web/src/zzprobe.ts",
+      "subject": "packages/zzprobe/nowhere.ts"
+    },
+    {
+      "kind": "surface",
+      "ruleName": "web/services/atom/*-bridge.test.ts/surface-0",
+      "message": "A test exports nothing. Nothing may import a test, so an export here has no consumer; a fixture two tests share belongs in a harness beside them, not inside one of them.",
+      "file": "packages/web/services/atom/zz-bridge.test.ts",
+      "subject": null
+    },
+    {
+      "kind": "import",
+      "ruleName": "web/services/atom/*-bridge.test.ts/imports",
+      "message": "A component test renders a component through the testing library, drives it as a user would and asserts on the DOM. It reaches the package and its harnesses, never the server, and it never renders a route — that is the integration test under __tests__/.",
+      "file": "packages/web/services/atom/zz-bridge.test.ts",
+      "subject": "packages/zzprobe/nowhere.ts"
+    },
+    {
+      "kind": "surface",
+      "ruleName": "web/services/atom/*.shared.test.ts/surface-0",
+      "message": "A test exports nothing. Nothing may import a test, so an export here has no consumer; a fixture two tests share belongs in a harness beside them, not inside one of them.",
+      "file": "packages/web/services/atom/zz.shared.test.ts",
+      "subject": null
+    },
+    {
+      "kind": "import",
+      "ruleName": "web/services/atom/*.shared.test.ts/imports",
+      "message": "A ViewModel or Model test runs its tier under a bare AtomRegistry, with MSW standing in for the server. It renders nothing — a test that needs the testing library is a component test — and it never reaches the server.",
+      "file": "packages/web/services/atom/zz.shared.test.ts",
+      "subject": "packages/zzprobe/nowhere.ts"
+    },
+    {
+      "kind": "surface",
+      "ruleName": "web/services/data-access/*.server.test.ts/surface-0",
+      "message": "A test exports nothing. Nothing may import a test, so an export here has no consumer; a fixture two tests share belongs in a harness beside them, not inside one of them.",
+      "file": "packages/web/services/data-access/zz.server.test.ts",
+      "subject": null
+    },
+    {
+      "kind": "import",
+      "ruleName": "web/services/data-access/*.server.test.ts/imports",
+      "message": "A ViewModel or Model test runs its tier under a bare AtomRegistry, with MSW standing in for the server. It renders nothing — a test that needs the testing library is a component test — and it never reaches the server.",
+      "file": "packages/web/services/data-access/zz.server.test.ts",
+      "subject": "packages/zzprobe/nowhere.ts"
+    },
+    {
+      "kind": "surface",
+      "ruleName": "web/services/bridge/*.test.ts/surface-0",
+      "message": "A test exports nothing. Nothing may import a test, so an export here has no consumer; a fixture two tests share belongs in a harness beside them, not inside one of them.",
+      "file": "packages/web/services/bridge/zz.test.ts",
+      "subject": null
+    },
+    {
+      "kind": "import",
+      "ruleName": "web/services/bridge/*.test.ts/imports",
+      "message": "A bridge test renders a probe component through the testing library and flushes Svelte's scheduler between a write and a read. It reaches the bridge through its probes.",
+      "file": "packages/web/services/bridge/zz.test.ts",
+      "subject": "packages/zzprobe/nowhere.ts"
+    },
+    {
+      "kind": "structure",
+      "ruleName": "web/services/layout",
+      "message": "services/ is the Model: the API atoms, the transport, the reactivity keys, the formatters, and the bridge that hands atoms to Svelte. It is the innermost tier and knows nothing about the features that read it.",
+      "file": "packages/web/services/zzprobe.ts",
+      "subject": "zzprobe.ts"
+    },
+    {
+      "kind": "import",
+      "ruleName": "web/services/imports",
+      "message": "The Model is the innermost tier (ADR-0026). A services/ file importing from features/ inverts the arrow and couples the API surface to a screen.",
+      "file": "packages/web/services/zzprobe.ts",
+      "subject": "packages/zzprobe/nowhere.ts"
+    },
+    {
+      "kind": "surface",
+      "ruleName": "web/test/typed-handler.test.ts/surface-0",
+      "message": "A test exports nothing. Nothing may import a test, so an export here has no consumer; a fixture two tests share belongs in a harness beside them, not inside one of them.",
+      "file": "packages/web/test/typed-handler.test.ts",
+      "subject": null
+    },
+    {
+      "kind": "import",
+      "ruleName": "web/test/typed-handler.test.ts/imports",
+      "message": "The typed-handler spike stands up its own MSW server against the real contracts, and reaches nothing else.",
+      "file": "packages/web/test/typed-handler.test.ts",
+      "subject": "packages/zzprobe/nowhere.ts"
+    },
+    {
+      "kind": "surface",
+      "ruleName": "web/test/fixtures/*.test.ts/surface-0",
+      "message": "A test exports nothing. Nothing may import a test, so an export here has no consumer; a fixture two tests share belongs in a harness beside them, not inside one of them.",
+      "file": "packages/web/test/fixtures/zz.test.ts",
+      "subject": null
+    },
+    {
+      "kind": "import",
+      "ruleName": "web/test/fixtures/*.test.ts/imports",
+      "message": "A ViewModel or Model test runs its tier under a bare AtomRegistry, with MSW standing in for the server. It renders nothing — a test that needs the testing library is a component test — and it never reaches the server.",
+      "file": "packages/web/test/fixtures/zz.test.ts",
+      "subject": "packages/zzprobe/nowhere.ts"
+    },
+    {
+      "kind": "structure",
+      "ruleName": "web/test/layout",
+      "message": "test/ holds the harnesses: the jsdom setup, the atom registry, the integration harness, MSW handlers and fixtures.",
+      "file": "packages/web/test/zzprobe.ts",
+      "subject": "zzprobe.ts"
+    },
+    {
+      "kind": "import",
+      "ruleName": "web/test/imports",
+      "message": "A web harness reaches the tier it stages, the component library's own test setup and the contracts it serves. It never reaches the server.",
+      "file": "packages/web/test/zzprobe.ts",
+      "subject": "packages/zzprobe/nowhere.ts"
+    },
+    {
+      "kind": "structure",
+      "ruleName": "web/layout",
+      "message": "packages/web is the SvelteKit renderer: src/ holds the routes and hooks, features/ the MVVM tiers, services/ the Model, test/ the harnesses. There is no fifth folder — a new one is a new tier.",
+      "file": "packages/web/zzprobe.ts",
+      "subject": "zzprobe.ts"
+    },
+    {
+      "kind": "surface",
+      "ruleName": "web/surface-0",
+      "message": "No default exports: a default has no canonical name, so every importer invents one and the symbol becomes ungreppable. Export it by name. Only a file a framework requires a default from — a SvelteKit route, a migration, a story, a vitest globalSetup — is exempt, and the exemption is listed beside this rule in the manifest.",
+      "file": "packages/web/zzprobe.ts",
+      "subject": "default"
+    },
+    {
+      "kind": "import",
+      "ruleName": "web/imports",
+      "message": "packages/web consumes the Svelte component library and the shared contracts. It reaches a third-party visual library only through @org/components (ADR-0015), and its state is Effect Atom (ADR-0026).",
+      "file": "packages/web/zzprobe.ts",
+      "subject": "packages/zzprobe/nowhere.ts"
+    },
+    {
+      "kind": "member",
+      "ruleName": "web/services/atom/*.shared.ts/members-0",
+      "message": "`{name}` runs an Effect by hand, outside the atom runtime: nothing interrupts it when the registry disposes, and its failure reaches no AsyncResult a View can render. Hand the Effect to an atom — ApiAtoms.runtime.fn or an Atom.make over it — and let the registry run it (ADR-0026).",
+      "file": "packages/web/services/atom/zz.shared.ts",
+      "subject": "runPromise"
+    },
+    {
+      "kind": "import",
+      "ruleName": "web/services/imports",
+      "message": "The Model is the innermost tier (ADR-0026). A services/ file importing from features/ inverts the arrow and couples the API surface to a screen.",
+      "file": "packages/web/services/atom/zz.shared.ts",
+      "subject": "zz/effect/Effect"
+    },
+    {
+      "kind": "member",
+      "ruleName": "web/services/data-access/*.atoms.ts/members-0",
+      "message": "`{name}` runs an Effect by hand, outside the atom runtime: nothing interrupts it when the registry disposes, and its failure reaches no AsyncResult a View can render. Hand the Effect to an atom — ApiAtoms.runtime.fn or an Atom.make over it — and let the registry run it (ADR-0026).",
+      "file": "packages/web/services/data-access/zz.atoms.ts",
+      "subject": "runPromise"
+    },
+    {
+      "kind": "import",
+      "ruleName": "web/services/imports",
+      "message": "The Model is the innermost tier (ADR-0026). A services/ file importing from features/ inverts the arrow and couples the API surface to a screen.",
+      "file": "packages/web/services/data-access/zz.atoms.ts",
+      "subject": "zz/effect/Effect"
+    },
+    {
+      "kind": "member",
+      "ruleName": "web/services/format/*.shared.ts/members-0",
+      "message": "`{name}` runs an Effect by hand, outside the atom runtime: nothing interrupts it when the registry disposes, and its failure reaches no AsyncResult a View can render. Hand the Effect to an atom — ApiAtoms.runtime.fn or an Atom.make over it — and let the registry run it (ADR-0026).",
+      "file": "packages/web/services/format/zz.shared.ts",
+      "subject": "runPromise"
+    },
+    {
+      "kind": "import",
+      "ruleName": "web/services/imports",
+      "message": "The Model is the innermost tier (ADR-0026). A services/ file importing from features/ inverts the arrow and couples the API surface to a screen.",
+      "file": "packages/web/services/format/zz.shared.ts",
+      "subject": "zz/effect/Effect"
+    },
+    {
+      "kind": "surface",
+      "ruleName": "contracts/vitest.config.ts/surface-0",
+      "message": "A vitest config exports its config as the default and nothing else.",
+      "file": "packages/contracts/vitest.config.ts",
+      "subject": null
+    },
+    {
+      "kind": "surface",
+      "ruleName": "infra/alchemy.run.ts/surface-0",
+      "message": "alchemy.run.ts exports the stack as its default and nothing else. A resource another file needs is declared in src/stack/ and imported from there, not off the stack.",
+      "file": "packages/infra/alchemy.run.ts",
+      "subject": null
+    },
+    {
+      "kind": "surface",
+      "ruleName": "identity/src/test-utils/global-setup.ts/surface-0",
+      "message": "Vitest loads the global setup as its default export; anything else it exported would have no consumer.",
+      "file": "packages/identity/src/test-utils/global-setup.ts",
+      "subject": null
+    },
+    {
+      "kind": "surface",
+      "ruleName": "components/.storybook/main.ts/surface-0",
+      "message": "A configuration file exports its default and nothing else: the tool that loads it reads nothing named.",
+      "file": "packages/components/.storybook/main.ts",
+      "subject": "zzProbeMember"
+    },
+    {
+      "kind": "surface",
+      "ruleName": "web/test/fixtures/surface-0",
+      "message": "No `export *` outside the fixtures barrel: a star re-export stops saying what a barrel publishes.",
+      "file": "packages/web/test/fixtures/zzprobe.ts",
+      "subject": "*"
+    },
+    {
+      "kind": "structure",
+      "ruleName": "~/infra/taxonomy",
+      "message": "@org/infra declares the Alchemy stack: the Neon databases, the Hyperdrive configurations in front of them, the queues and the Workers each stage provisions. alchemy.run.ts is the stack, src/stack/ holds one file per kind of resource, src/ beside it the pure helpers they share, and smoke/ the workerd smoke tests. Each Worker's code lives in its own package, named by entry path.",
+      "file": "packages/infra/zzprobe/stray.ts",
+      "subject": "packages/infra/zzprobe"
+    },
+    {
+      "kind": "structure",
+      "ruleName": "~/identity/taxonomy",
+      "message": "@org/identity is the OIDC issuer the server signs users in against. src/auth/ configures Better Auth and wraps it in the port the router speaks, src/http/ routes a request, src/pages/ and src/mail/ render what a user sees and receives, src/seed/ provisions the app's client and its first users, src/scripts/ runs on Node, and src/platform/worker/ is the Worker entrypoint.",
+      "file": "packages/identity/zzprobe/stray.ts",
+      "subject": "packages/identity/zzprobe"
+    },
+    {
+      "kind": "structure",
+      "ruleName": "~/components/taxonomy",
+      "message": "@org/components holds two trees: primitives/ (atoms) and patterns/ (molecules and organisms), plus the providers/, the test harness and the Storybook config. A new folder here is a new tier — declare it deliberately.",
+      "file": "packages/components/zzprobe/stray.ts",
+      "subject": "packages/components/zzprobe"
+    },
+    {
+      "kind": "structure",
+      "ruleName": "~/web/taxonomy",
+      "message": "packages/web is the SvelteKit renderer: src/ holds the routes and hooks, features/ the MVVM tiers, services/ the Model, test/ the harnesses. There is no fifth folder — a new one is a new tier.",
+      "file": "packages/web/zzprobe/stray.ts",
+      "subject": "packages/web/zzprobe"
+    },
+    {
+      "kind": "structure",
+      "ruleName": "contracts/src/naming",
+      "message": "The concept name in front of the stereotype is PascalCase here — capitalised words with no separators.",
+      "file": "packages/contracts/src/zzprobe-stray.ts",
+      "subject": "zzprobe-stray"
+    },
+    {
+      "kind": "structure",
+      "ruleName": "contracts/src/**/naming",
+      "message": "The concept name in front of the stereotype is PascalCase here — capitalised words with no separators.",
+      "file": "packages/contracts/src/deep/zzprobe-stray.ts",
+      "subject": "zzprobe-stray"
+    },
+    {
+      "kind": "structure",
+      "ruleName": "infra/layout",
+      "message": "@org/infra declares the Alchemy stack: the Neon databases, the Hyperdrive configurations in front of them, the queues and the Workers each stage provisions. alchemy.run.ts is the stack, src/stack/ holds one file per kind of resource, src/ beside it the pure helpers they share, and smoke/ the workerd smoke tests. Each Worker's code lives in its own package, named by entry path.",
+      "file": "packages/infra/zzprobe-stray.ts",
+      "subject": "zzprobe-stray.ts"
+    },
+    {
+      "kind": "structure",
+      "ruleName": "infra/src/layout",
+      "message": "src/ holds the stack's resource declarations under stack/, and the pure helpers they share beside it. A helper here is tested; a declaration is exercised by `alchemy dev`.",
+      "file": "packages/infra/src/zzprobe-stray.ts",
+      "subject": "zzprobe-stray.ts"
+    },
+    {
+      "kind": "structure",
+      "ruleName": "infra/src/stack/layout",
+      "message": "stack/ declares resources, one file per kind (databases, queues, workers). Each exports the Effects alchemy.run.ts yields; a Worker binds to the same Effect it was declared with, and a Worker whose code lives in another package is named by its entry path.",
+      "file": "packages/infra/src/stack/zzprobe-stray.ts",
+      "subject": "zzprobe-stray.ts"
+    },
+    {
+      "kind": "structure",
+      "ruleName": "infra/smoke/layout",
+      "message": "smoke/ boots the whole stack under workerd with Alchemy's test harness and drives each Worker handler over HTTP. `pnpm test:workers` runs it; it needs the docker Postgres the databases' dev origins name.",
+      "file": "packages/infra/smoke/zzprobe-stray.ts",
+      "subject": "zzprobe-stray.ts"
+    },
+    {
+      "kind": "structure",
+      "ruleName": "identity/layout",
+      "message": "@org/identity is the OIDC issuer the server signs users in against. src/auth/ configures Better Auth and wraps it in the port the router speaks, src/http/ routes a request, src/pages/ and src/mail/ render what a user sees and receives, src/seed/ provisions the app's client and its first users, src/scripts/ runs on Node, and src/platform/worker/ is the Worker entrypoint.",
+      "file": "packages/identity/zzprobe-stray.ts",
+      "subject": "zzprobe-stray.ts"
+    },
+    {
+      "kind": "structure",
+      "ruleName": "identity/src/layout",
+      "message": "src/ holds one folder per concern. A file outside them has no tier to say what it may reach.",
+      "file": "packages/identity/src/zzprobe-stray.ts",
+      "subject": "zzprobe-stray.ts"
+    },
+    {
+      "kind": "structure",
+      "ruleName": "identity/src/auth/layout",
+      "message": "auth/ configures Better Auth for this issuer and adapts it to IdentityAuthPort, the only face of it the router sees.",
+      "file": "packages/identity/src/auth/zzprobe-stray.ts",
+      "subject": "zzprobe-stray.ts"
+    },
+    {
+      "kind": "structure",
+      "ruleName": "identity/src/http/layout",
+      "message": "http/ routes a request to Better Auth, a page, or a form handler, through IdentityAuthPort — so it runs, and is tested, without a database.",
+      "file": "packages/identity/src/http/zzprobe-stray.ts",
+      "subject": "zzprobe-stray.ts"
+    },
+    {
+      "kind": "structure",
+      "ruleName": "identity/src/mail/layout",
+      "message": "mail/ renders the verification and reset emails and sends them through a mailer: Mailpit's HTTP API locally, the Email binding once deployed, capped per day by a count in the identity database. The binding and the database arrive as structural types, so nothing here names the Workers runtime or pg.",
+      "file": "packages/identity/src/mail/zzprobe-stray.ts",
+      "subject": "zzprobe-stray.ts"
+    },
+    {
+      "kind": "structure",
+      "ruleName": "identity/src/pages/layout",
+      "message": "pages/ renders HTML: an escaping template tag and one function per page. Logic stays out of the markup, so a page is a pure function of its props.",
+      "file": "packages/identity/src/pages/zzprobe-stray.ts",
+      "subject": "zzprobe-stray.ts"
+    },
+    {
+      "kind": "structure",
+      "ruleName": "identity/src/seed/layout",
+      "message": "seed/ provisions the app's OAuth client and verified users through Better Auth's own API, for the seed endpoint a stage with a seed token exposes.",
+      "file": "packages/identity/src/seed/zzprobe-stray.ts",
+      "subject": "zzprobe-stray.ts"
+    },
+    {
+      "kind": "structure",
+      "ruleName": "identity/src/scripts/layout",
+      "message": "scripts/ runs on Node against the identity database's direct URL: today, Better Auth's migrations.",
+      "file": "packages/identity/src/scripts/zzprobe-stray.ts",
+      "subject": "zzprobe-stray.ts"
+    },
+    {
+      "kind": "structure",
+      "ruleName": "identity/src/test-utils/layout",
+      "message": "test-utils/ is the integration harness: the identity test database beside the app's, migrated once by the global setup and truncated between cases, and a Better Auth wired to it with a mailer that records instead of sending.",
+      "file": "packages/identity/src/test-utils/zzprobe-stray.ts",
+      "subject": "zzprobe-stray.ts"
+    },
+    {
+      "kind": "structure",
+      "ruleName": "identity/src/platform/layout",
+      "message": "platform/ holds what runs on the host platform rather than describing it: worker/ is the Worker entrypoint.",
+      "file": "packages/identity/src/platform/zzprobe-stray.ts",
+      "subject": "zzprobe-stray.ts"
+    },
+    {
+      "kind": "structure",
+      "ruleName": "identity/src/platform/worker/layout",
+      "message": "platform/worker/ holds the identity Worker's entrypoint, the only file here that reads a binding. It builds a pg Pool over the Hyperdrive per request, picks the mailer, and hands the request to the router.",
+      "file": "packages/identity/src/platform/worker/zzprobe-stray.ts",
+      "subject": "zzprobe-stray.ts"
+    },
+    {
+      "kind": "structure",
+      "ruleName": "components/layout",
+      "message": "@org/components holds two trees: primitives/ (atoms) and patterns/ (molecules and organisms), plus the providers/, the test harness and the Storybook config. A new folder here is a new tier — declare it deliberately.",
+      "file": "packages/components/zzprobe-stray.ts",
+      "subject": "zzprobe-stray.ts"
+    },
+    {
+      "kind": "structure",
+      "ruleName": "components/primitives/layout",
+      "message": "primitives/ wraps the third-party visual libraries so their prop surface is encapsulated. Every primitive is explicit props and closed unions mapped through literal class tables — no class, no style, no rest-prop spread. A compound primitive is a folder named for it.",
+      "file": "packages/components/primitives/zzprobe-stray.ts",
+      "subject": "zzprobe-stray.ts"
+    },
+    {
+      "kind": "structure",
+      "ruleName": "components/primitives/*/layout",
+      "message": "This folder does not admit that file.",
+      "file": "packages/components/primitives/zz/zzprobe-stray",
+      "subject": "zzprobe-stray"
+    },
+    {
+      "kind": "structure",
+      "ruleName": "components/patterns/layout",
+      "message": "patterns/ composes primitives into molecules and organisms. It consumes the third-party libraries only through primitives/, and it never reaches into a feature.",
+      "file": "packages/components/patterns/zzprobe-stray.ts",
+      "subject": "zzprobe-stray.ts"
+    },
+    {
+      "kind": "structure",
+      "ruleName": "components/providers/layout",
+      "message": "providers/ holds the context the component tree reads — the theme.",
+      "file": "packages/components/providers/zzprobe-stray.ts",
+      "subject": "zzprobe-stray.ts"
+    },
+    {
+      "kind": "structure",
+      "ruleName": "components/test/layout",
+      "message": "test/ holds the harness every component test loads before it runs, and the recorder a test hands a component in place of a callback.",
+      "file": "packages/components/test/zzprobe-stray.ts",
+      "subject": "zzprobe-stray.ts"
+    },
+    {
+      "kind": "structure",
+      "ruleName": "components/.storybook/layout",
+      "message": "This folder does not admit that file.",
+      "file": "packages/components/.storybook/zzprobe-stray.ts",
+      "subject": "zzprobe-stray.ts"
+    },
+    {
+      "kind": "structure",
+      "ruleName": "web/layout",
+      "message": "packages/web is the SvelteKit renderer: src/ holds the routes and hooks, features/ the MVVM tiers, services/ the Model, test/ the harnesses. There is no fifth folder — a new one is a new tier.",
+      "file": "packages/web/zzprobe-stray.ts",
+      "subject": "zzprobe-stray.ts"
+    },
+    {
+      "kind": "structure",
+      "ruleName": "web/features/layout",
+      "message": "Files in packages/web/features/** carry a view-tier stereotype (ADR-0026): a View is *.view.svelte, all behaviour is *.view-model.ts, and tests are *.test.ts. There is no presenter tier.",
+      "file": "packages/web/features/zzprobe-stray.ts",
+      "subject": "zzprobe-stray.ts"
+    },
+    {
+      "kind": "structure",
+      "ruleName": "web/features/{feature}/layout",
+      "message": "Files in packages/web/features/** carry a view-tier stereotype (ADR-0026): *.view.svelte, *.view-model.ts, or *.test.ts. There is no presenter tier.",
+      "file": "packages/web/features/alpha/zzprobe-stray.ts",
+      "subject": "zzprobe-stray.ts"
+    },
+    {
+      "kind": "structure",
+      "ruleName": "web/features/{feature}/__tests__/layout",
+      "message": "__tests__/ holds a feature's integration tests, *.integration.test.ts, and the test-*-page.svelte each one renders: the feature's Views composed as their route composes them, with MSW standing in for the prefetch.",
+      "file": "packages/web/features/alpha/__tests__/zzprobe-stray.ts",
+      "subject": "zzprobe-stray.ts"
+    },
+    {
+      "kind": "structure",
+      "ruleName": "web/features/{feature}/**/layout",
+      "message": "This folder does not admit that file.",
+      "file": "packages/web/features/alpha/deep/zzprobe-stray.ts",
+      "subject": "zzprobe-stray.ts"
+    },
+    {
+      "kind": "structure",
+      "ruleName": "web/services/layout",
+      "message": "services/ is the Model: the API atoms, the transport, the reactivity keys, the formatters, and the bridge that hands atoms to Svelte. It is the innermost tier and knows nothing about the features that read it.",
+      "file": "packages/web/services/zzprobe-stray.ts",
+      "subject": "zzprobe-stray.ts"
+    },
+    {
+      "kind": "structure",
+      "ruleName": "web/services/atom/layout",
+      "message": "atom/ is the framework-free kernel: the API atoms and their transport, the reactivity keys, form validation, the notification and navigation seams, and dehydration.",
+      "file": "packages/web/services/atom/zzprobe-stray.ts",
+      "subject": "zzprobe-stray.ts"
+    },
+    {
+      "kind": "structure",
+      "ruleName": "web/services/data-access/layout",
+      "message": "data-access/ binds each feature's slice of the API to query and mutation atoms.",
+      "file": "packages/web/services/data-access/zzprobe-stray.ts",
+      "subject": "zzprobe-stray.ts"
+    },
+    {
+      "kind": "structure",
+      "ruleName": "web/services/format/layout",
+      "message": "format/ holds the presentation helpers a ViewModel formats values with.",
+      "file": "packages/web/services/format/zzprobe-stray.ts",
+      "subject": "zzprobe-stray.ts"
+    },
+    {
+      "kind": "structure",
+      "ruleName": "web/services/bridge/layout",
+      "message": "bridge/ hands atoms to Svelte: the registry context, the reactive reads and writes, the result component that stands in for a suspense read, and the hydration boundary.",
+      "file": "packages/web/services/bridge/zzprobe-stray",
+      "subject": "zzprobe-stray"
+    },
+    {
+      "kind": "structure",
+      "ruleName": "web/test/layout",
+      "message": "test/ holds the harnesses: the jsdom setup, the atom registry, the integration harness, MSW handlers and fixtures.",
+      "file": "packages/web/test/zzprobe-stray.ts",
+      "subject": "zzprobe-stray.ts"
+    },
+    {
+      "kind": "structure",
+      "ruleName": "web/test/fixtures/layout",
+      "message": "This folder does not admit that file.",
+      "file": "packages/web/test/fixtures/zzprobe-stray",
+      "subject": "zzprobe-stray"
+    },
+    {
+      "kind": "structure",
+      "ruleName": "web/test/handlers/layout",
+      "message": "This folder does not admit that file.",
+      "file": "packages/web/test/handlers/zzprobe-stray",
+      "subject": "zzprobe-stray"
+    },
+    {
+      "kind": "structure",
+      "ruleName": "web/test/bridge/layout",
+      "message": "test/bridge/ and test/navigation/ hold the probe components the bridge's and the navigation bridge's own tests render.",
+      "file": "packages/web/test/bridge/zzprobe-stray.ts",
+      "subject": "zzprobe-stray.ts"
+    },
+    {
+      "kind": "structure",
+      "ruleName": "web/test/kit/layout",
+      "message": "This folder does not admit that file.",
+      "file": "packages/web/test/kit/zzprobe-stray.ts",
+      "subject": "zzprobe-stray.ts"
+    },
+    {
+      "kind": "structure",
+      "ruleName": "contracts/src/naming",
+      "message": "The concept name in front of the stereotype is PascalCase here — capitalised words with no separators.",
+      "file": "packages/contracts/src/zz-probe-stray.ts",
+      "subject": "zz-probe-stray"
+    },
+    {
+      "kind": "structure",
+      "ruleName": "contracts/src/**/naming",
+      "message": "The concept name in front of the stereotype is PascalCase here — capitalised words with no separators.",
+      "file": "packages/contracts/src/deep/zz-probe-stray.ts",
+      "subject": "zz-probe-stray"
+    },
+    {
+      "kind": "structure",
+      "ruleName": "infra/naming",
+      "message": "The concept name in front of the stereotype is kebab-case here — lowercase words joined by hyphens.",
+      "file": "packages/infra/zzProbeStray.ts",
+      "subject": "zzProbeStray"
+    },
+    {
+      "kind": "structure",
+      "ruleName": "infra/layout",
+      "message": "@org/infra declares the Alchemy stack: the Neon databases, the Hyperdrive configurations in front of them, the queues and the Workers each stage provisions. alchemy.run.ts is the stack, src/stack/ holds one file per kind of resource, src/ beside it the pure helpers they share, and smoke/ the workerd smoke tests. Each Worker's code lives in its own package, named by entry path.",
+      "file": "packages/infra/zzProbeStray.ts",
+      "subject": "zzProbeStray.ts"
+    },
+    {
+      "kind": "structure",
+      "ruleName": "infra/src/naming",
+      "message": "The concept name in front of the stereotype is kebab-case here — lowercase words joined by hyphens.",
+      "file": "packages/infra/src/zzProbeStray.ts",
+      "subject": "zzProbeStray"
+    },
+    {
+      "kind": "structure",
+      "ruleName": "infra/src/layout",
+      "message": "src/ holds the stack's resource declarations under stack/, and the pure helpers they share beside it. A helper here is tested; a declaration is exercised by `alchemy dev`.",
+      "file": "packages/infra/src/zzProbeStray.ts",
+      "subject": "zzProbeStray.ts"
+    },
+    {
+      "kind": "structure",
+      "ruleName": "infra/src/stack/naming",
+      "message": "The concept name in front of the stereotype is kebab-case here — lowercase words joined by hyphens.",
+      "file": "packages/infra/src/stack/zzProbeStray.ts",
+      "subject": "zzProbeStray"
+    },
+    {
+      "kind": "structure",
+      "ruleName": "infra/src/stack/layout",
+      "message": "stack/ declares resources, one file per kind (databases, queues, workers). Each exports the Effects alchemy.run.ts yields; a Worker binds to the same Effect it was declared with, and a Worker whose code lives in another package is named by its entry path.",
+      "file": "packages/infra/src/stack/zzProbeStray.ts",
+      "subject": "zzProbeStray.ts"
+    },
+    {
+      "kind": "structure",
+      "ruleName": "infra/smoke/naming",
+      "message": "The concept name in front of the stereotype is kebab-case here — lowercase words joined by hyphens.",
+      "file": "packages/infra/smoke/zzProbeStray.ts",
+      "subject": "zzProbeStray"
+    },
+    {
+      "kind": "structure",
+      "ruleName": "infra/smoke/layout",
+      "message": "smoke/ boots the whole stack under workerd with Alchemy's test harness and drives each Worker handler over HTTP. `pnpm test:workers` runs it; it needs the docker Postgres the databases' dev origins name.",
+      "file": "packages/infra/smoke/zzProbeStray.ts",
+      "subject": "zzProbeStray.ts"
+    },
+    {
+      "kind": "structure",
+      "ruleName": "identity/naming",
+      "message": "The concept name in front of the stereotype is kebab-case here — lowercase words joined by hyphens.",
+      "file": "packages/identity/zzProbeStray.ts",
+      "subject": "zzProbeStray"
+    },
+    {
+      "kind": "structure",
+      "ruleName": "identity/layout",
+      "message": "@org/identity is the OIDC issuer the server signs users in against. src/auth/ configures Better Auth and wraps it in the port the router speaks, src/http/ routes a request, src/pages/ and src/mail/ render what a user sees and receives, src/seed/ provisions the app's client and its first users, src/scripts/ runs on Node, and src/platform/worker/ is the Worker entrypoint.",
+      "file": "packages/identity/zzProbeStray.ts",
+      "subject": "zzProbeStray.ts"
+    },
+    {
+      "kind": "structure",
+      "ruleName": "identity/src/naming",
+      "message": "The concept name in front of the stereotype is kebab-case here — lowercase words joined by hyphens.",
+      "file": "packages/identity/src/zzProbeStray.ts",
+      "subject": "zzProbeStray"
+    },
+    {
+      "kind": "structure",
+      "ruleName": "identity/src/layout",
+      "message": "src/ holds one folder per concern. A file outside them has no tier to say what it may reach.",
+      "file": "packages/identity/src/zzProbeStray.ts",
+      "subject": "zzProbeStray.ts"
+    },
+    {
+      "kind": "structure",
+      "ruleName": "identity/src/auth/naming",
+      "message": "The concept name in front of the stereotype is kebab-case here — lowercase words joined by hyphens.",
+      "file": "packages/identity/src/auth/zzProbeStray.ts",
+      "subject": "zzProbeStray"
+    },
+    {
+      "kind": "structure",
+      "ruleName": "identity/src/auth/layout",
+      "message": "auth/ configures Better Auth for this issuer and adapts it to IdentityAuthPort, the only face of it the router sees.",
+      "file": "packages/identity/src/auth/zzProbeStray.ts",
+      "subject": "zzProbeStray.ts"
+    },
+    {
+      "kind": "structure",
+      "ruleName": "identity/src/http/naming",
+      "message": "The concept name in front of the stereotype is kebab-case here — lowercase words joined by hyphens.",
+      "file": "packages/identity/src/http/zzProbeStray.ts",
+      "subject": "zzProbeStray"
+    },
+    {
+      "kind": "structure",
+      "ruleName": "identity/src/http/layout",
+      "message": "http/ routes a request to Better Auth, a page, or a form handler, through IdentityAuthPort — so it runs, and is tested, without a database.",
+      "file": "packages/identity/src/http/zzProbeStray.ts",
+      "subject": "zzProbeStray.ts"
+    },
+    {
+      "kind": "structure",
+      "ruleName": "identity/src/mail/naming",
+      "message": "The concept name in front of the stereotype is kebab-case here — lowercase words joined by hyphens.",
+      "file": "packages/identity/src/mail/zzProbeStray.ts",
+      "subject": "zzProbeStray"
+    },
+    {
+      "kind": "structure",
+      "ruleName": "identity/src/mail/layout",
+      "message": "mail/ renders the verification and reset emails and sends them through a mailer: Mailpit's HTTP API locally, the Email binding once deployed, capped per day by a count in the identity database. The binding and the database arrive as structural types, so nothing here names the Workers runtime or pg.",
+      "file": "packages/identity/src/mail/zzProbeStray.ts",
+      "subject": "zzProbeStray.ts"
+    },
+    {
+      "kind": "structure",
+      "ruleName": "identity/src/pages/naming",
+      "message": "The concept name in front of the stereotype is kebab-case here — lowercase words joined by hyphens.",
+      "file": "packages/identity/src/pages/zzProbeStray.ts",
+      "subject": "zzProbeStray"
+    },
+    {
+      "kind": "structure",
+      "ruleName": "identity/src/pages/layout",
+      "message": "pages/ renders HTML: an escaping template tag and one function per page. Logic stays out of the markup, so a page is a pure function of its props.",
+      "file": "packages/identity/src/pages/zzProbeStray.ts",
+      "subject": "zzProbeStray.ts"
+    },
+    {
+      "kind": "structure",
+      "ruleName": "identity/src/seed/naming",
+      "message": "The concept name in front of the stereotype is kebab-case here — lowercase words joined by hyphens.",
+      "file": "packages/identity/src/seed/zzProbeStray.ts",
+      "subject": "zzProbeStray"
+    },
+    {
+      "kind": "structure",
+      "ruleName": "identity/src/seed/layout",
+      "message": "seed/ provisions the app's OAuth client and verified users through Better Auth's own API, for the seed endpoint a stage with a seed token exposes.",
+      "file": "packages/identity/src/seed/zzProbeStray.ts",
+      "subject": "zzProbeStray.ts"
+    },
+    {
+      "kind": "structure",
+      "ruleName": "identity/src/scripts/naming",
+      "message": "The concept name in front of the stereotype is kebab-case here — lowercase words joined by hyphens.",
+      "file": "packages/identity/src/scripts/zzProbeStray.ts",
+      "subject": "zzProbeStray"
+    },
+    {
+      "kind": "structure",
+      "ruleName": "identity/src/scripts/layout",
+      "message": "scripts/ runs on Node against the identity database's direct URL: today, Better Auth's migrations.",
+      "file": "packages/identity/src/scripts/zzProbeStray.ts",
+      "subject": "zzProbeStray.ts"
+    },
+    {
+      "kind": "structure",
+      "ruleName": "identity/src/test-utils/naming",
+      "message": "The concept name in front of the stereotype is kebab-case here — lowercase words joined by hyphens.",
+      "file": "packages/identity/src/test-utils/zzProbeStray.ts",
+      "subject": "zzProbeStray"
+    },
+    {
+      "kind": "structure",
+      "ruleName": "identity/src/test-utils/layout",
+      "message": "test-utils/ is the integration harness: the identity test database beside the app's, migrated once by the global setup and truncated between cases, and a Better Auth wired to it with a mailer that records instead of sending.",
+      "file": "packages/identity/src/test-utils/zzProbeStray.ts",
+      "subject": "zzProbeStray.ts"
+    },
+    {
+      "kind": "structure",
+      "ruleName": "identity/src/platform/naming",
+      "message": "The concept name in front of the stereotype is kebab-case here — lowercase words joined by hyphens.",
+      "file": "packages/identity/src/platform/zzProbeStray.ts",
+      "subject": "zzProbeStray"
+    },
+    {
+      "kind": "structure",
+      "ruleName": "identity/src/platform/layout",
+      "message": "platform/ holds what runs on the host platform rather than describing it: worker/ is the Worker entrypoint.",
+      "file": "packages/identity/src/platform/zzProbeStray.ts",
+      "subject": "zzProbeStray.ts"
+    },
+    {
+      "kind": "structure",
+      "ruleName": "identity/src/platform/worker/naming",
+      "message": "The concept name in front of the stereotype is kebab-case here — lowercase words joined by hyphens.",
+      "file": "packages/identity/src/platform/worker/zzProbeStray.ts",
+      "subject": "zzProbeStray"
+    },
+    {
+      "kind": "structure",
+      "ruleName": "identity/src/platform/worker/layout",
+      "message": "platform/worker/ holds the identity Worker's entrypoint, the only file here that reads a binding. It builds a pg Pool over the Hyperdrive per request, picks the mailer, and hands the request to the router.",
+      "file": "packages/identity/src/platform/worker/zzProbeStray.ts",
+      "subject": "zzProbeStray.ts"
+    },
+    {
+      "kind": "structure",
+      "ruleName": "components/naming",
+      "message": "The concept name in front of the stereotype is kebab-case here — lowercase words joined by hyphens.",
+      "file": "packages/components/zzProbeStray.ts",
+      "subject": "zzProbeStray"
+    },
+    {
+      "kind": "structure",
+      "ruleName": "components/layout",
+      "message": "@org/components holds two trees: primitives/ (atoms) and patterns/ (molecules and organisms), plus the providers/, the test harness and the Storybook config. A new folder here is a new tier — declare it deliberately.",
+      "file": "packages/components/zzProbeStray.ts",
+      "subject": "zzProbeStray.ts"
+    },
+    {
+      "kind": "structure",
+      "ruleName": "components/primitives/naming",
+      "message": "The concept name in front of the stereotype is kebab-case here — lowercase words joined by hyphens.",
+      "file": "packages/components/primitives/zzProbeStray.ts",
+      "subject": "zzProbeStray"
+    },
+    {
+      "kind": "structure",
+      "ruleName": "components/primitives/layout",
+      "message": "primitives/ wraps the third-party visual libraries so their prop surface is encapsulated. Every primitive is explicit props and closed unions mapped through literal class tables — no class, no style, no rest-prop spread. A compound primitive is a folder named for it.",
+      "file": "packages/components/primitives/zzProbeStray.ts",
+      "subject": "zzProbeStray.ts"
+    },
+    {
+      "kind": "structure",
+      "ruleName": "components/primitives/*/naming",
+      "message": "The concept name in front of the stereotype is kebab-case here — lowercase words joined by hyphens.",
+      "file": "packages/components/primitives/zz/zzProbeStray.ts",
+      "subject": "zzProbeStray"
+    },
+    {
+      "kind": "structure",
+      "ruleName": "components/patterns/naming",
+      "message": "The concept name in front of the stereotype is kebab-case here — lowercase words joined by hyphens.",
+      "file": "packages/components/patterns/zzProbeStray.ts",
+      "subject": "zzProbeStray"
+    },
+    {
+      "kind": "structure",
+      "ruleName": "components/patterns/layout",
+      "message": "patterns/ composes primitives into molecules and organisms. It consumes the third-party libraries only through primitives/, and it never reaches into a feature.",
+      "file": "packages/components/patterns/zzProbeStray.ts",
+      "subject": "zzProbeStray.ts"
+    },
+    {
+      "kind": "structure",
+      "ruleName": "components/providers/naming",
+      "message": "The concept name in front of the stereotype is kebab-case here — lowercase words joined by hyphens.",
+      "file": "packages/components/providers/zzProbeStray.ts",
+      "subject": "zzProbeStray"
+    },
+    {
+      "kind": "structure",
+      "ruleName": "components/providers/layout",
+      "message": "providers/ holds the context the component tree reads — the theme.",
+      "file": "packages/components/providers/zzProbeStray.ts",
+      "subject": "zzProbeStray.ts"
+    },
+    {
+      "kind": "structure",
+      "ruleName": "components/test/naming",
+      "message": "The concept name in front of the stereotype is kebab-case here — lowercase words joined by hyphens.",
+      "file": "packages/components/test/zzProbeStray.ts",
+      "subject": "zzProbeStray"
+    },
+    {
+      "kind": "structure",
+      "ruleName": "components/test/layout",
+      "message": "test/ holds the harness every component test loads before it runs, and the recorder a test hands a component in place of a callback.",
+      "file": "packages/components/test/zzProbeStray.ts",
+      "subject": "zzProbeStray.ts"
+    },
+    {
+      "kind": "structure",
+      "ruleName": "components/.storybook/naming",
+      "message": "The concept name in front of the stereotype is kebab-case here — lowercase words joined by hyphens.",
+      "file": "packages/components/.storybook/zzProbeStray.ts",
+      "subject": "zzProbeStray"
+    },
+    {
+      "kind": "structure",
+      "ruleName": "components/.storybook/layout",
+      "message": "This folder does not admit that file.",
+      "file": "packages/components/.storybook/zzProbeStray.ts",
+      "subject": "zzProbeStray.ts"
+    },
+    {
+      "kind": "structure",
+      "ruleName": "web/naming",
+      "message": "The concept name in front of the stereotype is kebab-case here — lowercase words joined by hyphens.",
+      "file": "packages/web/zzProbeStray.ts",
+      "subject": "zzProbeStray"
+    },
+    {
+      "kind": "structure",
+      "ruleName": "web/layout",
+      "message": "packages/web is the SvelteKit renderer: src/ holds the routes and hooks, features/ the MVVM tiers, services/ the Model, test/ the harnesses. There is no fifth folder — a new one is a new tier.",
+      "file": "packages/web/zzProbeStray.ts",
+      "subject": "zzProbeStray.ts"
+    },
+    {
+      "kind": "structure",
+      "ruleName": "web/features/naming",
+      "message": "The concept name in front of the stereotype is kebab-case here — lowercase words joined by hyphens.",
+      "file": "packages/web/features/zzProbeStray.ts",
+      "subject": "zzProbeStray"
+    },
+    {
+      "kind": "structure",
+      "ruleName": "web/features/layout",
+      "message": "Files in packages/web/features/** carry a view-tier stereotype (ADR-0026): a View is *.view.svelte, all behaviour is *.view-model.ts, and tests are *.test.ts. There is no presenter tier.",
+      "file": "packages/web/features/zzProbeStray.ts",
+      "subject": "zzProbeStray.ts"
+    },
+    {
+      "kind": "structure",
+      "ruleName": "web/features/{feature}/naming-folder",
+      "message": "A feature folder is kebab-case, named after the feature. The one exception is __root, the chrome every route shares.",
+      "file": "packages/web/features/zzProbeStray/zzprobe.ts",
+      "subject": "zzProbeStray"
+    },
+    {
+      "kind": "structure",
+      "ruleName": "web/features/{feature}/layout",
+      "message": "Files in packages/web/features/** carry a view-tier stereotype (ADR-0026): *.view.svelte, *.view-model.ts, or *.test.ts. There is no presenter tier.",
+      "file": "packages/web/features/zzProbeStray/zzprobe.ts",
+      "subject": "zzprobe.ts"
+    },
+    {
+      "kind": "structure",
+      "ruleName": "web/features/{feature}/naming",
+      "message": "A feature folder is kebab-case, named after the feature. The one exception is __root, the chrome every route shares.",
+      "file": "packages/web/features/alpha/zzProbeStray.ts",
+      "subject": "zzProbeStray"
+    },
+    {
+      "kind": "structure",
+      "ruleName": "web/features/{feature}/layout",
+      "message": "Files in packages/web/features/** carry a view-tier stereotype (ADR-0026): *.view.svelte, *.view-model.ts, or *.test.ts. There is no presenter tier.",
+      "file": "packages/web/features/alpha/zzProbeStray.ts",
+      "subject": "zzProbeStray.ts"
+    },
+    {
+      "kind": "structure",
+      "ruleName": "web/features/{feature}/__tests__/naming",
+      "message": "A feature folder is kebab-case, named after the feature. The one exception is __root, the chrome every route shares.",
+      "file": "packages/web/features/alpha/__tests__/zzProbeStray.ts",
+      "subject": "zzProbeStray"
+    },
+    {
+      "kind": "structure",
+      "ruleName": "web/features/{feature}/__tests__/layout",
+      "message": "__tests__/ holds a feature's integration tests, *.integration.test.ts, and the test-*-page.svelte each one renders: the feature's Views composed as their route composes them, with MSW standing in for the prefetch.",
+      "file": "packages/web/features/alpha/__tests__/zzProbeStray.ts",
+      "subject": "zzProbeStray.ts"
+    },
+    {
+      "kind": "structure",
+      "ruleName": "web/features/{feature}/**/naming",
+      "message": "A feature folder is kebab-case, named after the feature. The one exception is __root, the chrome every route shares.",
+      "file": "packages/web/features/alpha/deep/zzProbeStray.ts",
+      "subject": "zzProbeStray"
+    },
+    {
+      "kind": "structure",
+      "ruleName": "web/features/{feature}/**/layout",
+      "message": "This folder does not admit that file.",
+      "file": "packages/web/features/alpha/deep/zzProbeStray.ts",
+      "subject": "zzProbeStray.ts"
+    },
+    {
+      "kind": "structure",
+      "ruleName": "web/src/naming",
+      "message": "A file under src/ is kebab-case, or one of SvelteKit's route files: +page, +layout, +error, +server.",
+      "file": "packages/web/src/zzProbeStray.ts",
+      "subject": "zzProbeStray"
+    },
+    {
+      "kind": "structure",
+      "ruleName": "web/src/**/naming",
+      "message": "A file under src/ is kebab-case, or one of SvelteKit's route files: +page, +layout, +error, +server.",
+      "file": "packages/web/src/deep/zzProbeStray.ts",
+      "subject": "zzProbeStray"
+    },
+    {
+      "kind": "structure",
+      "ruleName": "web/services/naming",
+      "message": "The concept name in front of the stereotype is kebab-case here — lowercase words joined by hyphens.",
+      "file": "packages/web/services/zzProbeStray.ts",
+      "subject": "zzProbeStray"
+    },
+    {
+      "kind": "structure",
+      "ruleName": "web/services/layout",
+      "message": "services/ is the Model: the API atoms, the transport, the reactivity keys, the formatters, and the bridge that hands atoms to Svelte. It is the innermost tier and knows nothing about the features that read it.",
+      "file": "packages/web/services/zzProbeStray.ts",
+      "subject": "zzProbeStray.ts"
+    },
+    {
+      "kind": "structure",
+      "ruleName": "web/services/atom/naming",
+      "message": "The concept name in front of the stereotype is kebab-case here — lowercase words joined by hyphens.",
+      "file": "packages/web/services/atom/zzProbeStray.ts",
+      "subject": "zzProbeStray"
+    },
+    {
+      "kind": "structure",
+      "ruleName": "web/services/atom/layout",
+      "message": "atom/ is the framework-free kernel: the API atoms and their transport, the reactivity keys, form validation, the notification and navigation seams, and dehydration.",
+      "file": "packages/web/services/atom/zzProbeStray.ts",
+      "subject": "zzProbeStray.ts"
+    },
+    {
+      "kind": "structure",
+      "ruleName": "web/services/data-access/naming",
+      "message": "The concept name in front of the stereotype is kebab-case here — lowercase words joined by hyphens.",
+      "file": "packages/web/services/data-access/zzProbeStray.ts",
+      "subject": "zzProbeStray"
+    },
+    {
+      "kind": "structure",
+      "ruleName": "web/services/data-access/layout",
+      "message": "data-access/ binds each feature's slice of the API to query and mutation atoms.",
+      "file": "packages/web/services/data-access/zzProbeStray.ts",
+      "subject": "zzProbeStray.ts"
+    },
+    {
+      "kind": "structure",
+      "ruleName": "web/services/format/naming",
+      "message": "The concept name in front of the stereotype is kebab-case here — lowercase words joined by hyphens.",
+      "file": "packages/web/services/format/zzProbeStray.ts",
+      "subject": "zzProbeStray"
+    },
+    {
+      "kind": "structure",
+      "ruleName": "web/services/format/layout",
+      "message": "format/ holds the presentation helpers a ViewModel formats values with.",
+      "file": "packages/web/services/format/zzProbeStray.ts",
+      "subject": "zzProbeStray.ts"
+    },
+    {
+      "kind": "structure",
+      "ruleName": "web/services/bridge/naming",
+      "message": "The concept name in front of the stereotype is kebab-case here — lowercase words joined by hyphens.",
+      "file": "packages/web/services/bridge/zzProbeStray.ts",
+      "subject": "zzProbeStray"
+    },
+    {
+      "kind": "structure",
+      "ruleName": "web/test/naming",
+      "message": "The concept name in front of the stereotype is kebab-case here — lowercase words joined by hyphens.",
+      "file": "packages/web/test/zzProbeStray.ts",
+      "subject": "zzProbeStray"
+    },
+    {
+      "kind": "structure",
+      "ruleName": "web/test/layout",
+      "message": "test/ holds the harnesses: the jsdom setup, the atom registry, the integration harness, MSW handlers and fixtures.",
+      "file": "packages/web/test/zzProbeStray.ts",
+      "subject": "zzProbeStray.ts"
+    },
+    {
+      "kind": "structure",
+      "ruleName": "web/test/fixtures/naming",
+      "message": "The concept name in front of the stereotype is kebab-case here — lowercase words joined by hyphens.",
+      "file": "packages/web/test/fixtures/zzProbeStray.ts",
+      "subject": "zzProbeStray"
+    },
+    {
+      "kind": "structure",
+      "ruleName": "web/test/handlers/naming",
+      "message": "The concept name in front of the stereotype is kebab-case here — lowercase words joined by hyphens.",
+      "file": "packages/web/test/handlers/zzProbeStray.ts",
+      "subject": "zzProbeStray"
+    },
+    {
+      "kind": "structure",
+      "ruleName": "web/test/bridge/naming",
+      "message": "The concept name in front of the stereotype is kebab-case here — lowercase words joined by hyphens.",
+      "file": "packages/web/test/bridge/zzProbeStray.ts",
+      "subject": "zzProbeStray"
+    },
+    {
+      "kind": "structure",
+      "ruleName": "web/test/bridge/layout",
+      "message": "test/bridge/ and test/navigation/ hold the probe components the bridge's and the navigation bridge's own tests render.",
+      "file": "packages/web/test/bridge/zzProbeStray.ts",
+      "subject": "zzProbeStray.ts"
+    },
+    {
+      "kind": "structure",
+      "ruleName": "web/test/kit/naming",
+      "message": "The concept name in front of the stereotype is kebab-case here — lowercase words joined by hyphens.",
+      "file": "packages/web/test/kit/zzProbeStray.ts",
+      "subject": "zzProbeStray"
+    },
+    {
+      "kind": "structure",
+      "ruleName": "web/test/kit/layout",
+      "message": "This folder does not admit that file.",
+      "file": "packages/web/test/kit/zzProbeStray.ts",
+      "subject": "zzProbeStray.ts"
+    }
+  ],
+  "fingerprints": [
+    "import|repo/deny-0|packages/zzprobe/anywhere.ts|deep/zz.test.ts",
+    "import|repo/deny-1|packages/zzprobe/anywhere.ts|deep/node_modules/@effect/sql-pg/deep",
+    "import|repo/deny-2|packages/zzprobe/anywhere.ts|deep/node_modules/effect/dist/rpc/deep",
+    "import|repo/deny-3|packages/zzprobe/anywhere.ts|deep/node_modules/alchemy/deep",
+    "import|repo/deny-4|packages/zzprobe/anywhere.ts|deep/node_modules/@alchemy.run/deep",
+    "import|repo/deny-5|packages/zzprobe/anywhere.ts|deep/node_modules/better-auth/deep",
+    "import|repo/deny-6|packages/zzprobe/anywhere.ts|deep/node_modules/@better-auth/deep",
+    "import|repo/deny-7|packages/zzprobe/anywhere.ts|deep/node_modules/bits-ui/deep",
+    "import|repo/deny-8|packages/zzprobe/anywhere.ts|deep/node_modules/@lucide/svelte/deep",
+    "import|repo/deny-9|packages/zzprobe/anywhere.ts|deep/node_modules/svelte-sonner/deep",
+    "import|repo/deny-10|packages/zzprobe/anywhere.ts|deep/node_modules/@cloudflare/workers-types/deep",
+    "export|no-effect-namespace-imports|packages/zzprobe/anywhere.ts|deep/node_modules/effect/dist/index.js#Effect",
+    "surface|contracts/surface-0|packages/contracts/zzprobe.ts|default",
+    "import|contracts/imports|packages/contracts/zzprobe.ts|packages/zzprobe/nowhere.ts",
+    "surface|infra/vitest.config.ts/surface-0|packages/infra/vitest.config.ts|",
+    "import|infra/vitest.config.ts/imports|packages/infra/vitest.config.ts|packages/zzprobe/nowhere.ts",
+    "surface|infra/src/*.test.ts/surface-0|packages/infra/src/zz.test.ts|",
+    "import|infra/src/*.test.ts/imports|packages/infra/src/zz.test.ts|packages/zzprobe/nowhere.ts",
+    "surface|infra/smoke/*.smoke.test.ts/surface-0|packages/infra/smoke/zz.smoke.test.ts|",
+    "import|infra/smoke/*.smoke.test.ts/imports|packages/infra/smoke/zz.smoke.test.ts|packages/zzprobe/nowhere.ts",
+    "structure|infra/layout|packages/infra/zzprobe.ts|zzprobe.ts",
+    "surface|infra/surface-0|packages/infra/zzprobe.ts|default",
+    "import|infra/imports|packages/infra/zzprobe.ts|packages/zzprobe/nowhere.ts",
+    "import|infra/imported-by|packages/zzprobe/outsider.ts|packages/infra/zzprobe.ts",
+    "import|identity/src/auth/imported-by|packages/zzprobe/outsider.ts|packages/identity/src/auth/zzprobe.ts",
+    "import|identity/src/http/imported-by|packages/zzprobe/outsider.ts|packages/identity/src/http/zzprobe.ts",
+    "import|identity/src/mail/imported-by|packages/zzprobe/outsider.ts|packages/identity/src/mail/zzprobe.ts",
+    "import|identity/src/pages/imported-by|packages/zzprobe/outsider.ts|packages/identity/src/pages/zzprobe.ts",
+    "import|identity/src/seed/identity-seed.ts/imported-by|packages/zzprobe/outsider.ts|packages/identity/src/seed/identity-seed.ts",
+    "import|identity/src/seed/seed-client.ts/imported-by|packages/zzprobe/outsider.ts|packages/identity/src/seed/seed-client.ts",
+    "import|identity/src/scripts/imported-by|packages/zzprobe/outsider.ts|packages/identity/src/scripts/zzprobe.ts",
+    "import|identity/src/test-utils/imported-by|packages/zzprobe/outsider.ts|packages/identity/src/test-utils/zzprobe.ts",
+    "import|identity/src/platform/imported-by|packages/zzprobe/outsider.ts|packages/identity/src/platform/zzprobe.ts",
+    "surface|identity/vitest.config.ts/surface-0|packages/identity/vitest.config.ts|",
+    "import|identity/vitest.config.ts/imports|packages/identity/vitest.config.ts|packages/zzprobe/nowhere.ts",
+    "surface|identity/src/auth/*.integration.test.ts/surface-0|packages/identity/src/auth/zz.integration.test.ts|",
+    "import|identity/src/auth/*.integration.test.ts/imports|packages/identity/src/auth/zz.integration.test.ts|packages/zzprobe/nowhere.ts",
+    "surface|identity/src/auth/id-token-claims.test.ts/surface-0|packages/identity/src/auth/id-token-claims.test.ts|",
+    "import|identity/src/auth/id-token-claims.test.ts/imports|packages/identity/src/auth/id-token-claims.test.ts|packages/zzprobe/nowhere.ts",
+    "structure|identity/src/auth/layout|packages/identity/src/auth/zzprobe.ts|zzprobe.ts",
+    "import|identity/src/auth/imports|packages/identity/src/auth/zzprobe.ts|packages/zzprobe/nowhere.ts",
+    "surface|identity/src/http/*.test.ts/surface-0|packages/identity/src/http/zz.test.ts|",
+    "import|identity/src/http/*.test.ts/imports|packages/identity/src/http/zz.test.ts|packages/zzprobe/nowhere.ts",
+    "surface|identity/src/mail/*.integration.test.ts/surface-0|packages/identity/src/mail/zz.integration.test.ts|",
+    "surface|identity/src/mail/*.test.ts/surface-0|packages/identity/src/mail/zz.integration.test.ts|",
+    "import|identity/src/mail/*.integration.test.ts/imports|packages/identity/src/mail/zz.integration.test.ts|packages/zzprobe/nowhere.ts",
+    "surface|identity/src/mail/*.test.ts/surface-0|packages/identity/src/mail/zz.test.ts|",
+    "import|identity/src/mail/*.test.ts/imports|packages/identity/src/mail/zz.test.ts|packages/zzprobe/nowhere.ts",
+    "surface|identity/src/pages/*.test.ts/surface-0|packages/identity/src/pages/zz.test.ts|",
+    "import|identity/src/pages/*.test.ts/imports|packages/identity/src/pages/zz.test.ts|packages/zzprobe/nowhere.ts",
+    "surface|identity/src/seed/*.integration.test.ts/surface-0|packages/identity/src/seed/zz.integration.test.ts|",
+    "import|identity/src/seed/*.integration.test.ts/imports|packages/identity/src/seed/zz.integration.test.ts|packages/zzprobe/nowhere.ts",
+    "surface|identity/src/seed/identity-seed.test.ts/surface-0|packages/identity/src/seed/identity-seed.test.ts|",
+    "import|identity/src/seed/identity-seed.test.ts/imports|packages/identity/src/seed/identity-seed.test.ts|packages/zzprobe/nowhere.ts",
+    "structure|identity/src/scripts/layout|packages/identity/src/scripts/zzprobe.ts|zzprobe.ts",
+    "import|identity/src/scripts/imports|packages/identity/src/scripts/zzprobe.ts|packages/zzprobe/nowhere.ts",
+    "structure|identity/src/test-utils/layout|packages/identity/src/test-utils/zzprobe.ts|zzprobe.ts",
+    "import|identity/src/test-utils/imports|packages/identity/src/test-utils/zzprobe.ts|packages/zzprobe/nowhere.ts",
+    "structure|identity/src/platform/worker/layout|packages/identity/src/platform/worker/zzprobe.ts|zzprobe.ts",
+    "surface|identity/src/platform/worker/surface-0|packages/identity/src/platform/worker/zzprobe.ts|",
+    "import|identity/src/platform/worker/imports|packages/identity/src/platform/worker/zzprobe.ts|packages/zzprobe/nowhere.ts",
+    "structure|identity/layout|packages/identity/zzprobe.ts|zzprobe.ts",
+    "surface|identity/surface-0|packages/identity/zzprobe.ts|default",
+    "import|identity/imports|packages/identity/zzprobe.ts|packages/zzprobe/nowhere.ts",
+    "surface|components/vite.config.ts/surface-0|packages/components/vite.config.ts|zzProbeMember",
+    "import|components/vite.config.ts/imports|packages/components/vite.config.ts|packages/zzprobe/nowhere.ts",
+    "import|components/primitives/*.stories.svelte/imports|packages/components/primitives/zz.stories.svelte|packages/zzprobe/nowhere.ts",
+    "surface|components/primitives/*.test.ts/surface-0|packages/components/primitives/zz.test.ts|",
+    "import|components/primitives/*.test.ts/imports|packages/components/primitives/zz.test.ts|packages/zzprobe/nowhere.ts",
+    "import|components/primitives/*/*.stories.svelte/imports|packages/components/primitives/zz/zz.stories.svelte|packages/zzprobe/nowhere.ts",
+    "surface|components/primitives/*/*.test.ts/surface-0|packages/components/primitives/zz/zz.test.ts|",
+    "import|components/primitives/*/*.test.ts/imports|packages/components/primitives/zz/zz.test.ts|packages/zzprobe/nowhere.ts",
+    "structure|components/primitives/layout|packages/components/primitives/zzprobe.ts|zzprobe.ts",
+    "import|components/primitives/imports|packages/components/primitives/zzprobe.ts|packages/zzprobe/nowhere.ts",
+    "import|components/patterns/*.stories.svelte/imports|packages/components/patterns/zz.stories.svelte|packages/zzprobe/nowhere.ts",
+    "surface|components/patterns/*.test.ts/surface-0|packages/components/patterns/zz.test.ts|",
+    "import|components/patterns/*.test.ts/imports|packages/components/patterns/zz.test.ts|packages/zzprobe/nowhere.ts",
+    "structure|components/patterns/layout|packages/components/patterns/zzprobe.ts|zzprobe.ts",
+    "import|components/patterns/imports|packages/components/patterns/zzprobe.ts|packages/zzprobe/nowhere.ts",
+    "surface|components/providers/*.test.ts/surface-0|packages/components/providers/zz.test.ts|",
+    "import|components/providers/*.test.ts/imports|packages/components/providers/zz.test.ts|packages/zzprobe/nowhere.ts",
+    "structure|components/test/layout|packages/components/test/zzprobe.ts|zzprobe.ts",
+    "import|components/test/imports|packages/components/test/zzprobe.ts|packages/zzprobe/nowhere.ts",
+    "structure|components/.storybook/layout|packages/components/.storybook/zzprobe.ts|zzprobe.ts",
+    "import|components/.storybook/imports|packages/components/.storybook/zzprobe.ts|packages/zzprobe/nowhere.ts",
+    "structure|components/layout|packages/components/zzprobe.ts|zzprobe.ts",
+    "surface|components/surface-0|packages/components/zzprobe.ts|default",
+    "member|components/members-0|packages/components/zzprobe.ts|class",
+    "import|components/imports|packages/components/zzprobe.ts|packages/zzprobe/nowhere.ts",
+    "member|web/features/{feature}/*.view.svelte/members-0|packages/web/features/alpha/zz.view.svelte|$state",
+    "import|web/features/{feature}/*.view.svelte/imports|packages/web/features/alpha/zz.view.svelte|packages/zzprobe/nowhere.ts",
+    "import|web/features/{feature}/*.view.svelte/imports|packages/web/features/alpha/zz.view.svelte|deep/effect/deep/Effect.js",
+    "import|web/features/{feature}/*.view.svelte/deny-0|packages/web/features/alpha/zz.view.svelte|deep/effect/deep/Effect.js",
+    "import|web/features/{feature}/*.view.svelte/imports|packages/web/features/alpha/zz.view.svelte|deep/effect/deep/Stream.js",
+    "import|web/features/{feature}/*.view.svelte/deny-1|packages/web/features/alpha/zz.view.svelte|deep/effect/deep/Stream.js",
+    "import|web/features/{feature}/*.view.svelte/imports|packages/web/features/alpha/zz.view.svelte|deep/effect/deep/Fiber.js",
+    "import|web/features/{feature}/*.view.svelte/deny-2|packages/web/features/alpha/zz.view.svelte|deep/effect/deep/Fiber.js",
+    "import|web/features/{feature}/*.view.svelte/imports|packages/web/features/alpha/zz.view.svelte|deep/effect/deep/Ref.js",
+    "import|web/features/{feature}/*.view.svelte/deny-3|packages/web/features/alpha/zz.view.svelte|deep/effect/deep/Ref.js",
+    "import|web/features/{feature}/*.view.svelte/imports|packages/web/features/alpha/zz.view.svelte|deep/effect/deep/SubscriptionRef.js",
+    "import|web/features/{feature}/*.view.svelte/deny-4|packages/web/features/alpha/zz.view.svelte|deep/effect/deep/SubscriptionRef.js",
+    "import|web/features/{feature}/*.view.svelte/imports|packages/web/features/alpha/zz.view.svelte|deep/effect/deep/Layer.js",
+    "import|web/features/{feature}/*.view.svelte/deny-5|packages/web/features/alpha/zz.view.svelte|deep/effect/deep/Layer.js",
+    "import|web/features/{feature}/*.view.svelte/imports|packages/web/features/alpha/zz.view.svelte|deep/effect/deep/Scope.js",
+    "import|web/features/{feature}/*.view.svelte/deny-6|packages/web/features/alpha/zz.view.svelte|deep/effect/deep/Scope.js",
+    "import|web/features/{feature}/*.view.svelte/imports|packages/web/features/alpha/zz.view.svelte|deep/effect/deep/Runtime.js",
+    "import|web/features/{feature}/*.view.svelte/deny-7|packages/web/features/alpha/zz.view.svelte|deep/effect/deep/Runtime.js",
+    "import|web/features/{feature}/*.view.svelte/imports|packages/web/features/alpha/zz.view.svelte|deep/effect/deep/ManagedRuntime.js",
+    "import|web/features/{feature}/*.view.svelte/deny-8|packages/web/features/alpha/zz.view.svelte|deep/effect/deep/ManagedRuntime.js",
+    "import|web/features/{feature}/*.view.svelte/imports|packages/web/features/alpha/zz.view.svelte|deep/effect/deep/Cause.js",
+    "import|web/features/{feature}/*.view.svelte/deny-9|packages/web/features/alpha/zz.view.svelte|deep/effect/deep/Cause.js",
+    "import|web/features/{feature}/*.view.svelte/imports|packages/web/features/alpha/zz.view.svelte|deep/effect/deep/Exit.js",
+    "import|web/features/{feature}/*.view.svelte/deny-10|packages/web/features/alpha/zz.view.svelte|deep/effect/deep/Exit.js",
+    "import|web/features/{feature}/*.view.svelte/imports|packages/web/features/alpha/zz.view.svelte|deep/effect/deep/Match.js",
+    "import|web/features/{feature}/*.view.svelte/deny-11|packages/web/features/alpha/zz.view.svelte|deep/effect/deep/Match.js",
+    "member|web/features/{feature}/*.view-model.ts/members-0|packages/web/features/alpha/zz.view-model.ts|runPromise",
+    "import|web/features/{feature}/*.view-model.ts/imports|packages/web/features/alpha/zz.view-model.ts|packages/zzprobe/nowhere.ts",
+    "import|web/features/{feature}/*.view-model.ts/imports|packages/web/features/alpha/zz.view-model.ts|zz/effect/Effect",
+    "surface|web/features/{feature}/*.view-model.test.ts/surface-0|packages/web/features/alpha/zz.view-model.test.ts|",
+    "import|web/features/{feature}/*.view-model.test.ts/imports|packages/web/features/alpha/zz.view-model.test.ts|packages/zzprobe/nowhere.ts",
+    "surface|web/features/{feature}/*.view.test.ts/surface-0|packages/web/features/alpha/zz.view.test.ts|",
+    "import|web/features/{feature}/*.view.test.ts/imports|packages/web/features/alpha/zz.view.test.ts|packages/zzprobe/nowhere.ts",
+    "surface|web/features/{feature}/__tests__/*.integration.test.ts/surface-0|packages/web/features/alpha/__tests__/zz.integration.test.ts|",
+    "import|web/features/{feature}/__tests__/*.integration.test.ts/imports|packages/web/features/alpha/__tests__/zz.integration.test.ts|packages/zzprobe/nowhere.ts",
+    "import|web/features/{feature}/__tests__/test-*-page.svelte/imports|packages/web/features/alpha/__tests__/test-zz-page.svelte|packages/zzprobe/nowhere.ts",
+    "member|web/features/{feature}/**/*.view.svelte/members-0|packages/web/features/alpha/deep/zz.view.svelte|$state",
+    "import|web/features/{feature}/**/*.view.svelte/imports|packages/web/features/alpha/deep/zz.view.svelte|packages/zzprobe/nowhere.ts",
+    "import|web/features/{feature}/**/*.view.svelte/imports|packages/web/features/alpha/deep/zz.view.svelte|deep/effect/deep/Effect.js",
+    "import|web/features/{feature}/**/*.view.svelte/deny-0|packages/web/features/alpha/deep/zz.view.svelte|deep/effect/deep/Effect.js",
+    "import|web/features/{feature}/**/*.view.svelte/imports|packages/web/features/alpha/deep/zz.view.svelte|deep/effect/deep/Stream.js",
+    "import|web/features/{feature}/**/*.view.svelte/deny-1|packages/web/features/alpha/deep/zz.view.svelte|deep/effect/deep/Stream.js",
+    "import|web/features/{feature}/**/*.view.svelte/imports|packages/web/features/alpha/deep/zz.view.svelte|deep/effect/deep/Fiber.js",
+    "import|web/features/{feature}/**/*.view.svelte/deny-2|packages/web/features/alpha/deep/zz.view.svelte|deep/effect/deep/Fiber.js",
+    "import|web/features/{feature}/**/*.view.svelte/imports|packages/web/features/alpha/deep/zz.view.svelte|deep/effect/deep/Ref.js",
+    "import|web/features/{feature}/**/*.view.svelte/deny-3|packages/web/features/alpha/deep/zz.view.svelte|deep/effect/deep/Ref.js",
+    "import|web/features/{feature}/**/*.view.svelte/imports|packages/web/features/alpha/deep/zz.view.svelte|deep/effect/deep/SubscriptionRef.js",
+    "import|web/features/{feature}/**/*.view.svelte/deny-4|packages/web/features/alpha/deep/zz.view.svelte|deep/effect/deep/SubscriptionRef.js",
+    "import|web/features/{feature}/**/*.view.svelte/imports|packages/web/features/alpha/deep/zz.view.svelte|deep/effect/deep/Layer.js",
+    "import|web/features/{feature}/**/*.view.svelte/deny-5|packages/web/features/alpha/deep/zz.view.svelte|deep/effect/deep/Layer.js",
+    "import|web/features/{feature}/**/*.view.svelte/imports|packages/web/features/alpha/deep/zz.view.svelte|deep/effect/deep/Scope.js",
+    "import|web/features/{feature}/**/*.view.svelte/deny-6|packages/web/features/alpha/deep/zz.view.svelte|deep/effect/deep/Scope.js",
+    "import|web/features/{feature}/**/*.view.svelte/imports|packages/web/features/alpha/deep/zz.view.svelte|deep/effect/deep/Runtime.js",
+    "import|web/features/{feature}/**/*.view.svelte/deny-7|packages/web/features/alpha/deep/zz.view.svelte|deep/effect/deep/Runtime.js",
+    "import|web/features/{feature}/**/*.view.svelte/imports|packages/web/features/alpha/deep/zz.view.svelte|deep/effect/deep/ManagedRuntime.js",
+    "import|web/features/{feature}/**/*.view.svelte/deny-8|packages/web/features/alpha/deep/zz.view.svelte|deep/effect/deep/ManagedRuntime.js",
+    "import|web/features/{feature}/**/*.view.svelte/imports|packages/web/features/alpha/deep/zz.view.svelte|deep/effect/deep/Cause.js",
+    "import|web/features/{feature}/**/*.view.svelte/deny-9|packages/web/features/alpha/deep/zz.view.svelte|deep/effect/deep/Cause.js",
+    "import|web/features/{feature}/**/*.view.svelte/imports|packages/web/features/alpha/deep/zz.view.svelte|deep/effect/deep/Exit.js",
+    "import|web/features/{feature}/**/*.view.svelte/deny-10|packages/web/features/alpha/deep/zz.view.svelte|deep/effect/deep/Exit.js",
+    "import|web/features/{feature}/**/*.view.svelte/imports|packages/web/features/alpha/deep/zz.view.svelte|deep/effect/deep/Match.js",
+    "import|web/features/{feature}/**/*.view.svelte/deny-11|packages/web/features/alpha/deep/zz.view.svelte|deep/effect/deep/Match.js",
+    "member|web/features/{feature}/**/*.view-model.ts/members-0|packages/web/features/alpha/deep/zz.view-model.ts|runPromise",
+    "import|web/features/{feature}/**/*.view-model.ts/imports|packages/web/features/alpha/deep/zz.view-model.ts|packages/zzprobe/nowhere.ts",
+    "import|web/features/{feature}/**/*.view-model.ts/imports|packages/web/features/alpha/deep/zz.view-model.ts|zz/effect/Effect",
+    "surface|web/features/{feature}/**/*.view-model.test.ts/surface-0|packages/web/features/alpha/deep/zz.view-model.test.ts|",
+    "import|web/features/{feature}/**/*.view-model.test.ts/imports|packages/web/features/alpha/deep/zz.view-model.test.ts|packages/zzprobe/nowhere.ts",
+    "surface|web/features/{feature}/**/*.view.test.ts/surface-0|packages/web/features/alpha/deep/zz.view.test.ts|",
+    "import|web/features/{feature}/**/*.view.test.ts/imports|packages/web/features/alpha/deep/zz.view.test.ts|packages/zzprobe/nowhere.ts",
+    "surface|web/vite.config.ts/surface-0|packages/web/vite.config.ts|zzProbeMember",
+    "import|web/vite.config.ts/imports|packages/web/vite.config.ts|packages/zzprobe/nowhere.ts",
+    "surface|web/src/hooks.server.test.ts/surface-0|packages/web/src/hooks.server.test.ts|",
+    "import|web/src/hooks.server.test.ts/imports|packages/web/src/hooks.server.test.ts|packages/zzprobe/nowhere.ts",
+    "import|web/src/imports|packages/web/src/zzprobe.ts|packages/zzprobe/nowhere.ts",
+    "surface|web/services/atom/*-bridge.test.ts/surface-0|packages/web/services/atom/zz-bridge.test.ts|",
+    "import|web/services/atom/*-bridge.test.ts/imports|packages/web/services/atom/zz-bridge.test.ts|packages/zzprobe/nowhere.ts",
+    "surface|web/services/atom/*.shared.test.ts/surface-0|packages/web/services/atom/zz.shared.test.ts|",
+    "import|web/services/atom/*.shared.test.ts/imports|packages/web/services/atom/zz.shared.test.ts|packages/zzprobe/nowhere.ts",
+    "surface|web/services/data-access/*.server.test.ts/surface-0|packages/web/services/data-access/zz.server.test.ts|",
+    "import|web/services/data-access/*.server.test.ts/imports|packages/web/services/data-access/zz.server.test.ts|packages/zzprobe/nowhere.ts",
+    "surface|web/services/bridge/*.test.ts/surface-0|packages/web/services/bridge/zz.test.ts|",
+    "import|web/services/bridge/*.test.ts/imports|packages/web/services/bridge/zz.test.ts|packages/zzprobe/nowhere.ts",
+    "structure|web/services/layout|packages/web/services/zzprobe.ts|zzprobe.ts",
+    "import|web/services/imports|packages/web/services/zzprobe.ts|packages/zzprobe/nowhere.ts",
+    "surface|web/test/typed-handler.test.ts/surface-0|packages/web/test/typed-handler.test.ts|",
+    "import|web/test/typed-handler.test.ts/imports|packages/web/test/typed-handler.test.ts|packages/zzprobe/nowhere.ts",
+    "surface|web/test/fixtures/*.test.ts/surface-0|packages/web/test/fixtures/zz.test.ts|",
+    "import|web/test/fixtures/*.test.ts/imports|packages/web/test/fixtures/zz.test.ts|packages/zzprobe/nowhere.ts",
+    "structure|web/test/layout|packages/web/test/zzprobe.ts|zzprobe.ts",
+    "import|web/test/imports|packages/web/test/zzprobe.ts|packages/zzprobe/nowhere.ts",
+    "structure|web/layout|packages/web/zzprobe.ts|zzprobe.ts",
+    "surface|web/surface-0|packages/web/zzprobe.ts|default",
+    "import|web/imports|packages/web/zzprobe.ts|packages/zzprobe/nowhere.ts",
+    "member|web/services/atom/*.shared.ts/members-0|packages/web/services/atom/zz.shared.ts|runPromise",
+    "import|web/services/imports|packages/web/services/atom/zz.shared.ts|zz/effect/Effect",
+    "member|web/services/data-access/*.atoms.ts/members-0|packages/web/services/data-access/zz.atoms.ts|runPromise",
+    "import|web/services/imports|packages/web/services/data-access/zz.atoms.ts|zz/effect/Effect",
+    "member|web/services/format/*.shared.ts/members-0|packages/web/services/format/zz.shared.ts|runPromise",
+    "import|web/services/imports|packages/web/services/format/zz.shared.ts|zz/effect/Effect",
+    "surface|contracts/vitest.config.ts/surface-0|packages/contracts/vitest.config.ts|",
+    "surface|infra/alchemy.run.ts/surface-0|packages/infra/alchemy.run.ts|",
+    "surface|identity/src/test-utils/global-setup.ts/surface-0|packages/identity/src/test-utils/global-setup.ts|",
+    "surface|components/.storybook/main.ts/surface-0|packages/components/.storybook/main.ts|zzProbeMember",
+    "surface|web/test/fixtures/surface-0|packages/web/test/fixtures/zzprobe.ts|*",
+    "structure|~/infra/taxonomy|packages/infra/zzprobe/stray.ts|packages/infra/zzprobe",
+    "structure|~/identity/taxonomy|packages/identity/zzprobe/stray.ts|packages/identity/zzprobe",
+    "structure|~/components/taxonomy|packages/components/zzprobe/stray.ts|packages/components/zzprobe",
+    "structure|~/web/taxonomy|packages/web/zzprobe/stray.ts|packages/web/zzprobe",
+    "structure|contracts/src/naming|packages/contracts/src/zzprobe-stray.ts|zzprobe-stray",
+    "structure|contracts/src/**/naming|packages/contracts/src/deep/zzprobe-stray.ts|zzprobe-stray",
+    "structure|infra/layout|packages/infra/zzprobe-stray.ts|zzprobe-stray.ts",
+    "structure|infra/src/layout|packages/infra/src/zzprobe-stray.ts|zzprobe-stray.ts",
+    "structure|infra/src/stack/layout|packages/infra/src/stack/zzprobe-stray.ts|zzprobe-stray.ts",
+    "structure|infra/smoke/layout|packages/infra/smoke/zzprobe-stray.ts|zzprobe-stray.ts",
+    "structure|identity/layout|packages/identity/zzprobe-stray.ts|zzprobe-stray.ts",
+    "structure|identity/src/layout|packages/identity/src/zzprobe-stray.ts|zzprobe-stray.ts",
+    "structure|identity/src/auth/layout|packages/identity/src/auth/zzprobe-stray.ts|zzprobe-stray.ts",
+    "structure|identity/src/http/layout|packages/identity/src/http/zzprobe-stray.ts|zzprobe-stray.ts",
+    "structure|identity/src/mail/layout|packages/identity/src/mail/zzprobe-stray.ts|zzprobe-stray.ts",
+    "structure|identity/src/pages/layout|packages/identity/src/pages/zzprobe-stray.ts|zzprobe-stray.ts",
+    "structure|identity/src/seed/layout|packages/identity/src/seed/zzprobe-stray.ts|zzprobe-stray.ts",
+    "structure|identity/src/scripts/layout|packages/identity/src/scripts/zzprobe-stray.ts|zzprobe-stray.ts",
+    "structure|identity/src/test-utils/layout|packages/identity/src/test-utils/zzprobe-stray.ts|zzprobe-stray.ts",
+    "structure|identity/src/platform/layout|packages/identity/src/platform/zzprobe-stray.ts|zzprobe-stray.ts",
+    "structure|identity/src/platform/worker/layout|packages/identity/src/platform/worker/zzprobe-stray.ts|zzprobe-stray.ts",
+    "structure|components/layout|packages/components/zzprobe-stray.ts|zzprobe-stray.ts",
+    "structure|components/primitives/layout|packages/components/primitives/zzprobe-stray.ts|zzprobe-stray.ts",
+    "structure|components/primitives/*/layout|packages/components/primitives/zz/zzprobe-stray|zzprobe-stray",
+    "structure|components/patterns/layout|packages/components/patterns/zzprobe-stray.ts|zzprobe-stray.ts",
+    "structure|components/providers/layout|packages/components/providers/zzprobe-stray.ts|zzprobe-stray.ts",
+    "structure|components/test/layout|packages/components/test/zzprobe-stray.ts|zzprobe-stray.ts",
+    "structure|components/.storybook/layout|packages/components/.storybook/zzprobe-stray.ts|zzprobe-stray.ts",
+    "structure|web/layout|packages/web/zzprobe-stray.ts|zzprobe-stray.ts",
+    "structure|web/features/layout|packages/web/features/zzprobe-stray.ts|zzprobe-stray.ts",
+    "structure|web/features/{feature}/layout|packages/web/features/alpha/zzprobe-stray.ts|zzprobe-stray.ts",
+    "structure|web/features/{feature}/__tests__/layout|packages/web/features/alpha/__tests__/zzprobe-stray.ts|zzprobe-stray.ts",
+    "structure|web/features/{feature}/**/layout|packages/web/features/alpha/deep/zzprobe-stray.ts|zzprobe-stray.ts",
+    "structure|web/services/layout|packages/web/services/zzprobe-stray.ts|zzprobe-stray.ts",
+    "structure|web/services/atom/layout|packages/web/services/atom/zzprobe-stray.ts|zzprobe-stray.ts",
+    "structure|web/services/data-access/layout|packages/web/services/data-access/zzprobe-stray.ts|zzprobe-stray.ts",
+    "structure|web/services/format/layout|packages/web/services/format/zzprobe-stray.ts|zzprobe-stray.ts",
+    "structure|web/services/bridge/layout|packages/web/services/bridge/zzprobe-stray|zzprobe-stray",
+    "structure|web/test/layout|packages/web/test/zzprobe-stray.ts|zzprobe-stray.ts",
+    "structure|web/test/fixtures/layout|packages/web/test/fixtures/zzprobe-stray|zzprobe-stray",
+    "structure|web/test/handlers/layout|packages/web/test/handlers/zzprobe-stray|zzprobe-stray",
+    "structure|web/test/bridge/layout|packages/web/test/bridge/zzprobe-stray.ts|zzprobe-stray.ts",
+    "structure|web/test/kit/layout|packages/web/test/kit/zzprobe-stray.ts|zzprobe-stray.ts",
+    "structure|contracts/src/naming|packages/contracts/src/zz-probe-stray.ts|zz-probe-stray",
+    "structure|contracts/src/**/naming|packages/contracts/src/deep/zz-probe-stray.ts|zz-probe-stray",
+    "structure|infra/naming|packages/infra/zzProbeStray.ts|zzProbeStray",
+    "structure|infra/layout|packages/infra/zzProbeStray.ts|zzProbeStray.ts",
+    "structure|infra/src/naming|packages/infra/src/zzProbeStray.ts|zzProbeStray",
+    "structure|infra/src/layout|packages/infra/src/zzProbeStray.ts|zzProbeStray.ts",
+    "structure|infra/src/stack/naming|packages/infra/src/stack/zzProbeStray.ts|zzProbeStray",
+    "structure|infra/src/stack/layout|packages/infra/src/stack/zzProbeStray.ts|zzProbeStray.ts",
+    "structure|infra/smoke/naming|packages/infra/smoke/zzProbeStray.ts|zzProbeStray",
+    "structure|infra/smoke/layout|packages/infra/smoke/zzProbeStray.ts|zzProbeStray.ts",
+    "structure|identity/naming|packages/identity/zzProbeStray.ts|zzProbeStray",
+    "structure|identity/layout|packages/identity/zzProbeStray.ts|zzProbeStray.ts",
+    "structure|identity/src/naming|packages/identity/src/zzProbeStray.ts|zzProbeStray",
+    "structure|identity/src/layout|packages/identity/src/zzProbeStray.ts|zzProbeStray.ts",
+    "structure|identity/src/auth/naming|packages/identity/src/auth/zzProbeStray.ts|zzProbeStray",
+    "structure|identity/src/auth/layout|packages/identity/src/auth/zzProbeStray.ts|zzProbeStray.ts",
+    "structure|identity/src/http/naming|packages/identity/src/http/zzProbeStray.ts|zzProbeStray",
+    "structure|identity/src/http/layout|packages/identity/src/http/zzProbeStray.ts|zzProbeStray.ts",
+    "structure|identity/src/mail/naming|packages/identity/src/mail/zzProbeStray.ts|zzProbeStray",
+    "structure|identity/src/mail/layout|packages/identity/src/mail/zzProbeStray.ts|zzProbeStray.ts",
+    "structure|identity/src/pages/naming|packages/identity/src/pages/zzProbeStray.ts|zzProbeStray",
+    "structure|identity/src/pages/layout|packages/identity/src/pages/zzProbeStray.ts|zzProbeStray.ts",
+    "structure|identity/src/seed/naming|packages/identity/src/seed/zzProbeStray.ts|zzProbeStray",
+    "structure|identity/src/seed/layout|packages/identity/src/seed/zzProbeStray.ts|zzProbeStray.ts",
+    "structure|identity/src/scripts/naming|packages/identity/src/scripts/zzProbeStray.ts|zzProbeStray",
+    "structure|identity/src/scripts/layout|packages/identity/src/scripts/zzProbeStray.ts|zzProbeStray.ts",
+    "structure|identity/src/test-utils/naming|packages/identity/src/test-utils/zzProbeStray.ts|zzProbeStray",
+    "structure|identity/src/test-utils/layout|packages/identity/src/test-utils/zzProbeStray.ts|zzProbeStray.ts",
+    "structure|identity/src/platform/naming|packages/identity/src/platform/zzProbeStray.ts|zzProbeStray",
+    "structure|identity/src/platform/layout|packages/identity/src/platform/zzProbeStray.ts|zzProbeStray.ts",
+    "structure|identity/src/platform/worker/naming|packages/identity/src/platform/worker/zzProbeStray.ts|zzProbeStray",
+    "structure|identity/src/platform/worker/layout|packages/identity/src/platform/worker/zzProbeStray.ts|zzProbeStray.ts",
+    "structure|components/naming|packages/components/zzProbeStray.ts|zzProbeStray",
+    "structure|components/layout|packages/components/zzProbeStray.ts|zzProbeStray.ts",
+    "structure|components/primitives/naming|packages/components/primitives/zzProbeStray.ts|zzProbeStray",
+    "structure|components/primitives/layout|packages/components/primitives/zzProbeStray.ts|zzProbeStray.ts",
+    "structure|components/primitives/*/naming|packages/components/primitives/zz/zzProbeStray.ts|zzProbeStray",
+    "structure|components/patterns/naming|packages/components/patterns/zzProbeStray.ts|zzProbeStray",
+    "structure|components/patterns/layout|packages/components/patterns/zzProbeStray.ts|zzProbeStray.ts",
+    "structure|components/providers/naming|packages/components/providers/zzProbeStray.ts|zzProbeStray",
+    "structure|components/providers/layout|packages/components/providers/zzProbeStray.ts|zzProbeStray.ts",
+    "structure|components/test/naming|packages/components/test/zzProbeStray.ts|zzProbeStray",
+    "structure|components/test/layout|packages/components/test/zzProbeStray.ts|zzProbeStray.ts",
+    "structure|components/.storybook/naming|packages/components/.storybook/zzProbeStray.ts|zzProbeStray",
+    "structure|components/.storybook/layout|packages/components/.storybook/zzProbeStray.ts|zzProbeStray.ts",
+    "structure|web/naming|packages/web/zzProbeStray.ts|zzProbeStray",
+    "structure|web/layout|packages/web/zzProbeStray.ts|zzProbeStray.ts",
+    "structure|web/features/naming|packages/web/features/zzProbeStray.ts|zzProbeStray",
+    "structure|web/features/layout|packages/web/features/zzProbeStray.ts|zzProbeStray.ts",
+    "structure|web/features/{feature}/naming-folder|packages/web/features/zzProbeStray/zzprobe.ts|zzProbeStray",
+    "structure|web/features/{feature}/layout|packages/web/features/zzProbeStray/zzprobe.ts|zzprobe.ts",
+    "structure|web/features/{feature}/naming|packages/web/features/alpha/zzProbeStray.ts|zzProbeStray",
+    "structure|web/features/{feature}/layout|packages/web/features/alpha/zzProbeStray.ts|zzProbeStray.ts",
+    "structure|web/features/{feature}/__tests__/naming|packages/web/features/alpha/__tests__/zzProbeStray.ts|zzProbeStray",
+    "structure|web/features/{feature}/__tests__/layout|packages/web/features/alpha/__tests__/zzProbeStray.ts|zzProbeStray.ts",
+    "structure|web/features/{feature}/**/naming|packages/web/features/alpha/deep/zzProbeStray.ts|zzProbeStray",
+    "structure|web/features/{feature}/**/layout|packages/web/features/alpha/deep/zzProbeStray.ts|zzProbeStray.ts",
+    "structure|web/src/naming|packages/web/src/zzProbeStray.ts|zzProbeStray",
+    "structure|web/src/**/naming|packages/web/src/deep/zzProbeStray.ts|zzProbeStray",
+    "structure|web/services/naming|packages/web/services/zzProbeStray.ts|zzProbeStray",
+    "structure|web/services/layout|packages/web/services/zzProbeStray.ts|zzProbeStray.ts",
+    "structure|web/services/atom/naming|packages/web/services/atom/zzProbeStray.ts|zzProbeStray",
+    "structure|web/services/atom/layout|packages/web/services/atom/zzProbeStray.ts|zzProbeStray.ts",
+    "structure|web/services/data-access/naming|packages/web/services/data-access/zzProbeStray.ts|zzProbeStray",
+    "structure|web/services/data-access/layout|packages/web/services/data-access/zzProbeStray.ts|zzProbeStray.ts",
+    "structure|web/services/format/naming|packages/web/services/format/zzProbeStray.ts|zzProbeStray",
+    "structure|web/services/format/layout|packages/web/services/format/zzProbeStray.ts|zzProbeStray.ts",
+    "structure|web/services/bridge/naming|packages/web/services/bridge/zzProbeStray.ts|zzProbeStray",
+    "structure|web/test/naming|packages/web/test/zzProbeStray.ts|zzProbeStray",
+    "structure|web/test/layout|packages/web/test/zzProbeStray.ts|zzProbeStray.ts",
+    "structure|web/test/fixtures/naming|packages/web/test/fixtures/zzProbeStray.ts|zzProbeStray",
+    "structure|web/test/handlers/naming|packages/web/test/handlers/zzProbeStray.ts|zzProbeStray",
+    "structure|web/test/bridge/naming|packages/web/test/bridge/zzProbeStray.ts|zzProbeStray",
+    "structure|web/test/bridge/layout|packages/web/test/bridge/zzProbeStray.ts|zzProbeStray.ts",
+    "structure|web/test/kit/naming|packages/web/test/kit/zzProbeStray.ts|zzProbeStray",
+    "structure|web/test/kit/layout|packages/web/test/kit/zzProbeStray.ts|zzProbeStray.ts"
+  ],
+  "unresolved": [],
+  "edges": [
+    {
+      "importer": "packages/zzprobe/anywhere.ts",
+      "target": {
+        "path": "deep/zz.test.ts",
+        "kind": "local"
+      }
+    },
+    {
+      "importer": "packages/zzprobe/anywhere.ts",
+      "target": {
+        "path": "deep/node_modules/@effect/sql-pg/deep",
+        "kind": "local"
+      }
+    },
+    {
+      "importer": "packages/zzprobe/anywhere.ts",
+      "target": {
+        "path": "deep/node_modules/effect/dist/rpc/deep",
+        "kind": "local"
+      }
+    },
+    {
+      "importer": "packages/zzprobe/anywhere.ts",
+      "target": {
+        "path": "deep/node_modules/alchemy/deep",
+        "kind": "local"
+      }
+    },
+    {
+      "importer": "packages/zzprobe/anywhere.ts",
+      "target": {
+        "path": "deep/node_modules/@alchemy.run/deep",
+        "kind": "local"
+      }
+    },
+    {
+      "importer": "packages/zzprobe/anywhere.ts",
+      "target": {
+        "path": "deep/node_modules/better-auth/deep",
+        "kind": "local"
+      }
+    },
+    {
+      "importer": "packages/zzprobe/anywhere.ts",
+      "target": {
+        "path": "deep/node_modules/@better-auth/deep",
+        "kind": "local"
+      }
+    },
+    {
+      "importer": "packages/zzprobe/anywhere.ts",
+      "target": {
+        "path": "deep/node_modules/bits-ui/deep",
+        "kind": "local"
+      }
+    },
+    {
+      "importer": "packages/zzprobe/anywhere.ts",
+      "target": {
+        "path": "deep/node_modules/@lucide/svelte/deep",
+        "kind": "local"
+      }
+    },
+    {
+      "importer": "packages/zzprobe/anywhere.ts",
+      "target": {
+        "path": "deep/node_modules/svelte-sonner/deep",
+        "kind": "local"
+      }
+    },
+    {
+      "importer": "packages/zzprobe/anywhere.ts",
+      "target": {
+        "path": "deep/node_modules/@cloudflare/workers-types/deep",
+        "kind": "local"
+      }
+    },
+    {
+      "importer": "packages/zzprobe/anywhere.ts",
+      "target": {
+        "path": "deep/node_modules/effect/dist/index.js",
+        "kind": "external",
+        "package": "effect"
+      }
+    },
+    {
+      "importer": "packages/contracts/zzprobe.ts",
+      "target": {
+        "path": "packages/zzprobe/nowhere.ts",
+        "kind": "local"
+      }
+    },
+    {
+      "importer": "packages/infra/vitest.config.ts",
+      "target": {
+        "path": "packages/zzprobe/nowhere.ts",
+        "kind": "local"
+      }
+    },
+    {
+      "importer": "packages/infra/src/zz.test.ts",
+      "target": {
+        "path": "packages/zzprobe/nowhere.ts",
+        "kind": "local"
+      }
+    },
+    {
+      "importer": "packages/infra/smoke/zz.smoke.test.ts",
+      "target": {
+        "path": "packages/zzprobe/nowhere.ts",
+        "kind": "local"
+      }
+    },
+    {
+      "importer": "packages/infra/zzprobe.ts",
+      "target": {
+        "path": "packages/zzprobe/nowhere.ts",
+        "kind": "local"
+      }
+    },
+    {
+      "importer": "packages/zzprobe/outsider.ts",
+      "target": {
+        "path": "packages/infra/zzprobe.ts",
+        "kind": "local"
+      }
+    },
+    {
+      "importer": "packages/zzprobe/outsider.ts",
+      "target": {
+        "path": "packages/identity/src/auth/zzprobe.ts",
+        "kind": "local"
+      }
+    },
+    {
+      "importer": "packages/zzprobe/outsider.ts",
+      "target": {
+        "path": "packages/identity/src/http/zzprobe.ts",
+        "kind": "local"
+      }
+    },
+    {
+      "importer": "packages/zzprobe/outsider.ts",
+      "target": {
+        "path": "packages/identity/src/mail/zzprobe.ts",
+        "kind": "local"
+      }
+    },
+    {
+      "importer": "packages/zzprobe/outsider.ts",
+      "target": {
+        "path": "packages/identity/src/pages/zzprobe.ts",
+        "kind": "local"
+      }
+    },
+    {
+      "importer": "packages/zzprobe/outsider.ts",
+      "target": {
+        "path": "packages/identity/src/seed/identity-seed.ts",
+        "kind": "local"
+      }
+    },
+    {
+      "importer": "packages/zzprobe/outsider.ts",
+      "target": {
+        "path": "packages/identity/src/seed/seed-client.ts",
+        "kind": "local"
+      }
+    },
+    {
+      "importer": "packages/zzprobe/outsider.ts",
+      "target": {
+        "path": "packages/identity/src/scripts/zzprobe.ts",
+        "kind": "local"
+      }
+    },
+    {
+      "importer": "packages/zzprobe/outsider.ts",
+      "target": {
+        "path": "packages/identity/src/test-utils/zzprobe.ts",
+        "kind": "local"
+      }
+    },
+    {
+      "importer": "packages/zzprobe/outsider.ts",
+      "target": {
+        "path": "packages/identity/src/platform/zzprobe.ts",
+        "kind": "local"
+      }
+    },
+    {
+      "importer": "packages/identity/vitest.config.ts",
+      "target": {
+        "path": "packages/zzprobe/nowhere.ts",
+        "kind": "local"
+      }
+    },
+    {
+      "importer": "packages/identity/src/auth/zz.integration.test.ts",
+      "target": {
+        "path": "packages/zzprobe/nowhere.ts",
+        "kind": "local"
+      }
+    },
+    {
+      "importer": "packages/identity/src/auth/id-token-claims.test.ts",
+      "target": {
+        "path": "packages/zzprobe/nowhere.ts",
+        "kind": "local"
+      }
+    },
+    {
+      "importer": "packages/identity/src/auth/zzprobe.ts",
+      "target": {
+        "path": "packages/zzprobe/nowhere.ts",
+        "kind": "local"
+      }
+    },
+    {
+      "importer": "packages/identity/src/http/zz.test.ts",
+      "target": {
+        "path": "packages/zzprobe/nowhere.ts",
+        "kind": "local"
+      }
+    },
+    {
+      "importer": "packages/identity/src/mail/zz.integration.test.ts",
+      "target": {
+        "path": "packages/zzprobe/nowhere.ts",
+        "kind": "local"
+      }
+    },
+    {
+      "importer": "packages/identity/src/mail/zz.test.ts",
+      "target": {
+        "path": "packages/zzprobe/nowhere.ts",
+        "kind": "local"
+      }
+    },
+    {
+      "importer": "packages/identity/src/pages/zz.test.ts",
+      "target": {
+        "path": "packages/zzprobe/nowhere.ts",
+        "kind": "local"
+      }
+    },
+    {
+      "importer": "packages/identity/src/seed/zz.integration.test.ts",
+      "target": {
+        "path": "packages/zzprobe/nowhere.ts",
+        "kind": "local"
+      }
+    },
+    {
+      "importer": "packages/identity/src/seed/identity-seed.test.ts",
+      "target": {
+        "path": "packages/zzprobe/nowhere.ts",
+        "kind": "local"
+      }
+    },
+    {
+      "importer": "packages/identity/src/scripts/zzprobe.ts",
+      "target": {
+        "path": "packages/zzprobe/nowhere.ts",
+        "kind": "local"
+      }
+    },
+    {
+      "importer": "packages/identity/src/test-utils/zzprobe.ts",
+      "target": {
+        "path": "packages/zzprobe/nowhere.ts",
+        "kind": "local"
+      }
+    },
+    {
+      "importer": "packages/identity/src/platform/worker/zzprobe.ts",
+      "target": {
+        "path": "packages/zzprobe/nowhere.ts",
+        "kind": "local"
+      }
+    },
+    {
+      "importer": "packages/identity/zzprobe.ts",
+      "target": {
+        "path": "packages/zzprobe/nowhere.ts",
+        "kind": "local"
+      }
+    },
+    {
+      "importer": "packages/components/vite.config.ts",
+      "target": {
+        "path": "packages/zzprobe/nowhere.ts",
+        "kind": "local"
+      }
+    },
+    {
+      "importer": "packages/components/primitives/zz.stories.svelte",
+      "target": {
+        "path": "packages/zzprobe/nowhere.ts",
+        "kind": "local"
+      }
+    },
+    {
+      "importer": "packages/components/primitives/zz.test.ts",
+      "target": {
+        "path": "packages/zzprobe/nowhere.ts",
+        "kind": "local"
+      }
+    },
+    {
+      "importer": "packages/components/primitives/zz/zz.stories.svelte",
+      "target": {
+        "path": "packages/zzprobe/nowhere.ts",
+        "kind": "local"
+      }
+    },
+    {
+      "importer": "packages/components/primitives/zz/zz.test.ts",
+      "target": {
+        "path": "packages/zzprobe/nowhere.ts",
+        "kind": "local"
+      }
+    },
+    {
+      "importer": "packages/components/primitives/zzprobe.ts",
+      "target": {
+        "path": "packages/zzprobe/nowhere.ts",
+        "kind": "local"
+      }
+    },
+    {
+      "importer": "packages/components/patterns/zz.stories.svelte",
+      "target": {
+        "path": "packages/zzprobe/nowhere.ts",
+        "kind": "local"
+      }
+    },
+    {
+      "importer": "packages/components/patterns/zz.test.ts",
+      "target": {
+        "path": "packages/zzprobe/nowhere.ts",
+        "kind": "local"
+      }
+    },
+    {
+      "importer": "packages/components/patterns/zzprobe.ts",
+      "target": {
+        "path": "packages/zzprobe/nowhere.ts",
+        "kind": "local"
+      }
+    },
+    {
+      "importer": "packages/components/providers/zz.test.ts",
+      "target": {
+        "path": "packages/zzprobe/nowhere.ts",
+        "kind": "local"
+      }
+    },
+    {
+      "importer": "packages/components/test/zzprobe.ts",
+      "target": {
+        "path": "packages/zzprobe/nowhere.ts",
+        "kind": "local"
+      }
+    },
+    {
+      "importer": "packages/components/.storybook/zzprobe.ts",
+      "target": {
+        "path": "packages/zzprobe/nowhere.ts",
+        "kind": "local"
+      }
+    },
+    {
+      "importer": "packages/components/zzprobe.ts",
+      "target": {
+        "path": "packages/zzprobe/nowhere.ts",
+        "kind": "local"
+      }
+    },
+    {
+      "importer": "packages/web/features/alpha/zz.view.svelte",
+      "target": {
+        "path": "packages/zzprobe/nowhere.ts",
+        "kind": "local"
+      }
+    },
+    {
+      "importer": "packages/web/features/alpha/zz.view.svelte",
+      "target": {
+        "path": "deep/effect/deep/Effect.js",
+        "kind": "local"
+      }
+    },
+    {
+      "importer": "packages/web/features/alpha/zz.view.svelte",
+      "target": {
+        "path": "deep/effect/deep/Stream.js",
+        "kind": "local"
+      }
+    },
+    {
+      "importer": "packages/web/features/alpha/zz.view.svelte",
+      "target": {
+        "path": "deep/effect/deep/Fiber.js",
+        "kind": "local"
+      }
+    },
+    {
+      "importer": "packages/web/features/alpha/zz.view.svelte",
+      "target": {
+        "path": "deep/effect/deep/Ref.js",
+        "kind": "local"
+      }
+    },
+    {
+      "importer": "packages/web/features/alpha/zz.view.svelte",
+      "target": {
+        "path": "deep/effect/deep/SubscriptionRef.js",
+        "kind": "local"
+      }
+    },
+    {
+      "importer": "packages/web/features/alpha/zz.view.svelte",
+      "target": {
+        "path": "deep/effect/deep/Layer.js",
+        "kind": "local"
+      }
+    },
+    {
+      "importer": "packages/web/features/alpha/zz.view.svelte",
+      "target": {
+        "path": "deep/effect/deep/Scope.js",
+        "kind": "local"
+      }
+    },
+    {
+      "importer": "packages/web/features/alpha/zz.view.svelte",
+      "target": {
+        "path": "deep/effect/deep/Runtime.js",
+        "kind": "local"
+      }
+    },
+    {
+      "importer": "packages/web/features/alpha/zz.view.svelte",
+      "target": {
+        "path": "deep/effect/deep/ManagedRuntime.js",
+        "kind": "local"
+      }
+    },
+    {
+      "importer": "packages/web/features/alpha/zz.view.svelte",
+      "target": {
+        "path": "deep/effect/deep/Cause.js",
+        "kind": "local"
+      }
+    },
+    {
+      "importer": "packages/web/features/alpha/zz.view.svelte",
+      "target": {
+        "path": "deep/effect/deep/Exit.js",
+        "kind": "local"
+      }
+    },
+    {
+      "importer": "packages/web/features/alpha/zz.view.svelte",
+      "target": {
+        "path": "deep/effect/deep/Match.js",
+        "kind": "local"
+      }
+    },
+    {
+      "importer": "packages/web/features/alpha/zz.view-model.ts",
+      "target": {
+        "path": "packages/zzprobe/nowhere.ts",
+        "kind": "local"
+      }
+    },
+    {
+      "importer": "packages/web/features/alpha/zz.view-model.ts",
+      "target": {
+        "path": "zz/effect/Effect",
+        "kind": "local"
+      }
+    },
+    {
+      "importer": "packages/web/features/alpha/zz.view-model.test.ts",
+      "target": {
+        "path": "packages/zzprobe/nowhere.ts",
+        "kind": "local"
+      }
+    },
+    {
+      "importer": "packages/web/features/alpha/zz.view.test.ts",
+      "target": {
+        "path": "packages/zzprobe/nowhere.ts",
+        "kind": "local"
+      }
+    },
+    {
+      "importer": "packages/web/features/alpha/__tests__/zz.integration.test.ts",
+      "target": {
+        "path": "packages/zzprobe/nowhere.ts",
+        "kind": "local"
+      }
+    },
+    {
+      "importer": "packages/web/features/alpha/__tests__/test-zz-page.svelte",
+      "target": {
+        "path": "packages/zzprobe/nowhere.ts",
+        "kind": "local"
+      }
+    },
+    {
+      "importer": "packages/web/features/alpha/deep/zz.view.svelte",
+      "target": {
+        "path": "packages/zzprobe/nowhere.ts",
+        "kind": "local"
+      }
+    },
+    {
+      "importer": "packages/web/features/alpha/deep/zz.view.svelte",
+      "target": {
+        "path": "deep/effect/deep/Effect.js",
+        "kind": "local"
+      }
+    },
+    {
+      "importer": "packages/web/features/alpha/deep/zz.view.svelte",
+      "target": {
+        "path": "deep/effect/deep/Stream.js",
+        "kind": "local"
+      }
+    },
+    {
+      "importer": "packages/web/features/alpha/deep/zz.view.svelte",
+      "target": {
+        "path": "deep/effect/deep/Fiber.js",
+        "kind": "local"
+      }
+    },
+    {
+      "importer": "packages/web/features/alpha/deep/zz.view.svelte",
+      "target": {
+        "path": "deep/effect/deep/Ref.js",
+        "kind": "local"
+      }
+    },
+    {
+      "importer": "packages/web/features/alpha/deep/zz.view.svelte",
+      "target": {
+        "path": "deep/effect/deep/SubscriptionRef.js",
+        "kind": "local"
+      }
+    },
+    {
+      "importer": "packages/web/features/alpha/deep/zz.view.svelte",
+      "target": {
+        "path": "deep/effect/deep/Layer.js",
+        "kind": "local"
+      }
+    },
+    {
+      "importer": "packages/web/features/alpha/deep/zz.view.svelte",
+      "target": {
+        "path": "deep/effect/deep/Scope.js",
+        "kind": "local"
+      }
+    },
+    {
+      "importer": "packages/web/features/alpha/deep/zz.view.svelte",
+      "target": {
+        "path": "deep/effect/deep/Runtime.js",
+        "kind": "local"
+      }
+    },
+    {
+      "importer": "packages/web/features/alpha/deep/zz.view.svelte",
+      "target": {
+        "path": "deep/effect/deep/ManagedRuntime.js",
+        "kind": "local"
+      }
+    },
+    {
+      "importer": "packages/web/features/alpha/deep/zz.view.svelte",
+      "target": {
+        "path": "deep/effect/deep/Cause.js",
+        "kind": "local"
+      }
+    },
+    {
+      "importer": "packages/web/features/alpha/deep/zz.view.svelte",
+      "target": {
+        "path": "deep/effect/deep/Exit.js",
+        "kind": "local"
+      }
+    },
+    {
+      "importer": "packages/web/features/alpha/deep/zz.view.svelte",
+      "target": {
+        "path": "deep/effect/deep/Match.js",
+        "kind": "local"
+      }
+    },
+    {
+      "importer": "packages/web/features/alpha/deep/zz.view-model.ts",
+      "target": {
+        "path": "packages/zzprobe/nowhere.ts",
+        "kind": "local"
+      }
+    },
+    {
+      "importer": "packages/web/features/alpha/deep/zz.view-model.ts",
+      "target": {
+        "path": "zz/effect/Effect",
+        "kind": "local"
+      }
+    },
+    {
+      "importer": "packages/web/features/alpha/deep/zz.view-model.test.ts",
+      "target": {
+        "path": "packages/zzprobe/nowhere.ts",
+        "kind": "local"
+      }
+    },
+    {
+      "importer": "packages/web/features/alpha/deep/zz.view.test.ts",
+      "target": {
+        "path": "packages/zzprobe/nowhere.ts",
+        "kind": "local"
+      }
+    },
+    {
+      "importer": "packages/web/vite.config.ts",
+      "target": {
+        "path": "packages/zzprobe/nowhere.ts",
+        "kind": "local"
+      }
+    },
+    {
+      "importer": "packages/web/src/hooks.server.test.ts",
+      "target": {
+        "path": "packages/zzprobe/nowhere.ts",
+        "kind": "local"
+      }
+    },
+    {
+      "importer": "packages/web/src/zzprobe.ts",
+      "target": {
+        "path": "packages/zzprobe/nowhere.ts",
+        "kind": "local"
+      }
+    },
+    {
+      "importer": "packages/web/services/atom/zz-bridge.test.ts",
+      "target": {
+        "path": "packages/zzprobe/nowhere.ts",
+        "kind": "local"
+      }
+    },
+    {
+      "importer": "packages/web/services/atom/zz.shared.test.ts",
+      "target": {
+        "path": "packages/zzprobe/nowhere.ts",
+        "kind": "local"
+      }
+    },
+    {
+      "importer": "packages/web/services/data-access/zz.server.test.ts",
+      "target": {
+        "path": "packages/zzprobe/nowhere.ts",
+        "kind": "local"
+      }
+    },
+    {
+      "importer": "packages/web/services/bridge/zz.test.ts",
+      "target": {
+        "path": "packages/zzprobe/nowhere.ts",
+        "kind": "local"
+      }
+    },
+    {
+      "importer": "packages/web/services/zzprobe.ts",
+      "target": {
+        "path": "packages/zzprobe/nowhere.ts",
+        "kind": "local"
+      }
+    },
+    {
+      "importer": "packages/web/test/typed-handler.test.ts",
+      "target": {
+        "path": "packages/zzprobe/nowhere.ts",
+        "kind": "local"
+      }
+    },
+    {
+      "importer": "packages/web/test/fixtures/zz.test.ts",
+      "target": {
+        "path": "packages/zzprobe/nowhere.ts",
+        "kind": "local"
+      }
+    },
+    {
+      "importer": "packages/web/test/zzprobe.ts",
+      "target": {
+        "path": "packages/zzprobe/nowhere.ts",
+        "kind": "local"
+      }
+    },
+    {
+      "importer": "packages/web/zzprobe.ts",
+      "target": {
+        "path": "packages/zzprobe/nowhere.ts",
+        "kind": "local"
+      }
+    },
+    {
+      "importer": "packages/web/services/atom/zz.shared.ts",
+      "target": {
+        "path": "zz/effect/Effect",
+        "kind": "local"
+      }
+    },
+    {
+      "importer": "packages/web/services/data-access/zz.atoms.ts",
+      "target": {
+        "path": "zz/effect/Effect",
+        "kind": "local"
+      }
+    },
+    {
+      "importer": "packages/web/services/format/zz.shared.ts",
+      "target": {
+        "path": "zz/effect/Effect",
+        "kind": "local"
+      }
+    }
+  ],
+  "probeFailures": {
+    "imports": [],
+    "exports": [],
+    "members": [],
+    "surface": [],
+    "structure": []
+  }
+}

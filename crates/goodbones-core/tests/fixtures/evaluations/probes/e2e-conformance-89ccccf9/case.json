@@ -1,0 +1,31 @@
+{
+  "loweredFrom": "../../../manifests/e2e/conformance-89ccccf9/expected.json",
+  "files": {
+    "src/zzprobe.ts": {
+      "specifiers": [
+        "zz:src/imports"
+      ],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "src/zzprobe-stray.ts": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    }
+  },
+  "resolve": {
+    "src/zzprobe.ts": {
+      "zz:src/imports": {
+        "path": "packages/zzprobe/nowhere.ts",
+        "kind": "local"
+      }
+    }
+  },
+  "exists": [
+    "src/zzprobe.ts",
+    "src/zzprobe-stray.ts"
+  ]
+}

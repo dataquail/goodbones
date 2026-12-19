@@ -1,4 +1,4 @@
-//! How a specifier becomes a target. Widened by #166, which evaluates `imports` through it.
+//! How a specifier becomes a target. The `imports` and `exports` families judge the target.
 
 use serde::{Deserialize, Serialize};
 

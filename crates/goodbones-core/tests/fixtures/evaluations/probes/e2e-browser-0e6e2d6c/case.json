@@ -1,0 +1,124 @@
+{
+  "loweredFrom": "../../../manifests/e2e/browser-0e6e2d6c/expected.json",
+  "files": {
+    "src/zzprobe.ts": {
+      "specifiers": [
+        "zz:src/imports"
+      ],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/zzprobe/anywhere.ts": {
+      "specifiers": [
+        "zz:no-factories"
+      ],
+      "bindings": [
+        [
+          "zz:no-factories",
+          [
+            {
+              "symbol": "makeBus",
+              "kind": "named"
+            }
+          ]
+        ]
+      ],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "src/ports/zz.repository.ts": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [
+        {
+          "subject": "members",
+          "name": "zzProbeMember",
+          "in": "ZzProbeRepositoryShape",
+          "declares": "type"
+        }
+      ],
+      "exportSites": []
+    },
+    "src/zz.view.ts": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [
+        {
+          "subject": "calls",
+          "name": "useAZzProbe"
+        }
+      ],
+      "exportSites": [
+        {
+          "name": "zzProbeMember",
+          "kind": "named",
+          "declares": "other",
+          "reexport": false
+        }
+      ]
+    },
+    "src/zzprobe/stray.ts": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "src/zzprobe-stray.ts": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "src/pure/zzprobe-stray.ts": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "src/adapters/zzprobe-stray.ts": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "src/legacy/zzprobe-stray.ts": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "src/ports/zzprobe-stray.ts": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    }
+  },
+  "resolve": {
+    "src/zzprobe.ts": {
+      "zz:src/imports": {
+        "path": "packages/zzprobe/nowhere.ts",
+        "kind": "local"
+      }
+    },
+    "packages/zzprobe/anywhere.ts": {
+      "zz:no-factories": {
+        "path": "lib/deep",
+        "kind": "local"
+      }
+    }
+  },
+  "exists": [
+    "src/zzprobe.ts",
+    "packages/zzprobe/anywhere.ts",
+    "src/ports/zz.repository.ts",
+    "src/zz.view.ts",
+    "src/zzprobe/stray.ts",
+    "src/zzprobe-stray.ts",
+    "src/pure/zzprobe-stray.ts",
+    "src/adapters/zzprobe-stray.ts",
+    "src/legacy/zzprobe-stray.ts",
+    "src/ports/zzprobe-stray.ts"
+  ]
+}

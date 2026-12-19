@@ -1,0 +1,43 @@
+{
+  "loweredFrom": "../../../manifests/e2e/formats-8db5a90c/expected.json",
+  "files": {
+    "src/zzprobe.ts": {
+      "specifiers": [
+        "zz:src/imports"
+      ],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "src/zz.view.ts": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [
+        {
+          "subject": "calls",
+          "name": "useAZzProbe"
+        }
+      ],
+      "exportSites": []
+    },
+    "src/zzprobe-stray.ts": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    }
+  },
+  "resolve": {
+    "src/zzprobe.ts": {
+      "zz:src/imports": {
+        "path": "packages/zzprobe/nowhere.ts",
+        "kind": "local"
+      }
+    }
+  },
+  "exists": [
+    "src/zzprobe.ts",
+    "src/zz.view.ts",
+    "src/zzprobe-stray.ts"
+  ]
+}

@@ -1,0 +1,295 @@
+//! Judging one declared or called name against the `members` rules that select its file.
+//! Ported from the evaluation half of `packages/core/src/core/members.ts`.
+
+use crate::kernel::facts::MemberSite;
+use crate::kernel::violation::{Violation, ViolationKind};
+use crate::modules::policy::domain::members::{CompiledMemberRule, reports_site};
+
+/// The violations of one site, against the rules already selected for its file, in rule order.
+pub fn evaluate_member_site(selected: &[&CompiledMemberRule], site: &MemberSite) -> Vec<Violation> {
+    selected
+        .iter()
+        .filter(|rule| reports_site(rule, site))
+        .map(|rule| Violation {
+            kind: ViolationKind::Member,
+            rule_name: rule.name.clone(),
+            message: rule.message.clone(),
+            file: site.file.clone(),
+            subject: Some(site.name.clone()),
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::{Value, json};
+
+    use super::*;
+    use crate::kernel::facts::{DeclarationKind, MemberSubject, SourceFacts};
+    use crate::modules::manifest::domain::rules::MemberRule;
+    use crate::modules::policy::domain::members::{
+        compile_member_rule, compile_member_rules, member_rules_failing_their_probe,
+        member_rules_selecting,
+    };
+    use crate::testing::FactExtractorFake;
+
+    const PORT: &str = "packages/server/src/modules/todos/domain/todo/todos.repository.ts";
+    const VIEW: &str = "packages/web/features/todos/todos.view.tsx";
+
+    fn compile(rules: &[Value]) -> Vec<CompiledMemberRule> {
+        rules
+            .iter()
+            .map(|value| {
+                compile_member_rule(&serde_json::from_value(value.clone()).unwrap()).unwrap()
+            })
+            .collect()
+    }
+
+    fn with(base: &Value, patch: Value) -> Value {
+        let mut value = base.clone();
+        for (key, one) in patch.as_object().unwrap() {
+            value[key] = one.clone();
+        }
+        value
+    }
+
+    fn dumb_reads() -> Value {
+        json!({
+            "name": "dumb-repository-ports-reads",
+            "message": "Port method \"{name}\" is not a read this vocabulary admits.",
+            "probe": { "from": PORT, "in": "TodosRepositoryShape", "name": "findOneById" },
+            "from": "^packages/server/src/modules/[^/]+/domain/[^/]+/[^/]+\\.repository\\.ts$",
+            "subject": "members",
+            "declares": ["type", "interface"],
+            "in": "Repository(Shape)?$",
+            "match": "^find",
+            "allow": "^find(One|Many)$",
+        })
+    }
+
+    fn view_hooks() -> Value {
+        json!({
+            "name": "view-hooks-allowlist",
+            "message": "`{name}` puts state in the View.",
+            "probe": { "from": VIEW, "name": "useState" },
+            "from": "^packages/web/features/.*\\.view\\.tsx$",
+            "subject": "calls",
+            "match": "^use[A-Z]",
+            "allow": "^(useAtomValue|useId)$",
+        })
+    }
+
+    fn violations_at(rules: &[Value], site: &MemberSite) -> Vec<String> {
+        let compiled = compile(rules);
+        evaluate_member_site(&member_rules_selecting(&compiled, &site.file), site)
+            .into_iter()
+            .map(|one| one.rule_name)
+            .collect()
+    }
+
+    fn member(name: &str, declaration: &str, declares: DeclarationKind) -> MemberSite {
+        MemberSite {
+            file: PORT.to_owned(),
+            subject: MemberSubject::Members,
+            name: name.to_owned(),
+            in_: Some(declaration.to_owned()),
+            declares: Some(declares),
+        }
+    }
+
+    fn type_member(name: &str) -> MemberSite {
+        member(name, "TodosRepositoryShape", DeclarationKind::Type)
+    }
+
+    fn class_member(name: &str) -> MemberSite {
+        member(name, "TodosRepositoryShape", DeclarationKind::Class)
+    }
+
+    fn call(name: &str) -> MemberSite {
+        MemberSite {
+            file: VIEW.to_owned(),
+            subject: MemberSubject::Calls,
+            name: name.to_owned(),
+            in_: None,
+            declares: None,
+        }
+    }
+
+    const READS: &str = "dumb-repository-ports-reads";
+
+    #[test]
+    fn type_members() {
+        assert_eq!(
+            violations_at(&[dumb_reads()], &type_member("findOneByEmail")),
+            [READS]
+        );
+        assert!(violations_at(&[dumb_reads()], &type_member("findMany")).is_empty());
+        assert!(violations_at(&[dumb_reads()], &type_member("insertOne")).is_empty());
+        assert!(
+            violations_at(
+                &[dumb_reads()],
+                &member("findOneById", "TodoRow", DeclarationKind::Type)
+            )
+            .is_empty()
+        );
+        let mut elsewhere = type_member("findOneById");
+        elsewhere.file =
+            "packages/server/src/modules/todos/commands/create-todo.handler.ts".to_owned();
+        assert!(violations_at(&[dumb_reads()], &elsewhere).is_empty());
+    }
+
+    #[test]
+    fn speaks_only_to_the_declaration_kinds_it_names() {
+        assert!(violations_at(&[dumb_reads()], &class_member("findOneByEmail")).is_empty());
+        let classes = with(
+            &dumb_reads(),
+            json!({ "name": "class-reads", "declares": ["class"] }),
+        );
+        assert_eq!(
+            violations_at(
+                std::slice::from_ref(&classes),
+                &class_member("findOneByEmail")
+            ),
+            ["class-reads"]
+        );
+        assert!(violations_at(&[classes], &type_member("findOneByEmail")).is_empty());
+        let mut every = with(&dumb_reads(), json!({ "name": "any-reads" }));
+        every.as_object_mut().unwrap().remove("declares");
+        assert_eq!(
+            violations_at(
+                std::slice::from_ref(&every),
+                &class_member("findOneByEmail")
+            ),
+            ["any-reads"]
+        );
+        assert_eq!(
+            violations_at(&[every], &type_member("findOneByEmail")),
+            ["any-reads"]
+        );
+    }
+
+    #[test]
+    fn calls() {
+        assert_eq!(
+            violations_at(&[view_hooks()], &call("useEffect")),
+            ["view-hooks-allowlist"]
+        );
+        assert!(violations_at(&[view_hooks()], &call("useAtomValue")).is_empty());
+        assert!(violations_at(&[view_hooks()], &call("useless")).is_empty());
+        let mut as_member = call("useEffect");
+        as_member.subject = MemberSubject::Members;
+        assert!(violations_at(&[view_hooks()], &as_member).is_empty());
+    }
+
+    #[test]
+    fn match_not_splits_one_vocabulary_across_two_rules() {
+        let writes = json!({
+            "name": "dumb-repository-ports-writes",
+            "message": "Port method \"{name}\" reads like a domain verb.",
+            "probe": { "from": PORT, "in": "TodosRepositoryShape", "name": "grantRole" },
+            "from": dumb_reads()["from"],
+            "subject": "members",
+            "declares": ["type", "interface"],
+            "in": "Repository(Shape)?$",
+            "matchNot": "^find",
+            "allow": "^(insert|update|delete|upsert)(One|Many)$",
+        });
+        let rules = [dumb_reads(), writes];
+        assert_eq!(
+            violations_at(&rules, &type_member("grantRole")),
+            ["dumb-repository-ports-writes"]
+        );
+        assert_eq!(violations_at(&rules, &type_member("findOneById")), [READS]);
+        assert!(violations_at(&rules, &type_member("upsertOne")).is_empty());
+    }
+
+    fn failing(rules: &[Value], extractor: &FactExtractorFake) -> Vec<String> {
+        let compiled = compile(rules);
+        member_rules_failing_their_probe(&compiled, extractor)
+            .into_iter()
+            .map(|one| one.name.clone())
+            .collect()
+    }
+
+    #[test]
+    fn probes_without_a_source() {
+        let none = FactExtractorFake::new();
+        assert!(failing(&[dumb_reads(), view_hooks()], &none).is_empty());
+        assert_eq!(
+            failing(&[with(&view_hooks(), json!({ "allow": "^use" }))], &none),
+            ["view-hooks-allowlist"]
+        );
+        assert_eq!(
+            failing(
+                &[with(&dumb_reads(), json!({ "in": "NeverMatches$" }))],
+                &none
+            ),
+            [READS]
+        );
+        assert_eq!(
+            failing(
+                &[with(&view_hooks(), json!({ "from": "^packages/server/" }))],
+                &none
+            ),
+            ["view-hooks-allowlist"]
+        );
+    }
+
+    #[test]
+    fn probes_with_a_source() {
+        const INTERSECTION: &str =
+            "export type TodosRepositoryShape = Base & { findOneById(): void };";
+        const LITERAL: &str = "export type TodosRepositoryShape = { findOneById(): void };";
+        let parser = FactExtractorFake::new().with(
+            LITERAL,
+            SourceFacts {
+                member_sites: vec![MemberSite {
+                    file: String::new(),
+                    subject: MemberSubject::Members,
+                    name: "findOneById".to_owned(),
+                    in_: Some("TodosRepositoryShape".to_owned()),
+                    declares: Some(DeclarationKind::Type),
+                }],
+                ..SourceFacts::default()
+            },
+        );
+        let sourced = |source: &str| {
+            with(
+                &dumb_reads(),
+                json!({ "probe": { "from": PORT, "name": "findOneById", "source": source } }),
+            )
+        };
+        assert!(failing(&[sourced(LITERAL)], &parser).is_empty());
+        assert_eq!(failing(&[sourced(INTERSECTION)], &parser), [READS]);
+        assert_eq!(
+            failing(
+                &[with(&sourced(LITERAL), json!({ "allow": "^find" }))],
+                &parser
+            ),
+            [READS]
+        );
+        assert_eq!(
+            failing(
+                &[with(&sourced(LITERAL), json!({ "in": "NeverMatches$" }))],
+                &parser
+            ),
+            [READS]
+        );
+    }
+
+    #[test]
+    fn refuses_uncompilable_patterns_by_field() {
+        let broken = "^packages/(unclosed";
+        for (field, patch) in [
+            ("from", json!({ "from": broken })),
+            ("fromNot", json!({ "fromNot": [broken] })),
+            ("in", json!({ "in": broken })),
+            ("match", json!({ "match": broken })),
+            ("matchNot", json!({ "matchNot": [broken] })),
+            ("allow", json!({ "allow": broken })),
+        ] {
+            let rule: MemberRule = serde_json::from_value(with(&dumb_reads(), patch)).unwrap();
+            assert_eq!(compile_member_rules(&[rule]).unwrap_err().field, field);
+        }
+    }
+}

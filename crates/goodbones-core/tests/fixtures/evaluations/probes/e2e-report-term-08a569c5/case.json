@@ -1,0 +1,15 @@
+{
+  "loweredFrom": "../../../manifests/e2e/report-term-08a569c5/expected.json",
+  "files": {
+    "src/zzprobe-stray.ts": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    }
+  },
+  "resolve": {},
+  "exists": [
+    "src/zzprobe-stray.ts"
+  ]
+}

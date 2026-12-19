@@ -1,0 +1,380 @@
+{
+  "loweredFrom": "../../manifests/omni-template/expected.json",
+  "files": {
+    "packages/web/features/orgs/org-picker/org-picker.view.svelte": {
+      "specifiers": [
+        "zz:row-0",
+        "zz:row-2",
+        "zz:row-4",
+        "zz:row-5"
+      ],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/components/primitives/button.svelte": {
+      "specifiers": [
+        "zz:row-1"
+      ],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/web/features/orgs/org-picker/org-picker.view-model.ts": {
+      "specifiers": [
+        "zz:row-3"
+      ],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/web/services/atom/api-atoms.shared.ts": {
+      "specifiers": [
+        "zz:row-6",
+        "zz:row-8",
+        "zz:row-15",
+        "zz:row-18",
+        "zz:row-19",
+        "zz:row-20",
+        "zz:row-26"
+      ],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/components/patterns/app-shell.svelte": {
+      "specifiers": [
+        "zz:row-7",
+        "zz:row-9",
+        "zz:row-30"
+      ],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/components/primitives/spinner.svelte": {
+      "specifiers": [
+        "zz:row-10"
+      ],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/web/features/users/user-list.view.svelte": {
+      "specifiers": [
+        "zz:row-11",
+        "zz:row-12",
+        "zz:row-16",
+        "zz:row-32",
+        "zz:row-33",
+        "zz:row-34"
+      ],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/web/features/users/user-list.view-model.ts": {
+      "specifiers": [
+        "zz:row-13",
+        "zz:row-14",
+        "zz:row-35"
+      ],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/identity/src/http/identity-router.ts": {
+      "specifiers": [
+        "zz:row-17",
+        "zz:row-27"
+      ],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/identity/src/auth/identity-auth.ts": {
+      "specifiers": [
+        "zz:row-21",
+        "zz:row-25"
+      ],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/infra/src/stage.ts": {
+      "specifiers": [
+        "zz:row-22"
+      ],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/contracts/src/Policy.ts": {
+      "specifiers": [
+        "zz:row-23"
+      ],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/infra/alchemy.run.ts": {
+      "specifiers": [
+        "zz:row-24"
+      ],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/identity/src/platform/worker/identity-worker.ts": {
+      "specifiers": [
+        "zz:row-28"
+      ],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/components/primitives/dialog.svelte": {
+      "specifiers": [
+        "zz:row-29"
+      ],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/components/primitives/spinner.stories.svelte": {
+      "specifiers": [
+        "zz:row-31"
+      ],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "packages/web/src/routes/(authed)/users/+page.svelte": {
+      "specifiers": [
+        "zz:row-36"
+      ],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    }
+  },
+  "resolve": {
+    "packages/web/features/orgs/org-picker/org-picker.view.svelte": {
+      "zz:row-0": {
+        "path": "packages/web/features/orgs/org-picker/org-picker.view-model.test.ts",
+        "kind": "local"
+      },
+      "zz:row-2": {
+        "path": "node_modules/.pnpm/effect@4/node_modules/effect/dist/Effect.js",
+        "kind": "external",
+        "package": "effect"
+      },
+      "zz:row-4": {
+        "path": "packages/web/src/routes/(authed)/+layout.svelte",
+        "kind": "local"
+      },
+      "zz:row-5": {
+        "path": "packages/web/features/users/user-list.view-model.ts",
+        "kind": "local"
+      }
+    },
+    "packages/components/primitives/button.svelte": {
+      "zz:row-1": {
+        "path": "packages/components/primitives/button.test.ts",
+        "kind": "local"
+      }
+    },
+    "packages/web/features/orgs/org-picker/org-picker.view-model.ts": {
+      "zz:row-3": {
+        "path": "packages/web/features/orgs/org-picker/org-picker.view.svelte",
+        "kind": "local"
+      }
+    },
+    "packages/web/services/atom/api-atoms.shared.ts": {
+      "zz:row-6": {
+        "path": "node_modules/.pnpm/x/node_modules/@tanstack/svelte-query/index.js",
+        "kind": "external",
+        "package": "@tanstack/svelte-query"
+      },
+      "zz:row-8": {
+        "path": "node_modules/.pnpm/x/node_modules/bits-ui/dist/index.js",
+        "kind": "external",
+        "package": "bits-ui"
+      },
+      "zz:row-15": {
+        "path": "packages/web/features/users/user-list.view-model.ts",
+        "kind": "local"
+      },
+      "zz:row-18": {
+        "path": "node_modules/.pnpm/effect@4/node_modules/effect/dist/rpc/RpcClient.js",
+        "kind": "external",
+        "package": "effect"
+      },
+      "zz:row-19": {
+        "path": "node_modules/.pnpm/x/node_modules/alchemy/lib/Cloudflare/index.js",
+        "kind": "external",
+        "package": "alchemy"
+      },
+      "zz:row-20": {
+        "path": "node_modules/.pnpm/x/node_modules/better-auth/dist/index.mjs",
+        "kind": "external",
+        "package": "better-auth"
+      },
+      "zz:row-26": {
+        "path": "packages/contracts/src/DomainApi.ts",
+        "kind": "local"
+      }
+    },
+    "packages/components/patterns/app-shell.svelte": {
+      "zz:row-7": {
+        "path": "packages/web/features/orgs/org-picker/org-picker.view.svelte",
+        "kind": "local"
+      },
+      "zz:row-9": {
+        "path": "node_modules/.pnpm/x/node_modules/bits-ui/dist/index.js",
+        "kind": "external",
+        "package": "bits-ui"
+      },
+      "zz:row-30": {
+        "path": "packages/components/primitives/stack.svelte",
+        "kind": "local"
+      }
+    },
+    "packages/components/primitives/spinner.svelte": {
+      "zz:row-10": {
+        "path": "packages/web/services/atom/api-atoms.shared.ts",
+        "kind": "local"
+      }
+    },
+    "packages/web/features/users/user-list.view.svelte": {
+      "zz:row-11": {
+        "path": "packages/web/services/atom/api-atoms.shared.ts",
+        "kind": "local"
+      },
+      "zz:row-12": {
+        "path": "packages/web/services/bridge/registry-context.ts",
+        "kind": "local"
+      },
+      "zz:row-16": {
+        "path": "node_modules/.pnpm/x/node_modules/bits-ui/dist/index.js",
+        "kind": "external",
+        "package": "bits-ui"
+      },
+      "zz:row-32": {
+        "path": "packages/web/features/users/user-list.view-model.ts",
+        "kind": "local"
+      },
+      "zz:row-33": {
+        "path": "packages/web/services/bridge/atom-bridge.svelte.ts",
+        "kind": "local"
+      },
+      "zz:row-34": {
+        "path": "packages/components/patterns/pagination.svelte",
+        "kind": "local"
+      }
+    },
+    "packages/web/features/users/user-list.view-model.ts": {
+      "zz:row-13": {
+        "path": "packages/web/services/bridge/atom-bridge.svelte.ts",
+        "kind": "local"
+      },
+      "zz:row-14": {
+        "path": "node_modules/.pnpm/x/node_modules/svelte/index.js",
+        "kind": "external",
+        "package": "svelte"
+      },
+      "zz:row-35": {
+        "path": "packages/web/services/atom/api-atoms.shared.ts",
+        "kind": "local"
+      }
+    },
+    "packages/identity/src/http/identity-router.ts": {
+      "zz:row-17": {
+        "path": "node_modules/.pnpm/x/node_modules/@effect/sql-pg/dist/index.js",
+        "kind": "external",
+        "package": "@effect/sql-pg"
+      },
+      "zz:row-27": {
+        "path": "packages/identity/src/auth/identity-auth-port.ts",
+        "kind": "local"
+      }
+    },
+    "packages/identity/src/auth/identity-auth.ts": {
+      "zz:row-21": {
+        "path": "node_modules/.pnpm/x/node_modules/@cloudflare/workers-types/index.d.ts",
+        "kind": "external",
+        "package": "@cloudflare/workers-types"
+      },
+      "zz:row-25": {
+        "path": "node_modules/.pnpm/x/node_modules/better-auth/dist/index.mjs",
+        "kind": "external",
+        "package": "better-auth"
+      }
+    },
+    "packages/infra/src/stage.ts": {
+      "zz:row-22": {
+        "path": "packages/identity/src/http/identity-router.ts",
+        "kind": "local"
+      }
+    },
+    "packages/contracts/src/Policy.ts": {
+      "zz:row-23": {
+        "path": "node_modules/.pnpm/x/node_modules/zod/index.js",
+        "kind": "external",
+        "package": "zod"
+      }
+    },
+    "packages/infra/alchemy.run.ts": {
+      "zz:row-24": {
+        "path": "node_modules/.pnpm/x/node_modules/alchemy/lib/index.js",
+        "kind": "external",
+        "package": "alchemy"
+      }
+    },
+    "packages/identity/src/platform/worker/identity-worker.ts": {
+      "zz:row-28": {
+        "path": "node_modules/.pnpm/x/node_modules/@cloudflare/workers-types/index.d.ts",
+        "kind": "external",
+        "package": "@cloudflare/workers-types"
+      }
+    },
+    "packages/components/primitives/dialog.svelte": {
+      "zz:row-29": {
+        "path": "node_modules/.pnpm/x/node_modules/bits-ui/dist/index.js",
+        "kind": "external",
+        "package": "bits-ui"
+      }
+    },
+    "packages/components/primitives/spinner.stories.svelte": {
+      "zz:row-31": {
+        "path": "packages/components/primitives/spinner.svelte",
+        "kind": "local"
+      }
+    },
+    "packages/web/src/routes/(authed)/users/+page.svelte": {
+      "zz:row-36": {
+        "path": "packages/web/services/bridge/hydration-boundary.svelte",
+        "kind": "local"
+      }
+    }
+  },
+  "exists": [
+    "packages/web/features/orgs/org-picker/org-picker.view.svelte",
+    "packages/components/primitives/button.svelte",
+    "packages/web/features/orgs/org-picker/org-picker.view-model.ts",
+    "packages/web/services/atom/api-atoms.shared.ts",
+    "packages/components/patterns/app-shell.svelte",
+    "packages/components/primitives/spinner.svelte",
+    "packages/web/features/users/user-list.view.svelte",
+    "packages/web/features/users/user-list.view-model.ts",
+    "packages/identity/src/http/identity-router.ts",
+    "packages/identity/src/auth/identity-auth.ts",
+    "packages/infra/src/stage.ts",
+    "packages/contracts/src/Policy.ts",
+    "packages/infra/alchemy.run.ts",
+    "packages/identity/src/platform/worker/identity-worker.ts",
+    "packages/components/primitives/dialog.svelte",
+    "packages/components/primitives/spinner.stories.svelte",
+    "packages/web/src/routes/(authed)/users/+page.svelte"
+  ]
+}

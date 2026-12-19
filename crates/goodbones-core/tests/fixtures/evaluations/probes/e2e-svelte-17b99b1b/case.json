@@ -1,0 +1,45 @@
+{
+  "loweredFrom": "../../../manifests/e2e/svelte-17b99b1b/expected.json",
+  "files": {
+    "ui/zzprobe.ts": {
+      "specifiers": [
+        "zz:ui/imports"
+      ],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "ui/zzprobe/stray.ts": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "ui/zzprobe-stray": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "ui/zz.svelte": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    }
+  },
+  "resolve": {
+    "ui/zzprobe.ts": {
+      "zz:ui/imports": {
+        "path": "packages/zzprobe/nowhere.ts",
+        "kind": "local"
+      }
+    }
+  },
+  "exists": [
+    "ui/zzprobe.ts",
+    "ui/zzprobe/stray.ts",
+    "ui/zzprobe-stray",
+    "ui/zz.svelte"
+  ]
+}

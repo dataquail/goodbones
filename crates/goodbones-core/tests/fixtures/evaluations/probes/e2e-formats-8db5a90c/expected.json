@@ -1,0 +1,39 @@
+{
+  "violations": [
+    {
+      "kind": "import",
+      "ruleName": "src/imports",
+      "message": "src/ may reach only itself.",
+      "file": "src/zzprobe.ts",
+      "subject": "packages/zzprobe/nowhere.ts"
+    },
+    {
+      "kind": "member",
+      "ruleName": "src/*.view.ts/members-0",
+      "message": "`{name}` puts state in the View.",
+      "file": "src/zz.view.ts",
+      "subject": "useAZzProbe"
+    }
+  ],
+  "fingerprints": [
+    "import|src/imports|src/zzprobe.ts|packages/zzprobe/nowhere.ts",
+    "member|src/*.view.ts/members-0|src/zz.view.ts|useAZzProbe"
+  ],
+  "unresolved": [],
+  "edges": [
+    {
+      "importer": "src/zzprobe.ts",
+      "target": {
+        "path": "packages/zzprobe/nowhere.ts",
+        "kind": "local"
+      }
+    }
+  ],
+  "probeFailures": {
+    "imports": [],
+    "exports": [],
+    "members": [],
+    "surface": [],
+    "structure": []
+  }
+}

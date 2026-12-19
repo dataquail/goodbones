@@ -1,0 +1,497 @@
+//! Judging one file's place in the tree: the siblings it owes, the shape of its concept name, and
+//! whether its folder admits it. Ported from `evaluateStructure` in
+//! `packages/core/src/core/structure.ts`.
+
+use crate::kernel::violation::{Violation, ViolationKind};
+use crate::modules::policy::domain::patterns::any_matches;
+use crate::modules::policy::domain::structure::{
+    CompiledStructure, CompiledStructureParity, basename_of, dirname_of, first_naming_match,
+    naming_satisfied, siblings_of,
+};
+use crate::ports::FileSystem;
+
+/// The paths a parity rule demands beside a file.
+pub fn required_siblings_of(rule: &CompiledStructureParity, file: &str) -> Vec<String> {
+    siblings_of(&rule.requires, file)
+}
+
+fn violation(rule_name: &str, message: &str, file: &str, subject: &str) -> Violation {
+    Violation {
+        kind: ViolationKind::Structure,
+        rule_name: rule_name.to_owned(),
+        message: message.to_owned(),
+        file: file.to_owned(),
+        subject: Some(subject.to_owned()),
+    }
+}
+
+/// Parity first (one violation per missing sibling), then naming, then layout: the first
+/// governing folder rule when none of the governing ones admits the basename, or, when no folder
+/// rule governs the folder at all, the first taxonomy root holding the file.
+pub fn evaluate_structure(
+    structure: &CompiledStructure,
+    file_system: &dyn FileSystem,
+    file: &str,
+) -> Vec<Violation> {
+    let mut violations = Vec::new();
+    let folder = dirname_of(file);
+    let basename = basename_of(file);
+
+    for rule in &structure.parity {
+        if !any_matches(&rule.file, file) || any_matches(&rule.file_not, file) {
+            continue;
+        }
+        for sibling in required_siblings_of(rule, file) {
+            if !file_system.exists(&sibling) {
+                violations.push(violation(&rule.name, &rule.message, file, &sibling));
+            }
+        }
+    }
+
+    for rule in &structure.naming {
+        if any_matches(&rule.file_not, file) {
+            continue;
+        }
+        if let Some(named) = first_naming_match(rule, file)
+            && !naming_satisfied(rule, &named)
+        {
+            violations.push(violation(&rule.name, &rule.message, file, &named.subject));
+        }
+    }
+
+    let governing: Vec<_> = structure
+        .folders
+        .iter()
+        .filter(|rule| any_matches(&rule.folder, folder))
+        .collect();
+    if let Some(first) = governing.first() {
+        if !governing
+            .iter()
+            .any(|rule| any_matches(&rule.files, basename))
+        {
+            violations.push(violation(&first.name, &first.message, file, basename));
+        }
+        return violations;
+    }
+
+    if let Some(root) = structure
+        .roots
+        .iter()
+        .find(|candidate| any_matches(&candidate.path, file))
+    {
+        violations.push(violation(&root.name, &root.message, file, folder));
+    }
+    violations
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::{Value, json};
+
+    use super::*;
+    use crate::kernel::errors::PatternInvalid;
+    use crate::kernel::js_regex::JsRegex;
+    use crate::modules::manifest::domain::rules::StructureConfig;
+    use crate::modules::policy::domain::structure::{
+        compile_structure, structure_rules_failing_their_probe,
+    };
+    use crate::testing::FileSystemFake;
+
+    const PROBE_AT: &str = "packages/server/src/modules/alpha/domain/thing";
+    const MOD: &str = "^packages/server/src/modules/[^/]+";
+
+    struct AllPresent;
+
+    impl FileSystem for AllPresent {
+        fn exists(&self, _: &str) -> bool {
+            true
+        }
+        fn read_text(&self, _: &str) -> Result<String, crate::ports::ReadError> {
+            Err(crate::ports::ReadError::NotFound)
+        }
+        fn list(&self, _: &str) -> Vec<String> {
+            Vec::new()
+        }
+    }
+
+    fn compile_value(mut value: Value) -> Result<CompiledStructure, PatternInvalid> {
+        for key in ["roots", "folders", "parity", "naming"] {
+            if value.get(key).is_none() {
+                value[key] = json!([]);
+            }
+        }
+        let config: StructureConfig = serde_json::from_value(value).unwrap();
+        compile_structure(&config)
+    }
+
+    fn config() -> Value {
+        json!({
+            "roots": [{
+                "name": "server-module-taxonomy",
+                "message": "This folder is not part of the taxonomy.",
+                "probe": { "path": "packages/server/src/modules/alpha/helpers/probe.ts" },
+                "path": format!("{MOD}/"),
+            }],
+            "folders": [
+                {
+                    "name": "commands-folder",
+                    "message": "commands/ holds a *.command.ts and its *.handler.ts.",
+                    "probe": { "path": "packages/server/src/modules/alpha/commands/stray.ts" },
+                    "folder": format!("{MOD}/commands$"),
+                    "files": ["\\.command\\.ts$", "\\.handler\\.ts$", "\\.test\\.tsx?$"],
+                },
+                {
+                    "name": "domain-is-a-container",
+                    "message": "domain/ admits no direct files.",
+                    "probe": { "path": "packages/server/src/modules/alpha/domain/stray.ts" },
+                    "folder": format!("{MOD}/domain$"),
+                    "files": [],
+                },
+                {
+                    "name": "subdomain-folder",
+                    "message": "A subdomain admits its DDD stereotypes.",
+                    "probe": { "path": "packages/server/src/modules/alpha/domain/one/stray.ts" },
+                    "folder": format!("{MOD}/domain/(?!ports$)[^/]+$"),
+                    "files": ["\\.root\\.ts$", "\\.repository\\.ts$"],
+                },
+                {
+                    "name": "ports-is-a-container",
+                    "message": "ports/ admits no direct files.",
+                    "probe": { "path": "packages/server/src/modules/alpha/domain/ports/stray.ts" },
+                    "folder": format!("{MOD}/domain/ports$"),
+                    "files": [],
+                },
+            ],
+            "parity": [
+                {
+                    "name": "command-handler-test",
+                    "message": "Every command handler needs a sibling test.",
+                    "probe": { "path": "packages/server/src/modules/alpha/commands/do-thing.handler.ts" },
+                    "file": format!("{MOD}/commands/[^/]+\\.handler\\.ts$"),
+                    "requires": ["{base}.test.ts"],
+                },
+                {
+                    "name": "repository-port-counterparts",
+                    "message": "Every repository port needs its infrastructure trio.",
+                    "probe": { "path": "packages/server/src/modules/alpha/domain/one/one.repository.ts" },
+                    "file": format!("{MOD}/domain/[^/]+/[^/]+\\.repository\\.ts$"),
+                    "requires": [
+                        "../../infrastructure/repositories/{base}-live.ts",
+                        "../../infrastructure/repositories/{base}-fake.ts",
+                    ],
+                },
+                {
+                    "name": "endpoint-test",
+                    "message": "Every endpoint needs an integration test.",
+                    "probe": { "path": "packages/server/src/modules/alpha/interface/http/get-thing.endpoint.ts" },
+                    "file": format!("{MOD}/interface/http/[^/]+\\.endpoint\\.ts$"),
+                    "fileNot": ["/login\\.endpoint\\.ts$"],
+                    "requires": ["{base}.integration.test.ts"],
+                },
+            ],
+        })
+    }
+
+    fn names_at(file: &str, file_system: &dyn FileSystem) -> Vec<String> {
+        evaluate_structure(&compile_value(config()).unwrap(), file_system, file)
+            .into_iter()
+            .map(|one| one.rule_name)
+            .collect()
+    }
+
+    fn none() -> FileSystemFake {
+        FileSystemFake::new(Vec::<String>::new(), &[])
+    }
+
+    #[test]
+    fn layout() {
+        assert!(
+            names_at(
+                "packages/server/src/modules/todos/commands/create-todo.handler.ts",
+                &AllPresent
+            )
+            .is_empty()
+        );
+        assert_eq!(
+            names_at(
+                "packages/server/src/modules/todos/commands/helpers.ts",
+                &AllPresent
+            ),
+            ["commands-folder"]
+        );
+        assert_eq!(
+            names_at(
+                "packages/server/src/modules/todos/domain/anything.ts",
+                &AllPresent
+            ),
+            ["domain-is-a-container"]
+        );
+        assert_eq!(
+            names_at(
+                "packages/server/src/modules/todos/domain/ports/stray.ts",
+                &AllPresent
+            ),
+            ["ports-is-a-container"]
+        );
+        assert_eq!(
+            names_at(
+                "packages/server/src/modules/todos/helpers/thing.ts",
+                &AllPresent
+            ),
+            ["server-module-taxonomy"]
+        );
+        assert!(names_at("packages/server/src/platform/ids/user-id.ts", &AllPresent).is_empty());
+    }
+
+    #[test]
+    fn layout_subjects_are_the_basename_and_the_folder() {
+        let structure = compile_value(config()).unwrap();
+        let subject = |file: &str| {
+            evaluate_structure(&structure, &AllPresent, file)[0]
+                .subject
+                .clone()
+        };
+        assert_eq!(
+            subject("packages/server/src/modules/todos/commands/helpers.ts").as_deref(),
+            Some("helpers.ts")
+        );
+        assert_eq!(
+            subject("packages/server/src/modules/todos/helpers/thing.ts").as_deref(),
+            Some("packages/server/src/modules/todos/helpers")
+        );
+    }
+
+    #[test]
+    fn parity() {
+        let handler = "packages/server/src/modules/todos/commands/create-todo.handler.ts";
+        assert_eq!(names_at(handler, &none()), ["command-handler-test"]);
+        let present = FileSystemFake::new(
+            ["packages/server/src/modules/todos/commands/create-todo.handler.test.ts"],
+            &[],
+        );
+        assert!(names_at(handler, &present).is_empty());
+        assert!(
+            !names_at(
+                "packages/server/src/modules/auth/interface/http/login.endpoint.ts",
+                &none()
+            )
+            .contains(&"endpoint-test".to_owned())
+        );
+        assert_eq!(
+            names_at(
+                "packages/server/src/modules/todos/domain/todo/todos.repository.ts",
+                &none()
+            ),
+            [
+                "repository-port-counterparts",
+                "repository-port-counterparts"
+            ]
+        );
+    }
+
+    fn parity_rule(requires: &[&str]) -> CompiledStructureParity {
+        CompiledStructureParity {
+            name: "x".to_owned(),
+            message: "x".to_owned(),
+            file: vec![JsRegex::new(".*").unwrap()],
+            file_not: Vec::new(),
+            requires: requires.iter().map(|one| (*one).to_owned()).collect(),
+            probe: "x".to_owned(),
+        }
+    }
+
+    #[test]
+    fn required_siblings() {
+        let structure = compile_value(config()).unwrap();
+        let named = |name: &str| {
+            structure
+                .parity
+                .iter()
+                .find(|one| one.name == name)
+                .unwrap()
+        };
+        assert_eq!(
+            required_siblings_of(
+                named("command-handler-test"),
+                "packages/x/commands/create-todo.handler.ts"
+            ),
+            ["packages/x/commands/create-todo.handler.test.ts"]
+        );
+        assert_eq!(
+            required_siblings_of(
+                named("repository-port-counterparts"),
+                "packages/server/src/modules/todos/domain/todo/todos.repository.ts"
+            ),
+            [
+                "packages/server/src/modules/todos/infrastructure/repositories/todos.repository-live.ts",
+                "packages/server/src/modules/todos/infrastructure/repositories/todos.repository-fake.ts",
+            ]
+        );
+        assert_eq!(
+            required_siblings_of(&parity_rule(&["{base}.md"]), "docs/.gitignore"),
+            ["docs/.gitignore.md"]
+        );
+        assert_eq!(
+            required_siblings_of(
+                &parity_rule(&["./{base}-live.ts", "..//{base}-fake.ts"]),
+                "a/b/thing.repository.ts"
+            ),
+            ["a/b/thing.repository-live.ts", "a/thing.repository-fake.ts"]
+        );
+        assert_eq!(
+            required_siblings_of(&parity_rule(&["{base}.test.ts"]), "index.ts"),
+            ["index.test.ts"]
+        );
+        assert!(names_at("stray.ts", &none()).is_empty());
+    }
+
+    #[test]
+    fn probes() {
+        assert!(structure_rules_failing_their_probe(&compile_value(config()).unwrap()).is_empty());
+        let mut widened = config();
+        widened["folders"][0]["files"] = json!([".*"]);
+        assert_eq!(
+            structure_rules_failing_their_probe(&compile_value(widened).unwrap()),
+            ["commands-folder"]
+        );
+        let mut drifted = config();
+        drifted["parity"][2]["file"] = json!("^never-matches/");
+        assert_eq!(
+            structure_rules_failing_their_probe(&compile_value(drifted).unwrap()),
+            ["endpoint-test"]
+        );
+        let mut covered = config();
+        covered["folders"].as_array_mut().unwrap().push(json!({
+            "name": "catch-all",
+            "message": "anything goes",
+            "probe": { "path": "packages/server/src/modules/alpha/helpers/probe.ts" },
+            "folder": ".*",
+            "files": [".*"],
+        }));
+        assert!(
+            structure_rules_failing_their_probe(&compile_value(covered).unwrap())
+                .contains(&"server-module-taxonomy".to_owned())
+        );
+    }
+
+    #[test]
+    fn refuses_uncompilable_patterns() {
+        let broken = "^packages/(unclosed";
+        let base = config();
+        for partial in [
+            json!({ "roots": [with(&base["roots"][0], json!({ "path": broken }))] }),
+            json!({ "folders": [with(&base["folders"][0], json!({ "folder": broken }))] }),
+            json!({ "folders": [with(&base["folders"][0], json!({ "files": [broken] }))] }),
+            json!({ "parity": [with(&base["parity"][0], json!({ "file": broken }))] }),
+            json!({ "parity": [with(&base["parity"][0], json!({ "fileNot": [broken] }))] }),
+        ] {
+            assert_eq!(compile_value(partial).unwrap_err().pattern, broken);
+        }
+        assert!(compile_value(json!({})).unwrap().naming.is_empty());
+    }
+
+    fn with(base: &Value, patch: Value) -> Value {
+        let mut value = base.clone();
+        for (key, one) in patch.as_object().unwrap() {
+            value[key] = one.clone();
+        }
+        value
+    }
+
+    const KEBAB: &str = "^[a-z0-9]+(?:-[a-z0-9]+)*$";
+
+    fn concept_name() -> Value {
+        json!({
+            "name": "concept-name",
+            "message": "A concept name here is kebab-case.",
+            "probe": { "path": format!("{PROBE_AT}/zzProbeStray.root.ts") },
+            "file": [format!("^{}/([^/.]+)[^/]*$", PROBE_AT.replace("alpha", "[^/]+"))],
+            "subject": 1,
+            "convention": KEBAB,
+        })
+    }
+
+    fn naming(rule: Value) -> CompiledStructure {
+        compile_value(json!({ "naming": [rule] })).unwrap()
+    }
+
+    fn at(structure: &CompiledStructure, file: &str) -> Vec<String> {
+        evaluate_structure(structure, &AllPresent, file)
+            .into_iter()
+            .filter_map(|one| one.subject)
+            .collect()
+    }
+
+    #[test]
+    fn naming_conventions() {
+        let rule = naming(concept_name());
+        assert!(at(&rule, &format!("{PROBE_AT}/create-todo.root.ts")).is_empty());
+        assert!(at(&rule, &format!("{PROBE_AT}/todos.repository-live.ts")).is_empty());
+        assert_eq!(
+            at(&rule, &format!("{PROBE_AT}/Todos.repository-live.ts")),
+            ["Todos"]
+        );
+        assert_eq!(
+            at(&rule, &format!("{PROBE_AT}/TodoAggregate.root.ts")),
+            ["TodoAggregate"]
+        );
+        let exempt = naming(with(
+            &concept_name(),
+            json!({ "probe": { "path": format!("{PROBE_AT}/zzProbeStray.id.ts") }, "fileNot": ["\\.root\\.ts$"] }),
+        ));
+        assert!(at(&exempt, &format!("{PROBE_AT}/TodoAggregate.root.ts")).is_empty());
+    }
+
+    #[test]
+    fn naming_same_as() {
+        let rule = naming(json!({
+            "name": "named-after-its-folder",
+            "message": "A root is named after its folder.",
+            "probe": { "path": "modules/alpha/domain/beta/zz.root.ts" },
+            "file": ["^modules/[^/]+/domain/([^/]+)/([^/.]+)\\.root\\.ts$"],
+            "subject": 2,
+            "sameAs": 1,
+        }));
+        assert!(at(&rule, "modules/todos/domain/todo/todo.root.ts").is_empty());
+        assert_eq!(
+            at(&rule, "modules/todos/domain/todo/user.root.ts"),
+            ["user"]
+        );
+    }
+
+    #[test]
+    fn naming_probes_and_edges() {
+        let vacuous = naming(with(
+            &concept_name(),
+            json!({ "name": "vacuous", "probe": { "path": format!("{PROBE_AT}/anything.ts") }, "convention": "^.*$" }),
+        ));
+        assert_eq!(structure_rules_failing_their_probe(&vacuous), ["vacuous"]);
+        let valid = json!({
+            "name": "concept-name",
+            "message": "x",
+            "probe": { "path": "a/zzProbeStray.ts" },
+            "file": ["^a/([^/.]+)[^/]*$"],
+            "subject": 1,
+            "convention": "^[a-z]+$",
+        });
+        let broken = "^packages/(unclosed";
+        for (field, patch) in [
+            ("file", json!({ "file": broken })),
+            ("fileNot", json!({ "fileNot": [broken] })),
+            ("convention", json!({ "convention": broken })),
+        ] {
+            let error = compile_value(json!({ "naming": [with(&valid, patch)] })).unwrap_err();
+            assert_eq!(error.field, field);
+        }
+        let mut never_filled = with(&valid, json!({ "sameAs": 7 }));
+        never_filled.as_object_mut().unwrap().remove("convention");
+        assert_eq!(at(&naming(never_filled), "a/thing.ts"), ["thing"]);
+        assert!(
+            at(
+                &naming(with(&valid, json!({ "file": ["^a/[^/]+$"] }))),
+                "a/thing.ts"
+            )
+            .is_empty()
+        );
+    }
+}

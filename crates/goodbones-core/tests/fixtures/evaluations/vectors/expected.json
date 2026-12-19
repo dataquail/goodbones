@@ -1,0 +1,473 @@
+{
+  "violations": [
+    {
+      "kind": "import",
+      "ruleName": "domain-isolation",
+      "message": "domain/ may only reach the contracts tier.",
+      "file": "packages/server/src/modules/todos/domain/todo/todo.root.ts",
+      "subject": "packages/database/src/index.ts"
+    },
+    {
+      "kind": "import",
+      "ruleName": "domain-no-external-beyond-effect",
+      "message": "domain/ may only depend on effect.",
+      "file": "packages/server/src/modules/todos/domain/todo/todo.root.ts",
+      "subject": "node_modules/.pnpm/lodash@4.17.21/node_modules/lodash/index.js"
+    },
+    {
+      "kind": "import",
+      "ruleName": "no-builtins-in-domain",
+      "message": "domain/ stays free of node builtins.",
+      "file": "packages/server/src/modules/todos/domain/todo/todo.root.ts",
+      "subject": "node:crypto"
+    },
+    {
+      "kind": "structure",
+      "ruleName": "subdomain-folder",
+      "message": "A subdomain admits its DDD stereotypes.",
+      "file": "packages/server/src/modules/todos/domain/todo/todo.root.test.ts",
+      "subject": "todo.root.test.ts"
+    },
+    {
+      "kind": "structure",
+      "ruleName": "command-handler-test",
+      "message": "Every command handler needs a sibling test.",
+      "file": "packages/server/src/modules/todos/commands/create-todo.handler.ts",
+      "subject": "packages/server/src/modules/todos/commands/create-todo.handler.test.ts"
+    },
+    {
+      "kind": "surface",
+      "ruleName": "no-default-exports",
+      "message": "A default export has no name to grep for.",
+      "file": "packages/server/src/modules/todos/commands/create-todo.handler.ts",
+      "subject": "default"
+    },
+    {
+      "kind": "surface",
+      "ruleName": "one-handler",
+      "message": "A handler exports exactly one function.",
+      "file": "packages/server/src/modules/todos/commands/create-todo.handler.ts",
+      "subject": null
+    },
+    {
+      "kind": "surface",
+      "ruleName": "camel-handlers",
+      "message": "`{name}` is not camelCase.",
+      "file": "packages/server/src/modules/todos/commands/create-todo.handler.ts",
+      "subject": "Create_Todo"
+    },
+    {
+      "kind": "import",
+      "ruleName": "module-barrel-only-cross-module",
+      "message": "Cross-module imports go through the other module's barrel.",
+      "file": "packages/server/src/modules/todos/commands/create-todo.handler.ts",
+      "subject": "packages/server/src/modules/organization/domain/organization/organization.root.ts"
+    },
+    {
+      "kind": "export",
+      "ruleName": "bus-factories-at-composition-roots",
+      "message": "Only a composition root may build a bus.",
+      "file": "packages/server/src/modules/todos/commands/create-todo.handler.ts",
+      "subject": "node_modules/.pnpm/@effect-server-utils+cqrs/node_modules/@effect-server-utils/cqrs/dist/esm/index.js#makeCommandBus"
+    },
+    {
+      "kind": "export",
+      "ruleName": "bus-factories-at-composition-roots",
+      "message": "Only a composition root may build a bus.",
+      "file": "packages/server/src/modules/todos/commands/create-todo.handler.ts",
+      "subject": "node_modules/.pnpm/@effect-server-utils+cqrs/node_modules/@effect-server-utils/cqrs/dist/esm/index.js#makeQueryBus"
+    },
+    {
+      "kind": "export",
+      "ruleName": "no-effect-namespace-imports",
+      "message": "Import the module by its own subpath instead.",
+      "file": "packages/server/src/modules/todos/commands/create-todo.handler.ts",
+      "subject": "node_modules/.pnpm/effect@4.0.5/node_modules/effect/dist/index.js#Effect,Layer"
+    },
+    {
+      "kind": "export",
+      "ruleName": "no-default-from-web",
+      "message": "No default imports of web.",
+      "file": "packages/server/src/modules/todos/commands/create-todo.handler.ts",
+      "subject": "packages/web/x.ts#default"
+    },
+    {
+      "kind": "surface",
+      "ruleName": "one-handler",
+      "message": "A handler exports exactly one function.",
+      "file": "packages/server/src/modules/my.module/commands/x.handler.ts",
+      "subject": null
+    },
+    {
+      "kind": "import",
+      "ruleName": "module-barrel-only-cross-module",
+      "message": "Cross-module imports go through the other module's barrel.",
+      "file": "packages/server/src/modules/my.module/commands/x.handler.ts",
+      "subject": "packages/server/src/modules/myXmodule/domain/a.root.ts"
+    },
+    {
+      "kind": "structure",
+      "ruleName": "command-handler-test",
+      "message": "Every command handler needs a sibling test.",
+      "file": "packages/server/src/modules/a(b/commands/x.handler.ts",
+      "subject": "packages/server/src/modules/a(b/commands/x.handler.test.ts"
+    },
+    {
+      "kind": "surface",
+      "ruleName": "one-handler",
+      "message": "A handler exports exactly one function.",
+      "file": "packages/server/src/modules/a(b/commands/x.handler.ts",
+      "subject": null
+    },
+    {
+      "kind": "structure",
+      "ruleName": "repository-port-counterparts",
+      "message": "Every repository port needs its infrastructure trio.",
+      "file": "packages/server/src/modules/todos/domain/todo/todos.repository.ts",
+      "subject": "packages/server/src/modules/todos/infrastructure/repositories/todos.repository-live.ts"
+    },
+    {
+      "kind": "structure",
+      "ruleName": "repository-port-counterparts",
+      "message": "Every repository port needs its infrastructure trio.",
+      "file": "packages/server/src/modules/todos/domain/todo/todos.repository.ts",
+      "subject": "packages/server/src/modules/todos/infrastructure/repositories/todos.repository-fake.ts"
+    },
+    {
+      "kind": "member",
+      "ruleName": "dumb-repository-ports-reads",
+      "message": "Port method \"{name}\" is not a read this vocabulary admits.",
+      "file": "packages/server/src/modules/todos/domain/todo/todos.repository.ts",
+      "subject": "findOneByEmail"
+    },
+    {
+      "kind": "member",
+      "ruleName": "any-reads",
+      "message": "x",
+      "file": "packages/server/src/modules/todos/domain/todo/todos.repository.ts",
+      "subject": "findOneByEmail"
+    },
+    {
+      "kind": "member",
+      "ruleName": "dumb-repository-ports-writes",
+      "message": "Port method \"{name}\" reads like a domain verb.",
+      "file": "packages/server/src/modules/todos/domain/todo/todos.repository.ts",
+      "subject": "grantRole"
+    },
+    {
+      "kind": "member",
+      "ruleName": "any-reads",
+      "message": "x",
+      "file": "packages/server/src/modules/todos/domain/todo/todos.repository.ts",
+      "subject": "findAll"
+    },
+    {
+      "kind": "member",
+      "ruleName": "view-hooks-allowlist",
+      "message": "`{name}` puts state in the View.",
+      "file": "packages/web/features/todos/todos.view.tsx",
+      "subject": "useEffect"
+    },
+    {
+      "kind": "structure",
+      "ruleName": "server-module-taxonomy",
+      "message": "This folder is not part of the taxonomy.",
+      "file": "packages/server/src/modules/todos/index.ts",
+      "subject": "packages/server/src/modules/todos"
+    },
+    {
+      "kind": "surface",
+      "ruleName": "barrel-reexports",
+      "message": "A barrel re-exports; `{name}` is declared here.",
+      "file": "packages/server/src/modules/todos/index.ts",
+      "subject": "TodoId"
+    },
+    {
+      "kind": "surface",
+      "ruleName": "barrel-reexports",
+      "message": "A barrel re-exports; `{name}` is declared here.",
+      "file": "packages/server/src/modules/todos/index.ts",
+      "subject": "makeTodos"
+    },
+    {
+      "kind": "surface",
+      "ruleName": "barrel-reexports",
+      "message": "A barrel re-exports; `{name}` is declared here.",
+      "file": "packages/server/src/modules/todos/index.ts",
+      "subject": "internal"
+    },
+    {
+      "kind": "surface",
+      "ruleName": "public-names",
+      "message": "`{name}` is not part of the module's public vocabulary.",
+      "file": "packages/server/src/modules/todos/index.ts",
+      "subject": "internal"
+    },
+    {
+      "kind": "structure",
+      "ruleName": "commands-folder",
+      "message": "commands/ holds a *.command.ts and its *.handler.ts.",
+      "file": "packages/server/src/modules/todos/commands/helpers.ts",
+      "subject": "helpers.ts"
+    },
+    {
+      "kind": "structure",
+      "ruleName": "domain-is-a-container",
+      "message": "domain/ admits no direct files.",
+      "file": "packages/server/src/modules/todos/domain/anything.ts",
+      "subject": "anything.ts"
+    },
+    {
+      "kind": "structure",
+      "ruleName": "ports-is-a-container",
+      "message": "ports/ admits no direct files.",
+      "file": "packages/server/src/modules/todos/domain/ports/stray.ts",
+      "subject": "stray.ts"
+    },
+    {
+      "kind": "structure",
+      "ruleName": "server-module-taxonomy",
+      "message": "This folder is not part of the taxonomy.",
+      "file": "packages/server/src/modules/todos/helpers/thing.ts",
+      "subject": "packages/server/src/modules/todos/helpers"
+    },
+    {
+      "kind": "structure",
+      "ruleName": "concept-name",
+      "message": "A concept name here is kebab-case.",
+      "file": "packages/server/src/modules/todos/domain/thing/Todos.repository-live.ts",
+      "subject": "Todos"
+    },
+    {
+      "kind": "structure",
+      "ruleName": "subdomain-folder",
+      "message": "A subdomain admits its DDD stereotypes.",
+      "file": "packages/server/src/modules/todos/domain/thing/Todos.repository-live.ts",
+      "subject": "Todos.repository-live.ts"
+    },
+    {
+      "kind": "structure",
+      "ruleName": "concept-name",
+      "message": "A concept name here is kebab-case.",
+      "file": "packages/server/src/modules/todos/domain/thing/TodoAggregate.root.ts",
+      "subject": "TodoAggregate"
+    },
+    {
+      "kind": "structure",
+      "ruleName": "named-after-its-folder",
+      "message": "A root is named after its folder.",
+      "file": "packages/server/src/modules/todos/domain/thing/TodoAggregate.root.ts",
+      "subject": "TodoAggregate"
+    },
+    {
+      "kind": "structure",
+      "ruleName": "subdomain-folder",
+      "message": "A subdomain admits its DDD stereotypes.",
+      "file": "packages/server/src/modules/todos/domain/thing/TodoAggregate.id.ts",
+      "subject": "TodoAggregate.id.ts"
+    },
+    {
+      "kind": "structure",
+      "ruleName": "named-after-its-folder",
+      "message": "A root is named after its folder.",
+      "file": "packages/server/src/modules/todos/domain/todo/user.root.ts",
+      "subject": "user"
+    },
+    {
+      "kind": "import",
+      "ruleName": "absent-group",
+      "message": "A $2 the from side never fills.",
+      "file": "packages/web/a.ts",
+      "subject": "packages/other/x.ts"
+    }
+  ],
+  "fingerprints": [
+    "import|domain-isolation|packages/server/src/modules/todos/domain/todo/todo.root.ts|packages/database/src/index.ts",
+    "import|domain-no-external-beyond-effect|packages/server/src/modules/todos/domain/todo/todo.root.ts|node_modules/.pnpm/lodash@4.17.21/node_modules/lodash/index.js",
+    "import|no-builtins-in-domain|packages/server/src/modules/todos/domain/todo/todo.root.ts|node:crypto",
+    "structure|subdomain-folder|packages/server/src/modules/todos/domain/todo/todo.root.test.ts|todo.root.test.ts",
+    "structure|command-handler-test|packages/server/src/modules/todos/commands/create-todo.handler.ts|packages/server/src/modules/todos/commands/create-todo.handler.test.ts",
+    "surface|no-default-exports|packages/server/src/modules/todos/commands/create-todo.handler.ts|default",
+    "surface|one-handler|packages/server/src/modules/todos/commands/create-todo.handler.ts|",
+    "surface|camel-handlers|packages/server/src/modules/todos/commands/create-todo.handler.ts|Create_Todo",
+    "import|module-barrel-only-cross-module|packages/server/src/modules/todos/commands/create-todo.handler.ts|packages/server/src/modules/organization/domain/organization/organization.root.ts",
+    "export|bus-factories-at-composition-roots|packages/server/src/modules/todos/commands/create-todo.handler.ts|node_modules/.pnpm/@effect-server-utils+cqrs/node_modules/@effect-server-utils/cqrs/dist/esm/index.js#makeCommandBus",
+    "export|bus-factories-at-composition-roots|packages/server/src/modules/todos/commands/create-todo.handler.ts|node_modules/.pnpm/@effect-server-utils+cqrs/node_modules/@effect-server-utils/cqrs/dist/esm/index.js#makeQueryBus",
+    "export|no-effect-namespace-imports|packages/server/src/modules/todos/commands/create-todo.handler.ts|node_modules/.pnpm/effect@4.0.5/node_modules/effect/dist/index.js#Effect,Layer",
+    "export|no-default-from-web|packages/server/src/modules/todos/commands/create-todo.handler.ts|packages/web/x.ts#default",
+    "surface|one-handler|packages/server/src/modules/my.module/commands/x.handler.ts|",
+    "import|module-barrel-only-cross-module|packages/server/src/modules/my.module/commands/x.handler.ts|packages/server/src/modules/myXmodule/domain/a.root.ts",
+    "structure|command-handler-test|packages/server/src/modules/a(b/commands/x.handler.ts|packages/server/src/modules/a(b/commands/x.handler.test.ts",
+    "surface|one-handler|packages/server/src/modules/a(b/commands/x.handler.ts|",
+    "structure|repository-port-counterparts|packages/server/src/modules/todos/domain/todo/todos.repository.ts|packages/server/src/modules/todos/infrastructure/repositories/todos.repository-live.ts",
+    "structure|repository-port-counterparts|packages/server/src/modules/todos/domain/todo/todos.repository.ts|packages/server/src/modules/todos/infrastructure/repositories/todos.repository-fake.ts",
+    "member|dumb-repository-ports-reads|packages/server/src/modules/todos/domain/todo/todos.repository.ts|findOneByEmail",
+    "member|any-reads|packages/server/src/modules/todos/domain/todo/todos.repository.ts|findOneByEmail",
+    "member|dumb-repository-ports-writes|packages/server/src/modules/todos/domain/todo/todos.repository.ts|grantRole",
+    "member|any-reads|packages/server/src/modules/todos/domain/todo/todos.repository.ts|findAll",
+    "member|view-hooks-allowlist|packages/web/features/todos/todos.view.tsx|useEffect",
+    "structure|server-module-taxonomy|packages/server/src/modules/todos/index.ts|packages/server/src/modules/todos",
+    "surface|barrel-reexports|packages/server/src/modules/todos/index.ts|TodoId",
+    "surface|barrel-reexports|packages/server/src/modules/todos/index.ts|makeTodos",
+    "surface|barrel-reexports|packages/server/src/modules/todos/index.ts|internal",
+    "surface|public-names|packages/server/src/modules/todos/index.ts|internal",
+    "structure|commands-folder|packages/server/src/modules/todos/commands/helpers.ts|helpers.ts",
+    "structure|domain-is-a-container|packages/server/src/modules/todos/domain/anything.ts|anything.ts",
+    "structure|ports-is-a-container|packages/server/src/modules/todos/domain/ports/stray.ts|stray.ts",
+    "structure|server-module-taxonomy|packages/server/src/modules/todos/helpers/thing.ts|packages/server/src/modules/todos/helpers",
+    "structure|concept-name|packages/server/src/modules/todos/domain/thing/Todos.repository-live.ts|Todos",
+    "structure|subdomain-folder|packages/server/src/modules/todos/domain/thing/Todos.repository-live.ts|Todos.repository-live.ts",
+    "structure|concept-name|packages/server/src/modules/todos/domain/thing/TodoAggregate.root.ts|TodoAggregate",
+    "structure|named-after-its-folder|packages/server/src/modules/todos/domain/thing/TodoAggregate.root.ts|TodoAggregate",
+    "structure|subdomain-folder|packages/server/src/modules/todos/domain/thing/TodoAggregate.id.ts|TodoAggregate.id.ts",
+    "structure|named-after-its-folder|packages/server/src/modules/todos/domain/todo/user.root.ts|user",
+    "import|absent-group|packages/web/a.ts|packages/other/x.ts"
+  ],
+  "unresolved": [
+    {
+      "file": "packages/server/src/modules/todos/domain/todo/todo.root.ts",
+      "specifier": "@org/nowhere",
+      "detail": "not staged in the case"
+    }
+  ],
+  "edges": [
+    {
+      "importer": "packages/server/src/modules/todos/domain/todo/todo.root.ts",
+      "target": {
+        "path": "packages/database/src/index.ts",
+        "kind": "local"
+      }
+    },
+    {
+      "importer": "packages/server/src/modules/todos/domain/todo/todo.root.ts",
+      "target": {
+        "path": "packages/contracts/src/Policy.ts",
+        "kind": "local"
+      }
+    },
+    {
+      "importer": "packages/server/src/modules/todos/domain/todo/todo.root.ts",
+      "target": {
+        "path": "node_modules/.pnpm/effect@4.0.5/node_modules/effect/dist/index.js",
+        "kind": "external",
+        "package": "effect"
+      }
+    },
+    {
+      "importer": "packages/server/src/modules/todos/domain/todo/todo.root.ts",
+      "target": {
+        "path": "node_modules/.pnpm/lodash@4.17.21/node_modules/lodash/index.js",
+        "kind": "external",
+        "package": "lodash"
+      }
+    },
+    {
+      "importer": "packages/server/src/modules/todos/domain/todo/todo.root.ts",
+      "target": {
+        "path": "node:crypto",
+        "kind": "builtin"
+      }
+    },
+    {
+      "importer": "packages/server/src/modules/todos/domain/todo/todo.root.test.ts",
+      "target": {
+        "path": "packages/database/src/index.ts",
+        "kind": "local"
+      }
+    },
+    {
+      "importer": "packages/server/src/modules/todos/commands/create-todo.handler.ts",
+      "target": {
+        "path": "packages/server/src/modules/todos/domain/todo/todo.root.ts",
+        "kind": "local"
+      }
+    },
+    {
+      "importer": "packages/server/src/modules/todos/commands/create-todo.handler.ts",
+      "target": {
+        "path": "packages/server/src/modules/organization/domain/organization/organization.root.ts",
+        "kind": "local"
+      }
+    },
+    {
+      "importer": "packages/server/src/modules/todos/commands/create-todo.handler.ts",
+      "target": {
+        "path": "packages/server/src/modules/organization/index.ts",
+        "kind": "local"
+      }
+    },
+    {
+      "importer": "packages/server/src/modules/todos/commands/create-todo.handler.ts",
+      "target": {
+        "path": "node_modules/.pnpm/@effect-server-utils+cqrs/node_modules/@effect-server-utils/cqrs/dist/esm/index.js",
+        "kind": "external",
+        "package": "@effect-server-utils/cqrs"
+      }
+    },
+    {
+      "importer": "packages/server/src/modules/todos/commands/create-todo.handler.ts",
+      "target": {
+        "path": "node_modules/.pnpm/effect@4.0.5/node_modules/effect/dist/index.js",
+        "kind": "external",
+        "package": "effect"
+      }
+    },
+    {
+      "importer": "packages/server/src/modules/todos/commands/create-todo.handler.ts",
+      "target": {
+        "path": "node_modules/.pnpm/effect@4.0.5/node_modules/effect/dist/Effect.js",
+        "kind": "external",
+        "package": "effect"
+      }
+    },
+    {
+      "importer": "packages/server/src/modules/todos/commands/create-todo.handler.ts",
+      "target": {
+        "path": "packages/web/x.ts",
+        "kind": "local"
+      }
+    },
+    {
+      "importer": "packages/server/src/modules/my.module/commands/x.handler.ts",
+      "target": {
+        "path": "packages/server/src/modules/my.module/domain/a.root.ts",
+        "kind": "local"
+      }
+    },
+    {
+      "importer": "packages/server/src/modules/my.module/commands/x.handler.ts",
+      "target": {
+        "path": "packages/server/src/modules/myXmodule/domain/a.root.ts",
+        "kind": "local"
+      }
+    },
+    {
+      "importer": "packages/server/src/modules/a(b/commands/x.handler.ts",
+      "target": {
+        "path": "packages/server/src/modules/a(b/domain/a.root.ts",
+        "kind": "local"
+      }
+    },
+    {
+      "importer": "packages/web/a.ts",
+      "target": {
+        "path": "packages/other/x.ts",
+        "kind": "local"
+      }
+    },
+    {
+      "importer": "packages/web/a.ts",
+      "target": {
+        "path": "packages/web/own.ts",
+        "kind": "local"
+      }
+    }
+  ],
+  "probeFailures": {
+    "imports": [],
+    "exports": [],
+    "members": [],
+    "surface": [],
+    "structure": []
+  }
+}

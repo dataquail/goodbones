@@ -1,0 +1,5 @@
+{
+  "load": {
+    "error": "<root>/architecture.json: these rules do not report their own probe, so they enforce nothing: campaign/bad/silent (fires probe src/a.ts did not fire), campaign/bad/outside (its probe lib/a.ts is outside the campaign's own scope), campaign/bad/scalar (fires probe src/a.ts measured 0, not 2), campaign/bad/scalar (ignores probe src/b.ts measured 1, not 0). Fix the rule or its probe — a rule that cannot flag a violation it was written for is worse than no rule. A probe with a source snippet fails when the parser reads no site of that name out of it; `architecture facts` shows what the parser reads."
+  }
+}

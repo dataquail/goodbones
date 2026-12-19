@@ -1,0 +1,70 @@
+{
+  "resolve": {
+    "scopes": [
+      {
+        "files": "",
+        "language": "typescript",
+        "options": {
+          "tsconfig": "tsconfig.json"
+        }
+      }
+    ],
+    "unresolved": "off"
+  },
+  "campaigns": {
+    "kebab-files": {
+      "scope": "src/**",
+      "objectives": {
+        "not-kebab": {
+          "holdout": "file",
+          "match": {
+            "not": {
+              "path": {
+                "file": "^src/[^/]+/([^/]+)\\.ts$",
+                "subject": 1,
+                "convention": "kebab-case"
+              }
+            }
+          },
+          "probes": {
+            "fires": [
+              {
+                "path": "src/a/BadName.ts"
+              }
+            ],
+            "ignores": [
+              {
+                "path": "src/a/good-name.ts"
+              }
+            ]
+          }
+        },
+        "regex-convention": {
+          "holdout": "file",
+          "match": {
+            "path": {
+              "file": "^src/.*",
+              "subject": 0,
+              "convention": {
+                "regex": "\\.spec\\.ts$"
+              }
+            }
+          },
+          "probes": {
+            "fires": [
+              {
+                "path": "src/x.spec.ts"
+              }
+            ]
+          }
+        }
+      }
+    }
+  },
+  "tree": {
+    "src/": {
+      "layout": "open",
+      "children": {}
+    }
+  }
+}

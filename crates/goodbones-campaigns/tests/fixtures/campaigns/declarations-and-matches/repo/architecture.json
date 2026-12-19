@@ -1,0 +1,153 @@
+{
+  "resolve": {
+    "scopes": [
+      {
+        "files": "",
+        "language": "typescript",
+        "options": {
+          "tsconfig": "tsconfig.json"
+        }
+      }
+    ],
+    "unresolved": "off"
+  },
+  "campaigns": {
+    "no-fetch": {
+      "scope": [
+        "src/**"
+      ],
+      "objectives": {
+        "fetch-in-functions": {
+          "holdout": "declaration",
+          "match": {
+            "syntax": {
+              "pattern": "fetch($URL)",
+              "where": {
+                "URL": {
+                  "regex": "^['\"]http"
+                }
+              }
+            }
+          },
+          "probes": {
+            "fires": [
+              {
+                "path": "src/a.ts",
+                "source": "export function load() { return fetch('https://x'); }"
+              }
+            ],
+            "ignores": [
+              {
+                "path": "src/b.ts",
+                "source": "export function load() { return fetch(url); }"
+              }
+            ]
+          }
+        },
+        "fetch-matches": {
+          "holdout": "match",
+          "match": {
+            "any": [
+              {
+                "syntax": {
+                  "pattern": "fetch($$$)"
+                }
+              },
+              {
+                "syntax": {
+                  "pattern": "axios.get($$$)"
+                }
+              }
+            ]
+          },
+          "probes": {
+            "fires": [
+              {
+                "path": "src/a.ts",
+                "source": "fetch(1)"
+              }
+            ]
+          }
+        },
+        "exported-classes": {
+          "holdout": "declaration",
+          "match": {
+            "all": [
+              {
+                "exports": {
+                  "kinds": [
+                    "named"
+                  ],
+                  "declares": [
+                    "class"
+                  ]
+                }
+              },
+              {
+                "not": {
+                  "syntax": {
+                    "pattern": "class $C extends Base { $$$ }"
+                  }
+                }
+              }
+            ]
+          },
+          "probes": {
+            "fires": [
+              {
+                "path": "src/a.ts",
+                "source": "export class A {}"
+              }
+            ],
+            "ignores": [
+              {
+                "path": "src/b.ts",
+                "source": "export class B extends Base {}"
+              }
+            ]
+          }
+        },
+        "big-methods": {
+          "holdout": "declaration",
+          "match": {
+            "members": {
+              "subject": "members",
+              "name": "handle*"
+            }
+          },
+          "probes": {
+            "fires": [
+              {
+                "path": "src/a.ts",
+                "source": "export class A { handleIt() {} }"
+              }
+            ]
+          }
+        },
+        "calls-eval": {
+          "holdout": "file",
+          "match": {
+            "members": {
+              "subject": "calls",
+              "name": "eval"
+            }
+          },
+          "probes": {
+            "fires": [
+              {
+                "path": "src/a.ts",
+                "source": "eval('1')"
+              }
+            ]
+          }
+        }
+      }
+    }
+  },
+  "tree": {
+    "src/": {
+      "layout": "open",
+      "children": {}
+    }
+  }
+}

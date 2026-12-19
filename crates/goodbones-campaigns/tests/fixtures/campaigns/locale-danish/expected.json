@@ -1,0 +1,109 @@
+{
+  "load": {
+    "ok": true
+  },
+  "lowered": [
+    {
+      "name": "campaign/order",
+      "id": "order",
+      "scope": [
+        "^src(/.*)?"
+      ],
+      "extensions": [],
+      "phases": [],
+      "objectives": [
+        {
+          "name": "campaign/order/exported",
+          "id": "exported",
+          "campaign": "order",
+          "message": "exported (order)",
+          "holdout": "declaration",
+          "match": {
+            "exports": {
+              "kinds": [
+                "named"
+              ]
+            }
+          },
+          "probes": {
+            "fires": [
+              {
+                "path": "src/a.ts",
+                "source": "export const a = 1;"
+              }
+            ],
+            "ignores": []
+          }
+        }
+      ],
+      "onComplete": "keep"
+    }
+  ],
+  "campaigns": [
+    {
+      "id": "order",
+      "files": [
+        "src/a.ts"
+      ],
+      "objectives": {
+        "exported": {
+          "src/a.ts": {
+            "hits": [
+              {
+                "subject": "ab",
+                "range": null
+              },
+              {
+                "subject": "B",
+                "range": null
+              },
+              {
+                "subject": "b",
+                "range": null
+              },
+              {
+                "subject": "z",
+                "range": null
+              },
+              {
+                "subject": "ø",
+                "range": null
+              },
+              {
+                "subject": "aa",
+                "range": null
+              }
+            ],
+            "explain": [
+              {
+                "term": "exports [named]",
+                "answer": true,
+                "count": 6
+              }
+            ]
+          }
+        }
+      },
+      "sectors": [
+        {
+          "name": "scope",
+          "roots": [
+            ""
+          ],
+          "files": [
+            "src/a.ts"
+          ],
+          "marker": null,
+          "declaration": null,
+          "unmatchedOwns": null
+        }
+      ],
+      "legacy": [],
+      "shared": [],
+      "drift": [],
+      "sectorOf": {
+        "src/a.ts": "scope"
+      }
+    }
+  ]
+}

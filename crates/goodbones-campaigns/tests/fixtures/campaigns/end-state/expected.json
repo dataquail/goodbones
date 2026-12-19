@@ -1,0 +1,247 @@
+{
+  "load": {
+    "ok": true
+  },
+  "lowered": [
+    {
+      "name": "campaign/hexagon",
+      "id": "hexagon",
+      "scope": [
+        "^src(/.*)?"
+      ],
+      "extensions": [],
+      "perimeter": {
+        "kind": "glob",
+        "glob": [
+          "^src/contexts/[^/]*/"
+        ]
+      },
+      "phases": [
+        {
+          "id": "domain",
+          "objectives": [
+            "no-io"
+          ],
+          "attested": false,
+          "concessions": [],
+          "hash": "b9d5a872",
+          "definition": {
+            "id": "domain",
+            "attested": false,
+            "endState": null,
+            "objectives": [
+              {
+                "id": "no-io",
+                "holdout": "file",
+                "match": {
+                  "content": {
+                    "regex": "readFileSync"
+                  }
+                },
+                "sector": null,
+                "until": null
+              }
+            ]
+          }
+        },
+        {
+          "id": "ports",
+          "objectives": [
+            "end-state-imports",
+            "end-state-structure"
+          ],
+          "attested": false,
+          "endState": {
+            "~/": {
+              "layout": "open",
+              "children": {
+                "domain/": {
+                  "imports": {
+                    "allow": [
+                      "~/domain/**",
+                      {
+                        "sector": "*",
+                        "via": "~/ports/"
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          "concessions": [],
+          "hash": "b112a29c",
+          "definition": {
+            "id": "ports",
+            "attested": false,
+            "endState": {
+              "~/": {
+                "layout": "open",
+                "children": {
+                  "domain/": {
+                    "imports": {
+                      "allow": [
+                        "~/domain/**",
+                        {
+                          "sector": "*",
+                          "via": "~/ports/"
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            },
+            "objectives": [
+              {
+                "id": "end-state-imports",
+                "holdout": "declaration",
+                "match": null,
+                "sector": null,
+                "until": null
+              },
+              {
+                "id": "end-state-structure",
+                "holdout": "declaration",
+                "match": null,
+                "sector": null,
+                "until": null
+              }
+            ]
+          }
+        }
+      ],
+      "objectives": [
+        {
+          "name": "campaign/hexagon/no-io",
+          "id": "no-io",
+          "campaign": "hexagon",
+          "message": "no-io (hexagon)",
+          "holdout": "file",
+          "match": {
+            "content": {
+              "regex": "readFileSync"
+            }
+          },
+          "probes": {
+            "fires": [
+              {
+                "path": "src/contexts/a/x.ts",
+                "source": "readFileSync"
+              }
+            ],
+            "ignores": []
+          }
+        },
+        {
+          "name": "campaign/hexagon/end-state-imports",
+          "id": "end-state-imports",
+          "campaign": "hexagon",
+          "message": "The sector's end state, as phase \"ports\" writes it: a imports violation against the sector-relative tree.",
+          "holdout": "declaration",
+          "endState": {
+            "phase": "ports",
+            "family": "imports"
+          },
+          "probes": {
+            "fires": [],
+            "ignores": []
+          }
+        },
+        {
+          "name": "campaign/hexagon/end-state-structure",
+          "id": "end-state-structure",
+          "campaign": "hexagon",
+          "message": "The sector's end state, as phase \"ports\" writes it: a structure violation against the sector-relative tree.",
+          "holdout": "declaration",
+          "endState": {
+            "phase": "ports",
+            "family": "structure"
+          },
+          "probes": {
+            "fires": [],
+            "ignores": []
+          }
+        }
+      ],
+      "onComplete": "keep"
+    }
+  ],
+  "campaigns": [
+    {
+      "id": "hexagon",
+      "files": [
+        "src/contexts/billing/domain/a.ts",
+        "src/contexts/orders/domain/b.ts"
+      ],
+      "objectives": {
+        "no-io": {
+          "src/contexts/billing/domain/a.ts": {
+            "hits": [],
+            "explain": [
+              {
+                "term": "content /readFileSync/",
+                "answer": false
+              }
+            ]
+          },
+          "src/contexts/orders/domain/b.ts": {
+            "hits": [
+              {
+                "subject": null,
+                "range": null
+              }
+            ],
+            "explain": [
+              {
+                "term": "content /readFileSync/",
+                "answer": true
+              }
+            ]
+          }
+        },
+        "end-state-imports": {
+          "src/contexts/billing/domain/a.ts": {},
+          "src/contexts/orders/domain/b.ts": {}
+        },
+        "end-state-structure": {
+          "src/contexts/billing/domain/a.ts": {},
+          "src/contexts/orders/domain/b.ts": {}
+        }
+      },
+      "sectors": [
+        {
+          "name": "src/contexts/billing",
+          "roots": [
+            "src/contexts/billing"
+          ],
+          "files": [
+            "src/contexts/billing/domain/a.ts"
+          ],
+          "marker": null,
+          "declaration": null,
+          "unmatchedOwns": null
+        },
+        {
+          "name": "src/contexts/orders",
+          "roots": [
+            "src/contexts/orders"
+          ],
+          "files": [
+            "src/contexts/orders/domain/b.ts"
+          ],
+          "marker": null,
+          "declaration": null,
+          "unmatchedOwns": null
+        }
+      ],
+      "legacy": [],
+      "shared": [],
+      "drift": [],
+      "sectorOf": {
+        "src/contexts/billing/domain/a.ts": "src/contexts/billing",
+        "src/contexts/orders/domain/b.ts": "src/contexts/orders"
+      }
+    }
+  ]
+}

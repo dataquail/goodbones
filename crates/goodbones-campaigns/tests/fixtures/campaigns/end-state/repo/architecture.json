@@ -1,0 +1,75 @@
+{
+  "resolve": {
+    "scopes": [
+      {
+        "files": "",
+        "language": "typescript",
+        "options": {
+          "tsconfig": "tsconfig.json"
+        }
+      }
+    ],
+    "unresolved": "off"
+  },
+  "campaigns": {
+    "hexagon": {
+      "scope": "src/**",
+      "perimeter": {
+        "glob": "src/contexts/*/"
+      },
+      "phases": [
+        {
+          "id": "domain",
+          "objectives": [
+            "no-io"
+          ]
+        },
+        {
+          "id": "ports",
+          "endState": {
+            "~/": {
+              "layout": "open",
+              "children": {
+                "domain/": {
+                  "imports": {
+                    "allow": [
+                      "~/domain/**",
+                      {
+                        "sector": "*",
+                        "via": "~/ports/"
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        }
+      ],
+      "objectives": {
+        "no-io": {
+          "holdout": "file",
+          "match": {
+            "content": {
+              "regex": "readFileSync"
+            }
+          },
+          "probes": {
+            "fires": [
+              {
+                "path": "src/contexts/a/x.ts",
+                "source": "readFileSync"
+              }
+            ]
+          }
+        }
+      }
+    }
+  },
+  "tree": {
+    "src/": {
+      "layout": "open",
+      "children": {}
+    }
+  }
+}

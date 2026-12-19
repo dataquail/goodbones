@@ -1,0 +1,378 @@
+{
+  "load": {
+    "ok": true
+  },
+  "lowered": [
+    {
+      "name": "campaign/shrink",
+      "id": "shrink",
+      "scope": [
+        "^src(/.*)?"
+      ],
+      "extensions": [],
+      "perimeter": {
+        "kind": "glob",
+        "glob": [
+          "^src/[^/]*/"
+        ]
+      },
+      "onTouch": "ratchet",
+      "phases": [
+        {
+          "id": "first",
+          "intent": "start",
+          "objectives": [
+            "no-todo"
+          ],
+          "attested": false,
+          "concessions": [],
+          "hash": "e2b78f8e",
+          "definition": {
+            "id": "first",
+            "attested": false,
+            "endState": null,
+            "objectives": [
+              {
+                "id": "no-todo",
+                "holdout": "file",
+                "match": {
+                  "content": {
+                    "regex": "TODO"
+                  }
+                },
+                "sector": null,
+                "until": "second"
+              }
+            ]
+          }
+        },
+        {
+          "id": "second",
+          "objectives": [
+            "lines-down",
+            "dense"
+          ],
+          "attested": false,
+          "onAhead": "advise",
+          "grows": [
+            "lines-up-ok"
+          ],
+          "concessions": [
+            {
+              "reason": "moved",
+              "at": "2026-01-01",
+              "by": "me"
+            }
+          ],
+          "hash": "41edb0c4",
+          "definition": {
+            "id": "second",
+            "attested": false,
+            "endState": null,
+            "grows": [
+              "lines-up-ok"
+            ],
+            "objectives": [
+              {
+                "id": "lines-down",
+                "match": null,
+                "sector": null,
+                "until": null,
+                "measure": {
+                  "lines": true
+                },
+                "direction": "down",
+                "tolerance": 1,
+                "target": 3
+              },
+              {
+                "id": "dense",
+                "match": null,
+                "sector": null,
+                "until": null,
+                "measure": {
+                  "ratio": {
+                    "of": {
+                      "report": {
+                        "file": [
+                          "report.txt"
+                        ],
+                        "format": "regex",
+                        "pattern": "^(?<file>[^:]+):(?<line>\\d+): (?<message>.*)$"
+                      }
+                    },
+                    "per": {
+                      "lines": true
+                    },
+                    "scale": 100
+                  }
+                },
+                "direction": "down",
+                "tolerance": 0,
+                "target": 0
+              }
+            ]
+          }
+        },
+        {
+          "id": "third",
+          "intent": "later",
+          "objectives": [],
+          "attested": false,
+          "concessions": [],
+          "hash": "1db19afd",
+          "definition": {
+            "id": "third",
+            "attested": false,
+            "endState": null,
+            "objectives": []
+          }
+        }
+      ],
+      "objectives": [
+        {
+          "name": "campaign/shrink/no-todo",
+          "id": "no-todo",
+          "campaign": "shrink",
+          "message": "no-todo (shrink)",
+          "holdout": "file",
+          "until": "second",
+          "match": {
+            "content": {
+              "regex": "TODO"
+            }
+          },
+          "probes": {
+            "fires": [
+              {
+                "path": "src/a/x.ts",
+                "source": "// TODO"
+              }
+            ],
+            "ignores": []
+          }
+        },
+        {
+          "name": "campaign/shrink/lines-down",
+          "id": "lines-down",
+          "campaign": "shrink",
+          "message": "lines-down (shrink)",
+          "measure": {
+            "lines": true
+          },
+          "direction": "down",
+          "tolerance": 1,
+          "target": 3,
+          "probes": {
+            "fires": [],
+            "ignores": []
+          }
+        },
+        {
+          "name": "campaign/shrink/lines-up-ok",
+          "id": "lines-up-ok",
+          "campaign": "shrink",
+          "message": "lines-up-ok (shrink)",
+          "measure": {
+            "files": true
+          },
+          "direction": "up",
+          "tolerance": 0,
+          "probes": {
+            "fires": [],
+            "ignores": []
+          }
+        },
+        {
+          "name": "campaign/shrink/dense",
+          "id": "dense",
+          "campaign": "shrink",
+          "message": "dense (shrink)",
+          "measure": {
+            "ratio": {
+              "of": {
+                "report": {
+                  "file": [
+                    "report.txt"
+                  ],
+                  "format": "regex",
+                  "pattern": "^(?<file>[^:]+):(?<line>\\d+): (?<message>.*)$"
+                }
+              },
+              "per": {
+                "lines": true
+              },
+              "scale": 100
+            }
+          },
+          "direction": "down",
+          "tolerance": 0,
+          "target": 0,
+          "probes": {
+            "fires": [
+              {
+                "path": "src/a/x.ts",
+                "source": "a\nb",
+                "report": [
+                  {
+                    "line": 1,
+                    "message": "bad"
+                  }
+                ]
+              }
+            ],
+            "ignores": [
+              {
+                "path": "src/a/y.ts",
+                "source": "a"
+              }
+            ]
+          }
+        }
+      ],
+      "staleAfter": 2592000000,
+      "onComplete": "keep"
+    }
+  ],
+  "campaigns": [
+    {
+      "id": "shrink",
+      "files": [
+        "src/one/a.ts",
+        "src/one/b.ts",
+        "src/two/c.ts"
+      ],
+      "objectives": {
+        "no-todo": {
+          "src/one/a.ts": {
+            "hits": [
+              {
+                "subject": null,
+                "range": null
+              }
+            ],
+            "explain": [
+              {
+                "term": "content /TODO/",
+                "answer": true
+              }
+            ]
+          },
+          "src/one/b.ts": {
+            "hits": [],
+            "explain": [
+              {
+                "term": "content /TODO/",
+                "answer": false
+              }
+            ]
+          },
+          "src/two/c.ts": {
+            "hits": [],
+            "explain": [
+              {
+                "term": "content /TODO/",
+                "answer": false
+              }
+            ]
+          }
+        },
+        "lines-down": {
+          "src/one/a.ts": {
+            "measured": {
+              "of": 3,
+              "per": 0
+            }
+          },
+          "src/one/b.ts": {
+            "measured": {
+              "of": 1,
+              "per": 0
+            }
+          },
+          "src/two/c.ts": {
+            "measured": {
+              "of": 3,
+              "per": 0
+            }
+          }
+        },
+        "lines-up-ok": {
+          "src/one/a.ts": {
+            "measured": {
+              "of": 1,
+              "per": 0
+            }
+          },
+          "src/one/b.ts": {
+            "measured": {
+              "of": 1,
+              "per": 0
+            }
+          },
+          "src/two/c.ts": {
+            "measured": {
+              "of": 1,
+              "per": 0
+            }
+          }
+        },
+        "dense": {
+          "src/one/a.ts": {
+            "measured": {
+              "of": 1,
+              "per": 3
+            }
+          },
+          "src/one/b.ts": {
+            "measured": {
+              "of": 0,
+              "per": 1
+            }
+          },
+          "src/two/c.ts": {
+            "measured": {
+              "of": 1,
+              "per": 3
+            }
+          }
+        }
+      },
+      "sectors": [
+        {
+          "name": "src/one",
+          "roots": [
+            "src/one"
+          ],
+          "files": [
+            "src/one/a.ts",
+            "src/one/b.ts"
+          ],
+          "marker": null,
+          "declaration": null,
+          "unmatchedOwns": null
+        },
+        {
+          "name": "src/two",
+          "roots": [
+            "src/two"
+          ],
+          "files": [
+            "src/two/c.ts"
+          ],
+          "marker": null,
+          "declaration": null,
+          "unmatchedOwns": null
+        }
+      ],
+      "legacy": [],
+      "shared": [],
+      "drift": [],
+      "sectorOf": {
+        "src/one/a.ts": "src/one",
+        "src/one/b.ts": "src/one",
+        "src/two/c.ts": "src/two"
+      }
+    }
+  ]
+}

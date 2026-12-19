@@ -1,0 +1,106 @@
+{
+  "resolve": {
+    "scopes": [
+      {
+        "files": "",
+        "language": "typescript",
+        "options": {
+          "tsconfig": "tsconfig.json"
+        }
+      }
+    ],
+    "unresolved": "off"
+  },
+  "campaigns": {
+    "type-errors": {
+      "scope": "src/**",
+      "objectives": {
+        "ts-errors": {
+          "holdout": "match",
+          "match": {
+            "report": {
+              "file": "tsc.txt",
+              "format": "tsc",
+              "codesNot": [
+                "TS9999"
+              ]
+            }
+          },
+          "probes": {
+            "fires": [
+              {
+                "path": "src/a.ts",
+                "source": "const x = 1;",
+                "report": [
+                  {
+                    "line": 1,
+                    "code": "TS2551",
+                    "message": "nope"
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "ts-errors-in-decls": {
+          "holdout": "declaration",
+          "match": {
+            "report": {
+              "command": "cat tsc.txt",
+              "format": "tsc",
+              "codes": [
+                "TS2551",
+                "TS2304"
+              ]
+            }
+          },
+          "probes": {
+            "fires": [
+              {
+                "path": "src/a.ts",
+                "source": "function f() {\n  x;\n}",
+                "report": [
+                  {
+                    "line": 2,
+                    "column": 3,
+                    "code": "TS2304",
+                    "message": "nope"
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "eslint": {
+          "holdout": "match",
+          "match": {
+            "report": {
+              "file": "eslint.json",
+              "format": "eslint"
+            }
+          },
+          "probes": {
+            "fires": [
+              {
+                "path": "src/a.ts",
+                "source": "x",
+                "report": [
+                  {
+                    "line": 1,
+                    "message": "m"
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      }
+    }
+  },
+  "tree": {
+    "src/": {
+      "layout": "open",
+      "children": {}
+    }
+  }
+}

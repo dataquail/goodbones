@@ -1,0 +1,435 @@
+{
+  "load": {
+    "ok": true
+  },
+  "lowered": [
+    {
+      "name": "campaign/lint",
+      "id": "lint",
+      "scope": [
+        "^src(/.*)?"
+      ],
+      "extensions": [],
+      "phases": [],
+      "objectives": [
+        {
+          "name": "campaign/lint/eslint",
+          "id": "eslint",
+          "campaign": "lint",
+          "message": "eslint (lint)",
+          "holdout": "match",
+          "match": {
+            "report": {
+              "file": [
+                "eslint.json"
+              ],
+              "format": "eslint"
+            }
+          },
+          "probes": {
+            "fires": [
+              {
+                "path": "src/a.ts",
+                "source": "function f() {}",
+                "report": [
+                  {
+                    "line": 1,
+                    "message": "m"
+                  }
+                ]
+              }
+            ],
+            "ignores": []
+          }
+        },
+        {
+          "name": "campaign/lint/eslint-decls",
+          "id": "eslint-decls",
+          "campaign": "lint",
+          "message": "eslint-decls (lint)",
+          "holdout": "declaration",
+          "match": {
+            "report": {
+              "file": [
+                "eslint.json"
+              ],
+              "format": "eslint"
+            }
+          },
+          "probes": {
+            "fires": [
+              {
+                "path": "src/a.ts",
+                "source": "function f() {}",
+                "report": [
+                  {
+                    "line": 1,
+                    "message": "m"
+                  }
+                ]
+              }
+            ],
+            "ignores": []
+          }
+        },
+        {
+          "name": "campaign/lint/oxlint",
+          "id": "oxlint",
+          "campaign": "lint",
+          "message": "oxlint (lint)",
+          "holdout": "match",
+          "match": {
+            "report": {
+              "file": [
+                "oxlint.json"
+              ],
+              "format": "oxlint"
+            }
+          },
+          "probes": {
+            "fires": [
+              {
+                "path": "src/a.ts",
+                "source": "function f() {}",
+                "report": [
+                  {
+                    "line": 1,
+                    "message": "m"
+                  }
+                ]
+              }
+            ],
+            "ignores": []
+          }
+        },
+        {
+          "name": "campaign/lint/tsc",
+          "id": "tsc",
+          "campaign": "lint",
+          "message": "tsc (lint)",
+          "holdout": "match",
+          "match": {
+            "report": {
+              "file": [
+                "tsc.txt"
+              ],
+              "format": "tsc"
+            }
+          },
+          "probes": {
+            "fires": [
+              {
+                "path": "src/a.ts",
+                "source": "function f() {}",
+                "report": [
+                  {
+                    "line": 1,
+                    "message": "m"
+                  }
+                ]
+              }
+            ],
+            "ignores": []
+          }
+        }
+      ],
+      "onComplete": "keep"
+    }
+  ],
+  "campaigns": [
+    {
+      "id": "lint",
+      "files": [
+        "src/a.ts",
+        "src/b.ts"
+      ],
+      "objectives": {
+        "eslint": {
+          "src/a.ts": {
+            "hits": [
+              {
+                "subject": "#column-zero#6b3ca6b1",
+                "range": {
+                  "start": {
+                    "line": 3,
+                    "column": -1
+                  },
+                  "end": {
+                    "line": 3,
+                    "column": -1
+                  }
+                }
+              },
+              {
+                "subject": "#whole-file#febfee95",
+                "range": {
+                  "start": {
+                    "line": -1,
+                    "column": -1
+                  },
+                  "end": {
+                    "line": -1,
+                    "column": -1
+                  }
+                }
+              },
+              {
+                "subject": "f#inside#2d4510da",
+                "range": {
+                  "start": {
+                    "line": 1,
+                    "column": 2
+                  },
+                  "end": {
+                    "line": 1,
+                    "column": 2
+                  }
+                }
+              },
+              {
+                "subject": "f#inside#823452c5",
+                "range": {
+                  "start": {
+                    "line": 1,
+                    "column": 2
+                  },
+                  "end": {
+                    "line": 1,
+                    "column": 2
+                  }
+                }
+              },
+              {
+                "subject": "f#inside#a9aca5f1",
+                "range": {
+                  "start": {
+                    "line": 1,
+                    "column": 2
+                  },
+                  "end": {
+                    "line": 1,
+                    "column": 2
+                  }
+                }
+              },
+              {
+                "subject": "f#inside#e97784b1",
+                "range": {
+                  "start": {
+                    "line": 1,
+                    "column": 2
+                  },
+                  "end": {
+                    "line": 1,
+                    "column": 2
+                  }
+                }
+              },
+              {
+                "subject": "f#no-position#423b42ec",
+                "range": {
+                  "start": {
+                    "line": 0,
+                    "column": 0
+                  },
+                  "end": {
+                    "line": 0,
+                    "column": 0
+                  }
+                }
+              }
+            ],
+            "explain": [
+              {
+                "term": "report eslint file eslint.json",
+                "answer": true,
+                "count": 7
+              }
+            ]
+          },
+          "src/b.ts": {
+            "hits": [],
+            "explain": [
+              {
+                "term": "report eslint file eslint.json",
+                "answer": false,
+                "count": 0
+              }
+            ]
+          }
+        },
+        "eslint-decls": {
+          "src/a.ts": {
+            "hits": [
+              {
+                "subject": "f",
+                "range": {
+                  "start": {
+                    "line": 0,
+                    "column": 0
+                  },
+                  "end": {
+                    "line": 0,
+                    "column": 0
+                  }
+                }
+              }
+            ],
+            "explain": [
+              {
+                "term": "report eslint file eslint.json",
+                "answer": true,
+                "count": 7
+              }
+            ]
+          },
+          "src/b.ts": {
+            "hits": [],
+            "explain": [
+              {
+                "term": "report eslint file eslint.json",
+                "answer": false,
+                "count": 0
+              }
+            ]
+          }
+        },
+        "oxlint": {
+          "src/a.ts": {
+            "hits": [
+              {
+                "subject": "#whole-file#febfee95",
+                "range": {
+                  "start": {
+                    "line": -1,
+                    "column": -1
+                  },
+                  "end": {
+                    "line": -1,
+                    "column": -1
+                  }
+                }
+              }
+            ],
+            "explain": [
+              {
+                "term": "report oxlint file oxlint.json",
+                "answer": true,
+                "count": 1
+              }
+            ]
+          },
+          "src/b.ts": {
+            "hits": [
+              {
+                "subject": "b#deep#8afcfa4a",
+                "range": {
+                  "start": {
+                    "line": 0,
+                    "column": 13
+                  },
+                  "end": {
+                    "line": 0,
+                    "column": 13
+                  }
+                }
+              }
+            ],
+            "explain": [
+              {
+                "term": "report oxlint file oxlint.json",
+                "answer": true,
+                "count": 1
+              }
+            ]
+          }
+        },
+        "tsc": {
+          "src/a.ts": {
+            "hits": [
+              {
+                "subject": "f#TS1#048b5715",
+                "range": {
+                  "start": {
+                    "line": 1,
+                    "column": 2
+                  },
+                  "end": {
+                    "line": 1,
+                    "column": 2
+                  }
+                }
+              },
+              {
+                "subject": "f#TS2#f377bc6d",
+                "range": {
+                  "start": {
+                    "line": 0,
+                    "column": 0
+                  },
+                  "end": {
+                    "line": 0,
+                    "column": 0
+                  }
+                }
+              }
+            ],
+            "explain": [
+              {
+                "term": "report tsc file tsc.txt",
+                "answer": true,
+                "count": 2
+              }
+            ]
+          },
+          "src/b.ts": {
+            "hits": [
+              {
+                "subject": "#TS3#8086aa02",
+                "range": {
+                  "start": {
+                    "line": 0,
+                    "column": 0
+                  },
+                  "end": {
+                    "line": 0,
+                    "column": 0
+                  }
+                }
+              }
+            ],
+            "explain": [
+              {
+                "term": "report tsc file tsc.txt",
+                "answer": true,
+                "count": 1
+              }
+            ]
+          }
+        }
+      },
+      "sectors": [
+        {
+          "name": "scope",
+          "roots": [
+            ""
+          ],
+          "files": [
+            "src/a.ts",
+            "src/b.ts"
+          ],
+          "marker": null,
+          "declaration": null,
+          "unmatchedOwns": null
+        }
+      ],
+      "legacy": [],
+      "shared": [],
+      "drift": [],
+      "sectorOf": {
+        "src/a.ts": "scope",
+        "src/b.ts": "scope"
+      }
+    }
+  ]
+}

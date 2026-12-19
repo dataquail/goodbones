@@ -1,0 +1,5 @@
+{
+  "load": {
+    "thrown": "campaign \"bad\" phase \"a\" is open (it names no objective) and is not last. A plan that has not been written cannot sit in the middle of one that has."
+  }
+}

@@ -1,0 +1,1 @@
+class Only { go() { legacyCall(); } }

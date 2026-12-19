@@ -1,0 +1,89 @@
+{
+  "resolve": {
+    "scopes": [
+      {
+        "files": "",
+        "language": "typescript",
+        "options": {
+          "tsconfig": "tsconfig.json"
+        }
+      }
+    ],
+    "unresolved": "off"
+  },
+  "campaigns": {
+    "by-glob": {
+      "scope": "src/**",
+      "legacy": "src/old/**",
+      "shared": "src/shared/**",
+      "perimeter": {
+        "glob": "src/contexts/*/"
+      },
+      "objectives": {
+        "no-any": {
+          "holdout": "match",
+          "match": {
+            "syntax": {
+              "pattern": "$X as any"
+            }
+          },
+          "probes": {
+            "fires": [
+              {
+                "path": "src/contexts/a/x.ts",
+                "source": "const y = x as any;"
+              }
+            ]
+          }
+        },
+        "shared-clean": {
+          "holdout": "file",
+          "over": "shared",
+          "match": {
+            "content": {
+              "regex": "TODO"
+            }
+          },
+          "probes": {
+            "fires": [
+              {
+                "path": "src/shared/a.ts",
+                "source": "// TODO"
+              }
+            ]
+          }
+        }
+      }
+    },
+    "by-marker": {
+      "scope": "src/**",
+      "perimeter": {
+        "marker": "**/context.ts"
+      },
+      "objectives": {
+        "no-any": {
+          "holdout": "file",
+          "match": {
+            "content": {
+              "regex": "as any"
+            }
+          },
+          "probes": {
+            "fires": [
+              {
+                "path": "src/a.ts",
+                "source": "x as any"
+              }
+            ]
+          }
+        }
+      }
+    }
+  },
+  "tree": {
+    "src/": {
+      "layout": "open",
+      "children": {}
+    }
+  }
+}

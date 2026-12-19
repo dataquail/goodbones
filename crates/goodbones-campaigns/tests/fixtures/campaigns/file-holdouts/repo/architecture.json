@@ -1,0 +1,85 @@
+{
+  "resolve": {
+    "scopes": [
+      {
+        "files": "",
+        "language": "typescript",
+        "options": {
+          "tsconfig": "tsconfig.json"
+        }
+      }
+    ],
+    "unresolved": "off"
+  },
+  "campaigns": {
+    "out-of-legacy": {
+      "title": "Out of legacy/",
+      "why": "Nothing new under legacy/.",
+      "how": "Move it.",
+      "owner": "@team",
+      "scope": "src/**",
+      "objectives": {
+        "no-legacy-files": {
+          "holdout": "file",
+          "match": {
+            "path": {
+              "file": "^src/legacy/"
+            }
+          },
+          "probes": {
+            "fires": [
+              {
+                "path": "src/legacy/a.ts"
+              }
+            ],
+            "ignores": [
+              {
+                "path": "src/modern/a.ts"
+              }
+            ]
+          }
+        },
+        "no-console": {
+          "intent": "Logs go through the logger.",
+          "holdout": "file",
+          "match": {
+            "all": [
+              {
+                "content": {
+                  "regex": "console\\.log\\("
+                }
+              },
+              {
+                "not": {
+                  "path": {
+                    "file": "\\.test\\.ts$"
+                  }
+                }
+              }
+            ]
+          },
+          "probes": {
+            "fires": [
+              {
+                "path": "src/a.ts",
+                "source": "console.log(1)"
+              }
+            ],
+            "ignores": [
+              {
+                "path": "src/a.test.ts",
+                "source": "console.log(1)"
+              }
+            ]
+          }
+        }
+      }
+    }
+  },
+  "tree": {
+    "src/": {
+      "layout": "open",
+      "children": {}
+    }
+  }
+}

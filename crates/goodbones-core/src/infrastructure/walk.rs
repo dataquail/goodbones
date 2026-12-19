@@ -140,6 +140,68 @@ pub fn list_source_files(
     Ok(found)
 }
 
+/// A workspace project, for an `nx` perimeter: its name and its folder, repo-relative.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WorkspaceProject {
+    pub name: String,
+    pub root: String,
+}
+
+/// The `name` a JSON file states, when it is a non-empty string.
+fn name_in(folder: &str, file: &str) -> Option<String> {
+    let text = std::fs::read_to_string(join(folder, file)).ok()?;
+    let parsed: serde_json::Value = serde_json::from_str(&text).ok()?;
+    match parsed.get("name") {
+        Some(serde_json::Value::String(name)) if !name.is_empty() => Some(name.clone()),
+        _ => None,
+    }
+}
+
+/// The workspace's projects (`listWorkspaceProjects`): every folder under the roots holding a
+/// `project.json`, named by it, or by the `package.json` beside it, or by the folder. Read from
+/// the files, so no process is spawned. Sorted by `localeCompare` of the root, in the host's
+/// collation.
+pub fn list_workspace_projects(
+    repo_root: &Path,
+    roots: &[String],
+    collation: &Collation,
+) -> Result<Vec<WorkspaceProject>, WalkError> {
+    let top = root_of(repo_root);
+    let mut found = Vec::new();
+    for root in roots {
+        let absolute = paths::resolve(&top, root);
+        if !is_directory(&absolute)? {
+            continue;
+        }
+        let mut pending = vec![absolute];
+        while let Some(folder) = pending.pop() {
+            if Path::new(&join(&folder, "project.json")).exists() {
+                found.push(WorkspaceProject {
+                    name: name_in(&folder, "project.json")
+                        .or_else(|| name_in(&folder, "package.json"))
+                        .unwrap_or_else(|| paths::basename(&folder)),
+                    root: paths::relative(&top, &folder),
+                });
+            }
+            let mut children = Vec::new();
+            for entry in entries(&folder)? {
+                if SKIPPED.contains(&entry.as_str()) {
+                    continue;
+                }
+                let child = join(&folder, &entry);
+                if is_directory(&child)? {
+                    children.push(child);
+                }
+            }
+            // Depth first, in the order read, as the recursion it mirrors.
+            children.reverse();
+            pending.extend(children);
+        }
+    }
+    found.sort_by(|left, right| collation.compare(&left.root, &right.root));
+    Ok(found)
+}
+
 /// A package `infer` found: a folder holding one of the languages' marker files.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PackageRoot {

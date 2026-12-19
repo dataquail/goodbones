@@ -1,0 +1,69 @@
+{
+  "resolve": {
+    "scopes": [
+      {
+        "files": "",
+        "language": "typescript",
+        "options": {
+          "tsconfig": "tsconfig.json"
+        }
+      }
+    ],
+    "unresolved": "off"
+  },
+  "campaigns": {
+    "bad": {
+      "objectives": {
+        "two": {
+          "holdout": "file",
+          "match": {
+            "path": {
+              "file": "x"
+            }
+          },
+          "sector": {
+            "oneRoot": true
+          }
+        },
+        "measured": {
+          "measure": {
+            "lines": false
+          },
+          "holdout": "file",
+          "tolerance": -1
+        },
+        "report": {
+          "holdout": "match",
+          "match": {
+            "report": {
+              "format": "regex"
+            }
+          }
+        },
+        "noprobe": {
+          "holdout": "match",
+          "match": {
+            "content": {
+              "regex": "x"
+            }
+          }
+        },
+        "cmd": {
+          "measure": {
+            "command": "echo 1"
+          },
+          "direction": "up",
+          "probes": {
+            "fires": []
+          }
+        }
+      }
+    }
+  },
+  "tree": {
+    "src/": {
+      "layout": "open",
+      "children": {}
+    }
+  }
+}

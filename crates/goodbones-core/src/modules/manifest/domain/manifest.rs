@@ -364,8 +364,8 @@ pub struct Manifest {
     pub tree: IndexMap<String, ManifestNode>,
 }
 
-const CONVENTIONS: &[&str] = &["kebab-case", "camelCase", "PascalCase", "snake_case"];
-const DECLARATION_KINDS: &[&str] = &[
+pub const CONVENTIONS: &[&str] = &["kebab-case", "camelCase", "PascalCase", "snake_case"];
+pub const DECLARATION_KINDS: &[&str] = &[
     "function",
     "class",
     "variable",
@@ -375,9 +375,10 @@ const DECLARATION_KINDS: &[&str] = &[
     "expression",
     "other",
 ];
-const BINDING_KINDS: &[&str] = &["named", "default", "namespace"];
+pub const BINDING_KINDS: &[&str] = &["named", "default", "namespace"];
 
-fn globs() -> Schema {
+/// `Globs`: one glob or a list of them.
+pub fn globs() -> Schema {
     Schema::Union(vec![
         Schema::String,
         Schema::Array(Box::new(Schema::String)),
@@ -487,6 +488,22 @@ fn node_schema() -> Schema {
             Schema::Record(Box::new(Schema::Lazy(node_schema))),
         ),
     ])
+}
+
+/// A tree of nodes, as an `endState` is once rebased (`decodeManifestTree`): decoded like the
+/// manifest's own, every issue listed as `<path>: <message>`, one a line.
+pub fn decode_manifest_tree(raw: &Value) -> Result<IndexMap<String, ManifestNode>, String> {
+    let mut issues: Vec<Issue> = Vec::new();
+    let schema = Schema::Record(Box::new(Schema::Lazy(node_schema)));
+    check(&schema, raw, &[], &mut issues);
+    if !issues.is_empty() {
+        return Err(issues
+            .iter()
+            .map(|one| format!("{}: {}", render_manifest_path(&one.path), one.message))
+            .collect::<Vec<_>>()
+            .join("\n"));
+    }
+    serde_json::from_value(raw.to_serde()).map_err(|error| format!("(root): {error}"))
 }
 
 fn per_family() -> Schema {

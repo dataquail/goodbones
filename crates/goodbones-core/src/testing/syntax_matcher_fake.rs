@@ -12,7 +12,7 @@ pub struct StagedMatch {
     pub text: String,
     pub captures: IndexMap<String, String>,
     pub anchor: Option<String>,
-    pub line: Option<u32>,
+    pub line: Option<i64>,
     pub rule: Option<serde_json::Value>,
 }
 
@@ -88,8 +88,8 @@ impl SyntaxTree for FakeTree {
                         start: Position { line, column: 0 },
                         end: Position {
                             line,
-                            column: u32::try_from(one.text.encode_utf16().count())
-                                .unwrap_or(u32::MAX),
+                            column: i64::try_from(one.text.encode_utf16().count())
+                                .unwrap_or(i64::MAX),
                         },
                     },
                 },

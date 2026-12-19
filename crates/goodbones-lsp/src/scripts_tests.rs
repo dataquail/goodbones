@@ -2,15 +2,18 @@
 //! never waited for by an editor.
 
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
 
 use goodbones_js::bounds::Bounds;
+use goodbones_js::ports::Console;
 use lsp_types::{DiagnosticSeverity, FileChangeType};
 use serde_json::json;
 
 use crate::families_tests::{MANIFEST, ROOTS, fixture, saved, until, with_code};
 use crate::tests::{
-    Client, errors_at, expected, opened, owned, root_of, serve, serve_bounded, watched, write,
+    Client, JavaScript, errors_at, expected, opened, owned, root_of, serve, serve_bounded,
+    serve_scripted, watched, write,
 };
 
 const CODE: &str = "campaign/legacy/calls";
@@ -67,6 +70,77 @@ fn waits(client: &Client, root: &Path) -> bool {
         .at(root, "architecture.yaml")
         .iter()
         .any(|one| one.message.contains("`fn` terms have answered"))
+}
+
+/// A `console` that counts who comes to print, and holds each until it is let through. A module
+/// that prints is at that for exactly as long as a test means it to be, whatever the machine;
+/// nothing interrupts it either, so one out of time there leaves its thread stuck.
+#[derive(Default)]
+pub struct Gate {
+    state: Mutex<Comings>,
+    moved: Condvar,
+}
+
+#[derive(Default)]
+struct Comings {
+    come: usize,
+    through: usize,
+    /// How many may go through; `None` is everyone.
+    may: Option<usize>,
+}
+
+impl Gate {
+    pub fn shut() -> Arc<Self> {
+        let gate = Self::default();
+        gate.state.lock().unwrap().may = Some(0);
+        Arc::new(gate)
+    }
+
+    pub fn come(&self) -> usize {
+        self.state.lock().unwrap().come
+    }
+
+    pub fn open(&self) {
+        self.state.lock().unwrap().may = None;
+        self.moved.notify_all();
+    }
+
+    fn let_one_through(&self) {
+        let mut state = self.state.lock().unwrap();
+        state.may = state.may.map(|may| may + 1);
+        self.moved.notify_all();
+    }
+}
+
+impl Console for Gate {
+    fn print(&self, _: &str) {
+        let mut state = self.state.lock().unwrap();
+        state.come += 1;
+        while state.may.is_some_and(|may| state.through >= may) {
+            state = self.moved.wait(state).unwrap();
+        }
+        state.through += 1;
+    }
+}
+
+fn serve_with_javascript(root: &Path, javascript: JavaScript, body: impl FnOnce(&mut Client)) {
+    serve_scripted(
+        root,
+        &json!({ "roots": ROOTS }),
+        &json!({ "dynamicRegistration": true }),
+        javascript,
+        body,
+    );
+}
+
+/// With `gate` for a console, and no limit to how long a module may be held at it.
+fn serve_behind(root: &Path, gate: &Arc<Gate>, body: impl FnOnce(&mut Client)) {
+    let javascript = JavaScript {
+        bounds: within(FOREVER),
+        console: Arc::clone(gate) as _,
+        ..JavaScript::default()
+    };
+    serve_with_javascript(root, javascript, body);
 }
 
 fn within(limit: Duration) -> Bounds {
@@ -392,8 +466,20 @@ fn todos(client: &Client, root: &Path, file: &str) -> usize {
     with_code(client.at(root, file), TODOS).len()
 }
 
-/// Long enough that a load gives up waiting for it, and no test for that.
-const SLOW: &str = "let n = 0;\nfor (let i = 0; i < 3e7; i++) n += i;\n";
+/// A module that stops at the [`Gate`] as it is imported.
+fn gated() -> String {
+    format!("console.log(1);\n{MODULE}")
+}
+
+/// What a module may take that is to run out of it, held at the gate: as little as that costs, and
+/// far more than a healthy one needs on a machine with no time to spare.
+fn brief() -> Bounds {
+    Bounds {
+        call_timeout: Duration::from_secs(1),
+        abandon_grace: Duration::from_millis(50),
+        ..Bounds::default()
+    }
+}
 
 #[test]
 fn a_policy_with_many_probes_of_one_path_loads() {
@@ -409,14 +495,12 @@ fn a_policy_with_many_probes_of_one_path_loads() {
         "architecture.yaml",
         &manifest.replace(one, &probes.join(", ")),
     );
-    // No one load can wait for all of them.
-    let slow = "for (let i = 0; i < 1e7; i++);\n  if (text.includes(\"SPIN\")) for (;;) {}";
-    write(
-        &root,
-        "rules/legacy.mjs",
-        &MODULE.replace("if (text.includes(\"SPIN\")) for (;;) {}", slow),
-    );
-    serve(&root, &ROOTS, |client| {
+    // No load waits for even one of them, so each has to find what those before it asked.
+    let javascript = JavaScript {
+        patience: Duration::ZERO,
+        ..JavaScript::default()
+    };
+    serve_with_javascript(&root, javascript, |client| {
         until(client, "the policy", |client| {
             hits(client, &root, "src/fine.ts") == 1
         });
@@ -450,17 +534,22 @@ fn a_campaign_over_a_command_is_judged_by_the_policy_that_waited_for_its_javascr
             .iter()
             .any(|one| one.message.contains(reason))
     };
-    serve(&root, &ROOTS, |client| {
+    let gate = Gate::shut();
+    serve_behind(&root, &gate, |client| {
         until(client, "the report", |client| {
             says(client, "The first reason")
         });
-        write(&root, "rules/legacy.mjs", &format!("{SLOW}{MODULE}"));
+        write(&root, "rules/legacy.mjs", &gated());
         write(
             &root,
             "architecture.yaml",
             &manifest.replace("The first reason", "The second reason"),
         );
         watched(client, &root, "architecture.yaml", FileChangeType::CHANGED);
+        until(client, "the import", |_| gate.come() == 1);
+        client.sync();
+        assert!(says(client, "The first reason"));
+        gate.open();
         until(client, "the new policy's word", |client| {
             says(client, "The second reason")
         });
@@ -470,21 +559,27 @@ fn a_campaign_over_a_command_is_judged_by_the_policy_that_waited_for_its_javascr
 #[test]
 fn events_without_pause_do_not_keep_a_slow_module_from_loading() {
     let (_dir, root) = function_fixture();
-    write(
-        &root,
-        "rules/legacy.mjs",
-        &format!("{}{MODULE}", SLOW.replace("3e7", "1e8")),
-    );
-    serve(&root, &ROOTS, |client| {
-        let mut events = 0;
-        until(client, "the policy", |client| {
+    write(&root, "rules/legacy.mjs", &gated());
+    let gate = Gate::shut();
+    serve_behind(&root, &gate, |client| {
+        let events = |client: &mut Client| {
             for file in ["tsconfig.json", "package.json", "src/new.ts"] {
                 watched(client, &root, file, FileChangeType::CREATED);
             }
-            events += 1;
+            client.sync();
+        };
+        until(client, "the import", |_| gate.come() == 1);
+        for _ in 0..10 {
+            events(client);
+        }
+        assert_eq!(hits(client, &root, "src/fine.ts"), 0);
+        // The one that was under way all along is the one the policy loads with.
+        gate.open();
+        until(client, "the policy", |client| {
             hits(client, &root, "src/fine.ts") == 1
         });
-        assert!(events > 3, "{events}");
+        events(client);
+        assert_eq!(gate.come(), 1);
     });
 }
 
@@ -509,7 +604,7 @@ fn a_manifest_that_holds_no_number_says_so() {
 #[test]
 fn a_function_out_of_time_stops_its_own_module_and_no_other() {
     let (_dir, root) = two_functions();
-    serve_within(&root, Duration::from_millis(500), |client| {
+    serve_within(&root, brief().call_timeout, |client| {
         until(client, "the first answers", |client| {
             hits(client, &root, "src/fine.ts") == 1
         });
@@ -565,13 +660,11 @@ fn a_function_out_of_time_stops_its_own_module_and_no_other() {
 #[test]
 fn with_as_many_stuck_as_may_be_the_policy_stands_until_one_ends() {
     let (_dir, root) = two_functions();
-    // A built-in no interrupt reaches, for some seconds.
     let sticks = |version: usize| {
-        let stuck = "new Array(2 ** 28).join(\"\")";
-        let module = MODULE.replace("for (;;) {}", &format!("{stuck}; // {version}"));
+        let module = MODULE.replace("for (;;) {}", &format!("console.log({version});"));
         write(&root, "rules/legacy.mjs", &module);
     };
-    sticks(0);
+    sticks(1);
     let crowded = |client: &Client| {
         client
             .at(&root, "architecture.yaml")
@@ -579,34 +672,28 @@ fn with_as_many_stuck_as_may_be_the_policy_stands_until_one_ends() {
             .filter(|one| one.message.contains("no other is started until one ends"))
             .count()
     };
-    let bounds = Bounds {
-        call_timeout: Duration::from_millis(100),
-        abandon_grace: Duration::from_millis(50),
-        ..Bounds::default()
+    let gate = Gate::shut();
+    let javascript = JavaScript {
+        bounds: brief(),
+        console: Arc::clone(&gate) as _,
+        ..JavaScript::default()
     };
-    let options = json!({ "roots": ROOTS });
-    let watches = json!({ "dynamicRegistration": true });
-    serve_bounded(&root, &options, &watches, bounds, |client| {
+    serve_with_javascript(&root, javascript, |client| {
         until(client, "the first answers", |client| {
             hits(client, &root, "src/fine.ts") == 1
         });
         let uri = Client::uri(&root, "src/old.ts");
         opened(client, &uri, "legacy(); // SPIN\n");
-        until(client, "the end of its time", |client| {
-            errors_at(client, &root, "architecture.yaml")
-                .iter()
-                .any(|one| one.message.contains("ran past"))
-        });
+        until(client, "the first to stick", |_| gate.come() == 1);
         // Each edit lets the module run, and leaves one more thread behind.
-        let mut version = 0;
-        until(client, "the cap", |client| {
-            if version % 20 == 0 {
-                sticks(version);
-                watched(client, &root, "rules/legacy.mjs", FileChangeType::CHANGED);
+        for version in 2..=5 {
+            sticks(version);
+            watched(client, &root, "rules/legacy.mjs", FileChangeType::CHANGED);
+            if version < 5 {
+                until(client, "the next to stick", |_| gate.come() == version);
             }
-            version += 1;
-            crowded(client) > 0
-        });
+        }
+        until(client, "the cap", |client| crowded(client) > 0);
         // Everything else goes on, under the last policy that loaded.
         opened(client, &uri, "fetch(1);\nfetch(2);\nfetch(3);\n");
         client.sync();
@@ -614,7 +701,8 @@ fn with_as_many_stuck_as_may_be_the_policy_stands_until_one_ends() {
         assert_eq!(with_code(client.at(&root, "src/old.ts"), FETCHES).len(), 3);
         assert!(!with_code(client.at(&root, "src/new.ts"), FETCHES).is_empty());
 
-        // Nobody saves anything: the server tries again by itself.
+        // Nobody saves anything: the server tries again by itself, as soon as one has ended.
+        gate.let_one_through();
         until(client, "the first to end", |client| {
             crowded(client) == 0 && hits(client, &root, "src/fine.ts") == 1
         });
@@ -623,6 +711,7 @@ fn with_as_many_stuck_as_may_be_the_policy_stands_until_one_ends() {
                 .iter()
                 .any(|one| one.message.contains("ran past"))
         );
+        assert_eq!(gate.come(), 4);
     });
 }
 
@@ -630,17 +719,16 @@ fn with_as_many_stuck_as_may_be_the_policy_stands_until_one_ends() {
 fn a_module_that_sticks_as_it_is_imported_gives_the_last_policy_back() {
     let (_dir, root) = two_functions();
     let sticks = |version: usize| {
-        let module = format!("new Array(2 ** 28).join(\"\"); // {version}\n{MODULE}");
+        let module = format!("console.log({version});\n{MODULE}");
         write(&root, "rules/legacy.mjs", &module);
     };
-    let bounds = Bounds {
-        call_timeout: Duration::from_millis(100),
-        abandon_grace: Duration::from_millis(50),
-        ..Bounds::default()
+    let gate = Gate::shut();
+    let javascript = JavaScript {
+        bounds: brief(),
+        console: Arc::clone(&gate) as _,
+        ..JavaScript::default()
     };
-    let options = json!({ "roots": ROOTS });
-    let watches = json!({ "dynamicRegistration": true });
-    serve_bounded(&root, &options, &watches, bounds, |client| {
+    serve_with_javascript(&root, javascript, |client| {
         let is_judged =
             |client: &Client| !with_code(client.at(&root, "src/new.ts"), FETCHES).is_empty();
         until(client, "the first answers", |client| {
@@ -649,11 +737,10 @@ fn a_module_that_sticks_as_it_is_imported_gives_the_last_policy_back() {
         for version in 1..=4 {
             sticks(version);
             watched(client, &root, "rules/legacy.mjs", FileChangeType::CHANGED);
+            until(client, "the next to stick", |_| gate.come() == version);
             if version == 1 {
                 until(client, "the refusal", |client| !is_judged(client));
             }
-            std::thread::sleep(Duration::from_millis(400));
-            client.sync();
         }
         write(&root, "rules/legacy.mjs", MODULE);
         watched(client, &root, "rules/legacy.mjs", FileChangeType::CHANGED);
@@ -662,6 +749,7 @@ fn a_module_that_sticks_as_it_is_imported_gives_the_last_policy_back() {
             one.message
                 .contains("the findings shown come from that earlier policy")
         }));
+        gate.let_one_through();
         until(client, "the mended module", |client| {
             client.published() == expected(&root, &owned(&ROOTS))
         });

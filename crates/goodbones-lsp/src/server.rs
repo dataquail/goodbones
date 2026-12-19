@@ -4,6 +4,7 @@
 //! keystrokes costs one evaluation more, not one each.
 
 use std::collections::{BTreeMap, HashSet};
+use std::sync::Arc;
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::time::Duration;
 
@@ -15,6 +16,7 @@ use goodbones_core::modules::manifest::infrastructure::manifest_file::MANIFEST_F
 use goodbones_core::ports::Language;
 use goodbones_js::JsOptions;
 use goodbones_js::bounds::Bounds;
+use goodbones_js::ports::Console;
 use goodbones_typescript::typescript_language;
 use lsp_server::{
     Connection, ErrorCode, Message, Notification, ProtocolError, Request, RequestId, Response,
@@ -87,6 +89,10 @@ pub struct Environment {
     pub collation: Collation,
     /// What one import or call of the policy's JavaScript may take.
     pub bounds: Bounds,
+    /// How long one load or one evaluation waits for it.
+    pub patience: Duration,
+    /// Where it prints.
+    pub console: Arc<dyn Console>,
 }
 
 /// What the server waits for.
@@ -182,17 +188,20 @@ pub fn run(connection: &Connection, environment: Environment) -> Result<(), Serv
     let (events, queue) = channel();
     let scripted = events.clone();
     let (repo_root, bounds) = (mount.root().to_owned(), environment.bounds);
+    let console = environment.console;
     let locale = environment.collation.locale().map(ToOwned::to_owned);
     let scripts = Scripts::new(
         move || {
             let mut options = JsOptions::live(&repo_root, locale.as_deref());
             options.bounds = bounds;
+            options.console = Arc::clone(&console);
             options
         },
         move || {
             // Nobody listens once the server has stopped.
             let _ = scripted.send(Event::Scripted);
         },
+        environment.patience,
     )?;
     let composition = Composition {
         languages: &languages,

@@ -419,8 +419,10 @@ impl Shared {
 
 pub struct Scripts {
     shared: Arc<Shared>,
-    /// What is left of the moment this load or evaluation may wait.
-    patience: Cell<Duration>,
+    /// How long one load or one evaluation may wait: [`PATIENCE`], but in a test.
+    patience: Duration,
+    /// What is left of it to this one.
+    left: Cell<Duration>,
     /// It is a load that asks.
     loading: Cell<bool>,
     /// A question went unanswered since it was last looked at.
@@ -444,6 +446,7 @@ impl Scripts {
     pub fn new(
         options: impl Fn() -> JsOptions + Send + 'static,
         wake: impl Fn() + Send + 'static,
+        patience: Duration,
     ) -> std::io::Result<Self> {
         let shared = Arc::new(Shared::default());
         let theirs = Arc::clone(&shared);
@@ -461,7 +464,8 @@ impl Scripts {
             })?;
         Ok(Self {
             shared,
-            patience: Cell::new(PATIENCE),
+            patience,
+            left: Cell::new(patience),
             loading: Cell::new(false),
             missed: Cell::new(false),
             refused: RefCell::default(),
@@ -538,7 +542,7 @@ impl Scripts {
 
     /// What follows may wait a moment again.
     pub fn patient(&self) {
-        self.patience.set(PATIENCE);
+        self.left.set(self.patience);
     }
 
     /// The campaigns are to be evaluated: what the last time still wanted is dropped, as all that
@@ -634,11 +638,10 @@ impl Scripts {
         }
         while !state.late && !state.over && !state.crowded {
             let started = Instant::now();
-            let patience = self.patience.get();
-            let (next, timed_out) = self.shared.wait_for(state, patience);
+            let left = self.left.get();
+            let (next, timed_out) = self.shared.wait_for(state, left);
             state = next;
-            self.patience
-                .set(patience.saturating_sub(started.elapsed()));
+            self.left.set(left.saturating_sub(started.elapsed()));
             if let Some(said) = state.known(&asked.ask, asked.by_load) {
                 return Some(said);
             }
@@ -1015,7 +1018,7 @@ mod tests {
     use std::path::Path;
     use std::rc::Rc;
     use std::sync::mpsc::{Receiver, channel};
-    use std::sync::{Arc, LazyLock, Mutex, PoisonError};
+    use std::sync::{Arc, LazyLock};
     use std::time::{Duration, Instant};
 
     use goodbones_campaigns::ports::{FunctionAnswer, FunctionInput};
@@ -1027,6 +1030,7 @@ mod tests {
     use goodbones_js::testing::ConsoleFake;
 
     use super::{PATIENCE, Scripts};
+    use crate::scripts_tests::Gate;
 
     const CONFIG: &str = "architecture.yaml";
 
@@ -1060,6 +1064,7 @@ mod tests {
             move || {
                 let _ = wake.send(());
             },
+            PATIENCE,
         );
         (Rc::new(made.unwrap()), woken)
     }
@@ -1143,34 +1148,13 @@ mod tests {
         assert_eq!(loaded(&scripts, &root, &woken), Ok(()));
     }
 
-    /// Counts who comes, and holds each until the gate is opened.
-    #[derive(Default)]
-    struct Gate {
-        come: Mutex<usize>,
-        shut: Mutex<()>,
-    }
-
-    impl Gate {
-        fn come(&self) -> usize {
-            *self.come.lock().unwrap()
-        }
-    }
-
-    impl Console for Gate {
-        fn print(&self, _: &str) {
-            *self.come.lock().unwrap() += 1;
-            drop(self.shut.lock().unwrap_or_else(PoisonError::into_inner));
-        }
-    }
-
     #[test]
     fn saving_again_and_again_starts_no_second_thread_while_one_is_stuck() {
         let dir = tempfile::tempdir().unwrap();
         let root = dir.path().canonicalize().unwrap();
         let sticks =
             "export const f = ({ text }) => { if (text === \"stick\") console.log(1); return 1; };";
-        let gate = Arc::new(Gate::default());
-        let shut = gate.shut.lock().unwrap();
+        let gate = Gate::shut();
         let (scripts, woken) = printing(
             &root,
             sticks,
@@ -1195,7 +1179,7 @@ mod tests {
         assert_eq!(gate.come(), 1);
 
         // It ends: the save that waited for that is heard, and once for all of them.
-        drop(shut);
+        gate.open();
         while !scripts.lifted() {
             woken.recv_timeout(Duration::from_secs(60)).unwrap();
         }
@@ -1293,8 +1277,7 @@ mod tests {
     fn a_module_still_being_imported_is_not_started_again() {
         let dir = tempfile::tempdir().unwrap();
         let root = dir.path().canonicalize().unwrap();
-        let gate = Arc::new(Gate::default());
-        let shut = gate.shut.lock().unwrap();
+        let gate = Gate::shut();
         let (scripts, woken) = printing(
             &root,
             "console.log(1);\nexport const f = () => 1;\n",
@@ -1313,7 +1296,7 @@ mod tests {
             scripts.begin(false, true);
             assert!(load().waits);
         }
-        drop(shut);
+        gate.open();
         woken.recv_timeout(Duration::from_secs(60)).unwrap();
         let heard = load();
         assert!(!heard.waits);

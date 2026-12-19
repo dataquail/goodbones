@@ -11,6 +11,8 @@
 use std::collections::{BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
+use std::sync::Arc;
+use std::time::Duration;
 
 use goodbones_campaigns::infrastructure::campaign_functions_live::CampaignFunctionsLive;
 use goodbones_campaigns::infrastructure::report_source_live::ReportSourceLive;
@@ -40,6 +42,8 @@ use goodbones_core::modules::policy::use_cases::load_policy_file::{
 };
 use goodbones_core::ports::Language;
 use goodbones_js::bounds::Bounds;
+use goodbones_js::ports::Console;
+use goodbones_js::testing::ConsoleFake;
 use goodbones_js::{JsEngine, JsOptions};
 use goodbones_typescript::typescript_language;
 use lsp_server::{Connection, Message, Notification, Request, RequestId, Response};
@@ -51,6 +55,7 @@ use serde_json::{Value, json};
 
 use crate::ratchets::{Place, ratchets_of};
 use crate::rust_pack::RustPack;
+use crate::scripts::PATIENCE;
 use crate::server::{self, Environment, SOURCE};
 use crate::text::{path_of, uri_of};
 
@@ -476,6 +481,42 @@ pub fn serve_bounded(
     bounds: Bounds,
     body: impl FnOnce(&mut Client),
 ) {
+    let javascript = JavaScript {
+        bounds,
+        ..JavaScript::default()
+    };
+    serve_scripted(root, options, watched, javascript, body);
+}
+
+/// What the server runs the policy's JavaScript with.
+pub struct JavaScript {
+    pub bounds: Bounds,
+    pub patience: Duration,
+    pub console: Arc<dyn Console>,
+}
+
+impl Default for JavaScript {
+    fn default() -> Self {
+        Self {
+            bounds: Bounds::default(),
+            patience: PATIENCE,
+            console: Arc::new(ConsoleFake::default()),
+        }
+    }
+}
+
+pub fn serve_scripted(
+    root: &Path,
+    options: &Value,
+    watched: &Value,
+    javascript: JavaScript,
+    body: impl FnOnce(&mut Client),
+) {
+    let JavaScript {
+        bounds,
+        patience,
+        console,
+    } = javascript;
     let (server_end, client_end) = Connection::memory();
     std::thread::scope(|scope| {
         let server = scope.spawn(move || {
@@ -488,6 +529,8 @@ pub fn serve_bounded(
                     clock: || 0.0,
                     collation: Collation::from_env(None, None, None),
                     bounds,
+                    patience,
+                    console,
                 },
             )
         });

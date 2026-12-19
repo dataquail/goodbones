@@ -32,10 +32,12 @@ mod transport;
 mod workspace;
 
 use std::process::ExitCode;
+use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use goodbones_core::kernel::ordering::Collation;
 use goodbones_js::bounds::Bounds;
+use goodbones_js::infrastructure::ConsoleLive;
 use lsp_server::Connection;
 
 use crate::server::Environment;
@@ -65,6 +67,8 @@ fn main() -> ExitCode {
             env("LANG").as_deref(),
         ),
         bounds: Bounds::default(),
+        patience: scripts::PATIENCE,
+        console: Arc::new(ConsoleLive),
     };
 
     let first = match transport::until_initialize(&mut std::io::stdin().lock()) {

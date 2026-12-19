@@ -32,6 +32,23 @@ fn reference_of(reference: &str) -> Option<(&str, &str)> {
     (starts && reads && is_line && !module.is_empty()).then_some((module, export))
 }
 
+/// What each `fn` term of a manifest names, in the order written: a term is an object whose one
+/// key is `fn`.
+pub fn functions_named_in(manifest: &Value) -> Vec<&str> {
+    match manifest {
+        Value::Array(items) => items.iter().flat_map(functions_named_in).collect(),
+        Value::Object(object) => match object.get("fn").filter(|_| object.len() == 1) {
+            Some(Value::String(reference)) => vec![reference],
+            Some(_) => Vec::new(),
+            None => object
+                .iter()
+                .flat_map(|(_, one)| functions_named_in(one))
+                .collect(),
+        },
+        _ => Vec::new(),
+    }
+}
+
 impl CampaignFunctionsLive {
     pub fn new(engine: Rc<JsEngine>) -> Self {
         Self {
@@ -53,27 +70,20 @@ impl CampaignFunctionsLive {
         for file in files {
             self.engine.watch(file);
         }
-        self.walk(config_path, manifest).map_err(|detail| {
-            LoadError::Config(ConfigInvalid {
-                config_path: config_path.to_owned(),
-                detail,
+        functions_named_in(manifest)
+            .into_iter()
+            .try_for_each(|reference| self.import(config_path, reference))
+            .map_err(|detail| {
+                LoadError::Config(ConfigInvalid {
+                    config_path: config_path.to_owned(),
+                    detail,
+                })
             })
-        })
     }
 
-    fn walk(&self, config_path: &str, value: &Value) -> Result<(), String> {
-        match value {
-            Value::Array(items) => items.iter().try_for_each(|one| self.walk(config_path, one)),
-            // A `fn` term is an object whose one key is `fn`.
-            Value::Object(object) => match object.get("fn").filter(|_| object.len() == 1) {
-                Some(Value::String(reference)) => self.import(config_path, reference),
-                Some(_) => Ok(()),
-                None => object
-                    .iter()
-                    .try_for_each(|(_, one)| self.walk(config_path, one)),
-            },
-            _ => Ok(()),
-        }
+    /// The functions loaded so far, by the name their terms give them.
+    pub fn names(&self) -> Vec<String> {
+        self.loaded.borrow().keys().cloned().collect()
     }
 
     fn import(&self, config_path: &str, reference: &str) -> Result<(), String> {

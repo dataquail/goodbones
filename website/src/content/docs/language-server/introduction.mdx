@@ -48,7 +48,8 @@ run it from a generic client.
   the error names, in the manifest or in the included file it names. A rule that does not report its own
   [probe](/goodbones/architecture-rules/enforcement/probes/) is reported on the node that states
   it. While the manifest does not load, no other diagnostic is shown. No manifest, or more than
-  one, is reported as `check` refuses it.
+  one, is reported as `check` refuses it. A campaign's ledger that is broken, or is there and cannot
+  be read, also keeps the manifest from loading, and is reported on the manifest's first line.
 - **What the walk cannot read.** A root that does not exist, or a link to nothing, is an error on
   the manifest. `check` stops there; the language server goes on and evaluates the rest.
 - **Hover.** On a source file: which rules govern it and why, as
@@ -80,6 +81,7 @@ The server also asks the editor to watch the files that can change a diagnostic:
 - the report files a campaign reads;
 - the manifest and every file it includes (while the manifest does not read, any `.yaml`,
   `.yml` or `.json` file, since which files it includes is not known);
+- the JavaScript modules the manifest names, and every module they import;
 - the baseline;
 - the `tsconfig.json` and `package.json` files the resolver reads;
 - any file or folder that appears or goes, since an import can resolve to a file of any kind.
@@ -136,5 +138,24 @@ repository you do not trust, pass `"commands": false`: none is run, and each cam
 says that it is not judged.
 :::
 
-A `fn` term, which names a JavaScript function, is not supported by the Rust engine yet, and a
-manifest that uses one does not load.
+## JavaScript the manifest names
+
+A [`fn` term](/goodbones/campaigns/manifest/detectors/) and an `architecture.config.mjs` are JavaScript. The Rust engine
+runs it in a sandbox with no file, network or clock, and one import or one call may take up to
+10 seconds. The language server runs it on a thread of its own, so that typing never waits for it:
+
+- A load or an evaluation waits for JavaScript a tenth of a second at most, over everything it
+  asks. A healthy function answers well within that, and its campaign follows you as you type.
+- When an answer is later than that, the campaign keeps what it last found, and its key in the
+  manifest says that it is waiting. Every other campaign and rule goes on as usual. The result
+  appears when the function has answered.
+- While a changed manifest waits for its modules, the policy loaded before it stays in force.
+- Each answer is kept for the text it was given, so an edit asks only about the file you edited.
+
+A module is read from the disk as it was last saved. Saving it, or a module it imports, runs it
+again.
+
+A function that runs past the 10 seconds is stopped, and the error is shown on the manifest. It is not run
+again until its module, a module it imports or the manifest changes, even if the file it was asked
+about is mended first: a module that never ends would otherwise cost another 10 seconds at each
+edit.

@@ -13,9 +13,9 @@ use crate::tests::{
     watched, write,
 };
 
-const ROOTS: [&str; 2] = ["src", "crates"];
+pub const ROOTS: [&str; 2] = ["src", "crates"];
 
-const MANIFEST: &str = r#"resolve:
+pub const MANIFEST: &str = r#"resolve:
   scopes:
     - { files: "^src/", language: typescript, options: { tsconfig: tsconfig.json } }
     - { files: "^crates/", language: rust }
@@ -69,9 +69,9 @@ fn ledger(holdouts: &[&str]) -> String {
     .to_string()
 }
 
-const LEDGER: &str = ".ledgers/no-fetch/fetches.json";
+pub const LEDGER: &str = ".ledgers/no-fetch/fetches.json";
 
-fn fixture() -> tempfile::TempDir {
+pub fn fixture() -> tempfile::TempDir {
     let dir = tempfile::tempdir().unwrap();
     let root = root_of(&dir);
     write(
@@ -118,7 +118,7 @@ fn fixture() -> tempfile::TempDir {
     dir
 }
 
-fn with_code<'d>(diagnostics: &'d [Diagnostic], code: &str) -> Vec<&'d Diagnostic> {
+pub fn with_code<'d>(diagnostics: &'d [Diagnostic], code: &str) -> Vec<&'d Diagnostic> {
     diagnostics
         .iter()
         .filter(|one| one.code == Some(NumberOrString::String(code.to_owned())))
@@ -133,7 +133,7 @@ fn line_of(root: &Path, file: &str, diagnostic: &Diagnostic) -> String {
         .to_owned()
 }
 
-fn saved(client: &Client, root: &Path, file: &str) {
+pub fn saved(client: &Client, root: &Path, file: &str) {
     client.notify(
         "textDocument/didSave",
         json!({ "textDocument": { "uri": Client::uri(root, file) } }),
@@ -247,6 +247,16 @@ fn a_ledger_is_read_again_when_it_changes_even_one_that_kept_the_policy_from_loa
         client.sync();
         assert_eq!(severity(client), None);
         assert!(!errors_at(client, &root, "architecture.yaml").is_empty());
+
+        // One that is there and cannot be read is no more "no ledger yet" than a broken one.
+        std::fs::remove_file(root.join(LEDGER)).unwrap();
+        std::fs::create_dir(root.join(LEDGER)).unwrap();
+        watched(client, &root, LEDGER, FileChangeType::CHANGED);
+        client.sync();
+        let said = errors_at(client, &root, "architecture.yaml");
+        assert_eq!(said.len(), 1);
+        assert!(said[0].message.contains("cannot be read"), "{said:?}");
+        assert!(said[0].message.contains(LEDGER), "{said:?}");
 
         // The whole folder going is one event, beside one that already asks for a reload.
         std::fs::remove_dir_all(root.join(".ledgers")).unwrap();
@@ -433,7 +443,7 @@ fn runs(root: &Path) -> usize {
 }
 
 /// Waits for what a thread of the server brings about.
-fn until(client: &mut Client, what: &str, mut holds: impl FnMut(&Client) -> bool) {
+pub fn until(client: &mut Client, what: &str, mut holds: impl FnMut(&Client) -> bool) {
     let start = Instant::now();
     while !holds(client) {
         assert!(start.elapsed() < Duration::from_secs(30), "never: {what}");

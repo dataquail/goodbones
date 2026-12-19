@@ -12,6 +12,7 @@ use std::collections::{BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
+use goodbones_campaigns::infrastructure::campaign_functions_live::CampaignFunctionsLive;
 use goodbones_campaigns::infrastructure::report_source_live::ReportSourceLive;
 use goodbones_campaigns::infrastructure::syntax_matcher_live::AstGrepMatcher;
 use goodbones_campaigns::load::extension::{CampaignsExtension, campaigns_of};
@@ -24,6 +25,7 @@ use goodbones_cargo::{CargoExtension, cargo_of, evaluate_manifests_use_case};
 use goodbones_core::infrastructure::{FileSystemLive, list_source_files};
 use goodbones_core::kernel::ordering::Collation;
 use goodbones_core::kernel::paths;
+use goodbones_core::kernel::value::Value as ManifestValue;
 use goodbones_core::modules::baseline::infrastructure::baseline_repository_live::BaselineRepositoryLive;
 use goodbones_core::modules::policy::domain::check::{CampaignsInput, ReportInput};
 use goodbones_core::modules::policy::domain::report::{ReportedViolation, manifest_identity};
@@ -37,6 +39,8 @@ use goodbones_core::modules::policy::use_cases::load_policy_file::{
     LoadPolicyFileInput, load_policy_file_use_case,
 };
 use goodbones_core::ports::Language;
+use goodbones_js::bounds::Bounds;
+use goodbones_js::{JsEngine, JsOptions};
 use goodbones_typescript::typescript_language;
 use lsp_server::{Connection, Message, Notification, Request, RequestId, Response};
 use lsp_types::{
@@ -185,7 +189,13 @@ pub fn expected(root: &Path, roots: &[String]) -> BTreeSet<(String, String)> {
     let rust = RustPack::new(&file_system);
     let languages: [&dyn Language; 2] = [&typescript, &rust];
     // As the CLI composes them: every program is run where it is asked for.
+    let engine = Rc::new(JsEngine::new(JsOptions::live(&repo_root, None)));
+    let functions = Rc::new(CampaignFunctionsLive::new(Rc::clone(&engine)));
+    let import = |config_path: &str, files: &[String], manifest: &ManifestValue| {
+        functions.load(config_path, files, manifest)
+    };
     let family = CampaignsExtension::new()
+        .with_functions(functions.clone())
         .with_reports(Rc::new(ReportSourceLive::new(&repo_root)))
         .with_commands(Rc::new(MeasureCommandsLive::new(&repo_root)))
         .with_matcher("typescript", Rc::new(AstGrepMatcher::typescript()));
@@ -195,10 +205,10 @@ pub fn expected(root: &Path, roots: &[String]) -> BTreeSet<(String, String)> {
         config: None,
         languages: &languages,
         file_system: &file_system,
-        modules: None,
+        modules: Some(engine.as_ref()),
         extensions: &extensions,
         uninstalled: &[],
-        screen: None,
+        screen: Some(&import),
         pinned_now: Some(NOW),
         clock: 0.0,
     })
@@ -455,6 +465,17 @@ pub fn serve_with(root: &Path, options: &Value, body: impl FnOnce(&mut Client)) 
 
 /// `watched` is what the client says it can do with files it is asked to watch.
 pub fn serve_as(root: &Path, options: &Value, watched: &Value, body: impl FnOnce(&mut Client)) {
+    serve_bounded(root, options, watched, Bounds::default(), body);
+}
+
+/// `bounds` is what the policy's JavaScript may take.
+pub fn serve_bounded(
+    root: &Path,
+    options: &Value,
+    watched: &Value,
+    bounds: Bounds,
+    body: impl FnOnce(&mut Client),
+) {
     let (server_end, client_end) = Connection::memory();
     std::thread::scope(|scope| {
         let server = scope.spawn(move || {
@@ -466,6 +487,7 @@ pub fn serve_as(root: &Path, options: &Value, watched: &Value, body: impl FnOnce
                     now: Some(NOW.to_owned()),
                     clock: || 0.0,
                     collation: Collation::from_env(None, None, None),
+                    bounds,
                 },
             )
         });

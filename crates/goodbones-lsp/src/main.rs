@@ -4,9 +4,6 @@
 //! included — where `check` would report them. This is the composition root: it reads the
 //! process; the server composes the packs and the families once it knows the repository.
 
-// The embedded JavaScript (#173), named until the code that uses it lands.
-use goodbones_js as _;
-
 mod campaigns;
 mod cargo;
 mod composition;
@@ -22,6 +19,9 @@ mod programs;
 mod ratchets;
 mod rules;
 mod rust_pack;
+mod scripts;
+#[cfg(test)]
+mod scripts_tests;
 mod server;
 mod sites;
 #[cfg(test)]
@@ -33,6 +33,7 @@ use std::process::ExitCode;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use goodbones_core::kernel::ordering::Collation;
+use goodbones_js::bounds::Bounds;
 use lsp_server::Connection;
 
 use crate::server::Environment;
@@ -61,6 +62,7 @@ fn main() -> ExitCode {
             env("LC_MESSAGES").as_deref(),
             env("LANG").as_deref(),
         ),
+        bounds: Bounds::default(),
     };
 
     let (connection, threads) = Connection::stdio();

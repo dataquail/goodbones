@@ -5,6 +5,9 @@
 //! family is. One that also asks another program — a `report`, a `command` — is judged over the
 //! files as saved, because that is the tree the program read: a report of line 12 says nothing
 //! about a line 12 typed since, and would hold a holdout to the wrong declaration.
+//!
+//! One that names a `fn` term is judged as it is typed too, but on its own: its function may take
+//! seconds to answer, and no other campaign waits for it.
 
 use std::rc::Rc;
 
@@ -17,6 +20,7 @@ use goodbones_core::kernel::value::Value;
 
 use crate::matcher::RememberingMatcher;
 use crate::programs::{Asked, Programs};
+use crate::scripts::Scripts;
 
 /// The family's manifest key.
 pub const CAMPAIGNS: &str = "campaigns";
@@ -24,6 +28,7 @@ pub const CAMPAIGNS: &str = "campaigns";
 /// What this host composes the family with, for as long as the server lives.
 pub struct CampaignsHost {
     pub programs: Rc<Programs>,
+    pub scripts: Rc<Scripts>,
     matcher: Rc<
         RememberingMatcher<
             goodbones_campaigns::infrastructure::syntax_matcher_live::AstGrepMatcher,
@@ -34,42 +39,52 @@ pub struct CampaignsHost {
 }
 
 impl CampaignsHost {
-    pub fn new(repo_root: &str, runs_commands: bool) -> Self {
+    pub fn new(repo_root: &str, runs_commands: bool, scripts: Scripts) -> Self {
         Self {
             programs: Rc::new(Programs::new(repo_root)),
+            scripts: Rc::new(scripts),
             matcher: Rc::new(RememberingMatcher::typescript()),
             runs_commands,
         }
     }
 
     /// The family as a policy is loaded with it. Each load composes it again over the same
-    /// programs and matcher, which hold what they know across loads.
+    /// programs, scripts and matcher, which hold what they know across loads.
     pub fn extension(&self) -> CampaignsExtension {
         CampaignsExtension::new()
             .with_reports(Rc::clone(&self.programs) as Rc<_>)
             .with_commands(Rc::clone(&self.programs) as Rc<_>)
+            .with_functions(self.scripts.functions())
             .with_matcher("typescript", Rc::clone(&self.matcher) as Rc<_>)
     }
 }
 
 /// A policy's campaigns, by when they can be judged.
 pub struct Split {
-    /// At every evaluation, over the text as typed.
+    /// At every evaluation, over the text as typed: the files alone answer these.
     pub typed: CampaignPolicy,
-    /// Each over the files as saved, once the programs it asks have answered.
-    pub saved: Vec<Saved>,
+    /// Each on its own: what it asks may not have answered yet.
+    pub apart: Vec<Apart>,
     /// What all of those ask.
     pub asked: Asked,
     /// Never: they name a command, and this server was told to run none.
     pub withheld: Vec<String>,
 }
 
-/// One campaign that asks other programs.
-pub struct Saved {
+/// One campaign that asks other programs, or a function the repository writes.
+pub struct Apart {
     pub id: String,
     /// The family, with this campaign alone.
     pub policy: CampaignPolicy,
+    /// What it asks of other programs: nothing, when all it has is a `fn` term.
     pub asked: Asked,
+}
+
+impl Apart {
+    /// Whether it is judged over the files as saved, which is what the programs it asks read.
+    pub fn reads_what_is_saved(&self) -> bool {
+        !self.asked.is_empty()
+    }
 }
 
 fn part(family: &CampaignPolicy, keep: impl Fn(&CompiledCampaign) -> bool) -> CampaignPolicy {
@@ -101,18 +116,25 @@ impl Split {
         let asked_by = |rule: &CompiledCampaign| Asked::by(std::slice::from_ref(rule));
         let is_withheld =
             |rule: &CompiledCampaign| !runs_commands && !asked_by(rule).commands().is_empty();
-        let saving: Vec<CompiledCampaign> = family
+        let is_apart = |rule: &CompiledCampaign| {
+            !asked_by(rule).is_empty()
+                || rule
+                    .detectors()
+                    .iter()
+                    .any(|detect| !detect.referenced_functions().is_empty())
+        };
+        let apart: Vec<CompiledCampaign> = family
             .campaign_rules
             .iter()
-            .filter(|rule| !asked_by(rule).is_empty() && !is_withheld(rule))
+            .filter(|rule| is_apart(rule) && !is_withheld(rule))
             .cloned()
             .collect();
         Self {
-            typed: part(family, |rule| asked_by(rule).is_empty()),
-            asked: Asked::by(&saving),
-            saved: saving
+            typed: part(family, |rule| !is_apart(rule)),
+            asked: Asked::by(&apart),
+            apart: apart
                 .iter()
-                .map(|rule| Saved {
+                .map(|rule| Apart {
                     id: rule.id.clone(),
                     policy: part(family, |one| one.id == rule.id),
                     asked: asked_by(rule),
@@ -129,7 +151,7 @@ impl Split {
 
     /// The campaigns that are judged, whenever each is.
     pub fn judged(&self) -> impl Iterator<Item = &CampaignPolicy> {
-        std::iter::once(&self.typed).chain(self.saved.iter().map(|one| &one.policy))
+        std::iter::once(&self.typed).chain(self.apart.iter().map(|one| &one.policy))
     }
 }
 

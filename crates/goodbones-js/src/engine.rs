@@ -111,6 +111,18 @@ impl JsEngine {
             .push((path.to_owned(), stamp));
     }
 
+    /// Every file that can change what a module answers, and what it was as it was read: those
+    /// named to [`JsEngine::watch`], and each module loaded so far, by its real path.
+    pub fn files(&self) -> Vec<(String, Option<Stamp>)> {
+        self.files_of(&self.state.borrow())
+    }
+
+    fn files_of(&self, state: &State) -> Vec<(String, Option<Stamp>)> {
+        let mut files = self.shared.loaded();
+        files.extend(state.watched.iter().cloned());
+        files
+    }
+
     /// Evaluates the module at an absolute path, once.
     pub fn import(&self, path: &str) -> Result<ModuleId, JsError> {
         let files = self.options.files.as_ref();
@@ -265,8 +277,7 @@ impl JsEngine {
         // Dropping the channels ends the thread once it comes back, if it ever does.
         state.thread = None;
         if matches!(error, JsError::TimedOut { .. }) {
-            let mut files = self.shared.loaded();
-            files.extend(state.watched.iter().cloned());
+            let files = self.files_of(&state);
             self.options.quarantine.hold(entry, files, error.clone());
         }
     }

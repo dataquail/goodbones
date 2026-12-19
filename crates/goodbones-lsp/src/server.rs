@@ -13,6 +13,7 @@ use goodbones_core::kernel::ordering::Collation;
 use goodbones_core::kernel::paths;
 use goodbones_core::modules::manifest::infrastructure::manifest_file::MANIFEST_FILENAMES;
 use goodbones_core::ports::Language;
+use goodbones_js::bounds::Bounds;
 use goodbones_typescript::typescript_language;
 use lsp_server::{
     Connection, ErrorCode, Message, Notification, ProtocolError, Request, RequestId, Response,
@@ -50,6 +51,7 @@ use crate::overlay::Overlay;
 use crate::programs::Printed;
 use crate::rules::ManifestSite;
 use crate::rust_pack::RustPack;
+use crate::scripts::Scripts;
 use crate::sites::SiteReader;
 use crate::text::{LineIndex, contains, overlaps, path_of, repair_uris, uri_of};
 use crate::workspace::{Finding, Settings, Severity, Workspace};
@@ -64,6 +66,8 @@ pub enum ServerError {
     Protocol(#[from] ProtocolError),
     #[error("the connection to the client closed")]
     Disconnected,
+    #[error("the thread JavaScript runs on did not start: {0}")]
+    Thread(#[from] std::io::Error),
     #[error("initialize: {0}")]
     Initialize(String),
 }
@@ -80,6 +84,8 @@ pub struct Environment {
     pub clock: fn() -> f64,
     /// The order `localeCompare` sorts by in this process's locale.
     pub collation: Collation,
+    /// What one import or call of the policy's JavaScript may take.
+    pub bounds: Bounds,
 }
 
 /// What the server waits for.
@@ -89,6 +95,8 @@ enum Event {
     Closed,
     /// A campaign's command has answered, under the number it was started with.
     Ran(u64, Printed),
+    /// The JavaScript somebody went on without has answered.
+    Scripted,
 }
 
 /// The command that is running, if any. Whatever way the server ends, it does not outlive it.
@@ -168,12 +176,23 @@ pub fn run(connection: &Connection, environment: Environment) -> Result<(), Serv
     // TypeScript first: the default of a manifest that names no language.
     let languages: [&dyn Language; 2] = [&typescript, &rust];
     let site_readers: [&dyn SiteReader; 2] = [&typescript_sites, &rust];
+    let (events, queue) = channel();
+    let scripted = events.clone();
+    let scripts = Scripts::new(
+        mount.root(),
+        environment.collation.locale(),
+        environment.bounds,
+        move || {
+            // Nobody listens once the server has stopped.
+            let _ = scripted.send(Event::Scripted);
+        },
+    )?;
     let composition = Composition {
         languages: &languages,
         site_readers: &site_readers,
         overlay: &overlay,
         rust: &rust,
-        campaigns: CampaignsHost::new(mount.root(), options.commands),
+        campaigns: CampaignsHost::new(mount.root(), options.commands, scripts),
         collation: &environment.collation,
     };
     let extensions: Vec<String> = languages
@@ -204,7 +223,6 @@ pub fn run(connection: &Connection, environment: Environment) -> Result<(), Serv
     let watches = watched.and_then(|one| one.dynamic_registration) == Some(true);
     let relative_patterns = watched.and_then(|one| one.relative_pattern_support) == Some(true);
 
-    let (events, queue) = channel();
     let mut server = Server {
         connection,
         workspace: Workspace::new(
@@ -287,13 +305,13 @@ impl Server<'_, '_> {
     }
 
     /// Asks the client to watch every file a change to could move a diagnostic: the sources,
-    /// the manifests and what they include, the baseline, and the resolver's configuration.
+    /// the manifests and what they include, the modules they name, the baseline, and the resolver's configuration.
     fn register_watchers(&self) -> Result<(), ServerError> {
         let extensions: Vec<&str> = self
             .extensions
             .iter()
             .map(|one| one.trim_start_matches('.'))
-            .chain(["yaml", "yml", "json", "mjs", "toml"])
+            .chain(["yaml", "yml", "json", "mjs", "js", "toml"])
             .collect();
         let options = DidChangeWatchedFilesRegistrationOptions {
             watchers: vec![
@@ -349,6 +367,7 @@ impl Server<'_, '_> {
                     Event::Heard(message) => batch.push(message),
                     Event::Closed => closed = true,
                     Event::Ran(id, said) => self.ran(id, said),
+                    Event::Scripted => self.dirty = true,
                 }
             }
             if self.handle(batch, queue)? || closed {
@@ -596,7 +615,7 @@ impl Server<'_, '_> {
                             match event {
                                 Event::Heard(message) if is_exit(&message) => break,
                                 Event::Closed => break,
-                                Event::Heard(_) | Event::Ran(..) => {}
+                                Event::Heard(_) | Event::Ran(..) | Event::Scripted => {}
                             }
                         }
                     }
@@ -679,7 +698,8 @@ impl Server<'_, '_> {
                     if self.workspace.saved() {
                         self.dirty = true;
                     }
-                    if !self.workspace.would_walk(&file) {
+                    let path = self.workspace.absolute(&file);
+                    if !self.workspace.would_walk(&file) || self.workspace.is_module(&path) {
                         self.watched(&params.text_document.uri, FileChangeType::CHANGED);
                     } else if !self.workspace.is_walked(&file) {
                         self.reload = true;
@@ -708,6 +728,9 @@ impl Server<'_, '_> {
         if self.workspace.is_ledger(&path) {
             // The ledgers are read as the policy loads, and a command may read them too.
             self.workspace.ledger_moved();
+            self.reload = true;
+        }
+        if self.workspace.is_module(&path) {
             self.reload = true;
         }
         if self.reload {

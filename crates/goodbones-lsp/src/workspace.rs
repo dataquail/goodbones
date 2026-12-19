@@ -31,6 +31,7 @@ use goodbones_core::kernel::errors::LoadError;
 use goodbones_core::kernel::facts::{Binding, BindingKind, SourceFacts};
 use goodbones_core::kernel::manifest_path::{ManifestLocator, Segment};
 use goodbones_core::kernel::paths;
+use goodbones_core::kernel::value::Value;
 use goodbones_core::kernel::violation::{Violation, ViolationKind};
 use goodbones_core::modules::baseline::infrastructure::baseline_repository_live::BaselineRepositoryLive;
 use goodbones_core::modules::manifest::infrastructure::manifest_file::MANIFEST_FILENAMES;
@@ -51,10 +52,11 @@ use goodbones_core::modules::policy::use_cases::load_policy_file::{
 };
 use goodbones_core::ports::syntax_matcher::Position as SyntaxPosition;
 use goodbones_core::ports::{ExportFix, FactExtractor, Language, ModuleResolver, decode_text};
+use goodbones_js::bounds::CALL_TIMEOUT;
 use lsp_types::{Position, Range, TextEdit};
 use sha2::{Digest, Sha256};
 
-use crate::campaigns::{CAMPAIGNS, Saved, Split, ledger_dir_of, said_of};
+use crate::campaigns::{Apart, CAMPAIGNS, Split, ledger_dir_of, said_of};
 use crate::cargo::spots as cargo_spots;
 use crate::composition::Composition;
 use crate::programs::{Program, Programs};
@@ -156,7 +158,7 @@ struct Loaded<'a> {
 }
 
 /// What a campaign that asks other programs was last judged by. It is judged again when any of it
-/// is another, and only then: nothing typed moves it.
+/// is another, and when a function it asks had yet to answer: nothing typed moves it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct Basis {
     /// How often the policy or a report file was read.
@@ -168,15 +170,17 @@ struct Basis {
     serials: Vec<u64>,
 }
 
-/// What such a campaign was found to hold.
+/// What a campaign judged on its own was found to hold.
 struct Judged {
-    /// `None` while one of its commands has yet to answer.
+    /// `None` while one of its commands has yet to answer, and where it asks none.
     basis: Option<Basis>,
+    /// A function had yet to answer: these are what it held before.
+    waits: bool,
     findings: Vec<(String, Finding)>,
 }
 
-/// How the notice of a campaign that waits for a command starts.
-const AWAITED: &str = "This campaign is judged once these commands have";
+/// How the notice of a campaign that waits for an answer starts.
+const AWAITED: &str = "This campaign is judged once";
 
 /// One file as a campaign reads it.
 type Reading = (Rc<str>, Rc<SourceFacts>);
@@ -224,13 +228,16 @@ pub struct Workspace<'a> {
     bare_unresolved: bool,
     manifest: ManifestState,
     loaded: Option<Loaded<'a>>,
+    /// The policy as the manifest states it now waits for the JavaScript it names; what was
+    /// loaded before it stands meanwhile.
+    load_waits: bool,
     /// What the manifest itself carries: a load failure, a root that does not read.
     load_findings: Vec<(String, Finding)>,
     /// How often the policy or a report file was read again.
     reads: u64,
     /// How often a source moved on the disk.
     disk: u64,
-    /// The campaigns judged over the files as saved, by id. What one was found to hold stands
+    /// The campaigns judged on their own, by id. What one was found to hold stands
     /// until it is judged again.
     judged: BTreeMap<String, Judged>,
     /// By absolute path.
@@ -266,6 +273,7 @@ impl<'a> Workspace<'a> {
             bare_unresolved: false,
             manifest: ManifestState::default(),
             loaded: None,
+            load_waits: false,
             load_findings: Vec::new(),
             reads: 0,
             disk: 0,
@@ -294,6 +302,21 @@ impl<'a> Workspace<'a> {
             || (self.manifest.unread
                 && is_manifest_file(absolute)
                 && !absolute.split('/').any(|one| one == "node_modules"))
+    }
+
+    /// Whether a path is a module the policy runs, one such a module imports, or a folder holding
+    /// them. Where no policy stands, or one waits to be loaded, it may be any: the one that is
+    /// missing, or is being imported right now, is not known.
+    pub fn is_module(&self, absolute: &str) -> bool {
+        self.modules().iter().any(|one| is_or_holds(absolute, one))
+            || ((self.loaded.is_none() || self.load_waits)
+                && (is_script(absolute) || absolute.ends_with(".json"))
+                && !absolute.split('/').any(|one| one == "node_modules"))
+    }
+
+    /// The files the policy's JavaScript was loaded from, absolute.
+    pub fn modules(&self) -> Vec<String> {
+        self.composition.campaigns.scripts.modules()
     }
 
     /// Whether the last walk took a file in.
@@ -523,7 +546,7 @@ impl<'a> Workspace<'a> {
             .saved();
         self.disk += 1;
         self.campaigns()
-            .is_some_and(|split| !split.saved.is_empty())
+            .is_some_and(|split| split.apart.iter().any(Apart::reads_what_is_saved))
     }
 
     /// A ledger moved, which a command may read.
@@ -552,6 +575,8 @@ impl<'a> Workspace<'a> {
         self.composition.overlay.refresh();
         self.refresh_index();
         self.reads += 1;
+        let afresh = self.loaded.is_none() || self.load_waits;
+        self.composition.campaigns.scripts.begin(afresh);
         self.load_policy();
     }
 
@@ -580,34 +605,41 @@ impl<'a> Workspace<'a> {
     }
 
     fn load_policy(&mut self) {
-        self.loaded = None;
-        self.load_findings.clear();
-        let before = std::mem::take(&mut self.manifest).texts;
-
         self.composition.rust.loading();
         let file_system = FileSystemLive::new(&self.repo_root);
-        // What lives as long as the server is the composition's, and is handed to each load. The
-        // embedded JavaScript (#173) joins it there: one `Quarantine`, so that a module which ran
-        // out of time is not run again by the next load, and the engine made over it here, as
-        // this input's `modules` and the campaigns' functions.
+        let scripts = Rc::clone(&self.composition.campaigns.scripts);
         let campaigns = self.composition.campaigns.extension();
         let extensions: [&dyn PolicyExtension; 2] = [&campaigns, &CargoExtension];
+        // The `fn` modules are imported once the manifest is read and before it is decoded, as
+        // `check` imports them.
+        let import = |config_path: &str, files: &[String], manifest: &Value| {
+            scripts.load(config_path, files, manifest)
+        };
         let input = LoadPolicyFileInput {
             repo_root: &self.repo_root,
             config: self.settings.config.as_deref(),
             languages: self.composition.languages,
             file_system: &file_system,
-            modules: None,
+            modules: Some(scripts.as_ref()),
             extensions: &extensions,
             uninstalled: &[],
-            screen: None,
+            screen: Some(&import),
             pinned_now: self.settings.now.as_deref(),
             clock: (self.clock)(),
         };
-        let (loaded, read) = match load_policy_file_use_case(&input) {
+        let (outcome, waits) = scripts.hearing(|| load_policy_file_use_case(&input));
+        self.load_waits = waits;
+        if waits {
+            self.say_it_waits();
+            return;
+        }
+        let (loaded, read) = match outcome {
             Ok(file) => (Ok((file.policy, file.config_path)), Some(file.read)),
             Err(refused) => (Err(refused.error), refused.read.map(|read| *read)),
         };
+        self.loaded = None;
+        self.load_findings.clear();
+        let before = std::mem::take(&mut self.manifest).texts;
 
         let Some(read) = read else {
             // Nothing was read: no manifest, or two, is said where one is or would be; one that
@@ -649,7 +681,7 @@ impl<'a> Workspace<'a> {
         self.manifest.locate.clone_from(&read.locate);
         self.remember_texts();
         // A module's value can move with no file the manifest spans moving.
-        if before != self.manifest.texts || config_path.ends_with(".mjs") {
+        if before != self.manifest.texts || is_script(&config_path) {
             self.forget(|_| true);
         }
 
@@ -699,6 +731,25 @@ impl<'a> Workspace<'a> {
                 let origin = origin_of(&error, &config_path);
                 self.refused(&message_of(&error), &origin);
             }
+        }
+    }
+
+    /// The policy waits for its JavaScript. What stands says nothing of it; with nothing yet to
+    /// stand, the manifest does.
+    fn say_it_waits(&mut self) {
+        if self.manifest.config_path.is_some() || !self.load_findings.is_empty() {
+            return;
+        }
+        let file_system = FileSystemLive::new(&self.repo_root);
+        let config = self.settings.config.as_deref();
+        if let Ok(config_path) = manifest_path_of(&file_system, &self.repo_root, config) {
+            let finding = Finding {
+                severity: Severity::Information,
+                code: MANIFEST.to_owned(),
+                message: "The policy is loaded once the JavaScript it names has run.".to_owned(),
+                ..Finding::default()
+            };
+            self.load_findings.push((config_path, finding));
         }
     }
 
@@ -957,18 +1008,24 @@ impl<'a> Workspace<'a> {
     /// Evaluates the tree and places what it finds.
     pub fn evaluate(&mut self) {
         self.composition.overlay.refresh();
+        let scripts = Rc::clone(&self.composition.campaigns.scripts);
+        scripts.patient();
         // The resolvers hold the index as it was: where it moved, the policy is loaded over it.
-        if self.rust_moved && self.refresh_index() {
+        let index_moved = self.rust_moved && self.refresh_index();
+        if index_moved || (self.load_waits && scripts.is_idle()) {
             self.load_policy();
         }
         self.ensure_facts();
-        self.judge_saved();
+        if !self.load_waits {
+            scripts.evaluating();
+        }
+        self.judge_apart();
         let mut findings: BTreeMap<String, Vec<Finding>> = BTreeMap::new();
         let found = self.found();
         self.beyond = found.beyond;
         self.bare_unresolved = found.bare_unresolved;
         // A manifest that does not load shows nothing but why.
-        let saved = self
+        let apart = self
             .judged
             .values()
             .filter(|_| self.loaded.is_some())
@@ -976,7 +1033,7 @@ impl<'a> Workspace<'a> {
         for (file, finding) in self
             .load_findings
             .iter()
-            .chain(saved)
+            .chain(apart)
             .cloned()
             .chain(found.findings)
         {
@@ -1261,18 +1318,18 @@ impl<'a> Workspace<'a> {
         self.typed(file)
     }
 
-    /// Judges the campaigns that ask other programs, each when what it reads has moved: never
-    /// because of a keystroke.
-    fn judge_saved(&mut self) {
+    /// Judges the campaigns that may have to wait for an answer, each on its own. One that asks
+    /// other programs is judged when what it reads has moved, never because of a keystroke.
+    fn judge_apart(&mut self) {
         let Some(loaded) = &self.loaded else {
             return;
         };
-        let saved = loaded.campaigns.as_ref().map_or(&[][..], |one| &one.saved);
+        let apart = loaded.campaigns.as_ref().map_or(&[][..], |one| &one.apart);
         let mut before = std::mem::take(&mut self.judged);
         let mut now = BTreeMap::new();
         // One campaign's judgement reads the same files as the next one's.
         let read: RefCell<HashMap<String, Reading>> = RefCell::default();
-        let reading = |file: &str| {
+        let as_saved = |file: &str| {
             read.borrow_mut()
                 .entry(file.to_owned())
                 .or_insert_with(|| self.as_saved(&loaded.policy, file))
@@ -1280,10 +1337,26 @@ impl<'a> Workspace<'a> {
         };
         let programs = &self.composition.campaigns.programs;
         let mut reread = false;
-        for one in saved {
+        for one in apart {
             let last = before.remove(&one.id);
+            if !one.reads_what_is_saved() {
+                let judged = self.judge(loaded, one, None, last, &|file| self.typed(file));
+                now.insert(one.id.clone(), judged);
+                continue;
+            }
             let Some(serials) = programs.serials(&one.asked) else {
-                now.insert(one.id.clone(), self.awaiting(loaded, one, last));
+                let commands = programs.awaited(&one.asked).join("`, `");
+                let judged = Judged {
+                    basis: None,
+                    waits: true,
+                    findings: self.awaiting(
+                        loaded,
+                        one,
+                        last,
+                        format!("{AWAITED} these commands have answered: `{commands}`."),
+                    ),
+                };
+                now.insert(one.id.clone(), judged);
                 continue;
             };
             let answered = last
@@ -1299,26 +1372,18 @@ impl<'a> Workspace<'a> {
             // arrives, when nothing newer has been said.
             let moved = last
                 .as_ref()
-                .is_none_or(|last| last.basis.as_ref() != Some(&basis));
+                .is_none_or(|last| last.waits || last.basis.as_ref() != Some(&basis));
             let judged = match last {
                 Some(last) if !moved => last,
                 Some(last) if !answered && !programs.read_what_is_saved(&one.asked) => Judged {
                     findings: self.standing(loaded, one, last.findings),
                     ..last
                 },
-                _ => {
+                last => {
                     if !std::mem::replace(&mut reread, true) {
                         programs.reread();
                     }
-                    Judged {
-                        basis: Some(basis),
-                        findings: match one.policy.read_reports() {
-                            Ok(()) => self.campaign_findings(loaded, &one.policy, &reading),
-                            Err(detail) => {
-                                vec![self.campaigns_failed(loaded, format!("Error: {detail}"))]
-                            }
-                        },
-                    }
+                    self.judge(loaded, one, Some(basis), last, &as_saved)
                 }
             };
             now.insert(one.id.clone(), judged);
@@ -1326,28 +1391,50 @@ impl<'a> Workspace<'a> {
         self.judged = now;
     }
 
-    /// A campaign one of whose commands has never answered: what it last held, and what it is
-    /// waiting for.
-    fn awaiting(&self, loaded: &Loaded<'_>, one: &Saved, last: Option<Judged>) -> Judged {
-        let commands = self
-            .composition
-            .campaigns
-            .programs
-            .awaited(&one.asked)
-            .join("`, `");
-        let waiting = self.campaign_notice(
-            loaded,
-            &one.id,
-            format!("{AWAITED} answered: `{commands}`."),
-        );
+    /// Evaluates a campaign. Where a function it asks has yet to answer, what it last held
+    /// stands, and the manifest says why.
+    fn judge(
+        &self,
+        loaded: &Loaded<'_>,
+        one: &Apart,
+        basis: Option<Basis>,
+        last: Option<Judged>,
+        read: &dyn Fn(&str) -> Reading,
+    ) -> Judged {
+        let scripts = &self.composition.campaigns.scripts;
+        let (found, waits) = scripts.hearing(|| match one.policy.read_reports() {
+            Ok(()) => self.campaign_findings(loaded, &one.policy, read),
+            Err(detail) => vec![self.campaigns_failed(loaded, format!("Error: {detail}"))],
+        });
+        let findings = if waits {
+            let seconds = CALL_TIMEOUT.as_secs();
+            let message = format!(
+                "{AWAITED} its `fn` terms have answered, which may take each up to {seconds} s."
+            );
+            self.awaiting(loaded, one, last, message)
+        } else {
+            found
+        };
+        Judged {
+            basis,
+            waits,
+            findings,
+        }
+    }
+
+    /// What a campaign that waits last held, and what it is waiting for.
+    fn awaiting(
+        &self,
+        loaded: &Loaded<'_>,
+        one: &Apart,
+        last: Option<Judged>,
+        message: String,
+    ) -> Vec<(String, Finding)> {
         let last = last.map_or_else(Vec::new, |last| last.findings);
         let mut findings = self.standing(loaded, one, last);
         findings.retain(|(_, finding)| !finding.message.starts_with(AWAITED));
-        findings.push(waiting);
-        Judged {
-            basis: None,
-            findings,
-        }
+        findings.push(self.campaign_notice(loaded, &one.id, message));
+        findings
     }
 
     /// What is left of a campaign's findings under the policy as it is now: those of the
@@ -1355,7 +1442,7 @@ impl<'a> Workspace<'a> {
     fn standing(
         &self,
         loaded: &Loaded<'_>,
-        one: &Saved,
+        one: &Apart,
         findings: Vec<(String, Finding)>,
     ) -> Vec<(String, Finding)> {
         let own = format!("campaign/{}", one.id);
@@ -1548,12 +1635,20 @@ impl<'a> Workspace<'a> {
         if selects(&split.typed) {
             out.extend(explained(&split.typed, &|one| self.typed(one)));
         }
-        let programs = &self.composition.campaigns.programs;
-        for saved in &split.saved {
-            if selects(&saved.policy) && programs.awaited(&saved.asked).is_empty() {
-                out.extend(explained(&saved.policy, &|one| {
-                    self.as_saved(&loaded.policy, one)
-                }));
+        let campaigns = &self.composition.campaigns;
+        for one in &split.apart {
+            if !selects(&one.policy) || !campaigns.programs.awaited(&one.asked).is_empty() {
+                continue;
+            }
+            let (lines, waits) = campaigns.scripts.hearing(|| {
+                if one.reads_what_is_saved() {
+                    explained(&one.policy, &|file| self.as_saved(&loaded.policy, file))
+                } else {
+                    explained(&one.policy, &|file| self.typed(file))
+                }
+            });
+            if !waits {
+                out.extend(lines);
             }
         }
         out
@@ -1625,6 +1720,13 @@ fn origin_of(error: &LoadError, config_path: &str) -> String {
 
 fn is_manifest_file(file: &str) -> bool {
     [".yaml", ".yml", ".json", ".mjs"]
+        .iter()
+        .any(|extension| file.ends_with(extension))
+}
+
+/// Whether a file is JavaScript the engine runs.
+fn is_script(file: &str) -> bool {
+    [".mjs", ".js"]
         .iter()
         .any(|extension| file.ends_with(extension))
 }

@@ -10,7 +10,9 @@ use crate::modules::detectors::domain::evaluate::distance_to_target;
 use crate::modules::ledgers::domain::ledger::root::Ledger;
 use crate::modules::ledgers::domain::measure_ledger::root::MeasureLedger;
 use crate::modules::ledgers::domain::plan::root::PlanRecord;
+use crate::modules::ledgers::domain::ports::repositories::ObjectiveLedger;
 use crate::modules::ledgers::domain::sector_record::root::SectorRecord;
+use crate::modules::phases::domain::campaign_state::CampaignEvaluation;
 use crate::modules::phases::domain::phases::{
     LEGACY_PHASE, derive_phase, done_phase_of, grows_at, window_of,
 };
@@ -63,6 +65,16 @@ impl CampaignLedgers {
     /// objective's holdouts for it, a scalar's record, its own `reached` and attestations — and
     /// never from a walk.
     pub fn phase_of(&self, rule: &CompiledCampaign, sector: &str) -> usize {
+        self.phase_with(rule, sector, None)
+    }
+
+    /// [`CampaignLedgers::phase_of`], were `written` saved in its objective's place.
+    pub fn phase_with(
+        &self,
+        rule: &CompiledCampaign,
+        sector: &str,
+        written: Option<&ObjectiveLedger>,
+    ) -> usize {
         // The shared files stand on no phase.
         if is_shared(rule, sector) {
             return done_phase_of(rule);
@@ -91,18 +103,25 @@ impl CampaignLedgers {
                 (Some(from), Some(reached)) if from <= reached => 0.0,
                 _ => 1.0,
             };
+            let written = written.filter(|one| one.id() == (&rule.id, &objective.id));
             if objective.measure.is_some() {
-                let own = self
-                    .measure_ledger_of(rule, objective)
-                    .and_then(|one| one.sectors.get(at));
+                let ledger = match written {
+                    Some(ObjectiveLedger::Measure(one)) => Some(one),
+                    _ => self.measure_ledger_of(rule, objective),
+                };
+                let own = ledger.and_then(|one| one.sectors.get(at));
                 return match own {
                     None => unentered(),
                     Some(own) if own.closed.is_some() => 0.0,
                     Some(own) => distance_to_target(objective, own.recorded),
                 };
             }
+            let ledger = match written {
+                Some(ObjectiveLedger::Holdouts(one)) => Some(one),
+                _ => self.ledger_of(rule, objective),
+            };
             #[allow(clippy::cast_precision_loss)]
-            self.ledger_of(rule, objective)
+            ledger
                 .and_then(|one| one.sectors.get(at))
                 .map_or_else(unentered, |own| own.holdouts.len() as f64)
         };
@@ -114,6 +133,30 @@ impl CampaignLedgers {
     /// measured and recorded wherever it stands.
     pub fn grows_for(&self, rule: &CompiledCampaign, sector: &str, objective: &str) -> bool {
         is_shared(rule, sector) || grows_at(rule, self.phase_of(rule, sector), objective)
+    }
+}
+
+/// `entriesOf` over the hits in window: each objective's entries in each sector, as they fired.
+pub struct EntriesInWindow<'e>(HashMap<&'e str, HashMap<&'e str, Vec<String>>>);
+
+impl<'e> EntriesInWindow<'e> {
+    pub fn of(evaluation: &'e CampaignEvaluation<'_>) -> Self {
+        let mut held: HashMap<&str, HashMap<&str, Vec<String>>> = HashMap::new();
+        for hit in evaluation.hits_in_window() {
+            held.entry(&hit.objective)
+                .or_default()
+                .entry(&hit.sector)
+                .or_default()
+                .push(hit.entry.clone());
+        }
+        Self(held)
+    }
+
+    pub fn get(&self, objective: &str, sector: &str) -> &[String] {
+        self.0
+            .get(objective)
+            .and_then(|sectors| sectors.get(sector))
+            .map_or(&[], Vec::as_slice)
     }
 }
 

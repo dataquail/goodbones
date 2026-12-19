@@ -3,6 +3,7 @@
 
 use std::path::PathBuf;
 
+use crate::kernel::paths::resolve;
 use crate::modules::baseline::domain::baseline::Baseline;
 use crate::modules::baseline::domain::ports::{BaselineRepository, BaselineWriteFailed};
 use crate::ports::FileSystem;
@@ -31,9 +32,9 @@ impl BaselineRepository for BaselineRepositoryLive<'_> {
     }
 
     fn save(&self, path: &str, baseline: &Baseline) -> Result<(), BaselineWriteFailed> {
-        let at = self.repo_root.join(path);
+        let at = resolve(&self.repo_root.to_string_lossy(), path);
         std::fs::write(&at, baseline.serialize()).map_err(|error| BaselineWriteFailed {
-            path: at.to_string_lossy().into_owned(),
+            path: at.clone(),
             detail: error.to_string(),
         })
     }

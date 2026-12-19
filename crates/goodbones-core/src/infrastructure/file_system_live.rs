@@ -5,6 +5,7 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
+use crate::kernel::paths::resolve;
 use crate::ports::FileSystem;
 use crate::ports::file_system::{ReadError, decode_text};
 
@@ -23,7 +24,15 @@ impl FileSystemLive {
         }
     }
 
+    /// Where a path is read, `.` and `..` taken out of it as written (`path.resolve`): what a
+    /// writer resolves the same way, it writes where this reads, whichever folders are there.
     fn at(&self, path: &str) -> PathBuf {
+        let path = resolve(&self.repo_root.to_string_lossy(), path);
+        PathBuf::from(path)
+    }
+
+    /// A path as it was written: taking `..` out of one would take the link before it out too.
+    fn unresolved(&self, path: &str) -> PathBuf {
         if Path::new(path).is_absolute() {
             PathBuf::from(path)
         } else {
@@ -62,11 +71,11 @@ impl FileSystem for FileSystemLive {
     }
 
     fn is_link(&self, path: &str) -> bool {
-        std::fs::symlink_metadata(self.at(path)).is_ok_and(|found| found.is_symlink())
+        std::fs::symlink_metadata(self.unresolved(path)).is_ok_and(|found| found.is_symlink())
     }
 
     fn real_path(&self, path: &str) -> String {
-        let real = self.at(path).canonicalize().ok();
+        let real = self.unresolved(path).canonicalize().ok();
         let root = self.repo_root.canonicalize().ok();
         real.zip(root)
             .and_then(|(real, root)| {
@@ -103,6 +112,36 @@ mod tests {
             fs.read_text(&absolute.to_string_lossy()).as_deref(),
             Ok("a")
         );
+    }
+
+    #[test]
+    fn a_path_is_resolved_as_written_whichever_folders_are_there() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::create_dir(dir.path().join("b")).unwrap();
+        std::fs::write(dir.path().join("b/x"), "x").unwrap();
+        let fs = FileSystemLive::new(dir.path());
+        for at in ["a/../b", "./b", "b/../a/../b"] {
+            assert_eq!(fs.read_text(&format!("{at}/x")).as_deref(), Ok("x"), "{at}");
+            assert!(fs.exists(&format!("{at}/x")), "{at}");
+            assert_eq!(fs.list(at), ["x"], "{at}");
+        }
+        let absolute = format!("{}/a/../b/x", dir.path().to_string_lossy());
+        assert_eq!(fs.read_text(&absolute).as_deref(), Ok("x"));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_link_is_followed_before_the_folder_above_it_is_asked_for() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(dir.path().join("real/in")).unwrap();
+        std::fs::write(dir.path().join("real/a"), "").unwrap();
+        std::os::unix::fs::symlink("real/in", dir.path().join("link")).unwrap();
+        std::os::unix::fs::symlink("in", dir.path().join("real/other")).unwrap();
+        let fs = FileSystemLive::new(dir.path());
+        assert_eq!(fs.real_path("link/../a"), "real/a");
+        assert!(fs.is_link("link/../other"));
+        // Read, the same path is `a`, which is not there: as Node reads it.
+        assert_eq!(fs.read_text("link/../a"), Err(ReadError::NotFound));
     }
 
     #[cfg(unix)]

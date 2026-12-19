@@ -1102,7 +1102,7 @@ impl<'a> Workspace<'a> {
                 severity: Severity::Information,
                 code: MANIFEST.to_owned(),
                 message: format!(
-                    "The policy is loaded again once there is room to run its JavaScript: {CROWDED} Until then the last policy that loaded stays in force."
+                    "The policy is loaded again once there is room to run its JavaScript: {CROWDED} Until then the last policy that loaded stays in force, and the findings shown come from that earlier policy."
                 ),
                 ..Finding::default()
             };

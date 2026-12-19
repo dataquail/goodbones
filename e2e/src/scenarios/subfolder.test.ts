@@ -200,6 +200,26 @@ describe("a manifest in a subfolder", { concurrent: false }, () => {
     expect(run.stdout).not.toContain("conceded");
   });
 
+  it("runs no filter of a file outside the folder", () => {
+    mono.write(".gitattributes", "*.bin filter=big\n");
+    mono.write("media/a.bin", "pointer\n");
+    git("add", "-A");
+    git("commit", "-q", "-m", "large files");
+    mono.write("app/src/billing/clean.ts", "throw 2;\n");
+    // As git-lfs is without its server.
+    git("config", "filter.big.clean", "cat");
+    git("config", "filter.big.smudge", "false");
+    git("config", "filter.big.required", "true");
+
+    try {
+      const { code, json } = nudge(["--base", "HEAD"]);
+      expect(verdicts(json)).toEqual([["billing", "back"]]);
+      expect(code).toBe(1);
+    } finally {
+      git("config", "--remove-section", "filter.big");
+    }
+  });
+
   it("answers alike in a linked worktree and through a symbolic link", () => {
     const beside = path.join(realpathSync(tmpdir()), `${path.basename(mono.root)}-linked`);
     git("worktree", "add", "-q", "--detach", beside, "start");

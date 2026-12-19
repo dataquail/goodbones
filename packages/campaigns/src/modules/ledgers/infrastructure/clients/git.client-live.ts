@@ -4,6 +4,7 @@ import {
   lstatSync,
   mkdirSync,
   mkdtempSync,
+  readlinkSync,
   realpathSync,
   rmSync,
   symlinkSync,
@@ -185,15 +186,67 @@ const run = (program: string, args: ReadonlyArray<string>, cwd: string): void =>
   });
 };
 
+// What `commit` holds of the folder git is run in, laid out in `into`. git
+// writes the archive to a file and tar reads it, rather than one piped to the
+// other: no shell sees a name, and either program's failure is seen.
+const layOut = (
+  from: string,
+  commit: string,
+  into: string,
+  archive: string,
+  config: ReadonlyArray<string>,
+): void => {
+  run("git", [...config, "archive", "--format=tar", `--output=${archive}`, commit], from);
+  // Named relative to the folder: some tars read `C:` as a host.
+  run("tar", ["-x", "-f", path.relative(into, archive)], into);
+  rmSync(archive);
+};
+
+// The configuration that turns off every filter a `.gitattributes` may name
+// (git-lfs is one), for the files of a commit that are laid out to be resolved
+// through and not read. Empty where none is set up.
+const withoutFilters = (repoRoot: string): ReadonlyArray<string> => {
+  let keys = "";
+
+  try {
+    keys = git(repoRoot, ["config", "--null", "--name-only", "--get-regexp", "^filter\\."]);
+  } catch {
+    // how git says that there is none
+  }
+
+  const drivers = new Set(
+    keys.split("\0").flatMap((key) => /^(filter\..+)\.[^.]+$/s.exec(key)?.[1] ?? []),
+  );
+
+  return [...drivers].flatMap((driver) =>
+    ["smudge=", "process=", "required=false"].flatMap((set) => ["-c", `${driver}.${set}`]),
+  );
+};
+
+// The `node_modules` of a folder of the checkout, beside that folder's copy.
+// One the commit holds is the commit's. If that is a link with nothing behind
+// it, because it led out of the repository or to what git does not track, it
+// is made to lead where it does from the checkout.
+const linkModules = (checkout: string, copy: string): void => {
+  const entry = path.join(copy, "node_modules");
+  const held = lstatSync(entry, { throwIfNoEntry: false });
+
+  if (held !== undefined && (!held.isSymbolicLink() || existsSync(entry))) return;
+  const modules = path.resolve(checkout, held === undefined ? "node_modules" : readlinkSync(entry));
+
+  if (!existsSync(modules)) return;
+  rmSync(entry, { force: true });
+  symlinkSync(modules, entry, "dir");
+};
+
 // The tree at `ref`, materialized in a temporary directory with the
 // repository's `node_modules` linked beside it, so the packs resolve as
 // they would in the checkout. The exact mode of the nudge evaluates it
 // whole; the caller disposes of it. Below the top of the repository the whole
 // commit is laid out and `root` is the folder inside it, with every
 // `node_modules` on the way down: a tsconfig extends one above it, and a
-// package may be installed there. git writes the archive to a file and tar
-// reads it, rather than one piped to the other: no shell sees the ref, and
-// either program's failure is seen.
+// package may be installed there. What is outside the folder is laid out
+// without its filters, so that one that fails there fails nothing here.
 export const materializeTree = (
   repoRoot: string,
   ref: string,
@@ -216,10 +269,8 @@ export const materializeTree = (
         : git(repoRoot, ["rev-parse", "--show-toplevel"]).replace(/\r?\n$/, "");
 
     mkdirSync(tree);
-    run("git", ["archive", "--format=tar", `--output=${archive}`, commit], top);
-    // Named relative to the tree: some tars read `C:` as a host.
-    run("tar", ["-x", "-f", "../tree.tar"], tree);
-    rmSync(archive);
+    const bare = prefix === "" ? [] : withoutFilters(repoRoot);
+    layOut(top, commit, tree, archive, bare);
     let at = "";
 
     for (const name of ["", ...prefix.split("/").slice(0, -1)]) {
@@ -233,14 +284,15 @@ export const materializeTree = (
 
       // The folder may be newer than the commit.
       mkdirSync(here, { recursive: true });
-      const modules = path.join(top, at, "node_modules");
-
-      if (existsSync(modules) && !existsSync(path.join(here, "node_modules"))) {
-        symlinkSync(modules, path.join(here, "node_modules"), "dir");
-      }
+      linkModules(path.join(top, at), here);
     }
 
-    return { root: path.join(tree, at), dispose };
+    const root = path.join(tree, at);
+
+    // The folder's own files again, as its filters have them.
+    if (bare.length > 0) layOut(repoRoot, commit, root, archive, []);
+
+    return { root, dispose };
   } catch (cause) {
     dispose();
     throw cause;

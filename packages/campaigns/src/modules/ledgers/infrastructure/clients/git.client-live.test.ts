@@ -6,6 +6,7 @@ import {
   mkdtempSync,
   readdirSync,
   readFileSync,
+  readlinkSync,
   realpathSync,
   rmSync,
   symlinkSync,
@@ -646,5 +647,52 @@ describe("makeGitClientLive, below the top of the repository", { concurrent: fal
     tree.dispose();
     expect(() => git.materializeTree("HEAD")).toThrow(/^app is a symbolic link at /);
     expect(readdirSync(outside)).toEqual([]);
+  });
+
+  it("runs the filters of its folder's files, and of no others", () => {
+    const { root, top } = below();
+    put(top, ".gitattributes", "*.bin filter=my.big\n*.dat filter=stream\n");
+    put(top, "media/a.bin", "pointer\n");
+    put(top, "media/a.dat", "pointer\n");
+    put(top, `${FOLDER}/in.bin`, "pointer\n");
+    gitIn(top)("add", "-A");
+    gitIn(top)("commit", "-q", "-m", "filtered");
+    const git = makeGitClientLive(root);
+
+    // Each fails on a file outside, and the first answers for one inside.
+    gitIn(top)(
+      "config",
+      "filter.my.big.smudge",
+      'case %f in media/*) exit 1;; esac; sed "s/^/real /"',
+    );
+    gitIn(top)("config", "filter.my.big.required", "true");
+    gitIn(top)("config", "filter.stream.process", "false");
+    gitIn(top)("config", "filter.stream.required", "true");
+    const tree = git.materializeTree("HEAD");
+    expect(readFileSync(path.join(tree.root, "in.bin"), "utf8")).toBe("real pointer\n");
+    expect(readFileSync(path.join(tree.root, "../../media/a.bin"), "utf8")).toBe("pointer\n");
+    tree.dispose();
+
+    gitIn(top)("config", "filter.my.big.smudge", "false");
+    expect(() => git.materializeTree("HEAD")).toThrow(/in\.bin: smudge filter my\.big failed/);
+  });
+
+  it("follows a committed node_modules link that leads out of the tree from the checkout", () => {
+    const { root, top } = below();
+    const shared = folder("goodbones-shared-");
+    put(shared, "dep/index.js", "shared");
+    symlinkSync(path.join("..", path.basename(shared)), path.join(top, "node_modules"));
+    // Nothing is behind this one, there or here.
+    symlinkSync("../nowhere", path.join(top, "a b/node_modules"));
+    gitIn(top)("add", "-f", "node_modules", "a b/node_modules");
+    gitIn(top)("commit", "-q", "-m", "linked");
+
+    for (const at of [root, top]) {
+      const tree = makeGitClientLive(at).materializeTree("HEAD");
+      const inTree = path.join(tree.root, path.relative(at, top));
+      expect(readFileSync(path.join(inTree, "node_modules/dep/index.js"), "utf8")).toBe("shared");
+      expect(readlinkSync(path.join(inTree, "a b/node_modules"))).toBe("../nowhere");
+      tree.dispose();
+    }
   });
 });

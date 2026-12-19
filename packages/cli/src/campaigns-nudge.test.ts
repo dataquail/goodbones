@@ -436,5 +436,19 @@ describe(
       expect(text).toContain("lines: 9 → 13 (recorded 13, tolerance 2)  conceded");
       expect(text).toContain("onTouch: ratchet — ok");
     });
+
+    it("names a deleted sector by its marker, whichever way the base is named", async () => {
+      write("src/pay/sector.ts", 'export const sector = { name: "payments" };\n');
+      commit("payments arrives");
+      rmSync(path.join(root, "src/pay/sector.ts"));
+
+      for (const base of ["HEAD", ":/payments arrives"]) {
+        const run = await capture(
+          campaigns(await policyAt(), ["src"], ["status", "--changed", "--base", base, "--json"]),
+        );
+
+        expect(JSON.parse(run.output), base).toMatchObject({ unbirths: [{ sector: "payments" }] });
+      }
+    });
   },
 );

@@ -75,7 +75,8 @@ export const gitPathsOf = (
 // resolved here first and git is given the sha alone afterwards: a name that
 // starts with `-` would be read as an option, and a branch may hold any
 // character a shell acts on. The name first and then its commit, because
-// `:/text^{commit}` would look for that very text.
+// `:/text^{commit}` would look for that very text. A short sha that a blob
+// or a tree shares names nothing until git is told a commit is meant.
 export const commitOf = (repoRoot: string, ref: string): string => {
   const objectOf = (name: string): string | null => {
     try {
@@ -87,7 +88,7 @@ export const commitOf = (repoRoot: string, ref: string): string => {
     }
   };
 
-  const named = ref === "" || ref.startsWith("-") ? null : objectOf(ref);
+  const named = /^(-|$)/.test(ref) ? null : (objectOf(ref) ?? (ref.startsWith(":/") ? null : ref));
   const commit = named === null ? null : objectOf(`${named}^{commit}`);
 
   if (commit === null) throw new Error(`"${ref}" names no commit here`);
@@ -123,21 +124,12 @@ export const readDiff = (repoRoot: string, base: string | null): Diff => {
   };
 };
 
-// A file's text as it was at `ref`, or `null` when it did not exist there.
-export const textAt = (repoRoot: string, ref: string, file: string): string | null => {
-  try {
-    return git(repoRoot, ["show", `${ref}:${file}`]);
-  } catch {
-    return null;
-  }
-};
-
 // A program run for what it writes. Its own words are in what is thrown when
-// it fails.
+// it fails. GNU tar would add what `TAR_OPTIONS` holds to its arguments.
 const run = (program: string, args: ReadonlyArray<string>, cwd: string): void => {
   execFileSync(program, args, {
     cwd,
-    env: gitEnv(),
+    env: { ...gitEnv(), TAR_OPTIONS: undefined },
     stdio: ["ignore", "ignore", "pipe"],
     maxBuffer: 256 * 1024 * 1024,
   });
@@ -217,29 +209,39 @@ export const commitsTouching = (
 };
 
 // The tree at `ref`, read as the core reads any file. A path absent there
-// does not exist, reads as `null` and lists nothing.
-export const fileSystemAt = (repoRoot: string, ref: string): FileSystem => ({
-  exists: (file) => {
-    try {
-      git(repoRoot, ["cat-file", "-e", `${ref}:${file}`]);
+// does not exist, reads as `null` and lists nothing, and so does every path
+// where the ref names no commit. The ref is resolved once, at the first read.
+export const fileSystemAt = (repoRoot: string, ref: string): FileSystem => {
+  let commit: string | null | undefined;
 
-      return true;
-    } catch {
-      return false;
-    }
-  },
-  readText: (file) => textAt(repoRoot, ref, file),
-  list: (dir) => {
+  const ask = (command: ReadonlyArray<string>, file: string): string | null => {
     try {
-      return git(repoRoot, ["ls-tree", "--name-only", `${ref}:${dir}`])
+      if (commit === undefined) {
+        commit = null;
+        commit = commitOf(repoRoot, ref);
+      }
+
+      return commit === null ? null : git(repoRoot, [...command, `${commit}:${file}`]);
+    } catch {
+      return null;
+    }
+  };
+
+  return {
+    exists: (file) => ask(["cat-file", "-e"], file) !== null,
+    readText: (file) => ask(["show"], file),
+    list: (dir) =>
+      (ask(["ls-tree", "--name-only"], dir) ?? "")
         .split("\n")
         .filter((one) => one !== "")
-        .sort();
-    } catch {
-      return [];
-    }
-  },
-});
+        .sort(),
+  };
+};
+
+// A file's text as it was at `ref`, or `null` when it did not exist there.
+// Several files of one ref are read through one `fileSystemAt`.
+export const textAt = (repoRoot: string, ref: string, file: string): string | null =>
+  fileSystemAt(repoRoot, ref).readText(file);
 
 // The author of a concession: `--by`, else git's user.email, else the
 // GIT_AUTHOR_EMAIL the environment carries. Without one the record is

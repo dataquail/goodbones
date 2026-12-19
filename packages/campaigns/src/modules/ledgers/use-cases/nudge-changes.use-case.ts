@@ -227,13 +227,14 @@ export const nudgeChangesUseCase = (
     const perimeter = rule.perimeter;
 
     if (perimeter?.kind === "marker") {
+      const before = campaigns.clients.git.fileSystemAt(diff.base ?? "HEAD");
+
       for (const file of diff.deleted) {
         if (!perimeter.marker.some((one) => one.test(file))) continue;
-        const text = campaigns.clients.git.textAt(diff.base ?? "HEAD", file);
         let name = path.basename(path.dirname(file));
 
         try {
-          name = parseSectorMarker(text ?? "")?.name ?? name;
+          name = parseSectorMarker(before.readText(file) ?? "")?.name ?? name;
         } catch {
           // unreadable: the folder's name stands
         }

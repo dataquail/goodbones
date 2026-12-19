@@ -56,6 +56,19 @@ const repository = (): string => {
   return root;
 };
 
+// A commit and a blob whose shas start with the same four digits, 8982.
+const SHORT = {
+  commit: [
+    "tree 4b825dc642cb6eb9a060e54bf8d69288fbee4904",
+    "author A <a@example.com> 1 +0000",
+    "committer A <a@example.com> 1 +0000",
+    "",
+    "short",
+    "",
+  ].join("\n"),
+  blob: "5035\n",
+};
+
 describe("makeGitClientLive", () => {
   it("reads the working tree's diff against HEAD, untracked files added whole", () => {
     const root = repository();
@@ -159,6 +172,64 @@ describe("makeGitClientLive", () => {
     expect(git.commitOf("v1")).toBe(head);
     expect(git.commitOf("a.txt")).toBe(head);
     expect(git.diff("a.txt").touched.size).toBe(0);
+  });
+
+  it("reads nothing at a ref that names no commit, and writes nothing for one", () => {
+    const root = repository();
+    const git = makeGitClientLive(root);
+
+    for (const ref of ["--output=PROBE", "no-such-ref"]) {
+      expect(git.textAt(ref, "a.txt")).toBeNull();
+      expect(git.fileSystemAt(ref).readText("a.txt")).toBeNull();
+      expect(git.fileSystemAt(ref).exists("a.txt")).toBe(false);
+      expect(git.fileSystemAt(ref).list("ledgers")).toEqual([]);
+    }
+
+    expect(readdirSync(root).sort()).toEqual([".git", "a.txt", "ledgers"]);
+    // The commit is found first: `:/first:a.txt` is a search for that text.
+    expect(git.textAt(":/first", "a.txt")).toBe("one\ntwo\n");
+  });
+
+  it("takes a short sha for the commit, where a blob starts with it too", () => {
+    const root = repository();
+    const git = gitIn(root);
+    const made = path.join(folder("goodbones-object-"), "object");
+
+    const object = (type: string, text: string): string => {
+      writeFileSync(made, text);
+
+      return git("hash-object", "-t", type, "-w", made);
+    };
+
+    object("tree", "");
+    const commit = object("commit", SHORT.commit);
+    const blob = object("blob", SHORT.blob);
+    const short = commit.slice(0, 4);
+
+    expect(blob.slice(0, 4)).toBe(short);
+    expect(makeGitClientLive(root).commitOf(short)).toBe(commit);
+    expect(() => makeGitClientLive(root).commitOf(blob.slice(0, 6))).toThrow("names no commit");
+  });
+
+  it("gives tar none of the options its environment holds", () => {
+    const root = repository();
+    const bin = folder("goodbones-bin-");
+    onTestFinished(() => {
+      vi.unstubAllEnvs();
+    });
+
+    writeFileSync(
+      path.join(bin, "tar"),
+      '#!/bin/sh\n[ -z "${TAR_OPTIONS+set}" ] || exit 2\nPATH=${PATH#*:} exec tar "$@"\n',
+      { mode: 0o755 },
+    );
+
+    vi.stubEnv("PATH", `${bin}${path.delimiter}${process.env.PATH ?? ""}`);
+    vi.stubEnv("TAR_OPTIONS", "--strip-components=1");
+    const tree = makeGitClientLive(root).materializeTree("HEAD");
+
+    expect(readdirSync(tree.root).sort()).toEqual(["a.txt", "ledgers"]);
+    tree.dispose();
   });
 
   it("says which program failed to materialize a tree, and leaves nothing behind", () => {

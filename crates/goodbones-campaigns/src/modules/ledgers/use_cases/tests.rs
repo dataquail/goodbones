@@ -101,7 +101,7 @@ fn over<T>(
     let languages: [&dyn Language; 1] = [&typescript];
     let extension = CampaignsExtension::new();
     let extensions: [&dyn PolicyExtension; 1] = [&extension];
-    let (mut policy, _) = load_policy_file_use_case(&LoadPolicyFileInput {
+    let loaded = load_policy_file_use_case(&LoadPolicyFileInput {
         repo_root: &root,
         config: None,
         languages: &languages,
@@ -113,7 +113,9 @@ fn over<T>(
         pinned_now: None,
         clock: NOW,
     })
+    .ok()
     .unwrap();
+    let mut policy = loaded.policy;
     let (_, state) = policy.extensions.remove(0);
     let loaded = campaigns_of(state.as_ref()).unwrap();
     let family = CampaignPolicy {

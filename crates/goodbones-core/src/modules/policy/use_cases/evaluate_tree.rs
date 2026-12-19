@@ -1,5 +1,5 @@
 //! The whole-tree pass every host shares (`collectFindings` in `packages/cli/src/findings.ts`):
-//! over the walked files, read and parse each at most once, and evaluate the policy.
+//! over the walked files, with each file's facts from the host's source, evaluate the policy.
 
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -14,6 +14,15 @@ use crate::modules::policy::use_cases::collect_findings::{
     CollectOptions, collect_findings_use_case,
 };
 use crate::ports::{FactExtractor, FileSystem};
+
+/// Where a whole-tree pass takes each file's facts from. The host owns it: the CLI reads each
+/// file once ([`FactsCache`]); a long-lived host answers from what it already holds.
+pub trait FactsSource {
+    /// A walked file's facts. Asked as often as the passes need them.
+    fn facts_of(&self, file: &str) -> Rc<SourceFacts>;
+    /// The first file that could not be read, in Node's words: the pass fails with it.
+    fn failure(&self) -> Option<String>;
+}
 
 /// Each file's facts, read through the `FileSystem` port and parsed at most once, and its text
 /// for a family that reads it, kept from its first asking. A file that cannot be read answers
@@ -66,6 +75,17 @@ impl<'c, 'a> FactsCache<'c, 'a> {
     }
 
     pub fn facts_of(&self, file: &str) -> Rc<SourceFacts> {
+        FactsSource::facts_of(self, file)
+    }
+
+    /// The first read that failed.
+    pub fn failure(&self) -> Option<String> {
+        FactsSource::failure(self)
+    }
+}
+
+impl FactsSource for FactsCache<'_, '_> {
+    fn facts_of(&self, file: &str) -> Rc<SourceFacts> {
         if let Some(known) = self.parsed.borrow().get(file) {
             return Rc::clone(known);
         }
@@ -81,8 +101,7 @@ impl<'c, 'a> FactsCache<'c, 'a> {
         facts
     }
 
-    /// The first read that failed.
-    pub fn failure(&self) -> Option<String> {
+    fn failure(&self) -> Option<String> {
         self.failed.borrow().clone()
     }
 }
@@ -129,19 +148,28 @@ pub fn evaluate_tree_use_case(
     options: CollectOptions,
 ) -> Result<Evaluated, EvaluateError> {
     let cache = FactsCache::new(policy, file_system);
-    evaluate_tree_through(&cache, walked, config_path, Vec::new(), options)
+    evaluate_tree_through(
+        policy,
+        file_system,
+        &cache,
+        walked,
+        config_path,
+        Vec::new(),
+        options,
+    )
 }
 
-/// The pass over a cache the host holds, so a family evaluated beside it reads and parses no file
-/// again. `refused` is what that family's own kind check found, merged into the one refusal.
+/// The pass over the facts the host holds, so a family evaluated beside it reads and parses no
+/// file again. `refused` is what that family's own kind check found, merged into the one refusal.
 pub fn evaluate_tree_through(
-    cache: &FactsCache<'_, '_>,
+    policy: &LoadedPolicy<'_>,
+    file_system: &dyn FileSystem,
+    facts: &dyn FactsSource,
     walked: Vec<String>,
     config_path: &str,
     refused: Vec<KindRefusal>,
     options: CollectOptions,
 ) -> Result<Evaluated, EvaluateError> {
-    let policy = cache.policy;
     // The second kind check (ADR 3): the TypeScript pack produces every kind, so it never fires
     // over it.
     let files = evaluated_files(policy, &walked);
@@ -155,12 +183,12 @@ pub fn evaluate_tree_through(
     }
     let findings = collect_findings_use_case(
         policy,
-        cache.file_system,
+        file_system,
         &files,
-        |file| cache.facts_of(file),
+        |file| facts.facts_of(file),
         options,
     );
-    if let Some(failure) = cache.failure() {
+    if let Some(failure) = facts.failure() {
         return Err(EvaluateError::Read(failure));
     }
     Ok(Evaluated {
@@ -171,7 +199,12 @@ pub fn evaluate_tree_through(
 
 #[cfg(test)]
 mod tests {
-    use super::{EvaluateError, FactsCache, evaluate_tree_use_case};
+    use std::rc::Rc;
+
+    use super::{
+        EvaluateError, FactsCache, FactsSource, evaluate_tree_through, evaluate_tree_use_case,
+    };
+    use crate::kernel::facts::SourceFacts;
     use crate::modules::policy::use_cases::collect_findings::CollectOptions;
     use crate::modules::policy::use_cases::fixture;
     use crate::testing::FileSystemFake;
@@ -206,7 +239,7 @@ mod tests {
         let fs = FileSystemFake::new(Vec::<String>::new(), &[("src/a.ts", "export const a = 1;")]);
         let cache = FactsCache::new(&policy, &fs);
         assert_eq!(&*cache.text_of("src/a.ts"), "export const a = 1;");
-        assert!(std::rc::Rc::ptr_eq(
+        assert!(Rc::ptr_eq(
             &cache.text_of("src/a.ts"),
             &cache.text_of("src/a.ts")
         ));
@@ -227,5 +260,38 @@ mod tests {
             Some(EvaluateError::Read(message))
                 if message.starts_with("ENOENT: no such file or directory, open '")
         ));
+    }
+
+    /// A host's own facts: the files are never read through the file system.
+    struct Held;
+
+    impl FactsSource for Held {
+        fn facts_of(&self, file: &str) -> Rc<SourceFacts> {
+            Rc::new(fixture::facts_of(file))
+        }
+
+        fn failure(&self) -> Option<String> {
+            None
+        }
+    }
+
+    #[test]
+    fn the_facts_are_the_hosts() {
+        let policy = fixture::policy();
+        // An empty file system: a pass that read through it would fail.
+        let fs = FileSystemFake::new(Vec::<String>::new(), &[]);
+        let evaluated = evaluate_tree_through(
+            &policy,
+            &fs,
+            &Held,
+            fixture::files(),
+            "architecture.yaml",
+            Vec::new(),
+            CollectOptions::default(),
+        )
+        .unwrap();
+        // The fixture's cycle, read from the host's facts alone.
+        assert_eq!(evaluated.findings.violations.len(), 1);
+        assert_eq!(evaluated.findings.unresolved.len(), 1);
     }
 }

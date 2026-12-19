@@ -2,7 +2,7 @@
 //! host is given, and, for `infer`, the packages under and above them.
 
 use std::collections::HashSet;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use indexmap::IndexMap;
 
@@ -89,6 +89,35 @@ fn root_of(repo_root: &Path) -> String {
     paths::normalize(&repo_root.to_string_lossy())
 }
 
+/// Which entries the walk takes: the union of the languages' extensions and `widened` (a
+/// campaign's), less a file one of the languages' `ignored_files` names.
+struct SourceFilter<'l> {
+    extensions: HashSet<&'l str>,
+    ignored: Vec<&'l JsRegex>,
+}
+
+impl<'l> SourceFilter<'l> {
+    fn of(languages: &[&'l dyn Language], widened: &'l [String]) -> Self {
+        let mut extensions: HashSet<&str> = HashSet::new();
+        for language in languages {
+            extensions.extend(language.extensions().iter().map(String::as_str));
+        }
+        extensions.extend(widened.iter().map(String::as_str));
+        Self {
+            extensions,
+            ignored: languages
+                .iter()
+                .flat_map(|language| language.ignored_files())
+                .collect(),
+        }
+    }
+
+    fn takes(&self, entry: &str) -> bool {
+        self.extensions.contains(extname(entry))
+            && !self.ignored.iter().any(|pattern| pattern.test(entry))
+    }
+}
+
 /// The source files under `roots`, repo-relative with forward slashes, sorted by UTF-16 code
 /// units. The extension set is the union of the languages' and `widened` (a campaign's); a file
 /// one of their `ignored_files` names is stepped over. A root naming a file is that file, whatever
@@ -100,18 +129,7 @@ pub fn list_source_files(
     widened: &[String],
 ) -> Result<Vec<String>, WalkError> {
     let top = root_of(repo_root);
-    let mut extensions: HashSet<&str> = HashSet::new();
-    for language in languages {
-        extensions.extend(language.extensions().iter().map(String::as_str));
-    }
-    extensions.extend(widened.iter().map(String::as_str));
-    let ignored: Vec<&JsRegex> = languages
-        .iter()
-        .flat_map(|language| language.ignored_files())
-        .collect();
-    let is_source = |entry: &str| {
-        extensions.contains(extname(entry)) && !ignored.iter().any(|pattern| pattern.test(entry))
-    };
+    let filter = SourceFilter::of(languages, widened);
 
     let mut found = Vec::new();
     let mut pending: Vec<String> = Vec::new();
@@ -130,7 +148,7 @@ pub fn list_source_files(
                 let child = join(&folder, &entry);
                 if is_directory(&child)? {
                     pending.push(child);
-                } else if is_source(&entry) {
+                } else if filter.takes(&entry) {
                     found.push(paths::relative(&top, &child));
                 }
             }
@@ -138,6 +156,111 @@ pub fn list_source_files(
     }
     found.sort_by(|left, right| compare_utf16(left, right));
     Ok(found)
+}
+
+/// What could be walked, and what could not.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ReadableFiles {
+    pub files: Vec<String>,
+    pub errors: Vec<WalkError>,
+}
+
+/// [`list_source_files`] for a host that goes on past what it cannot read (the language server,
+/// which shows each error and keeps the rest of the tree). Every entry the strict walk would
+/// fail on is an error here. A link back to a folder it is under, which the strict walk follows
+/// until the system refuses the path, is one error, and is not followed.
+pub fn list_readable_source_files(
+    repo_root: &Path,
+    roots: &[String],
+    languages: &[&dyn Language],
+    widened: &[String],
+) -> ReadableFiles {
+    let top = root_of(repo_root);
+    let filter = SourceFilter::of(languages, widened);
+
+    let mut out = ReadableFiles::default();
+    // Each folder with the real paths of the folders it was reached through.
+    let mut pending: Vec<(String, Vec<PathBuf>)> = Vec::new();
+    for root in roots {
+        let absolute = paths::resolve(&top, root);
+        match is_directory(&absolute) {
+            Ok(true) => pending.push((absolute, Vec::new())),
+            Ok(false) => out.files.push(paths::relative(&top, &absolute)),
+            Err(error) => out.errors.push(error),
+        }
+        while let Some((folder, mut through)) = pending.pop() {
+            let real = std::fs::canonicalize(&folder).unwrap_or_else(|_| PathBuf::from(&folder));
+            if through.contains(&real) {
+                out.errors.push(WalkError {
+                    code: "ELOOP".to_owned(),
+                    description: "too many symbolic links encountered".to_owned(),
+                    syscall: "stat".to_owned(),
+                    path: folder,
+                });
+                continue;
+            }
+            through.push(real);
+            let names = match entries(&folder) {
+                Ok(names) => names,
+                Err(error) => {
+                    out.errors.push(error);
+                    continue;
+                }
+            };
+            for entry in names {
+                if SKIPPED.contains(&entry.as_str()) {
+                    continue;
+                }
+                let child = join(&folder, &entry);
+                match is_directory(&child) {
+                    Ok(true) => pending.push((child, through.clone())),
+                    Ok(false) if filter.takes(&entry) => {
+                        out.files.push(paths::relative(&top, &child));
+                    }
+                    Ok(false) => {}
+                    Err(error) => out.errors.push(error),
+                }
+            }
+        }
+    }
+    out.files.sort_by(|left, right| compare_utf16(left, right));
+    out.errors.sort_by(|left, right| left.path.cmp(&right.path));
+    out
+}
+
+/// Whether the walk over `roots` takes in `file` (repo-relative, or absolute), by its path alone:
+/// what a host that hears of one file asks instead of walking again.
+pub fn walks_source_file(
+    repo_root: &Path,
+    roots: &[String],
+    languages: &[&dyn Language],
+    widened: &[String],
+    file: &str,
+) -> bool {
+    let top = root_of(repo_root);
+    let absolute = paths::resolve(&top, file);
+    let filter = SourceFilter::of(languages, widened);
+    roots.iter().any(|root| {
+        let root = paths::resolve(&top, root);
+        if absolute == root {
+            return true;
+        }
+        absolute
+            .strip_prefix(&join(&root, ""))
+            .is_some_and(|under| {
+                !is_never_walked(under)
+                    && under
+                        .rsplit('/')
+                        .next()
+                        .is_some_and(|one| filter.takes(one))
+            })
+    })
+}
+
+/// Whether a path has a folder in it the walk never enters (a package store, build output, the
+/// VCS, a coverage report).
+pub fn is_never_walked(path: &str) -> bool {
+    path.split('/').any(|one| SKIPPED.contains(&one))
 }
 
 /// A workspace project, for an `nx` perimeter: its name and its folder, repo-relative.
@@ -299,7 +422,10 @@ pub fn list_package_roots(
 
 #[cfg(test)]
 mod tests {
-    use super::{PackageRoot, list_package_roots, list_source_files};
+    use super::{
+        PackageRoot, list_package_roots, list_readable_source_files, list_source_files,
+        walks_source_file,
+    };
     use crate::kernel::errors::ScopeInvalid;
     use crate::kernel::facts::{BindingKind, DeclarationKind};
     use crate::kernel::js_regex::JsRegex;
@@ -425,6 +551,71 @@ mod tests {
                 .starts_with("ENOENT: no such file or directory, stat '")
         );
         assert!(error.to_string().ends_with("/nowhere'"));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_readable_walk_keeps_what_it_can_read_and_names_the_rest() {
+        let dir = tempfile::tempdir().unwrap();
+        write(dir.path(), &["src/a.ts", "src/deep/b.ts"]);
+        std::os::unix::fs::symlink("/nowhere/x", dir.path().join("src/dangling")).unwrap();
+        // Two links back up: followed, they would double at every level.
+        for name in ["one", "two"] {
+            std::os::unix::fs::symlink(dir.path().join("src"), dir.path().join("src").join(name))
+                .unwrap();
+        }
+        let pack = pack();
+        let languages: [&dyn Language; 1] = [&pack];
+        let roots = ["src".to_owned(), "apps".to_owned()];
+        assert!(list_source_files(dir.path(), &roots, &languages, &[]).is_err());
+        let walked = list_readable_source_files(dir.path(), &roots, &languages, &[]);
+        assert_eq!(walked.files, ["src/a.ts", "src/deep/b.ts"]);
+        let errors: Vec<(&str, &str)> = walked
+            .errors
+            .iter()
+            .map(|one| (one.code.as_str(), one.path.rsplit('/').next().unwrap()))
+            .collect();
+        assert_eq!(
+            errors,
+            [
+                ("ENOENT", "apps"),
+                ("ENOENT", "dangling"),
+                ("ELOOP", "one"),
+                ("ELOOP", "two")
+            ]
+        );
+    }
+
+    #[test]
+    fn a_file_is_walked_by_its_path_as_the_walk_takes_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let files = [
+            "src/a.ts",
+            "src/types.d.ts",
+            "src/.next/x.ts",
+            "src/dist/x.ts",
+            "src/readme.md",
+            "lib/a.ts",
+            "srcs/a.ts",
+            "notes.md",
+        ];
+        write(dir.path(), &files);
+        let pack = pack();
+        let languages: [&dyn Language; 1] = [&pack];
+        for roots in [
+            vec!["./src".to_owned(), "notes.md".to_owned()],
+            vec![".".to_owned()],
+        ] {
+            let walked = list_source_files(dir.path(), &roots, &languages, &[]).unwrap();
+            let by_path: Vec<&str> = files
+                .iter()
+                .copied()
+                .filter(|file| walks_source_file(dir.path(), &roots, &languages, &[], file))
+                .collect();
+            let mut sorted = by_path.clone();
+            sorted.sort_unstable();
+            assert_eq!(sorted, walked, "{roots:?}");
+        }
     }
 
     #[test]

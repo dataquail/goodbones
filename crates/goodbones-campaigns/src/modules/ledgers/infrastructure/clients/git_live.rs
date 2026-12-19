@@ -136,34 +136,9 @@ impl GitClient for GitLive {
         let root = folder
             .path()
             .canonicalize()
-            .map_err(|error| failed(&format!("realpath: {error}")))?;
-
-        let named = format!("git archive {commit}");
-        let mut archive = git(&self.repo_root)
-            .args(["archive", "--format=tar", commit])
-            .stdout(Stdio::piped())
-            .spawn()
-            .map_err(|_| failed(&named))?;
-        // `tar` without `-P` writes under the folder alone: it refuses an absolute path, a `..`
-        // and a path through a link it has just made.
-        let extracted = archive.stdout.take().map(|out| {
-            Command::new("tar")
-                .args(["-x", "-f", "-", "-C"])
-                .arg(&root)
-                .env_remove("TAR_OPTIONS")
-                .stdin(Stdio::from(out))
-                .stdout(Stdio::null())
-                .stderr(Stdio::null())
-                .status()
-        });
-        // Waited for whatever `tar` did: its end of the pipe is closed by now.
-        let archived = archive.wait().is_ok_and(|status| status.success());
-        if !matches!(extracted, Some(Ok(status)) if status.success()) {
-            return Err(failed(&format!("{named} | tar -x")));
-        }
-        if !archived {
-            return Err(failed(&named));
-        }
+            .map_err(|error| failed(&format!("realpath: {error}")))?
+            .join("tree");
+        extract(&self.repo_root, commit, &root)?;
 
         link_modules(&self.repo_root, &root).map_err(|error| failed(&format!("ln: {error}")))?;
         Ok(MaterializedTree {
@@ -206,6 +181,42 @@ impl GitClient for GitLive {
             })
             .collect()
     }
+}
+
+/// The tree git holds at a commit, written to `tree`, which is made. git writes the archive to a
+/// file beside it and tar reads that, rather than one piped to the other: a tar may stop at the
+/// marker that ends an archive, and git, still writing the padding after it, would be killed and
+/// seem to have failed.
+fn extract(dir: &str, commit: &str, tree: &Path) -> Result<(), GitFailed> {
+    let failed = |what: &str| GitFailed::Command(what.to_owned());
+    let archive = tree.with_extension("tar");
+    std::fs::create_dir(tree).map_err(|error| failed(&format!("mkdir: {error}")))?;
+
+    let named = format!("git archive {commit}");
+    let archived = git(dir)
+        .args(["archive", "--format=tar", "-o"])
+        .arg(&archive)
+        .arg(commit)
+        .stdout(Stdio::null())
+        .status();
+    if !archived.is_ok_and(|status| status.success()) {
+        return Err(failed(&named));
+    }
+    // `tar` without `-P` writes under the folder alone: it refuses an absolute path, a `..` and a
+    // path through a link it has just made. Named relative to the tree: some tars read `C:` as a
+    // host.
+    let extracted = Command::new("tar")
+        .args(["-x", "-f", "../tree.tar"])
+        .current_dir(tree)
+        .env_remove("TAR_OPTIONS")
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status();
+    if !extracted.is_ok_and(|status| status.success()) {
+        return Err(failed(&format!("{named}, tar -x")));
+    }
+    std::fs::remove_file(&archive).map_err(|error| failed(&format!("rm: {error}")))
 }
 
 /// The repository's `node_modules` beside a tree that has none of its own.

@@ -285,6 +285,80 @@ fn a_run_evaluates_the_base_tree_once() {
     }
 }
 
+/// git, held up between its last two writes of an archive: after the marker that ends one, where
+/// macOS's `tar` stops reading, and before the last of the padding (#238).
+#[cfg(unix)]
+const SLOW: &str = r#"#!/bin/sh
+case " $* " in
+  *" archive "*) ;;
+  *) exec "$REAL_GIT" "$@" ;;
+esac
+held=$(mktemp)
+trap 'rm -f "$held"' EXIT
+"$REAL_GIT" "$@" > "$held" || exit $?
+size=$(($(wc -c < "$held")))
+[ "$size" -eq 0 ] && exit 0
+head -c $((size - 512)) "$held" && sleep 0.3 && tail -c 512 "$held"
+"#;
+
+/// The nudge with these programs first on the `PATH`, and what it leaves in its temporary folder.
+#[cfg(unix)]
+fn nudge_with(programs: &[(&str, &str)]) -> ((Option<i32>, String), usize) {
+    use std::os::unix::fs::PermissionsExt as _;
+
+    let repo = Repo::new(&[
+        ("architecture.yaml", &manifest("^src/")),
+        ("src/a.ts", "throw 1;\n"),
+    ]);
+    repo.write("src/a.ts", "throw 2;\n");
+    let beside = repo.at.parent().unwrap();
+    let (bin, scratch) = (beside.join("bin"), beside.join("tmp"));
+    std::fs::create_dir(&bin).unwrap();
+    std::fs::create_dir(&scratch).unwrap();
+    for (name, script) in programs {
+        std::fs::write(bin.join(name), script).unwrap();
+        let runs = std::fs::Permissions::from_mode(0o755);
+        std::fs::set_permissions(bin.join(name), runs).unwrap();
+    }
+    let path = std::env::var("PATH").unwrap();
+    let git = std::env::split_paths(&path)
+        .map(|dir| dir.join("git"))
+        .find(|git| git.is_file())
+        .unwrap();
+    let env = [
+        ("PATH", format!("{}:{path}", bin.display())),
+        ("REAL_GIT", git.to_string_lossy().into_owned()),
+        ("TMPDIR", scratch.to_string_lossy().into_owned()),
+    ];
+    let said = repo.nudge(&env.each_ref().map(|(name, value)| (*name, value.as_str())));
+    (said, std::fs::read_dir(&scratch).unwrap().count())
+}
+
+#[cfg(unix)]
+#[test]
+fn a_base_tree_is_read_whole_however_slowly_git_writes_it() {
+    let ((status, said), left) = nudge_with(&[("git", SLOW)]);
+    assert_eq!((status, left), (Some(0), 0), "{said}");
+}
+
+#[cfg(unix)]
+#[test]
+fn a_base_tree_that_git_or_tar_cannot_give_whole_fails_the_run() {
+    // Each does its work first, so only what it exits with says that it failed.
+    let git = r#"#!/bin/sh
+"$REAL_GIT" "$@" || exit $?
+case " $* " in *" archive "*) exit 3 ;; esac
+"#;
+    let tar = "#!/bin/sh\nPATH=${PATH#*:}\ntar \"$@\"\nexit 3\n";
+    for (program, script, named) in [("git", git, "` failed"), ("tar", tar, ", tar -x` failed")] {
+        let ((status, said), left) = nudge_with(&[(program, script)]);
+        assert_eq!((status, left), (Some(1), 0), "{said}");
+        assert!(said.contains("could not evaluate the base tree at main: `git archive "));
+        assert!(said.contains(named), "{said}");
+        assert_eq!(said.contains("tar -x"), program == "tar", "{said}");
+    }
+}
+
 const TERMS: &str = "export const all = ({ text }) => text.includes('throw');\n";
 
 #[test]

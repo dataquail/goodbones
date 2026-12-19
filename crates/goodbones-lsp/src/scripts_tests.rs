@@ -660,7 +660,7 @@ fn a_module_that_sticks_as_it_is_imported_gives_the_last_policy_back() {
         until(client, "the last policy", is_judged);
         assert!(client.at(&root, "architecture.yaml").iter().any(|one| {
             one.message
-                .contains("the last policy that loaded stays in force")
+                .contains("the findings shown come from that earlier policy")
         }));
         until(client, "the mended module", |client| {
             client.published() == expected(&root, &owned(&ROOTS))

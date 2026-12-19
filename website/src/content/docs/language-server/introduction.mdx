@@ -124,7 +124,8 @@ because of a keystroke:
   that writes files cannot start itself again. After a `git checkout`, save any file to refresh.
 - A ledger has changed when what is in it has. Any other file a command writes in the ledger
   folder runs nothing. A command that rewrites a ledger itself runs the commands once more, and
-  not again for what that run writes.
+  not again for what that run writes. A ledger you change by hand during that extra run is picked up
+  by the commands at your next save.
 
 Between runs, what a command last found stays where it was, and can be a line or two off until it
 has run again. A campaign that reads a report or a command is judged over the files as saved,
@@ -177,5 +178,6 @@ operations cannot be interrupted. While one still runs, a save waits for it to e
 function is run again then.
 
 At most four functions may be left running like that. Past that no JavaScript is run until one
-ends: the last policy that loaded stays in force, each campaign that needs an answer keeps its last
-findings, and the manifest says so. The server goes on by itself once one has ended.
+ends: the last policy that loaded stays in force, and each campaign that needs an answer keeps its
+last findings. A notice on the manifest says so, and that the findings shown come from the earlier
+policy when a newer one is waiting. The server goes on by itself once one has ended.

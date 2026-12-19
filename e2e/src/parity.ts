@@ -16,7 +16,9 @@
 //   every test declared before it in its scenario.
 // - `parity-reporter.ts` fails the run on an entry that names no test (so a
 //   renamed test cannot drop out unnoticed), names an excluded test, names a
-//   test that did not run, or names a test whose predecessors were skipped.
+//   test that did not run, or names a test whose predecessors were skipped. It
+//   also fails on a test that is neither listed nor in an exclusion below, and
+//   on an exclusion that names no test.
 // - A test that also runs oxlint ("… in both hosts") is eligible: its oxlint
 //   half runs this checkout's TypeScript plugin, so it holds the Rust bin to
 //   what the plugin reports.
@@ -75,6 +77,14 @@ export const EXCLUDED: Readonly<Record<string, string>> = {
     "its subject is the optional peers, which have no meaning where families are compiled in",
   "bench/scale.test.ts":
     "a timing table under BENCH=1, not an assertion; it names its own bin with BENCH_BIN",
+};
+
+// The scenarios in a file that does run which are not the Rust engine's to pass, by their name
+// path, with the reason. A test that is neither listed nor excluded fails the run, so a new one
+// is decided on when it is written.
+export const EXCLUDED_TESTS: Readonly<Record<string, string>> = {
+  "the cargo family's keys, to the TypeScript engine":
+    "it pins that the TypeScript engine refuses the keys only the Rust engine reads (ADR 3)",
 };
 
 const escape = (text: string): string => text.replace(/[$()*+.?[\\\]^{|}]/gu, "\\$&");

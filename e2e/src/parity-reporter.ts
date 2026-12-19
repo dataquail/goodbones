@@ -3,7 +3,7 @@ import * as path from "node:path";
 
 import type { Reporter, TestModule } from "vitest/node";
 
-import { entryMatches, EXCLUDED, type ParityEntry } from "./parity.js";
+import { entryMatches, EXCLUDED, EXCLUDED_TESTS, type ParityEntry } from "./parity.js";
 
 type Collected = {
   readonly file: string;
@@ -28,6 +28,10 @@ const relative = (source: string, file: string): string =>
 //   scenario. A scenario's tests share one fixture and run in order, a later
 //   one leaning on what an earlier one wrote, so a test runs in the parity
 //   run only with the ones before it: list the scenario, or them too.
+//
+// It fails it too on a test no entry names and no exclusion covers, so a new
+// test cannot be skipped with nobody told, and on an exclusion that names no
+// test or a listed one.
 export class ParityReporter implements Reporter {
   readonly #entries: ReadonlyArray<ParityEntry>;
   readonly #source: string;
@@ -104,6 +108,34 @@ export class ParityReporter implements Reporter {
             `"${one.name}" ran without "${skipped.name}" before it; ` +
               `list the scenario ["${one.scenario}"], or every test before it`,
           );
+        }
+      }
+    }
+
+    const excluded = Object.keys(EXCLUDED_TESTS);
+
+    for (const one of collected) {
+      if (one.file in EXCLUDED) continue;
+
+      const listed = this.#entries.some((entry) => entryMatches(entry, one.name));
+      const exclusion = excluded.find((name) => entryMatches([name], one.name));
+
+      if (listed && exclusion !== undefined) {
+        problems.push(`"${one.name}" is both listed and excluded`);
+      }
+
+      if (!listed && exclusion === undefined) {
+        problems.push(
+          `"${one.name}" (${one.file}) is neither listed nor excluded; ` +
+            "list its scenario in PARITY, or say in EXCLUDED_TESTS why the Rust engine is not held to it",
+        );
+      }
+    }
+
+    if (missing.length === 0 && unloaded.length === 0) {
+      for (const name of excluded) {
+        if (!collected.some((one) => entryMatches([name], one.name))) {
+          problems.push(`the exclusion "${name}" names no test; was it renamed?`);
         }
       }
     }

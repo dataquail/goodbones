@@ -1,5 +1,6 @@
 import { execFileSync } from "node:child_process";
 import {
+  chmodSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -107,5 +108,25 @@ describe("makeBaseSidesClientLive", () => {
     mkdirSync(path.join(app, "node_modules"));
     makeBaseSidesClientLive(app).write("def", side);
     expect(readdirSync(path.join(app, "node_modules", cache))).toHaveLength(1);
+  });
+
+  it("keeps nothing where it cannot write, and leaves no draft behind", () => {
+    const root = scratch();
+    const modules = path.join(root, "node_modules");
+    mkdirSync(modules);
+    chmodSync(modules, 0o555);
+    const client = makeBaseSidesClientLive(root);
+    client.write("abc", side);
+    chmodSync(modules, 0o755);
+
+    // A folder is in the side's place, so it fails once the draft is written.
+    const cache = path.join(modules, ".cache/goodbones");
+    mkdirSync(path.join(cache, "base-def.json"), { recursive: true });
+    client.write("def", side);
+
+    expect(client.read("def")).toBeNull();
+    expect(readdirSync(cache).filter((name) => name !== "base-abc.json")).toEqual([
+      "base-def.json",
+    ]);
   });
 });

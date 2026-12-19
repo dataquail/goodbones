@@ -5,6 +5,8 @@ import {
   mkdirSync,
   readFileSync,
   realpathSync,
+  renameSync,
+  rmSync,
   writeFileSync,
 } from "node:fs";
 import * as path from "node:path";
@@ -13,11 +15,21 @@ import type { BaseSide } from "../../domain/base-side/base-side.value-object.js"
 import type { BaseSidesClient } from "../../domain/ports/clients/base-sides.client.js";
 import { prefixOf } from "./git.client-live.js";
 
+const discard = (file: string): void => {
+  try {
+    rmSync(file, { force: true });
+  } catch {
+    // nor can it be removed where nothing could be written
+  }
+};
+
 // The exact mode's cache, per commit, under `node_modules/.cache/goodbones/`:
 // in the manifest's folder, else in the nearest folder above it in the same git
 // repository, where a package manager that hoists leaves the only one. A
 // repository with no `node_modules` keeps none: the cache is a convenience,
-// never a file the tool leaves behind where it would be committed.
+// never a file the tool leaves behind where it would be committed. For the same
+// reason a side that cannot be written, as in a `node_modules` that is
+// read-only, is only not kept.
 //
 // A commit has a side for each manifest in the repository, and two of them may
 // share one `node_modules`. So below the top of the git repository the name
@@ -76,8 +88,16 @@ export const makeBaseSidesClientLive = (repoRoot: string): BaseSidesClient => {
       const file = at(sha);
 
       if (file === null) return;
-      mkdirSync(path.dirname(file), { recursive: true });
-      writeFileSync(file, JSON.stringify(side));
+      const draft = `${file}.${process.pid}.tmp`;
+
+      // Renamed into place, so that no run reads half a side.
+      try {
+        mkdirSync(path.dirname(file), { recursive: true });
+        writeFileSync(draft, JSON.stringify(side));
+        renameSync(draft, file);
+      } catch {
+        discard(draft);
+      }
     },
   };
 };

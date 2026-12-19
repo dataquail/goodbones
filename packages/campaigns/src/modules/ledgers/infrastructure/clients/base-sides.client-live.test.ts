@@ -3,6 +3,7 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   realpathSync,
   rmSync,
   symlinkSync,
@@ -80,5 +81,31 @@ describe("makeBaseSidesClientLive", () => {
     makeBaseSidesClientLive(top).write("def", side);
     expect(existsSync(path.join(modules, ".cache/goodbones/base-def.json"))).toBe(true);
     expect(makeBaseSidesClientLive(path.join(top, "app")).read("def")).toBeNull();
+  });
+
+  it("keeps a side in the nearest node_modules above, and in none outside the repository", () => {
+    const outside = scratch();
+    const top = path.join(outside, "repo");
+    const app = path.join(top, "group/app");
+    const cache = ".cache/goodbones";
+    mkdirSync(app, { recursive: true });
+    mkdirSync(path.join(outside, "node_modules"));
+    execFileSync("git", ["init", "-q"], { cwd: top, env: gitEnv(), stdio: "ignore" });
+
+    makeBaseSidesClientLive(app).write("abc", side);
+    expect(readdirSync(path.join(outside, "node_modules"))).toEqual([]);
+
+    // A link above may lead out of the repository.
+    symlinkSync(path.join(outside, "node_modules"), path.join(top, "group/node_modules"), "dir");
+    mkdirSync(path.join(top, "node_modules"));
+    makeBaseSidesClientLive(app).write("abc", side);
+    expect(readdirSync(path.join(outside, "node_modules"))).toEqual([]);
+    expect(readdirSync(path.join(top, "node_modules", cache))).toHaveLength(1);
+    expect(makeBaseSidesClientLive(app).read("abc")).toEqual(side);
+    expect(makeBaseSidesClientLive(top).read("abc")).toBeNull();
+
+    mkdirSync(path.join(app, "node_modules"));
+    makeBaseSidesClientLive(app).write("def", side);
+    expect(readdirSync(path.join(app, "node_modules", cache))).toHaveLength(1);
   });
 });

@@ -38,7 +38,7 @@ pub fn js_number<S: Serializer>(value: &f64, serializer: S) -> Result<S::Ok, S::
 }
 
 #[allow(clippy::ref_option)]
-fn js_number_opt<S: Serializer>(value: &Option<f64>, serializer: S) -> Result<S::Ok, S::Error> {
+pub fn js_number_opt<S: Serializer>(value: &Option<f64>, serializer: S) -> Result<S::Ok, S::Error> {
     match value {
         Some(one) => js_number(one, serializer),
         None => serializer.serialize_none(),
@@ -249,17 +249,22 @@ pub struct SnapshotMeasure {
     pub tolerance: f64,
 }
 
-/// One objective's burn-down.
+/// One objective's burn-down. What a ledger states is a number, whole in every ledger a bin
+/// wrote; one edited by hand is reported as it reads.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SnapshotObjective {
     pub id: String,
     pub phase: Option<String>,
-    pub initial: u64,
-    pub allowed: u64,
+    #[serde(serialize_with = "js_number")]
+    pub initial: f64,
+    #[serde(serialize_with = "js_number")]
+    pub allowed: f64,
     pub count: u64,
-    pub cleared: u64,
-    pub closed: u64,
+    #[serde(serialize_with = "js_number")]
+    pub cleared: f64,
+    #[serde(serialize_with = "js_number")]
+    pub closed: f64,
     /// `shared`, on an objective read over the campaign's shared files.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub over: Option<String>,

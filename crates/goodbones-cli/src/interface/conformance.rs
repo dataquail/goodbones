@@ -1,6 +1,7 @@
 //! `conformance`'s text and `--json` (`conformance.command.ts`). It never fails: it is a
 //! measurement, and `ok` in the document says what `check` would have done.
 
+use goodbones_campaigns::presentation::campaign_rows::render_campaign_rows;
 use goodbones_core::modules::manifest::domain::rules::AllowanceKind;
 use goodbones_core::modules::policy::domain::conformance::ConformanceMeasure;
 use goodbones_core::modules::policy::domain::coverage::{COVERAGE_FAMILIES, fraction_of};
@@ -246,6 +247,31 @@ pub fn render_text(snapshot: &Snapshot) -> String {
                     )
                 })
                 .collect(),
+        );
+    }
+    if !snapshot.campaigns.is_empty() {
+        let tally = |n: usize, word: &str| {
+            if n == 0 {
+                String::new()
+            } else {
+                format!(", {n} {word}")
+            }
+        };
+        let stalled = snapshot.campaigns.iter().filter(|one| one.stalled).count();
+        let complete = snapshot
+            .campaigns
+            .iter()
+            .filter(|one| one.complete && one.ledgered)
+            .count();
+        section(
+            &mut out,
+            format!(
+                "campaigns: {}{}{}",
+                count_s(snapshot.campaigns.len(), "campaign"),
+                tally(stalled, "stalled"),
+                tally(complete, "complete")
+            ),
+            render_campaign_rows(&snapshot.campaigns),
         );
     }
     out.push(String::new());

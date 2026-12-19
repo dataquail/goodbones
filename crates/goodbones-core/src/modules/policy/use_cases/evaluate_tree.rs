@@ -9,19 +9,21 @@ use crate::kernel::errors::ConfigInvalid;
 use crate::kernel::facts::SourceFacts;
 use crate::kernel::paths;
 use crate::modules::policy::domain::findings::Findings;
-use crate::modules::policy::load::{LoadedPolicy, kind_refusal_sentence};
+use crate::modules::policy::load::{KindRefusal, LoadedPolicy, kind_refusal_sentence};
 use crate::modules::policy::use_cases::collect_findings::{
     CollectOptions, collect_findings_use_case,
 };
 use crate::ports::{FactExtractor, FileSystem};
 
-/// Each file's facts, read through the `FileSystem` port and parsed at most once. A file that
-/// cannot be read answers no facts and fails the pass, with the message Node's `readFileSync`
-/// throws (no `Error:` in front: the TypeScript host prints a defect's `message`).
+/// Each file's facts, read through the `FileSystem` port and parsed at most once, and its text
+/// for a family that reads it, kept from its first asking. A file that cannot be read answers
+/// nothing and fails the pass, with the message Node's `readFileSync` throws (no `Error:` in
+/// front: the TypeScript host prints a defect's `message`).
 pub struct FactsCache<'c, 'a> {
     policy: &'c LoadedPolicy<'a>,
     file_system: &'c dyn FileSystem,
     parsed: RefCell<HashMap<String, Rc<SourceFacts>>>,
+    texts: RefCell<HashMap<String, Rc<str>>>,
     failed: RefCell<Option<String>>,
 }
 
@@ -31,16 +33,14 @@ impl<'c, 'a> FactsCache<'c, 'a> {
             policy,
             file_system,
             parsed: RefCell::new(HashMap::new()),
+            texts: RefCell::new(HashMap::new()),
             failed: RefCell::new(None),
         }
     }
 
-    pub fn facts_of(&self, file: &str) -> Rc<SourceFacts> {
-        if let Some(known) = self.parsed.borrow().get(file) {
-            return Rc::clone(known);
-        }
-        let facts = match self.file_system.read_text(file) {
-            Ok(text) => Rc::new(self.policy.extractor().facts_of(file, &text)),
+    fn read(&self, file: &str) -> Option<String> {
+        match self.file_system.read_text(file) {
+            Ok(text) => Some(text),
             Err(error) => {
                 let message = error.node_message(&paths::resolve(&self.policy.repo_root, file));
                 self.failed.borrow_mut().get_or_insert(
@@ -48,9 +48,33 @@ impl<'c, 'a> FactsCache<'c, 'a> {
                         .strip_prefix("Error: ")
                         .map_or(message.clone(), ToOwned::to_owned),
                 );
-                Rc::new(SourceFacts::default())
+                None
             }
-        };
+        }
+    }
+
+    /// The file's text; empty, and the pass failed, when it cannot be read.
+    pub fn text_of(&self, file: &str) -> Rc<str> {
+        if let Some(known) = self.texts.borrow().get(file) {
+            return Rc::clone(known);
+        }
+        let text: Rc<str> = Rc::from(self.read(file).unwrap_or_default());
+        self.texts
+            .borrow_mut()
+            .insert(file.to_owned(), Rc::clone(&text));
+        text
+    }
+
+    pub fn facts_of(&self, file: &str) -> Rc<SourceFacts> {
+        if let Some(known) = self.parsed.borrow().get(file) {
+            return Rc::clone(known);
+        }
+        let held = self.texts.borrow().get(file).map(Rc::clone);
+        let parse = |text: &str| self.policy.extractor().facts_of(file, text);
+        let facts = Rc::new(match held {
+            Some(text) => parse(&text),
+            None => self.read(file).as_deref().map(parse).unwrap_or_default(),
+        });
         self.parsed
             .borrow_mut()
             .insert(file.to_owned(), Rc::clone(&facts));
@@ -104,20 +128,34 @@ pub fn evaluate_tree_use_case(
     config_path: &str,
     options: CollectOptions,
 ) -> Result<Evaluated, EvaluateError> {
+    let cache = FactsCache::new(policy, file_system);
+    evaluate_tree_through(&cache, walked, config_path, Vec::new(), options)
+}
+
+/// The pass over a cache the host holds, so a family evaluated beside it reads and parses no file
+/// again. `refused` is what that family's own kind check found, merged into the one refusal.
+pub fn evaluate_tree_through(
+    cache: &FactsCache<'_, '_>,
+    walked: Vec<String>,
+    config_path: &str,
+    refused: Vec<KindRefusal>,
+    options: CollectOptions,
+) -> Result<Evaluated, EvaluateError> {
+    let policy = cache.policy;
     // The second kind check (ADR 3): the TypeScript pack produces every kind, so it never fires
     // over it.
     let files = evaluated_files(policy, &walked);
-    let refusals = policy.kind_refusals_over(&files);
+    let mut refusals = policy.kind_refusals_over(&files);
+    refusals.extend(refused);
     if !refusals.is_empty() {
         return Err(EvaluateError::Refused(ConfigInvalid {
             config_path: config_path.to_owned(),
             detail: kind_refusal_sentence(&refusals),
         }));
     }
-    let cache = FactsCache::new(policy, file_system);
     let findings = collect_findings_use_case(
         policy,
-        file_system,
+        cache.file_system,
         &files,
         |file| cache.facts_of(file),
         options,
@@ -133,7 +171,7 @@ pub fn evaluate_tree_use_case(
 
 #[cfg(test)]
 mod tests {
-    use super::{EvaluateError, evaluate_tree_use_case};
+    use super::{EvaluateError, FactsCache, evaluate_tree_use_case};
     use crate::modules::policy::use_cases::collect_findings::CollectOptions;
     use crate::modules::policy::use_cases::fixture;
     use crate::testing::FileSystemFake;
@@ -160,6 +198,21 @@ mod tests {
             evaluated.findings.graph.map(|graph| graph.files),
             Some(vec!["src/a.ts".to_owned(), "src/b.ts".to_owned()])
         );
+    }
+
+    #[test]
+    fn a_text_is_read_once_and_a_missing_one_fails_the_pass() {
+        let policy = fixture::policy();
+        let fs = FileSystemFake::new(Vec::<String>::new(), &[("src/a.ts", "export const a = 1;")]);
+        let cache = FactsCache::new(&policy, &fs);
+        assert_eq!(&*cache.text_of("src/a.ts"), "export const a = 1;");
+        assert!(std::rc::Rc::ptr_eq(
+            &cache.text_of("src/a.ts"),
+            &cache.text_of("src/a.ts")
+        ));
+        assert_eq!(cache.failure(), None);
+        assert_eq!(&*cache.text_of("src/gone.ts"), "");
+        assert!(cache.failure().unwrap().starts_with("ENOENT"));
     }
 
     #[test]

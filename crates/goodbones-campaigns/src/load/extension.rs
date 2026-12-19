@@ -29,22 +29,28 @@ use goodbones_core::modules::policy::domain::surface::{
     compile_surface_rules, surface_rules_failing_their_probe,
 };
 use goodbones_core::modules::policy::load::{
-    Capabilities, ExtensionContext, KindRefusal, LoadedExtension, PolicyExtension,
+    Capabilities, ExtensionContext, KindRefusal, LoadedExtension, LoadedPolicy, PolicyExtension,
 };
-use goodbones_core::ports::syntax_matcher::SyntaxMatcher;
+use goodbones_core::ports::syntax_matcher::{SyntaxMatcher, SyntaxTree};
 use indexmap::IndexMap;
 
 use crate::kernel::value::text_of;
+use crate::load::read_ledgers::{LedgerRepositories, read_ledgers};
 use crate::modules::detectors::domain::compile::{
     CompiledCampaign, CompiledDetector, CompiledPerimeter, compile_campaigns,
 };
 use crate::modules::detectors::domain::probes::campaigns_failing_their_probe;
+use crate::modules::ledgers::domain::ports::clients::MeasureCommandsClient;
+use crate::modules::ledgers::domain::services::campaign_ledgers::CampaignLedgers;
+use crate::modules::ledgers::infrastructure::repositories::live::{
+    LedgerStore, ObjectiveLedgersLive, PlansLive, SectorRecordsLive,
+};
 use crate::modules::manifest::domain::lower::{
     END_STATE_ROOT, LowerContext, lower_campaigns, lower_end_state,
 };
 use crate::modules::manifest::domain::rules::{CampaignRule, Probes};
 use crate::modules::manifest::domain::spec::{CampaignsSpec, DEFAULT_LEDGER_DIR, decode_campaigns};
-use crate::ports::ReportSource;
+use crate::ports::{ReportSource, ReportUnavailable};
 
 /// The id the core keys the family's state by.
 pub const CAMPAIGNS_EXTENSION_ID: &str = "campaigns";
@@ -55,11 +61,50 @@ pub struct CampaignPolicy {
     pub lowered: Vec<CampaignRule>,
     pub campaign_rules: Vec<CompiledCampaign>,
     pub ledger_dir: String,
+    /// What the ledgers, sector records and plans said as the policy loaded.
+    pub ledgers: CampaignLedgers,
     pub reports: Option<Rc<dyn ReportSource>>,
+    pub commands: Option<Rc<dyn MeasureCommandsClient>>,
     pub matchers: Vec<(String, Rc<dyn SyntaxMatcher>)>,
 }
 
 impl CampaignPolicy {
+    /// The extensions past the packs' own that a campaign's scope widens the walk to.
+    pub fn widened_extensions(&self) -> Vec<String> {
+        let all = self.campaign_rules.iter().flat_map(|rule| &rule.extensions);
+        unique(all.cloned().collect())
+    }
+
+    /// Every `report` a campaign names, asked now, before any file asks. One that cannot be had is
+    /// kept for the campaign to report; one that does not parse as its format says is refused.
+    pub fn read_reports(&self) -> Result<(), String> {
+        let Some(source) = &self.reports else {
+            return Ok(());
+        };
+        let specs = self
+            .campaign_rules
+            .iter()
+            .flat_map(CompiledCampaign::detectors)
+            .flat_map(CompiledDetector::report_specs);
+        for spec in specs {
+            if let Err(ReportUnavailable::Unparsable(detail)) = source.diagnostics_of(spec, "") {
+                return Err(detail);
+            }
+        }
+        Ok(())
+    }
+
+    /// The file's syntax tree, by the matcher of the language its path routes to.
+    pub fn parse(
+        &self,
+        policy: &LoadedPolicy<'_>,
+        file: &str,
+        text: &str,
+    ) -> Option<Box<dyn SyntaxTree>> {
+        let language = policy.capabilities().language_of(file)?;
+        self.matcher_for(language.id())?.parse(file, text)
+    }
+
     /// The matcher for a language, if the host composed one.
     pub fn matcher_for(&self, language: &str) -> Option<&dyn SyntaxMatcher> {
         matcher_in(&self.matchers, language)
@@ -87,6 +132,7 @@ pub fn campaigns_of(value: &dyn Any) -> Option<&CampaignPolicy> {
 #[derive(Default)]
 pub struct CampaignsExtension {
     reports: Option<Rc<dyn ReportSource>>,
+    commands: Option<Rc<dyn MeasureCommandsClient>>,
     matchers: Vec<(String, Rc<dyn SyntaxMatcher>)>,
 }
 
@@ -98,6 +144,14 @@ impl CampaignsExtension {
     #[must_use]
     pub fn with_reports(mut self, reports: Rc<dyn ReportSource>) -> Self {
         self.reports = Some(reports);
+        self
+    }
+
+    /// What answers a `command` measure. Without one it measures no number, which `check`
+    /// refuses.
+    #[must_use]
+    pub fn with_commands(mut self, commands: Rc<dyn MeasureCommandsClient>) -> Self {
+        self.commands = Some(commands);
         self
     }
 
@@ -329,7 +383,9 @@ impl PolicyExtension for CampaignsExtension {
             ));
         }
 
-        // A `syntax` term needs a matcher for the language of every probe it is proven on.
+        // A `syntax` term needs a grammar for the language of every probe it is proven on. The
+        // refusal is worded for this engine: the oracle's names the npm package that carries its
+        // matcher, and there is nothing to install beside this bin.
         let mut syntaxless: Vec<String> = Vec::new();
         for rule in &campaign_rules {
             let mut named: Vec<(String, Option<&CompiledDetector>, &Probes)> = rule
@@ -360,7 +416,7 @@ impl PolicyExtension for CampaignsExtension {
                     };
                     if matcher_in(&self.matchers, language.id()).is_none() {
                         syntaxless.push(format!(
-                            "{name} ({path}: {} carries no syntax matcher)",
+                            "{name} ({path}: no {} grammar is compiled in)",
                             language.id()
                         ));
                     }
@@ -371,7 +427,7 @@ impl PolicyExtension for CampaignsExtension {
             return Err(refused(
                 config_path,
                 format!(
-                    "these campaigns hold a `syntax` term in a scope whose language has no syntax matcher: {}. For TypeScript, install `@goodbones/ast-grep` beside the host, which composes it into the pack when it is there; embedding the loader, compose the pack with it yourself. Or write the detector without it.",
+                    "these campaigns hold a `syntax` term for a language this engine has no grammar for: {}. Write the detector without it.",
                     unique(syntaxless).join(", ")
                 ),
             ));
@@ -441,15 +497,35 @@ impl PolicyExtension for CampaignsExtension {
 
         let refusals = kind_refusals_at_probes(context.capabilities, &campaign_rules);
 
+        // The family's composition point: the ledgers are read through the host's file system.
+        let ledger_dir = spec
+            .ledger
+            .clone()
+            .unwrap_or_else(|| DEFAULT_LEDGER_DIR.to_owned());
+        let store = LedgerStore {
+            file_system: context.file_system,
+            repo_root: context.repo_root.into(),
+            ledger_dir: ledger_dir.as_str().into(),
+        };
+        let ledgers = read_ledgers(
+            LedgerRepositories {
+                ledgers: &ObjectiveLedgersLive(store.clone()),
+                sector_records: &SectorRecordsLive(store.clone()),
+                plans: &PlansLive(store),
+            },
+            &ledger_dir,
+            &campaign_rules,
+        )
+        .map_err(|detail| refused(config_path, detail))?;
+
         Ok(LoadedExtension {
             value: Box::new(CampaignPolicy {
                 lowered,
                 campaign_rules,
-                ledger_dir: spec
-                    .ledger
-                    .clone()
-                    .unwrap_or_else(|| DEFAULT_LEDGER_DIR.to_owned()),
+                ledger_dir,
+                ledgers,
                 reports: self.reports.clone(),
+                commands: self.commands.clone(),
                 matchers: self.matchers.clone(),
             }),
             vacuous,

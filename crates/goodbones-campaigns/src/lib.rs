@@ -7,6 +7,7 @@ pub mod kernel;
 pub mod load;
 pub mod modules;
 pub mod ports;
+pub mod presentation;
 
 // The crates ADR 3 lets this one name, named until the code that uses them lands.
 use goodbones_js as _;

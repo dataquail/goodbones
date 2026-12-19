@@ -2,6 +2,7 @@
 
 use std::path::{Path, PathBuf};
 
+use goodbones_core::infrastructure::walk::{WorkspaceProject, list_workspace_projects};
 use goodbones_core::infrastructure::{
     PackageRoot, WalkError, list_package_roots, list_source_files,
 };
@@ -37,6 +38,19 @@ impl Workspace for WorkspaceLive<'_> {
         roots: &[String],
     ) -> Result<Vec<String>, WalkError> {
         list_source_files(Path::new(&self.repo_root), roots, languages, &[])
+    }
+
+    fn widened_files(
+        &self,
+        languages: &[&dyn Language],
+        roots: &[String],
+        widened: &[String],
+    ) -> Result<Vec<String>, WalkError> {
+        list_source_files(Path::new(&self.repo_root), roots, languages, widened)
+    }
+
+    fn projects(&self, roots: &[String]) -> Result<Vec<WorkspaceProject>, WalkError> {
+        list_workspace_projects(Path::new(&self.repo_root), roots, self.collation)
     }
 
     fn package_roots(

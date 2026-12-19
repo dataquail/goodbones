@@ -699,9 +699,10 @@ How it is built:
   with `-` or holds shell code is never read as one. What names no commit is refused: a range, a
   tree, or a file at a ref.
 - **Git is asked for one form of output.** Both engines pass the flags that fix it (the prefixes,
-  `-M`, `core.quotePath=true` and the rest: `DIFF` and `PATHS` in each git client), so a person's
-  configuration changes no verdict, and both read quoted paths. A header neither can read, a path
-  that is not UTF-8 included, is an error that names the line.
+  `-M`, the algorithm, `core.quotePath=true` and the rest: `DIFF` and `PATHS` in each git client),
+  so the configuration known to change a diff changes no verdict, and both read quoted paths. A
+  path that is not UTF-8 is known by the name the walk gives it, its bad bytes replaced with
+  U+FFFD. A header neither can read is an error that names the line.
 - **Facts are compared byte for byte.** A dev-only script under `scripts/` dumps the TypeScript
   engine's `facts --json` for a corpus, and the Rust pack's tests compare against it.
 - **Where the oracle looks wrong, the Rust engine matches it,** and a separate issue names the

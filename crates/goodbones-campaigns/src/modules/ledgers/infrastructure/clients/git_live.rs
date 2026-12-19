@@ -68,7 +68,6 @@ impl FileSystem for GitTree<'_> {
 
     fn list(&self, dir: &str) -> Vec<String> {
         let listed = self.git.ask(&["ls-tree", "--name-only", &self.named(dir)]);
-        // A name that is not UTF-8 is none a ledger is read by.
         let mut names: Vec<String> = listed
             .unwrap_or_default()
             .split('\n')
@@ -382,6 +381,16 @@ mod tests {
 
     const KEPT: &str = "a\nb\nc\nd\ne\nf\ng\nh\n";
 
+    /// Where each algorithm puts the hunks differently, and where a hunk may slide.
+    const ALGORITHM: [&str; 2] = [
+        "const d = 4;\nconst d = 4;\n\nconst a = 1;\nthrow 1;\n\n",
+        "throw 1;\nconst d = 4;\nconst a = 1;\nconst a = 1;\nconst d = 4;\nconst b = 2;\n",
+    ];
+    const SLIDING: [&str; 2] = [
+        "start();\n\n/**\n * a\n */\na();\n",
+        "start();\n\n/**\n * b\n */\nb();\n\n/**\n * a\n */\na();\n",
+    ];
+
     /// Each of them changed every way a diff may say it.
     fn changed() -> Repo {
         let repo = Repo::new();
@@ -396,7 +405,15 @@ mod tests {
         repo.write("kept.ts", KEPT);
         repo.write("logo.png", "\0\u{1}");
         repo.write("mode.ts", "x\n");
+        repo.write("algorithm.ts", ALGORITHM[0]);
+        repo.write("sliding.ts", SLIDING[0]);
+        repo.write("was-link.ts", "kept.ts");
         repo.commit("first");
+        // A link as git has it, which a file replaces.
+        let link = repo.run(&["rev-parse", "HEAD:was-link.ts"]);
+        let entry = format!("120000,{link},was-link.ts");
+        repo.run(&["update-index", "--cacheinfo", &entry]);
+        repo.run(&["commit", "-q", "-m", "link"]);
         for (at, name) in NAMES.into_iter().enumerate() {
             repo.run(&["mv", &format!("from/{name}"), &format!("to {name}")]);
             repo.write(
@@ -413,6 +430,9 @@ mod tests {
         repo.write("kept.ts", &KEPT.replace('a', "A"));
         repo.write("copy.ts", KEPT);
         repo.write("logo.png", "\0\u{2}");
+        repo.write("algorithm.ts", ALGORITHM[1]);
+        repo.write("sliding.ts", SLIDING[1]);
+        repo.write("was-link.ts", "1\n2\n");
         repo.run(&["add", "-A"]);
         repo.run(&["update-index", "--chmod=+x", "mode.ts"]);
         for name in NAMES {
@@ -436,7 +456,10 @@ mod tests {
         assert_eq!(diff.touched["d b/a.ts"], [hunk(3, 3)]);
         assert_eq!(diff.touched["logo.png"], [Hunk::WHOLE]);
         assert_eq!(diff.touched["copy.ts"], [hunk(1, 8)]);
-        assert_eq!(diff.touched.len(), 3 * NAMES.len() + 4);
+        assert_eq!(diff.touched["sliding.ts"], [hunk(3, 7)]);
+        // It changed type: there before and after, so neither deleted nor added.
+        assert_eq!(diff.touched["was-link.ts"], [hunk(1, 2)]);
+        assert_eq!(diff.touched.len(), 3 * NAMES.len() + 7);
         assert_eq!(diff.deleted.len(), NAMES.len());
         assert_eq!(diff.added.len(), NAMES.len() + 1);
     }
@@ -458,6 +481,9 @@ mod tests {
             ("diff.context", "5"),
             ("diff.submodule", "log"),
             ("diff.external", "true"),
+            ("diff.algorithm", "histogram"),
+            ("diff.renameLimit", "1"),
+            ("diff.indentHeuristic", "false"),
             ("core.quotePath", "false"),
             ("color.ui", "always"),
         ] {
@@ -465,6 +491,11 @@ mod tests {
             assert_eq!(live.diff(None).as_ref(), Ok(&plain), "{key}={value}");
             repo.run(&["config", "--unset", key]);
         }
+
+        // An attribute's algorithm, which wins over a configured one.
+        repo.run(&["config", "diff.other.algorithm", "histogram"]);
+        repo.write(".git/info/attributes", "*.ts diff=other\n");
+        assert_eq!(live.diff(None).as_ref(), Ok(&plain));
 
         // A conversion that hides the change is not asked.
         repo.run(&["config", "diff.hides.textconv", "true"]);
@@ -497,7 +528,7 @@ mod tests {
     }
 
     #[test]
-    fn a_path_that_is_not_utf8_is_refused_by_name() {
+    fn a_path_that_is_not_utf8_has_the_name_a_walk_gives_it() {
         use std::io::Write as _;
 
         let repo = Repo::new();
@@ -515,12 +546,8 @@ mod tests {
         assert!(index.wait().unwrap().success());
         repo.run(&["commit", "-q", "-m", "latin-1"]);
 
-        assert_eq!(
-            GitLive::new(&repo.root()).diff(None),
-            Err(GitFailed::Unreadable(Unreadable(
-                r#"diff --git "a/\351" "b/\351""#.to_owned()
-            )))
-        );
+        let diff = GitLive::new(&repo.root()).diff(None).unwrap();
+        assert_eq!(diff.deleted, ["\u{fffd}"]);
     }
 
     #[test]

@@ -8,6 +8,7 @@ import {
   readFileSync,
   realpathSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -294,6 +295,17 @@ describe("makeGitClientLive", { concurrent: false }, () => {
   // Its own text in each, so that git pairs each with itself when it moves.
   const moving = (text: string, at: number): string => text.replaceAll("\n", `-${at}\n`);
 
+  // Where each algorithm puts the hunks differently, and where a hunk may slide.
+  const ALGORITHM = [
+    "const d = 4;\nconst d = 4;\n\nconst a = 1;\nthrow 1;\n\n",
+    "throw 1;\nconst d = 4;\nconst a = 1;\nconst a = 1;\nconst d = 4;\nconst b = 2;\n",
+  ] as const;
+
+  const SLIDING = [
+    "start();\n\n/**\n * a\n */\na();\n",
+    "start();\n\n/**\n * b\n */\nb();\n\n/**\n * a\n */\na();\n",
+  ] as const;
+
   const changed = (): string => {
     const root = repository();
     const git = gitIn(root);
@@ -305,7 +317,11 @@ describe("makeGitClientLive", { concurrent: false }, () => {
       "kept.ts": KEPT,
       "logo.png": Buffer.from([0, 1, 2]),
       "mode.ts": "x\n",
+      "algorithm.ts": ALGORITHM[0],
+      "sliding.ts": SLIDING[0],
+      "was-file.ts": "x\n",
     });
+    symlinkSync("kept.ts", path.join(root, "was-link.ts"));
     git("add", "-A");
     git("commit", "-q", "-m", "second");
 
@@ -319,7 +335,13 @@ describe("makeGitClientLive", { concurrent: false }, () => {
       "kept.ts": KEPT.replace("a", "A"),
       "copy.ts": KEPT,
       "logo.png": Buffer.from([0, 1, 3]),
+      "algorithm.ts": ALGORITHM[1],
+      "sliding.ts": SLIDING[1],
     });
+    rmSync(path.join(root, "was-link.ts"));
+    rmSync(path.join(root, "was-file.ts"));
+    writeFileSync(path.join(root, "was-link.ts"), "1\n2\n");
+    symlinkSync("kept.ts", path.join(root, "was-file.ts"));
 
     for (const name of NAMES) rmSync(path.join(root, "gone", name));
     chmodSync(path.join(root, "mode.ts"), 0o755);
@@ -344,7 +366,11 @@ describe("makeGitClientLive", { concurrent: false }, () => {
     expect(diff.touched.get("d b/a.ts")).toEqual([{ start: 3, end: 3 }]);
     expect(diff.touched.get("logo.png")).toEqual([WHOLE]);
     expect(diff.touched.get("copy.ts")).toEqual([{ start: 1, end: 8 }]);
-    expect(diff.touched.size).toBe(3 * NAMES.length + 4);
+    expect(diff.touched.get("sliding.ts")).toEqual([{ start: 3, end: 7 }]);
+    // Each changed type: there before and after, so neither deleted nor added.
+    expect(diff.touched.get("was-link.ts")).toEqual([{ start: 1, end: 2 }]);
+    expect(diff.touched.get("was-file.ts")).toEqual([{ start: 1, end: 1 }]);
+    expect(diff.touched.size).toBe(3 * NAMES.length + 8);
     expect(diff.deleted).toEqual(NAMES.map((name) => `gone/${name}`).sort());
     expect(diff.added).toEqual(["copy.ts", ...NAMES.map((name) => `untracked/${name}`)].sort());
   });
@@ -369,6 +395,9 @@ describe("makeGitClientLive", { concurrent: false }, () => {
       ["diff.context", "5"],
       ["diff.submodule", "log"],
       ["diff.external", "true"],
+      ["diff.algorithm", "histogram"],
+      ["diff.renameLimit", "1"],
+      ["diff.indentHeuristic", "false"],
       ["core.quotePath", "false"],
       ["color.ui", "always"],
     ] as const) {
@@ -385,6 +414,11 @@ describe("makeGitClientLive", { concurrent: false }, () => {
       expect(git.diff(null), name).toEqual(plain);
       vi.unstubAllEnvs();
     }
+
+    // An attribute's algorithm, which wins over a configured one.
+    gitIn(root)("config", "diff.other.algorithm", "histogram");
+    writeFileSync(path.join(root, ".git/info/attributes"), "*.ts diff=other\n");
+    expect(git.diff(null)).toEqual(plain);
 
     // A conversion that hides the change is not asked.
     gitIn(root)("config", "diff.hides.textconv", "true");
@@ -410,7 +444,7 @@ describe("makeGitClientLive", { concurrent: false }, () => {
     expect(git.fileSystemAt("HEAD").list("ledgers/odd")).toEqual([...NAMES].sort());
   });
 
-  it("refuses a path that is not UTF-8, naming it as git does", () => {
+  it("knows a path that is not UTF-8 by the name a walk gives it", () => {
     const root = repository();
     const blob = gitIn(root)("rev-parse", "HEAD:a.txt");
     // Put in the index, since not every file system can hold it.
@@ -421,8 +455,18 @@ describe("makeGitClientLive", { concurrent: false }, () => {
     });
     gitIn(root)("commit", "-q", "-m", "latin-1");
 
-    expect(() => makeGitClientLive(root).diff(null)).toThrow(
-      'cannot read this line of what git printed: diff --git "a/\\351" "b/\\351"',
-    );
+    expect(makeGitClientLive(root).diff(null).deleted).toEqual(["\ufffd"]);
+
+    try {
+      writeFileSync(Buffer.concat([Buffer.from(`${root}/new-`), Buffer.from([0xe9])]), "x\n");
+    } catch {
+      // This file system takes no such name.
+      return;
+    }
+
+    const [walked] = readdirSync(root).filter((name) => name.startsWith("new-"));
+
+    expect(walked).toBe("new-\ufffd");
+    expect(makeGitClientLive(root).diff(null).added).toEqual([walked]);
   });
 });

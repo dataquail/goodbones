@@ -882,6 +882,41 @@ describe("the diff reader", () => {
     expect(parsed.deleted).toEqual([]);
   });
 
+  it("takes a file that changes type as touched, and neither deleted nor added", () => {
+    const deleted = [
+      "diff --git a/l.ts b/l.ts",
+      "deleted file mode 120000",
+      "--- a/l.ts",
+      "+++ /dev/null",
+      "@@ -1 +0,0 @@",
+    ];
+
+    const added = [
+      "diff --git a/l.ts b/l.ts",
+      "new file mode 100644",
+      "--- /dev/null",
+      "+++ b/l.ts",
+      "@@ -0,0 +1,3 @@",
+    ];
+
+    for (const entries of [
+      [...deleted, ...added],
+      [...added, ...deleted],
+    ]) {
+      const parsed = parseDiff(entries.join("\n"));
+
+      expect([...parsed.touched.entries()]).toEqual([["l.ts", [{ start: 1, end: 3 }]]]);
+      expect([parsed.deleted, parsed.added]).toEqual([[], []]);
+    }
+  });
+
+  it("replaces the bytes of a path that are not UTF-8", () => {
+    const quoted = String.raw`\360\237\222x\303\251\355\240\200\377`;
+    const parsed = parseDiff(`diff --git "a/${quoted}" "b/${quoted}"\n@@ -1 +1 @@`);
+
+    expect([...parsed.touched.keys()]).toEqual(["\ufffdx\u00e9\ufffd\ufffd\ufffd\ufffd"]);
+  });
+
   it("refuses a header it cannot read, and names the line", () => {
     for (const [text, line] of [
       ["diff --git c/a.ts w/a.ts\n@@ -1 +1 @@", "diff --git c/a.ts w/a.ts"],
@@ -889,10 +924,10 @@ describe("the diff reader", () => {
       ["diff --git a/x b/y\nsimilarity index 100%\n", "diff --git a/x b/y"],
       ["diff --git c/a w/a\ndiff --git a/b b/b\n", "diff --git c/a w/a"],
       [
-        'diff --git "a/\\351.ts" "b/\\351.ts"\nnew file mode 100644\n',
-        'diff --git "a/\\351.ts" "b/\\351.ts"',
+        'diff --git "a/\\8.ts" "b/\\8.ts"\nnew file mode 100644\n',
+        'diff --git "a/\\8.ts" "b/\\8.ts"',
       ],
-      ['diff --git a/x "b/\\351"\nrename to "\\351"\n', 'rename to "\\351"'],
+      ['diff --git a/x "b/y\\""\nrename to "y\n', 'rename to "y'],
       ["\u001b[1mdiff --git a/x b/x\n", "\u001b[1mdiff --git a/x b/x"],
     ] as const) {
       expect(() => parseDiff(text)).toThrow(`cannot read this line of what git printed: ${line}`);

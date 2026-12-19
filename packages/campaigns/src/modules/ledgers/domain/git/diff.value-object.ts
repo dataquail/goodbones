@@ -67,7 +67,10 @@ const NAMED = /^(?:rename|copy) to /;
 // empty file added or deleted has a header and a mode line and nothing
 // else, so the mode lines are read too. Every line of a file's content starts
 // with `+`, `-` or a backslash, so one that starts otherwise is git's own: a
-// header it cannot read throws, rather than passing for no change.
+// header it cannot read throws, rather than passing for no change. A file that
+// changes type, as a link replaced by a file does, has two entries: deleted as
+// the one and added as the other. It is there before and after, so it is
+// touched, and neither of those.
 export const parseDiff = (
   text: string,
 ): { touched: Map<string, Array<Hunk>>; deleted: Array<string>; added: Array<string> } => {
@@ -77,6 +80,7 @@ export const parseDiff = (
   let header: string | null = null;
   let current: string | null = null;
   let inHunks = false;
+  let deleting = false;
 
   // Only on `\n`: a line of content may hold any other line break.
   for (const line of text.split("\n")) {
@@ -85,6 +89,7 @@ export const parseDiff = (
       header = line;
       current = headerPathOf(line.slice(HEADER.length));
       inHunks = false;
+      deleting = false;
       continue;
     }
 
@@ -112,7 +117,7 @@ export const parseDiff = (
     if (hunk !== null) {
       inHunks = true;
 
-      if (deleted.has(current)) continue;
+      if (deleting) continue;
       const start = Number(hunk[3]);
       const count = hunk[4] === undefined ? 1 : Number(hunk[4]);
       const hunks = touched.get(current) ?? [];
@@ -126,8 +131,8 @@ export const parseDiff = (
 
     if (line.startsWith("deleted file mode") || line === "+++ /dev/null") {
       deleted.add(current);
-      touched.delete(current);
-    } else if (deleted.has(current)) {
+      deleting = true;
+    } else if (deleting) {
       continue;
     } else if (line.startsWith("new file mode")) {
       added.add(current);
@@ -146,6 +151,8 @@ export const parseDiff = (
   // A file added whole with no hunk of its own (empty) covers itself.
   for (const file of added) {
     if ((touched.get(file) ?? []).length === 0) touched.set(file, [{ start: 1, end: 1 }]);
+
+    if (deleted.delete(file)) added.delete(file);
   }
 
   return { touched, deleted: [...deleted].sort(), added: [...added].sort() };

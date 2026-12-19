@@ -18,7 +18,9 @@ const QUOTED = /^"((?:[^"\\]|\\[abtnvfr"\\]|\\[0-3][0-7]{2})*)"/;
 
 const ESCAPED = /\\([0-3][0-7]{2}|[abtnvfr"\\])/;
 
-const unescape = (text: string): string | null => {
+// Bytes that are not UTF-8 are replaced, as they are in the names a walk
+// gives, so that such a file is known by one name.
+const unescape = (text: string): string => {
   // Split on a capture, the odd pieces are the escapes.
   const bytes = text
     .split(ESCAPED)
@@ -28,26 +30,22 @@ const unescape = (text: string): string | null => {
         : Buffer.from([ESCAPES[piece] ?? Number.parseInt(piece, 8)]),
     );
 
-  try {
-    return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(Buffer.concat(bytes));
-  } catch {
-    return null;
-  }
+  return Buffer.concat(bytes).toString("utf8");
 };
 
 // The quoted path the text starts with, and what follows it. `null` where it
-// starts with none, or with one whose bytes are not UTF-8.
+// starts with none.
 export const quotedPathAt = (
   text: string,
 ): { readonly path: string; readonly rest: string } | null => {
   const found = QUOTED.exec(text);
-  const path = found === null ? null : unescape(found[1] ?? "");
 
-  return found === null || path === null ? null : { path, rest: text.slice(found[0].length) };
+  return found === null
+    ? null
+    : { path: unescape(found[1] ?? ""), rest: text.slice(found[0].length) };
 };
 
-// A path that is all of the text, quoted or not. `null` where it cannot be
-// read: no policy can name a path that is not UTF-8.
+// A path that is all of the text, quoted or not. `null` where it is neither.
 export const pathOf = (text: string): string | null => {
   if (!text.startsWith('"')) return text === "" ? null : text;
   const quoted = quotedPathAt(text);

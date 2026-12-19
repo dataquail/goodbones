@@ -428,4 +428,39 @@ scenario(
   },
 );
 
+for (const onTouch of ["ratchet", "paydown"]) {
+  scenario(
+    `a link replaced by a file, and a hunk each algorithm puts elsewhere, under ${onTouch}`,
+    {
+      ...IGNORED,
+      "architecture.yaml": manifest({ "no-throw": campaign({ throws: THROWS }, { onTouch }) }),
+      "src/a.ts": "const d = 4;\nconst d = 4;\n\nconst a = 1;\nthrow 1;\n\n",
+      "src/l.ts": "a.ts",
+    },
+    (play) => {
+      const { write, git, run } = play;
+      const nudge = nudges(run);
+      started(play);
+      // The blob that says `a.ts`, as a link: no file system is asked to hold one.
+      git(
+        "update-index",
+        "--cacheinfo",
+        "120000,417ce6bd4ee0c0b5363301c19328c6ea3a3005ee,src/l.ts",
+      );
+      git("commit", "-q", "-m", "chore: link");
+      write({ "src/l.ts": "class A {\n  f() {\n    throw 2;\n  }\n}\n" });
+      nudge("HEAD");
+      git("checkout", "-q", "main~1", "--", "src/l.ts");
+      git("commit", "-q", "-m", "chore: no link");
+      write({
+        "src/a.ts":
+          "throw 1;\nconst d = 4;\nconst a = 1;\nconst a = 1;\nconst d = 4;\nconst b = 2;\n",
+      });
+      nudge("HEAD");
+      git("config", "diff.algorithm", "histogram");
+      nudge("HEAD");
+    },
+  );
+}
+
 finish("nudge.json");

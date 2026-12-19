@@ -4,6 +4,7 @@
 
 use std::collections::{HashMap, HashSet};
 
+use goodbones_core::kernel::js_text::decode_text;
 use thiserror::Error;
 
 use crate::kernel::stamps::sorted_unique;
@@ -47,14 +48,15 @@ pub struct Diff {
     pub added: Vec<String>,
 }
 
-/// The quoted path the text starts with, and what follows it. `None` where it starts with none,
-/// or with one whose bytes are not UTF-8.
+/// The quoted path the text starts with, and what follows it. `None` where it starts with none.
+/// Bytes that are not UTF-8 are replaced, as they are in the names a walk gives, so that such a
+/// file is known by one name.
 fn quoted_path_at(text: &str) -> Option<(String, &str)> {
     let mut bytes = Vec::new();
     let mut rest = text.strip_prefix('"')?.chars();
     loop {
         let byte = match rest.next()? {
-            '"' => return Some((String::from_utf8(bytes).ok()?, rest.as_str())),
+            '"' => return Some((decode_text(&bytes), rest.as_str())),
             '\\' => match rest.next()? {
                 'a' => 7,
                 'b' => 8,
@@ -84,8 +86,7 @@ fn quoted_path_at(text: &str) -> Option<(String, &str)> {
 
 /// A path as git prints it, which is all of the text. One with a quote, a backslash or a control
 /// character in it, and under `core.quotePath` one that is not ASCII, comes as a C string:
-/// `"src/\303\251.ts"`. `None` where it cannot be read: no policy can name a path that is not
-/// UTF-8.
+/// `"src/\303\251.ts"`. `None` where the text is neither kind.
 pub fn path_of(text: &str) -> Option<String> {
     if text.starts_with('"') {
         return quoted_path_at(text)
@@ -173,7 +174,10 @@ impl Diff {
     /// Reads `git diff -U0`: one entry per file header, one hunk per `@@`. An empty file added or
     /// deleted has a header and a mode line and nothing else, so the mode lines are read too.
     /// Every line of a file's content starts with `+`, `-` or a backslash, so one that starts
-    /// otherwise is git's own: a header this cannot read is an error, and never no change.
+    /// otherwise is git's own: a header this cannot read is an error, and never no change. A file
+    /// that changes type, as a link replaced by a file does, has two entries: deleted as the one
+    /// and added as the other. It is there before and after, so it is touched, and neither of
+    /// those.
     pub fn parse(text: &str) -> Result<Self, Unreadable> {
         let unreadable = |line: &str| Unreadable(line.to_owned());
         let mut touched: HashMap<String, Vec<Hunk>> = HashMap::new();
@@ -181,14 +185,15 @@ impl Diff {
         // The file's header, and its path once that is known.
         let mut header: Option<&str> = None;
         let mut current: Option<String> = None;
-        let mut in_hunks = false;
+        let (mut in_hunks, mut deleting) = (false, false);
         // Only on `\n`: a line of content may hold any other line break.
         for line in text.split('\n') {
             if let Some(sides) = line.strip_prefix(HEADER) {
                 if let (Some(before), None) = (header, &current) {
                     return Err(unreadable(before));
                 }
-                (header, current, in_hunks) = (Some(line), header_path_of(sides), false);
+                (header, current) = (Some(line), header_path_of(sides));
+                (in_hunks, deleting) = (false, false);
                 continue;
             }
             let Some(of) = header else {
@@ -212,15 +217,15 @@ impl Diff {
             };
             if let Some(hunk) = hunk_of(line) {
                 in_hunks = true;
-                if !deleted.contains(file) {
+                if !deleting {
                     touched.entry(file.to_owned()).or_default().push(hunk);
                 }
             } else if in_hunks {
                 // An added line may be `++ /dev/null`.
             } else if line.starts_with("deleted file mode") || line == "+++ /dev/null" {
                 deleted.insert(file.to_owned());
-                touched.remove(file);
-            } else if deleted.contains(file) {
+                deleting = true;
+            } else if deleting {
                 // Nothing more is asked of it.
             } else if line.starts_with("new file mode") {
                 added.insert(file.to_owned());
@@ -241,6 +246,11 @@ impl Diff {
             if hunks.is_empty() {
                 hunks.push(Hunk { start: 1, end: 1 });
             }
+        }
+        let retyped: Vec<String> = added.intersection(&deleted).cloned().collect();
+        for file in &retyped {
+            added.remove(file);
+            deleted.remove(file);
         }
         Ok(Self {
             touched,
@@ -362,6 +372,17 @@ diff --git a/z.ts b/z.ts
     }
 
     #[test]
+    fn a_file_that_changes_type_is_touched_and_neither_deleted_nor_added() {
+        let deleted = "diff --git a/l.ts b/l.ts\ndeleted file mode 120000\n--- a/l.ts\n+++ /dev/null\n@@ -1 +0,0 @@\n-x\n";
+        let added = "diff --git a/l.ts b/l.ts\nnew file mode 100644\n--- /dev/null\n+++ b/l.ts\n@@ -0,0 +1,3 @@\n+x\n";
+        for text in [format!("{deleted}{added}"), format!("{added}{deleted}")] {
+            let diff = Diff::parse(&text).unwrap();
+            assert_eq!(diff.touched["l.ts"], [Hunk { start: 1, end: 3 }]);
+            assert!(diff.deleted.is_empty() && diff.added.is_empty());
+        }
+    }
+
+    #[test]
     fn what_it_cannot_read_is_an_error_that_names_the_line() {
         for (text, line) in [
             (
@@ -378,12 +399,12 @@ diff --git a/z.ts b/z.ts
                 "diff --git c/a w/a",
             ),
             (
-                "diff --git \"a/\\351.ts\" \"b/\\351.ts\"\nnew file mode 100644\n",
-                "diff --git \"a/\\351.ts\" \"b/\\351.ts\"",
+                "diff --git \"a/\\8.ts\" \"b/\\8.ts\"\nnew file mode 100644\n",
+                "diff --git \"a/\\8.ts\" \"b/\\8.ts\"",
             ),
             (
-                "diff --git a/x \"b/\\351\"\nrename to \"\\351\"\n",
-                "rename to \"\\351\"",
+                "diff --git a/x \"b/y\\\"\"\nrename to \"y\n",
+                "rename to \"y",
             ),
             (
                 "\u{1b}[1mdiff --git a/x b/x\n",
@@ -406,7 +427,11 @@ diff --git a/z.ts b/z.ts
                 Some("\u{7}\u{8}\t\n\u{b}\u{c}\r\"\\\u{1}"),
             ),
             (r#""\342\200\250\357\273\277""#, Some("\u{2028}\u{feff}")),
-            (r#""\351""#, None),
+            (r#""\351""#, Some("\u{fffd}")),
+            (
+                r#""\360\237\222x\303\251\355\240\200\377""#,
+                Some("\u{fffd}x\u{e9}\u{fffd}\u{fffd}\u{fffd}\u{fffd}"),
+            ),
             (r#""\777""#, None),
             (r#""\8""#, None),
             (r#""open"#, None),

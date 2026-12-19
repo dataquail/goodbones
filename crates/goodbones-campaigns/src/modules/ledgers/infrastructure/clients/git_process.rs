@@ -21,14 +21,19 @@ const AMBIENT_GIT: [&str; 11] = [
 ];
 
 /// How git prints a path, whatever the configuration of whoever runs this: from the top of the
-/// repository, and quoted unless it is ASCII, so that no path holds a line break and one that is
-/// not UTF-8 is seen to be.
+/// repository, and quoted unless it is ASCII, so that no path holds a line break.
 const PATHS: [&str; 4] = ["-c", "core.quotePath=true", "-c", "diff.relative=false"];
 
-/// How it prints a diff, likewise: `Diff::parse` reads this form and no other.
-pub const DIFF: [&str; 10] = [
+/// How it prints a diff, likewise: `Diff::parse` reads this form and no other, and where the
+/// hunks fall is part of what the nudge answers. The values are git's own defaults. The algorithm
+/// is a flag because a file's attributes win over the configuration; the heuristic is not, since
+/// older gits refuse it.
+pub const DIFF: [&str; 14] = [
+    "-c",
+    "diff.indentHeuristic=true",
     "diff",
     "-U0",
+    "--diff-algorithm=myers",
     "--inter-hunk-context=0",
     "--no-color",
     "--no-ext-diff",
@@ -37,6 +42,7 @@ pub const DIFF: [&str; 10] = [
     "--dst-prefix=b/",
     "--submodule=short",
     "-M",
+    "-l1000",
 ];
 
 /// `git`, in `dir`, taking no lock it can do without.

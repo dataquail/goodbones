@@ -14,10 +14,13 @@ architecture campaigns status --changed [--base <ref>] [--json] [--hotfix "<reas
 It reads the working-tree diff against `HEAD`, or against `--base <ref>`. See
 [Commands](/goodbones/campaigns/running/cli/) for the flags.
 
-Your own git settings (`diff.noprefix`, `diff.renames`, `core.quotePath` and the like) don't change
-the answer. A file git treats as binary, or that `.gitattributes` marks `-diff`, counts as touched
-whole, because git doesn't say which lines changed. If the diff holds something the nudge can't
-read, such as a path that isn't UTF-8, it fails and names the line rather than passing.
+The nudge sets git's diff options itself, so your own (`diff.noprefix`, `diff.renames`,
+`diff.algorithm`, `core.quotePath` and the like) don't change the answer. If it can't read a file's
+header in the diff, it fails and names the line rather than passing.
+
+For a file git treats as binary, or that `.gitattributes` marks `-diff`, git doesn't say which lines
+changed. **Any edit to such a file counts as touching all of it**, so under `onTouch: paydown` an
+edit anywhere in it counts as editing every holdout it carries.
 
 ## Output
 

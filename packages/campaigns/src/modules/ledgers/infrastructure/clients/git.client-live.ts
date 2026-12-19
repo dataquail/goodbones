@@ -50,13 +50,19 @@ export const gitEnv = (): NodeJS.ProcessEnv => ({
 
 // How git prints a path, whatever the configuration of whoever runs this:
 // from the top of the repository, and quoted unless it is ASCII, so that no
-// path holds a line break and one that is not UTF-8 is seen to be.
+// path holds a line break.
 const PATHS = ["-c", "core.quotePath=true", "-c", "diff.relative=false"];
 
-// How it prints a diff, likewise: `parseDiff` reads this form and no other.
+// How it prints a diff, likewise: `parseDiff` reads this form and no other,
+// and where the hunks fall is part of what the nudge answers. The values are
+// git's own defaults. The algorithm is a flag because a file's attributes win
+// over the configuration; the heuristic is not, since older gits refuse it.
 const DIFF = [
+  "-c",
+  "diff.indentHeuristic=true",
   "diff",
   "-U0",
+  "--diff-algorithm=myers",
   "--inter-hunk-context=0",
   "--no-color",
   "--no-ext-diff",
@@ -65,6 +71,7 @@ const DIFF = [
   "--dst-prefix=b/",
   "--submodule=short",
   "-M",
+  "-l1000",
 ];
 
 const git = (repoRoot: string, args: ReadonlyArray<string>): string =>
@@ -251,7 +258,6 @@ export const fileSystemAt = (repoRoot: string, ref: string): FileSystem => {
   return {
     exists: (file) => ask(["cat-file", "-e"], file) !== null,
     readText: (file) => ask(["show"], file),
-    // A name that is not UTF-8 is none a ledger is read by.
     list: (dir) =>
       (ask(["ls-tree", "--name-only"], dir) ?? "")
         .split("\n")

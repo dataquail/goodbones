@@ -72,6 +72,10 @@ fn main() -> ExitCode {
         stopwatch: Arc::new(StopwatchLive),
     };
 
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the composition root hands the server its stdin"
+    )]
     let first = match transport::until_initialize(&mut std::io::stdin().lock()) {
         Ok(first) => first,
         Err(error) => {

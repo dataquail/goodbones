@@ -82,6 +82,8 @@ string_slice = "deny"
 todo = "deny"
 unimplemented = "deny"
 unreachable = "deny"
+# Denied by `check:rust` over the libraries and the bins: clippy has no exemption for tests.
+disallowed_methods = "allow"
 
 # QuickJS counts its stack in bytes, and unoptimized C spends several times as many on a frame:
 # a test would meet a shallower recursion than the shipped bin allows.

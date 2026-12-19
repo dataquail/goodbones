@@ -1,5 +1,10 @@
 //! The repository on disk, through the core's walker.
 
+#![expect(
+    clippy::disallowed_methods,
+    reason = "this is the adapter that reads the disk"
+)]
+
 use std::path::{Path, PathBuf};
 
 use goodbones_core::infrastructure::walk::list_workspace_projects;

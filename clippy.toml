@@ -3,3 +3,24 @@ allow-unwrap-in-tests = true
 allow-expect-in-tests = true
 allow-panic-in-tests = true
 allow-indexing-slicing-in-tests = true
+
+# What reads the disk or holds the process's streams without naming `std::fs` or `std::process`,
+# so `crates/architecture.yaml` cannot see it. The workspace allows the lint (Cargo.toml) and
+# `check:rust` denies it over the libraries and the bins alone, so a test may use them. An adapter
+# says `expect` beside its reason.
+disallowed-methods = [
+    { path = "std::path::Path::canonicalize", reason = "it reads the disk: take the port" },
+    { path = "std::path::Path::exists", reason = "it reads the disk: take the port" },
+    { path = "std::path::Path::is_dir", reason = "it reads the disk: take the port" },
+    { path = "std::path::Path::is_file", reason = "it reads the disk: take the port" },
+    { path = "std::path::Path::is_symlink", reason = "it reads the disk: take the port" },
+    { path = "std::path::Path::metadata", reason = "it reads the disk: take the port" },
+    { path = "std::path::Path::read_dir", reason = "it reads the disk: take the port" },
+    { path = "std::path::Path::read_link", reason = "it reads the disk: take the port" },
+    { path = "std::path::Path::symlink_metadata", reason = "it reads the disk: take the port" },
+    { path = "std::path::Path::try_exists", reason = "it reads the disk: take the port" },
+    { path = "std::path::absolute", reason = "it reads the working directory: take the port" },
+    { path = "std::io::stderr", reason = "the host says what a reader sees: return a value" },
+    { path = "std::io::stdin", reason = "the host reads what is asked: take an argument" },
+    { path = "std::io::stdout", reason = "the host says what a reader sees, and the language server's is the protocol's" },
+]

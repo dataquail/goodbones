@@ -1,8 +1,99 @@
 #![forbid(unsafe_code)]
-//! The TypeScript language pack, over oxc.
-//!
-//! A skeleton: ADR 3 (`docs/adr/0003-a-rust-engine.md`) says what this crate holds and which
-//! crates it may name. The sub-issues of epic #162 fill it in.
+//! The TypeScript language pack, over oxc: the facts `packages/typescript/src/extractor.ts`
+//! reads, parsed with `oxc_parser` at the version paired with the oracle's `oxc-parser`, and the
+//! targets `resolver.ts` resolves, through `unrs_resolver`, the crate its `unrs-resolver` binds.
+//! ADR 3 (`docs/adr/0003-a-rust-engine.md`): this pack answers exactly as the TypeScript one does,
+//! including where that looks wrong.
 
-// The crates ADR 3 lets this one name, named until the code that uses them lands.
-use goodbones_core as _;
+mod extract;
+mod resolve;
+mod svelte;
+
+use goodbones_core::kernel::errors::ScopeInvalid;
+use goodbones_core::kernel::facts::{BindingKind, DeclarationKind};
+use goodbones_core::kernel::js_regex::JsRegex;
+use goodbones_core::ports::{ExportFix, FactExtractor, Language, ModuleResolver, ResolveScope};
+
+pub use extract::{
+    EdgeForm, ReadBinding, ReadEdge, ReadExportSite, ReadFacts, ReadMemberSite,
+    TypescriptFactExtractor, facts_of_text, read_text, source_facts_of,
+};
+pub use resolve::{
+    TYPESCRIPT, TypescriptModuleResolver, TypescriptScopeOptions, decode_typescript_scope_options,
+    make_module_resolver, npm_package_of,
+};
+pub use svelte::{is_svelte_component, script_of_svelte_component};
+
+/// TypeScript, as one language pack behind the core's `Language` port. A host constructs it
+/// once, at its composition root.
+#[derive(Debug, Clone)]
+pub struct TypescriptLanguage {
+    extensions: Vec<String>,
+    ignored_files: Vec<JsRegex>,
+    package_markers: Vec<String>,
+    source_roots: Vec<String>,
+    extractor: TypescriptFactExtractor,
+}
+
+/// The pack, as `typescriptLanguage()` builds it. The `syntax` matcher a campaign's `syntax`
+/// term needs is #172's.
+pub fn typescript_language() -> TypescriptLanguage {
+    let owned = |list: &[&str]| list.iter().map(|one| (*one).to_owned()).collect();
+
+    TypescriptLanguage {
+        extensions: owned(&[".ts", ".tsx", ".mts", ".cts", ".svelte"]),
+        // A declaration file states types, not code; no linter visits one.
+        ignored_files: JsRegex::new(r"\.d\.[cm]?ts$").into_iter().collect(),
+        package_markers: owned(&["package.json"]),
+        source_roots: owned(&["src"]),
+        extractor: TypescriptFactExtractor,
+    }
+}
+
+impl Language for TypescriptLanguage {
+    fn id(&self) -> &str {
+        TYPESCRIPT
+    }
+
+    fn extensions(&self) -> &[String] {
+        &self.extensions
+    }
+
+    fn ignored_files(&self) -> &[JsRegex] {
+        &self.ignored_files
+    }
+
+    fn package_markers(&self) -> &[String] {
+        &self.package_markers
+    }
+
+    fn source_roots(&self) -> &[String] {
+        &self.source_roots
+    }
+
+    fn extractor(&self) -> &dyn FactExtractor {
+        &self.extractor
+    }
+
+    fn fixes(&self) -> &[ExportFix] {
+        &[ExportFix::SubpathNamespaceImport]
+    }
+
+    // TypeScript produces every kind, so no manifest that loads in the oracle is refused.
+    fn binding_kinds(&self) -> &[BindingKind] {
+        &BindingKind::ALL
+    }
+
+    fn declaration_kinds(&self) -> &[DeclarationKind] {
+        &DeclarationKind::ALL
+    }
+
+    fn make_resolver(
+        &self,
+        repo_root: &str,
+        scope: &ResolveScope,
+    ) -> Result<Box<dyn ModuleResolver>, ScopeInvalid> {
+        make_module_resolver(repo_root, std::slice::from_ref(scope))
+            .map(|resolver| Box::new(resolver) as Box<dyn ModuleResolver>)
+    }
+}

@@ -1,4 +1,5 @@
 import {
+  cpSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -112,6 +113,18 @@ export const createRepo = (options: RepoOptions = {}): Repo => {
       rmSync(at(file), { force: true, recursive: true });
     },
     dispose: () => {
+      // Dev-only: `E2E_KEEP_FIXTURES=<dir>` copies each fixture there, as it stands when its
+      // scenario ends, for the Rust engine's differential tests (epic #162). Unset, nothing
+      // changes.
+      const keep = process.env.E2E_KEEP_FIXTURES;
+
+      if (keep !== undefined && keep !== "") {
+        cpSync(root, path.join(keep, path.basename(root)), {
+          recursive: true,
+          verbatimSymlinks: true,
+        });
+      }
+
       rmSync(root, { force: true, recursive: true });
     },
   };

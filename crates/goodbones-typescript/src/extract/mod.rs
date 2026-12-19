@@ -1,0 +1,117 @@
+//! The facts, read out of one source text, as `packages/typescript/src/extractor.ts` reads them.
+
+mod exports;
+mod names;
+mod read;
+
+use goodbones_core::kernel::facts::{Binding, ExportSite, MemberSite, SourceFacts};
+use goodbones_core::ports::FactExtractor;
+use oxc_allocator::Allocator;
+use oxc_parser::{ParseOptions, Parser};
+use oxc_span::SourceType;
+
+pub use read::{
+    EdgeForm, ReadBinding, ReadEdge, ReadExportSite, ReadFacts, ReadMemberSite, read_program,
+};
+
+use crate::svelte::{is_svelte_component, script_of_svelte_component};
+
+/// The grammar the oracle parses with: `lang: "tsx"` for a `.tsx` file and `lang: "ts"` for
+/// every other, `.js`, `.mts`, `.cts` and `.svelte` included. oxc-parser's napi binding maps a
+/// `lang` to an unambiguous module kind.
+fn source_type_of(file: &str) -> SourceType {
+    let ts = SourceType::unambiguous().with_typescript(true);
+
+    if file.ends_with(".tsx") {
+        ts.with_jsx(true)
+    } else {
+        ts
+    }
+}
+
+/// Parses one text and reads its facts with the spans they came from. A syntax error does not
+/// fail: oxc returns what it could recover, an empty program when it could not, and that is
+/// read as it stands. A Svelte component is read through its script blocks alone.
+pub fn read_text(file: &str, text: &str) -> ReadFacts {
+    let script;
+    let source = if is_svelte_component(file) {
+        script = script_of_svelte_component(text);
+        script.as_str()
+    } else {
+        text
+    };
+
+    let allocator = Allocator::default();
+    let parsed = Parser::new(&allocator, source, source_type_of(file))
+        .with_options(ParseOptions {
+            preserve_parens: false,
+            ..ParseOptions::default()
+        })
+        .parse();
+
+    read_program(&parsed.program)
+}
+
+/// The facts with the spans stripped: one entry per specifier, in the order first written,
+/// carrying every binding pulled across it.
+pub fn source_facts_of(file: &str, read: &ReadFacts) -> SourceFacts {
+    let mut facts = SourceFacts::default();
+
+    for edge in &read.edges {
+        let found = facts
+            .bindings
+            .entry(edge.specifier.clone())
+            .or_insert_with(|| {
+                facts.specifiers.push(edge.specifier.clone());
+                Vec::new()
+            });
+
+        // A form that binds no name carries no `local`.
+        found.extend(edge.bindings.iter().map(|binding| Binding {
+            symbol: binding.symbol.clone(),
+            kind: binding.kind,
+            local: (!binding.local.is_empty()).then(|| binding.local.clone()),
+        }));
+    }
+
+    facts.member_sites = read
+        .member_sites
+        .iter()
+        .map(|site| MemberSite {
+            file: file.to_owned(),
+            subject: site.subject,
+            name: site.name.clone(),
+            in_: site.in_.clone(),
+            declares: site.declares,
+        })
+        .collect();
+
+    facts.export_sites = read
+        .export_sites
+        .iter()
+        .map(|site| ExportSite {
+            file: file.to_owned(),
+            name: site.name.clone(),
+            kind: site.kind,
+            declares: site.declares,
+            reexport: site.reexport,
+        })
+        .collect();
+
+    facts
+}
+
+/// Parses one text and returns its facts, as `factsOfText` does.
+pub fn facts_of_text(file: &str, text: &str) -> SourceFacts {
+    source_facts_of(file, &read_text(file, text))
+}
+
+/// The extractor the pack hands the core.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct TypescriptFactExtractor;
+
+impl FactExtractor for TypescriptFactExtractor {
+    fn facts_of(&self, file: &str, text: &str) -> SourceFacts {
+        facts_of_text(file, text)
+    }
+}

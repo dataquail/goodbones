@@ -35,6 +35,7 @@
     "schema:manifest": "pnpm run build:packages && node scripts/emit-manifest-schema.mjs",
     "check": "tsc -b tsconfig.json",
     "check:effect": "node scripts/check-effect-diagnostics.mjs",
+    "parity:ts-pack": "node scripts/rust-parity/ts-pack-parity.mjs",
     "check:rust": "cargo fmt --check && cargo clippy --workspace --all-targets --locked -- -D warnings && cargo test --workspace --locked",
     "precommit": "nx run-many -t lint test check && pnpm run check:rust",
     "prettier": "prettier --ignore-unknown '**/*'",

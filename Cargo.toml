@@ -23,11 +23,20 @@ goodbones-typescript = { path = "crates/goodbones-typescript" }
 goodbones-rust = { path = "crates/goodbones-rust" }
 jsonschema = { version = "=0.66.1", default-features = false }
 indexmap = { version = "=2.15.0", features = ["serde"] }
+# The oxc crates move with the `oxc-parser` npm package the TypeScript pack pins, and
+# `unrs_resolver` with the `unrs-resolver` one (AGENTS.md).
+oxc_allocator = "=0.154.0"
+oxc_ast = "=0.154.0"
+oxc_ast_visit = "=0.154.0"
+oxc_parser = "=0.154.0"
+oxc_span = "=0.154.0"
 regress = "=0.12.0"
 saphyr-parser = "=0.4.1"
 serde = { version = "=1.0.230", features = ["derive"] }
 serde_json = { version = "=1.0.157", features = ["preserve_order"] }
 thiserror = "=2.0.21"
+unrs_resolver = { version = "=1.12.2", default-features = false }
+tempfile = "=3.27.0"
 unicode-ident = "=1.0.27"
 
 [workspace.lints.rust]

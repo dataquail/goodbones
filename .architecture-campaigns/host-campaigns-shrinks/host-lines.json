@@ -225,7 +225,7 @@
     "packages/campaigns/src/modules/ledgers/infrastructure/clients/git.client-live": {
       "entered": "2026-10-25T14:51:01.887Z",
       "initial": 203,
-      "recorded": 350,
+      "recorded": 355,
       "improved": 0,
       "closed": null,
       "lastImproved": "2026-10-25T14:51:01.887Z"
@@ -391,6 +391,14 @@
       "from": 68,
       "to": 86,
       "reason": "A base side that cannot be written is not kept, rather than failing the nudge, and one is renamed into place so that none is read half written (second review of #243)."
+    },
+    {
+      "sector": "packages/campaigns/src/modules/ledgers/infrastructure/clients/git.client-live",
+      "at": "2026-12-21T15:03:38.894Z",
+      "by": "zweidenbach@gmail.com",
+      "from": 350,
+      "to": 355,
+      "reason": "The settings that change what git log prints pinned on the log, as the diff's are, so history reads one log whatever git is set to (#239)."
     }
   ]
 }

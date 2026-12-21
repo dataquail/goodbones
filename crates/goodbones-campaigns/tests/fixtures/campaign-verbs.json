@@ -242,7 +242,7 @@
         ],
         "status": 1,
         "stdout": "",
-        "stderr": "\nobjectives concede needs --reason <text>: growth is recorded with why, or not at all.\n",
+        "stderr": "\n--reason needs a value\n",
         "wrote": {}
       },
       {
@@ -2692,9 +2692,9 @@
           "--json",
           "src"
         ],
-        "status": 0,
-        "stdout": "{\n  \"version\": 1,\n  \"campaigns\": [\n    {\n      \"id\": \"one\",\n      \"title\": \"A campaign\",\n      \"count\": 4,\n      \"progress\": 0,\n      \"steps\": 0,\n      \"objectives\": [\n        {\n          \"id\": \"throws\",\n          \"phase\": null,\n          \"initial\": 2,\n          \"allowed\": 0,\n          \"count\": 2,\n          \"cleared\": 0,\n          \"closed\": 0,\n          \"entered\": 0,\n          \"progress\": 0,\n          \"lastCleared\": null,\n          \"concessions\": 0,\n          \"complete\": false,\n          \"ledgered\": false\n        },\n        {\n          \"id\": \"again\",\n          \"phase\": null,\n          \"initial\": 2,\n          \"allowed\": 0,\n          \"count\": 2,\n          \"cleared\": 0,\n          \"closed\": 0,\n          \"entered\": 0,\n          \"progress\": 0,\n          \"lastCleared\": null,\n          \"concessions\": 0,\n          \"complete\": false,\n          \"ledgered\": false\n        }\n      ],\n      \"phases\": [],\n      \"sectors\": [\n        {\n          \"name\": \"scope\",\n          \"phase\": null,\n          \"reached\": null,\n          \"files\": 2,\n          \"position\": 0,\n          \"residue\": {\n            \"throws\": 2,\n            \"again\": 2\n          },\n          \"stalled\": false\n        }\n      ],\n      \"legacy\": {\n        \"files\": 0,\n        \"holdouts\": 0\n      },\n      \"plan\": {\n        \"refined\": [],\n        \"changed\": [],\n        \"unreceipted\": []\n      },\n      \"stalled\": false,\n      \"complete\": false,\n      \"onComplete\": \"keep\",\n      \"ledgered\": false\n    },\n    {\n      \"id\": \"two\",\n      \"title\": \"A campaign\",\n      \"count\": 2,\n      \"progress\": 0,\n      \"steps\": 0,\n      \"objectives\": [\n        {\n          \"id\": \"throws\",\n          \"phase\": null,\n          \"initial\": 2,\n          \"allowed\": 0,\n          \"count\": 2,\n          \"cleared\": 0,\n          \"closed\": 0,\n          \"entered\": 0,\n          \"progress\": 0,\n          \"lastCleared\": null,\n          \"concessions\": 0,\n          \"complete\": false,\n          \"ledgered\": false\n        }\n      ],\n      \"phases\": [],\n      \"sectors\": [\n        {\n          \"name\": \"scope\",\n          \"phase\": null,\n          \"reached\": null,\n          \"files\": 2,\n          \"position\": 0,\n          \"residue\": {\n            \"throws\": 2\n          },\n          \"stalled\": false\n        }\n      ],\n      \"legacy\": {\n        \"files\": 0,\n        \"holdouts\": 0\n      },\n      \"plan\": {\n        \"refined\": [],\n        \"changed\": [],\n        \"unreceipted\": []\n      },\n      \"stalled\": false,\n      \"complete\": false,\n      \"onComplete\": \"keep\",\n      \"ledgered\": false\n    }\n  ]\n}\n",
-        "stderr": "",
+        "status": 1,
+        "stdout": "",
+        "stderr": "\n--sector needs a value\n",
         "wrote": {}
       },
       {

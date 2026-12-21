@@ -405,6 +405,9 @@ impl<'v> CampaignVerbs<'v, '_> {
     }
 
     pub fn campaigns(&self) -> Result<CampaignAnswer<'v>, CliFailure> {
+        if let Some(flag) = self.argv.missing_value() {
+            return refused(format!("{flag} needs a value"));
+        }
         let Some(family) = self.family() else {
             return Ok(CampaignAnswer::NoCampaigns);
         };
@@ -437,6 +440,9 @@ impl<'v> CampaignVerbs<'v, '_> {
     }
 
     pub fn objectives(&self) -> Result<CampaignAnswer<'v>, CliFailure> {
+        if let Some(flag) = self.argv.missing_value() {
+            return refused(format!("{flag} needs a value"));
+        }
         let Some(family) = self.family() else {
             return Ok(CampaignAnswer::NoCampaigns);
         };

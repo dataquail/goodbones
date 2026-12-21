@@ -55,6 +55,8 @@ export const PARITY: ReadonlyArray<ParityEntry> = [
   ["a scalar objective"],
   // #228: what is kept and cannot be read, refused by both engines in the same words.
   ["a stored file that cannot be read"],
+  // #233: a value flag with no value, refused by both engines in the same words.
+  ["a value flag without its value"],
   // #170: the Rust pack, which only this engine carries; the TypeScript bin skips these.
   ["a Cargo workspace"],
   ["baseline round trip (rust)"],

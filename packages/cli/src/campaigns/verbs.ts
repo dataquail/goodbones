@@ -56,6 +56,32 @@ const VALUE_FLAGS = [
   "--hotfix",
 ] as const;
 
+// The first value flag with no value after it: missing, or another `--flag`.
+// Read as absent, `--base --main` would compare with HEAD and pass the gate,
+// so it is refused instead. A flag's value is stepped over, so `--reason --by`
+// names `--reason` alone.
+const missingValueOf = (argv: ReadonlyArray<string>): string | undefined => {
+  for (let at = 0; at < argv.length; at += 1) {
+    const one = argv[at] ?? "";
+
+    if (!(VALUE_FLAGS as ReadonlyArray<string>).includes(one)) continue;
+
+    const value = argv[at + 1];
+
+    if (value === undefined || value.startsWith("--")) return one;
+
+    at += 1;
+  }
+
+  return undefined;
+};
+
+const refuseMissingValue = (argv: ReadonlyArray<string>): Effect.Effect<void, CliFailure> => {
+  const flag = missingValueOf(argv);
+
+  return flag === undefined ? Effect.void : Effect.fail(fail(`${flag} needs a value`));
+};
+
 // The verbs the family shipped with, refused by name: each has a new name
 // or no place.
 const RETIRED: Readonly<Record<string, string>> = {
@@ -207,6 +233,8 @@ const objectiveFor = (
 export const objectives = (context: VerbContext): Effect.Effect<void, CliFailure> =>
   Effect.gen(function* () {
     const { argv, defaultRoots, policy } = context;
+
+    yield* refuseMissingValue(argv);
 
     const parsed = objectiveArgsOf(
       argv,
@@ -462,6 +490,8 @@ export const objectives = (context: VerbContext): Effect.Effect<void, CliFailure
 export const campaigns = (context: VerbContext): Effect.Effect<void, CliFailure> =>
   Effect.gen(function* () {
     const { argv, defaultRoots, policy } = context;
+
+    yield* refuseMissingValue(argv);
 
     const parsed = campaignArgsOf(
       argv,

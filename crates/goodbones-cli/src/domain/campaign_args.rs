@@ -55,6 +55,23 @@ impl<'a> Argv<'a> {
             .filter(|value| !value.starts_with("--"))
     }
 
+    /// The first value flag with no value after it: missing, or another `--flag`. Read as
+    /// absent, `--base --main` would compare with HEAD and pass the gate, so it is refused
+    /// instead. A flag's value is stepped over, so `--reason --by` names `--reason` alone.
+    pub fn missing_value(self) -> Option<&'a str> {
+        let mut rest = self.0.iter();
+        while let Some(one) = rest.next() {
+            if !VALUE_FLAGS.contains(&one.as_str()) {
+                continue;
+            }
+            match rest.next() {
+                Some(value) if !value.starts_with("--") => {}
+                _ => return Some(one.as_str()),
+            }
+        }
+        None
+    }
+
     /// `--holdouts`, or its older name, as a list.
     pub fn holdouts(self) -> Option<Vec<String>> {
         let named = self.flag("--holdouts").or_else(|| self.flag("--entries"))?;
@@ -211,6 +228,33 @@ mod tests {
             parse(&["prune", "src"]).subcommand.as_deref(),
             Some("prune")
         );
+    }
+
+    #[test]
+    fn a_value_flag_without_its_value_is_named() {
+        let missing = |line: &[&str]| Argv(&argv(line)).missing_value().map(str::to_owned);
+        assert_eq!(
+            missing(&["status", "--changed", "--base", "--main"]).as_deref(),
+            Some("--base")
+        );
+        assert_eq!(
+            missing(&["concede", "--reason"]).as_deref(),
+            Some("--reason")
+        );
+        assert_eq!(
+            missing(&["--reason", "--by", "me"]).as_deref(),
+            Some("--reason")
+        );
+        assert_eq!(
+            missing(&["--by", "me", "--since"]).as_deref(),
+            Some("--since")
+        );
+        assert_eq!(
+            missing(&["--by", "me", "--by", "--json"]).as_deref(),
+            Some("--by")
+        );
+        assert_eq!(missing(&["--base", "-x", "--json", "src"]), None);
+        assert_eq!(missing(&["--json", "--changed"]), None);
     }
 
     #[test]

@@ -6,7 +6,8 @@
     reason = "a base tree is a folder on the disk"
 )]
 
-use std::path::Path;
+use std::collections::BTreeSet;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
 use goodbones_core::kernel::js_text::decode_text;
@@ -40,10 +41,46 @@ impl GitLive {
             Err(failed())
         }
     }
+
+    /// Where the tool runs, as `git rev-parse` says it: `--show-prefix` is empty at the top of the
+    /// repository, and else the folders down from it, each ending in `/`. Only the line's own end
+    /// is dropped, since a folder's name may end in a space.
+    fn place(&self, asked: &str) -> Result<String, GitFailed> {
+        let mut said = self.ask(&["rev-parse", asked])?;
+        if said.ends_with('\n') {
+            said.pop();
+        }
+        Ok(said)
+    }
+
+    /// The configuration that turns off every filter a `.gitattributes` may name (git-lfs is one),
+    /// for the files of a commit that are laid out to be resolved through and not read. Empty
+    /// where none is set up, which git says by failing.
+    fn without_filters(&self) -> Vec<String> {
+        let keys = self
+            .ask(&[
+                "config",
+                "--null",
+                "--name-only",
+                "--get-regexp",
+                r"^filter\.",
+            ])
+            .unwrap_or_default();
+        let drivers: BTreeSet<&str> = keys
+            .split('\0')
+            .filter_map(|key| key.rsplit_once('.'))
+            .map(|(driver, _)| driver)
+            .filter(|driver| driver.contains('.'))
+            .collect();
+        drivers
+            .into_iter()
+            .flat_map(|driver| ["smudge=", "process=", "required=false"].map(|set| (driver, set)))
+            .flat_map(|(driver, set)| ["-c".to_owned(), format!("{driver}.{set}")])
+            .collect()
+    }
 }
 
-/// A commit's tree. Git reads a path from the top of its repository, whichever folder the tool
-/// runs in.
+/// A commit's tree, from the folder the tool runs in: `./` is what says so to git.
 struct GitTree<'g> {
     git: &'g GitLive,
     commit: &'g str,
@@ -51,7 +88,7 @@ struct GitTree<'g> {
 
 impl GitTree<'_> {
     fn named(&self, path: &str) -> String {
-        format!("{}:{path}", self.commit)
+        format!("{}:./{path}", self.commit)
     }
 }
 
@@ -67,7 +104,10 @@ impl FileSystem for GitTree<'_> {
     }
 
     fn list(&self, dir: &str) -> Vec<String> {
-        let listed = self.git.ask(&["ls-tree", "--name-only", &self.named(dir)]);
+        let named = self.named(dir);
+        let listed = self
+            .git
+            .ask(&["ls-tree", "--full-tree", "--name-only", &named]);
         let mut names: Vec<String> = listed
             .unwrap_or_default()
             .split('\n')
@@ -133,39 +173,51 @@ impl GitClient for GitLive {
             .prefix("goodbones-base-")
             .tempdir()
             .map_err(|error| failed(&format!("mkdtemp: {error}")))?;
-        let root = folder
+        let tree = folder
             .path()
             .canonicalize()
-            .map_err(|error| failed(&format!("realpath: {error}")))?;
-
-        let named = format!("git archive {commit}");
-        let mut archive = git(&self.repo_root)
-            .args(["archive", "--format=tar", commit])
-            .stdout(Stdio::piped())
-            .spawn()
-            .map_err(|_| failed(&named))?;
-        // `tar` without `-P` writes under the folder alone: it refuses an absolute path, a `..`
-        // and a path through a link it has just made.
-        let extracted = archive.stdout.take().map(|out| {
-            Command::new("tar")
-                .args(["-x", "-f", "-", "-C"])
-                .arg(&root)
-                .env_remove("TAR_OPTIONS")
-                .stdin(Stdio::from(out))
-                .stdout(Stdio::null())
-                .stderr(Stdio::null())
-                .status()
-        });
-        // Waited for whatever `tar` did: its end of the pipe is closed by now.
-        let archived = archive.wait().is_ok_and(|status| status.success());
-        if !matches!(extracted, Some(Ok(status)) if status.success()) {
-            return Err(failed(&format!("{named} | tar -x")));
+            .map_err(|error| failed(&format!("realpath: {error}")))?
+            .join("tree");
+        // Below the top of the repository the whole commit is laid out: a tsconfig extends one
+        // above the manifest's folder, and a package may be installed there. What is outside the
+        // folder is laid out without its filters, so that one that fails there fails nothing here.
+        let prefix = self.place("--show-prefix")?;
+        let top = if prefix.is_empty() {
+            self.repo_root.clone()
+        } else {
+            self.place("--show-toplevel")?
+        };
+        let bare = if prefix.is_empty() {
+            Vec::new()
+        } else {
+            self.without_filters()
+        };
+        std::fs::create_dir(&tree).map_err(|error| failed(&format!("mkdir: {error}")))?;
+        lay_out(&top, commit, &tree, &bare, None)?;
+        // The folder's own files again, as its filters have them. Asked for from the top, since
+        // git run in the folder would match the attributes against paths without its name; and
+        // only if the commit has it, since git fails on a path that matches nothing.
+        let held = || self.ask(&["cat-file", "-e", &format!("{commit}:./")]);
+        if !bare.is_empty() && held().is_ok() {
+            let own = format!(":(top,literal){}", prefix.trim_end_matches('/'));
+            lay_out(&top, commit, &tree, &[], Some(&own))?;
         }
-        if !archived {
-            return Err(failed(&named));
+        let mut at = PathBuf::new();
+        for name in std::iter::once("").chain(prefix.split_terminator('/')) {
+            at.push(name);
+            let here = tree.join(&at);
+            // A link would lead out of the tree, and into what is not the commit's.
+            if here.symlink_metadata().is_ok_and(|one| one.is_symlink()) {
+                let link = format!("cd {}, a symbolic link at {commit}", at.display());
+                return Err(failed(&link));
+            }
+            // The folder may be newer than the commit.
+            std::fs::create_dir_all(&here).map_err(|error| failed(&format!("mkdir: {error}")))?;
+            link_modules(&Path::new(&top).join(&at), &here)
+                .map_err(|error| failed(&format!("ln: {error}")))?;
         }
-
-        link_modules(&self.repo_root, &root).map_err(|error| failed(&format!("ln: {error}")))?;
+        // Collected again, to end in no `/`.
+        let root: PathBuf = tree.join(&at).components().collect();
         Ok(MaterializedTree {
             root: root.to_string_lossy().into_owned(),
             kept: Box::new(folder),
@@ -183,6 +235,7 @@ impl GitClient for GitLive {
             .map(|since| format!("{since}..HEAD"));
         let mut args = vec![
             "log",
+            "--relative",
             "--reverse",
             "--format=%x00%H%x09%aI%x09%s",
             "--name-only",
@@ -208,19 +261,70 @@ impl GitClient for GitLive {
     }
 }
 
-/// The repository's `node_modules` beside a tree that has none of its own.
-fn link_modules(repo_root: &str, tree: &Path) -> std::io::Result<()> {
-    let (modules, link) = (
-        Path::new(repo_root).join("node_modules"),
-        tree.join("node_modules"),
-    );
-    if !modules.exists() || link.exists() {
+/// What a commit holds, or what it holds under one pathspec, laid out in a folder that is there,
+/// by way of an archive beside it. git writes the archive to a file and tar reads that,
+/// rather than one piped to the other: a tar may stop at the marker that ends an archive, and git,
+/// still writing the padding after it, would be killed and seem to have failed.
+fn lay_out(
+    top: &str,
+    commit: &str,
+    into: &Path,
+    config: &[String],
+    only: Option<&str>,
+) -> Result<(), GitFailed> {
+    let archive = into.with_extension("tar");
+    let named = Path::new("..").join(archive.file_name().unwrap_or_default());
+    let failed = |what: &str| GitFailed::Command(what.to_owned());
+    let asked = format!("git archive {commit}");
+    let archived = git(top)
+        .args(config)
+        .args(["archive", "--format=tar", "-o"])
+        .arg(&archive)
+        .arg(commit)
+        .args(only)
+        .stdout(Stdio::null())
+        .status();
+    if !archived.is_ok_and(|status| status.success()) {
+        return Err(failed(&asked));
+    }
+    // `tar` without `-P` writes under the folder alone: it refuses an absolute path, a `..` and a
+    // path through a link it has just made. Named relative to the folder: some tars read `C:` as
+    // a host.
+    let extracted = Command::new("tar")
+        .args(["-x", "-f"])
+        .arg(named)
+        .current_dir(into)
+        .env_remove("TAR_OPTIONS")
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status();
+    if !extracted.is_ok_and(|status| status.success()) {
+        return Err(failed(&format!("{asked}, tar -x")));
+    }
+    std::fs::remove_file(archive).map_err(|error| failed(&format!("rm: {error}")))
+}
+
+/// A folder's `node_modules` in the checkout, beside that folder's copy. One the commit holds is
+/// the commit's. If that is a link with nothing behind it, because it led out of the repository or
+/// to what git does not track, it is made to lead where it does from the checkout.
+fn link_modules(checkout: &Path, copy: &Path) -> std::io::Result<()> {
+    let entry = copy.join("node_modules");
+    let modules = match entry.symlink_metadata() {
+        Ok(held) if !held.is_symlink() || entry.exists() => return Ok(()),
+        Ok(_) => checkout.join(std::fs::read_link(&entry)?),
+        Err(_) => checkout.join("node_modules"),
+    };
+    if !modules.exists() {
         return Ok(());
     }
+    if entry.symlink_metadata().is_ok() {
+        std::fs::remove_file(&entry)?;
+    }
     #[cfg(unix)]
-    return std::os::unix::fs::symlink(modules, link);
+    return std::os::unix::fs::symlink(modules, entry);
     #[cfg(windows)]
-    return std::os::windows::fs::symlink_dir(modules, link);
+    return std::os::windows::fs::symlink_dir(modules, entry);
 }
 
 #[cfg(test)]
@@ -618,5 +722,218 @@ mod tests {
         // The link went, and not what it named.
         assert!(repo.0.path().join("node_modules/dep/index.js").exists());
         assert!(live.materialize(&"0".repeat(40)).is_err());
+    }
+
+    /// A repository whose manifest's folder is `FOLDER`, beside one its name matches as a glob.
+    const FOLDER: &str = "a b/[x]*é";
+    const BESIDE: &str = "a b/xyé";
+
+    fn below() -> (Repo, GitLive, String) {
+        let repo = Repo::new();
+        repo.write(".gitignore", "node_modules\n");
+        repo.write("tsconfig.base.json", "{}");
+        repo.write("lib/in.ts", "in\n");
+        for folder in [FOLDER, BESIDE] {
+            repo.write(&format!("{folder}/src/a.ts"), "1\n2\n");
+            repo.write(&format!("{folder}/src/out.ts"), "out\n");
+        }
+        let first = repo.commit("one");
+        let live = GitLive::new(&repo.0.path().join(FOLDER).to_string_lossy());
+        (repo, live, first)
+    }
+
+    #[test]
+    fn below_the_top_a_diff_is_the_folders_alone() {
+        let (repo, live, _) = below();
+        for folder in [FOLDER, BESIDE, "."] {
+            repo.write(&format!("{folder}/src/a.ts"), "1\n3\n");
+            repo.write(&format!("{folder}/src/new.ts"), "");
+        }
+        repo.run(&["add", "src"]);
+        repo.run(&["mv", "lib/in.ts", &format!("{FOLDER}/src/in.ts")]);
+        repo.run(&["mv", &format!("{FOLDER}/src/out.ts"), "lib/out.ts"]);
+
+        let plain = live.diff(None).unwrap();
+        let mut touched: Vec<&str> = plain.touched.keys().map(String::as_str).collect();
+        touched.sort_unstable();
+        assert_eq!(touched, ["src/a.ts", "src/in.ts", "src/new.ts"]);
+        assert_eq!(plain.touched["src/a.ts"], [Hunk { start: 2, end: 2 }]);
+        assert_eq!(plain.added, ["src/in.ts", "src/new.ts"]);
+        assert_eq!(plain.deleted, ["src/out.ts"]);
+        assert_eq!(live.diff(Some("main")).unwrap().touched, plain.touched);
+        for value in ["true", "false"] {
+            repo.run(&["config", "diff.relative", value]);
+            assert_eq!(live.diff(None).unwrap(), plain, "diff.relative={value}");
+        }
+    }
+
+    #[test]
+    fn below_the_top_a_tree_and_the_log_are_the_folders() {
+        let (repo, live, first) = below();
+        repo.write(&format!("{BESIDE}/src/a.ts"), "beside\n");
+        repo.commit("beside");
+        repo.write(&format!("{FOLDER}/src/a.ts"), "3\n");
+        repo.commit("two");
+
+        let tree = live.tree_at(&first);
+        assert_eq!(tree.read_text("src/a.ts").as_deref(), Ok("1\n2\n"));
+        assert!(tree.exists("src") && !tree.exists("lib/in.ts"));
+        assert_eq!(tree.list("src"), ["a.ts", "out.ts"]);
+        assert_eq!(tree.list(""), ["src"]);
+
+        let log = live.commits_touching(&["src/a.ts".to_owned()], None);
+        let log: Vec<(String, Vec<String>)> = log
+            .unwrap()
+            .into_iter()
+            .map(|one| (one.subject, one.files))
+            .collect();
+        let files = vec!["src/a.ts".to_owned()];
+        assert_eq!(
+            log,
+            [("one".to_owned(), files.clone()), ("two".to_owned(), files)]
+        );
+    }
+
+    #[test]
+    fn below_the_top_a_materialized_tree_holds_what_is_above_the_folder() {
+        let (repo, live, first) = below();
+        repo.write("node_modules/hoisted/index.js", "top");
+        repo.write("a b/node_modules/between/index.js", "between");
+        repo.write(&format!("{FOLDER}/node_modules/own/index.js"), "own");
+
+        let tree = live.materialize(&first).unwrap();
+        let root = PathBuf::from(&tree.root);
+        assert!(root.ends_with(FOLDER) && !tree.root.ends_with('/'));
+        for at in [
+            "src/a.ts",
+            "node_modules/own/index.js",
+            "../node_modules/between/index.js",
+            "../../node_modules/hoisted/index.js",
+            "../../tsconfig.base.json",
+        ] {
+            assert!(root.join(at).exists(), "{at}");
+        }
+        drop(tree);
+        assert!(!root.exists());
+        assert!(repo.0.path().join("node_modules/hoisted/index.js").exists());
+
+        // One that is committed is the commit's.
+        repo.write("a b/node_modules/between/index.js", "committed");
+        repo.run(&["add", "-f", "a b/node_modules"]);
+        let second = repo.commit("installed");
+        repo.write("a b/node_modules/between/index.js", "since");
+        let tree = live.materialize(&second).unwrap();
+        let between = Path::new(&tree.root).join("../node_modules/between/index.js");
+        assert_eq!(std::fs::read_to_string(between).unwrap(), "committed");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_folder_that_was_not_there_is_empty_and_one_that_was_a_link_is_refused() {
+        let repo = Repo::new();
+        let outside = tempfile::tempdir().unwrap();
+        repo.write("a.ts", "1\n");
+        let none = repo.commit("none");
+        std::os::unix::fs::symlink(outside.path(), repo.0.path().join("app")).unwrap();
+        let link = repo.commit("link");
+        std::fs::remove_file(repo.0.path().join("app")).unwrap();
+        repo.write("app/web/a.ts", "1\n");
+        repo.write("app/node_modules/dep/index.js", "");
+        repo.commit("folder");
+
+        let live = GitLive::new(&repo.0.path().join("app/web").to_string_lossy());
+        let tree = live.materialize(&none).unwrap();
+        assert_eq!(std::fs::read_dir(&tree.root).unwrap().count(), 0);
+        let refused = live.materialize(&link).map(|tree| tree.root);
+        assert!(refused.unwrap_err().to_string().contains("a symbolic link"));
+        assert_eq!(std::fs::read_dir(outside.path()).unwrap().count(), 0);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn below_the_top_only_the_folders_own_filters_run() {
+        let (repo, live, _) = below();
+        let attributes = "*.bin filter=my.big\n*.dat filter=stream\n";
+        repo.write(".gitattributes", attributes);
+        repo.write("media/a.bin", "pointer\n");
+        repo.write("media/a.dat", "pointer\n");
+        repo.write(&format!("{FOLDER}/in.bin"), "pointer\n");
+        let filtered = repo.commit("filtered");
+        // Each fails on a file outside, and the first answers for one inside.
+        let smudge = r#"case %f in media/*) exit 1;; esac; sed "s/^/real /""#;
+        for (key, value) in [
+            ("filter.my.big.smudge", smudge),
+            ("filter.my.big.required", "true"),
+            ("filter.stream.process", "false"),
+            ("filter.stream.required", "true"),
+        ] {
+            repo.run(&["config", key, value]);
+        }
+        let tree = live.materialize(&filtered).unwrap();
+        let text = |at: &str| std::fs::read_to_string(Path::new(&tree.root).join(at)).unwrap();
+        assert_eq!(text("in.bin"), "real pointer\n");
+        assert_eq!(text("../../media/a.bin"), "pointer\n");
+
+        repo.run(&["config", "filter.my.big.smudge", "false"]);
+        assert!(live.materialize(&filtered).is_err());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn the_folders_filters_run_wherever_they_are_named() {
+        let (repo, live, _) = below();
+        let own = format!("{FOLDER}/.gitattributes");
+        let layers = [
+            ("own.txt", own.as_str(), "own.txt"),
+            ("top.txt", ".gitattributes", "a?b/*/top.txt"),
+            ("info.txt", ".git/info/attributes", "a?b/*/info.txt"),
+        ];
+        for (file, attributes, pattern) in layers {
+            repo.write(attributes, &format!("{pattern} filter=up\n"));
+            repo.write(&format!("{FOLDER}/{file}"), "pointer\n");
+        }
+        let filtered = repo.commit("filtered");
+        repo.run(&["config", "filter.up.smudge", "sed s/pointer/real/"]);
+        let tree = live.materialize(&filtered).unwrap();
+        for (file, ..) in layers {
+            let text = std::fs::read_to_string(Path::new(&tree.root).join(file)).unwrap();
+            assert_eq!(text, "real\n", "{file}");
+        }
+
+        // A folder newer than the commit has no files for a filter to run on.
+        repo.write("newer/app/a.ts", "");
+        let newer = GitLive::new(&repo.0.path().join("newer/app").to_string_lossy());
+        let tree = newer.materialize(&filtered).unwrap();
+        assert_eq!(std::fs::read_dir(&tree.root).unwrap().count(), 0);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_committed_link_out_of_the_tree_leads_where_it_does_from_the_checkout() {
+        use std::os::unix::fs::symlink;
+
+        let (repo, live, _) = below();
+        let shared = tempfile::tempdir().unwrap();
+        std::fs::create_dir(shared.path().join("dep")).unwrap();
+        let name = shared.path().file_name().unwrap();
+        let top = repo.0.path();
+        symlink(Path::new("..").join(name), top.join("node_modules")).unwrap();
+        // Nothing is behind this one, there or here.
+        symlink("../nowhere", top.join("a b/node_modules")).unwrap();
+        let own = format!("{FOLDER}/node_modules");
+        symlink(Path::new("../../..").join(name), top.join(&own)).unwrap();
+        let literal = format!(":(literal){own}");
+        repo.run(&["add", "-f", "node_modules", "a b/node_modules", &literal]);
+        let linked = repo.commit("linked");
+        // With one set up, the folder's files are laid out twice.
+        repo.run(&["config", "filter.any.smudge", "cat"]);
+        for (live, up) in [(live, "../.."), (GitLive::new(&repo.root()), ".")] {
+            let tree = live.materialize(&linked).unwrap();
+            let root = Path::new(&tree.root).join(up);
+            assert!(root.join("node_modules/dep").is_dir());
+            assert!(Path::new(&tree.root).join("node_modules/dep").is_dir());
+            let nowhere = std::fs::read_link(root.join("a b/node_modules")).unwrap();
+            assert_eq!(nowhere, Path::new("../nowhere"));
+        }
     }
 }

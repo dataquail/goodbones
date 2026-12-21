@@ -41,6 +41,8 @@ pub struct MaterializedTree {
 }
 
 /// The repository's history, read and never written.
+/// Every path, given or answered, is relative to the manifest's folder, which may lie below the
+/// top of the git repository; what changes outside it is not seen.
 pub trait GitClient {
     /// The commit a ref names. A ref is resolved here first, and everything after is asked of the
     /// commit.
@@ -51,7 +53,8 @@ pub trait GitClient {
     /// read and lists nothing.
     fn tree_at<'g>(&'g self, commit: &'g str) -> Box<dyn FileSystem + 'g>;
     /// The tree at a commit, with the repository's `node_modules` linked beside it, so the packs
-    /// resolve as they would in the checkout.
+    /// resolve as they would in the checkout. Its root is the manifest's folder there, and what is
+    /// above that is there too.
     fn materialize(&self, commit: &str) -> Result<MaterializedTree, GitFailed>;
     /// The commits that touched any of the paths, oldest first; only those after `since`, when it
     /// is given.

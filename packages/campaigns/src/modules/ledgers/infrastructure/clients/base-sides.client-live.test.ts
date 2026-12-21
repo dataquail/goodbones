@@ -1,10 +1,22 @@
-import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import * as path from "node:path";
 
 import { describe, expect, it, onTestFinished } from "vitest";
 
 import { makeBaseSidesClientLive } from "./base-sides.client-live.js";
+import { gitEnv } from "./git.client-live.js";
 
 const scratch = (): string => {
   const root = realpathSync(mkdtempSync(path.join(tmpdir(), "goodbones-base-sides-")));
@@ -44,5 +56,77 @@ describe("makeBaseSidesClientLive", () => {
     writeFileSync(path.join(root, "node_modules/.cache/goodbones/base-abc.json"), "{ not json");
 
     expect(makeBaseSidesClientLive(root).read("abc")).toBeNull();
+  });
+
+  it("keeps a side for each folder of a repository, wherever it is checked out", () => {
+    const [top, moved] = [scratch(), scratch()];
+    const modules = path.join(top, "node_modules");
+    mkdirSync(modules);
+
+    for (const root of [top, moved]) {
+      execFileSync("git", ["init", "-q"], { cwd: root, env: gitEnv(), stdio: "ignore" });
+
+      for (const name of ["app", "web"]) {
+        mkdirSync(path.join(root, name));
+        symlinkSync(modules, path.join(root, name, "node_modules"), "dir");
+      }
+    }
+
+    makeBaseSidesClientLive(path.join(top, "app")).write("abc", side);
+
+    expect(makeBaseSidesClientLive(path.join(top, "app")).read("abc")).toEqual(side);
+    expect(makeBaseSidesClientLive(path.join(moved, "app")).read("abc")).toEqual(side);
+    expect(makeBaseSidesClientLive(path.join(top, "web")).read("abc")).toBeNull();
+    expect(makeBaseSidesClientLive(top).read("abc")).toBeNull();
+    // Nor is a side kept before the name held the folder read below the top.
+    makeBaseSidesClientLive(top).write("def", side);
+    expect(existsSync(path.join(modules, ".cache/goodbones/base-def.json"))).toBe(true);
+    expect(makeBaseSidesClientLive(path.join(top, "app")).read("def")).toBeNull();
+  });
+
+  it("keeps a side in the nearest node_modules above, and in none outside the repository", () => {
+    const outside = scratch();
+    const top = path.join(outside, "repo");
+    const app = path.join(top, "group/app");
+    const cache = ".cache/goodbones";
+    mkdirSync(app, { recursive: true });
+    mkdirSync(path.join(outside, "node_modules"));
+    execFileSync("git", ["init", "-q"], { cwd: top, env: gitEnv(), stdio: "ignore" });
+
+    makeBaseSidesClientLive(app).write("abc", side);
+    expect(readdirSync(path.join(outside, "node_modules"))).toEqual([]);
+
+    // A link above may lead out of the repository.
+    symlinkSync(path.join(outside, "node_modules"), path.join(top, "group/node_modules"), "dir");
+    mkdirSync(path.join(top, "node_modules"));
+    makeBaseSidesClientLive(app).write("abc", side);
+    expect(readdirSync(path.join(outside, "node_modules"))).toEqual([]);
+    expect(readdirSync(path.join(top, "node_modules", cache))).toHaveLength(1);
+    expect(makeBaseSidesClientLive(app).read("abc")).toEqual(side);
+    expect(makeBaseSidesClientLive(top).read("abc")).toBeNull();
+
+    mkdirSync(path.join(app, "node_modules"));
+    makeBaseSidesClientLive(app).write("def", side);
+    expect(readdirSync(path.join(app, "node_modules", cache))).toHaveLength(1);
+  });
+
+  it("keeps nothing where it cannot write, and leaves no draft behind", () => {
+    const root = scratch();
+    const modules = path.join(root, "node_modules");
+    mkdirSync(modules);
+    chmodSync(modules, 0o555);
+    const client = makeBaseSidesClientLive(root);
+    client.write("abc", side);
+    chmodSync(modules, 0o755);
+
+    // A folder is in the side's place, so it fails once the draft is written.
+    const cache = path.join(modules, ".cache/goodbones");
+    mkdirSync(path.join(cache, "base-def.json"), { recursive: true });
+    client.write("def", side);
+
+    expect(client.read("def")).toBeNull();
+    expect(readdirSync(cache).filter((name) => name !== "base-abc.json")).toEqual([
+      "base-def.json",
+    ]);
   });
 });

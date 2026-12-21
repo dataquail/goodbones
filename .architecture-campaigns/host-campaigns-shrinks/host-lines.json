@@ -217,7 +217,7 @@
     "packages/campaigns/src/modules/ledgers/infrastructure/clients/base-sides.client-live": {
       "entered": "2026-10-25T14:51:01.887Z",
       "initial": 28,
-      "recorded": 28,
+      "recorded": 86,
       "improved": 0,
       "closed": null,
       "lastImproved": "2026-10-25T14:51:01.887Z"
@@ -225,7 +225,7 @@
     "packages/campaigns/src/modules/ledgers/infrastructure/clients/git.client-live": {
       "entered": "2026-10-25T14:51:01.887Z",
       "initial": 203,
-      "recorded": 263,
+      "recorded": 350,
       "improved": 0,
       "closed": null,
       "lastImproved": "2026-10-25T14:51:01.887Z"
@@ -359,6 +359,38 @@
       "from": 262,
       "to": 263,
       "reason": "One more flag: which submodules git is told to ignore no longer hides a file that replaced one (review of #240)."
+    },
+    {
+      "sector": "packages/campaigns/src/modules/ledgers/infrastructure/clients/git.client-live",
+      "at": "2026-12-19T16:33:47.836Z",
+      "by": "zweidenbach@gmail.com",
+      "from": 263,
+      "to": 346,
+      "reason": "git is read from the manifest's folder when that is below the top of the repository. A base tree then holds the whole commit, with no filter run outside the folder and the node_modules of every folder on the way down (#213)."
+    },
+    {
+      "sector": "packages/campaigns/src/modules/ledgers/infrastructure/clients/base-sides.client-live",
+      "at": "2026-12-19T16:33:48.279Z",
+      "by": "zweidenbach@gmail.com",
+      "from": 28,
+      "to": 68,
+      "reason": "A kept base side is named by the manifest's folder as well as by the commit, so two manifests that share one node_modules do not read each other's, and it is kept in the nearest node_modules above the manifest (#213)."
+    },
+    {
+      "sector": "packages/campaigns/src/modules/ledgers/infrastructure/clients/git.client-live",
+      "at": "2026-12-19T17:05:26.147Z",
+      "by": "zweidenbach@gmail.com",
+      "from": 346,
+      "to": 350,
+      "reason": "The manifest's folder is asked for from the top of the repository, and only if the commit has it, so that the filters it names for itself are run (second review of #243)."
+    },
+    {
+      "sector": "packages/campaigns/src/modules/ledgers/infrastructure/clients/base-sides.client-live",
+      "at": "2026-12-19T17:05:26.591Z",
+      "by": "zweidenbach@gmail.com",
+      "from": 68,
+      "to": 86,
+      "reason": "A base side that cannot be written is not kept, rather than failing the nudge, and one is renamed into place so that none is read half written (second review of #243)."
     }
   ]
 }

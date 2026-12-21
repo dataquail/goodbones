@@ -14,14 +14,18 @@
 // sector-relative tree through.
 export {
   type Baseline,
+  BASELINE_NO_ENTRIES,
+  BASELINE_NOT_JSON,
   type BaselineFilter,
   baselineOf,
   decodeBaseline,
   EMPTY_BASELINE,
   makeBaselineFilter,
+  parseBaseline,
   serializeBaseline,
   staleEntriesOf,
   unbaselined,
+  unreadBaselineWarning,
 } from "./core/baseline.js";
 export {
   type Bound,

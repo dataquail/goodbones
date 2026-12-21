@@ -180,5 +180,26 @@ describe("loadPolicy with a language that is not TypeScript", () => {
         subject: "svc/main.go",
       }),
     ).toBe(true);
+    expect(policy.warnings).toEqual([]);
+  });
+
+  // Taken for empty, the safe direction, but never in silence.
+  it("says when the baseline is there and cannot be read, and is silent when it is absent", () => {
+    const at = ".architecture-baseline.json";
+
+    const warningsOf = (files: ReturnType<typeof makeFileSystemFake>) =>
+      unwrap(load(manifest(), [go()], files)).warnings;
+
+
+    expect(warningsOf(makeFileSystemFake([]))).toEqual([]);
+    expect(warningsOf(makeFileSystemFake([at]))).toEqual([
+      `the baseline ${at} cannot be read, so it carries nothing and every violation reports: it is there, and the file system it is read through gives no text for it`,
+    ]);
+    expect(warningsOf(makeFileSystemFake([], { [at]: "{" }))).toEqual([
+      `the baseline ${at} cannot be read, so it carries nothing and every violation reports: it is not JSON`,
+    ]);
+    expect(warningsOf(makeFileSystemFake([], { [at]: "[]" }))).toEqual([
+      `the baseline ${at} cannot be read, so it carries nothing and every violation reports: it is not a baseline: it has no \`entries\` list`,
+    ]);
   });
 });

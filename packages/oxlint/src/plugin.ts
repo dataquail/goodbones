@@ -22,6 +22,20 @@ for (const notice of policy.notices) {
   process.stderr.write(`[architecture] deprecated: ${notice}\n`);
 }
 
+// A baseline taken for empty — there and unreadable, or not a baseline — is
+// said once per message in this process, on stderr only: the language server
+// speaks its protocol on stdout, and may import the plugin again on a reload.
+const said: Set<string> = ((
+  globalThis as { __goodbonesBaselineWarned?: Set<string> }
+).__goodbonesBaselineWarned ??= new Set());
+
+for (const warning of policy.warnings) {
+  if (!said.has(warning)) {
+    said.add(warning);
+    process.stderr.write(`[architecture] warning: ${warning}\n`);
+  }
+}
+
 export const rules: {
   readonly imports: OxlintRule;
   readonly exports: OxlintRule;

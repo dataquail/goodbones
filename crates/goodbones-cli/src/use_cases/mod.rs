@@ -2,6 +2,7 @@
 //! the `--json` document are the interface's.
 
 pub mod baseline;
+pub mod baseline_unread;
 pub mod campaign_verbs;
 pub mod campaigns;
 pub mod check;
@@ -13,6 +14,7 @@ pub mod init;
 pub mod migrate;
 
 pub use baseline::write_baseline_use_case;
+pub use baseline_unread::baseline_unread_use_case;
 pub use check::check_use_case;
 pub use conformance::conformance_use_case;
 pub use coverage::coverage_use_case;

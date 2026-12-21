@@ -5,8 +5,10 @@ use std::path::PathBuf;
 
 use crate::kernel::paths::resolve;
 use crate::modules::baseline::domain::baseline::Baseline;
-use crate::modules::baseline::domain::ports::{BaselineRepository, BaselineWriteFailed};
-use crate::ports::FileSystem;
+use crate::modules::baseline::domain::ports::{
+    BaselineRepository, BaselineUnreadable, BaselineWriteFailed,
+};
+use crate::ports::{FileSystem, ReadError};
 
 pub struct BaselineRepositoryLive<'a> {
     file_system: &'a dyn FileSystem,
@@ -25,10 +27,16 @@ impl<'a> BaselineRepositoryLive<'a> {
 }
 
 impl BaselineRepository for BaselineRepositoryLive<'_> {
-    fn find_one(&self, path: &str) -> Baseline {
-        self.file_system
-            .read_text(path)
-            .map_or_else(|_| Baseline::default(), |text| Baseline::decode(&text))
+    fn find_one(&self, path: &str) -> Result<Baseline, BaselineUnreadable> {
+        let unreadable = |reason: String| BaselineUnreadable {
+            path: path.to_owned(),
+            reason,
+        };
+        match self.file_system.read_text(path) {
+            Ok(text) => Baseline::parse(&text).map_err(|why| unreadable(why.to_string())),
+            Err(ReadError::NotFound) => Ok(Baseline::default()),
+            Err(error) => Err(unreadable(error.to_string())),
+        }
     }
 
     fn save(&self, path: &str, baseline: &Baseline) -> Result<(), BaselineWriteFailed> {
@@ -69,7 +77,7 @@ mod tests {
         let repository = BaselineRepositoryLive::new(&disk, dir.path());
         assert_eq!(
             repository.find_one(".architecture-baseline.json"),
-            Baseline::default()
+            Ok(Baseline::default())
         );
 
         let baseline = Baseline {
@@ -83,11 +91,57 @@ mod tests {
             std::fs::read_to_string(dir.path().join(".architecture-baseline.json")).unwrap(),
             "{\n  \"version\": 1,\n  \"entries\": [\n    \"graph|r|a.ts|a.ts ↔ b.ts\"\n  ]\n}\n"
         );
-        assert_eq!(repository.find_one(".architecture-baseline.json"), baseline);
+        assert_eq!(
+            repository.find_one(".architecture-baseline.json"),
+            Ok(baseline.clone())
+        );
         assert!(
             repository
                 .save("missing/dir/baseline.json", &baseline)
                 .is_err()
         );
+    }
+
+    /// Taken for empty by the host, but never in silence: the reason, in the oracle's words.
+    #[test]
+    fn a_baseline_that_is_there_and_cannot_be_read_says_why() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let dir = tempfile::tempdir().unwrap();
+        let disk = Disk(dir.path().to_path_buf());
+        let repository = BaselineRepositoryLive::new(&disk, dir.path());
+        let at = dir.path().join("baseline.json");
+        let reason = |text: &str| {
+            std::fs::write(&at, text).unwrap();
+            repository.find_one("baseline.json").unwrap_err().reason
+        };
+
+        assert_eq!(reason("{"), "it is not JSON");
+        assert_eq!(
+            reason("[]"),
+            "it is not a baseline: it has no `entries` list"
+        );
+
+        std::fs::remove_file(&at).unwrap();
+        std::fs::create_dir(&at).unwrap();
+        assert_eq!(
+            repository
+                .find_one("baseline.json")
+                .unwrap_err()
+                .to_string(),
+            "the baseline baseline.json cannot be read, so it carries nothing and every violation \
+             reports: illegal operation on a directory"
+        );
+        std::fs::remove_dir(&at).unwrap();
+
+        std::fs::write(&at, "{\"version\":1,\"entries\":[]}").unwrap();
+        std::fs::set_permissions(&at, std::fs::Permissions::from_mode(0o200)).unwrap();
+        // Root reads a file whatever its mode says.
+        if std::fs::read(&at).is_err() {
+            assert_eq!(
+                repository.find_one("baseline.json").unwrap_err().reason,
+                "permission denied"
+            );
+        }
     }
 }

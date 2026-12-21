@@ -633,7 +633,7 @@ pub fn discover_sectors(
                     }
                 }
                 let holds = Holds::Marker {
-                    folder: folder.clone(),
+                    folder,
                     owns_empty: owns.is_empty(),
                     patterns: patterns.clone(),
                     marker: marker.clone(),

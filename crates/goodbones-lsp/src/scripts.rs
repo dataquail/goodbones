@@ -231,7 +231,7 @@ impl State {
             } => self.answered(about, by_load, |one| {
                 *one.text == **text && one.facts == *facts && one.syntax == *syntax
             }),
-            _ => {
+            Ask::Manifest(_) | Ask::Functions { .. } => {
                 let found = self.loads.iter().find(|(one, _)| **one == *ask);
                 found.map(|(_, said)| said.clone())
             }
@@ -528,7 +528,7 @@ impl Scripts {
                 Ask::Call { about, text, .. } if about.1 == file => {
                     read().is_none_or(|now| **text != *now)
                 }
-                _ => false,
+                Ask::Manifest(_) | Ask::Functions { .. } | Ask::Call { .. } => false,
             },
             None => false,
         };
@@ -739,7 +739,7 @@ impl CampaignFunctions for Functions {
         self.state().is_some_and(|state| {
             state.loads.iter().any(|(_, said)| match said {
                 Said::Functions(Ok(names)) => names.iter().any(|one| one == name),
-                _ => false,
+                Said::Manifest(_) | Said::Functions(_) | Said::Call(_) => false,
             })
         })
     }
@@ -952,7 +952,7 @@ impl Thread<'_> {
                 Said::Manifest(Ok(_)) | Said::Functions(Ok(_)) => {
                     again.loads.push(Arc::clone(load));
                 }
-                _ => return Err(Over),
+                Said::Manifest(_) | Said::Functions(_) | Said::Call(_) => return Err(Over),
             }
         }
         let before: HashMap<String, Option<Stamp>> = held.engine.files().into_iter().collect();

@@ -155,6 +155,10 @@ struct ModDecl {
     position: Position,
 }
 
+#[expect(
+    clippy::wildcard_enum_match_arm,
+    reason = "syn's syntax tree is `#[non_exhaustive]`: only the kinds that carry a fact are named"
+)]
 fn body_of(items: &[Item], lines: &LineTable) -> ModBody {
     let decls = items
         .iter()
@@ -412,7 +416,7 @@ fn discover(fs: &dyn FileSystem, dir: &str) -> Vec<(String, String)> {
                 found.push((stem.to_owned(), path));
             }
         } else if fs.exists(&join(&path, "main.rs")) {
-            found.push((name.clone(), join(&path, "main.rs")));
+            found.push((name, join(&path, "main.rs")));
         }
     }
     found

@@ -200,7 +200,7 @@ pub(crate) fn expected(root: &Path, roots: &[String]) -> BTreeSet<(String, Strin
         functions.load(config_path, files, manifest)
     };
     let family = CampaignsExtension::new()
-        .with_functions(functions.clone())
+        .with_functions(Rc::<CampaignFunctionsLive>::clone(&functions))
         .with_reports(Rc::new(ReportSourceLive::new(&repo_root)))
         .with_commands(Rc::new(MeasureCommandsLive::new(&repo_root)))
         .with_matcher("typescript", Rc::new(AstGrepMatcher::typescript()));

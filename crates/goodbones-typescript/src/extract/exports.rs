@@ -72,6 +72,10 @@ fn statement_declaration<'b, 'a>(statement: &'b Statement<'a>) -> Option<&'b Dec
 
 /// What `export default …` declares into the module's scope: a function, class or interface,
 /// named or not, rather than an expression.
+#[expect(
+    clippy::wildcard_enum_match_arm,
+    reason = "oxc's syntax tree has dozens of kinds: only the ones that carry a fact are named"
+)]
 fn default_declared_names(node: &ExportDefaultDeclaration<'_>) -> Vec<(String, DeclarationKind)> {
     let named = |name: Option<&str>, declares| -> Vec<(String, DeclarationKind)> {
         name.map(|name| (name.to_owned(), declares))
@@ -97,6 +101,10 @@ fn default_declared_names(node: &ExportDefaultDeclaration<'_>) -> Vec<(String, D
 
 /// What `export default …` declares: a function, class or interface by its shape; an
 /// identifier by the declaration it names in this file; any other expression as one.
+#[expect(
+    clippy::wildcard_enum_match_arm,
+    reason = "oxc's syntax tree has dozens of kinds: only the ones that carry a fact are named"
+)]
 fn default_declares(
     node: &ExportDefaultDeclaration<'_>,
     locals: &HashMap<String, DeclarationKind>,
@@ -113,6 +121,10 @@ fn default_declares(
     }
 }
 
+#[expect(
+    clippy::wildcard_enum_match_arm,
+    reason = "oxc's syntax tree has dozens of kinds: only the ones that carry a fact are named"
+)]
 fn top_level_names(statement: &Statement<'_>) -> Vec<(String, DeclarationKind)> {
     match statement {
         Statement::ExportDeclaration(export) => declared_names(&export.declaration),
@@ -124,6 +136,10 @@ fn top_level_names(statement: &Statement<'_>) -> Vec<(String, DeclarationKind)> 
     }
 }
 
+#[expect(
+    clippy::wildcard_enum_match_arm,
+    reason = "oxc's syntax tree has dozens of kinds: only the ones that carry a fact are named"
+)]
 pub(crate) fn export_sites_of(body: &[Statement<'_>]) -> Vec<ReadExportSite> {
     let mut locals: HashMap<String, DeclarationKind> = HashMap::new();
 

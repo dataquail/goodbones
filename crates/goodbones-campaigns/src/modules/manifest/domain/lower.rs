@@ -149,7 +149,7 @@ fn rebase_end_state(tree: &Value, root: &str, sectors: &[(String, String)]) -> V
                 Value::Object(out)
             }
             Value::String(text) => Value::String(rebase_glob(text, root)),
-            other => other.clone(),
+            other @ (Value::Null | Value::Bool(_) | Value::Number(_)) => other.clone(),
         }
     }
     walk(tree, "", root, sectors)
@@ -182,7 +182,11 @@ fn end_state_families_of(
 pub fn parse_target_value(value: &Value) -> ImportProbeTarget {
     match value {
         Value::String(path) => ImportProbeTarget::Local(path.clone()),
-        other => match (text_of(other, "external"), text_of(other, "builtin")) {
+        other @ (Value::Null
+        | Value::Bool(_)
+        | Value::Number(_)
+        | Value::Array(_)
+        | Value::Object(_)) => match (text_of(other, "external"), text_of(other, "builtin")) {
             (Some(external), _) => ImportProbeTarget::External {
                 external: external.to_owned(),
             },
@@ -269,7 +273,11 @@ impl Lowering<'_, '_> {
     fn target(&self, value: &Value) -> Result<ImportProbeTarget, Thrown> {
         Ok(match value {
             Value::String(glob) => ImportProbeTarget::Local(self.as_path(glob)?),
-            other => parse_target_value(other),
+            other @ (Value::Null
+            | Value::Bool(_)
+            | Value::Number(_)
+            | Value::Array(_)
+            | Value::Object(_)) => parse_target_value(other),
         })
     }
 
@@ -302,7 +310,11 @@ impl Lowering<'_, '_> {
             {
                 let named = match convention {
                     Value::String(name) => name.clone(),
-                    other => other.to_json_string(),
+                    other @ (Value::Null
+                    | Value::Bool(_)
+                    | Value::Number(_)
+                    | Value::Array(_)
+                    | Value::Object(_)) => other.to_json_string(),
                 };
                 return self.refuse(&format!(
                     "({objective}) names an unknown convention \"{named}\"."
@@ -612,13 +624,13 @@ fn lower_perimeter(lowering: &Lowering<'_, '_>, spec: &Value) -> Result<Perimete
     match spec {
         Value::String(kind) if kind == "file" => Ok(PerimeterRule::File),
         Value::String(_) => Ok(PerimeterRule::Nx),
-        other if has(other, "glob") => Ok(PerimeterRule::Glob(
+        other @ Value::Object(_) if has(other, "glob") => Ok(PerimeterRule::Glob(
             globs_of(field(other, "glob"))
                 .iter()
                 .map(|one| lowering.as_path(one))
                 .collect::<Result<Vec<_>, _>>()?,
         )),
-        other if has(other, "marker") => Ok(PerimeterRule::Marker {
+        other @ Value::Object(_) if has(other, "marker") => Ok(PerimeterRule::Marker {
             marker: lowering.as_whole(&globs_of(field(other, "marker")))?,
             probes: field(other, "probes").map(|probes| {
                 (
@@ -627,7 +639,11 @@ fn lower_perimeter(lowering: &Lowering<'_, '_>, spec: &Value) -> Result<Perimete
                 )
             }),
         }),
-        other => {
+        other @ (Value::Null
+        | Value::Bool(_)
+        | Value::Number(_)
+        | Value::Array(_)
+        | Value::Object(_)) => {
             let detector = field(other, "match").unwrap_or(&Value::Null);
             Ok(PerimeterRule::Match {
                 detect: lowering.lower(detector, "perimeter")?,
@@ -824,7 +840,7 @@ fn lower_campaign(
             named_by.insert(objective_id.clone(), phase_id.clone());
         }
 
-        let mut expanded = listed.clone();
+        let mut expanded = listed;
         if let Some(end_state) = field(phase, "endState") {
             let families = end_state_families_of(end_state, context)?;
             if families.is_empty() {

@@ -75,7 +75,11 @@ fn manifests() -> Vec<(String, Value)> {
                 object.remove("ledger");
                 Value::Object(object)
             }
-            other => other,
+            other @ (Value::Null
+            | Value::Bool(_)
+            | Value::Number(_)
+            | Value::String(_)
+            | Value::Array(_)) => other,
         };
         out.push((
             dir.strip_prefix(&root).unwrap().display().to_string(),

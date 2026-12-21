@@ -11,7 +11,7 @@ use crate::ports::{
 /// One match as a test states it: the text, its captures, the anchor, and optionally a line; the
 /// rest of the range is filled in. `rule` narrows it to one rule (compared as its JSON text), so a test
 /// about two `syntax` terms can answer each differently.
-#[derive(Debug, Clone, Default, PartialEq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct StagedMatch {
     pub text: String,
     pub captures: IndexMap<String, String>,

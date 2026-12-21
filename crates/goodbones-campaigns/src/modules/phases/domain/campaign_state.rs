@@ -34,7 +34,7 @@ use crate::modules::sectors::domain::sectors::{
 use crate::ports::{CampaignFunctions, ReportSource};
 
 /// A hit, placed: the sector it is in, and its ledger entry, relative to the sector's root.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ObjectiveHit {
     pub violation: Violation,
     pub campaign: String,

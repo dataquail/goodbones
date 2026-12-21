@@ -102,7 +102,7 @@ fn with_kind(value: &mut Value) -> usize {
             items.iter_mut().map(with_kind).sum()
         }
         Value::Object(object) => object.values_mut().map(with_kind).sum(),
-        _ => 0,
+        Value::Null | Value::Bool(_) | Value::Number(_) | Value::String(_) => 0,
     }
 }
 

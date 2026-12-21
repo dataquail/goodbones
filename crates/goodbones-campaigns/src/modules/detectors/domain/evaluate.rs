@@ -61,7 +61,7 @@ pub enum EvaluationError {
 }
 
 /// A hit: a violation, the campaign and objective it belongs to, and where.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CampaignHit {
     pub violation: Violation,
     pub campaign: String,
@@ -71,7 +71,7 @@ pub struct CampaignHit {
 
 /// A candidate the leaves produced: a declaration by name, or a match by its anchor and a hash
 /// of its text. The key is the violation's subject.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Candidate {
     pub key: String,
     pub anchor: Option<String>,
@@ -104,7 +104,9 @@ impl LeafAnswer {
     fn holds_at_all(&self) -> bool {
         match self {
             LeafAnswer::File(holds) => *holds,
-            other => !other.candidates().is_empty(),
+            other @ (LeafAnswer::Declaration { .. } | LeafAnswer::Match { .. }) => {
+                !other.candidates().is_empty()
+            }
         }
     }
 
@@ -571,7 +573,15 @@ fn cost_of(detector: &CompiledDetector) -> usize {
             terms.iter().map(cost_of).max().unwrap_or(0)
         }
         CompiledDetector::Not(term) => cost_of(term),
-        leaf => LEAF_ORDER
+        leaf @ (CompiledDetector::Path { .. }
+        | CompiledDetector::Imports { .. }
+        | CompiledDetector::Exports { .. }
+        | CompiledDetector::Members { .. }
+        | CompiledDetector::Requires(_)
+        | CompiledDetector::Content(_)
+        | CompiledDetector::Syntax { .. }
+        | CompiledDetector::Report(_)
+        | CompiledDetector::Fn(_)) => LEAF_ORDER
             .iter()
             .position(|one| *one == leaf.kind())
             .unwrap_or(0),
@@ -645,7 +655,15 @@ impl<'d, 'i, 'x> Evaluation<'d, 'i, 'x> {
                 Ok(false)
             }
             CompiledDetector::Not(inner) => Ok(!self.judge(inner, candidate, unit)?),
-            leaf => {
+            leaf @ (CompiledDetector::Path { .. }
+            | CompiledDetector::Imports { .. }
+            | CompiledDetector::Exports { .. }
+            | CompiledDetector::Members { .. }
+            | CompiledDetector::Requires(_)
+            | CompiledDetector::Content(_)
+            | CompiledDetector::Syntax { .. }
+            | CompiledDetector::Report(_)
+            | CompiledDetector::Fn(_)) => {
                 let answer = self.leaf(leaf)?;
                 Ok(match candidate {
                     None => answer.holds_at_all(),
@@ -679,7 +697,15 @@ impl<'d, 'i, 'x> Evaluation<'d, 'i, 'x> {
                 Ok(None)
             }
             CompiledDetector::Not(inner) => Ok(self.prepare(inner, unit)?.map(|verdict| !verdict)),
-            leaf => {
+            leaf @ (CompiledDetector::Path { .. }
+            | CompiledDetector::Imports { .. }
+            | CompiledDetector::Exports { .. }
+            | CompiledDetector::Members { .. }
+            | CompiledDetector::Requires(_)
+            | CompiledDetector::Content(_)
+            | CompiledDetector::Syntax { .. }
+            | CompiledDetector::Report(_)
+            | CompiledDetector::Fn(_)) => {
                 if !is_file_level(leaf, unit) {
                     self.leaf(leaf)?;
                     return Ok(None);
@@ -716,7 +742,7 @@ impl<'d, 'i, 'x> Evaluation<'d, 'i, 'x> {
                     }
                 }
                 LeafAnswer::Declaration { .. } if unit == Unit::Match => {}
-                other => {
+                other @ (LeafAnswer::Declaration { .. } | LeafAnswer::Match { .. }) => {
                     for one in other.candidates() {
                         if !by_key.contains_key(&one.key) {
                             by_key.insert(one.key.clone(), one.clone());
@@ -1083,7 +1109,10 @@ pub fn describe_term(term: &CompiledDetector) -> String {
                 .map_or(String::new(), |one| format!(" [{}]", one.join(", ")))
         ),
         CompiledDetector::Fn(name) => format!("fn {name}"),
-        other => other.kind().to_owned(),
+        other
+        @ (CompiledDetector::All(_) | CompiledDetector::Any(_) | CompiledDetector::Not(_)) => {
+            other.kind().to_owned()
+        }
     }
 }
 
@@ -1105,7 +1134,15 @@ pub fn explain_detector(
                 }
             }
             CompiledDetector::Not(inner) => walk(inner, !negated, evaluation, lines)?,
-            leaf => {
+            leaf @ (CompiledDetector::Path { .. }
+            | CompiledDetector::Imports { .. }
+            | CompiledDetector::Exports { .. }
+            | CompiledDetector::Members { .. }
+            | CompiledDetector::Requires(_)
+            | CompiledDetector::Content(_)
+            | CompiledDetector::Syntax { .. }
+            | CompiledDetector::Report(_)
+            | CompiledDetector::Fn(_)) => {
                 let answer = evaluation.leaf(leaf)?;
                 lines.push(TermAnswer {
                     term: format!(
@@ -1116,7 +1153,9 @@ pub fn explain_detector(
                     answer: answer.holds_at_all(),
                     count: match answer {
                         LeafAnswer::File(_) => None,
-                        other => Some(other.candidates().len()),
+                        other @ (LeafAnswer::Declaration { .. } | LeafAnswer::Match { .. }) => {
+                            Some(other.candidates().len())
+                        }
                     },
                 });
             }

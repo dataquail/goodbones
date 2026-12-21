@@ -79,7 +79,10 @@ fn read_objective(
             wrong_kind(&from, &named, objective)
         }
         Unreadable::NotFirstLayout => refused_file(&failure, "ledger", &at),
-        _ => refused_file(&failure, "ledger", &named),
+        Unreadable::Unread(_)
+        | Unreadable::NotJson(_)
+        | Unreadable::Undecodable(_)
+        | Unreadable::Misplaced(_) => refused_file(&failure, "ledger", &named),
     })?;
     match ledger {
         None => Ok(()),

@@ -143,12 +143,18 @@ pub(crate) fn repair_uris(value: &mut serde_json::Value) {
                     serde_json::Value::Object(_) | serde_json::Value::Array(_) => {
                         repair_uris(field)
                     }
-                    _ => {}
+                    serde_json::Value::Null
+                    | serde_json::Value::Bool(_)
+                    | serde_json::Value::Number(_)
+                    | serde_json::Value::String(_) => {}
                 }
             }
         }
         serde_json::Value::Array(items) => items.iter_mut().for_each(repair_uris),
-        _ => {}
+        serde_json::Value::Null
+        | serde_json::Value::Bool(_)
+        | serde_json::Value::Number(_)
+        | serde_json::Value::String(_) => {}
     }
 }
 

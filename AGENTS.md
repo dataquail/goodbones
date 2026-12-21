@@ -613,7 +613,14 @@ goodbones-cargo --test schema`. A family adds a field to a tree node through
   `allow_attributes_without_reason` are denied, `check:rust` refuses an inner `#![allow]`
   (which `allow_attributes` does not see), and an expectation the code stops needing fails the build. `dbg!`, `print!` and `eprint!` are denied too (`clippy.toml` lets tests
   use them); a host that writes does it at one place, which carries the `expect` and its
-  reason, and `no-talking` in `crates/architecture.yaml` says which tiers may. Errors are `thiserror` types. Every third-party crate is pinned exactly (`=x.y.z`)
+  reason, and `no-talking` in `crates/architecture.yaml` says which tiers may. A match over one
+  of our own enums lists its variants, so that a new variant fails to compile where it matters
+  (`wildcard_enum_match_arm`); a match over a foreign `#[non_exhaustive]` or sprawling one (a
+  syn or oxc tree, `io::ErrorKind`) expects the lint on its fn, beside the reason, never on a
+  module that also matches over one of ours. A shared pointer is cloned as `Arc::clone(&x)`
+  (`clone_on_ref_ptr`), a `&str` is owned with `to_owned()` (`str_to_string`), a `PartialEq`
+  that can be `Eq` derives it (`derive_partial_eq_without_eq`), and no clone is left that
+  nothing needs (`redundant_clone`). Errors are `thiserror` types. Every third-party crate is pinned exactly (`=x.y.z`)
   in `[workspace.dependencies]` by the change that first uses it, and `Cargo.lock` is
   committed. `[workspace.lints.cargo] unused_dependencies = "deny"` fails the build on a
   dependency a crate does not use (`-- -D warnings` does not reach Cargo's own lint), so a

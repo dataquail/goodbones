@@ -246,13 +246,15 @@ fn run(dir: &Path, expected: &Value) -> (Value, String) {
             Some(ManifestValue::String(at)) => Some(at.clone()),
             _ => None,
         },
-        _ => None,
+        ManifestValue::Null
+        | ManifestValue::Bool(_)
+        | ManifestValue::Number(_)
+        | ManifestValue::String(_)
+        | ManifestValue::Array(_) => None,
     };
     let fs = CaseFileSystem {
         manifest: directory,
-        baseline: baseline_path
-            .clone()
-            .zip(spec["baseline"].as_str().map(str::to_owned)),
+        baseline: baseline_path.zip(spec["baseline"].as_str().map(str::to_owned)),
     };
 
     let stand_in = CampaignsStandIn;
@@ -348,7 +350,7 @@ fn run(dir: &Path, expected: &Value) -> (Value, String) {
                 "graph": { "covered": coverage.graph.covered, "total": coverage.graph.total },
             },
         },
-        "baselineFile": baseline_file.clone(),
+        "baselineFile": baseline_file,
         "cycles": cycles_in(graph),
         "heights": heights,
     });

@@ -152,7 +152,7 @@ fn load_policy_running<'h>(
 ) -> Result<(LoadedPolicy<'h>, String), CliFailure> {
     let engine = Rc::new(engine);
     let functions = Rc::new(CampaignFunctionsLive::new(Rc::clone(&engine)));
-    let campaigns = campaigns(host).with_functions(functions.clone());
+    let campaigns = campaigns(host).with_functions(Rc::<CampaignFunctionsLive>::clone(&functions));
     // The `fn` modules are imported once the manifest is read and before it is decoded, as the
     // TypeScript host imports them.
     let import_functions =

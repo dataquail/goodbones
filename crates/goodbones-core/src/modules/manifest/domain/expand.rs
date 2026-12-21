@@ -52,7 +52,9 @@ fn is_reference(value: &Value) -> Option<(&str, &Object)> {
             Some(Value::String(name)) => Some((name.as_str(), object)),
             _ => None,
         },
-        _ => None,
+        Value::Null | Value::Bool(_) | Value::Number(_) | Value::String(_) | Value::Array(_) => {
+            None
+        }
     }
 }
 
@@ -164,7 +166,9 @@ impl Walk<'_> {
                 }
                 Ok(Value::Object(out))
             }
-            other => Ok(other.clone()),
+            other @ (Value::Null | Value::Bool(_) | Value::Number(_) | Value::String(_)) => {
+                Ok(other.clone())
+            }
         }
     }
 }

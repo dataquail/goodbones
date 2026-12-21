@@ -100,6 +100,10 @@ pub(crate) fn has_path_attribute(attrs: &[Attribute]) -> bool {
 }
 
 /// What `#[path = "…"]` names, when it is a plain string.
+#[expect(
+    clippy::wildcard_enum_match_arm,
+    reason = "syn's syntax tree is `#[non_exhaustive]`: only the kinds that carry a fact are named"
+)]
 pub(crate) fn path_attribute(attrs: &[Attribute]) -> Option<String> {
     attrs.iter().find_map(|attr| match &attr.meta {
         Meta::NameValue(named) if named.path.is_ident("path") => match &named.value {
@@ -119,6 +123,10 @@ pub(crate) fn is_gated(attrs: &[Attribute]) -> bool {
 }
 
 /// An expression's outer attributes.
+#[expect(
+    clippy::wildcard_enum_match_arm,
+    reason = "syn's syntax tree is `#[non_exhaustive]`: only the kinds that carry a fact are named"
+)]
 pub(crate) fn expr_attrs(expr: &Expr) -> &[Attribute] {
     match expr {
         Expr::Array(one) => &one.attrs,
@@ -176,6 +184,10 @@ pub(crate) fn forbids_unsafe(attrs: &[Attribute]) -> bool {
 }
 
 /// An item's outer attributes.
+#[expect(
+    clippy::wildcard_enum_match_arm,
+    reason = "syn's syntax tree is `#[non_exhaustive]`: only the kinds that carry a fact are named"
+)]
 pub(crate) fn item_attrs(item: &Item) -> &[Attribute] {
     match item {
         Item::Const(item) => &item.attrs,

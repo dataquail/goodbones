@@ -168,7 +168,7 @@ fn pair(key: &str, value: &Value, context: &Context) -> String {
         let empty = match value {
             Value::Array(items) => items.is_empty(),
             Value::Object(object) => object.is_empty(),
-            _ => false,
+            Value::Null | Value::Bool(_) | Value::Number(_) | Value::String(_) => false,
         };
         if value_text.contains('\n') || !empty {
             space = format!("\n{}", value_context.indent);

@@ -85,7 +85,9 @@ pub fn format_value(value: &Value) -> String {
     match value {
         Value::String(text) => json_quote(text),
         Value::Number(number) => js_number(*number),
-        other => other.to_json_string(),
+        other @ (Value::Null | Value::Bool(_) | Value::Array(_) | Value::Object(_)) => {
+            other.to_json_string()
+        }
     }
 }
 
@@ -104,7 +106,18 @@ fn flatten_union(members: &[Schema]) -> Vec<&Schema> {
     for member in members {
         match member {
             Schema::Union(inner) => out.extend(flatten_union(inner)),
-            other => out.push(other),
+            other @ (Schema::String
+            | Schema::Boolean
+            | Schema::Finite
+            | Schema::Unknown
+            | Schema::Literals(_)
+            | Schema::Array(_)
+            | Schema::Record(_)
+            | Schema::Struct(_)
+            | Schema::Lazy(_)
+            | Schema::True
+            | Schema::KeyedRecord(..)
+            | Schema::Refine(..)) => out.push(other),
         }
     }
     out
@@ -125,7 +138,18 @@ impl Schema {
     fn resolved(&self) -> Option<Schema> {
         match self {
             Schema::Lazy(build) => Some(build()),
-            _ => None,
+            Schema::String
+            | Schema::Boolean
+            | Schema::Finite
+            | Schema::Unknown
+            | Schema::Literals(_)
+            | Schema::Array(_)
+            | Schema::Record(_)
+            | Schema::Struct(_)
+            | Schema::Union(_)
+            | Schema::True
+            | Schema::KeyedRecord(..)
+            | Schema::Refine(..) => None,
         }
     }
 
@@ -217,7 +241,7 @@ fn refine(refinement: &Refinement, value: &Value, path: &[Segment], issues: &mut
             let length = match value {
                 Value::Array(items) => items.len(),
                 Value::String(text) => text.encode_utf16().count(),
-                _ => 0,
+                Value::Null | Value::Bool(_) | Value::Number(_) | Value::Object(_) => 0,
             };
             if length < *least {
                 issues.push(mismatch(
@@ -255,7 +279,18 @@ fn excluded_by_sentinel(member: &Schema, value: &Value) -> bool {
             built = build();
             &built
         }
-        other => other,
+        other @ (Schema::String
+        | Schema::Boolean
+        | Schema::Finite
+        | Schema::Unknown
+        | Schema::Literals(_)
+        | Schema::Array(_)
+        | Schema::Record(_)
+        | Schema::Struct(_)
+        | Schema::Union(_)
+        | Schema::True
+        | Schema::KeyedRecord(..)
+        | Schema::Refine(..)) => other,
     };
     let (Schema::Struct(fields), Value::Object(object)) = (member, value) else {
         return false;
@@ -265,7 +300,18 @@ fn excluded_by_sentinel(member: &Schema, value: &Value) -> bool {
         match &field.schema {
             Schema::True => !matches!(found, Some(Value::Bool(true))),
             Schema::Literals([only]) => !matches!(found, Some(Value::String(text)) if text == only),
-            _ => false,
+            Schema::String
+            | Schema::Boolean
+            | Schema::Finite
+            | Schema::Unknown
+            | Schema::Literals(_)
+            | Schema::Array(_)
+            | Schema::Record(_)
+            | Schema::Struct(_)
+            | Schema::Union(_)
+            | Schema::Lazy(_)
+            | Schema::KeyedRecord(..)
+            | Schema::Refine(..) => false,
         }
     })
 }
@@ -291,7 +337,11 @@ pub fn check(schema: &Schema, value: &Value, path: &[Segment], issues: &mut Vec<
         Schema::Finite => match value {
             Value::Number(number) if number.is_finite() => {}
             Value::Number(_) => issues.push(mismatch(path, "a finite number", value)),
-            _ => issues.push(mismatch(path, "number", value)),
+            Value::Null
+            | Value::Bool(_)
+            | Value::String(_)
+            | Value::Array(_)
+            | Value::Object(_) => issues.push(mismatch(path, "number", value)),
         },
         Schema::Literals(literals) => {
             let found = matches!(value, Value::String(text) if literals.contains(&text.as_str()));
@@ -307,7 +357,11 @@ pub fn check(schema: &Schema, value: &Value, path: &[Segment], issues: &mut Vec<
                     check(item, one, &with(path, Segment::Index(index)), issues);
                 }
             }
-            _ => issues.push(mismatch(path, "array", value)),
+            Value::Null
+            | Value::Bool(_)
+            | Value::Number(_)
+            | Value::String(_)
+            | Value::Object(_) => issues.push(mismatch(path, "array", value)),
         },
         Schema::Record(item) => match value {
             Value::Object(object) => {
@@ -315,7 +369,11 @@ pub fn check(schema: &Schema, value: &Value, path: &[Segment], issues: &mut Vec<
                     check(item, one, &with(path, Segment::from(key.as_str())), issues);
                 }
             }
-            _ => issues.push(mismatch(path, "object", value)),
+            Value::Null
+            | Value::Bool(_)
+            | Value::Number(_)
+            | Value::String(_)
+            | Value::Array(_) => issues.push(mismatch(path, "object", value)),
         },
         Schema::Struct(fields) => match value {
             Value::Object(object) => {
@@ -336,7 +394,11 @@ pub fn check(schema: &Schema, value: &Value, path: &[Segment], issues: &mut Vec<
                     }
                 }
             }
-            _ => issues.push(mismatch(path, "object", value)),
+            Value::Null
+            | Value::Bool(_)
+            | Value::Number(_)
+            | Value::String(_)
+            | Value::Array(_) => issues.push(mismatch(path, "object", value)),
         },
         Schema::True => {
             if !matches!(value, Value::Bool(true)) {
@@ -359,7 +421,11 @@ pub fn check(schema: &Schema, value: &Value, path: &[Segment], issues: &mut Vec<
                     }
                 }
             }
-            _ => issues.push(mismatch(path, "object", value)),
+            Value::Null
+            | Value::Bool(_)
+            | Value::Number(_)
+            | Value::String(_)
+            | Value::Array(_) => issues.push(mismatch(path, "object", value)),
         },
         Schema::Refine(inner, refinement) => {
             let before = issues.len();

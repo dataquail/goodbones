@@ -150,6 +150,10 @@ fn generic_names(generics: &Generics) -> Vec<String> {
         .collect()
 }
 
+#[expect(
+    clippy::wildcard_enum_match_arm,
+    reason = "syn's syntax tree is `#[non_exhaustive]`: only the kinds that carry a fact are named"
+)]
 fn declared_types(items: &[Item], out: &mut HashMap<String, DeclarationKind>) {
     for item in items {
         let found = match item {
@@ -490,7 +494,7 @@ impl Reader<'_, '_> {
                     krate: absolute.krate,
                     path: rest.to_vec(),
                 }),
-                _ => Class::Limit(format!(
+                Class::Internal | Class::Edge(_) | Class::Limit(_) => Class::Limit(format!(
                     "`{}` starts with `{first}`, which is either the name a `use` binds here or the crate `{first}`: the pack cannot see whether the `use` binds a type or module, or only a function, const, static or macro",
                     segments.join("::")
                 )),
@@ -534,7 +538,10 @@ impl Reader<'_, '_> {
             .map(
                 |of| match self.cx.index.name_kind(&viewer, &of.krate, &of.path) {
                     NameKind::Crate => NameKind::Type,
-                    kind => kind,
+                    kind @ (NameKind::Absent
+                    | NameKind::Value
+                    | NameKind::Unknown
+                    | NameKind::Type) => kind,
                 },
             )
             .max();
@@ -982,6 +989,10 @@ impl<'ast> Visit<'ast> for Reader<'_, '_> {
         visit::visit_item_macro(self, item);
     }
 
+    #[expect(
+        clippy::wildcard_enum_match_arm,
+        reason = "syn's syntax tree is `#[non_exhaustive]`: only the kinds that carry a fact are named"
+    )]
     fn visit_block(&mut self, block: &'ast syn::Block) {
         let items = block.stmts.iter().filter_map(|stmt| match stmt {
             syn::Stmt::Item(item) => Some(item),
@@ -1115,6 +1126,10 @@ impl<'ast> Visit<'ast> for Reader<'_, '_> {
         self.with_generics(&item.generics, |me| visit::visit_item_trait_alias(me, item));
     }
 
+    #[expect(
+        clippy::wildcard_enum_match_arm,
+        reason = "syn's syntax tree is `#[non_exhaustive]`: only the kinds that carry a fact are named"
+    )]
     fn visit_item_trait(&mut self, item: &'ast syn::ItemTrait) {
         let owner = name_of(&item.ident);
         for inner in &item.items {
@@ -1138,6 +1153,10 @@ impl<'ast> Visit<'ast> for Reader<'_, '_> {
         self.with_generics(&item.generics, |me| visit::visit_item_trait(me, item));
     }
 
+    #[expect(
+        clippy::wildcard_enum_match_arm,
+        reason = "syn's syntax tree is `#[non_exhaustive]`: only the kinds that carry a fact are named"
+    )]
     fn visit_item_impl(&mut self, item: &'ast syn::ItemImpl) {
         let owner = match item.self_ty.as_ref() {
             Type::Path(path) => path
@@ -1175,6 +1194,10 @@ impl<'ast> Visit<'ast> for Reader<'_, '_> {
         self.with_generics(&item.generics, |me| visit::visit_item_impl(me, item));
     }
 
+    #[expect(
+        clippy::wildcard_enum_match_arm,
+        reason = "syn's syntax tree is `#[non_exhaustive]`: only the kinds that carry a fact are named"
+    )]
     fn visit_impl_item(&mut self, item: &'ast syn::ImplItem) {
         let attrs = match item {
             syn::ImplItem::Fn(one) => one.attrs.as_slice(),
@@ -1190,6 +1213,10 @@ impl<'ast> Visit<'ast> for Reader<'_, '_> {
         visit::visit_impl_item(self, item);
     }
 
+    #[expect(
+        clippy::wildcard_enum_match_arm,
+        reason = "syn's syntax tree is `#[non_exhaustive]`: only the kinds that carry a fact are named"
+    )]
     fn visit_trait_item(&mut self, item: &'ast syn::TraitItem) {
         let attrs = match item {
             syn::TraitItem::Fn(one) => one.attrs.as_slice(),
@@ -1223,6 +1250,10 @@ impl<'ast> Visit<'ast> for Reader<'_, '_> {
         self.with_generics(&item.generics, |me| visit::visit_trait_item_type(me, item));
     }
 
+    #[expect(
+        clippy::wildcard_enum_match_arm,
+        reason = "syn's syntax tree is `#[non_exhaustive]`: only the kinds that carry a fact are named"
+    )]
     fn visit_foreign_item(&mut self, item: &'ast syn::ForeignItem) {
         let attrs = match item {
             syn::ForeignItem::Fn(one) => one.attrs.as_slice(),
@@ -1331,6 +1362,10 @@ impl<'ast> Visit<'ast> for Reader<'_, '_> {
 }
 
 /// The file's surface: its top-level items with any visibility but private, in source order.
+#[expect(
+    clippy::wildcard_enum_match_arm,
+    reason = "syn's syntax tree is `#[non_exhaustive]`: only the kinds that carry a fact are named"
+)]
 fn export_sites(file: &str, items: &[Item], lines: &LineTable) -> Vec<ReadExportSite> {
     let mut sites = Vec::new();
     let site = |name: String, kind: BindingKind, declares, reexport, position| ReadExportSite {

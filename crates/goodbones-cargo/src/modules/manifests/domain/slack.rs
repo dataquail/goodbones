@@ -2,7 +2,7 @@
 //! over the whole workspace and keyed by where a grant was written, as the core's slack is, so
 //! an entry a fragment shares is slack only when no node it reaches uses it.
 
-use goodbones_core::kernel::manifest_path::ManifestPath;
+use goodbones_core::kernel::manifest_path::{ManifestPath, Segment};
 use indexmap::{IndexMap, IndexSet};
 
 use crate::modules::manifests::domain::allowlist::may_admit;
@@ -75,7 +75,7 @@ impl Report {
         }
         let keys: Vec<String> = path
             .iter()
-            .map(|one| one.as_key())
+            .map(Segment::as_key)
             .filter(|one| one != "tree" && one != "children")
             .map(|one| quote(&one))
             .collect();
@@ -167,10 +167,6 @@ pub fn slack_findings(policy: &CargoPolicy, workspace: &CargoWorkspace) -> Vec<F
             }
         })
         .collect();
-    #[expect(
-        clippy::cast_precision_loss,
-        reason = "a count of unused allowances against a JavaScript-number ceiling, far below 2^53"
-    )]
     let over = unused.len() as f64 > slack.ceiling;
     if over { unused } else { Vec::new() }
 }

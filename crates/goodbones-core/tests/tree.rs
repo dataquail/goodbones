@@ -59,7 +59,7 @@ const CORPUS: &str = "tests/fixtures/tree";
 struct CampaignsStandIn;
 
 impl ManifestExtension for CampaignsStandIn {
-    fn id(&self) -> &str {
+    fn id(&self) -> &'static str {
         "campaigns"
     }
     fn manifest_keys(&self) -> Vec<String> {
@@ -210,11 +210,22 @@ fn spec_of(dir: &Path) -> Value {
     spec
 }
 
+/// The manifest's `baseline`, where it names one.
+fn baseline_path_of(manifest: &ManifestValue) -> Option<String> {
+    match manifest {
+        ManifestValue::Object(object) => match object.get("baseline") {
+            Some(ManifestValue::String(at)) => Some(at.clone()),
+            _ => None,
+        },
+        ManifestValue::Null
+        | ManifestValue::Bool(_)
+        | ManifestValue::Number(_)
+        | ManifestValue::String(_)
+        | ManifestValue::Array(_) => None,
+    }
+}
+
 /// Runs one case as the dump script does, and prints it in the dump's shape.
-#[expect(
-    clippy::too_many_lines,
-    reason = "runs one case as the dump script does, step for step"
-)]
 fn run(dir: &Path, expected: &Value) -> (Value, String) {
     let spec = spec_of(dir);
     let manifest_dir = dir.join(spec["manifest"].as_str().unwrap());
@@ -241,20 +252,10 @@ fn run(dir: &Path, expected: &Value) -> (Value, String) {
     let config_path =
         goodbones_core::kernel::paths::basename(&find_manifest_file(&directory, ".").unwrap());
     let read = read_manifest_file(&directory, None, &config_path).unwrap();
-    let baseline_path = match &read.manifest {
-        ManifestValue::Object(object) => match object.get("baseline") {
-            Some(ManifestValue::String(at)) => Some(at.clone()),
-            _ => None,
-        },
-        ManifestValue::Null
-        | ManifestValue::Bool(_)
-        | ManifestValue::Number(_)
-        | ManifestValue::String(_)
-        | ManifestValue::Array(_) => None,
-    };
     let fs = CaseFileSystem {
         manifest: directory,
-        baseline: baseline_path.zip(spec["baseline"].as_str().map(str::to_owned)),
+        baseline: baseline_path_of(&read.manifest)
+            .zip(spec["baseline"].as_str().map(str::to_owned)),
     };
 
     let stand_in = CampaignsStandIn;

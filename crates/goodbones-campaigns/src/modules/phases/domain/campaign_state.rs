@@ -278,11 +278,98 @@ struct Tally {
     values: Residue,
 }
 
+/// What the sector-level objectives find: a `sector` term that does not hold, and what a
+/// sector's `endState` reports at its phase.
+fn sector_hits(
+    rule: &CompiledCampaign,
+    index: &SectorIndex,
+    named: &[(String, Sector)],
+    input: &CampaignEvaluationInput<'_>,
+) -> Result<Vec<ObjectiveHit>, SectorError> {
+    let mut hits = Vec::new();
+    for (name, sector) in named {
+        for objective in &rule.objectives {
+            if is_shared(rule, name) != objective.over_shared {
+                continue;
+            }
+            if let Some(term) = &objective.sector {
+                if !term_holds(term, sector, input)? {
+                    hits.push(sector_hit(objective, sector));
+                }
+                continue;
+            }
+            let Some(end_state) = &objective.end_state else {
+                continue;
+            };
+            let [root] = sector.roots.as_slice() else {
+                continue;
+            };
+            if name == LEGACY_SECTOR || is_shared(rule, name) {
+                continue;
+            }
+            let Some(phase) = rule.phases.iter().find(|one| one.id == end_state.phase) else {
+                continue;
+            };
+            for violation in (input.end_state_of)(index, sector, phase, &end_state.family)? {
+                let entry = entry_of(&violation, root);
+                hits.push(ObjectiveHit {
+                    violation: Violation {
+                        kind: ViolationKind::Campaign,
+                        rule_name: objective.name.clone(),
+                        ..violation
+                    },
+                    campaign: rule.id.clone(),
+                    objective: objective.id.clone(),
+                    range: None,
+                    sector: name.clone(),
+                    entry,
+                });
+            }
+        }
+    }
+    Ok(hits)
+}
+
+/// What one sector counts: each objective's hits, and each scalar's value and its distance to
+/// the target.
+fn tally_of(
+    rule: &CompiledCampaign,
+    name: &str,
+    fired: &HashMap<(&str, &str), f64>,
+    parts: &HashMap<(String, String), MeasureParts>,
+    input: &CampaignEvaluationInput<'_>,
+) -> Tally {
+    let mut counts: Residue = rule
+        .objectives
+        .iter()
+        .map(|one| {
+            let fired = fired.get(&(name, one.id.as_str())).copied();
+            (one.id.clone(), fired.unwrap_or(0.0))
+        })
+        .collect();
+    let mut values: Residue = Record::new();
+    for objective in &rule.objectives {
+        let Some(measure) = &objective.measure else {
+            continue;
+        };
+        let value = if matches!(measure, CompiledMeasure::Command { .. }) {
+            (input.command_value_of)(measure)
+        } else {
+            value_of_parts(
+                measure,
+                parts
+                    .get(&(name.to_owned(), objective.id.clone()))
+                    .copied()
+                    .unwrap_or_default(),
+            )
+        };
+        values.insert(objective.id.as_str(), value);
+        counts.insert(objective.id.as_str(), distance_to_target(objective, value));
+    }
+    Tally { counts, values }
+}
+
 /// `evaluateCampaign`.
-#[expect(
-    clippy::too_many_lines,
-    reason = "the campaign's evaluation, sector by sector in the TypeScript engine's order; its steps share the sectors' running state"
-)]
 pub fn evaluate_campaign<'r>(
     rule: &'r CompiledCampaign,
     input: &CampaignEvaluationInput<'_>,
@@ -325,81 +412,13 @@ pub fn evaluate_campaign<'r>(
         .filter_map(|name| sector_named(&index, &name).map(|sector| (name, sector)))
         .collect();
 
-    for (name, sector) in &named {
-        for objective in &rule.objectives {
-            if is_shared(rule, name) != objective.over_shared {
-                continue;
-            }
-            if let Some(term) = &objective.sector {
-                if !term_holds(term, sector, input)? {
-                    hits.push(sector_hit(objective, sector));
-                }
-                continue;
-            }
-            let Some(end_state) = &objective.end_state else {
-                continue;
-            };
-            let [root] = sector.roots.as_slice() else {
-                continue;
-            };
-            if name == LEGACY_SECTOR || is_shared(rule, name) {
-                continue;
-            }
-            let Some(phase) = rule.phases.iter().find(|one| one.id == end_state.phase) else {
-                continue;
-            };
-            for violation in (input.end_state_of)(&index, sector, phase, &end_state.family)? {
-                let entry = entry_of(&violation, root);
-                hits.push(ObjectiveHit {
-                    violation: Violation {
-                        kind: ViolationKind::Campaign,
-                        rule_name: objective.name.clone(),
-                        ..violation
-                    },
-                    campaign: rule.id.clone(),
-                    objective: objective.id.clone(),
-                    range: None,
-                    sector: name.clone(),
-                    entry,
-                });
-            }
-        }
-    }
+    hits.extend(sector_hits(rule, &index, &named, input)?);
 
     let mut fired: HashMap<(&str, &str), f64> = HashMap::new();
     for hit in &hits {
         *fired.entry((&hit.sector, &hit.objective)).or_default() += 1.0;
     }
-    let tally = |name: &str| -> Tally {
-        let mut counts: Residue = rule
-            .objectives
-            .iter()
-            .map(|one| {
-                let fired = fired.get(&(name, one.id.as_str())).copied();
-                (one.id.clone(), fired.unwrap_or(0.0))
-            })
-            .collect();
-        let mut values: Residue = Record::new();
-        for objective in &rule.objectives {
-            let Some(measure) = &objective.measure else {
-                continue;
-            };
-            let value = if matches!(measure, CompiledMeasure::Command { .. }) {
-                (input.command_value_of)(measure)
-            } else {
-                value_of_parts(
-                    measure,
-                    parts
-                        .get(&(name.to_owned(), objective.id.clone()))
-                        .copied()
-                        .unwrap_or_default(),
-                )
-            };
-            values.insert(objective.id.as_str(), value);
-            counts.insert(objective.id.as_str(), distance_to_target(objective, value));
-        }
-        Tally { counts, values }
-    };
+    let tally = |name: &str| tally_of(rule, name, &fired, &parts, input);
     let residue_of = |in_window: &[usize], counts: &Residue| -> Residue {
         in_window
             .iter()

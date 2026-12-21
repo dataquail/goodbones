@@ -71,7 +71,7 @@ pub(crate) fn js_engine(host: &Host<'_>) -> JsEngine {
 
 /// The files the campaigns keep, as the verbs save them.
 pub(crate) struct Ledgers<'s> {
-    ledgers: ObjectiveLedgersLive<'s>,
+    objectives: ObjectiveLedgersLive<'s>,
     sector_records: SectorRecordsLive<'s>,
     plans: PlansLive<'s>,
 }
@@ -84,7 +84,7 @@ pub(crate) fn ledgers<'h>(host: &Host<'h>, ledger_dir: &str) -> Ledgers<'h> {
         ledger_dir: ledger_dir.into(),
     };
     Ledgers {
-        ledgers: ObjectiveLedgersLive(store.clone()),
+        objectives: ObjectiveLedgersLive(store.clone()),
         sector_records: SectorRecordsLive(store.clone()),
         plans: PlansLive(store),
     }
@@ -93,7 +93,7 @@ pub(crate) fn ledgers<'h>(host: &Host<'h>, ledger_dir: &str) -> Ledgers<'h> {
 impl Ledgers<'_> {
     pub(crate) fn repositories(&self) -> LedgerRepositories<'_> {
         LedgerRepositories {
-            ledgers: &self.ledgers,
+            ledgers: &self.objectives,
             sector_records: &self.sector_records,
             plans: &self.plans,
         }

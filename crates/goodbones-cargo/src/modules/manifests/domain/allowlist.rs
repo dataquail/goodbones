@@ -183,8 +183,7 @@ fn turned_on(
     };
     let implied = |requested: &[String], default_features: bool| -> Vec<String> {
         target
-            .map(|one| one.turns_on(requested, default_features))
-            .unwrap_or_default()
+            .map_or_default(|one| one.turns_on(requested, default_features))
             .into_iter()
             .collect()
     };

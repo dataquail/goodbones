@@ -119,6 +119,32 @@ derive_partial_eq_without_eq = "warn"
 redundant_clone = "warn"
 # Denied by `check:rust` over the libraries and the bins: clippy has no exemption for tests.
 disallowed_methods = "allow"
+# Pedantic, with what reads worse fixed than left. An exception at one site is an `expect` on its
+# fn, beside the reason; a lint whose fixes read worse everywhere is allowed here, beside its own.
+pedantic = { level = "warn", priority = -1 }
+# A `#[must_use]` on every pure fn says what the type already does.
+must_use_candidate = "allow"
+# Doc comments are not the documentation here; tests are.
+missing_errors_doc = "allow"
+missing_panics_doc = "allow"
+# A module's items are named for what they are, and the module is part of the name.
+module_name_repetitions = "allow"
+# Its fix spells an empty literal with its element type, which reads worse than `is_empty()`.
+assert_is_empty = "allow"
+# Flags `route` beside `routes`; names are reviewed, not edit-distanced.
+similar_names = "allow"
+# The engine's numbers are JavaScript numbers, as the TypeScript oracle's are: a count, an index
+# or a length becomes one far below 2^53, where an `f64` holds it exactly.
+cast_precision_loss = "allow"
+# The flags of a published document, a Cargo manifest or a server loop's independent state: an
+# enum would invent states that the format does not have.
+struct_excessive_bools = "allow"
+# A string built once per run (a digest's hex, a few lines): the `write!` fold that it asks for
+# reads worse, and the allocation it saves does not matter here.
+format_collect = "allow"
+# The TypeScript oracle compares an extension as written (`endsWith`); comparing without case
+# would change which files are seen.
+case_sensitive_file_extension_comparisons = "allow"
 
 # QuickJS counts its stack in bytes, and unoptimized C spends several times as many on a frame:
 # a test would meet a shallower recursion than the shipped bin allows.

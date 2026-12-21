@@ -52,22 +52,19 @@ fn filled(glob: &str) -> String {
         let class = from
             .strip_prefix('[')
             .and_then(|inner| inner.split_once(']'));
-        rest = match class {
-            // A class by its first character. A negated one holds most others.
-            Some((inner, after)) => {
-                out.push(
-                    inner
-                        .chars()
-                        .next()
-                        .filter(|one| !['^', '!'].contains(one))
-                        .unwrap_or('z'),
-                );
-                after
-            }
-            None => {
-                out.push(if from.starts_with('?') { 'z' } else { '[' });
-                from.get(1..).unwrap_or_default()
-            }
+        // A class by its first character. A negated one holds most others.
+        rest = if let Some((inner, after)) = class {
+            out.push(
+                inner
+                    .chars()
+                    .next()
+                    .filter(|one| !['^', '!'].contains(one))
+                    .unwrap_or('z'),
+            );
+            after
+        } else {
+            out.push(if from.starts_with('?') { 'z' } else { '[' });
+            from.get(1..).unwrap_or_default()
         };
     }
     out.push_str(rest);

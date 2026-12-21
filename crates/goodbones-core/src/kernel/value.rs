@@ -246,9 +246,7 @@ pub fn number_to_serde(value: f64) -> serde_json::Value {
         let integer = value as i64;
         return serde_json::Value::from(integer);
     }
-    serde_json::Number::from_f64(value)
-        .map(serde_json::Value::Number)
-        .unwrap_or(serde_json::Value::Null)
+    serde_json::Number::from_f64(value).map_or(serde_json::Value::Null, serde_json::Value::Number)
 }
 
 /// `JSON.stringify` of a string.
@@ -257,7 +255,7 @@ pub fn json_quote(text: &str) -> String {
 }
 
 /// The shortest digits that read back as `value`, and the position of the decimal point relative
-/// to them (ECMA-262 Number::toString's `s` and `n`). They are `serde_json`'s: of two equally near
+/// to them (ECMA-262 `Number::toString`'s `s` and `n`). They are `serde_json`'s: of two equally near
 /// it takes the even one, as V8 does, where the standard library's formatter takes the upper.
 fn shortest_digits(value: f64) -> (String, i64) {
     let text = serde_json::Number::from_f64(value).map_or_else(String::new, |one| one.to_string());
@@ -270,7 +268,7 @@ fn shortest_digits(value: f64) -> (String, i64) {
     (digits.trim_end_matches('0').to_owned(), n)
 }
 
-/// `String(number)`: JavaScript's Number::toString, shortest round-trip digits.
+/// `String(number)`: JavaScript's `Number::toString`, shortest round-trip digits.
 pub fn js_number(value: f64) -> String {
     if value.is_nan() {
         return "NaN".to_owned();

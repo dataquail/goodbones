@@ -275,6 +275,50 @@ impl Reader<'_> {
         })
     }
 
+    /// The file an out-of-line `mod x;` reads: `x.rs` or `x/mod.rs` beside its parent's, or
+    /// none, with the limit that says why.
+    fn declared_file(
+        &mut self,
+        file: &str,
+        dir: &str,
+        decl: &ModDecl,
+        kind: &mut ModKind,
+    ) -> Option<String> {
+        let flat = join(dir, &format!("{}.rs", decl.name));
+        let folder = join(&join(dir, &decl.name), "mod.rs");
+        let there = |path: &str| inside(path).is_some() && self.fs.exists(path);
+        match (there(&flat), there(&folder)) {
+            (true, true) => {
+                self.limit(
+                    file,
+                    format!(
+                        "`mod {};` names both {flat} and {folder}, which rustc refuses",
+                        decl.name
+                    ),
+                    decl.position,
+                );
+                None
+            }
+            (true, false) => Some(flat),
+            (false, true) => Some(folder),
+            (false, false) if decl.conditional_path => {
+                *kind = ModKind::PathAttribute;
+                None
+            }
+            (false, false) => {
+                self.limit(
+                    file,
+                    format!(
+                        "`mod {};` names no file: neither {flat} nor {folder} exists",
+                        decl.name
+                    ),
+                    decl.position,
+                );
+                None
+            }
+        }
+    }
+
     fn walk(&mut self, tree: &mut ModTree, at: usize, decls: &[ModDecl]) {
         let Some((file, dir, base, test)) = tree.node(at).map(|node| {
             (
@@ -292,7 +336,7 @@ impl Reader<'_> {
                 name: decl.name.clone(),
                 file: file.clone(),
                 dir: child_dir.clone(),
-                base: child_dir.clone(),
+                base: child_dir,
                 kind: ModKind::Inline,
                 parent: Some(at),
                 children: IndexMap::new(),
@@ -307,39 +351,7 @@ impl Reader<'_> {
             } else if decl.path_attribute {
                 node.kind = ModKind::PathAttribute;
             } else {
-                let flat = join(&dir, &format!("{}.rs", decl.name));
-                let folder = join(&child_dir, "mod.rs");
-                let there = |path: &str| inside(path).is_some() && self.fs.exists(path);
-                let found = match (there(&flat), there(&folder)) {
-                    (true, true) => {
-                        self.limit(
-                            &file,
-                            format!(
-                                "`mod {};` names both {flat} and {folder}, which rustc refuses",
-                                decl.name
-                            ),
-                            decl.position,
-                        );
-                        None
-                    }
-                    (true, false) => Some(flat),
-                    (false, true) => Some(folder),
-                    (false, false) if decl.conditional_path => {
-                        node.kind = ModKind::PathAttribute;
-                        None
-                    }
-                    (false, false) => {
-                        self.limit(
-                            &file,
-                            format!(
-                                "`mod {};` names no file: neither {flat} nor {folder} exists",
-                                decl.name
-                            ),
-                            decl.position,
-                        );
-                        None
-                    }
-                };
+                let found = self.declared_file(&file, &dir, decl, &mut node.kind);
                 if found.is_none() && node.kind == ModKind::Inline {
                     node.kind = ModKind::Missing;
                 }
@@ -437,22 +449,19 @@ fn targets_of(
         let Some(name) = spec.name.clone() else {
             continue;
         };
-        let root = match &spec.path {
+        let root = if let Some(path) = &spec.path {
             // Normalized, so discovery finds it taken.
-            Some(path) => {
-                let root = join(dir, path);
-                inside(&root).unwrap_or(root)
-            }
-            None => {
-                let flat = join(dir, &format!("{folder}/{name}.rs"));
-                let nested = join(dir, &format!("{folder}/{name}/main.rs"));
-                if fs.exists(&flat) {
-                    flat
-                } else if fs.exists(&nested) || kind != TargetKind::Bin {
-                    nested
-                } else {
-                    join(dir, "src/main.rs")
-                }
+            let root = join(dir, path);
+            inside(&root).unwrap_or(root)
+        } else {
+            let flat = join(dir, &format!("{folder}/{name}.rs"));
+            let nested = join(dir, &format!("{folder}/{name}/main.rs"));
+            if fs.exists(&flat) {
+                flat
+            } else if fs.exists(&nested) || kind != TargetKind::Bin {
+                nested
+            } else {
+                join(dir, "src/main.rs")
             }
         };
         targets.push((name, root));
@@ -489,15 +498,14 @@ fn crate_targets(
 ) -> Vec<(TargetKind, String, String)> {
     let mut targets = Vec::new();
     for (kind, name, root) in written_targets(fs, dir, package) {
-        match inside(&root) {
-            Some(root) => targets.push((kind, name, root)),
-            None => {
-                limits.push(format!(
-                    "the {} target `{name}` has its root outside the repository",
-                    kind.as_str()
-                ));
-                outside.push(paths::normalize(&root));
-            }
+        if let Some(root) = inside(&root) {
+            targets.push((kind, name, root));
+        } else {
+            limits.push(format!(
+                "the {} target `{name}` has its root outside the repository",
+                kind.as_str()
+            ));
+            outside.push(paths::normalize(&root));
         }
     }
     targets
@@ -597,9 +605,7 @@ fn unread_of(dir: &str, limits: &[String]) -> Vec<(String, String)> {
 /// What an entry turns on, over the `[workspace.dependencies]` entry it inherits: features add
 /// up, and a member may turn the defaults back on but not off.
 fn features_of(spec: &DependencySpec, inherited: Option<&DependencySpec>) -> (Vec<String>, bool) {
-    let mut features = inherited
-        .map(|one| one.features.clone())
-        .unwrap_or_default();
+    let mut features = inherited.map_or_default(|one| one.features.clone());
     features.extend(spec.features.iter().cloned());
     let default_features = match inherited {
         None => spec.default_features.unwrap_or(true),
@@ -768,6 +774,141 @@ fn patches_from(
 }
 
 /// Reads the index from the manifest at `manifest` (repo-relative).
+/// The crates the walk found, each with its dependencies placed and its targets' module trees
+/// read.
+fn crates_of(
+    fs: &dyn FileSystem,
+    pending: &[Pending],
+    place: &dyn Fn(&str, &DependencySpec) -> Option<String>,
+    reader: &mut Reader<'_>,
+) -> Vec<Crate> {
+    let ids: HashMap<String, CrateId> = pending
+        .iter()
+        .enumerate()
+        .map(|(id, one)| (one.dir.clone(), id))
+        .collect();
+    let mut crates = Vec::new();
+    for one in pending {
+        let mut dependencies = Vec::new();
+        for spec in &one.package.dependencies {
+            let Some((base, effective)) = one.effective(spec) else {
+                continue;
+            };
+            let found = place(base, effective).and_then(|dir| ids.get(&dir));
+            let target = match found {
+                Some(id) => DependencyTarget::InRepository(*id),
+                None => DependencyTarget::Foreign(
+                    effective
+                        .package
+                        .clone()
+                        .unwrap_or_else(|| spec.key.clone()),
+                ),
+            };
+            let name = found
+                .filter(|_| effective.package.is_none())
+                .and_then(|id| pending.get(*id))
+                .map_or_else(
+                    || spec.key.replace('-', "_"),
+                    |krate| lib_name_of(&krate.package),
+                );
+            let (features, default_features) =
+                features_of(spec, spec.workspace.then_some(effective));
+            dependencies.push(Dependency {
+                name,
+                key: spec.key.clone(),
+                kind: spec.kind,
+                target,
+                features,
+                default_features,
+                optional: spec.optional,
+            });
+        }
+        let mut limits = one.limits.clone();
+        let mut outside_roots = Vec::new();
+        let written = crate_targets(fs, &one.dir, &one.package, &mut limits, &mut outside_roots);
+        let targets: Vec<Target> = written
+            .into_iter()
+            .map(|(kind, name, root)| Target {
+                kind,
+                name,
+                tree: reader.tree(&root),
+                forbids_unsafe: reader.forbids.get(&root).copied(),
+                root,
+            })
+            .collect();
+        for reason in &limits {
+            for target in &targets {
+                reader.limit(
+                    &target.root,
+                    format!("{}: {reason}", join(&one.dir, "Cargo.toml")),
+                    Position::START,
+                );
+            }
+        }
+        crates.push(Crate {
+            dir: one.dir.clone(),
+            package: one.package.name.clone(),
+            lib_name: targets
+                .iter()
+                .find(|target| target.kind == TargetKind::Lib)
+                .map(|target| target.name.clone()),
+            proc_macro: one.package.proc_macro,
+            workspace_member: one.member,
+            targets,
+            outside_roots,
+            dependencies,
+            features: one.package.features.clone(),
+            lints_workspace: one.package.lints_workspace,
+        });
+    }
+    crates
+}
+
+/// The root manifest's own limits, said on the first target of the first crate.
+fn put_root_limits(
+    limits: &mut HashMap<String, Vec<IndexLimit>>,
+    crates: &[Crate],
+    manifest: &str,
+    root_limits: Vec<String>,
+) {
+    for reason in root_limits {
+        if let Some(first) = crates.first().and_then(|krate| krate.targets.first()) {
+            limits
+                .entry(first.root.clone())
+                .or_default()
+                .push(IndexLimit {
+                    reason: format!("{manifest}: {reason}"),
+                    position: Position::START,
+                });
+        }
+    }
+}
+
+/// Where each file a target's module tree reads stands: its crate, target and module.
+fn places_of(crates: &[Crate]) -> HashMap<String, Place> {
+    let mut places = HashMap::new();
+    for (krate, entry) in crates.iter().enumerate() {
+        for (target, one) in entry.targets.iter().enumerate() {
+            for (id, node) in one.tree.nodes.iter().enumerate() {
+                if node.kind != ModKind::File || places.contains_key(&node.file) {
+                    continue;
+                }
+                places.insert(
+                    node.file.clone(),
+                    Place {
+                        krate,
+                        target,
+                        node: Some(id),
+                        module_path: one.tree.path_of(id),
+                        test: node.test,
+                    },
+                );
+            }
+        }
+    }
+    places
+}
+
 pub fn read_workspace_index_use_case(
     fs: &dyn FileSystem,
     manifest: &str,
@@ -882,124 +1023,17 @@ pub fn read_workspace_index_use_case(
         pending.push(one);
     }
 
-    let ids: HashMap<String, CrateId> = pending
-        .iter()
-        .enumerate()
-        .map(|(id, one)| (one.dir.clone(), id))
-        .collect();
     let mut reader = Reader {
         fs,
         parsed: HashMap::new(),
         forbids: HashMap::new(),
         limits: HashMap::new(),
     };
-    let mut crates = Vec::new();
-    for one in &pending {
-        let mut dependencies = Vec::new();
-        for spec in &one.package.dependencies {
-            let Some((base, effective)) = one.effective(spec) else {
-                continue;
-            };
-            let found = place(base, effective).and_then(|dir| ids.get(&dir));
-            let target = match found {
-                Some(id) => DependencyTarget::InRepository(*id),
-                None => DependencyTarget::Foreign(
-                    effective
-                        .package
-                        .clone()
-                        .unwrap_or_else(|| spec.key.clone()),
-                ),
-            };
-            let name = found
-                .filter(|_| effective.package.is_none())
-                .and_then(|id| pending.get(*id))
-                .map_or_else(
-                    || spec.key.replace('-', "_"),
-                    |krate| lib_name_of(&krate.package),
-                );
-            let (features, default_features) =
-                features_of(spec, spec.workspace.then_some(effective));
-            dependencies.push(Dependency {
-                name,
-                key: spec.key.clone(),
-                kind: spec.kind,
-                target,
-                features,
-                default_features,
-                optional: spec.optional,
-            });
-        }
-        let mut limits = one.limits.clone();
-        let mut outside_roots = Vec::new();
-        let written = crate_targets(fs, &one.dir, &one.package, &mut limits, &mut outside_roots);
-        let targets: Vec<Target> = written
-            .into_iter()
-            .map(|(kind, name, root)| Target {
-                kind,
-                name,
-                tree: reader.tree(&root),
-                forbids_unsafe: reader.forbids.get(&root).copied(),
-                root,
-            })
-            .collect();
-        for reason in &limits {
-            for target in &targets {
-                reader.limit(
-                    &target.root,
-                    format!("{}: {reason}", join(&one.dir, "Cargo.toml")),
-                    Position::START,
-                );
-            }
-        }
-        crates.push(Crate {
-            dir: one.dir.clone(),
-            package: one.package.name.clone(),
-            lib_name: targets
-                .iter()
-                .find(|target| target.kind == TargetKind::Lib)
-                .map(|target| target.name.clone()),
-            proc_macro: one.package.proc_macro,
-            workspace_member: one.member,
-            targets,
-            outside_roots,
-            dependencies,
-            features: one.package.features.clone(),
-            lints_workspace: one.package.lints_workspace,
-        });
-    }
+    let crates = crates_of(fs, &pending, &place, &mut reader);
     let mut limits = reader.limits;
-    for reason in root_limits {
-        if let Some(first) = crates.first().and_then(|krate| krate.targets.first()) {
-            limits
-                .entry(first.root.clone())
-                .or_default()
-                .push(IndexLimit {
-                    reason: format!("{manifest}: {reason}"),
-                    position: Position::START,
-                });
-        }
-    }
+    put_root_limits(&mut limits, &crates, manifest, root_limits);
 
-    let mut places = HashMap::new();
-    for (krate, entry) in crates.iter().enumerate() {
-        for (target, one) in entry.targets.iter().enumerate() {
-            for (id, node) in one.tree.nodes.iter().enumerate() {
-                if node.kind != ModKind::File || places.contains_key(&node.file) {
-                    continue;
-                }
-                places.insert(
-                    node.file.clone(),
-                    Place {
-                        krate,
-                        target,
-                        node: Some(id),
-                        module_path: one.tree.path_of(id),
-                        test: node.test,
-                    },
-                );
-            }
-        }
-    }
+    let places = places_of(&crates);
 
     Ok(WorkspaceIndex {
         manifest: manifest.to_owned(),

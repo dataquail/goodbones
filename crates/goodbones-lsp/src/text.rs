@@ -141,7 +141,7 @@ pub(crate) fn repair_uris(value: &mut serde_json::Value) {
                         *text = escaped(text);
                     }
                     serde_json::Value::Object(_) | serde_json::Value::Array(_) => {
-                        repair_uris(field)
+                        repair_uris(field);
                     }
                     serde_json::Value::Null
                     | serde_json::Value::Bool(_)

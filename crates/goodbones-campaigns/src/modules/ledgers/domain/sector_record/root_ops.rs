@@ -35,6 +35,7 @@ impl SectorRecord {
     }
 
     /// `reached` only advances.
+    #[must_use]
     pub fn reaching(&self, rule: &CompiledCampaign, phase: usize, now: f64) -> SectorRecord {
         let current = self.position(rule).reached;
         match rule.phases.get(phase) {
@@ -49,6 +50,7 @@ impl SectorRecord {
 
     /// The live attestations of `phases` revoked, each with why: a concession sent the sector
     /// back below them.
+    #[must_use]
     pub fn revoking(&self, phases: &[String], at: f64, by: &str, reason: &str) -> SectorRecord {
         let mut out = self.clone();
         for one in &mut out.attested {

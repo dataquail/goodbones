@@ -49,6 +49,10 @@ fn infer(host: &Host<'_>, rest: &[String]) -> Result<(), CliFailure> {
 }
 
 /// `run(repoRoot, argv, configFilename)`.
+#[expect(
+    clippy::too_many_lines,
+    reason = "the verb dispatcher: one short arm per verb, each a use-case and its renderer"
+)]
 pub(crate) fn run(host: &Host<'_>, argv: &[String]) -> Result<(), CliFailure> {
     let (command, rest) = match argv.split_first() {
         Some((command, rest)) => (command.as_str(), rest),

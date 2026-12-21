@@ -23,14 +23,16 @@ use goodbones_campaigns::modules::ledgers::domain::services::campaign_evaluation
 use goodbones_campaigns::modules::ledgers::domain::services::campaign_report::campaign_failures_of;
 use goodbones_campaigns::modules::ledgers::infrastructure::clients::measure_commands_live::MeasureCommandsLive;
 use goodbones_campaigns::modules::ledgers::use_cases::evaluate_campaigns::evaluate_campaigns_use_case;
-use goodbones_campaigns::modules::ledgers::use_cases::report_campaigns::report_campaigns_use_case;
+use goodbones_campaigns::modules::ledgers::use_cases::report_campaigns::{
+    ReportedCampaigns, report_campaigns_use_case,
+};
 use goodbones_cargo::{CargoExtension, cargo_of, evaluate_manifests_use_case};
 use goodbones_core::infrastructure::{FileSystemLive, list_source_files};
 use goodbones_core::kernel::ordering::Collation;
 use goodbones_core::kernel::paths;
 use goodbones_core::kernel::value::Value as ManifestValue;
 use goodbones_core::modules::baseline::infrastructure::baseline_repository_live::BaselineRepositoryLive;
-use goodbones_core::modules::policy::domain::check::{CampaignsInput, ReportInput};
+use goodbones_core::modules::policy::domain::check::{CampaignsInput, CheckOutcome, ReportInput};
 use goodbones_core::modules::policy::domain::report::{ReportedViolation, manifest_identity};
 use goodbones_core::modules::policy::load::{LoadPolicyFileInput, PolicyExtension};
 use goodbones_core::modules::policy::use_cases::check_report::check_report_use_case;
@@ -277,7 +279,24 @@ pub(crate) fn expected(root: &Path, roots: &[String]) -> BTreeSet<(String, Strin
         },
     )
     .unwrap();
-    let absolute = |file: &str| paths::resolve(&repo_root, file);
+    keyed_as_diagnostics(
+        &repo_root,
+        &config_path,
+        policy.config.baseline.as_deref(),
+        &outcome,
+        &campaigns,
+    )
+}
+
+/// The check's findings keyed as the server's diagnostics are: by absolute file, then key.
+fn keyed_as_diagnostics(
+    repo_root: &str,
+    config_path: &str,
+    baseline: Option<&str>,
+    outcome: &CheckOutcome,
+    campaigns: &ReportedCampaigns<'_>,
+) -> BTreeSet<(String, String)> {
+    let absolute = |file: &str| paths::resolve(repo_root, file);
     let mut out: BTreeSet<(String, String)> = outcome
         .report
         .violations
@@ -292,7 +311,7 @@ pub(crate) fn expected(root: &Path, roots: &[String]) -> BTreeSet<(String, Strin
             .iter()
             .map(|one| (absolute(&one.file), format!("unresolved:{}", one.specifier))),
     );
-    let ratchets = ratchets_of(&outcome);
+    let ratchets = ratchets_of(outcome);
     assert_eq!(
         ratchets.len(),
         outcome.report.stale.len()
@@ -300,17 +319,17 @@ pub(crate) fn expected(root: &Path, roots: &[String]) -> BTreeSet<(String, Strin
             + outcome.overruns.len()
             + outcome.excesses.len()
     );
-    let baseline = policy.config.baseline.as_deref().map(absolute);
+    let baseline = baseline.map(absolute);
     out.extend(ratchets.into_iter().map(|one| {
         let file = match one.place {
             Place::Baseline(_) => baseline.clone().unwrap(),
-            Place::Manifest(_) => config_path.clone(),
+            Place::Manifest(_) => config_path.to_owned(),
         };
         (file, one.key)
     }));
     for report in &campaigns.reports {
         if !campaign_failures_of(std::slice::from_ref(report)).is_empty() {
-            out.insert((config_path.clone(), format!("campaign/{}", report.id)));
+            out.insert((config_path.to_owned(), format!("campaign/{}", report.id)));
         }
     }
     assert_eq!(outcome.report.ok, out.is_empty(), "{out:?}");

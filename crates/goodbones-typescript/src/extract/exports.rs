@@ -130,9 +130,7 @@ fn top_level_names(statement: &Statement<'_>) -> Vec<(String, DeclarationKind)> 
         Statement::ExportDeclaration(export) => declared_names(&export.declaration),
         Statement::ExportNamedDeclaration(_) | Statement::ExportFromDeclaration(_) => Vec::new(),
         Statement::ExportDefaultDeclaration(default) => default_declared_names(default),
-        other => statement_declaration(other)
-            .map(declared_names)
-            .unwrap_or_default(),
+        other => statement_declaration(other).map_or_default(declared_names),
     }
 }
 

@@ -278,20 +278,18 @@ impl CompiledObjective {
 
     /// `measureDetectorsOf`: the detectors a scalar objective reads a file through.
     pub fn measure_detectors(&self) -> Vec<&CompiledDetector> {
-        self.measure
-            .as_ref()
-            .map(|measure| {
-                measure
-                    .sources()
-                    .into_iter()
-                    .filter_map(|source| match source {
-                        CompiledMeasureSource::Report(detect)
-                        | CompiledMeasureSource::Fn(detect) => Some(detect),
-                        CompiledMeasureSource::Lines | CompiledMeasureSource::Files => None,
-                    })
-                    .collect()
-            })
-            .unwrap_or_default()
+        self.measure.as_ref().map_or_default(|measure| {
+            measure
+                .sources()
+                .into_iter()
+                .filter_map(|source| match source {
+                    CompiledMeasureSource::Report(detect) | CompiledMeasureSource::Fn(detect) => {
+                        Some(detect)
+                    }
+                    CompiledMeasureSource::Lines | CompiledMeasureSource::Files => None,
+                })
+                .collect()
+        })
     }
 }
 

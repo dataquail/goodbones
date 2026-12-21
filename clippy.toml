@@ -7,6 +7,13 @@ allow-indexing-slicing-in-tests = true
 allow-dbg-in-tests = true
 allow-print-in-tests = true
 
+# One screen per function.
+too-many-lines-threshold = 120
+# The default follows the target's pointer width.
+trivial-copy-size-limit = 8
+# Proper names that `doc_markdown` would put in code font, beside its own.
+doc-valid-idents = ["CommonJS", "ESTree", "NodeNext", "QuickJS", ".."]
+
 # What reads the disk or holds the process's streams without naming `std::fs` or `std::process`,
 # so `crates/architecture.yaml` cannot see it. The workspace allows the lint (Cargo.toml) and
 # `check:rust` denies it over the libraries and the bins alone, so a test may use them. An adapter

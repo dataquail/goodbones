@@ -185,7 +185,8 @@ impl Reach {
             }
             serde_json::Value::Object(object) => {
                 for (key, one) in object {
-                    let stops = key == "has" && one.get("stopBy").is_some_and(|by| by.is_object());
+                    let stops =
+                        key == "has" && one.get("stopBy").is_some_and(serde_json::Value::is_object);
                     // What an `nthChild` captures stays captured when the position is then wrong,
                     // so a name written once there may be compared with itself.
                     let weight = if key == "nthChild" { 2 } else { weight };
@@ -407,11 +408,13 @@ impl SyntaxTree for LiveTree {
     ) -> Result<Vec<SyntaxMatch>, QueryFailed> {
         if !rule.is_object() {
             let named = match rule {
-                serde_json::Value::Null => "object",
+                // JavaScript's `typeof`, for which `null` is an object.
+                serde_json::Value::Null
+                | serde_json::Value::Array(_)
+                | serde_json::Value::Object(_) => "object",
                 serde_json::Value::Bool(_) => "boolean",
                 serde_json::Value::Number(_) => "number",
                 serde_json::Value::String(_) => "string",
-                serde_json::Value::Array(_) | serde_json::Value::Object(_) => "object",
             };
             return Err(QueryFailed::Invalid(SyntaxRuleInvalid {
                 detail: format!("a syntax rule is an object of ast-grep rule keys, not {named}"),

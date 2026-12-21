@@ -4,6 +4,7 @@
 //! of it is `ok`, and, for the snapshot, the violations ordered leaves first.
 
 use std::cmp::Ordering;
+use std::collections::BTreeMap;
 
 use serde_json::Value;
 
@@ -143,15 +144,14 @@ pub fn snapshot_of(
     collation: &Collation,
 ) -> Snapshot {
     let edgeless;
-    let graph = match graph {
-        Some(graph) => graph,
-        None => {
-            edgeless = Graph {
-                files: files.to_vec(),
-                edges: Default::default(),
-            };
-            &edgeless
-        }
+    let graph = if let Some(graph) = graph {
+        graph
+    } else {
+        edgeless = Graph {
+            files: files.to_vec(),
+            edges: BTreeMap::default(),
+        };
+        &edgeless
     };
     let heights = height_of(graph);
     let height = |one: &ReportedViolation| -> usize {

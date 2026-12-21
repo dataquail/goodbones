@@ -120,15 +120,14 @@ impl Expansion<'_> {
             .locate
             .as_ref()
             .and_then(|locate| locate(origin))
-            .map(|position| {
+            .map_or_default(|position| {
                 format!(
                     "{}:{}:{}  ",
                     self.name_of(source),
                     position.line,
                     position.column
                 )
-            })
-            .unwrap_or_default();
+            });
         LoadError::Config(ConfigInvalid {
             config_path: self.root_path.clone(),
             detail: format!(

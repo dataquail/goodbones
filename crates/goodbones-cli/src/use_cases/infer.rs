@@ -67,10 +67,6 @@ fn js_number_of(text: &str) -> Option<f64> {
             .or_else(|| trimmed.strip_prefix(&prefix.to_uppercase()))
             .and_then(|digits| u64::from_str_radix(digits, base).ok())
     };
-    #[expect(
-        clippy::cast_precision_loss,
-        reason = "a whole number past 2^53 rounds to the nearest f64, as JavaScript's `Number` rounds it; the radix parse is not yet `Number`'s (#267)"
-    )]
     if let Some(value) = radix("0x", 16)
         .or_else(|| radix("0o", 8))
         .or_else(|| radix("0b", 2))
@@ -156,8 +152,7 @@ fn roots_of_manifest(manifest: &Manifest) -> Vec<String> {
     let mut aliases: Vec<(&String, &String)> = manifest
         .aliases
         .as_ref()
-        .map(|aliases| aliases.iter().collect())
-        .unwrap_or_default();
+        .map_or_default(|aliases| aliases.iter().collect());
     aliases.sort_by_key(|(alias, _)| std::cmp::Reverse(alias.encode_utf16().count()));
     let expand = |key: &str| -> String {
         for (alias, target) in &aliases {
@@ -452,6 +447,42 @@ pub(crate) struct InferOutcome {
 /// The notice when no one is at the terminal to answer.
 pub(crate) const NOT_A_TERMINAL: &str = "not a terminal, so no questions: every folder gets a node of its own. Pass --yes to accept every generalization, or run this at a terminal.";
 
+/// What each file's specifiers resolve to, and those that resolve to nothing the policy
+/// ignores.
+fn targets_of(
+    policy: &LoadedPolicy<'_>,
+    cache: &FactsCache<'_, '_>,
+    files: &[String],
+) -> (HashMap<String, Vec<InferredTarget>>, Vec<String>) {
+    let mut targets: HashMap<String, Vec<InferredTarget>> = HashMap::new();
+    let mut unresolved: Vec<String> = Vec::new();
+    for file in files {
+        let mut found = Vec::new();
+        for specifier in &cache.facts_of(file).specifiers {
+            match policy.resolver.resolve(file, specifier) {
+                Err(error) => {
+                    if !policy
+                        .ignore_unresolved
+                        .iter()
+                        .any(|pattern| pattern.test(specifier))
+                    {
+                        unresolved.push(format!("{file} → {specifier} ({})", error.detail));
+                    }
+                }
+                Ok(target) => found.push(match target.kind {
+                    DependencyKind::Local => InferredTarget::Local { path: target.path },
+                    DependencyKind::Builtin => InferredTarget::Builtin { path: target.path },
+                    DependencyKind::External => InferredTarget::External {
+                        package: target.package.unwrap_or(target.path),
+                    },
+                }),
+            }
+        }
+        targets.insert(file.clone(), found);
+    }
+    (targets, unresolved)
+}
+
 /// The questions are asked at the host's terminal, where `decide` writes them. With no one at it,
 /// none is asked, and the notice saying so is written where the TypeScript bin writes it: before
 /// deciding, so it stands even when the command then fails.
@@ -504,32 +535,7 @@ pub(crate) fn infer_use_case<'h>(
         .collect();
 
     let cache = FactsCache::new(policy, host.file_system);
-    let mut targets: HashMap<String, Vec<InferredTarget>> = HashMap::new();
-    let mut unresolved: Vec<String> = Vec::new();
-    for file in &files {
-        let mut found = Vec::new();
-        for specifier in &cache.facts_of(file).specifiers {
-            match policy.resolver.resolve(file, specifier) {
-                Err(error) => {
-                    if !policy
-                        .ignore_unresolved
-                        .iter()
-                        .any(|pattern| pattern.test(specifier))
-                    {
-                        unresolved.push(format!("{file} → {specifier} ({})", error.detail));
-                    }
-                }
-                Ok(target) => found.push(match target.kind {
-                    DependencyKind::Local => InferredTarget::Local { path: target.path },
-                    DependencyKind::Builtin => InferredTarget::Builtin { path: target.path },
-                    DependencyKind::External => InferredTarget::External {
-                        package: target.package.unwrap_or(target.path),
-                    },
-                }),
-            }
-        }
-        targets.insert(file.clone(), found);
-    }
+    let (targets, unresolved) = targets_of(policy, &cache, &files);
     if let Some(failure) = cache.failure() {
         return Err(CliFailure::new(failure));
     }

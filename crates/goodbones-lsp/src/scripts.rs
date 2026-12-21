@@ -810,7 +810,8 @@ impl Thread<'_> {
                 .as_ref()
                 .is_some_and(|one| one.session == session && !one.engine.has_failed());
             // With no engine and no room for one, what is asked stays asked until a thread ends.
-            if !is_ready && !has_room && !(state.loading.is_empty() && state.judging.is_empty()) {
+            let asked = !state.loading.is_empty() || !state.judging.is_empty();
+            if !is_ready && !has_room && asked {
                 if !std::mem::replace(&mut state.crowded, true) {
                     (self.wake)();
                     shared.moved.notify_all();

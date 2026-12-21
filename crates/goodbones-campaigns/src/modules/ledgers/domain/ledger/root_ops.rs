@@ -20,10 +20,6 @@ impl Concession {
     }
 }
 
-#[expect(
-    clippy::cast_precision_loss,
-    reason = "the ledger's arithmetic is in JavaScript numbers, as the TypeScript engine's is; a holdout count is far below 2^53"
-)]
 fn size(holdouts: &[String]) -> f64 {
     holdouts.len() as f64
 }
@@ -31,6 +27,10 @@ fn size(holdouts: &[String]) -> f64 {
 /// A `match` entry is `file#anchor#hash`; an edit inside the anchored declaration changes the
 /// hash and nothing else. `entry.slice(0, entry.lastIndexOf("#"))`, which without a `#` drops the
 /// last character.
+#[expect(
+    clippy::unnecessary_wraps,
+    reason = "one of the two keys `pass` pairs holdouts by, beside `content_of`, which can find none"
+)]
 fn anchor_of(entry: &str) -> Option<String> {
     let anchor = entry.rsplit_once('#').map_or_else(
         || {
@@ -325,10 +325,6 @@ impl Ledger {
 
     /// `cleared / (initial + Σ delta − closed)`: how much of everything the objective was asked
     /// to pay down, and was not closed by a window shutting, has been paid.
-    #[expect(
-        clippy::cast_precision_loss,
-        reason = "progress is a JavaScript number in the published report, and a holdout count is far below 2^53"
-    )]
     pub fn progress(&self) -> f64 {
         let conceded = self
             .concessions

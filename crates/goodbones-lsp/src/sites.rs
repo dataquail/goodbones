@@ -38,6 +38,10 @@ pub(crate) struct Placed<T> {
 
 /// A file's facts, each where it was written.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[expect(
+    clippy::struct_field_names,
+    reason = "each field is named as the `SourceFacts` field whose facts it places"
+)]
 pub(crate) struct Sites {
     pub edges: Vec<SiteEdge>,
     pub member_sites: Vec<Placed<MemberSite>>,

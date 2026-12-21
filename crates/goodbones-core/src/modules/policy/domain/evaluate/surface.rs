@@ -37,10 +37,6 @@ pub fn evaluate_surface(
                 .for_each(|site| report(Some(&site.name))),
             Demand::Count { min, max } => {
                 // A count of sites is exact in an f64 far past any file's surface.
-                #[expect(
-                    clippy::cast_precision_loss,
-                    reason = "the names spoken, counted against a manifest count, which is a JavaScript number; never near 2^53"
-                )]
                 let count = spoken.len() as f64;
                 if count < *min || count > *max {
                     report(None);
@@ -78,8 +74,11 @@ mod tests {
 
     fn with(base: &Value, patch: Value) -> Value {
         let mut value = base.clone();
-        for (key, one) in patch.as_object().unwrap() {
-            value[key] = one.clone();
+        let Value::Object(patch) = patch else {
+            panic!("a patch is an object");
+        };
+        for (key, one) in patch {
+            value[&key] = one;
         }
         value
     }

@@ -124,10 +124,6 @@ impl CampaignLedgers {
                 Some(ObjectiveLedger::Holdouts(one)) => Some(one),
                 _ => self.ledger_of(rule, objective),
             };
-            #[expect(
-                clippy::cast_precision_loss,
-                reason = "a holdout count is a JavaScript number in a phase's position, far below 2^53"
-            )]
             ledger
                 .and_then(|one| one.sectors.get(at))
                 .map_or_else(unentered, |own| own.holdouts.len() as f64)

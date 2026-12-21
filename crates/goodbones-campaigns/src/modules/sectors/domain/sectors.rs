@@ -518,11 +518,112 @@ impl Discovery<'_> {
     }
 }
 
+/// The sector a marker file births: named by the marker or its folder, over the folder and what
+/// it `owns`.
+fn marker_sector(
+    marker: &str,
+    files: &[String],
+    input: &SectorDiscovery<'_>,
+) -> Result<Sector, SectorError> {
+    let text = (input.read_text)(marker).unwrap_or_default();
+    let read = parse_sector_marker(&text).map_err(|cause| {
+        SectorError::Thrown(format!(
+            "the sector marker {marker} does not read: Error: {cause}"
+        ))
+    })?;
+    let folder = folder_of(marker).to_owned();
+    let name = read
+        .as_ref()
+        .and_then(|one| one.name.clone())
+        .unwrap_or_else(|| {
+            if folder.is_empty() {
+                ".".to_owned()
+            } else {
+                basename_of(&folder).to_owned()
+            }
+        });
+    let owns = read.and_then(|one| one.owns).unwrap_or_default();
+    let patterns = owns
+        .iter()
+        .map(|glob| glob_to_regexp(glob))
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(SectorError::Thrown)?;
+    let mut roots = vec![folder.clone()];
+    for glob in &owns {
+        let root = fixed_prefix_of(glob);
+        if !roots.contains(&root) {
+            roots.push(root);
+        }
+    }
+    let holds = Holds::Marker {
+        folder,
+        owns_empty: owns.is_empty(),
+        patterns: patterns.clone(),
+        marker: marker.to_owned(),
+    };
+    let own: Vec<String> = files
+        .iter()
+        .filter(|file| holds.test(file))
+        .cloned()
+        .collect();
+    let unmatched: Vec<String> = owns
+        .iter()
+        .zip(&patterns)
+        .filter(|(_, pattern)| !files.iter().any(|file| pattern.test(file)))
+        .map(|(glob, _)| glob.clone())
+        .collect();
+    Ok(Sector {
+        marker: Some(marker.to_owned()),
+        unmatched_owns: Some(unmatched),
+        holds: Some(holds),
+        ..Sector::plain(name, roots, own)
+    })
+}
+
+/// The sectors a `glob` perimeter births: a file belongs to the first pattern that names it.
+fn glob_sectors(patterns: &[JsRegex], files: &[String]) -> Vec<Sector> {
+    let mut by_name: IndexMap<String, Vec<String>> = IndexMap::new();
+    for file in files {
+        for pattern in patterns {
+            let Some(name) = glob_sector_name(pattern, file) else {
+                continue;
+            };
+            by_name.entry(name).or_default().push(file.clone());
+            break;
+        }
+    }
+    by_name
+        .into_iter()
+        .map(|(name, own)| Sector {
+            holds: Some(Holds::Glob {
+                patterns: patterns.to_vec(),
+                name: name.clone(),
+            }),
+            ..Sector::plain(name.clone(), vec![name], own)
+        })
+        .collect()
+}
+
+/// The files more than one sector claims: a perimeter nests another.
+fn drift_of(claims: &IndexMap<String, Vec<Claim>>) -> Vec<Drift> {
+    claims
+        .iter()
+        .filter_map(|(file, claimed)| {
+            let mut named: Vec<String> = Vec::new();
+            for one in claimed {
+                if !named.contains(&one.sector) {
+                    named.push(one.sector.clone());
+                }
+            }
+            (named.len() > 1).then(|| Drift {
+                file: file.clone(),
+                sectors: sorted(named),
+            })
+        })
+        .collect()
+}
+
 /// `discoverSectors`: the sectors of one campaign, read off its files through its perimeter.
-#[expect(
-    clippy::too_many_lines,
-    reason = "sector discovery runs the perimeter's kinds in the TypeScript engine's order over one claimed set"
-)]
 pub fn discover_sectors(
     rule: &CompiledCampaign,
     input: &SectorDiscovery<'_>,
@@ -576,24 +677,8 @@ pub fn discover_sectors(
             }
         }
         Some(CompiledPerimeter::Glob(patterns)) => {
-            let mut by_name: IndexMap<String, Vec<String>> = IndexMap::new();
-            for file in &files {
-                for pattern in patterns {
-                    let Some(name) = glob_sector_name(pattern, file) else {
-                        continue;
-                    };
-                    by_name.entry(name).or_default().push(file.clone());
-                    break;
-                }
-            }
-            for (name, own) in by_name {
-                discovery.add(Sector {
-                    holds: Some(Holds::Glob {
-                        patterns: patterns.clone(),
-                        name: name.clone(),
-                    }),
-                    ..Sector::plain(name.clone(), vec![name], own)
-                })?;
+            for sector in glob_sectors(patterns, &files) {
+                discovery.add(sector)?;
             }
         }
         Some(CompiledPerimeter::Marker { marker, .. }) => {
@@ -602,59 +687,7 @@ pub fn discover_sectors(
                 .filter(|file| marker.iter().any(|one| one.test(file)))
                 .collect();
             for marker in markers {
-                let text = (input.read_text)(marker).unwrap_or_default();
-                let read = parse_sector_marker(&text).map_err(|cause| {
-                    SectorError::Thrown(format!(
-                        "the sector marker {marker} does not read: Error: {cause}"
-                    ))
-                })?;
-                let folder = folder_of(marker).to_owned();
-                let name = read
-                    .as_ref()
-                    .and_then(|one| one.name.clone())
-                    .unwrap_or_else(|| {
-                        if folder.is_empty() {
-                            ".".to_owned()
-                        } else {
-                            basename_of(&folder).to_owned()
-                        }
-                    });
-                let owns = read.and_then(|one| one.owns).unwrap_or_default();
-                let patterns = owns
-                    .iter()
-                    .map(|glob| glob_to_regexp(glob))
-                    .collect::<Result<Vec<_>, _>>()
-                    .map_err(SectorError::Thrown)?;
-                let mut roots = vec![folder.clone()];
-                for glob in &owns {
-                    let root = fixed_prefix_of(glob);
-                    if !roots.contains(&root) {
-                        roots.push(root);
-                    }
-                }
-                let holds = Holds::Marker {
-                    folder,
-                    owns_empty: owns.is_empty(),
-                    patterns: patterns.clone(),
-                    marker: marker.clone(),
-                };
-                let own: Vec<String> = files
-                    .iter()
-                    .filter(|file| holds.test(file))
-                    .cloned()
-                    .collect();
-                let unmatched: Vec<String> = owns
-                    .iter()
-                    .zip(&patterns)
-                    .filter(|(_, pattern)| !files.iter().any(|file| pattern.test(file)))
-                    .map(|(glob, _)| glob.clone())
-                    .collect();
-                discovery.add(Sector {
-                    marker: Some(marker.clone()),
-                    unmatched_owns: Some(unmatched),
-                    holds: Some(holds),
-                    ..Sector::plain(name, roots, own)
-                })?;
+                discovery.add(marker_sector(marker, &files, input)?)?;
             }
         }
         Some(CompiledPerimeter::Match { .. }) => {
@@ -699,21 +732,7 @@ pub fn discover_sectors(
     let Discovery {
         sectors, claims, ..
     } = discovery;
-    let drift = claims
-        .iter()
-        .filter_map(|(file, claimed)| {
-            let mut named: Vec<String> = Vec::new();
-            for one in claimed {
-                if !named.contains(&one.sector) {
-                    named.push(one.sector.clone());
-                }
-            }
-            (named.len() > 1).then(|| Drift {
-                file: file.clone(),
-                sectors: sorted(named),
-            })
-        })
-        .collect();
+    let drift = drift_of(&claims);
     let mut index = SectorIndex {
         sectors,
         legacy: Vec::new(),

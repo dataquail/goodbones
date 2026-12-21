@@ -224,12 +224,8 @@ fn timestamp(text: &str) -> f64 {
         };
         time -= 60_000 * if negative { -minutes } else { minutes };
     }
-    #[expect(
-        clippy::cast_precision_loss,
-        reason = "a timestamp's milliseconds as a JavaScript number, exact within `TimeClip`'s range"
-    )]
-    let time = time as f64;
-    time
+
+    time as f64
 }
 
 /// `Date.prototype.toString` in UTC, which is how a `!!timestamp` key is stringified. The
@@ -492,6 +488,10 @@ enum Frame {
 /// Two keys are the same key when their scalars are, type and value.
 /// yaml's `uniqueKeys` test, `a === b || (isScalar(a) && isScalar(b) && a.value === b.value)`:
 /// an alias is never the scalar it names, and `.nan` is never itself.
+#[expect(
+    clippy::float_cmp,
+    reason = "JavaScript's `===` over two numbers, which is exact"
+)]
 fn same_key(a: &Node, b: &Node) -> bool {
     match (&a.kind, &b.kind) {
         (Kind::Scalar(Scalar::Merge), _) | (_, Kind::Scalar(Scalar::Merge)) => false,
@@ -502,6 +502,10 @@ fn same_key(a: &Node, b: &Node) -> bool {
 }
 
 /// `Array.prototype.includes` over scalar values: `SameValueZero`.
+#[expect(
+    clippy::float_cmp,
+    reason = "`SameValueZero` over two numbers, which is exact"
+)]
 fn same_value_zero(a: &Node, b: &Node) -> bool {
     match (&a.kind, &b.kind) {
         (Kind::Scalar(Scalar::Number(x)), Kind::Scalar(Scalar::Number(y))) => {
@@ -755,6 +759,10 @@ impl Composer {
         }
     }
 
+    #[expect(
+        clippy::too_many_lines,
+        reason = "the reader's state machine: one arm per parser event, each over the one stack of open nodes"
+    )]
     fn event(&mut self, event: Event<'_>, span: &Span) -> Result<(), YamlError> {
         let (line, column) = position(span);
         match event {
@@ -1099,6 +1107,10 @@ impl Converter {
     }
 
     /// yaml's `node.toJSON(…)`.
+    #[expect(
+        clippy::float_cmp,
+        reason = "`Map.has` holds a number key by `SameValueZero`, which is exact"
+    )]
     fn convert_node(&mut self, node: &Node) -> Result<Value, YamlError> {
         match &node.kind {
             Kind::Alias(target, _) => self.alias(target),
@@ -1360,12 +1372,12 @@ mod tests {
         parse_yaml(text).unwrap().value.to_json_string()
     }
 
-    fn at(line: usize, column: usize) -> Option<ManifestPosition> {
-        Some(ManifestPosition {
+    fn at(line: usize, column: usize) -> ManifestPosition {
+        ManifestPosition {
             line,
             column,
             file: None,
-        })
+        }
     }
 
     #[test]
@@ -1432,20 +1444,23 @@ mod tests {
         )
         .unwrap();
         let locate = document.locate;
-        assert_eq!(locate(&manifest_path![]), at(1, 1));
-        assert_eq!(locate(&manifest_path!["resolve", "scopes"]), at(2, 3));
+        assert_eq!(locate(&manifest_path![]), Some(at(1, 1)));
+        assert_eq!(locate(&manifest_path!["resolve", "scopes"]), Some(at(2, 3)));
         assert_eq!(
             locate(&manifest_path!["resolve", "scopes", 0usize]),
-            at(3, 7)
+            Some(at(3, 7))
         );
         assert_eq!(
             locate(&manifest_path!["resolve", "scopes", 0usize, "language"]),
-            at(4, 7)
+            Some(at(4, 7))
         );
         assert_eq!(
             locate(&manifest_path!["tree", "src/", "imports", "allow", 1usize]),
-            at(7, 27)
+            Some(at(7, 27))
         );
-        assert_eq!(locate(&manifest_path!["tree", "missing", "x"]), at(5, 1));
+        assert_eq!(
+            locate(&manifest_path!["tree", "missing", "x"]),
+            Some(at(5, 1))
+        );
     }
 }

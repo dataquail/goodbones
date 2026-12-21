@@ -129,15 +129,14 @@ impl ReportSource for ReportSourceLive {
             .lock()
             .ok()
             .and_then(|cache| cache.get(&key).cloned());
-        let found = match cached {
-            Some(found) => found,
-            None => {
-                let found = self.answer(spec);
-                if let Ok(mut cache) = self.cache.lock() {
-                    cache.insert(key, found.clone());
-                }
-                found
+        let found = if let Some(found) = cached {
+            found
+        } else {
+            let found = self.answer(spec);
+            if let Ok(mut cache) = self.cache.lock() {
+                cache.insert(key, found.clone());
             }
+            found
         };
         found.map(|indexed| indexed.get(file).cloned().unwrap_or_default())
     }

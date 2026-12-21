@@ -4,9 +4,11 @@ import {
   lstatSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readlinkSync,
   realpathSync,
   rmSync,
+  statSync,
   symlinkSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -224,25 +226,105 @@ const withoutFilters = (repoRoot: string): ReadonlyArray<string> => {
   );
 };
 
+// Where the laid-out tree has what a link of the checkout leads to. A link
+// that leads into the repository, and not into a `node_modules` of it, leads to
+// a workspace package: the base tree's copy of it, not the checkout's, is what
+// an import of it resolved to there. `undefined` where the link leads elsewhere,
+// and `null` where the package is newer than the commit, so it is left out: the
+// import resolved to nothing there either.
+const inTree = (link: string, top: string, tree: string): string | null | undefined => {
+  let real: string;
+
+  try {
+    real = realpathSync(link);
+  } catch {
+    return undefined;
+  }
+
+  const relative = path.relative(top, real);
+  const parts = relative.split(path.sep);
+
+  if (relative === "" || parts[0] === ".." || path.isAbsolute(relative)) return undefined;
+
+  if (parts.includes("node_modules")) return undefined;
+  const there = path.join(tree, relative);
+
+  return lstatSync(there, { throwIfNoEntry: false }) === undefined ? null : there;
+};
+
+const link = (target: string, at: string): void => {
+  const folder = statSync(target, { throwIfNoEntry: false })?.isDirectory() ?? false;
+  symlinkSync(target, at, folder ? "dir" : "file");
+};
+
+// The entries of a `node_modules` of the checkout, each linked into `copy` one
+// by one, so that a workspace package's link leads into the laid-out tree
+// (`inTree`). An `@scope` folder is opened, as a package manager lays a scoped
+// package out. Nothing deeper is: pnpm's `.pnpm` holds links of the same kind,
+// but only a file under `.pnpm` looks up through them, and no file of the tree
+// is under it.
+const linkEntries = (
+  modules: string,
+  copy: string,
+  top: string,
+  tree: string,
+  scoped: boolean,
+): void => {
+  mkdirSync(copy);
+
+  for (const name of readdirSync(modules)) {
+    const from = path.join(modules, name);
+    const held = lstatSync(from, { throwIfNoEntry: false });
+
+    if (held === undefined) continue;
+
+    if (!scoped && name.startsWith("@") && held.isDirectory()) {
+      linkEntries(from, path.join(copy, name), top, tree, true);
+      continue;
+    }
+
+    const there = held.isSymbolicLink() ? inTree(from, top, tree) : undefined;
+
+    if (there === null) continue;
+    link(there ?? from, path.join(copy, name));
+  }
+};
+
 // The `node_modules` of a folder of the checkout, beside that folder's copy.
 // One the commit holds is the commit's. If that is a link with nothing behind
 // it, because it led out of the repository or to what git does not track, it
-// is made to lead where it does from the checkout.
-const linkModules = (checkout: string, copy: string): void => {
+// is made to lead where it does from the checkout. Either way it is laid out
+// entry by entry (`linkEntries`).
+const linkModules = (checkout: string, copy: string, top: string, tree: string): void => {
   const entry = path.join(copy, "node_modules");
   const held = lstatSync(entry, { throwIfNoEntry: false });
 
   if (held !== undefined && (!held.isSymbolicLink() || existsSync(entry))) return;
   const modules = path.resolve(checkout, held === undefined ? "node_modules" : readlinkSync(entry));
 
-  if (!existsSync(modules)) return;
+  if (statSync(modules, { throwIfNoEntry: false })?.isDirectory() !== true) return;
   rmSync(entry, { force: true });
-  symlinkSync(modules, entry, "dir");
+  linkEntries(modules, entry, top, tree, false);
 };
 
-// The tree at `ref`, materialized in a temporary directory with the
-// repository's `node_modules` linked beside it, so the packs resolve as
-// they would in the checkout. The exact mode of the nudge evaluates it
+// Every folder of the laid-out tree, from the top: where the checkout has a
+// `node_modules` beside one, so does the copy. A workspace keeps one in each of
+// its packages, and git tracks none of them. Neither a `node_modules` the
+// commit holds nor a link is gone into.
+const linkEveryModules = (checkout: string, copy: string, top: string, tree: string): void => {
+  linkModules(checkout, copy, top, tree);
+
+  for (const one of readdirSync(copy, { withFileTypes: true })) {
+    if (!one.isDirectory() || one.name === "node_modules") continue;
+    const name = one.name;
+    linkEveryModules(path.join(checkout, name), path.join(copy, name), top, tree);
+  }
+};
+
+// The tree at `ref`, materialized in a temporary directory with each of the
+// checkout's `node_modules` linked beside the folder that has it, entry by
+// entry, so the packs resolve as they would in the checkout, but a workspace
+// package to the commit's copy of it. The exact mode of the nudge evaluates it
 // whole; the caller disposes of it. Below the top of the repository the whole
 // commit is laid out and `root` is the folder inside it, with every
 // `node_modules` on the way down: a tsconfig extends one above it, and a
@@ -293,8 +375,9 @@ export const materializeTree = (
 
       // The folder may be newer than the commit.
       mkdirSync(here, { recursive: true });
-      linkModules(path.join(top, at), here);
     }
+
+    linkEveryModules(realpathSync(top), tree, realpathSync(top), tree);
 
     return { root: path.join(tree, at), dispose };
   } catch (cause) {

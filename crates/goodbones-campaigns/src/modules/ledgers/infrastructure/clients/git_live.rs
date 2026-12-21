@@ -213,9 +213,12 @@ impl GitClient for GitLive {
             }
             // The folder may be newer than the commit.
             std::fs::create_dir_all(&here).map_err(|error| failed(&format!("mkdir: {error}")))?;
-            link_modules(&Path::new(&top).join(&at), &here)
-                .map_err(|error| failed(&format!("ln: {error}")))?;
         }
+        let checkout = Path::new(&top)
+            .canonicalize()
+            .map_err(|error| failed(&format!("realpath: {error}")))?;
+        link_every_modules(&checkout, &tree, &checkout, &tree)
+            .map_err(|error| failed(&format!("ln: {error}")))?;
         // Collected again, to end in no `/`.
         let root: PathBuf = tree.join(&at).components().collect();
         Ok(MaterializedTree {
@@ -305,26 +308,118 @@ fn lay_out(
     std::fs::remove_file(archive).map_err(|error| failed(&format!("rm: {error}")))
 }
 
+/// Where the laid-out tree has what a link of the checkout leads to (`inTree`). A link that leads
+/// into the repository, and not into a `node_modules` of it, leads to a workspace package: the
+/// base tree's copy of it, not the checkout's, is what an import of it resolved to there. `None`
+/// where the link leads elsewhere, and `Some(None)` where the package is newer than the commit, so
+/// it is left out: the import resolved to nothing there either.
+fn in_tree(link: &Path, top: &Path, tree: &Path) -> Option<Option<PathBuf>> {
+    let real = link.canonicalize().ok()?;
+    let relative = real.strip_prefix(top).ok()?;
+    if relative.as_os_str().is_empty()
+        || relative
+            .components()
+            .any(|part| part.as_os_str() == "node_modules")
+    {
+        return None;
+    }
+    let there = tree.join(relative);
+    Some(there.symlink_metadata().is_ok().then_some(there))
+}
+
+fn link(target: &Path, at: &Path) -> std::io::Result<()> {
+    #[cfg(unix)]
+    return std::os::unix::fs::symlink(target, at);
+    #[cfg(windows)]
+    return if target.is_dir() {
+        std::os::windows::fs::symlink_dir(target, at)
+    } else {
+        std::os::windows::fs::symlink_file(target, at)
+    };
+}
+
+/// The entries of a `node_modules` of the checkout, each linked into `copy` one by one, so that a
+/// workspace package's link leads into the laid-out tree (`in_tree`). An `@scope` folder is
+/// opened, as a package manager lays a scoped package out. Nothing deeper is: pnpm's `.pnpm` holds
+/// links of the same kind, but only a file under `.pnpm` looks up through them, and no file of
+/// the tree is under it.
+fn link_entries(
+    modules: &Path,
+    copy: &Path,
+    top: &Path,
+    tree: &Path,
+    scoped: bool,
+) -> std::io::Result<()> {
+    std::fs::create_dir(copy)?;
+    let mut names = std::fs::read_dir(modules)?
+        .map(|one| one.map(|one| one.file_name()))
+        .collect::<std::io::Result<Vec<_>>>()?;
+    names.sort();
+    for name in names {
+        let from = modules.join(&name);
+        let Ok(held) = from.symlink_metadata() else {
+            continue;
+        };
+        if !scoped && name.to_string_lossy().starts_with('@') && held.is_dir() {
+            link_entries(&from, &copy.join(&name), top, tree, true)?;
+            continue;
+        }
+        let there = if held.is_symlink() {
+            in_tree(&from, top, tree)
+        } else {
+            None
+        };
+        match there {
+            Some(None) => {}
+            Some(Some(there)) => link(&there, &copy.join(&name))?,
+            None => link(&from, &copy.join(&name))?,
+        }
+    }
+    Ok(())
+}
+
 /// A folder's `node_modules` in the checkout, beside that folder's copy. One the commit holds is
 /// the commit's. If that is a link with nothing behind it, because it led out of the repository or
-/// to what git does not track, it is made to lead where it does from the checkout.
-fn link_modules(checkout: &Path, copy: &Path) -> std::io::Result<()> {
+/// to what git does not track, it is made to lead where it does from the checkout. Either way it is
+/// laid out entry by entry (`link_entries`).
+fn link_modules(checkout: &Path, copy: &Path, top: &Path, tree: &Path) -> std::io::Result<()> {
     let entry = copy.join("node_modules");
     let modules = match entry.symlink_metadata() {
         Ok(held) if !held.is_symlink() || entry.exists() => return Ok(()),
         Ok(_) => checkout.join(std::fs::read_link(&entry)?),
         Err(_) => checkout.join("node_modules"),
     };
-    if !modules.exists() {
+    if !modules.is_dir() {
         return Ok(());
     }
     if entry.symlink_metadata().is_ok() {
         std::fs::remove_file(&entry)?;
     }
-    #[cfg(unix)]
-    return std::os::unix::fs::symlink(modules, entry);
-    #[cfg(windows)]
-    return std::os::windows::fs::symlink_dir(modules, entry);
+    link_entries(&modules, &entry, top, tree, false)
+}
+
+/// Every folder of the laid-out tree, from the top: where the checkout has a `node_modules`
+/// beside one, so does the copy. A workspace keeps one in each of its packages, and git tracks
+/// none of them. Neither a `node_modules` the commit holds nor a link is gone into.
+fn link_every_modules(
+    checkout: &Path,
+    copy: &Path,
+    top: &Path,
+    tree: &Path,
+) -> std::io::Result<()> {
+    link_modules(checkout, copy, top, tree)?;
+    let mut folders = Vec::new();
+    for one in std::fs::read_dir(copy)? {
+        let one = one?;
+        if one.file_type()?.is_dir() && one.file_name() != "node_modules" {
+            folders.push(one.file_name());
+        }
+    }
+    folders.sort();
+    for name in folders {
+        link_every_modules(&checkout.join(&name), &copy.join(&name), top, tree)?;
+    }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -935,5 +1030,52 @@ mod tests {
             let nowhere = std::fs::read_link(root.join("a b/node_modules")).unwrap();
             assert_eq!(nowhere, Path::new("../nowhere"));
         }
+    }
+
+    /// #244: a workspace package is a link back into the repository, and the base tree's copy of
+    /// it is what an import of it resolved to there.
+    #[test]
+    fn a_workspace_packages_link_leads_into_the_tree_in_every_node_modules() {
+        use std::os::unix::fs::symlink;
+
+        let (repo, live, _) = below();
+        repo.write("lib/index.ts", "base\n");
+        let lib = repo.commit("lib");
+        repo.write("lib/index.ts", "head\n");
+        repo.write("new/index.ts", "new\n");
+        repo.write("node_modules/dep/index.js", "dep");
+        repo.write("node_modules/.pnpm/foo@1/node_modules/foo/index.js", "foo");
+        let top = repo.0.path().canonicalize().unwrap();
+        symlink(".pnpm/foo@1/node_modules/foo", top.join("node_modules/foo")).unwrap();
+        std::fs::create_dir(top.join("node_modules/@x")).unwrap();
+        symlink("../../lib", top.join("node_modules/@x/lib")).unwrap();
+        symlink("../../new", top.join("node_modules/@x/new")).unwrap();
+        // pnpm links a package's own dependencies in its own node_modules.
+        for folder in [FOLDER, BESIDE] {
+            std::fs::create_dir_all(top.join(folder).join("node_modules/@x")).unwrap();
+            let at = top.join(folder).join("node_modules/@x/lib");
+            symlink("../../../../lib", at).unwrap();
+        }
+        for (live, up) in [(live, "../.."), (GitLive::new(&repo.root()), ".")] {
+            let tree = live.materialize(&lib).unwrap();
+            let root = Path::new(&tree.root).join(up).canonicalize().unwrap();
+            for modules in ["", FOLDER, BESIDE] {
+                let index = root.join(modules).join("node_modules/@x/lib/index.ts");
+                assert_eq!(index.canonicalize().unwrap(), root.join("lib/index.ts"));
+                assert_eq!(std::fs::read_to_string(index).unwrap(), "base\n");
+            }
+            // New since the commit: there was none to resolve to.
+            assert!(root.join("node_modules/@x/new").symlink_metadata().is_err());
+            let dep = std::fs::read_to_string(root.join("node_modules/dep/index.js"));
+            assert_eq!(dep.unwrap(), "dep");
+            let foo = root
+                .join("node_modules/foo/index.js")
+                .canonicalize()
+                .unwrap();
+            let pnpm = top.join("node_modules/.pnpm/foo@1/node_modules/foo/index.js");
+            assert_eq!(foo, pnpm);
+        }
+        let head = std::fs::read_to_string(top.join("node_modules/@x/lib/index.ts"));
+        assert_eq!(head.unwrap(), "head\n");
     }
 }

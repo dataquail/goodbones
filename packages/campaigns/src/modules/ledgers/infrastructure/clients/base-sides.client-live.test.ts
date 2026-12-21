@@ -39,7 +39,18 @@ describe("makeBaseSidesClientLive", () => {
     client.write("abc", side);
 
     expect(client.read("abc")).toEqual(side);
-    expect(existsSync(path.join(root, "node_modules/.cache/goodbones/base-abc.json"))).toBe(true);
+    expect(existsSync(path.join(root, "node_modules/.cache/goodbones/base-2-abc.json"))).toBe(true);
+  });
+
+  it("reads no side a release before #244 kept", () => {
+    const root = scratch();
+    mkdirSync(path.join(root, "node_modules/.cache/goodbones"), { recursive: true });
+    writeFileSync(
+      path.join(root, "node_modules/.cache/goodbones/base-abc.json"),
+      JSON.stringify(side),
+    );
+
+    expect(makeBaseSidesClientLive(root).read("abc")).toBeNull();
   });
 
   it("keeps nothing in a repository with no node_modules", () => {
@@ -53,7 +64,7 @@ describe("makeBaseSidesClientLive", () => {
   it("reads an unreadable cache as none", () => {
     const root = scratch();
     mkdirSync(path.join(root, "node_modules/.cache/goodbones"), { recursive: true });
-    writeFileSync(path.join(root, "node_modules/.cache/goodbones/base-abc.json"), "{ not json");
+    writeFileSync(path.join(root, "node_modules/.cache/goodbones/base-2-abc.json"), "{ not json");
 
     expect(makeBaseSidesClientLive(root).read("abc")).toBeNull();
   });
@@ -80,7 +91,7 @@ describe("makeBaseSidesClientLive", () => {
     expect(makeBaseSidesClientLive(top).read("abc")).toBeNull();
     // Nor is a side kept before the name held the folder read below the top.
     makeBaseSidesClientLive(top).write("def", side);
-    expect(existsSync(path.join(modules, ".cache/goodbones/base-def.json"))).toBe(true);
+    expect(existsSync(path.join(modules, ".cache/goodbones/base-2-def.json"))).toBe(true);
     expect(makeBaseSidesClientLive(path.join(top, "app")).read("def")).toBeNull();
   });
 
@@ -121,12 +132,12 @@ describe("makeBaseSidesClientLive", () => {
 
     // A folder is in the side's place, so it fails once the draft is written.
     const cache = path.join(modules, ".cache/goodbones");
-    mkdirSync(path.join(cache, "base-def.json"), { recursive: true });
+    mkdirSync(path.join(cache, "base-2-def.json"), { recursive: true });
     client.write("def", side);
 
     expect(client.read("def")).toBeNull();
-    expect(readdirSync(cache).filter((name) => name !== "base-abc.json")).toEqual([
-      "base-def.json",
+    expect(readdirSync(cache).filter((name) => name !== "base-2-abc.json")).toEqual([
+      "base-2-def.json",
     ]);
   });
 });

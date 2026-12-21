@@ -711,6 +711,51 @@ describe("makeGitClientLive, below the top of the repository", { concurrent: fal
     newer.dispose();
   });
 
+  // #244: a workspace package is a link back into the repository, and the base
+  // tree's copy of it is what an import of it resolved to there.
+  it("leads a workspace package's link into the tree, in every node_modules", () => {
+    const { root, top } = below();
+    put(top, "lib/index.ts", "base\n");
+    gitIn(top)("add", "-A");
+    gitIn(top)("commit", "-q", "-m", "lib");
+    put(top, "lib/index.ts", "head\n");
+    put(top, "new/index.ts", "new\n");
+    put(top, "node_modules/dep/index.js", "dep");
+    put(top, "node_modules/.pnpm/foo@1/node_modules/foo/index.js", "foo");
+    symlinkSync(".pnpm/foo@1/node_modules/foo", path.join(top, "node_modules/foo"));
+    mkdirSync(path.join(top, "node_modules/@x"));
+    symlinkSync("../../lib", path.join(top, "node_modules/@x/lib"));
+    symlinkSync("../../new", path.join(top, "node_modules/@x/new"));
+
+    // pnpm links a package's own dependencies in its own node_modules.
+    for (const at of [FOLDER, BESIDE]) {
+      mkdirSync(path.join(top, at, "node_modules/@x"), { recursive: true });
+      symlinkSync("../../../../lib", path.join(top, at, "node_modules/@x/lib"));
+    }
+
+    for (const at of [root, top]) {
+      const tree = makeGitClientLive(at).materializeTree("HEAD");
+      const inTree = realpathSync(path.join(tree.root, path.relative(at, top)));
+      const read = (file: string): string => readFileSync(path.join(inTree, file), "utf8");
+
+      for (const modules of ["", `${FOLDER}/`, `${BESIDE}/`]) {
+        const lib = path.join(inTree, modules, "node_modules/@x/lib/index.ts");
+        expect(realpathSync(lib), modules).toBe(path.join(inTree, "lib/index.ts"));
+        expect(read(`${modules}node_modules/@x/lib/index.ts`)).toBe("base\n");
+      }
+
+      // New since the commit: there was none to resolve to.
+      expect(existsSync(path.join(inTree, "node_modules/@x/new"))).toBe(false);
+      expect(read("node_modules/dep/index.js")).toBe("dep");
+      expect(realpathSync(path.join(inTree, "node_modules/foo/index.js"))).toBe(
+        path.join(top, "node_modules/.pnpm/foo@1/node_modules/foo/index.js"),
+      );
+      tree.dispose();
+    }
+
+    expect(readFileSync(path.join(top, "node_modules/@x/lib/index.ts"), "utf8")).toBe("head\n");
+  });
+
   it("follows a committed node_modules link that leads out of the tree from the checkout", () => {
     const { root, top } = below();
     const shared = folder("goodbones-shared-");

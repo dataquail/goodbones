@@ -23,6 +23,11 @@ const discard = (file: string): void => {
   }
 };
 
+// The `2` is the generation of what a side says: a side kept by a release that
+// laid the base tree out otherwise is not read. The first resolved a workspace
+// package into the checkout, not the base tree (#244).
+const GENERATION = "base-2-";
+
 // The exact mode's cache, per commit, under `node_modules/.cache/goodbones/`:
 // in the manifest's folder, else in the nearest folder above it in the same git
 // repository, where a package manager that hoists leaves the only one. A
@@ -62,7 +67,9 @@ export const makeBaseSidesClientLive = (repoRoot: string): BaseSidesClient => {
     const folder =
       prefix === "" ? "" : `${createHash("sha256").update(prefix).digest("hex").slice(0, 16)}-`;
 
-    return modules === undefined ? null : path.join(modules, ".cache/goodbones", `base-${folder}`);
+    return modules === undefined
+      ? null
+      : path.join(modules, ".cache/goodbones", `${GENERATION}${folder}`);
   };
 
   const at = (sha: string): string | null => {

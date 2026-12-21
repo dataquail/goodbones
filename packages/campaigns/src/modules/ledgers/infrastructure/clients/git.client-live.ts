@@ -93,9 +93,19 @@ const DIFF = [
 
 // How it prints a log, likewise. `log.showRoot=false` would list no files for
 // the root commit, `log.showSignature=true` would put a line about a signed
-// commit among the files of the one before it, and `i18n.logOutputEncoding`
-// would re-encode a subject that is read here as UTF-8.
-const LOG = ["-c", "log.showRoot=true", "-c", "log.showSignature=false", "log", "--encoding=UTF-8"];
+// commit among the files of the one before it, `i18n.logOutputEncoding` would
+// re-encode a subject that is read here as UTF-8, and `diff.renames` and
+// `diff.orderFile` would change which files a commit lists and in what order.
+const LOG = [
+  "-c",
+  "log.showRoot=true",
+  "-c",
+  "log.showSignature=false",
+  "log",
+  "--encoding=UTF-8",
+  "-M",
+  "-O/dev/null",
+];
 
 const git = (repoRoot: string, args: ReadonlyArray<string>): string =>
   execFileSync("git", [...PATHS, ...args], {

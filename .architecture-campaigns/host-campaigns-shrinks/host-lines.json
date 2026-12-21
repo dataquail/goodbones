@@ -225,7 +225,7 @@
     "packages/campaigns/src/modules/ledgers/infrastructure/clients/git.client-live": {
       "entered": "2026-10-25T14:51:01.887Z",
       "initial": 203,
-      "recorded": 355,
+      "recorded": 365,
       "improved": 0,
       "closed": null,
       "lastImproved": "2026-10-25T14:51:01.887Z"
@@ -399,6 +399,14 @@
       "from": 350,
       "to": 355,
       "reason": "The settings that change what git log prints pinned on the log, as the diff's are, so history reads one log whatever git is set to (#239)."
+    },
+    {
+      "sector": "packages/campaigns/src/modules/ledgers/infrastructure/clients/git.client-live",
+      "at": "2026-12-21T15:26:02.995Z",
+      "by": "zweidenbach@gmail.com",
+      "from": 355,
+      "to": 365,
+      "reason": "The log also pins rename detection and the file order, so which files a commit lists is git's default whatever diff.renames and diff.orderFile say, one flag a line as the diff's are (#239 review)."
     }
   ]
 }

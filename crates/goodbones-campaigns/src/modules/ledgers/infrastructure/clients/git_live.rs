@@ -667,14 +667,19 @@ mod tests {
         let repo = Repo::new();
         repo.write("ledgers/x.json", "{}\n");
         repo.commit("first");
-        repo.write("ledgers/x.json", "{\"x\":1}\n");
+        repo.write("ledgers/a.json", "{\"a\":\"moved whole\"}\n");
+        repo.write("ledgers/b.json", "{}\n");
         repo.commit("café");
+        repo.run(&["mv", "ledgers/a.json", "ledgers/c.json"]);
         repo.write("ledgers/x.json", "{\"x\":2}\n");
         repo.run(&["add", "-A"]);
+        let order = repo.0.path().join("order");
+        std::fs::write(&order, "ledgers/x.json\n").unwrap();
 
         // The last commit is signed with a key made for the test, so that `log.showSignature` has
-        // a signature to show. ssh-keygen is what makes one; where it is absent the commit is
-        // left unsigned and that setting is read over a log with no signature in it.
+        // a signature to show. Where that cannot be done (no ssh-keygen, or a git older than 2.34,
+        // which signs with no ssh key) the commit is left unsigned and that setting is read over a
+        // log with no signature in it.
         let keys = tempfile::tempdir().unwrap();
         let key = keys.path().join("key");
         let made = Command::new("ssh-keygen")
@@ -684,24 +689,25 @@ mod tests {
             .stderr(Stdio::null())
             .status()
             .is_ok_and(|status| status.success());
-        let signs: &[&str] = if made {
+        let signed = made && {
             let signers = keys.path().join("allowed");
             let public = std::fs::read_to_string(key.with_extension("pub")).unwrap();
             std::fs::write(&signers, format!("me@example.com {}\n", public.trim())).unwrap();
             repo.run(&["config", "gpg.format", "ssh"]);
             repo.run(&["config", "user.signingkey", &key.to_string_lossy()]);
-            repo.run(&[
-                "config",
-                "gpg.ssh.allowedSignersFile",
-                &signers.to_string_lossy(),
-            ]);
-            &["-S"]
-        } else {
-            &[]
+            let signers = signers.to_string_lossy();
+            repo.run(&["config", "gpg.ssh.allowedSignersFile", &signers]);
+            git(&repo.root())
+                .args(["-c", "user.name=me", "-c", "user.email=me@example.com"])
+                .args(["commit", "-q", "-S", "-m", "signed"])
+                .stdout(Stdio::null())
+                .status()
+                .is_ok_and(|status| status.success())
         };
-        repo.run(&[&["commit", "-q"], signs, &["-m", "signed"]].concat());
-        if made {
+        if signed {
             assert_eq!(repo.run(&["log", "-1", "--format=%G?"]), "G");
+        } else {
+            repo.run(&["commit", "-q", "-m", "signed"]);
         }
 
         let live = GitLive::new(&repo.root());
@@ -710,21 +716,22 @@ mod tests {
             .unwrap();
         let read: Vec<_> = plain
             .iter()
-            .map(|one| (one.subject.as_str(), one.files.clone()))
+            .map(|one| (one.subject.as_str(), one.files.join(" ")))
             .collect();
-        let files = vec!["ledgers/x.json".to_owned()];
         assert_eq!(
             read,
             [
-                ("first", files.clone()),
-                ("café", files.clone()),
-                ("signed", files)
+                ("first", "ledgers/x.json".to_owned()),
+                ("café", "ledgers/a.json ledgers/b.json".to_owned()),
+                ("signed", "ledgers/c.json ledgers/x.json".to_owned()),
             ]
         );
         for (key, value) in [
             ("log.showRoot", "false"),
             ("log.showSignature", "true"),
             ("i18n.logOutputEncoding", "ISO-8859-1"),
+            ("diff.renames", "false"),
+            ("diff.orderFile", &order.to_string_lossy()),
         ] {
             repo.run(&["config", key, value]);
             let read = live.commits_touching(&["ledgers".to_owned()], None);

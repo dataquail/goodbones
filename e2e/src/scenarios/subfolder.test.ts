@@ -261,11 +261,16 @@ describe("a manifest in a subfolder", { concurrent: false }, () => {
       ["log.showRoot", "false"],
       ["log.showSignature", "true"],
       ["i18n.logOutputEncoding", "ISO-8859-1"],
+      ["diff.renames", "false"],
     ] as const) {
       git("config", key, value);
-      const again = inside("app", ["campaigns", "history", "--json"]);
-      expect(JSON.parse(again.stdout), `${key}=${value}`).toEqual(JSON.parse(run.stdout));
-      git("config", "--unset", key);
+
+      try {
+        const again = inside("app", ["campaigns", "history", "--json"]);
+        expect(JSON.parse(again.stdout), `${key}=${value}`).toEqual(JSON.parse(run.stdout));
+      } finally {
+        git("config", "--unset", key);
+      }
     }
   });
 });

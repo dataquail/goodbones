@@ -106,18 +106,22 @@ describe("makeGitClientLive", { concurrent: false }, () => {
   it("reads one log, whatever the person running it has set git to", () => {
     const root = repository();
     const git = gitIn(root);
-    writeFileSync(path.join(root, "ledgers/x.json"), '{"x":1}\n');
+    writeFileSync(path.join(root, "ledgers/a.json"), '{"a":"moved whole"}\n');
+    writeFileSync(path.join(root, "ledgers/b.json"), "{}\n");
     git("add", ".");
     git("commit", "-q", "-m", "café");
+    git("mv", "ledgers/a.json", "ledgers/c.json");
     writeFileSync(path.join(root, "ledgers/x.json"), '{"x":2}\n');
     git("add", ".");
+    writeFileSync(path.join(root, "order"), "ledgers/x.json\n");
 
     // The last commit is signed with a key made for the test, so that
-    // `log.showSignature` has a signature to show. ssh-keygen is what makes
-    // one; where it is absent the commit is left unsigned and that setting is
-    // read over a log with no signature in it.
+    // `log.showSignature` has a signature to show. Where that cannot be done
+    // (no ssh-keygen, or a git older than 2.34, which signs with no ssh key)
+    // the commit is left unsigned and that setting is read over a log with no
+    // signature in it.
     const key = path.join(folder("goodbones-key-"), "key");
-    let signs: ReadonlyArray<string> = [];
+    let signed = false;
 
     try {
       execFileSync("ssh-keygen", ["-q", "-t", "ed25519", "-N", "", "-C", "", "-f", key], {
@@ -129,27 +133,28 @@ describe("makeGitClientLive", { concurrent: false }, () => {
       git("config", "gpg.format", "ssh");
       git("config", "user.signingkey", key);
       git("config", "gpg.ssh.allowedSignersFile", signers);
-      signs = ["-S"];
+      git("commit", "-q", "-S", "-m", "signed");
+      signed = true;
     } catch {
-      // no ssh-keygen here
+      git("commit", "-q", "-m", "signed");
     }
 
-    git("commit", "-q", ...signs, "-m", "signed");
-
-    if (signs.length > 0) expect(git("log", "-1", "--format=%G?")).toBe("G");
+    if (signed) expect(git("log", "-1", "--format=%G?")).toBe("G");
 
     const client = makeGitClientLive(root);
     const plain = client.commitsTouching(["ledgers"], null);
     expect(plain.map((one) => [one.subject, one.files])).toEqual([
       ["first", ["ledgers/x.json"]],
-      ["café", ["ledgers/x.json"]],
-      ["signed", ["ledgers/x.json"]],
+      ["café", ["ledgers/a.json", "ledgers/b.json"]],
+      ["signed", ["ledgers/c.json", "ledgers/x.json"]],
     ]);
 
     for (const [key, value] of [
       ["log.showRoot", "false"],
       ["log.showSignature", "true"],
       ["i18n.logOutputEncoding", "ISO-8859-1"],
+      ["diff.renames", "false"],
+      ["diff.orderFile", path.join(root, "order")],
     ] as const) {
       git("config", key, value);
       expect(client.commitsTouching(["ledgers"], null), `${key}=${value}`).toEqual(plain);

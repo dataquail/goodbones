@@ -2,11 +2,9 @@
 //! `scripts/rust-parity/dump-infer.mjs` writes: every round of `infer --yes`'s candidates, then the
 //! manifest as YAML, byte for byte, and its counts.
 #![forbid(unsafe_code)]
-#![allow(
+#![expect(
     clippy::unwrap_used,
-    clippy::expect_used,
-    clippy::indexing_slicing,
-    clippy::panic
+    reason = "an integration test's helpers are outside a `#[test]`, which clippy.toml's exemptions do not reach"
 )]
 
 use std::collections::HashMap;

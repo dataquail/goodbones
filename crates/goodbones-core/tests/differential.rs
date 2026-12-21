@@ -2,12 +2,10 @@
 //! lowered and loaded by this engine, against what the TypeScript engine printed for it
 //! (`scripts/rust-parity/dump-manifest.mjs --write`).
 #![forbid(unsafe_code)]
-// Helpers outside a `#[test]` are test code too; clippy.toml exempts only `#[test]` bodies.
-#![allow(
+#![expect(
     clippy::unwrap_used,
-    clippy::expect_used,
     clippy::indexing_slicing,
-    clippy::panic
+    reason = "an integration test's helpers are outside a `#[test]`, which clippy.toml's exemptions do not reach"
 )]
 
 mod support;

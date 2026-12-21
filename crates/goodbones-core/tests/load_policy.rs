@@ -1,11 +1,10 @@
 //! `load_policy`, ported from `packages/core/src/load/policy.test.ts`, with ADR 3's kind
 //! refusal and the extension seam's capability view beside it.
 #![forbid(unsafe_code)]
-#![allow(
+#![expect(
     clippy::unwrap_used,
-    clippy::expect_used,
-    clippy::indexing_slicing,
-    clippy::panic
+    clippy::panic,
+    reason = "an integration test's helpers are outside a `#[test]`, which clippy.toml's exemptions do not reach"
 )]
 
 mod support;
@@ -353,6 +352,10 @@ impl ManifestExtension for Widgets {
 }
 
 impl PolicyExtension for Widgets {
+    #[expect(
+        clippy::panic_in_result_fn,
+        reason = "the fake asserts what the loader hands it, and the trait's `load` answers a `Result`"
+    )]
     fn load(&self, context: &ExtensionContext<'_, '_, '_>) -> Result<LoadedExtension, LoadError> {
         let spec = context
             .spec

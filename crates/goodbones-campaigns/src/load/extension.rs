@@ -118,7 +118,10 @@ fn refused(config_path: &str, detail: String) -> LoadError {
 }
 
 impl PolicyExtension for CampaignsExtension {
-    #[allow(clippy::too_many_lines)]
+    #[expect(
+        clippy::too_many_lines,
+        reason = "the family's composition point: every repository and client is built here, in one place"
+    )]
     fn load(&self, context: &ExtensionContext<'_, '_, '_>) -> Result<LoadedExtension, LoadError> {
         let config_path = context.config_path;
         let empty = CampaignsSpec::default();

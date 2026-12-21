@@ -167,7 +167,10 @@ pub fn slack_findings(policy: &CargoPolicy, workspace: &CargoWorkspace) -> Vec<F
             }
         })
         .collect();
-    #[allow(clippy::cast_precision_loss)]
+    #[expect(
+        clippy::cast_precision_loss,
+        reason = "a count of unused allowances against a JavaScript-number ceiling, far below 2^53"
+    )]
     let over = unused.len() as f64 > slack.ceiling;
     if over { unused } else { Vec::new() }
 }

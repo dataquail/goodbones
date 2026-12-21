@@ -1,8 +1,11 @@
 //! What a module may do, what it is refused, and what bounds it. Nothing here asserts on how long
 //! a run took: a bound a test has to reach is made short, and one it must not reach is left long.
 #![forbid(unsafe_code)]
-// An integration test is all helpers, which clippy's test exemptions do not reach.
-#![allow(clippy::unwrap_used, clippy::panic)]
+#![expect(
+    clippy::unwrap_used,
+    clippy::panic,
+    reason = "an integration test's helpers are outside a `#[test]`, which clippy.toml's exemptions do not reach"
+)]
 
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -110,6 +113,10 @@ fn input(facts: &SourceFacts) -> CallInput<'_> {
     }
 }
 
+#[expect(
+    clippy::panic_in_result_fn,
+    reason = "an export that is no function is the test's mistake, not an error the engine answers"
+)]
 fn load(engine: &JsEngine, name: &str) -> Result<FunctionId, JsError> {
     let module = engine.import("/repo/m.mjs")?;
     match engine.function(module, name)? {

@@ -650,7 +650,6 @@ impl Lowering<'_> {
             })
     }
 
-    #[allow(clippy::too_many_arguments)]
     fn merge_imports(
         &self,
         frame: &Frame,
@@ -766,7 +765,10 @@ impl Lowering<'_> {
         Ok(out)
     }
 
-    #[allow(clippy::too_many_lines)]
+    #[expect(
+        clippy::too_many_lines,
+        reason = "the tree walk: one node's keys in the TypeScript lowering's order, over one frame"
+    )]
     fn walk(
         &mut self,
         key: &str,
@@ -1343,7 +1345,11 @@ impl Lowering<'_> {
                             };
                             // `Array.from({ length: max + 1 })`: ToLength truncates.
                             let length = (max + 1.0).max(0.0).floor();
-                            #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+                            #[expect(
+                                clippy::cast_possible_truncation,
+                                clippy::cast_sign_loss,
+                                reason = "`ToLength` truncates, and the length is clamped to [0, 1e6] here"
+                            )]
                             let length = length.min(1_000_000.0) as usize;
                             (0..length)
                                 .map(|at| SurfaceSite {
@@ -1447,7 +1453,10 @@ fn captures_written_in(glob: &str) -> Vec<String> {
 }
 
 /// Lowers a decoded manifest to flat rules. `Err` is a sentence the TypeScript engine throws.
-#[allow(clippy::too_many_lines)]
+#[expect(
+    clippy::too_many_lines,
+    reason = "the manifest's lowering, family by family in the TypeScript `lowerManifest`'s order"
+)]
 pub fn lower_manifest(
     manifest: &Manifest,
     scopes: &[ResolveScope],

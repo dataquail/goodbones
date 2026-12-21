@@ -37,7 +37,10 @@ pub fn evaluate_surface(
                 .for_each(|site| report(Some(&site.name))),
             Demand::Count { min, max } => {
                 // A count of sites is exact in an f64 far past any file's surface.
-                #[allow(clippy::cast_precision_loss)]
+                #[expect(
+                    clippy::cast_precision_loss,
+                    reason = "the names spoken, counted against a manifest count, which is a JavaScript number; never near 2^53"
+                )]
                 let count = spoken.len() as f64;
                 if count < *min || count > *max {
                     report(None);

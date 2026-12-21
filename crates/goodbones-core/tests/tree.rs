@@ -6,12 +6,11 @@
 //! and the heights. The Rust engine must answer the same, and write the same bytes.
 
 #![forbid(unsafe_code)]
-// Helpers outside a `#[test]` are test code too; clippy.toml exempts only `#[test]` bodies.
-#![allow(
+#![expect(
     clippy::unwrap_used,
-    clippy::expect_used,
     clippy::indexing_slicing,
-    clippy::panic
+    clippy::panic,
+    reason = "an integration test's helpers are outside a `#[test]`, which clippy.toml's exemptions do not reach"
 )]
 
 mod support;
@@ -212,7 +211,10 @@ fn spec_of(dir: &Path) -> Value {
 }
 
 /// Runs one case as the dump script does, and prints it in the dump's shape.
-#[allow(clippy::too_many_lines)]
+#[expect(
+    clippy::too_many_lines,
+    reason = "runs one case as the dump script does, step for step"
+)]
 fn run(dir: &Path, expected: &Value) -> (Value, String) {
     let spec = spec_of(dir);
     let manifest_dir = dir.join(spec["manifest"].as_str().unwrap());

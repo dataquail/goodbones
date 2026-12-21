@@ -1,7 +1,5 @@
 //! A module that timed out runs again once any file of the manifest changes, one it includes too.
 #![forbid(unsafe_code)]
-// An integration test is all helpers, which clippy's test exemptions do not reach.
-#![allow(clippy::unwrap_used, clippy::panic)]
 
 use std::rc::Rc;
 use std::sync::Arc;

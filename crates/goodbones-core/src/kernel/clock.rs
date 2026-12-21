@@ -33,7 +33,10 @@ pub fn now_of(pinned: Option<&str>, clock: f64) -> Result<f64, NowInvalid> {
 
 /// `new Date(ms).toISOString().slice(0, 10)`: the UTC date of an instant.
 pub fn iso_date(ms: f64) -> String {
-    #[allow(clippy::cast_possible_truncation)]
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "`as` saturates, and a date's day count is far inside i64"
+    )]
     let days = (ms / 86_400_000.0).floor() as i64;
     civil_from_days(days)
 }
@@ -41,7 +44,10 @@ pub fn iso_date(ms: f64) -> String {
 /// `new Date(ms).toISOString()`: an instant to the millisecond, in UTC. A year past 9999 or
 /// before 0 is written with its sign and six digits, as JavaScript writes it.
 pub fn iso_instant(ms: f64) -> String {
-    #[allow(clippy::cast_possible_truncation)]
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "`as` saturates, and a date's milliseconds are far inside i64"
+    )]
     let whole = ms.trunc() as i64;
     let date = civil_from_days(whole.div_euclid(86_400_000));
     let date = match date.split_once('-') {
@@ -780,9 +786,15 @@ pub fn parse_date(text: &str) -> Option<f64> {
     // the next month.
     let year = year + month.div_euclid(12);
     let month = month.rem_euclid(12);
-    #[allow(clippy::cast_precision_loss)]
+    #[expect(
+        clippy::cast_precision_loss,
+        reason = "days within `TimeClip`'s range are exact in an f64, as `MakeDate` computes them"
+    )]
     let days = (days_from_civil(year, month + 1, 1) + day - 1) as f64;
-    #[allow(clippy::cast_precision_loss)]
+    #[expect(
+        clippy::cast_precision_loss,
+        reason = "milliseconds within `TimeClip`'s range are exact in an f64, as `MakeDate` computes them"
+    )]
     let date = days * 86_400_000.0 + time as f64 - offset.unwrap_or(0) as f64 * 1000.0;
     // `TimeClip`.
     (date.abs() <= 8.64e15).then_some(date + 0.0)

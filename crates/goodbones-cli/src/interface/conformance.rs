@@ -33,7 +33,10 @@ fn section(out: &mut Vec<String>, title: String, body: Vec<String>) {
     out.extend(body);
 }
 
-#[allow(clippy::too_many_lines)]
+#[expect(
+    clippy::too_many_lines,
+    reason = "the conformance report's text, section by section in the TypeScript renderer's order, so the two read side by side"
+)]
 pub(crate) fn render_text(snapshot: &Snapshot) -> String {
     let reportable: Vec<_> = snapshot
         .violations
@@ -62,7 +65,10 @@ pub(crate) fn render_text(snapshot: &Snapshot) -> String {
         let Some(ceiling) = one.ceiling else {
             return String::new();
         };
-        #[allow(clippy::cast_precision_loss)]
+        #[expect(
+            clippy::cast_precision_loss,
+            reason = "a count against its JavaScript-number ceiling; no count nears 2^53"
+        )]
         let actual = one.count as f64;
         if actual > ceiling {
             return format!("  > {} ✗", number(ceiling));

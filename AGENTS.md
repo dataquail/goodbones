@@ -605,8 +605,15 @@ goodbones-cargo --test schema`. A family adds a field to a tree node through
   and `#![forbid(unsafe_code)]` heads every target root. The engine never panics: clippy denies `unwrap`, `expect`, `panic!`, `todo!`,
   `unimplemented!`, `unreachable!`, indexing and string slicing. `clippy.toml` exempts tests
   from `unwrap_used`, `expect_used`, `panic` and `indexing_slicing`; clippy has no test
-  exemption for `string_slice`, so a `#[cfg(test)]` module that slices strings allows it on
-  itself. Errors are `thiserror` types. Every third-party crate is pinned exactly (`=x.y.z`)
+  exemption for `string_slice`, so a `#[cfg(test)]` module that slices strings expects it on
+  itself. Nor does the engine panic in a function that answers a `Result`
+  (`panic_in_result_fn`): a test asserts in a function that returns nothing, and a helper or
+  a fake whose signature is fixed expects the lint at its site. An exception is
+  `#[expect(lint, reason = "…")]`, never `#[allow]`: `allow_attributes` and
+  `allow_attributes_without_reason` are denied, and an expectation the code stops needing
+  fails the build. `dbg!`, `print!` and `eprint!` are denied too (`clippy.toml` lets tests
+  use them); a host that writes does it at one place, which carries the `expect` and its
+  reason, and `no-talking` in `crates/architecture.yaml` says which tiers may. Errors are `thiserror` types. Every third-party crate is pinned exactly (`=x.y.z`)
   in `[workspace.dependencies]` by the change that first uses it, and `Cargo.lock` is
   committed. `[workspace.lints.cargo] unused_dependencies = "deny"` fails the build on a
   dependency a crate does not use (`-- -D warnings` does not reach Cargo's own lint), so a

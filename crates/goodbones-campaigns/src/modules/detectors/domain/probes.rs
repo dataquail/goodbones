@@ -252,7 +252,10 @@ fn any_matches(patterns: &[goodbones_core::kernel::js_regex::JsRegex], value: &s
 }
 
 /// `campaignsFailingTheirProbe`.
-#[allow(clippy::too_many_lines)]
+#[expect(
+    clippy::too_many_lines,
+    reason = "every campaign term's probe in one pass, in the TypeScript loader's order, so the refusal lists them as it does"
+)]
 pub fn campaigns_failing_their_probe<'m>(
     rules: &[CompiledCampaign],
     extractor: &dyn FactExtractor,

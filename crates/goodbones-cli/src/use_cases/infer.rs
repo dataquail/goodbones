@@ -67,7 +67,10 @@ fn js_number_of(text: &str) -> Option<f64> {
             .or_else(|| trimmed.strip_prefix(&prefix.to_uppercase()))
             .and_then(|digits| u64::from_str_radix(digits, base).ok())
     };
-    #[allow(clippy::cast_precision_loss)]
+    #[expect(
+        clippy::cast_precision_loss,
+        reason = "`Number(\"0x…\")` past 2^53 rounds in JavaScript too, which is what this reproduces"
+    )]
     if let Some(value) = radix("0x", 16)
         .or_else(|| radix("0o", 8))
         .or_else(|| radix("0b", 2))
@@ -115,7 +118,11 @@ pub(crate) fn parse_infer_flags(argv: &[String]) -> Result<InferFlags, String> {
                 let parsed = js_number_of(&given)
                     .filter(|one| one.is_finite() && one.fract() == 0.0 && *one >= 0.0)
                     .ok_or_else(|| format!("--depth takes a whole number, not \"{given}\""))?;
-                #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+                #[expect(
+                    clippy::cast_possible_truncation,
+                    clippy::cast_sign_loss,
+                    reason = "the value is checked whole, finite and not negative just above, and a depth past usize saturates"
+                )]
                 let depth = parsed as usize;
                 flags.depth = depth;
             }

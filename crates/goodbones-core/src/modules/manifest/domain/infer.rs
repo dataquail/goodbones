@@ -511,7 +511,10 @@ fn alike(a: &Profile, b: &Profile) -> bool {
     for one in &b.stereotypes {
         add_unique(&mut union, one.clone());
     }
-    #[allow(clippy::cast_precision_loss)]
+    #[expect(
+        clippy::cast_precision_loss,
+        reason = "a Jaccard ratio of two small sets, as the TypeScript inference computes it"
+    )]
     let ratio = intersect(&a.stereotypes, &b.stereotypes).len() as f64 / union.len() as f64;
     !union.is_empty() && ratio >= 0.5
 }
@@ -801,7 +804,10 @@ fn strings(values: Vec<String>) -> Value {
     Value::Array(values.into_iter().map(Value::String).collect())
 }
 
-#[allow(clippy::cast_precision_loss)]
+#[expect(
+    clippy::cast_precision_loss,
+    reason = "a count becomes a manifest number, which is a JavaScript number; far below 2^53"
+)]
 fn number(value: usize) -> Value {
     Value::Number(value as f64)
 }

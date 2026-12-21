@@ -10,7 +10,10 @@ use crate::kernel::digest::digest;
 use crate::modules::detectors::domain::compile::CompiledCampaign;
 use crate::modules::manifest::domain::rules::PhaseRule;
 
-#[allow(clippy::cast_precision_loss)]
+#[expect(
+    clippy::cast_precision_loss,
+    reason = "a phase's concession count as the plan's JavaScript number, far below 2^53"
+)]
 fn receipts_of(phase: &PhaseRule) -> f64 {
     phase.concessions.len() as f64
 }
@@ -46,7 +49,10 @@ pub struct PlanDiff {
 
 /// What a version 1 plan recorded for a phase standing at `index`: the digest of its definition
 /// with the index in it.
-#[allow(clippy::cast_precision_loss)]
+#[expect(
+    clippy::cast_precision_loss,
+    reason = "a version 1 plan hashed the phase's index as a JavaScript number"
+)]
 fn placed_hash_of(phase: &PhaseRule, index: usize) -> String {
     let Value::Object(definition) = &phase.definition else {
         return phase.hash.clone();

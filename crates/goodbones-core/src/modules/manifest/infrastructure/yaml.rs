@@ -224,7 +224,10 @@ fn timestamp(text: &str) -> f64 {
         };
         time -= 60_000 * if negative { -minutes } else { minutes };
     }
-    #[allow(clippy::cast_precision_loss)]
+    #[expect(
+        clippy::cast_precision_loss,
+        reason = "a timestamp's milliseconds as a JavaScript number, exact within `TimeClip`'s range"
+    )]
     let time = time as f64;
     time
 }
@@ -232,7 +235,10 @@ fn timestamp(text: &str) -> f64 {
 /// `Date.prototype.toString` in UTC, which is how a `!!timestamp` key is stringified. The
 /// TypeScript engine uses the process's time zone; this engine reads every key as UTC.
 fn date_string(time: f64) -> String {
-    #[allow(clippy::cast_possible_truncation)]
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "a timestamp's milliseconds are whole and within `TimeClip`'s range, far inside i64"
+    )]
     let time = time as i64;
     let days = time.div_euclid(86_400_000);
     let of_day = time.rem_euclid(86_400_000) / 1000;

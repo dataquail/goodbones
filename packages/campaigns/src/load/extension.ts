@@ -122,8 +122,9 @@ type ReadLedgers = {
 };
 
 // The ledgers, read through their repositories. An absent file is an
-// objective with no ledger yet; a malformed one is refused, since reading it
-// as empty would report every hit as unrecorded growth. A file in the
+// objective with no ledger yet; one that cannot be read, or is malformed, is
+// refused, since reading it as empty would report every hit as unrecorded
+// growth, and the next `clear` would write a new one over it. A file in the
 // family's first layout — one per campaign, `<dir>/<campaign>.json` — is read
 // as the ledger of the campaign's one objective, under the implicit sector,
 // and remembered so `clear` can rewrite it where it now belongs.
@@ -168,6 +169,8 @@ const readLedgers = (
         const { failure } = found;
 
         switch (failure.reason) {
+          case "unread":
+            return refuse(`the ledger ${failure.at} cannot be read: ${failure.detail}`);
           case "not-json":
             return refuse(`the ledger ${failure.at} is not JSON: ${failure.detail}`);
           case "not-first-layout":
@@ -217,6 +220,8 @@ const readLedgers = (
       const { at, detail, reason } = records.failure;
 
       switch (reason) {
+        case "unread":
+          return refuse(`the sector record ${at} cannot be read: ${detail}`);
         case "not-json":
           return refuse(`the ledger ${at} is not JSON: ${detail}`);
         case "undecodable":
@@ -237,11 +242,14 @@ const readLedgers = (
     if (Result.isFailure(plan)) {
       const { at, detail, reason } = plan.failure;
 
-      return refuse(
-        reason === "not-json"
-          ? `the ledger ${at} is not JSON: ${detail}`
-          : `the plan record ${at} does not decode:\n${detail}`,
-      );
+      switch (reason) {
+        case "unread":
+          return refuse(`the plan record ${at} cannot be read: ${detail}`);
+        case "not-json":
+          return refuse(`the ledger ${at} is not JSON: ${detail}`);
+        case "undecodable":
+          return refuse(`the plan record ${at} does not decode:\n${detail}`);
+      }
     }
 
     if (plan.success !== null) plans.set(campaign.id, plan.success);
@@ -437,7 +445,7 @@ const load = (
   const ledgerDir = spec.ledger ?? DEFAULT_LEDGER_DIR;
   // The family's composition point inside `loadPolicy`: the ledgers are read
   // through the host's file system, and written under its repository root.
-  const store = { fileSystem, repoRoot, ledgerDir };
+  const store = { fileSystem, repoRoot, ledgerDir, tree: "disk" as const };
 
   const repositories: LedgerRepositories = options.repositories ?? {
     ledgers: makeObjectiveLedgersRepositoryLive(store),
@@ -455,7 +463,12 @@ const load = (
   // The ledgers at a ref: the same repositories, over the tree git holds
   // there, and read only.
   const readersAt = (ref: string): LedgerReaders => {
-    const at = { fileSystem: clients.git.fileSystemAt(ref), repoRoot, ledgerDir };
+    const at = {
+      fileSystem: clients.git.fileSystemAt(ref),
+      repoRoot,
+      ledgerDir,
+      tree: "ref" as const,
+    };
 
     return {
       ledgers: makeObjectiveLedgersRepositoryLive(at),

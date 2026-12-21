@@ -5,7 +5,8 @@ import type { SectorRecord } from "../../sector-record/sector-record.root.js";
 
 // A campaign's per-sector records, every one there is, in the order their
 // files sort, or one sector's — `null` when no `clear` has placed it. A
-// malformed record, or one of another campaign, is refused.
+// record that is there and cannot be read, a malformed one, or one of another
+// campaign, is refused, as is a folder of them that cannot be listed.
 export type SectorRecordsRepository = {
   readonly findOne: (id: {
     readonly campaign: string;

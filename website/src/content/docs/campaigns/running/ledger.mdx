@@ -179,6 +179,20 @@ inserting a phase changes no other phase, and moving a phase past another change
 moved. The file is `"version": 2`. A version 1 file, whose hashes also covered each phase's
 position, is still read exactly, and the next `clear` rewrites it.
 
+## When a file cannot be read
+
+Only a file that is not there counts as "no ledger yet". A ledger, sector record or plan that is
+there and cannot be read stops every command before it writes anything:
+
+```
+the ledger .architecture-campaigns/billing-ddd/no-raw-queries.json cannot be read: permission denied
+```
+
+A `sectors/` folder that cannot be listed, a folder or a file in the other's place, and a file that is
+not valid JSON are refused the same way. The oxlint plugin does not load, and the
+[browser](/goodbones/browser/introduction/) shows the error until the file can be
+read again. Restore the file or its permissions; don't delete it, or the next `clear` starts a new one.
+
 ## Reviewing a ledger diff
 
 - [ ] Removed holdout, `cleared` +1: progress.

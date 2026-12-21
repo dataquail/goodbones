@@ -1,6 +1,7 @@
 import * as path from "node:path";
 
 import {
+  expandManifest,
   findManifestFile,
   importOptional,
   type Language,
@@ -69,6 +70,31 @@ export type LoadedManifest = {
   // Absolute; the root manifest first, then every file `include` pulled in.
   readonly configPath: string;
   readonly files: ReadonlyArray<string>;
+};
+
+// The ledger directory the manifest names, once its `defs` are expanded and
+// before anything is decoded or any ledger read: what to watch while the
+// policy does not load. `undefined` when it names none, and `null` when the
+// manifest cannot say.
+export const ledgerDirNamed = async (
+  repoRoot: string,
+  configFilename?: string,
+): Promise<string | null | undefined> => {
+  try {
+    const read = await readManifestFile(manifestPathOf(repoRoot, configFilename));
+    const expanded = expandManifest(read.manifest);
+
+    if (Result.isFailure(expanded)) return null;
+    const manifest = expanded.success.value;
+
+    if (typeof manifest !== "object" || manifest === null) return null;
+
+    if (!("ledger" in manifest)) return undefined;
+
+    return typeof manifest.ledger === "string" ? manifest.ledger : null;
+  } catch {
+    return null;
+  }
 };
 
 // `given` is the family to compose: found by `hostCampaigns` unless a test

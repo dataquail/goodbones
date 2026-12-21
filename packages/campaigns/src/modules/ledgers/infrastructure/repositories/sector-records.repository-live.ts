@@ -4,32 +4,36 @@ import type { SectorRecordsRepository } from "../../domain/ports/repositories/se
 import { SectorRecordUnreadable } from "../../domain/sector-record/sector-record.errors.js";
 import type { SectorRecord } from "../../domain/sector-record/sector-record.root.js";
 import { parseJson } from "./ledger.mapper.js";
-import { type LedgerStore, writeStoredFile } from "./objective-ledgers.repository-live.js";
 import {
   decodeSectorRecord,
   sectorRecordPathOf,
   serializeSectorRecord,
 } from "./sector-record.mapper.js";
+import {
+  type LedgerStore,
+  listStoredFiles,
+  readStoredFile,
+  writeStoredFile,
+} from "./stored-file.js";
 
-export const makeSectorRecordsRepositoryLive = ({
-  fileSystem,
-  ledgerDir,
-  repoRoot,
-}: LedgerStore): SectorRecordsRepository => {
-  // The record at `at`, refused when it is not JSON, not a record, or
+export const makeSectorRecordsRepositoryLive = (store: LedgerStore): SectorRecordsRepository => {
+  const { ledgerDir, repoRoot } = store;
+
+  // The record at `at`, refused when it cannot be read, is not JSON, not a record, or
   // another campaign's; `null` when there is no file.
   const readAt = (
     at: string,
     campaign: string,
   ): Result.Result<SectorRecord | null, SectorRecordUnreadable> => {
-    const text = fileSystem.readText(at);
-
-    if (text === null) return Result.succeed(null);
-
     const refuse = (reason: SectorRecordUnreadable["reason"], detail: string) =>
       Result.fail(new SectorRecordUnreadable({ at, reason, detail }));
 
-    const raw = parseJson(text);
+    const text = readStoredFile(store, at);
+
+    if (Result.isFailure(text)) return refuse("unread", text.failure);
+
+    if (text.success === null) return Result.succeed(null);
+    const raw = parseJson(text.success);
 
     if (Result.isFailure(raw)) return refuse("not-json", raw.failure);
     const decoded = decodeSectorRecord(raw.success);
@@ -49,9 +53,15 @@ export const makeSectorRecordsRepositoryLive = ({
     findAll: (campaign) => {
       const dir = `${ledgerDir}/${campaign}/sectors`;
       const records: Array<SectorRecord> = [];
+      const names = listStoredFiles(store, dir);
 
-      for (const name of fileSystem.list(dir)) {
-        if (!name.endsWith(".json")) continue;
+      if (Result.isFailure(names)) {
+        return Result.fail(
+          new SectorRecordUnreadable({ at: dir, reason: "unread", detail: names.failure }),
+        );
+      }
+
+      for (const name of names.success) {
         const found = readAt(`${dir}/${name}`, campaign);
 
         if (Result.isFailure(found)) return Result.fail(found.failure);

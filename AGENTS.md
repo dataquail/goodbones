@@ -428,7 +428,9 @@ package's `architecture.yaml` polices a tier from its first file.
   ledger kinds share a path, and the first layout is `objective: null`),
   `SectorRecordsRepository` and `PlansRepository`. The live repositories read through the core's
   `FileSystem` port, so the plugin and the browser read ledgers as they read any file, and write
-  with `node:fs`; the mappers own the bytes on disk. The extension's `load` builds them as the
+  with `node:fs`; that port answers an unreadable file as it answers an absent one, so before a
+  ledger, record or plan is taken for absent `stored-file.ts` asks the disk, and only ENOENT is
+  "there is none" (a save would write over anything else); the mappers own the bytes on disk. The extension's `load` builds them as the
   family's composition point inside `loadPolicy` and carries them on `CampaignPolicy.repositories`,
   which is what every verb saves through. Beside them it builds the clients — `GitClient`,
   `BaseSidesClient` (the exact mode's cache under `node_modules/.cache/goodbones/`, by commit and

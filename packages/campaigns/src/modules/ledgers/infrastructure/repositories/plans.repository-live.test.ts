@@ -31,6 +31,7 @@ const scratch = () => {
       fileSystem: makeFileSystemLive(root),
       repoRoot: root,
       ledgerDir: DIR,
+      tree: "disk",
     });
 
   const place = (text: string): void => {

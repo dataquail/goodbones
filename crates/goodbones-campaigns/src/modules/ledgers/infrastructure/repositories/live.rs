@@ -53,7 +53,12 @@ impl LedgerStore<'_> {
         let names = self.file_system.list(dir);
         if names.is_empty() {
             match self.file_system.read_text(dir) {
-                Ok(_) | Err(ReadError::NotFound | ReadError::IsADirectory) => {}
+                Err(ReadError::NotFound | ReadError::IsADirectory) => {}
+                // A file in the folder's place: no records can be kept there, nor were any read.
+                Ok(_) => {
+                    let detail = "not a directory".to_owned();
+                    return Err(refusal(dir, Unreadable::Unread(detail), false));
+                }
                 Err(error) => {
                     return Err(refusal(dir, Unreadable::Unread(error.to_string()), false));
                 }
@@ -249,6 +254,18 @@ mod tests {
             assert_eq!(unread(found), "illegal operation on a directory");
             // A folder of no records is one of none.
             assert_eq!(SectorRecordsLive(store).find_all("c"), Ok(Vec::new()));
+        });
+    }
+
+    #[test]
+    fn a_file_in_the_place_of_the_records_is_refused() {
+        let dir = tempfile::tempdir().unwrap();
+        let records = dir.path().join(RECORDS);
+        std::fs::create_dir_all(records.parent().unwrap()).unwrap();
+        std::fs::write(&records, "x").unwrap();
+        over(dir.path(), |store| {
+            let found = SectorRecordsLive(store).find_all("c");
+            assert_eq!(unread(found), "not a directory");
         });
     }
 

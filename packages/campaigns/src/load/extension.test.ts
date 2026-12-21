@@ -277,6 +277,22 @@ describe("loadPolicy with campaigns", () => {
     );
   });
 
+  // A file staged by name alone is there, and its text is not to be had.
+  it.each([
+    ["ledgers/js-to-go/port-it.json", "the ledger"],
+    ["ledgers/js-to-go.json", "the ledger"],
+    ["ledgers/js-to-go/sectors/scope.json", "the sector record"],
+    ["ledgers/js-to-go/plan.json", "the plan record"],
+  ])("refuses the policy when %s is there and cannot be read", (at, kept) => {
+    const outcome = load(withCampaigns({ "js-to-go": campaign() }, "ledgers"), [go()], {
+      files: makeFileSystemFake([at]),
+    });
+
+    expect(Result.isFailure(outcome) && outcome.failure.detail).toBe(
+      `${kept} ${at} cannot be read: it is there, and the file system it is read through gives no text for it`,
+    );
+  });
+
   it("reads a ledger in the family's first layout as the one objective's, and remembers where it was", () => {
     const old = {
       version: 1,

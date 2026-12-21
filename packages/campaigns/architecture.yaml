@@ -330,6 +330,14 @@ children:
                     imports:
                       message: "A live repository's test drives it over a scratch directory: it names its module, the core's barrel, node, effect and the test framework."
                       external: [vitest]
+                  # How the three live repositories read and write a file:
+                  # what cannot be read is told from what is not there.
+                  "stored-file.ts": {}
+                  "stored-file.test.ts":
+                    imports:
+                      message: "It drives the live repositories over a scratch directory and over the core's fake file system: it names its module, the core's two barrels, node, effect and the test framework."
+                      external: [vitest]
+                      allow: ["@core/testing.ts"]
               "clients/":
                 imports:
                   reset: true

@@ -5,6 +5,7 @@ import {
   renameSync,
   rmSync,
   symlinkSync,
+  watch,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -12,7 +13,7 @@ import * as path from "node:path";
 
 import { describe, expect, type ExpectStatic, it } from "vitest";
 
-import { isRelevant, type WatchMode, watchRepository } from "./watch.js";
+import { isRelevant, watchFolders, type WatchMode,watchRepository } from "./watch.js";
 
 // Which changes redraw: source of the policy's languages, any manifest, the
 // ledgers — and nothing under a directory the walk never enters.
@@ -128,12 +129,10 @@ describe("watchRepository, a file replaced in one step", () => {
     poll: ExpectStatic,
     mode: WatchMode | undefined,
     body: (watching: Watching) => Promise<void>,
-    before?: (scratch: string) => void,
   ): Promise<void> => {
     const scratch = realpathSync(mkdtempSync(path.join(tmpdir(), "goodbones-watch-")));
     mkdirSync(path.join(scratch, ".architecture-campaigns/c"), { recursive: true });
     writeFileSync(path.join(scratch, ledger), "{}");
-    before?.(scratch);
     const reports: Array<ReadonlyArray<string>> = [];
     let from = 0;
 
@@ -261,7 +260,7 @@ describe("watchRepository, a file replaced in one step", () => {
     "reports a folder's files again after it was removed and made again",
     { timeout: 60_000 },
     (context) =>
-      watching(context.expect, "folders", async ({ scratch, until }) => {
+      watching(context.expect, "folders", async ({ scratch, seen, until }) => {
         const folder = path.join(scratch, ".architecture-campaigns/c");
         // In one tick, as the file in the cases above.
         rmSync(folder, { force: true, recursive: true });
@@ -275,30 +274,36 @@ describe("watchRepository, a file replaced in one step", () => {
           ledger,
           REPORTS,
         );
+        // The removed folder's own watch, which names the folder itself, is
+        // not taken for a file in it.
+        context.expect(seen()).not.toContain(".architecture-campaigns/c/c");
       }),
   );
 
-  it(
-    "watches no folder the walk never enters, and follows no link",
-    { timeout: 60_000 },
-    (context) =>
-      watching(
-        context.expect,
-        "folders",
-        async ({ scratch, seen, until }) => {
-          await until(() => {
-            writeFileSync(path.join(scratch, "node_modules/x/index.ts"), "export {};");
-            writeFileSync(path.join(scratch, "src/a.ts"), "export {};");
-          }, "src/a.ts");
-          context.expect(seen().filter((file) => file.includes("node_modules"))).toEqual([]);
-          context.expect(seen().filter((file) => file.startsWith("src/loop/"))).toEqual([]);
-        },
-        (scratch) => {
-          mkdirSync(path.join(scratch, "node_modules/x"), { recursive: true });
-          mkdirSync(path.join(scratch, "src"));
-          // A link back to the root: following it would never end.
-          symlinkSync(scratch, path.join(scratch, "src/loop"));
-        },
-      ),
-  );
+  it("watches no folder the walk never enters, and follows no link", () => {
+    const scratch = realpathSync(mkdtempSync(path.join(tmpdir(), "goodbones-watch-")));
+    mkdirSync(path.join(scratch, "node_modules/x"), { recursive: true });
+    mkdirSync(path.join(scratch, "build"));
+    mkdirSync(path.join(scratch, "src/deep"), { recursive: true });
+    // A link back to the root: following it would never end.
+    symlinkSync(scratch, path.join(scratch, "src/loop"));
+    const started: Array<string> = [];
+
+    const watcher = watchFolders(
+      scratch,
+      () => undefined,
+      (folder, listener) => {
+        started.push(path.relative(scratch, folder).split(path.sep).join("/"));
+
+        return watch(folder, listener);
+      },
+    );
+
+    try {
+      expect(started.sort()).toEqual(["", "src", "src/deep"]);
+    } finally {
+      watcher.close();
+      rmSync(scratch, { force: true, recursive: true });
+    }
+  });
 });

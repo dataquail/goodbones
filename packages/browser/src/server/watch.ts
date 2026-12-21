@@ -1,4 +1,11 @@
-import { type Dirent, type FSWatcher, lstatSync, readdirSync, watch } from "node:fs";
+import {
+  type Dirent,
+  type FSWatcher,
+  lstatSync,
+  readdirSync,
+  watch,
+  type WatchListener,
+} from "node:fs";
 import * as path from "node:path";
 
 // The repository, watched: a change to a source file, a manifest or a ledger
@@ -12,7 +19,19 @@ import * as path from "node:path";
 // entries by name, whatever their inode. Events are debounced, since an
 // editor's save is several of them.
 
-const IGNORED = ["node_modules", ".git", "build", "dist", ".nx", ".astro", "coverage"];
+// The folders the walk never enters (the core's walker skips the same, and
+// `.nx` and `.astro`, caches, are left out too). A watch is set on none.
+const IGNORED = [
+  "node_modules",
+  ".git",
+  "build",
+  "dist",
+  ".next",
+  "storybook-static",
+  "coverage",
+  ".nx",
+  ".astro",
+];
 
 export type WatchOptions = {
   readonly repoRoot: string;
@@ -59,13 +78,52 @@ export const isRelevant = (
   return extensions.includes(path.extname(file));
 };
 
+// A folder's identity: its inode alone is not, since a file system may give a
+// folder made in one step after another was removed the freed inode.
+type Identity = {
+  readonly dev: number;
+  readonly ino: number;
+  readonly birthtimeMs: number;
+  readonly directory: boolean;
+};
+
+const identityOf = (folder: string): Identity | undefined => {
+  try {
+    const stats = lstatSync(folder, { throwIfNoEntry: false });
+
+    return stats === undefined
+      ? undefined
+      : {
+          dev: stats.dev,
+          ino: stats.ino,
+          birthtimeMs: stats.birthtimeMs,
+          directory: stats.isDirectory(),
+        };
+  } catch {
+    return undefined;
+  }
+};
+
+const same = (one: Identity | undefined, other: Identity | undefined): boolean =>
+  one !== undefined &&
+  other !== undefined &&
+  one.dev === other.dev &&
+  one.ino === other.ino &&
+  one.birthtimeMs === other.birthtimeMs;
+
 // The tree, one watch per folder, the folders the walk never enters left out.
 // A folder made later is watched when its parent reports it, and the files
 // already in it are reported, since they may be written before its watch is.
 // A symbolic link is never followed: a loop, or a link out of the repository,
-// is not watched. Returned as one watcher, which closes them all.
-const watchFolders = (root: string, report: (file: string) => void): Pick<FSWatcher, "close"> => {
-  const folders = new Map<string, { readonly watcher: FSWatcher; readonly ino: number }>();
+// is not watched. Returned as one watcher, which closes them all. `start` is
+// Node's `watch`, or what a test counts the watches through.
+export const watchFolders = (
+  root: string,
+  report: (file: string) => void,
+  start: (folder: string, listener: WatchListener<string>) => FSWatcher = (folder, listener) =>
+    watch(folder, listener),
+): Pick<FSWatcher, "close"> => {
+  const folders = new Map<string, { readonly watcher: FSWatcher; readonly identity: Identity }>();
   let warned = false;
   let closed = false;
 
@@ -73,6 +131,10 @@ const watchFolders = (root: string, report: (file: string) => void): Pick<FSWatc
     path.relative(root, absolute).split(path.sep).join("/");
 
   const unwatch = (folder: string): void => {
+    // A folder is watched only below one that is: if this one is not,
+    // nothing under it is, and the walk over every watch is not made.
+    if (!folders.has(folder)) return;
+
     for (const [watched, { watcher }] of folders) {
       if (watched === folder || watched.startsWith(`${folder}${path.sep}`)) {
         watcher.close();
@@ -96,24 +158,35 @@ const watchFolders = (root: string, report: (file: string) => void): Pick<FSWatc
     if (closed || folders.has(folder)) return;
 
     try {
-      // Its inode, read before the watch, so that a folder replaced since
-      // is taken for the new one it is.
-      const { ino } = lstatSync(folder);
+      // Read before the watch, so that a folder replaced since is taken for
+      // the new one it is.
+      const identity = identityOf(folder);
 
-      const watcher = watch(folder, (_event, filename) => {
+      if (identity === undefined) return;
+
+      const watcher = start(folder, (_event, filename) => {
+        // A watch left on a folder that was removed or moved names the folder
+        // itself, or files at their old place: its parent's watch reports
+        // the change, and closes this one.
+        if (folders.get(folder)?.watcher !== watcher || !same(identityOf(folder), identity)) {
+          return;
+        }
+
         if (filename === null) {
           // A folder that cannot name what changed in it: look again.
           scan(folder, true);
         } else {
-          changedIn(folder, String(filename));
+          changedIn(folder, filename);
         }
       });
 
       watcher.on("error", () => {
         // The folder is gone, or no longer watchable: its parent says which.
-        unwatch(folder);
+        // A late error from the watch on a folder since replaced leaves the
+        // new folder's watch alone.
+        if (folders.get(folder)?.watcher === watcher) unwatch(folder);
       });
-      folders.set(folder, { watcher, ino });
+      folders.set(folder, { watcher, identity });
     } catch (error) {
       if (LIMITS.includes((error as NodeJS.ErrnoException).code ?? "")) tooMany(error);
 
@@ -148,21 +221,15 @@ const watchFolders = (root: string, report: (file: string) => void): Pick<FSWatc
     if (closed) return;
     const child = path.join(folder, name);
     report(relative(child));
-    let stats;
+    const identity = identityOf(child);
 
-    try {
-      stats = lstatSync(child, { throwIfNoEntry: false });
-    } catch {
-      stats = undefined;
-    }
-
-    if (stats === undefined || !stats.isDirectory()) {
+    if (identity?.directory !== true) {
       // Gone, or a folder replaced by a file or a link.
       unwatch(child);
     } else if (!isIgnored(name)) {
       // A folder replaced in one step keeps the watch of the one it
       // replaced, which reports nothing again: it is watched afresh.
-      if (folders.get(child)?.ino !== stats.ino) unwatch(child);
+      if (!same(folders.get(child)?.identity, identity)) unwatch(child);
       entered(child, true);
     }
   };

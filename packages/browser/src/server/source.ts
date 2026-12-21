@@ -86,7 +86,6 @@ export const makeSource = (options: SourceOptions): Source => {
   if (options.watch === true) {
     const watching = (also: ReadonlyArray<string>): void => {
       if (closed) return;
-      stopWatching?.();
       stopWatching = watchRepository({
         repoRoot: options.repoRoot,
         extensions: [".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs"],
@@ -97,13 +96,16 @@ export const makeSource = (options: SourceOptions): Source => {
       });
     };
 
-    watching([]);
+    // One watch, started once git's paths are known: starting it before and
+    // again after would walk the tree twice, and lose what changed between.
     void (async () => {
       // A commit redraws too, when the campaigns family is there to say what
       // the working tree's nudge against `HEAD` is.
-      const git = (await hostCampaigns()).host.gitPaths(options.repoRoot);
+      const git = await hostCampaigns()
+        .then(({ host }) => host.gitPaths(options.repoRoot))
+        .catch(() => null);
 
-      if (git !== null) watching([git.head, git.index]);
+      watching(git === null ? [] : [git.head, git.index]);
       await current();
     })().catch(() => {
       // The failure is the next request's to report, and the watch stands:

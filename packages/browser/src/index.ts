@@ -36,4 +36,4 @@ export { serve, type Served, type ServeOptions } from "./server/serve.js";
 export { SITE_DIR } from "./server/site.js";
 export { type Change, makeSource, type Source, type SourceOptions } from "./server/source.js";
 export { type BrowserPluginOptions, goodbonesBrowser } from "./server/vite-plugin.js";
-export { isRelevant, type WatchMode, type WatchOptions, watchRepository } from "./server/watch.js";
+export { isRelevant, type WatchOptions, watchRepository } from "./server/watch.js";

@@ -32,6 +32,7 @@ use goodbones_rust::{RustLanguage, rust_language};
 use goodbones_typescript::{TypescriptLanguage, typescript_language};
 
 use crate::domain::CliFailure;
+use crate::domain::manifest_files::holds_manifest;
 use crate::evaluation::{Tree, family_of};
 use crate::host::Host;
 use crate::infrastructure::{CargoWorkspaceLive, WorkspaceLive};
@@ -166,13 +167,19 @@ fn load_policy_running<'h>(
 }
 
 /// The campaigns evaluated over another tree on disk, at `root`, through the policy it holds: the
-/// packs, the file system and the walker are built over it, so nothing there is read from here.
+/// packs, the file system and the walker are built over it, so nothing there is read from here. A
+/// tree that holds no manifest has no campaigns, and the nudge judges each as added since it.
 pub fn evaluate_base_tree(
     host: &Host<'_>,
     root: &str,
     roots: &[String],
 ) -> Result<BaseSide, CliFailure> {
     let file_system = FileSystemLive::new(root);
+    if !holds_manifest(host.config.as_deref(), |name| {
+        file_system.exists(&resolve(root, name))
+    }) {
+        return Ok(BaseSide::of(&[]));
+    }
     let packs = packs(&file_system);
     let languages = packs.languages();
     let cargo = packs.cargo_workspace();

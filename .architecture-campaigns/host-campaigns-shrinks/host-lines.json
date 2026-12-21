@@ -217,7 +217,7 @@
     "packages/campaigns/src/modules/ledgers/infrastructure/clients/base-sides.client-live": {
       "entered": "2026-10-25T14:51:01.887Z",
       "initial": 28,
-      "recorded": 92,
+      "recorded": 103,
       "improved": 0,
       "closed": null,
       "lastImproved": "2026-10-25T14:51:01.887Z"
@@ -225,7 +225,7 @@
     "packages/campaigns/src/modules/ledgers/infrastructure/clients/git.client-live": {
       "entered": "2026-10-25T14:51:01.887Z",
       "initial": 203,
-      "recorded": 417,
+      "recorded": 506,
       "improved": 0,
       "closed": null,
       "lastImproved": "2026-10-25T14:51:01.887Z"
@@ -407,6 +407,22 @@
       "from": 86,
       "to": 92,
       "reason": "A kept base side is named by a generation, so that none kept before a workspace package resolved into the base tree is read (#244)."
+    },
+    {
+      "sector": "packages/campaigns/src/modules/ledgers/infrastructure/clients/git.client-live",
+      "at": "2026-12-21T15:39:34.305Z",
+      "by": "zweidenbach@gmail.com",
+      "from": 417,
+      "to": 506,
+      "reason": "A workspace package's untracked entry points are put into the base tree, a link the commit has no path for leads to the checkout, and what cannot be read entry by entry is linked whole (review of #257)."
+    },
+    {
+      "sector": "packages/campaigns/src/modules/ledgers/infrastructure/clients/base-sides.client-live",
+      "at": "2026-12-21T15:39:37.380Z",
+      "by": "zweidenbach@gmail.com",
+      "from": 92,
+      "to": 103,
+      "reason": "A base side of an earlier generation is removed once one of this generation is written beside it (review of #257)."
     }
   ]
 }

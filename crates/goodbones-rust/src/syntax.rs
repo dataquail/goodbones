@@ -113,7 +113,7 @@ pub(crate) fn path_attribute(attrs: &[Attribute]) -> Option<String> {
             },
             _ => None,
         },
-        _ => None,
+        Meta::Path(_) | Meta::List(_) | Meta::NameValue(_) => None,
     })
 }
 

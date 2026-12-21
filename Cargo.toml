@@ -104,14 +104,18 @@ dbg_macro = "deny"
 print_stdout = "deny"
 print_stderr = "deny"
 # The idioms omni-template holds. A match over one of our enums lists its variants, so a new
-# variant fails to compile where it matters; a match over a foreign `#[non_exhaustive]` one (a syn
-# or oxc tree, `io::ErrorKind`) cannot, and says so in an `expect` on its fn. A shared pointer is
-# cloned as `Arc::clone(&x)`, a `&str` is owned with `to_owned()`, a type that is `PartialEq` and
-# can be `Eq` derives it, and no clone is left that nothing needs.
+# variant fails to compile where it matters. The lint sees a wildcard arm at the top of a `match`
+# only, not a `_` inside `Some(..)`, nor `matches!` or `if let`; those are written out by hand
+# where it counts. A match over a foreign `#[non_exhaustive]` one (a syn or oxc tree,
+# `io::ErrorKind`) cannot list them, and says so in an `expect` on its fn. A shared pointer is
+# cloned as `Arc::clone(&x)`, a `&str` is owned with `to_owned()`, and a type that is
+# `PartialEq` and can be `Eq` derives it.
 wildcard_enum_match_arm = "warn"
 clone_on_ref_ptr = "warn"
 str_to_string = "warn"
 derive_partial_eq_without_eq = "warn"
+# No clone is left that nothing needs. `redundant_clone` is a nursery lint: a false positive
+# gets an `expect` at its site, beside the reason, rather than the lint being turned off.
 redundant_clone = "warn"
 # Denied by `check:rust` over the libraries and the bins: clippy has no exemption for tests.
 disallowed_methods = "allow"

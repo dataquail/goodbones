@@ -50,7 +50,14 @@ fn is_reference(value: &Value) -> Option<(&str, &Object)> {
     match value {
         Value::Object(object) => match object.get("use") {
             Some(Value::String(name)) => Some((name.as_str(), object)),
-            _ => None,
+            Some(
+                Value::Null
+                | Value::Bool(_)
+                | Value::Number(_)
+                | Value::Array(_)
+                | Value::Object(_),
+            )
+            | None => None,
         },
         Value::Null | Value::Bool(_) | Value::Number(_) | Value::String(_) | Value::Array(_) => {
             None

@@ -724,6 +724,10 @@ fn normalize_legacy_resolve(input: Value) -> (Value, Vec<String>) {
     (Value::Object(root), notices)
 }
 
+/// What follows the node's key in the notice a `subject: "type-members"` rule leaves.
+const TYPE_MEMBERS_DEPRECATED: &str = " has a members rule with `subject: \"type-members\"`. \
+    That name is deprecated: write `subject: \"members\", declares: [\"type\", \"interface\"]`.";
+
 /// Until the beta ends, `subject: "type-members"` reads as `subject: "members"` with
 /// `declares: ["type", "interface"]`.
 fn normalize_legacy_members(input: Value) -> (Value, Vec<String>) {
@@ -743,9 +747,7 @@ fn normalize_legacy_members(input: Value) -> (Value, Vec<String>) {
                         if spec.get("subject")
                             == Some(&Value::String("type-members".to_owned())) =>
                     {
-                        notices.push(format!(
-                            "\"{key}\" has a members rule with `subject: \"type-members\"`. That name is deprecated: write `subject: \"members\", declares: [\"type\", \"interface\"]`."
-                        ));
+                        notices.push(format!("\"{key}\"{TYPE_MEMBERS_DEPRECATED}"));
                         let mut spec = spec.clone();
                         spec.insert("subject", Value::String("members".to_owned()));
                         // `spec.declares ?? [...]`: a null is replaced as an absent key is.
@@ -760,7 +762,12 @@ fn normalize_legacy_members(input: Value) -> (Value, Vec<String>) {
                         }
                         Value::Object(spec)
                     }
-                    other @ (Value::Null | Value::Bool(_) | Value::Number(_) | Value::String(_) | Value::Array(_) | Value::Object(_)) => other.clone(),
+                    other @ (Value::Null
+                    | Value::Bool(_)
+                    | Value::Number(_)
+                    | Value::String(_)
+                    | Value::Array(_)
+                    | Value::Object(_)) => other.clone(),
                 })
                 .collect();
             out.insert("members", Value::Array(rewritten));

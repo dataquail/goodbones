@@ -989,14 +989,10 @@ impl<'ast> Visit<'ast> for Reader<'_, '_> {
         visit::visit_item_macro(self, item);
     }
 
-    #[expect(
-        clippy::wildcard_enum_match_arm,
-        reason = "syn's syntax tree is `#[non_exhaustive]`: only the kinds that carry a fact are named"
-    )]
     fn visit_block(&mut self, block: &'ast syn::Block) {
         let items = block.stmts.iter().filter_map(|stmt| match stmt {
             syn::Stmt::Item(item) => Some(item),
-            _ => None,
+            syn::Stmt::Local(_) | syn::Stmt::Expr(..) | syn::Stmt::Macro(_) => None,
         });
         let scope = scope_of(items, None, &self.lines);
         self.scopes.push(scope);

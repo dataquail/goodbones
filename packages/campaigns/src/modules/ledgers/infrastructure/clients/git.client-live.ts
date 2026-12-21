@@ -1,10 +1,13 @@
 import { execFileSync } from "node:child_process";
 import {
+  copyFileSync,
   existsSync,
+  linkSync,
   lstatSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
+  readFileSync,
   readlinkSync,
   realpathSync,
   rmSync,
@@ -226,13 +229,96 @@ const withoutFilters = (repoRoot: string): ReadonlyArray<string> => {
   );
 };
 
+// What a base tree's `node_modules` are laid out against: the checkout's top,
+// the tree, and the packages of the tree whose entry points are already put in.
+type Layout = { readonly top: string; readonly tree: string; readonly mirrored: Set<string> };
+
+// The fields of a `package.json` that name what an import of the package
+// resolves to.
+const ENTRY_FIELDS = ["main", "module", "types", "typings", "exports"];
+
+// The top-level names of a package's folder that its entry points lie under:
+// `dist` for `"types": "./dist/index.d.ts"`. None where it has no manifest.
+const entryPointsOf = (manifest: string): ReadonlySet<string> => {
+  const names = new Set<string>();
+  let parsed: unknown;
+
+  try {
+    parsed = JSON.parse(readFileSync(manifest, "utf8"));
+  } catch {
+    return names;
+  }
+
+  const visit = (value: unknown): void => {
+    if (typeof value === "string") {
+      const first = value.replace(/^\.\//u, "").split("/")[0] ?? "";
+
+      if (!["", ".", ".."].includes(first) && !first.includes("*")) names.add(first);
+    } else if (typeof value === "object" && value !== null) {
+      Object.values(value).forEach(visit);
+    }
+  };
+
+  if (typeof parsed === "object" && parsed !== null) {
+    for (const field of ENTRY_FIELDS) visit((parsed as Record<string, unknown>)[field]);
+  }
+
+  return names;
+};
+
+// What the checkout has at `from`, put at `to`: a file hard-linked where it
+// can be and else copied, so that it is read at a path in the tree and not
+// followed back to the checkout, as a symbolic link would be.
+const mirror = (from: string, to: string): void => {
+  const held = lstatSync(from);
+
+  if (held.isSymbolicLink()) {
+    symlinkSync(readlinkSync(from), to);
+  } else if (held.isDirectory()) {
+    mkdirSync(to);
+
+    for (const name of readdirSync(from)) {
+      if (name !== "node_modules") mirror(path.join(from, name), path.join(to, name));
+    }
+  } else {
+    try {
+      linkSync(from, to);
+    } catch {
+      copyFileSync(from, to);
+    }
+  }
+};
+
+// A workspace package's entry points that git does not track, such as the
+// `dist/` a build writes and `.gitignore` names, are not in the commit's copy
+// of it. Each the checkout has is put there, so that an import of the package
+// resolves at the base as it did. What cannot be put there is left out.
+const mirrorEntryPoints = (relative: string, layout: Layout): void => {
+  if (relative === "" || layout.mirrored.has(relative)) return;
+  layout.mirrored.add(relative);
+  const copy = path.join(layout.tree, relative);
+
+  for (const name of entryPointsOf(path.join(copy, "package.json"))) {
+    const at = path.join(copy, name);
+
+    if (lstatSync(at, { throwIfNoEntry: false }) !== undefined) continue;
+
+    try {
+      mirror(path.join(layout.top, relative, name), at);
+    } catch {
+      rmSync(at, { recursive: true, force: true });
+    }
+  }
+};
+
 // Where the laid-out tree has what a link of the checkout leads to. A link
 // that leads into the repository, and not into a `node_modules` of it, leads to
 // a workspace package: the base tree's copy of it, not the checkout's, is what
 // an import of it resolved to there. `undefined` where the link leads elsewhere,
-// and `null` where the package is newer than the commit, so it is left out: the
-// import resolved to nothing there either.
-const inTree = (link: string, top: string, tree: string): string | null | undefined => {
+// or where the commit has nothing at that path (a package newer than the
+// commit, one moved since, a folder git does not track): it then leads where
+// it does from the checkout.
+const inTree = (link: string, layout: Layout): string | undefined => {
   let real: string;
 
   try {
@@ -241,15 +327,18 @@ const inTree = (link: string, top: string, tree: string): string | null | undefi
     return undefined;
   }
 
-  const relative = path.relative(top, real);
+  const relative = path.relative(layout.top, real);
   const parts = relative.split(path.sep);
 
-  if (relative === "" || parts[0] === ".." || path.isAbsolute(relative)) return undefined;
+  if (parts[0] === ".." || path.isAbsolute(relative)) return undefined;
 
   if (parts.includes("node_modules")) return undefined;
-  const there = path.join(tree, relative);
+  const there = path.join(layout.tree, relative);
 
-  return lstatSync(there, { throwIfNoEntry: false }) === undefined ? null : there;
+  if (lstatSync(there, { throwIfNoEntry: false }) === undefined) return undefined;
+  mirrorEntryPoints(relative, layout);
+
+  return there;
 };
 
 const link = (target: string, at: string): void => {
@@ -262,31 +351,31 @@ const link = (target: string, at: string): void => {
 // (`inTree`). An `@scope` folder is opened, as a package manager lays a scoped
 // package out. Nothing deeper is: pnpm's `.pnpm` holds links of the same kind,
 // but only a file under `.pnpm` looks up through them, and no file of the tree
-// is under it.
-const linkEntries = (
-  modules: string,
-  copy: string,
-  top: string,
-  tree: string,
-  scoped: boolean,
-): void => {
+// is under it. An entry that cannot be read so is linked whole, and one that
+// cannot be linked either is left out: a package manager may be at work.
+const linkEntries = (modules: string, copy: string, layout: Layout, scoped: boolean): void => {
   mkdirSync(copy);
 
   for (const name of readdirSync(modules)) {
     const from = path.join(modules, name);
-    const held = lstatSync(from, { throwIfNoEntry: false });
+    const at = path.join(copy, name);
 
-    if (held === undefined) continue;
+    try {
+      const held = lstatSync(from);
 
-    if (!scoped && name.startsWith("@") && held.isDirectory()) {
-      linkEntries(from, path.join(copy, name), top, tree, true);
-      continue;
+      if (!scoped && name.startsWith("@") && held.isDirectory()) {
+        linkEntries(from, at, layout, true);
+      } else {
+        link((held.isSymbolicLink() ? inTree(from, layout) : undefined) ?? from, at);
+      }
+    } catch {
+      try {
+        rmSync(at, { recursive: true, force: true });
+        link(from, at);
+      } catch {
+        // left out
+      }
     }
-
-    const there = held.isSymbolicLink() ? inTree(from, top, tree) : undefined;
-
-    if (there === null) continue;
-    link(there ?? from, path.join(copy, name));
   }
 };
 
@@ -294,30 +383,45 @@ const linkEntries = (
 // One the commit holds is the commit's. If that is a link with nothing behind
 // it, because it led out of the repository or to what git does not track, it
 // is made to lead where it does from the checkout. Either way it is laid out
-// entry by entry (`linkEntries`).
-const linkModules = (checkout: string, copy: string, top: string, tree: string): void => {
+// entry by entry (`linkEntries`), or linked whole where it cannot be read so.
+const linkModules = (checkout: string, copy: string, layout: Layout): void => {
   const entry = path.join(copy, "node_modules");
   const held = lstatSync(entry, { throwIfNoEntry: false });
 
   if (held !== undefined && (!held.isSymbolicLink() || existsSync(entry))) return;
   const modules = path.resolve(checkout, held === undefined ? "node_modules" : readlinkSync(entry));
 
-  if (statSync(modules, { throwIfNoEntry: false })?.isDirectory() !== true) return;
+  try {
+    if (statSync(modules, { throwIfNoEntry: false })?.isDirectory() !== true) return;
+  } catch {
+    return;
+  }
+
   rmSync(entry, { force: true });
-  linkEntries(modules, entry, top, tree, false);
+
+  try {
+    linkEntries(modules, entry, layout, false);
+  } catch {
+    try {
+      rmSync(entry, { recursive: true, force: true });
+      symlinkSync(modules, entry, "dir");
+    } catch {
+      // left out
+    }
+  }
 };
 
 // Every folder of the laid-out tree, from the top: where the checkout has a
 // `node_modules` beside one, so does the copy. A workspace keeps one in each of
 // its packages, and git tracks none of them. Neither a `node_modules` the
 // commit holds nor a link is gone into.
-const linkEveryModules = (checkout: string, copy: string, top: string, tree: string): void => {
-  linkModules(checkout, copy, top, tree);
+const linkEveryModules = (checkout: string, copy: string, layout: Layout): void => {
+  linkModules(checkout, copy, layout);
 
   for (const one of readdirSync(copy, { withFileTypes: true })) {
     if (!one.isDirectory() || one.name === "node_modules") continue;
     const name = one.name;
-    linkEveryModules(path.join(checkout, name), path.join(copy, name), top, tree);
+    linkEveryModules(path.join(checkout, name), path.join(copy, name), layout);
   }
 };
 
@@ -377,7 +481,8 @@ export const materializeTree = (
       mkdirSync(here, { recursive: true });
     }
 
-    linkEveryModules(realpathSync(top), tree, realpathSync(top), tree);
+    const checkout = realpathSync(top);
+    linkEveryModules(checkout, tree, { top: checkout, tree, mirrored: new Set() });
 
     return { root: path.join(tree, at), dispose };
   } catch (cause) {

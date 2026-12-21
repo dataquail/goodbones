@@ -716,9 +716,21 @@ describe("makeGitClientLive, below the top of the repository", { concurrent: fal
   it("leads a workspace package's link into the tree, in every node_modules", () => {
     const { root, top } = below();
     put(top, "lib/index.ts", "base\n");
+    put(
+      top,
+      "lib/package.json",
+      '{ "types": "./dist/index.d.ts", "exports": { ".": "./out.js" } }',
+    );
+    put(top, "lib/.gitignore", "dist\nout.js\n");
+    put(top, "package.json", "{}");
     gitIn(top)("add", "-A");
     gitIn(top)("commit", "-q", "-m", "lib");
     put(top, "lib/index.ts", "head\n");
+    // Built, so ignored: the commit has none of it.
+    put(top, "lib/dist/index.d.ts", "built\n");
+    put(top, "lib/dist/nested/a.d.ts", "nested\n");
+    put(top, "lib/out.js", "out\n");
+    put(top, "lib/coverage/x", "not an entry point\n");
     put(top, "new/index.ts", "new\n");
     put(top, "node_modules/dep/index.js", "dep");
     put(top, "node_modules/.pnpm/foo@1/node_modules/foo/index.js", "foo");
@@ -726,6 +738,8 @@ describe("makeGitClientLive, below the top of the repository", { concurrent: fal
     mkdirSync(path.join(top, "node_modules/@x"));
     symlinkSync("../../lib", path.join(top, "node_modules/@x/lib"));
     symlinkSync("../../new", path.join(top, "node_modules/@x/new"));
+    // The workspace's own root package.
+    symlinkSync("..", path.join(top, "node_modules/root"));
 
     // pnpm links a package's own dependencies in its own node_modules.
     for (const at of [FOLDER, BESIDE]) {
@@ -737,23 +751,66 @@ describe("makeGitClientLive, below the top of the repository", { concurrent: fal
       const tree = makeGitClientLive(at).materializeTree("HEAD");
       const inTree = realpathSync(path.join(tree.root, path.relative(at, top)));
       const read = (file: string): string => readFileSync(path.join(inTree, file), "utf8");
+      const real = (file: string): string => realpathSync(path.join(inTree, file));
 
       for (const modules of ["", `${FOLDER}/`, `${BESIDE}/`]) {
-        const lib = path.join(inTree, modules, "node_modules/@x/lib/index.ts");
-        expect(realpathSync(lib), modules).toBe(path.join(inTree, "lib/index.ts"));
+        expect(real(`${modules}node_modules/@x/lib/index.ts`), modules).toBe(
+          path.join(inTree, "lib/index.ts"),
+        );
         expect(read(`${modules}node_modules/@x/lib/index.ts`)).toBe("base\n");
       }
 
-      // New since the commit: there was none to resolve to.
-      expect(existsSync(path.join(inTree, "node_modules/@x/new"))).toBe(false);
+      // What its entry points name and git does not track is put in, in the tree.
+      expect(real("node_modules/@x/lib/dist/nested/a.d.ts")).toBe(
+        path.join(inTree, "lib/dist/nested/a.d.ts"),
+      );
+      expect(read("lib/dist/index.d.ts")).toBe("built\n");
+      expect(read("lib/out.js")).toBe("out\n");
+      expect(existsSync(path.join(inTree, "lib/coverage"))).toBe(false);
+      expect(real("node_modules/root/package.json")).toBe(path.join(inTree, "package.json"));
+      // New since the commit: it leads where it does from the checkout.
+      expect(real("node_modules/@x/new/index.ts")).toBe(path.join(top, "new/index.ts"));
       expect(read("node_modules/dep/index.js")).toBe("dep");
-      expect(realpathSync(path.join(inTree, "node_modules/foo/index.js"))).toBe(
+      expect(real("node_modules/foo/index.js")).toBe(
         path.join(top, "node_modules/.pnpm/foo@1/node_modules/foo/index.js"),
       );
       tree.dispose();
     }
 
     expect(readFileSync(path.join(top, "node_modules/@x/lib/index.ts"), "utf8")).toBe("head\n");
+    expect(readFileSync(path.join(top, "lib/dist/index.d.ts"), "utf8")).toBe("built\n");
+  });
+
+  it("leads a package moved since the commit where it does from the checkout", () => {
+    const { top } = below();
+    put(top, "lib/index.ts", "base\n");
+    gitIn(top)("add", "-A");
+    gitIn(top)("commit", "-q", "-m", "lib");
+    gitIn(top)("mv", "lib", "libs");
+    mkdirSync(path.join(top, "node_modules/@x"), { recursive: true });
+    symlinkSync("../../libs", path.join(top, "node_modules/@x/lib"));
+    const tree = makeGitClientLive(top).materializeTree("HEAD");
+
+    expect(realpathSync(path.join(tree.root, "node_modules/@x/lib/index.ts"))).toBe(
+      path.join(top, "libs/index.ts"),
+    );
+    tree.dispose();
+  });
+
+  it("links whole what it cannot read entry by entry", () => {
+    const { top } = below();
+    put(top, "node_modules/@y/z/index.js", "z");
+    put(top, "node_modules/dep/index.js", "dep");
+    const scope = path.join(top, "node_modules/@y");
+    chmodSync(scope, 0o000);
+    onTestFinished(() => {
+      chmodSync(scope, 0o755);
+    });
+    const tree = makeGitClientLive(top).materializeTree("HEAD");
+
+    expect(readlinkSync(path.join(tree.root, "node_modules/@y"))).toBe(scope);
+    expect(readFileSync(path.join(tree.root, "node_modules/dep/index.js"), "utf8")).toBe("dep");
+    tree.dispose();
   });
 
   it("follows a committed node_modules link that leads out of the tree from the checkout", () => {

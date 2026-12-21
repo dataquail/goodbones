@@ -51,6 +51,18 @@ describe("makeBaseSidesClientLive", () => {
     );
 
     expect(makeBaseSidesClientLive(root).read("abc")).toBeNull();
+
+    // And it is removed once a side of this generation is written beside it.
+    writeFileSync(
+      path.join(root, "node_modules/.cache/goodbones/base-0123456789abcdef-abc.json"),
+      "",
+    );
+    writeFileSync(path.join(root, "node_modules/.cache/goodbones/other.json"), "");
+    makeBaseSidesClientLive(root).write("def", side);
+    expect(readdirSync(path.join(root, "node_modules/.cache/goodbones")).sort()).toEqual([
+      "base-2-def.json",
+      "other.json",
+    ]);
   });
 
   it("keeps nothing in a repository with no node_modules", () => {

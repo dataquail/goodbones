@@ -592,7 +592,7 @@ goodbones-cargo --test schema`. A family adds a field to a tree node through
   Node accepts is listed in ADR 3, "The JavaScript sandbox". `rquickjs` is compiled from C, so a
   build needs a C compiler. A host that lives long keeps one `Quarantine` and gives it to every
   `JsEngine`, or a module stuck in a built-in costs it a thread per load.
-- **Commands.** `pnpm run check:rust` runs rustfmt's check, clippy over every target with
+- **Commands.** `pnpm run check:rust` runs rustfmt's check, a refusal of any inner `#![allow]`, clippy over every target with
   warnings denied, the tests, and the crates' own policy, all with `--locked`; `precommit` runs it
   after the Nx targets, and CI's `rust` job runs it on every pull request and on `main`. `cargo fmt` fixes formatting.
 - **Rust is keg-only on the maintainer's machine**: put `/opt/homebrew/opt/rustup/bin` first on
@@ -610,8 +610,8 @@ goodbones-cargo --test schema`. A family adds a field to a tree node through
   (`panic_in_result_fn`): a test asserts in a function that returns nothing, and a helper or
   a fake whose signature is fixed expects the lint at its site. An exception is
   `#[expect(lint, reason = "…")]`, never `#[allow]`: `allow_attributes` and
-  `allow_attributes_without_reason` are denied, and an expectation the code stops needing
-  fails the build. `dbg!`, `print!` and `eprint!` are denied too (`clippy.toml` lets tests
+  `allow_attributes_without_reason` are denied, `check:rust` refuses an inner `#![allow]`
+  (which `allow_attributes` does not see), and an expectation the code stops needing fails the build. `dbg!`, `print!` and `eprint!` are denied too (`clippy.toml` lets tests
   use them); a host that writes does it at one place, which carries the `expect` and its
   reason, and `no-talking` in `crates/architecture.yaml` says which tiers may. Errors are `thiserror` types. Every third-party crate is pinned exactly (`=x.y.z`)
   in `[workspace.dependencies]` by the change that first uses it, and `Cargo.lock` is

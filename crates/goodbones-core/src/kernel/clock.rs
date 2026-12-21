@@ -35,7 +35,7 @@ pub fn now_of(pinned: Option<&str>, clock: f64) -> Result<f64, NowInvalid> {
 pub fn iso_date(ms: f64) -> String {
     #[expect(
         clippy::cast_possible_truncation,
-        reason = "`as` saturates, and a date's day count is far inside i64"
+        reason = "`as` saturates, so a day count past i64 is clamped rather than wrapped; an instant past a valid date is not yet refused (#268)"
     )]
     let days = (ms / 86_400_000.0).floor() as i64;
     civil_from_days(days)
@@ -46,7 +46,7 @@ pub fn iso_date(ms: f64) -> String {
 pub fn iso_instant(ms: f64) -> String {
     #[expect(
         clippy::cast_possible_truncation,
-        reason = "`as` saturates, and a date's milliseconds are far inside i64"
+        reason = "`as` saturates, so milliseconds past i64 are clamped rather than wrapped; an instant past a valid date is not yet refused (#268)"
     )]
     let whole = ms.trunc() as i64;
     let date = civil_from_days(whole.div_euclid(86_400_000));

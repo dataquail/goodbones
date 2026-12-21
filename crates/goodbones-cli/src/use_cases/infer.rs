@@ -69,7 +69,7 @@ fn js_number_of(text: &str) -> Option<f64> {
     };
     #[expect(
         clippy::cast_precision_loss,
-        reason = "`Number(\"0x…\")` past 2^53 rounds in JavaScript too, which is what this reproduces"
+        reason = "a whole number past 2^53 rounds to the nearest f64, as JavaScript's `Number` rounds it; the radix parse is not yet `Number`'s (#267)"
     )]
     if let Some(value) = radix("0x", 16)
         .or_else(|| radix("0o", 8))

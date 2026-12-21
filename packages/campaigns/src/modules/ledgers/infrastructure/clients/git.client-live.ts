@@ -1,12 +1,22 @@
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdtempSync, realpathSync, rmSync, symlinkSync } from "node:fs";
+import {
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  mkdtempSync,
+  readlinkSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import * as path from "node:path";
 
 import type { FileSystem } from "@goodbones/core";
 
 import type { Commit } from "../../domain/git/commit.value-object.js";
-import { type Diff, parseDiff } from "../../domain/git/diff.value-object.js";
+import { type Diff, parseDiff, WHOLE } from "../../domain/git/diff.value-object.js";
+import { pathOf, pathsOf } from "../../domain/git/quoted-path.value-object.js";
 import type { GitClient } from "../../domain/ports/clients/git.client.js";
 
 // The git client over the `git` binary, run in the repository it is told
@@ -22,6 +32,9 @@ import type { GitClient } from "../../domain/ports/clients/git.client.js";
 //
 // Stripped, so `cwd` governs. In the ordinary case — a hook on the same
 // repository the tool was pointed at — this changes nothing.
+//
+// `GIT_DIFF_OPTS` is the one that is not about which repository: it wins over
+// `-U0`, and no flag wins over it.
 const AMBIENT_GIT = [
   "GIT_DIR",
   "GIT_WORK_TREE",
@@ -33,6 +46,7 @@ const AMBIENT_GIT = [
   "GIT_PREFIX",
   "GIT_CEILING_DIRECTORIES",
   "GIT_QUARANTINE_PATH",
+  "GIT_DIFF_OPTS",
 ];
 
 // Every git run here reads. `GIT_OPTIONAL_LOCKS=0` keeps a read from
@@ -43,8 +57,42 @@ export const gitEnv = (): NodeJS.ProcessEnv => ({
   GIT_OPTIONAL_LOCKS: "0",
 });
 
+// How git prints a path, whatever the configuration of whoever runs this:
+// quoted unless it is ASCII, so that no path holds a line break.
+//
+// `repoRoot` is the manifest's folder, which may lie below the top of the git
+// repository, and every path here is relative to it. Git is not of one mind
+// about that: a diff and a log answer from the top unless given `--relative`,
+// `<commit>:<path>` is read from there unless the path starts with `./`, and
+// `ls-tree` drops what is outside the folder's own name unless given
+// `--full-tree`. `ls-files` and a pathspec are relative to the folder already.
+const PATHS = ["-c", "core.quotePath=true", "-c", "diff.relative=false"];
+
+// How it prints a diff, likewise: `parseDiff` reads this form and no other,
+// and where the hunks fall is part of what the nudge answers. The values are
+// git's own defaults. The algorithm is a flag because a file's attributes win
+// over the configuration; the heuristic is not, since older gits refuse it.
+const DIFF = [
+  "-c",
+  "diff.indentHeuristic=true",
+  "diff",
+  "--relative",
+  "-U0",
+  "--diff-algorithm=myers",
+  "--inter-hunk-context=0",
+  "--no-color",
+  "--no-ext-diff",
+  "--no-textconv",
+  "--src-prefix=a/",
+  "--dst-prefix=b/",
+  "--submodule=short",
+  "--ignore-submodules=untracked",
+  "-M",
+  "-l1000",
+];
+
 const git = (repoRoot: string, args: ReadonlyArray<string>): string =>
-  execFileSync("git", args, {
+  execFileSync("git", [...PATHS, ...args], {
     cwd: repoRoot,
     encoding: "utf8",
     env: gitEnv(),
@@ -71,20 +119,45 @@ export const gitPathsOf = (
   }
 };
 
+// The commit a ref names, found first so that git is given the sha alone: a
+// name that starts with `-` is read as an option, and a branch may hold any
+// character a shell acts on. Only a short sha, which a blob or a tree may
+// share, is asked for again as a commit: the hint's brace would close
+// `HEAD@{2`, and `:/text^{commit}` is a search for that very text.
+export const commitOf = (repoRoot: string, ref: string): string => {
+  const objectOf = (name: string): string | null => {
+    try {
+      const found = git(repoRoot, ["rev-parse", "--verify", "--quiet", name]).trim();
+
+      return /^[0-9a-f]+$/.test(found) ? found : null;
+    } catch {
+      return null;
+    }
+  };
+
+  const short = /^[0-9a-f]{4,}$/i.test(ref) ? ref : null;
+  const named = /^(-|$)/.test(ref) ? null : (objectOf(ref) ?? short);
+  const commit = named === null ? null : objectOf(`${named}^{commit}`);
+
+  if (commit === null) throw new Error(`"${ref}" names no commit here`);
+
+  return commit;
+};
+
 // The diff of the working tree against `base` (or HEAD), untracked files
 // included as added whole.
 export const readDiff = (repoRoot: string, base: string | null): Diff => {
-  const against = base ?? "HEAD";
-  const parsed = parseDiff(git(repoRoot, ["diff", "-U0", "--no-color", "--no-ext-diff", against]));
+  const against = commitOf(repoRoot, base ?? "HEAD");
 
-  const untracked = git(repoRoot, ["ls-files", "--others", "--exclude-standard"])
-    .split("\n")
-    .map((one) => one.trim())
-    .filter((one) => one !== "");
+  const parsed = parseDiff(git(repoRoot, [...DIFF, against, "--"]));
+
+  const untracked = pathsOf(
+    git(repoRoot, ["ls-files", "--others", "--exclude-standard"]).split("\n"),
+  );
 
   for (const file of untracked) {
     if (parsed.touched.has(file)) continue;
-    parsed.touched.set(file, [{ start: 1, end: Number.MAX_SAFE_INTEGER }]);
+    parsed.touched.set(file, [WHOLE]);
     parsed.added.push(file);
   }
 
@@ -96,48 +169,138 @@ export const readDiff = (repoRoot: string, base: string | null): Diff => {
   };
 };
 
-// A file's text as it was at `ref`, or `null` when it did not exist there.
-export const textAt = (repoRoot: string, ref: string, file: string): string | null => {
-  try {
-    return git(repoRoot, ["show", `${ref}:${file}`]);
-  } catch {
-    return null;
-  }
+// Where `repoRoot` lies in its git repository: `""` at the top, else the
+// folders down to it, each ending in `/`. Only the line's own end is dropped,
+// since a folder's name may end in a space.
+export const prefixOf = (repoRoot: string): string =>
+  git(repoRoot, ["rev-parse", "--show-prefix"]).replace(/\r?\n$/, "");
+
+// A program run for what it writes. Its own words are in what is thrown when
+// it fails. GNU tar would add what `TAR_OPTIONS` holds to its arguments.
+const run = (program: string, args: ReadonlyArray<string>, cwd: string): void => {
+  execFileSync(program, args, {
+    cwd,
+    env: { ...gitEnv(), TAR_OPTIONS: undefined },
+    stdio: ["ignore", "ignore", "pipe"],
+    maxBuffer: 256 * 1024 * 1024,
+  });
 };
 
-export const commitOf = (repoRoot: string, ref: string): string =>
-  git(repoRoot, ["rev-parse", ref]).trim();
+// What `commit` holds, or what it holds under `paths`, laid out in `into`. git
+// writes the archive to a file and tar reads it, rather than one piped to the
+// other: no shell sees a name, and either program's failure is seen.
+const layOut = (
+  top: string,
+  commit: string,
+  into: string,
+  config: ReadonlyArray<string>,
+  paths: ReadonlyArray<string>,
+): void => {
+  const archive = `${into}.tar`;
+  run("git", [...config, "archive", "--format=tar", `--output=${archive}`, commit, ...paths], top);
+  // Named relative to the folder: some tars read `C:` as a host.
+  run("tar", ["-x", "-f", `../${path.basename(archive)}`], into);
+  rmSync(archive);
+};
+
+// The configuration that turns off every filter a `.gitattributes` may name
+// (git-lfs is one), for the files of a commit that are laid out to be resolved
+// through and not read. Empty where none is set up.
+const withoutFilters = (repoRoot: string): ReadonlyArray<string> => {
+  let keys = "";
+
+  try {
+    keys = git(repoRoot, ["config", "--null", "--name-only", "--get-regexp", "^filter\\."]);
+  } catch {
+    // how git says that there is none
+  }
+
+  const drivers = new Set(
+    keys.split("\0").flatMap((key) => /^(filter\..+)\.[^.]+$/s.exec(key)?.[1] ?? []),
+  );
+
+  return [...drivers].flatMap((driver) =>
+    ["smudge=", "process=", "required=false"].flatMap((set) => ["-c", `${driver}.${set}`]),
+  );
+};
+
+// The `node_modules` of a folder of the checkout, beside that folder's copy.
+// One the commit holds is the commit's. If that is a link with nothing behind
+// it, because it led out of the repository or to what git does not track, it
+// is made to lead where it does from the checkout.
+const linkModules = (checkout: string, copy: string): void => {
+  const entry = path.join(copy, "node_modules");
+  const held = lstatSync(entry, { throwIfNoEntry: false });
+
+  if (held !== undefined && (!held.isSymbolicLink() || existsSync(entry))) return;
+  const modules = path.resolve(checkout, held === undefined ? "node_modules" : readlinkSync(entry));
+
+  if (!existsSync(modules)) return;
+  rmSync(entry, { force: true });
+  symlinkSync(modules, entry, "dir");
+};
 
 // The tree at `ref`, materialized in a temporary directory with the
 // repository's `node_modules` linked beside it, so the packs resolve as
 // they would in the checkout. The exact mode of the nudge evaluates it
-// whole; the caller disposes of it.
+// whole; the caller disposes of it. Below the top of the repository the whole
+// commit is laid out and `root` is the folder inside it, with every
+// `node_modules` on the way down: a tsconfig extends one above it, and a
+// package may be installed there. What is outside the folder is laid out
+// without its filters, so that one that fails there fails nothing here.
 export const materializeTree = (
   repoRoot: string,
   ref: string,
 ): { readonly root: string; readonly dispose: () => void } => {
-  const root = realpathSync(mkdtempSync(path.join(tmpdir(), "goodbones-base-")));
-  execFileSync(
-    "sh",
-    ["-c", `git archive ${JSON.stringify(ref)} | tar -x -C ${JSON.stringify(root)}`],
-    {
-      cwd: repoRoot,
-      env: gitEnv(),
-      stdio: ["ignore", "ignore", "ignore"],
-    },
-  );
-  const modules = path.join(repoRoot, "node_modules");
+  const commit = commitOf(repoRoot, ref);
+  const folder = realpathSync(mkdtempSync(path.join(tmpdir(), "goodbones-base-")));
+  const tree = path.join(folder, "tree");
 
-  if (existsSync(modules) && !existsSync(path.join(root, "node_modules"))) {
-    symlinkSync(modules, path.join(root, "node_modules"), "dir");
-  }
-
-  return {
-    root,
-    dispose: () => {
-      rmSync(root, { recursive: true, force: true });
-    },
+  const dispose = (): void => {
+    rmSync(folder, { recursive: true, force: true });
   };
+
+  try {
+    const prefix = prefixOf(repoRoot);
+
+    const top =
+      prefix === ""
+        ? repoRoot
+        : git(repoRoot, ["rev-parse", "--show-toplevel"]).replace(/\r?\n$/, "");
+
+    mkdirSync(tree);
+    const bare = prefix === "" ? [] : withoutFilters(repoRoot);
+    layOut(top, commit, tree, bare, []);
+
+    // The folder's own files again, as its filters have them. Asked for from
+    // the top, since git run in the folder would match the attributes against
+    // paths without its name; and only if the commit has it, since git fails on
+    // a path that matches nothing.
+    if (bare.length > 0 && fileSystemAt(repoRoot, commit).exists("")) {
+      layOut(top, commit, tree, [], [`:(top,literal)${prefix.slice(0, -1)}`]);
+    }
+
+    let at = "";
+
+    for (const name of ["", ...prefix.split("/").slice(0, -1)]) {
+      at = path.join(at, name);
+      const here = path.join(tree, at);
+
+      // A link would lead out of the tree, and into what is not the commit's.
+      if (lstatSync(here, { throwIfNoEntry: false })?.isSymbolicLink() === true) {
+        throw new Error(`${at} is a symbolic link at ${commit}`);
+      }
+
+      // The folder may be newer than the commit.
+      mkdirSync(here, { recursive: true });
+      linkModules(path.join(top, at), here);
+    }
+
+    return { root: path.join(tree, at), dispose };
+  } catch (cause) {
+    dispose();
+    throw cause;
+  }
 };
 
 // The commits that touched any of these paths, oldest first.
@@ -146,10 +309,11 @@ export const commitsTouching = (
   paths: ReadonlyArray<string>,
   since: string | null,
 ): ReadonlyArray<Commit> => {
-  const range = since === null ? [] : [`${since}..HEAD`];
+  const range = since === null ? [] : [`${commitOf(repoRoot, since)}..HEAD`];
 
   const log = git(repoRoot, [
     "log",
+    "--relative",
     "--reverse",
     "--format=%x00%H%x09%aI%x09%s",
     "--name-only",
@@ -168,7 +332,7 @@ export const commitsTouching = (
       sha,
       at,
       subject: subject.join("\t"),
-      files: rest.map((one) => one.trim()).filter((one) => one !== ""),
+      files: pathsOf(rest),
     });
   }
 
@@ -176,29 +340,39 @@ export const commitsTouching = (
 };
 
 // The tree at `ref`, read as the core reads any file. A path absent there
-// does not exist, reads as `null` and lists nothing.
-export const fileSystemAt = (repoRoot: string, ref: string): FileSystem => ({
-  exists: (file) => {
-    try {
-      git(repoRoot, ["cat-file", "-e", `${ref}:${file}`]);
+// does not exist, reads as `null` and lists nothing, and so does every path
+// where the ref names no commit. The ref is resolved once, at the first read.
+export const fileSystemAt = (repoRoot: string, ref: string): FileSystem => {
+  let commit: string | null | undefined;
 
-      return true;
-    } catch {
-      return false;
-    }
-  },
-  readText: (file) => textAt(repoRoot, ref, file),
-  list: (dir) => {
+  const ask = (command: ReadonlyArray<string>, file: string): string | null => {
     try {
-      return git(repoRoot, ["ls-tree", "--name-only", `${ref}:${dir}`])
-        .split("\n")
-        .filter((one) => one !== "")
-        .sort();
+      if (commit === undefined) {
+        commit = null;
+        commit = commitOf(repoRoot, ref);
+      }
+
+      return commit === null ? null : git(repoRoot, [...command, `${commit}:./${file}`]);
     } catch {
-      return [];
+      return null;
     }
-  },
-});
+  };
+
+  return {
+    exists: (file) => ask(["cat-file", "-e"], file) !== null,
+    readText: (file) => ask(["show"], file),
+    list: (dir) =>
+      (ask(["ls-tree", "--full-tree", "--name-only"], dir) ?? "")
+        .split("\n")
+        .flatMap((one) => pathOf(one) ?? [])
+        .sort(),
+  };
+};
+
+// A file's text as it was at `ref`, or `null` when it did not exist there.
+// Several files of one ref are read through one `fileSystemAt`.
+export const textAt = (repoRoot: string, ref: string, file: string): string | null =>
+  fileSystemAt(repoRoot, ref).readText(file);
 
 // The author of a concession: `--by`, else git's user.email, else the
 // GIT_AUTHOR_EMAIL the environment carries. Without one the record is

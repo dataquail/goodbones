@@ -133,7 +133,8 @@ architecture campaigns history [<campaign>] [--since <ref>] [--json]
 ```
 
 Walks the git history of the ledgers and manifest from `--since <ref>`, one row per commit.
-Without `<campaign>`, covers every campaign.
+Without `<campaign>`, covers every campaign. In a subfolder of a git repository, it covers that
+folder's manifest and ledgers.
 
 ## `objectives clear`
 

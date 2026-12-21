@@ -63,6 +63,8 @@ export const PARITY: ReadonlyArray<ParityEntry> = [
   ["one edge, one finding (rust)"],
   // #171: the cargo family, the one thing a manifest may say that only this engine reads.
   ["the cargo family"],
+  // #213: the nudge and the history, from below the top of the git repository.
+  ["a manifest in a subfolder"],
 ];
 
 // The scenarios that are about a TypeScript host or the npm install rather

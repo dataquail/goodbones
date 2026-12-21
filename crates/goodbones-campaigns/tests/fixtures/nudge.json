@@ -2666,7 +2666,7 @@
         ],
         "status": 1,
         "stdout": "",
-        "stderr": "\nCommand failed: git log --reverse --format=%x00%H%x09%aI%x09%s --name-only nope..HEAD -- .architecture-campaigns/no-throw .architecture-campaigns/no-throw.json architecture.yaml\n",
+        "stderr": "\n\"nope\" names no commit here\n",
         "wrote": {}
       }
     ]
@@ -4819,7 +4819,7 @@
         ],
         "status": 1,
         "stdout": "",
-        "stderr": "\ncould not read the diff: Error: Command failed: git diff -U0 --no-color --no-ext-diff HEAD\n",
+        "stderr": "\ncould not read the diff: Error: \"HEAD\" names no commit here\n",
         "wrote": {}
       },
       {
@@ -4831,7 +4831,7 @@
         ],
         "status": 1,
         "stdout": "",
-        "stderr": "\nCommand failed: git log --reverse --format=%x00%H%x09%aI%x09%s --name-only -- .architecture-campaigns/one .architecture-campaigns/one.json architecture.yaml\n",
+        "stderr": "\nCommand failed: git -c core.quotePath=true -c diff.relative=false log --relative --reverse --format=%x00%H%x09%aI%x09%s --name-only -- .architecture-campaigns/one .architecture-campaigns/one.json architecture.yaml\n",
         "wrote": {}
       },
       {
@@ -4949,7 +4949,7 @@
         ],
         "status": 1,
         "stdout": "",
-        "stderr": "\ncould not read the diff: Error: Command failed: git diff -U0 --no-color --no-ext-diff nope\n",
+        "stderr": "\ncould not read the diff: Error: \"nope\" names no commit here\n",
         "wrote": {}
       },
       {
@@ -5046,9 +5046,9 @@
           "--changed",
           "src"
         ],
-        "status": 0,
-        "stdout": "nothing you touched is under a campaign (0 files in the diff).\n",
-        "stderr": "",
+        "status": 1,
+        "stdout": "no-throw\n  scope — its objectives, 0 days here\n      throws — No throw $X.\n    in the files you touched, nearest your change (2 of 2; 4 in the sector):\n      src/é.ts#:2  throws\n      src/é.ts#:1  throws\n    this diff: +throws: src/é.ts##447d5832  back\n    onTouch: ratchet — back\n    ask: hold — leave the sector no worse; paydown is welcome in its own commit, not asked for\n\nnot ok\n",
+        "stderr": "\nthe diff sends a sector back under its onTouch\n",
         "wrote": {}
       },
       {
@@ -5060,9 +5060,9 @@
           "--json",
           "src"
         ],
-        "status": 0,
-        "stdout": "{\n  \"version\": 1,\n  \"mode\": \"ledger\",\n  \"base\": null,\n  \"touched\": [],\n  \"sectors\": [],\n  \"unbirths\": [],\n  \"testsChecked\": \"unknown\",\n  \"ok\": true\n}\n",
-        "stderr": "",
+        "status": 1,
+        "stdout": "{\n  \"version\": 1,\n  \"mode\": \"ledger\",\n  \"base\": null,\n  \"touched\": [\n    \"src/é.ts\"\n  ],\n  \"sectors\": [\n    {\n      \"campaign\": \"no-throw\",\n      \"sector\": \"scope\",\n      \"phase\": {\n        \"id\": null,\n        \"index\": 0,\n        \"of\": 0,\n        \"open\": false,\n        \"attested\": false,\n        \"since\": \"2026-09-01T00:00:00.000Z\"\n      },\n      \"judged\": {\n        \"id\": null,\n        \"index\": 0\n      },\n      \"intent\": null,\n      \"objectives\": [\n        {\n          \"id\": \"throws\",\n          \"intent\": \"No throw $X.\",\n          \"shared\": false\n        }\n      ],\n      \"shared\": false,\n      \"prerequisites\": [],\n      \"notes\": [],\n      \"onTouch\": \"ratchet\",\n      \"ask\": \"hold\",\n      \"verdict\": \"back\",\n      \"held\": [],\n      \"residue\": {\n        \"before\": {\n          \"throws\": 3\n        },\n        \"after\": {\n          \"throws\": 4\n        }\n      },\n      \"direction\": \"back\",\n      \"toward\": {},\n      \"holdouts\": {\n        \"total\": 4,\n        \"touched\": 2,\n        \"cap\": 5,\n        \"shown\": [\n          {\n            \"file\": \"src/é.ts\",\n            \"subject\": \"#447d5832\",\n            \"objective\": \"throws\",\n            \"line\": 2,\n            \"message\": \"Dig.\"\n          },\n          {\n            \"file\": \"src/é.ts\",\n            \"subject\": \"#44769c6d\",\n            \"objective\": \"throws\",\n            \"line\": 1,\n            \"message\": \"Dig.\"\n          }\n        ],\n        \"sector\": []\n      },\n      \"added\": [\n        \"throws: src/é.ts##447d5832\"\n      ],\n      \"removed\": [],\n      \"conceded\": [],\n      \"ahead\": [],\n      \"onAhead\": \"advise\",\n      \"sentBack\": null,\n      \"entered\": [],\n      \"measures\": [],\n      \"belongsInSector\": [],\n      \"unmatchedOwns\": []\n    }\n  ],\n  \"unbirths\": [],\n  \"testsChecked\": \"unknown\",\n  \"ok\": false\n}\n",
+        "stderr": "\nthe diff sends a sector back under its onTouch\n",
         "wrote": {}
       },
       {
@@ -5075,9 +5075,9 @@
           "main",
           "src"
         ],
-        "status": 0,
-        "stdout": "nothing you touched is under a campaign (0 files in the diff).\n",
-        "stderr": "",
+        "status": 1,
+        "stdout": "no-throw\n  scope — its objectives, 0 days here\n      throws — No throw $X.\n    in the files you touched, nearest your change (2 of 2; 4 in the sector):\n      src/é.ts#:2  throws\n      src/é.ts#:1  throws\n    this diff: +throws: src/é.ts##447d5832  back\n    onTouch: ratchet — back\n    ask: hold — leave the sector no worse; paydown is welcome in its own commit, not asked for\n\nnot ok\n",
+        "stderr": "\nthe diff sends a sector back under its onTouch\n",
         "wrote": {}
       },
       {
@@ -5091,9 +5091,9 @@
           "--json",
           "src"
         ],
-        "status": 0,
-        "stdout": "{\n  \"version\": 1,\n  \"mode\": \"exact\",\n  \"base\": \"main\",\n  \"touched\": [],\n  \"sectors\": [],\n  \"unbirths\": [],\n  \"testsChecked\": \"unknown\",\n  \"ok\": true\n}\n",
-        "stderr": "",
+        "status": 1,
+        "stdout": "{\n  \"version\": 1,\n  \"mode\": \"exact\",\n  \"base\": \"main\",\n  \"touched\": [\n    \"src/é.ts\"\n  ],\n  \"sectors\": [\n    {\n      \"campaign\": \"no-throw\",\n      \"sector\": \"scope\",\n      \"phase\": {\n        \"id\": null,\n        \"index\": 0,\n        \"of\": 0,\n        \"open\": false,\n        \"attested\": false,\n        \"since\": \"2026-09-01T00:00:00.000Z\"\n      },\n      \"judged\": {\n        \"id\": null,\n        \"index\": 0\n      },\n      \"intent\": null,\n      \"objectives\": [\n        {\n          \"id\": \"throws\",\n          \"intent\": \"No throw $X.\",\n          \"shared\": false\n        }\n      ],\n      \"shared\": false,\n      \"prerequisites\": [],\n      \"notes\": [],\n      \"onTouch\": \"ratchet\",\n      \"ask\": \"hold\",\n      \"verdict\": \"back\",\n      \"held\": [],\n      \"residue\": {\n        \"before\": {\n          \"throws\": 3\n        },\n        \"after\": {\n          \"throws\": 4\n        }\n      },\n      \"direction\": \"back\",\n      \"toward\": {},\n      \"holdouts\": {\n        \"total\": 4,\n        \"touched\": 2,\n        \"cap\": 5,\n        \"shown\": [\n          {\n            \"file\": \"src/é.ts\",\n            \"subject\": \"#447d5832\",\n            \"objective\": \"throws\",\n            \"line\": 2,\n            \"message\": \"Dig.\"\n          },\n          {\n            \"file\": \"src/é.ts\",\n            \"subject\": \"#44769c6d\",\n            \"objective\": \"throws\",\n            \"line\": 1,\n            \"message\": \"Dig.\"\n          }\n        ],\n        \"sector\": []\n      },\n      \"added\": [\n        \"throws: src/é.ts##447d5832\"\n      ],\n      \"removed\": [],\n      \"conceded\": [],\n      \"ahead\": [],\n      \"onAhead\": \"advise\",\n      \"sentBack\": null,\n      \"entered\": [],\n      \"measures\": [],\n      \"belongsInSector\": [],\n      \"unmatchedOwns\": []\n    }\n  ],\n  \"unbirths\": [],\n  \"testsChecked\": \"unknown\",\n  \"ok\": false\n}\n",
+        "stderr": "\nthe diff sends a sector back under its onTouch\n",
         "wrote": {}
       },
       {
@@ -5109,7 +5109,7 @@
           "src"
         ],
         "status": 1,
-        "stdout": "no-throw\n  scope — its objectives, 0 days here\n      throws — No throw $X.\n    in the files you touched, nearest your change (2 of 2; 6 in the sector):\n      src/a b.ts#:2  throws\n      src/a b.ts#:1  throws\n    this diff: +throws: src/a b.ts##447d5832  back\n    onTouch: ratchet — back\n    ask: hold — leave the sector no worse; paydown is welcome in its own commit, not asked for\n\nnot ok\n",
+        "stdout": "no-throw\n  scope — its objectives, 0 days here\n      throws — No throw $X.\n    in the files you touched, nearest your change (5 of 5; 6 in the sector):\n      src/a b.ts#:2  throws\n      src/é.ts#:2  throws\n      src/ü.ts#:1  throws\n      src/a b.ts#:1  throws\n      src/é.ts#:1  throws\n    this diff: +throws: src/a b.ts##447d5832 · +throws: src/é.ts##447d5832 · +throws: src/ü.ts##3c7b0d03  back\n    onTouch: ratchet — back\n    ask: hold — leave the sector no worse; paydown is welcome in its own commit, not asked for\n\nnot ok\n",
         "stderr": "\nthe diff sends a sector back under its onTouch\n",
         "wrote": {}
       },
@@ -5123,7 +5123,7 @@
           "src"
         ],
         "status": 1,
-        "stdout": "{\n  \"version\": 1,\n  \"mode\": \"ledger\",\n  \"base\": null,\n  \"touched\": [\n    \"\\\"src/\\\\303\\\\274.ts\\\"\",\n    \"src/a b.ts\"\n  ],\n  \"sectors\": [\n    {\n      \"campaign\": \"no-throw\",\n      \"sector\": \"scope\",\n      \"phase\": {\n        \"id\": null,\n        \"index\": 0,\n        \"of\": 0,\n        \"open\": false,\n        \"attested\": false,\n        \"since\": \"2026-09-01T00:00:00.000Z\"\n      },\n      \"judged\": {\n        \"id\": null,\n        \"index\": 0\n      },\n      \"intent\": null,\n      \"objectives\": [\n        {\n          \"id\": \"throws\",\n          \"intent\": \"No throw $X.\",\n          \"shared\": false\n        }\n      ],\n      \"shared\": false,\n      \"prerequisites\": [],\n      \"notes\": [],\n      \"onTouch\": \"ratchet\",\n      \"ask\": \"hold\",\n      \"verdict\": \"back\",\n      \"held\": [],\n      \"residue\": {\n        \"before\": {\n          \"throws\": 3\n        },\n        \"after\": {\n          \"throws\": 6\n        }\n      },\n      \"direction\": \"back\",\n      \"toward\": {},\n      \"holdouts\": {\n        \"total\": 6,\n        \"touched\": 2,\n        \"cap\": 5,\n        \"shown\": [\n          {\n            \"file\": \"src/a b.ts\",\n            \"subject\": \"#447d5832\",\n            \"objective\": \"throws\",\n            \"line\": 2,\n            \"message\": \"Dig.\"\n          },\n          {\n            \"file\": \"src/a b.ts\",\n            \"subject\": \"#44769c6d\",\n            \"objective\": \"throws\",\n            \"line\": 1,\n            \"message\": \"Dig.\"\n          }\n        ],\n        \"sector\": []\n      },\n      \"added\": [\n        \"throws: src/a b.ts##447d5832\"\n      ],\n      \"removed\": [],\n      \"conceded\": [],\n      \"ahead\": [],\n      \"onAhead\": \"advise\",\n      \"sentBack\": null,\n      \"entered\": [],\n      \"measures\": [],\n      \"belongsInSector\": [],\n      \"unmatchedOwns\": []\n    }\n  ],\n  \"unbirths\": [],\n  \"testsChecked\": \"unknown\",\n  \"ok\": false\n}\n",
+        "stdout": "{\n  \"version\": 1,\n  \"mode\": \"ledger\",\n  \"base\": null,\n  \"touched\": [\n    \"src/a b.ts\",\n    \"src/é.ts\",\n    \"src/ü.ts\"\n  ],\n  \"sectors\": [\n    {\n      \"campaign\": \"no-throw\",\n      \"sector\": \"scope\",\n      \"phase\": {\n        \"id\": null,\n        \"index\": 0,\n        \"of\": 0,\n        \"open\": false,\n        \"attested\": false,\n        \"since\": \"2026-09-01T00:00:00.000Z\"\n      },\n      \"judged\": {\n        \"id\": null,\n        \"index\": 0\n      },\n      \"intent\": null,\n      \"objectives\": [\n        {\n          \"id\": \"throws\",\n          \"intent\": \"No throw $X.\",\n          \"shared\": false\n        }\n      ],\n      \"shared\": false,\n      \"prerequisites\": [],\n      \"notes\": [],\n      \"onTouch\": \"ratchet\",\n      \"ask\": \"hold\",\n      \"verdict\": \"back\",\n      \"held\": [],\n      \"residue\": {\n        \"before\": {\n          \"throws\": 3\n        },\n        \"after\": {\n          \"throws\": 6\n        }\n      },\n      \"direction\": \"back\",\n      \"toward\": {},\n      \"holdouts\": {\n        \"total\": 6,\n        \"touched\": 5,\n        \"cap\": 5,\n        \"shown\": [\n          {\n            \"file\": \"src/a b.ts\",\n            \"subject\": \"#447d5832\",\n            \"objective\": \"throws\",\n            \"line\": 2,\n            \"message\": \"Dig.\"\n          },\n          {\n            \"file\": \"src/é.ts\",\n            \"subject\": \"#447d5832\",\n            \"objective\": \"throws\",\n            \"line\": 2,\n            \"message\": \"Dig.\"\n          },\n          {\n            \"file\": \"src/ü.ts\",\n            \"subject\": \"#3c7b0d03\",\n            \"objective\": \"throws\",\n            \"line\": 1,\n            \"message\": \"Dig.\"\n          },\n          {\n            \"file\": \"src/a b.ts\",\n            \"subject\": \"#44769c6d\",\n            \"objective\": \"throws\",\n            \"line\": 1,\n            \"message\": \"Dig.\"\n          },\n          {\n            \"file\": \"src/é.ts\",\n            \"subject\": \"#44769c6d\",\n            \"objective\": \"throws\",\n            \"line\": 1,\n            \"message\": \"Dig.\"\n          }\n        ],\n        \"sector\": []\n      },\n      \"added\": [\n        \"throws: src/a b.ts##447d5832\",\n        \"throws: src/é.ts##447d5832\",\n        \"throws: src/ü.ts##3c7b0d03\"\n      ],\n      \"removed\": [],\n      \"conceded\": [],\n      \"ahead\": [],\n      \"onAhead\": \"advise\",\n      \"sentBack\": null,\n      \"entered\": [],\n      \"measures\": [],\n      \"belongsInSector\": [],\n      \"unmatchedOwns\": []\n    }\n  ],\n  \"unbirths\": [],\n  \"testsChecked\": \"unknown\",\n  \"ok\": false\n}\n",
         "stderr": "\nthe diff sends a sector back under its onTouch\n",
         "wrote": {}
       },
@@ -5138,7 +5138,7 @@
           "src"
         ],
         "status": 1,
-        "stdout": "no-throw\n  scope — its objectives, 0 days here\n      throws — No throw $X.\n    in the files you touched, nearest your change (2 of 2; 6 in the sector):\n      src/a b.ts#:2  throws\n      src/a b.ts#:1  throws\n    this diff: +throws: src/a b.ts##447d5832  back\n    onTouch: ratchet — back\n    ask: hold — leave the sector no worse; paydown is welcome in its own commit, not asked for\n\nnot ok\n",
+        "stdout": "no-throw\n  scope — its objectives, 0 days here\n      throws — No throw $X.\n    in the files you touched, nearest your change (5 of 5; 6 in the sector):\n      src/a b.ts#:2  throws\n      src/é.ts#:2  throws\n      src/ü.ts#:1  throws\n      src/a b.ts#:1  throws\n      src/é.ts#:1  throws\n    this diff: +throws: src/a b.ts##447d5832 · +throws: src/é.ts##447d5832 · +throws: src/ü.ts##3c7b0d03  back\n    onTouch: ratchet — back\n    ask: hold — leave the sector no worse; paydown is welcome in its own commit, not asked for\n\nnot ok\n",
         "stderr": "\nthe diff sends a sector back under its onTouch\n",
         "wrote": {}
       },
@@ -5154,7 +5154,7 @@
           "src"
         ],
         "status": 1,
-        "stdout": "{\n  \"version\": 1,\n  \"mode\": \"exact\",\n  \"base\": \"main\",\n  \"touched\": [\n    \"\\\"src/\\\\303\\\\274.ts\\\"\",\n    \"src/a b.ts\"\n  ],\n  \"sectors\": [\n    {\n      \"campaign\": \"no-throw\",\n      \"sector\": \"scope\",\n      \"phase\": {\n        \"id\": null,\n        \"index\": 0,\n        \"of\": 0,\n        \"open\": false,\n        \"attested\": false,\n        \"since\": \"2026-09-01T00:00:00.000Z\"\n      },\n      \"judged\": {\n        \"id\": null,\n        \"index\": 0\n      },\n      \"intent\": null,\n      \"objectives\": [\n        {\n          \"id\": \"throws\",\n          \"intent\": \"No throw $X.\",\n          \"shared\": false\n        }\n      ],\n      \"shared\": false,\n      \"prerequisites\": [],\n      \"notes\": [],\n      \"onTouch\": \"ratchet\",\n      \"ask\": \"hold\",\n      \"verdict\": \"back\",\n      \"held\": [],\n      \"residue\": {\n        \"before\": {\n          \"throws\": 3\n        },\n        \"after\": {\n          \"throws\": 6\n        }\n      },\n      \"direction\": \"back\",\n      \"toward\": {},\n      \"holdouts\": {\n        \"total\": 6,\n        \"touched\": 2,\n        \"cap\": 5,\n        \"shown\": [\n          {\n            \"file\": \"src/a b.ts\",\n            \"subject\": \"#447d5832\",\n            \"objective\": \"throws\",\n            \"line\": 2,\n            \"message\": \"Dig.\"\n          },\n          {\n            \"file\": \"src/a b.ts\",\n            \"subject\": \"#44769c6d\",\n            \"objective\": \"throws\",\n            \"line\": 1,\n            \"message\": \"Dig.\"\n          }\n        ],\n        \"sector\": []\n      },\n      \"added\": [\n        \"throws: src/a b.ts##447d5832\"\n      ],\n      \"removed\": [],\n      \"conceded\": [],\n      \"ahead\": [],\n      \"onAhead\": \"advise\",\n      \"sentBack\": null,\n      \"entered\": [],\n      \"measures\": [],\n      \"belongsInSector\": [],\n      \"unmatchedOwns\": []\n    }\n  ],\n  \"unbirths\": [],\n  \"testsChecked\": \"unknown\",\n  \"ok\": false\n}\n",
+        "stdout": "{\n  \"version\": 1,\n  \"mode\": \"exact\",\n  \"base\": \"main\",\n  \"touched\": [\n    \"src/a b.ts\",\n    \"src/é.ts\",\n    \"src/ü.ts\"\n  ],\n  \"sectors\": [\n    {\n      \"campaign\": \"no-throw\",\n      \"sector\": \"scope\",\n      \"phase\": {\n        \"id\": null,\n        \"index\": 0,\n        \"of\": 0,\n        \"open\": false,\n        \"attested\": false,\n        \"since\": \"2026-09-01T00:00:00.000Z\"\n      },\n      \"judged\": {\n        \"id\": null,\n        \"index\": 0\n      },\n      \"intent\": null,\n      \"objectives\": [\n        {\n          \"id\": \"throws\",\n          \"intent\": \"No throw $X.\",\n          \"shared\": false\n        }\n      ],\n      \"shared\": false,\n      \"prerequisites\": [],\n      \"notes\": [],\n      \"onTouch\": \"ratchet\",\n      \"ask\": \"hold\",\n      \"verdict\": \"back\",\n      \"held\": [],\n      \"residue\": {\n        \"before\": {\n          \"throws\": 3\n        },\n        \"after\": {\n          \"throws\": 6\n        }\n      },\n      \"direction\": \"back\",\n      \"toward\": {},\n      \"holdouts\": {\n        \"total\": 6,\n        \"touched\": 5,\n        \"cap\": 5,\n        \"shown\": [\n          {\n            \"file\": \"src/a b.ts\",\n            \"subject\": \"#447d5832\",\n            \"objective\": \"throws\",\n            \"line\": 2,\n            \"message\": \"Dig.\"\n          },\n          {\n            \"file\": \"src/é.ts\",\n            \"subject\": \"#447d5832\",\n            \"objective\": \"throws\",\n            \"line\": 2,\n            \"message\": \"Dig.\"\n          },\n          {\n            \"file\": \"src/ü.ts\",\n            \"subject\": \"#3c7b0d03\",\n            \"objective\": \"throws\",\n            \"line\": 1,\n            \"message\": \"Dig.\"\n          },\n          {\n            \"file\": \"src/a b.ts\",\n            \"subject\": \"#44769c6d\",\n            \"objective\": \"throws\",\n            \"line\": 1,\n            \"message\": \"Dig.\"\n          },\n          {\n            \"file\": \"src/é.ts\",\n            \"subject\": \"#44769c6d\",\n            \"objective\": \"throws\",\n            \"line\": 1,\n            \"message\": \"Dig.\"\n          }\n        ],\n        \"sector\": []\n      },\n      \"added\": [\n        \"throws: src/a b.ts##447d5832\",\n        \"throws: src/é.ts##447d5832\",\n        \"throws: src/ü.ts##3c7b0d03\"\n      ],\n      \"removed\": [],\n      \"conceded\": [],\n      \"ahead\": [],\n      \"onAhead\": \"advise\",\n      \"sentBack\": null,\n      \"entered\": [],\n      \"measures\": [],\n      \"belongsInSector\": [],\n      \"unmatchedOwns\": []\n    }\n  ],\n  \"unbirths\": [],\n  \"testsChecked\": \"unknown\",\n  \"ok\": false\n}\n",
         "stderr": "\nthe diff sends a sector back under its onTouch\n",
         "wrote": {}
       },
@@ -5180,7 +5180,7 @@
           "src"
         ],
         "status": 1,
-        "stdout": "no-throw\n  scope — its objectives, 0 days here\n      throws — No throw $X.\n    in the files you touched, nearest your change (3 of 3; 4 in the sector):\n      src/a b.ts#:2  throws\n      src/a b.ts#:1  throws\n      src/to.ts#:13  throws\n    this diff: −throws: src/moved.ts##44769c6d · −throws: src/é.ts##44769c6d · +throws: src/a b.ts##447d5832 · +throws: src/to.ts##44769c6d  back\n    onTouch: ratchet — back\n    ask: hold — leave the sector no worse; paydown is welcome in its own commit, not asked for\n\nnot ok\n",
+        "stdout": "no-throw\n  scope — its objectives, 0 days here\n      throws — No throw $X.\n    in the files you touched, nearest your change (3 of 3; 4 in the sector):\n      src/a b.ts#:2  throws\n      src/ü.ts#:1  throws\n      src/a b.ts#:1  throws\n    this diff: −throws: src/moved.ts##44769c6d · −throws: src/é.ts##44769c6d · +throws: src/a b.ts##447d5832 · +throws: src/ü.ts##3c7b0d03  back\n    onTouch: ratchet — back\n    ask: hold — leave the sector no worse; paydown is welcome in its own commit, not asked for\n\nnot ok\n",
         "stderr": "\nthe diff sends a sector back under its onTouch\n",
         "wrote": {}
       },
@@ -5194,7 +5194,7 @@
           "src"
         ],
         "status": 1,
-        "stdout": "{\n  \"version\": 1,\n  \"mode\": \"ledger\",\n  \"base\": null,\n  \"touched\": [\n    \"src/a b.ts\",\n    \"src/to.ts\"\n  ],\n  \"sectors\": [\n    {\n      \"campaign\": \"no-throw\",\n      \"sector\": \"scope\",\n      \"phase\": {\n        \"id\": null,\n        \"index\": 0,\n        \"of\": 0,\n        \"open\": false,\n        \"attested\": false,\n        \"since\": \"2026-09-01T00:00:00.000Z\"\n      },\n      \"judged\": {\n        \"id\": null,\n        \"index\": 0\n      },\n      \"intent\": null,\n      \"objectives\": [\n        {\n          \"id\": \"throws\",\n          \"intent\": \"No throw $X.\",\n          \"shared\": false\n        }\n      ],\n      \"shared\": false,\n      \"prerequisites\": [],\n      \"notes\": [],\n      \"onTouch\": \"ratchet\",\n      \"ask\": \"hold\",\n      \"verdict\": \"back\",\n      \"held\": [],\n      \"residue\": {\n        \"before\": {\n          \"throws\": 3\n        },\n        \"after\": {\n          \"throws\": 4\n        }\n      },\n      \"direction\": \"back\",\n      \"toward\": {},\n      \"holdouts\": {\n        \"total\": 4,\n        \"touched\": 3,\n        \"cap\": 5,\n        \"shown\": [\n          {\n            \"file\": \"src/a b.ts\",\n            \"subject\": \"#447d5832\",\n            \"objective\": \"throws\",\n            \"line\": 2,\n            \"message\": \"Dig.\"\n          },\n          {\n            \"file\": \"src/a b.ts\",\n            \"subject\": \"#44769c6d\",\n            \"objective\": \"throws\",\n            \"line\": 1,\n            \"message\": \"Dig.\"\n          },\n          {\n            \"file\": \"src/to.ts\",\n            \"subject\": \"#44769c6d\",\n            \"objective\": \"throws\",\n            \"line\": 13,\n            \"message\": \"Dig.\"\n          }\n        ],\n        \"sector\": []\n      },\n      \"added\": [\n        \"throws: src/a b.ts##447d5832\",\n        \"throws: src/to.ts##44769c6d\"\n      ],\n      \"removed\": [\n        \"throws: src/moved.ts##44769c6d\",\n        \"throws: src/é.ts##44769c6d\"\n      ],\n      \"conceded\": [],\n      \"ahead\": [],\n      \"onAhead\": \"advise\",\n      \"sentBack\": null,\n      \"entered\": [],\n      \"measures\": [],\n      \"belongsInSector\": [],\n      \"unmatchedOwns\": []\n    }\n  ],\n  \"unbirths\": [],\n  \"testsChecked\": \"unknown\",\n  \"ok\": false\n}\n",
+        "stdout": "{\n  \"version\": 1,\n  \"mode\": \"ledger\",\n  \"base\": null,\n  \"touched\": [\n    \"src/a b.ts\",\n    \"src/ü.ts\"\n  ],\n  \"sectors\": [\n    {\n      \"campaign\": \"no-throw\",\n      \"sector\": \"scope\",\n      \"phase\": {\n        \"id\": null,\n        \"index\": 0,\n        \"of\": 0,\n        \"open\": false,\n        \"attested\": false,\n        \"since\": \"2026-09-01T00:00:00.000Z\"\n      },\n      \"judged\": {\n        \"id\": null,\n        \"index\": 0\n      },\n      \"intent\": null,\n      \"objectives\": [\n        {\n          \"id\": \"throws\",\n          \"intent\": \"No throw $X.\",\n          \"shared\": false\n        }\n      ],\n      \"shared\": false,\n      \"prerequisites\": [],\n      \"notes\": [],\n      \"onTouch\": \"ratchet\",\n      \"ask\": \"hold\",\n      \"verdict\": \"back\",\n      \"held\": [],\n      \"residue\": {\n        \"before\": {\n          \"throws\": 3\n        },\n        \"after\": {\n          \"throws\": 4\n        }\n      },\n      \"direction\": \"back\",\n      \"toward\": {},\n      \"holdouts\": {\n        \"total\": 4,\n        \"touched\": 3,\n        \"cap\": 5,\n        \"shown\": [\n          {\n            \"file\": \"src/a b.ts\",\n            \"subject\": \"#447d5832\",\n            \"objective\": \"throws\",\n            \"line\": 2,\n            \"message\": \"Dig.\"\n          },\n          {\n            \"file\": \"src/ü.ts\",\n            \"subject\": \"#3c7b0d03\",\n            \"objective\": \"throws\",\n            \"line\": 1,\n            \"message\": \"Dig.\"\n          },\n          {\n            \"file\": \"src/a b.ts\",\n            \"subject\": \"#44769c6d\",\n            \"objective\": \"throws\",\n            \"line\": 1,\n            \"message\": \"Dig.\"\n          }\n        ],\n        \"sector\": []\n      },\n      \"added\": [\n        \"throws: src/a b.ts##447d5832\",\n        \"throws: src/ü.ts##3c7b0d03\"\n      ],\n      \"removed\": [\n        \"throws: src/moved.ts##44769c6d\",\n        \"throws: src/é.ts##44769c6d\"\n      ],\n      \"conceded\": [],\n      \"ahead\": [],\n      \"onAhead\": \"advise\",\n      \"sentBack\": null,\n      \"entered\": [],\n      \"measures\": [],\n      \"belongsInSector\": [],\n      \"unmatchedOwns\": []\n    }\n  ],\n  \"unbirths\": [],\n  \"testsChecked\": \"unknown\",\n  \"ok\": false\n}\n",
         "stderr": "\nthe diff sends a sector back under its onTouch\n",
         "wrote": {}
       },
@@ -5209,7 +5209,7 @@
           "src"
         ],
         "status": 1,
-        "stdout": "no-throw\n  scope — its objectives, 0 days here\n      throws — No throw $X.\n    in the files you touched, nearest your change (3 of 3; 4 in the sector):\n      src/a b.ts#:2  throws\n      src/a b.ts#:1  throws\n      src/to.ts#:13  throws\n    this diff: −throws: src/moved.ts##44769c6d · −throws: src/é.ts##44769c6d · +throws: src/a b.ts##447d5832 · +throws: src/to.ts##44769c6d  back\n    onTouch: ratchet — back\n    ask: hold — leave the sector no worse; paydown is welcome in its own commit, not asked for\n\nnot ok\n",
+        "stdout": "no-throw\n  scope — its objectives, 0 days here\n      throws — No throw $X.\n    in the files you touched, nearest your change (3 of 3; 4 in the sector):\n      src/a b.ts#:2  throws\n      src/ü.ts#:1  throws\n      src/a b.ts#:1  throws\n    this diff: −throws: src/moved.ts##44769c6d · −throws: src/é.ts##44769c6d · +throws: src/a b.ts##447d5832 · +throws: src/ü.ts##3c7b0d03  back\n    onTouch: ratchet — back\n    ask: hold — leave the sector no worse; paydown is welcome in its own commit, not asked for\n\nnot ok\n",
         "stderr": "\nthe diff sends a sector back under its onTouch\n",
         "wrote": {}
       },
@@ -5225,7 +5225,7 @@
           "src"
         ],
         "status": 1,
-        "stdout": "{\n  \"version\": 1,\n  \"mode\": \"exact\",\n  \"base\": \"main\",\n  \"touched\": [\n    \"src/a b.ts\",\n    \"src/to.ts\"\n  ],\n  \"sectors\": [\n    {\n      \"campaign\": \"no-throw\",\n      \"sector\": \"scope\",\n      \"phase\": {\n        \"id\": null,\n        \"index\": 0,\n        \"of\": 0,\n        \"open\": false,\n        \"attested\": false,\n        \"since\": \"2026-09-01T00:00:00.000Z\"\n      },\n      \"judged\": {\n        \"id\": null,\n        \"index\": 0\n      },\n      \"intent\": null,\n      \"objectives\": [\n        {\n          \"id\": \"throws\",\n          \"intent\": \"No throw $X.\",\n          \"shared\": false\n        }\n      ],\n      \"shared\": false,\n      \"prerequisites\": [],\n      \"notes\": [],\n      \"onTouch\": \"ratchet\",\n      \"ask\": \"hold\",\n      \"verdict\": \"back\",\n      \"held\": [],\n      \"residue\": {\n        \"before\": {\n          \"throws\": 3\n        },\n        \"after\": {\n          \"throws\": 4\n        }\n      },\n      \"direction\": \"back\",\n      \"toward\": {},\n      \"holdouts\": {\n        \"total\": 4,\n        \"touched\": 3,\n        \"cap\": 5,\n        \"shown\": [\n          {\n            \"file\": \"src/a b.ts\",\n            \"subject\": \"#447d5832\",\n            \"objective\": \"throws\",\n            \"line\": 2,\n            \"message\": \"Dig.\"\n          },\n          {\n            \"file\": \"src/a b.ts\",\n            \"subject\": \"#44769c6d\",\n            \"objective\": \"throws\",\n            \"line\": 1,\n            \"message\": \"Dig.\"\n          },\n          {\n            \"file\": \"src/to.ts\",\n            \"subject\": \"#44769c6d\",\n            \"objective\": \"throws\",\n            \"line\": 13,\n            \"message\": \"Dig.\"\n          }\n        ],\n        \"sector\": []\n      },\n      \"added\": [\n        \"throws: src/a b.ts##447d5832\",\n        \"throws: src/to.ts##44769c6d\"\n      ],\n      \"removed\": [\n        \"throws: src/moved.ts##44769c6d\",\n        \"throws: src/é.ts##44769c6d\"\n      ],\n      \"conceded\": [],\n      \"ahead\": [],\n      \"onAhead\": \"advise\",\n      \"sentBack\": null,\n      \"entered\": [],\n      \"measures\": [],\n      \"belongsInSector\": [],\n      \"unmatchedOwns\": []\n    }\n  ],\n  \"unbirths\": [],\n  \"testsChecked\": \"unknown\",\n  \"ok\": false\n}\n",
+        "stdout": "{\n  \"version\": 1,\n  \"mode\": \"exact\",\n  \"base\": \"main\",\n  \"touched\": [\n    \"src/a b.ts\",\n    \"src/ü.ts\"\n  ],\n  \"sectors\": [\n    {\n      \"campaign\": \"no-throw\",\n      \"sector\": \"scope\",\n      \"phase\": {\n        \"id\": null,\n        \"index\": 0,\n        \"of\": 0,\n        \"open\": false,\n        \"attested\": false,\n        \"since\": \"2026-09-01T00:00:00.000Z\"\n      },\n      \"judged\": {\n        \"id\": null,\n        \"index\": 0\n      },\n      \"intent\": null,\n      \"objectives\": [\n        {\n          \"id\": \"throws\",\n          \"intent\": \"No throw $X.\",\n          \"shared\": false\n        }\n      ],\n      \"shared\": false,\n      \"prerequisites\": [],\n      \"notes\": [],\n      \"onTouch\": \"ratchet\",\n      \"ask\": \"hold\",\n      \"verdict\": \"back\",\n      \"held\": [],\n      \"residue\": {\n        \"before\": {\n          \"throws\": 3\n        },\n        \"after\": {\n          \"throws\": 4\n        }\n      },\n      \"direction\": \"back\",\n      \"toward\": {},\n      \"holdouts\": {\n        \"total\": 4,\n        \"touched\": 3,\n        \"cap\": 5,\n        \"shown\": [\n          {\n            \"file\": \"src/a b.ts\",\n            \"subject\": \"#447d5832\",\n            \"objective\": \"throws\",\n            \"line\": 2,\n            \"message\": \"Dig.\"\n          },\n          {\n            \"file\": \"src/ü.ts\",\n            \"subject\": \"#3c7b0d03\",\n            \"objective\": \"throws\",\n            \"line\": 1,\n            \"message\": \"Dig.\"\n          },\n          {\n            \"file\": \"src/a b.ts\",\n            \"subject\": \"#44769c6d\",\n            \"objective\": \"throws\",\n            \"line\": 1,\n            \"message\": \"Dig.\"\n          }\n        ],\n        \"sector\": []\n      },\n      \"added\": [\n        \"throws: src/a b.ts##447d5832\",\n        \"throws: src/ü.ts##3c7b0d03\"\n      ],\n      \"removed\": [\n        \"throws: src/moved.ts##44769c6d\",\n        \"throws: src/é.ts##44769c6d\"\n      ],\n      \"conceded\": [],\n      \"ahead\": [],\n      \"onAhead\": \"advise\",\n      \"sentBack\": null,\n      \"entered\": [],\n      \"measures\": [],\n      \"belongsInSector\": [],\n      \"unmatchedOwns\": []\n    }\n  ],\n  \"unbirths\": [],\n  \"testsChecked\": \"unknown\",\n  \"ok\": false\n}\n",
         "stderr": "\nthe diff sends a sector back under its onTouch\n",
         "wrote": {}
       },
@@ -5296,7 +5296,7 @@
           "src"
         ],
         "status": 1,
-        "stdout": "no-throw\n  scope — its objectives, 0 days here\n      throws — No throw $X.\n    in the files you touched, nearest your change (3 of 3; 4 in the sector):\n      src/a b.ts#:2  throws\n      src/a b.ts#:1  throws\n      src/to.ts#:13  throws\n    this diff: −throws: src/moved.ts##44769c6d · −throws: src/é.ts##44769c6d · +throws: src/a b.ts##447d5832 · +throws: src/to.ts##44769c6d  back\n    onTouch: ratchet — back\n    ask: hold — leave the sector no worse; paydown is welcome in its own commit, not asked for\n\nnot ok\n",
+        "stdout": "no-throw\n  scope — its objectives, 0 days here\n      throws — No throw $X.\n    in the files you touched, nearest your change (3 of 3; 4 in the sector):\n      src/a b.ts#:2  throws\n      src/ü.ts#:1  throws\n      src/a b.ts#:1  throws\n    this diff: −throws: src/moved.ts##44769c6d · −throws: src/é.ts##44769c6d · +throws: src/a b.ts##447d5832 · +throws: src/ü.ts##3c7b0d03  back\n    onTouch: ratchet — back\n    ask: hold — leave the sector no worse; paydown is welcome in its own commit, not asked for\n\nnot ok\n",
         "stderr": "\nthe diff sends a sector back under its onTouch\n",
         "wrote": {}
       },
@@ -5312,7 +5312,7 @@
           "src"
         ],
         "status": 1,
-        "stdout": "{\n  \"version\": 1,\n  \"mode\": \"exact\",\n  \"base\": \"main\",\n  \"touched\": [\n    \"src/a b.ts\",\n    \"src/to.ts\"\n  ],\n  \"sectors\": [\n    {\n      \"campaign\": \"no-throw\",\n      \"sector\": \"scope\",\n      \"phase\": {\n        \"id\": null,\n        \"index\": 0,\n        \"of\": 0,\n        \"open\": false,\n        \"attested\": false,\n        \"since\": \"2026-09-01T00:00:00.000Z\"\n      },\n      \"judged\": {\n        \"id\": null,\n        \"index\": 0\n      },\n      \"intent\": null,\n      \"objectives\": [\n        {\n          \"id\": \"throws\",\n          \"intent\": \"No throw $X.\",\n          \"shared\": false\n        }\n      ],\n      \"shared\": false,\n      \"prerequisites\": [],\n      \"notes\": [],\n      \"onTouch\": \"ratchet\",\n      \"ask\": \"hold\",\n      \"verdict\": \"back\",\n      \"held\": [],\n      \"residue\": {\n        \"before\": {\n          \"throws\": 3\n        },\n        \"after\": {\n          \"throws\": 4\n        }\n      },\n      \"direction\": \"back\",\n      \"toward\": {},\n      \"holdouts\": {\n        \"total\": 4,\n        \"touched\": 3,\n        \"cap\": 5,\n        \"shown\": [\n          {\n            \"file\": \"src/a b.ts\",\n            \"subject\": \"#447d5832\",\n            \"objective\": \"throws\",\n            \"line\": 2,\n            \"message\": \"Dig.\"\n          },\n          {\n            \"file\": \"src/a b.ts\",\n            \"subject\": \"#44769c6d\",\n            \"objective\": \"throws\",\n            \"line\": 1,\n            \"message\": \"Dig.\"\n          },\n          {\n            \"file\": \"src/to.ts\",\n            \"subject\": \"#44769c6d\",\n            \"objective\": \"throws\",\n            \"line\": 13,\n            \"message\": \"Dig.\"\n          }\n        ],\n        \"sector\": []\n      },\n      \"added\": [\n        \"throws: src/a b.ts##447d5832\",\n        \"throws: src/to.ts##44769c6d\"\n      ],\n      \"removed\": [\n        \"throws: src/moved.ts##44769c6d\",\n        \"throws: src/é.ts##44769c6d\"\n      ],\n      \"conceded\": [],\n      \"ahead\": [],\n      \"onAhead\": \"advise\",\n      \"sentBack\": null,\n      \"entered\": [],\n      \"measures\": [],\n      \"belongsInSector\": [],\n      \"unmatchedOwns\": []\n    }\n  ],\n  \"unbirths\": [],\n  \"testsChecked\": \"unknown\",\n  \"ok\": false\n}\n",
+        "stdout": "{\n  \"version\": 1,\n  \"mode\": \"exact\",\n  \"base\": \"main\",\n  \"touched\": [\n    \"src/a b.ts\",\n    \"src/ü.ts\"\n  ],\n  \"sectors\": [\n    {\n      \"campaign\": \"no-throw\",\n      \"sector\": \"scope\",\n      \"phase\": {\n        \"id\": null,\n        \"index\": 0,\n        \"of\": 0,\n        \"open\": false,\n        \"attested\": false,\n        \"since\": \"2026-09-01T00:00:00.000Z\"\n      },\n      \"judged\": {\n        \"id\": null,\n        \"index\": 0\n      },\n      \"intent\": null,\n      \"objectives\": [\n        {\n          \"id\": \"throws\",\n          \"intent\": \"No throw $X.\",\n          \"shared\": false\n        }\n      ],\n      \"shared\": false,\n      \"prerequisites\": [],\n      \"notes\": [],\n      \"onTouch\": \"ratchet\",\n      \"ask\": \"hold\",\n      \"verdict\": \"back\",\n      \"held\": [],\n      \"residue\": {\n        \"before\": {\n          \"throws\": 3\n        },\n        \"after\": {\n          \"throws\": 4\n        }\n      },\n      \"direction\": \"back\",\n      \"toward\": {},\n      \"holdouts\": {\n        \"total\": 4,\n        \"touched\": 3,\n        \"cap\": 5,\n        \"shown\": [\n          {\n            \"file\": \"src/a b.ts\",\n            \"subject\": \"#447d5832\",\n            \"objective\": \"throws\",\n            \"line\": 2,\n            \"message\": \"Dig.\"\n          },\n          {\n            \"file\": \"src/ü.ts\",\n            \"subject\": \"#3c7b0d03\",\n            \"objective\": \"throws\",\n            \"line\": 1,\n            \"message\": \"Dig.\"\n          },\n          {\n            \"file\": \"src/a b.ts\",\n            \"subject\": \"#44769c6d\",\n            \"objective\": \"throws\",\n            \"line\": 1,\n            \"message\": \"Dig.\"\n          }\n        ],\n        \"sector\": []\n      },\n      \"added\": [\n        \"throws: src/a b.ts##447d5832\",\n        \"throws: src/ü.ts##3c7b0d03\"\n      ],\n      \"removed\": [\n        \"throws: src/moved.ts##44769c6d\",\n        \"throws: src/é.ts##44769c6d\"\n      ],\n      \"conceded\": [],\n      \"ahead\": [],\n      \"onAhead\": \"advise\",\n      \"sentBack\": null,\n      \"entered\": [],\n      \"measures\": [],\n      \"belongsInSector\": [],\n      \"unmatchedOwns\": []\n    }\n  ],\n  \"unbirths\": [],\n  \"testsChecked\": \"unknown\",\n  \"ok\": false\n}\n",
         "stderr": "\nthe diff sends a sector back under its onTouch\n",
         "wrote": {}
       }
@@ -5386,9 +5386,9 @@
           "--changed",
           "src"
         ],
-        "status": 0,
-        "stdout": "nothing you touched is under a campaign (1 file in the diff).\n",
-        "stderr": "",
+        "status": 1,
+        "stdout": "no-throw\n  scope — phase only (1 of 1), 0 days here\n    toward the next phase: throws 2\n      throws — No throw $X.\n    in the files you touched, nearest your change (2 of 2; 2 in the sector):\n      src/a.ts#:2  throws\n      src/a.ts#:1  throws\n    this diff: +throws: src/a.ts##447d5832  back\n    onTouch: ratchet — back\n    ask: hold — leave the sector no worse; paydown is welcome in its own commit, not asked for\n\nnot ok\n",
+        "stderr": "\nthe diff sends a sector back under its onTouch\n",
         "wrote": {}
       },
       {
@@ -5401,9 +5401,9 @@
           "--json",
           "src"
         ],
-        "status": 0,
-        "stdout": "{\n  \"version\": 1,\n  \"mode\": \"ledger\",\n  \"base\": null,\n  \"touched\": [\n    \"app/src/a.ts\"\n  ],\n  \"sectors\": [],\n  \"unbirths\": [],\n  \"testsChecked\": \"unknown\",\n  \"ok\": true\n}\n",
-        "stderr": "",
+        "status": 1,
+        "stdout": "{\n  \"version\": 1,\n  \"mode\": \"ledger\",\n  \"base\": null,\n  \"touched\": [\n    \"src/a.ts\"\n  ],\n  \"sectors\": [\n    {\n      \"campaign\": \"no-throw\",\n      \"sector\": \"scope\",\n      \"phase\": {\n        \"id\": \"only\",\n        \"index\": 0,\n        \"of\": 1,\n        \"open\": false,\n        \"attested\": false,\n        \"since\": \"2026-09-01T00:00:00.000Z\"\n      },\n      \"judged\": {\n        \"id\": \"only\",\n        \"index\": 0\n      },\n      \"intent\": null,\n      \"objectives\": [\n        {\n          \"id\": \"throws\",\n          \"intent\": \"No throw $X.\",\n          \"shared\": false\n        }\n      ],\n      \"shared\": false,\n      \"prerequisites\": [],\n      \"notes\": [],\n      \"onTouch\": \"ratchet\",\n      \"ask\": \"hold\",\n      \"verdict\": \"back\",\n      \"held\": [],\n      \"residue\": {\n        \"before\": {\n          \"throws\": 1\n        },\n        \"after\": {\n          \"throws\": 2\n        }\n      },\n      \"direction\": \"back\",\n      \"toward\": {\n        \"throws\": 2\n      },\n      \"holdouts\": {\n        \"total\": 2,\n        \"touched\": 2,\n        \"cap\": 5,\n        \"shown\": [\n          {\n            \"file\": \"src/a.ts\",\n            \"subject\": \"#447d5832\",\n            \"objective\": \"throws\",\n            \"line\": 2,\n            \"message\": \"Dig.\"\n          },\n          {\n            \"file\": \"src/a.ts\",\n            \"subject\": \"#44769c6d\",\n            \"objective\": \"throws\",\n            \"line\": 1,\n            \"message\": \"Dig.\"\n          }\n        ],\n        \"sector\": []\n      },\n      \"added\": [\n        \"throws: src/a.ts##447d5832\"\n      ],\n      \"removed\": [],\n      \"conceded\": [],\n      \"ahead\": [],\n      \"onAhead\": \"advise\",\n      \"sentBack\": null,\n      \"entered\": [],\n      \"measures\": [],\n      \"belongsInSector\": [],\n      \"unmatchedOwns\": []\n    }\n  ],\n  \"unbirths\": [],\n  \"testsChecked\": \"unknown\",\n  \"ok\": false\n}\n",
+        "stderr": "\nthe diff sends a sector back under its onTouch\n",
         "wrote": {}
       },
       {
@@ -5417,9 +5417,9 @@
           "main",
           "src"
         ],
-        "status": 0,
-        "stdout": "nothing you touched is under a campaign (1 file in the diff).\n",
-        "stderr": "",
+        "status": 1,
+        "stdout": "no-throw\n  scope — phase only (1 of 1), 0 days here\n    toward the next phase: throws 2\n      throws — No throw $X.\n    in the files you touched, nearest your change (2 of 2; 2 in the sector):\n      src/a.ts#:2  throws\n      src/a.ts#:1  throws\n    this diff: +throws: src/a.ts##447d5832  back\n    onTouch: ratchet — back\n    ask: hold — leave the sector no worse; paydown is welcome in its own commit, not asked for\n\nnot ok\n",
+        "stderr": "\nthe diff sends a sector back under its onTouch\n",
         "wrote": {}
       },
       {
@@ -5434,9 +5434,9 @@
           "--json",
           "src"
         ],
-        "status": 0,
-        "stdout": "{\n  \"version\": 1,\n  \"mode\": \"exact\",\n  \"base\": \"main\",\n  \"touched\": [\n    \"app/src/a.ts\"\n  ],\n  \"sectors\": [],\n  \"unbirths\": [],\n  \"testsChecked\": \"unknown\",\n  \"ok\": true\n}\n",
-        "stderr": "",
+        "status": 1,
+        "stdout": "{\n  \"version\": 1,\n  \"mode\": \"exact\",\n  \"base\": \"main\",\n  \"touched\": [\n    \"src/a.ts\"\n  ],\n  \"sectors\": [\n    {\n      \"campaign\": \"no-throw\",\n      \"sector\": \"scope\",\n      \"phase\": {\n        \"id\": \"only\",\n        \"index\": 0,\n        \"of\": 1,\n        \"open\": false,\n        \"attested\": false,\n        \"since\": \"2026-09-01T00:00:00.000Z\"\n      },\n      \"judged\": {\n        \"id\": \"only\",\n        \"index\": 0\n      },\n      \"intent\": null,\n      \"objectives\": [\n        {\n          \"id\": \"throws\",\n          \"intent\": \"No throw $X.\",\n          \"shared\": false\n        }\n      ],\n      \"shared\": false,\n      \"prerequisites\": [],\n      \"notes\": [],\n      \"onTouch\": \"ratchet\",\n      \"ask\": \"hold\",\n      \"verdict\": \"back\",\n      \"held\": [],\n      \"residue\": {\n        \"before\": {\n          \"throws\": 1\n        },\n        \"after\": {\n          \"throws\": 2\n        }\n      },\n      \"direction\": \"back\",\n      \"toward\": {\n        \"throws\": 2\n      },\n      \"holdouts\": {\n        \"total\": 2,\n        \"touched\": 2,\n        \"cap\": 5,\n        \"shown\": [\n          {\n            \"file\": \"src/a.ts\",\n            \"subject\": \"#447d5832\",\n            \"objective\": \"throws\",\n            \"line\": 2,\n            \"message\": \"Dig.\"\n          },\n          {\n            \"file\": \"src/a.ts\",\n            \"subject\": \"#44769c6d\",\n            \"objective\": \"throws\",\n            \"line\": 1,\n            \"message\": \"Dig.\"\n          }\n        ],\n        \"sector\": []\n      },\n      \"added\": [\n        \"throws: src/a.ts##447d5832\"\n      ],\n      \"removed\": [],\n      \"conceded\": [],\n      \"ahead\": [],\n      \"onAhead\": \"advise\",\n      \"sentBack\": null,\n      \"entered\": [],\n      \"measures\": [],\n      \"belongsInSector\": [],\n      \"unmatchedOwns\": []\n    }\n  ],\n  \"unbirths\": [],\n  \"testsChecked\": \"unknown\",\n  \"ok\": false\n}\n",
+        "stderr": "\nthe diff sends a sector back under its onTouch\n",
         "wrote": {}
       },
       {
@@ -5469,7 +5469,7 @@
           "src"
         ],
         "status": 0,
-        "stdout": "nothing you touched is under a campaign (2 files in the diff).\n",
+        "stdout": "no-throw\n  scope — phase only (1 of 1), 0 days here\n    toward the next phase: throws 2\n      throws — No throw $X.\n    in the files you touched, nearest your change (2 of 2; 2 in the sector):\n      src/a.ts#:2  throws\n      src/a.ts#:1  throws\n    conceded in the working tree, in the ledger: throws: src/a.ts##447d5832\n    onTouch: ratchet — ok\n    ask: hold — leave the sector no worse; paydown is welcome in its own commit, not asked for\n\nok\n",
         "stderr": "",
         "wrote": {}
       },
@@ -5484,7 +5484,7 @@
           "src"
         ],
         "status": 0,
-        "stdout": "{\n  \"version\": 1,\n  \"mode\": \"ledger\",\n  \"base\": null,\n  \"touched\": [\n    \"app/.architecture-campaigns/no-throw/throws.json\",\n    \"app/src/a.ts\"\n  ],\n  \"sectors\": [],\n  \"unbirths\": [],\n  \"testsChecked\": \"unknown\",\n  \"ok\": true\n}\n",
+        "stdout": "{\n  \"version\": 1,\n  \"mode\": \"ledger\",\n  \"base\": null,\n  \"touched\": [\n    \".architecture-campaigns/no-throw/throws.json\",\n    \"src/a.ts\"\n  ],\n  \"sectors\": [\n    {\n      \"campaign\": \"no-throw\",\n      \"sector\": \"scope\",\n      \"phase\": {\n        \"id\": \"only\",\n        \"index\": 0,\n        \"of\": 1,\n        \"open\": false,\n        \"attested\": false,\n        \"since\": \"2026-09-01T00:00:00.000Z\"\n      },\n      \"judged\": {\n        \"id\": \"only\",\n        \"index\": 0\n      },\n      \"intent\": null,\n      \"objectives\": [\n        {\n          \"id\": \"throws\",\n          \"intent\": \"No throw $X.\",\n          \"shared\": false\n        }\n      ],\n      \"shared\": false,\n      \"prerequisites\": [],\n      \"notes\": [],\n      \"onTouch\": \"ratchet\",\n      \"ask\": \"hold\",\n      \"verdict\": \"ok\",\n      \"held\": [],\n      \"residue\": {\n        \"before\": {\n          \"throws\": 2\n        },\n        \"after\": {\n          \"throws\": 2\n        }\n      },\n      \"direction\": \"neutral\",\n      \"toward\": {\n        \"throws\": 2\n      },\n      \"holdouts\": {\n        \"total\": 2,\n        \"touched\": 2,\n        \"cap\": 5,\n        \"shown\": [\n          {\n            \"file\": \"src/a.ts\",\n            \"subject\": \"#447d5832\",\n            \"objective\": \"throws\",\n            \"line\": 2,\n            \"message\": \"Dig.\"\n          },\n          {\n            \"file\": \"src/a.ts\",\n            \"subject\": \"#44769c6d\",\n            \"objective\": \"throws\",\n            \"line\": 1,\n            \"message\": \"Dig.\"\n          }\n        ],\n        \"sector\": []\n      },\n      \"added\": [],\n      \"removed\": [],\n      \"conceded\": [\n        \"throws: src/a.ts##447d5832\"\n      ],\n      \"ahead\": [],\n      \"onAhead\": \"advise\",\n      \"sentBack\": null,\n      \"entered\": [],\n      \"measures\": [],\n      \"belongsInSector\": [],\n      \"unmatchedOwns\": []\n    }\n  ],\n  \"unbirths\": [],\n  \"testsChecked\": \"unknown\",\n  \"ok\": true\n}\n",
         "stderr": "",
         "wrote": {}
       },
@@ -5500,7 +5500,7 @@
           "src"
         ],
         "status": 0,
-        "stdout": "nothing you touched is under a campaign (2 files in the diff).\n",
+        "stdout": "no-throw\n  scope — phase only (1 of 1), 0 days here\n    toward the next phase: throws 2\n      throws — No throw $X.\n    in the files you touched, nearest your change (2 of 2; 2 in the sector):\n      src/a.ts#:2  throws\n      src/a.ts#:1  throws\n    this diff: throws 1 → throws 2  neutral\n    conceded on this branch, in the ledger: throws: src/a.ts##447d5832\n    onTouch: ratchet — ok\n    ask: hold — leave the sector no worse; paydown is welcome in its own commit, not asked for\n\nok\n",
         "stderr": "",
         "wrote": {}
       },
@@ -5517,7 +5517,7 @@
           "src"
         ],
         "status": 0,
-        "stdout": "{\n  \"version\": 1,\n  \"mode\": \"exact\",\n  \"base\": \"main\",\n  \"touched\": [\n    \"app/.architecture-campaigns/no-throw/throws.json\",\n    \"app/src/a.ts\"\n  ],\n  \"sectors\": [],\n  \"unbirths\": [],\n  \"testsChecked\": \"unknown\",\n  \"ok\": true\n}\n",
+        "stdout": "{\n  \"version\": 1,\n  \"mode\": \"exact\",\n  \"base\": \"main\",\n  \"touched\": [\n    \".architecture-campaigns/no-throw/throws.json\",\n    \"src/a.ts\"\n  ],\n  \"sectors\": [\n    {\n      \"campaign\": \"no-throw\",\n      \"sector\": \"scope\",\n      \"phase\": {\n        \"id\": \"only\",\n        \"index\": 0,\n        \"of\": 1,\n        \"open\": false,\n        \"attested\": false,\n        \"since\": \"2026-09-01T00:00:00.000Z\"\n      },\n      \"judged\": {\n        \"id\": \"only\",\n        \"index\": 0\n      },\n      \"intent\": null,\n      \"objectives\": [\n        {\n          \"id\": \"throws\",\n          \"intent\": \"No throw $X.\",\n          \"shared\": false\n        }\n      ],\n      \"shared\": false,\n      \"prerequisites\": [],\n      \"notes\": [],\n      \"onTouch\": \"ratchet\",\n      \"ask\": \"hold\",\n      \"verdict\": \"ok\",\n      \"held\": [],\n      \"residue\": {\n        \"before\": {\n          \"throws\": 1\n        },\n        \"after\": {\n          \"throws\": 2\n        }\n      },\n      \"direction\": \"neutral\",\n      \"toward\": {\n        \"throws\": 2\n      },\n      \"holdouts\": {\n        \"total\": 2,\n        \"touched\": 2,\n        \"cap\": 5,\n        \"shown\": [\n          {\n            \"file\": \"src/a.ts\",\n            \"subject\": \"#447d5832\",\n            \"objective\": \"throws\",\n            \"line\": 2,\n            \"message\": \"Dig.\"\n          },\n          {\n            \"file\": \"src/a.ts\",\n            \"subject\": \"#44769c6d\",\n            \"objective\": \"throws\",\n            \"line\": 1,\n            \"message\": \"Dig.\"\n          }\n        ],\n        \"sector\": []\n      },\n      \"added\": [],\n      \"removed\": [],\n      \"conceded\": [\n        \"throws: src/a.ts##447d5832\"\n      ],\n      \"ahead\": [],\n      \"onAhead\": \"advise\",\n      \"sentBack\": null,\n      \"entered\": [],\n      \"measures\": [],\n      \"belongsInSector\": [],\n      \"unmatchedOwns\": []\n    }\n  ],\n  \"unbirths\": [],\n  \"testsChecked\": \"unknown\",\n  \"ok\": true\n}\n",
         "stderr": "",
         "wrote": {}
       },
@@ -5530,8 +5530,1651 @@
           "src"
         ],
         "status": 0,
-        "stdout": "no-throw: 1 commit\n\n  when        sha         throws  plan\n  2026-09-01  bca2da4161       ·    feat: start\n",
+        "stdout": "no-throw: 1 commit\n\n  when        sha         throws  plan\n  2026-09-01  bca2da4161       1  changed  feat: start\n",
         "stderr": "",
+        "wrote": {}
+      }
+    ]
+  },
+  {
+    "name": "git set to print a diff its own way",
+    "steps": [
+      {
+        "files": {
+          ".gitignore": "node_modules/\n",
+          "architecture.yaml": "resolve:\n  scopes:\n    - files: \"\"\n      language: typescript\n      options:\n        tsconfig: tsconfig.json\n  unresolved: off\ncampaigns:\n  no-throw:\n    title: A campaign\n    why: Because of the mud.\n    how: Dig.\n    scope:\n      - src/**\n    staleAfter: 14d\n    objectives:\n      throws:\n        intent: No throw $X.\n        holdout: match\n        match:\n          syntax:\n            pattern: throw $X\n        probes:\n          fires:\n            - path: src/a.ts\n              source: throw 1;\n    onTouch: ratchet\ntree:\n  src/:\n    layout: open\n    children: {}\n",
+          "logo.png": "\u0000one",
+          "src/a.ts": "export const a = 1;\n",
+          "src/d b/c.ts": "export const c = 1;\n",
+          "src/é.ts": "export const e = 1;\n",
+          "tsconfig.json": "{}\n"
+        },
+        "now": "2026-09-01T00:00:00Z",
+        "git": [
+          "init",
+          "-q",
+          "-b",
+          "main"
+        ],
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "objectives",
+          "clear",
+          "src"
+        ],
+        "status": 0,
+        "stdout": "no-throw/throws: 1 sector entered (scope); 0 holdouts left.\n",
+        "stderr": "",
+        "wrote": {
+          ".architecture-campaigns/no-throw/plan.json": "{\n  \"version\": 2,\n  \"campaign\": \"no-throw\",\n  \"phases\": []\n}\n",
+          ".architecture-campaigns/no-throw/sectors/scope.json": "{\n  \"version\": 1,\n  \"campaign\": \"no-throw\",\n  \"sector\": \"scope\",\n  \"reached\": null,\n  \"since\": \"2026-09-01T00:00:00.000Z\",\n  \"attested\": [],\n  \"notes\": []\n}\n",
+          ".architecture-campaigns/no-throw/throws.json": "{\n  \"version\": 2,\n  \"campaign\": \"no-throw\",\n  \"objective\": \"throws\",\n  \"created\": \"2026-09-01T00:00:00.000Z\",\n  \"sectors\": {\n    \"scope\": {\n      \"entered\": \"2026-09-01T00:00:00.000Z\",\n      \"initial\": 0,\n      \"cleared\": 0,\n      \"closed\": 0,\n      \"lastCleared\": \"2026-09-01T00:00:00.000Z\",\n      \"holdouts\": []\n    }\n  },\n  \"concessions\": []\n}\n"
+        }
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "git": [
+          "add",
+          "-A"
+        ],
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "git": [
+          "commit",
+          "-q",
+          "--allow-empty",
+          "-m",
+          "feat: start"
+        ],
+        "wrote": {}
+      },
+      {
+        "files": {
+          "src/a.ts": "throw 1;\n"
+        },
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "campaigns",
+          "status",
+          "--changed",
+          "src"
+        ],
+        "status": 1,
+        "stdout": "no-throw\n  scope — its objectives, 0 days here\n      throws — No throw $X.\n    in the files you touched, nearest your change (1 of 1; 1 in the sector):\n      src/a.ts#:1  throws\n    this diff: +throws: src/a.ts##44769c6d  back\n    onTouch: ratchet — back\n    ask: hold — leave the sector no worse; paydown is welcome in its own commit, not asked for\n\nnot ok\n",
+        "stderr": "\nthe diff sends a sector back under its onTouch\n",
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "campaigns",
+          "status",
+          "--changed",
+          "--json",
+          "src"
+        ],
+        "status": 1,
+        "stdout": "{\n  \"version\": 1,\n  \"mode\": \"ledger\",\n  \"base\": null,\n  \"touched\": [\n    \"src/a.ts\"\n  ],\n  \"sectors\": [\n    {\n      \"campaign\": \"no-throw\",\n      \"sector\": \"scope\",\n      \"phase\": {\n        \"id\": null,\n        \"index\": 0,\n        \"of\": 0,\n        \"open\": false,\n        \"attested\": false,\n        \"since\": \"2026-09-01T00:00:00.000Z\"\n      },\n      \"judged\": {\n        \"id\": null,\n        \"index\": 0\n      },\n      \"intent\": null,\n      \"objectives\": [\n        {\n          \"id\": \"throws\",\n          \"intent\": \"No throw $X.\",\n          \"shared\": false\n        }\n      ],\n      \"shared\": false,\n      \"prerequisites\": [],\n      \"notes\": [],\n      \"onTouch\": \"ratchet\",\n      \"ask\": \"hold\",\n      \"verdict\": \"back\",\n      \"held\": [],\n      \"residue\": {\n        \"before\": {\n          \"throws\": 0\n        },\n        \"after\": {\n          \"throws\": 1\n        }\n      },\n      \"direction\": \"back\",\n      \"toward\": {},\n      \"holdouts\": {\n        \"total\": 1,\n        \"touched\": 1,\n        \"cap\": 5,\n        \"shown\": [\n          {\n            \"file\": \"src/a.ts\",\n            \"subject\": \"#44769c6d\",\n            \"objective\": \"throws\",\n            \"line\": 1,\n            \"message\": \"Dig.\"\n          }\n        ],\n        \"sector\": []\n      },\n      \"added\": [\n        \"throws: src/a.ts##44769c6d\"\n      ],\n      \"removed\": [],\n      \"conceded\": [],\n      \"ahead\": [],\n      \"onAhead\": \"advise\",\n      \"sentBack\": null,\n      \"entered\": [],\n      \"measures\": [],\n      \"belongsInSector\": [],\n      \"unmatchedOwns\": []\n    }\n  ],\n  \"unbirths\": [],\n  \"testsChecked\": \"unknown\",\n  \"ok\": false\n}\n",
+        "stderr": "\nthe diff sends a sector back under its onTouch\n",
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "campaigns",
+          "status",
+          "--changed",
+          "--base",
+          "main",
+          "src"
+        ],
+        "status": 1,
+        "stdout": "no-throw\n  scope — its objectives, 0 days here\n      throws — No throw $X.\n    in the files you touched, nearest your change (1 of 1; 1 in the sector):\n      src/a.ts#:1  throws\n    this diff: +throws: src/a.ts##44769c6d  back\n    onTouch: ratchet — back\n    ask: hold — leave the sector no worse; paydown is welcome in its own commit, not asked for\n\nnot ok\n",
+        "stderr": "\nthe diff sends a sector back under its onTouch\n",
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "campaigns",
+          "status",
+          "--changed",
+          "--base",
+          "main",
+          "--json",
+          "src"
+        ],
+        "status": 1,
+        "stdout": "{\n  \"version\": 1,\n  \"mode\": \"exact\",\n  \"base\": \"main\",\n  \"touched\": [\n    \"src/a.ts\"\n  ],\n  \"sectors\": [\n    {\n      \"campaign\": \"no-throw\",\n      \"sector\": \"scope\",\n      \"phase\": {\n        \"id\": null,\n        \"index\": 0,\n        \"of\": 0,\n        \"open\": false,\n        \"attested\": false,\n        \"since\": \"2026-09-01T00:00:00.000Z\"\n      },\n      \"judged\": {\n        \"id\": null,\n        \"index\": 0\n      },\n      \"intent\": null,\n      \"objectives\": [\n        {\n          \"id\": \"throws\",\n          \"intent\": \"No throw $X.\",\n          \"shared\": false\n        }\n      ],\n      \"shared\": false,\n      \"prerequisites\": [],\n      \"notes\": [],\n      \"onTouch\": \"ratchet\",\n      \"ask\": \"hold\",\n      \"verdict\": \"back\",\n      \"held\": [],\n      \"residue\": {\n        \"before\": {\n          \"throws\": 0\n        },\n        \"after\": {\n          \"throws\": 1\n        }\n      },\n      \"direction\": \"back\",\n      \"toward\": {},\n      \"holdouts\": {\n        \"total\": 1,\n        \"touched\": 1,\n        \"cap\": 5,\n        \"shown\": [\n          {\n            \"file\": \"src/a.ts\",\n            \"subject\": \"#44769c6d\",\n            \"objective\": \"throws\",\n            \"line\": 1,\n            \"message\": \"Dig.\"\n          }\n        ],\n        \"sector\": []\n      },\n      \"added\": [\n        \"throws: src/a.ts##44769c6d\"\n      ],\n      \"removed\": [],\n      \"conceded\": [],\n      \"ahead\": [],\n      \"onAhead\": \"advise\",\n      \"sentBack\": null,\n      \"entered\": [],\n      \"measures\": [],\n      \"belongsInSector\": [],\n      \"unmatchedOwns\": []\n    }\n  ],\n  \"unbirths\": [],\n  \"testsChecked\": \"unknown\",\n  \"ok\": false\n}\n",
+        "stderr": "\nthe diff sends a sector back under its onTouch\n",
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "git": [
+          "config",
+          "diff.noprefix",
+          "true"
+        ],
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "campaigns",
+          "status",
+          "--changed",
+          "src"
+        ],
+        "status": 1,
+        "stdout": "no-throw\n  scope — its objectives, 0 days here\n      throws — No throw $X.\n    in the files you touched, nearest your change (1 of 1; 1 in the sector):\n      src/a.ts#:1  throws\n    this diff: +throws: src/a.ts##44769c6d  back\n    onTouch: ratchet — back\n    ask: hold — leave the sector no worse; paydown is welcome in its own commit, not asked for\n\nnot ok\n",
+        "stderr": "\nthe diff sends a sector back under its onTouch\n",
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "campaigns",
+          "status",
+          "--changed",
+          "--json",
+          "src"
+        ],
+        "status": 1,
+        "stdout": "{\n  \"version\": 1,\n  \"mode\": \"ledger\",\n  \"base\": null,\n  \"touched\": [\n    \"src/a.ts\"\n  ],\n  \"sectors\": [\n    {\n      \"campaign\": \"no-throw\",\n      \"sector\": \"scope\",\n      \"phase\": {\n        \"id\": null,\n        \"index\": 0,\n        \"of\": 0,\n        \"open\": false,\n        \"attested\": false,\n        \"since\": \"2026-09-01T00:00:00.000Z\"\n      },\n      \"judged\": {\n        \"id\": null,\n        \"index\": 0\n      },\n      \"intent\": null,\n      \"objectives\": [\n        {\n          \"id\": \"throws\",\n          \"intent\": \"No throw $X.\",\n          \"shared\": false\n        }\n      ],\n      \"shared\": false,\n      \"prerequisites\": [],\n      \"notes\": [],\n      \"onTouch\": \"ratchet\",\n      \"ask\": \"hold\",\n      \"verdict\": \"back\",\n      \"held\": [],\n      \"residue\": {\n        \"before\": {\n          \"throws\": 0\n        },\n        \"after\": {\n          \"throws\": 1\n        }\n      },\n      \"direction\": \"back\",\n      \"toward\": {},\n      \"holdouts\": {\n        \"total\": 1,\n        \"touched\": 1,\n        \"cap\": 5,\n        \"shown\": [\n          {\n            \"file\": \"src/a.ts\",\n            \"subject\": \"#44769c6d\",\n            \"objective\": \"throws\",\n            \"line\": 1,\n            \"message\": \"Dig.\"\n          }\n        ],\n        \"sector\": []\n      },\n      \"added\": [\n        \"throws: src/a.ts##44769c6d\"\n      ],\n      \"removed\": [],\n      \"conceded\": [],\n      \"ahead\": [],\n      \"onAhead\": \"advise\",\n      \"sentBack\": null,\n      \"entered\": [],\n      \"measures\": [],\n      \"belongsInSector\": [],\n      \"unmatchedOwns\": []\n    }\n  ],\n  \"unbirths\": [],\n  \"testsChecked\": \"unknown\",\n  \"ok\": false\n}\n",
+        "stderr": "\nthe diff sends a sector back under its onTouch\n",
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "campaigns",
+          "status",
+          "--changed",
+          "--base",
+          "main",
+          "src"
+        ],
+        "status": 1,
+        "stdout": "no-throw\n  scope — its objectives, 0 days here\n      throws — No throw $X.\n    in the files you touched, nearest your change (1 of 1; 1 in the sector):\n      src/a.ts#:1  throws\n    this diff: +throws: src/a.ts##44769c6d  back\n    onTouch: ratchet — back\n    ask: hold — leave the sector no worse; paydown is welcome in its own commit, not asked for\n\nnot ok\n",
+        "stderr": "\nthe diff sends a sector back under its onTouch\n",
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "campaigns",
+          "status",
+          "--changed",
+          "--base",
+          "main",
+          "--json",
+          "src"
+        ],
+        "status": 1,
+        "stdout": "{\n  \"version\": 1,\n  \"mode\": \"exact\",\n  \"base\": \"main\",\n  \"touched\": [\n    \"src/a.ts\"\n  ],\n  \"sectors\": [\n    {\n      \"campaign\": \"no-throw\",\n      \"sector\": \"scope\",\n      \"phase\": {\n        \"id\": null,\n        \"index\": 0,\n        \"of\": 0,\n        \"open\": false,\n        \"attested\": false,\n        \"since\": \"2026-09-01T00:00:00.000Z\"\n      },\n      \"judged\": {\n        \"id\": null,\n        \"index\": 0\n      },\n      \"intent\": null,\n      \"objectives\": [\n        {\n          \"id\": \"throws\",\n          \"intent\": \"No throw $X.\",\n          \"shared\": false\n        }\n      ],\n      \"shared\": false,\n      \"prerequisites\": [],\n      \"notes\": [],\n      \"onTouch\": \"ratchet\",\n      \"ask\": \"hold\",\n      \"verdict\": \"back\",\n      \"held\": [],\n      \"residue\": {\n        \"before\": {\n          \"throws\": 0\n        },\n        \"after\": {\n          \"throws\": 1\n        }\n      },\n      \"direction\": \"back\",\n      \"toward\": {},\n      \"holdouts\": {\n        \"total\": 1,\n        \"touched\": 1,\n        \"cap\": 5,\n        \"shown\": [\n          {\n            \"file\": \"src/a.ts\",\n            \"subject\": \"#44769c6d\",\n            \"objective\": \"throws\",\n            \"line\": 1,\n            \"message\": \"Dig.\"\n          }\n        ],\n        \"sector\": []\n      },\n      \"added\": [\n        \"throws: src/a.ts##44769c6d\"\n      ],\n      \"removed\": [],\n      \"conceded\": [],\n      \"ahead\": [],\n      \"onAhead\": \"advise\",\n      \"sentBack\": null,\n      \"entered\": [],\n      \"measures\": [],\n      \"belongsInSector\": [],\n      \"unmatchedOwns\": []\n    }\n  ],\n  \"unbirths\": [],\n  \"testsChecked\": \"unknown\",\n  \"ok\": false\n}\n",
+        "stderr": "\nthe diff sends a sector back under its onTouch\n",
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "git": [
+          "config",
+          "--unset",
+          "diff.noprefix"
+        ],
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "git": [
+          "config",
+          "diff.mnemonicPrefix",
+          "true"
+        ],
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "campaigns",
+          "status",
+          "--changed",
+          "src"
+        ],
+        "status": 1,
+        "stdout": "no-throw\n  scope — its objectives, 0 days here\n      throws — No throw $X.\n    in the files you touched, nearest your change (1 of 1; 1 in the sector):\n      src/a.ts#:1  throws\n    this diff: +throws: src/a.ts##44769c6d  back\n    onTouch: ratchet — back\n    ask: hold — leave the sector no worse; paydown is welcome in its own commit, not asked for\n\nnot ok\n",
+        "stderr": "\nthe diff sends a sector back under its onTouch\n",
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "campaigns",
+          "status",
+          "--changed",
+          "--json",
+          "src"
+        ],
+        "status": 1,
+        "stdout": "{\n  \"version\": 1,\n  \"mode\": \"ledger\",\n  \"base\": null,\n  \"touched\": [\n    \"src/a.ts\"\n  ],\n  \"sectors\": [\n    {\n      \"campaign\": \"no-throw\",\n      \"sector\": \"scope\",\n      \"phase\": {\n        \"id\": null,\n        \"index\": 0,\n        \"of\": 0,\n        \"open\": false,\n        \"attested\": false,\n        \"since\": \"2026-09-01T00:00:00.000Z\"\n      },\n      \"judged\": {\n        \"id\": null,\n        \"index\": 0\n      },\n      \"intent\": null,\n      \"objectives\": [\n        {\n          \"id\": \"throws\",\n          \"intent\": \"No throw $X.\",\n          \"shared\": false\n        }\n      ],\n      \"shared\": false,\n      \"prerequisites\": [],\n      \"notes\": [],\n      \"onTouch\": \"ratchet\",\n      \"ask\": \"hold\",\n      \"verdict\": \"back\",\n      \"held\": [],\n      \"residue\": {\n        \"before\": {\n          \"throws\": 0\n        },\n        \"after\": {\n          \"throws\": 1\n        }\n      },\n      \"direction\": \"back\",\n      \"toward\": {},\n      \"holdouts\": {\n        \"total\": 1,\n        \"touched\": 1,\n        \"cap\": 5,\n        \"shown\": [\n          {\n            \"file\": \"src/a.ts\",\n            \"subject\": \"#44769c6d\",\n            \"objective\": \"throws\",\n            \"line\": 1,\n            \"message\": \"Dig.\"\n          }\n        ],\n        \"sector\": []\n      },\n      \"added\": [\n        \"throws: src/a.ts##44769c6d\"\n      ],\n      \"removed\": [],\n      \"conceded\": [],\n      \"ahead\": [],\n      \"onAhead\": \"advise\",\n      \"sentBack\": null,\n      \"entered\": [],\n      \"measures\": [],\n      \"belongsInSector\": [],\n      \"unmatchedOwns\": []\n    }\n  ],\n  \"unbirths\": [],\n  \"testsChecked\": \"unknown\",\n  \"ok\": false\n}\n",
+        "stderr": "\nthe diff sends a sector back under its onTouch\n",
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "campaigns",
+          "status",
+          "--changed",
+          "--base",
+          "main",
+          "src"
+        ],
+        "status": 1,
+        "stdout": "no-throw\n  scope — its objectives, 0 days here\n      throws — No throw $X.\n    in the files you touched, nearest your change (1 of 1; 1 in the sector):\n      src/a.ts#:1  throws\n    this diff: +throws: src/a.ts##44769c6d  back\n    onTouch: ratchet — back\n    ask: hold — leave the sector no worse; paydown is welcome in its own commit, not asked for\n\nnot ok\n",
+        "stderr": "\nthe diff sends a sector back under its onTouch\n",
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "campaigns",
+          "status",
+          "--changed",
+          "--base",
+          "main",
+          "--json",
+          "src"
+        ],
+        "status": 1,
+        "stdout": "{\n  \"version\": 1,\n  \"mode\": \"exact\",\n  \"base\": \"main\",\n  \"touched\": [\n    \"src/a.ts\"\n  ],\n  \"sectors\": [\n    {\n      \"campaign\": \"no-throw\",\n      \"sector\": \"scope\",\n      \"phase\": {\n        \"id\": null,\n        \"index\": 0,\n        \"of\": 0,\n        \"open\": false,\n        \"attested\": false,\n        \"since\": \"2026-09-01T00:00:00.000Z\"\n      },\n      \"judged\": {\n        \"id\": null,\n        \"index\": 0\n      },\n      \"intent\": null,\n      \"objectives\": [\n        {\n          \"id\": \"throws\",\n          \"intent\": \"No throw $X.\",\n          \"shared\": false\n        }\n      ],\n      \"shared\": false,\n      \"prerequisites\": [],\n      \"notes\": [],\n      \"onTouch\": \"ratchet\",\n      \"ask\": \"hold\",\n      \"verdict\": \"back\",\n      \"held\": [],\n      \"residue\": {\n        \"before\": {\n          \"throws\": 0\n        },\n        \"after\": {\n          \"throws\": 1\n        }\n      },\n      \"direction\": \"back\",\n      \"toward\": {},\n      \"holdouts\": {\n        \"total\": 1,\n        \"touched\": 1,\n        \"cap\": 5,\n        \"shown\": [\n          {\n            \"file\": \"src/a.ts\",\n            \"subject\": \"#44769c6d\",\n            \"objective\": \"throws\",\n            \"line\": 1,\n            \"message\": \"Dig.\"\n          }\n        ],\n        \"sector\": []\n      },\n      \"added\": [\n        \"throws: src/a.ts##44769c6d\"\n      ],\n      \"removed\": [],\n      \"conceded\": [],\n      \"ahead\": [],\n      \"onAhead\": \"advise\",\n      \"sentBack\": null,\n      \"entered\": [],\n      \"measures\": [],\n      \"belongsInSector\": [],\n      \"unmatchedOwns\": []\n    }\n  ],\n  \"unbirths\": [],\n  \"testsChecked\": \"unknown\",\n  \"ok\": false\n}\n",
+        "stderr": "\nthe diff sends a sector back under its onTouch\n",
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "git": [
+          "config",
+          "--unset",
+          "diff.mnemonicPrefix"
+        ],
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "git": [
+          "add",
+          "-A"
+        ],
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "git": [
+          "reset",
+          "-q",
+          "--hard"
+        ],
+        "wrote": {
+          "src/a.ts": "export const a = 1;\n"
+        }
+      },
+      {
+        "files": {
+          "src/é.ts": "throw 1;\n"
+        },
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "campaigns",
+          "status",
+          "--changed",
+          "src"
+        ],
+        "status": 1,
+        "stdout": "no-throw\n  scope — its objectives, 0 days here\n      throws — No throw $X.\n    in the files you touched, nearest your change (1 of 1; 1 in the sector):\n      src/é.ts#:1  throws\n    this diff: +throws: src/é.ts##44769c6d  back\n    onTouch: ratchet — back\n    ask: hold — leave the sector no worse; paydown is welcome in its own commit, not asked for\n\nnot ok\n",
+        "stderr": "\nthe diff sends a sector back under its onTouch\n",
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "campaigns",
+          "status",
+          "--changed",
+          "--json",
+          "src"
+        ],
+        "status": 1,
+        "stdout": "{\n  \"version\": 1,\n  \"mode\": \"ledger\",\n  \"base\": null,\n  \"touched\": [\n    \"src/é.ts\"\n  ],\n  \"sectors\": [\n    {\n      \"campaign\": \"no-throw\",\n      \"sector\": \"scope\",\n      \"phase\": {\n        \"id\": null,\n        \"index\": 0,\n        \"of\": 0,\n        \"open\": false,\n        \"attested\": false,\n        \"since\": \"2026-09-01T00:00:00.000Z\"\n      },\n      \"judged\": {\n        \"id\": null,\n        \"index\": 0\n      },\n      \"intent\": null,\n      \"objectives\": [\n        {\n          \"id\": \"throws\",\n          \"intent\": \"No throw $X.\",\n          \"shared\": false\n        }\n      ],\n      \"shared\": false,\n      \"prerequisites\": [],\n      \"notes\": [],\n      \"onTouch\": \"ratchet\",\n      \"ask\": \"hold\",\n      \"verdict\": \"back\",\n      \"held\": [],\n      \"residue\": {\n        \"before\": {\n          \"throws\": 0\n        },\n        \"after\": {\n          \"throws\": 1\n        }\n      },\n      \"direction\": \"back\",\n      \"toward\": {},\n      \"holdouts\": {\n        \"total\": 1,\n        \"touched\": 1,\n        \"cap\": 5,\n        \"shown\": [\n          {\n            \"file\": \"src/é.ts\",\n            \"subject\": \"#44769c6d\",\n            \"objective\": \"throws\",\n            \"line\": 1,\n            \"message\": \"Dig.\"\n          }\n        ],\n        \"sector\": []\n      },\n      \"added\": [\n        \"throws: src/é.ts##44769c6d\"\n      ],\n      \"removed\": [],\n      \"conceded\": [],\n      \"ahead\": [],\n      \"onAhead\": \"advise\",\n      \"sentBack\": null,\n      \"entered\": [],\n      \"measures\": [],\n      \"belongsInSector\": [],\n      \"unmatchedOwns\": []\n    }\n  ],\n  \"unbirths\": [],\n  \"testsChecked\": \"unknown\",\n  \"ok\": false\n}\n",
+        "stderr": "\nthe diff sends a sector back under its onTouch\n",
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "campaigns",
+          "status",
+          "--changed",
+          "--base",
+          "main",
+          "src"
+        ],
+        "status": 1,
+        "stdout": "no-throw\n  scope — its objectives, 0 days here\n      throws — No throw $X.\n    in the files you touched, nearest your change (1 of 1; 1 in the sector):\n      src/é.ts#:1  throws\n    this diff: +throws: src/é.ts##44769c6d  back\n    onTouch: ratchet — back\n    ask: hold — leave the sector no worse; paydown is welcome in its own commit, not asked for\n\nnot ok\n",
+        "stderr": "\nthe diff sends a sector back under its onTouch\n",
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "campaigns",
+          "status",
+          "--changed",
+          "--base",
+          "main",
+          "--json",
+          "src"
+        ],
+        "status": 1,
+        "stdout": "{\n  \"version\": 1,\n  \"mode\": \"exact\",\n  \"base\": \"main\",\n  \"touched\": [\n    \"src/é.ts\"\n  ],\n  \"sectors\": [\n    {\n      \"campaign\": \"no-throw\",\n      \"sector\": \"scope\",\n      \"phase\": {\n        \"id\": null,\n        \"index\": 0,\n        \"of\": 0,\n        \"open\": false,\n        \"attested\": false,\n        \"since\": \"2026-09-01T00:00:00.000Z\"\n      },\n      \"judged\": {\n        \"id\": null,\n        \"index\": 0\n      },\n      \"intent\": null,\n      \"objectives\": [\n        {\n          \"id\": \"throws\",\n          \"intent\": \"No throw $X.\",\n          \"shared\": false\n        }\n      ],\n      \"shared\": false,\n      \"prerequisites\": [],\n      \"notes\": [],\n      \"onTouch\": \"ratchet\",\n      \"ask\": \"hold\",\n      \"verdict\": \"back\",\n      \"held\": [],\n      \"residue\": {\n        \"before\": {\n          \"throws\": 0\n        },\n        \"after\": {\n          \"throws\": 1\n        }\n      },\n      \"direction\": \"back\",\n      \"toward\": {},\n      \"holdouts\": {\n        \"total\": 1,\n        \"touched\": 1,\n        \"cap\": 5,\n        \"shown\": [\n          {\n            \"file\": \"src/é.ts\",\n            \"subject\": \"#44769c6d\",\n            \"objective\": \"throws\",\n            \"line\": 1,\n            \"message\": \"Dig.\"\n          }\n        ],\n        \"sector\": []\n      },\n      \"added\": [\n        \"throws: src/é.ts##44769c6d\"\n      ],\n      \"removed\": [],\n      \"conceded\": [],\n      \"ahead\": [],\n      \"onAhead\": \"advise\",\n      \"sentBack\": null,\n      \"entered\": [],\n      \"measures\": [],\n      \"belongsInSector\": [],\n      \"unmatchedOwns\": []\n    }\n  ],\n  \"unbirths\": [],\n  \"testsChecked\": \"unknown\",\n  \"ok\": false\n}\n",
+        "stderr": "\nthe diff sends a sector back under its onTouch\n",
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "git": [
+          "config",
+          "diff.noprefix",
+          "true"
+        ],
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "campaigns",
+          "status",
+          "--changed",
+          "src"
+        ],
+        "status": 1,
+        "stdout": "no-throw\n  scope — its objectives, 0 days here\n      throws — No throw $X.\n    in the files you touched, nearest your change (1 of 1; 1 in the sector):\n      src/é.ts#:1  throws\n    this diff: +throws: src/é.ts##44769c6d  back\n    onTouch: ratchet — back\n    ask: hold — leave the sector no worse; paydown is welcome in its own commit, not asked for\n\nnot ok\n",
+        "stderr": "\nthe diff sends a sector back under its onTouch\n",
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "campaigns",
+          "status",
+          "--changed",
+          "--json",
+          "src"
+        ],
+        "status": 1,
+        "stdout": "{\n  \"version\": 1,\n  \"mode\": \"ledger\",\n  \"base\": null,\n  \"touched\": [\n    \"src/é.ts\"\n  ],\n  \"sectors\": [\n    {\n      \"campaign\": \"no-throw\",\n      \"sector\": \"scope\",\n      \"phase\": {\n        \"id\": null,\n        \"index\": 0,\n        \"of\": 0,\n        \"open\": false,\n        \"attested\": false,\n        \"since\": \"2026-09-01T00:00:00.000Z\"\n      },\n      \"judged\": {\n        \"id\": null,\n        \"index\": 0\n      },\n      \"intent\": null,\n      \"objectives\": [\n        {\n          \"id\": \"throws\",\n          \"intent\": \"No throw $X.\",\n          \"shared\": false\n        }\n      ],\n      \"shared\": false,\n      \"prerequisites\": [],\n      \"notes\": [],\n      \"onTouch\": \"ratchet\",\n      \"ask\": \"hold\",\n      \"verdict\": \"back\",\n      \"held\": [],\n      \"residue\": {\n        \"before\": {\n          \"throws\": 0\n        },\n        \"after\": {\n          \"throws\": 1\n        }\n      },\n      \"direction\": \"back\",\n      \"toward\": {},\n      \"holdouts\": {\n        \"total\": 1,\n        \"touched\": 1,\n        \"cap\": 5,\n        \"shown\": [\n          {\n            \"file\": \"src/é.ts\",\n            \"subject\": \"#44769c6d\",\n            \"objective\": \"throws\",\n            \"line\": 1,\n            \"message\": \"Dig.\"\n          }\n        ],\n        \"sector\": []\n      },\n      \"added\": [\n        \"throws: src/é.ts##44769c6d\"\n      ],\n      \"removed\": [],\n      \"conceded\": [],\n      \"ahead\": [],\n      \"onAhead\": \"advise\",\n      \"sentBack\": null,\n      \"entered\": [],\n      \"measures\": [],\n      \"belongsInSector\": [],\n      \"unmatchedOwns\": []\n    }\n  ],\n  \"unbirths\": [],\n  \"testsChecked\": \"unknown\",\n  \"ok\": false\n}\n",
+        "stderr": "\nthe diff sends a sector back under its onTouch\n",
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "campaigns",
+          "status",
+          "--changed",
+          "--base",
+          "main",
+          "src"
+        ],
+        "status": 1,
+        "stdout": "no-throw\n  scope — its objectives, 0 days here\n      throws — No throw $X.\n    in the files you touched, nearest your change (1 of 1; 1 in the sector):\n      src/é.ts#:1  throws\n    this diff: +throws: src/é.ts##44769c6d  back\n    onTouch: ratchet — back\n    ask: hold — leave the sector no worse; paydown is welcome in its own commit, not asked for\n\nnot ok\n",
+        "stderr": "\nthe diff sends a sector back under its onTouch\n",
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "campaigns",
+          "status",
+          "--changed",
+          "--base",
+          "main",
+          "--json",
+          "src"
+        ],
+        "status": 1,
+        "stdout": "{\n  \"version\": 1,\n  \"mode\": \"exact\",\n  \"base\": \"main\",\n  \"touched\": [\n    \"src/é.ts\"\n  ],\n  \"sectors\": [\n    {\n      \"campaign\": \"no-throw\",\n      \"sector\": \"scope\",\n      \"phase\": {\n        \"id\": null,\n        \"index\": 0,\n        \"of\": 0,\n        \"open\": false,\n        \"attested\": false,\n        \"since\": \"2026-09-01T00:00:00.000Z\"\n      },\n      \"judged\": {\n        \"id\": null,\n        \"index\": 0\n      },\n      \"intent\": null,\n      \"objectives\": [\n        {\n          \"id\": \"throws\",\n          \"intent\": \"No throw $X.\",\n          \"shared\": false\n        }\n      ],\n      \"shared\": false,\n      \"prerequisites\": [],\n      \"notes\": [],\n      \"onTouch\": \"ratchet\",\n      \"ask\": \"hold\",\n      \"verdict\": \"back\",\n      \"held\": [],\n      \"residue\": {\n        \"before\": {\n          \"throws\": 0\n        },\n        \"after\": {\n          \"throws\": 1\n        }\n      },\n      \"direction\": \"back\",\n      \"toward\": {},\n      \"holdouts\": {\n        \"total\": 1,\n        \"touched\": 1,\n        \"cap\": 5,\n        \"shown\": [\n          {\n            \"file\": \"src/é.ts\",\n            \"subject\": \"#44769c6d\",\n            \"objective\": \"throws\",\n            \"line\": 1,\n            \"message\": \"Dig.\"\n          }\n        ],\n        \"sector\": []\n      },\n      \"added\": [\n        \"throws: src/é.ts##44769c6d\"\n      ],\n      \"removed\": [],\n      \"conceded\": [],\n      \"ahead\": [],\n      \"onAhead\": \"advise\",\n      \"sentBack\": null,\n      \"entered\": [],\n      \"measures\": [],\n      \"belongsInSector\": [],\n      \"unmatchedOwns\": []\n    }\n  ],\n  \"unbirths\": [],\n  \"testsChecked\": \"unknown\",\n  \"ok\": false\n}\n",
+        "stderr": "\nthe diff sends a sector back under its onTouch\n",
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "git": [
+          "config",
+          "--unset",
+          "diff.noprefix"
+        ],
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "git": [
+          "config",
+          "diff.mnemonicPrefix",
+          "true"
+        ],
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "campaigns",
+          "status",
+          "--changed",
+          "src"
+        ],
+        "status": 1,
+        "stdout": "no-throw\n  scope — its objectives, 0 days here\n      throws — No throw $X.\n    in the files you touched, nearest your change (1 of 1; 1 in the sector):\n      src/é.ts#:1  throws\n    this diff: +throws: src/é.ts##44769c6d  back\n    onTouch: ratchet — back\n    ask: hold — leave the sector no worse; paydown is welcome in its own commit, not asked for\n\nnot ok\n",
+        "stderr": "\nthe diff sends a sector back under its onTouch\n",
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "campaigns",
+          "status",
+          "--changed",
+          "--json",
+          "src"
+        ],
+        "status": 1,
+        "stdout": "{\n  \"version\": 1,\n  \"mode\": \"ledger\",\n  \"base\": null,\n  \"touched\": [\n    \"src/é.ts\"\n  ],\n  \"sectors\": [\n    {\n      \"campaign\": \"no-throw\",\n      \"sector\": \"scope\",\n      \"phase\": {\n        \"id\": null,\n        \"index\": 0,\n        \"of\": 0,\n        \"open\": false,\n        \"attested\": false,\n        \"since\": \"2026-09-01T00:00:00.000Z\"\n      },\n      \"judged\": {\n        \"id\": null,\n        \"index\": 0\n      },\n      \"intent\": null,\n      \"objectives\": [\n        {\n          \"id\": \"throws\",\n          \"intent\": \"No throw $X.\",\n          \"shared\": false\n        }\n      ],\n      \"shared\": false,\n      \"prerequisites\": [],\n      \"notes\": [],\n      \"onTouch\": \"ratchet\",\n      \"ask\": \"hold\",\n      \"verdict\": \"back\",\n      \"held\": [],\n      \"residue\": {\n        \"before\": {\n          \"throws\": 0\n        },\n        \"after\": {\n          \"throws\": 1\n        }\n      },\n      \"direction\": \"back\",\n      \"toward\": {},\n      \"holdouts\": {\n        \"total\": 1,\n        \"touched\": 1,\n        \"cap\": 5,\n        \"shown\": [\n          {\n            \"file\": \"src/é.ts\",\n            \"subject\": \"#44769c6d\",\n            \"objective\": \"throws\",\n            \"line\": 1,\n            \"message\": \"Dig.\"\n          }\n        ],\n        \"sector\": []\n      },\n      \"added\": [\n        \"throws: src/é.ts##44769c6d\"\n      ],\n      \"removed\": [],\n      \"conceded\": [],\n      \"ahead\": [],\n      \"onAhead\": \"advise\",\n      \"sentBack\": null,\n      \"entered\": [],\n      \"measures\": [],\n      \"belongsInSector\": [],\n      \"unmatchedOwns\": []\n    }\n  ],\n  \"unbirths\": [],\n  \"testsChecked\": \"unknown\",\n  \"ok\": false\n}\n",
+        "stderr": "\nthe diff sends a sector back under its onTouch\n",
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "campaigns",
+          "status",
+          "--changed",
+          "--base",
+          "main",
+          "src"
+        ],
+        "status": 1,
+        "stdout": "no-throw\n  scope — its objectives, 0 days here\n      throws — No throw $X.\n    in the files you touched, nearest your change (1 of 1; 1 in the sector):\n      src/é.ts#:1  throws\n    this diff: +throws: src/é.ts##44769c6d  back\n    onTouch: ratchet — back\n    ask: hold — leave the sector no worse; paydown is welcome in its own commit, not asked for\n\nnot ok\n",
+        "stderr": "\nthe diff sends a sector back under its onTouch\n",
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "campaigns",
+          "status",
+          "--changed",
+          "--base",
+          "main",
+          "--json",
+          "src"
+        ],
+        "status": 1,
+        "stdout": "{\n  \"version\": 1,\n  \"mode\": \"exact\",\n  \"base\": \"main\",\n  \"touched\": [\n    \"src/é.ts\"\n  ],\n  \"sectors\": [\n    {\n      \"campaign\": \"no-throw\",\n      \"sector\": \"scope\",\n      \"phase\": {\n        \"id\": null,\n        \"index\": 0,\n        \"of\": 0,\n        \"open\": false,\n        \"attested\": false,\n        \"since\": \"2026-09-01T00:00:00.000Z\"\n      },\n      \"judged\": {\n        \"id\": null,\n        \"index\": 0\n      },\n      \"intent\": null,\n      \"objectives\": [\n        {\n          \"id\": \"throws\",\n          \"intent\": \"No throw $X.\",\n          \"shared\": false\n        }\n      ],\n      \"shared\": false,\n      \"prerequisites\": [],\n      \"notes\": [],\n      \"onTouch\": \"ratchet\",\n      \"ask\": \"hold\",\n      \"verdict\": \"back\",\n      \"held\": [],\n      \"residue\": {\n        \"before\": {\n          \"throws\": 0\n        },\n        \"after\": {\n          \"throws\": 1\n        }\n      },\n      \"direction\": \"back\",\n      \"toward\": {},\n      \"holdouts\": {\n        \"total\": 1,\n        \"touched\": 1,\n        \"cap\": 5,\n        \"shown\": [\n          {\n            \"file\": \"src/é.ts\",\n            \"subject\": \"#44769c6d\",\n            \"objective\": \"throws\",\n            \"line\": 1,\n            \"message\": \"Dig.\"\n          }\n        ],\n        \"sector\": []\n      },\n      \"added\": [\n        \"throws: src/é.ts##44769c6d\"\n      ],\n      \"removed\": [],\n      \"conceded\": [],\n      \"ahead\": [],\n      \"onAhead\": \"advise\",\n      \"sentBack\": null,\n      \"entered\": [],\n      \"measures\": [],\n      \"belongsInSector\": [],\n      \"unmatchedOwns\": []\n    }\n  ],\n  \"unbirths\": [],\n  \"testsChecked\": \"unknown\",\n  \"ok\": false\n}\n",
+        "stderr": "\nthe diff sends a sector back under its onTouch\n",
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "git": [
+          "config",
+          "--unset",
+          "diff.mnemonicPrefix"
+        ],
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "git": [
+          "add",
+          "-A"
+        ],
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "git": [
+          "reset",
+          "-q",
+          "--hard"
+        ],
+        "wrote": {
+          "src/é.ts": "export const e = 1;\n"
+        }
+      },
+      {
+        "files": {
+          "src/d b/c.ts": "throw 1;\n"
+        },
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "campaigns",
+          "status",
+          "--changed",
+          "src"
+        ],
+        "status": 1,
+        "stdout": "no-throw\n  scope — its objectives, 0 days here\n      throws — No throw $X.\n    in the files you touched, nearest your change (1 of 1; 1 in the sector):\n      src/d b/c.ts#:1  throws\n    this diff: +throws: src/d b/c.ts##44769c6d  back\n    onTouch: ratchet — back\n    ask: hold — leave the sector no worse; paydown is welcome in its own commit, not asked for\n\nnot ok\n",
+        "stderr": "\nthe diff sends a sector back under its onTouch\n",
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "campaigns",
+          "status",
+          "--changed",
+          "--json",
+          "src"
+        ],
+        "status": 1,
+        "stdout": "{\n  \"version\": 1,\n  \"mode\": \"ledger\",\n  \"base\": null,\n  \"touched\": [\n    \"src/d b/c.ts\"\n  ],\n  \"sectors\": [\n    {\n      \"campaign\": \"no-throw\",\n      \"sector\": \"scope\",\n      \"phase\": {\n        \"id\": null,\n        \"index\": 0,\n        \"of\": 0,\n        \"open\": false,\n        \"attested\": false,\n        \"since\": \"2026-09-01T00:00:00.000Z\"\n      },\n      \"judged\": {\n        \"id\": null,\n        \"index\": 0\n      },\n      \"intent\": null,\n      \"objectives\": [\n        {\n          \"id\": \"throws\",\n          \"intent\": \"No throw $X.\",\n          \"shared\": false\n        }\n      ],\n      \"shared\": false,\n      \"prerequisites\": [],\n      \"notes\": [],\n      \"onTouch\": \"ratchet\",\n      \"ask\": \"hold\",\n      \"verdict\": \"back\",\n      \"held\": [],\n      \"residue\": {\n        \"before\": {\n          \"throws\": 0\n        },\n        \"after\": {\n          \"throws\": 1\n        }\n      },\n      \"direction\": \"back\",\n      \"toward\": {},\n      \"holdouts\": {\n        \"total\": 1,\n        \"touched\": 1,\n        \"cap\": 5,\n        \"shown\": [\n          {\n            \"file\": \"src/d b/c.ts\",\n            \"subject\": \"#44769c6d\",\n            \"objective\": \"throws\",\n            \"line\": 1,\n            \"message\": \"Dig.\"\n          }\n        ],\n        \"sector\": []\n      },\n      \"added\": [\n        \"throws: src/d b/c.ts##44769c6d\"\n      ],\n      \"removed\": [],\n      \"conceded\": [],\n      \"ahead\": [],\n      \"onAhead\": \"advise\",\n      \"sentBack\": null,\n      \"entered\": [],\n      \"measures\": [],\n      \"belongsInSector\": [],\n      \"unmatchedOwns\": []\n    }\n  ],\n  \"unbirths\": [],\n  \"testsChecked\": \"unknown\",\n  \"ok\": false\n}\n",
+        "stderr": "\nthe diff sends a sector back under its onTouch\n",
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "campaigns",
+          "status",
+          "--changed",
+          "--base",
+          "main",
+          "src"
+        ],
+        "status": 1,
+        "stdout": "no-throw\n  scope — its objectives, 0 days here\n      throws — No throw $X.\n    in the files you touched, nearest your change (1 of 1; 1 in the sector):\n      src/d b/c.ts#:1  throws\n    this diff: +throws: src/d b/c.ts##44769c6d  back\n    onTouch: ratchet — back\n    ask: hold — leave the sector no worse; paydown is welcome in its own commit, not asked for\n\nnot ok\n",
+        "stderr": "\nthe diff sends a sector back under its onTouch\n",
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "campaigns",
+          "status",
+          "--changed",
+          "--base",
+          "main",
+          "--json",
+          "src"
+        ],
+        "status": 1,
+        "stdout": "{\n  \"version\": 1,\n  \"mode\": \"exact\",\n  \"base\": \"main\",\n  \"touched\": [\n    \"src/d b/c.ts\"\n  ],\n  \"sectors\": [\n    {\n      \"campaign\": \"no-throw\",\n      \"sector\": \"scope\",\n      \"phase\": {\n        \"id\": null,\n        \"index\": 0,\n        \"of\": 0,\n        \"open\": false,\n        \"attested\": false,\n        \"since\": \"2026-09-01T00:00:00.000Z\"\n      },\n      \"judged\": {\n        \"id\": null,\n        \"index\": 0\n      },\n      \"intent\": null,\n      \"objectives\": [\n        {\n          \"id\": \"throws\",\n          \"intent\": \"No throw $X.\",\n          \"shared\": false\n        }\n      ],\n      \"shared\": false,\n      \"prerequisites\": [],\n      \"notes\": [],\n      \"onTouch\": \"ratchet\",\n      \"ask\": \"hold\",\n      \"verdict\": \"back\",\n      \"held\": [],\n      \"residue\": {\n        \"before\": {\n          \"throws\": 0\n        },\n        \"after\": {\n          \"throws\": 1\n        }\n      },\n      \"direction\": \"back\",\n      \"toward\": {},\n      \"holdouts\": {\n        \"total\": 1,\n        \"touched\": 1,\n        \"cap\": 5,\n        \"shown\": [\n          {\n            \"file\": \"src/d b/c.ts\",\n            \"subject\": \"#44769c6d\",\n            \"objective\": \"throws\",\n            \"line\": 1,\n            \"message\": \"Dig.\"\n          }\n        ],\n        \"sector\": []\n      },\n      \"added\": [\n        \"throws: src/d b/c.ts##44769c6d\"\n      ],\n      \"removed\": [],\n      \"conceded\": [],\n      \"ahead\": [],\n      \"onAhead\": \"advise\",\n      \"sentBack\": null,\n      \"entered\": [],\n      \"measures\": [],\n      \"belongsInSector\": [],\n      \"unmatchedOwns\": []\n    }\n  ],\n  \"unbirths\": [],\n  \"testsChecked\": \"unknown\",\n  \"ok\": false\n}\n",
+        "stderr": "\nthe diff sends a sector back under its onTouch\n",
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "git": [
+          "config",
+          "diff.noprefix",
+          "true"
+        ],
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "campaigns",
+          "status",
+          "--changed",
+          "src"
+        ],
+        "status": 1,
+        "stdout": "no-throw\n  scope — its objectives, 0 days here\n      throws — No throw $X.\n    in the files you touched, nearest your change (1 of 1; 1 in the sector):\n      src/d b/c.ts#:1  throws\n    this diff: +throws: src/d b/c.ts##44769c6d  back\n    onTouch: ratchet — back\n    ask: hold — leave the sector no worse; paydown is welcome in its own commit, not asked for\n\nnot ok\n",
+        "stderr": "\nthe diff sends a sector back under its onTouch\n",
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "campaigns",
+          "status",
+          "--changed",
+          "--json",
+          "src"
+        ],
+        "status": 1,
+        "stdout": "{\n  \"version\": 1,\n  \"mode\": \"ledger\",\n  \"base\": null,\n  \"touched\": [\n    \"src/d b/c.ts\"\n  ],\n  \"sectors\": [\n    {\n      \"campaign\": \"no-throw\",\n      \"sector\": \"scope\",\n      \"phase\": {\n        \"id\": null,\n        \"index\": 0,\n        \"of\": 0,\n        \"open\": false,\n        \"attested\": false,\n        \"since\": \"2026-09-01T00:00:00.000Z\"\n      },\n      \"judged\": {\n        \"id\": null,\n        \"index\": 0\n      },\n      \"intent\": null,\n      \"objectives\": [\n        {\n          \"id\": \"throws\",\n          \"intent\": \"No throw $X.\",\n          \"shared\": false\n        }\n      ],\n      \"shared\": false,\n      \"prerequisites\": [],\n      \"notes\": [],\n      \"onTouch\": \"ratchet\",\n      \"ask\": \"hold\",\n      \"verdict\": \"back\",\n      \"held\": [],\n      \"residue\": {\n        \"before\": {\n          \"throws\": 0\n        },\n        \"after\": {\n          \"throws\": 1\n        }\n      },\n      \"direction\": \"back\",\n      \"toward\": {},\n      \"holdouts\": {\n        \"total\": 1,\n        \"touched\": 1,\n        \"cap\": 5,\n        \"shown\": [\n          {\n            \"file\": \"src/d b/c.ts\",\n            \"subject\": \"#44769c6d\",\n            \"objective\": \"throws\",\n            \"line\": 1,\n            \"message\": \"Dig.\"\n          }\n        ],\n        \"sector\": []\n      },\n      \"added\": [\n        \"throws: src/d b/c.ts##44769c6d\"\n      ],\n      \"removed\": [],\n      \"conceded\": [],\n      \"ahead\": [],\n      \"onAhead\": \"advise\",\n      \"sentBack\": null,\n      \"entered\": [],\n      \"measures\": [],\n      \"belongsInSector\": [],\n      \"unmatchedOwns\": []\n    }\n  ],\n  \"unbirths\": [],\n  \"testsChecked\": \"unknown\",\n  \"ok\": false\n}\n",
+        "stderr": "\nthe diff sends a sector back under its onTouch\n",
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "campaigns",
+          "status",
+          "--changed",
+          "--base",
+          "main",
+          "src"
+        ],
+        "status": 1,
+        "stdout": "no-throw\n  scope — its objectives, 0 days here\n      throws — No throw $X.\n    in the files you touched, nearest your change (1 of 1; 1 in the sector):\n      src/d b/c.ts#:1  throws\n    this diff: +throws: src/d b/c.ts##44769c6d  back\n    onTouch: ratchet — back\n    ask: hold — leave the sector no worse; paydown is welcome in its own commit, not asked for\n\nnot ok\n",
+        "stderr": "\nthe diff sends a sector back under its onTouch\n",
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "campaigns",
+          "status",
+          "--changed",
+          "--base",
+          "main",
+          "--json",
+          "src"
+        ],
+        "status": 1,
+        "stdout": "{\n  \"version\": 1,\n  \"mode\": \"exact\",\n  \"base\": \"main\",\n  \"touched\": [\n    \"src/d b/c.ts\"\n  ],\n  \"sectors\": [\n    {\n      \"campaign\": \"no-throw\",\n      \"sector\": \"scope\",\n      \"phase\": {\n        \"id\": null,\n        \"index\": 0,\n        \"of\": 0,\n        \"open\": false,\n        \"attested\": false,\n        \"since\": \"2026-09-01T00:00:00.000Z\"\n      },\n      \"judged\": {\n        \"id\": null,\n        \"index\": 0\n      },\n      \"intent\": null,\n      \"objectives\": [\n        {\n          \"id\": \"throws\",\n          \"intent\": \"No throw $X.\",\n          \"shared\": false\n        }\n      ],\n      \"shared\": false,\n      \"prerequisites\": [],\n      \"notes\": [],\n      \"onTouch\": \"ratchet\",\n      \"ask\": \"hold\",\n      \"verdict\": \"back\",\n      \"held\": [],\n      \"residue\": {\n        \"before\": {\n          \"throws\": 0\n        },\n        \"after\": {\n          \"throws\": 1\n        }\n      },\n      \"direction\": \"back\",\n      \"toward\": {},\n      \"holdouts\": {\n        \"total\": 1,\n        \"touched\": 1,\n        \"cap\": 5,\n        \"shown\": [\n          {\n            \"file\": \"src/d b/c.ts\",\n            \"subject\": \"#44769c6d\",\n            \"objective\": \"throws\",\n            \"line\": 1,\n            \"message\": \"Dig.\"\n          }\n        ],\n        \"sector\": []\n      },\n      \"added\": [\n        \"throws: src/d b/c.ts##44769c6d\"\n      ],\n      \"removed\": [],\n      \"conceded\": [],\n      \"ahead\": [],\n      \"onAhead\": \"advise\",\n      \"sentBack\": null,\n      \"entered\": [],\n      \"measures\": [],\n      \"belongsInSector\": [],\n      \"unmatchedOwns\": []\n    }\n  ],\n  \"unbirths\": [],\n  \"testsChecked\": \"unknown\",\n  \"ok\": false\n}\n",
+        "stderr": "\nthe diff sends a sector back under its onTouch\n",
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "git": [
+          "config",
+          "--unset",
+          "diff.noprefix"
+        ],
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "git": [
+          "config",
+          "diff.mnemonicPrefix",
+          "true"
+        ],
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "campaigns",
+          "status",
+          "--changed",
+          "src"
+        ],
+        "status": 1,
+        "stdout": "no-throw\n  scope — its objectives, 0 days here\n      throws — No throw $X.\n    in the files you touched, nearest your change (1 of 1; 1 in the sector):\n      src/d b/c.ts#:1  throws\n    this diff: +throws: src/d b/c.ts##44769c6d  back\n    onTouch: ratchet — back\n    ask: hold — leave the sector no worse; paydown is welcome in its own commit, not asked for\n\nnot ok\n",
+        "stderr": "\nthe diff sends a sector back under its onTouch\n",
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "campaigns",
+          "status",
+          "--changed",
+          "--json",
+          "src"
+        ],
+        "status": 1,
+        "stdout": "{\n  \"version\": 1,\n  \"mode\": \"ledger\",\n  \"base\": null,\n  \"touched\": [\n    \"src/d b/c.ts\"\n  ],\n  \"sectors\": [\n    {\n      \"campaign\": \"no-throw\",\n      \"sector\": \"scope\",\n      \"phase\": {\n        \"id\": null,\n        \"index\": 0,\n        \"of\": 0,\n        \"open\": false,\n        \"attested\": false,\n        \"since\": \"2026-09-01T00:00:00.000Z\"\n      },\n      \"judged\": {\n        \"id\": null,\n        \"index\": 0\n      },\n      \"intent\": null,\n      \"objectives\": [\n        {\n          \"id\": \"throws\",\n          \"intent\": \"No throw $X.\",\n          \"shared\": false\n        }\n      ],\n      \"shared\": false,\n      \"prerequisites\": [],\n      \"notes\": [],\n      \"onTouch\": \"ratchet\",\n      \"ask\": \"hold\",\n      \"verdict\": \"back\",\n      \"held\": [],\n      \"residue\": {\n        \"before\": {\n          \"throws\": 0\n        },\n        \"after\": {\n          \"throws\": 1\n        }\n      },\n      \"direction\": \"back\",\n      \"toward\": {},\n      \"holdouts\": {\n        \"total\": 1,\n        \"touched\": 1,\n        \"cap\": 5,\n        \"shown\": [\n          {\n            \"file\": \"src/d b/c.ts\",\n            \"subject\": \"#44769c6d\",\n            \"objective\": \"throws\",\n            \"line\": 1,\n            \"message\": \"Dig.\"\n          }\n        ],\n        \"sector\": []\n      },\n      \"added\": [\n        \"throws: src/d b/c.ts##44769c6d\"\n      ],\n      \"removed\": [],\n      \"conceded\": [],\n      \"ahead\": [],\n      \"onAhead\": \"advise\",\n      \"sentBack\": null,\n      \"entered\": [],\n      \"measures\": [],\n      \"belongsInSector\": [],\n      \"unmatchedOwns\": []\n    }\n  ],\n  \"unbirths\": [],\n  \"testsChecked\": \"unknown\",\n  \"ok\": false\n}\n",
+        "stderr": "\nthe diff sends a sector back under its onTouch\n",
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "campaigns",
+          "status",
+          "--changed",
+          "--base",
+          "main",
+          "src"
+        ],
+        "status": 1,
+        "stdout": "no-throw\n  scope — its objectives, 0 days here\n      throws — No throw $X.\n    in the files you touched, nearest your change (1 of 1; 1 in the sector):\n      src/d b/c.ts#:1  throws\n    this diff: +throws: src/d b/c.ts##44769c6d  back\n    onTouch: ratchet — back\n    ask: hold — leave the sector no worse; paydown is welcome in its own commit, not asked for\n\nnot ok\n",
+        "stderr": "\nthe diff sends a sector back under its onTouch\n",
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "campaigns",
+          "status",
+          "--changed",
+          "--base",
+          "main",
+          "--json",
+          "src"
+        ],
+        "status": 1,
+        "stdout": "{\n  \"version\": 1,\n  \"mode\": \"exact\",\n  \"base\": \"main\",\n  \"touched\": [\n    \"src/d b/c.ts\"\n  ],\n  \"sectors\": [\n    {\n      \"campaign\": \"no-throw\",\n      \"sector\": \"scope\",\n      \"phase\": {\n        \"id\": null,\n        \"index\": 0,\n        \"of\": 0,\n        \"open\": false,\n        \"attested\": false,\n        \"since\": \"2026-09-01T00:00:00.000Z\"\n      },\n      \"judged\": {\n        \"id\": null,\n        \"index\": 0\n      },\n      \"intent\": null,\n      \"objectives\": [\n        {\n          \"id\": \"throws\",\n          \"intent\": \"No throw $X.\",\n          \"shared\": false\n        }\n      ],\n      \"shared\": false,\n      \"prerequisites\": [],\n      \"notes\": [],\n      \"onTouch\": \"ratchet\",\n      \"ask\": \"hold\",\n      \"verdict\": \"back\",\n      \"held\": [],\n      \"residue\": {\n        \"before\": {\n          \"throws\": 0\n        },\n        \"after\": {\n          \"throws\": 1\n        }\n      },\n      \"direction\": \"back\",\n      \"toward\": {},\n      \"holdouts\": {\n        \"total\": 1,\n        \"touched\": 1,\n        \"cap\": 5,\n        \"shown\": [\n          {\n            \"file\": \"src/d b/c.ts\",\n            \"subject\": \"#44769c6d\",\n            \"objective\": \"throws\",\n            \"line\": 1,\n            \"message\": \"Dig.\"\n          }\n        ],\n        \"sector\": []\n      },\n      \"added\": [\n        \"throws: src/d b/c.ts##44769c6d\"\n      ],\n      \"removed\": [],\n      \"conceded\": [],\n      \"ahead\": [],\n      \"onAhead\": \"advise\",\n      \"sentBack\": null,\n      \"entered\": [],\n      \"measures\": [],\n      \"belongsInSector\": [],\n      \"unmatchedOwns\": []\n    }\n  ],\n  \"unbirths\": [],\n  \"testsChecked\": \"unknown\",\n  \"ok\": false\n}\n",
+        "stderr": "\nthe diff sends a sector back under its onTouch\n",
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "git": [
+          "config",
+          "--unset",
+          "diff.mnemonicPrefix"
+        ],
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "git": [
+          "add",
+          "-A"
+        ],
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "git": [
+          "reset",
+          "-q",
+          "--hard"
+        ],
+        "wrote": {
+          "src/d b/c.ts": "export const c = 1;\n"
+        }
+      },
+      {
+        "files": {
+          "src/new \"one\".ts": "throw 1;\n"
+        },
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "campaigns",
+          "status",
+          "--changed",
+          "src"
+        ],
+        "status": 1,
+        "stdout": "no-throw\n  scope — its objectives, 0 days here\n      throws — No throw $X.\n    in the files you touched, nearest your change (1 of 1; 1 in the sector):\n      src/new \"one\".ts#:1  throws\n    this diff: +throws: src/new \"one\".ts##44769c6d  back\n    onTouch: ratchet — back\n    ask: hold — leave the sector no worse; paydown is welcome in its own commit, not asked for\n\nnot ok\n",
+        "stderr": "\nthe diff sends a sector back under its onTouch\n",
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "campaigns",
+          "status",
+          "--changed",
+          "--json",
+          "src"
+        ],
+        "status": 1,
+        "stdout": "{\n  \"version\": 1,\n  \"mode\": \"ledger\",\n  \"base\": null,\n  \"touched\": [\n    \"src/new \\\"one\\\".ts\"\n  ],\n  \"sectors\": [\n    {\n      \"campaign\": \"no-throw\",\n      \"sector\": \"scope\",\n      \"phase\": {\n        \"id\": null,\n        \"index\": 0,\n        \"of\": 0,\n        \"open\": false,\n        \"attested\": false,\n        \"since\": \"2026-09-01T00:00:00.000Z\"\n      },\n      \"judged\": {\n        \"id\": null,\n        \"index\": 0\n      },\n      \"intent\": null,\n      \"objectives\": [\n        {\n          \"id\": \"throws\",\n          \"intent\": \"No throw $X.\",\n          \"shared\": false\n        }\n      ],\n      \"shared\": false,\n      \"prerequisites\": [],\n      \"notes\": [],\n      \"onTouch\": \"ratchet\",\n      \"ask\": \"hold\",\n      \"verdict\": \"back\",\n      \"held\": [],\n      \"residue\": {\n        \"before\": {\n          \"throws\": 0\n        },\n        \"after\": {\n          \"throws\": 1\n        }\n      },\n      \"direction\": \"back\",\n      \"toward\": {},\n      \"holdouts\": {\n        \"total\": 1,\n        \"touched\": 1,\n        \"cap\": 5,\n        \"shown\": [\n          {\n            \"file\": \"src/new \\\"one\\\".ts\",\n            \"subject\": \"#44769c6d\",\n            \"objective\": \"throws\",\n            \"line\": 1,\n            \"message\": \"Dig.\"\n          }\n        ],\n        \"sector\": []\n      },\n      \"added\": [\n        \"throws: src/new \\\"one\\\".ts##44769c6d\"\n      ],\n      \"removed\": [],\n      \"conceded\": [],\n      \"ahead\": [],\n      \"onAhead\": \"advise\",\n      \"sentBack\": null,\n      \"entered\": [],\n      \"measures\": [],\n      \"belongsInSector\": [],\n      \"unmatchedOwns\": []\n    }\n  ],\n  \"unbirths\": [],\n  \"testsChecked\": \"unknown\",\n  \"ok\": false\n}\n",
+        "stderr": "\nthe diff sends a sector back under its onTouch\n",
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "campaigns",
+          "status",
+          "--changed",
+          "--base",
+          "main",
+          "src"
+        ],
+        "status": 1,
+        "stdout": "no-throw\n  scope — its objectives, 0 days here\n      throws — No throw $X.\n    in the files you touched, nearest your change (1 of 1; 1 in the sector):\n      src/new \"one\".ts#:1  throws\n    this diff: +throws: src/new \"one\".ts##44769c6d  back\n    onTouch: ratchet — back\n    ask: hold — leave the sector no worse; paydown is welcome in its own commit, not asked for\n\nnot ok\n",
+        "stderr": "\nthe diff sends a sector back under its onTouch\n",
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "campaigns",
+          "status",
+          "--changed",
+          "--base",
+          "main",
+          "--json",
+          "src"
+        ],
+        "status": 1,
+        "stdout": "{\n  \"version\": 1,\n  \"mode\": \"exact\",\n  \"base\": \"main\",\n  \"touched\": [\n    \"src/new \\\"one\\\".ts\"\n  ],\n  \"sectors\": [\n    {\n      \"campaign\": \"no-throw\",\n      \"sector\": \"scope\",\n      \"phase\": {\n        \"id\": null,\n        \"index\": 0,\n        \"of\": 0,\n        \"open\": false,\n        \"attested\": false,\n        \"since\": \"2026-09-01T00:00:00.000Z\"\n      },\n      \"judged\": {\n        \"id\": null,\n        \"index\": 0\n      },\n      \"intent\": null,\n      \"objectives\": [\n        {\n          \"id\": \"throws\",\n          \"intent\": \"No throw $X.\",\n          \"shared\": false\n        }\n      ],\n      \"shared\": false,\n      \"prerequisites\": [],\n      \"notes\": [],\n      \"onTouch\": \"ratchet\",\n      \"ask\": \"hold\",\n      \"verdict\": \"back\",\n      \"held\": [],\n      \"residue\": {\n        \"before\": {\n          \"throws\": 0\n        },\n        \"after\": {\n          \"throws\": 1\n        }\n      },\n      \"direction\": \"back\",\n      \"toward\": {},\n      \"holdouts\": {\n        \"total\": 1,\n        \"touched\": 1,\n        \"cap\": 5,\n        \"shown\": [\n          {\n            \"file\": \"src/new \\\"one\\\".ts\",\n            \"subject\": \"#44769c6d\",\n            \"objective\": \"throws\",\n            \"line\": 1,\n            \"message\": \"Dig.\"\n          }\n        ],\n        \"sector\": []\n      },\n      \"added\": [\n        \"throws: src/new \\\"one\\\".ts##44769c6d\"\n      ],\n      \"removed\": [],\n      \"conceded\": [],\n      \"ahead\": [],\n      \"onAhead\": \"advise\",\n      \"sentBack\": null,\n      \"entered\": [],\n      \"measures\": [],\n      \"belongsInSector\": [],\n      \"unmatchedOwns\": []\n    }\n  ],\n  \"unbirths\": [],\n  \"testsChecked\": \"unknown\",\n  \"ok\": false\n}\n",
+        "stderr": "\nthe diff sends a sector back under its onTouch\n",
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "git": [
+          "config",
+          "diff.noprefix",
+          "true"
+        ],
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "campaigns",
+          "status",
+          "--changed",
+          "src"
+        ],
+        "status": 1,
+        "stdout": "no-throw\n  scope — its objectives, 0 days here\n      throws — No throw $X.\n    in the files you touched, nearest your change (1 of 1; 1 in the sector):\n      src/new \"one\".ts#:1  throws\n    this diff: +throws: src/new \"one\".ts##44769c6d  back\n    onTouch: ratchet — back\n    ask: hold — leave the sector no worse; paydown is welcome in its own commit, not asked for\n\nnot ok\n",
+        "stderr": "\nthe diff sends a sector back under its onTouch\n",
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "campaigns",
+          "status",
+          "--changed",
+          "--json",
+          "src"
+        ],
+        "status": 1,
+        "stdout": "{\n  \"version\": 1,\n  \"mode\": \"ledger\",\n  \"base\": null,\n  \"touched\": [\n    \"src/new \\\"one\\\".ts\"\n  ],\n  \"sectors\": [\n    {\n      \"campaign\": \"no-throw\",\n      \"sector\": \"scope\",\n      \"phase\": {\n        \"id\": null,\n        \"index\": 0,\n        \"of\": 0,\n        \"open\": false,\n        \"attested\": false,\n        \"since\": \"2026-09-01T00:00:00.000Z\"\n      },\n      \"judged\": {\n        \"id\": null,\n        \"index\": 0\n      },\n      \"intent\": null,\n      \"objectives\": [\n        {\n          \"id\": \"throws\",\n          \"intent\": \"No throw $X.\",\n          \"shared\": false\n        }\n      ],\n      \"shared\": false,\n      \"prerequisites\": [],\n      \"notes\": [],\n      \"onTouch\": \"ratchet\",\n      \"ask\": \"hold\",\n      \"verdict\": \"back\",\n      \"held\": [],\n      \"residue\": {\n        \"before\": {\n          \"throws\": 0\n        },\n        \"after\": {\n          \"throws\": 1\n        }\n      },\n      \"direction\": \"back\",\n      \"toward\": {},\n      \"holdouts\": {\n        \"total\": 1,\n        \"touched\": 1,\n        \"cap\": 5,\n        \"shown\": [\n          {\n            \"file\": \"src/new \\\"one\\\".ts\",\n            \"subject\": \"#44769c6d\",\n            \"objective\": \"throws\",\n            \"line\": 1,\n            \"message\": \"Dig.\"\n          }\n        ],\n        \"sector\": []\n      },\n      \"added\": [\n        \"throws: src/new \\\"one\\\".ts##44769c6d\"\n      ],\n      \"removed\": [],\n      \"conceded\": [],\n      \"ahead\": [],\n      \"onAhead\": \"advise\",\n      \"sentBack\": null,\n      \"entered\": [],\n      \"measures\": [],\n      \"belongsInSector\": [],\n      \"unmatchedOwns\": []\n    }\n  ],\n  \"unbirths\": [],\n  \"testsChecked\": \"unknown\",\n  \"ok\": false\n}\n",
+        "stderr": "\nthe diff sends a sector back under its onTouch\n",
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "campaigns",
+          "status",
+          "--changed",
+          "--base",
+          "main",
+          "src"
+        ],
+        "status": 1,
+        "stdout": "no-throw\n  scope — its objectives, 0 days here\n      throws — No throw $X.\n    in the files you touched, nearest your change (1 of 1; 1 in the sector):\n      src/new \"one\".ts#:1  throws\n    this diff: +throws: src/new \"one\".ts##44769c6d  back\n    onTouch: ratchet — back\n    ask: hold — leave the sector no worse; paydown is welcome in its own commit, not asked for\n\nnot ok\n",
+        "stderr": "\nthe diff sends a sector back under its onTouch\n",
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "campaigns",
+          "status",
+          "--changed",
+          "--base",
+          "main",
+          "--json",
+          "src"
+        ],
+        "status": 1,
+        "stdout": "{\n  \"version\": 1,\n  \"mode\": \"exact\",\n  \"base\": \"main\",\n  \"touched\": [\n    \"src/new \\\"one\\\".ts\"\n  ],\n  \"sectors\": [\n    {\n      \"campaign\": \"no-throw\",\n      \"sector\": \"scope\",\n      \"phase\": {\n        \"id\": null,\n        \"index\": 0,\n        \"of\": 0,\n        \"open\": false,\n        \"attested\": false,\n        \"since\": \"2026-09-01T00:00:00.000Z\"\n      },\n      \"judged\": {\n        \"id\": null,\n        \"index\": 0\n      },\n      \"intent\": null,\n      \"objectives\": [\n        {\n          \"id\": \"throws\",\n          \"intent\": \"No throw $X.\",\n          \"shared\": false\n        }\n      ],\n      \"shared\": false,\n      \"prerequisites\": [],\n      \"notes\": [],\n      \"onTouch\": \"ratchet\",\n      \"ask\": \"hold\",\n      \"verdict\": \"back\",\n      \"held\": [],\n      \"residue\": {\n        \"before\": {\n          \"throws\": 0\n        },\n        \"after\": {\n          \"throws\": 1\n        }\n      },\n      \"direction\": \"back\",\n      \"toward\": {},\n      \"holdouts\": {\n        \"total\": 1,\n        \"touched\": 1,\n        \"cap\": 5,\n        \"shown\": [\n          {\n            \"file\": \"src/new \\\"one\\\".ts\",\n            \"subject\": \"#44769c6d\",\n            \"objective\": \"throws\",\n            \"line\": 1,\n            \"message\": \"Dig.\"\n          }\n        ],\n        \"sector\": []\n      },\n      \"added\": [\n        \"throws: src/new \\\"one\\\".ts##44769c6d\"\n      ],\n      \"removed\": [],\n      \"conceded\": [],\n      \"ahead\": [],\n      \"onAhead\": \"advise\",\n      \"sentBack\": null,\n      \"entered\": [],\n      \"measures\": [],\n      \"belongsInSector\": [],\n      \"unmatchedOwns\": []\n    }\n  ],\n  \"unbirths\": [],\n  \"testsChecked\": \"unknown\",\n  \"ok\": false\n}\n",
+        "stderr": "\nthe diff sends a sector back under its onTouch\n",
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "git": [
+          "config",
+          "--unset",
+          "diff.noprefix"
+        ],
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "git": [
+          "config",
+          "diff.mnemonicPrefix",
+          "true"
+        ],
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "campaigns",
+          "status",
+          "--changed",
+          "src"
+        ],
+        "status": 1,
+        "stdout": "no-throw\n  scope — its objectives, 0 days here\n      throws — No throw $X.\n    in the files you touched, nearest your change (1 of 1; 1 in the sector):\n      src/new \"one\".ts#:1  throws\n    this diff: +throws: src/new \"one\".ts##44769c6d  back\n    onTouch: ratchet — back\n    ask: hold — leave the sector no worse; paydown is welcome in its own commit, not asked for\n\nnot ok\n",
+        "stderr": "\nthe diff sends a sector back under its onTouch\n",
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "campaigns",
+          "status",
+          "--changed",
+          "--json",
+          "src"
+        ],
+        "status": 1,
+        "stdout": "{\n  \"version\": 1,\n  \"mode\": \"ledger\",\n  \"base\": null,\n  \"touched\": [\n    \"src/new \\\"one\\\".ts\"\n  ],\n  \"sectors\": [\n    {\n      \"campaign\": \"no-throw\",\n      \"sector\": \"scope\",\n      \"phase\": {\n        \"id\": null,\n        \"index\": 0,\n        \"of\": 0,\n        \"open\": false,\n        \"attested\": false,\n        \"since\": \"2026-09-01T00:00:00.000Z\"\n      },\n      \"judged\": {\n        \"id\": null,\n        \"index\": 0\n      },\n      \"intent\": null,\n      \"objectives\": [\n        {\n          \"id\": \"throws\",\n          \"intent\": \"No throw $X.\",\n          \"shared\": false\n        }\n      ],\n      \"shared\": false,\n      \"prerequisites\": [],\n      \"notes\": [],\n      \"onTouch\": \"ratchet\",\n      \"ask\": \"hold\",\n      \"verdict\": \"back\",\n      \"held\": [],\n      \"residue\": {\n        \"before\": {\n          \"throws\": 0\n        },\n        \"after\": {\n          \"throws\": 1\n        }\n      },\n      \"direction\": \"back\",\n      \"toward\": {},\n      \"holdouts\": {\n        \"total\": 1,\n        \"touched\": 1,\n        \"cap\": 5,\n        \"shown\": [\n          {\n            \"file\": \"src/new \\\"one\\\".ts\",\n            \"subject\": \"#44769c6d\",\n            \"objective\": \"throws\",\n            \"line\": 1,\n            \"message\": \"Dig.\"\n          }\n        ],\n        \"sector\": []\n      },\n      \"added\": [\n        \"throws: src/new \\\"one\\\".ts##44769c6d\"\n      ],\n      \"removed\": [],\n      \"conceded\": [],\n      \"ahead\": [],\n      \"onAhead\": \"advise\",\n      \"sentBack\": null,\n      \"entered\": [],\n      \"measures\": [],\n      \"belongsInSector\": [],\n      \"unmatchedOwns\": []\n    }\n  ],\n  \"unbirths\": [],\n  \"testsChecked\": \"unknown\",\n  \"ok\": false\n}\n",
+        "stderr": "\nthe diff sends a sector back under its onTouch\n",
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "campaigns",
+          "status",
+          "--changed",
+          "--base",
+          "main",
+          "src"
+        ],
+        "status": 1,
+        "stdout": "no-throw\n  scope — its objectives, 0 days here\n      throws — No throw $X.\n    in the files you touched, nearest your change (1 of 1; 1 in the sector):\n      src/new \"one\".ts#:1  throws\n    this diff: +throws: src/new \"one\".ts##44769c6d  back\n    onTouch: ratchet — back\n    ask: hold — leave the sector no worse; paydown is welcome in its own commit, not asked for\n\nnot ok\n",
+        "stderr": "\nthe diff sends a sector back under its onTouch\n",
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "campaigns",
+          "status",
+          "--changed",
+          "--base",
+          "main",
+          "--json",
+          "src"
+        ],
+        "status": 1,
+        "stdout": "{\n  \"version\": 1,\n  \"mode\": \"exact\",\n  \"base\": \"main\",\n  \"touched\": [\n    \"src/new \\\"one\\\".ts\"\n  ],\n  \"sectors\": [\n    {\n      \"campaign\": \"no-throw\",\n      \"sector\": \"scope\",\n      \"phase\": {\n        \"id\": null,\n        \"index\": 0,\n        \"of\": 0,\n        \"open\": false,\n        \"attested\": false,\n        \"since\": \"2026-09-01T00:00:00.000Z\"\n      },\n      \"judged\": {\n        \"id\": null,\n        \"index\": 0\n      },\n      \"intent\": null,\n      \"objectives\": [\n        {\n          \"id\": \"throws\",\n          \"intent\": \"No throw $X.\",\n          \"shared\": false\n        }\n      ],\n      \"shared\": false,\n      \"prerequisites\": [],\n      \"notes\": [],\n      \"onTouch\": \"ratchet\",\n      \"ask\": \"hold\",\n      \"verdict\": \"back\",\n      \"held\": [],\n      \"residue\": {\n        \"before\": {\n          \"throws\": 0\n        },\n        \"after\": {\n          \"throws\": 1\n        }\n      },\n      \"direction\": \"back\",\n      \"toward\": {},\n      \"holdouts\": {\n        \"total\": 1,\n        \"touched\": 1,\n        \"cap\": 5,\n        \"shown\": [\n          {\n            \"file\": \"src/new \\\"one\\\".ts\",\n            \"subject\": \"#44769c6d\",\n            \"objective\": \"throws\",\n            \"line\": 1,\n            \"message\": \"Dig.\"\n          }\n        ],\n        \"sector\": []\n      },\n      \"added\": [\n        \"throws: src/new \\\"one\\\".ts##44769c6d\"\n      ],\n      \"removed\": [],\n      \"conceded\": [],\n      \"ahead\": [],\n      \"onAhead\": \"advise\",\n      \"sentBack\": null,\n      \"entered\": [],\n      \"measures\": [],\n      \"belongsInSector\": [],\n      \"unmatchedOwns\": []\n    }\n  ],\n  \"unbirths\": [],\n  \"testsChecked\": \"unknown\",\n  \"ok\": false\n}\n",
+        "stderr": "\nthe diff sends a sector back under its onTouch\n",
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "git": [
+          "config",
+          "--unset",
+          "diff.mnemonicPrefix"
+        ],
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "git": [
+          "add",
+          "-A"
+        ],
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "git": [
+          "reset",
+          "-q",
+          "--hard"
+        ],
+        "wrote": {
+          "src/new \"one\".ts": null
+        }
+      },
+      {
+        "files": {
+          "logo.png": "\u0000two"
+        },
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "campaigns",
+          "status",
+          "--changed",
+          "src"
+        ],
+        "status": 0,
+        "stdout": "nothing you touched is under a campaign (1 file in the diff).\n",
+        "stderr": "",
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "campaigns",
+          "status",
+          "--changed",
+          "--json",
+          "src"
+        ],
+        "status": 0,
+        "stdout": "{\n  \"version\": 1,\n  \"mode\": \"ledger\",\n  \"base\": null,\n  \"touched\": [\n    \"logo.png\"\n  ],\n  \"sectors\": [],\n  \"unbirths\": [],\n  \"testsChecked\": \"unknown\",\n  \"ok\": true\n}\n",
+        "stderr": "",
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "campaigns",
+          "status",
+          "--changed",
+          "--base",
+          "main",
+          "src"
+        ],
+        "status": 0,
+        "stdout": "nothing you touched is under a campaign (1 file in the diff).\n",
+        "stderr": "",
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "campaigns",
+          "status",
+          "--changed",
+          "--base",
+          "main",
+          "--json",
+          "src"
+        ],
+        "status": 0,
+        "stdout": "{\n  \"version\": 1,\n  \"mode\": \"exact\",\n  \"base\": \"main\",\n  \"touched\": [\n    \"logo.png\"\n  ],\n  \"sectors\": [],\n  \"unbirths\": [],\n  \"testsChecked\": \"unknown\",\n  \"ok\": true\n}\n",
+        "stderr": "",
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "git": [
+          "add",
+          "-A"
+        ],
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "git": [
+          "commit",
+          "-q",
+          "--allow-empty",
+          "-m",
+          "chore: logo"
+        ],
+        "wrote": {}
+      }
+    ]
+  },
+  {
+    "name": "a link replaced by a file, and a hunk each algorithm puts elsewhere, under ratchet",
+    "steps": [
+      {
+        "files": {
+          ".gitignore": "node_modules/\n",
+          "architecture.yaml": "resolve:\n  scopes:\n    - files: \"\"\n      language: typescript\n      options:\n        tsconfig: tsconfig.json\n  unresolved: off\ncampaigns:\n  no-throw:\n    title: A campaign\n    why: Because of the mud.\n    how: Dig.\n    scope:\n      - src/**\n    staleAfter: 14d\n    objectives:\n      throws:\n        intent: No throw $X.\n        holdout: match\n        match:\n          syntax:\n            pattern: throw $X\n        probes:\n          fires:\n            - path: src/a.ts\n              source: throw 1;\n    onTouch: ratchet\ntree:\n  src/:\n    layout: open\n    children: {}\n",
+          "src/a.ts": "const d = 4;\nconst d = 4;\n\nconst a = 1;\nthrow 1;\n\n",
+          "src/l.ts": "a.ts",
+          "tsconfig.json": "{}\n"
+        },
+        "now": "2026-09-01T00:00:00Z",
+        "git": [
+          "init",
+          "-q",
+          "-b",
+          "main"
+        ],
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "objectives",
+          "clear",
+          "src"
+        ],
+        "status": 0,
+        "stdout": "no-throw/throws: 1 sector entered (scope); 1 holdout left.\n",
+        "stderr": "",
+        "wrote": {
+          ".architecture-campaigns/no-throw/plan.json": "{\n  \"version\": 2,\n  \"campaign\": \"no-throw\",\n  \"phases\": []\n}\n",
+          ".architecture-campaigns/no-throw/sectors/scope.json": "{\n  \"version\": 1,\n  \"campaign\": \"no-throw\",\n  \"sector\": \"scope\",\n  \"reached\": null,\n  \"since\": \"2026-09-01T00:00:00.000Z\",\n  \"attested\": [],\n  \"notes\": []\n}\n",
+          ".architecture-campaigns/no-throw/throws.json": "{\n  \"version\": 2,\n  \"campaign\": \"no-throw\",\n  \"objective\": \"throws\",\n  \"created\": \"2026-09-01T00:00:00.000Z\",\n  \"sectors\": {\n    \"scope\": {\n      \"entered\": \"2026-09-01T00:00:00.000Z\",\n      \"initial\": 1,\n      \"cleared\": 0,\n      \"closed\": 0,\n      \"lastCleared\": \"2026-09-01T00:00:00.000Z\",\n      \"holdouts\": [\n        \"src/a.ts##44769c6d\"\n      ]\n    }\n  },\n  \"concessions\": []\n}\n"
+        }
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "git": [
+          "add",
+          "-A"
+        ],
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "git": [
+          "commit",
+          "-q",
+          "--allow-empty",
+          "-m",
+          "feat: start"
+        ],
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "git": [
+          "update-index",
+          "--cacheinfo",
+          "120000,417ce6bd4ee0c0b5363301c19328c6ea3a3005ee,src/l.ts"
+        ],
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "git": [
+          "commit",
+          "-q",
+          "-m",
+          "chore: link"
+        ],
+        "wrote": {}
+      },
+      {
+        "files": {
+          "src/l.ts": "class A {\n  f() {\n    throw 2;\n  }\n}\n"
+        },
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "campaigns",
+          "status",
+          "--changed",
+          "src"
+        ],
+        "status": 1,
+        "stdout": "no-throw\n  scope — its objectives, 0 days here\n      throws — No throw $X.\n    in the files you touched, nearest your change (1 of 1; 2 in the sector):\n      src/l.ts#f:3  throws\n    this diff: +throws: src/l.ts#f#447d5832  back\n    onTouch: ratchet — back\n    ask: hold — leave the sector no worse; paydown is welcome in its own commit, not asked for\n\nnot ok\n",
+        "stderr": "\nthe diff sends a sector back under its onTouch\n",
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "campaigns",
+          "status",
+          "--changed",
+          "--json",
+          "src"
+        ],
+        "status": 1,
+        "stdout": "{\n  \"version\": 1,\n  \"mode\": \"ledger\",\n  \"base\": null,\n  \"touched\": [\n    \"src/l.ts\"\n  ],\n  \"sectors\": [\n    {\n      \"campaign\": \"no-throw\",\n      \"sector\": \"scope\",\n      \"phase\": {\n        \"id\": null,\n        \"index\": 0,\n        \"of\": 0,\n        \"open\": false,\n        \"attested\": false,\n        \"since\": \"2026-09-01T00:00:00.000Z\"\n      },\n      \"judged\": {\n        \"id\": null,\n        \"index\": 0\n      },\n      \"intent\": null,\n      \"objectives\": [\n        {\n          \"id\": \"throws\",\n          \"intent\": \"No throw $X.\",\n          \"shared\": false\n        }\n      ],\n      \"shared\": false,\n      \"prerequisites\": [],\n      \"notes\": [],\n      \"onTouch\": \"ratchet\",\n      \"ask\": \"hold\",\n      \"verdict\": \"back\",\n      \"held\": [],\n      \"residue\": {\n        \"before\": {\n          \"throws\": 1\n        },\n        \"after\": {\n          \"throws\": 2\n        }\n      },\n      \"direction\": \"back\",\n      \"toward\": {},\n      \"holdouts\": {\n        \"total\": 2,\n        \"touched\": 1,\n        \"cap\": 5,\n        \"shown\": [\n          {\n            \"file\": \"src/l.ts\",\n            \"subject\": \"f#447d5832\",\n            \"objective\": \"throws\",\n            \"line\": 3,\n            \"message\": \"Dig.\"\n          }\n        ],\n        \"sector\": []\n      },\n      \"added\": [\n        \"throws: src/l.ts#f#447d5832\"\n      ],\n      \"removed\": [],\n      \"conceded\": [],\n      \"ahead\": [],\n      \"onAhead\": \"advise\",\n      \"sentBack\": null,\n      \"entered\": [],\n      \"measures\": [],\n      \"belongsInSector\": [],\n      \"unmatchedOwns\": []\n    }\n  ],\n  \"unbirths\": [],\n  \"testsChecked\": \"unknown\",\n  \"ok\": false\n}\n",
+        "stderr": "\nthe diff sends a sector back under its onTouch\n",
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "campaigns",
+          "status",
+          "--changed",
+          "--base",
+          "HEAD",
+          "src"
+        ],
+        "status": 0,
+        "stdout": "no-throw\n  scope — its objectives, 0 days here\n      throws — No throw $X.\n    in the files you touched, nearest your change (1 of 1; 2 in the sector):\n      src/l.ts#f:3  throws\n    this diff: −throws: src/l.ts##44769c6d · +throws: src/l.ts#f#447d5832  neutral\n    onTouch: ratchet — ok\n    ask: hold — leave the sector no worse; paydown is welcome in its own commit, not asked for\n\nok\n",
+        "stderr": "",
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "campaigns",
+          "status",
+          "--changed",
+          "--base",
+          "HEAD",
+          "--json",
+          "src"
+        ],
+        "status": 0,
+        "stdout": "{\n  \"version\": 1,\n  \"mode\": \"exact\",\n  \"base\": \"HEAD\",\n  \"touched\": [\n    \"src/l.ts\"\n  ],\n  \"sectors\": [\n    {\n      \"campaign\": \"no-throw\",\n      \"sector\": \"scope\",\n      \"phase\": {\n        \"id\": null,\n        \"index\": 0,\n        \"of\": 0,\n        \"open\": false,\n        \"attested\": false,\n        \"since\": \"2026-09-01T00:00:00.000Z\"\n      },\n      \"judged\": {\n        \"id\": null,\n        \"index\": 0\n      },\n      \"intent\": null,\n      \"objectives\": [\n        {\n          \"id\": \"throws\",\n          \"intent\": \"No throw $X.\",\n          \"shared\": false\n        }\n      ],\n      \"shared\": false,\n      \"prerequisites\": [],\n      \"notes\": [],\n      \"onTouch\": \"ratchet\",\n      \"ask\": \"hold\",\n      \"verdict\": \"ok\",\n      \"held\": [],\n      \"residue\": {\n        \"before\": {\n          \"throws\": 2\n        },\n        \"after\": {\n          \"throws\": 2\n        }\n      },\n      \"direction\": \"neutral\",\n      \"toward\": {},\n      \"holdouts\": {\n        \"total\": 2,\n        \"touched\": 1,\n        \"cap\": 5,\n        \"shown\": [\n          {\n            \"file\": \"src/l.ts\",\n            \"subject\": \"f#447d5832\",\n            \"objective\": \"throws\",\n            \"line\": 3,\n            \"message\": \"Dig.\"\n          }\n        ],\n        \"sector\": []\n      },\n      \"added\": [\n        \"throws: src/l.ts#f#447d5832\"\n      ],\n      \"removed\": [\n        \"throws: src/l.ts##44769c6d\"\n      ],\n      \"conceded\": [],\n      \"ahead\": [],\n      \"onAhead\": \"advise\",\n      \"sentBack\": null,\n      \"entered\": [],\n      \"measures\": [],\n      \"belongsInSector\": [],\n      \"unmatchedOwns\": []\n    }\n  ],\n  \"unbirths\": [],\n  \"testsChecked\": \"unknown\",\n  \"ok\": true\n}\n",
+        "stderr": "",
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "git": [
+          "checkout",
+          "-q",
+          "main~1",
+          "--",
+          "src/l.ts"
+        ],
+        "wrote": {
+          "src/l.ts": "a.ts"
+        }
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "git": [
+          "commit",
+          "-q",
+          "-m",
+          "chore: no link"
+        ],
+        "wrote": {}
+      },
+      {
+        "files": {
+          "src/a.ts": "throw 1;\nconst d = 4;\nconst a = 1;\nconst a = 1;\nconst d = 4;\nconst b = 2;\n"
+        },
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "campaigns",
+          "status",
+          "--changed",
+          "src"
+        ],
+        "status": 0,
+        "stdout": "no-throw\n  scope — its objectives, 0 days here\n      throws — No throw $X.\n    in the files you touched, nearest your change (1 of 1; 1 in the sector):\n      src/a.ts#:1  throws\n    onTouch: ratchet — ok\n    ask: hold — leave the sector no worse; paydown is welcome in its own commit, not asked for\n\nok\n",
+        "stderr": "",
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "campaigns",
+          "status",
+          "--changed",
+          "--json",
+          "src"
+        ],
+        "status": 0,
+        "stdout": "{\n  \"version\": 1,\n  \"mode\": \"ledger\",\n  \"base\": null,\n  \"touched\": [\n    \"src/a.ts\"\n  ],\n  \"sectors\": [\n    {\n      \"campaign\": \"no-throw\",\n      \"sector\": \"scope\",\n      \"phase\": {\n        \"id\": null,\n        \"index\": 0,\n        \"of\": 0,\n        \"open\": false,\n        \"attested\": false,\n        \"since\": \"2026-09-01T00:00:00.000Z\"\n      },\n      \"judged\": {\n        \"id\": null,\n        \"index\": 0\n      },\n      \"intent\": null,\n      \"objectives\": [\n        {\n          \"id\": \"throws\",\n          \"intent\": \"No throw $X.\",\n          \"shared\": false\n        }\n      ],\n      \"shared\": false,\n      \"prerequisites\": [],\n      \"notes\": [],\n      \"onTouch\": \"ratchet\",\n      \"ask\": \"hold\",\n      \"verdict\": \"ok\",\n      \"held\": [],\n      \"residue\": {\n        \"before\": {\n          \"throws\": 1\n        },\n        \"after\": {\n          \"throws\": 1\n        }\n      },\n      \"direction\": \"neutral\",\n      \"toward\": {},\n      \"holdouts\": {\n        \"total\": 1,\n        \"touched\": 1,\n        \"cap\": 5,\n        \"shown\": [\n          {\n            \"file\": \"src/a.ts\",\n            \"subject\": \"#44769c6d\",\n            \"objective\": \"throws\",\n            \"line\": 1,\n            \"message\": \"Dig.\"\n          }\n        ],\n        \"sector\": []\n      },\n      \"added\": [],\n      \"removed\": [],\n      \"conceded\": [],\n      \"ahead\": [],\n      \"onAhead\": \"advise\",\n      \"sentBack\": null,\n      \"entered\": [],\n      \"measures\": [],\n      \"belongsInSector\": [],\n      \"unmatchedOwns\": []\n    }\n  ],\n  \"unbirths\": [],\n  \"testsChecked\": \"unknown\",\n  \"ok\": true\n}\n",
+        "stderr": "",
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "campaigns",
+          "status",
+          "--changed",
+          "--base",
+          "HEAD",
+          "src"
+        ],
+        "status": 0,
+        "stdout": "no-throw\n  scope — its objectives, 0 days here\n      throws — No throw $X.\n    in the files you touched, nearest your change (1 of 1; 1 in the sector):\n      src/a.ts#:1  throws\n    onTouch: ratchet — ok\n    ask: hold — leave the sector no worse; paydown is welcome in its own commit, not asked for\n\nok\n",
+        "stderr": "",
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "campaigns",
+          "status",
+          "--changed",
+          "--base",
+          "HEAD",
+          "--json",
+          "src"
+        ],
+        "status": 0,
+        "stdout": "{\n  \"version\": 1,\n  \"mode\": \"exact\",\n  \"base\": \"HEAD\",\n  \"touched\": [\n    \"src/a.ts\"\n  ],\n  \"sectors\": [\n    {\n      \"campaign\": \"no-throw\",\n      \"sector\": \"scope\",\n      \"phase\": {\n        \"id\": null,\n        \"index\": 0,\n        \"of\": 0,\n        \"open\": false,\n        \"attested\": false,\n        \"since\": \"2026-09-01T00:00:00.000Z\"\n      },\n      \"judged\": {\n        \"id\": null,\n        \"index\": 0\n      },\n      \"intent\": null,\n      \"objectives\": [\n        {\n          \"id\": \"throws\",\n          \"intent\": \"No throw $X.\",\n          \"shared\": false\n        }\n      ],\n      \"shared\": false,\n      \"prerequisites\": [],\n      \"notes\": [],\n      \"onTouch\": \"ratchet\",\n      \"ask\": \"hold\",\n      \"verdict\": \"ok\",\n      \"held\": [],\n      \"residue\": {\n        \"before\": {\n          \"throws\": 1\n        },\n        \"after\": {\n          \"throws\": 1\n        }\n      },\n      \"direction\": \"neutral\",\n      \"toward\": {},\n      \"holdouts\": {\n        \"total\": 1,\n        \"touched\": 1,\n        \"cap\": 5,\n        \"shown\": [\n          {\n            \"file\": \"src/a.ts\",\n            \"subject\": \"#44769c6d\",\n            \"objective\": \"throws\",\n            \"line\": 1,\n            \"message\": \"Dig.\"\n          }\n        ],\n        \"sector\": []\n      },\n      \"added\": [],\n      \"removed\": [],\n      \"conceded\": [],\n      \"ahead\": [],\n      \"onAhead\": \"advise\",\n      \"sentBack\": null,\n      \"entered\": [],\n      \"measures\": [],\n      \"belongsInSector\": [],\n      \"unmatchedOwns\": []\n    }\n  ],\n  \"unbirths\": [],\n  \"testsChecked\": \"unknown\",\n  \"ok\": true\n}\n",
+        "stderr": "",
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "git": [
+          "config",
+          "diff.algorithm",
+          "histogram"
+        ],
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "campaigns",
+          "status",
+          "--changed",
+          "src"
+        ],
+        "status": 0,
+        "stdout": "no-throw\n  scope — its objectives, 0 days here\n      throws — No throw $X.\n    in the files you touched, nearest your change (1 of 1; 1 in the sector):\n      src/a.ts#:1  throws\n    onTouch: ratchet — ok\n    ask: hold — leave the sector no worse; paydown is welcome in its own commit, not asked for\n\nok\n",
+        "stderr": "",
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "campaigns",
+          "status",
+          "--changed",
+          "--json",
+          "src"
+        ],
+        "status": 0,
+        "stdout": "{\n  \"version\": 1,\n  \"mode\": \"ledger\",\n  \"base\": null,\n  \"touched\": [\n    \"src/a.ts\"\n  ],\n  \"sectors\": [\n    {\n      \"campaign\": \"no-throw\",\n      \"sector\": \"scope\",\n      \"phase\": {\n        \"id\": null,\n        \"index\": 0,\n        \"of\": 0,\n        \"open\": false,\n        \"attested\": false,\n        \"since\": \"2026-09-01T00:00:00.000Z\"\n      },\n      \"judged\": {\n        \"id\": null,\n        \"index\": 0\n      },\n      \"intent\": null,\n      \"objectives\": [\n        {\n          \"id\": \"throws\",\n          \"intent\": \"No throw $X.\",\n          \"shared\": false\n        }\n      ],\n      \"shared\": false,\n      \"prerequisites\": [],\n      \"notes\": [],\n      \"onTouch\": \"ratchet\",\n      \"ask\": \"hold\",\n      \"verdict\": \"ok\",\n      \"held\": [],\n      \"residue\": {\n        \"before\": {\n          \"throws\": 1\n        },\n        \"after\": {\n          \"throws\": 1\n        }\n      },\n      \"direction\": \"neutral\",\n      \"toward\": {},\n      \"holdouts\": {\n        \"total\": 1,\n        \"touched\": 1,\n        \"cap\": 5,\n        \"shown\": [\n          {\n            \"file\": \"src/a.ts\",\n            \"subject\": \"#44769c6d\",\n            \"objective\": \"throws\",\n            \"line\": 1,\n            \"message\": \"Dig.\"\n          }\n        ],\n        \"sector\": []\n      },\n      \"added\": [],\n      \"removed\": [],\n      \"conceded\": [],\n      \"ahead\": [],\n      \"onAhead\": \"advise\",\n      \"sentBack\": null,\n      \"entered\": [],\n      \"measures\": [],\n      \"belongsInSector\": [],\n      \"unmatchedOwns\": []\n    }\n  ],\n  \"unbirths\": [],\n  \"testsChecked\": \"unknown\",\n  \"ok\": true\n}\n",
+        "stderr": "",
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "campaigns",
+          "status",
+          "--changed",
+          "--base",
+          "HEAD",
+          "src"
+        ],
+        "status": 0,
+        "stdout": "no-throw\n  scope — its objectives, 0 days here\n      throws — No throw $X.\n    in the files you touched, nearest your change (1 of 1; 1 in the sector):\n      src/a.ts#:1  throws\n    onTouch: ratchet — ok\n    ask: hold — leave the sector no worse; paydown is welcome in its own commit, not asked for\n\nok\n",
+        "stderr": "",
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "campaigns",
+          "status",
+          "--changed",
+          "--base",
+          "HEAD",
+          "--json",
+          "src"
+        ],
+        "status": 0,
+        "stdout": "{\n  \"version\": 1,\n  \"mode\": \"exact\",\n  \"base\": \"HEAD\",\n  \"touched\": [\n    \"src/a.ts\"\n  ],\n  \"sectors\": [\n    {\n      \"campaign\": \"no-throw\",\n      \"sector\": \"scope\",\n      \"phase\": {\n        \"id\": null,\n        \"index\": 0,\n        \"of\": 0,\n        \"open\": false,\n        \"attested\": false,\n        \"since\": \"2026-09-01T00:00:00.000Z\"\n      },\n      \"judged\": {\n        \"id\": null,\n        \"index\": 0\n      },\n      \"intent\": null,\n      \"objectives\": [\n        {\n          \"id\": \"throws\",\n          \"intent\": \"No throw $X.\",\n          \"shared\": false\n        }\n      ],\n      \"shared\": false,\n      \"prerequisites\": [],\n      \"notes\": [],\n      \"onTouch\": \"ratchet\",\n      \"ask\": \"hold\",\n      \"verdict\": \"ok\",\n      \"held\": [],\n      \"residue\": {\n        \"before\": {\n          \"throws\": 1\n        },\n        \"after\": {\n          \"throws\": 1\n        }\n      },\n      \"direction\": \"neutral\",\n      \"toward\": {},\n      \"holdouts\": {\n        \"total\": 1,\n        \"touched\": 1,\n        \"cap\": 5,\n        \"shown\": [\n          {\n            \"file\": \"src/a.ts\",\n            \"subject\": \"#44769c6d\",\n            \"objective\": \"throws\",\n            \"line\": 1,\n            \"message\": \"Dig.\"\n          }\n        ],\n        \"sector\": []\n      },\n      \"added\": [],\n      \"removed\": [],\n      \"conceded\": [],\n      \"ahead\": [],\n      \"onAhead\": \"advise\",\n      \"sentBack\": null,\n      \"entered\": [],\n      \"measures\": [],\n      \"belongsInSector\": [],\n      \"unmatchedOwns\": []\n    }\n  ],\n  \"unbirths\": [],\n  \"testsChecked\": \"unknown\",\n  \"ok\": true\n}\n",
+        "stderr": "",
+        "wrote": {}
+      }
+    ]
+  },
+  {
+    "name": "a link replaced by a file, and a hunk each algorithm puts elsewhere, under paydown",
+    "steps": [
+      {
+        "files": {
+          ".gitignore": "node_modules/\n",
+          "architecture.yaml": "resolve:\n  scopes:\n    - files: \"\"\n      language: typescript\n      options:\n        tsconfig: tsconfig.json\n  unresolved: off\ncampaigns:\n  no-throw:\n    title: A campaign\n    why: Because of the mud.\n    how: Dig.\n    scope:\n      - src/**\n    staleAfter: 14d\n    objectives:\n      throws:\n        intent: No throw $X.\n        holdout: match\n        match:\n          syntax:\n            pattern: throw $X\n        probes:\n          fires:\n            - path: src/a.ts\n              source: throw 1;\n    onTouch: paydown\ntree:\n  src/:\n    layout: open\n    children: {}\n",
+          "src/a.ts": "const d = 4;\nconst d = 4;\n\nconst a = 1;\nthrow 1;\n\n",
+          "src/l.ts": "a.ts",
+          "tsconfig.json": "{}\n"
+        },
+        "now": "2026-09-01T00:00:00Z",
+        "git": [
+          "init",
+          "-q",
+          "-b",
+          "main"
+        ],
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "objectives",
+          "clear",
+          "src"
+        ],
+        "status": 0,
+        "stdout": "no-throw/throws: 1 sector entered (scope); 1 holdout left.\n",
+        "stderr": "",
+        "wrote": {
+          ".architecture-campaigns/no-throw/plan.json": "{\n  \"version\": 2,\n  \"campaign\": \"no-throw\",\n  \"phases\": []\n}\n",
+          ".architecture-campaigns/no-throw/sectors/scope.json": "{\n  \"version\": 1,\n  \"campaign\": \"no-throw\",\n  \"sector\": \"scope\",\n  \"reached\": null,\n  \"since\": \"2026-09-01T00:00:00.000Z\",\n  \"attested\": [],\n  \"notes\": []\n}\n",
+          ".architecture-campaigns/no-throw/throws.json": "{\n  \"version\": 2,\n  \"campaign\": \"no-throw\",\n  \"objective\": \"throws\",\n  \"created\": \"2026-09-01T00:00:00.000Z\",\n  \"sectors\": {\n    \"scope\": {\n      \"entered\": \"2026-09-01T00:00:00.000Z\",\n      \"initial\": 1,\n      \"cleared\": 0,\n      \"closed\": 0,\n      \"lastCleared\": \"2026-09-01T00:00:00.000Z\",\n      \"holdouts\": [\n        \"src/a.ts##44769c6d\"\n      ]\n    }\n  },\n  \"concessions\": []\n}\n"
+        }
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "git": [
+          "add",
+          "-A"
+        ],
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "git": [
+          "commit",
+          "-q",
+          "--allow-empty",
+          "-m",
+          "feat: start"
+        ],
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "git": [
+          "update-index",
+          "--cacheinfo",
+          "120000,417ce6bd4ee0c0b5363301c19328c6ea3a3005ee,src/l.ts"
+        ],
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "git": [
+          "commit",
+          "-q",
+          "-m",
+          "chore: link"
+        ],
+        "wrote": {}
+      },
+      {
+        "files": {
+          "src/l.ts": "class A {\n  f() {\n    throw 2;\n  }\n}\n"
+        },
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "campaigns",
+          "status",
+          "--changed",
+          "src"
+        ],
+        "status": 1,
+        "stdout": "no-throw\n  scope — its objectives, 0 days here\n      throws — No throw $X.\n    in the files you touched, nearest your change (1 of 1; 2 in the sector):\n      src/l.ts#f:3  throws\n    this diff: +throws: src/l.ts#f#447d5832  back\n    onTouch: paydown — back\n    ask: paydown-optional — this diff edits no holdout; paydown is welcome in its own commit\n\nnot ok\n",
+        "stderr": "\nthe diff sends a sector back under its onTouch\n",
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "campaigns",
+          "status",
+          "--changed",
+          "--json",
+          "src"
+        ],
+        "status": 1,
+        "stdout": "{\n  \"version\": 1,\n  \"mode\": \"ledger\",\n  \"base\": null,\n  \"touched\": [\n    \"src/l.ts\"\n  ],\n  \"sectors\": [\n    {\n      \"campaign\": \"no-throw\",\n      \"sector\": \"scope\",\n      \"phase\": {\n        \"id\": null,\n        \"index\": 0,\n        \"of\": 0,\n        \"open\": false,\n        \"attested\": false,\n        \"since\": \"2026-09-01T00:00:00.000Z\"\n      },\n      \"judged\": {\n        \"id\": null,\n        \"index\": 0\n      },\n      \"intent\": null,\n      \"objectives\": [\n        {\n          \"id\": \"throws\",\n          \"intent\": \"No throw $X.\",\n          \"shared\": false\n        }\n      ],\n      \"shared\": false,\n      \"prerequisites\": [],\n      \"notes\": [],\n      \"onTouch\": \"paydown\",\n      \"ask\": \"paydown-optional\",\n      \"verdict\": \"back\",\n      \"held\": [],\n      \"residue\": {\n        \"before\": {\n          \"throws\": 1\n        },\n        \"after\": {\n          \"throws\": 2\n        }\n      },\n      \"direction\": \"back\",\n      \"toward\": {},\n      \"holdouts\": {\n        \"total\": 2,\n        \"touched\": 1,\n        \"cap\": 5,\n        \"shown\": [\n          {\n            \"file\": \"src/l.ts\",\n            \"subject\": \"f#447d5832\",\n            \"objective\": \"throws\",\n            \"line\": 3,\n            \"message\": \"Dig.\"\n          }\n        ],\n        \"sector\": []\n      },\n      \"added\": [\n        \"throws: src/l.ts#f#447d5832\"\n      ],\n      \"removed\": [],\n      \"conceded\": [],\n      \"ahead\": [],\n      \"onAhead\": \"advise\",\n      \"sentBack\": null,\n      \"entered\": [],\n      \"measures\": [],\n      \"belongsInSector\": [],\n      \"unmatchedOwns\": []\n    }\n  ],\n  \"unbirths\": [],\n  \"testsChecked\": \"unknown\",\n  \"ok\": false\n}\n",
+        "stderr": "\nthe diff sends a sector back under its onTouch\n",
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "campaigns",
+          "status",
+          "--changed",
+          "--base",
+          "HEAD",
+          "src"
+        ],
+        "status": 1,
+        "stdout": "no-throw\n  scope — its objectives, 0 days here\n      throws — No throw $X.\n    in the files you touched, nearest your change (1 of 1; 2 in the sector):\n      src/l.ts#f:3  throws\n    this diff: −throws: src/l.ts##44769c6d · +throws: src/l.ts#f#447d5832  neutral\n    onTouch: paydown — no-paydown\n    ask: paydown-required — this diff edits a holdout, so the sector must leave with fewer\n\nnot ok\n",
+        "stderr": "\nthe diff sends a sector back under its onTouch\n",
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "campaigns",
+          "status",
+          "--changed",
+          "--base",
+          "HEAD",
+          "--json",
+          "src"
+        ],
+        "status": 1,
+        "stdout": "{\n  \"version\": 1,\n  \"mode\": \"exact\",\n  \"base\": \"HEAD\",\n  \"touched\": [\n    \"src/l.ts\"\n  ],\n  \"sectors\": [\n    {\n      \"campaign\": \"no-throw\",\n      \"sector\": \"scope\",\n      \"phase\": {\n        \"id\": null,\n        \"index\": 0,\n        \"of\": 0,\n        \"open\": false,\n        \"attested\": false,\n        \"since\": \"2026-09-01T00:00:00.000Z\"\n      },\n      \"judged\": {\n        \"id\": null,\n        \"index\": 0\n      },\n      \"intent\": null,\n      \"objectives\": [\n        {\n          \"id\": \"throws\",\n          \"intent\": \"No throw $X.\",\n          \"shared\": false\n        }\n      ],\n      \"shared\": false,\n      \"prerequisites\": [],\n      \"notes\": [],\n      \"onTouch\": \"paydown\",\n      \"ask\": \"paydown-required\",\n      \"verdict\": \"no-paydown\",\n      \"held\": [],\n      \"residue\": {\n        \"before\": {\n          \"throws\": 2\n        },\n        \"after\": {\n          \"throws\": 2\n        }\n      },\n      \"direction\": \"neutral\",\n      \"toward\": {},\n      \"holdouts\": {\n        \"total\": 2,\n        \"touched\": 1,\n        \"cap\": 5,\n        \"shown\": [\n          {\n            \"file\": \"src/l.ts\",\n            \"subject\": \"f#447d5832\",\n            \"objective\": \"throws\",\n            \"line\": 3,\n            \"message\": \"Dig.\"\n          }\n        ],\n        \"sector\": []\n      },\n      \"added\": [\n        \"throws: src/l.ts#f#447d5832\"\n      ],\n      \"removed\": [\n        \"throws: src/l.ts##44769c6d\"\n      ],\n      \"conceded\": [],\n      \"ahead\": [],\n      \"onAhead\": \"advise\",\n      \"sentBack\": null,\n      \"entered\": [],\n      \"measures\": [],\n      \"belongsInSector\": [],\n      \"unmatchedOwns\": []\n    }\n  ],\n  \"unbirths\": [],\n  \"testsChecked\": \"unknown\",\n  \"ok\": false\n}\n",
+        "stderr": "\nthe diff sends a sector back under its onTouch\n",
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "git": [
+          "checkout",
+          "-q",
+          "main~1",
+          "--",
+          "src/l.ts"
+        ],
+        "wrote": {
+          "src/l.ts": "a.ts"
+        }
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "git": [
+          "commit",
+          "-q",
+          "-m",
+          "chore: no link"
+        ],
+        "wrote": {}
+      },
+      {
+        "files": {
+          "src/a.ts": "throw 1;\nconst d = 4;\nconst a = 1;\nconst a = 1;\nconst d = 4;\nconst b = 2;\n"
+        },
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "campaigns",
+          "status",
+          "--changed",
+          "src"
+        ],
+        "status": 1,
+        "stdout": "no-throw\n  scope — its objectives, 0 days here\n      throws — No throw $X.\n    in the files you touched, nearest your change (1 of 1; 1 in the sector):\n      src/a.ts#:1  throws\n    onTouch: paydown — no-paydown\n    ask: paydown-required — this diff edits a holdout, so the sector must leave with fewer\n\nnot ok\n",
+        "stderr": "\nthe diff sends a sector back under its onTouch\n",
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "campaigns",
+          "status",
+          "--changed",
+          "--json",
+          "src"
+        ],
+        "status": 1,
+        "stdout": "{\n  \"version\": 1,\n  \"mode\": \"ledger\",\n  \"base\": null,\n  \"touched\": [\n    \"src/a.ts\"\n  ],\n  \"sectors\": [\n    {\n      \"campaign\": \"no-throw\",\n      \"sector\": \"scope\",\n      \"phase\": {\n        \"id\": null,\n        \"index\": 0,\n        \"of\": 0,\n        \"open\": false,\n        \"attested\": false,\n        \"since\": \"2026-09-01T00:00:00.000Z\"\n      },\n      \"judged\": {\n        \"id\": null,\n        \"index\": 0\n      },\n      \"intent\": null,\n      \"objectives\": [\n        {\n          \"id\": \"throws\",\n          \"intent\": \"No throw $X.\",\n          \"shared\": false\n        }\n      ],\n      \"shared\": false,\n      \"prerequisites\": [],\n      \"notes\": [],\n      \"onTouch\": \"paydown\",\n      \"ask\": \"paydown-required\",\n      \"verdict\": \"no-paydown\",\n      \"held\": [],\n      \"residue\": {\n        \"before\": {\n          \"throws\": 1\n        },\n        \"after\": {\n          \"throws\": 1\n        }\n      },\n      \"direction\": \"neutral\",\n      \"toward\": {},\n      \"holdouts\": {\n        \"total\": 1,\n        \"touched\": 1,\n        \"cap\": 5,\n        \"shown\": [\n          {\n            \"file\": \"src/a.ts\",\n            \"subject\": \"#44769c6d\",\n            \"objective\": \"throws\",\n            \"line\": 1,\n            \"message\": \"Dig.\"\n          }\n        ],\n        \"sector\": []\n      },\n      \"added\": [],\n      \"removed\": [],\n      \"conceded\": [],\n      \"ahead\": [],\n      \"onAhead\": \"advise\",\n      \"sentBack\": null,\n      \"entered\": [],\n      \"measures\": [],\n      \"belongsInSector\": [],\n      \"unmatchedOwns\": []\n    }\n  ],\n  \"unbirths\": [],\n  \"testsChecked\": \"unknown\",\n  \"ok\": false\n}\n",
+        "stderr": "\nthe diff sends a sector back under its onTouch\n",
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "campaigns",
+          "status",
+          "--changed",
+          "--base",
+          "HEAD",
+          "src"
+        ],
+        "status": 1,
+        "stdout": "no-throw\n  scope — its objectives, 0 days here\n      throws — No throw $X.\n    in the files you touched, nearest your change (1 of 1; 1 in the sector):\n      src/a.ts#:1  throws\n    onTouch: paydown — no-paydown\n    ask: paydown-required — this diff edits a holdout, so the sector must leave with fewer\n\nnot ok\n",
+        "stderr": "\nthe diff sends a sector back under its onTouch\n",
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "campaigns",
+          "status",
+          "--changed",
+          "--base",
+          "HEAD",
+          "--json",
+          "src"
+        ],
+        "status": 1,
+        "stdout": "{\n  \"version\": 1,\n  \"mode\": \"exact\",\n  \"base\": \"HEAD\",\n  \"touched\": [\n    \"src/a.ts\"\n  ],\n  \"sectors\": [\n    {\n      \"campaign\": \"no-throw\",\n      \"sector\": \"scope\",\n      \"phase\": {\n        \"id\": null,\n        \"index\": 0,\n        \"of\": 0,\n        \"open\": false,\n        \"attested\": false,\n        \"since\": \"2026-09-01T00:00:00.000Z\"\n      },\n      \"judged\": {\n        \"id\": null,\n        \"index\": 0\n      },\n      \"intent\": null,\n      \"objectives\": [\n        {\n          \"id\": \"throws\",\n          \"intent\": \"No throw $X.\",\n          \"shared\": false\n        }\n      ],\n      \"shared\": false,\n      \"prerequisites\": [],\n      \"notes\": [],\n      \"onTouch\": \"paydown\",\n      \"ask\": \"paydown-required\",\n      \"verdict\": \"no-paydown\",\n      \"held\": [],\n      \"residue\": {\n        \"before\": {\n          \"throws\": 1\n        },\n        \"after\": {\n          \"throws\": 1\n        }\n      },\n      \"direction\": \"neutral\",\n      \"toward\": {},\n      \"holdouts\": {\n        \"total\": 1,\n        \"touched\": 1,\n        \"cap\": 5,\n        \"shown\": [\n          {\n            \"file\": \"src/a.ts\",\n            \"subject\": \"#44769c6d\",\n            \"objective\": \"throws\",\n            \"line\": 1,\n            \"message\": \"Dig.\"\n          }\n        ],\n        \"sector\": []\n      },\n      \"added\": [],\n      \"removed\": [],\n      \"conceded\": [],\n      \"ahead\": [],\n      \"onAhead\": \"advise\",\n      \"sentBack\": null,\n      \"entered\": [],\n      \"measures\": [],\n      \"belongsInSector\": [],\n      \"unmatchedOwns\": []\n    }\n  ],\n  \"unbirths\": [],\n  \"testsChecked\": \"unknown\",\n  \"ok\": false\n}\n",
+        "stderr": "\nthe diff sends a sector back under its onTouch\n",
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "git": [
+          "config",
+          "diff.algorithm",
+          "histogram"
+        ],
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "campaigns",
+          "status",
+          "--changed",
+          "src"
+        ],
+        "status": 1,
+        "stdout": "no-throw\n  scope — its objectives, 0 days here\n      throws — No throw $X.\n    in the files you touched, nearest your change (1 of 1; 1 in the sector):\n      src/a.ts#:1  throws\n    onTouch: paydown — no-paydown\n    ask: paydown-required — this diff edits a holdout, so the sector must leave with fewer\n\nnot ok\n",
+        "stderr": "\nthe diff sends a sector back under its onTouch\n",
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "campaigns",
+          "status",
+          "--changed",
+          "--json",
+          "src"
+        ],
+        "status": 1,
+        "stdout": "{\n  \"version\": 1,\n  \"mode\": \"ledger\",\n  \"base\": null,\n  \"touched\": [\n    \"src/a.ts\"\n  ],\n  \"sectors\": [\n    {\n      \"campaign\": \"no-throw\",\n      \"sector\": \"scope\",\n      \"phase\": {\n        \"id\": null,\n        \"index\": 0,\n        \"of\": 0,\n        \"open\": false,\n        \"attested\": false,\n        \"since\": \"2026-09-01T00:00:00.000Z\"\n      },\n      \"judged\": {\n        \"id\": null,\n        \"index\": 0\n      },\n      \"intent\": null,\n      \"objectives\": [\n        {\n          \"id\": \"throws\",\n          \"intent\": \"No throw $X.\",\n          \"shared\": false\n        }\n      ],\n      \"shared\": false,\n      \"prerequisites\": [],\n      \"notes\": [],\n      \"onTouch\": \"paydown\",\n      \"ask\": \"paydown-required\",\n      \"verdict\": \"no-paydown\",\n      \"held\": [],\n      \"residue\": {\n        \"before\": {\n          \"throws\": 1\n        },\n        \"after\": {\n          \"throws\": 1\n        }\n      },\n      \"direction\": \"neutral\",\n      \"toward\": {},\n      \"holdouts\": {\n        \"total\": 1,\n        \"touched\": 1,\n        \"cap\": 5,\n        \"shown\": [\n          {\n            \"file\": \"src/a.ts\",\n            \"subject\": \"#44769c6d\",\n            \"objective\": \"throws\",\n            \"line\": 1,\n            \"message\": \"Dig.\"\n          }\n        ],\n        \"sector\": []\n      },\n      \"added\": [],\n      \"removed\": [],\n      \"conceded\": [],\n      \"ahead\": [],\n      \"onAhead\": \"advise\",\n      \"sentBack\": null,\n      \"entered\": [],\n      \"measures\": [],\n      \"belongsInSector\": [],\n      \"unmatchedOwns\": []\n    }\n  ],\n  \"unbirths\": [],\n  \"testsChecked\": \"unknown\",\n  \"ok\": false\n}\n",
+        "stderr": "\nthe diff sends a sector back under its onTouch\n",
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "campaigns",
+          "status",
+          "--changed",
+          "--base",
+          "HEAD",
+          "src"
+        ],
+        "status": 1,
+        "stdout": "no-throw\n  scope — its objectives, 0 days here\n      throws — No throw $X.\n    in the files you touched, nearest your change (1 of 1; 1 in the sector):\n      src/a.ts#:1  throws\n    onTouch: paydown — no-paydown\n    ask: paydown-required — this diff edits a holdout, so the sector must leave with fewer\n\nnot ok\n",
+        "stderr": "\nthe diff sends a sector back under its onTouch\n",
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "campaigns",
+          "status",
+          "--changed",
+          "--base",
+          "HEAD",
+          "--json",
+          "src"
+        ],
+        "status": 1,
+        "stdout": "{\n  \"version\": 1,\n  \"mode\": \"exact\",\n  \"base\": \"HEAD\",\n  \"touched\": [\n    \"src/a.ts\"\n  ],\n  \"sectors\": [\n    {\n      \"campaign\": \"no-throw\",\n      \"sector\": \"scope\",\n      \"phase\": {\n        \"id\": null,\n        \"index\": 0,\n        \"of\": 0,\n        \"open\": false,\n        \"attested\": false,\n        \"since\": \"2026-09-01T00:00:00.000Z\"\n      },\n      \"judged\": {\n        \"id\": null,\n        \"index\": 0\n      },\n      \"intent\": null,\n      \"objectives\": [\n        {\n          \"id\": \"throws\",\n          \"intent\": \"No throw $X.\",\n          \"shared\": false\n        }\n      ],\n      \"shared\": false,\n      \"prerequisites\": [],\n      \"notes\": [],\n      \"onTouch\": \"paydown\",\n      \"ask\": \"paydown-required\",\n      \"verdict\": \"no-paydown\",\n      \"held\": [],\n      \"residue\": {\n        \"before\": {\n          \"throws\": 1\n        },\n        \"after\": {\n          \"throws\": 1\n        }\n      },\n      \"direction\": \"neutral\",\n      \"toward\": {},\n      \"holdouts\": {\n        \"total\": 1,\n        \"touched\": 1,\n        \"cap\": 5,\n        \"shown\": [\n          {\n            \"file\": \"src/a.ts\",\n            \"subject\": \"#44769c6d\",\n            \"objective\": \"throws\",\n            \"line\": 1,\n            \"message\": \"Dig.\"\n          }\n        ],\n        \"sector\": []\n      },\n      \"added\": [],\n      \"removed\": [],\n      \"conceded\": [],\n      \"ahead\": [],\n      \"onAhead\": \"advise\",\n      \"sentBack\": null,\n      \"entered\": [],\n      \"measures\": [],\n      \"belongsInSector\": [],\n      \"unmatchedOwns\": []\n    }\n  ],\n  \"unbirths\": [],\n  \"testsChecked\": \"unknown\",\n  \"ok\": false\n}\n",
+        "stderr": "\nthe diff sends a sector back under its onTouch\n",
         "wrote": {}
       }
     ]

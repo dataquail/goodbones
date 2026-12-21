@@ -3,8 +3,8 @@ import * as path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { manifestJsonSchema } from "@goodbones/core";
-import { Ajv2020 } from "ajv/dist/2020.js";
-import { describe, expect, it } from "vitest";
+import { Ajv2020, type ValidateFunction } from "ajv/dist/2020.js";
+import { beforeAll, describe, expect, it } from "vitest";
 import { parse } from "yaml";
 
 import { CampaignsManifest } from "./spec.js";
@@ -23,30 +23,33 @@ import { CampaignsManifest } from "./spec.js";
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../..");
 const committed = path.join(root, "packages/core/schema/architecture.schema.json");
 
-const composedJsonSchema = () => manifestJsonSchema({ extensions: [CampaignsManifest.fields] });
-
-const validator = () => {
-  const ajv = new Ajv2020({ allErrors: true, strict: false });
-
-  return ajv.compile(composedJsonSchema());
-};
-
 describe("the composed manifest JSON Schema", () => {
+  // Made once, before any test's clock starts. Compiling is most of this
+  // file's work, and tests here start together, so each one's time counts
+  // every other's: compiled per test, it came past the timeout on a busy CI
+  // runner.
+  let composed: ReturnType<typeof manifestJsonSchema>;
+  let validate: ValidateFunction;
+
+  beforeAll(() => {
+    composed = manifestJsonSchema({ extensions: [CampaignsManifest.fields] });
+    validate = new Ajv2020({ allErrors: true, strict: false }).compile(composed);
+  });
+
   // The committed file is what the docs site publishes and what an editor
   // fetches. It is generated, and this is what says when it is stale.
   it("is what packages/core/schema/architecture.schema.json holds", () => {
-    const expected = `${JSON.stringify(composedJsonSchema(), null, 2)}\n`;
+    const expected = `${JSON.stringify(composed, null, 2)}\n`;
     expect(readFileSync(committed, "utf8")).toBe(expected);
   });
 
   it("validates this repository's own manifest, campaigns and all", () => {
-    const validate = validator();
     const manifest: unknown = parse(readFileSync(path.join(root, "architecture.yaml"), "utf8"));
     expect(validate(manifest), JSON.stringify(validate.errors, null, 2)).toBe(true);
   });
 
   it("names the recursive detector beside the core's recursive node", () => {
-    const schema = composedJsonSchema() as { $defs: Record<string, unknown> };
+    const schema = composed as { $defs: Record<string, unknown> };
     expect(Object.keys(schema.$defs).sort()).toEqual([
       "Detector",
       "Include",
@@ -251,8 +254,6 @@ describe("the composed manifest JSON Schema", () => {
   };
 
   it("validates the campaign examples, and a ledger path", () => {
-    const validate = validator();
-
     const manifest = {
       resolve: { scopes: [{ files: "", language: "typescript" }] },
       ledger: ".architecture-campaigns",
@@ -264,7 +265,6 @@ describe("the composed manifest JSON Schema", () => {
   });
 
   it("rejects a misspelled term key, a duration in the wrong shape, and the family's first shape", () => {
-    const validate = validator();
     const base = { resolve: { scopes: [{ files: "", language: "typescript" }] }, tree: {} };
     const first = campaigns["react-class-components"];
 

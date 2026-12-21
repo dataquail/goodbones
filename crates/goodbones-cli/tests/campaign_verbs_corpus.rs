@@ -101,7 +101,7 @@ fn git(root: &Path, step: &Value) {
     assert!(done.status.success(), "{step}\n{done:?}");
 }
 
-/// The folder a base tree is laid out in is named at random.
+/// The folder a base tree is laid out in is named at random, and the tree is `tree` inside it.
 fn without_base_folder(said: &str) -> String {
     const NAME: &str = "/goodbones-base-";
     let mut out = String::new();
@@ -111,6 +111,7 @@ fn without_base_folder(said: &str) -> String {
         out.push_str(before.trim_end_matches(path));
         out.push_str("<base>");
         rest = after.trim_start_matches(|one: char| one.is_ascii_alphanumeric());
+        rest = rest.strip_prefix("/tree").unwrap_or(rest);
     }
     out + rest
 }

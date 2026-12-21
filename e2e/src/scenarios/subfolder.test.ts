@@ -254,5 +254,18 @@ describe("a manifest in a subfolder", { concurrent: false }, () => {
       ["start", { throws: 1, knex: 1 }, true],
       ["concede", { throws: 2, knex: 1 }, false],
     ]);
+
+    // The same history whatever the person running it has set git's log to: the
+    // root commit lists its files, and so changes the plan.
+    for (const [key, value] of [
+      ["log.showRoot", "false"],
+      ["log.showSignature", "true"],
+      ["i18n.logOutputEncoding", "ISO-8859-1"],
+    ] as const) {
+      git("config", key, value);
+      const again = inside("app", ["campaigns", "history", "--json"]);
+      expect(JSON.parse(again.stdout), `${key}=${value}`).toEqual(JSON.parse(run.stdout));
+      git("config", "--unset", key);
+    }
   });
 });

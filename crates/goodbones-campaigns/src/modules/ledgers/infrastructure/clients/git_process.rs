@@ -53,6 +53,18 @@ pub const DIFF: [&str; 16] = [
     "-l1000",
 ];
 
+/// How it prints a log, likewise. `log.showRoot=false` would list no files for the root commit,
+/// `log.showSignature=true` would put a line about a signed commit among the files of the one
+/// before it, and `i18n.logOutputEncoding` would re-encode a subject that is read here as UTF-8.
+pub const LOG: [&str; 6] = [
+    "-c",
+    "log.showRoot=true",
+    "-c",
+    "log.showSignature=false",
+    "log",
+    "--encoding=UTF-8",
+];
+
 /// `git`, in `dir`, taking no lock it can do without.
 pub fn git(dir: &str) -> Command {
     let mut command = Command::new("git");

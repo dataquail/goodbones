@@ -91,6 +91,12 @@ const DIFF = [
   "-l1000",
 ];
 
+// How it prints a log, likewise. `log.showRoot=false` would list no files for
+// the root commit, `log.showSignature=true` would put a line about a signed
+// commit among the files of the one before it, and `i18n.logOutputEncoding`
+// would re-encode a subject that is read here as UTF-8.
+const LOG = ["-c", "log.showRoot=true", "-c", "log.showSignature=false", "log", "--encoding=UTF-8"];
+
 const git = (repoRoot: string, args: ReadonlyArray<string>): string =>
   execFileSync("git", [...PATHS, ...args], {
     cwd: repoRoot,
@@ -312,7 +318,7 @@ export const commitsTouching = (
   const range = since === null ? [] : [`${commitOf(repoRoot, since)}..HEAD`];
 
   const log = git(repoRoot, [
-    "log",
+    ...LOG,
     "--relative",
     "--reverse",
     "--format=%x00%H%x09%aI%x09%s",

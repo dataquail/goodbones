@@ -103,6 +103,60 @@ describe("makeGitClientLive", { concurrent: false }, () => {
     expect(() => git.commitsTouching(["ledgers"], "no-such-ref")).toThrow();
   });
 
+  it("reads one log, whatever the person running it has set git to", () => {
+    const root = repository();
+    const git = gitIn(root);
+    writeFileSync(path.join(root, "ledgers/x.json"), '{"x":1}\n');
+    git("add", ".");
+    git("commit", "-q", "-m", "café");
+    writeFileSync(path.join(root, "ledgers/x.json"), '{"x":2}\n');
+    git("add", ".");
+
+    // The last commit is signed with a key made for the test, so that
+    // `log.showSignature` has a signature to show. ssh-keygen is what makes
+    // one; where it is absent the commit is left unsigned and that setting is
+    // read over a log with no signature in it.
+    const key = path.join(folder("goodbones-key-"), "key");
+    let signs: ReadonlyArray<string> = [];
+
+    try {
+      execFileSync("ssh-keygen", ["-q", "-t", "ed25519", "-N", "", "-C", "", "-f", key], {
+        stdio: "ignore",
+      });
+      const signers = path.join(path.dirname(key), "allowed");
+      const publicKey = readFileSync(`${key}.pub`, "utf8").trim();
+      writeFileSync(signers, `a@example.com ${publicKey}\n`);
+      git("config", "gpg.format", "ssh");
+      git("config", "user.signingkey", key);
+      git("config", "gpg.ssh.allowedSignersFile", signers);
+      signs = ["-S"];
+    } catch {
+      // no ssh-keygen here
+    }
+
+    git("commit", "-q", ...signs, "-m", "signed");
+
+    if (signs.length > 0) expect(git("log", "-1", "--format=%G?")).toBe("G");
+
+    const client = makeGitClientLive(root);
+    const plain = client.commitsTouching(["ledgers"], null);
+    expect(plain.map((one) => [one.subject, one.files])).toEqual([
+      ["first", ["ledgers/x.json"]],
+      ["café", ["ledgers/x.json"]],
+      ["signed", ["ledgers/x.json"]],
+    ]);
+
+    for (const [key, value] of [
+      ["log.showRoot", "false"],
+      ["log.showSignature", "true"],
+      ["i18n.logOutputEncoding", "ISO-8859-1"],
+    ] as const) {
+      git("config", key, value);
+      expect(client.commitsTouching(["ledgers"], null), `${key}=${value}`).toEqual(plain);
+      git("config", "--unset", key);
+    }
+  });
+
   it("reads the tree at a ref as a file system", () => {
     const root = repository();
     const tree = makeGitClientLive(root).fileSystemAt("HEAD");

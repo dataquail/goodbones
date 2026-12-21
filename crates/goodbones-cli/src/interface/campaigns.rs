@@ -247,6 +247,20 @@ struct HistoryDocument<'a> {
     rows: &'a [HistoryRow],
 }
 
+/// What is said on stderr beside the answer, which `--json` keeps off stdout: each tree the nudge
+/// read that held no manifest.
+pub fn remarks(answer: &CampaignAnswer<'_>) -> Vec<String> {
+    let CampaignAnswer::Nudged(_, _, unmanifested) = answer else {
+        return Vec::new();
+    };
+    unmanifested
+        .iter()
+        .map(|at| {
+            format!("note: the tree at {at} holds no manifest, so it is read as a base with no campaigns.")
+        })
+        .collect()
+}
+
 pub fn render(answer: &CampaignAnswer<'_>, json: bool) -> String {
     lines(&match answer {
         CampaignAnswer::NoCampaigns => vec!["this policy declares no campaigns.".to_owned()],
@@ -267,8 +281,8 @@ pub fn render(answer: &CampaignAnswer<'_>, json: bool) -> String {
             let views: Vec<Vec<String>> = views.iter().map(render_sector_view).collect();
             views.join(&String::new())
         }
-        CampaignAnswer::Nudged(nudge, _) if json => return json_document(nudge),
-        CampaignAnswer::Nudged(nudge, now) => render_nudge(nudge, *now),
+        CampaignAnswer::Nudged(nudge, _, _) if json => return json_document(nudge),
+        CampaignAnswer::Nudged(nudge, now, _) => render_nudge(nudge, *now),
         // One document per campaign.
         CampaignAnswer::History(all) if json => {
             let documents = all.iter().map(|(rule, rows)| {

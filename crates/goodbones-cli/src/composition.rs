@@ -168,17 +168,18 @@ fn load_policy_running<'h>(
 
 /// The campaigns evaluated over another tree on disk, at `root`, through the policy it holds: the
 /// packs, the file system and the walker are built over it, so nothing there is read from here. A
-/// tree that holds no manifest has no campaigns, and the nudge judges each as added since it.
+/// tree that holds no manifest is `None`: it has no campaigns, and the nudge judges each as added
+/// since it.
 pub fn evaluate_base_tree(
     host: &Host<'_>,
     root: &str,
     roots: &[String],
-) -> Result<BaseSide, CliFailure> {
+) -> Result<Option<BaseSide>, CliFailure> {
     let file_system = FileSystemLive::new(root);
     if !holds_manifest(host.config.as_deref(), |name| {
         file_system.exists(&resolve(root, name))
     }) {
-        return Ok(BaseSide::of(&[]));
+        return Ok(None);
     }
     let packs = packs(&file_system);
     let languages = packs.languages();
@@ -211,7 +212,7 @@ pub fn evaluate_base_tree(
         Some(family) => tree.campaigns(family)?,
         None => Vec::new(),
     };
-    Ok(BaseSide::of(&evaluations))
+    Ok(Some(BaseSide::of(&evaluations)))
 }
 
 /// A manifest the host holds as a value, as if it were `architecture.yaml`. It has no file for a

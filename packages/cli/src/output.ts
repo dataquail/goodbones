@@ -17,5 +17,11 @@ export const report = (lines: ReadonlyArray<string>): Effect.Effect<void> =>
     for (const line of lines) process.stdout.write(`${line}\n`);
   });
 
+// A line beside the answer, on stderr, so `--json` keeps stdout one document.
+export const remark = (line: string): Effect.Effect<void> =>
+  Effect.sync(() => {
+    process.stderr.write(`${line}\n`);
+  });
+
 export const count = (n: number, noun: string, plural = `${noun}s`): string =>
   `${String(n)} ${n === 1 ? noun : plural}`;

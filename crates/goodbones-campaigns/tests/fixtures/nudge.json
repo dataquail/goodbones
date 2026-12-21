@@ -4879,7 +4879,7 @@
         ],
         "status": 0,
         "stdout": "nothing you touched is under a campaign (1 file in the diff).\n",
-        "stderr": "",
+        "stderr": "note: the tree at HEAD holds no manifest, so it is read as a base with no campaigns.\n",
         "wrote": {}
       },
       {
@@ -4894,7 +4894,7 @@
         ],
         "status": 0,
         "stdout": "nothing you touched is under a campaign (1 file in the diff).\n",
-        "stderr": "",
+        "stderr": "note: the tree at main holds no manifest, so it is read as a base with no campaigns.\n",
         "wrote": {}
       },
       {

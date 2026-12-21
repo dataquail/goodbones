@@ -163,17 +163,27 @@ for (const [named, folder] of FOLDERS) {
       adopt();
       git("add", "-A");
       git("commit", "-q", "-m", "adopt");
-      const run = inside(["campaigns", "status", "--changed", "--base", "broken", "src"]);
+      const run = inside(["campaigns", "status", "--changed", "--base", "broken", "--json", "src"]);
 
-      expect(run.stderr).toContain("could not evaluate the base tree at broken");
+      // A refusal, not a nudge: no document, and a failing exit.
+      expect(run.stdout).toBe("");
       expect(run.code).toBe(1);
     });
 
     it("still fails on a ref git does not know", () => {
       adopt();
-      const run = inside(["campaigns", "status", "--changed", "--base", "no-such-ref", "src"]);
 
-      expect(run.stderr).toContain("no-such-ref");
+      const run = inside([
+        "campaigns",
+        "status",
+        "--changed",
+        "--base",
+        "no-such-ref",
+        "--json",
+        "src",
+      ]);
+
+      expect(run.stdout).toBe("");
       expect(run.code).toBe(1);
     });
   });

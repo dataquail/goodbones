@@ -217,7 +217,7 @@
     "packages/campaigns/src/modules/ledgers/infrastructure/clients/base-sides.client-live": {
       "entered": "2026-10-25T14:51:01.887Z",
       "initial": 28,
-      "recorded": 86,
+      "recorded": 92,
       "improved": 0,
       "closed": null,
       "lastImproved": "2026-10-25T14:51:01.887Z"
@@ -225,7 +225,7 @@
     "packages/campaigns/src/modules/ledgers/infrastructure/clients/git.client-live": {
       "entered": "2026-10-25T14:51:01.887Z",
       "initial": 203,
-      "recorded": 350,
+      "recorded": 417,
       "improved": 0,
       "closed": null,
       "lastImproved": "2026-10-25T14:51:01.887Z"
@@ -391,6 +391,22 @@
       "from": 68,
       "to": 86,
       "reason": "A base side that cannot be written is not kept, rather than failing the nudge, and one is renamed into place so that none is read half written (second review of #243)."
+    },
+    {
+      "sector": "packages/campaigns/src/modules/ledgers/infrastructure/clients/git.client-live",
+      "at": "2026-12-21T15:20:26.014Z",
+      "by": "zweidenbach@gmail.com",
+      "from": 350,
+      "to": 417,
+      "reason": "A base tree's node_modules is laid out entry by entry, in every folder of the tree, so that a workspace package's link leads into the base tree and not the checkout (#244)."
+    },
+    {
+      "sector": "packages/campaigns/src/modules/ledgers/infrastructure/clients/base-sides.client-live",
+      "at": "2026-12-21T15:20:28.267Z",
+      "by": "zweidenbach@gmail.com",
+      "from": 86,
+      "to": 92,
+      "reason": "A kept base side is named by a generation, so that none kept before a workspace package resolved into the base tree is read (#244)."
     }
   ]
 }

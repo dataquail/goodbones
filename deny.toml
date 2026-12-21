@@ -1,5 +1,8 @@
-# cargo-deny (>= 0.22): licences, advisories, bans and sources for the Rust workspace under
-# crates/. `pnpm run lint:deny:rust` runs it, and `check:rust` runs that.
+# cargo-deny 0.22.2, the version CI installs: licences, advisories, bans and sources for the Rust
+# workspace under crates/. `pnpm run lint:deny:rust` checks bans, licences and sources with no
+# network, and `check:rust` runs it. `pnpm run lint:advisories:rust` checks advisories
+# against the RustSec database, which moves without this repository changing, so CI runs it as a
+# job of its own that gates nothing.
 #
 # Who may depend on whom inside the workspace is not said here: that is the `cargo` family's job in
 # crates/architecture.yaml, and one place says it. So no ban below carries `wrappers`.
@@ -9,6 +12,8 @@ all-features = true
 
 [advisories]
 ignore = []
+# A yanked crate fails the advisories job rather than passing as a warning.
+yanked = "deny"
 
 [licenses]
 # Exactly the licences the dependency tree uses, read with every feature on. A new licence is

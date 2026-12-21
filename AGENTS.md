@@ -593,8 +593,16 @@ goodbones-cargo --test schema`. A family adds a field to a tree node through
   build needs a C compiler. A host that lives long keeps one `Quarantine` and gives it to every
   `JsEngine`, or a module stuck in a built-in costs it a thread per load.
 - **Commands.** `pnpm run check:rust` runs rustfmt's check, a refusal of any inner `#![allow]`, clippy over every target with
-  warnings denied, the tests, and the crates' own policy, all with `--locked`; `precommit` runs it
+  warnings denied, the tests, and the crates' own policy, all with `--locked`, then cargo-deny; `precommit` runs it
   after the Nx targets, and CI's `rust` job runs it on every pull request and on `main`. `cargo fmt` fixes formatting.
+- **`deny.toml` is the supply chain's policy**, run by `pnpm run lint:deny:rust`, which is
+  `cargo deny --log-level error check` (the level keeps the duplicate-version warnings quiet): no
+  advisory ignored, a licence allowlist of exactly what the tree uses (a new licence is added,
+  with the crate that needs it, by the change that first does, and an unused one fails), no
+  wildcard version, no `openssl`, `openssl-sys` or `native-tls`, and crates.io only. Who may
+  depend on whom is the `cargo` family's job in `crates/architecture.yaml`, not `deny.toml`'s.
+  Install it with `cargo install --locked cargo-deny@0.22.2`, the version CI pins; the advisory
+  check fetches its database, so it needs the network.
 - **Rust is keg-only on the maintainer's machine**: put `/opt/homebrew/opt/rustup/bin` first on
   `PATH` before anything that runs cargo, including the pre-commit hook.
 - **Conventions.** The toolchain is pinned in `rust-toolchain.toml`, edition 2024.

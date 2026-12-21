@@ -126,6 +126,12 @@ jobs:
         with:
           shared-key: rust
 
+      # A prebuilt binary at the version deny.toml is written for, so there is nothing to compile.
+      - name: Install cargo-deny
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-deny@0.22.2
+
       - name: Check the Rust workspace
         run: pnpm run check:rust
 

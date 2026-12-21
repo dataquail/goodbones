@@ -1,0 +1,42 @@
+# cargo-deny (>= 0.22): licences, advisories, bans and sources for the Rust workspace under
+# crates/. `pnpm run lint:deny:rust` runs it, and `check:rust` runs that.
+#
+# Who may depend on whom inside the workspace is not said here: that is the `cargo` family's job in
+# crates/architecture.yaml, and one place says it. So no ban below carries `wrappers`.
+
+[graph]
+all-features = true
+
+[advisories]
+ignore = []
+
+[licenses]
+# Exactly the licences the dependency tree uses, read with every feature on. A new licence is
+# added by the change that first needs it, with a comment naming the crate; an allowance nothing
+# uses fails the run, as an unused allowance in crates/architecture.yaml does.
+allow = [
+  "MIT",
+  "Apache-2.0",
+  "Apache-2.0 WITH LLVM-exception",
+  "Unicode-3.0",
+  "Zlib",
+]
+unused-allowed-license = "deny"
+confidence-threshold = 0.93
+
+[licenses.private]
+ignore = true
+
+[bans]
+multiple-versions = "warn"
+wildcards = "deny"
+allow-wildcard-paths = true
+deny = [
+  { crate = "openssl", reason = "The engine has no business with TLS; openssl drags a system library into every build." },
+  { crate = "openssl-sys", reason = "The engine has no business with TLS; openssl drags a system library into every build." },
+  { crate = "native-tls", reason = "The engine has no business with TLS; native-tls is openssl on Linux." },
+]
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"

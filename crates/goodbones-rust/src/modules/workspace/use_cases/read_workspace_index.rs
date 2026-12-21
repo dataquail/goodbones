@@ -773,7 +773,6 @@ fn patches_from(
         .collect()
 }
 
-/// Reads the index from the manifest at `manifest` (repo-relative).
 /// The crates the walk found, each with its dependencies placed and its targets' module trees
 /// read.
 fn crates_of(
@@ -909,6 +908,7 @@ fn places_of(crates: &[Crate]) -> HashMap<String, Place> {
     places
 }
 
+/// Reads the index from the manifest at `manifest` (repo-relative).
 pub fn read_workspace_index_use_case(
     fs: &dyn FileSystem,
     manifest: &str,

@@ -71,6 +71,7 @@ fn js_number_of(text: &str) -> Option<f64> {
         .or_else(|| radix("0o", 8))
         .or_else(|| radix("0b", 2))
     {
+        // Past 2^53 this rounds as `Number` does, but the radix parse is not yet `Number`'s (#267).
         return Some(value as f64);
     }
     let unsigned = trimmed.trim_start_matches(['+', '-']);

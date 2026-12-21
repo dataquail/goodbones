@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdtempSync, realpathSync, rmSync, symlinkSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import * as path from "node:path";
 
@@ -71,11 +71,39 @@ export const gitPathsOf = (
   }
 };
 
+// The commit a ref names, found first so that git is given the sha alone: a
+// name that starts with `-` is read as an option, and a branch may hold any
+// character a shell acts on. Only a short sha, which a blob or a tree may
+// share, is asked for again as a commit: the hint's brace would close
+// `HEAD@{2`, and `:/text^{commit}` is a search for that very text.
+export const commitOf = (repoRoot: string, ref: string): string => {
+  const objectOf = (name: string): string | null => {
+    try {
+      const found = git(repoRoot, ["rev-parse", "--verify", "--quiet", name]).trim();
+
+      return /^[0-9a-f]+$/.test(found) ? found : null;
+    } catch {
+      return null;
+    }
+  };
+
+  const short = /^[0-9a-f]{4,}$/i.test(ref) ? ref : null;
+  const named = /^(-|$)/.test(ref) ? null : (objectOf(ref) ?? short);
+  const commit = named === null ? null : objectOf(`${named}^{commit}`);
+
+  if (commit === null) throw new Error(`"${ref}" names no commit here`);
+
+  return commit;
+};
+
 // The diff of the working tree against `base` (or HEAD), untracked files
 // included as added whole.
 export const readDiff = (repoRoot: string, base: string | null): Diff => {
-  const against = base ?? "HEAD";
-  const parsed = parseDiff(git(repoRoot, ["diff", "-U0", "--no-color", "--no-ext-diff", against]));
+  const against = commitOf(repoRoot, base ?? "HEAD");
+
+  const parsed = parseDiff(
+    git(repoRoot, ["diff", "-U0", "--no-color", "--no-ext-diff", against, "--"]),
+  );
 
   const untracked = git(repoRoot, ["ls-files", "--others", "--exclude-standard"])
     .split("\n")
@@ -96,48 +124,53 @@ export const readDiff = (repoRoot: string, base: string | null): Diff => {
   };
 };
 
-// A file's text as it was at `ref`, or `null` when it did not exist there.
-export const textAt = (repoRoot: string, ref: string, file: string): string | null => {
-  try {
-    return git(repoRoot, ["show", `${ref}:${file}`]);
-  } catch {
-    return null;
-  }
+// A program run for what it writes. Its own words are in what is thrown when
+// it fails. GNU tar would add what `TAR_OPTIONS` holds to its arguments.
+const run = (program: string, args: ReadonlyArray<string>, cwd: string): void => {
+  execFileSync(program, args, {
+    cwd,
+    env: { ...gitEnv(), TAR_OPTIONS: undefined },
+    stdio: ["ignore", "ignore", "pipe"],
+    maxBuffer: 256 * 1024 * 1024,
+  });
 };
-
-export const commitOf = (repoRoot: string, ref: string): string =>
-  git(repoRoot, ["rev-parse", ref]).trim();
 
 // The tree at `ref`, materialized in a temporary directory with the
 // repository's `node_modules` linked beside it, so the packs resolve as
 // they would in the checkout. The exact mode of the nudge evaluates it
-// whole; the caller disposes of it.
+// whole; the caller disposes of it. git writes the archive to a file and tar
+// reads it, rather than one piped to the other: no shell sees the ref, and
+// either program's failure is seen.
 export const materializeTree = (
   repoRoot: string,
   ref: string,
 ): { readonly root: string; readonly dispose: () => void } => {
-  const root = realpathSync(mkdtempSync(path.join(tmpdir(), "goodbones-base-")));
-  execFileSync(
-    "sh",
-    ["-c", `git archive ${JSON.stringify(ref)} | tar -x -C ${JSON.stringify(root)}`],
-    {
-      cwd: repoRoot,
-      env: gitEnv(),
-      stdio: ["ignore", "ignore", "ignore"],
-    },
-  );
-  const modules = path.join(repoRoot, "node_modules");
+  const commit = commitOf(repoRoot, ref);
+  const folder = realpathSync(mkdtempSync(path.join(tmpdir(), "goodbones-base-")));
+  const root = path.join(folder, "tree");
+  const archive = path.join(folder, "tree.tar");
 
-  if (existsSync(modules) && !existsSync(path.join(root, "node_modules"))) {
-    symlinkSync(modules, path.join(root, "node_modules"), "dir");
+  const dispose = (): void => {
+    rmSync(folder, { recursive: true, force: true });
+  };
+
+  try {
+    mkdirSync(root);
+    run("git", ["archive", "--format=tar", `--output=${archive}`, commit], repoRoot);
+    // Named relative to the tree: some tars read `C:` as a host.
+    run("tar", ["-x", "-f", "../tree.tar"], root);
+    rmSync(archive);
+    const modules = path.join(repoRoot, "node_modules");
+
+    if (existsSync(modules) && !existsSync(path.join(root, "node_modules"))) {
+      symlinkSync(modules, path.join(root, "node_modules"), "dir");
+    }
+  } catch (cause) {
+    dispose();
+    throw cause;
   }
 
-  return {
-    root,
-    dispose: () => {
-      rmSync(root, { recursive: true, force: true });
-    },
-  };
+  return { root, dispose };
 };
 
 // The commits that touched any of these paths, oldest first.
@@ -146,7 +179,7 @@ export const commitsTouching = (
   paths: ReadonlyArray<string>,
   since: string | null,
 ): ReadonlyArray<Commit> => {
-  const range = since === null ? [] : [`${since}..HEAD`];
+  const range = since === null ? [] : [`${commitOf(repoRoot, since)}..HEAD`];
 
   const log = git(repoRoot, [
     "log",
@@ -176,29 +209,39 @@ export const commitsTouching = (
 };
 
 // The tree at `ref`, read as the core reads any file. A path absent there
-// does not exist, reads as `null` and lists nothing.
-export const fileSystemAt = (repoRoot: string, ref: string): FileSystem => ({
-  exists: (file) => {
-    try {
-      git(repoRoot, ["cat-file", "-e", `${ref}:${file}`]);
+// does not exist, reads as `null` and lists nothing, and so does every path
+// where the ref names no commit. The ref is resolved once, at the first read.
+export const fileSystemAt = (repoRoot: string, ref: string): FileSystem => {
+  let commit: string | null | undefined;
 
-      return true;
-    } catch {
-      return false;
-    }
-  },
-  readText: (file) => textAt(repoRoot, ref, file),
-  list: (dir) => {
+  const ask = (command: ReadonlyArray<string>, file: string): string | null => {
     try {
-      return git(repoRoot, ["ls-tree", "--name-only", `${ref}:${dir}`])
+      if (commit === undefined) {
+        commit = null;
+        commit = commitOf(repoRoot, ref);
+      }
+
+      return commit === null ? null : git(repoRoot, [...command, `${commit}:${file}`]);
+    } catch {
+      return null;
+    }
+  };
+
+  return {
+    exists: (file) => ask(["cat-file", "-e"], file) !== null,
+    readText: (file) => ask(["show"], file),
+    list: (dir) =>
+      (ask(["ls-tree", "--name-only"], dir) ?? "")
         .split("\n")
         .filter((one) => one !== "")
-        .sort();
-    } catch {
-      return [];
-    }
-  },
-});
+        .sort(),
+  };
+};
+
+// A file's text as it was at `ref`, or `null` when it did not exist there.
+// Several files of one ref are read through one `fileSystemAt`.
+export const textAt = (repoRoot: string, ref: string, file: string): string | null =>
+  fileSystemAt(repoRoot, ref).readText(file);
 
 // The author of a concession: `--by`, else git's user.email, else the
 // GIT_AUTHOR_EMAIL the environment carries. Without one the record is

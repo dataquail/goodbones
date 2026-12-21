@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import * as path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -360,6 +360,34 @@ describe(
       }
     });
 
+    it("answers for a base whose branch name is shell code, and runs none of it", async () => {
+      const branch = "x$(touch${IFS}PROBE)";
+      git("branch", branch);
+      const named = await nudge("--base", branch);
+      const plain = await nudge("--base", "HEAD");
+
+      expect(named.todo).toEqual(plain.todo);
+      expect(named.todo.verdict).toBe("back");
+      expect(existsSync(path.join(root, "PROBE"))).toBe(false);
+    });
+
+    it("fails on a ref that names no commit, as text and as JSON", async () => {
+      for (const json of [[], ["--json"]]) {
+        for (const ref of ["no-such-ref", "-R"]) {
+          for (const verb of [
+            ["status", "--changed", "--base", ref],
+            ["history", "--since", ref],
+          ]) {
+            const run = await capture(campaigns(await policyAt(), ["src"], [...verb, ...json]));
+
+            expect(Exit.isFailure(run.exit), verb.join(" ")).toBe(true);
+            expect(run.failure).toContain(`"${ref}" names no commit here`);
+            expect(run.output).toBe("");
+          }
+        }
+      }
+    });
+
     it("lets a rise the branch conceded through in the exact mode, and names it", async () => {
       for (const objective of ["no-routes", "lines"]) {
         const conceded = await capture(
@@ -407,6 +435,20 @@ describe(
       expect(text).toContain("conceded on this branch, in the ledger: no-routes: more-routes.ts");
       expect(text).toContain("lines: 9 → 13 (recorded 13, tolerance 2)  conceded");
       expect(text).toContain("onTouch: ratchet — ok");
+    });
+
+    it("names a deleted sector by its marker, whichever way the base is named", async () => {
+      write("src/pay/sector.ts", 'export const sector = { name: "payments" };\n');
+      commit("payments arrives");
+      rmSync(path.join(root, "src/pay/sector.ts"));
+
+      for (const base of ["HEAD", ":/payments arrives"]) {
+        const run = await capture(
+          campaigns(await policyAt(), ["src"], ["status", "--changed", "--base", base, "--json"]),
+        );
+
+        expect(JSON.parse(run.output), base).toMatchObject({ unbirths: [{ sector: "payments" }] });
+      }
     });
   },
 );

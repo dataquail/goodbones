@@ -102,10 +102,16 @@ impl GitClient for GitLive {
             let sha = !found.is_empty() && found.bytes().all(|one| one.is_ascii_hexdigit());
             sha.then(|| found.to_owned())
         };
-        // The name first and then its commit: `:/text^{commit}` would look for that very text.
-        object(named)
-            .and_then(|sha| object(&format!("{sha}^{{commit}}")))
-            .ok_or_else(none)
+        // The name first and then its commit: `:/text^{commit}` would look for that very text. A
+        // short sha that a blob or a tree shares names nothing until git is told a commit is meant;
+        // no other name is asked again, since the hint's brace would close `HEAD@{2`.
+        let short = named.len() >= 4 && named.bytes().all(|one| one.is_ascii_hexdigit());
+        let asked = match object(named) {
+            Some(sha) => format!("{sha}^{{commit}}"),
+            None if short => format!("{named}^{{commit}}"),
+            None => return Err(none()),
+        };
+        object(&asked).ok_or_else(none)
     }
 
     fn diff(&self, base: Option<&str>) -> Result<Diff, GitFailed> {
@@ -280,6 +286,9 @@ mod tests {
             "main..main",
             "^main",
             ":/nothing",
+            "HEAD@{2",
+            "HEAD@{0",
+            "HEAD@{yesterday",
         ] {
             assert_eq!(
                 live.commit_of(named),
@@ -299,6 +308,28 @@ mod tests {
         assert_eq!(live.commit_of(odd), Ok(first));
         assert!(live.diff(Some(odd)).is_ok());
         assert!(!repo.0.path().join("ran").exists());
+    }
+
+    /// A commit and a blob whose shas start with the same four digits, 8982.
+    #[test]
+    fn it_takes_a_short_sha_for_the_commit_where_a_blob_starts_with_it_too() {
+        let repo = Repo::new();
+        let object = |kind: &str, text: &str| {
+            repo.write("object", text);
+            repo.run(&["hash-object", "-t", kind, "-w", "object"])
+        };
+        object("tree", "");
+        let commit = object(
+            "commit",
+            "tree 4b825dc642cb6eb9a060e54bf8d69288fbee4904\n\
+             author A <a@example.com> 1 +0000\n\
+             committer A <a@example.com> 1 +0000\n\nshort\n",
+        );
+        let blob = object("blob", "5035\n");
+        assert!(commit.starts_with("8982") && blob.starts_with("8982"));
+        let live = GitLive::new(&repo.root());
+        assert_eq!(live.commit_of("8982"), Ok(commit));
+        assert!(live.commit_of(&blob).is_err());
     }
 
     #[test]

@@ -28,14 +28,15 @@ impl<'a> BaselineRepositoryLive<'a> {
 
 impl BaselineRepository for BaselineRepositoryLive<'_> {
     fn find_one(&self, path: &str) -> Result<Baseline, BaselineUnreadable> {
-        let unreadable = |reason: String| BaselineUnreadable {
+        let unreadable = |reason: String, invalid: bool| BaselineUnreadable {
             path: path.to_owned(),
             reason,
+            invalid,
         };
         match self.file_system.read_text(path) {
-            Ok(text) => Baseline::parse(&text).map_err(|why| unreadable(why.to_string())),
+            Ok(text) => Baseline::parse(&text).map_err(|why| unreadable(why.to_string(), true)),
             Err(ReadError::NotFound) => Ok(Baseline::default()),
-            Err(error) => Err(unreadable(error.to_string())),
+            Err(error) => Err(unreadable(error.to_string(), false)),
         }
     }
 
@@ -103,6 +104,7 @@ mod tests {
     }
 
     /// Taken for empty by the host, but never in silence: the reason, in the oracle's words.
+    #[cfg(unix)]
     #[test]
     fn a_baseline_that_is_there_and_cannot_be_read_says_why() {
         use std::os::unix::fs::PermissionsExt;
@@ -118,6 +120,13 @@ mod tests {
 
         assert_eq!(reason("{"), "it is not JSON");
         assert_eq!(
+            repository
+                .find_one("baseline.json")
+                .unwrap_err()
+                .said_by_baseline(),
+            "the baseline baseline.json cannot be read, so it is written anew from the tree: it is not JSON"
+        );
+        assert_eq!(
             reason("[]"),
             "it is not a baseline: it has no `entries` list"
         );
@@ -132,6 +141,8 @@ mod tests {
             "the baseline baseline.json cannot be read, so it carries nothing and every violation \
              reports: illegal operation on a directory"
         );
+        let unreadable = repository.find_one("baseline.json").unwrap_err();
+        assert_eq!(unreadable.said_by_baseline(), unreadable.to_string());
         std::fs::remove_dir(&at).unwrap();
 
         std::fs::write(&at, "{\"version\":1,\"entries\":[]}").unwrap();

@@ -933,6 +933,10 @@ describe("resolution and a damaged baseline", { concurrent: false }, () => {
     rmSync(baselineAt, { force: true });
     mkdirSync(baselineAt);
     expect(await said("check")).toMatch(/: illegal operation on a directory$/);
+    // Nothing promises the write will go where the read did not.
+    expect(await said("baseline")).toMatch(
+      /so it carries nothing and every violation reports: illegal operation on a directory$/,
+    );
     rmSync(baselineAt, { force: true, recursive: true });
 
     // Root reads a file whatever its mode says.

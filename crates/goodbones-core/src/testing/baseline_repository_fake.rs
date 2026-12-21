@@ -35,6 +35,7 @@ impl BaselineRepository for BaselineRepositoryFake {
                 Baseline::parse(text).map_err(|why| BaselineUnreadable {
                     path: path.to_owned(),
                     reason: why.to_string(),
+                    invalid: true,
                 })
             },
         )

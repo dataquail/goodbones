@@ -190,7 +190,6 @@ describe("loadPolicy with a language that is not TypeScript", () => {
     const warningsOf = (files: ReturnType<typeof makeFileSystemFake>) =>
       unwrap(load(manifest(), [go()], files)).warnings;
 
-
     expect(warningsOf(makeFileSystemFake([]))).toEqual([]);
     expect(warningsOf(makeFileSystemFake([at]))).toEqual([
       `the baseline ${at} cannot be read, so it carries nothing and every violation reports: it is there, and the file system it is read through gives no text for it`,

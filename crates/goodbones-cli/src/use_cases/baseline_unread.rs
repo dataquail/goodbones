@@ -5,7 +5,8 @@
 use goodbones_core::modules::baseline::domain::ports::BaselineRepository;
 use goodbones_core::modules::policy::load::LoadedPolicy;
 
-/// The sentence, without its `warning: `, or `None`. `baseline` writes over it, and says so.
+/// The sentence, without its `warning: `, or `None`. `baseline` says it writes over one that is
+/// not a baseline.
 pub fn baseline_unread_use_case(
     policy: &LoadedPolicy<'_>,
     baselines: &dyn BaselineRepository,
@@ -14,7 +15,7 @@ pub fn baseline_unread_use_case(
     let at = policy.config.baseline.as_deref()?;
     let unreadable = baselines.find_one(at).err()?;
     Some(if command == "baseline" {
-        unreadable.written_anew()
+        unreadable.said_by_baseline()
     } else {
         unreadable.to_string()
     })

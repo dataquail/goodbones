@@ -55,10 +55,10 @@ export {
   snapshotOf,
 } from "./report.js";
 
-// The commands that judge a campaign, and so ask its report source.
 // The commands that read the baseline, and so say when it cannot be read.
 const READS_BASELINE: ReadonlySet<string> = new Set(["check", "conformance", "baseline"]);
 
+// The commands that judge a campaign, and so ask its report source.
 const READS_REPORTS: ReadonlySet<string> = new Set([
   "check",
   "conformance",

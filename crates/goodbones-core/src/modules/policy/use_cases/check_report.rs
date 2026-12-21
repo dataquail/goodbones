@@ -20,7 +20,8 @@ pub fn check_report_use_case(
         .baseline
         .as_deref()
         // One that cannot be read is taken for empty, the safe direction: every violation
-        // reports. The host has said why (`baseline_unread`).
+        // reports. The CLI says why first (`baseline_unread_use_case`); the language server
+        // does not yet (#253).
         .and_then(|at| baselines.find_one(at).ok())
         .unwrap_or_default();
     check_outcome_of(policy.report_policy(), &baseline, findings, input)

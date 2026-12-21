@@ -23,18 +23,20 @@ for (const notice of policy.notices) {
 }
 
 // A baseline taken for empty — there and unreadable, or not a baseline — is
-// said once per message in this process, on stderr only: the language server
-// speaks its protocol on stdout, and may import the plugin again on a reload.
-const said: Set<string> = ((
-  globalThis as { __goodbonesBaselineWarned?: Set<string> }
-).__goodbonesBaselineWarned ??= new Set());
+// said on stderr only, since the language server speaks its protocol on
+// stdout. It may import the plugin again on every reload, so the warnings are
+// said when they differ from those of the last load in this process, not at
+// each: a repair and the same break again is said again.
+const last = globalThis as { __goodbonesBaselineWarnings?: string };
+const warnings = policy.warnings.join("\n");
 
-for (const warning of policy.warnings) {
-  if (!said.has(warning)) {
-    said.add(warning);
+if (warnings !== (last.__goodbonesBaselineWarnings ?? "")) {
+  for (const warning of policy.warnings) {
     process.stderr.write(`[architecture] warning: ${warning}\n`);
   }
 }
+
+last.__goodbonesBaselineWarnings = warnings;
 
 export const rules: {
   readonly imports: OxlintRule;

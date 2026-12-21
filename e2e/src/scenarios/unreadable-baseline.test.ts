@@ -27,9 +27,18 @@ beforeAll(() => {
       "lib/legacy.ts": exports("legacy"),
     },
   });
+  writeManifest(AT);
+
+  const wrote = cli(repo, ["baseline", "src"]);
+
+  if (wrote.code !== 0) throw new Error(wrote.stderr);
+  carried = repo.read(AT);
+});
+
+const writeManifest = (baseline: string): void => {
   repo.writeManifest({
     resolve: { scopes: [repo.profile.scope], unresolved: "off" },
-    baseline: AT,
+    baseline,
     tree: {
       "src/": {
         layout: "open",
@@ -39,12 +48,7 @@ beforeAll(() => {
       "lib/": { layout: "open", children: {} },
     },
   });
-
-  const wrote = cli(repo, ["baseline", "src"]);
-
-  if (wrote.code !== 0) throw new Error(wrote.stderr);
-  carried = repo.read(AT);
-});
+};
 
 afterAll(() => {
   repo.dispose();
@@ -119,8 +123,31 @@ describe("a baseline that cannot be read", { concurrent: false }, () => {
     ]);
     expect(run.stderr).toContain(`${TAKEN} illegal operation on a directory\n`);
 
+    // The write fails where the read did, so nothing is said to be written.
+    const wrote = cli(repo, ["baseline", "src"]);
+    expect(wrote.code).toBe(1);
+    expect(wrote.stderr).toContain(`${TAKEN} illegal operation on a directory\n`);
+    expect(wrote.stderr).not.toContain("written anew");
+
     repo.remove(AT);
     repo.write(AT, carried);
+  });
+
+  // Node's words for the failure, in both engines: a file where a folder of
+  // the path should be.
+  it("takes one under a file for empty, and says why", () => {
+    writeManifest("lib/legacy.ts/baseline.json");
+
+    const run = check(repo, ["src"]);
+    expect(run.code).toBe(1);
+    expect(run.json.violations).toEqual([
+      expect.objectContaining({ fingerprint: CROSS_TIER, baselined: false }),
+    ]);
+    expect(run.stderr).toContain(
+      "warning: the baseline lib/legacy.ts/baseline.json cannot be read, so it carries nothing and every violation reports: not a directory\n",
+    );
+
+    writeManifest(AT);
   });
 
   it("takes one that may be written and not read for empty, says why, and writes it anew", () => {
@@ -138,7 +165,8 @@ describe("a baseline that cannot be read", { concurrent: false }, () => {
 
       const wrote = cli(repo, ["baseline", "src"]);
       expect(wrote.code, wrote.stderr).toBe(0);
-      expect(wrote.stderr).toContain(`${ANEW} permission denied\n`);
+      // A read that failed is no promise the write will not: said as `check` says it.
+      expect(wrote.stderr).toContain(`${TAKEN} permission denied\n`);
     } finally {
       chmodSync(repo.path(AT), 0o644);
     }

@@ -29,14 +29,22 @@ pub struct BaselineUnreadable {
     /// As the manifest writes it.
     pub path: String,
     pub reason: String,
+    /// Read, and not a baseline: `architecture baseline` can write over it. A read that failed
+    /// may fail the write too.
+    pub invalid: bool,
 }
 
 impl BaselineUnreadable {
-    /// What `architecture baseline` says of it before it writes over it.
-    pub fn written_anew(&self) -> String {
-        format!(
-            "the baseline {} cannot be read, so it is written anew from the tree: {}",
-            self.path, self.reason
-        )
+    /// What `architecture baseline` says of it before it writes: that it writes over one that is
+    /// not a baseline, and otherwise what `check` says (`baselineWarningOf`).
+    pub fn said_by_baseline(&self) -> String {
+        if self.invalid {
+            format!(
+                "the baseline {} cannot be read, so it is written anew from the tree: {}",
+                self.path, self.reason
+            )
+        } else {
+            self.to_string()
+        }
     }
 }

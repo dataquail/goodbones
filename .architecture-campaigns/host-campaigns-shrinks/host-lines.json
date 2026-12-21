@@ -225,7 +225,7 @@
     "packages/campaigns/src/modules/ledgers/infrastructure/clients/git.client-live": {
       "entered": "2026-10-25T14:51:01.887Z",
       "initial": 203,
-      "recorded": 236,
+      "recorded": 263,
       "improved": 0,
       "closed": null,
       "lastImproved": "2026-10-25T14:51:01.887Z"
@@ -335,6 +335,30 @@
       "from": 203,
       "to": 236,
       "reason": "A ref is resolved to a commit before git is given it, and git archive and tar run without a shell, each failure seen and cleaned up after (#231)."
+    },
+    {
+      "sector": "packages/campaigns/src/modules/ledgers/infrastructure/clients/git.client-live",
+      "at": "2026-12-19T15:13:39.267Z",
+      "by": "zweidenbach@gmail.com",
+      "from": 236,
+      "to": 256,
+      "reason": "The flags that fix git's output whatever the user's configuration, each said once in the client; reading and unquoting what it prints is a value object of its own (#217)."
+    },
+    {
+      "sector": "packages/campaigns/src/modules/ledgers/infrastructure/clients/git.client-live",
+      "at": "2026-12-19T15:54:22.704Z",
+      "by": "zweidenbach@gmail.com",
+      "from": 256,
+      "to": 262,
+      "reason": "The diff's algorithm, rename limit and indent heuristic are pinned beside its other flags, since each moves where the hunks fall (review of #240)."
+    },
+    {
+      "sector": "packages/campaigns/src/modules/ledgers/infrastructure/clients/git.client-live",
+      "at": "2026-12-19T16:28:38.258Z",
+      "by": "zweidenbach@gmail.com",
+      "from": 262,
+      "to": 263,
+      "reason": "One more flag: which submodules git is told to ignore no longer hides a file that replaced one (review of #240)."
     }
   ]
 }

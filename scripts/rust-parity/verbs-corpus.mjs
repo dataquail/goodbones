@@ -98,9 +98,11 @@ export const scenario = (name, files, play, { refused = false } = {}) => {
     return { before, files: Object.keys(edited).length === 0 ? {} : { files: edited } };
   };
 
-  // The folder a base tree is laid out in is named at random.
+  // The folder a base tree is laid out in is named at random, and each engine has its own inside.
   const said = (text) =>
-    text.replaceAll(root, "<repo>").replace(/[^\s:'"`(]*\/goodbones-base-[A-Za-z0-9]+/gu, "<base>");
+    text
+      .replaceAll(root, "<repo>")
+      .replace(/[^\s:'"`(]*\/goodbones-base-[A-Za-z0-9]+(?:\/tree\b)?/gu, "<base>");
 
   const play1 = ({ cwd = "", env = {} }, args) => {
     const { before, files: edited } = edits();

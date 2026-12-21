@@ -392,4 +392,75 @@ scenario(
   },
 );
 
+// ---------------------------------------------------------------- git, as its user has set it
+
+scenario(
+  "git set to print a diff its own way",
+  {
+    ...IGNORED,
+    "architecture.yaml": manifest({
+      "no-throw": campaign({ throws: THROWS }, { onTouch: "ratchet" }),
+    }),
+    "src/a.ts": "export const a = 1;\n",
+    "src/\u00e9.ts": "export const e = 1;\n",
+    "src/d b/c.ts": "export const c = 1;\n",
+    "logo.png": "\0one",
+  },
+  (play) => {
+    const { write, git, commit, run } = play;
+    const nudge = nudges(run);
+    started(play);
+    for (const at of ["src/a.ts", "src/\u00e9.ts", "src/d b/c.ts", 'src/new "one".ts']) {
+      write({ [at]: "throw 1;\n" });
+      nudge("main");
+      for (const key of ["diff.noprefix", "diff.mnemonicPrefix"]) {
+        git("config", key, "true");
+        nudge("main");
+        git("config", "--unset", key);
+      }
+      git("add", "-A");
+      git("reset", "-q", "--hard");
+    }
+    // A binary file outside the campaign's scope moves nothing.
+    write({ "logo.png": "\0two" });
+    nudge("main");
+    commit("chore: logo");
+  },
+);
+
+for (const onTouch of ["ratchet", "paydown"]) {
+  scenario(
+    `a link replaced by a file, and a hunk each algorithm puts elsewhere, under ${onTouch}`,
+    {
+      ...IGNORED,
+      "architecture.yaml": manifest({ "no-throw": campaign({ throws: THROWS }, { onTouch }) }),
+      "src/a.ts": "const d = 4;\nconst d = 4;\n\nconst a = 1;\nthrow 1;\n\n",
+      "src/l.ts": "a.ts",
+    },
+    (play) => {
+      const { write, git, run } = play;
+      const nudge = nudges(run);
+      started(play);
+      // The blob that says `a.ts`, as a link: no file system is asked to hold one.
+      git(
+        "update-index",
+        "--cacheinfo",
+        "120000,417ce6bd4ee0c0b5363301c19328c6ea3a3005ee,src/l.ts",
+      );
+      git("commit", "-q", "-m", "chore: link");
+      write({ "src/l.ts": "class A {\n  f() {\n    throw 2;\n  }\n}\n" });
+      nudge("HEAD");
+      git("checkout", "-q", "main~1", "--", "src/l.ts");
+      git("commit", "-q", "-m", "chore: no link");
+      write({
+        "src/a.ts":
+          "throw 1;\nconst d = 4;\nconst a = 1;\nconst a = 1;\nconst d = 4;\nconst b = 2;\n",
+      });
+      nudge("HEAD");
+      git("config", "diff.algorithm", "histogram");
+      nudge("HEAD");
+    },
+  );
+}
+
 finish("nudge.json");

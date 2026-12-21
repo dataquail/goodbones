@@ -836,6 +836,107 @@ describe("the diff reader", () => {
     expect(parsed.added).toEqual(["src/new.ts"]);
     expect(parsed.deleted).toEqual(["src/empty.ts", "src/gone.ts"]);
   });
+
+  it("takes no line of a file's content for one of git's", () => {
+    const parsed = parseDiff(
+      [
+        "diff --git a/a.ts b/a.ts",
+        "--- a/a.ts",
+        "+++ b/a.ts",
+        "@@ -1 +1,4 @@",
+        "+++ /dev/null",
+        "+\r@@ -1 +9 @@\u2028diff --git x y\frename to z",
+        "-diff --git a/no b/no",
+        "@@ -9 +12 @@",
+        "diff --git a/mode.ts b/mode.ts",
+        "old mode 100644",
+        "new mode 100755",
+        "diff --git a/old.ts b/new.ts",
+        "similarity index 100%",
+        "rename from old.ts",
+        "rename to new.ts",
+        "diff --git a/x b/y b/y b/x",
+        "similarity index 90%",
+        "rename from x b/y",
+        "rename to y b/x",
+        "@@ -1 +1 @@",
+        'diff --git a/plain.ts "b/q\\"q.ts"',
+        "@@ -1 +3 @@",
+        'diff --git "a/p\\"p.ts" b/plain.ts',
+        "@@ -1 +4 @@",
+      ].join("\n"),
+    );
+
+    expect([...parsed.touched.entries()]).toEqual([
+      [
+        "a.ts",
+        [
+          { start: 1, end: 4 },
+          { start: 12, end: 12 },
+        ],
+      ],
+      ["y b/x", [{ start: 1, end: 1 }]],
+      ['q"q.ts', [{ start: 3, end: 3 }]],
+      ["plain.ts", [{ start: 4, end: 4 }]],
+    ]);
+    expect(parsed.deleted).toEqual([]);
+  });
+
+  it("takes a file that changes type as touched, and neither deleted nor added", () => {
+    const deleted = [
+      "diff --git a/l.ts b/l.ts",
+      "deleted file mode 120000",
+      "--- a/l.ts",
+      "+++ /dev/null",
+      "@@ -1 +0,0 @@",
+    ];
+
+    const added = [
+      "diff --git a/l.ts b/l.ts",
+      "new file mode 100644",
+      "--- /dev/null",
+      "+++ b/l.ts",
+      "@@ -0,0 +1,3 @@",
+    ];
+
+    for (const entries of [
+      [...deleted, ...added],
+      [...added, ...deleted],
+    ]) {
+      const parsed = parseDiff(entries.join("\n"));
+
+      expect([...parsed.touched.entries()]).toEqual([["l.ts", [{ start: 1, end: 3 }]]]);
+      expect([parsed.deleted, parsed.added]).toEqual([[], []]);
+    }
+  });
+
+  it("replaces the bytes of a path that are not UTF-8", () => {
+    const quoted = String.raw`\360\237\222x\303\251\355\240\200\377`;
+    const parsed = parseDiff(`diff --git "a/${quoted}" "b/${quoted}"\n@@ -1 +1 @@`);
+
+    expect([...parsed.touched.keys()]).toEqual(["\ufffdx\u00e9\ufffd\ufffd\ufffd\ufffd"]);
+  });
+
+  it("refuses a header it cannot read, and names the line", () => {
+    for (const [text, line] of [
+      ["diff --git c/a.ts w/a.ts\n@@ -1 +1 @@", "diff --git c/a.ts w/a.ts"],
+      ["diff --git a.ts a.ts\nindex 1..2\n", "diff --git a.ts a.ts"],
+      ["diff --git a/x b/y\nsimilarity index 100%\n", "diff --git a/x b/y"],
+      ["diff --git c/a w/a\ndiff --git a/b b/b\n", "diff --git c/a w/a"],
+      [
+        'diff --git "a/\\8.ts" "b/\\8.ts"\nnew file mode 100644\n',
+        'diff --git "a/\\8.ts" "b/\\8.ts"',
+      ],
+      ['diff --git a/x "b/y\\""\nrename to "y\n', 'rename to "y'],
+      ["\u001b[1mdiff --git a/x b/x\n", "\u001b[1mdiff --git a/x b/x"],
+    ] as const) {
+      expect(() => parseDiff(text)).toThrow(`cannot read this line of what git printed: ${line}`);
+    }
+
+    for (const nothing of ["", "\n", "* Unmerged path a.ts\n"]) {
+      expect(parseDiff(nothing).touched.size).toBe(0);
+    }
+  });
 });
 
 // An end state: a sector-relative tree expanded into one objective per

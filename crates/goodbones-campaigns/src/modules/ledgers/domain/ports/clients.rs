@@ -6,7 +6,7 @@ use goodbones_core::ports::FileSystem;
 use thiserror::Error;
 
 use super::repositories::{LedgerId, ObjectiveLedger, StoredUnreadable};
-use crate::modules::ledgers::domain::git::{Commit, Diff};
+use crate::modules::ledgers::domain::git::{Commit, Diff, Unreadable};
 use crate::modules::ledgers::domain::sector_record::root::SectorRecord;
 
 /// A `command` measure's output: what it printed, whatever its exit code, or `None` when it
@@ -28,6 +28,8 @@ pub enum GitFailed {
     NoCommit(String),
     #[error("`{0}` failed")]
     Command(String),
+    #[error(transparent)]
+    Unreadable(#[from] Unreadable),
 }
 
 /// A commit's tree on disk, in a folder of its own that is removed when this is dropped.

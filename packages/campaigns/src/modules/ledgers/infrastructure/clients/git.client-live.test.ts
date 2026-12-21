@@ -1,5 +1,6 @@
 import { execFileSync } from "node:child_process";
 import {
+  chmodSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -7,6 +8,7 @@ import {
   readFileSync,
   realpathSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -14,6 +16,7 @@ import * as path from "node:path";
 
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 
+import { WHOLE } from "../../domain/git/diff.value-object.js";
 import { gitEnv, makeGitClientLive } from "./git.client-live.js";
 
 // A repository of one commit: `a.txt` and a ledger under a folder. Built
@@ -69,7 +72,8 @@ const SHORT = {
   blob: "5035\n",
 };
 
-describe("makeGitClientLive", () => {
+// One at a time: a variable one test sets is the whole process's.
+describe("makeGitClientLive", { concurrent: false }, () => {
   it("reads the working tree's diff against HEAD, untracked files added whole", () => {
     const root = repository();
     writeFileSync(path.join(root, "a.txt"), "one\nTWO\n");
@@ -261,5 +265,254 @@ describe("makeGitClientLive", () => {
     vi.stubEnv("TMPDIR", path.join(temporary, "absent"));
     expect(() => git.materializeTree("HEAD")).toThrow(/ENOENT/);
     expect(readdirSync(temporary)).toEqual([]);
+  });
+
+  // Every way a path may be printed, changed every way a diff may say it.
+  const NAMES = [
+    "plain.ts",
+    "é.ts",
+    'q"q.ts',
+    "back\\slash.ts",
+    "tab\tnl\n.ts",
+    " edges ",
+    "\u2028.ts",
+  ];
+
+  const write = (root: string, files: Readonly<Record<string, string | Buffer>>): void => {
+    for (const [file, text] of Object.entries(files)) {
+      mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
+      writeFileSync(path.join(root, file), text);
+    }
+  };
+
+  const named = (dir: string, text: string): Readonly<Record<string, string>> =>
+    Object.fromEntries(NAMES.map((name) => [`${dir}/${name}`, text]));
+
+  const LONG = "1\n2\n3\n4\n5\n6\n7\n8\n9\n";
+
+  const KEPT = "a\nb\nc\nd\ne\nf\ng\nh\n";
+
+  // Its own text in each, so that git pairs each with itself when it moves.
+  const moving = (text: string, at: number): string => text.replaceAll("\n", `-${at}\n`);
+
+  // Where each algorithm puts the hunks differently, and where a hunk may slide.
+  const ALGORITHM = [
+    "const d = 4;\nconst d = 4;\n\nconst a = 1;\nthrow 1;\n\n",
+    "throw 1;\nconst d = 4;\nconst a = 1;\nconst a = 1;\nconst d = 4;\nconst b = 2;\n",
+  ] as const;
+
+  const SLIDING = [
+    "start();\n\n/**\n * a\n */\na();\n",
+    "start();\n\n/**\n * b\n */\nb();\n\n/**\n * a\n */\na();\n",
+  ] as const;
+
+  const changed = (): string => {
+    const root = repository();
+    const git = gitIn(root);
+    write(root, {
+      ...named("edited", LONG),
+      ...named("gone", "x\n"),
+      ...Object.fromEntries(NAMES.map((name, at) => [`from/${name}`, moving(LONG, at)])),
+      "d b/a.ts": LONG,
+      "kept.ts": KEPT,
+      "logo.png": Buffer.from([0, 1, 2]),
+      "mode.ts": "x\n",
+      "algorithm.ts": ALGORITHM[0],
+      "sliding.ts": SLIDING[0],
+      "was-file.ts": "x\n",
+    });
+    symlinkSync("kept.ts", path.join(root, "was-link.ts"));
+    git("add", "-A");
+    git("commit", "-q", "-m", "second");
+
+    for (const name of NAMES) git("mv", `from/${name}`, `to ${name}`);
+    write(root, {
+      ...named("edited", LONG.replace("2", "two").replace("8", "eight")),
+      ...Object.fromEntries(
+        NAMES.map((name, at) => [`to ${name}`, moving(LONG.replace("5", "five"), at)]),
+      ),
+      "d b/a.ts": LONG.replace("3", "three"),
+      "kept.ts": KEPT.replace("a", "A"),
+      "copy.ts": KEPT,
+      "logo.png": Buffer.from([0, 1, 3]),
+      "algorithm.ts": ALGORITHM[1],
+      "sliding.ts": SLIDING[1],
+    });
+    rmSync(path.join(root, "was-link.ts"));
+    rmSync(path.join(root, "was-file.ts"));
+    writeFileSync(path.join(root, "was-link.ts"), "1\n2\n");
+    symlinkSync("kept.ts", path.join(root, "was-file.ts"));
+
+    for (const name of NAMES) rmSync(path.join(root, "gone", name));
+    chmodSync(path.join(root, "mode.ts"), 0o755);
+    git("add", "-A");
+    write(root, named("untracked", "x\n"));
+
+    return root;
+  };
+
+  it("reads every path as it is named, however git quotes it", () => {
+    const diff = makeGitClientLive(changed()).diff(null);
+
+    for (const name of NAMES) {
+      expect(diff.touched.get(`edited/${name}`), name).toEqual([
+        { start: 2, end: 2 },
+        { start: 8, end: 8 },
+      ]);
+      expect(diff.touched.get(`to ${name}`), name).toEqual([{ start: 5, end: 5 }]);
+      expect(diff.touched.get(`untracked/${name}`), name).toEqual([WHOLE]);
+    }
+
+    expect(diff.touched.get("d b/a.ts")).toEqual([{ start: 3, end: 3 }]);
+    expect(diff.touched.get("logo.png")).toEqual([WHOLE]);
+    expect(diff.touched.get("copy.ts")).toEqual([{ start: 1, end: 8 }]);
+    expect(diff.touched.get("sliding.ts")).toEqual([{ start: 3, end: 7 }]);
+    // Each changed type: there before and after, so neither deleted nor added.
+    expect(diff.touched.get("was-link.ts")).toEqual([{ start: 1, end: 2 }]);
+    expect(diff.touched.get("was-file.ts")).toEqual([{ start: 1, end: 1 }]);
+    expect(diff.touched.size).toBe(3 * NAMES.length + 8);
+    expect(diff.deleted).toEqual(NAMES.map((name) => `gone/${name}`).sort());
+    expect(diff.added).toEqual(["copy.ts", ...NAMES.map((name) => `untracked/${name}`)].sort());
+  });
+
+  it("reads one diff, whatever the person running it has set git to", () => {
+    const root = changed();
+    const git = makeGitClientLive(root);
+    const plain = git.diff(null);
+    onTestFinished(() => {
+      vi.unstubAllEnvs();
+    });
+
+    for (const [key, value] of [
+      ["diff.noprefix", "true"],
+      ["diff.mnemonicPrefix", "true"],
+      ["diff.srcPrefix", "x/"],
+      ["diff.dstPrefix", "y/"],
+      ["diff.renames", "false"],
+      ["diff.renames", "copies"],
+      ["diff.relative", "true"],
+      ["diff.interHunkContext", "50"],
+      ["diff.context", "5"],
+      ["diff.submodule", "log"],
+      ["diff.external", "true"],
+      ["diff.algorithm", "histogram"],
+      ["diff.renameLimit", "1"],
+      ["diff.indentHeuristic", "false"],
+      ["core.quotePath", "false"],
+      ["color.ui", "always"],
+    ] as const) {
+      gitIn(root)("config", key, value);
+      expect(git.diff(null), `${key}=${value}`).toEqual(plain);
+      gitIn(root)("config", "--unset", key);
+    }
+
+    for (const [name, value] of [
+      ["GIT_DIFF_OPTS", "-u9"],
+      ["GIT_EXTERNAL_DIFF", "true"],
+    ] as const) {
+      vi.stubEnv(name, value);
+      expect(git.diff(null), name).toEqual(plain);
+      vi.unstubAllEnvs();
+    }
+
+    // An attribute's algorithm, which wins over a configured one.
+    gitIn(root)("config", "diff.other.algorithm", "histogram");
+    writeFileSync(path.join(root, ".git/info/attributes"), "*.ts diff=other\n");
+    expect(git.diff(null)).toEqual(plain);
+
+    // A conversion that hides the change is not asked.
+    gitIn(root)("config", "diff.hides.textconv", "true");
+    writeFileSync(path.join(root, ".git/info/attributes"), "*.ts diff=hides\n");
+    expect(git.diff(null)).toEqual(plain);
+
+    // Marked `-diff`, a file is said to change and not where.
+    writeFileSync(path.join(root, ".git/info/attributes"), "*.ts -diff\n");
+    expect([...git.diff(null).touched.keys()].sort()).toEqual([...plain.touched.keys()].sort());
+    expect(git.diff(null).touched.get("kept.ts")).toEqual([WHOLE]);
+  });
+
+  it("sees a submodule a file replaced, whatever submodules git is told to ignore", () => {
+    const root = repository();
+    const git = gitIn(root);
+
+    for (const name of ["gone.ts", "left"]) {
+      const module = ["-C", name, "-c", "user.name=A", "-c", "user.email=a@example.com"];
+      git("init", "-q", name);
+      git(...module, "commit", "-q", "--allow-empty", "-m", "module");
+    }
+
+    const modules = (ignore: string): string =>
+      ["gone.ts", "left"]
+        .map((name) => `[submodule "${name}"]\n\tpath = ${name}\n\turl = ./${name}\n${ignore}`)
+        .join("");
+
+    write(root, { ".gitmodules": modules("") });
+    git("add", "-A");
+    git("commit", "-q", "-m", "modules");
+    rmSync(path.join(root, "gone.ts"), { recursive: true });
+    // Untracked files alone are no change to the submodule that holds them.
+    write(root, { "gone.ts": "throw 1;\n", "left/new.ts": "x\n" });
+
+    const touched = (): ReadonlyArray<unknown> => {
+      const diff = makeGitClientLive(root).diff(null);
+
+      return [[...diff.touched.entries()], diff.deleted, diff.added];
+    };
+
+    const whole = ["gone.ts", [{ start: 1, end: 1 }]];
+    expect(touched()).toEqual([[whole], [], []]);
+
+    for (const [key, value] of [
+      ["diff.ignoreSubmodules", "all"],
+      ["diff.ignoreSubmodules", "none"],
+      ["submodule.gone.ts.ignore", "all"],
+    ] as const) {
+      git("config", key, value);
+      expect(touched(), `${key}=${value}`).toEqual([[whole], [], []]);
+      git("config", "--unset", key);
+    }
+
+    write(root, { ".gitmodules": modules("\tignore = all\n") });
+    git("commit", "-q", "-m", "ignored", ".gitmodules");
+    expect(touched(), ".gitmodules").toEqual([[whole], [], []]);
+  });
+
+  it("names a path as it is in the log and in a tree", () => {
+    const root = repository();
+    write(root, named("ledgers/odd", "x\n"));
+    gitIn(root)("add", "-A");
+    gitIn(root)("commit", "-q", "-m", "odd");
+    const git = makeGitClientLive(root);
+
+    expect([...(git.commitsTouching(["ledgers/odd"], null)[0]?.files ?? [])].sort()).toEqual(
+      NAMES.map((name) => `ledgers/odd/${name}`).sort(),
+    );
+    expect(git.fileSystemAt("HEAD").list("ledgers/odd")).toEqual([...NAMES].sort());
+  });
+
+  it("knows a path that is not UTF-8 by the name a walk gives it", () => {
+    const root = repository();
+    const blob = gitIn(root)("rev-parse", "HEAD:a.txt");
+    // Put in the index, since not every file system can hold it.
+    execFileSync("git", ["update-index", "--index-info"], {
+      cwd: root,
+      env: gitEnv(),
+      input: Buffer.concat([Buffer.from(`100644 ${blob}\t`), Buffer.from([0xe9, 0x0a])]),
+    });
+    gitIn(root)("commit", "-q", "-m", "latin-1");
+
+    expect(makeGitClientLive(root).diff(null).deleted).toEqual(["\ufffd"]);
+
+    try {
+      writeFileSync(Buffer.concat([Buffer.from(`${root}/new-`), Buffer.from([0xe9])]), "x\n");
+    } catch {
+      // This file system takes no such name.
+      return;
+    }
+
+    const [walked] = readdirSync(root).filter((name) => name.startsWith("new-"));
+
+    expect(walked).toBe("new-\ufffd");
+    expect(makeGitClientLive(root).diff(null).added).toEqual([walked]);
   });
 });

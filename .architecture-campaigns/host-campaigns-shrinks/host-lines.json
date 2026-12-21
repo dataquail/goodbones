@@ -225,7 +225,7 @@
     "packages/campaigns/src/modules/ledgers/infrastructure/clients/git.client-live": {
       "entered": "2026-10-25T14:51:01.887Z",
       "initial": 203,
-      "recorded": 506,
+      "recorded": 519,
       "improved": 0,
       "closed": null,
       "lastImproved": "2026-10-25T14:51:01.887Z"
@@ -423,6 +423,14 @@
       "from": 92,
       "to": 103,
       "reason": "A base side of an earlier generation is removed once one of this generation is written beside it (review of #257)."
+    },
+    {
+      "sector": "packages/campaigns/src/modules/ledgers/infrastructure/clients/git.client-live",
+      "at": "2026-12-21T15:55:22.590Z",
+      "by": "zweidenbach@gmail.com",
+      "from": 506,
+      "to": 519,
+      "reason": "A link is led into the base tree only where the commit holds the same package there, by its package.json name, and each entry-point file the commit lacks is copied in, the root's too (second review of #257)."
     }
   ]
 }

@@ -2,7 +2,6 @@ import { execFileSync } from "node:child_process";
 import {
   copyFileSync,
   existsSync,
-  linkSync,
   lstatSync,
   mkdirSync,
   mkdtempSync,
@@ -233,80 +232,97 @@ const withoutFilters = (repoRoot: string): ReadonlyArray<string> => {
 // the tree, and the packages of the tree whose entry points are already put in.
 type Layout = { readonly top: string; readonly tree: string; readonly mirrored: Set<string> };
 
+type Manifest = Readonly<Record<string, unknown>>;
+
+// The `package.json` in a folder, or `null` where it has none that reads as one.
+const manifestOf = (folder: string): Manifest | null => {
+  try {
+    const parsed: unknown = JSON.parse(readFileSync(path.join(folder, "package.json"), "utf8"));
+
+    return typeof parsed === "object" && parsed !== null && !Array.isArray(parsed)
+      ? (parsed as Manifest)
+      : null;
+  } catch {
+    return null;
+  }
+};
+
+const nameOf = (manifest: Manifest | null): string | null =>
+  typeof manifest?.name === "string" ? manifest.name : null;
+
 // The fields of a `package.json` that name what an import of the package
 // resolves to.
 const ENTRY_FIELDS = ["main", "module", "types", "typings", "exports"];
 
-// The top-level names of a package's folder that its entry points lie under:
-// `dist` for `"types": "./dist/index.d.ts"`. None where it has no manifest.
-const entryPointsOf = (manifest: string): ReadonlySet<string> => {
-  const names = new Set<string>();
-  let parsed: unknown;
+// A path a package names, relative to its folder and with no `.` or `..` in
+// it; `null` where it is the folder itself or leaves it.
+const inPackage = (named: string): string | null => {
+  if (named.startsWith("/")) return null;
+  const parts: Array<string> = [];
 
-  try {
-    parsed = JSON.parse(readFileSync(manifest, "utf8"));
-  } catch {
-    return names;
+  for (const part of named.split("/")) {
+    if (part === "" || part === ".") continue;
+
+    if (part !== "..") parts.push(part);
+    else if (parts.pop() === undefined) return null;
   }
+
+  return parts.length === 0 ? null : parts.join("/");
+};
+
+// The files a package's entry fields name, relative to its folder:
+// `dist/index.d.ts` for `"types": "./dist/index.d.ts"`, and beside a `.js`,
+// `.mjs` or `.cjs` file the declarations TypeScript looks for there. A
+// wildcard subpath of `exports` (`"./*": "./dist/*.js"`) names no file that
+// can be listed, so nothing is taken from one.
+const entryPointsOf = (manifest: Manifest): ReadonlySet<string> => {
+  const files = new Set<string>();
 
   const visit = (value: unknown): void => {
     if (typeof value === "string") {
-      const first = value.replace(/^\.\//u, "").split("/")[0] ?? "";
+      const file = value.includes("*") ? null : inPackage(value);
 
-      if (!["", ".", ".."].includes(first) && !first.includes("*")) names.add(first);
+      if (file === null) return;
+      files.add(file);
+      const script = /\.([mc]?)js$/u.exec(file);
+
+      if (script !== null) files.add(`${file.slice(0, script.index)}.d.${script[1] ?? ""}ts`);
     } else if (typeof value === "object" && value !== null) {
       Object.values(value).forEach(visit);
     }
   };
 
-  if (typeof parsed === "object" && parsed !== null) {
-    for (const field of ENTRY_FIELDS) visit((parsed as Record<string, unknown>)[field]);
-  }
+  for (const field of ENTRY_FIELDS) visit(manifest[field]);
 
-  return names;
-};
-
-// What the checkout has at `from`, put at `to`: a file hard-linked where it
-// can be and else copied, so that it is read at a path in the tree and not
-// followed back to the checkout, as a symbolic link would be.
-const mirror = (from: string, to: string): void => {
-  const held = lstatSync(from);
-
-  if (held.isSymbolicLink()) {
-    symlinkSync(readlinkSync(from), to);
-  } else if (held.isDirectory()) {
-    mkdirSync(to);
-
-    for (const name of readdirSync(from)) {
-      if (name !== "node_modules") mirror(path.join(from, name), path.join(to, name));
-    }
-  } else {
-    try {
-      linkSync(from, to);
-    } catch {
-      copyFileSync(from, to);
-    }
-  }
+  return files;
 };
 
 // A workspace package's entry points that git does not track, such as the
-// `dist/` a build writes and `.gitignore` names, are not in the commit's copy
-// of it. Each the checkout has is put there, so that an import of the package
-// resolves at the base as it did. What cannot be put there is left out.
-const mirrorEntryPoints = (relative: string, layout: Layout): void => {
-  if (relative === "" || layout.mirrored.has(relative)) return;
+// `dist/index.d.ts` a build writes and `.gitignore` names, are not in the
+// commit's copy of it. Each file the copy's `package.json` names and the
+// checkout has is copied there, path by path, so that an import of the package
+// resolves at the base as it did. Copied and not linked: a command run in the
+// tree may write over them, and must not write over the checkout's. What
+// cannot be put there, or would lie outside the tree, is left out.
+const mirrorEntryPoints = (relative: string, manifest: Manifest, layout: Layout): void => {
+  if (layout.mirrored.has(relative)) return;
   layout.mirrored.add(relative);
-  const copy = path.join(layout.tree, relative);
 
-  for (const name of entryPointsOf(path.join(copy, "package.json"))) {
-    const at = path.join(copy, name);
-
-    if (lstatSync(at, { throwIfNoEntry: false }) !== undefined) continue;
+  for (const file of entryPointsOf(manifest)) {
+    const at = path.join(layout.tree, relative, file);
 
     try {
-      mirror(path.join(layout.top, relative, name), at);
+      if (lstatSync(at, { throwIfNoEntry: false }) !== undefined) continue;
+      const from = path.join(layout.top, relative, file);
+
+      if (statSync(from, { throwIfNoEntry: false })?.isFile() !== true) continue;
+      mkdirSync(path.dirname(at), { recursive: true });
+      const folder = path.relative(layout.tree, realpathSync(path.dirname(at)));
+
+      if (folder.split(path.sep)[0] === ".." || path.isAbsolute(folder)) continue;
+      copyFileSync(from, at);
     } catch {
-      rmSync(at, { recursive: true, force: true });
+      // left out
     }
   }
 };
@@ -314,10 +330,11 @@ const mirrorEntryPoints = (relative: string, layout: Layout): void => {
 // Where the laid-out tree has what a link of the checkout leads to. A link
 // that leads into the repository, and not into a `node_modules` of it, leads to
 // a workspace package: the base tree's copy of it, not the checkout's, is what
-// an import of it resolved to there. `undefined` where the link leads elsewhere,
-// or where the commit has nothing at that path (a package newer than the
-// commit, one moved since, a folder git does not track): it then leads where
-// it does from the checkout.
+// an import of it resolved to there. It is the same package where the commit
+// has a `package.json` at that path with the name the checkout's has. Where it
+// does not (a package newer than the commit, one moved since or another in its
+// place, one whose manifest git does not track, a folder that is no package),
+// `undefined`: the link then leads where it does from the checkout.
 const inTree = (link: string, layout: Layout): string | undefined => {
   let real: string;
 
@@ -334,9 +351,11 @@ const inTree = (link: string, layout: Layout): string | undefined => {
 
   if (parts.includes("node_modules")) return undefined;
   const there = path.join(layout.tree, relative);
+  const manifest = manifestOf(there);
+  const name = nameOf(manifest);
 
-  if (lstatSync(there, { throwIfNoEntry: false }) === undefined) return undefined;
-  mirrorEntryPoints(relative, layout);
+  if (manifest === null || name === null || name !== nameOf(manifestOf(real))) return undefined;
+  mirrorEntryPoints(relative, manifest, layout);
 
   return there;
 };

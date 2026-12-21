@@ -719,19 +719,29 @@ describe("makeGitClientLive, below the top of the repository", { concurrent: fal
     put(
       top,
       "lib/package.json",
-      '{ "types": "./dist/index.d.ts", "exports": { ".": "./out.js" } }',
+      JSON.stringify({
+        name: "@x/lib",
+        main: "./src/index.js",
+        types: "./dist/index.d.ts",
+        exports: { ".": "./out.js", "./*": "./dist/*.js", "./up": "../escape.js" },
+      }),
     );
-    put(top, "lib/.gitignore", "dist\nout.js\n");
-    put(top, "package.json", "{}");
+    put(top, "lib/src/index.ts", "source\n");
+    put(top, "lib/.gitignore", "dist\nout.js\nout.d.ts\nsrc/*.js\n");
+    put(top, ".gitignore", "node_modules\ntypes\n");
+    put(top, "package.json", JSON.stringify({ name: "root", types: "./types/root.d.ts" }));
     gitIn(top)("add", "-A");
     gitIn(top)("commit", "-q", "-m", "lib");
     put(top, "lib/index.ts", "head\n");
     // Built, so ignored: the commit has none of it.
     put(top, "lib/dist/index.d.ts", "built\n");
-    put(top, "lib/dist/nested/a.d.ts", "nested\n");
+    put(top, "lib/dist/other.js", "not named\n");
     put(top, "lib/out.js", "out\n");
-    put(top, "lib/coverage/x", "not an entry point\n");
-    put(top, "new/index.ts", "new\n");
+    put(top, "lib/out.d.ts", "out types\n");
+    put(top, "lib/src/index.js", "emitted\n");
+    put(top, "escape.js", "outside the package\n");
+    put(top, "types/root.d.ts", "root types\n");
+    put(top, "new/package.json", JSON.stringify({ name: "@x/new" }));
     put(top, "node_modules/dep/index.js", "dep");
     put(top, "node_modules/.pnpm/foo@1/node_modules/foo/index.js", "foo");
     symlinkSync(".pnpm/foo@1/node_modules/foo", path.join(top, "node_modules/foo"));
@@ -760,40 +770,64 @@ describe("makeGitClientLive, below the top of the repository", { concurrent: fal
         expect(read(`${modules}node_modules/@x/lib/index.ts`)).toBe("base\n");
       }
 
-      // What its entry points name and git does not track is put in, in the tree.
-      expect(real("node_modules/@x/lib/dist/nested/a.d.ts")).toBe(
-        path.join(inTree, "lib/dist/nested/a.d.ts"),
+      // Each file its entry fields name that git does not track is put in, in
+      // the tree, under a folder git tracks too; the root's as well.
+      expect(real("node_modules/@x/lib/dist/index.d.ts")).toBe(
+        path.join(inTree, "lib/dist/index.d.ts"),
       );
-      expect(read("lib/dist/index.d.ts")).toBe("built\n");
-      expect(read("lib/out.js")).toBe("out\n");
-      expect(existsSync(path.join(inTree, "lib/coverage"))).toBe(false);
+
+      for (const [file, text] of [
+        ["lib/dist/index.d.ts", "built\n"],
+        ["lib/out.js", "out\n"],
+        ["lib/out.d.ts", "out types\n"],
+        ["lib/src/index.js", "emitted\n"],
+        ["types/root.d.ts", "root types\n"],
+      ] as const) {
+        expect(read(file), file).toBe(text);
+      }
+
+      // A wildcard names nothing that can be listed, and nothing leaves the package.
+      expect(existsSync(path.join(inTree, "lib/dist/other.js"))).toBe(false);
+      expect(existsSync(path.join(inTree, "escape.js"))).toBe(false);
       expect(real("node_modules/root/package.json")).toBe(path.join(inTree, "package.json"));
       // New since the commit: it leads where it does from the checkout.
-      expect(real("node_modules/@x/new/index.ts")).toBe(path.join(top, "new/index.ts"));
+      expect(real("node_modules/@x/new/package.json")).toBe(path.join(top, "new/package.json"));
       expect(read("node_modules/dep/index.js")).toBe("dep");
       expect(real("node_modules/foo/index.js")).toBe(
         path.join(top, "node_modules/.pnpm/foo@1/node_modules/foo/index.js"),
       );
+
+      // Copied, not linked: what is written in the tree is not the checkout's.
+      writeFileSync(path.join(inTree, "lib/dist/index.d.ts"), "rewritten in the tree\n");
       tree.dispose();
+      expect(readFileSync(path.join(top, "lib/dist/index.d.ts"), "utf8")).toBe("built\n");
     }
 
     expect(readFileSync(path.join(top, "node_modules/@x/lib/index.ts"), "utf8")).toBe("head\n");
-    expect(readFileSync(path.join(top, "lib/dist/index.d.ts"), "utf8")).toBe("built\n");
   });
 
-  it("leads a package moved since the commit where it does from the checkout", () => {
+  it("leads a package the commit does not hold as the same package to the checkout", () => {
     const { top } = below();
+    // Another package where this one is now, and one whose manifest git does not track.
+    put(top, "packages/a/package.json", JSON.stringify({ name: "@x/a" }));
+    put(top, "gen/index.ts", "tracked\n");
+    put(top, "gen/.gitignore", "package.json\n");
     put(top, "lib/index.ts", "base\n");
     gitIn(top)("add", "-A");
-    gitIn(top)("commit", "-q", "-m", "lib");
+    gitIn(top)("commit", "-q", "-m", "packages");
+    put(top, "packages/a/package.json", JSON.stringify({ name: "@x/b" }));
+    put(top, "gen/package.json", JSON.stringify({ name: "@x/gen" }));
     gitIn(top)("mv", "lib", "libs");
     mkdirSync(path.join(top, "node_modules/@x"), { recursive: true });
+    symlinkSync("../../packages/a", path.join(top, "node_modules/@x/b"));
+    symlinkSync("../../gen", path.join(top, "node_modules/@x/gen"));
     symlinkSync("../../libs", path.join(top, "node_modules/@x/lib"));
     const tree = makeGitClientLive(top).materializeTree("HEAD");
+    const real = (file: string): string => realpathSync(path.join(tree.root, file));
 
-    expect(realpathSync(path.join(tree.root, "node_modules/@x/lib/index.ts"))).toBe(
-      path.join(top, "libs/index.ts"),
-    );
+    expect(real("node_modules/@x/b/package.json")).toBe(path.join(top, "packages/a/package.json"));
+    expect(real("node_modules/@x/gen/index.ts")).toBe(path.join(top, "gen/index.ts"));
+    expect(real("node_modules/@x/lib/index.ts")).toBe(path.join(top, "libs/index.ts"));
     tree.dispose();
   });
 

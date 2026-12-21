@@ -321,91 +321,113 @@ struct Layout<'l> {
     mirrored: BTreeSet<PathBuf>,
 }
 
+type Manifest = serde_json::Map<String, serde_json::Value>;
+
+/// The `package.json` in a folder (`manifestOf`), or `None` where it has none that reads as one.
+fn manifest_of(folder: &Path) -> Option<Manifest> {
+    let text = std::fs::read_to_string(folder.join("package.json")).ok()?;
+    match serde_json::from_str(&text).ok()? {
+        serde_json::Value::Object(fields) => Some(fields),
+        _ => None,
+    }
+}
+
+fn name_of(manifest: Option<&Manifest>) -> Option<&str> {
+    manifest?.get("name")?.as_str()
+}
+
 /// The fields of a `package.json` that name what an import of the package resolves to.
 const ENTRY_FIELDS: [&str; 5] = ["main", "module", "types", "typings", "exports"];
 
-/// The top-level names of a package's folder that its entry points lie under (`entryPointsOf`):
-/// `dist` for `"types": "./dist/index.d.ts"`. None where it has no manifest.
-fn entry_points_of(manifest: &Path) -> BTreeSet<String> {
-    fn visit(value: &serde_json::Value, names: &mut BTreeSet<String>) {
-        match value {
-            serde_json::Value::String(text) => {
-                let first = text
-                    .strip_prefix("./")
-                    .unwrap_or(text)
-                    .split('/')
-                    .next()
-                    .unwrap_or_default();
-                if !["", ".", ".."].contains(&first) && !first.contains('*') {
-                    names.insert(first.to_owned());
-                }
+/// A path a package names (`inPackage`), relative to its folder and with no `.` or `..` in it;
+/// `None` where it is the folder itself or leaves it.
+fn in_package(named: &str) -> Option<String> {
+    if named.starts_with('/') {
+        return None;
+    }
+    let mut parts = Vec::new();
+    for part in named.split('/') {
+        match part {
+            "" | "." => {}
+            ".." => {
+                parts.pop()?;
             }
-            serde_json::Value::Array(values) => values.iter().for_each(|one| visit(one, names)),
-            serde_json::Value::Object(fields) => fields.values().for_each(|one| visit(one, names)),
+            _ => parts.push(part),
+        }
+    }
+    (!parts.is_empty()).then(|| parts.join("/"))
+}
+
+/// The files a package's entry fields name, relative to its folder (`entryPointsOf`):
+/// `dist/index.d.ts` for `"types": "./dist/index.d.ts"`, and beside a `.js`, `.mjs` or `.cjs`
+/// file the declarations TypeScript looks for there. A wildcard subpath of `exports`
+/// (`"./*": "./dist/*.js"`) names no file that can be listed, so nothing is taken from one.
+fn entry_points_of(manifest: &Manifest) -> BTreeSet<String> {
+    fn visit(value: &serde_json::Value, files: &mut BTreeSet<String>) {
+        match value {
+            serde_json::Value::String(named) => {
+                let Some(file) = (!named.contains('*')).then(|| in_package(named)).flatten() else {
+                    return;
+                };
+                let declared = [(".mjs", ".d.mts"), (".cjs", ".d.cts"), (".js", ".d.ts")]
+                    .into_iter()
+                    .find_map(|(script, types)| {
+                        file.strip_suffix(script)
+                            .map(|stem| format!("{stem}{types}"))
+                    });
+                files.extend(declared);
+                files.insert(file);
+            }
+            serde_json::Value::Array(values) => values.iter().for_each(|one| visit(one, files)),
+            serde_json::Value::Object(fields) => fields.values().for_each(|one| visit(one, files)),
             _ => {}
         }
     }
-    let mut names = BTreeSet::new();
-    let parsed = std::fs::read_to_string(manifest)
-        .ok()
-        .and_then(|text| serde_json::from_str::<serde_json::Value>(&text).ok());
-    if let Some(serde_json::Value::Object(fields)) = parsed {
-        for field in ENTRY_FIELDS {
-            if let Some(value) = fields.get(field) {
-                visit(value, &mut names);
-            }
+    let mut files = BTreeSet::new();
+    for field in ENTRY_FIELDS {
+        if let Some(value) = manifest.get(field) {
+            visit(value, &mut files);
         }
     }
-    names
+    files
 }
 
-/// What the checkout has at `from`, put at `to` (`mirror`): a file hard-linked where it can be and
-/// else copied, so that it is read at a path in the tree and not followed back to the checkout, as
-/// a symbolic link would be.
-fn mirror(from: &Path, to: &Path) -> std::io::Result<()> {
-    let held = from.symlink_metadata()?;
-    if held.is_symlink() {
-        link(&std::fs::read_link(from)?, to)
-    } else if held.is_dir() {
-        std::fs::create_dir(to)?;
-        for one in std::fs::read_dir(from)? {
-            let name = one?.file_name();
-            if name != "node_modules" {
-                mirror(&from.join(&name), &to.join(&name))?;
-            }
-        }
-        Ok(())
-    } else {
-        std::fs::hard_link(from, to).or_else(|_| std::fs::copy(from, to).map(|_| ()))
-    }
-}
-
-/// A workspace package's entry points that git does not track, such as the `dist/` a build writes
-/// and `.gitignore` names, are not in the commit's copy of it. Each the checkout has is put there,
-/// so that an import of the package resolves at the base as it did. What cannot be put there is
-/// left out.
-fn mirror_entry_points(relative: &Path, layout: &mut Layout) {
-    if relative.as_os_str().is_empty() || !layout.mirrored.insert(relative.to_path_buf()) {
+/// A workspace package's entry points that git does not track (`mirrorEntryPoints`), such as the
+/// `dist/index.d.ts` a build writes and `.gitignore` names, are not in the commit's copy of it.
+/// Each file the copy's `package.json` names and the checkout has is copied there, path by path,
+/// so that an import of the package resolves at the base as it did. Copied and not linked: a
+/// command run in the tree may write over them, and must not write over the checkout's. What
+/// cannot be put there, or would lie outside the tree, is left out.
+fn mirror_entry_points(relative: &Path, manifest: &Manifest, layout: &mut Layout) {
+    if !layout.mirrored.insert(relative.to_path_buf()) {
         return;
     }
-    let copy = layout.tree.join(relative);
-    for name in entry_points_of(&copy.join("package.json")) {
-        let at = copy.join(&name);
-        if at.symlink_metadata().is_ok() {
+    for file in entry_points_of(manifest) {
+        let at = layout.tree.join(relative).join(&file);
+        let from = layout.top.join(relative).join(&file);
+        if at.symlink_metadata().is_ok() || !from.is_file() {
             continue;
         }
-        if mirror(&layout.top.join(relative).join(&name), &at).is_err() {
-            let _ = remove(&at);
+        let Some(folder) = at.parent() else {
+            continue;
+        };
+        let inside = std::fs::create_dir_all(folder)
+            .and_then(|()| folder.canonicalize())
+            .is_ok_and(|real| real.starts_with(layout.tree));
+        if inside {
+            // Left out where it cannot be copied.
+            let _ = std::fs::copy(&from, &at);
         }
     }
 }
 
 /// Where the laid-out tree has what a link of the checkout leads to (`inTree`). A link that leads
 /// into the repository, and not into a `node_modules` of it, leads to a workspace package: the
-/// base tree's copy of it, not the checkout's, is what an import of it resolved to there. `None`
-/// where the link leads elsewhere, or where the commit has nothing at that path (a package newer
-/// than the commit, one moved since, a folder git does not track): it then leads where it does
-/// from the checkout.
+/// base tree's copy of it, not the checkout's, is what an import of it resolved to there. It is
+/// the same package where the commit has a `package.json` at that path with the name the
+/// checkout's has. Where it does not (a package newer than the commit, one moved since or another
+/// in its place, one whose manifest git does not track, a folder that is no package), `None`: the
+/// link then leads where it does from the checkout.
 fn in_tree(link: &Path, layout: &mut Layout) -> Option<PathBuf> {
     let real = link.canonicalize().ok()?;
     let relative = real.strip_prefix(layout.top).ok()?.to_path_buf();
@@ -416,8 +438,12 @@ fn in_tree(link: &Path, layout: &mut Layout) -> Option<PathBuf> {
         return None;
     }
     let there = layout.tree.join(&relative);
-    there.symlink_metadata().ok()?;
-    mirror_entry_points(&relative, layout);
+    let manifest = manifest_of(&there)?;
+    let name = name_of(Some(&manifest))?;
+    if Some(name) != name_of(manifest_of(&real).as_ref()) {
+        return None;
+    }
+    mirror_entry_points(&relative, &manifest, layout);
     Some(there)
 }
 
@@ -1139,18 +1165,25 @@ mod tests {
 
         let (repo, live, _) = below();
         repo.write("lib/index.ts", "base\n");
-        let manifest = r#"{ "types": "./dist/index.d.ts", "exports": { ".": "./out.js" } }"#;
+        let manifest = r#"{ "name": "@x/lib", "main": "./src/index.js", "types": "./dist/index.d.ts",
+            "exports": { ".": "./out.js", "./*": "./dist/*.js", "./up": "../escape.js" } }"#;
         repo.write("lib/package.json", manifest);
-        repo.write("lib/.gitignore", "dist\nout.js\n");
-        repo.write("package.json", "{}");
+        repo.write("lib/src/index.ts", "source\n");
+        repo.write("lib/.gitignore", "dist\nout.js\nout.d.ts\nsrc/*.js\n");
+        repo.write(".gitignore", "node_modules\ntypes\n");
+        let root_manifest = r#"{ "name": "root", "types": "./types/root.d.ts" }"#;
+        repo.write("package.json", root_manifest);
         let lib = repo.commit("lib");
         repo.write("lib/index.ts", "head\n");
         // Built, so ignored: the commit has none of it.
         repo.write("lib/dist/index.d.ts", "built\n");
-        repo.write("lib/dist/nested/a.d.ts", "nested\n");
+        repo.write("lib/dist/other.js", "not named\n");
         repo.write("lib/out.js", "out\n");
-        repo.write("lib/coverage/x", "not an entry point\n");
-        repo.write("new/index.ts", "new\n");
+        repo.write("lib/out.d.ts", "out types\n");
+        repo.write("lib/src/index.js", "emitted\n");
+        repo.write("escape.js", "outside the package\n");
+        repo.write("types/root.d.ts", "root types\n");
+        repo.write("new/package.json", r#"{ "name": "@x/new" }"#);
         repo.write("node_modules/dep/index.js", "dep");
         repo.write("node_modules/.pnpm/foo@1/node_modules/foo/index.js", "foo");
         let top = repo.0.path().canonicalize().unwrap();
@@ -1177,46 +1210,74 @@ mod tests {
                 assert_eq!(real(&index), root.join("lib/index.ts"));
                 assert_eq!(read(&index), "base\n");
             }
-            // What its entry points name and git does not track is put in, in the tree.
-            let nested = real("node_modules/@x/lib/dist/nested/a.d.ts");
-            assert_eq!(nested, root.join("lib/dist/nested/a.d.ts"));
-            assert_eq!(read("lib/dist/index.d.ts"), "built\n");
-            assert_eq!(read("lib/out.js"), "out\n");
-            assert!(!root.join("lib/coverage").exists());
+            // Each file its entry fields name that git does not track is put in, in the tree,
+            // under a folder git tracks too; the root's as well.
+            let types = real("node_modules/@x/lib/dist/index.d.ts");
+            assert_eq!(types, root.join("lib/dist/index.d.ts"));
+            for (file, text) in [
+                ("lib/dist/index.d.ts", "built\n"),
+                ("lib/out.js", "out\n"),
+                ("lib/out.d.ts", "out types\n"),
+                ("lib/src/index.js", "emitted\n"),
+                ("types/root.d.ts", "root types\n"),
+            ] {
+                assert_eq!(read(file), text, "{file}");
+            }
+            // A wildcard names nothing that can be listed, and nothing leaves the package.
+            assert!(!root.join("lib/dist/other.js").exists());
+            assert!(!root.join("escape.js").exists());
             assert_eq!(
                 real("node_modules/root/package.json"),
                 root.join("package.json")
             );
             // New since the commit: it leads where it does from the checkout.
-            assert_eq!(
-                real("node_modules/@x/new/index.ts"),
-                top.join("new/index.ts")
-            );
+            let new = real("node_modules/@x/new/package.json");
+            assert_eq!(new, top.join("new/package.json"));
             assert_eq!(read("node_modules/dep/index.js"), "dep");
             let pnpm = top.join("node_modules/.pnpm/foo@1/node_modules/foo/index.js");
             assert_eq!(real("node_modules/foo/index.js"), pnpm);
+            // Copied, not linked: what is written in the tree is not the checkout's.
+            std::fs::write(root.join("lib/dist/index.d.ts"), "rewritten in the tree\n").unwrap();
+            drop(tree);
+            let built = std::fs::read_to_string(top.join("lib/dist/index.d.ts"));
+            assert_eq!(built.unwrap(), "built\n");
         }
         let head = std::fs::read_to_string(top.join("node_modules/@x/lib/index.ts"));
         assert_eq!(head.unwrap(), "head\n");
-        let built = std::fs::read_to_string(top.join("lib/dist/index.d.ts"));
-        assert_eq!(built.unwrap(), "built\n");
     }
 
     #[test]
     #[cfg(unix)]
-    fn a_package_moved_since_the_commit_leads_where_it_does_from_the_checkout() {
+    fn a_package_the_commit_does_not_hold_as_the_same_package_leads_to_the_checkout() {
         use std::os::unix::fs::symlink;
 
         let (repo, _, _) = below();
+        // Another package where this one is now, and one whose manifest git does not track.
+        repo.write("packages/a/package.json", r#"{ "name": "@x/a" }"#);
+        repo.write("gen/index.ts", "tracked\n");
+        repo.write("gen/.gitignore", "package.json\n");
         repo.write("lib/index.ts", "base\n");
-        let lib = repo.commit("lib");
+        let packages = repo.commit("packages");
+        repo.write("packages/a/package.json", r#"{ "name": "@x/b" }"#);
+        repo.write("gen/package.json", r#"{ "name": "@x/gen" }"#);
         repo.run(&["mv", "lib", "libs"]);
         let top = repo.0.path().canonicalize().unwrap();
         std::fs::create_dir_all(top.join("node_modules/@x")).unwrap();
+        symlink("../../packages/a", top.join("node_modules/@x/b")).unwrap();
+        symlink("../../gen", top.join("node_modules/@x/gen")).unwrap();
         symlink("../../libs", top.join("node_modules/@x/lib")).unwrap();
-        let tree = GitLive::new(&repo.root()).materialize(&lib).unwrap();
-        let index = Path::new(&tree.root).join("node_modules/@x/lib/index.ts");
-        assert_eq!(index.canonicalize().unwrap(), top.join("libs/index.ts"));
+        let tree = GitLive::new(&repo.root()).materialize(&packages).unwrap();
+        let real = |at: &str| Path::new(&tree.root).join(at).canonicalize().unwrap();
+        let b = real("node_modules/@x/b/package.json");
+        assert_eq!(b, top.join("packages/a/package.json"));
+        assert_eq!(
+            real("node_modules/@x/gen/index.ts"),
+            top.join("gen/index.ts")
+        );
+        assert_eq!(
+            real("node_modules/@x/lib/index.ts"),
+            top.join("libs/index.ts")
+        );
     }
 
     #[test]

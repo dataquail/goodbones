@@ -40,7 +40,9 @@ export const readBaseSideUseCase = async (
       }),
     );
 
-    if (sha !== null) baseSides.write(sha, side);
+    // A side is kept by commit, so not one of a tree that resolves through
+    // what the checkout holds: a build since would not be seen (#244).
+    if (sha !== null && tree.fromCommit) baseSides.write(sha, side);
 
     return side;
   } finally {

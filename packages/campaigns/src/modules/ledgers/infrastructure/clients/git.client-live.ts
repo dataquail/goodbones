@@ -229,8 +229,14 @@ const withoutFilters = (repoRoot: string): ReadonlyArray<string> => {
 };
 
 // What a base tree's `node_modules` are laid out against: the checkout's top,
-// the tree, and the packages of the tree whose entry points are already put in.
-type Layout = { readonly top: string; readonly tree: string; readonly mirrored: Set<string> };
+// the tree, and the packages of the tree whose entry points are already put in;
+// and whether every one of them is the commit's (`mirrorEntryPoints`).
+type Layout = {
+  readonly top: string;
+  readonly tree: string;
+  readonly mirrored: Set<string>;
+  fromCommit: boolean;
+};
 
 type Manifest = Readonly<Record<string, unknown>>;
 
@@ -270,23 +276,53 @@ const inPackage = (named: string): string | null => {
   return parts.length === 0 ? null : parts.join("/");
 };
 
-// The files a package's entry fields name, relative to its folder:
-// `dist/index.d.ts` for `"types": "./dist/index.d.ts"`, and beside a `.js`,
-// `.mjs` or `.cjs` file the declarations TypeScript looks for there. A
+// The extensions the TypeScript pack's resolver tries by default, which a
+// scope's own `extensions` option is not read here to change, and the
+// declarations TypeScript looks for beside a script.
+const EXTENSIONS = [".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".json"];
+
+const DECLARED: Readonly<Record<string, string>> = {
+  ".js": ".d.ts",
+  ".mjs": ".d.mts",
+  ".cjs": ".d.cts",
+};
+
+// The files a resolver may read for one a package names: the file, with its
+// declarations beside a script; and where it has no extension the resolver
+// knows, the file with each extension and the folder's index with each, as the
+// resolver tries them.
+const filesFor = (file: string): ReadonlyArray<string> => {
+  const extension = EXTENSIONS.find((one) => file.endsWith(one));
+
+  if (extension !== undefined) {
+    const declared = DECLARED[extension];
+
+    return declared === undefined
+      ? [file]
+      : [file, `${file.slice(0, -extension.length)}${declared}`];
+  }
+
+  const tried = [file, `${file}/index`].flatMap((stem) =>
+    [...EXTENSIONS, ".d.ts"].map((one) => `${stem}${one}`),
+  );
+
+  return [file, ...tried];
+};
+
+// The files a package's entry fields name, relative to its folder, each with
+// those a resolver tries for it (`filesFor`): `dist/index.d.ts` for
+// `"types": "./dist/index.d.ts"`, `dist/index.js` among them for
+// `"main": "./dist/index"`. The package's own `index` where it names none. A
 // wildcard subpath of `exports` (`"./*": "./dist/*.js"`) names no file that
 // can be listed, so nothing is taken from one.
-const entryPointsOf = (manifest: Manifest): ReadonlySet<string> => {
-  const files = new Set<string>();
+const entryPointsOf = (manifest: Manifest): ReadonlyArray<ReadonlyArray<string>> => {
+  const named: Array<ReadonlyArray<string>> = [];
 
   const visit = (value: unknown): void => {
     if (typeof value === "string") {
       const file = value.includes("*") ? null : inPackage(value);
 
-      if (file === null) return;
-      files.add(file);
-      const script = /\.([mc]?)js$/u.exec(file);
-
-      if (script !== null) files.add(`${file.slice(0, script.index)}.d.${script[1] ?? ""}ts`);
+      if (file !== null) named.push(filesFor(file));
     } else if (typeof value === "object" && value !== null) {
       Object.values(value).forEach(visit);
     }
@@ -294,25 +330,34 @@ const entryPointsOf = (manifest: Manifest): ReadonlySet<string> => {
 
   for (const field of ENTRY_FIELDS) visit(manifest[field]);
 
-  return files;
+  return named.length === 0 ? [filesFor("index")] : named;
 };
 
 // A workspace package's entry points that git does not track, such as the
 // `dist/index.d.ts` a build writes and `.gitignore` names, are not in the
-// commit's copy of it. Each file the copy's `package.json` names and the
-// checkout has is copied there, path by path, so that an import of the package
-// resolves at the base as it did. Copied and not linked: a command run in the
-// tree may write over them, and must not write over the checkout's. What
-// cannot be put there, or would lie outside the tree, is left out.
+// commit's copy of it. Each file the copy's `package.json` names, or a
+// resolver tries for one, that the checkout has is copied there, path by path,
+// so that an import of the package resolves at the base as it did. Copied and
+// not linked: a command run in the tree may write over them, and must not write
+// over the checkout's. What cannot be put there, or would lie outside the tree,
+// is left out. An entry point the commit has no file for leaves the tree
+// resolving through what the checkout holds, which no commit names.
 const mirrorEntryPoints = (relative: string, manifest: Manifest, layout: Layout): void => {
   if (layout.mirrored.has(relative)) return;
   layout.mirrored.add(relative);
 
-  for (const file of entryPointsOf(manifest)) {
+  const held = (file: string): boolean =>
+    lstatSync(path.join(layout.tree, relative, file), { throwIfNoEntry: false }) !== undefined;
+
+  const named = entryPointsOf(manifest);
+
+  if (!named.every((files) => files.some(held))) layout.fromCommit = false;
+
+  for (const file of new Set(named.flat())) {
     const at = path.join(layout.tree, relative, file);
 
     try {
-      if (lstatSync(at, { throwIfNoEntry: false }) !== undefined) continue;
+      if (held(file)) continue;
       const from = path.join(layout.top, relative, file);
 
       if (statSync(from, { throwIfNoEntry: false })?.isFile() !== true) continue;
@@ -456,7 +501,7 @@ const linkEveryModules = (checkout: string, copy: string, layout: Layout): void 
 export const materializeTree = (
   repoRoot: string,
   ref: string,
-): { readonly root: string; readonly dispose: () => void } => {
+): { readonly root: string; readonly fromCommit: boolean; readonly dispose: () => void } => {
   const commit = commitOf(repoRoot, ref);
   const folder = realpathSync(mkdtempSync(path.join(tmpdir(), "goodbones-base-")));
   const tree = path.join(folder, "tree");
@@ -501,9 +546,10 @@ export const materializeTree = (
     }
 
     const checkout = realpathSync(top);
-    linkEveryModules(checkout, tree, { top: checkout, tree, mirrored: new Set() });
+    const layout = { top: checkout, tree, mirrored: new Set<string>(), fromCommit: true };
+    linkEveryModules(checkout, tree, layout);
 
-    return { root: path.join(tree, at), dispose };
+    return { root: path.join(tree, at), fromCommit: layout.fromCommit, dispose };
   } catch (cause) {
     dispose();
     throw cause;

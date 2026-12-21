@@ -358,46 +358,72 @@ fn in_package(named: &str) -> Option<String> {
     (!parts.is_empty()).then(|| parts.join("/"))
 }
 
-/// The files a package's entry fields name, relative to its folder (`entryPointsOf`):
-/// `dist/index.d.ts` for `"types": "./dist/index.d.ts"`, and beside a `.js`, `.mjs` or `.cjs`
-/// file the declarations TypeScript looks for there. A wildcard subpath of `exports`
-/// (`"./*": "./dist/*.js"`) names no file that can be listed, so nothing is taken from one.
+/// The extensions the TypeScript pack's resolver tries by default (`DEFAULT_EXTENSIONS` in
+/// `goodbones-typescript`), which a scope's own `extensions` option is not read here to change,
+/// and the declarations TypeScript looks for beside a script.
+const EXTENSIONS: [&str; 7] = [".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".json"];
+const DECLARED: [(&str, &str); 3] = [(".js", ".d.ts"), (".mjs", ".d.mts"), (".cjs", ".d.cts")];
+
+/// The files a resolver may read for one a package names (`filesFor`): the file, with its
+/// declarations beside a script; and where it has no extension the resolver knows, the file with
+/// each extension and the folder's index with each, as the resolver tries them.
+fn files_for(file: &str) -> Vec<String> {
+    if let Some(extension) = EXTENSIONS.into_iter().find(|one| file.ends_with(one)) {
+        let declared = DECLARED
+            .into_iter()
+            .find(|(script, _)| *script == extension);
+        let stem = file.strip_suffix(extension).unwrap_or(file);
+        return std::iter::once(file.to_owned())
+            .chain(declared.map(|(_, types)| format!("{stem}{types}")))
+            .collect();
+    }
+    let tried = [file.to_owned(), format!("{file}/index")]
+        .into_iter()
+        .flat_map(|stem| {
+            EXTENSIONS
+                .into_iter()
+                .chain([".d.ts"])
+                .map(move |one| format!("{stem}{one}"))
+        });
+    std::iter::once(file.to_owned()).chain(tried).collect()
+}
+
+/// The files a package's entry fields name, relative to its folder, with those a resolver tries
+/// for each (`entryPointsOf`): `dist/index.d.ts` for `"types": "./dist/index.d.ts"`,
+/// `dist/index.js` among them for `"main": "./dist/index"`. The package's own `index` where it
+/// names none. A wildcard subpath of `exports` (`"./*": "./dist/*.js"`) names no file that can be
+/// listed, so nothing is taken from one.
 fn entry_points_of(manifest: &Manifest) -> BTreeSet<String> {
-    fn visit(value: &serde_json::Value, files: &mut BTreeSet<String>) {
+    fn visit(value: &serde_json::Value, named: &mut Vec<String>) {
         match value {
-            serde_json::Value::String(named) => {
-                let Some(file) = (!named.contains('*')).then(|| in_package(named)).flatten() else {
-                    return;
-                };
-                let declared = [(".mjs", ".d.mts"), (".cjs", ".d.cts"), (".js", ".d.ts")]
-                    .into_iter()
-                    .find_map(|(script, types)| {
-                        file.strip_suffix(script)
-                            .map(|stem| format!("{stem}{types}"))
-                    });
-                files.extend(declared);
-                files.insert(file);
+            serde_json::Value::String(text) => {
+                named.extend((!text.contains('*')).then(|| in_package(text)).flatten());
             }
-            serde_json::Value::Array(values) => values.iter().for_each(|one| visit(one, files)),
-            serde_json::Value::Object(fields) => fields.values().for_each(|one| visit(one, files)),
+            serde_json::Value::Array(values) => values.iter().for_each(|one| visit(one, named)),
+            serde_json::Value::Object(fields) => fields.values().for_each(|one| visit(one, named)),
             _ => {}
         }
     }
-    let mut files = BTreeSet::new();
+    let mut named = Vec::new();
     for field in ENTRY_FIELDS {
         if let Some(value) = manifest.get(field) {
-            visit(value, &mut files);
+            visit(value, &mut named);
         }
     }
-    files
+    if named.is_empty() {
+        named.push("index".to_owned());
+    }
+    named.iter().flat_map(|one| files_for(one)).collect()
 }
 
 /// A workspace package's entry points that git does not track (`mirrorEntryPoints`), such as the
 /// `dist/index.d.ts` a build writes and `.gitignore` names, are not in the commit's copy of it.
-/// Each file the copy's `package.json` names and the checkout has is copied there, path by path,
-/// so that an import of the package resolves at the base as it did. Copied and not linked: a
-/// command run in the tree may write over them, and must not write over the checkout's. What
-/// cannot be put there, or would lie outside the tree, is left out.
+/// Each file the copy's `package.json` names, or a resolver tries for one, that the checkout has
+/// is copied there, path by path, so that an import of the package resolves at the base as it
+/// did. Copied and not linked: a command run in the tree may write over them, and must not write
+/// over the checkout's. What cannot be put there, or would lie outside the tree, is left out. No
+/// base side is kept here, so whether every entry point is the commit's (`fromCommit`) is not
+/// asked.
 fn mirror_entry_points(relative: &Path, manifest: &Manifest, layout: &mut Layout) {
     if !layout.mirrored.insert(relative.to_path_buf()) {
         return;
@@ -1302,5 +1328,46 @@ mod tests {
         );
         let dep = std::fs::read_to_string(root.join("node_modules/dep/index.js"));
         assert_eq!(dep.unwrap(), "dep");
+    }
+
+    #[test]
+    #[cfg(unix)]
+    fn what_a_resolver_tries_for_an_entry_point_with_no_extension_or_a_folder_is_put_in() {
+        use std::os::unix::fs::symlink;
+
+        let (repo, _, _) = below();
+        repo.write(
+            "lib/package.json",
+            r#"{ "name": "@x/lib", "main": "./dist/index" }"#,
+        );
+        repo.write("lib/.gitignore", "dist\n");
+        repo.write(
+            "folder/package.json",
+            r#"{ "name": "@x/folder", "main": "./build" }"#,
+        );
+        repo.write("folder/.gitignore", "build\n");
+        repo.write("bare/package.json", r#"{ "name": "@x/bare" }"#);
+        repo.write("bare/.gitignore", "index.js\n");
+        let packages = repo.commit("packages");
+        repo.write("lib/dist/index.js", "built\n");
+        repo.write("lib/dist/index.d.ts", "built types\n");
+        repo.write("folder/build/index.js", "folder\n");
+        repo.write("bare/index.js", "bare\n");
+        let top = repo.0.path().canonicalize().unwrap();
+        std::fs::create_dir_all(top.join("node_modules/@x")).unwrap();
+        for name in ["lib", "folder", "bare"] {
+            let at = top.join("node_modules/@x").join(name);
+            symlink(Path::new("../..").join(name), at).unwrap();
+        }
+        let tree = GitLive::new(&repo.root()).materialize(&packages).unwrap();
+        for (file, text) in [
+            ("lib/dist/index.js", "built\n"),
+            ("lib/dist/index.d.ts", "built types\n"),
+            ("folder/build/index.js", "folder\n"),
+            ("bare/index.js", "bare\n"),
+        ] {
+            let read = std::fs::read_to_string(Path::new(&tree.root).join(file));
+            assert_eq!(read.unwrap(), text, "{file}");
+        }
     }
 }

@@ -806,6 +806,52 @@ describe("makeGitClientLive, below the top of the repository", { concurrent: fal
     expect(readFileSync(path.join(top, "node_modules/@x/lib/index.ts"), "utf8")).toBe("head\n");
   });
 
+  it("puts in what a resolver tries for an entry point with no extension, or a folder", () => {
+    const { top } = below();
+    put(top, "lib/package.json", JSON.stringify({ name: "@x/lib", main: "./dist/index" }));
+    put(top, "lib/.gitignore", "dist\n");
+    put(top, "folder/package.json", JSON.stringify({ name: "@x/folder", main: "./build" }));
+    put(top, "folder/.gitignore", "build\n");
+    put(top, "bare/package.json", JSON.stringify({ name: "@x/bare" }));
+    put(top, "bare/.gitignore", "index.js\n");
+    put(top, "src/package.json", JSON.stringify({ name: "@x/src", main: "./index.ts" }));
+    put(top, "src/index.ts", "tracked\n");
+    gitIn(top)("add", "-A");
+    gitIn(top)("commit", "-q", "-m", "packages");
+    put(top, "lib/dist/index.js", "built\n");
+    put(top, "lib/dist/index.d.ts", "built types\n");
+    put(top, "folder/build/index.js", "folder\n");
+    put(top, "bare/index.js", "bare\n");
+    mkdirSync(path.join(top, "node_modules/@x"), { recursive: true });
+    const git = makeGitClientLive(top);
+
+    // Each tracked whole: what it resolves to is the commit's.
+    symlinkSync("../../src", path.join(top, "node_modules/@x/src"));
+    const tracked = git.materializeTree("HEAD");
+    expect(tracked.fromCommit).toBe(true);
+    tracked.dispose();
+
+    for (const name of ["lib", "folder", "bare"]) {
+      symlinkSync(`../../${name}`, path.join(top, "node_modules/@x", name));
+    }
+
+    const tree = git.materializeTree("HEAD");
+    const read = (file: string): string => readFileSync(path.join(tree.root, file), "utf8");
+
+    for (const [file, text] of [
+      ["lib/dist/index.js", "built\n"],
+      ["lib/dist/index.d.ts", "built types\n"],
+      ["folder/build/index.js", "folder\n"],
+      ["bare/index.js", "bare\n"],
+    ] as const) {
+      expect(read(file), file).toBe(text);
+    }
+
+    // What it resolves to is the checkout's build: no commit names it.
+    expect(tree.fromCommit).toBe(false);
+    tree.dispose();
+  });
+
   it("leads a package the commit does not hold as the same package to the checkout", () => {
     const { top } = below();
     // Another package where this one is now, and one whose manifest git does not track.

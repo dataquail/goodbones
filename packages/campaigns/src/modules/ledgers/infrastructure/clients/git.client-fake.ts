@@ -20,6 +20,8 @@ export type GitClientFakeState = {
   readonly commits?: ReadonlyArray<Commit>;
   // Where `materializeTree` says each ref is materialized.
   readonly trees?: Readonly<Record<string, string>>;
+  // The refs whose tree resolves through what the checkout holds.
+  readonly borrowed?: ReadonlyArray<string>;
 };
 
 const EMPTY_DIFF: Diff = { base: null, touched: new Map(), deleted: [], added: [] };
@@ -59,6 +61,7 @@ export const makeGitClientFake = (state: GitClientFakeState = {}): GitClientFake
 
       return {
         root,
+        fromCommit: !(state.borrowed ?? []).includes(ref),
         dispose: () => {
           tree.disposed = true;
         },

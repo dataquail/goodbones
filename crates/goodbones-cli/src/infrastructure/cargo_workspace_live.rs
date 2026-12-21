@@ -12,12 +12,12 @@ use goodbones_rust::modules::workspace::domain::workspace_index::{
 };
 use goodbones_rust::{RustFactExtractor, WorkspaceIndex};
 
-pub struct CargoWorkspaceLive<'r> {
+pub(crate) struct CargoWorkspaceLive<'r> {
     extractor: &'r RustFactExtractor<'r>,
 }
 
 impl<'r> CargoWorkspaceLive<'r> {
-    pub fn new(extractor: &'r RustFactExtractor<'r>) -> Self {
+    pub(crate) fn new(extractor: &'r RustFactExtractor<'r>) -> Self {
         Self { extractor }
     }
 }

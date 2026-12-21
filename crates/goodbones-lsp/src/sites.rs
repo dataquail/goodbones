@@ -5,13 +5,13 @@ use goodbones_core::kernel::facts::{BindingKind, ExportSite, MemberSite};
 
 /// A byte range in the file's text.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Span {
+pub(crate) struct Span {
     pub start: usize,
     pub end: usize,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct SiteBinding {
+pub(crate) struct SiteBinding {
     pub symbol: String,
     pub kind: BindingKind,
     /// Empty for a form that binds no name.
@@ -21,7 +21,7 @@ pub struct SiteBinding {
 
 /// One place that names a module.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct SiteEdge {
+pub(crate) struct SiteEdge {
     pub specifier: String,
     /// Whether the edge is an `import` declaration: the one form an `exports` fix rewrites.
     pub rewritable: bool,
@@ -31,14 +31,14 @@ pub struct SiteEdge {
 
 /// A fact the core judges, and where it was written: the rule itself says which sites it is about.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Placed<T> {
+pub(crate) struct Placed<T> {
     pub site: T,
     pub span: Span,
 }
 
 /// A file's facts, each where it was written.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct Sites {
+pub(crate) struct Sites {
     pub edges: Vec<SiteEdge>,
     pub member_sites: Vec<Placed<MemberSite>>,
     pub export_sites: Vec<Placed<ExportSite>>,
@@ -46,7 +46,7 @@ pub struct Sites {
 
 /// What a language pack offers this host: the facts of a file with their positions. A file of a
 /// language with no reader is placed at its first line.
-pub trait SiteReader {
+pub(crate) trait SiteReader {
     /// `None` when the file is not of this reader's language.
     fn sites_of(&self, file: &str, text: &str) -> Option<Sites>;
     /// Whether the text parses; `None` as for `sites_of`.
@@ -54,7 +54,7 @@ pub trait SiteReader {
 }
 
 /// The first reader that reads the file, or nothing.
-pub fn sites_of(readers: &[&dyn SiteReader], file: &str, text: &str) -> Sites {
+pub(crate) fn sites_of(readers: &[&dyn SiteReader], file: &str, text: &str) -> Sites {
     readers
         .iter()
         .find_map(|reader| reader.sites_of(file, text))
@@ -62,7 +62,7 @@ pub fn sites_of(readers: &[&dyn SiteReader], file: &str, text: &str) -> Sites {
 }
 
 /// Whether the first reader that reads the file parses the text; a file of no reader's does.
-pub fn parses(readers: &[&dyn SiteReader], file: &str, text: &str) -> bool {
+pub(crate) fn parses(readers: &[&dyn SiteReader], file: &str, text: &str) -> bool {
     readers
         .iter()
         .find_map(|reader| reader.parses(file, text))

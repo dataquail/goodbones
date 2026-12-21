@@ -14,7 +14,7 @@ use goodbones_core::kernel::value::Value;
 
 /// A position in one of the manifest's files: the absolute path, and a 1-based line and column.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ManifestSite {
+pub(crate) struct ManifestSite {
     pub file: String,
     pub line: usize,
     pub column: usize,
@@ -22,7 +22,7 @@ pub struct ManifestSite {
 
 /// Rule names to the manifest paths that state them.
 #[derive(Default)]
-pub struct RuleIndex {
+pub(crate) struct RuleIndex {
     /// A tree node's slug, to its path.
     nodes: HashMap<String, ManifestPath>,
     /// A rule named outright (`exports`, `graph`, the repository's `deny`, a root's taxonomy).
@@ -120,7 +120,7 @@ fn field_of(suffix: &str) -> Option<ManifestPath> {
 
 impl RuleIndex {
     /// The index of a manifest's value, as read (its `include`s expanded).
-    pub fn of(manifest: &Value) -> Self {
+    pub(crate) fn of(manifest: &Value) -> Self {
         let mut index = Self::default();
         if let Some(tree) = field(manifest, "tree").and_then(Value::as_object) {
             for (root, node) in tree.iter() {
@@ -203,7 +203,7 @@ impl RuleIndex {
     }
 
     /// The manifest path that states a rule, or `None` for a name the index does not know.
-    pub fn path_of(&self, rule: &str) -> Option<ManifestPath> {
+    pub(crate) fn path_of(&self, rule: &str) -> Option<ManifestPath> {
         if let Some(path) = self.named.get(rule) {
             return Some(path.clone());
         }
@@ -217,13 +217,13 @@ impl RuleIndex {
     }
 
     /// Whether the index can place a rule: what a refusal's list of names is filtered by.
-    pub fn knows(&self, rule: &str) -> bool {
+    pub(crate) fn knows(&self, rule: &str) -> bool {
         self.path_of(rule).is_some()
     }
 }
 
 /// Where a manifest path was written: in the root manifest, or in a file it included.
-pub fn site_of(
+pub(crate) fn site_of(
     locate: Option<&ManifestLocator>,
     config_path: &str,
     path: &[Segment],

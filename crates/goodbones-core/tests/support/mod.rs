@@ -24,7 +24,7 @@ use goodbones_core::ports::{
 use goodbones_core::testing::FactExtractorFake;
 
 /// The disk, under one directory, through the port.
-pub struct DirectoryFileSystem {
+pub(crate) struct DirectoryFileSystem {
     pub root: PathBuf,
 }
 
@@ -90,7 +90,7 @@ impl ModuleResolver for TableResolver {
 }
 
 /// A language described as a pack describes itself, reading facts from a table.
-pub struct TableLanguage {
+pub(crate) struct TableLanguage {
     pub id: String,
     pub extensions: Vec<String>,
     pub ignored: Vec<JsRegex>,
@@ -108,7 +108,7 @@ pub struct TableLanguage {
 
 impl TableLanguage {
     /// The TypeScript pack, as `typescriptLanguage()` describes itself.
-    pub fn typescript(extractor: FactExtractorFake) -> Self {
+    pub(crate) fn typescript(extractor: FactExtractorFake) -> Self {
         Self {
             id: "typescript".to_owned(),
             extensions: [".ts", ".tsx", ".mts", ".cts", ".svelte"]
@@ -174,7 +174,7 @@ impl Language for TableLanguage {
 }
 
 /// Facts as the dump script prints them: bindings as `[specifier, bindings]` pairs.
-pub fn facts_from_json(value: &serde_json::Value) -> SourceFacts {
+pub(crate) fn facts_from_json(value: &serde_json::Value) -> SourceFacts {
     let mut facts = SourceFacts::default();
     for one in value["specifiers"].as_array().into_iter().flatten() {
         facts.specifiers.push(one.as_str().unwrap().to_owned());
@@ -192,7 +192,7 @@ pub fn facts_from_json(value: &serde_json::Value) -> SourceFacts {
 }
 
 /// Integral floats as integers, so values written by either engine compare.
-pub fn normalize(value: serde_json::Value) -> serde_json::Value {
+pub(crate) fn normalize(value: serde_json::Value) -> serde_json::Value {
     match value {
         serde_json::Value::Number(number) => match number.as_f64() {
             Some(float) if number.is_f64() => goodbones_core::kernel::value::number_to_serde(float),
@@ -211,7 +211,7 @@ pub fn normalize(value: serde_json::Value) -> serde_json::Value {
 }
 
 /// The first place two JSON values differ, as a path and both sides.
-pub fn first_difference(
+pub(crate) fn first_difference(
     path: &str,
     a: &serde_json::Value,
     b: &serde_json::Value,

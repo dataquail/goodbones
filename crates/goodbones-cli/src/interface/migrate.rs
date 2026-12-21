@@ -3,7 +3,7 @@
 use crate::interface::output::lines;
 use crate::use_cases::migrate::Migrated;
 
-pub fn render(migrated: &Migrated) -> String {
+pub(crate) fn render(migrated: &Migrated) -> String {
     lines(&[
         format!("wrote architecture.yaml from {}.", migrated.from),
         String::new(),

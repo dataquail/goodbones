@@ -6,7 +6,7 @@ use syn::punctuated::Punctuated;
 use syn::{AttrStyle, Attribute, Expr, Ident, Item, Lit, Meta, Token};
 
 /// The name an identifier stands for: `r#type` is the name `type`.
-pub fn name_of(ident: &Ident) -> String {
+pub(crate) fn name_of(ident: &Ident) -> String {
     ident.unraw().to_string()
 }
 
@@ -33,7 +33,7 @@ fn test_only(meta: &Meta) -> bool {
 }
 
 /// Whether the attributes put an item under `#[cfg(test)]`.
-pub fn is_cfg_test(attrs: &[Attribute]) -> bool {
+pub(crate) fn is_cfg_test(attrs: &[Attribute]) -> bool {
     attrs.iter().any(|attr| {
         attr.path().is_ident("cfg")
             && attr
@@ -44,7 +44,7 @@ pub fn is_cfg_test(attrs: &[Attribute]) -> bool {
 
 /// What an attribute stands for once its `cfg_attr` is looked through.
 #[derive(Default)]
-pub struct Applied {
+pub(crate) struct Applied {
     /// The attribute itself, or every one a `cfg_attr` may apply, however deep.
     pub metas: Vec<Meta>,
     /// A `cfg_attr(test, …)`: what it applies exists only under test, as a `#[cfg(test)]` item.
@@ -77,14 +77,14 @@ fn apply(meta: &Meta, out: &mut Applied) {
 
 /// An attribute with every `cfg_attr` looked through: written for some configuration, it is read
 /// for all of them, as a `#[cfg(…)]` item is.
-pub fn applied(attr: &Attribute) -> Applied {
+pub(crate) fn applied(attr: &Attribute) -> Applied {
     let mut out = Applied::default();
     apply(&attr.meta, &mut out);
     out
 }
 
 /// Whether a `cfg_attr` among the attributes may apply `path = "…"`.
-pub fn has_conditional_path(attrs: &[Attribute]) -> bool {
+pub(crate) fn has_conditional_path(attrs: &[Attribute]) -> bool {
     attrs.iter().any(|attr| {
         attr.path().is_ident("cfg_attr")
             && applied(attr)
@@ -95,12 +95,12 @@ pub fn has_conditional_path(attrs: &[Attribute]) -> bool {
 }
 
 /// Whether the attributes carry `#[path = "…"]`.
-pub fn has_path_attribute(attrs: &[Attribute]) -> bool {
+pub(crate) fn has_path_attribute(attrs: &[Attribute]) -> bool {
     attrs.iter().any(|attr| attr.path().is_ident("path"))
 }
 
 /// What `#[path = "…"]` names, when it is a plain string.
-pub fn path_attribute(attrs: &[Attribute]) -> Option<String> {
+pub(crate) fn path_attribute(attrs: &[Attribute]) -> Option<String> {
     attrs.iter().find_map(|attr| match &attr.meta {
         Meta::NameValue(named) if named.path.is_ident("path") => match &named.value {
             Expr::Lit(literal) => match &literal.lit {
@@ -114,12 +114,12 @@ pub fn path_attribute(attrs: &[Attribute]) -> Option<String> {
 }
 
 /// Whether the attributes gate what they are written on by any `cfg`.
-pub fn is_gated(attrs: &[Attribute]) -> bool {
+pub(crate) fn is_gated(attrs: &[Attribute]) -> bool {
     attrs.iter().any(|attr| attr.path().is_ident("cfg"))
 }
 
 /// An expression's outer attributes.
-pub fn expr_attrs(expr: &Expr) -> &[Attribute] {
+pub(crate) fn expr_attrs(expr: &Expr) -> &[Attribute] {
     match expr {
         Expr::Array(one) => &one.attrs,
         Expr::Assign(one) => &one.attrs,
@@ -165,7 +165,7 @@ pub fn expr_attrs(expr: &Expr) -> &[Attribute] {
 }
 
 /// Whether a file opens with `#![forbid(unsafe_code)]`, alone or in a list.
-pub fn forbids_unsafe(attrs: &[Attribute]) -> bool {
+pub(crate) fn forbids_unsafe(attrs: &[Attribute]) -> bool {
     attrs.iter().any(|attr| {
         matches!(attr.style, AttrStyle::Inner(_))
             && attr.path().is_ident("forbid")
@@ -176,7 +176,7 @@ pub fn forbids_unsafe(attrs: &[Attribute]) -> bool {
 }
 
 /// An item's outer attributes.
-pub fn item_attrs(item: &Item) -> &[Attribute] {
+pub(crate) fn item_attrs(item: &Item) -> &[Attribute] {
     match item {
         Item::Const(item) => &item.attrs,
         Item::Enum(item) => &item.attrs,

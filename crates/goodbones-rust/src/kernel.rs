@@ -4,7 +4,7 @@
 use goodbones_core::kernel::paths;
 
 /// `dir/name`, where the repository root is `""`.
-pub fn join(dir: &str, name: &str) -> String {
+pub(crate) fn join(dir: &str, name: &str) -> String {
     if dir.is_empty() || dir == "." {
         name.to_owned()
     } else {
@@ -13,7 +13,7 @@ pub fn join(dir: &str, name: &str) -> String {
 }
 
 /// The folder holding a repo-relative file, `""` at the root.
-pub fn parent(path: &str) -> String {
+pub(crate) fn parent(path: &str) -> String {
     match path.rfind('/') {
         Some(at) => path.get(..at).unwrap_or("").to_owned(),
         None => String::new(),
@@ -21,7 +21,7 @@ pub fn parent(path: &str) -> String {
 }
 
 /// A repo-relative path normalized, or `None` when it climbs out of the repository.
-pub fn inside(path: &str) -> Option<String> {
+pub(crate) fn inside(path: &str) -> Option<String> {
     let normal = paths::normalize(path);
     if normal == "." {
         return Some(String::new());
@@ -30,7 +30,7 @@ pub fn inside(path: &str) -> Option<String> {
 }
 
 /// Whether `path` is `dir` or lies under it.
-pub fn is_under(path: &str, dir: &str) -> bool {
+pub(crate) fn is_under(path: &str, dir: &str) -> bool {
     dir.is_empty()
         || path
             .strip_prefix(dir)

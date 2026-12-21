@@ -12,12 +12,12 @@ const PLACE_BYTES: usize = 64;
 pub(crate) struct Budget(usize);
 
 impl Budget {
-    pub fn new(bytes: usize) -> Self {
+    pub(super) fn new(bytes: usize) -> Self {
         Self(bytes)
     }
 
     /// Whether one more place holding `text` bytes fits.
-    pub fn take(&mut self, text: usize) -> bool {
+    pub(super) fn take(&mut self, text: usize) -> bool {
         match self.0.checked_sub(text.saturating_add(PLACE_BYTES)) {
             Some(left) => {
                 self.0 = left;

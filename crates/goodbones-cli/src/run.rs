@@ -49,7 +49,7 @@ fn infer(host: &Host<'_>, rest: &[String]) -> Result<(), CliFailure> {
 }
 
 /// `run(repoRoot, argv, configFilename)`.
-pub fn run(host: &Host<'_>, argv: &[String]) -> Result<(), CliFailure> {
+pub(crate) fn run(host: &Host<'_>, argv: &[String]) -> Result<(), CliFailure> {
     let (command, rest) = match argv.split_first() {
         Some((command, rest)) => (command.as_str(), rest),
         None => ("check", &[][..]),

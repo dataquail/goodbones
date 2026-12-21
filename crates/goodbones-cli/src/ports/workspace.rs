@@ -5,7 +5,7 @@ use goodbones_core::kernel::walked::{PackageRoot, WalkError, WorkspaceProject};
 use goodbones_core::modules::policy::domain::report::ManifestIdentity;
 use goodbones_core::ports::Language;
 
-pub trait Workspace {
+pub(crate) trait Workspace {
     /// The source files under `roots`, of `languages` (a policy's: the ones it reaches), sorted
     /// (`listSourceFiles`).
     fn source_files(

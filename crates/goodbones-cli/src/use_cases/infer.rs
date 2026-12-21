@@ -26,10 +26,10 @@ use crate::domain::manifest_files::present_manifests;
 use crate::host::Host;
 use goodbones_core::modules::policy::use_cases::evaluate_tree::FactsCache;
 
-pub const INFER_USAGE: &str = "infer [--depth N] [--root DIR]... [--tsconfig PATH] [--write] [--yes | --exhaustive] [--collapse]";
+pub(crate) const INFER_USAGE: &str = "infer [--depth N] [--root DIR]... [--tsconfig PATH] [--write] [--yes | --exhaustive] [--collapse]";
 
 /// How a policy is loaded, which the composition root knows: it builds the extensions.
-pub struct PolicyLoads<'l, 'h> {
+pub(crate) struct PolicyLoads<'l, 'h> {
     /// The manifest a path names, or the discovered one.
     pub from_file: &'l dyn Fn(Option<&str>) -> Result<LoadedPolicy<'h>, CliFailure>,
     /// A manifest held as a value.
@@ -38,14 +38,14 @@ pub struct PolicyLoads<'l, 'h> {
 
 /// How the questions are answered: at the terminal, all yes, or not asked.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Answers {
+pub(crate) enum Answers {
     Ask,
     Yes,
     Exhaustive,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct InferFlags {
+pub(crate) struct InferFlags {
     pub depth: usize,
     pub roots: Vec<String>,
     pub tsconfig: Option<String>,
@@ -92,7 +92,7 @@ fn js_number_of(text: &str) -> Option<f64> {
 }
 
 /// `parseInferFlags`.
-pub fn parse_infer_flags(argv: &[String]) -> Result<InferFlags, String> {
+pub(crate) fn parse_infer_flags(argv: &[String]) -> Result<InferFlags, String> {
     let mut flags = InferFlags {
         depth: 2,
         roots: Vec::new(),
@@ -430,7 +430,7 @@ fn total_of(coverage: &Coverage, family: CoverageFamily) -> usize {
 
 /// What `infer` made, and what its summary says.
 #[derive(Debug, Clone, PartialEq)]
-pub struct InferOutcome {
+pub(crate) struct InferOutcome {
     pub yaml: String,
     pub files: usize,
     pub roots: Vec<String>,
@@ -443,12 +443,12 @@ pub struct InferOutcome {
 }
 
 /// The notice when no one is at the terminal to answer.
-pub const NOT_A_TERMINAL: &str = "not a terminal, so no questions: every folder gets a node of its own. Pass --yes to accept every generalization, or run this at a terminal.";
+pub(crate) const NOT_A_TERMINAL: &str = "not a terminal, so no questions: every folder gets a node of its own. Pass --yes to accept every generalization, or run this at a terminal.";
 
 /// The questions are asked at the host's terminal, where `decide` writes them. With no one at it,
 /// none is asked, and the notice saying so is written where the TypeScript bin writes it: before
 /// deciding, so it stands even when the command then fails.
-pub fn infer_use_case<'h>(
+pub(crate) fn infer_use_case<'h>(
     host: &Host<'h>,
     loads: &PolicyLoads<'_, 'h>,
     flags: &InferFlags,
@@ -480,8 +480,7 @@ pub fn infer_use_case<'h>(
     }
 
     let policy = &setting.policy;
-    let walk_failure =
-        |error: goodbones_core::kernel::walked::WalkError| CliFailure::new(error.to_string());
+    let walk_failure = |error: WalkError| CliFailure::new(error.to_string());
     let files = host
         .workspace
         .source_files(&policy.languages, &setting.roots)

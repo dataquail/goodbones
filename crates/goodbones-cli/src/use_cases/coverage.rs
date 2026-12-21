@@ -8,7 +8,7 @@ use goodbones_core::modules::policy::use_cases::measure_coverage::{
 use crate::domain::CliFailure;
 use crate::ports::Workspace;
 
-pub fn coverage_use_case(
+pub(crate) fn coverage_use_case(
     policy: &LoadedPolicy<'_>,
     workspace: &dyn Workspace,
     roots: &[String],

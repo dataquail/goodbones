@@ -29,7 +29,7 @@ impl Moment {
 
 /// What a command last said.
 #[derive(Debug)]
-pub struct Answer<A> {
+pub(crate) struct Answer<A> {
     pub said: A,
     /// Which answer of all it is: another number is another answer.
     pub serial: u64,
@@ -46,7 +46,7 @@ impl<A> Answer<A> {
 
 /// A command to start, and the number to hand its answer back with.
 #[derive(Debug, PartialEq, Eq)]
-pub struct Job<C> {
+pub(crate) struct Job<C> {
     pub id: u64,
     pub command: C,
 }
@@ -58,7 +58,7 @@ struct Running<C> {
     echoed: bool,
 }
 
-pub struct Jobs<C, A> {
+pub(crate) struct Jobs<C, A> {
     now: Moment,
     /// What the policy names, in the order `check` asks it.
     named: Vec<C>,
@@ -70,7 +70,7 @@ pub struct Jobs<C, A> {
 }
 
 impl<C: Clone + Eq + Hash, A> Jobs<C, A> {
-    pub fn new() -> Self {
+    pub(crate) fn new() -> Self {
         Self {
             now: Moment::default(),
             named: Vec::new(),
@@ -81,12 +81,12 @@ impl<C: Clone + Eq + Hash, A> Jobs<C, A> {
     }
 
     /// A document was saved: what every command read may have changed.
-    pub fn saved(&mut self) {
+    pub(crate) fn saved(&mut self) {
         self.now.saves += 1;
     }
 
     /// A ledger moved. A command may read it, but the sources are as they were.
-    pub fn ledger_moved(&mut self) {
+    pub(crate) fn ledger_moved(&mut self) {
         if self.running.is_some() {
             self.now.echoes += 1;
         } else {
@@ -96,7 +96,7 @@ impl<C: Clone + Eq + Hash, A> Jobs<C, A> {
 
     /// A policy was loaded, and names these. `true` when the command that is running is not among
     /// them: it is to be killed, and what it says is for nobody.
-    pub fn name(&mut self, commands: Vec<C>) -> bool {
+    pub(crate) fn name(&mut self, commands: Vec<C>) -> bool {
         self.named = commands;
         let orphaned = self
             .running
@@ -110,7 +110,7 @@ impl<C: Clone + Eq + Hash, A> Jobs<C, A> {
 
     /// The command to start now, if any: one at a time, the one whose answer is oldest first, so
     /// that saving often starves none. However often things moved while it ran, it is due once.
-    pub fn next(&mut self) -> Option<Job<C>> {
+    pub(crate) fn next(&mut self) -> Option<Job<C>> {
         if self.running.is_some() {
             return None;
         }
@@ -140,7 +140,7 @@ impl<C: Clone + Eq + Hash, A> Jobs<C, A> {
     }
 
     /// A job answered; `false` for one that was let go meanwhile, whose answer is dropped.
-    pub fn finished(&mut self, id: u64, said: A) -> bool {
+    pub(crate) fn finished(&mut self, id: u64, said: A) -> bool {
         let Some(job) = self.running.take_if(|one| one.id == id) else {
             return false;
         };
@@ -156,12 +156,12 @@ impl<C: Clone + Eq + Hash, A> Jobs<C, A> {
     }
 
     /// The last answer there is, however old.
-    pub fn answer(&self, command: &C) -> Option<&Answer<A>> {
+    pub(crate) fn answer(&self, command: &C) -> Option<&Answer<A>> {
         self.answers.get(command)
     }
 
     /// Whether the last answer is about the sources as they are saved now.
-    pub fn reads_what_is_saved(&self, command: &C) -> bool {
+    pub(crate) fn reads_what_is_saved(&self, command: &C) -> bool {
         self.answers
             .get(command)
             .is_some_and(|one| one.taken.saves == self.now.saves)

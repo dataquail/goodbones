@@ -4,10 +4,10 @@
 use goodbones_core::modules::manifest::domain::file_names::MANIFEST_FILENAMES;
 
 /// The comment that points an editor at the manifest's JSON Schema.
-pub const SCHEMA_HEADER: &str = "# yaml-language-server: $schema=https://dataquail.github.io/goodbones/schema/architecture.schema.json\n";
+pub(crate) const SCHEMA_HEADER: &str = "# yaml-language-server: $schema=https://dataquail.github.io/goodbones/schema/architecture.schema.json\n";
 
 /// The manifests present, by name, in discovery order, as `exists` answers for each name.
-pub fn present_manifests(exists: impl Fn(&str) -> bool) -> Vec<&'static str> {
+pub(crate) fn present_manifests(exists: impl Fn(&str) -> bool) -> Vec<&'static str> {
     MANIFEST_FILENAMES
         .iter()
         .copied()

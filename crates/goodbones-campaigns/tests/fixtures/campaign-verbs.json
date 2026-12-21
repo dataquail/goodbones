@@ -274,7 +274,7 @@
         ],
         "status": 1,
         "stdout": "",
-        "stderr": "\nobjectives concede needs an author: pass --by <email>, or set git's user.email.\n",
+        "stderr": "\n--by needs a value\n",
         "wrote": {}
       },
       {
@@ -346,7 +346,7 @@
         ],
         "status": 1,
         "stdout": "",
-        "stderr": "\nthese are not unrecorded hits of no-throw/throws: \n",
+        "stderr": "\n--holdouts needs a value\n",
         "wrote": {}
       },
       {

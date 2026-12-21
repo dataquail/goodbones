@@ -556,6 +556,9 @@ describe("a campaign with sectors and phases", { concurrent: false }, () => {
       [campaigns, ["history", "--since", "--json"], "--since"],
       [objectives, ["concede", "billing-ddd/no-io", "--reason", "--by", "me"], "--reason"],
       [objectives, ["clear", "--by"], "--by"],
+      [campaigns, ["status", "--changed", "--base="], "--base"],
+      [campaigns, ["history", "--since=--json"], "--since"],
+      [objectives, ["concede", "billing-ddd/no-io", "--reason", ""], "--reason"],
     ] as const) {
       const refused = await capture(verb(policy, ["src"], argv));
 
@@ -563,6 +566,22 @@ describe("a campaign with sectors and phases", { concurrent: false }, () => {
       expect(refused.failure).toBe(`${flag} needs a value`);
       expect(refused.output).toBe("");
     }
+  });
+
+  it("reads `--flag=value` as `--flag value`", async () => {
+    const policy = await policyAt();
+
+    const spaced = await capture(
+      campaigns(policy, ["src"], ["status", "--sector", "billing", "--json"]),
+    );
+
+    const joined = await capture(
+      campaigns(policy, ["src"], ["status", "--sector=billing", "--json"]),
+    );
+
+    expect(Exit.isSuccess(spaced.exit), spaced.failure).toBe(true);
+    expect(joined.output).toBe(spaced.output);
+    expect(joined.output).toContain('"billing"');
   });
 
   it("nudges a diff that sends a sector back under ratchet, and lets a hotfix through with a concession", async () => {

@@ -56,10 +56,24 @@ const VALUE_FLAGS = [
   "--hotfix",
 ] as const;
 
-// The first value flag with no value after it: missing, or another `--flag`.
-// Read as absent, `--base --main` would compare with HEAD and pass the gate,
-// so it is refused instead. A flag's value is stepped over, so `--reason --by`
-// names `--reason` alone.
+// `--flag=value`, for a value flag, as the two arguments `--flag value`: read
+// as an unknown flag, `--base=main` compared with HEAD and passed the gate.
+// Split at the first `=`, so a value may hold one; `--base=` leaves an empty
+// value, which is refused below.
+const splitValueFlags = (argv: ReadonlyArray<string>): ReadonlyArray<string> =>
+  argv.flatMap((one) => {
+    const at = one.indexOf("=");
+    const flag = at === -1 ? one : one.slice(0, at);
+
+    return at !== -1 && (VALUE_FLAGS as ReadonlyArray<string>).includes(flag)
+      ? [flag, one.slice(at + 1)]
+      : [one];
+  });
+
+// The first value flag with no value after it: missing, empty, or another
+// `--flag`. Read as absent, `--base --main` would compare with HEAD and pass
+// the gate, so it is refused instead. A flag's value is stepped over, so
+// `--reason --by` names `--reason` alone.
 const missingValueOf = (argv: ReadonlyArray<string>): string | undefined => {
   for (let at = 0; at < argv.length; at += 1) {
     const one = argv[at] ?? "";
@@ -68,7 +82,7 @@ const missingValueOf = (argv: ReadonlyArray<string>): string | undefined => {
 
     const value = argv[at + 1];
 
-    if (value === undefined || value.startsWith("--")) return one;
+    if (value === undefined || value === "" || value.startsWith("--")) return one;
 
     at += 1;
   }
@@ -232,7 +246,8 @@ const objectiveFor = (
 
 export const objectives = (context: VerbContext): Effect.Effect<void, CliFailure> =>
   Effect.gen(function* () {
-    const { argv, defaultRoots, policy } = context;
+    const { defaultRoots, policy } = context;
+    const argv = splitValueFlags(context.argv);
 
     yield* refuseMissingValue(argv);
 
@@ -489,7 +504,8 @@ export const objectives = (context: VerbContext): Effect.Effect<void, CliFailure
 
 export const campaigns = (context: VerbContext): Effect.Effect<void, CliFailure> =>
   Effect.gen(function* () {
-    const { argv, defaultRoots, policy } = context;
+    const { defaultRoots, policy } = context;
+    const argv = splitValueFlags(context.argv);
 
     yield* refuseMissingValue(argv);
 

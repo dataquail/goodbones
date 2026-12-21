@@ -93,9 +93,13 @@ afterAll(() => {
 });
 
 describe("a value flag without its value", { concurrent: false }, () => {
-  it("fails the gate when --base names the base", () => {
+  it("fails the gate when --base names the base, as one argument or two", () => {
     const named = run(["campaigns", "status", "--changed", "--base", "start", "--json", "src"]);
     expect(named.code, named.stderr).toBe(1);
+
+    const joined = run(["campaigns", "status", "--changed", "--base=start", "--json", "src"]);
+    expect(joined.code, joined.stderr).toBe(1);
+    expect(JSON.parse(joined.stdout)).toEqual(JSON.parse(named.stdout));
   });
 
   it.each([
@@ -115,6 +119,10 @@ describe("a value flag without its value", { concurrent: false }, () => {
       "--holdouts",
     ],
     [["objectives", "concede", "kept/old", "--reason", "why", "--entries"], "--entries"],
+    [["campaigns", "status", "--changed", "--base=", "src"], "--base"],
+    [["campaigns", "status", "--changed", "--base=--start", "src"], "--base"],
+    [["objectives", "concede", "kept/old", "--reason=", "src"], "--reason"],
+    [["objectives", "concede", "kept/old", "--reason", "", "src"], "--reason"],
   ])("refuses %j, naming %s, and writes nothing", (argv, flag) => {
     const before = kept();
     const refused = run(argv);

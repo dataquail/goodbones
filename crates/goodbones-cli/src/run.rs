@@ -14,7 +14,7 @@ use crate::composition::{
     manifest_path_of,
 };
 use crate::domain::CliFailure;
-use crate::domain::campaign_args::Argv;
+use crate::domain::campaign_args::{Argv, split_value_flags};
 use crate::evaluation::{Tree, family_of};
 use crate::host::Host;
 use crate::interface;
@@ -137,6 +137,7 @@ pub fn run(host: &Host<'_>, argv: &[String]) -> Result<(), CliFailure> {
             let family = family_of(&policy);
             let ledger_dir = family.map_or("", |one| one.ledger_dir.as_str());
             let ledgers = ledgers(host, ledger_dir);
+            let argv = split_value_flags(rest);
             let verbs = CampaignVerbs {
                 tree: Tree {
                     roots: &default,
@@ -151,7 +152,7 @@ pub fn run(host: &Host<'_>, argv: &[String]) -> Result<(), CliFailure> {
                     ledger_dir,
                 },
                 evaluate_base: &|root, roots| evaluate_base_tree(host, root, roots),
-                argv: Argv(rest),
+                argv: Argv(&argv),
             };
             let answer = if command == "campaigns" {
                 verbs.campaigns()?

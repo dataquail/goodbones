@@ -2,7 +2,8 @@
 // Both `architecture` bins over one repository, compared (epic #162; CI's `engines-agree`).
 // The `--json` of `check`, `conformance` and `campaigns status` must be equal as JSON values, and
 // the text of `check`, `conformance`, `coverage` and `explain` byte for byte, each with the same
-// exit code and stderr.
+// exit code and stderr. So must the documents `goodbones-browser build` and `architecture browse
+// build` write for the page, with what each prints.
 //
 // Two bins that fail alike do not agree: each output must also be the report it claims to be, from
 // a process that ended by itself with an exit code the command may have. Over this repository,
@@ -16,7 +17,7 @@
 // release and the debug build.
 
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import * as path from "node:path";
 import { fileURLToPath } from "node:url";
 import { isDeepStrictEqual } from "node:util";
@@ -38,12 +39,17 @@ const built = ["target/release/architecture", "target/debug/architecture"]
   .sort((a, b) => statSync(b).mtimeMs - statSync(a).mtimeMs);
 
 const tsBin = path.join(self, "packages/cli/build/esm/main.js");
+const browserBin = path.join(self, "packages/browser/build/esm/main.js");
+const page = path.join(self, "packages/browser/build/site");
 const rustBin =
   process.env.GOODBONES_BIN === undefined
     ? built[0]
     : path.resolve(self, process.env.GOODBONES_BIN);
 
-if (!existsSync(tsBin)) fail(`${tsBin} is missing: pnpm run build:packages`);
+for (const file of [tsBin, browserBin, page]) {
+  if (!existsSync(file)) fail(`${file} is missing: pnpm run build:packages`);
+}
+
 if (rustBin === undefined || !existsSync(rustBin)) {
   fail(`${rustBin ?? "the Rust bin"} is missing: cargo build -p goodbones-cli`);
 }
@@ -136,9 +142,10 @@ const faultsOf = (name, result, json, shape) => {
 
 let failed = 0;
 
-const compare = (args, json, shape) => {
-  const ts = run(tsBin, args);
-  const rust = run(rustBin, args);
+const compare = (args, json, shape) =>
+  compareAnswers(args.join(" "), run(tsBin, args), run(rustBin, args), json, shape);
+
+const compareAnswers = (label, ts, rust, json, shape) => {
   const problems = [
     ...faultsOf("typescript", ts, json, shape),
     ...faultsOf("rust", rust, json, shape),
@@ -158,11 +165,11 @@ const compare = (args, json, shape) => {
     problems.push(`stderr: ${JSON.stringify(ts.stderr)} / ${JSON.stringify(rust.stderr)}`);
   }
 
-  console.log(`${problems.length === 0 ? "same     " : "DIFFERENT"}  ${args.join(" ")}`);
+  console.log(`${problems.length === 0 ? "same     " : "DIFFERENT"}  ${label}`);
 
   if (problems.length > 0) {
     failed += 1;
-    const file = path.join(out, args.join(" ").replaceAll(/[^\w.-]+/gu, "_"));
+    const file = path.join(out, label.replaceAll(/[^\w.-]+/gu, "_"));
     mkdirSync(out, { recursive: true });
 
     for (const [name, result] of Object.entries({ ts, rust })) {
@@ -214,6 +221,38 @@ if (repo === self) explained.add("packages/core/src/core/imports.ts");
 
 for (const file of explained) {
   compare(["explain", file, ...roots], false, (text) => text.includes(file));
+}
+
+// The page's three documents, each bin writing the whole site to the same place in turn.
+const site = path.join(out, "site");
+const exported = (bin, args) => {
+  const result = run(bin, [...args, "--out", site, ...(roots.length > 0 ? roots : ["packages"])]);
+  const read = (name) => {
+    const file = path.join(site, "__goodbones", `${name}.json`);
+
+    return existsSync(file) ? readFileSync(file, "utf8") : "";
+  };
+  const documents = Object.fromEntries(
+    ["atlas", "campaigns", "status"].map((name) => [name, read(name)]),
+  );
+  rmSync(site, { recursive: true, force: true });
+
+  return { result, documents };
+};
+const tsSite = exported(browserBin, ["build"]);
+const rustSite = exported(rustBin, ["browse", "build", "--page", page]);
+
+compareAnswers("browse build", tsSite.result, rustSite.result, false, (text) =>
+  /^wrote .+: \d+ files, \d+ campaigns/u.test(text),
+);
+
+for (const [name, shape] of Object.entries({
+  atlas: (value) => value?.version === 1 && value.files?.length > 0 && value.edges?.length > 0,
+  campaigns: (value) => value?.version === 1 && Array.isArray(value.campaigns),
+  status: (value) => value?.live === false,
+})) {
+  const answer = ({ result, documents }) => ({ ...result, stdout: documents[name] });
+  compareAnswers(`browse build ${name}.json`, answer(tsSite), answer(rustSite), true, shape);
 }
 
 console.log(failed === 0 ? "The engines agree." : `The engines differ on ${failed}.`);

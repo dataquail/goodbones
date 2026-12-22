@@ -580,6 +580,43 @@ impl JsRegex {
         &self.flags
     }
 
+    /// `regex.source`: the pattern as a regex literal would hold it. V8 escapes a `/` outside a
+    /// class and writes a line terminator as its escape.
+    pub fn literal_source(&self) -> String {
+        if self.source.is_empty() {
+            return "(?:)".to_owned();
+        }
+        let mut out = String::with_capacity(self.source.len());
+        let (mut escaped, mut in_class) = (false, false);
+        for one in self.source.chars() {
+            let written = match one {
+                '/' if !in_class => Some("/"),
+                '\n' => Some("n"),
+                '\r' => Some("r"),
+                '\u{2028}' => Some("u2028"),
+                '\u{2029}' => Some("u2029"),
+                _ => None,
+            };
+            if let Some(written) = written {
+                if !escaped {
+                    out.push('\\');
+                }
+                out.push_str(written);
+            } else {
+                out.push(one);
+            }
+            if !escaped {
+                in_class = match one {
+                    '[' => true,
+                    ']' => false,
+                    _ => in_class,
+                };
+            }
+            escaped = one == '\\' && !escaped;
+        }
+        out
+    }
+
     /// `regex.test(text)`, for a regex without the `g` or `y` flag.
     pub fn test(&self, text: &str) -> bool {
         self.regex.find(text).is_some()
@@ -663,6 +700,26 @@ impl<'de> serde::Deserialize<'de> for JsRegex {
 #[cfg(test)]
 mod tests {
     use super::JsRegex;
+
+    #[test]
+    fn a_source_reads_as_a_literal_would_hold_it() {
+        // What `new RegExp(source).source` answers in Node.
+        for (source, expected) in [
+            ("", "(?:)"),
+            ("a/b", "a\\/b"),
+            ("a\\/b", "a\\/b"),
+            ("\\\\/", "\\\\\\/"),
+            ("[^/]*/x", "[^/]*\\/x"),
+            ("[\\]/]/", "[\\]/]\\/"),
+            ("[[]/", "[[]\\/"),
+            ("\n", "\\n"),
+            ("\\\n", "\\n"),
+            ("[\r\u{2028}]", "[\\r\\u2028]"),
+        ] {
+            let regex = JsRegex::new(source).unwrap();
+            assert_eq!(regex.literal_source(), expected, "{source:?}");
+        }
+    }
 
     #[test]
     fn matches_as_javascript_does() {

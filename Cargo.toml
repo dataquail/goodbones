@@ -18,6 +18,7 @@ publish = false
 goodbones-core = { path = "crates/goodbones-core" }
 goodbones-js = { path = "crates/goodbones-js" }
 goodbones-campaigns = { path = "crates/goodbones-campaigns" }
+goodbones-browse = { path = "crates/goodbones-browse" }
 goodbones-cargo = { path = "crates/goodbones-cargo" }
 goodbones-typescript = { path = "crates/goodbones-typescript" }
 goodbones-rust = { path = "crates/goodbones-rust" }

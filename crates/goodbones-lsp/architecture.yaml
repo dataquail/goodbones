@@ -6,7 +6,7 @@
 message: "goodbones-lsp is the language server: the second host, over the same families and packs."
 name: snake_case
 cargo:
-  message: "A host takes every crate but the other host."
+  message: "The server takes the core, the families and the packs: not the other host, and not the browser, which is that host's."
   package: goodbones-lsp
   workspace:
     - goodbones-core

@@ -17,6 +17,7 @@ workspace = true
 [dependencies]
 goodbones-core.workspace = true
 goodbones-js.workspace = true
+goodbones-browse.workspace = true
 goodbones-campaigns.workspace = true
 goodbones-cargo.workspace = true
 goodbones-typescript.workspace = true

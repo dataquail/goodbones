@@ -1,6 +1,9 @@
 //! Reads argv and dispatches (`packages/cli/src/run.ts`): the policy, run with no linter in the
 //! loop. Each verb is a use-case and a renderer; this file only chooses between them.
 
+use goodbones_browse::modules::site::infrastructure::{PageFolderLive, SiteWriterLive};
+use goodbones_browse::modules::site::use_cases::export_site::export_site_use_case;
+use goodbones_browse::modules::site::use_cases::render_documents::render_documents_use_case;
 use goodbones_campaigns::modules::ledgers::infrastructure::clients::ledgers_at_live::LedgersAtLive;
 use goodbones_core::modules::baseline::infrastructure::baseline_repository_live::BaselineRepositoryLive;
 
@@ -8,12 +11,14 @@ use goodbones_cargo::{cargo_of, explain_manifest_use_case};
 use goodbones_core::kernel::clock::iso_date;
 use goodbones_core::kernel::paths;
 
+use crate::browse::collect;
 use crate::campaigns::read_reports;
 use crate::composition::{
     evaluate_base_tree, js_engine, ledgers, load_policy_from_file, load_policy_from_manifest,
     manifest_path_of,
 };
 use crate::domain::CliFailure;
+use crate::domain::browse_args::parse_browse_args;
 use crate::domain::campaign_args::{Argv, split_value_flags};
 use crate::evaluation::{Tree, family_of};
 use crate::host::Host;
@@ -25,7 +30,7 @@ use crate::use_cases::{
 };
 use goodbones_core::modules::policy::use_cases::explain_file::explain_file_use_case;
 
-const UNKNOWN: &str = "Try: check [--json] | conformance [--json] [--against <manifest>] | baseline | campaigns [status --changed | attest | note | history] | objectives [clear | concede] | coverage | explain <file> | facts <file> [--json] | init | infer | migrate";
+const UNKNOWN: &str = "Try: check [--json] | conformance [--json] [--against <manifest>] | baseline | campaigns [status --changed | attest | note | history] | objectives [clear | concede] | coverage | explain <file> | facts <file> [--json] | init | infer | migrate | browse build";
 
 /// The verbs that evaluate a campaign, and so read every `report` one names first.
 const READS_REPORTS: [&str; 6] = [
@@ -40,11 +45,37 @@ const READS_REPORTS: [&str; 6] = [
 fn infer(host: &Host<'_>, rest: &[String]) -> Result<(), CliFailure> {
     let flags = parse_infer_flags(rest).map_err(CliFailure::new)?;
     let loads = PolicyLoads {
-        from_file: &|config| load_policy_from_file(host, config).map(|(policy, _)| policy),
+        from_file: &|config| load_policy_from_file(host, config).map(|one| one.policy),
         from_manifest: &|manifest| load_policy_from_manifest(host, manifest),
     };
     let outcome = use_cases::infer_use_case(host, &loads, &flags, &iso_date(host.clock))?;
     interface::infer::render(&outcome, host.terminal);
+    Ok(())
+}
+
+/// `browse build`: the two browsers' models, written beside the page.
+fn browse(host: &Host<'_>, rest: &[String]) -> Result<(), CliFailure> {
+    let args = parse_browse_args(rest).map_err(CliFailure::new)?;
+    let read = load_policy_from_file(host, host.config.as_deref())?;
+    let baselines = BaselineRepositoryLive::new(host.file_system, &host.repo_root);
+    if let Some(said) = use_cases::baseline_unread_use_case(&read.policy, &baselines, "browse") {
+        host.terminal.err(&format!("warning: {said}"));
+    }
+    let collected = collect(host, &read, &baselines, &args.roots)?;
+    let failed = |error: &dyn std::fmt::Display| CliFailure::new(error.to_string());
+    let documents = render_documents_use_case(&collected, false).map_err(|one| failed(&one))?;
+    let out = paths::resolve(&host.repo_root, &args.out);
+    export_site_use_case(
+        &PageFolderLive::new(paths::resolve(&host.repo_root, &args.page)),
+        &SiteWriterLive::new(&out),
+        &documents,
+    )
+    .map_err(|one| failed(&one))?;
+    host.terminal.out(&interface::browse::render(
+        &host.repo_root,
+        &out,
+        &collected,
+    ));
     Ok(())
 }
 
@@ -81,6 +112,8 @@ pub(crate) fn run(host: &Host<'_>, argv: &[String]) -> Result<(), CliFailure> {
             return Ok(());
         }
         "infer" => return infer(host, rest),
+        // It has flags of its own, and reads the manifest as text beside the policy.
+        "browse" => return browse(host, rest),
         _ => {}
     }
 
@@ -100,7 +133,7 @@ pub(crate) fn run(host: &Host<'_>, argv: &[String]) -> Result<(), CliFailure> {
     }
     let manifest_filename = against.or(config);
 
-    let (policy, _) = load_policy_from_file(host, manifest_filename)?;
+    let policy = load_policy_from_file(host, manifest_filename)?.policy;
     for notice in &policy.notices {
         host.terminal.err(&format!("deprecated: {notice}"));
     }

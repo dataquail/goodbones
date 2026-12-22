@@ -161,7 +161,11 @@ impl<'v> CampaignVerbs<'v, '_> {
             ..self.tree
         };
         Ok(tree
-            .findings(self.config_path, CollectOptions::default())?
+            .findings(
+                self.config_path,
+                &self.tree.facts(),
+                CollectOptions::default(),
+            )?
             .campaigns)
     }
 

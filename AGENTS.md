@@ -210,7 +210,9 @@ its `./plugin` subpath). `packages/cli/build/esm/main.js` is the `architecture` 
 exclude it, and `tsconfig.app.json` typechecks its `.tsx` with the DOM lib against the `src`
 project's declarations. `astro build` runs after `tsc -b` in the package's `build` script and
 writes `build/site`, which is in `files`; a stale or missing `build/site` is what the bin refuses
-to serve. The page never imports a server module (a `reach` rule says so): it fetches
+to serve. The page never imports a server module (a `reach` rule says so), nor a model or an engine
+package: `components/lib/model.ts` has the types of what it fetches, which `src/page-types.test.ts`
+holds to the models. It fetches
 `__goodbones/*` relative to itself, so the served page and a static export are one build. Slack
 in the repo policy is at its ceiling: every allowance the browser's node states is used by a
 source file or a test, so adding one means using it.
@@ -548,10 +550,15 @@ still the oracle, and what follows here still holds.
   byte-identical written files (baseline, ledgers, sector records, `plan.json`). The e2e suite is
   the arbiter. Where the oracle looks wrong, the Rust engine reproduces it and a separate issue
   names the behaviour. No behaviour under `packages/*/src` changes for the Rust engine's sake.
-- **The crates** are `crates/goodbones-{core,js,campaigns,cargo,typescript,rust,cli,lsp}`. The
+- **The crates** are `crates/goodbones-{core,js,campaigns,cargo,typescript,rust,browse,cli,lsp}`. The
   core names no other crate; a family or pack names the core (and `goodbones-js` where it runs
   user code); the two hosts (`goodbones-cli`, bin `architecture`, and `goodbones-lsp`) never name
-  each other. The root `architecture.yaml` stays scoped to `^packages/`; `crates/` has a policy of
+  each other. `goodbones-browse` is the browser's two models as a library that `goodbones-cli`
+  alone names: it names the core and the campaigns, evaluates nothing, and is handed what the CLI's
+  `evaluation.rs` found (`src/browse.rs` there). `architecture browse build --out <dir> --page
+  <dir>` writes the built page with the models beside it; `--page` goes when the bin embeds the
+  page (#277). Its corpus is `node --experimental-strip-types scripts/rust-parity/dump-browse.mjs`.
+  The root `architecture.yaml` stays scoped to `^packages/`; `crates/` has a policy of
   its own (below).
 - **`crates/architecture.yaml` is the Rust workspace's policy**, run by the Rust engine through its
   own Rust pack: `pnpm run lint:architecture:rust`, the last step of `check:rust`, and so of
@@ -581,7 +588,8 @@ still the oracle, and what follows here still holds.
   - _Before trusting a rule_, plant the violation and watch it fail, as for `packages/`.
 - **CI's `engines-agree` job holds the two bins to one answer over this repository**, on every pull
   request and on `main`: `pnpm run parity:bins` (`scripts/rust-parity/diff-bins.mjs`) compares
-  `check`, `conformance`, `coverage`, `explain` and `campaigns status`. A failure names the
+  `check`, `conformance`, `coverage`, `explain`, `campaigns status` and the documents `browse
+build` writes. A failure names the
   command and the JSON paths or the line that differ, TypeScript's value first; both whole outputs
   are in `target/parity/`, which CI uploads as `engines-differ`. Where both bins fail alike it
   still fails, since neither printed a report. Locally, build the packages and `goodbones-cli`

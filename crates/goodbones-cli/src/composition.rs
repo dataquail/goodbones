@@ -21,7 +21,7 @@ use goodbones_core::kernel::value::Value;
 use goodbones_core::modules::policy::load::LoadPolicyFileInput;
 use goodbones_core::modules::policy::load::{LoadedPolicy, PolicyExtension};
 use goodbones_core::modules::policy::use_cases::load_policy_file::{
-    load_policy_file_use_case, manifest_path_of as core_manifest_path_of,
+    PolicyFile, load_policy_file_use_case, manifest_path_of as core_manifest_path_of,
 };
 use goodbones_core::modules::policy::use_cases::load_policy_value::load_policy_value_use_case;
 use goodbones_core::ports::{FileSystem, Language};
@@ -144,11 +144,12 @@ pub(crate) fn manifest_path_of(
         .map_err(|error| CliFailure::new(format!("ConfigInvalid: {error}")))
 }
 
-/// The policy the manifest at `config` (or the discovered one) states, and its absolute path.
+/// The policy the manifest at `config` (or the discovered one) states, with the manifest as it
+/// was read.
 pub(crate) fn load_policy_from_file<'h>(
     host: &Host<'h>,
     config: Option<&str>,
-) -> Result<(LoadedPolicy<'h>, String), CliFailure> {
+) -> Result<PolicyFile<'h>, CliFailure> {
     load_policy_running(host, config, js_engine(host))
 }
 
@@ -156,7 +157,7 @@ fn load_policy_running<'h>(
     host: &Host<'h>,
     config: Option<&str>,
     engine: JsEngine,
-) -> Result<(LoadedPolicy<'h>, String), CliFailure> {
+) -> Result<PolicyFile<'h>, CliFailure> {
     let engine = Rc::new(engine);
     let functions = Rc::new(CampaignFunctionsLive::new(Rc::clone(&engine)));
     let campaigns = campaigns(host).with_functions(Rc::<CampaignFunctionsLive>::clone(&functions));
@@ -171,7 +172,6 @@ fn load_policy_running<'h>(
         screen: Some(&import_functions),
         ..input_of(host, config, &families(&campaigns))
     })
-    .map(|loaded| (loaded.policy, loaded.config_path))
     .map_err(|refused| CliFailure::of_load(&refused.error))
 }
 
@@ -208,7 +208,7 @@ pub(crate) fn evaluate_base_tree(
     let config = there.config.as_deref();
     let own = config.is_none_or(|one| Path::new(&resolve(root, one)).starts_with(root));
     let engine = js_engine(if own { &there } else { host });
-    let (policy, _) = load_policy_running(&there, config, engine)?;
+    let policy = load_policy_running(&there, config, engine)?.policy;
     let tree = Tree {
         policy: &policy,
         file_system: &file_system,

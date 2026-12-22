@@ -45,6 +45,7 @@ aliases:
   "@cargo": crates/goodbones-cargo/src
   "@ts": crates/goodbones-typescript/src
   "@rust": crates/goodbones-rust/src
+  "@browse": crates/goodbones-browse/src
   "@cli": crates/goodbones-cli/src
   "@lsp": crates/goodbones-lsp/src
 
@@ -117,25 +118,41 @@ graph:
     - name: core-reaches-no-other-crate
       message: "The core names no family, pack or host, through any number of files."
       from: "@core/**"
-      to: ["@js/**", "@camp/**", "@cargo/**", "@ts/**", "@rust/**", "@cli/**", "@lsp/**"]
+      to:
+        [
+          "@js/**",
+          "@camp/**",
+          "@cargo/**",
+          "@ts/**",
+          "@rust/**",
+          "@browse/**",
+          "@cli/**",
+          "@lsp/**",
+        ]
     - name: packs-js-and-cargo-reach-no-host-or-campaign
-      message: "A pack, the JavaScript runtime and the cargo family reach no host, and not the campaigns."
+      message: "A pack, the JavaScript runtime and the cargo family reach no host, and not the campaigns or the browser."
       from: ["@ts/**", "@rust/**", "@cargo/**", "@js/**"]
-      to: ["@camp/**", "@cli/**", "@lsp/**"]
+      to: ["@camp/**", "@browse/**", "@cli/**", "@lsp/**"]
     - name: campaigns-reach-the-core-and-js
       message: "The campaigns reach the core and the JavaScript runtime. Their tests alone name a pack."
       from: "@camp/**"
       fromNot: "@camp/**/tests.rs"
       via: ["@camp/**/tests.rs"]
+      to: ["@cargo/**", "@ts/**", "@rust/**", "@browse/**", "@cli/**", "@lsp/**"]
+    - name: the-browser-reaches-the-core-and-campaigns
+      message: "The browser draws what a host evaluated. It reaches no host, no pack and not the cargo family."
+      # It names the campaigns' items, never a module of theirs: through a `mod.rs` it would reach
+      # their tests, which name a pack, and need the `via` that the rule above has.
+      from: "@browse/**"
       to: ["@cargo/**", "@ts/**", "@rust/**", "@cli/**", "@lsp/**"]
     - name: hosts-never-reach-each-other
       message: "The bin and the language server share the core, never each other."
       from: "@cli/**"
       to: "@lsp/**"
     - name: the-server-never-reaches-the-bin
-      message: "The bin and the language server share the core, never each other."
+      message: "The language server names neither the bin nor the browser, which is the bin's."
       from: "@lsp/**"
-      to: "@cli/**"
+      to: ["@browse/**", "@cli/**"]
     - name: domains-reach-no-adapter
       message: "A domain, a kernel and a port reach no adapter, use-case or presenter, through any number of files."
       from:
@@ -215,5 +232,6 @@ tree:
       "goodbones-cargo/": { include: goodbones-cargo/architecture.yaml }
       "goodbones-typescript/": { include: goodbones-typescript/architecture.yaml }
       "goodbones-rust/": { include: goodbones-rust/architecture.yaml }
+      "goodbones-browse/": { include: goodbones-browse/architecture.yaml }
       "goodbones-cli/": { include: goodbones-cli/architecture.yaml }
       "goodbones-lsp/": { include: goodbones-lsp/architecture.yaml }

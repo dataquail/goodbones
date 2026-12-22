@@ -1,0 +1,263 @@
+//! The manifest's nodes, and which of them govern a path.
+
+use std::collections::{BTreeMap, HashSet};
+
+use goodbones_core::kernel::js_regex::JsRegex;
+use goodbones_core::modules::manifest::domain::glob::{anchored, prefixed};
+use goodbones_core::modules::manifest::domain::lower::{TreeNode, expand_aliases, place_tree};
+use goodbones_core::modules::manifest::domain::manifest::{Globs, ImportsSpec, Manifest};
+use goodbones_core::modules::manifest::domain::rules::{Allowance, AllowanceKind};
+use goodbones_core::modules::policy::domain::imports::CompiledImportRule;
+use goodbones_core::modules::policy::domain::slack::SlackReport;
+use goodbones_core::modules::policy::load::LoadedPolicy;
+use indexmap::IndexMap;
+
+use super::document::{
+    AtlasAllowance, AtlasDenial, AtlasImportedBy, AtlasImports, AtlasMembers, AtlasNode,
+    AtlasSurface, Layout,
+};
+use crate::kernel::position::WrittenManifest;
+
+/// A tree this engine lowered and now cannot place, which is a defect.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[error("Error: {0}")]
+pub struct Unplaced(pub String);
+
+/// A node, and the files its rules select: its path is the regex lowering compiles.
+#[derive(Debug)]
+pub struct PlacedNode {
+    pub node: AtlasNode,
+    parent: Option<usize>,
+    this: JsRegex,
+    under: JsRegex,
+    wildcards: usize,
+}
+
+impl PlacedNode {
+    fn governs(&self, file: &str) -> bool {
+        if self.node.folder {
+            self.under.test(file)
+        } else {
+            self.this.test(file)
+        }
+    }
+
+    /// Whether the node's own path is exactly this folder.
+    pub fn is_exactly(&self, folder: &str) -> bool {
+        self.node.folder && self.this.test(folder)
+    }
+}
+
+/// The allowances no edge uses, each by where it was written.
+type Unused<'s> = HashSet<(&'s str, AllowanceKindKey, &'s str)>;
+type AllowanceKindKey = bool;
+
+fn is_external(kind: AllowanceKind) -> AllowanceKindKey {
+    kind == AllowanceKind::External
+}
+
+fn list(globs: &Globs) -> Vec<String> {
+    globs.list()
+}
+
+fn allowance_of(
+    one: &Allowance,
+    aliases: &IndexMap<String, String>,
+    unused: &Unused<'_>,
+) -> AtlasAllowance {
+    let written_at = one.fragment.as_deref().unwrap_or(&one.node);
+    AtlasAllowance {
+        kind: one.kind,
+        entry: one.entry.clone(),
+        expanded: match one.kind {
+            AllowanceKind::Allow => expand_aliases(&one.entry, aliases),
+            AllowanceKind::External => one.entry.clone(),
+        },
+        fragment: one.fragment.clone(),
+        used: !unused.contains(&(written_at, is_external(one.kind), one.entry.as_str())),
+    }
+}
+
+fn imports_of(
+    spec: &ImportsSpec,
+    id: &str,
+    allowlists: &[CompiledImportRule],
+    aliases: &IndexMap<String, String>,
+    unused: &Unused<'_>,
+) -> AtlasImports {
+    let named = format!("{id}/imports");
+    let allowlist = allowlists.iter().find(|rule| rule.name == named);
+    AtlasImports {
+        message: spec.message.clone(),
+        reset: spec.reset == Some(true),
+        unrestricted: spec.unrestricted == Some(true),
+        allowances: allowlist
+            .into_iter()
+            .flat_map(|rule| &rule.allowances)
+            .filter(|one| one.node == id)
+            .map(|one| allowance_of(one, aliases, unused))
+            .collect(),
+        deny: spec
+            .deny
+            .iter()
+            .flatten()
+            .map(|one| AtlasDenial {
+                match_: list(&one.match_),
+                message: one.message.clone(),
+            })
+            .collect(),
+    }
+}
+
+/// The name of every rule lowered from the tree.
+fn rule_names<'p>(policy: &'p LoadedPolicy<'_>) -> Vec<&'p str> {
+    let structure = &policy.structure;
+    let imports = policy.import_rules.iter().map(|rule| &rule.name);
+    imports
+        .chain(policy.member_rules.iter().map(|rule| &rule.name))
+        .chain(policy.surface_rules.iter().map(|rule| &rule.name))
+        .chain(structure.roots.iter().map(|rule| &rule.name))
+        .chain(structure.folders.iter().map(|rule| &rule.name))
+        .chain(structure.parity.iter().map(|rule| &rule.name))
+        .chain(structure.naming.iter().map(|rule| &rule.name))
+        .map(String::as_str)
+        .collect()
+}
+
+fn rules_of(id: &str, names: &[&str]) -> Vec<String> {
+    names
+        .iter()
+        .filter(|name| {
+            name.strip_prefix(id)
+                .and_then(|rest| rest.strip_prefix('/'))
+                .is_some_and(|rest| !rest.contains('/'))
+        })
+        .map(|name| (*name).to_owned())
+        .collect()
+}
+
+/// Everything the drawing of one node reads beside it.
+struct Drawing<'d> {
+    manifest: WrittenManifest<'d>,
+    aliases: &'d IndexMap<String, String>,
+    allowlists: &'d [CompiledImportRule],
+    names: Vec<&'d str>,
+    unused: Unused<'d>,
+}
+
+impl Drawing<'_> {
+    fn node(&self, one: &TreeNode<'_>, path: String, parent: Option<String>) -> AtlasNode {
+        let node = one.node;
+        AtlasNode {
+            id: one.name.clone(),
+            key: one.key.to_owned(),
+            path,
+            parent,
+            depth: one.depth,
+            folder: one.folder,
+            message: node.message.clone(),
+            layout: if node.is_open() {
+                Layout::Open
+            } else {
+                Layout::Enumerated
+            },
+            partial: node.partial == Some(true),
+            position: self.manifest.position(&one.path),
+            imports: node.imports.as_ref().map(|spec| {
+                imports_of(spec, &one.name, self.allowlists, self.aliases, &self.unused)
+            }),
+            imported_by: node.imported_by.as_ref().map(|spec| AtlasImportedBy {
+                message: spec.message.clone(),
+                allow: list(&spec.allow),
+            }),
+            members: node
+                .members
+                .iter()
+                .flatten()
+                .map(|spec| AtlasMembers {
+                    subject: spec.subject,
+                    message: spec.message.clone(),
+                })
+                .collect(),
+            surface: node
+                .surface
+                .iter()
+                .flatten()
+                .map(|spec| AtlasSurface {
+                    message: spec.message.clone(),
+                })
+                .collect(),
+            requires: node.requires.clone().unwrap_or_default(),
+            children: Vec::new(),
+            rules: rules_of(&one.name, &self.names),
+            files: 0,
+        }
+    }
+}
+
+/// Every node of the tree, in the order it is written, each parent before its children.
+pub fn nodes_of(
+    policy: &LoadedPolicy<'_>,
+    manifest: WrittenManifest<'_>,
+    slack: &SlackReport,
+) -> Result<Vec<PlacedNode>, Unplaced> {
+    let config: &Manifest = &policy.config;
+    let no_aliases = IndexMap::new();
+    let drawing = Drawing {
+        manifest,
+        aliases: config.aliases.as_ref().unwrap_or(&no_aliases),
+        allowlists: &policy.import_rules,
+        names: rule_names(policy),
+        unused: slack
+            .slack
+            .iter()
+            .map(|one| (one.node.as_str(), is_external(one.kind), one.entry.as_str()))
+            .collect(),
+    };
+    let regex = |source: &str| JsRegex::new(source).map_err(|error| Unplaced(error.to_string()));
+    let mut out: Vec<PlacedNode> = Vec::new();
+    for one in place_tree(config).map_err(|thrown| Unplaced(thrown.0))? {
+        let above = one.parent.and_then(|index| out.get_mut(index));
+        let (path, parent) = match above {
+            None => (one.key.to_owned(), None),
+            Some(above) => {
+                above.node.children.push(one.name.clone());
+                (
+                    format!("{}{}", above.node.path, one.key),
+                    Some(above.node.id.clone()),
+                )
+            }
+        };
+        out.push(PlacedNode {
+            node: drawing.node(&one, path, parent),
+            parent: one.parent,
+            this: regex(&anchored(&one.source))?,
+            under: regex(&prefixed(&format!("{}/", one.source)))?,
+            wildcards: one.pattern.matches(['*', '{']).count(),
+        });
+    }
+    Ok(out)
+}
+
+/// The nodes governing a file, root first, as indices. Ties at a depth go to the key with fewer
+/// wildcards: `src/` over `**/`. A node governs only through its ancestors, so one whose parent
+/// is not the previous link is dropped.
+pub fn chain_of(nodes: &[PlacedNode], file: &str) -> Vec<usize> {
+    let mut by_depth: BTreeMap<usize, (usize, &PlacedNode)> = BTreeMap::new();
+    for (index, one) in nodes.iter().enumerate() {
+        if !one.governs(file) {
+            continue;
+        }
+        let held = by_depth.entry(one.node.depth).or_insert((index, one));
+        if one.wildcards < held.1.wildcards {
+            *held = (index, one);
+        }
+    }
+    let mut chain: Vec<usize> = Vec::new();
+    for (index, one) in by_depth.into_values() {
+        if one.parent == chain.last().copied() {
+            chain.push(index);
+        }
+    }
+    chain
+}

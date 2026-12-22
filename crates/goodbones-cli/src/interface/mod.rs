@@ -2,6 +2,7 @@
 //! the `--json` document, and the sentence the command fails with.
 
 pub(crate) mod baseline;
+pub(crate) mod browse;
 pub(crate) mod campaigns;
 pub(crate) mod check;
 pub(crate) mod conformance;

@@ -194,6 +194,7 @@ mod tests {
     use notify::event::Flag;
     use notify::{Event, EventKind};
 
+    use super::super::relevance::under;
     use super::super::tree::tests::ArmsFake;
     use super::super::tree::{Reach, Tree};
     use super::{Message, RepositoryWatcher, WatchOptions, run};
@@ -209,9 +210,9 @@ mod tests {
         _dir: tempfile::TempDir,
         root: String,
         watcher: RepositoryWatcher,
-        changes: Receiver<Vec<String>>,
-        /// When each was reported.
-        reported: Receiver<Instant>,
+        reach: Reach,
+        /// Each report, and when it was made.
+        changes: Receiver<(Instant, Vec<String>)>,
     }
 
     fn write(path: &str, text: &str) {
@@ -249,13 +250,11 @@ mod tests {
             write(&format!("{root}/{file}"), "0");
         }
         let (sender, changes) = channel();
-        let (stamp, reported) = channel();
         let watcher = RepositoryWatcher::start(WatchOptions {
             reach,
             pace: PACE,
             changed: Box::new(move |files| {
-                let _ = stamp.send(Instant::now());
-                let _ = sender.send(files);
+                let _ = sender.send((Instant::now(), files));
             }),
             say: Box::new(|said| panic!("{said}")),
         })
@@ -266,8 +265,8 @@ mod tests {
             _dir: dir,
             root,
             watcher,
+            reach,
             changes,
-            reported,
         };
         // Made before the watch began, and heard of late.
         watching.quiet();
@@ -280,7 +279,10 @@ mod tests {
             for reach in [Reach::Whole, Reach::Folder] {
                 if reach == Reach::Folder || Reach::of_this_system() == reach {
                     let test = &test;
-                    scope.spawn(move || test(&watching(reach)));
+                    std::thread::Builder::new()
+                        .name(format!("{reach:?}"))
+                        .spawn_scoped(scope, move || test(&watching(reach)))
+                        .unwrap();
                 }
             }
         });
@@ -302,14 +304,33 @@ mod tests {
 
         /// Until a report names this path.
         fn hears(&self, path: &str) {
-            let (path, deadline) = (self.at(path), Instant::now() + Duration::from_secs(20));
+            self.hears_one(path, |_, files| files.contains(&self.at(path)));
+        }
+
+        /// The same, of a file edited then. What has to hold is that a collection reads the last
+        /// state, so the report is one made after the edit. By this system's own way it names the
+        /// file. macOS made to watch a folder at a time may say that a folder is new once it was
+        /// heard to be, and lets go of what came before it is watched again: then the report of
+        /// that folder, made after that, stands for what is in it.
+        fn hears_edit(&self, path: &str, edited: Instant) {
+            let (is_own, at) = (self.reach == Reach::of_this_system(), self.at(path));
+            self.hears_one(path, |made, files| {
+                made >= edited
+                    && files
+                        .iter()
+                        .any(|one| under(one, &at).is_some_and(|rest| rest.is_empty() || !is_own))
+            });
+        }
+
+        fn hears_one(&self, path: &str, is_it: impl Fn(Instant, &[String]) -> bool) {
+            let deadline = Instant::now() + Duration::from_secs(20);
             let mut heard = Vec::new();
             loop {
                 let left = deadline.saturating_duration_since(Instant::now());
-                let Ok(files) = self.changes.recv_timeout(left) else {
+                let Ok((made, files)) = self.changes.recv_timeout(left) else {
                     panic!("{path} was not reported, only {heard:?}");
                 };
-                if files.contains(&path) {
+                if is_it(made, &files) {
                     return self.quiet();
                 }
                 heard.push(files);
@@ -319,12 +340,14 @@ mod tests {
         /// Edited where it is, and then replaced by another file under its name, as editors save.
         fn hears_edits_of(&self, path: &str) {
             for text in ["1", "22"] {
+                let edited = Instant::now();
                 fs::write(self.at(path), text).unwrap();
-                self.hears(path);
+                self.hears_edit(path, edited);
                 let beside = self.at("replacement");
                 fs::write(&beside, format!("{text}+")).unwrap();
+                let replaced = Instant::now();
                 fs::rename(&beside, self.at(path)).unwrap();
-                self.hears(path);
+                self.hears_edit(path, replaced);
             }
         }
     }
@@ -357,7 +380,7 @@ mod tests {
             fs::read_dir(watching.at("src/a")).unwrap().count();
             fs::write(watching.at("src/a/x.ts"), "1").unwrap();
             let mut heard = Vec::new();
-            while let Ok(files) = watching.changes.recv_timeout(Duration::from_millis(600)) {
+            while let Ok((_, files)) = watching.changes.recv_timeout(Duration::from_millis(600)) {
                 heard.extend(files);
             }
             heard.dedup();
@@ -386,9 +409,8 @@ mod tests {
         });
     }
 
-    /// The case Node's watcher drops about one time in three on macOS under load. What has to
-    /// hold is that the last collection reads the last state: after each edit there is a report,
-    /// which may name the folder alone, when the edit came before that was watched again.
+    /// The case Node's watcher drops about one time in three on macOS under load. An edit made
+    /// before the folder is watched again is the folder's report to cover.
     #[test]
     fn a_folder_made_again_over_and_over_is_never_lost() {
         each_way(|watching| {
@@ -396,8 +418,8 @@ mod tests {
                 let deadline = Instant::now() + Duration::from_secs(20);
                 loop {
                     let left = deadline.saturating_duration_since(Instant::now());
-                    match watching.reported.recv_timeout(left) {
-                        Ok(at) if at >= edited => return,
+                    match watching.changes.recv_timeout(left) {
+                        Ok((made, _)) if made >= edited => return,
                         Ok(_) => {}
                         Err(error) => panic!("round {round}, after its edit: {error}"),
                     }
@@ -424,9 +446,9 @@ mod tests {
         each_way(|watching| {
             for file in [".ledgers/c/o.json", "state/base.json", "src/a/x.ts"] {
                 for mode in [0o200, 0o644] {
-                    let mode = fs::Permissions::from_mode(mode);
+                    let (mode, set) = (fs::Permissions::from_mode(mode), Instant::now());
                     fs::set_permissions(watching.at(file), mode).unwrap();
-                    watching.hears(file);
+                    watching.hears_edit(file, set);
                 }
             }
         });
@@ -470,7 +492,7 @@ mod tests {
             more.roots.push(watching.at("more"));
             let since = SystemTime::now() - Duration::from_hours(1);
             watching.watcher.aim(more, since).recv().unwrap();
-            let files = watching
+            let (_, files) = watching
                 .changes
                 .recv_timeout(Duration::from_secs(20))
                 .unwrap();
@@ -551,7 +573,7 @@ mod tests {
         watching.watcher.aim(more, since).recv().unwrap();
         let heard = watching.changes.recv_timeout(Duration::from_secs(5));
         watching.quiet();
-        heard.unwrap_or_default()
+        heard.map_or_default(|(_, files)| files)
     }
 
     #[cfg(unix)]
@@ -592,12 +614,15 @@ mod tests {
             let since = SystemTime::now() + Duration::from_hours(1);
             watching.watcher.aim(more, since).recv().unwrap();
             watching.quiet();
+            let made = Instant::now();
             write(&watching.at("members/b/x"), "0");
-            watching.hears("members/b");
+            watching.hears_edit("members/b", made);
+            let removed = Instant::now();
             fs::remove_dir_all(watching.at("members/a")).unwrap();
-            watching.hears("members/a");
+            watching.hears_edit("members/a", removed);
+            let made = Instant::now();
             write(&watching.at("members/one"), "0");
-            watching.hears("members/one");
+            watching.hears_edit("members/one", made);
         });
     }
 

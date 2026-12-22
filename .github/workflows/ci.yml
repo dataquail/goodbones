@@ -126,8 +126,32 @@ jobs:
         with:
           shared-key: rust
 
+      # A prebuilt binary at the version deny.toml is written for, so there is nothing to compile.
+      - name: Install cargo-deny
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-deny@0.22.2
+
       - name: Check the Rust workspace
         run: pnpm run check:rust
+
+  # The RustSec advisories over Cargo.lock (deny.toml's [advisories]). The database moves without
+  # this repository changing, so this job is apart from `rust` and nothing needs it: a new
+  # advisory shows here, red, and blocks no merge and no release.
+  rust-advisories:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: pnpm/action-setup@v5
+
+      - name: Install cargo-deny
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-deny@0.22.2
+
+      - name: Check the advisories
+        run: pnpm run lint:advisories:rust
 
   # Both `architecture` bins over this repository, compared (ADR 3, "The parity contract"): the
   # reports, the exit codes and stderr, through `scripts/rust-parity/diff-bins.mjs`. It takes no

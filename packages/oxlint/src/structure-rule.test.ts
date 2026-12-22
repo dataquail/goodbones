@@ -87,6 +87,7 @@ const policy = (present: ReadonlyArray<string>): LoadedPolicy => {
     resolver: makeModuleResolverFake({}),
     ignoreUnresolved: [],
     notices: [],
+    warnings: [],
     baseline: makeBaselineFilter(EMPTY_BASELINE),
   };
 };

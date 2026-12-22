@@ -305,6 +305,7 @@ const policy: LoadedPolicy = {
   resolver,
   ignoreUnresolved: [],
   notices: [],
+  warnings: [],
   baseline: makeBaselineFilter(EMPTY_BASELINE),
 };
 

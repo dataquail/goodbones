@@ -138,6 +138,43 @@ fn an_inferred_manifest_checks_clean() {
     );
 }
 
+/// A baseline that is there and cannot be read is taken for empty, and said on stderr; an absent
+/// one says nothing. As the TypeScript bin says it.
+#[test]
+fn a_baseline_that_cannot_be_read_is_said_and_taken_for_empty() {
+    let dir = repository();
+    let root = dir.path();
+    write(
+        root,
+        "architecture.yaml",
+        "resolve: { scopes: [{ files: \"\", language: typescript, options: { tsconfig: tsconfig.json } }] }\nbaseline: .architecture-baseline.json\ntree: {}\n",
+    );
+    let (result, terminal, _) = invoke(root, &["check", "src", "--json"], &[], false);
+    assert_eq!(result, Ok(()));
+    assert!(terminal.stderr.borrow().is_empty());
+
+    write(root, ".architecture-baseline.json", "{");
+    let (result, terminal, _) = invoke(root, &["check", "src", "--json"], &[], false);
+    assert_eq!(result, Ok(()));
+    assert_eq!(
+        terminal.stderr.borrow().as_slice(),
+        [
+            "warning: the baseline .architecture-baseline.json cannot be read, so it carries nothing and every violation reports: it is not JSON"
+        ]
+    );
+
+    let (result, terminal, _) = invoke(root, &["baseline", "src"], &[], false);
+    assert_eq!(result, Ok(()));
+    assert_eq!(
+        terminal.stderr.borrow().as_slice(),
+        [
+            "warning: the baseline .architecture-baseline.json cannot be read, so it is written anew from the tree: it is not JSON"
+        ]
+    );
+    let (_, terminal, _) = invoke(root, &["conformance", "src", "--json"], &[], false);
+    assert!(terminal.stderr.borrow().is_empty());
+}
+
 const CAMPAIGN: &str = r#"
 resolve: { scopes: [{ files: "", language: typescript, options: { tsconfig: tsconfig.json } }] }
 tree: {}

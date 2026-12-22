@@ -74,6 +74,7 @@ const makePolicy = (): LoadedPolicy => {
     }),
     ignoreUnresolved: [],
     notices: [],
+    warnings: [],
     baseline: makeBaselineFilter(EMPTY_BASELINE),
   };
 };

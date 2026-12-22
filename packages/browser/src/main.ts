@@ -129,7 +129,17 @@ const main = async (): Promise<void> => {
 
   if (args.command === "build") {
     const out = path.resolve(repoRoot, args.out ?? "");
-    const collected = await collect({ repoRoot, roots: args.roots, configFilename, nudge: false });
+
+    const collected = await collect({
+      repoRoot,
+      roots: args.roots,
+      configFilename,
+      nudge: false,
+      onWarnings: (warnings) => {
+        for (const warning of warnings) process.stderr.write(`warning: ${warning}\n`);
+      },
+    });
+
     exportSite(SITE_DIR, out, collected);
     process.stdout.write(
       `wrote ${describePath(repoRoot, out)}: ${String(collected.atlas.files.length)} files, ${String(collected.campaigns.campaigns.length)} campaigns. Serve it from the root of a host.\n`,

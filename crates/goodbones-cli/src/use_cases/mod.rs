@@ -2,6 +2,7 @@
 //! the `--json` document are the interface's.
 
 pub(crate) mod baseline;
+pub(crate) mod baseline_unread;
 pub(crate) mod campaign_verbs;
 pub(crate) mod campaigns;
 pub(crate) mod check;
@@ -13,6 +14,7 @@ pub(crate) mod init;
 pub(crate) mod migrate;
 
 pub(crate) use baseline::write_baseline_use_case;
+pub(crate) use baseline_unread::baseline_unread_use_case;
 pub(crate) use check::check_use_case;
 pub(crate) use conformance::conformance_use_case;
 pub(crate) use coverage::coverage_use_case;

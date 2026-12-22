@@ -12,8 +12,7 @@ use goodbones_core::kernel::facts::{BindingKind, DeclarationKind, SourceFacts};
 use goodbones_core::kernel::js_regex::JsRegex;
 use goodbones_core::kernel::paths;
 use goodbones_core::ports::{
-    ExportFix, FactExtractor, FileSystem, Language, ModuleResolver, ResolveScope, ResolvedTarget,
-    StatedTarget,
+    ExportFix, FactExtractor, FileSystem, Language, ModuleResolver, ResolveScope,
 };
 use goodbones_rust::{
     DEFAULT_MANIFEST, IndexUnreadable, Position, ReadFacts, RustLanguage, WorkspaceIndex,
@@ -232,10 +231,6 @@ impl Language for RustPack<'_> {
             let _ = self.index(&options.manifest);
         }
         self.held().make_resolver(repo_root, scope)
-    }
-
-    fn stated_target(&self, stated: StatedTarget<'_>) -> Result<ResolvedTarget, String> {
-        self.shape.stated_target(stated)
     }
 }
 

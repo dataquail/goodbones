@@ -172,6 +172,28 @@ fn by_beside_allowed(value: &Value, issues: &mut Issues) {
     }
 }
 
+/// Why no import takes `symbol` as `kind`.
+fn kind_issue(symbol: Option<&str>, kind: Option<&str>) -> Option<String> {
+    let kind = kind?;
+    let Some(symbol) = symbol else {
+        return Some("`kind` is how `symbol` is taken. State the `symbol` too.".to_owned());
+    };
+    // `import { default as x }` takes the name `default` as any other.
+    let needs = match kind {
+        "namespace" => (symbol != "*").then_some("*")?,
+        "default" => (symbol != "default").then_some("default")?,
+        _ if symbol == "*" => {
+            return Some("`*` is the whole module, which is a `namespace` import.".to_owned());
+        }
+        _ => return None,
+    };
+    Some(format!(
+        "a `{kind}` import takes the symbol {}, not {}.",
+        json_quote(needs),
+        json_quote(symbol)
+    ))
+}
+
 fn import_issues(value: &Value) -> Issues {
     let mut issues = Vec::new();
     if let Some(from) = text(value, "from") {
@@ -188,11 +210,8 @@ fn import_issues(value: &Value) -> Issues {
         let at = vec![Segment::from("to"), Segment::from("path")];
         stray_at(at, path, &mut issues);
     }
-    if has(value, "kind") && !has(value, "symbol") {
-        issues.push((
-            vec![Segment::from("kind")],
-            "`kind` is how `symbol` is taken. State the `symbol` too.".to_owned(),
-        ));
+    if let Some(detail) = kind_issue(text(value, "symbol"), text(value, "kind")) {
+        issues.push((vec![Segment::from("kind")], detail));
     }
     by_beside_allowed(value, &mut issues);
     issues
@@ -278,7 +297,7 @@ fn expect() -> Field {
     required(
         "expect",
         described(
-            "`refused`: at least one rule refuses it. `allowed`: no rule does.",
+            "`refused`: at least one rule refuses it. `allowed`: no rule does, and one names the importing file, or makes an exception of it. Where no rule but those over every file has a say, `allowed` fails: a misspelled path would pass so.",
             Schema::Literals(&["allowed", "refused"]),
         ),
     )
@@ -297,14 +316,14 @@ fn by() -> Field {
 fn target() -> Schema {
     Schema::Union(vec![
         described(
-            "A file, repo-relative. For TypeScript, a path under `node_modules/` stands for the package it is in: write one in full, as the resolver finds it, where the installer does not lay packages out as pnpm does (`node_modules/effect/dist/Effect.js` in a hoisted install).",
+            "A file, repo-relative, written out: an alias of the manifest does not apply. A package or a builtin is not written so, but as `{ external }` or `{ builtin }`. For TypeScript, a path under `node_modules/` stands for the package it is in: write one in full, as the resolver finds it, where the installer does not lay packages out as pnpm does (`node_modules/effect/dist/Effect.js` in a hoisted install).",
             Schema::String,
         ),
         Schema::Struct(vec![
             required(
                 "external",
                 described(
-                    "A package, by the name an `external` allowance has: npm's for TypeScript, the one in its `Cargo.toml` for Rust.",
+                    "A package, by the name an `external` allowance has: npm's for TypeScript, the one in its `Cargo.toml` for Rust. One that is in this repository is refused, since an import of it resolves to a file: write that file as a plain `to`.",
                     some_text(),
                 ),
             ),
@@ -319,7 +338,7 @@ fn target() -> Schema {
         Schema::Struct(vec![required(
             "builtin",
             described(
-                "A module the runtime ships: `node:crypto` for TypeScript, `std` for Rust.",
+                "A module the runtime ships: `node:crypto` for TypeScript, `std` for Rust. One it does not have is refused.",
                 some_text(),
             ),
         )]),
@@ -333,7 +352,7 @@ fn import_schema() -> Schema {
             required(
                 "from",
                 described(
-                    "The importing file, repo-relative. It need not exist.",
+                    "The importing file, repo-relative, written out: an alias of the manifest does not apply. It need not exist. One that `check` would never read is refused: in no resolve scope, not a source file of the scope's language, or in a folder the walk does not enter, such as `dist`.",
                     Schema::String,
                 ),
             ),
@@ -351,7 +370,7 @@ fn import_schema() -> Schema {
             optional(
                 "kind",
                 described(
-                    "How `symbol` is taken. `named` when absent.",
+                    "How `symbol` is taken. When absent, `namespace` for `*`, `default` for `default` where the language has default imports, and `named` for any other. State `named` beside `default` for `import { default as x }`.",
                     Schema::Literals(BINDING_KINDS),
                 ),
             ),
@@ -369,7 +388,7 @@ fn graph_schema() -> Schema {
             optional(
                 "edges",
                 described(
-                    "Each importing file, with the files it imports. Repo-relative, and none need exist.",
+                    "Each importing file, with the files it imports. Repo-relative, as `from` is, and none need exist.",
                     Schema::Record(Box::new(array(Schema::String))),
                 ),
             ),
@@ -561,6 +580,23 @@ mod tests {
     #[test]
     fn a_kind_needs_a_symbol_and_a_shape_needs_a_file() {
         assert!(refusal(&import(&json!({ "kind": "default" }))).contains("State the `symbol`"));
+        for (symbol, kind) in [
+            ("*", "named"),
+            ("*", "default"),
+            ("make", "namespace"),
+            ("make", "default"),
+        ] {
+            let said = refusal(&import(&json!({ "symbol": symbol, "kind": kind })));
+            assert!(said.contains("imports[0].kind"), "{symbol} {kind}: {said}");
+        }
+        for (symbol, kind) in [
+            ("*", "namespace"),
+            ("default", "default"),
+            ("default", "named"),
+            ("make", "named"),
+        ] {
+            assert!(decode(&import(&json!({ "symbol": symbol, "kind": kind }))).is_ok());
+        }
         for shape in [
             json!({}),
             json!({ "edges": {} }),

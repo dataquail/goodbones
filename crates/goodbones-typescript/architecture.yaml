@@ -7,6 +7,7 @@ cargo:
   package: goodbones-typescript
   workspace: [goodbones-core]
   external:
+    - nodejs-built-in-modules
     - oxc_allocator
     - oxc_ast
     - oxc_ast_visit
@@ -43,7 +44,7 @@ children:
         imports:
           message: "The resolver names its crate and never the parser."
           allow: ["@core/kernel/**", "@core/ports/**", "@ts/resolve/**"]
-          external: [serde_json, unrs_resolver]
+          external: [nodejs-built-in-modules, serde_json, unrs_resolver]
         children: { "*.rs": {} }
   "tests/":
     message: "The pack against its corpus."

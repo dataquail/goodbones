@@ -6,7 +6,7 @@ use crate::kernel::errors::ScopeInvalid;
 use crate::kernel::facts::{BindingKind, DeclarationKind};
 use crate::kernel::js_regex::JsRegex;
 use crate::ports::fact_extractor::FactExtractor;
-use crate::ports::module_resolver::{ModuleResolver, ResolvedTarget, StatedTarget};
+use crate::ports::module_resolver::ModuleResolver;
 
 /// The autofix strategies an `exports` rule may name.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -67,7 +67,4 @@ pub trait Language {
         repo_root: &str,
         scope: &ResolveScope,
     ) -> Result<Box<dyn ModuleResolver>, ScopeInvalid>;
-    /// The target the language's resolver would answer with for an import of `stated`, spelled as
-    /// it spells one, or why no import has such a target. It reads no file.
-    fn stated_target(&self, stated: StatedTarget<'_>) -> Result<ResolvedTarget, String>;
 }

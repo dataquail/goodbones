@@ -6,12 +6,14 @@ use crate::kernel::facts::{Binding, BindingKind};
 use crate::kernel::manifest_path::Segment;
 use crate::kernel::paths;
 use crate::kernel::violation::Violation;
+use crate::kernel::walked::is_never_walked;
 use crate::modules::expectations::domain::expectations::{
-    Expectations, GraphExpectation, ImportExpectation, Verdict,
+    Expectations, GraphExpectation, ImportExpectation, Target, Verdict,
 };
 use crate::modules::expectations::domain::judge::{Judgement, judge_graph, judge_import};
+use crate::modules::manifest::domain::lower::expand_aliases;
 use crate::modules::policy::load::{LoadedPolicy, route_for};
-use crate::ports::Language;
+use crate::ports::{Language, ModuleResolver};
 
 /// Which rules an expectation asks.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -44,17 +46,50 @@ pub struct JudgedExpectation {
     pub actual: Verdict,
     pub holds: bool,
     pub refused_by: Vec<Violation>,
-    pub selected_by: Option<Vec<String>>,
+    pub selected_by: Vec<String>,
+    /// Allowed, and no rule names the importing file or the shape.
+    pub vacuous: bool,
 }
 
 struct Judge<'p, 'a> {
     policy: &'p LoadedPolicy<'a>,
 }
 
+/// A `to` that is no path is a specifier, or a name: every import resolves to a file.
+fn no_file(to: &str) -> Option<String> {
+    (paths::extname(to).is_empty() && !to.split('/').any(|one| one == "node_modules")).then(|| {
+        format!(
+            "`{to}` names no file, which every import of one resolves to. Write a package as `{{ external: \"{to}\" }}`, and a builtin as `{{ builtin: \"{to}\" }}`."
+        )
+    })
+}
+
 impl<'a> Judge<'_, 'a> {
+    /// A path is matched as it is written, so one that starts with an alias is a folder of that
+    /// name, which is never the one that was meant.
+    fn written_out(&self, path: &str) -> Result<(), String> {
+        let Some(aliases) = &self.policy.config.aliases else {
+            return Ok(());
+        };
+        let expanded = expand_aliases(path, aliases);
+        if expanded == path {
+            Ok(())
+        } else {
+            Err(format!(
+                "{path} starts with an alias of the manifest, which does not apply here. Write {expanded}."
+            ))
+        }
+    }
+
     /// The language of a file `check` would evaluate. Rules say nothing of any other, so an
     /// `allowed` about one would hold whatever the policy said.
     fn language_of(&self, file: &str) -> Result<&'a dyn Language, String> {
+        self.written_out(file)?;
+        if is_never_walked(file) {
+            return Err(format!(
+                "{file} is in a folder the walk never enters, so no rule is ever asked about it"
+            ));
+        }
         let Some(route) = route_for(&self.policy.routes, file) else {
             return Err(format!(
                 "no resolve scope of the manifest covers {file}, so no rule is ever asked about it"
@@ -75,10 +110,24 @@ impl<'a> Judge<'_, 'a> {
         let language = self
             .language_of(&one.from)
             .map_err(|detail| at("from", detail))?;
-        let target = language
-            .stated_target(one.to.stated())
+        if let Target::File(to) = &one.to {
+            self.written_out(to)
+                .and_then(|()| no_file(to).map_or(Ok(()), Err))
+                .map_err(|detail| at("to", detail))?;
+        }
+        let target = self
+            .policy
+            .resolver
+            .stated_target(&one.from, one.to.stated())
             .map_err(|detail| at("to", detail))?;
-        let kind = one.kind.unwrap_or(BindingKind::Named);
+        let kind = one.kind.unwrap_or_else(|| match one.symbol.as_deref() {
+            Some("*") => BindingKind::Namespace,
+            // A Rust `default` is a name like any other.
+            Some("default") if language.binding_kinds().contains(&BindingKind::Default) => {
+                BindingKind::Default
+            }
+            Some(_) | None => BindingKind::Named,
+        });
         if one.symbol.is_some() && !language.binding_kinds().contains(&kind) {
             let detail = format!("no {} import is a {} one", language.id(), kind.as_str());
             return Err(at("kind", detail));
@@ -166,6 +215,7 @@ pub fn judge_expectations_use_case(
                     holds: judgement.holds(expected, by.map(String::as_str)),
                     refused_by: judgement.refused_by,
                     selected_by: judgement.selected_by,
+                    vacuous: judgement.vacuous,
                 }),
             }
         };
@@ -199,6 +249,7 @@ mod tests {
     use crate::testing::{FactExtractorFake, FileSystemFake, LanguageFake, ModuleResolverFake};
 
     const MANIFEST: &str = r#"
+aliases: { "@": src }
 resolve:
   scopes:
     - { files: "^src/", language: typescript }
@@ -210,6 +261,9 @@ exports:
     message: No factories.
     module: src/infra/**
     symbols: [make]
+    except: [src/root/**]
+  - { name: no-default, message: No default., module: src/infra/**, kinds: [default] }
+  - { name: no-star, message: No namespace., module: src/infra/**, kinds: [namespace] }
 graph:
   cycles: [{ name: no-cycles, message: A cycle., within: "src/**" }]
   orphans: [{ name: no-dead, message: Dead., within: "src/**", entry: ["src/main.ts"] }]
@@ -220,6 +274,10 @@ tree:
     layout: open
     imports: { message: Not on the list., allow: ["src/domain/**"], external: [effect] }
     children: {}
+  "src/app/":
+    layout: open
+    children: {}
+    imports: { unrestricted: true, deny: [{ match: "src/root/**", message: No root. }] }
 "#;
 
     fn judged(text: &str) -> Result<Vec<JudgedExpectation>, String> {
@@ -298,12 +356,6 @@ tree:
             "{edge}, symbol: make, expect: refused, by: no-make"
         ));
         assert!(one.holds);
-        assert!(
-            import(&format!(
-                "{edge}, symbol: make, kind: default, expect: allowed"
-            ))
-            .holds
-        );
     }
 
     /// The path decides, as it does for an import the resolver found there: a rule written for a
@@ -346,13 +398,14 @@ tree:
         let one = shape(&format!("{cycle}, expect: allowed"));
         assert!(!one.holds);
         assert_eq!(rules(&one), ["no-cycles"]);
-        assert_eq!(one.selected_by, None);
+        assert_eq!(one.selected_by, ["no-cycles"]);
     }
 
     #[test]
     fn only_a_listed_file_is_asked_whether_anything_imports_it() {
         let edge = "edges: { src/a.ts: [src/b.ts] }";
-        assert!(shape(&format!("{edge}, expect: allowed")).holds);
+        let one = shape(&format!("{edge}, expect: allowed"));
+        assert_eq!(one.actual, Verdict::Allowed);
         assert!(
             shape(&format!(
                 "{edge}, files: [src/a.ts], expect: refused, by: no-dead"
@@ -386,9 +439,108 @@ tree:
                 "graph:\n  - { name: n, files: [lib/b.ts], expect: allowed }\n",
                 "graph[0].files[0]: no resolve scope",
             ),
+            (
+                "imports:\n  - { name: n, from: src/a.ts, to: effect, expect: refused }\n",
+                "imports[0].to: `effect` names no file",
+            ),
+            (
+                "imports:\n  - { name: n, from: src/a.ts, to: \"node:crypto\", expect: refused }\n",
+                "`{ builtin: \"node:crypto\" }`",
+            ),
         ] {
             let refused = judged(text).unwrap_err();
             assert!(refused.contains(said), "{refused}");
         }
+    }
+
+    /// An alias is a folder of that name to a rule, wherever a path is written.
+    #[test]
+    fn an_alias_is_refused_with_what_it_stands_for() {
+        for (text, at) in [
+            (
+                "imports: [{ name: n, from: \"@/a.ts\", to: src/b.ts, expect: allowed }]",
+                "imports[0].from",
+            ),
+            (
+                "imports: [{ name: n, from: src/b.ts, to: \"@/a.ts\", expect: refused }]",
+                "imports[0].to",
+            ),
+            (
+                "graph: [{ name: n, edges: { \"@/a.ts\": [src/b.ts] }, expect: allowed }]",
+                "graph[0].edges[\"@/a.ts\"]",
+            ),
+            (
+                "graph: [{ name: n, edges: { src/b.ts: [\"@/a.ts\"] }, expect: allowed }]",
+                "graph[0].edges[\"src/b.ts\"][0]",
+            ),
+            (
+                "graph: [{ name: n, files: [\"@/a.ts\"], expect: allowed }]",
+                "graph[0].files[0]",
+            ),
+        ] {
+            let refused = judged(text).unwrap_err();
+            assert!(refused.contains(at), "{refused}");
+            assert!(refused.contains("Write src/a.ts."), "{refused}");
+        }
+    }
+
+    #[test]
+    fn a_file_in_a_folder_the_walk_never_enters_is_refused() {
+        for text in [
+            "imports: [{ name: n, from: src/domain/build/a.ts, to: src/infra/x.ts, expect: refused }]",
+            "graph: [{ name: n, edges: { src/dist/a.ts: [src/b.ts] }, expect: allowed }]",
+            "graph: [{ name: n, edges: { src/b.ts: [src/dist/a.ts] }, expect: allowed }]",
+            "graph: [{ name: n, files: [src/coverage/a.ts], expect: refused }]",
+        ] {
+            let refused = judged(text).unwrap_err();
+            assert!(refused.contains("the walk never enters"), "{refused}");
+        }
+        // What is built may be imported, and may be no source file.
+        for to in ["src/dist/a.js", "src/app/theme.css", "src/app/data.json"] {
+            assert!(import(&format!("from: src/app/a.ts, to: {to}, expect: allowed")).holds);
+        }
+    }
+
+    #[test]
+    fn a_symbol_says_how_it_is_taken() {
+        let edge = "from: src/root/a.ts, to: src/infra/x.ts, expect: refused";
+        assert!(import(&format!("{edge}, symbol: default, by: no-default")).holds);
+        assert!(import(&format!("{edge}, symbol: \"*\", by: no-star")).holds);
+        let edge = "from: src/root/a.ts, to: src/infra/x.ts, symbol: default";
+        assert!(import(&format!("{edge}, kind: named, expect: allowed")).holds);
+    }
+
+    #[test]
+    fn an_allowed_import_from_a_file_no_rule_names_fails() {
+        // The root rules select it, as they do every file.
+        let one = import("from: src/domian/a.ts, to: src/infra/x.ts, expect: allowed");
+        assert!(one.vacuous && !one.holds);
+        assert_eq!(one.actual, Verdict::Allowed);
+        assert!(one.selected_by.contains(&"repo/deny-0".to_owned()));
+        // A rule over its folder, or an exception made of it, is about the file.
+        for from in ["src/app/a.ts", "src/root/a.ts"] {
+            let one = import(&format!(
+                "from: {from}, to: src/domain/x.ts, symbol: make, expect: allowed"
+            ));
+            assert!(one.holds && !one.vacuous, "{from}");
+        }
+        // The exception is an `exports` rule's, which no symbol asks.
+        assert!(import("from: src/root/a.ts, to: src/domain/x.ts, expect: allowed").vacuous);
+        // A refusal is the rule's own, whatever it is about.
+        let to = "node_modules/hoisted/index.js";
+        let one = import(&format!("from: src/domian/a.ts, to: {to}, expect: refused"));
+        assert!(one.holds && !one.vacuous);
+    }
+
+    #[test]
+    fn an_allowed_shape_no_graph_rule_has_a_say_in_fails() {
+        let one = shape("edges: { src/domian/a.ts: [src/infra/x.ts] }, expect: allowed");
+        assert!(one.vacuous && !one.holds);
+        // The other way round, which the reach rule is also about.
+        let one = shape("edges: { src/infra/x.ts: [src/domain/a.ts] }, expect: allowed");
+        assert!(one.holds && !one.vacuous);
+        assert_eq!(one.selected_by, ["domain-reaches-no-infra"]);
+        // An entry nothing imports is an exception the orphans rule makes.
+        assert!(shape("files: [src/main.ts], expect: allowed").holds);
     }
 }

@@ -21,21 +21,21 @@
             "minLength": 1
           },
           "from": {
-            "description": "The importing file, repo-relative. It need not exist.",
+            "description": "The importing file, repo-relative, written out: an alias of the manifest does not apply. It need not exist. One that `check` would never read is refused: in no resolve scope, not a source file of the scope's language, or in a folder the walk does not enter, such as `dist`.",
             "type": "string"
           },
           "to": {
             "description": "What the import resolves to. It need not exist.",
             "anyOf": [
               {
-                "description": "A file, repo-relative. For TypeScript, a path under `node_modules/` stands for the package it is in: write one in full, as the resolver finds it, where the installer does not lay packages out as pnpm does (`node_modules/effect/dist/Effect.js` in a hoisted install).",
+                "description": "A file, repo-relative, written out: an alias of the manifest does not apply. A package or a builtin is not written so, but as `{ external }` or `{ builtin }`. For TypeScript, a path under `node_modules/` stands for the package it is in: write one in full, as the resolver finds it, where the installer does not lay packages out as pnpm does (`node_modules/effect/dist/Effect.js` in a hoisted install).",
                 "type": "string"
               },
               {
                 "type": "object",
                 "properties": {
                   "external": {
-                    "description": "A package, by the name an `external` allowance has: npm's for TypeScript, the one in its `Cargo.toml` for Rust.",
+                    "description": "A package, by the name an `external` allowance has: npm's for TypeScript, the one in its `Cargo.toml` for Rust. One that is in this repository is refused, since an import of it resolves to a file: write that file as a plain `to`.",
                     "type": "string",
                     "minLength": 1
                   },
@@ -53,7 +53,7 @@
                 "type": "object",
                 "properties": {
                   "builtin": {
-                    "description": "A module the runtime ships: `node:crypto` for TypeScript, `std` for Rust.",
+                    "description": "A module the runtime ships: `node:crypto` for TypeScript, `std` for Rust. One it does not have is refused.",
                     "type": "string",
                     "minLength": 1
                   }
@@ -71,7 +71,7 @@
             "minLength": 1
           },
           "kind": {
-            "description": "How `symbol` is taken. `named` when absent.",
+            "description": "How `symbol` is taken. When absent, `namespace` for `*`, `default` for `default` where the language has default imports, and `named` for any other. State `named` beside `default` for `import { default as x }`.",
             "type": "string",
             "enum": [
               "named",
@@ -80,7 +80,7 @@
             ]
           },
           "expect": {
-            "description": "`refused`: at least one rule refuses it. `allowed`: no rule does.",
+            "description": "`refused`: at least one rule refuses it. `allowed`: no rule does, and one names the importing file, or makes an exception of it. Where no rule but those over every file has a say, `allowed` fails: a misspelled path would pass so.",
             "type": "string",
             "enum": [
               "allowed",
@@ -114,7 +114,7 @@
             "minLength": 1
           },
           "edges": {
-            "description": "Each importing file, with the files it imports. Repo-relative, and none need exist.",
+            "description": "Each importing file, with the files it imports. Repo-relative, as `from` is, and none need exist.",
             "type": "object",
             "additionalProperties": {
               "type": "array",
@@ -131,7 +131,7 @@
             }
           },
           "expect": {
-            "description": "`refused`: at least one rule refuses it. `allowed`: no rule does.",
+            "description": "`refused`: at least one rule refuses it. `allowed`: no rule does, and one names the importing file, or makes an exception of it. Where no rule but those over every file has a say, `allowed` fails: a misspelled path would pass so.",
             "type": "string",
             "enum": [
               "allowed",

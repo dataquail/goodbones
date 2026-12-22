@@ -23,7 +23,8 @@ type TestJson = {
     readonly actual: "allowed" | "refused";
     readonly holds: boolean;
     readonly refusedBy: ReadonlyArray<{ readonly ruleName: string }>;
-    readonly selectedBy: ReadonlyArray<string> | null;
+    readonly selectedBy: ReadonlyArray<string>;
+    readonly vacuous: boolean;
   }>;
 };
 
@@ -34,6 +35,7 @@ const manifestOf = (
   // What the domain may import.
   allow: ReadonlyArray<string>,
 ): Readonly<Record<string, unknown>> => ({
+  aliases: { "@": "src" },
   resolve: { scopes: [profile.scope] },
   exports: [
     {
@@ -183,6 +185,40 @@ describe.each([typescript, rust])("expectations under a $language scope", (profi
     expect(json.expectations[0]?.refusedBy.map((one) => one.ruleName)).toEqual([
       "src-domain/imports",
     ]);
+  });
+
+  it("fails an allowed that no rule had a say in, as a misspelled path has", () => {
+    const misspelled = at("src/domian/model");
+
+    repo.write(
+      FILE,
+      toYaml({
+        imports: [{ name: "an import", from: misspelled, to: store, expect: "allowed" }],
+        graph: [{ name: "a shape", edges: { [misspelled]: [store] }, expect: "allowed" }],
+      }),
+    );
+    const { code, json } = run();
+
+    expect(code).toBe(1);
+    expect(json.expectations).toMatchObject([
+      { name: "an import", actual: "allowed", vacuous: true, holds: false },
+      { name: "a shape", actual: "allowed", vacuous: true, holds: false },
+    ]);
+  });
+
+  it.each([
+    ["a bare package", { from: model, to: "granted" }, '{ external: "granted" }'],
+    ["an alias", { from: model, to: at("@/infra/store") }, store],
+    ["a folder never walked", { from: at("src/domain/build/model"), to: store }, "never enters"],
+    ["an unknown builtin", { from: model, to: { builtin: "node:cyrpto" } }, "node:cyrpto"],
+  ])("refuses %s, and says what to write", (_, edge, said) => {
+    repo.write(FILE, toYaml({ imports: [{ name: "n", ...edge, expect: "refused" }] }));
+    const refused = cli(repo, ["test"]);
+
+    expect(refused.code).toBe(1);
+    expect(refused.stdout).toBe("");
+    expect(refused.stderr).toContain(`${FILE}:`);
+    expect(refused.stderr).toContain(said);
   });
 
   it("names the line of a key it does not know", () => {

@@ -63,6 +63,7 @@ sha2 = "=0.11.3"
 syn = { version = "=2.0.119", default-features = false, features = ["full", "visit", "parsing", "printing", "clone-impls"] }
 thiserror = "=2.0.21"
 toml = { version = "=0.9.12", default-features = false, features = ["std", "parse", "serde", "preserve_order"] }
+nodejs-built-in-modules = "=1.0.0"
 unrs_resolver = { version = "=1.12.2", default-features = false }
 tempfile = "=3.27.0"
 unicode-ident = "=1.0.27"

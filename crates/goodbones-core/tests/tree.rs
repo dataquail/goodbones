@@ -50,7 +50,7 @@ use goodbones_core::modules::policy::use_cases::conformance_snapshot::conformanc
 use goodbones_core::modules::policy::use_cases::measure_coverage::measure_coverage_use_case;
 use goodbones_core::ports::{
     ExportFix, FactExtractor, FileSystem, Language, ModuleResolver, ReadError, ResolveScope,
-    ResolvedTarget, StatedTarget,
+    ResolvedTarget,
 };
 use goodbones_core::testing::{BaselineRepositoryFake, FactExtractorFake, FileSystemFake, rewrote};
 use serde_json::{Value, json};
@@ -160,9 +160,6 @@ impl Language for CaseLanguage {
         _scope: &ResolveScope,
     ) -> Result<Box<dyn ModuleResolver>, ScopeInvalid> {
         Ok(Box::new(self.resolver.clone()))
-    }
-    fn stated_target(&self, stated: StatedTarget<'_>) -> Result<ResolvedTarget, String> {
-        self.pack.stated_target(stated)
     }
 }
 

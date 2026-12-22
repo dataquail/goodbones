@@ -40,4 +40,14 @@ pub enum StatedTarget<'t> {
 pub trait ModuleResolver {
     fn resolve(&self, from_file: &str, specifier: &str)
     -> Result<ResolvedTarget, ImportUnresolved>;
+    /// The target [`ModuleResolver::resolve`] would answer with for an import of `stated` from
+    /// `from_file`, spelled as it spells one, or why no import has such a target, with the
+    /// spelling of the one that was meant. Neither the file nor the target has to exist.
+    fn stated_target(
+        &self,
+        _from_file: &str,
+        _stated: StatedTarget<'_>,
+    ) -> Result<ResolvedTarget, String> {
+        Err("this resolver answers for no target but one an import names".to_owned())
+    }
 }

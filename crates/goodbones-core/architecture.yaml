@@ -131,7 +131,9 @@ children:
                     surface: [{ use: one-use-case }]
                     imports:
                       message: "It judges by a loaded policy."
-                      allow: ["@core/modules/policy/load.rs"]
+                      allow:
+                        - "@core/modules/manifest/domain/lower.rs"
+                        - "@core/modules/policy/load.rs"
                   # It reads through the `FileSystem` port, so no file system is reached.
                   "read_expectations.rs":
                     surface: [{ use: one-use-case }]

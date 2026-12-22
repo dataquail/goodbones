@@ -20,7 +20,7 @@ use goodbones_core::kernel::js_regex::JsRegex;
 use goodbones_core::kernel::js_text::decode_text;
 use goodbones_core::ports::{
     ExportFix, FactExtractor, FileSystem, Language, ModuleResolver, ReadError, ResolveScope,
-    ResolvedTarget, StatedTarget,
+    ResolvedTarget,
 };
 use goodbones_core::testing::{self, FactExtractorFake, brought_up_to_date};
 
@@ -194,9 +194,6 @@ impl Language for TableLanguage {
         Ok(Box::new(TableResolver {
             table: self.resolves.clone(),
         }))
-    }
-    fn stated_target(&self, _stated: StatedTarget<'_>) -> Result<ResolvedTarget, String> {
-        Err("this pack states no target".to_owned())
     }
 }
 

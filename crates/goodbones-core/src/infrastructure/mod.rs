@@ -5,8 +5,9 @@
 pub mod file_system_live;
 pub mod walk;
 
+pub use crate::kernel::walked::is_never_walked;
 pub use file_system_live::FileSystemLive;
 pub use walk::{
-    ReadableFiles, is_never_walked, list_package_roots, list_readable_source_files,
-    list_source_files, walks_source_file,
+    ReadableFiles, list_package_roots, list_readable_source_files, list_source_files,
+    walks_source_file,
 };

@@ -28,8 +28,7 @@ use goodbones_core::kernel::errors::ScopeInvalid;
 use goodbones_core::kernel::facts::{BindingKind, DeclarationKind, SourceFacts};
 use goodbones_core::kernel::js_regex::JsRegex;
 use goodbones_core::ports::{
-    ExportFix, FactExtractor, FileSystem, Language, ModuleResolver, ResolveScope, ResolvedTarget,
-    StatedTarget,
+    ExportFix, FactExtractor, FileSystem, Language, ModuleResolver, ResolveScope,
 };
 use indexmap::IndexMap;
 use serde_json::Value;
@@ -40,7 +39,7 @@ pub use modules::facts::domain::read_facts::{
     ReadEdge, ReadExportSite, ReadFacts, ReadLimit, ReadMemberSite, source_facts_of,
 };
 pub use modules::facts::use_cases::read_file_facts::read_file_facts_use_case;
-pub use modules::resolve::{RustModuleResolver, stated_target};
+pub use modules::resolve::RustModuleResolver;
 use modules::workspace::domain::cargo_manifest::read_cargo_manifest;
 pub use modules::workspace::domain::workspace_index::WorkspaceIndex;
 pub use modules::workspace::use_cases::read_workspace_index::{
@@ -248,9 +247,5 @@ impl Language for RustLanguage<'_> {
                 detail: error.to_string(),
             })?;
         Ok(Box::new(RustModuleResolver::new(index)))
-    }
-
-    fn stated_target(&self, stated: StatedTarget<'_>) -> Result<ResolvedTarget, String> {
-        stated_target(stated)
     }
 }

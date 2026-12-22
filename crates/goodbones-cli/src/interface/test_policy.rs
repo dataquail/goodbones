@@ -2,7 +2,9 @@
 
 use goodbones_core::kernel::violation::ViolationKind;
 use goodbones_core::modules::expectations::domain::expectations::Verdict;
-use goodbones_core::modules::expectations::use_cases::judge_expectations::JudgedExpectation;
+use goodbones_core::modules::expectations::use_cases::judge_expectations::{
+    ExpectationFamily, JudgedExpectation,
+};
 use serde::Serialize;
 
 use crate::domain::CliFailure;
@@ -31,8 +33,11 @@ struct Expectation<'t> {
     actual: Verdict,
     holds: bool,
     refused_by: Vec<Refusal<'t>>,
-    /// The rules asked because they select the importing file; `null` for a shape.
-    selected_by: Option<&'t [String]>,
+    /// The rules asked: those that select the importing file, or that a shape gives something to
+    /// judge.
+    selected_by: &'t [String],
+    /// Allowed, and no rule names the importing file or the shape.
+    vacuous: bool,
 }
 
 #[derive(Serialize)]
@@ -63,7 +68,8 @@ fn document<'t>(tested: &'t Tested, failed: usize) -> Document<'t> {
                 subject: violation.subject.as_deref(),
             })
             .collect(),
-        selected_by: one.selected_by.as_deref(),
+        selected_by: &one.selected_by,
+        vacuous: one.vacuous,
     };
     Document {
         files: &tested.files,
@@ -89,6 +95,18 @@ fn some_of(rules: &[String]) -> String {
     }
 }
 
+/// Why an `allowed` proves nothing.
+fn unnamed(family: ExpectationFamily) -> &'static str {
+    match family {
+        ExpectationFamily::Imports => {
+            "only because no rule names the importing file. Is its path right?"
+        }
+        ExpectationFamily::Graph => {
+            "only because no graph rule names a file of it. Are the paths right?"
+        }
+    }
+}
+
 /// What was expected and what was said, then each rule that refused, once.
 fn failure(one: &JudgedExpectation) -> Vec<String> {
     let by = one.by.as_deref();
@@ -96,12 +114,12 @@ fn failure(one: &JudgedExpectation) -> Vec<String> {
         || one.expected.as_str().to_owned(),
         |rule| format!("{} by {rule}", one.expected.as_str()),
     );
-    let said = match (one.actual, one.selected_by.as_deref()) {
+    let said = match (one.actual, one.selected_by.as_slice()) {
         (Verdict::Refused, _) => "refused by:".to_owned(),
-        (Verdict::Allowed, None) => "no graph rule reports it".to_owned(),
-        (Verdict::Allowed, Some([])) => "no rule selects the importing file".to_owned(),
-        (Verdict::Allowed, Some(rules)) => {
-            format!("allowed by every rule over the file: {}", some_of(rules))
+        (Verdict::Allowed, _) if one.vacuous => format!("allowed, but {}", unnamed(one.family)),
+        (Verdict::Allowed, []) => "allowed by the exceptions the rules make".to_owned(),
+        (Verdict::Allowed, rules) => {
+            format!("allowed by every rule asked: {}", some_of(rules))
         }
     };
     let mut out = vec![heading(one), format!("      expected {expected}; {said}")];
@@ -115,9 +133,9 @@ fn failure(one: &JudgedExpectation) -> Vec<String> {
     if let Some(rule) = by.filter(|_| !one.by_known) {
         out.push(format!(
             "      the policy has no {} rule named {rule}",
-            match one.family.as_str() {
-                "graph" => "graph",
-                _ => "import",
+            match one.family {
+                ExpectationFamily::Graph => "graph",
+                ExpectationFamily::Imports => "import",
             }
         ));
     }
@@ -129,9 +147,6 @@ fn text(tested: &Tested, failed: usize) -> String {
     for one in &tested.expectations {
         if !one.holds {
             out.extend(failure(one));
-        } else if one.selected_by.as_ref().is_some_and(Vec::is_empty) {
-            out.push(heading(one));
-            out.push("      note: allowed, but only because no rule selects the file".to_owned());
         }
     }
     if !out.is_empty() {

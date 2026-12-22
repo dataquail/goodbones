@@ -13,15 +13,18 @@ use std::sync::Mutex;
 
 use goodbones_core::kernel::errors::{ImportUnresolved, ScopeInvalid};
 use goodbones_core::kernel::js_regex::JsRegex;
-use goodbones_core::ports::{DependencyKind, ModuleResolver, ResolveScope, ResolvedTarget};
+use goodbones_core::ports::{
+    DependencyKind, ModuleResolver, ResolveScope, ResolvedTarget, StatedTarget,
+};
 use unrs_resolver::{
     ResolveError, ResolveOptions, ResolverGeneric, TsconfigDiscovery, TsconfigOptions,
     TsconfigReferences,
 };
 
 pub use npm_package::npm_package_of;
+use stated::{Installed, stated_target};
+
 pub use options::{TypescriptScopeOptions, decode_typescript_scope_options};
-pub use stated::stated_target;
 
 use reads::ReadFiles;
 pub(crate) use reads::Reads;
@@ -175,6 +178,18 @@ impl TypescriptModuleResolver {
 }
 
 impl ModuleResolver for TypescriptModuleResolver {
+    fn stated_target(
+        &self,
+        from_file: &str,
+        stated: StatedTarget<'_>,
+    ) -> Result<ResolvedTarget, String> {
+        let installed = Installed {
+            resolver: self,
+            repo_root: &self.repo_root,
+        };
+        stated_target(&installed, from_file, stated)
+    }
+
     fn resolve(&self, from_file: &str, specifier: &str) -> Outcome {
         let Some((index, scope)) = self
             .scopes

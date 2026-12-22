@@ -34,6 +34,11 @@ pub const ANY_FILE: &str = "^.*$";
 /// The `from` side of a rule that applies to every file.
 const EVERY_FILE: &str = "";
 
+/// Whether a rule's `from` pattern, by its source, selects every file: a root rule's, or `**`.
+pub fn selects_every_file(source: &str) -> bool {
+    source == EVERY_FILE || source == ANY_FILE
+}
+
 const DEFAULT_IMPORTS_MESSAGE: &str = "This import is not on this folder's allowlist.";
 
 /// What lowering needs to know about a language: its id and what a source file of it is called.

@@ -4,11 +4,9 @@
 use crate::kernel::errors::ScopeInvalid;
 use crate::kernel::facts::{BindingKind, DeclarationKind};
 use crate::kernel::js_regex::JsRegex;
-use crate::ports::{
-    ExportFix, FactExtractor, Language, ModuleResolver, ResolveScope, ResolvedTarget, StatedTarget,
-};
+use crate::ports::{ExportFix, FactExtractor, Language, ModuleResolver, ResolveScope};
 use crate::testing::fact_extractor_fake::FactExtractorFake;
-use crate::testing::module_resolver_fake::{ModuleResolverFake, target_of_path};
+use crate::testing::module_resolver_fake::ModuleResolverFake;
 
 #[derive(Debug, Clone)]
 pub struct LanguageFake {
@@ -77,16 +75,5 @@ impl Language for LanguageFake {
         _scope: &ResolveScope,
     ) -> Result<Box<dyn ModuleResolver>, ScopeInvalid> {
         Ok(Box::new(self.resolver.clone()))
-    }
-    fn stated_target(&self, stated: StatedTarget<'_>) -> Result<ResolvedTarget, String> {
-        match stated {
-            StatedTarget::File(path) => Ok(target_of_path(path)),
-            StatedTarget::External { package, path } => Ok(target_of_path(&format!(
-                "node_modules/{package}/{}",
-                path.unwrap_or("index.js")
-            ))),
-            StatedTarget::Builtin(name) if name.starts_with("node:") => Ok(target_of_path(name)),
-            StatedTarget::Builtin(name) => Err(format!("`{name}` is no builtin")),
-        }
     }
 }

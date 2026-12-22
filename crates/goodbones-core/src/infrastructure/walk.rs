@@ -11,20 +11,8 @@ use indexmap::IndexMap;
 use crate::kernel::js_regex::JsRegex;
 use crate::kernel::ordering::{Collation, compare_utf16};
 use crate::kernel::paths;
-use crate::kernel::walked::{PackageRoot, WalkError, WorkspaceProject};
+use crate::kernel::walked::{PackageRoot, WalkError, WorkspaceProject, is_never_walked};
 use crate::ports::Language;
-
-/// Folders no policy is written about and no linter visits: a package store, build output, the
-/// VCS and a coverage report are never the architecture.
-const SKIPPED: [&str; 7] = [
-    "node_modules",
-    "build",
-    "dist",
-    ".next",
-    ".git",
-    "storybook-static",
-    "coverage",
-];
 
 /// `path.extname`: from the last dot of the name, unless that dot leads it. Case kept.
 fn extname(name: &str) -> &str {
@@ -116,7 +104,7 @@ pub fn list_source_files(
         }
         while let Some(folder) = pending.pop() {
             for entry in entries(&folder)? {
-                if SKIPPED.contains(&entry.as_str()) {
+                if is_never_walked(&entry) {
                     continue;
                 }
                 let child = join(&folder, &entry);
@@ -182,7 +170,7 @@ pub fn list_readable_source_files(
                 }
             };
             for entry in names {
-                if SKIPPED.contains(&entry.as_str()) {
+                if is_never_walked(&entry) {
                     continue;
                 }
                 let child = join(&folder, &entry);
@@ -231,12 +219,6 @@ pub fn walks_source_file(
     })
 }
 
-/// Whether a path has a folder in it the walk never enters (a package store, build output, the
-/// VCS, a coverage report).
-pub fn is_never_walked(path: &str) -> bool {
-    path.split('/').any(|one| SKIPPED.contains(&one))
-}
-
 /// The `name` a JSON file states, when it is a non-empty string.
 fn name_in(folder: &str, file: &str) -> Option<String> {
     let text = std::fs::read_to_string(join(folder, file)).ok()?;
@@ -275,7 +257,7 @@ pub fn list_workspace_projects(
             }
             let mut children = Vec::new();
             for entry in entries(&folder)? {
-                if SKIPPED.contains(&entry.as_str()) {
+                if is_never_walked(&entry) {
                     continue;
                 }
                 let child = join(&folder, &entry);
@@ -344,7 +326,7 @@ pub fn list_package_roots(
             consider(&mut found, &folder);
             let mut children = Vec::new();
             for entry in entries(&folder)? {
-                if SKIPPED.contains(&entry.as_str()) {
+                if is_never_walked(&entry) {
                     continue;
                 }
                 let child = join(&folder, &entry);
@@ -388,10 +370,7 @@ mod tests {
     use crate::kernel::js_regex::JsRegex;
     use crate::kernel::ordering::Collation;
     use crate::kernel::walked::PackageRoot;
-    use crate::ports::{
-        ExportFix, FactExtractor, Language, ModuleResolver, ResolveScope, ResolvedTarget,
-        StatedTarget,
-    };
+    use crate::ports::{ExportFix, FactExtractor, Language, ModuleResolver, ResolveScope};
     use crate::testing::FactExtractorFake;
 
     struct Pack {
@@ -450,9 +429,6 @@ mod tests {
                 language: String::new(),
                 detail: String::new(),
             })
-        }
-        fn stated_target(&self, _stated: StatedTarget<'_>) -> Result<ResolvedTarget, String> {
-            Err("this pack states no target".to_owned())
         }
     }
 

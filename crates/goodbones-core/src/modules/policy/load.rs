@@ -40,7 +40,8 @@ use crate::modules::policy::domain::surface::{
     CompiledSurfaceRule, compile_surface_rules, surface_rules_failing_their_probe,
 };
 use crate::ports::{
-    FactExtractor, FileSystem, Language, ModuleReader, ModuleResolver, ResolveScope, ResolvedTarget,
+    FactExtractor, FileSystem, Language, ModuleReader, ModuleResolver, ResolveScope,
+    ResolvedTarget, StatedTarget,
 };
 
 /// A scope, paired with the language it names.
@@ -151,6 +152,19 @@ impl ModuleResolver for RoutingResolver {
                 detail: "no resolve scope in the architecture config matches this file".to_owned(),
             }),
         }
+    }
+
+    fn stated_target(
+        &self,
+        from_file: &str,
+        stated: StatedTarget<'_>,
+    ) -> Result<ResolvedTarget, String> {
+        self.resolvers
+            .iter()
+            .find(|(files, _)| files.test(from_file))
+            .ok_or_else(|| "no resolve scope of the manifest covers the importing file".to_owned())?
+            .1
+            .stated_target(from_file, stated)
     }
 }
 

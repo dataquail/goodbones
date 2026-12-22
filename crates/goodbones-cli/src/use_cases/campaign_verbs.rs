@@ -49,8 +49,9 @@ use crate::domain::campaign_args::{
 };
 use crate::evaluation::{Tree, family_of};
 
-/// The campaigns over the tree at an absolute root, from the roots asked for.
-type EvaluateBase<'e> = dyn Fn(&str, &[String]) -> Result<BaseSide, CliFailure> + 'e;
+/// The campaigns over the tree at an absolute root, from the roots asked for; `None` for a tree
+/// that holds no manifest.
+type EvaluateBase<'e> = dyn Fn(&str, &[String]) -> Result<Option<BaseSide>, CliFailure> + 'e;
 
 /// What the campaign commands are answered with.
 #[derive(Clone, Copy)]
@@ -82,8 +83,8 @@ pub(crate) enum CampaignAnswer<'v> {
         campaigns: Vec<SnapshotCampaign>,
     },
     Sector(Vec<SectorView>),
-    /// What the diff owes, and the clock it is told by.
-    Nudged(Box<Nudge>, f64),
+    /// What the diff owes, the clock it is told by, and the refs whose tree held no manifest.
+    Nudged(Box<Nudge>, f64, Vec<String>),
     History(Vec<(&'v CompiledCampaign, Vec<HistoryRow>)>),
     Attested {
         campaign: String,
@@ -109,7 +110,7 @@ pub(crate) enum CampaignAnswer<'v> {
 impl CampaignAnswer<'_> {
     /// What the command fails with once it has answered: a nudge that lets nothing through.
     pub(crate) fn failure(&self) -> Option<CliFailure> {
-        let CampaignAnswer::Nudged(nudge, _) = self else {
+        let CampaignAnswer::Nudged(nudge, _, _) = self else {
             return None;
         };
         let any = |of: &dyn Fn(Verdict) -> bool| nudge.sectors.iter().any(|one| of(one.verdict));
@@ -259,7 +260,7 @@ impl<'v> CampaignVerbs<'v, '_> {
     }
 
     /// The campaigns over the tree at a commit, evaluated whole: a run asks it once.
-    fn base_side(&self, commit: &str, roots: &[String]) -> Result<BaseSide, CliFailure> {
+    fn base_side(&self, commit: &str, roots: &[String]) -> Result<Option<BaseSide>, CliFailure> {
         read_base_side_use_case(self.git, commit, |root| (self.evaluate_base)(root, roots))
     }
 
@@ -275,19 +276,25 @@ impl<'v> CampaignVerbs<'v, '_> {
             .map_err(|error| CliFailure::new(format!("could not read the diff: Error: {error}")))?;
         let evaluations = self.evaluate(roots)?;
         let roots = self.roots_or_default(roots);
-        let side = |doing: &str| {
-            self.base_side(&diff.against, roots)
-                .map(Some)
-                .map_err(|failure| failure.while_doing(doing))
+        // The refs whose tree held no manifest: a base with no campaigns, said beside the answer.
+        let mut unmanifested = Vec::new();
+        let mut side = |at: &str, doing: &str| {
+            let side = self
+                .base_side(&diff.against, roots)
+                .map_err(|failure| failure.while_doing(doing))?;
+            if side.is_none() {
+                unmanifested.push(at.to_owned());
+            }
+            Ok::<_, CliFailure>(Some(side.unwrap_or_else(|| BaseSide::of(&[]))))
         };
         let (base, head_tree) = match base {
             Some(base) => (
-                side(&format!("could not evaluate the base tree at {base}"))?,
+                side(base, &format!("could not evaluate the base tree at {base}"))?,
                 None,
             ),
             // HEAD's tree is asked only where there is a ladder to be ahead on.
             None if evaluations.iter().any(|one| !one.rule.phases.is_empty()) => {
-                (None, side("could not evaluate the tree at HEAD")?)
+                (None, side("HEAD", "could not evaluate the tree at HEAD")?)
             }
             None => (None, None),
         };
@@ -310,7 +317,7 @@ impl<'v> CampaignVerbs<'v, '_> {
             collation: self.tree.collation,
         })
         .map_err(|error| failed(format!("Error: {error}")))?;
-        Ok(CampaignAnswer::Nudged(Box::new(nudge), now))
+        Ok(CampaignAnswer::Nudged(Box::new(nudge), now, unmanifested))
     }
 
     fn history(

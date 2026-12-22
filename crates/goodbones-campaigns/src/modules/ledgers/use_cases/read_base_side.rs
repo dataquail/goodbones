@@ -4,15 +4,16 @@
 //! names, every time: what those and the linked `node_modules` answer is not the commit's alone,
 //! so an answer from an earlier run could be another one's.
 
-use crate::modules::ledgers::domain::base_side::BaseSide;
 use crate::modules::ledgers::domain::ports::clients::{GitClient, GitFailed};
 
-/// `evaluate` is handed the tree's root, and the tree is gone once it has answered, or failed.
-pub fn read_base_side_use_case<E: From<GitFailed>>(
+/// `evaluate` is handed the tree's root, and the tree is gone once it has answered, or failed. It
+/// answers with the tree's [`BaseSide`](crate::modules::ledgers::domain::base_side::BaseSide), or
+/// with what the host makes of a tree it cannot take one from, such as one with no manifest.
+pub fn read_base_side_use_case<T, E: From<GitFailed>>(
     git: &dyn GitClient,
     commit: &str,
-    evaluate: impl FnOnce(&str) -> Result<BaseSide, E>,
-) -> Result<BaseSide, E> {
+    evaluate: impl FnOnce(&str) -> Result<T, E>,
+) -> Result<T, E> {
     let tree = git.materialize(commit)?;
     evaluate(&tree.root)
 }

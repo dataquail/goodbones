@@ -332,10 +332,11 @@ children:
                       "git_process.rs": {}
                       "*_fake.rs": {}
                       # It materializes a base tree in a folder that deletes itself.
+                      # It reads a workspace package's entry points from its package.json.
                       "git_live.rs":
                         imports:
-                          message: "A base tree is temporary."
-                          external: [tempfile]
+                          message: "A base tree is temporary, and a package names its entry points."
+                          external: [tempfile, serde_json]
                       "measure_commands_live.rs":
                         imports:
                           message: "A command runs through the shell."

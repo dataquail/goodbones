@@ -162,6 +162,9 @@ pub(crate) fn run(host: &Host<'_>, argv: &[String]) -> Result<(), CliFailure> {
             } else {
                 verbs.objectives()?
             };
+            for remark in interface::campaigns::remarks(&answer) {
+                host.terminal.err(&remark);
+            }
             host.terminal
                 .out(&interface::campaigns::render(&answer, json));
             answer.failure().map_or(Ok(()), Err)

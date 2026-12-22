@@ -9,6 +9,7 @@ import * as Exit from "effect/Exit";
 import * as Result from "effect/Result";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
+import { holdsManifest } from "./config-loader.js";
 import { run } from "./run.js";
 
 // The manifest in each of its forms, through the CLI end to end: a YAML
@@ -150,6 +151,24 @@ describe("a YAML manifest", { concurrent: false }, () => {
     const { error, ok } = await captureRun(root, ["check", "src"]);
     expect(ok).toBe(false);
     expect(error).toMatch(/more than one architecture manifest/);
+  });
+});
+
+// What a base tree is asked before it is loaded: a tree with no manifest is no
+// policy, which the nudge reads as a base with no campaigns.
+describe("holdsManifest", { concurrent: false }, () => {
+  const root = path.join(scratch, "holds");
+
+  it("finds any name discovery looks for, or the one named", () => {
+    rmSync(root, { recursive: true, force: true });
+    mkdirSync(root, { recursive: true });
+    expect(holdsManifest(root)).toBe(false);
+    expect(holdsManifest(root, "policy/strict.yml")).toBe(false);
+    write(root, "architecture.json", "{}");
+    expect(holdsManifest(root)).toBe(true);
+    expect(holdsManifest(root, "policy/strict.yml")).toBe(false);
+    write(root, "policy/strict.yml", YAML);
+    expect(holdsManifest(root, "policy/strict.yml")).toBe(true);
   });
 });
 

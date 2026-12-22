@@ -388,7 +388,7 @@ fn a_base_tree_is_evaluated_each_time_it_is_read() {
         assert_eq!(found.unwrap(), answer);
     }
     assert_eq!(runs.get(), 2);
-    let failed =
+    let failed: Result<BaseSide, _> =
         read_base_side_use_case(&git, "head", |_| Err(GitFailed::NoCommit("x".to_owned())));
     assert!(failed.is_err());
 }

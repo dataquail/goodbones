@@ -15,9 +15,31 @@ pub(crate) fn present_manifests(exists: impl Fn(&str) -> bool) -> Vec<&'static s
         .collect()
 }
 
+/// Whether a tree holds a manifest to load: the one `config` names, or any discovery looks for,
+/// as `exists` answers for a path relative to the tree. A tree with none is no policy, not a
+/// broken one: the base of the change that adopts one.
+pub(crate) fn holds_manifest(config: Option<&str>, exists: impl Fn(&str) -> bool) -> bool {
+    match config {
+        Some(named) => exists(named),
+        None => !present_manifests(exists).is_empty(),
+    }
+}
+
 #[cfg(test)]
 mod tests {
-    use super::present_manifests;
+    use super::{holds_manifest, present_manifests};
+
+    #[test]
+    fn a_tree_holds_the_manifest_named_or_any_discovered() {
+        assert!(!holds_manifest(None, |_| false));
+        assert!(holds_manifest(None, |name| name == "architecture.json"));
+        assert!(!holds_manifest(Some("policy/strict.yml"), |name| {
+            name == "architecture.yaml"
+        }));
+        assert!(holds_manifest(Some("policy/strict.yml"), |name| {
+            name == "policy/strict.yml"
+        }));
+    }
 
     #[test]
     fn it_names_the_manifests_present_in_discovery_order() {

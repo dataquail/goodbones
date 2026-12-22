@@ -1,7 +1,12 @@
 import type * as Effect from "effect/Effect";
 
 import type { VerbContext } from "../campaigns/host.js";
-import { type LoadedPolicy, loadPolicyFromFile, manifestPathOf } from "../config-loader.js";
+import {
+  holdsManifest,
+  type LoadedPolicy,
+  loadPolicyFromFile,
+  manifestPathOf,
+} from "../config-loader.js";
 import { collectFindings } from "../findings.js";
 import type { CliFailure } from "../output.js";
 
@@ -20,7 +25,12 @@ const verbContext = (
   defaultRoots,
   argv,
   evaluate: (roots) => collectFindings(policy, roots).campaigns,
-  reload: (repoRoot) => loadPolicyFromFile(repoRoot, configFilename),
+  // A base tree with no manifest has no campaigns: the nudge then judges each
+  // as added since the base.
+  reload: (repoRoot) =>
+    holdsManifest(repoRoot, configFilename)
+      ? loadPolicyFromFile(repoRoot, configFilename)
+      : Promise.resolve(null),
   manifestPath: manifestPathOf(policy.repoRoot, configFilename),
 });
 

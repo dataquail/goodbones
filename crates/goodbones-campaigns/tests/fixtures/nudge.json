@@ -4962,7 +4962,7 @@
         ],
         "status": 1,
         "stdout": "",
-        "stderr": "\nENOENT: no such file or directory, stat '<repo>/packages'\n",
+        "stderr": "\n--base needs a value\n",
         "wrote": {}
       },
       {

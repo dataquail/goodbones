@@ -547,6 +547,43 @@ describe("a campaign with sectors and phases", { concurrent: false }, () => {
     });
   });
 
+  it("refuses a value flag with no value, rather than reading it as absent", async () => {
+    const policy = await policyAt();
+
+    for (const [verb, argv, flag] of [
+      [campaigns, ["status", "--changed", "--base", "--main"], "--base"],
+      [campaigns, ["status", "--changed", "--json", "--base"], "--base"],
+      [campaigns, ["history", "--since", "--json"], "--since"],
+      [objectives, ["concede", "billing-ddd/no-io", "--reason", "--by", "me"], "--reason"],
+      [objectives, ["clear", "--by"], "--by"],
+      [campaigns, ["status", "--changed", "--base="], "--base"],
+      [campaigns, ["history", "--since=--json"], "--since"],
+      [objectives, ["concede", "billing-ddd/no-io", "--reason", ""], "--reason"],
+    ] as const) {
+      const refused = await capture(verb(policy, ["src"], argv));
+
+      expect(Exit.isFailure(refused.exit), argv.join(" ")).toBe(true);
+      expect(refused.failure).toBe(`${flag} needs a value`);
+      expect(refused.output).toBe("");
+    }
+  });
+
+  it("reads `--flag=value` as `--flag value`", async () => {
+    const policy = await policyAt();
+
+    const spaced = await capture(
+      campaigns(policy, ["src"], ["status", "--sector", "billing", "--json"]),
+    );
+
+    const joined = await capture(
+      campaigns(policy, ["src"], ["status", "--sector=billing", "--json"]),
+    );
+
+    expect(Exit.isSuccess(spaced.exit), spaced.failure).toBe(true);
+    expect(joined.output).toBe(spaced.output);
+    expect(joined.output).toContain('"billing"');
+  });
+
   it("nudges a diff that sends a sector back under ratchet, and lets a hotfix through with a concession", async () => {
     git("add", "-A");
     git("commit", "-q", "-m", "progress");

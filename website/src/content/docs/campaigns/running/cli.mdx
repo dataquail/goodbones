@@ -79,6 +79,11 @@ architecture campaigns status --changed [--base <ref>] [--json] [--hotfix "<reas
 
 Exits non-zero when any sector's verdict is `back` or `no-paydown`.
 
+A flag that takes a value must be followed by it, as the next argument or after `=`
+(`--base main` or `--base=main`). `--base --main`, `--base=` or a `--base` at the end of the line
+is refused with `--base needs a value` and a non-zero exit, never read as no `--base`; the same
+holds for every value flag of `campaigns` and `objectives`.
+
 ## `campaigns attest`
 
 ```bash

@@ -19,6 +19,23 @@ const VALUE_FLAGS: [&str; 10] = [
 
 const CAMPAIGN_SUBCOMMANDS: [&str; 6] = ["status", "attest", "note", "history", "clear", "concede"];
 
+/// `--flag=value`, for a value flag, as the two arguments `--flag value`: read as an unknown
+/// flag, `--base=main` compared with HEAD and passed the gate. Split at the first `=`, so a value
+/// may hold one; `--base=` leaves an empty value, which [`Argv::missing_value`] refuses.
+pub(crate) fn split_value_flags(argv: &[String]) -> Vec<String> {
+    let mut out = Vec::with_capacity(argv.len());
+    for one in argv {
+        match one.split_once('=') {
+            Some((flag, value)) if VALUE_FLAGS.contains(&flag) => {
+                out.push(flag.to_owned());
+                out.push(value.to_owned());
+            }
+            _ => out.push(one.clone()),
+        }
+    }
+    out
+}
+
 /// The verbs the family shipped with, refused by name: each has a new name or no place.
 const RETIRED: [(&str, &str); 3] = [
     (
@@ -53,6 +70,23 @@ impl<'a> Argv<'a> {
             .get(at + 1)
             .map(String::as_str)
             .filter(|value| !value.starts_with("--"))
+    }
+
+    /// The first value flag with no value after it: missing, empty, or another `--flag`. Read as
+    /// absent, `--base --main` would compare with HEAD and pass the gate, so it is refused
+    /// instead. A flag's value is stepped over, so `--reason --by` names `--reason` alone.
+    pub(crate) fn missing_value(self) -> Option<&'a str> {
+        let mut rest = self.0.iter();
+        while let Some(one) = rest.next() {
+            if !VALUE_FLAGS.contains(&one.as_str()) {
+                continue;
+            }
+            match rest.next() {
+                Some(value) if !value.is_empty() && !value.starts_with("--") => {}
+                _ => return Some(one.as_str()),
+            }
+        }
+        None
     }
 
     /// `--holdouts`, or its older name, as a list.
@@ -211,6 +245,52 @@ mod tests {
             parse(&["prune", "src"]).subcommand.as_deref(),
             Some("prune")
         );
+    }
+
+    #[test]
+    fn a_value_flag_without_its_value_is_named() {
+        let missing = |line: &[&str]| Argv(&argv(line)).missing_value().map(str::to_owned);
+        assert_eq!(
+            missing(&["status", "--changed", "--base", "--main"]).as_deref(),
+            Some("--base")
+        );
+        assert_eq!(
+            missing(&["concede", "--reason"]).as_deref(),
+            Some("--reason")
+        );
+        assert_eq!(
+            missing(&["--reason", "--by", "me"]).as_deref(),
+            Some("--reason")
+        );
+        assert_eq!(
+            missing(&["--by", "me", "--since"]).as_deref(),
+            Some("--since")
+        );
+        assert_eq!(
+            missing(&["--by", "me", "--by", "--json"]).as_deref(),
+            Some("--by")
+        );
+        assert_eq!(missing(&["--base", "-x", "--json", "src"]), None);
+        assert_eq!(missing(&["--json", "--changed"]), None);
+        assert_eq!(missing(&["--base", ""]).as_deref(), Some("--base"));
+    }
+
+    #[test]
+    fn a_value_flag_and_its_value_may_be_one_argument() {
+        let split = |line: &[&str]| split_value_flags(&argv(line));
+        assert_eq!(
+            split(&["status", "--base=main", "--reason=a=b", "--json", "src"]),
+            [
+                "status", "--base", "main", "--reason", "a=b", "--json", "src"
+            ]
+        );
+        assert_eq!(split(&["--frob=x", "a=b"]), ["--frob=x", "a=b"]);
+        let line = split(&["--base="]);
+        assert_eq!(Argv(&line).missing_value(), Some("--base"));
+        let line = split(&["--since=--json"]);
+        assert_eq!(Argv(&line).missing_value(), Some("--since"));
+        let line = split(&["--base=main", "src"]);
+        assert_eq!(Argv(&line).flag("--base"), Some("main"));
     }
 
     #[test]

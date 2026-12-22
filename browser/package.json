@@ -6,7 +6,7 @@
   "license": "MIT",
   "description": "The page `goodbones browse` serves: the Architecture Browser and the Campaign Browser, built by Astro and embedded in the bin.",
   "scripts": {
-    "build": "astro build",
+    "build": "astro build && mv build/site/license.md build/license.md",
     "check": "tsc --noEmit",
     "dev": "astro dev",
     "test": "vitest run"

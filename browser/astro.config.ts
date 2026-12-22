@@ -21,6 +21,7 @@ export default defineConfig({
   // Beside `browse`, whose default port is Astro's too.
   server: { port: 4322 },
   vite: {
+    build: { license: { fileName: "license.md" } },
     server: {
       // `browse` answers only to its own name, so the request says that one.
       proxy: { "/__goodbones": { target: browse, changeOrigin: true } },

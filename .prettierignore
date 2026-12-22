@@ -8,3 +8,5 @@ target/
 crates/*/tests/fixtures/
 # Generated and pinned by a Rust test (goodbones-cli's schema_tests.rs), which writes serde_json's layout.
 /schema/
+# cargo-about's template: its whitespace is what THIRD-PARTY-LICENSES gets.
+about.hbs

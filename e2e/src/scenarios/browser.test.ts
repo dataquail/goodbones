@@ -33,6 +33,8 @@ type CampaignsJson = {
 
 type StatusJson = { readonly live: boolean };
 
+const ENDING = ["SIGINT", "SIGTERM", "SIGHUP"] as const;
+
 let repo: Repo;
 
 beforeAll(() => {
@@ -120,12 +122,26 @@ describe("browser", { concurrent: false }, () => {
       server.kill("SIGKILL");
     };
 
-    // However the test ends, by its timeout too, and if this process goes first.
+    // A signal ends a process without its `exit` event, so each is heard, and
+    // then sent again to end this one as it would have.
+    const stopOn = (signal: NodeJS.Signals): void => {
+      stop();
+      process.kill(process.pid, signal);
+    };
+
+    // However the test ends, by its timeout too, and if this process exits or is
+    // told to end first. Only a SIGKILL of this process leaves the server
+    // running, since nothing here runs then.
     process.once("exit", stop);
+
+    for (const signal of ENDING) process.once(signal, stopOn);
     onTestFinished(() => {
       feed.abort();
       stop();
       process.off("exit", stop);
+
+      for (const signal of ENDING) process.off(signal, stopOn);
+
       live.dispose();
     });
 

@@ -87,7 +87,7 @@ impl<'a> Judge<'_, 'a> {
         self.written_out(file)?;
         if is_never_walked(file) {
             return Err(format!(
-                "{file} is in a folder the walk never enters, so no rule is ever asked about it"
+                "{file} is in a folder the walk never enters: `check` judges it only when the root it is given is that folder or one inside it"
             ));
         }
         let Some(route) = route_for(&self.policy.routes, file) else {
@@ -140,6 +140,7 @@ impl<'a> Judge<'_, 'a> {
         judge_import(
             &self.policy.import_rules,
             &self.policy.export_rules,
+            &self.policy.unrestricted,
             &one.from,
             &target,
             binding,
@@ -265,7 +266,7 @@ exports:
   - { name: no-default, message: No default., module: src/infra/**, kinds: [default] }
   - { name: no-star, message: No namespace., module: src/infra/**, kinds: [namespace] }
 graph:
-  cycles: [{ name: no-cycles, message: A cycle., within: "src/**" }]
+  cycles: [{ name: no-cycles, message: A cycle., within: "src/app/**" }]
   orphans: [{ name: no-dead, message: Dead., within: "src/**", entry: ["src/main.ts"] }]
   reach:
     - { name: domain-reaches-no-infra, message: Reached., from: "src/domain/**", to: "src/infra/**" }
@@ -278,6 +279,14 @@ tree:
     layout: open
     children: {}
     imports: { unrestricted: true, deny: [{ match: "src/root/**", message: No root. }] }
+  "src/free/":
+    layout: open
+    children: {}
+    imports: { unrestricted: true }
+  "src/tools/":
+    layout: open
+    children: {}
+    importedBy: { message: Tools are the scripts'., allow: ["src/scripts/**"] }
 "#;
 
     fn judged(text: &str) -> Result<Vec<JudgedExpectation>, String> {
@@ -393,7 +402,7 @@ tree:
             ))
             .holds
         );
-        let cycle = "edges: { src/a.ts: [src/b.ts], src/b.ts: [src/a.ts] }";
+        let cycle = "edges: { src/app/a.ts: [src/app/b.ts], src/app/b.ts: [src/app/a.ts] }";
         assert!(shape(&format!("{cycle}, expect: refused, by: no-cycles")).holds);
         let one = shape(&format!("{cycle}, expect: allowed"));
         assert!(!one.holds);
@@ -493,7 +502,10 @@ tree:
             "graph: [{ name: n, files: [src/coverage/a.ts], expect: refused }]",
         ] {
             let refused = judged(text).unwrap_err();
-            assert!(refused.contains("the walk never enters"), "{refused}");
+            assert!(
+                refused.contains("the walk never enters: `check` judges it only when"),
+                "{refused}"
+            );
         }
         // What is built may be imported, and may be no source file.
         for to in ["src/dist/a.js", "src/app/theme.css", "src/app/data.json"] {
@@ -542,5 +554,30 @@ tree:
         assert_eq!(one.selected_by, ["domain-reaches-no-infra"]);
         // An entry nothing imports is an exception the orphans rule makes.
         assert!(shape("files: [src/main.ts], expect: allowed").holds);
+    }
+
+    #[test]
+    fn a_file_under_an_unrestricted_node_is_one_the_policy_speaks_of() {
+        let to = "to: src/infra/x.ts, expect: allowed";
+        assert!(import(&format!("from: src/free/main.ts, {to}")).holds);
+        assert!(import(&format!("from: src/fre/main.ts, {to}")).vacuous);
+        // The rules over every file still refuse there.
+        let to = "to: node_modules/hoisted/index.js, expect: refused";
+        assert!(import(&format!("from: src/free/main.ts, {to}")).holds);
+    }
+
+    #[test]
+    fn an_exception_says_something_of_the_targets_its_rule_is_about() {
+        let from = "from: src/scripts/a.ts, expect: allowed";
+        assert!(import(&format!("{from}, to: src/tools/x.ts")).holds);
+        assert!(import(&format!("{from}, to: src/infra/x.ts")).vacuous);
+    }
+
+    #[test]
+    fn an_acyclic_shape_is_one_a_cycles_rule_allows() {
+        let diamond = "src/app/a.ts: [src/app/b.ts, src/app/c.ts], src/app/b.ts: [src/app/d.ts], src/app/c.ts: [src/app/d.ts]";
+        let one = shape(&format!("edges: {{ {diamond} }}, expect: allowed"));
+        assert!(one.holds && !one.vacuous);
+        assert_eq!(one.selected_by, ["no-cycles"]);
     }
 }

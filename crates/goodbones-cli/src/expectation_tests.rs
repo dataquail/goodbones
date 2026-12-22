@@ -287,7 +287,7 @@ fn an_allowed_that_no_rule_had_a_say_in_fails() {
         assert!(result.is_err());
         assert_eq!(
             printed,
-            "  architecture.test.yaml:2  a\n      expected allowed; allowed, but only because no rule names the importing file. Is its path right?\n  architecture.test.yaml:4  b\n      expected allowed; allowed, but only because no graph rule names a file of it. Are the paths right?\n\n2 expectations, 2 failed\n"
+            "  architecture.test.yaml:2  a\n      expected allowed; allowed, but only because no rule names the importing file, or makes an exception of it for this target. Is its path right?\n  architecture.test.yaml:4  b\n      expected allowed; allowed, but only because no graph rule was asked about it. Are the paths right? An orphans rule is asked only about the files under `files`.\n\n2 expectations, 2 failed\n"
         );
         let (_, printed) = test(dir.path(), &["--json"]);
         let read: serde_json::Value = serde_json::from_str(&printed).unwrap();
@@ -313,4 +313,81 @@ fn a_symbol_is_judged_as_the_import_that_takes_it() {
     let text = "imports:\n  - { name: n, from: src/domain/a.ts, to: src/domain/b.ts, symbol: default, expect: refused, by: no-default }\n";
     let dir = repository(&TYPESCRIPT.replace("graph:", default), text);
     assert_eq!(test(dir.path(), &[]).0, Ok(()));
+}
+
+/// The policy speaks of each of these, and an import or a shape beside it that it does not speak
+/// of fails.
+#[test]
+fn an_allowed_the_policy_speaks_of_holds() {
+    let more = r#"tree:
+  "src/free/": { layout: open, imports: { unrestricted: true }, children: {} }
+  "src/tools/":
+    layout: open
+    importedBy: { message: Tools are the scripts'., allow: ["src/scripts/**"] }
+    children: {}
+"#;
+    let cycles =
+        "graph:\n  cycles: [{ name: no-cycles, message: A cycle., within: \"src/app/**\" }]\n";
+    let with = |manifest: &str| {
+        manifest
+            .replace("tree:\n", more)
+            .replace("graph:\n", cycles)
+    };
+    for (dir, extension) in [
+        (repository(&with(TYPESCRIPT), ""), "ts"),
+        (rust_repository(&with(RUST)), "rs"),
+    ] {
+        let judged = |free: &str, script_to: &str, app: &str| {
+            let text = r"
+imports:
+  - { name: root, from: src/FREE/main.EXT, to: src/infra/x.EXT, expect: allowed }
+  - { name: script, from: src/scripts/a.EXT, to: src/SCRIPT_TO/x.EXT, expect: allowed }
+graph:
+  - name: diamond
+    edges: { src/APP/a.EXT: [src/APP/b.EXT, src/APP/c.EXT], src/APP/b.EXT: [src/APP/d.EXT], src/APP/c.EXT: [src/APP/d.EXT] }
+    expect: allowed
+"
+            .replace("FREE", free)
+            .replace("SCRIPT_TO", script_to)
+            .replace("APP", app)
+            .replace("EXT", extension);
+            write(dir.path(), "architecture.test.yaml", &text);
+            test(dir.path(), &[]).1
+        };
+        assert_eq!(judged("free", "tools", "app"), "3 expectations, 0 failed\n");
+        let printed = judged("fre", "other", "ap");
+        assert!(printed.ends_with("3 expectations, 3 failed\n"), "{printed}");
+    }
+}
+
+#[test]
+fn a_target_written_as_its_import_is_refused_with_the_file_it_resolves_to() {
+    let text = "imports:\n  - { name: n, from: src/domain/a.ts, to: src/infra/x.js, expect: refused, by: src-domain/imports }\n";
+    let dir = repository(TYPESCRIPT, text);
+    write(dir.path(), "tsconfig.json", "{}");
+    // Nothing says what an import of it resolves to until the file is there.
+    assert_eq!(test(dir.path(), &[]).0, Ok(()));
+    write(dir.path(), "src/infra/x.ts", "export const x = 1;\n");
+    let failure = test(dir.path(), &[]).0.unwrap_err();
+    assert!(
+        failure.message.contains("Write `to: src/infra/x.ts`"),
+        "{}",
+        failure.message
+    );
+}
+
+#[test]
+fn a_path_from_the_importing_file_is_refused_as_one() {
+    for (dir, extension) in [
+        (repository(TYPESCRIPT, ""), "ts"),
+        (rust_repository(RUST), "rs"),
+    ] {
+        let text = format!(
+            "imports:\n  - {{ name: n, from: src/domain/a.{extension}, to: ../infra/x.{extension}, expect: refused }}\n"
+        );
+        write(dir.path(), "architecture.test.yaml", &text);
+        let failure = test(dir.path(), &[]).0.unwrap_err();
+        let said = "paths are from the repository root, not from `from`";
+        assert!(failure.message.contains(said), "{}", failure.message);
+    }
 }

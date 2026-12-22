@@ -14,9 +14,9 @@ use crate::modules::policy::domain::evaluate::exports::evaluate_selected_binding
 use crate::modules::policy::domain::evaluate::imports::evaluate_resolved_edge;
 use crate::modules::policy::domain::exports::{CompiledExportRule, export_rules_selecting};
 use crate::modules::policy::domain::graph::{
-    CompiledGraph, Graph, cycles_in, evaluate_cycles, evaluate_orphans, evaluate_reach, graph_of,
+    CompiledGraph, evaluate_cycles, evaluate_orphans, evaluate_reach, graph_of,
 };
-use crate::modules::policy::domain::imports::{CompiledImportRule, rules_selecting};
+use crate::modules::policy::domain::imports::{CompiledImportRule, reports, rules_selecting};
 use crate::modules::policy::domain::patterns::any_matches;
 use crate::ports::{ModuleResolver, ResolvedTarget};
 
@@ -50,8 +50,20 @@ impl Judgement {
     }
 }
 
-/// Whether a rule names a file: it is among those the rule is about, and they are not all files,
-/// or it is one of the exceptions to a rule about all of them.
+/// Whether an import rule has something to say of the file and this target: the file is among those
+/// the rule is about, and they are not all files, or it is an exception to a rule about all of them
+/// that would refuse the target.
+fn has_a_say(rule: &CompiledImportRule, file: &str, target: &ResolvedTarget) -> bool {
+    match rule.from.iter().find_map(|one| one.exec(file)) {
+        Some(captures) if rule.from.iter().any(|one| selects_every_file(one.source())) => {
+            any_matches(&rule.from_not, file) && reports(rule, &captures, target)
+        }
+        found => found.is_some(),
+    }
+}
+
+/// Whether an export rule names a file: it is among those the rule is about, and they are not all
+/// files, or it is one of the exceptions to a rule about all of them.
 fn names(from: &[JsRegex], from_not: &[JsRegex], file: &str) -> bool {
     if from.iter().any(|one| selects_every_file(one.source())) {
         any_matches(from_not, file)
@@ -69,18 +81,19 @@ impl ModuleResolver for Stated<'_> {
     }
 }
 
-/// An import of `target` from `from`, which takes `binding` when one is stated.
+/// An import of `target` from `from`, which takes `binding` when one is stated. A file under one of
+/// the `unrestricted` paths is one the policy speaks of, though no rule comes of it.
 pub fn judge_import(
     imports: &[CompiledImportRule],
     exports: &[CompiledExportRule],
+    unrestricted: &[JsRegex],
     from: &str,
     target: &ResolvedTarget,
     binding: Option<Binding>,
 ) -> Result<Judgement, ImportUnresolved> {
     let selected = rules_selecting(imports, from);
-    let mut named = imports
-        .iter()
-        .any(|rule| names(&rule.from, &rule.from_not, from));
+    let mut named =
+        names(unrestricted, &[], from) || imports.iter().any(|rule| has_a_say(rule, from, target));
     let mut asked: Vec<String> = selected.iter().map(|(rule, _)| rule.name.clone()).collect();
     let mut refused_by = evaluate_resolved_edge(&selected, from, target);
     if let Some(binding) = binding {
@@ -100,11 +113,11 @@ pub fn judge_import(
     })
 }
 
-/// The rules a shape gives something to judge: a cycle, a file listed, or a file that imports,
-/// which a reach rule names on either side (that the other way round is legal is worth stating). A
-/// file a rule makes an exception of counts, since the rule names it.
-fn asked_of(rules: &CompiledGraph, shape: &GraphExpectation, graph: &Graph) -> Vec<String> {
-    let in_a_cycle = cycles_in(graph).concat();
+/// The rules a shape gives something to judge: a file listed, for an orphans rule, and for the
+/// others a file that imports. A reach rule names one on either side, since that the other way
+/// round is legal is worth stating. A file a rule makes an exception of counts, since the rule
+/// names it.
+fn asked_of(rules: &CompiledGraph, shape: &GraphExpectation) -> Vec<String> {
     let importing: Vec<&String> = shape
         .edges
         .iter()
@@ -113,12 +126,11 @@ fn asked_of(rules: &CompiledGraph, shape: &GraphExpectation, graph: &Graph) -> V
         .collect();
     let any =
         |scope: &[JsRegex], files: &[&String]| files.iter().any(|one| any_matches(scope, one));
-    let in_a_cycle: Vec<&String> = in_a_cycle.iter().collect();
     let listed: Vec<&String> = shape.files.iter().collect();
     let cycles = rules
         .cycles
         .iter()
-        .filter(|rule| any(&rule.within, &in_a_cycle));
+        .filter(|rule| any(&rule.within, &importing));
     let orphans = rules
         .orphans
         .iter()
@@ -161,7 +173,7 @@ pub fn judge_graph(rules: &CompiledGraph, shape: &GraphExpectation) -> Judgement
         .iter()
         .flat_map(|rule| evaluate_reach(rule, &graph));
     let refused_by: Vec<Violation> = cycles.chain(orphans).chain(reach).collect();
-    let selected_by = asked_of(rules, shape, &graph);
+    let selected_by = asked_of(rules, shape);
     Judgement {
         vacuous: refused_by.is_empty() && selected_by.is_empty(),
         refused_by,

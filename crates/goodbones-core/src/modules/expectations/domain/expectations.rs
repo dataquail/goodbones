@@ -130,7 +130,12 @@ fn stray(path: &str) -> Option<String> {
         "a path is not empty".to_owned()
     } else if path.contains('\\') {
         format!("{} has a backslash", json_quote(path))
-    } else if path.starts_with('/') || path == ".." || path.starts_with("../") {
+    } else if path == ".." || path.starts_with("../") {
+        format!(
+            "{} leaves the repository: paths are from the repository root, not from `from`",
+            json_quote(path)
+        )
+    } else if path.starts_with('/') {
         format!("{} is outside the repository", json_quote(path))
     } else if paths::normalize(path) != path {
         format!(
@@ -297,7 +302,7 @@ fn expect() -> Field {
     required(
         "expect",
         described(
-            "`refused`: at least one rule refuses it. `allowed`: no rule does, and one names the importing file, or makes an exception of it. Where no rule but those over every file has a say, `allowed` fails: a misspelled path would pass so.",
+            "`refused`: at least one rule refuses it. `allowed`: no rule does, and the policy speaks of the importing file: a rule or an `unrestricted` node names it, or a rule makes an exception of it for this target. Where no rule but those over every file has a say, `allowed` fails: a misspelled path would pass so. One that is misspelled below a folder a rule covers does pass.",
             Schema::Literals(&["allowed", "refused"]),
         ),
     )
@@ -316,7 +321,7 @@ fn by() -> Field {
 fn target() -> Schema {
     Schema::Union(vec![
         described(
-            "A file, repo-relative, written out: an alias of the manifest does not apply. A package or a builtin is not written so, but as `{ external }` or `{ builtin }`. For TypeScript, a path under `node_modules/` stands for the package it is in: write one in full, as the resolver finds it, where the installer does not lay packages out as pnpm does (`node_modules/effect/dist/Effect.js` in a hoisted install).",
+            "A file, repo-relative, written out: an alias of the manifest does not apply, and a path that starts with one is refused, even where a folder has that name. One whose import resolves to another file is refused where that file exists: write `x.ts`, not the `x.js` an import of it names. A package or a builtin is not written so, but as `{ external }` or `{ builtin }`. For TypeScript, a path under `node_modules/` stands for the package it is in: write one in full, as the resolver finds it, where the installer does not lay packages out as pnpm does (`node_modules/effect/dist/Effect.js` in a hoisted install).",
             Schema::String,
         ),
         Schema::Struct(vec![
@@ -352,18 +357,21 @@ fn import_schema() -> Schema {
             required(
                 "from",
                 described(
-                    "The importing file, repo-relative, written out: an alias of the manifest does not apply. It need not exist. One that `check` would never read is refused: in no resolve scope, not a source file of the scope's language, or in a folder the walk does not enter, such as `dist`.",
+                    "The importing file, repo-relative, written out: an alias of the manifest does not apply. It need not exist. One that `check` would never read is refused: in no resolve scope, not a source file of the scope's language, or in a folder the walk does not enter, such as `dist`, which `check` judges only when the root it is given is that folder or one inside it.",
                     Schema::String,
                 ),
             ),
             required(
                 "to",
-                described("What the import resolves to. It need not exist.", target()),
+                described(
+                    "What the import resolves to. It need not exist, so a misspelled one is not noticed.",
+                    target(),
+                ),
             ),
             optional(
                 "symbol",
                 described(
-                    "A name taken across the import, for the `exports` rules, which are asked nothing without one. `default` for a default import, `*` for a namespace.",
+                    "A name taken across the import, for the `exports` rules, which are asked nothing without one. `default` for a default import, `*` for a namespace. One that no rule lists is allowed, a misspelled one too.",
                     some_text(),
                 ),
             ),
@@ -395,7 +403,7 @@ fn graph_schema() -> Schema {
             optional(
                 "files",
                 described(
-                    "Files that are in the graph whether or not an edge names them. An `orphans` rule is asked about these alone: whatever starts a route in a small graph is imported by nothing.",
+                    "Files that are in the graph whether or not an edge names them. An `orphans` rule is asked about these alone, so list here the file it should allow: whatever starts a route in a small graph is imported by nothing.",
                     array(Schema::String),
                 ),
             ),

@@ -194,7 +194,15 @@ describe.each([typescript, rust])("expectations under a $language scope", (profi
       FILE,
       toYaml({
         imports: [{ name: "an import", from: misspelled, to: store, expect: "allowed" }],
-        graph: [{ name: "a shape", edges: { [misspelled]: [store] }, expect: "allowed" }],
+        // The cycles rule names every file of `src/`, so the folder is misspelled at the top.
+        graph: [
+          { name: "a shape", edges: { [at("scr/domain/model")]: [store] }, expect: "allowed" },
+          {
+            name: "no cycle",
+            edges: { [model]: [port, at("src/domain/other")] },
+            expect: "allowed",
+          },
+        ],
       }),
     );
     const { code, json } = run();
@@ -203,6 +211,7 @@ describe.each([typescript, rust])("expectations under a $language scope", (profi
     expect(json.expectations).toMatchObject([
       { name: "an import", actual: "allowed", vacuous: true, holds: false },
       { name: "a shape", actual: "allowed", vacuous: true, holds: false },
+      { name: "no cycle", actual: "allowed", vacuous: false, holds: true },
     ]);
   });
 

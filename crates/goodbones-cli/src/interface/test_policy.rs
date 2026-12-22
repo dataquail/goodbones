@@ -99,10 +99,10 @@ fn some_of(rules: &[String]) -> String {
 fn unnamed(family: ExpectationFamily) -> &'static str {
     match family {
         ExpectationFamily::Imports => {
-            "only because no rule names the importing file. Is its path right?"
+            "only because no rule names the importing file, or makes an exception of it for this target. Is its path right?"
         }
         ExpectationFamily::Graph => {
-            "only because no graph rule names a file of it. Are the paths right?"
+            "only because no graph rule was asked about it. Are the paths right? An orphans rule is asked only about the files under `files`."
         }
     }
 }

@@ -53,8 +53,8 @@ pub(super) fn stated_target(
     }
 }
 
-/// A plain path is a file's. One that only resolves as a specifier was written as an import is,
-/// and no target is spelled so.
+/// A plain path is a file's. One that resolves to another file (`x.js`, where `x.ts` is), or only
+/// as a specifier, was written as an import is, and no target is spelled so.
 fn file(installed: &Installed<'_>, from_file: &str, path: &str) -> Result<ResolvedTarget, String> {
     if let Some(package) = npm_package_of(path) {
         if let Some(place) = place_in_the_repository(installed, from_file, &package) {
@@ -67,11 +67,10 @@ fn file(installed: &Installed<'_>, from_file: &str, path: &str) -> Result<Resolv
         });
     }
     let on_disk = paths::resolve(&[installed.repo_root, path]);
-    if installed
+    let there = installed
         .resolver
-        .resolve(from_file, &on_disk.to_string_lossy())
-        .is_err()
-        && let Ok(found) = installed.resolver.resolve(from_file, path)
+        .resolve(from_file, &on_disk.to_string_lossy());
+    if let Ok(found) = there.or_else(|_| installed.resolver.resolve(from_file, path))
         && found.path != path
     {
         let write = match (found.kind, found.package) {
@@ -80,7 +79,7 @@ fn file(installed: &Installed<'_>, from_file: &str, path: &str) -> Result<Resolv
             (DependencyKind::Local | DependencyKind::External, _) => found.path,
         };
         return Err(format!(
-            "there is no file `{path}`, and an import of it resolves elsewhere. Write `to: {write}`."
+            "an import of `{path}` resolves to another target, which is the one the rules are asked about. Write `to: {write}`."
         ));
     }
     Ok(ResolvedTarget {
@@ -341,16 +340,33 @@ mod tests {
         fs::create_dir_all(root.join("src/lib")).unwrap();
         fs::write(root.join("src/lib/deep.ts"), "").unwrap();
         fs::write(root.join("own.css"), "").unwrap();
+        fs::write(root.join("src/both.js"), "").unwrap();
+        fs::create_dir_all(root.join("src/folder.d")).unwrap();
+        fs::write(root.join("src/folder.d/index.ts"), "").unwrap();
         let resolver = resolver(&root);
         let stated = |path| resolver.stated_target("src/a.ts", StatedTarget::File(path));
         for (path, write) in [
             ("chart.js", r#"`to: { external: "chart.js" }`"#),
             ("#lib/deep.ts", "`to: src/lib/deep.ts`"),
+            // As a NodeNext import names the file.
+            ("src/lib/deep.js", "`to: src/lib/deep.ts`"),
+            ("src/folder.d", "`to: src/folder.d/index.ts`"),
         ] {
             let refused = stated(path).unwrap_err();
             assert!(refused.contains(write), "{refused}");
         }
-        for path in ["src/lib/deep.ts", "own.css", "gone.json", "src/gone.ts"] {
+        assert_eq!(
+            resolver.resolve("src/a.ts", "./lib/deep.js").unwrap().path,
+            "src/lib/deep.ts"
+        );
+        for path in [
+            "src/lib/deep.ts",
+            "src/both.js",
+            "src/gone.js",
+            "own.css",
+            "gone.json",
+            "src/gone.ts",
+        ] {
             let target = stated(path).unwrap();
             assert_eq!(
                 (target.path.as_str(), target.kind),

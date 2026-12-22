@@ -125,7 +125,11 @@ impl RustModuleResolver {
 
 /// Where in this repository an import of a crate lands.
 fn is_here(package: &str, krate: &Crate) -> String {
-    let file = krate.lib().map_or("the file it names", |lib| &lib.root);
+    let Some(file) = krate.lib().map(|lib| &lib.root) else {
+        return format!(
+            "`{package}` is a crate of this repository with no library, so no import can name it. Write the path of the file that was meant as `to`."
+        );
+    };
     format!(
         "`{package}` is a crate of this repository, so an import of it resolves to a file. Write `to: {file}`, or the module's own file."
     )
@@ -314,7 +318,7 @@ mod tests {
 
     const ROOT: &str = r#"
 [workspace]
-members = ["a", "b"]
+members = ["a", "b", "c"]
 "#;
     const A: &str = r#"
 [package]
@@ -340,6 +344,11 @@ name = "bee"
                 ("a/src/lib.rs", ""),
                 ("b/Cargo.toml", B),
                 ("b/src/lib.rs", ""),
+                (
+                    "c/Cargo.toml",
+                    "[package]\nname = \"tool\"\nversion = \"0.0.0\"\n",
+                ),
+                ("c/src/main.rs", ""),
             ],
         );
         let index = read_workspace_index_use_case(&fs, "Cargo.toml").unwrap();
@@ -381,6 +390,7 @@ name = "bee"
             // By its package's name, and by its library's.
             ("my-b", "`to: b/src/lib.rs`"),
             ("bee", "`to: b/src/lib.rs`"),
+            ("tool", "Write the path of the file that was meant"),
             ("proc_macro2", "`{ external: proc-macro2 }`"),
             ("short", "`{ external: a-long-name }`"),
             ("serde::de", "is not a package's name"),

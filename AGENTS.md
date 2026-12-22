@@ -220,8 +220,9 @@ epic #273: what it supersedes in ADR 3, and where things live. Read both before 
     would have answered `resolve`, and a target it never answers is refused with the spelling of the
     one that was meant: judged, it would pass however far the rule is loosened.
   - _An `allowed` has to be the policy's word._ It fails where no rule but those over every file has
-    a say (`vacuous` in `--json`), since a misspelled path would pass so. One from a file that only an
-    `unrestricted` node covers fails too: no rule is left that names it.
+    a say (`vacuous` in `--json`), since a misspelled path would pass so. A file under
+    an `unrestricted` node is spoken of, and an exception to a rule over every file counts only for
+    a target that rule would refuse.
   - _A glob that starts with `**/`_ needs a folder before it (#299), so `**/node_modules/x/**` is
     asked about pnpm's store. `{ external: x }` is spelled as that store; a hoisted path is written
     out in `to`.

@@ -743,7 +743,7 @@
       }
     },
     "cargo": {
-      "description": "What the Cargo.toml of each crate at or beneath this folder may say: its dependencies, deny by default, and the features it may turn on. Read by the Rust engine only: the npm packages refuse this key.",
+      "description": "What the Cargo.toml of each crate at or beneath this folder may say: its dependencies, deny by default, and the features it may turn on.",
       "anyOf": [
         {
           "$ref": "#/$defs/Use"
@@ -1647,7 +1647,7 @@
               }
             },
             "cargo": {
-              "description": "What the Cargo.toml of each crate at or beneath this folder may say: its dependencies, deny by default, and the features it may turn on. Read by the Rust engine only: the npm packages refuse this key.",
+              "description": "What the Cargo.toml of each crate at or beneath this folder may say: its dependencies, deny by default, and the features it may turn on.",
               "anyOf": [
                 {
                   "$ref": "#/$defs/Use"

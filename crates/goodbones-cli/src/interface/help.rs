@@ -58,7 +58,9 @@ fn summary(verb: Verb) -> &'static str {
         Verb::Baseline => "Record what fires today as debt, so that only new violations fail.",
         Verb::Campaigns => "Show where each refactor stands, and what a change owes it.",
         Verb::Objectives => "Reconcile the campaigns' ledgers with the code.",
-        Verb::Coverage => "Count the files the policy reaches, and name those it does not.",
+        Verb::Coverage => {
+            "Count the files each family reaches, and list the tiers not tightened yet."
+        }
         Verb::Explain => "Name the rules that govern a file.",
         Verb::Facts => "Print what the parser reads in a file.",
         Verb::Init => "Write a starter manifest.",
@@ -75,7 +77,7 @@ fn usage(verb: Verb) -> &'static [&'static str] {
         Verb::Baseline => &["baseline [<root>...]"],
         Verb::Campaigns => &[
             "campaigns [<root>...] [--json]",
-            "campaigns status --changed [--base <ref>] [--json] [--hotfix <reason>] [<root>...]",
+            "campaigns status --changed [--base <ref>] [--json] [--hotfix <reason> [--by <email>]] [<root>...]",
             "campaigns status --sector <sector> [--campaign <campaign>] [--json] [<root>...]",
             "campaigns attest <sector> <phase> --reason <text> [--evidence <url>] [--campaign <campaign>] [--by <email>] [<root>...]",
             "campaigns note <sector> <text> [--campaign <campaign>] [--by <email>] [<root>...]",

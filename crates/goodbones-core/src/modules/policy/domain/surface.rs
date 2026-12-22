@@ -120,7 +120,10 @@ pub fn reports_sites(rule: &CompiledSurfaceRule, sites: &[ExportSite]) -> bool {
         Demand::Allow(allow) => spoken.iter().any(|site| !any_matches(allow, &site.name)),
         Demand::Convention(convention) => spoken.iter().any(|site| !convention.test(&site.name)),
         Demand::Count { min, max } => {
-            #[allow(clippy::cast_precision_loss)]
+            #[expect(
+                clippy::cast_precision_loss,
+                reason = "the names spoken, counted against a manifest count, which is a JavaScript number; never near 2^53"
+            )]
             let count = spoken.len() as f64;
             count < *min || count > *max
         }

@@ -277,7 +277,10 @@ pub(crate) fn run(connection: &Connection, environment: Environment) -> Result<(
     server.serve(&queue)
 }
 
-#[allow(deprecated)]
+#[expect(
+    deprecated,
+    reason = "`root_uri` is deprecated by the protocol, and a client that sends no workspace folders still sends it"
+)]
 fn root_of(params: &InitializeParams) -> Option<String> {
     params
         .workspace_folders
@@ -296,8 +299,18 @@ fn read<T: DeserializeOwned>(mut value: serde_json::Value) -> Result<T, serde_js
 /// log an editor keeps of a server.
 fn extract<T: DeserializeOwned>(method: &str, value: serde_json::Value) -> Option<T> {
     read(value)
-        .map_err(|error| eprintln!("goodbones-lsp: {method} does not read: {error}"))
+        .map_err(|error| log(format_args!("{method} does not read: {error}")))
         .ok()
+}
+
+/// Says one line on stderr, which is the log an editor keeps of a server: stdout is the
+/// protocol's.
+#[expect(
+    clippy::print_stderr,
+    reason = "the one place the server writes outside the protocol; stderr is the editor's log of it"
+)]
+pub(crate) fn log(message: std::fmt::Arguments<'_>) {
+    eprintln!("goodbones-lsp: {message}");
 }
 
 fn is_exit(message: &Message) -> bool {
@@ -901,8 +914,10 @@ impl Server<'_, '_> {
     }
 
     /// The fixes the language carries out, for the diagnostics under the range.
-    // `WorkspaceEdit::changes` is lsp-types' `HashMap<Uri, _>`; its `Uri` hashes its text.
-    #[allow(clippy::mutable_key_type)]
+    #[expect(
+        clippy::mutable_key_type,
+        reason = "`WorkspaceEdit::changes` is lsp-types' `HashMap<Uri, _>`, and its `Uri` hashes its text, which never changes"
+    )]
     fn code_actions(&self, params: &CodeActionParams) -> Vec<CodeActionOrCommand> {
         let uri = &params.text_document.uri;
         self.findings_at(uri)

@@ -3,11 +3,11 @@
 //! this engine's artifacts (ADR 3), so nothing under `packages/` changes. Regenerate with
 //! `UPDATE_SCHEMA=1 cargo test -p goodbones-cargo --test schema`.
 #![forbid(unsafe_code)]
-#![allow(
+#![expect(
     clippy::unwrap_used,
-    clippy::expect_used,
     clippy::indexing_slicing,
-    clippy::panic
+    clippy::panic,
+    reason = "an integration test's helpers are outside a `#[test]`, which clippy.toml's exemptions do not reach"
 )]
 
 use std::path::{Path, PathBuf};

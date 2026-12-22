@@ -265,7 +265,10 @@ struct Judgement {
     direction: Direction,
 }
 
-#[allow(clippy::cast_precision_loss)]
+#[expect(
+    clippy::cast_precision_loss,
+    reason = "a holdout count as the nudge's JavaScript number, far below 2^53"
+)]
 fn size(n: usize) -> f64 {
     n as f64
 }

@@ -18,6 +18,11 @@ fn read(root: &str, file: &str) -> Option<String> {
     Some(goodbones_core::kernel::js_text::decode_text(&bytes))
 }
 
+#[expect(
+    clippy::print_stdout,
+    clippy::print_stderr,
+    reason = "a developer's tool: the differences are its output, and its usage and errors go to stderr"
+)]
 fn main() -> ExitCode {
     let Some(path) = std::env::args().nth(1) else {
         eprintln!("usage: ts_pack_parity <dump.jsonl>");

@@ -86,8 +86,10 @@ impl MeasureLedger {
     /// improvement past the tolerance becomes the record). A sector born again after it was
     /// closed enters again at its value, and the move from its old record is a concession `by`
     /// whoever cleared. Answers whether the record moved.
-    // The record moved or it did not: JavaScript's `===`.
-    #[allow(clippy::float_cmp)]
+    #[expect(
+        clippy::float_cmp,
+        reason = "the record moved or it did not: JavaScript's `===`"
+    )]
     pub fn clear_inside(
         &mut self,
         sector: &str,
@@ -155,7 +157,10 @@ impl MeasureLedger {
     /// `concede`, or a re-baseline: the sector is held to its value from now, and a concession
     /// records the move with its reason. A sector not recorded is `clear`'s to enter. Answers
     /// whether the record moved.
-    #[allow(clippy::float_cmp)]
+    #[expect(
+        clippy::float_cmp,
+        reason = "the record moved or it did not: JavaScript's `===`"
+    )]
     pub fn concede(&mut self, sector: &str, value: f64, record: &ConcessionRecord<'_>) -> bool {
         let Some(own) = self
             .sectors
@@ -194,7 +199,10 @@ impl MeasureLedger {
 
     /// How far the open sectors have come from where they entered toward the target: `1` at it,
     /// `0` where they started. A standing measure reads as its improvement over its initial.
-    #[allow(clippy::cast_precision_loss)]
+    #[expect(
+        clippy::cast_precision_loss,
+        reason = "a sector count scales the target as a JavaScript number, far below 2^53"
+    )]
     pub fn progress(&self, target: Option<f64>) -> f64 {
         let open = self.open().count();
         if open == 0 {

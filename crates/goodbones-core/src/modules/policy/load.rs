@@ -473,7 +473,10 @@ fn refused(config_path: &str, detail: String) -> LoadError {
 
 /// Anything wrong with the policy — a bad shape, an uncompilable pattern, a rule that cannot
 /// report its own probe, a kind its language cannot produce — is refused.
-#[allow(clippy::too_many_lines)]
+#[expect(
+    clippy::too_many_lines,
+    reason = "the load's steps in the TypeScript `loadPolicy`'s order, each feeding the next one's refusals"
+)]
 pub fn load_policy<'a>(input: &LoadPolicyInput<'_, 'a>) -> Result<LoadedPolicy<'a>, LoadError> {
     let config_path = input.config_path;
     let mut manifest_extensions: Vec<&dyn ManifestExtension> = Vec::new();
@@ -522,7 +525,10 @@ pub fn load_policy<'a>(input: &LoadPolicyInput<'_, 'a>) -> Result<LoadedPolicy<'
     let exceeded: Vec<String> = ceilings
         .iter()
         .filter_map(|(label, nodes, ceiling)| {
-            #[allow(clippy::cast_precision_loss)]
+            #[expect(
+                clippy::cast_precision_loss,
+                reason = "a node count against its JavaScript-number ceiling; never near 2^53"
+            )]
             let count = nodes.len() as f64;
             let ceiling = (*ceiling)?;
             (count > ceiling).then(|| {

@@ -147,8 +147,10 @@ impl CompiledDetector {
 }
 
 /// `CompiledSectorTerm`.
-// Compiled once per load, so a variant's size costs nothing worth a box.
-#[allow(clippy::large_enum_variant)]
+#[expect(
+    clippy::large_enum_variant,
+    reason = "compiled once per load, so a variant's size costs nothing worth a box"
+)]
 #[derive(Debug, Clone)]
 pub enum CompiledSectorTerm {
     Has(CompiledDetector),
@@ -166,8 +168,10 @@ pub enum CompiledMeasureSource {
     Fn(CompiledDetector),
 }
 
-// Compiled once per load, so a variant's size costs nothing worth a box.
-#[allow(clippy::large_enum_variant)]
+#[expect(
+    clippy::large_enum_variant,
+    reason = "compiled once per load, so a variant's size costs nothing worth a box"
+)]
 #[derive(Debug, Clone)]
 pub enum CompiledMeasure {
     Sum(CompiledMeasureSource),
@@ -269,8 +273,10 @@ impl CompiledObjective {
     }
 }
 
-// Compiled once per load, so a variant's size costs nothing worth a box.
-#[allow(clippy::large_enum_variant)]
+#[expect(
+    clippy::large_enum_variant,
+    reason = "compiled once per load, so a variant's size costs nothing worth a box"
+)]
 #[derive(Debug, Clone)]
 pub enum CompiledPerimeter {
     File,

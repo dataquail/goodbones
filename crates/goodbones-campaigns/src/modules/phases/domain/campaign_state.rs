@@ -279,7 +279,10 @@ struct Tally {
 }
 
 /// `evaluateCampaign`.
-#[allow(clippy::too_many_lines)]
+#[expect(
+    clippy::too_many_lines,
+    reason = "the campaign's evaluation, sector by sector in the TypeScript engine's order; its steps share the sectors' running state"
+)]
 pub fn evaluate_campaign<'r>(
     rule: &'r CompiledCampaign,
     input: &CampaignEvaluationInput<'_>,

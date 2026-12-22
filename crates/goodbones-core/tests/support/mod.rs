@@ -1,12 +1,13 @@
 //! What the differential and ported tests share: a file system over a fixture directory, the
 //! TypeScript pack as the TypeScript engine describes it (with a fake extractor answering from the
 //! facts the oracle recorded), and JSON normalization.
-#![allow(dead_code)]
-#![allow(
+#![expect(
+    dead_code,
+    reason = "each test crate that includes this module uses only part of it"
+)]
+#![expect(
     clippy::unwrap_used,
-    clippy::expect_used,
-    clippy::indexing_slicing,
-    clippy::panic
+    reason = "an integration test's helpers are outside a `#[test]`, which clippy.toml's exemptions do not reach"
 )]
 
 use std::path::{Path, PathBuf};

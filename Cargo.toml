@@ -92,6 +92,17 @@ string_slice = "deny"
 todo = "deny"
 unimplemented = "deny"
 unreachable = "deny"
+panic_in_result_fn = "deny"
+# Every exception is visible and says why: `#[expect(lint, reason = "…")]`, never `#[allow]`,
+# so one the code no longer needs fails the build as an unfulfilled expectation. `allow_attributes`
+# does not see an inner `#![allow]`, so `check:rust` refuses one (`lint:allow:rust` in package.json).
+allow_attributes = "deny"
+allow_attributes_without_reason = "deny"
+# The engine does not talk: a host says what a reader sees at the one place it writes, which
+# carries an `expect` (`no-talking` in crates/architecture.yaml says where). Tests may.
+dbg_macro = "deny"
+print_stdout = "deny"
+print_stderr = "deny"
 # Denied by `check:rust` over the libraries and the bins: clippy has no exemption for tests.
 disallowed_methods = "allow"
 

@@ -2,11 +2,9 @@
 //! corpus manifest the decoder accepts, the schema accepts, and every one it refuses as a shape,
 //! the schema refuses too, a deprecated form aside. Every tree node in the corpus is a node the node schema accepts.
 #![forbid(unsafe_code)]
-#![allow(
+#![expect(
     clippy::unwrap_used,
-    clippy::expect_used,
-    clippy::indexing_slicing,
-    clippy::panic
+    reason = "an integration test's helpers are outside a `#[test]`, which clippy.toml's exemptions do not reach"
 )]
 
 mod support;

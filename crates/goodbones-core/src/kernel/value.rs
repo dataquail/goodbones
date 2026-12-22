@@ -227,8 +227,10 @@ pub fn number_to_serde(value: f64) -> serde_json::Value {
         return serde_json::Value::Null;
     }
     if value.fract() == 0.0 && value.abs() < 9_007_199_254_740_992.0 {
-        // Exact: the magnitude is below 2^53.
-        #[allow(clippy::cast_possible_truncation)]
+        #[expect(
+            clippy::cast_possible_truncation,
+            reason = "exact: the value is whole and its magnitude below 2^53, checked just above"
+        )]
         let integer = value as i64;
         return serde_json::Value::from(integer);
     }

@@ -185,11 +185,10 @@ fn differences(root: &Path) -> Result<Vec<String>, String> {
 }
 
 #[test]
-fn the_index_reads_the_omni_workspace_as_cargo_does() -> Result<(), String> {
+fn the_index_reads_the_omni_workspace_as_cargo_does() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/omni");
-    let differences = differences(&root)?;
+    let differences = differences(&root).unwrap();
     assert!(differences.is_empty(), "{}", differences.join("\n"));
-    Ok(())
 }
 
 /// What the omni workspace does not have: a root package, every target kind, discovered and
@@ -313,8 +312,9 @@ shared.workspace = true
     ("deep/substrate/src/lib.rs", ""),
 ];
 
-/// Writes a workspace to a folder of its own, locks it, and holds the index to cargo's answer.
-fn holds(files: &[(&str, &str)]) -> Result<(), String> {
+/// Writes a workspace to a folder of its own, locks it, and answers where the index and cargo
+/// differ.
+fn differences_in(files: &[(&str, &str)]) -> Result<Vec<String>, String> {
     let scratch = tempfile::tempdir().map_err(|error| error.to_string())?;
     // macOS's temporary folder is a symlink, and cargo answers with real paths.
     let root = scratch
@@ -329,12 +329,11 @@ fn holds(files: &[(&str, &str)]) -> Result<(), String> {
         std::fs::write(path, content).map_err(|error| error.to_string())?;
     }
     run_cargo(&root, &["generate-lockfile", "--offline"])?;
-    let differences = differences(&root)?;
-    assert!(differences.is_empty(), "{}", differences.join("\n"));
-    Ok(())
+    differences(&root)
 }
 
 #[test]
-fn the_index_reads_every_shape_as_cargo_does() -> Result<(), String> {
-    holds(&EVERY_SHAPE)
+fn the_index_reads_every_shape_as_cargo_does() {
+    let differences = differences_in(&EVERY_SHAPE).unwrap();
+    assert!(differences.is_empty(), "{}", differences.join("\n"));
 }

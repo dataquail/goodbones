@@ -58,7 +58,10 @@ fn unrecorded_lines(campaign: &CampaignReport, out: &mut Vec<String>) {
     out.push(format!("  architecture objectives clear {}", campaign.id));
 }
 
-#[allow(clippy::too_many_lines)]
+#[expect(
+    clippy::too_many_lines,
+    reason = "one campaign's report text, line by line in the TypeScript presenter's order"
+)]
 fn campaign_lines(campaign: &CampaignReport, hits: &[PresentedHit<'_>]) -> Vec<String> {
     let id = &campaign.id;
     let mut out: Vec<String> = Vec::new();

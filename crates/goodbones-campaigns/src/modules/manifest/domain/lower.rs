@@ -483,7 +483,10 @@ fn names_value_group(pattern: &str) -> Result<bool, String> {
         .is_some_and(|groups| groups.iter().any(|(name, _)| name == "value")))
 }
 
-#[allow(clippy::too_many_lines)]
+#[expect(
+    clippy::too_many_lines,
+    reason = "one objective's lowering, key by key in the TypeScript lowering's order, each step adding to the same refusals"
+)]
 fn lower_objective(
     lowering: &Lowering<'_, '_>,
     campaign: &Value,
@@ -728,7 +731,10 @@ fn phase_index(phases: &[PhaseRule], id: Option<&str>) -> Option<usize> {
     phases.iter().position(|one| one.id == id)
 }
 
-#[allow(clippy::too_many_lines)]
+#[expect(
+    clippy::too_many_lines,
+    reason = "one campaign's lowering, key by key in the TypeScript lowering's order, each step adding to the same refusals"
+)]
 fn lower_campaign(
     id: &str,
     campaign: &Value,

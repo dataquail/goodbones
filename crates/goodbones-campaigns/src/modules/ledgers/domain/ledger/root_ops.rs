@@ -20,7 +20,10 @@ impl Concession {
     }
 }
 
-#[allow(clippy::cast_precision_loss)]
+#[expect(
+    clippy::cast_precision_loss,
+    reason = "the ledger's arithmetic is in JavaScript numbers, as the TypeScript engine's is; a holdout count is far below 2^53"
+)]
 fn size(holdouts: &[String]) -> f64 {
     holdouts.len() as f64
 }
@@ -153,9 +156,10 @@ impl Ledger {
             .fold(0.0, |sum, one| sum + one.delta())
     }
 
-    // The sums are of counts, so the comparison is of whole numbers; a file that states others is
-    // compared as JavaScript compares them.
-    #[allow(clippy::float_cmp)]
+    #[expect(
+        clippy::float_cmp,
+        reason = "the sums are of counts, so the comparison is of whole numbers; a file that states others is compared as JavaScript compares them"
+    )]
     pub fn sector_arithmetic_holds(&self, sector: &str) -> bool {
         let conceded = self.conceded_total(sector);
         match self.sectors.get(sector) {
@@ -321,7 +325,10 @@ impl Ledger {
 
     /// `cleared / (initial + Σ delta − closed)`: how much of everything the objective was asked
     /// to pay down, and was not closed by a window shutting, has been paid.
-    #[allow(clippy::cast_precision_loss)]
+    #[expect(
+        clippy::cast_precision_loss,
+        reason = "progress is a JavaScript number in the published report, and a holdout count is far below 2^53"
+    )]
     pub fn progress(&self) -> f64 {
         let conceded = self
             .concessions

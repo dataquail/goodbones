@@ -27,7 +27,11 @@ fn tally(count: usize) -> u64 {
 }
 
 /// A holdout count off a residue, which is a whole number.
-#[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+#[expect(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    reason = "a residue is a whole, non-negative count, so the cast is exact"
+)]
 fn whole(count: f64) -> u64 {
     count as u64
 }
@@ -41,7 +45,10 @@ fn objective_of(
     let rule = evaluation.rule;
     let count = own.map_or(0, |one| one.count);
     // What an objective with no ledger reads as; a ledger says the rest.
-    #[allow(clippy::cast_precision_loss)]
+    #[expect(
+        clippy::cast_precision_loss,
+        reason = "the published snapshot carries counts as JavaScript numbers, and a count is far below 2^53"
+    )]
     let bare = SnapshotObjective {
         id: objective.id.clone(),
         phase: rule
@@ -211,7 +218,10 @@ fn remainder_of(
     }
 }
 
-#[allow(clippy::cast_precision_loss)]
+#[expect(
+    clippy::cast_precision_loss,
+    reason = "the published snapshot's counts and positions are JavaScript numbers, far below 2^53"
+)]
 fn snapshot_of(
     ledgers: &CampaignLedgers,
     now: f64,

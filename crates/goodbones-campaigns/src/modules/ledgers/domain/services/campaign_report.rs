@@ -101,8 +101,10 @@ pub struct DriftReport {
     pub sectors: Vec<String>,
 }
 
-// Each flag is a field of the published `check --json` document.
-#[allow(clippy::struct_excessive_bools)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "each flag is a field of the published `check --json` document"
+)]
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CampaignReport {
@@ -164,7 +166,10 @@ impl Gathering<'_, '_> {
     /// record past the tolerance is growth `concede` records; better past it, progress `clear`
     /// records. A rise in a phase that `grows` the objective is on the `clear` side: the plan
     /// expected it, and the ledger is only behind.
-    #[allow(clippy::too_many_lines)]
+    #[expect(
+        clippy::too_many_lines,
+        reason = "a scalar objective's report, field by field as the TypeScript service builds it"
+    )]
     fn scalar(&mut self, objective: &CompiledObjective) -> ObjectiveReport {
         let rule = self.evaluation.rule;
         let ledger = self.ledgers.measure_ledger_of(rule, objective);

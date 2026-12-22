@@ -519,7 +519,10 @@ impl Discovery<'_> {
 }
 
 /// `discoverSectors`: the sectors of one campaign, read off its files through its perimeter.
-#[allow(clippy::too_many_lines)]
+#[expect(
+    clippy::too_many_lines,
+    reason = "sector discovery runs the perimeter's kinds in the TypeScript engine's order over one claimed set"
+)]
 pub fn discover_sectors(
     rule: &CompiledCampaign,
     input: &SectorDiscovery<'_>,

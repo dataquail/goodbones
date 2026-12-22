@@ -57,7 +57,10 @@ pub(crate) fn unreached_mark(covered: usize, total: usize, ceiling: Option<f64>)
         return String::new();
     };
     let left = total.saturating_sub(covered);
-    #[allow(clippy::cast_precision_loss)]
+    #[expect(
+        clippy::cast_precision_loss,
+        reason = "`unreached` is a file count, compared with its ceiling as the TypeScript CLI compares numbers; no repository has 2^53 files"
+    )]
     let left_number = left as f64;
     if left_number > ceiling {
         return format!("  {left} unreached > {} ✗", number(ceiling));

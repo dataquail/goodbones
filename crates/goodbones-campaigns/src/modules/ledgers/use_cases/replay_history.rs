@@ -20,7 +20,10 @@ pub struct HistoryRow {
     pub plan_changed: bool,
 }
 
-#[allow(clippy::cast_precision_loss)]
+#[expect(
+    clippy::cast_precision_loss,
+    reason = "a holdout count read beside a measure's number, as the TypeScript history reads both; far below 2^53"
+)]
 fn count_of(ledger: &ObjectiveLedger) -> f64 {
     match ledger {
         ObjectiveLedger::Holdouts(one) => one.holdouts() as f64,

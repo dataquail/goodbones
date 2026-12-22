@@ -342,8 +342,10 @@ fn matches_of(candidates: Vec<Candidate>) -> LeafAnswer {
 /// line 0) stays negative, so it anchors on nothing; a fractional one is taken down to the
 /// integer below it.
 fn position_of(line: f64, column: f64) -> Position {
-    // Saturating, and a diagnostic's numbers are finite.
-    #[allow(clippy::cast_possible_truncation)]
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "`as` saturates, and a diagnostic's numbers are finite"
+    )]
     let at = |value: f64| value.floor() as i64;
     Position {
         line: at(line),
@@ -377,7 +379,10 @@ fn function_answer(
         .map_err(|error| function_failed(name, input.file, error.0))
 }
 
-#[allow(clippy::too_many_lines)]
+#[expect(
+    clippy::too_many_lines,
+    reason = "one match over every leaf term of a detector: each arm is short, and there are many"
+)]
 fn evaluate_leaf(
     term: &CompiledDetector,
     input: &CampaignInput<'_>,
@@ -401,7 +406,7 @@ fn evaluate_leaf(
                 };
                 let group = (subject.fract() == 0.0 && *subject >= 0.0)
                     .then(|| {
-                        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+                        #[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "the subject is checked whole and not negative just above, and a group past usize saturates and finds nothing")]
                         let index = *subject as usize;
                         found.get(index).cloned().flatten()
                     })
@@ -834,13 +839,19 @@ fn measure_source(
                 .split('\n')
                 .filter(|line| line.chars().any(|one| !is_js_whitespace(one)))
                 .count();
-            #[allow(clippy::cast_precision_loss)]
+            #[expect(
+                clippy::cast_precision_loss,
+                reason = "a line count is a measure's JavaScript number, and no file has 2^53 lines"
+            )]
             let lines = lines as f64;
             lines
         }
         CompiledMeasureSource::Files => 1.0,
         CompiledMeasureSource::Report(detect) => {
-            #[allow(clippy::cast_precision_loss)]
+            #[expect(
+                clippy::cast_precision_loss,
+                reason = "a match count is a measure's JavaScript number, far below 2^53"
+            )]
             let count = candidates_of(detect, Unit::Match, input)?.len() as f64;
             count
         }

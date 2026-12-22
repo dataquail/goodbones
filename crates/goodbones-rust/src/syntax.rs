@@ -226,6 +226,6 @@ mod tests {
         assert!(!cfg_test("#[cfg(not(test))]"));
         assert!(!cfg_test("#[cfg(any(test, unix))]"));
         assert!(!cfg_test("#[cfg(unix)]"));
-        assert!(!cfg_test("#[allow(test)]"));
+        assert!(!cfg_test("#[expect(test)]"));
     }
 }

@@ -1,0 +1,237 @@
+# Builds and tests a release's files, and releases nothing: `release.yml` calls it for a tag, and
+# `release-dry-run.yml` for a pull request. Every job here only reads. It uses no cache, so nothing
+# a cache holds can reach a binary.
+name: Release build
+
+on:
+  workflow_call:
+    inputs:
+      ref:
+        description: "The commit to build."
+        required: true
+        type: string
+
+permissions: {}
+
+jobs:
+  # Once, for all four: they embed the same bytes, and the runners that build them need no Node.
+  page:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@v5
+
+      - name: Setup Node
+        uses: actions/setup-node@v6
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build the page
+        run: pnpm run build:page
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: page
+          path: browser/build
+          if-no-files-found: error
+          retention-days: 7
+
+  licenses:
+    needs: page
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: page
+          path: browser/build
+
+      - name: Install the pinned toolchain
+        run: rustup toolchain install
+
+      - name: Install cargo-about
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-about@0.9.3
+
+      - name: Write THIRD-PARTY-LICENSES
+        run: scripts/release/licenses.sh browser/build/license.md THIRD-PARTY-LICENSES
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: licenses
+          path: THIRD-PARTY-LICENSES
+          if-no-files-found: error
+          retention-days: 7
+
+  scripts:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, macos-15]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+
+      - name: shellcheck
+        if: runner.os == 'Linux'
+        run: docker run --rm --network none -v "$PWD:/mnt:ro" koalaman/shellcheck:v0.12.0 install.sh scripts/release/*.sh
+
+      - name: Test install.sh here
+        run: scripts/release/install.test.sh
+
+      - name: Test install.sh in a bare alpine and a bare debian
+        if: runner.os == 'Linux'
+        run: |
+          for image in alpine debian:stable-slim; do
+            docker pull --quiet "$image"
+            docker run --rm --network none -v "$PWD:/repo:ro" "$image" /repo/scripts/release/install.test.sh
+          done
+
+      - name: Test what refuses a tag
+        run: scripts/release/check-tag.test.sh
+
+      # The steps of release.yml's `publish` job, against a stub of `gh`.
+      - name: Test what publishes
+        if: runner.os == 'Linux'
+        run: scripts/release/publish.test.sh
+
+  # Each on a machine of its own kind, so no CPU is cross-compiled and each archive is run where it
+  # was built. The standard runners, which are free for a public repository. QuickJS, tree-sitter
+  # and its grammars are C: Apple's clang builds them on macOS, and musl-gcc on Linux.
+  build:
+    needs: [page, licenses]
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: aarch64-apple-darwin
+            runner: macos-15
+          - target: x86_64-apple-darwin
+            runner: macos-15-intel
+          - target: aarch64-unknown-linux-musl
+            runner: ubuntu-24.04-arm
+          - target: x86_64-unknown-linux-musl
+            runner: ubuntu-24.04
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    env:
+      TARGET: ${{ matrix.target }}
+      MACOSX_DEPLOYMENT_TARGET: "11.0"
+      # Named, since what the `cc` crate looks for on arm is not what musl-tools installs.
+      CC_aarch64_unknown_linux_musl: musl-gcc
+      CC_x86_64_unknown_linux_musl: musl-gcc
+      CARGO_TARGET_AARCH64_UNKNOWN_LINUX_MUSL_RUSTFLAGS: "-C target-feature=+crt-static"
+      CARGO_TARGET_X86_64_UNKNOWN_LINUX_MUSL_RUSTFLAGS: "-C target-feature=+crt-static"
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+
+      - name: Install the pinned toolchain
+        run: rustup toolchain install && rustup target add "$TARGET"
+
+      - name: Install musl-gcc
+        if: runner.os == 'Linux'
+        run: sudo apt-get update -q && sudo apt-get install -qy --no-install-recommends musl-tools
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: page
+          path: browser/build
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: licenses
+
+      - name: Build
+        run: >-
+          cargo build --release --locked --target "$TARGET"
+          -p goodbones-cli -p goodbones-lsp --features goodbones-cli/page
+
+      - name: Pack
+        run: scripts/release/package.sh "$TARGET" "target/$TARGET/release" THIRD-PARTY-LICENSES dist
+
+      - name: Say how large it is
+        run: |
+          {
+            echo "### $TARGET"
+            echo '```'
+            ls -l "target/$TARGET/release/goodbones" "target/$TARGET/release/goodbones-lsp" dist/*.tar.gz
+            echo '```'
+          } >>"$GITHUB_STEP_SUMMARY"
+
+      # From the archive, through install.sh, and not from target/.
+      - name: Run it
+        run: scripts/release/smoke.sh dist
+
+      # The same bins on two distributions, with no network, Node or Rust.
+      - name: Run it in a bare alpine and a bare debian
+        if: runner.os == 'Linux'
+        run: |
+          for image in alpine debian:stable-slim; do
+            docker pull --quiet "$image"
+            docker run --rm --network none -v "$PWD:/repo:ro" "$image" /repo/scripts/release/smoke.sh /repo/dist
+          done
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: archive-${{ matrix.target }}
+          path: dist/*.tar.gz
+          if-no-files-found: error
+          retention-days: 7
+
+  bundle:
+    needs: [scripts, build]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: archive-*
+          merge-multiple: true
+          path: release
+
+      - name: Put the release's files together
+        run: scripts/release/bundle.sh release
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release
+          path: release
+          if-no-files-found: error
+          retention-days: 7

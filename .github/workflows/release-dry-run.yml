@@ -1,0 +1,31 @@
+# The build of a release, on a pull request that may change it: all of `release-build.yml`, whose
+# files are kept as artifacts of the run. There is no job here that releases and no token that
+# writes, so there is no condition to get wrong. A version bump edits Cargo.toml, so the pull
+# request of every release runs this first.
+name: Release dry run
+
+on:
+  pull_request:
+    paths:
+      - ".github/workflows/release*.yml"
+      - "install.sh"
+      - "scripts/release/**"
+      - "about.toml"
+      - "about.hbs"
+      - "deny.toml"
+      - "Cargo.toml"
+      - "rust-toolchain.toml"
+
+permissions: {}
+
+concurrency:
+  group: release-dry-run-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    uses: ./.github/workflows/release-build.yml
+    permissions:
+      contents: read
+    with:
+      ref: ${{ github.sha }}

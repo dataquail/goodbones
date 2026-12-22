@@ -1,0 +1,38 @@
+{
+  "resolve": {
+    "scopes": [
+      {
+        "files": "",
+        "language": "typescript",
+        "options": {
+          "tsconfig": "tsconfig.json"
+        }
+      }
+    ],
+    "unresolved": "off"
+  },
+  "aliases": {
+    "@": "pkg/src"
+  },
+  "tree": {
+    "@/a/": {
+      "use": "tier"
+    }
+  },
+  "defs": {
+    "tier": {
+      "imports": {
+        "use": "shared"
+      },
+      "children": {
+        "*.ts": {}
+      }
+    },
+    "shared": {
+      "message": "m",
+      "allow": [
+        "@/a/**"
+      ]
+    }
+  }
+}

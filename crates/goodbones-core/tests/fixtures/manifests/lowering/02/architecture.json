@@ -1,0 +1,38 @@
+{
+  "resolve": {
+    "scopes": [
+      {
+        "files": "",
+        "language": "typescript",
+        "options": {
+          "tsconfig": "tsconfig.json"
+        }
+      }
+    ],
+    "unresolved": "off"
+  },
+  "aliases": {
+    "@": "pkg/src"
+  },
+  "tree": {
+    "@/domain/": {
+      "children": {
+        "ports/": {
+          "children": {
+            "*.client.ts": {}
+          }
+        },
+        "domain-services/": {
+          "children": {
+            "*.domain-service.ts": {}
+          }
+        },
+        "{subdomain}/": {
+          "children": {
+            "*.root.ts": {}
+          }
+        }
+      }
+    }
+  }
+}

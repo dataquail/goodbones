@@ -1,0 +1,35 @@
+{
+  "resolve": {
+    "scopes": [
+      {
+        "files": "",
+        "language": "typescript",
+        "options": {
+          "tsconfig": "tsconfig.json"
+        }
+      }
+    ],
+    "unresolved": "off"
+  },
+  "aliases": {
+    "@": "pkg/src"
+  },
+  "tree": {
+    "pkg/components/": {
+      "children": {
+        "primitives/": {
+          "layout": "open",
+          "children": {}
+        }
+      }
+    },
+    "pkg/components-svelte/": {
+      "children": {
+        "primitives/": {
+          "layout": "open",
+          "children": {}
+        }
+      }
+    }
+  }
+}

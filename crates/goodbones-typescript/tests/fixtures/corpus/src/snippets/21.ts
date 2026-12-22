@@ -1,0 +1,1 @@
+type XRepositoryShape = { readonly findOneById: () => void };

@@ -1,0 +1,5 @@
+{
+  "error": "architecture.yaml: the manifest does not include:\n  architecture.yaml:1:1  tree: `include: \"tree.mjs\"` names a file that is not YAML or JSON. Only a data file can be included: a module would make the manifest readable by one runtime only.",
+  "thrown": "ConfigInvalid",
+  "probeFacts": []
+}

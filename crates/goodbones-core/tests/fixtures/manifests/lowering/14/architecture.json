@@ -1,0 +1,39 @@
+{
+  "resolve": {
+    "scopes": [
+      {
+        "files": "^svc/",
+        "language": "go"
+      }
+    ],
+    "unresolved": "off"
+  },
+  "graph": {
+    "orphans": [
+      {
+        "name": "no-orphans",
+        "message": "…",
+        "within": "svc/**",
+        "entry": "svc/main.go"
+      }
+    ]
+  },
+  "tree": {
+    "svc/": {
+      "children": {
+        "main.go": {},
+        "domain/": {
+          "imports": {
+            "message": "domain reaches itself.",
+            "allow": [
+              "svc/domain/**"
+            ]
+          },
+          "children": {
+            "*.go": {}
+          }
+        }
+      }
+    }
+  }
+}

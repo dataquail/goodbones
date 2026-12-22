@@ -1,0 +1,83 @@
+{
+  "load": {
+    "ok": true
+  },
+  "lowered": [
+    {
+      "name": "campaign/bad",
+      "id": "bad",
+      "scope": [
+        "^src(/.*)?"
+      ],
+      "extensions": [],
+      "phases": [],
+      "objectives": [
+        {
+          "name": "campaign/bad/weight",
+          "id": "weight",
+          "campaign": "bad",
+          "message": "weight (bad)",
+          "measure": {
+            "fn": "./m.mjs#weigh"
+          },
+          "direction": "down",
+          "tolerance": 0,
+          "probes": {
+            "fires": [
+              {
+                "path": "src/a.ts",
+                "source": "abc",
+                "value": 3
+              }
+            ],
+            "ignores": [
+              {
+                "path": "src/b.ts",
+                "source": ""
+              }
+            ]
+          }
+        }
+      ],
+      "onComplete": "keep"
+    }
+  ],
+  "campaigns": [
+    {
+      "id": "bad",
+      "files": [
+        "src/a.ts"
+      ],
+      "objectives": {
+        "weight": {
+          "src/a.ts": {
+            "measured": {
+              "of": 20,
+              "per": 0
+            }
+          }
+        }
+      },
+      "sectors": [
+        {
+          "name": "scope",
+          "roots": [
+            ""
+          ],
+          "files": [
+            "src/a.ts"
+          ],
+          "marker": null,
+          "declaration": null,
+          "unmatchedOwns": null
+        }
+      ],
+      "legacy": [],
+      "shared": [],
+      "drift": [],
+      "sectorOf": {
+        "src/a.ts": "scope"
+      }
+    }
+  ]
+}

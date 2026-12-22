@@ -406,4 +406,68 @@ mod tests {
         assert_eq!(js_number_of("1e3"), 1000.0);
         assert!(js_number_of("e3").is_nan());
     }
+
+    #[test]
+    fn a_report_that_is_not_its_format_says_so() {
+        let refused = |format: &str, text: &str, pattern: Option<&str>| {
+            parse_report(format, text, "/repo", pattern).expect_err("the report does not read")
+        };
+        assert_eq!(
+            refused("eslint", "{}", None),
+            "an eslint report is a JSON array of files"
+        );
+        for text in ["[]", "{}"] {
+            assert_eq!(
+                refused("oxlint", text, None),
+                "an oxlint report is a JSON object with a `diagnostics` array"
+            );
+        }
+        for format in ["eslint", "oxlint"] {
+            assert!(refused(format, "nope", None).starts_with(&format!(
+                "a {format} report is JSON, and this one does not parse: "
+            )));
+        }
+        assert_eq!(
+            refused("regex", "x", None),
+            "a `regex` report needs a `pattern` with named groups `file` and `line`"
+        );
+        // What is JSON and not shaped as a file's messages holds no diagnostic.
+        for text in ["[1]", r#"[{"filePath":"a"}]"#] {
+            assert_eq!(parse_report("eslint", text, "/repo", None), Ok(Vec::new()));
+        }
+    }
+
+    #[test]
+    fn a_line_format_is_read_through_its_named_groups() {
+        let read = |pattern: &str| {
+            let text = "src/a.go:3:2: SA1019 deprecated\nnot a finding\n./src/b.go:9:1: ST1000 no package comment";
+            let found = parse_report("regex", text, "/repo", Some(pattern));
+            found
+                .expect("the report parses")
+                .into_iter()
+                .map(|one| {
+                    let message = String::from_utf16_lossy(&one.message);
+                    (one.file, one.line, one.column, one.code, message)
+                })
+                .collect::<Vec<_>>()
+        };
+        let known = |file: &str, line, column, code: &str, message: &str| {
+            (
+                file.to_owned(),
+                line,
+                column,
+                code.to_owned(),
+                message.to_owned(),
+            )
+        };
+        assert_eq!(
+            read(r"^(?<file>[^:]+):(?<line>\d+):(?<column>\d+): (?<code>\S+) (?<message>.*)$"),
+            [
+                known("src/a.go", 2.0, 1.0, "SA1019", "deprecated"),
+                known("src/b.go", 8.0, 0.0, "ST1000", "no package comment"),
+            ]
+        );
+        // With no `file` group there is nothing to anchor a line on.
+        assert_eq!(read(r"^[^:]+:(?<line>\d+)"), []);
+    }
 }

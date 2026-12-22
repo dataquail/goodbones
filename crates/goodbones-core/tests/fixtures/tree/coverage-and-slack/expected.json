@@ -1,0 +1,288 @@
+{
+  "probeFacts": [],
+  "walked": [
+    "app/a/x.ts",
+    "app/b/x.ts",
+    "app/c/x.ts",
+    "app/own/x.ts",
+    "lib/x.ts",
+    "lone.ts",
+    "other/d.ts",
+    "other/deep/e.ts",
+    "other/deep/er/f.ts",
+    "src/core/a.ts",
+    "src/core/b.ts",
+    "src/lib/c.ts"
+  ],
+  "check": {
+    "version": 1,
+    "files": 12,
+    "outside": 0,
+    "roots": [
+      "app",
+      "lib",
+      "other",
+      "src",
+      "lone.ts"
+    ],
+    "ok": false,
+    "manifest": {
+      "path": "architecture.yaml",
+      "sha256": "50b3f2fda55bc2e6b087e5a7e9a54a40c9dc377f463691ee599e42e8a4434f79"
+    },
+    "violations": [
+      {
+        "kind": "graph",
+        "ruleName": "core-cycles",
+        "message": "m",
+        "file": "src/core/a.ts",
+        "subject": "src/core/a.ts ↔ src/core/b.ts",
+        "fingerprint": "graph|core-cycles|src/core/a.ts|src/core/a.ts ↔ src/core/b.ts",
+        "baselined": false,
+        "ledgered": false
+      }
+    ],
+    "unresolved": [],
+    "stale": [],
+    "coverage": {
+      "imports": {
+        "covered": 7,
+        "total": 12,
+        "floor": 0.9
+      },
+      "structure": {
+        "covered": 2,
+        "total": 12,
+        "floor": 0.1
+      },
+      "members": {
+        "covered": 2,
+        "total": 12,
+        "floor": 0.5
+      },
+      "surface": {
+        "covered": 1,
+        "total": 12,
+        "floor": 0.5
+      },
+      "graph": {
+        "covered": 2,
+        "total": 12,
+        "floor": 0.1
+      }
+    },
+    "conformance": {
+      "residue": {
+        "count": 5,
+        "ceiling": 1
+      },
+      "vacant": {
+        "count": 2,
+        "ceiling": 0
+      },
+      "slack": {
+        "count": 4,
+        "ceiling": 2
+      },
+      "concentration": {
+        "count": 1,
+        "ceiling": 0
+      }
+    },
+    "adoption": {
+      "unrestricted": [],
+      "partial": []
+    },
+    "campaigns": []
+  },
+  "snapshot": {
+    "version": 2,
+    "manifest": {
+      "path": "architecture.yaml",
+      "sha256": "50b3f2fda55bc2e6b087e5a7e9a54a40c9dc377f463691ee599e42e8a4434f79"
+    },
+    "roots": [
+      "app",
+      "lib",
+      "other",
+      "src",
+      "lone.ts"
+    ],
+    "files": 12,
+    "outside": 0,
+    "ok": false,
+    "coverage": {
+      "imports": {
+        "covered": 7,
+        "total": 12,
+        "floor": 0.9
+      },
+      "structure": {
+        "covered": 2,
+        "total": 12,
+        "floor": 0.1
+      },
+      "members": {
+        "covered": 2,
+        "total": 12,
+        "floor": 0.5
+      },
+      "surface": {
+        "covered": 1,
+        "total": 12,
+        "floor": 0.5
+      },
+      "graph": {
+        "covered": 2,
+        "total": 12,
+        "floor": 0.1
+      }
+    },
+    "conformance": {
+      "residue": {
+        "count": 5,
+        "ceiling": 1
+      },
+      "vacant": {
+        "count": 2,
+        "ceiling": 0
+      },
+      "slack": {
+        "count": 4,
+        "ceiling": 2
+      },
+      "concentration": {
+        "count": 1,
+        "ceiling": 0
+      }
+    },
+    "residue": {
+      "files": [
+        "lib/x.ts",
+        "lone.ts",
+        "other/d.ts",
+        "other/deep/e.ts",
+        "other/deep/er/f.ts"
+      ],
+      "folders": [
+        "lib",
+        "other"
+      ]
+    },
+    "vacant": [
+      {
+        "node": "src/ghost",
+        "allowances": 2
+      },
+      {
+        "node": "app/empty",
+        "allowances": 2
+      }
+    ],
+    "violations": [
+      {
+        "kind": "graph",
+        "ruleName": "core-cycles",
+        "message": "m",
+        "file": "src/core/a.ts",
+        "subject": "src/core/a.ts ↔ src/core/b.ts",
+        "fingerprint": "graph|core-cycles|src/core/a.ts|src/core/a.ts ↔ src/core/b.ts",
+        "baselined": false,
+        "ledgered": false
+      }
+    ],
+    "unresolved": [],
+    "stale": [],
+    "baseline": {
+      "size": 0
+    },
+    "cycles": 1,
+    "slack": [
+      {
+        "node": "src",
+        "kind": "allow",
+        "entry": "node:**"
+      },
+      {
+        "node": "src",
+        "kind": "external",
+        "entry": "effect"
+      },
+      {
+        "node": "shared",
+        "kind": "allow",
+        "entry": "lib/**",
+        "fragment": "shared",
+        "of": 3
+      },
+      {
+        "node": "app/own",
+        "kind": "allow",
+        "entry": "lib/**"
+      }
+    ],
+    "concentration": [
+      {
+        "fragment": "shared",
+        "kind": "external",
+        "entry": "effect",
+        "usedAt": 1,
+        "of": 3
+      }
+    ],
+    "adoption": {
+      "unrestricted": [],
+      "partial": []
+    },
+    "campaigns": []
+  },
+  "coverage": {
+    "walked": 12,
+    "outside": 0,
+    "coverage": {
+      "files": 12,
+      "imports": {
+        "covered": 7,
+        "total": 12
+      },
+      "structure": {
+        "enumerated": 2,
+        "open": 5,
+        "total": 12
+      },
+      "members": {
+        "covered": 2,
+        "total": 12
+      },
+      "surface": {
+        "covered": 1,
+        "total": 12
+      },
+      "graph": {
+        "covered": 2,
+        "total": 12
+      }
+    }
+  },
+  "baselineFile": "{\n  \"version\": 1,\n  \"entries\": [\n    \"graph|core-cycles|src/core/a.ts|src/core/a.ts ↔ src/core/b.ts\"\n  ]\n}\n",
+  "cycles": [
+    [
+      "src/core/a.ts",
+      "src/core/b.ts"
+    ]
+  ],
+  "heights": {
+    "app/a/x.ts": 0,
+    "app/b/x.ts": 0,
+    "app/c/x.ts": 0,
+    "app/own/x.ts": 0,
+    "lib/x.ts": 0,
+    "lone.ts": 0,
+    "other/d.ts": 0,
+    "other/deep/e.ts": 0,
+    "other/deep/er/f.ts": 0,
+    "src/core/a.ts": 1,
+    "src/core/b.ts": 1,
+    "src/lib/c.ts": 0
+  }
+}

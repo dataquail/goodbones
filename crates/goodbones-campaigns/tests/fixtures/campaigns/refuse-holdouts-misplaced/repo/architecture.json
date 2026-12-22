@@ -1,0 +1,87 @@
+{
+  "resolve": {
+    "scopes": [
+      {
+        "files": "",
+        "language": "typescript",
+        "options": {
+          "tsconfig": "tsconfig.json"
+        }
+      }
+    ],
+    "unresolved": "off"
+  },
+  "campaigns": {
+    "bad": {
+      "scope": [
+        "src/**"
+      ],
+      "objectives": {
+        "sector-on-match": {
+          "holdout": "sector",
+          "match": {
+            "path": {
+              "file": "\\.js$"
+            }
+          },
+          "probes": {
+            "fires": [
+              {
+                "path": "src/legacy/util.js"
+              }
+            ],
+            "ignores": [
+              {
+                "path": "src/main.ts"
+              }
+            ]
+          }
+        },
+        "file-on-sector": {
+          "sector": {
+            "oneRoot": true
+          },
+          "holdout": "file"
+        },
+        "no-fires": {
+          "holdout": "file",
+          "match": {
+            "path": {
+              "file": "\\.js$"
+            }
+          },
+          "probes": {
+            "fires": []
+          }
+        },
+        "target-on-match": {
+          "holdout": "file",
+          "match": {
+            "path": {
+              "file": "\\.js$"
+            }
+          },
+          "probes": {
+            "fires": [
+              {
+                "path": "src/legacy/util.js"
+              }
+            ],
+            "ignores": [
+              {
+                "path": "src/main.ts"
+              }
+            ]
+          },
+          "target": 3
+        }
+      }
+    }
+  },
+  "tree": {
+    "src/": {
+      "layout": "open",
+      "children": {}
+    }
+  }
+}

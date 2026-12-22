@@ -1,0 +1,37 @@
+{
+  "resolve": {
+    "scopes": [
+      {
+        "files": "",
+        "language": "typescript",
+        "options": {
+          "tsconfig": "tsconfig.json"
+        }
+      }
+    ],
+    "unresolved": "off"
+  },
+  "aliases": {
+    "@": "pkg/src"
+  },
+  "tree": {
+    "@/platform/": {
+      "children": {
+        "*.test.ts": {
+          "imports": {
+            "allow": [
+              "@/platform/**"
+            ]
+          }
+        },
+        "*.test.ts | *.spec.ts": {
+          "imports": {
+            "allow": [
+              "@/db/**"
+            ]
+          }
+        }
+      }
+    }
+  }
+}

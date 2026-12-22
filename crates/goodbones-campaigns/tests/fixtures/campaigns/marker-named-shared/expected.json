@@ -1,0 +1,57 @@
+{
+  "load": {
+    "ok": true
+  },
+  "lowered": [
+    {
+      "name": "campaign/bad",
+      "id": "bad",
+      "scope": [
+        "^src(/.*)?"
+      ],
+      "extensions": [],
+      "shared": [
+        "^src/platform(/.*)?"
+      ],
+      "perimeter": {
+        "kind": "marker",
+        "marker": [
+          "^src/[^/]*/context\\.ts$"
+        ]
+      },
+      "phases": [],
+      "objectives": [
+        {
+          "name": "campaign/bad/port-it",
+          "id": "port-it",
+          "campaign": "bad",
+          "message": "port-it (bad)",
+          "holdout": "file",
+          "match": {
+            "path": {
+              "file": [
+                "\\.js$"
+              ]
+            }
+          },
+          "probes": {
+            "fires": [
+              {
+                "path": "src/legacy/util.js"
+              }
+            ],
+            "ignores": [
+              {
+                "path": "src/main.ts"
+              }
+            ]
+          }
+        }
+      ],
+      "onComplete": "keep"
+    }
+  ],
+  "evaluation": {
+    "thrown": "a sector is named \"shared\", which the campaign keeps for the files its `shared` names. Give the sector another name."
+  }
+}

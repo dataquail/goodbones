@@ -512,7 +512,8 @@ impl SyntaxMatcher for AstGrepMatcher {
 #[cfg(test)]
 mod tests {
     use super::AstGrepMatcher;
-    use goodbones_core::ports::syntax_matcher::{Position, SyntaxMatcher};
+    use goodbones_core::ports::syntax_matcher::{Position, SyntaxMatcher, SyntaxTree};
+    use serde_json::json;
 
     #[test]
     fn matches_a_pattern_and_anchors_it_on_its_declaration() {
@@ -524,7 +525,7 @@ mod tests {
             )
             .expect("a .ts file parses");
         let found = tree
-            .find_all(&serde_json::json!({ "pattern": "fetch($A)" }))
+            .find_all(&json!({ "pattern": "fetch($A)" }))
             .expect("the rule reads");
         let summary: Vec<(String, Option<String>, Option<String>)> = found
             .iter()
@@ -579,31 +580,190 @@ mod tests {
         // Each as `@ast-grep/napi` 0.45.3 throws it.
         for (rule, detail) in [
             (
-                serde_json::json!({ "all": [{ "kind": "nope" }] }),
+                json!({ "all": [{ "kind": "nope" }] }),
                 "`rule` is not configured correctly.\n |->Rule contains invalid kind matcher.\n |->Invalid Kind\n |->Kind `nope` is invalid.",
             ),
             (
-                serde_json::json!({ "pattern": "" }),
+                json!({ "pattern": "" }),
                 "`rule` is not configured correctly.\n |->Rule contains invalid pattern matcher.\n |->No AST root is detected. Please check the pattern source ``.",
             ),
             (
-                serde_json::json!({ "regex": "(" }),
+                json!({ "regex": "(" }),
                 "`rule` is not configured correctly.\n |->Rule contains invalid regex matcher.\n |->Parsing text matcher fails.\n |->regex parse error:\n    (\n    ^\nerror: unclosed group",
             ),
             (
-                serde_json::json!({ "matches": "u" }),
+                json!({ "matches": "u" }),
                 "`rule` is not configured correctly.\n |->Rule contains invalid matches reference.\n |->Rule `u` is not defined.",
             ),
             (
-                serde_json::json!({}),
+                json!({}),
                 "`rule` is not configured correctly.\n |->Rule must have one positive matcher.",
             ),
             (
-                serde_json::json!({ "kind": 5 }),
+                json!({ "kind": 5 }),
                 "invalid type: integer `5`, expected a string",
             ),
         ] {
             assert_eq!(detail_of(rule), detail);
         }
+    }
+
+    fn parsed(file: &str, text: &str) -> Box<dyn SyntaxTree> {
+        AstGrepMatcher::typescript()
+            .parse(file, text)
+            .expect("the extension has a grammar")
+    }
+
+    /// One rule per form ast-grep has, so one renamed upstream fails here.
+    #[test]
+    fn every_rule_form_is_passed_through() {
+        let tree = parsed(
+            "src/a.tsx",
+            "function a() { b(); }\nconst c = () => { useState(); };\nuseEffect();",
+        );
+        for (rule, texts) in [
+            (
+                json!({ "kind": "call_expression" }),
+                &["b()", "useState()", "useEffect()"][..],
+            ),
+            (
+                json!({ "kind": "call_expression", "regex": "^use" }),
+                &["useState()", "useEffect()"],
+            ),
+            (
+                json!({ "kind": "function_declaration", "has": { "pattern": "b()", "stopBy": "end" } }),
+                &["function a() { b(); }"],
+            ),
+            (
+                json!({ "pattern": "$F()", "inside": { "kind": "arrow_function", "stopBy": "end" } }),
+                &["useState()"],
+            ),
+            (
+                json!({ "all": [{ "kind": "call_expression" }, { "regex": "Effect" }] }),
+                &["useEffect()"],
+            ),
+            (
+                json!({ "any": [{ "pattern": "b()" }, { "pattern": "useEffect()" }] }),
+                &["b()", "useEffect()"],
+            ),
+            (
+                json!({ "kind": "call_expression", "not": { "regex": "^use" } }),
+                &["b()"],
+            ),
+            (
+                json!({ "kind": "call_expression", "nthChild": 1 }),
+                &["b()", "useState()", "useEffect()"],
+            ),
+        ] {
+            let found: Vec<String> = tree
+                .find_all(&rule)
+                .expect("the rule reads")
+                .into_iter()
+                .map(|one| one.text)
+                .collect();
+            assert_eq!(found, texts, "{rule}");
+        }
+    }
+
+    #[test]
+    fn a_match_is_anchored_on_the_nearest_named_declaration_of_every_kind() {
+        let tree = parsed(
+            "src/a.ts",
+            "class C { m() { hit(1); } }\n\
+             abstract class AC { p = hit(2); }\n\
+             function f() { hit(3); }\n\
+             function* g() { hit(4); }\n\
+             const v = () => { hit(5); };\n\
+             type T = ReturnType<typeof hit>;\n\
+             interface I { p: typeof hit }\n\
+             enum E { A = hit(8) }\n\
+             namespace N { hit(9); }\n\
+             hit(10);",
+        );
+        let anchors = |rule: serde_json::Value| -> Vec<(Option<String>, Option<String>)> {
+            tree.find_all(&rule)
+                .expect("the rule reads")
+                .into_iter()
+                .map(|one| (one.captures.get("N").cloned(), one.anchor))
+                .collect()
+        };
+        let known = |number: &str, anchor: Option<&str>| {
+            (Some(number.to_owned()), anchor.map(ToOwned::to_owned))
+        };
+        assert_eq!(
+            anchors(json!({ "pattern": "hit($N)" })),
+            [
+                known("1", Some("m")),
+                known("2", Some("AC")),
+                known("3", Some("f")),
+                known("4", Some("g")),
+                known("5", Some("v")),
+                known("8", Some("E")),
+                known("9", Some("N")),
+                known("10", None),
+            ]
+        );
+        // A declaration that is the match is its own anchor.
+        for (kind, name) in [
+            ("type_alias_declaration", "T"),
+            ("interface_declaration", "I"),
+            ("function_declaration", "f"),
+            ("variable_declarator", "v"),
+        ] {
+            assert_eq!(
+                anchors(json!({ "kind": kind })),
+                [(None, Some(name.to_owned()))]
+            );
+        }
+    }
+
+    #[test]
+    fn a_position_is_anchored_on_the_innermost_declaration_that_holds_it() {
+        let tree = parsed(
+            "src/a.ts",
+            "export function outer() {\n  const inner = () => {\n    return 1;\n  };\n  return inner;\n}\nconst top = 1;\n",
+        );
+        for (line, column, anchor) in [
+            (2, 4, Some("inner")),
+            (4, 2, Some("outer")),
+            (6, 8, Some("top")),
+            (7, 0, None),
+        ] {
+            let found = tree.anchor_at(Position { line, column });
+            assert_eq!(found.as_deref(), anchor, "{line}:{column}");
+        }
+        // JavaScript's grammar has no type alias to look for.
+        let script = parsed("src/a.js", "function f() { return 1; }");
+        let within = Position {
+            line: 0,
+            column: 16,
+        };
+        assert_eq!(script.anchor_at(within).as_deref(), Some("f"));
+    }
+
+    #[test]
+    fn a_rule_that_is_no_object_is_refused_by_what_it_is() {
+        let tree = parsed("src/a.ts", "let x = 1;");
+        for (rule, named) in [
+            (json!("pattern"), "string"),
+            (json!(null), "object"),
+            (json!([]), "object"),
+            (json!(1), "number"),
+            (json!(true), "boolean"),
+        ] {
+            assert_eq!(
+                tree.find_all(&rule)
+                    .expect_err("the rule is invalid")
+                    .detail,
+                format!("a syntax rule is an object of ast-grep rule keys, not {named}")
+            );
+        }
+    }
+
+    #[test]
+    fn a_file_that_does_not_parse_is_read_as_what_was_recovered() {
+        let tree = parsed("src/a.tsx", "let x = ;\nuseState();");
+        let found = tree.find_all(&json!({ "pattern": "useState()" }));
+        assert_eq!(found.expect("the rule reads").len(), 1);
     }
 }

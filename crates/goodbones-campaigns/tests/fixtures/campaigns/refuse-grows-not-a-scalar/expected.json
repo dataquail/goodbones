@@ -1,0 +1,5 @@
+{
+  "load": {
+    "thrown": "campaign \"bad\" phase \"a\" grows \"port-it\", which is not a scalar objective. A holdout is conceded by name, with a reason; only a number can be expected to rise."
+  }
+}

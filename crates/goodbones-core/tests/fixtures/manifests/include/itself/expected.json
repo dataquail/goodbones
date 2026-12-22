@@ -1,0 +1,5 @@
+{
+  "error": "architecture.yaml: the manifest does not include:\n  architecture.yaml:1:1  tree: `include: \"architecture.yaml\"` includes a file that is already being included: architecture.yaml → architecture.yaml.",
+  "thrown": "ConfigInvalid",
+  "probeFacts": []
+}

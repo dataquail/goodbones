@@ -1,0 +1,5 @@
+{
+  "load": {
+    "error": "<root>/architecture.json: the manifest does not decode:\n  architecture.json:14:3  campaigns: campaign \"bad\" carries a `detect` and no `objectives`. A campaign owns its objectives, each a detector with a ledger: move `detect` (now `match`), `unit` (now `holdout`) and `probes` under `objectives: { <objective>: … }`."
+  }
+}

@@ -1,0 +1,1 @@
+interface F { (x: number): void; new (x: number): F; own(): void }

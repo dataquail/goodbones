@@ -1,0 +1,9 @@
+{
+  "files": [
+    "architecture.yaml",
+    "a.yaml",
+    "b.yaml"
+  ],
+  "error": "architecture.yaml: the manifest does not decode:\n  architecture.yaml:6:5  exports[0].name: Expected string, got 1\n  architecture.yaml:6:5  exports[0].message: Missing key\n  architecture.yaml:6:5  exports[0].module: Missing key\n  a.yaml:1:3  exports[1].name: Expected string, got 2\n  a.yaml:1:3  exports[1].message: Missing key\n  a.yaml:1:3  exports[1].module: Missing key\n  b.yaml:1:3  exports[2].name: Expected string, got 3\n  b.yaml:1:3  exports[2].message: Missing key\n  b.yaml:1:3  exports[2].module: Missing key\n  a.yaml:3:3  exports[3].name: Expected string, got 4\n  a.yaml:3:3  exports[3].message: Missing key\n  a.yaml:3:3  exports[3].module: Missing key\n  architecture.yaml:8:5  exports[4].name: Expected string, got 5\n  architecture.yaml:8:5  exports[4].message: Missing key\n  architecture.yaml:8:5  exports[4].module: Missing key",
+  "probeFacts": []
+}

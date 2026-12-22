@@ -1,0 +1,5 @@
+{
+  "load": {
+    "thrown": "campaign \"bad\" names the objective \"port-it\" in two phases (\"a\" and \"b\"); an objective belongs to at most one."
+  }
+}

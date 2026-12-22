@@ -1,0 +1,43 @@
+{
+  "resolve": {
+    "scopes": [
+      {
+        "files": "",
+        "language": "typescript",
+        "options": {
+          "tsconfig": "tsconfig.json"
+        }
+      }
+    ],
+    "unresolved": "off"
+  },
+  "aliases": {
+    "@": "pkg/src"
+  },
+  "tree": {
+    "@/legacy/": {
+      "layout": "open",
+      "children": {},
+      "imports": {
+        "message": "…",
+        "unrestricted": true
+      }
+    },
+    "@/wip/": {
+      "partial": true,
+      "children": {
+        "*.ts": {}
+      }
+    },
+    "@/done/": {
+      "layout": "open",
+      "children": {},
+      "imports": {
+        "message": "…",
+        "allow": [
+          "@/done/**"
+        ]
+      }
+    }
+  }
+}

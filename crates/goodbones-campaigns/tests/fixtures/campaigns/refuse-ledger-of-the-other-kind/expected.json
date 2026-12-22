@@ -1,0 +1,5 @@
+{
+  "load": {
+    "error": "<root>/architecture.json: the ledger ledgers/bad/port-it.json is a scalar objective's, and bad/port-it holds out file. Remove it and run `objectives clear`."
+  }
+}

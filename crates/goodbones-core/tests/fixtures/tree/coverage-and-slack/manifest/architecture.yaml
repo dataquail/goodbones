@@ -1,0 +1,37 @@
+# What the limits measure: a fragment three nodes share, an entry nobody uses, a parent whose files
+# all sit under a child, a node with no files, an open folder, and folders no family reaches.
+resolve:
+  scopes: [{ files: "", language: typescript, options: { tsconfig: tsconfig.json } }]
+  unresolved: "off"
+defs:
+  shared: { message: "m", allow: ["lib/**"], external: [effect] }
+limits:
+  coverage: { imports: 0.9, structure: 0.1, members: 0.5, surface: 0.5, graph: 0.1 }
+  conformance: { residue: 1, vacant: 0, slack: 2, concentration: 0 }
+graph:
+  cycles: [{ name: core-cycles, message: "m", within: "src/core/**" }]
+tree:
+  "src/":
+    layout: open
+    imports: { message: "m", allow: ["src/**", "node:**"], external: [effect] }
+    children:
+      "core/":
+        imports: { message: "m", allow: ["lib/**"] }
+        members: [{ message: "m", subject: calls, match: "use[A-Z]*" }]
+        children: { "*.ts": {} }
+      "lib/":
+        layout: open
+        surface: [{ message: "m", kinds: [default] }]
+        children: {}
+      "ghost/":
+        layout: open
+        imports: { message: "m", reset: true, allow: ["vendor/**"], external: [lodash] }
+        children: {}
+  "app/":
+    layout: open
+    children:
+      "a/": { layout: open, imports: { use: shared }, children: {} }
+      "b/": { layout: open, imports: { use: shared }, children: {} }
+      "c/": { layout: open, imports: { use: shared }, children: {} }
+      "empty/": { layout: open, imports: { use: shared }, children: {} }
+      "own/": { layout: open, imports: { message: "m", allow: ["lib/**"], external: [effect] }, children: {} }

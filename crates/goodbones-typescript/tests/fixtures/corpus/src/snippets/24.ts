@@ -1,0 +1,1 @@
+useState(0); React.useEffect(fn);

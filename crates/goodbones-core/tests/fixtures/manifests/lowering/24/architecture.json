@@ -1,0 +1,32 @@
+{
+  "resolve": {
+    "scopes": [
+      {
+        "files": "",
+        "language": "typescript",
+        "options": {
+          "tsconfig": "tsconfig.json"
+        }
+      }
+    ],
+    "unresolved": "off"
+  },
+  "aliases": {
+    "@": "pkg/src"
+  },
+  "tree": {},
+  "exports": [
+    {
+      "name": "no-factories",
+      "message": "A factory is built at a composition root.",
+      "module": "**/node_modules/pkg/**",
+      "symbols": [
+        "makeBus"
+      ],
+      "probe": {
+        "source": "import makeBus from \"pkg\";",
+        "symbol": "default"
+      }
+    }
+  ]
+}

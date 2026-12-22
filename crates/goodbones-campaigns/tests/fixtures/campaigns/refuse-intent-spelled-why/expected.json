@@ -1,0 +1,5 @@
+{
+  "load": {
+    "error": "<root>/architecture.json: the manifest does not decode:\n  architecture.json:39:11  campaigns.bad.objectives[\"port-it\"].why: Unexpected key with value \"w\""
+  }
+}

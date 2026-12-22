@@ -1,5 +1,5 @@
-//! The campaign verbs, held to what is recorded of them, some over git repositories: the exit code
-//! and stderr, the `--json` documents as values, the text byte for byte, and every file written or
+//! The verbs, held to what is recorded of them, some over git repositories: the exit code and
+//! stderr, the `--json` documents as values, the text byte for byte, and every file written or
 //! removed, byte for byte. The TypeScript bin gave the first answers;
 //! `UPDATE_CORPUS=1 cargo test -p goodbones-cli --test campaign_verbs_corpus` rewrites the ones that
 //! differ.
@@ -25,6 +25,9 @@ const FIXTURES: &str = concat!(
     "/../goodbones-campaigns/tests/fixtures"
 );
 
+/// What the verbs of no family print, and what the command line refuses.
+const TEXT: &str = "../../../goodbones-cli/tests/fixtures/cli-text.json";
+
 type Files = BTreeMap<String, String>;
 
 fn text<'v>(value: &'v Value, key: &str) -> &'v str {
@@ -47,7 +50,8 @@ fn tree_of(root: &Path, under: &str, out: &mut Files) {
         if entry.path().is_dir() {
             tree_of(root, &at, out);
         } else {
-            out.insert(at, std::fs::read_to_string(entry.path()).unwrap());
+            let text = std::fs::read_to_string(entry.path()).unwrap();
+            out.insert(at, undated(&text));
         }
     }
 }
@@ -125,6 +129,16 @@ fn without_base_folder(said: &str) -> String {
     out + rest
 }
 
+/// `infer` dates what it writes by the machine's clock, which no recording can hold.
+fn undated(said: &str) -> String {
+    const BEFORE: &str = "inferred on ";
+    let Some((before, after)) = said.split_once(BEFORE) else {
+        return said.to_owned();
+    };
+    let rest = after.trim_start_matches(|one: char| one.is_ascii_digit() || one == '-');
+    format!("{before}{BEFORE}<today>{rest}")
+}
+
 /// The files a step wrote, by what they hold now, and `null` for each it removed.
 fn wrote(before: &Files, after: &Files) -> Value {
     let written = after
@@ -156,7 +170,7 @@ fn difference(root: &Path, held: &Files, step: &mut Value) -> Option<String> {
     let done = command.output().unwrap();
     let said = |bytes: Vec<u8>| {
         let said = String::from_utf8(bytes).unwrap();
-        without_base_folder(&said.replace(root.to_str().unwrap(), "<repo>"))
+        without_base_folder(&undated(&said).replace(root.to_str().unwrap(), "<repo>"))
     };
     let (stdout, stderr) = (said(done.stdout), said(done.stderr));
     let status = done.status.code().map(i64::from);
@@ -273,6 +287,11 @@ fn difference_in(scenario: &mut Value, updating: bool) -> Option<String> {
 #[test]
 fn the_verbs_say_and_write_what_is_recorded() {
     replay("campaign-verbs.json");
+}
+
+#[test]
+fn the_other_verbs_print_and_refuse_what_is_recorded() {
+    replay(TEXT);
 }
 
 #[test]

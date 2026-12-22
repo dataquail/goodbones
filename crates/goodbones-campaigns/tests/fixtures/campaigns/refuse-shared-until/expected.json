@@ -1,0 +1,5 @@
+{
+  "load": {
+    "thrown": "campaign \"bad\" (port-it) is `over: shared` and runs `until: b`. The shared files stand on no phase, so they never pass one: a window there has no end to reach."
+  }
+}

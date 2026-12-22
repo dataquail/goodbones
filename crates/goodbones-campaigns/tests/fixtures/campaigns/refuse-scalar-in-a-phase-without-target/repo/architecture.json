@@ -1,0 +1,43 @@
+{
+  "resolve": {
+    "scopes": [
+      {
+        "files": "",
+        "language": "typescript",
+        "options": {
+          "tsconfig": "tsconfig.json"
+        }
+      }
+    ],
+    "unresolved": "off"
+  },
+  "campaigns": {
+    "bad": {
+      "scope": [
+        "src/**"
+      ],
+      "phases": [
+        {
+          "id": "small",
+          "objectives": [
+            "lines"
+          ]
+        }
+      ],
+      "objectives": {
+        "lines": {
+          "measure": {
+            "lines": true
+          },
+          "direction": "down"
+        }
+      }
+    }
+  },
+  "tree": {
+    "src/": {
+      "layout": "open",
+      "children": {}
+    }
+  }
+}

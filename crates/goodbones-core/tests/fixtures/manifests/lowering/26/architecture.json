@@ -1,0 +1,28 @@
+{
+  "resolve": {
+    "scopes": [
+      {
+        "files": "",
+        "language": "typescript",
+        "options": {
+          "tsconfig": "tsconfig.json"
+        }
+      }
+    ],
+    "unresolved": "off"
+  },
+  "aliases": {
+    "@": "pkg/src"
+  },
+  "tree": {},
+  "exports": [
+    {
+      "name": "no-effect-barrel",
+      "message": "Import effect by subpath.",
+      "module": "**/node_modules/effect/**",
+      "kinds": [
+        "default"
+      ]
+    }
+  ]
+}

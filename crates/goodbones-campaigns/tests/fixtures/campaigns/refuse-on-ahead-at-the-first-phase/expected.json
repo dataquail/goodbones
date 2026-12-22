@@ -1,0 +1,5 @@
+{
+  "load": {
+    "thrown": "campaign \"bad\" objective \"port-it\" sets `onAhead` and is named by the first phase, which every sector has reached; the setting would never apply."
+  }
+}

@@ -1,0 +1,10 @@
+resolve:
+  scopes:
+    - files: "^src/"
+      language: typescript
+defs:
+  a: { use: b }
+  b: { x: { use: c } }
+  c: { use: a }
+tree:
+  "src/": { use: a }

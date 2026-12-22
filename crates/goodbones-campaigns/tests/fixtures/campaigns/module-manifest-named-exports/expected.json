@@ -1,0 +1,82 @@
+{
+  "load": {
+    "ok": true
+  },
+  "lowered": [
+    {
+      "name": "campaign/left",
+      "id": "left",
+      "scope": [
+        "^src(/.*)?"
+      ],
+      "extensions": [],
+      "phases": [],
+      "objectives": [
+        {
+          "name": "campaign/left/port-it",
+          "id": "port-it",
+          "campaign": "left",
+          "message": "port-it (left)",
+          "holdout": "file",
+          "match": {
+            "path": {
+              "file": [
+                "\\.js$"
+              ]
+            }
+          },
+          "probes": {
+            "fires": [
+              {
+                "path": "src/a.js"
+              }
+            ],
+            "ignores": []
+          }
+        }
+      ],
+      "onComplete": "keep"
+    }
+  ],
+  "campaigns": [
+    {
+      "id": "left",
+      "files": [
+        "src/a.ts"
+      ],
+      "objectives": {
+        "port-it": {
+          "src/a.ts": {
+            "hits": [],
+            "explain": [
+              {
+                "term": "path /\\.js$/",
+                "answer": false
+              }
+            ]
+          }
+        }
+      },
+      "sectors": [
+        {
+          "name": "scope",
+          "roots": [
+            ""
+          ],
+          "files": [
+            "src/a.ts"
+          ],
+          "marker": null,
+          "declaration": null,
+          "unmatchedOwns": null
+        }
+      ],
+      "legacy": [],
+      "shared": [],
+      "drift": [],
+      "sectorOf": {
+        "src/a.ts": "scope"
+      }
+    }
+  ]
+}

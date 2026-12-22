@@ -568,4 +568,54 @@ mod tests {
         assert_eq!(found[0].message, "m (route: d/a → l/x → i/db)");
         assert_eq!(found[0].subject.as_deref(), Some("i/db"));
     }
+
+    #[test]
+    fn a_rule_that_no_longer_reports_its_probe_is_named() {
+        let probe = |edges: &[(&str, &str)], files: &[&str]| GraphProbe {
+            edges: edges
+                .iter()
+                .map(|(from, to)| ((*from).to_owned(), (*to).to_owned()))
+                .collect(),
+            files: Some(files.iter().map(|one| (*one).to_owned()).collect()),
+        };
+        let patterns = |source: &str| vec![JsRegex::new(source).unwrap()];
+        let rules = |within: &str, entry: &str, via: &str| CompiledGraph {
+            cycles: vec![CompiledGraphCycleRule {
+                within: patterns(within),
+                probe: probe(&[("src/a.ts", "src/b.ts"), ("src/b.ts", "src/a.ts")], &[]),
+                ..cycle_rule()
+            }],
+            orphans: vec![CompiledGraphOrphanRule {
+                name: "no-orphans".to_owned(),
+                message: "m".to_owned(),
+                within: patterns("^src/"),
+                within_not: Vec::new(),
+                entry: patterns(entry),
+                probe: probe(&[], &["src/lone.ts"]),
+            }],
+            reach: vec![CompiledGraphReachRule {
+                name: "through-the-port".to_owned(),
+                message: "m".to_owned(),
+                from: patterns("^src/domain/"),
+                from_not: Vec::new(),
+                to: patterns("^src/infrastructure/"),
+                to_not: Vec::new(),
+                via: patterns(via),
+                probe: probe(&[("src/domain/a.ts", "src/infrastructure/db.ts")], &[]),
+            }],
+        };
+        let failing =
+            |within, entry, via| graph_rules_failing_their_probe(&rules(within, entry, via));
+        let (within, entry, via) = ("^src/", "^src/main\\.ts$", "^src/ports/");
+        assert!(failing(within, entry, via).is_empty());
+        // The scope no longer holds the probe's cycle.
+        assert_eq!(failing("^never/", entry, via), ["no-cycles"]);
+        // The entries have widened to take in the probe's orphan.
+        assert_eq!(failing(within, "^src/", via), ["no-orphans"]);
+        // The mediator has widened to cover the target itself.
+        assert_eq!(
+            failing(within, entry, "^src/infrastructure/"),
+            ["through-the-port"]
+        );
+    }
 }

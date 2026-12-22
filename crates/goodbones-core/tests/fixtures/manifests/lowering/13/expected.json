@@ -1,0 +1,122 @@
+{
+  "files": [
+    "architecture.json"
+  ],
+  "config": {
+    "resolve": {
+      "scopes": [
+        {
+          "files": "",
+          "language": "typescript",
+          "options": {
+            "tsconfig": "tsconfig.json"
+          }
+        }
+      ],
+      "unresolved": "off"
+    },
+    "aliases": {
+      "@": "pkg/src"
+    },
+    "tree": {
+      "pkg/components/": {
+        "children": {
+          "primitives/": {
+            "layout": "open",
+            "children": {}
+          }
+        }
+      },
+      "pkg/components-svelte/": {
+        "children": {
+          "primitives/": {
+            "layout": "open",
+            "children": {}
+          }
+        }
+      }
+    }
+  },
+  "notices": [],
+  "lowered": {
+    "imports": [],
+    "exports": [],
+    "members": [],
+    "surface": [],
+    "graph": {
+      "cycles": [],
+      "orphans": [],
+      "reach": []
+    },
+    "adoption": {
+      "unrestricted": [],
+      "partial": []
+    },
+    "structure": {
+      "roots": [
+        {
+          "name": "pkg/components/taxonomy",
+          "message": "This folder is not part of the taxonomy. Declare it in the manifest deliberately, or move the file into the folder that owns it.",
+          "probe": {
+            "path": "pkg/components/zzprobe/stray.ts"
+          },
+          "path": "^pkg/components/"
+        },
+        {
+          "name": "pkg/components-svelte/taxonomy",
+          "message": "This folder is not part of the taxonomy. Declare it in the manifest deliberately, or move the file into the folder that owns it.",
+          "probe": {
+            "path": "pkg/components-svelte/zzprobe/stray.ts"
+          },
+          "path": "^pkg/components-svelte/"
+        }
+      ],
+      "folders": [
+        {
+          "name": "pkg-components/layout",
+          "message": "This folder does not admit that file.",
+          "probe": {
+            "path": "pkg/components/zzprobe-stray.ts"
+          },
+          "folder": "^pkg/components$",
+          "files": []
+        },
+        {
+          "name": "pkg-components/primitives/layout",
+          "message": "This folder does not admit that file.",
+          "probe": {
+            "path": "pkg/components/primitives/zzprobe-stray.ts"
+          },
+          "folder": "^pkg/components/primitives$",
+          "files": [
+            "^.*$"
+          ]
+        },
+        {
+          "name": "pkg-components-svelte/layout",
+          "message": "This folder does not admit that file.",
+          "probe": {
+            "path": "pkg/components-svelte/zzprobe-stray.ts"
+          },
+          "folder": "^pkg/components-svelte$",
+          "files": []
+        },
+        {
+          "name": "pkg-components-svelte/primitives/layout",
+          "message": "This folder does not admit that file.",
+          "probe": {
+            "path": "pkg/components-svelte/primitives/zzprobe-stray.ts"
+          },
+          "folder": "^pkg/components-svelte/primitives$",
+          "files": [
+            "^.*$"
+          ]
+        }
+      ],
+      "parity": [],
+      "naming": []
+    },
+    "refusals": []
+  },
+  "probeFacts": []
+}

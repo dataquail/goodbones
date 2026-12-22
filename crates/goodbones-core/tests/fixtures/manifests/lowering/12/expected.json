@@ -1,0 +1,136 @@
+{
+  "files": [
+    "architecture.json"
+  ],
+  "config": {
+    "resolve": {
+      "scopes": [
+        {
+          "files": "",
+          "language": "typescript",
+          "options": {
+            "tsconfig": "tsconfig.json"
+          }
+        }
+      ],
+      "unresolved": "off"
+    },
+    "graph": {
+      "cycles": [
+        {
+          "name": "no-cycles",
+          "message": "…",
+          "within": "@/**",
+          "withinNot": "**/*.test.ts"
+        }
+      ],
+      "orphans": [
+        {
+          "name": "no-orphans",
+          "message": "…",
+          "within": "@/**",
+          "entry": "@/index.ts"
+        }
+      ],
+      "reach": [
+        {
+          "name": "via-ports",
+          "message": "…",
+          "from": "@/adapters/**",
+          "to": "@/infra/**",
+          "via": "@/ports/**"
+        }
+      ]
+    },
+    "aliases": {
+      "@": "pkg/src"
+    },
+    "tree": {}
+  },
+  "notices": [],
+  "lowered": {
+    "imports": [],
+    "exports": [],
+    "members": [],
+    "surface": [],
+    "graph": {
+      "cycles": [
+        {
+          "name": "no-cycles",
+          "message": "…",
+          "probe": {
+            "edges": [
+              [
+                "pkg/src/deep/zz-alpha.ts",
+                "pkg/src/deep/zz-beta.ts"
+              ],
+              [
+                "pkg/src/deep/zz-beta.ts",
+                "pkg/src/deep/zz-alpha.ts"
+              ]
+            ]
+          },
+          "within": [
+            "^pkg/src(/.*)?"
+          ],
+          "withinNot": [
+            "^.*/[^/]*\\.test\\.ts"
+          ]
+        }
+      ],
+      "orphans": [
+        {
+          "name": "no-orphans",
+          "message": "…",
+          "probe": {
+            "edges": [],
+            "files": [
+              "pkg/src/deep/zz-orphan.ts"
+            ]
+          },
+          "within": [
+            "^pkg/src(/.*)?"
+          ],
+          "entry": [
+            "^pkg/src/index\\.ts"
+          ]
+        }
+      ],
+      "reach": [
+        {
+          "name": "via-ports",
+          "message": "…",
+          "probe": {
+            "edges": [
+              [
+                "pkg/src/adapters/deep/zz-origin.ts",
+                "pkg/src/infra/deep/zz-target.ts"
+              ]
+            ]
+          },
+          "from": [
+            "^pkg/src/adapters(/.*)?"
+          ],
+          "to": [
+            "^pkg/src/infra(/.*)?"
+          ],
+          "via": [
+            "^pkg/src/ports(/.*)?"
+          ]
+        }
+      ]
+    },
+    "adoption": {
+      "unrestricted": [],
+      "partial": []
+    },
+    "structure": {
+      "roots": [],
+      "folders": [],
+      "parity": [],
+      "naming": []
+    },
+    "refusals": []
+  },
+  "probeFacts": []
+}

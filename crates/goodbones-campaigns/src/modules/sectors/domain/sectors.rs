@@ -874,4 +874,38 @@ mod tests {
         assert_eq!(fixed_prefix_of("src/billing/**"), "src/billing");
         assert_eq!(fixed_prefix_of("*.ts"), "");
     }
+
+    #[test]
+    fn a_marker_that_does_not_read_says_why() {
+        let refused = |text: &str| {
+            parse_sector_marker(&format!("export const sector = {text}"))
+                .expect_err("the marker does not read")
+        };
+        assert_eq!(
+            refused(r#"{ name: "x""#),
+            "the `sector` object's braces do not balance"
+        );
+        assert!(
+            refused("{ name: fn() };").starts_with("the `sector` object is not a plain literal: ")
+        );
+        assert_eq!(
+            refused("{ name: 1 };"),
+            "the `sector` object's `name` is not a string"
+        );
+        for owns in [r#""x""#, "[1]"] {
+            assert_eq!(
+                refused(&format!(r#"{{ name: "a", owns: {owns} }};"#)),
+                "the `sector` object's `owns` is not a list of globs"
+            );
+        }
+        // An object that names nothing is a marker all the same, and a typed one is read.
+        let read = |text: &str| {
+            parse_sector_marker(text).map(|found| found.map(|one| (one.name, one.owns)))
+        };
+        assert_eq!(read("export const sector = {};"), Ok(Some((None, None))));
+        assert_eq!(
+            read(r#"export const sector: Sector = { name: "a", other: 1 };"#),
+            Ok(Some((Some("a".to_owned()), None)))
+        );
+    }
 }

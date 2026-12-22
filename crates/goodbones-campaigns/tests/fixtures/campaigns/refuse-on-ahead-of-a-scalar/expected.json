@@ -1,0 +1,5 @@
+{
+  "load": {
+    "thrown": "campaign \"bad\" objective \"lines\" sets `onAhead` and is a scalar objective, which holds nothing out to be paid ahead."
+  }
+}

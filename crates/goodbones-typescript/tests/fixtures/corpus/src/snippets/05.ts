@@ -1,0 +1,1 @@
+import d, * as n from "@corpus/m";

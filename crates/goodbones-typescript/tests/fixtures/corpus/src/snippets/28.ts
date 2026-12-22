@@ -1,0 +1,1 @@
+type E = { left(): void } | { right(): void };

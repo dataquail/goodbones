@@ -1,0 +1,5 @@
+{
+  "load": {
+    "error": "<root>/architecture.json: the ledger ledgers/bad/lines.json records bad/lines with `direction: down`, and the manifest now says `up`. A number that changed which way is better is a new objective: remove the ledger and run `objectives clear`."
+  }
+}

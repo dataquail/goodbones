@@ -1,0 +1,8 @@
+resolve:
+  scopes:
+    - files: "^src/"
+      language: typescript
+defs:
+  floor: { layout: open }
+tree:
+  "src/": { include: src.yaml }

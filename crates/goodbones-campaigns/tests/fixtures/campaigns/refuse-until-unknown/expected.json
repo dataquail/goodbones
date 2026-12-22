@@ -1,0 +1,5 @@
+{
+  "load": {
+    "thrown": "campaign \"bad\" objective \"no-shim\" runs `until: zzz`, and no phase has that id."
+  }
+}

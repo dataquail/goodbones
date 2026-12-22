@@ -1,0 +1,34 @@
+{
+  "files": [
+    "architecture.json"
+  ],
+  "error": "architecture.json: these rules do not report their own probe, so they enforce nothing: domain/*.repository.ts/members-0 — probe parsed by typescript, selected by the scope \"\". Fix the rule or its probe — a rule that cannot flag a violation it was written for is worse than no rule. A probe with a source snippet fails when the parser reads no site of that name out of it; `architecture facts` shows what the parser reads.",
+  "probeFacts": [
+    {
+      "file": "pkg/src/domain/zz.repository.ts",
+      "source": "export type X = { findOneById(): void };",
+      "facts": {
+        "specifiers": [],
+        "bindings": [],
+        "memberSites": [
+          {
+            "file": "pkg/src/domain/zz.repository.ts",
+            "subject": "members",
+            "name": "findOneById",
+            "in": "X",
+            "declares": "type"
+          }
+        ],
+        "exportSites": [
+          {
+            "file": "pkg/src/domain/zz.repository.ts",
+            "name": "X",
+            "kind": "named",
+            "declares": "type",
+            "reexport": false
+          }
+        ]
+      }
+    }
+  ]
+}

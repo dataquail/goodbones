@@ -1,0 +1,5 @@
+{
+  "load": {
+    "thrown": "campaign \"bad\" objective \"no-shim\" sets `onAhead` and no phase names it, so it is in window everywhere and never ahead; the setting would never apply."
+  }
+}

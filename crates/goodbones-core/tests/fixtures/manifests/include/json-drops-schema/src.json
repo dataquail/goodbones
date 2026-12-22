@@ -1,0 +1,5 @@
+{
+  "$schema": "https://example.com/node.json",
+  "layout": "open",
+  "children": {}
+}

@@ -1,0 +1,45 @@
+{
+  "resolve": {
+    "scopes": [
+      {
+        "files": "",
+        "language": "typescript",
+        "options": {
+          "tsconfig": "tsconfig.json"
+        }
+      }
+    ],
+    "unresolved": "off"
+  },
+  "aliases": {
+    "@": "pkg/src"
+  },
+  "tree": {},
+  "graph": {
+    "cycles": [
+      {
+        "name": "no-cycles",
+        "message": "…",
+        "within": "@/**",
+        "withinNot": "**/*.test.ts"
+      }
+    ],
+    "orphans": [
+      {
+        "name": "no-orphans",
+        "message": "…",
+        "within": "@/**",
+        "entry": "@/index.ts"
+      }
+    ],
+    "reach": [
+      {
+        "name": "via-ports",
+        "message": "…",
+        "from": "@/adapters/**",
+        "to": "@/infra/**",
+        "via": "@/ports/**"
+      }
+    ]
+  }
+}

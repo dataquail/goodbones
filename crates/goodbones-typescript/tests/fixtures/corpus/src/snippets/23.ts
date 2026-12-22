@@ -1,0 +1,1 @@
+const k = "x"; type X = { [k]: string };

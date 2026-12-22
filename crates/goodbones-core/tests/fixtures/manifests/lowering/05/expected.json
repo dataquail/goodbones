@@ -1,0 +1,238 @@
+{
+  "files": [
+    "architecture.json"
+  ],
+  "config": {
+    "resolve": {
+      "scopes": [
+        {
+          "files": "",
+          "language": "typescript",
+          "options": {
+            "tsconfig": "tsconfig.json"
+          }
+        }
+      ],
+      "unresolved": "off"
+    },
+    "aliases": {
+      "@": "pkg/src"
+    },
+    "tree": {
+      "@/domain/": {
+        "imports": {
+          "message": "domain/ reaches itself and the runtime.",
+          "allow": [
+            "@/domain/**"
+          ],
+          "external": [
+            "effect",
+            "@scope/name"
+          ]
+        },
+        "children": {
+          "*.root.ts": {},
+          "pure/": {
+            "imports": {
+              "message": "no runtime here.",
+              "allow": [
+                "@/domain/pure/**"
+              ],
+              "reset": true
+            },
+            "children": {
+              "*.ts": {}
+            }
+          },
+          "adapters/": {
+            "imports": {
+              "message": "and the driver.",
+              "allow": [
+                "@/domain/**"
+              ],
+              "external": [
+                "pg"
+              ]
+            },
+            "children": {
+              "*.ts": {}
+            }
+          }
+        }
+      }
+    }
+  },
+  "notices": [],
+  "lowered": {
+    "imports": [
+      {
+        "name": "domain/pure/imports",
+        "message": "no runtime here.",
+        "probe": {
+          "from": "pkg/src/domain/pure/zzprobe.ts",
+          "to": "packages/zzprobe/nowhere.ts"
+        },
+        "from": "^pkg/src/domain/pure/",
+        "toNot": [
+          "^pkg/src/domain/pure(/.*)?"
+        ],
+        "allowances": [
+          {
+            "node": "domain/pure",
+            "kind": "allow",
+            "entry": "pkg/src/domain/pure/**",
+            "pattern": "^pkg/src/domain/pure(/.*)?"
+          }
+        ]
+      },
+      {
+        "name": "domain/adapters/imports",
+        "message": "and the driver.",
+        "probe": {
+          "from": "pkg/src/domain/adapters/zzprobe.ts",
+          "to": "packages/zzprobe/nowhere.ts"
+        },
+        "from": "^pkg/src/domain/adapters/",
+        "toNot": [
+          "^pkg/src/domain(/.*)?",
+          "^pkg/src/domain(/.*)?"
+        ],
+        "externals": [
+          "effect",
+          "@scope/name",
+          "pg"
+        ],
+        "allowances": [
+          {
+            "node": "domain",
+            "kind": "allow",
+            "entry": "pkg/src/domain/**",
+            "pattern": "^pkg/src/domain(/.*)?"
+          },
+          {
+            "node": "domain",
+            "kind": "external",
+            "entry": "effect"
+          },
+          {
+            "node": "domain",
+            "kind": "external",
+            "entry": "@scope/name"
+          },
+          {
+            "node": "domain/adapters",
+            "kind": "allow",
+            "entry": "pkg/src/domain/**",
+            "pattern": "^pkg/src/domain(/.*)?"
+          },
+          {
+            "node": "domain/adapters",
+            "kind": "external",
+            "entry": "pg"
+          }
+        ]
+      },
+      {
+        "name": "domain/imports",
+        "message": "domain/ reaches itself and the runtime.",
+        "probe": {
+          "from": "pkg/src/domain/zzprobe.ts",
+          "to": "packages/zzprobe/nowhere.ts"
+        },
+        "from": "^pkg/src/domain/",
+        "fromNot": [
+          "^pkg/src/domain/pure/",
+          "^pkg/src/domain/adapters/"
+        ],
+        "toNot": [
+          "^pkg/src/domain(/.*)?"
+        ],
+        "externals": [
+          "effect",
+          "@scope/name"
+        ],
+        "allowances": [
+          {
+            "node": "domain",
+            "kind": "allow",
+            "entry": "pkg/src/domain/**",
+            "pattern": "^pkg/src/domain(/.*)?"
+          },
+          {
+            "node": "domain",
+            "kind": "external",
+            "entry": "effect"
+          },
+          {
+            "node": "domain",
+            "kind": "external",
+            "entry": "@scope/name"
+          }
+        ]
+      }
+    ],
+    "exports": [],
+    "members": [],
+    "surface": [],
+    "graph": {
+      "cycles": [],
+      "orphans": [],
+      "reach": []
+    },
+    "adoption": {
+      "unrestricted": [],
+      "partial": []
+    },
+    "structure": {
+      "roots": [
+        {
+          "name": "@/domain/taxonomy",
+          "message": "This folder is not part of the taxonomy. Declare it in the manifest deliberately, or move the file into the folder that owns it.",
+          "probe": {
+            "path": "pkg/src/domain/zzprobe/stray.ts"
+          },
+          "path": "^pkg/src/domain/"
+        }
+      ],
+      "folders": [
+        {
+          "name": "domain/layout",
+          "message": "This folder does not admit that file.",
+          "probe": {
+            "path": "pkg/src/domain/zzprobe-stray.ts"
+          },
+          "folder": "^pkg/src/domain$",
+          "files": [
+            "^[^/]*\\.root\\.ts$"
+          ]
+        },
+        {
+          "name": "domain/pure/layout",
+          "message": "This folder does not admit that file.",
+          "probe": {
+            "path": "pkg/src/domain/pure/zzprobe-stray"
+          },
+          "folder": "^pkg/src/domain/pure$",
+          "files": [
+            "^[^/]*\\.ts$"
+          ]
+        },
+        {
+          "name": "domain/adapters/layout",
+          "message": "This folder does not admit that file.",
+          "probe": {
+            "path": "pkg/src/domain/adapters/zzprobe-stray"
+          },
+          "folder": "^pkg/src/domain/adapters$",
+          "files": [
+            "^[^/]*\\.ts$"
+          ]
+        }
+      ],
+      "parity": [],
+      "naming": []
+    },
+    "refusals": []
+  },
+  "probeFacts": []
+}

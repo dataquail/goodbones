@@ -1,0 +1,43 @@
+{
+  "resolve": {
+    "scopes": [
+      {
+        "files": "",
+        "language": "typescript",
+        "options": {
+          "tsconfig": "tsconfig.json"
+        }
+      }
+    ],
+    "unresolved": "off"
+  },
+  "aliases": {
+    "@": "pkg/src"
+  },
+  "tree": {
+    "@/domain/": {
+      "children": {
+        "*.repository.ts": {
+          "members": [
+            {
+              "message": "Not in the vocabulary.",
+              "subject": "members",
+              "declares": [
+                "type",
+                "interface"
+              ],
+              "in": "*RepositoryShape",
+              "allow": [
+                "findOne"
+              ],
+              "probe": {
+                "source": "export type X = { findOneById(): void };",
+                "name": "findOneById"
+              }
+            }
+          ]
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,61 @@
+{
+  "resolve": {
+    "scopes": [
+      {
+        "files": "",
+        "language": "typescript",
+        "options": {
+          "tsconfig": "tsconfig.json"
+        }
+      }
+    ],
+    "unresolved": "off"
+  },
+  "campaigns": {
+    "bad": {
+      "scope": [
+        "src/**"
+      ],
+      "phases": [
+        {
+          "id": "a",
+          "objectives": [
+            "port-it"
+          ]
+        },
+        {
+          "id": "b",
+          "intent": "later"
+        }
+      ],
+      "shared": [
+        "src/platform/**"
+      ],
+      "objectives": {
+        "port-it": {
+          "holdout": "file",
+          "match": {
+            "path": {
+              "file": "\\.js$"
+            }
+          },
+          "probes": {
+            "fires": [
+              {
+                "path": "src/platform/util.js"
+              }
+            ]
+          },
+          "over": "shared",
+          "until": "b"
+        }
+      }
+    }
+  },
+  "tree": {
+    "src/": {
+      "layout": "open",
+      "children": {}
+    }
+  }
+}

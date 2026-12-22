@@ -1,0 +1,6 @@
+resolve:
+  scopes:
+    - files: "^src/"
+      language: typescript
+graph: { include: graph.yaml }
+tree: { include: tree.yaml }

@@ -1,0 +1,41 @@
+{
+  "resolve": {
+    "scopes": [
+      {
+        "files": "",
+        "language": "typescript",
+        "options": {
+          "tsconfig": "tsconfig.json"
+        }
+      }
+    ],
+    "unresolved": "off"
+  },
+  "aliases": {
+    "@": "pkg/src"
+  },
+  "tree": {
+    "@/modules/{module}/": {
+      "importedBy": {
+        "message": "A module is private except through its barrel.",
+        "allow": [
+          "@/modules/**"
+        ],
+        "matchNot": [
+          "index.ts"
+        ]
+      },
+      "imports": {
+        "unrestricted": true
+      },
+      "children": {
+        "index.ts": {},
+        "commands/": {
+          "children": {
+            "*.handler.ts": {}
+          }
+        }
+      }
+    }
+  }
+}

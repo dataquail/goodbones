@@ -1,0 +1,1 @@
+function f() {} export { f as g, f as default };

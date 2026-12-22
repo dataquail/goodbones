@@ -1,0 +1,8 @@
+{
+  "files": [
+    "architecture.yaml",
+    "src.yaml"
+  ],
+  "error": "architecture.yaml: the manifest does not decode:\n  src.yaml:3:5  defs[\"no-fs\"].subject: Expected \"members\" | \"calls\", got \"callz\" (via `use: \"no-fs\"` at src.yaml:8:11)",
+  "probeFacts": []
+}

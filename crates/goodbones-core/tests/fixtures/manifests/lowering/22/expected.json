@@ -1,0 +1,100 @@
+{
+  "files": [
+    "architecture.json"
+  ],
+  "config": {
+    "resolve": {
+      "scopes": [
+        {
+          "files": "",
+          "language": "typescript",
+          "options": {
+            "tsconfig": "tsconfig.json"
+          }
+        }
+      ],
+      "unresolved": "off"
+    },
+    "aliases": {
+      "@": "pkg/src"
+    },
+    "tree": {
+      "@/a/": {
+        "imports": {
+          "deny": [
+            {
+              "match": "@/b/**",
+              "matchNot": "@/b/index.ts",
+              "message": "b/ is private except through its barrel."
+            }
+          ],
+          "unrestricted": true
+        },
+        "children": {
+          "*.ts": {}
+        }
+      }
+    }
+  },
+  "notices": [],
+  "lowered": {
+    "imports": [
+      {
+        "name": "a/deny-0",
+        "message": "b/ is private except through its barrel.",
+        "probe": {
+          "from": "pkg/src/a/zzprobe.ts",
+          "to": "pkg/src/b/deep"
+        },
+        "from": "^pkg/src/a/",
+        "to": "^pkg/src/b(/.*)?",
+        "toNot": [
+          "^pkg/src/b/index\\.ts"
+        ]
+      }
+    ],
+    "exports": [],
+    "members": [],
+    "surface": [],
+    "graph": {
+      "cycles": [],
+      "orphans": [],
+      "reach": []
+    },
+    "adoption": {
+      "unrestricted": [
+        "a"
+      ],
+      "partial": []
+    },
+    "structure": {
+      "roots": [
+        {
+          "name": "@/a/taxonomy",
+          "message": "This folder is not part of the taxonomy. Declare it in the manifest deliberately, or move the file into the folder that owns it.",
+          "probe": {
+            "path": "pkg/src/a/zzprobe/stray.ts"
+          },
+          "path": "^pkg/src/a/"
+        }
+      ],
+      "folders": [
+        {
+          "name": "a/layout",
+          "message": "This folder does not admit that file.",
+          "probe": {
+            "path": "pkg/src/a/zzprobe-stray"
+          },
+          "folder": "^pkg/src/a$",
+          "files": [
+            "^[^/]*\\.ts$"
+          ]
+        }
+      ],
+      "parity": [],
+      "naming": []
+    },
+    "refusals": []
+  },
+  "probeFacts": []
+}

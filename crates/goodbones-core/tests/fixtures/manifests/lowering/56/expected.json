@@ -1,0 +1,103 @@
+{
+  "files": [
+    "architecture.json"
+  ],
+  "config": {
+    "resolve": {
+      "scopes": [
+        {
+          "files": "",
+          "language": "typescript",
+          "options": {
+            "tsconfig": "tsconfig.json"
+          }
+        }
+      ],
+      "unresolved": "off"
+    },
+    "graph": {
+      "cycles": [
+        {
+          "name": "c",
+          "message": "…",
+          "within": "@/**/*.ts"
+        }
+      ],
+      "reach": [
+        {
+          "name": "r",
+          "message": "…",
+          "from": "@/a/*.root.ts",
+          "to": "@/b/**"
+        }
+      ]
+    },
+    "aliases": {
+      "@": "pkg/src"
+    },
+    "tree": {}
+  },
+  "notices": [],
+  "lowered": {
+    "imports": [],
+    "exports": [],
+    "members": [],
+    "surface": [],
+    "graph": {
+      "cycles": [
+        {
+          "name": "c",
+          "message": "…",
+          "probe": {
+            "edges": [
+              [
+                "pkg/src/deep/zz-alpha.ts",
+                "pkg/src/deep/zz-beta.ts"
+              ],
+              [
+                "pkg/src/deep/zz-beta.ts",
+                "pkg/src/deep/zz-alpha.ts"
+              ]
+            ]
+          },
+          "within": [
+            "^pkg/src/.*/[^/]*\\.ts"
+          ]
+        }
+      ],
+      "orphans": [],
+      "reach": [
+        {
+          "name": "r",
+          "message": "…",
+          "probe": {
+            "edges": [
+              [
+                "pkg/src/a/zz-origin.root.ts",
+                "pkg/src/b/deep/zz-target.ts"
+              ]
+            ]
+          },
+          "from": [
+            "^pkg/src/a/[^/]*\\.root\\.ts"
+          ],
+          "to": [
+            "^pkg/src/b(/.*)?"
+          ]
+        }
+      ]
+    },
+    "adoption": {
+      "unrestricted": [],
+      "partial": []
+    },
+    "structure": {
+      "roots": [],
+      "folders": [],
+      "parity": [],
+      "naming": []
+    },
+    "refusals": []
+  },
+  "probeFacts": []
+}

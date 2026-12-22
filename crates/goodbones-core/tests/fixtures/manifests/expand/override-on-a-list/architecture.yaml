@@ -1,0 +1,9 @@
+resolve:
+  scopes:
+    - files: "^src/"
+      language: typescript
+defs:
+  globs: [a, b]
+tree:
+  "src/":
+    allow: { use: globs, x: 1 }

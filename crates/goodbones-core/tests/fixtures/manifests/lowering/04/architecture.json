@@ -1,0 +1,49 @@
+{
+  "resolve": {
+    "scopes": [
+      {
+        "files": "",
+        "language": "typescript",
+        "options": {
+          "tsconfig": "tsconfig.json"
+        }
+      }
+    ],
+    "unresolved": "off"
+  },
+  "aliases": {
+    "@": "pkg/src"
+  },
+  "tree": {
+    "@/platform/": {
+      "imports": {
+        "message": "platform reaches itself.",
+        "allow": [
+          "@/platform/**"
+        ]
+      },
+      "children": {
+        "*.ts": {},
+        "*.test.ts": {
+          "imports": {
+            "message": "A unit test reaches the platform and nothing live.",
+            "deny": [
+              {
+                "message": "No database in a unit test.",
+                "match": "@/db/**"
+              }
+            ]
+          }
+        },
+        "*.integration.test.ts": {
+          "imports": {
+            "message": "An integration test may reach the database.",
+            "allow": [
+              "@/db/**"
+            ]
+          }
+        }
+      }
+    }
+  }
+}

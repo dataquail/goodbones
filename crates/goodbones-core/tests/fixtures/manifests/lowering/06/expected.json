@@ -1,0 +1,159 @@
+{
+  "files": [
+    "architecture.json"
+  ],
+  "config": {
+    "resolve": {
+      "scopes": [
+        {
+          "files": "",
+          "language": "typescript",
+          "options": {
+            "tsconfig": "tsconfig.json"
+          }
+        }
+      ],
+      "unresolved": "off"
+    },
+    "aliases": {
+      "@": "pkg/src"
+    },
+    "tree": {
+      "@/modules/{module}/": {
+        "imports": {
+          "allow": [
+            "@/modules/{module}/**"
+          ],
+          "deny": [
+            {
+              "match": "**/*.test.ts",
+              "message": "Nothing imports a test file."
+            }
+          ]
+        },
+        "children": {
+          "commands/": {
+            "imports": {
+              "message": "commands see their own domain.",
+              "allow": [
+                "@/modules/{module}/domain/**"
+              ],
+              "reset": true
+            },
+            "children": {
+              "*.handler.ts": {}
+            }
+          }
+        }
+      }
+    }
+  },
+  "notices": [],
+  "lowered": {
+    "imports": [
+      {
+        "name": "modules-module/commands/imports",
+        "message": "commands see their own domain.",
+        "probe": {
+          "from": "pkg/src/modules/alpha/commands/zzprobe.ts",
+          "to": "packages/zzprobe/nowhere.ts"
+        },
+        "from": "^pkg/src/modules/([^/]+)/commands/",
+        "toNot": [
+          "^pkg/src/modules/$1/domain(/.*)?"
+        ],
+        "allowances": [
+          {
+            "node": "modules-module/commands",
+            "kind": "allow",
+            "entry": "pkg/src/modules/{module}/domain/**",
+            "pattern": "^pkg/src/modules/$1/domain(/.*)?"
+          }
+        ]
+      },
+      {
+        "name": "modules-module/imports",
+        "message": "This import is not on this folder's allowlist.",
+        "probe": {
+          "from": "pkg/src/modules/alpha/zzprobe.ts",
+          "to": "packages/zzprobe/nowhere.ts"
+        },
+        "from": "^pkg/src/modules/([^/]+)/",
+        "fromNot": [
+          "^pkg/src/modules/([^/]+)/commands/"
+        ],
+        "toNot": [
+          "^pkg/src/modules/$1(/.*)?"
+        ],
+        "allowances": [
+          {
+            "node": "modules-module",
+            "kind": "allow",
+            "entry": "pkg/src/modules/{module}/**",
+            "pattern": "^pkg/src/modules/$1(/.*)?"
+          }
+        ]
+      },
+      {
+        "name": "modules-module/deny-0",
+        "message": "Nothing imports a test file.",
+        "probe": {
+          "from": "pkg/src/modules/alpha/zzprobe.ts",
+          "to": "deep/zz.test.ts"
+        },
+        "from": "^pkg/src/modules/([^/]+)/",
+        "to": "^.*/[^/]*\\.test\\.ts"
+      }
+    ],
+    "exports": [],
+    "members": [],
+    "surface": [],
+    "graph": {
+      "cycles": [],
+      "orphans": [],
+      "reach": []
+    },
+    "adoption": {
+      "unrestricted": [],
+      "partial": []
+    },
+    "structure": {
+      "roots": [
+        {
+          "name": "@/modules/{module}/taxonomy",
+          "message": "This folder is not part of the taxonomy. Declare it in the manifest deliberately, or move the file into the folder that owns it.",
+          "probe": {
+            "path": "pkg/src/modules/alpha/zzprobe/stray.ts"
+          },
+          "path": "^pkg/src/modules/([^/]+)/"
+        }
+      ],
+      "folders": [
+        {
+          "name": "modules-module/layout",
+          "message": "This folder does not admit that file.",
+          "probe": {
+            "path": "pkg/src/modules/alpha/zzprobe-stray.ts"
+          },
+          "folder": "^pkg/src/modules/([^/]+)$",
+          "files": []
+        },
+        {
+          "name": "modules-module/commands/layout",
+          "message": "This folder does not admit that file.",
+          "probe": {
+            "path": "pkg/src/modules/alpha/commands/zzprobe-stray.ts"
+          },
+          "folder": "^pkg/src/modules/([^/]+)/commands$",
+          "files": [
+            "^[^/]*\\.handler\\.ts$"
+          ]
+        }
+      ],
+      "parity": [],
+      "naming": []
+    },
+    "refusals": []
+  },
+  "probeFacts": []
+}

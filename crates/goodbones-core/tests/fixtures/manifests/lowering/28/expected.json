@@ -1,0 +1,69 @@
+{
+  "files": [
+    "architecture.json"
+  ],
+  "config": {
+    "resolve": {
+      "scopes": [
+        {
+          "files": "",
+          "language": "typescript",
+          "options": {
+            "tsconfig": "tsconfig.json"
+          }
+        }
+      ],
+      "unresolved": "off"
+    },
+    "exports": [
+      {
+        "name": "no-effect-barrel",
+        "message": "Import effect by subpath.",
+        "module": "**/node_modules/effect/**"
+      }
+    ],
+    "aliases": {
+      "@": "pkg/src"
+    },
+    "tree": {}
+  },
+  "notices": [],
+  "lowered": {
+    "imports": [],
+    "exports": [
+      {
+        "name": "no-effect-barrel",
+        "message": "Import effect by subpath.",
+        "probe": {
+          "from": "packages/zzprobe/anywhere.ts",
+          "to": "deep/node_modules/effect/deep",
+          "symbol": "zzProbeSymbol",
+          "kind": "named"
+        },
+        "from": "",
+        "to": [
+          "^.*/node_modules/effect(/.*)?"
+        ]
+      }
+    ],
+    "members": [],
+    "surface": [],
+    "graph": {
+      "cycles": [],
+      "orphans": [],
+      "reach": []
+    },
+    "adoption": {
+      "unrestricted": [],
+      "partial": []
+    },
+    "structure": {
+      "roots": [],
+      "folders": [],
+      "parity": [],
+      "naming": []
+    },
+    "refusals": []
+  },
+  "probeFacts": []
+}

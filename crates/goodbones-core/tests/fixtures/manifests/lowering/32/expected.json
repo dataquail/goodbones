@@ -1,0 +1,5 @@
+{
+  "error": "surface rule \"handlers/surface-0\" states a count with no minimum and no maximum, which nothing can violate.",
+  "thrown": "Error",
+  "probeFacts": []
+}

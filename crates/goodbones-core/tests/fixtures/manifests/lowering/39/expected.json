@@ -1,0 +1,113 @@
+{
+  "files": [
+    "architecture.json"
+  ],
+  "config": {
+    "resolve": {
+      "scopes": [
+        {
+          "files": "",
+          "language": "typescript",
+          "options": {
+            "tsconfig": "tsconfig.json"
+          }
+        }
+      ],
+      "unresolved": "off"
+    },
+    "aliases": {
+      "@": "pkg/src"
+    },
+    "tree": {
+      "@/handlers/": {
+        "layout": "open",
+        "surface": [
+          {
+            "message": "x",
+            "kinds": [
+              "default"
+            ],
+            "except": [
+              "@/handlers/main.ts"
+            ],
+            "probe": {
+              "source": "export default 1;"
+            }
+          }
+        ],
+        "children": {}
+      }
+    }
+  },
+  "notices": [],
+  "lowered": {
+    "imports": [],
+    "exports": [],
+    "members": [],
+    "surface": [
+      {
+        "name": "handlers/surface-0",
+        "message": "x",
+        "probe": {
+          "from": "pkg/src/handlers/zzprobe.ts",
+          "source": "export default 1;"
+        },
+        "from": "^pkg/src/handlers/",
+        "fromNot": [
+          "^pkg/src/handlers/main\\.ts"
+        ],
+        "kinds": [
+          "default"
+        ]
+      }
+    ],
+    "graph": {
+      "cycles": [],
+      "orphans": [],
+      "reach": []
+    },
+    "adoption": {
+      "unrestricted": [],
+      "partial": []
+    },
+    "structure": {
+      "roots": [],
+      "folders": [
+        {
+          "name": "handlers/layout",
+          "message": "This folder does not admit that file.",
+          "probe": {
+            "path": "pkg/src/handlers/zzprobe-stray.ts"
+          },
+          "folder": "^pkg/src/handlers$",
+          "files": [
+            "^.*$"
+          ]
+        }
+      ],
+      "parity": [],
+      "naming": []
+    },
+    "refusals": []
+  },
+  "probeFacts": [
+    {
+      "file": "pkg/src/handlers/zzprobe.ts",
+      "source": "export default 1;",
+      "facts": {
+        "specifiers": [],
+        "bindings": [],
+        "memberSites": [],
+        "exportSites": [
+          {
+            "file": "pkg/src/handlers/zzprobe.ts",
+            "name": "default",
+            "kind": "default",
+            "declares": "expression",
+            "reexport": false
+          }
+        ]
+      }
+    }
+  ]
+}

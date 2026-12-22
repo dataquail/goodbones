@@ -1,0 +1,325 @@
+{
+  "files": [
+    "architecture.yaml"
+  ],
+  "config": {
+    "resolve": {
+      "scopes": [
+        {
+          "files": "^src/",
+          "language": "typescript"
+        }
+      ]
+    },
+    "exports": [
+      {
+        "name": "no-bus",
+        "message": "m",
+        "module": "src/bus/**",
+        "symbols": [
+          "makeBus"
+        ]
+      }
+    ],
+    "graph": {
+      "cycles": [
+        {
+          "name": "no-cycles",
+          "message": "m",
+          "within": "src/**"
+        }
+      ]
+    },
+    "tree": {
+      "src/": {
+        "layout": "open",
+        "imports": {
+          "message": "m",
+          "allow": [
+            "src/**"
+          ],
+          "deny": [
+            {
+              "match": "src/other/**",
+              "message": "d"
+            }
+          ]
+        },
+        "members": [
+          {
+            "message": "louder",
+            "subject": "calls",
+            "match": "get[A-Z]*"
+          },
+          {
+            "message": "no fs",
+            "subject": "calls",
+            "match": "use[A-Z]*"
+          }
+        ],
+        "surface": [
+          {
+            "message": "No default exports.",
+            "kinds": [
+              "default"
+            ]
+          }
+        ],
+        "children": {
+          "a/": {
+            "layout": "open",
+            "imports": {
+              "message": "m",
+              "allow": [
+                "node:**"
+              ]
+            },
+            "children": {}
+          },
+          "b/": {
+            "layout": "open",
+            "imports": {
+              "message": "b",
+              "allow": [
+                "src/b/**"
+              ]
+            },
+            "children": {}
+          }
+        }
+      }
+    }
+  },
+  "notices": [],
+  "lowered": {
+    "imports": [
+      {
+        "name": "src/a/imports",
+        "message": "m",
+        "probe": {
+          "from": "src/a/zzprobe.ts",
+          "to": "packages/zzprobe/nowhere.ts"
+        },
+        "from": "^src/a/",
+        "toNot": [
+          "^src(/.*)?",
+          "^node:.*"
+        ],
+        "allowances": [
+          {
+            "node": "src",
+            "kind": "allow",
+            "entry": "src/**",
+            "pattern": "^src(/.*)?"
+          },
+          {
+            "node": "src/a",
+            "kind": "allow",
+            "entry": "node:**",
+            "pattern": "^node:.*",
+            "fragment": "floor"
+          }
+        ]
+      },
+      {
+        "name": "src/b/imports",
+        "message": "b",
+        "probe": {
+          "from": "src/b/zzprobe.ts",
+          "to": "packages/zzprobe/nowhere.ts"
+        },
+        "from": "^src/b/",
+        "toNot": [
+          "^src(/.*)?",
+          "^src/b(/.*)?"
+        ],
+        "allowances": [
+          {
+            "node": "src",
+            "kind": "allow",
+            "entry": "src/**",
+            "pattern": "^src(/.*)?"
+          },
+          {
+            "node": "src/b",
+            "kind": "allow",
+            "entry": "src/b/**",
+            "pattern": "^src/b(/.*)?",
+            "fragment": "floor"
+          }
+        ]
+      },
+      {
+        "name": "src/imports",
+        "message": "m",
+        "probe": {
+          "from": "src/zzprobe.ts",
+          "to": "packages/zzprobe/nowhere.ts"
+        },
+        "from": "^src/",
+        "fromNot": [
+          "^src/a/",
+          "^src/b/"
+        ],
+        "toNot": [
+          "^src(/.*)?"
+        ],
+        "allowances": [
+          {
+            "node": "src",
+            "kind": "allow",
+            "entry": "src/**",
+            "pattern": "^src(/.*)?"
+          }
+        ]
+      },
+      {
+        "name": "src/deny-0",
+        "message": "d",
+        "probe": {
+          "from": "src/zzprobe.ts",
+          "to": "src/other/deep"
+        },
+        "from": "^src/",
+        "to": "^src/other(/.*)?"
+      }
+    ],
+    "exports": [
+      {
+        "name": "no-bus",
+        "message": "m",
+        "probe": {
+          "from": "packages/zzprobe/anywhere",
+          "to": "src/bus/deep",
+          "symbol": "makeBus",
+          "kind": "named"
+        },
+        "from": "",
+        "to": [
+          "^src/bus(/.*)?"
+        ],
+        "symbols": [
+          "makeBus"
+        ]
+      }
+    ],
+    "members": [
+      {
+        "name": "src/members-0",
+        "message": "louder",
+        "probe": {
+          "from": "src/zzprobe.ts",
+          "name": "getAZzProbe"
+        },
+        "from": "^src/",
+        "subject": "calls",
+        "match": [
+          "^get[A-Z][^/]*$"
+        ]
+      },
+      {
+        "name": "src/members-1",
+        "message": "no fs",
+        "probe": {
+          "from": "src/zzprobe.ts",
+          "name": "useAZzProbe"
+        },
+        "from": "^src/",
+        "subject": "calls",
+        "match": [
+          "^use[A-Z][^/]*$"
+        ]
+      }
+    ],
+    "surface": [
+      {
+        "name": "src/surface-0",
+        "message": "No default exports.",
+        "probe": {
+          "from": "src/zzprobe.ts",
+          "sites": [
+            {
+              "name": "default",
+              "kind": "default"
+            }
+          ]
+        },
+        "from": "^src/",
+        "kinds": [
+          "default"
+        ]
+      }
+    ],
+    "graph": {
+      "cycles": [
+        {
+          "name": "no-cycles",
+          "message": "m",
+          "probe": {
+            "edges": [
+              [
+                "src/deep/zz-alpha.ts",
+                "src/deep/zz-beta.ts"
+              ],
+              [
+                "src/deep/zz-beta.ts",
+                "src/deep/zz-alpha.ts"
+              ]
+            ]
+          },
+          "within": [
+            "^src(/.*)?"
+          ]
+        }
+      ],
+      "orphans": [],
+      "reach": []
+    },
+    "adoption": {
+      "unrestricted": [],
+      "partial": []
+    },
+    "structure": {
+      "roots": [],
+      "folders": [
+        {
+          "name": "src/layout",
+          "message": "This folder does not admit that file.",
+          "probe": {
+            "path": "src/zzprobe-stray.ts"
+          },
+          "folder": "^src$",
+          "files": [
+            "^.*$"
+          ]
+        },
+        {
+          "name": "src/a/layout",
+          "message": "This folder does not admit that file.",
+          "probe": {
+            "path": "src/a/zzprobe-stray.ts"
+          },
+          "folder": "^src/a$",
+          "files": [
+            "^.*$"
+          ]
+        },
+        {
+          "name": "src/b/layout",
+          "message": "This folder does not admit that file.",
+          "probe": {
+            "path": "src/b/zzprobe-stray.ts"
+          },
+          "folder": "^src/b$",
+          "files": [
+            "^.*$"
+          ]
+        }
+      ],
+      "parity": [],
+      "naming": []
+    },
+    "refusals": []
+  },
+  "probeFacts": []
+}

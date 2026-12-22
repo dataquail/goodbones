@@ -1,0 +1,154 @@
+{
+  "load": {
+    "ok": true
+  },
+  "lowered": [
+    {
+      "name": "campaign/claimed",
+      "id": "claimed",
+      "scope": [
+        "^src(/.*)?"
+      ],
+      "extensions": [],
+      "perimeter": {
+        "kind": "marker",
+        "marker": [
+          "^src/[^/]*/context\\.ts$"
+        ]
+      },
+      "phases": [],
+      "objectives": [
+        {
+          "name": "campaign/claimed/port-it",
+          "id": "port-it",
+          "campaign": "claimed",
+          "message": "port-it (claimed)",
+          "holdout": "file",
+          "match": {
+            "path": {
+              "file": [
+                "\\.js$"
+              ]
+            }
+          },
+          "probes": {
+            "fires": [
+              {
+                "path": "src/legacy/util.js"
+              }
+            ],
+            "ignores": [
+              {
+                "path": "src/main.ts"
+              }
+            ]
+          }
+        }
+      ],
+      "onComplete": "keep"
+    }
+  ],
+  "campaigns": [
+    {
+      "id": "claimed",
+      "files": [
+        "src/a.ts",
+        "src/both/b.ts",
+        "src/one/context.ts",
+        "src/two/context.ts"
+      ],
+      "objectives": {
+        "port-it": {
+          "src/a.ts": {
+            "hits": [],
+            "explain": [
+              {
+                "term": "path /\\.js$/",
+                "answer": false
+              }
+            ]
+          },
+          "src/both/b.ts": {
+            "hits": [],
+            "explain": [
+              {
+                "term": "path /\\.js$/",
+                "answer": false
+              }
+            ]
+          },
+          "src/one/context.ts": {
+            "hits": [],
+            "explain": [
+              {
+                "term": "path /\\.js$/",
+                "answer": false
+              }
+            ]
+          },
+          "src/two/context.ts": {
+            "hits": [],
+            "explain": [
+              {
+                "term": "path /\\.js$/",
+                "answer": false
+              }
+            ]
+          }
+        }
+      },
+      "sectors": [
+        {
+          "name": "one",
+          "roots": [
+            "src/one",
+            "src/both",
+            "src/nothing"
+          ],
+          "files": [
+            "src/both/b.ts",
+            "src/one/context.ts"
+          ],
+          "marker": "src/one/context.ts",
+          "declaration": null,
+          "unmatchedOwns": [
+            "src/nothing/**"
+          ]
+        },
+        {
+          "name": "two",
+          "roots": [
+            "src/two",
+            "src/both"
+          ],
+          "files": [
+            "src/both/b.ts",
+            "src/two/context.ts"
+          ],
+          "marker": "src/two/context.ts",
+          "declaration": null,
+          "unmatchedOwns": []
+        }
+      ],
+      "legacy": [
+        "src/a.ts"
+      ],
+      "shared": [],
+      "drift": [
+        {
+          "file": "src/both/b.ts",
+          "sectors": [
+            "one",
+            "two"
+          ]
+        }
+      ],
+      "sectorOf": {
+        "src/a.ts": "legacy",
+        "src/both/b.ts": "one",
+        "src/one/context.ts": "one",
+        "src/two/context.ts": "two"
+      }
+    }
+  ]
+}

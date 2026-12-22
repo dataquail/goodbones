@@ -1,0 +1,97 @@
+{
+  "files": [
+    "architecture.json"
+  ],
+  "config": {
+    "resolve": {
+      "scopes": [
+        {
+          "files": "",
+          "language": "typescript",
+          "options": {
+            "tsconfig": "tsconfig.json"
+          }
+        }
+      ],
+      "unresolved": "off"
+    },
+    "aliases": {
+      "@": "pkg/src"
+    },
+    "tree": {
+      "@/http/": {
+        "children": {
+          "*.endpoint.ts": {
+            "message": "Endpoints need an integration test.",
+            "requires": [
+              "{base}.integration.test.ts"
+            ],
+            "requiresNot": [
+              "login.endpoint.ts"
+            ]
+          }
+        }
+      }
+    }
+  },
+  "notices": [],
+  "lowered": {
+    "imports": [],
+    "exports": [],
+    "members": [],
+    "surface": [],
+    "graph": {
+      "cycles": [],
+      "orphans": [],
+      "reach": []
+    },
+    "adoption": {
+      "unrestricted": [],
+      "partial": []
+    },
+    "structure": {
+      "roots": [
+        {
+          "name": "@/http/taxonomy",
+          "message": "This folder is not part of the taxonomy. Declare it in the manifest deliberately, or move the file into the folder that owns it.",
+          "probe": {
+            "path": "pkg/src/http/zzprobe/stray.ts"
+          },
+          "path": "^pkg/src/http/"
+        }
+      ],
+      "folders": [
+        {
+          "name": "http/layout",
+          "message": "This folder does not admit that file.",
+          "probe": {
+            "path": "pkg/src/http/zzprobe-stray.ts"
+          },
+          "folder": "^pkg/src/http$",
+          "files": [
+            "^[^/]*\\.endpoint\\.ts$"
+          ]
+        }
+      ],
+      "parity": [
+        {
+          "name": "http/*.endpoint.ts/requires",
+          "message": "Endpoints need an integration test.",
+          "probe": {
+            "path": "pkg/src/http/zz.endpoint.ts"
+          },
+          "file": "^pkg/src/http/[^/]*\\.endpoint\\.ts$",
+          "fileNot": [
+            "/login\\.endpoint\\.ts$"
+          ],
+          "requires": [
+            "{base}.integration.test.ts"
+          ]
+        }
+      ],
+      "naming": []
+    },
+    "refusals": []
+  },
+  "probeFacts": []
+}

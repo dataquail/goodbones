@@ -1,0 +1,91 @@
+{
+  "files": [
+    "architecture.json"
+  ],
+  "config": {
+    "resolve": {
+      "scopes": [
+        {
+          "files": "",
+          "language": "typescript",
+          "options": {
+            "tsconfig": "tsconfig.json"
+          }
+        }
+      ],
+      "unresolved": "off"
+    },
+    "aliases": {
+      "@": "pkg/src"
+    },
+    "tree": {
+      "@/a/": {
+        "name": {
+          "regex": "^x[a-z]+$",
+          "message": "A file here starts with x."
+        },
+        "children": {
+          "*.ts": {}
+        }
+      }
+    }
+  },
+  "notices": [],
+  "lowered": {
+    "imports": [],
+    "exports": [],
+    "members": [],
+    "surface": [],
+    "graph": {
+      "cycles": [],
+      "orphans": [],
+      "reach": []
+    },
+    "adoption": {
+      "unrestricted": [],
+      "partial": []
+    },
+    "structure": {
+      "roots": [
+        {
+          "name": "@/a/taxonomy",
+          "message": "This folder is not part of the taxonomy. Declare it in the manifest deliberately, or move the file into the folder that owns it.",
+          "probe": {
+            "path": "pkg/src/a/zzprobe/stray.ts"
+          },
+          "path": "^pkg/src/a/"
+        }
+      ],
+      "folders": [
+        {
+          "name": "a/layout",
+          "message": "This folder does not admit that file.",
+          "probe": {
+            "path": "pkg/src/a/zzprobe-stray"
+          },
+          "folder": "^pkg/src/a$",
+          "files": [
+            "^[^/]*\\.ts$"
+          ]
+        }
+      ],
+      "parity": [],
+      "naming": [
+        {
+          "name": "a/naming",
+          "message": "A file here starts with x.",
+          "probe": {
+            "path": "pkg/src/a/zzProbeStray.ts"
+          },
+          "file": [
+            "^pkg/src/a/([^/.]+)[^/]*$"
+          ],
+          "subject": 1,
+          "convention": "^x[a-z]+$"
+        }
+      ]
+    },
+    "refusals": []
+  },
+  "probeFacts": []
+}

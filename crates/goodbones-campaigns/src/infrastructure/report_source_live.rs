@@ -204,4 +204,59 @@ mod tests {
         };
         assert_eq!(detail, "stdout exceeded 1048576 bytes");
     }
+
+    fn tsc(command: &[&str]) -> ReportSpec {
+        ReportSpec {
+            command: Some(command.iter().map(|one| (*one).to_owned()).collect()),
+            file: None,
+            format: "tsc".to_owned(),
+            pattern: None,
+        }
+    }
+
+    #[test]
+    fn several_commands_are_one_report_and_each_runs_once() {
+        let root = tempfile::tempdir().expect("a temporary folder");
+        let source = ReportSourceLive::new(&root.path().to_string_lossy());
+        let shared = "src/shared.ts(2,1): error TS2551: shared\\n";
+        let spec = tsc(&[
+            &format!("echo a >> ran; printf 'src/a.ts(1,1): error TS1: a\\n{shared}'"),
+            &format!("echo b >> ran; printf '{shared}src/b.ts(4,1): error TS1: b\\n'"),
+        ]);
+        // What both commands print is one diagnostic.
+        for (file, line) in [("src/a.ts", 0.0), ("src/b.ts", 3.0), ("src/shared.ts", 1.0)] {
+            let found = source
+                .diagnostics_of(&spec, file)
+                .expect("the commands run");
+            let lines: Vec<f64> = found.iter().map(|one| one.line).collect();
+            assert_eq!(lines, [line], "{file}");
+        }
+        let ran = std::fs::read_to_string(root.path().join("ran")).expect("the commands ran");
+        assert_eq!(ran.lines().count(), 2);
+    }
+
+    #[test]
+    fn a_report_that_cannot_be_had_is_refused_the_same_each_time() {
+        let root = tempfile::tempdir().expect("a temporary folder");
+        let at = root.path().to_string_lossy();
+        let nowhere = ReportSourceLive::new(&format!("{at}/nowhere"));
+        let refused = |source: &ReportSourceLive, spec: &ReportSpec| {
+            let first = source.diagnostics_of(spec, "src/a.ts").expect_err("none");
+            let second = source.diagnostics_of(spec, "src/b.ts").expect_err("none");
+            assert_eq!(first, second);
+            first.to_string()
+        };
+        // The first command that fails is the one named, with what to write instead.
+        let said = refused(&nowhere, &tsc(&["echo one", "echo two"]));
+        assert!(said.starts_with("the report command `echo one` could not be run: "));
+        assert!(said.contains("named by `file:` instead of `command:`"));
+        let missing = ReportSpec {
+            command: None,
+            file: Some(vec!["missing.txt".to_owned()]),
+            ..tsc(&[])
+        };
+        let said = refused(&ReportSourceLive::new(&at), &missing);
+        assert!(said.starts_with("the report file missing.txt cannot be read: "));
+        assert!(said.contains("is written by an earlier step"));
+    }
 }

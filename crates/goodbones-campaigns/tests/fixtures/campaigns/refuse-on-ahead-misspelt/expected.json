@@ -1,0 +1,5 @@
+{
+  "load": {
+    "error": "<root>/architecture.json: the manifest does not decode:\n  architecture.json:68:11  campaigns.bad.objectives[\"no-shim\"].onAhead: Expected \"advise\" | \"ratchet\" | \"ignore\", got \"sometimes\""
+  }
+}

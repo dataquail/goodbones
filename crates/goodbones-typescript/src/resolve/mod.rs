@@ -275,4 +275,66 @@ mod tests {
         let unresolved = resolver.resolve("src/a.ts", "./missing.js").unwrap_err();
         assert_eq!(unresolved.detail, "Cannot find module './missing.js'");
     }
+
+    #[test]
+    fn a_file_is_resolved_by_the_scope_that_holds_it_and_its_options() {
+        let repo = tempfile::tempdir().unwrap();
+        let root = repo.path().canonicalize().unwrap();
+        for (at, text) in [
+            (
+                "tsconfig.json",
+                r##"{ "compilerOptions": { "paths": { "#lib": ["./src/lib/index.ts"], "#lib/*": ["./src/lib/*.ts"] } } }"##,
+            ),
+            (
+                "web/tsconfig.json",
+                r##"{ "compilerOptions": { "paths": { "#lib": ["./src/own.ts"] } } }"##,
+            ),
+            ("src/lib/index.ts", ""),
+            ("src/lib/deep.ts", ""),
+            ("web/src/own.ts", ""),
+        ] {
+            let full = root.join(at);
+            fs::create_dir_all(full.parent().unwrap()).unwrap();
+            fs::write(full, text).unwrap();
+        }
+        let root = root.to_str().unwrap();
+        let with = |files: &str, options: serde_json::Value| ResolveScope {
+            options: Some(options),
+            ..scope(files, "typescript")
+        };
+        let resolver = make_module_resolver(
+            root,
+            &[
+                with("^src/", json!({ "tsconfig": "tsconfig.json" })),
+                with("^web/", json!({ "tsconfig": "web/tsconfig.json" })),
+            ],
+        )
+        .unwrap();
+        for (file, specifier, path) in [
+            ("src/a.ts", "#lib", "src/lib/index.ts"),
+            ("src/a.ts", "#lib/deep", "src/lib/deep.ts"),
+            ("web/src/a.ts", "#lib", "web/src/own.ts"),
+        ] {
+            let target = resolver.resolve(file, specifier).unwrap();
+            assert_eq!(
+                (target.path.as_str(), target.kind),
+                (path, DependencyKind::Local)
+            );
+            assert_eq!(target.package, None);
+        }
+        assert_eq!(
+            resolver
+                .resolve("vendor/a.ts", "node:path")
+                .unwrap_err()
+                .detail,
+            "no resolve scope in the architecture config matches this file"
+        );
+
+        for (extension, found) in [(".ts", true), (".json", false)] {
+            let options = json!({ "tsconfig": "tsconfig.json", "extensions": [extension] });
+            let resolver = make_module_resolver(root, &[with("", options)]).unwrap();
+            let answer = resolver.resolve("src/a.ts", "./lib/deep");
+            assert_eq!(answer.is_ok(), found, "{extension}");
+        }
+    }
 }

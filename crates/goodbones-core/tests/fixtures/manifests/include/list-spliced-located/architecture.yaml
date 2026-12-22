@@ -1,0 +1,9 @@
+resolve:
+  scopes:
+    - files: "^src/"
+      language: typescript
+exports:
+  - name: 1
+  - include: a.yaml
+  - name: 5
+tree: {}

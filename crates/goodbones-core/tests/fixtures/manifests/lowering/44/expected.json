@@ -1,0 +1,5 @@
+{
+  "error": "naming at \"*.root.ts\" is like {nowhere}, which no ancestor path declares.",
+  "thrown": "Error",
+  "probeFacts": []
+}

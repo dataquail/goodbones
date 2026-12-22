@@ -1,0 +1,30 @@
+{
+  "resolve": {
+    "scopes": [
+      {
+        "files": "",
+        "language": "typescript",
+        "options": {
+          "tsconfig": "tsconfig.json"
+        }
+      }
+    ],
+    "unresolved": "off"
+  },
+  "aliases": {
+    "@": "pkg/src"
+  },
+  "tree": {
+    "@/core/": {
+      "layout": "open",
+      "children": {},
+      "members": [
+        {
+          "message": "core reads no file.",
+          "subject": "calls",
+          "match": "readFileSync"
+        }
+      ]
+    }
+  }
+}

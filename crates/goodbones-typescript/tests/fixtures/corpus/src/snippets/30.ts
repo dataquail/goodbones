@@ -1,0 +1,1 @@
+type Base = { a(): void }; type Port = Base;

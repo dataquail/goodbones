@@ -1,0 +1,114 @@
+{
+  "manifest": "manifest",
+  "roots": [
+    "app",
+    "lib",
+    "other",
+    "src",
+    "lone.ts"
+  ],
+  "files": {
+    "app/a/x.ts": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "app/b/x.ts": {
+      "specifiers": [
+        "effect"
+      ],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "app/c/x.ts": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "app/own/x.ts": {
+      "specifiers": [
+        "effect"
+      ],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "lib/x.ts": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "other/d.ts": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "other/deep/e.ts": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "other/deep/er/f.ts": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "lone.ts": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "src/core/a.ts": {
+      "specifiers": [
+        "./b.ts",
+        "lib"
+      ],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "src/core/b.ts": {
+      "specifiers": [
+        "./a.ts"
+      ],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    },
+    "src/lib/c.ts": {
+      "specifiers": [],
+      "bindings": [],
+      "memberSites": [],
+      "exportSites": []
+    }
+  },
+  "resolve": {
+    "*": {
+      "effect": {
+        "path": "node_modules/effect/index.js",
+        "kind": "external",
+        "package": "effect"
+      },
+      "lib": {
+        "path": "lib/x.ts",
+        "kind": "local"
+      },
+      "./b.ts": {
+        "path": "src/core/b.ts",
+        "kind": "local"
+      },
+      "./a.ts": {
+        "path": "src/core/a.ts",
+        "kind": "local"
+      }
+    }
+  }
+}

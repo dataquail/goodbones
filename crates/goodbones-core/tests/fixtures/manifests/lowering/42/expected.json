@@ -1,0 +1,7 @@
+{
+  "files": [
+    "architecture.json"
+  ],
+  "error": "architecture.json: the manifest does not decode:\n  architecture.json:19:7  tree[\"@/a/\"].name: Expected \"kebab-case\" | \"camelCase\" | \"PascalCase\" | \"snake_case\", got \"SCREAMING_SNAKE\"",
+  "probeFacts": []
+}

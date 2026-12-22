@@ -1,0 +1,7 @@
+{
+  "files": [
+    "architecture.yaml"
+  ],
+  "error": "architecture.yaml: the manifest does not expand:\n  architecture.yaml:5:1  defs: `defs` must be a map of named fragments.",
+  "probeFacts": []
+}

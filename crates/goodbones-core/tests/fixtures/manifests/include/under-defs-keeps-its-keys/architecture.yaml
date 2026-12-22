@@ -1,0 +1,10 @@
+resolve:
+  scopes:
+    - files: "^src/"
+      language: typescript
+defs: { include: defs.yaml }
+tree:
+  "src/":
+    layout: open
+    children: {}
+    members: [{ use: defs }, { use: $schema }]

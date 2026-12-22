@@ -1,0 +1,8 @@
+defs:
+  no-fs:
+    subject: callz
+    message: "no fs"
+    match: [readFileSync]
+layout: open
+children: {}
+members: [{ use: no-fs }]

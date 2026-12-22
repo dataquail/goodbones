@@ -328,7 +328,11 @@ fn manifest_of(folder: &Path) -> Option<Manifest> {
     let text = std::fs::read_to_string(folder.join("package.json")).ok()?;
     match serde_json::from_str(&text).ok()? {
         serde_json::Value::Object(fields) => Some(fields),
-        _ => None,
+        serde_json::Value::Null
+        | serde_json::Value::Bool(_)
+        | serde_json::Value::Number(_)
+        | serde_json::Value::String(_)
+        | serde_json::Value::Array(_) => None,
     }
 }
 
@@ -401,7 +405,8 @@ fn entry_points_of(manifest: &Manifest) -> BTreeSet<String> {
             }
             serde_json::Value::Array(values) => values.iter().for_each(|one| visit(one, named)),
             serde_json::Value::Object(fields) => fields.values().for_each(|one| visit(one, named)),
-            _ => {}
+            serde_json::Value::Null | serde_json::Value::Bool(_) | serde_json::Value::Number(_) => {
+            }
         }
     }
     let mut named = Vec::new();
@@ -424,7 +429,7 @@ fn entry_points_of(manifest: &Manifest) -> BTreeSet<String> {
 /// over the checkout's. What cannot be put there, or would lie outside the tree, is left out. No
 /// base side is kept here, so whether every entry point is the commit's (`fromCommit`) is not
 /// asked.
-fn mirror_entry_points(relative: &Path, manifest: &Manifest, layout: &mut Layout) {
+fn mirror_entry_points(relative: &Path, manifest: &Manifest, layout: &mut Layout<'_>) {
     if !layout.mirrored.insert(relative.to_path_buf()) {
         return;
     }
@@ -454,7 +459,7 @@ fn mirror_entry_points(relative: &Path, manifest: &Manifest, layout: &mut Layout
 /// checkout's has. Where it does not (a package newer than the commit, one moved since or another
 /// in its place, one whose manifest git does not track, a folder that is no package), `None`: the
 /// link then leads where it does from the checkout.
-fn in_tree(link: &Path, layout: &mut Layout) -> Option<PathBuf> {
+fn in_tree(link: &Path, layout: &mut Layout<'_>) -> Option<PathBuf> {
     let real = link.canonicalize().ok()?;
     let relative = real.strip_prefix(layout.top).ok()?.to_path_buf();
     if relative
@@ -502,7 +507,7 @@ fn remove(at: &Path) -> std::io::Result<()> {
 fn link_entries(
     modules: &Path,
     copy: &Path,
-    layout: &mut Layout,
+    layout: &mut Layout<'_>,
     scoped: bool,
 ) -> std::io::Result<()> {
     std::fs::create_dir(copy)?;
@@ -533,7 +538,7 @@ fn link_entries(
 /// the commit's. If that is a link with nothing behind it, because it led out of the repository or
 /// to what git does not track, it is made to lead where it does from the checkout. Either way it is
 /// laid out entry by entry (`link_entries`), or linked whole where it cannot be read so.
-fn link_modules(checkout: &Path, copy: &Path, layout: &mut Layout) -> std::io::Result<()> {
+fn link_modules(checkout: &Path, copy: &Path, layout: &mut Layout<'_>) -> std::io::Result<()> {
     let entry = copy.join("node_modules");
     let modules = match entry.symlink_metadata() {
         Ok(held) if !held.is_symlink() || entry.exists() => return Ok(()),
@@ -556,7 +561,11 @@ fn link_modules(checkout: &Path, copy: &Path, layout: &mut Layout) -> std::io::R
 /// Every folder of the laid-out tree, from the top: where the checkout has a `node_modules`
 /// beside one, so does the copy. A workspace keeps one in each of its packages, and git tracks
 /// none of them. Neither a `node_modules` the commit holds nor a link is gone into.
-fn link_every_modules(checkout: &Path, copy: &Path, layout: &mut Layout) -> std::io::Result<()> {
+fn link_every_modules(
+    checkout: &Path,
+    copy: &Path,
+    layout: &mut Layout<'_>,
+) -> std::io::Result<()> {
     link_modules(checkout, copy, layout)?;
     let mut folders = Vec::new();
     for one in std::fs::read_dir(copy)? {

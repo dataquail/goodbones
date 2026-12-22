@@ -10,7 +10,7 @@ use goodbones_core::modules::policy::domain::coverage_family::CoverageFamily;
 
 /// Where a ratchet is shown.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Place {
+pub(crate) enum Place {
     /// On the baseline file, at the entry.
     Baseline(String),
     /// On the manifest, at the `limits` key that states the floor or ceiling.
@@ -19,7 +19,7 @@ pub enum Place {
 
 /// One reason `check` fails that is no violation.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Ratchet {
+pub(crate) struct Ratchet {
     /// What the diagnostic is keyed by: `baseline:<entry>` or `limits.<kind>.<name>`.
     pub key: String,
     /// The diagnostic's code: `baseline` or `limits`.
@@ -80,7 +80,7 @@ fn limit(kind: &str, name: &str, message: String) -> Ratchet {
 }
 
 /// Every reason the outcome is not `ok` that is neither a violation nor an unresolved edge.
-pub fn ratchets_of(outcome: &CheckOutcome) -> Vec<Ratchet> {
+pub(crate) fn ratchets_of(outcome: &CheckOutcome) -> Vec<Ratchet> {
     let mut out: Vec<Ratchet> = outcome
         .report
         .stale

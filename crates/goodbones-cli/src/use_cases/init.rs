@@ -77,7 +77,7 @@ tree:
     children: {}
 "#;
 
-pub fn init_use_case(
+pub(crate) fn init_use_case(
     repo_root: &str,
     workspace: &dyn Workspace,
     writer: &dyn FileWriter,

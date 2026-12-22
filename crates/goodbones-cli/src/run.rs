@@ -49,7 +49,11 @@ fn infer(host: &Host<'_>, rest: &[String]) -> Result<(), CliFailure> {
 }
 
 /// `run(repoRoot, argv, configFilename)`.
-pub fn run(host: &Host<'_>, argv: &[String]) -> Result<(), CliFailure> {
+#[expect(
+    clippy::too_many_lines,
+    reason = "the verb dispatcher: one short arm per verb, each a use-case and its renderer"
+)]
+pub(crate) fn run(host: &Host<'_>, argv: &[String]) -> Result<(), CliFailure> {
     let (command, rest) = match argv.split_first() {
         Some((command, rest)) => (command.as_str(), rest),
         None => ("check", &[][..]),
@@ -159,6 +163,9 @@ pub fn run(host: &Host<'_>, argv: &[String]) -> Result<(), CliFailure> {
             } else {
                 verbs.objectives()?
             };
+            for remark in interface::campaigns::remarks(&answer) {
+                host.terminal.err(&remark);
+            }
             host.terminal
                 .out(&interface::campaigns::render(&answer, json));
             answer.failure().map_or(Ok(()), Err)

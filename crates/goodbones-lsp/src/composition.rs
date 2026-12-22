@@ -12,7 +12,7 @@ use crate::rust_pack::RustPack;
 use crate::sites::{Placed, SiteBinding, SiteEdge, SiteReader, Sites, Span};
 
 /// Everything the server is composed with.
-pub struct Composition<'a> {
+pub(crate) struct Composition<'a> {
     pub languages: &'a [&'a dyn Language],
     pub site_readers: &'a [&'a dyn SiteReader],
     /// The files the packs and the families read.
@@ -25,7 +25,7 @@ pub struct Composition<'a> {
 }
 
 /// The TypeScript pack's spans (#167), for the files the pack reads.
-pub struct TypescriptSites<'l> {
+pub(crate) struct TypescriptSites<'l> {
     pub language: &'l TypescriptLanguage,
 }
 

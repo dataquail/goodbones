@@ -8,7 +8,7 @@ use goodbones_core::ports::{FileSystem, Language};
 
 use crate::ports::{FileWriter, Terminal, Workspace};
 
-pub struct Host<'h> {
+pub(crate) struct Host<'h> {
     /// The working directory, absolute: the repository.
     pub repo_root: String,
     /// The language packs this bin is composed with. A policy walks only those its manifest

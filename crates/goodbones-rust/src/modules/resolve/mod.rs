@@ -91,7 +91,7 @@ impl RustModuleResolver {
                     DependencyTarget::Foreign(package) if package.replace('-', "_") == name => {
                         Some(one.target.clone())
                     }
-                    _ => None,
+                    DependencyTarget::InRepository(_) | DependencyTarget::Foreign(_) => None,
                 })
             })
     }

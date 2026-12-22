@@ -2,7 +2,7 @@
 
 use crate::interface::output::lines;
 
-pub fn render() -> String {
+pub(crate) fn render() -> String {
     lines(&[
         "wrote architecture.yaml.".to_owned(),
         String::new(),

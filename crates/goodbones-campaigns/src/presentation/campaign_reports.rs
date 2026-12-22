@@ -58,7 +58,37 @@ fn unrecorded_lines(campaign: &CampaignReport, out: &mut Vec<String>) {
     out.push(format!("  architecture objectives clear {}", campaign.id));
 }
 
-#[allow(clippy::too_many_lines)]
+/// The hits no ledger carries, each with the first place it fires, and the verb that records
+/// them.
+fn new_hit_lines(campaign: &CampaignReport, hits: &[PresentedHit<'_>], out: &mut Vec<String>) {
+    let id = &campaign.id;
+    out.push(String::new());
+    out.push(format!(
+        "campaign {id}: {} the ledger does not carry. Fix them, or record why the count may rise:",
+        count_s(campaign.new.len(), "new hit")
+    ));
+    // The first hit of each entry says what it is.
+    let mut first: HashMap<(&str, &str, &str), &PresentedHit<'_>> = HashMap::new();
+    for hit in hits {
+        first
+            .entry((hit.objective, hit.sector, hit.entry))
+            .or_insert(hit);
+    }
+    for one in &campaign.new {
+        out.push(at(one));
+        let hit = first.get(&(
+            one.objective.as_str(),
+            one.sector.as_str(),
+            one.entry.as_str(),
+        ));
+        out.extend(hit.map(|hit| format!("      {}: {}", hit.file, hit.message)));
+    }
+    out.push(String::new());
+    out.push(format!(
+        "  architecture objectives concede {id} --reason \"<why>\""
+    ));
+}
+
 fn campaign_lines(campaign: &CampaignReport, hits: &[PresentedHit<'_>]) -> Vec<String> {
     let id = &campaign.id;
     let mut out: Vec<String> = Vec::new();
@@ -112,33 +142,7 @@ fn campaign_lines(campaign: &CampaignReport, hits: &[PresentedHit<'_>]) -> Vec<S
         );
     }
     if !campaign.new.is_empty() && !campaign.missing_ledger {
-        say(
-            &mut out,
-            format!(
-                "campaign {id}: {} the ledger does not carry. Fix them, or record why the count may rise:",
-                count_s(campaign.new.len(), "new hit")
-            ),
-        );
-        // The first hit of each entry says what it is.
-        let mut first: HashMap<(&str, &str, &str), &PresentedHit<'_>> = HashMap::new();
-        for hit in hits {
-            first
-                .entry((hit.objective, hit.sector, hit.entry))
-                .or_insert(hit);
-        }
-        for one in &campaign.new {
-            out.push(at(one));
-            let hit = first.get(&(
-                one.objective.as_str(),
-                one.sector.as_str(),
-                one.entry.as_str(),
-            ));
-            out.extend(hit.map(|hit| format!("      {}: {}", hit.file, hit.message)));
-        }
-        say(
-            &mut out,
-            format!("  architecture objectives concede {id} --reason \"<why>\""),
-        );
+        new_hit_lines(campaign, hits, &mut out);
     }
     if !campaign.stale.is_empty() {
         say(

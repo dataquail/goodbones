@@ -116,7 +116,15 @@ impl CompiledDetector {
                 .flat_map(CompiledDetector::leaf_terms)
                 .collect(),
             CompiledDetector::Not(term) => term.leaf_terms(),
-            leaf => vec![leaf.kind()],
+            leaf @ (CompiledDetector::Path { .. }
+            | CompiledDetector::Imports { .. }
+            | CompiledDetector::Exports { .. }
+            | CompiledDetector::Members { .. }
+            | CompiledDetector::Requires(_)
+            | CompiledDetector::Content(_)
+            | CompiledDetector::Syntax { .. }
+            | CompiledDetector::Report(_)
+            | CompiledDetector::Fn(_)) => vec![leaf.kind()],
         }
     }
 
@@ -128,7 +136,14 @@ impl CompiledDetector {
             }
             CompiledDetector::Not(term) => term.report_specs(),
             CompiledDetector::Report(report) => vec![&report.spec],
-            _ => Vec::new(),
+            CompiledDetector::Path { .. }
+            | CompiledDetector::Imports { .. }
+            | CompiledDetector::Exports { .. }
+            | CompiledDetector::Members { .. }
+            | CompiledDetector::Requires(_)
+            | CompiledDetector::Content(_)
+            | CompiledDetector::Syntax { .. }
+            | CompiledDetector::Fn(_) => Vec::new(),
         }
     }
 
@@ -141,14 +156,23 @@ impl CompiledDetector {
                 .collect(),
             CompiledDetector::Not(term) => term.referenced_functions(),
             CompiledDetector::Fn(name) => vec![name.clone()],
-            _ => Vec::new(),
+            CompiledDetector::Path { .. }
+            | CompiledDetector::Imports { .. }
+            | CompiledDetector::Exports { .. }
+            | CompiledDetector::Members { .. }
+            | CompiledDetector::Requires(_)
+            | CompiledDetector::Content(_)
+            | CompiledDetector::Syntax { .. }
+            | CompiledDetector::Report(_) => Vec::new(),
         }
     }
 }
 
 /// `CompiledSectorTerm`.
-// Compiled once per load, so a variant's size costs nothing worth a box.
-#[allow(clippy::large_enum_variant)]
+#[expect(
+    clippy::large_enum_variant,
+    reason = "compiled once per load, so a variant's size costs nothing worth a box"
+)]
 #[derive(Debug, Clone)]
 pub enum CompiledSectorTerm {
     Has(CompiledDetector),
@@ -166,8 +190,10 @@ pub enum CompiledMeasureSource {
     Fn(CompiledDetector),
 }
 
-// Compiled once per load, so a variant's size costs nothing worth a box.
-#[allow(clippy::large_enum_variant)]
+#[expect(
+    clippy::large_enum_variant,
+    reason = "compiled once per load, so a variant's size costs nothing worth a box"
+)]
 #[derive(Debug, Clone)]
 pub enum CompiledMeasure {
     Sum(CompiledMeasureSource),
@@ -252,25 +278,25 @@ impl CompiledObjective {
 
     /// `measureDetectorsOf`: the detectors a scalar objective reads a file through.
     pub fn measure_detectors(&self) -> Vec<&CompiledDetector> {
-        self.measure
-            .as_ref()
-            .map(|measure| {
-                measure
-                    .sources()
-                    .into_iter()
-                    .filter_map(|source| match source {
-                        CompiledMeasureSource::Report(detect)
-                        | CompiledMeasureSource::Fn(detect) => Some(detect),
-                        _ => None,
-                    })
-                    .collect()
-            })
-            .unwrap_or_default()
+        self.measure.as_ref().map_or_default(|measure| {
+            measure
+                .sources()
+                .into_iter()
+                .filter_map(|source| match source {
+                    CompiledMeasureSource::Report(detect) | CompiledMeasureSource::Fn(detect) => {
+                        Some(detect)
+                    }
+                    CompiledMeasureSource::Lines | CompiledMeasureSource::Files => None,
+                })
+                .collect()
+        })
     }
 }
 
-// Compiled once per load, so a variant's size costs nothing worth a box.
-#[allow(clippy::large_enum_variant)]
+#[expect(
+    clippy::large_enum_variant,
+    reason = "compiled once per load, so a variant's size costs nothing worth a box"
+)]
 #[derive(Debug, Clone)]
 pub enum CompiledPerimeter {
     File,

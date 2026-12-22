@@ -91,7 +91,7 @@ impl FactsSource for FactsCache<'_, '_> {
         let parse = |text: &str| self.policy.extractor().facts_of(file, text);
         let facts = Rc::new(match held {
             Some(text) => parse(&text),
-            None => self.read(file).as_deref().map(parse).unwrap_or_default(),
+            None => self.read(file).as_deref().map_or_default(parse),
         });
         self.parsed
             .borrow_mut()

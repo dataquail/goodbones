@@ -38,7 +38,7 @@ use crate::load::read_ledgers::read_ledgers;
 use crate::modules::detectors::domain::compile::{
     CompiledCampaign, CompiledDetector, CompiledPerimeter, compile_campaigns,
 };
-use crate::modules::detectors::domain::probes::campaigns_failing_their_probe;
+use crate::modules::detectors::domain::probes::{FailedProbe, campaigns_failing_their_probe};
 use crate::modules::ledgers::domain::ports::clients::MeasureCommandsClient;
 use crate::modules::ledgers::domain::ports::repositories::LedgerRepositories;
 use crate::modules::ledgers::infrastructure::repositories::live::{
@@ -63,6 +63,64 @@ pub struct CampaignsExtension {
 }
 
 impl CampaignsExtension {
+    /// A `syntax` term needs a grammar for the language of every probe it is proven on. The
+    /// refusal is worded for this engine: the oracle's names the npm package that carries its
+    /// matcher, and there is nothing to install beside this bin.
+    fn every_syntax_has_a_grammar(
+        &self,
+        config_path: &str,
+        campaign_rules: &[CompiledCampaign],
+        context: &ExtensionContext<'_, '_, '_>,
+    ) -> Result<(), LoadError> {
+        let mut syntaxless: Vec<String> = Vec::new();
+        for rule in campaign_rules {
+            let mut named: Vec<(String, Option<&CompiledDetector>, &Probes)> = rule
+                .objectives
+                .iter()
+                .map(|objective| {
+                    (
+                        objective.name.clone(),
+                        objective.detector(),
+                        &objective.probes,
+                    )
+                })
+                .collect();
+            if let Some(CompiledPerimeter::Match { detect, probes, .. }) = &rule.perimeter {
+                named.push((format!("{}/perimeter", rule.name), Some(detect), probes));
+            }
+            for (name, detect, probes) in named {
+                let Some(detect) = detect else {
+                    continue;
+                };
+                if !detect.leaf_terms().contains(&"syntax") {
+                    continue;
+                }
+                for probe in probes.fires.iter().chain(&probes.ignores) {
+                    let path = text_of(probe, "path").unwrap_or("");
+                    let Some(language) = context.capabilities.language_of(path) else {
+                        continue;
+                    };
+                    if matcher_in(&self.matchers, language.id()).is_none() {
+                        syntaxless.push(format!(
+                            "{name} ({path}: no {} grammar is compiled in)",
+                            language.id()
+                        ));
+                    }
+                }
+            }
+        }
+        if !syntaxless.is_empty() {
+            return Err(refused(
+                config_path,
+                format!(
+                    "these campaigns hold a `syntax` term for a language this engine has no grammar for: {}. Write the detector without it.",
+                    unique(syntaxless).join(", ")
+                ),
+            ));
+        }
+        Ok(())
+    }
+
     pub fn new() -> Self {
         Self::default()
     }
@@ -117,8 +175,63 @@ fn refused(config_path: &str, detail: String) -> LoadError {
     })
 }
 
+/// An `endState` is compiled and probed once, at an abstract root: the rules of each that do
+/// not report their own probe.
+fn end_state_failures(
+    config_path: &str,
+    campaign_rules: &[CompiledCampaign],
+    lower_context: &LowerContext<'_>,
+    context: &ExtensionContext<'_, '_, '_>,
+) -> Result<Vec<String>, LoadError> {
+    let mut end_state_failures: Vec<String> = Vec::new();
+    for rule in campaign_rules {
+        for phase in &rule.phases {
+            let Some(tree) = &phase.end_state else {
+                continue;
+            };
+            let lowered_end = lower_end_state(
+                tree,
+                END_STATE_ROOT,
+                &[],
+                lower_context,
+                &IndexMap::new(),
+            )
+            .map_err(|cause| {
+                refused(
+                    config_path,
+                    format!(
+                        "campaign \"{}\" phase \"{}\": its endState does not lower: Error: {}",
+                        rule.id, phase.id, cause.0
+                    ),
+                )
+            })?;
+            let imports = compile_import_rules(&lowered_end.imports)?;
+            let exports = compile_export_rules(&lowered_end.exports)?;
+            let members = compile_member_rules(&lowered_end.members)?;
+            let surface = compile_surface_rules(&lowered_end.surface)?;
+            let structure = compile_structure(&lowered_end.structure)?;
+            let label = |name: &str| format!("{}/{}/endState {name}", rule.name, phase.id);
+            for one in rules_failing_their_probe(&imports) {
+                end_state_failures.push(label(&one.name));
+            }
+            for one in export_rules_failing_their_probe(&exports, context.extractor) {
+                end_state_failures.push(label(&one.name));
+            }
+            for one in member_rules_failing_their_probe(&members, context.extractor) {
+                end_state_failures.push(label(&one.name));
+            }
+            for one in surface_rules_failing_their_probe(&surface, context.extractor) {
+                end_state_failures.push(label(&one.name));
+            }
+            for one in structure_rules_failing_their_probe(&structure) {
+                end_state_failures.push(label(&one));
+            }
+        }
+    }
+    Ok(end_state_failures)
+}
+
 impl PolicyExtension for CampaignsExtension {
-    #[allow(clippy::too_many_lines)]
     fn load(&self, context: &ExtensionContext<'_, '_, '_>) -> Result<LoadedExtension, LoadError> {
         let config_path = context.config_path;
         let empty = CampaignsSpec::default();
@@ -192,102 +305,10 @@ impl PolicyExtension for CampaignsExtension {
             ));
         }
 
-        // A `syntax` term needs a grammar for the language of every probe it is proven on. The
-        // refusal is worded for this engine: the oracle's names the npm package that carries its
-        // matcher, and there is nothing to install beside this bin.
-        let mut syntaxless: Vec<String> = Vec::new();
-        for rule in &campaign_rules {
-            let mut named: Vec<(String, Option<&CompiledDetector>, &Probes)> = rule
-                .objectives
-                .iter()
-                .map(|objective| {
-                    (
-                        objective.name.clone(),
-                        objective.detector(),
-                        &objective.probes,
-                    )
-                })
-                .collect();
-            if let Some(CompiledPerimeter::Match { detect, probes, .. }) = &rule.perimeter {
-                named.push((format!("{}/perimeter", rule.name), Some(detect), probes));
-            }
-            for (name, detect, probes) in named {
-                let Some(detect) = detect else {
-                    continue;
-                };
-                if !detect.leaf_terms().contains(&"syntax") {
-                    continue;
-                }
-                for probe in probes.fires.iter().chain(&probes.ignores) {
-                    let path = text_of(probe, "path").unwrap_or("");
-                    let Some(language) = context.capabilities.language_of(path) else {
-                        continue;
-                    };
-                    if matcher_in(&self.matchers, language.id()).is_none() {
-                        syntaxless.push(format!(
-                            "{name} ({path}: no {} grammar is compiled in)",
-                            language.id()
-                        ));
-                    }
-                }
-            }
-        }
-        if !syntaxless.is_empty() {
-            return Err(refused(
-                config_path,
-                format!(
-                    "these campaigns hold a `syntax` term for a language this engine has no grammar for: {}. Write the detector without it.",
-                    unique(syntaxless).join(", ")
-                ),
-            ));
-        }
+        self.every_syntax_has_a_grammar(config_path, &campaign_rules, context)?;
 
-        // An `endState` is compiled and probed once, at an abstract root.
-        let mut end_state_failures: Vec<String> = Vec::new();
-        for rule in &campaign_rules {
-            for phase in &rule.phases {
-                let Some(tree) = &phase.end_state else {
-                    continue;
-                };
-                let lowered_end = lower_end_state(
-                    tree,
-                    END_STATE_ROOT,
-                    &[],
-                    &lower_context,
-                    &no_aliases,
-                )
-                .map_err(|cause| {
-                    refused(
-                        config_path,
-                        format!(
-                            "campaign \"{}\" phase \"{}\": its endState does not lower: Error: {}",
-                            rule.id, phase.id, cause.0
-                        ),
-                    )
-                })?;
-                let imports = compile_import_rules(&lowered_end.imports)?;
-                let exports = compile_export_rules(&lowered_end.exports)?;
-                let members = compile_member_rules(&lowered_end.members)?;
-                let surface = compile_surface_rules(&lowered_end.surface)?;
-                let structure = compile_structure(&lowered_end.structure)?;
-                let label = |name: &str| format!("{}/{}/endState {name}", rule.name, phase.id);
-                for one in rules_failing_their_probe(&imports) {
-                    end_state_failures.push(label(&one.name));
-                }
-                for one in export_rules_failing_their_probe(&exports, context.extractor) {
-                    end_state_failures.push(label(&one.name));
-                }
-                for one in member_rules_failing_their_probe(&members, context.extractor) {
-                    end_state_failures.push(label(&one.name));
-                }
-                for one in surface_rules_failing_their_probe(&surface, context.extractor) {
-                    end_state_failures.push(label(&one.name));
-                }
-                for one in structure_rules_failing_their_probe(&structure) {
-                    end_state_failures.push(label(&one));
-                }
-            }
-        }
+        let end_state_failures =
+            end_state_failures(config_path, &campaign_rules, &lower_context, context)?;
 
         let capabilities = context.capabilities;
         let matchers: &[(String, Rc<dyn SyntaxMatcher>)] = &self.matchers;
@@ -304,7 +325,7 @@ impl PolicyExtension for CampaignsExtension {
         )
         .map_err(|error| LoadError::Thrown(error.to_string()))?
         .iter()
-        .map(|failed| failed.sentence())
+        .map(FailedProbe::sentence)
         .collect();
         vacuous.extend(end_state_failures);
 

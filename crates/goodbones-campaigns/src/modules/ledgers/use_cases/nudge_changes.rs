@@ -265,7 +265,6 @@ struct Judgement {
     direction: Direction,
 }
 
-#[allow(clippy::cast_precision_loss)]
 fn size(n: usize) -> f64 {
     n as f64
 }
@@ -482,7 +481,7 @@ impl<'n> Campaign<'n> {
                         .collect()
                 };
                 let against = reconcile_entries(&unique, &entries, objective.unit);
-                let carried = reconciled.map(|one| one.ledgered).unwrap_or_default();
+                let carried = reconciled.map_or_default(|one| one.ledgered);
                 let (receipted, unrecorded): (Vec<String>, Vec<String>) = against
                     .unrecorded
                     .into_iter()

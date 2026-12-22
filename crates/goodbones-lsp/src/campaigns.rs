@@ -24,10 +24,10 @@ use crate::programs::{Asked, Programs};
 use crate::scripts::Scripts;
 
 /// The family's manifest key.
-pub const CAMPAIGNS: &str = "campaigns";
+pub(crate) const CAMPAIGNS: &str = "campaigns";
 
 /// What this host composes the family with, for as long as the server lives.
-pub struct CampaignsHost {
+pub(crate) struct CampaignsHost {
     pub programs: Rc<Programs>,
     pub scripts: Rc<Scripts>,
     matcher: Rc<
@@ -40,7 +40,7 @@ pub struct CampaignsHost {
 }
 
 impl CampaignsHost {
-    pub fn new(repo_root: &str, runs_commands: bool, scripts: Scripts) -> Self {
+    pub(crate) fn new(repo_root: &str, runs_commands: bool, scripts: Scripts) -> Self {
         Self {
             programs: Rc::new(Programs::new(repo_root)),
             scripts: Rc::new(scripts),
@@ -51,7 +51,7 @@ impl CampaignsHost {
 
     /// The family as a policy is loaded with it. Each load composes it again over the same
     /// programs, scripts and matcher, which hold what they know across loads.
-    pub fn extension(&self) -> CampaignsExtension {
+    pub(crate) fn extension(&self) -> CampaignsExtension {
         CampaignsExtension::new()
             .with_reports(Rc::clone(&self.programs) as Rc<_>)
             .with_commands(Rc::clone(&self.programs) as Rc<_>)
@@ -61,7 +61,7 @@ impl CampaignsHost {
 }
 
 /// A policy's campaigns, by when they can be judged.
-pub struct Split {
+pub(crate) struct Split {
     /// At every evaluation, over the text as typed: the files alone answer these.
     pub typed: CampaignPolicy,
     /// Each on its own: what it asks may not have answered yet.
@@ -73,7 +73,7 @@ pub struct Split {
 }
 
 /// One campaign that asks other programs, or a function the repository writes.
-pub struct Apart {
+pub(crate) struct Apart {
     pub id: String,
     /// The family, with this campaign alone.
     pub policy: CampaignPolicy,
@@ -83,7 +83,7 @@ pub struct Apart {
 
 impl Apart {
     /// Whether it is judged over the files as saved, which is what the programs it asks read.
-    pub fn reads_what_is_saved(&self) -> bool {
+    pub(crate) fn reads_what_is_saved(&self) -> bool {
         !self.asked.is_empty()
     }
 }
@@ -113,7 +113,7 @@ fn part(family: &CampaignPolicy, keep: impl Fn(&CompiledCampaign) -> bool) -> Ca
 }
 
 impl Split {
-    pub fn of(family: &CampaignPolicy, runs_commands: bool) -> Self {
+    pub(crate) fn of(family: &CampaignPolicy, runs_commands: bool) -> Self {
         let asked_by = |rule: &CompiledCampaign| Asked::by(std::slice::from_ref(rule));
         let is_withheld =
             |rule: &CompiledCampaign| !runs_commands && !asked_by(rule).commands().is_empty();
@@ -151,14 +151,14 @@ impl Split {
     }
 
     /// The campaigns that are judged, whenever each is.
-    pub fn judged(&self) -> impl Iterator<Item = &CampaignPolicy> {
+    pub(crate) fn judged(&self) -> impl Iterator<Item = &CampaignPolicy> {
         std::iter::once(&self.typed).chain(self.apart.iter().map(|one| &one.policy))
     }
 }
 
 /// Where the ledgers of a manifest's campaigns are, repo-relative, read off the manifest's value
 /// so that it is known while a ledger is what keeps the policy from loading.
-pub fn ledger_dir_of(manifest: &Value) -> Option<String> {
+pub(crate) fn ledger_dir_of(manifest: &Value) -> Option<String> {
     let keys = manifest.as_object()?;
     keys.get(CAMPAIGNS)?;
     Some(
@@ -170,7 +170,7 @@ pub fn ledger_dir_of(manifest: &Value) -> Option<String> {
 }
 
 /// What `check` prints of one campaign.
-pub struct Said {
+pub(crate) struct Said {
     pub campaign: String,
     /// `check` fails for it.
     pub fails: bool,
@@ -179,7 +179,7 @@ pub struct Said {
 
 /// Each campaign `check` has something to say of beside its hits: a stale or unrecorded ledger
 /// entry, a file in two sectors, a number past its record, a notice.
-pub fn said_of(reported: &ReportedCampaigns<'_>) -> Vec<Said> {
+pub(crate) fn said_of(reported: &ReportedCampaigns<'_>) -> Vec<Said> {
     reported
         .reports
         .iter()

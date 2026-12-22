@@ -33,7 +33,7 @@ pub fn compile_patterns(
 }
 
 pub fn sources_of(patterns: Option<&PatternList>) -> Vec<String> {
-    patterns.map(PatternList::sources).unwrap_or_default()
+    patterns.map_or_default(PatternList::sources)
 }
 
 /// `$1`–`$9`, as the target patterns write a capture of the importer.
@@ -48,12 +48,11 @@ fn replace_backreferences(pattern: &str, with: &dyn Fn(usize) -> Option<String>)
                 .and_then(|next| next.to_digit(10))
                 .filter(|digit| *digit > 0)
         {
-            match with(digit as usize) {
-                Some(text) => out.push_str(&text),
-                None => {
-                    out.push('$');
-                    out.push(chars.get(at + 1).copied().unwrap_or_default());
-                }
+            if let Some(text) = with(digit as usize) {
+                out.push_str(&text);
+            } else {
+                out.push('$');
+                out.push(chars.get(at + 1).copied().unwrap_or_default());
             }
             at += 2;
             continue;
@@ -151,5 +150,5 @@ pub fn target_allowed(
     if !to.is_empty() && !matches_any(to, captures, target) {
         return false;
     }
-    !(!to_not.is_empty() && matches_any(to_not, captures, target))
+    to_not.is_empty() || !matches_any(to_not, captures, target)
 }

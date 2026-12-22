@@ -160,7 +160,9 @@ impl JsEngine {
                 self.state.borrow_mut().modules.insert(real, id);
                 Ok(id)
             }
-            _ => Err(JsError::Stopped(what)),
+            Done::Exported(_) | Done::Manifest(..) | Done::Answered(_) => {
+                Err(JsError::Stopped(what))
+            }
         }
     }
 
@@ -179,7 +181,9 @@ impl JsEngine {
                 }
                 Ok(found)
             }
-            _ => Err(JsError::Stopped(what)),
+            Done::Imported(_) | Done::Manifest(..) | Done::Answered(_) => {
+                Err(JsError::Stopped(what))
+            }
         }
     }
 
@@ -244,7 +248,9 @@ impl JsEngine {
         };
         match self.ask(job, &what, &entry)? {
             Done::Answered(answer) => Ok(answer),
-            _ => Err(JsError::Stopped(what)),
+            Done::Imported(_) | Done::Exported(_) | Done::Manifest(..) => {
+                Err(JsError::Stopped(what))
+            }
         }
     }
 
@@ -264,8 +270,7 @@ impl JsEngine {
             .modules
             .iter()
             .find(|(_, id)| **id == module)
-            .map(|(real, _)| real.clone())
-            .unwrap_or_default()
+            .map_or_default(|(real, _)| real.clone())
     }
 
     fn refuse_failed(&self) -> Result<(), JsError> {
@@ -296,9 +301,9 @@ impl JsEngine {
             .name("goodbones-js".to_owned())
             .stack_size(THREAD_STACK_BYTES)
             .spawn(move || {
-                // Held until the module, and all that is left of it, is gone.
-                let _token = token;
                 run(setup, &jobs_in, &done_out);
+                // Held until the module, and all that is left of it, is gone.
+                drop(token);
             })
             .map_err(|error| JsError::Stopped(format!("its thread: {error}")))?;
         state.thread = Some(Thread { jobs, done, alive });
@@ -384,7 +389,9 @@ impl ModuleReader for JsEngine {
                 }
                 Ok(read)
             }
-            _ => Err(JsError::Stopped(what).to_string()),
+            Done::Imported(_) | Done::Exported(_) | Done::Answered(_) => {
+                Err(JsError::Stopped(what).to_string())
+            }
         }
     }
 }

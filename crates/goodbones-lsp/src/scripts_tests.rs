@@ -77,7 +77,7 @@ fn waits(client: &Client, root: &Path) -> bool {
 /// or when a test says so. So a module is held for as long as a test means it to be and runs out
 /// of time where it means it to, and one that is well never does, however slow the machine.
 /// Nothing interrupts a module that is held: out of time there, it leaves its thread stuck.
-pub struct Gate {
+pub(crate) struct Gate {
     state: Mutex<Comings>,
     moved: Condvar,
 }
@@ -106,40 +106,40 @@ impl Gate {
     }
 
     /// Holds whoever comes, for no time at all.
-    pub fn shut() -> Arc<Self> {
+    pub(crate) fn shut() -> Arc<Self> {
         Self::new(Some(0), false)
     }
 
     /// Holds whoever comes until after their time.
-    pub fn stuck() -> Arc<Self> {
+    pub(crate) fn stuck() -> Arc<Self> {
         Self::new(Some(0), true)
     }
 
     /// Lets whoever comes go on, with no time left.
-    pub fn late() -> Arc<Self> {
+    pub(crate) fn late() -> Arc<Self> {
         Self::new(None, true)
     }
 
-    pub fn come(&self) -> usize {
+    pub(crate) fn come(&self) -> usize {
         self.state.lock().unwrap().come
     }
 
     /// Whoever is there goes on, and whoever comes is as if it were not there.
-    pub fn open(&self) {
+    pub(crate) fn open(&self) {
         let mut state = self.state.lock().unwrap();
         state.may = None;
         state.costs_their_time = false;
         self.moved.notify_all();
     }
 
-    pub fn let_one_through(&self) {
+    pub(crate) fn let_one_through(&self) {
         let mut state = self.state.lock().unwrap();
         state.may = state.may.map(|may| may + 1);
         self.moved.notify_all();
     }
 
     /// Whoever runs is out of time.
-    pub fn time_passes(&self) {
+    pub(crate) fn time_passes(&self) {
         self.state.lock().unwrap().now += FOREVER * 2;
     }
 }

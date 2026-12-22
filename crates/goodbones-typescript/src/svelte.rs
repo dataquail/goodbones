@@ -23,7 +23,7 @@ fn is_word(c: char) -> bool {
     c.is_ascii_alphanumeric() || c == '_'
 }
 
-/// A JavaScript `\s`: WhiteSpace and LineTerminator.
+/// A JavaScript `\s`: `WhiteSpace` and `LineTerminator`.
 fn is_js_space(c: char) -> bool {
     matches!(
         c,

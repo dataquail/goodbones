@@ -94,7 +94,7 @@ fn renames(line: &str, name: &str) -> bool {
 /// Where a `Cargo.toml` says what a finding is about: each entry taking the dependency the
 /// subject names (`serde`, or `serde/derive` for a feature of it), else the package's name when it
 /// is the subject. Nothing for a finding about the manifest as a whole.
-pub fn spots(text: &str, subject: Option<&str>) -> Vec<Span> {
+pub(crate) fn spots(text: &str, subject: Option<&str>) -> Vec<Span> {
     let Some(name) = subject
         .and_then(|one| one.split('/').next())
         .filter(|one| !one.is_empty())

@@ -293,7 +293,10 @@ fn prelude_of<'js>(
 }
 
 /// A position as the matcher's integers: the cast saturates, and the number is finite.
-#[allow(clippy::cast_possible_truncation)]
+#[expect(
+    clippy::cast_possible_truncation,
+    reason = "`Math.floor` of a JavaScript number; `as` saturates past i64, which no bound reaches"
+)]
 fn whole(value: f64) -> i64 {
     value.floor() as i64
 }

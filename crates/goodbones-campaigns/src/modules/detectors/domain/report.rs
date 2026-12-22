@@ -159,8 +159,7 @@ fn parse_tsc(text: &str, repo_root: &str) -> Vec<Diagnostic> {
 fn units_of(value: Option<&Json>) -> Vec<u16> {
     value
         .and_then(Json::as_str)
-        .map(report_json::units_of)
-        .unwrap_or_default()
+        .map_or_default(report_json::units_of)
 }
 
 /// A JSON string as text: half a surrogate pair is U+FFFD, as Node writes it to a file.

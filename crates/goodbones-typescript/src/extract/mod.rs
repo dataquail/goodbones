@@ -12,7 +12,7 @@ use oxc_parser::{ParseOptions, Parser, ParserReturn};
 use oxc_span::SourceType;
 
 pub use facts::{EdgeForm, ReadBinding, ReadEdge, ReadExportSite, ReadFacts, ReadMemberSite};
-pub use read::read_program;
+pub(crate) use read::read_program;
 
 use crate::svelte::{is_svelte_component, script_of_svelte_component};
 

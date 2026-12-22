@@ -41,14 +41,20 @@ pub fn text_of<'v>(value: &'v Value, key: &str) -> Option<&'v str> {
 pub fn number_of(value: &Value, key: &str) -> Option<f64> {
     match field(value, key) {
         Some(Value::Number(number)) => Some(*number),
-        _ => None,
+        Some(
+            Value::Null | Value::Bool(_) | Value::String(_) | Value::Array(_) | Value::Object(_),
+        )
+        | None => None,
     }
 }
 
 pub fn bool_of(value: &Value, key: &str) -> Option<bool> {
     match field(value, key) {
         Some(Value::Bool(one)) => Some(*one),
-        _ => None,
+        Some(
+            Value::Null | Value::Number(_) | Value::String(_) | Value::Array(_) | Value::Object(_),
+        )
+        | None => None,
     }
 }
 

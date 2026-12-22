@@ -33,7 +33,10 @@ pub fn now_of(pinned: Option<&str>, clock: f64) -> Result<f64, NowInvalid> {
 
 /// `new Date(ms).toISOString().slice(0, 10)`: the UTC date of an instant.
 pub fn iso_date(ms: f64) -> String {
-    #[allow(clippy::cast_possible_truncation)]
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "`as` saturates, so a day count past i64 is clamped rather than wrapped; an instant past a valid date is not yet refused (#268)"
+    )]
     let days = (ms / 86_400_000.0).floor() as i64;
     civil_from_days(days)
 }
@@ -41,7 +44,10 @@ pub fn iso_date(ms: f64) -> String {
 /// `new Date(ms).toISOString()`: an instant to the millisecond, in UTC. A year past 9999 or
 /// before 0 is written with its sign and six digits, as JavaScript writes it.
 pub fn iso_instant(ms: f64) -> String {
-    #[allow(clippy::cast_possible_truncation)]
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "`as` saturates, so milliseconds past i64 are clamped rather than wrapped; an instant past a valid date is not yet refused (#268)"
+    )]
     let whole = ms.trunc() as i64;
     let date = civil_from_days(whole.div_euclid(86_400_000));
     let date = match date.split_once('-') {
@@ -179,7 +185,12 @@ impl Token {
     fn number(self) -> i64 {
         match self {
             Self::Number { value, .. } => value,
-            _ => 0,
+            Self::Invalid
+            | Self::Unknown
+            | Self::EndOfInput
+            | Self::WhiteSpace
+            | Self::Symbol(_)
+            | Self::Keyword { .. } => 0,
         }
     }
     fn is_symbol(self, symbol: u8) -> bool {
@@ -743,7 +754,12 @@ fn parse_fields(text: &str) -> Option<Fields> {
                         scanner.next();
                         (value, length)
                     }
-                    _ => (0, 0),
+                    Token::Invalid
+                    | Token::Unknown
+                    | Token::EndOfInput
+                    | Token::WhiteSpace
+                    | Token::Symbol(_)
+                    | Token::Keyword { .. } => (0, 0),
                 };
                 has_read_number = true;
                 if scanner.peek().is_symbol(b':') {
@@ -762,7 +778,11 @@ fn parse_fields(text: &str) -> Option<Fields> {
             _ if (token.is_ascii_sign() || token.is_symbol(b')')) && has_read_number => {
                 return None;
             }
-            _ => {}
+            Token::Invalid
+            | Token::Unknown
+            | Token::EndOfInput
+            | Token::WhiteSpace
+            | Token::Symbol(_) => {}
         }
         token = scanner.next();
     }
@@ -780,9 +800,7 @@ pub fn parse_date(text: &str) -> Option<f64> {
     // the next month.
     let year = year + month.div_euclid(12);
     let month = month.rem_euclid(12);
-    #[allow(clippy::cast_precision_loss)]
     let days = (days_from_civil(year, month + 1, 1) + day - 1) as f64;
-    #[allow(clippy::cast_precision_loss)]
     let date = days * 86_400_000.0 + time as f64 - offset.unwrap_or(0) as f64 * 1000.0;
     // `TimeClip`.
     (date.abs() <= 8.64e15).then_some(date + 0.0)

@@ -197,6 +197,8 @@ epic #273: what it supersedes in ADR 3, and where things live. Read both before 
     `pnpm install` first. A plain `cargo build` does not.
   - _The page's rules_: the two browsers name their own folder and `lib/model.ts`, and
     `Browser.tsx` alone names `lib/data.ts`, which alone may call `fetch`.
+  - _One campaign_, `domain-functions-under-the-ceiling` (#272), with its ledger in
+    `.architecture-campaigns/`. It counts files, not functions.
   - _A file or a tier_ is a key in its crate's `architecture.yaml`, with an `imports` allowlist of
     what it names today: an allowance nothing uses fails the run. A child's `imports` adds to its
     ancestors'. A `use_cases/` file takes `one-use-case`, a port `port-is-a-trait`, and a

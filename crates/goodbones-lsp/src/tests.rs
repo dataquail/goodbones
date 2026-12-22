@@ -923,7 +923,7 @@ fn publishes_what_check_reports_over_this_repository_in_both_its_languages() {
         .join("../..")
         .canonicalize()
         .unwrap();
-    for folder in ["crates", "browser"] {
+    for folder in ["crates", "browser", ".architecture-campaigns"] {
         copy_of_sources(&workspace.join(folder), &root.join(folder));
     }
     for file in [
@@ -982,7 +982,16 @@ fn publishes_what_check_reports_over_this_repository_in_both_its_languages() {
             watched(client, &root, file, FileChangeType::DELETED);
         }
         client.sync();
-        let said: Vec<_> = client.diagnostics.values().flatten().collect();
+        // But for what the ledger of a campaign holds, which is owed and no finding.
+        let said: Vec<_> = client
+            .diagnostics
+            .values()
+            .flatten()
+            .filter(|one| {
+                !matches!(&one.code, Some(lsp_types::NumberOrString::String(rule))
+                    if rule.starts_with("campaign/") && one.severity != Some(DiagnosticSeverity::ERROR))
+            })
+            .collect();
         assert!(said.is_empty(), "{said:?}");
     });
 }

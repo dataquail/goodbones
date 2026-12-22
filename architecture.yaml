@@ -28,6 +28,9 @@
 
 # It states no `baseline`, so none can be written: a fault is fixed, or allowed beside its reason.
 
+# One folder a campaign: its plan, its sectors and its ledgers.
+ledger: .architecture-campaigns
+
 resolve:
   scopes:
     # First, because the first scope that matches a file is the one that reads it, and the Rust one
@@ -262,3 +265,24 @@ tree:
       "goodbones-cli/": { include: crates/goodbones-cli/architecture.yaml }
       "goodbones-lsp/": { include: crates/goodbones-lsp/architecture.yaml }
   "browser/": { include: browser/architecture.yaml }
+
+campaigns:
+  domain-functions-under-the-ceiling:
+    title: No function of a domain is excused from the length ceiling
+    why: "A function clippy is told to let run past 120 lines is a rule no one can review whole. The ledger counts files, not functions: a second one in a file already listed does not show."
+    how: "Split it along its own seams, one function per node key or per term family, with no change of behaviour (#272), then delete the `expect` and run `goodbones objectives clear domain-functions-under-the-ceiling crates browser`. When none is left, delete the campaign."
+    owner: "@dataquail"
+    scope: "crates/*/src/modules/*/domain/**"
+    objectives:
+      too-many-lines-expected:
+        intent: "Each `expect` of `clippy::too_many_lines` in a domain is a function past the ceiling."
+        holdout: file
+        # A `syntax` term would name the function, and Rust has none yet (#202).
+        match: { content: { regex: "clippy::too_many_lines" } }
+        probes:
+          fires:
+            - path: crates/goodbones-core/src/modules/manifest/domain/zzprobe.rs
+              source: '#[expect(clippy::too_many_lines, reason = "x")] fn f() {}'
+          ignores:
+            - path: crates/goodbones-core/src/modules/manifest/domain/zzprobe.rs
+              source: "fn f() {}"

@@ -13,11 +13,11 @@ use crate::ports::{FileWriter, Workspace};
 
 /// The file migrated from, by name.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Migrated {
+pub(crate) struct Migrated {
     pub from: String,
 }
 
-pub fn migrate_use_case(
+pub(crate) fn migrate_use_case(
     repo_root: &str,
     from: &str,
     file_system: &dyn FileSystem,

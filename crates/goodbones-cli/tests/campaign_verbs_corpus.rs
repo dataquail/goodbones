@@ -2,8 +2,10 @@
 //! (`scripts/rust-parity/dump-campaign-verbs.mjs`, and `dump-nudge.mjs` over git repositories): the exit code and stderr, the `--json`
 //! documents as values, the text byte for byte, and every file written or removed, byte for byte.
 #![forbid(unsafe_code)]
-// An integration test is all helpers, which clippy's test exemptions do not reach.
-#![allow(clippy::unwrap_used, clippy::indexing_slicing, clippy::panic)]
+#![expect(
+    clippy::unwrap_used,
+    reason = "an integration test's helpers are outside a `#[test]`, which clippy.toml's exemptions do not reach"
+)]
 
 use std::collections::BTreeMap;
 use std::path::Path;

@@ -163,6 +163,10 @@ pub fn use_leaves(tree: &UseTree, prefix: &[String], lines: &LineTable, out: &mu
 }
 
 /// The scope a run of items opens, items under `#[cfg(test)]` left out (they are not read).
+#[expect(
+    clippy::wildcard_enum_match_arm,
+    reason = "syn's syntax tree is `#[non_exhaustive]`: only the kinds that carry a fact are named"
+)]
 pub fn scope_of<'i>(
     items: impl Iterator<Item = &'i Item>,
     module: Option<Vec<String>>,

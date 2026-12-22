@@ -1,7 +1,5 @@
 //! A module that timed out runs again once any file of the manifest changes, one it includes too.
 #![forbid(unsafe_code)]
-// An integration test is all helpers, which clippy's test exemptions do not reach.
-#![allow(clippy::unwrap_used, clippy::panic)]
 
 use std::rc::Rc;
 use std::sync::Arc;
@@ -29,7 +27,7 @@ fn an_edit_to_an_included_file_lets_a_module_that_timed_out_run_again() {
     let file_system = FileSystemLive::new(&root);
     let attempt = || {
         let mut options = JsOptions::live(&root, None).with_quarantine(&quarantine);
-        options.console = console.clone();
+        options.console = Arc::<ConsoleFake>::clone(&console);
         options.bounds.call_timeout = Duration::from_millis(300);
         let functions = CampaignFunctionsLive::new(Rc::new(JsEngine::new(options)));
         let import =

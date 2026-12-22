@@ -64,7 +64,7 @@ pub fn governs(rule: &CompiledMemberRule, site: &MemberSite) -> bool {
     if !rule.match_.is_empty() && !any_matches(&rule.match_, &site.name) {
         return false;
     }
-    !(!rule.match_not.is_empty() && any_matches(&rule.match_not, &site.name))
+    rule.match_not.is_empty() || !any_matches(&rule.match_not, &site.name)
 }
 
 /// Whether the rule reports this site.

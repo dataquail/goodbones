@@ -478,7 +478,7 @@ fn legacy_campaigns_issue(campaigns: Option<&Value>) -> Option<String> {
                 )
             })
         }),
-        _ => None,
+        Value::Null | Value::Bool(_) | Value::Number(_) | Value::String(_) => None,
     }
 }
 

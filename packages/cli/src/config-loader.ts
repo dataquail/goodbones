@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import * as path from "node:path";
 
 import {
@@ -7,6 +8,7 @@ import {
   type Language,
   loadPolicy,
   makeFileSystemLive,
+  MANIFEST_FILENAMES,
   type PatternInvalid,
   readManifestFile,
 } from "@goodbones/core";
@@ -67,6 +69,14 @@ export const manifestPathOf = (repoRoot: string, configFilename?: string): strin
   configFilename === undefined
     ? findManifestFile(repoRoot)
     : path.resolve(repoRoot, configFilename);
+
+// Whether there is a manifest to load at `repoRoot`: the one named, or any of
+// the names discovery looks for. A tree with none is not a broken policy, it
+// is no policy — the base of the change that adopts one.
+export const holdsManifest = (repoRoot: string, configFilename?: string): boolean =>
+  configFilename === undefined
+    ? MANIFEST_FILENAMES.some((name) => existsSync(path.resolve(repoRoot, name)))
+    : existsSync(path.resolve(repoRoot, configFilename));
 
 // `given` is the family to compose: found by `hostCampaigns` unless a
 // test names one, which is how the host is run as if the package were absent.

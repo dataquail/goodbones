@@ -5,7 +5,7 @@ use std::cell::RefCell;
 use crate::ports::Terminal;
 
 #[derive(Debug, Default)]
-pub struct TerminalFake {
+pub(crate) struct TerminalFake {
     pub stdout: RefCell<String>,
     pub stderr: RefCell<Vec<String>>,
     pub questions: RefCell<Vec<String>>,
@@ -17,7 +17,7 @@ pub struct TerminalFake {
 
 impl TerminalFake {
     /// A terminal a human sits at, answering `answers` in turn, then yes.
-    pub fn answering(answers: &[bool]) -> Self {
+    pub(crate) fn answering(answers: &[bool]) -> Self {
         Self {
             answers: RefCell::new(answers.iter().rev().copied().collect()),
             interactive: true,
@@ -26,7 +26,7 @@ impl TerminalFake {
     }
 
     /// A terminal that answers `answers` in turn, then reaches the end of its input (Ctrl-D).
-    pub fn closing_after(answers: &[bool]) -> Self {
+    pub(crate) fn closing_after(answers: &[bool]) -> Self {
         Self {
             closes: true,
             ..Self::answering(answers)

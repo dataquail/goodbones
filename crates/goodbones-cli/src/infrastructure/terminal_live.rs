@@ -9,7 +9,7 @@ use std::io::{BufRead, IsTerminal, Write};
 
 use crate::ports::Terminal;
 
-pub struct TerminalLive;
+pub(crate) struct TerminalLive;
 
 impl Terminal for TerminalLive {
     fn out(&self, text: &str) {

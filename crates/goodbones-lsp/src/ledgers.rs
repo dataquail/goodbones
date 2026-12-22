@@ -12,7 +12,7 @@ use crate::text::is_or_holds;
 
 /// Where a manifest's ledgers are.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Ledgers {
+pub(crate) struct Ledgers {
     /// Absolute.
     dir: String,
     campaigns: Vec<String>,
@@ -20,11 +20,11 @@ pub struct Ledgers {
 
 /// Each ledger, sector's record and plan there is, with a digest of what is in it, or why it
 /// cannot be read.
-pub type Contents = BTreeMap<String, Result<Vec<u8>, String>>;
+pub(crate) type Contents = BTreeMap<String, Result<Vec<u8>, String>>;
 
 impl Ledgers {
     /// `None` when the manifest states no campaign.
-    pub fn of(manifest: &Value, repo_root: &str) -> Option<Self> {
+    pub(crate) fn of(manifest: &Value, repo_root: &str) -> Option<Self> {
         let dir = paths::resolve(repo_root, &ledger_dir_of(manifest)?);
         let stated = manifest.as_object()?.get(CAMPAIGNS)?.as_object();
         let campaigns = stated
@@ -35,11 +35,11 @@ impl Ledgers {
     }
 
     /// Whether a path is where ledgers are, or a folder holding them.
-    pub fn concern(&self, absolute: &str) -> bool {
+    pub(crate) fn concern(&self, absolute: &str) -> bool {
         is_or_holds(&self.dir, absolute) || is_or_holds(absolute, &self.dir)
     }
 
-    pub fn read(&self) -> Contents {
+    pub(crate) fn read(&self) -> Contents {
         let mut out = Contents::new();
         for campaign in &self.campaigns {
             let own = format!("{}/{campaign}", self.dir);

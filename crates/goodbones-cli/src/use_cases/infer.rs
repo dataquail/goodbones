@@ -26,10 +26,10 @@ use crate::domain::manifest_files::present_manifests;
 use crate::host::Host;
 use goodbones_core::modules::policy::use_cases::evaluate_tree::FactsCache;
 
-pub const INFER_USAGE: &str = "infer [--depth N] [--root DIR]... [--tsconfig PATH] [--write] [--yes | --exhaustive] [--collapse]";
+pub(crate) const INFER_USAGE: &str = "infer [--depth N] [--root DIR]... [--tsconfig PATH] [--write] [--yes | --exhaustive] [--collapse]";
 
 /// How a policy is loaded, which the composition root knows: it builds the extensions.
-pub struct PolicyLoads<'l, 'h> {
+pub(crate) struct PolicyLoads<'l, 'h> {
     /// The manifest a path names, or the discovered one.
     pub from_file: &'l dyn Fn(Option<&str>) -> Result<LoadedPolicy<'h>, CliFailure>,
     /// A manifest held as a value.
@@ -38,14 +38,14 @@ pub struct PolicyLoads<'l, 'h> {
 
 /// How the questions are answered: at the terminal, all yes, or not asked.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Answers {
+pub(crate) enum Answers {
     Ask,
     Yes,
     Exhaustive,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct InferFlags {
+pub(crate) struct InferFlags {
     pub depth: usize,
     pub roots: Vec<String>,
     pub tsconfig: Option<String>,
@@ -67,11 +67,11 @@ fn js_number_of(text: &str) -> Option<f64> {
             .or_else(|| trimmed.strip_prefix(&prefix.to_uppercase()))
             .and_then(|digits| u64::from_str_radix(digits, base).ok())
     };
-    #[allow(clippy::cast_precision_loss)]
     if let Some(value) = radix("0x", 16)
         .or_else(|| radix("0o", 8))
         .or_else(|| radix("0b", 2))
     {
+        // Past 2^53 this rounds as `Number` does, but the radix parse is not yet `Number`'s (#267).
         return Some(value as f64);
     }
     let unsigned = trimmed.trim_start_matches(['+', '-']);
@@ -92,7 +92,7 @@ fn js_number_of(text: &str) -> Option<f64> {
 }
 
 /// `parseInferFlags`.
-pub fn parse_infer_flags(argv: &[String]) -> Result<InferFlags, String> {
+pub(crate) fn parse_infer_flags(argv: &[String]) -> Result<InferFlags, String> {
     let mut flags = InferFlags {
         depth: 2,
         roots: Vec::new(),
@@ -115,7 +115,11 @@ pub fn parse_infer_flags(argv: &[String]) -> Result<InferFlags, String> {
                 let parsed = js_number_of(&given)
                     .filter(|one| one.is_finite() && one.fract() == 0.0 && *one >= 0.0)
                     .ok_or_else(|| format!("--depth takes a whole number, not \"{given}\""))?;
-                #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+                #[expect(
+                    clippy::cast_possible_truncation,
+                    clippy::cast_sign_loss,
+                    reason = "the value is checked whole, finite and not negative just above, and a depth past usize saturates"
+                )]
                 let depth = parsed as usize;
                 flags.depth = depth;
             }
@@ -149,8 +153,7 @@ fn roots_of_manifest(manifest: &Manifest) -> Vec<String> {
     let mut aliases: Vec<(&String, &String)> = manifest
         .aliases
         .as_ref()
-        .map(|aliases| aliases.iter().collect())
-        .unwrap_or_default();
+        .map_or_default(|aliases| aliases.iter().collect());
     aliases.sort_by_key(|(alias, _)| std::cmp::Reverse(alias.encode_utf16().count()));
     let expand = |key: &str| -> String {
         for (alias, target) in &aliases {
@@ -430,7 +433,7 @@ fn total_of(coverage: &Coverage, family: CoverageFamily) -> usize {
 
 /// What `infer` made, and what its summary says.
 #[derive(Debug, Clone, PartialEq)]
-pub struct InferOutcome {
+pub(crate) struct InferOutcome {
     pub yaml: String,
     pub files: usize,
     pub roots: Vec<String>,
@@ -443,12 +446,48 @@ pub struct InferOutcome {
 }
 
 /// The notice when no one is at the terminal to answer.
-pub const NOT_A_TERMINAL: &str = "not a terminal, so no questions: every folder gets a node of its own. Pass --yes to accept every generalization, or run this at a terminal.";
+pub(crate) const NOT_A_TERMINAL: &str = "not a terminal, so no questions: every folder gets a node of its own. Pass --yes to accept every generalization, or run this at a terminal.";
+
+/// What each file's specifiers resolve to, and those that resolve to nothing the policy
+/// ignores.
+fn targets_of(
+    policy: &LoadedPolicy<'_>,
+    cache: &FactsCache<'_, '_>,
+    files: &[String],
+) -> (HashMap<String, Vec<InferredTarget>>, Vec<String>) {
+    let mut targets: HashMap<String, Vec<InferredTarget>> = HashMap::new();
+    let mut unresolved: Vec<String> = Vec::new();
+    for file in files {
+        let mut found = Vec::new();
+        for specifier in &cache.facts_of(file).specifiers {
+            match policy.resolver.resolve(file, specifier) {
+                Err(error) => {
+                    if !policy
+                        .ignore_unresolved
+                        .iter()
+                        .any(|pattern| pattern.test(specifier))
+                    {
+                        unresolved.push(format!("{file} → {specifier} ({})", error.detail));
+                    }
+                }
+                Ok(target) => found.push(match target.kind {
+                    DependencyKind::Local => InferredTarget::Local { path: target.path },
+                    DependencyKind::Builtin => InferredTarget::Builtin { path: target.path },
+                    DependencyKind::External => InferredTarget::External {
+                        package: target.package.unwrap_or(target.path),
+                    },
+                }),
+            }
+        }
+        targets.insert(file.clone(), found);
+    }
+    (targets, unresolved)
+}
 
 /// The questions are asked at the host's terminal, where `decide` writes them. With no one at it,
 /// none is asked, and the notice saying so is written where the TypeScript bin writes it: before
 /// deciding, so it stands even when the command then fails.
-pub fn infer_use_case<'h>(
+pub(crate) fn infer_use_case<'h>(
     host: &Host<'h>,
     loads: &PolicyLoads<'_, 'h>,
     flags: &InferFlags,
@@ -480,8 +519,7 @@ pub fn infer_use_case<'h>(
     }
 
     let policy = &setting.policy;
-    let walk_failure =
-        |error: goodbones_core::kernel::walked::WalkError| CliFailure::new(error.to_string());
+    let walk_failure = |error: WalkError| CliFailure::new(error.to_string());
     let files = host
         .workspace
         .source_files(&policy.languages, &setting.roots)
@@ -498,32 +536,7 @@ pub fn infer_use_case<'h>(
         .collect();
 
     let cache = FactsCache::new(policy, host.file_system);
-    let mut targets: HashMap<String, Vec<InferredTarget>> = HashMap::new();
-    let mut unresolved: Vec<String> = Vec::new();
-    for file in &files {
-        let mut found = Vec::new();
-        for specifier in &cache.facts_of(file).specifiers {
-            match policy.resolver.resolve(file, specifier) {
-                Err(error) => {
-                    if !policy
-                        .ignore_unresolved
-                        .iter()
-                        .any(|pattern| pattern.test(specifier))
-                    {
-                        unresolved.push(format!("{file} → {specifier} ({})", error.detail));
-                    }
-                }
-                Ok(target) => found.push(match target.kind {
-                    DependencyKind::Local => InferredTarget::Local { path: target.path },
-                    DependencyKind::Builtin => InferredTarget::Builtin { path: target.path },
-                    DependencyKind::External => InferredTarget::External {
-                        package: target.package.unwrap_or(target.path),
-                    },
-                }),
-            }
-        }
-        targets.insert(file.clone(), found);
-    }
+    let (targets, unresolved) = targets_of(policy, &cache, &files);
     if let Some(failure) = cache.failure() {
         return Err(CliFailure::new(failure));
     }

@@ -19,7 +19,7 @@ use crate::domain::CliFailure;
 use crate::evaluation::{Tree, family_of};
 
 /// What an objective says of one file.
-pub enum ObjectiveHere<'t> {
+pub(crate) enum ObjectiveHere<'t> {
     /// A scalar, and what this file adds to its sector's number.
     Measure(&'t CompiledObjective, String),
     /// One line per leaf term, and what it answered.
@@ -28,7 +28,7 @@ pub enum ObjectiveHere<'t> {
 
 /// One campaign selecting a file: where the file's sector stands, if it is in one, and each
 /// objective's answers here.
-pub struct CampaignHere<'t> {
+pub(crate) struct CampaignHere<'t> {
     pub explanation: Option<CampaignExplanation>,
     pub objectives: Vec<ObjectiveHere<'t>>,
 }
@@ -56,7 +56,7 @@ fn objective_here<'t>(
 
 /// Each campaign selecting the file. The campaigns are evaluated over their files only when one
 /// does: a sector's phase is derived from all of them.
-pub fn explain_campaigns_use_case<'t>(
+pub(crate) fn explain_campaigns_use_case<'t>(
     tree: &Tree<'t, '_>,
     file: &str,
 ) -> Result<Vec<CampaignHere<'t>>, CliFailure> {

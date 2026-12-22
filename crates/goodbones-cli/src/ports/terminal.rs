@@ -1,6 +1,6 @@
 //! The terminal: standard output, standard error, and a yes/no question.
 
-pub trait Terminal {
+pub(crate) trait Terminal {
     /// Writes `text` to standard output as it is.
     fn out(&self, text: &str);
     /// Writes one line to standard error.

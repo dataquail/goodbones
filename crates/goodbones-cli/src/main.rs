@@ -61,7 +61,6 @@ fn main() -> ExitCode {
         env("LANG").as_deref(),
     );
     let workspace = WorkspaceLive::new(repo_root.clone(), &collation);
-    #[allow(clippy::cast_precision_loss)]
     let clock = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0.0, |elapsed| elapsed.as_millis() as f64);

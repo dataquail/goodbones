@@ -63,8 +63,7 @@ fn spec_leaf_terms(detector: &Value) -> Vec<String> {
     }
     detector
         .as_object()
-        .map(|one| one.keys().cloned().collect())
-        .unwrap_or_default()
+        .map_or_default(|one| one.keys().cloned().collect())
 }
 
 /// A sector-relative tree lowered for one sector: every `~/` becomes the sector's root, and an
@@ -149,7 +148,7 @@ fn rebase_end_state(tree: &Value, root: &str, sectors: &[(String, String)]) -> V
                 Value::Object(out)
             }
             Value::String(text) => Value::String(rebase_glob(text, root)),
-            other => other.clone(),
+            other @ (Value::Null | Value::Bool(_) | Value::Number(_)) => other.clone(),
         }
     }
     walk(tree, "", root, sectors)
@@ -182,7 +181,11 @@ fn end_state_families_of(
 pub fn parse_target_value(value: &Value) -> ImportProbeTarget {
     match value {
         Value::String(path) => ImportProbeTarget::Local(path.clone()),
-        other => match (text_of(other, "external"), text_of(other, "builtin")) {
+        other @ (Value::Null
+        | Value::Bool(_)
+        | Value::Number(_)
+        | Value::Array(_)
+        | Value::Object(_)) => match (text_of(other, "external"), text_of(other, "builtin")) {
             (Some(external), _) => ImportProbeTarget::External {
                 external: external.to_owned(),
             },
@@ -269,7 +272,88 @@ impl Lowering<'_, '_> {
     fn target(&self, value: &Value) -> Result<ImportProbeTarget, Thrown> {
         Ok(match value {
             Value::String(glob) => ImportProbeTarget::Local(self.as_path(glob)?),
-            other => parse_target_value(other),
+            other @ (Value::Null
+            | Value::Bool(_)
+            | Value::Number(_)
+            | Value::Array(_)
+            | Value::Object(_)) => parse_target_value(other),
+        })
+    }
+
+    /// A `path` term: the file globs, and a convention over one capture of them.
+    fn lower_path(&self, term: &Value, objective: &str) -> Result<Detector, Thrown> {
+        let convention = field(term, "convention");
+        let source = match convention {
+            None => None,
+            Some(Value::String(name)) => convention_source(name).map(ToOwned::to_owned),
+            Some(other) => text_of(other, "regex").map(ToOwned::to_owned),
+        };
+        if let Some(convention) = convention
+            && source.is_none()
+        {
+            let named = match convention {
+                Value::String(name) => name.clone(),
+                other @ (Value::Null
+                | Value::Bool(_)
+                | Value::Number(_)
+                | Value::Array(_)
+                | Value::Object(_)) => other.to_json_string(),
+            };
+            return self.refuse(&format!(
+                "({objective}) names an unknown convention \"{named}\"."
+            ));
+        }
+        let subject = number_of(term, "subject");
+        if source.is_some() && subject.is_none() {
+            return self.refuse(&format!(
+                "({objective}) states a path convention with no `subject`: say which capture group of `file` holds the name the convention is about."
+            ));
+        }
+        Ok(Detector::Path {
+            file: globs_of(field(term, "file")),
+            file_not: field(term, "fileNot").map(|one| globs_of(Some(one))),
+            subject,
+            convention: source,
+        })
+    }
+
+    /// A `syntax` term: the ast-grep rule, and what narrows its captures.
+    fn lower_syntax(&self, term: &Value) -> Result<Detector, Thrown> {
+        let mut rule = Object::new();
+        for key in SYNTAX_RULE_KEYS {
+            if let Some(one) = field(term, key) {
+                rule.insert(key, one.clone());
+            }
+        }
+        let narrowings = match field(term, "where").and_then(Value::as_object) {
+            None => None,
+            Some(all) => {
+                let mut out = Vec::new();
+                for (capture, narrowing) in all.iter() {
+                    let binding = match field(narrowing, "binding") {
+                        None => None,
+                        Some(binding) => Some(BindingNarrowing {
+                            resolves: match field(binding, "resolves") {
+                                Some(one) => self.target(one)?,
+                                None => ImportProbeTarget::Local(String::new()),
+                            },
+                            member: string_list(binding, "member"),
+                        }),
+                    };
+                    out.push((
+                        capture.clone(),
+                        Narrowing {
+                            regex: text_of(narrowing, "regex").map(ToOwned::to_owned),
+                            binding,
+                        },
+                    ));
+                }
+                Some(out)
+            }
+        };
+        Ok(Detector::Syntax {
+            rule: Value::Object(rule),
+            narrowings,
         })
     }
 
@@ -291,35 +375,7 @@ impl Lowering<'_, '_> {
             return Ok(Detector::Not(Box::new(self.lower(inner, objective)?)));
         }
         if let Some(term) = field(detector, "path") {
-            let convention = field(term, "convention");
-            let source = match convention {
-                None => None,
-                Some(Value::String(name)) => convention_source(name).map(ToOwned::to_owned),
-                Some(other) => text_of(other, "regex").map(ToOwned::to_owned),
-            };
-            if let Some(convention) = convention
-                && source.is_none()
-            {
-                let named = match convention {
-                    Value::String(name) => name.clone(),
-                    other => other.to_json_string(),
-                };
-                return self.refuse(&format!(
-                    "({objective}) names an unknown convention \"{named}\"."
-                ));
-            }
-            let subject = number_of(term, "subject");
-            if source.is_some() && subject.is_none() {
-                return self.refuse(&format!(
-                    "({objective}) states a path convention with no `subject`: say which capture group of `file` holds the name the convention is about."
-                ));
-            }
-            return Ok(Detector::Path {
-                file: globs_of(field(term, "file")),
-                file_not: field(term, "fileNot").map(|one| globs_of(Some(one))),
-                subject,
-                convention: source,
-            });
+            return self.lower_path(term, objective);
         }
         if let Some(term) = field(detector, "imports") {
             let resolves = match field(term, "resolves") {
@@ -368,42 +424,7 @@ impl Lowering<'_, '_> {
             return Ok(Detector::Report(report_term(term)));
         }
         if let Some(term) = field(detector, "syntax") {
-            let mut rule = Object::new();
-            for key in SYNTAX_RULE_KEYS {
-                if let Some(one) = field(term, key) {
-                    rule.insert(key, one.clone());
-                }
-            }
-            let narrowings = match field(term, "where").and_then(Value::as_object) {
-                None => None,
-                Some(all) => {
-                    let mut out = Vec::new();
-                    for (capture, narrowing) in all.iter() {
-                        let binding = match field(narrowing, "binding") {
-                            None => None,
-                            Some(binding) => Some(BindingNarrowing {
-                                resolves: match field(binding, "resolves") {
-                                    Some(one) => self.target(one)?,
-                                    None => ImportProbeTarget::Local(String::new()),
-                                },
-                                member: string_list(binding, "member"),
-                            }),
-                        };
-                        out.push((
-                            capture.clone(),
-                            Narrowing {
-                                regex: text_of(narrowing, "regex").map(ToOwned::to_owned),
-                                binding,
-                            },
-                        ));
-                    }
-                    Some(out)
-                }
-            };
-            return Ok(Detector::Syntax {
-                rule: Value::Object(rule),
-                narrowings,
-            });
+            return self.lower_syntax(term);
         }
         Ok(Detector::Fn(
             text_of(detector, "fn").unwrap_or("").to_owned(),
@@ -448,13 +469,12 @@ impl Lowering<'_, '_> {
 pub fn probe_edges(probe: &Value) -> Vec<(String, Value)> {
     field(probe, "edges")
         .and_then(Value::as_object)
-        .map(|edges| {
+        .map_or_default(|edges| {
             edges
                 .iter()
                 .map(|(specifier, target)| (specifier.clone(), target.clone()))
                 .collect()
         })
-        .unwrap_or_default()
 }
 
 fn probes_of(probes: Option<&Value>) -> Probes {
@@ -483,7 +503,6 @@ fn names_value_group(pattern: &str) -> Result<bool, String> {
         .is_some_and(|groups| groups.iter().any(|(name, _)| name == "value")))
 }
 
-#[allow(clippy::too_many_lines)]
 fn lower_objective(
     lowering: &Lowering<'_, '_>,
     campaign: &Value,
@@ -609,13 +628,13 @@ fn lower_perimeter(lowering: &Lowering<'_, '_>, spec: &Value) -> Result<Perimete
     match spec {
         Value::String(kind) if kind == "file" => Ok(PerimeterRule::File),
         Value::String(_) => Ok(PerimeterRule::Nx),
-        other if has(other, "glob") => Ok(PerimeterRule::Glob(
+        other @ Value::Object(_) if has(other, "glob") => Ok(PerimeterRule::Glob(
             globs_of(field(other, "glob"))
                 .iter()
                 .map(|one| lowering.as_path(one))
                 .collect::<Result<Vec<_>, _>>()?,
         )),
-        other if has(other, "marker") => Ok(PerimeterRule::Marker {
+        other @ Value::Object(_) if has(other, "marker") => Ok(PerimeterRule::Marker {
             marker: lowering.as_whole(&globs_of(field(other, "marker")))?,
             probes: field(other, "probes").map(|probes| {
                 (
@@ -624,7 +643,11 @@ fn lower_perimeter(lowering: &Lowering<'_, '_>, spec: &Value) -> Result<Perimete
                 )
             }),
         }),
-        other => {
+        other @ (Value::Null
+        | Value::Bool(_)
+        | Value::Number(_)
+        | Value::Array(_)
+        | Value::Object(_)) => {
             let detector = field(other, "match").unwrap_or(&Value::Null);
             Ok(PerimeterRule::Match {
                 detect: lowering.lower(detector, "perimeter")?,
@@ -728,7 +751,230 @@ fn phase_index(phases: &[PhaseRule], id: Option<&str>) -> Option<usize> {
     phases.iter().position(|one| one.id == id)
 }
 
-#[allow(clippy::too_many_lines)]
+/// The campaign's phases, in order, with the objective each endState adds; and which phase
+/// names each objective.
+fn lower_phases(
+    lowering: &Lowering<'_, '_>,
+    campaign: &Value,
+    phase_specs: &[Value],
+    objectives: &mut Vec<ObjectiveRule>,
+) -> Result<(Vec<PhaseRule>, IndexMap<String, String>), Thrown> {
+    let mut objective_ids: Vec<String> = objectives.iter().map(|one| one.id.clone()).collect();
+    let mut named_by: IndexMap<String, String> = IndexMap::new();
+    let mut phases: Vec<PhaseRule> = Vec::new();
+    let last_index = phase_specs.len().saturating_sub(1);
+    for (index, phase) in phase_specs.iter().enumerate() {
+        let phase_id = text_of(phase, "id").unwrap_or("").to_owned();
+        if phases.iter().any(|one| one.id == phase_id) {
+            return lowering.refuse(&format!("names the phase \"{phase_id}\" twice."));
+        }
+        let listed = string_list(phase, "objectives").unwrap_or_default();
+        for objective_id in &listed {
+            if !objective_ids.contains(objective_id) {
+                return lowering.refuse(&format!(
+                    "phase \"{phase_id}\" names an objective \"{objective_id}\" the campaign does not declare."
+                ));
+            }
+            let named = objectives.iter().find(|one| &one.id == objective_id);
+            if named.is_some_and(|one| one.measure.is_some() && one.target.is_none()) {
+                return lowering.refuse(&format!(
+                    "phase \"{phase_id}\" names the scalar objective \"{objective_id}\", which states no `target`. A phase's objectives are what a sector must meet to leave it, and a number with no target is never met: give it one, or leave it out of every phase as a standing measure."
+                ));
+            }
+            if let Some(already) = named_by.get(objective_id) {
+                return lowering.refuse(&format!(
+                    "names the objective \"{objective_id}\" in two phases (\"{already}\" and \"{phase_id}\"); an objective belongs to at most one."
+                ));
+            }
+            named_by.insert(objective_id.clone(), phase_id.clone());
+        }
+
+        let mut expanded = listed;
+        if let Some(end_state) = field(phase, "endState") {
+            let families = end_state_families_of(end_state, lowering.context)?;
+            if families.is_empty() {
+                return lowering.refuse(&format!(
+                    "phase \"{phase_id}\" carries an `endState` that lowers to no rule at all."
+                ));
+            }
+            for family in families {
+                let objective_id = end_state_objective_id(family);
+                if objective_ids.contains(&objective_id) {
+                    return lowering.refuse(&format!(
+                        "declares an objective \"{objective_id}\", which its endState needs for itself."
+                    ));
+                }
+                objective_ids.push(objective_id.clone());
+                named_by.insert(objective_id.clone(), phase_id.clone());
+                expanded.push(objective_id.clone());
+                objectives.push(ObjectiveRule {
+                    name: format!("campaign/{}/{objective_id}", lowering.id),
+                    id: objective_id,
+                    campaign: lowering.id.to_owned(),
+                    message: text_of(campaign, "how").map_or_else(
+                        || format!("The sector's end state, as phase \"{phase_id}\" writes it: a {family} violation against the sector-relative tree."),
+                        ToOwned::to_owned,
+                    ),
+                    intent: None,
+                    holdout: Some("declaration".to_owned()),
+                    detect: None,
+                    sector: None,
+                    measure: None,
+                    direction: None,
+                    tolerance: None,
+                    target: None,
+                    end_state: Some(EndStateOf {
+                        phase: phase_id.clone(),
+                        family: family.to_owned(),
+                    }),
+                    until: None,
+                    over: None,
+                    on_ahead: None,
+                    probes: Probes::default(),
+                });
+            }
+        }
+
+        let attested = bool_of(phase, "attested") == Some(true);
+        let defined = !expanded.is_empty() || attested;
+        if !defined && !has(phase, "intent") {
+            return lowering.refuse(&format!(
+                "phase \"{phase_id}\" names no objective and states no `intent`. An open phase is a stated intent; a defined one names at least one objective (or is attested)."
+            ));
+        }
+        if !defined && index != last_index {
+            return lowering.refuse(&format!(
+                "phase \"{phase_id}\" is open (it names no objective) and is not last. A plan that has not been written cannot sit in the middle of one that has."
+            ));
+        }
+        let grows = string_list(phase, "grows").filter(|one| !one.is_empty());
+        let concessions = field(phase, "concessions")
+            .and_then(Value::as_array)
+            .map_or_default(|all| {
+                all.iter()
+                    .map(|one| PhaseConcession {
+                        reason: text_of(one, "reason").unwrap_or("").to_owned(),
+                        at: text_of(one, "at").unwrap_or("").to_owned(),
+                        by: opt_text(one, "by"),
+                    })
+                    .collect()
+            });
+        phases.push(PhaseRule {
+            id: phase_id,
+            intent: opt_text(phase, "intent"),
+            objectives: expanded,
+            attested,
+            on_touch: opt_text(phase, "onTouch"),
+            on_ahead: opt_text(phase, "onAhead"),
+            grows,
+            end_state: field(phase, "endState").cloned(),
+            concessions,
+            definition: Value::Null,
+            hash: String::new(),
+        });
+    }
+    Ok((phases, named_by))
+}
+
+/// Each objective's window, `onAhead` and `grows` against the phases: one that would never
+/// apply is refused.
+fn check_phase_windows(
+    lowering: &Lowering<'_, '_>,
+    objectives: &[ObjectiveRule],
+    phases: &[PhaseRule],
+    named_by: &IndexMap<String, String>,
+) -> Result<(), Thrown> {
+    for objective in objectives {
+        let Some(until) = &objective.until else {
+            continue;
+        };
+        let Some(to) = phase_index(phases, Some(until)) else {
+            return lowering.refuse(&format!(
+                "objective \"{}\" runs `until: {until}`, and no phase has that id.",
+                objective.id
+            ));
+        };
+        if let Some(from) = phase_index(phases, named_by.get(&objective.id).map(String::as_str))
+            && to <= from
+        {
+            let named = phases.get(from).map_or("", |one| one.id.as_str());
+            return lowering.refuse(&format!(
+                "objective \"{}\" is named by phase \"{named}\" and runs `until: {until}`, which is not after it; the window is empty.",
+                objective.id
+            ));
+        }
+    }
+
+    for objective in objectives {
+        if objective.on_ahead.is_none() {
+            continue;
+        }
+        let what = format!("objective \"{}\" sets `onAhead`", objective.id);
+        if objective.measure.is_some() {
+            return lowering.refuse(&format!(
+                "{what} and is a scalar objective, which holds nothing out to be paid ahead."
+            ));
+        }
+        if objective.over.is_some() {
+            return lowering.refuse(&format!(
+                "{what} and is `over: shared`; the shared files stand on no phase to be ahead of."
+            ));
+        }
+        match phase_index(phases, named_by.get(&objective.id).map(String::as_str)) {
+            None => {
+                return lowering.refuse(&format!(
+                    "{what} and no phase names it, so it is in window everywhere and never ahead; the setting would never apply."
+                ));
+            }
+            Some(0) => {
+                return lowering.refuse(&format!(
+                    "{what} and is named by the first phase, which every sector has reached; the setting would never apply."
+                ));
+            }
+            Some(_) => {}
+        }
+    }
+
+    for (index, phase) in phases.iter().enumerate() {
+        for objective_id in phase.grows.iter().flatten() {
+            let Some(objective) = objectives.iter().find(|one| &one.id == objective_id) else {
+                return lowering.refuse(&format!(
+                    "phase \"{}\" grows an objective \"{objective_id}\" the campaign does not declare.",
+                    phase.id
+                ));
+            };
+            if objective.measure.is_none() {
+                return lowering.refuse(&format!(
+                    "phase \"{}\" grows \"{objective_id}\", which is not a scalar objective. A holdout is conceded by name, with a reason; only a number can be expected to rise.",
+                    phase.id
+                ));
+            }
+            if phase.objectives.is_empty() && !phase.attested {
+                return lowering.refuse(&format!(
+                    "phase \"{}\" is open and grows \"{objective_id}\". An open phase has no end a rise is on the way to; define the phase, or concede the rise.",
+                    phase.id
+                ));
+            }
+            // `findIndex` answers -1 for a phase no one names.
+            let from = phase_index(phases, named_by.get(objective_id).map(String::as_str))
+                .map_or(-1, |at| i64::try_from(at).unwrap_or(i64::MAX));
+            let to = match &objective.until {
+                None => i64::MAX,
+                Some(until) => phase_index(phases, Some(until))
+                    .map_or(-1, |at| i64::try_from(at).unwrap_or(i64::MAX)),
+            };
+            let at = i64::try_from(index).unwrap_or(i64::MAX);
+            if at < from || at >= to {
+                return lowering.refuse(&format!(
+                    "phase \"{}\" grows \"{objective_id}\", which is not in window there; the entry would never apply.",
+                    phase.id
+                ));
+            }
+        }
+    }
+    Ok(())
+}
+
 fn lower_campaign(
     id: &str,
     campaign: &Value,
@@ -788,210 +1034,9 @@ fn lower_campaign(
         }
     }
 
-    let mut objective_ids: Vec<String> = objectives.iter().map(|one| one.id.clone()).collect();
-    let mut named_by: IndexMap<String, String> = IndexMap::new();
-    let mut phases: Vec<PhaseRule> = Vec::new();
-    let last_index = phase_specs.len().saturating_sub(1);
-    for (index, phase) in phase_specs.iter().enumerate() {
-        let phase_id = text_of(phase, "id").unwrap_or("").to_owned();
-        if phases.iter().any(|one| one.id == phase_id) {
-            return lowering.refuse(&format!("names the phase \"{phase_id}\" twice."));
-        }
-        let listed = string_list(phase, "objectives").unwrap_or_default();
-        for objective_id in &listed {
-            if !objective_ids.contains(objective_id) {
-                return lowering.refuse(&format!(
-                    "phase \"{phase_id}\" names an objective \"{objective_id}\" the campaign does not declare."
-                ));
-            }
-            let named = objectives.iter().find(|one| &one.id == objective_id);
-            if named.is_some_and(|one| one.measure.is_some() && one.target.is_none()) {
-                return lowering.refuse(&format!(
-                    "phase \"{phase_id}\" names the scalar objective \"{objective_id}\", which states no `target`. A phase's objectives are what a sector must meet to leave it, and a number with no target is never met: give it one, or leave it out of every phase as a standing measure."
-                ));
-            }
-            if let Some(already) = named_by.get(objective_id) {
-                return lowering.refuse(&format!(
-                    "names the objective \"{objective_id}\" in two phases (\"{already}\" and \"{phase_id}\"); an objective belongs to at most one."
-                ));
-            }
-            named_by.insert(objective_id.clone(), phase_id.clone());
-        }
+    let (mut phases, named_by) = lower_phases(&lowering, campaign, &phase_specs, &mut objectives)?;
 
-        let mut expanded = listed.clone();
-        if let Some(end_state) = field(phase, "endState") {
-            let families = end_state_families_of(end_state, context)?;
-            if families.is_empty() {
-                return lowering.refuse(&format!(
-                    "phase \"{phase_id}\" carries an `endState` that lowers to no rule at all."
-                ));
-            }
-            for family in families {
-                let objective_id = end_state_objective_id(family);
-                if objective_ids.contains(&objective_id) {
-                    return lowering.refuse(&format!(
-                        "declares an objective \"{objective_id}\", which its endState needs for itself."
-                    ));
-                }
-                objective_ids.push(objective_id.clone());
-                named_by.insert(objective_id.clone(), phase_id.clone());
-                expanded.push(objective_id.clone());
-                objectives.push(ObjectiveRule {
-                    name: format!("campaign/{id}/{objective_id}"),
-                    id: objective_id,
-                    campaign: id.to_owned(),
-                    message: text_of(campaign, "how").map_or_else(
-                        || format!("The sector's end state, as phase \"{phase_id}\" writes it: a {family} violation against the sector-relative tree."),
-                        ToOwned::to_owned,
-                    ),
-                    intent: None,
-                    holdout: Some("declaration".to_owned()),
-                    detect: None,
-                    sector: None,
-                    measure: None,
-                    direction: None,
-                    tolerance: None,
-                    target: None,
-                    end_state: Some(EndStateOf {
-                        phase: phase_id.clone(),
-                        family: family.to_owned(),
-                    }),
-                    until: None,
-                    over: None,
-                    on_ahead: None,
-                    probes: Probes::default(),
-                });
-            }
-        }
-
-        let attested = bool_of(phase, "attested") == Some(true);
-        let defined = !expanded.is_empty() || attested;
-        if !defined && !has(phase, "intent") {
-            return lowering.refuse(&format!(
-                "phase \"{phase_id}\" names no objective and states no `intent`. An open phase is a stated intent; a defined one names at least one objective (or is attested)."
-            ));
-        }
-        if !defined && index != last_index {
-            return lowering.refuse(&format!(
-                "phase \"{phase_id}\" is open (it names no objective) and is not last. A plan that has not been written cannot sit in the middle of one that has."
-            ));
-        }
-        let grows = string_list(phase, "grows").filter(|one| !one.is_empty());
-        let concessions = field(phase, "concessions")
-            .and_then(Value::as_array)
-            .map(|all| {
-                all.iter()
-                    .map(|one| PhaseConcession {
-                        reason: text_of(one, "reason").unwrap_or("").to_owned(),
-                        at: text_of(one, "at").unwrap_or("").to_owned(),
-                        by: opt_text(one, "by"),
-                    })
-                    .collect()
-            })
-            .unwrap_or_default();
-        phases.push(PhaseRule {
-            id: phase_id,
-            intent: opt_text(phase, "intent"),
-            objectives: expanded,
-            attested,
-            on_touch: opt_text(phase, "onTouch"),
-            on_ahead: opt_text(phase, "onAhead"),
-            grows,
-            end_state: field(phase, "endState").cloned(),
-            concessions,
-            definition: Value::Null,
-            hash: String::new(),
-        });
-    }
-
-    for objective in &objectives {
-        let Some(until) = &objective.until else {
-            continue;
-        };
-        let Some(to) = phase_index(&phases, Some(until)) else {
-            return lowering.refuse(&format!(
-                "objective \"{}\" runs `until: {until}`, and no phase has that id.",
-                objective.id
-            ));
-        };
-        if let Some(from) = phase_index(&phases, named_by.get(&objective.id).map(String::as_str))
-            && to <= from
-        {
-            let named = phases.get(from).map_or("", |one| one.id.as_str());
-            return lowering.refuse(&format!(
-                "objective \"{}\" is named by phase \"{named}\" and runs `until: {until}`, which is not after it; the window is empty.",
-                objective.id
-            ));
-        }
-    }
-
-    for objective in &objectives {
-        if objective.on_ahead.is_none() {
-            continue;
-        }
-        let what = format!("objective \"{}\" sets `onAhead`", objective.id);
-        if objective.measure.is_some() {
-            return lowering.refuse(&format!(
-                "{what} and is a scalar objective, which holds nothing out to be paid ahead."
-            ));
-        }
-        if objective.over.is_some() {
-            return lowering.refuse(&format!(
-                "{what} and is `over: shared`; the shared files stand on no phase to be ahead of."
-            ));
-        }
-        match phase_index(&phases, named_by.get(&objective.id).map(String::as_str)) {
-            None => {
-                return lowering.refuse(&format!(
-                    "{what} and no phase names it, so it is in window everywhere and never ahead; the setting would never apply."
-                ));
-            }
-            Some(0) => {
-                return lowering.refuse(&format!(
-                    "{what} and is named by the first phase, which every sector has reached; the setting would never apply."
-                ));
-            }
-            Some(_) => {}
-        }
-    }
-
-    for (index, phase) in phases.iter().enumerate() {
-        for objective_id in phase.grows.iter().flatten() {
-            let Some(objective) = objectives.iter().find(|one| &one.id == objective_id) else {
-                return lowering.refuse(&format!(
-                    "phase \"{}\" grows an objective \"{objective_id}\" the campaign does not declare.",
-                    phase.id
-                ));
-            };
-            if objective.measure.is_none() {
-                return lowering.refuse(&format!(
-                    "phase \"{}\" grows \"{objective_id}\", which is not a scalar objective. A holdout is conceded by name, with a reason; only a number can be expected to rise.",
-                    phase.id
-                ));
-            }
-            if phase.objectives.is_empty() && !phase.attested {
-                return lowering.refuse(&format!(
-                    "phase \"{}\" is open and grows \"{objective_id}\". An open phase has no end a rise is on the way to; define the phase, or concede the rise.",
-                    phase.id
-                ));
-            }
-            // `findIndex` answers -1 for a phase no one names.
-            let from = phase_index(&phases, named_by.get(objective_id).map(String::as_str))
-                .map_or(-1, |at| i64::try_from(at).unwrap_or(i64::MAX));
-            let to = match &objective.until {
-                None => i64::MAX,
-                Some(until) => phase_index(&phases, Some(until))
-                    .map_or(-1, |at| i64::try_from(at).unwrap_or(i64::MAX)),
-            };
-            let at = i64::try_from(index).unwrap_or(i64::MAX);
-            if at < from || at >= to {
-                return lowering.refuse(&format!(
-                    "phase \"{}\" grows \"{objective_id}\", which is not in window there; the entry would never apply.",
-                    phase.id
-                ));
-            }
-        }
-    }
+    check_phase_windows(&lowering, &objectives, &phases, &named_by)?;
 
     let definitions: Vec<Value> = phases
         .iter()

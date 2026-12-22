@@ -3,6 +3,16 @@ allow-unwrap-in-tests = true
 allow-expect-in-tests = true
 allow-panic-in-tests = true
 allow-indexing-slicing-in-tests = true
+# `dbg!` and `print!` are denied (Cargo.toml); a test may say what it saw.
+allow-dbg-in-tests = true
+allow-print-in-tests = true
+
+# One screen per function.
+too-many-lines-threshold = 120
+# The default follows the target's pointer width.
+trivial-copy-size-limit = 8
+# Proper names that `doc_markdown` would put in code font, beside its own.
+doc-valid-idents = ["CommonJS", "ESTree", "NodeNext", "QuickJS", ".."]
 
 # What reads the disk or holds the process's streams without naming `std::fs` or `std::process`,
 # so `crates/architecture.yaml` cannot see it. The workspace allows the lint (Cargo.toml) and

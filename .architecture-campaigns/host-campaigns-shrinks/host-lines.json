@@ -121,7 +121,7 @@
     "packages/campaigns/src/modules/ledgers/use-cases/read-base-side.use-case": {
       "entered": "2026-10-25T13:17:37.565Z",
       "initial": 51,
-      "recorded": 40,
+      "recorded": 43,
       "improved": 11,
       "closed": null,
       "lastImproved": "2026-10-25T14:51:01.887Z"
@@ -217,7 +217,7 @@
     "packages/campaigns/src/modules/ledgers/infrastructure/clients/base-sides.client-live": {
       "entered": "2026-10-25T14:51:01.887Z",
       "initial": 28,
-      "recorded": 86,
+      "recorded": 103,
       "improved": 0,
       "closed": null,
       "lastImproved": "2026-10-25T14:51:01.887Z"
@@ -225,7 +225,7 @@
     "packages/campaigns/src/modules/ledgers/infrastructure/clients/git.client-live": {
       "entered": "2026-10-25T14:51:01.887Z",
       "initial": 203,
-      "recorded": 350,
+      "recorded": 556,
       "improved": 0,
       "closed": null,
       "lastImproved": "2026-10-25T14:51:01.887Z"
@@ -391,6 +391,70 @@
       "from": 68,
       "to": 86,
       "reason": "A base side that cannot be written is not kept, rather than failing the nudge, and one is renamed into place so that none is read half written (second review of #243)."
+    },
+    {
+      "sector": "packages/campaigns/src/modules/ledgers/infrastructure/clients/git.client-live",
+      "at": "2026-12-21T15:20:26.014Z",
+      "by": "zweidenbach@gmail.com",
+      "from": 350,
+      "to": 417,
+      "reason": "A base tree's node_modules is laid out entry by entry, in every folder of the tree, so that a workspace package's link leads into the base tree and not the checkout (#244)."
+    },
+    {
+      "sector": "packages/campaigns/src/modules/ledgers/infrastructure/clients/base-sides.client-live",
+      "at": "2026-12-21T15:20:28.267Z",
+      "by": "zweidenbach@gmail.com",
+      "from": 86,
+      "to": 92,
+      "reason": "A kept base side is named by a generation, so that none kept before a workspace package resolved into the base tree is read (#244)."
+    },
+    {
+      "sector": "packages/campaigns/src/modules/ledgers/infrastructure/clients/git.client-live",
+      "at": "2026-12-21T15:39:34.305Z",
+      "by": "zweidenbach@gmail.com",
+      "from": 417,
+      "to": 506,
+      "reason": "A workspace package's untracked entry points are put into the base tree, a link the commit has no path for leads to the checkout, and what cannot be read entry by entry is linked whole (review of #257)."
+    },
+    {
+      "sector": "packages/campaigns/src/modules/ledgers/infrastructure/clients/base-sides.client-live",
+      "at": "2026-12-21T15:39:37.380Z",
+      "by": "zweidenbach@gmail.com",
+      "from": 92,
+      "to": 103,
+      "reason": "A base side of an earlier generation is removed once one of this generation is written beside it (review of #257)."
+    },
+    {
+      "sector": "packages/campaigns/src/modules/ledgers/infrastructure/clients/git.client-live",
+      "at": "2026-12-21T15:55:22.590Z",
+      "by": "zweidenbach@gmail.com",
+      "from": 506,
+      "to": 519,
+      "reason": "A link is led into the base tree only where the commit holds the same package there, by its package.json name, and each entry-point file the commit lacks is copied in, the root's too (second review of #257)."
+    },
+    {
+      "sector": "packages/campaigns/src/modules/ledgers/infrastructure/clients/git.client-live",
+      "at": "2026-12-21T16:17:47.849Z",
+      "by": "zweidenbach@gmail.com",
+      "from": 519,
+      "to": 556,
+      "reason": "A workspace package's entry point is copied in with what a resolver tries for it (each extension, a folder's index), and a tree says whether every one was the commit's (third review of #257)."
+    },
+    {
+      "sector": "packages/campaigns/src/modules/ledgers/use-cases/read-base-side.use-case",
+      "at": "2026-12-21T16:17:48.308Z",
+      "by": "zweidenbach@gmail.com",
+      "from": 40,
+      "to": 42,
+      "reason": "No base side is kept of a tree that resolves through build output the checkout holds, which its commit does not name (third review of #257)."
+    },
+    {
+      "sector": "packages/campaigns/src/modules/ledgers/use-cases/read-base-side.use-case",
+      "at": "2026-12-21T16:32:22.089Z",
+      "by": "zweidenbach@gmail.com",
+      "from": 42,
+      "to": 43,
+      "reason": "a base tree with no manifest is a base with no campaigns (#232)"
     }
   ]
 }

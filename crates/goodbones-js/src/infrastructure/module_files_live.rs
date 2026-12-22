@@ -30,6 +30,10 @@ fn followed_once(path: &str) -> Option<String> {
     None
 }
 
+#[expect(
+    clippy::wildcard_enum_match_arm,
+    reason = "`io::ErrorKind` is `#[non_exhaustive]`, so a match on it cannot list every kind"
+)]
 fn failed(error: &std::io::Error) -> ModuleFileError {
     match error.kind() {
         ErrorKind::NotFound | ErrorKind::NotADirectory => ModuleFileError::NotFound,

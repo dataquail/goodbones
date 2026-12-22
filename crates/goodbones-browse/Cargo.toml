@@ -10,10 +10,16 @@ publish.workspace = true
 [lints]
 workspace = true
 
+[features]
+# The built page inside the crate (`build.rs`). Off, so that a plain build needs no Node.
+page = []
+
 [dependencies]
 goodbones-core.workspace = true
 goodbones-campaigns.workspace = true
+httparse.workspace = true
 indexmap.workspace = true
+notify.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true

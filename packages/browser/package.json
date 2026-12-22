@@ -46,7 +46,8 @@
     "!src/**/*.test-helper.ts"
   ],
   "scripts": {
-    "build": "tsc -b tsconfig.build.json && astro build",
+    "build": "tsc -b tsconfig.build.json && pnpm run build:page",
+    "build:page": "astro build",
     "check": "tsc -b tsconfig.json",
     "clean": "rm -rf build .tsbuildinfo .astro",
     "dev": "astro dev",
@@ -81,8 +82,7 @@
     "astro": "^7.2.2",
     "jsdom": "^30.0.1",
     "react": "^19.2.8",
-    "react-dom": "^19.2.8",
-    "vite": "^8.2.2"
+    "react-dom": "^19.2.8"
   },
   "nx": {
     "includedScripts": []

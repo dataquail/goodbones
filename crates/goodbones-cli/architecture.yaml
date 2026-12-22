@@ -27,6 +27,7 @@ children:
             - "@core/kernel/**"
             - "@core/infrastructure/**"
             - "@camp/modules/ledgers/infrastructure/clients/**"
+            - "@browse/modules/site/infrastructure/**"
             - "@cli/**"
       "run.rs":
         members: [{ use: no-talking }]
@@ -39,8 +40,10 @@ children:
             - "@core/modules/policy/use_cases/**"
             - "@camp/modules/ledgers/infrastructure/clients/**"
             - "@browse/modules/site/**"
+            - "@browse/modules/live/infrastructure/live_server.rs"
             - "@cargo/lib.rs"
             - "@cli/browse.rs"
+            - "@cli/browse_live.rs"
             - "@cli/campaigns.rs"
             - "@cli/composition.rs"
             - "@cli/evaluation.rs"
@@ -80,6 +83,7 @@ children:
             - "@core/kernel/**"
             - "@core/ports/**"
             - "@camp/modules/ledgers/domain/ports/**"
+            - "@browse/modules/site/domain/ports.rs"
             - "@cargo/lib.rs"
             - "@cli/ports/**"
       "evaluation.rs":
@@ -109,12 +113,36 @@ children:
             - "@core/kernel/**"
             - "@core/modules/baseline/domain/**"
             - "@core/modules/policy/use_cases/**"
+            - "@camp/load/campaign_policy.rs"
+            - "@camp/modules/phases/domain/**"
+            - "@camp/modules/ledgers/use_cases/**"
+            - "@camp/modules/ledgers/infrastructure/clients/ledgers_at_live.rs"
             - "@browse/kernel/**"
             - "@browse/modules/**"
             - "@cli/campaigns.rs"
+            - "@cli/composition.rs"
             - "@cli/evaluation.rs"
             - "@cli/host.rs"
             - "@cli/domain/**"
+      "browse_live.rs":
+        members: [{ use: no-talking }]
+        message: "The repository collected again for `browse`, and what to watch for the next time."
+        imports:
+          message: "It loads the policy afresh, and reads off it and the manifest what was read."
+          allow:
+            - "@core/kernel/**"
+            - "@js/lib.rs"
+            - "@core/modules/baseline/infrastructure/**"
+            - "@core/modules/manifest/domain/**"
+            - "@camp/modules/manifest/domain/**"
+            - "@browse/modules/live/domain/**"
+            - "@browse/modules/site/use_cases/render_documents.rs"
+            - "@cli/browse.rs"
+            - "@cli/composition.rs"
+            - "@cli/evaluation.rs"
+            - "@cli/host.rs"
+            - "@cli/domain/**"
+            - "@cli/use_cases/**"
       "campaigns.rs":
         members: [{ use: no-talking }]
         message: "What the campaigns add to the verbs that are not theirs."
@@ -134,7 +162,7 @@ children:
         message: "The bin's verbs, over a tree on disk."
         imports:
           message: "A test names what it drives."
-          allow: ["@core/**", "@camp/**", "@cargo/**", "@ts/**", "@cli/**"]
+          allow: ["@core/**", "@js/**", "@camp/**", "@browse/**", "@cargo/**", "@ts/**", "@cli/**"]
           external: [jsonschema, serde_json, tempfile]
       "domain/":
         members: [{ use: no-talking }]

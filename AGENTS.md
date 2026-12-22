@@ -47,7 +47,8 @@ all under `packages/`:
   dependencies are the core and the pack, with campaigns and the matcher as optional peers, and
   nothing else — React and Astro are bundled or dev-only — and it is laid out as `model/` (the two models, pure), `server/` (the composition
   root, the walk, the routes, the watcher, the bin) and `app/` (the page). `pnpm --filter
-@goodbones/browser dev` runs `astro dev` over this repository with the routes mounted on Vite.
+@goodbones/browser dev` runs `astro dev` on port 4322 with the routes proxied to a running
+  `architecture browse` (`GOODBONES_BROWSE` names one that is not at `http://127.0.0.1:4321`).
 
 The three hosts depend on the core and the pack, take the campaigns family and the matcher as
 optional peers, and never depend on each other. `website/` is an Astro + Starlight
@@ -172,6 +173,9 @@ FC_SEED=<n> FC_NUM_RUNS=1 pnpm run e2e           # replay one property failure
 # The parity run: the Rust bin (release build) against the tests e2e/src/parity.ts lists
 pnpm run e2e:rust
 GOODBONES_BIN=packages/cli/build/esm/main.js GOODBONES_PARITY=all pnpm run e2e:rust  # prove the harness
+
+# The browser over this repository, from the Rust bin with the page inside it
+pnpm run browse
 
 # Docs site
 pnpm run dev:website
@@ -553,13 +557,26 @@ still the oracle, and what follows here still holds.
 - **The crates** are `crates/goodbones-{core,js,campaigns,cargo,typescript,rust,browse,cli,lsp}`. The
   core names no other crate; a family or pack names the core (and `goodbones-js` where it runs
   user code); the two hosts (`goodbones-cli`, bin `architecture`, and `goodbones-lsp`) never name
-  each other. `goodbones-browse` is the browser's two models as a library that `goodbones-cli`
-  alone names: it names the core and the campaigns, evaluates nothing, and is handed what the CLI's
-  `evaluation.rs` found (`src/browse.rs` there). `architecture browse build --out <dir> --page
-  <dir>` writes the built page with the models beside it; `--page` goes when the bin embeds the
-  page (#277). Its corpus is `node --experimental-strip-types scripts/rust-parity/dump-browse.mjs`.
+  each other. `goodbones-browse` is the browser's two models and its server, as a library that
+  `goodbones-cli` alone names: it names the core and the campaigns, evaluates nothing, and is
+  handed what the CLI's `evaluation.rs` found (`src/browse.rs` there). Its corpus is `node --experimental-strip-types scripts/rust-parity/dump-browse.mjs`.
   The root `architecture.yaml` stays scoped to `^packages/`; `crates/` has a policy of
   its own (below).
+- **`architecture browse` serves the page and redraws it** (`modules/live/` in `goodbones-browse`),
+  and `browse build --out <dir>` exports it. `pnpm run browse` builds both and runs it here.
+  - _The page is inside the bin_, behind the cargo feature `page`, which is off so that a plain
+    `cargo build` needs no Node. `pnpm --filter @goodbones/browser run build:page` builds the page
+    with Astro alone, and `cargo build -p goodbones-cli --features page` embeds it;
+    `crates/goodbones-browse/build.rs` is the one place that says where the page is. Without the
+    feature `browse` fails with one line. `pnpm run check:rust:page` is clippy and the tests with
+    it, and CI's `rust-page` job; `parity:bins` needs a bin that has it.
+  - _One thread owns the policy_, which is `Rc` all through, and collects again only when a request
+    wants what has changed. The server and the watcher are threads that share the documents
+    (`latest.rs`). There is no async runtime.
+  - _What a collection read is what is watched_ (`watched_by` in the CLI's `browse_live.rs`), so a
+    new thing the engine reads off the disk is added there, or its edit does not redraw.
+  - _The server is ours_, over `std::net`: it bounds its connections, feeds and times, refuses a
+    `Host` it was not started for, and looks the page's files up by name in a table.
 - **`crates/architecture.yaml` is the Rust workspace's policy**, run by the Rust engine through its
   own Rust pack: `pnpm run lint:architecture:rust`, the last step of `check:rust`, and so of
   `precommit` and CI's `rust` job. It includes `crates/<crate>/architecture.yaml` for each crate.
@@ -593,7 +610,7 @@ build` writes. A failure names the
   command and the JSON paths or the line that differ, TypeScript's value first; both whole outputs
   are in `target/parity/`, which CI uploads as `engines-differ`. Where both bins fail alike it
   still fails, since neither printed a report. Locally, build the packages and `goodbones-cli`
-  first; it takes the newer of the debug and the release bin, and prints which.
+  (`--features page`) first; it takes the newer of the debug and the release bin, and prints which.
 - **The `cargo` family is the one thing a manifest may say that only the Rust engine reads**
   (ADR 3, "The cargo family"): a top-level `cargo` and a `cargo` on a tree node, over the
   workspace's `Cargo.toml` files. The npm packages refuse both, and

@@ -4,6 +4,11 @@
 //! the TypeScript and Rust packs, the live file system and the walker, and hands them to `run`.
 
 mod browse;
+#[cfg(test)]
+mod browse_corpus_tests;
+mod browse_live;
+#[cfg(test)]
+mod browse_tests;
 mod campaigns;
 #[cfg(test)]
 mod cargo_tests;
@@ -26,15 +31,15 @@ mod tests;
 mod use_cases;
 
 use std::process::ExitCode;
-use std::time::{SystemTime, UNIX_EPOCH};
 
+use goodbones_browse::modules::site::infrastructure::PageEmbeddedLive;
 use goodbones_campaigns::modules::ledgers::infrastructure::clients::author_live::AuthorLive;
 use goodbones_campaigns::modules::ledgers::infrastructure::clients::git_live::GitLive;
 use goodbones_core::infrastructure::FileSystemLive;
 use goodbones_core::kernel::ordering::Collation;
 
 use crate::host::Host;
-use crate::infrastructure::{FileWriterLive, TerminalLive, WorkspaceLive};
+use crate::infrastructure::{FileWriterLive, OpenerLive, TerminalLive, WorkspaceLive};
 use crate::ports::Terminal;
 
 fn env(name: &str) -> Option<String> {
@@ -64,10 +69,6 @@ fn main() -> ExitCode {
         env("LANG").as_deref(),
     );
     let workspace = WorkspaceLive::new(repo_root.clone(), &collation);
-    let clock = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0.0, |elapsed| elapsed.as_millis() as f64);
-
     let author = AuthorLive::new(&repo_root, env("GIT_AUTHOR_EMAIL"));
 
     let git = GitLive::new(&repo_root);
@@ -85,7 +86,9 @@ fn main() -> ExitCode {
         collation: &collation,
         config: env("ARCHITECTURE_CONFIG"),
         now: env("ARCHITECTURE_NOW"),
-        clock,
+        page: &PageEmbeddedLive,
+        opener: &OpenerLive,
+        clock: composition::clock_now(),
     };
 
     match run::run(&host, &argv) {

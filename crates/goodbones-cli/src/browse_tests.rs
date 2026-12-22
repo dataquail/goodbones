@@ -1,0 +1,494 @@
+//! `browse` over a repository on disk: the real server, watcher and collection, and a page of one
+//! file. A client asks over a socket, as the page does.
+
+use std::io::{BufRead, BufReader, Read, Write};
+use std::net::TcpStream;
+use std::path::Path;
+use std::process::Command;
+use std::sync::mpsc::{Receiver, Sender, channel};
+use std::time::Duration;
+
+use goodbones_browse::testing::PageFake;
+use goodbones_campaigns::modules::ledgers::infrastructure::clients::author_fake::AuthorFake;
+use goodbones_campaigns::modules::ledgers::infrastructure::clients::git_live::GitLive;
+use goodbones_core::infrastructure::FileSystemLive;
+use goodbones_core::kernel::ordering::Collation;
+use goodbones_js::Quarantine;
+use serde_json::{Value, json};
+
+use crate::browse_live::watched_by;
+use crate::composition::load_policy_to_watch;
+use crate::host::Host;
+use crate::infrastructure::{FileWriterLive, TerminalFake, WorkspaceLive};
+use crate::ports::{Opener, Terminal};
+use crate::run::run;
+use crate::tests::write;
+
+/// What a run said, as the process would have.
+pub(crate) struct Said {
+    pub code: u8,
+    pub stdout: String,
+    pub stderr: String,
+}
+
+fn hosting<R>(
+    root: &Path,
+    collation: &Collation,
+    now: Option<&str>,
+    terminal: &dyn Terminal,
+    opener: &dyn Opener,
+    then: impl FnOnce(&Host<'_>) -> R,
+) -> R {
+    let repo_root = root.to_string_lossy().into_owned();
+    let file_system = FileSystemLive::new(&repo_root);
+    let packs = crate::composition::packs(&file_system);
+    let languages = packs.languages();
+    let cargo = packs.cargo_workspace();
+    let workspace = WorkspaceLive::new(repo_root.clone(), collation);
+    let git = GitLive::new(&repo_root);
+    then(&Host {
+        repo_root,
+        languages: &languages,
+        file_system: &file_system,
+        workspace: &workspace,
+        cargo: &cargo,
+        writer: &FileWriterLive,
+        terminal,
+        author: &AuthorFake(None),
+        git: &git,
+        collation,
+        page: &PageFake::of(&[("index.html", "<title>t</title>")]),
+        opener,
+        config: None,
+        now: now.map(str::to_owned),
+        clock: crate::composition::clock_now(),
+    })
+}
+
+pub(crate) fn run_in(root: &Path, argv: &[&str], collation: &Collation, now: Option<&str>) -> Said {
+    let terminal = TerminalFake::default();
+    let argv: Vec<String> = argv.iter().map(|one| (*one).to_owned()).collect();
+    let done = hosting(
+        root,
+        collation,
+        now,
+        &terminal,
+        &Tells(channel().0),
+        |host| run(host, &argv),
+    );
+    let mut stderr: Vec<String> = terminal.stderr.take();
+    // As `main` ends one that failed.
+    stderr.extend(done.as_ref().err().map(|one| format!("\n{}", one.message)));
+    Said {
+        code: done.err().map_or(0, |one| one.code),
+        stdout: terminal.stdout.take(),
+        stderr: stderr.iter().map(|one| format!("{one}\n")).collect(),
+    }
+}
+
+/// A terminal and a browser that pass on what they are told.
+struct Tells(Sender<String>);
+
+impl Terminal for Tells {
+    fn out(&self, text: &str) {
+        let _ = self.0.send(text.to_owned());
+    }
+
+    fn err(&self, line: &str) {
+        let _ = self.0.send(line.to_owned());
+    }
+
+    fn ask(&self, _: &str) -> Option<bool> {
+        None
+    }
+
+    fn interactive(&self) -> bool {
+        false
+    }
+}
+
+impl Opener for Tells {
+    fn open(&self, url: &str) {
+        let _ = self.0.send(format!("opened {url}"));
+    }
+}
+
+const LONG: Duration = Duration::from_secs(60);
+
+struct Serving {
+    dir: tempfile::TempDir,
+    told: Receiver<String>,
+    at: String,
+}
+
+fn manifest(added: &Value) -> String {
+    let mut manifest = json!({
+        "resolve": {
+            "scopes": [{ "files": "^src/", "language": "typescript", "options": { "tsconfig": "tsconfig.json" } }],
+            "unresolved": "off",
+        },
+        "tree": { "src/": { "include": "rules/src.yaml" } },
+        "campaigns": {
+            "c": {
+                "why": "w",
+                "how": "h",
+                "scope": ["src/**"],
+                "objectives": {
+                    "old": {
+                        "holdout": "file",
+                        "match": { "path": { "file": "^src/old" } },
+                        "probes": { "fires": [{ "path": "src/old.ts" }], "ignores": [{ "path": "src/new.ts" }] },
+                    },
+                },
+            },
+        },
+    });
+    for (key, value) in added.as_object().unwrap() {
+        manifest[key] = value.clone();
+    }
+    manifest.to_string()
+}
+
+fn ledger(initial: u32) -> String {
+    let at = "2026-12-01T00:00:00.000Z";
+    json!({
+        "version": 2, "campaign": "c", "objective": "old", "created": at,
+        "sectors": { "scope": {
+            "entered": at, "initial": initial, "cleared": 0, "closed": 0, "lastCleared": at,
+            "holdouts": ["src/old.ts"],
+        } },
+        "concessions": [],
+    })
+    .to_string()
+}
+
+const RULES: &str = "layout: open\nchildren: {}\n";
+
+fn repository(manifest: &str) -> tempfile::TempDir {
+    let dir = tempfile::tempdir().unwrap();
+    for (file, text) in [
+        ("tsconfig.json", "{}"),
+        ("src/old.ts", "export const old = 1;\n"),
+        ("rules/src.yaml", RULES),
+        ("architecture.json", manifest),
+    ] {
+        write(dir.path(), file, text);
+    }
+    dir
+}
+
+/// A feed, past its `hello`.
+struct Feed(BufReader<TcpStream>);
+
+impl Feed {
+    fn event(&mut self) -> String {
+        let mut said = String::new();
+        while !said.ends_with("\n\n") {
+            assert!(self.0.read_line(&mut said).unwrap() > 0, "closed: {said}");
+        }
+        said
+    }
+
+    /// Until a change names this file.
+    fn hears(&mut self, file: &str) {
+        let named = format!("\"{file}\"");
+        while !self.event().contains(&named) {}
+    }
+}
+
+impl Serving {
+    fn over(dir: tempfile::TempDir, flags: &[&str]) -> Self {
+        let root = dir.path().canonicalize().unwrap();
+        let (tell, told) = channel();
+        let mut argv = vec!["browse".to_owned(), "src".to_owned(), "--port=0".to_owned()];
+        argv.extend(flags.iter().map(|one| (*one).to_owned()));
+        std::thread::spawn(move || {
+            let tells = Tells(tell);
+            let collation = Collation::root();
+            let failed = hosting(&root, &collation, None, &tells, &tells, |host| {
+                run(host, &argv)
+            });
+            tells.err(&format!("ended: {failed:?}"));
+        });
+        let said = told.recv_timeout(LONG).unwrap();
+        let at = said.strip_prefix("browse: http://").unwrap();
+        let at = at.split('/').next().unwrap().to_owned();
+        assert!(said.ends_with(" (src); watching for changes.\n"), "{said}");
+        Self { dir, told, at }
+    }
+
+    fn write(&self, file: &str, text: &str) {
+        write(self.dir.path(), file, text);
+    }
+
+    fn ask(&self, target: &str, host: &str) -> TcpStream {
+        let mut stream = TcpStream::connect(&self.at).unwrap();
+        stream.set_read_timeout(Some(LONG)).unwrap();
+        let request = format!("GET {target} HTTP/1.1\r\nHost: {host}\r\n\r\n");
+        stream.write_all(request.as_bytes()).unwrap();
+        stream
+    }
+
+    /// The status, and the body.
+    fn get(&self, target: &str) -> (String, String) {
+        let mut answer = String::new();
+        self.ask(target, &self.at)
+            .read_to_string(&mut answer)
+            .unwrap();
+        let (head, body) = answer.split_once("\r\n\r\n").unwrap();
+        let status = head.split(' ').nth(1).unwrap();
+        (status.to_owned(), body.to_owned())
+    }
+
+    fn document(&self, name: &str) -> Value {
+        let (status, body) = self.get(&format!("/__goodbones/{name}.json"));
+        assert_eq!(status, "200", "{body}");
+        serde_json::from_str(&body).unwrap()
+    }
+
+    fn refusal(&self) -> String {
+        let (status, body) = self.get("/__goodbones/atlas.json");
+        assert_eq!(status, "500", "{body}");
+        let body: Value = serde_json::from_str(&body).unwrap();
+        body["error"].as_str().unwrap().to_owned()
+    }
+
+    fn feed(&self) -> Feed {
+        let mut feed = Feed(BufReader::new(self.ask("/__goodbones/events", &self.at)));
+        while !feed.event().contains("event: hello") {}
+        feed
+    }
+}
+
+/// The acceptance of #277: each of what the page is drawn from redraws it.
+#[test]
+fn an_edit_to_anything_it_is_drawn_from_redraws_an_open_page() {
+    let dir = repository(&manifest(&json!({ "baseline": "state/baseline.json" })));
+    write(dir.path(), "state/baseline.json", "[]");
+    write(dir.path(), ".architecture-campaigns/c/old.json", &ledger(1));
+    let serving = Serving::over(dir, &["--no-nudge"]);
+    assert_eq!(serving.document("status")["live"], json!(true));
+    let mut feed = serving.feed();
+
+    serving.write("src/new.ts", "import \"./old.js\";\n");
+    feed.hears("src/new.ts");
+    let atlas = serving.document("atlas");
+    assert!(
+        atlas["edges"][0]["from"].to_string().contains("src/new.ts"),
+        "{atlas}"
+    );
+
+    serving.write(
+        "architecture.json",
+        &manifest(&json!({ "aliases": { "@s": "src" }, "baseline": "state/baseline.json" })),
+    );
+    feed.hears("architecture.json");
+    assert!(serving.document("atlas").to_string().contains("@s"));
+
+    serving.write(
+        "rules/src.yaml",
+        &format!("message: \"Said here.\"\n{RULES}"),
+    );
+    feed.hears("rules/src.yaml");
+    assert!(serving.document("atlas").to_string().contains("Said here."));
+
+    serving.write(".architecture-campaigns/c/old.json", &ledger(7));
+    feed.hears(".architecture-campaigns/c/old.json");
+    assert!(
+        serving
+            .document("campaigns")
+            .to_string()
+            .contains("\"initial\":7")
+    );
+
+    serving.write("state/baseline.json", "{");
+    feed.hears("state/baseline.json");
+    serving.document("atlas");
+    let said = serving.told.recv_timeout(LONG).unwrap();
+    assert!(
+        said.starts_with("warning: ") && said.contains("state/baseline.json"),
+        "{said}"
+    );
+
+    serving.write("tsconfig.json", "{ }");
+    feed.hears("tsconfig.json");
+}
+
+#[test]
+fn a_broken_manifest_is_answered_500_and_its_repair_redraws() {
+    let serving = Serving::over(repository("{"), &[]);
+    assert!(serving.refusal().contains("architecture.json"));
+    assert_eq!(serving.get("/").1, "<title>t</title>");
+    let mut feed = serving.feed();
+    serving.write("architecture.json", &manifest(&json!({ "ledger": "kept" })));
+    feed.hears("architecture.json");
+    serving.document("atlas");
+    // What the repaired manifest names is watched from here on, though it is not there yet.
+    serving.write("kept/c/old.json", &ledger(2));
+    feed.hears("kept");
+    serving.write("kept/c/old.json", &ledger(3));
+    feed.hears("kept/c/old.json");
+    assert!(
+        serving
+            .document("campaigns")
+            .to_string()
+            .contains("\"initial\":3")
+    );
+
+    // An included file, which only the refused read can name.
+    serving.write("rules/src.yaml", "layout: [\n");
+    feed.hears("rules/src.yaml");
+    assert!(serving.refusal().contains("rules/src.yaml"));
+    serving.write("rules/src.yaml", RULES);
+    feed.hears("rules/src.yaml");
+    serving.document("atlas");
+}
+
+#[test]
+fn it_answers_to_its_own_name_and_never_outside_the_page() {
+    let serving = Serving::over(repository(&manifest(&json!({}))), &["--open"]);
+    let opened = serving.told.recv_timeout(LONG).unwrap();
+    assert_eq!(opened, format!("opened http://{}/", serving.at));
+    for target in [
+        "/../architecture.json",
+        "/%2e%2e/architecture.json",
+        "/architecture.json",
+    ] {
+        assert_eq!(serving.get(target).0, "404", "{target}");
+    }
+    let mut answer = String::new();
+    let mut stream = serving.ask("/__goodbones/atlas.json", "evil.example");
+    stream.read_to_string(&mut answer).unwrap();
+    assert!(
+        answer.starts_with("HTTP/1.1 4") && !answer.contains("src/old.ts"),
+        "{answer}"
+    );
+}
+
+/// Every way a manifest can say where its ledgers are, whether or not the policy then loads.
+#[test]
+fn the_ledger_folder_watched_is_the_one_the_manifest_names() {
+    for (added, folder) in [
+        (json!({}), ".architecture-campaigns"),
+        (json!({ "ledger": "kept" }), "kept"),
+        (json!({ "ledger": "./kept/" }), "kept"),
+        (
+            json!({ "defs": { "where": "kept" }, "ledger": { "use": "where" } }),
+            "kept",
+        ),
+        (
+            json!({ "defs": { "base": { "ledger": "kept" } }, "use": "base" }),
+            "kept",
+        ),
+    ] {
+        for text in [ledger(1), "{".to_owned()] {
+            let dir = repository(&manifest(&added));
+            write(dir.path(), &format!("{folder}/c/old.json"), &text);
+            let root = dir.path().canonicalize().unwrap();
+            let tells = Tells(channel().0);
+            let watched = hosting(&root, &Collation::root(), None, &tells, &tells, |host| {
+                let loaded = load_policy_to_watch(host, &Quarantine::new());
+                assert_eq!(loaded.policy.is_ok(), text != "{", "{added}");
+                watched_by(host, &["src".to_owned()], false, &loaded)
+            });
+            let named = root.join(folder).to_string_lossy().into_owned();
+            assert!(!watched.folders.is_empty());
+            assert!(
+                watched.folders.iter().all(|one| *one == named),
+                "{added}: {watched:?}"
+            );
+        }
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn a_ledger_repaired_by_its_permissions_alone_redraws() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = repository(&manifest(&json!({})));
+    let file = ".architecture-campaigns/c/old.json";
+    write(dir.path(), file, &ledger(1));
+    let at = dir.path().join(file);
+    let allow =
+        |mode| std::fs::set_permissions(&at, std::fs::Permissions::from_mode(mode)).unwrap();
+    allow(0o200);
+    // Root reads anything: there the change is heard, and nothing was refused.
+    let is_refused = std::fs::read(&at).is_err();
+    let serving = Serving::over(dir, &["--no-nudge"]);
+    if is_refused {
+        assert!(serving.refusal().contains("permission denied"));
+    } else {
+        serving.document("atlas");
+    }
+    let mut feed = serving.feed();
+    allow(0o644);
+    feed.hears(file);
+    serving.document("atlas");
+}
+
+#[test]
+fn a_commit_redraws_what_the_working_tree_owes() {
+    let dir = repository(&manifest(&json!({})));
+    let root = dir.path().to_owned();
+    let git = |args: &[&str]| {
+        let mut command = Command::new("git");
+        for (name, _) in std::env::vars_os() {
+            if name.to_string_lossy().starts_with("GIT_") {
+                command.env_remove(name);
+            }
+        }
+        let done = command
+            .current_dir(&root)
+            .args(["-c", "user.name=me", "-c", "user.email=me@example.com"])
+            .args(["-c", "commit.gpgsign=false"])
+            .args(args)
+            .output()
+            .unwrap();
+        assert!(done.status.success(), "{done:?}");
+    };
+    git(&["init", "-q"]);
+    git(&["add", "-A"]);
+    git(&["commit", "-q", "-m", "one"]);
+    write(dir.path(), "src/old2.ts", "export {};\n");
+    let serving = Serving::over(dir, &[]);
+    let touched = |view: &Value| view["nudge"]["sectors"].as_array().map(Vec::len);
+    assert_eq!(touched(&serving.document("campaigns")), Some(1));
+    let mut feed = serving.feed();
+    git(&["add", "-A"]);
+    git(&["commit", "-q", "-m", "two"]);
+    feed.event();
+    let deadline = std::time::Instant::now() + LONG;
+    while touched(&serving.document("campaigns")) != Some(0) {
+        assert!(std::time::Instant::now() < deadline);
+        feed.event();
+    }
+}
+
+#[test]
+fn a_bin_with_no_page_says_so_before_it_reads_anything() {
+    for argv in [&["browse"][..], &["browse", "build", "--out", "site"]] {
+        let dir = tempfile::tempdir().unwrap();
+        let tells = Tells(channel().0);
+        let argv: Vec<String> = argv.iter().map(|one| (*one).to_owned()).collect();
+        let failed = hosting(
+            dir.path(),
+            &Collation::root(),
+            None,
+            &tells,
+            &tells,
+            |host| {
+                run(
+                    &Host {
+                        page: &PageFake::missing(),
+                        repo_root: host.repo_root.clone(),
+                        config: None,
+                        now: None,
+                        ..*host
+                    },
+                    &argv,
+                )
+            },
+        );
+        assert_eq!(failed.unwrap_err().message, "there is no page");
+    }
+}

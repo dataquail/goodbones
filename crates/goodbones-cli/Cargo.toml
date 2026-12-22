@@ -11,6 +11,11 @@ publish.workspace = true
 name = "architecture"
 path = "src/main.rs"
 
+[features]
+# `browse` with its page inside the bin. It must be built first: `pnpm --filter @goodbones/browser
+# run build:page`.
+page = ["goodbones-browse/page"]
+
 [lints]
 workspace = true
 

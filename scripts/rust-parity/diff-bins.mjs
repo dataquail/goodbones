@@ -9,7 +9,7 @@
 // a process that ended by itself with an exit code the command may have. Over this repository,
 // whose policy holds, that is 0; over another, 1 too, which is what findings are.
 //
-//   pnpm run build:packages && cargo build -p goodbones-cli
+//   pnpm run build:packages && cargo build -p goodbones-cli --features page
 //   pnpm run parity:bins
 //   node scripts/rust-parity/diff-bins.mjs [repo] [root...]
 //
@@ -40,18 +40,17 @@ const built = ["target/release/architecture", "target/debug/architecture"]
 
 const tsBin = path.join(self, "packages/cli/build/esm/main.js");
 const browserBin = path.join(self, "packages/browser/build/esm/main.js");
-const page = path.join(self, "packages/browser/build/site");
 const rustBin =
   process.env.GOODBONES_BIN === undefined
     ? built[0]
     : path.resolve(self, process.env.GOODBONES_BIN);
 
-for (const file of [tsBin, browserBin, page]) {
+for (const file of [tsBin, browserBin]) {
   if (!existsSync(file)) fail(`${file} is missing: pnpm run build:packages`);
 }
 
 if (rustBin === undefined || !existsSync(rustBin)) {
-  fail(`${rustBin ?? "the Rust bin"} is missing: cargo build -p goodbones-cli`);
+  fail(`${rustBin ?? "the Rust bin"} is missing: cargo build -p goodbones-cli --features page`);
 }
 
 console.log(`typescript  ${path.relative(self, tsBin)}`);
@@ -240,7 +239,7 @@ const exported = (bin, args) => {
   return { result, documents };
 };
 const tsSite = exported(browserBin, ["build"]);
-const rustSite = exported(rustBin, ["browse", "build", "--page", page]);
+const rustSite = exported(rustBin, ["browse", "build"]);
 
 compareAnswers("browse build", tsSite.result, rustSite.result, false, (text) =>
   /^wrote .+: \d+ files, \d+ campaigns/u.test(text),

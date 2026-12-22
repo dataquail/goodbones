@@ -78,9 +78,12 @@ exports:
       - "crates/*/src/infrastructure/**"
       - "crates/*/src/modules/*/infrastructure/**"
       - "crates/*/src/main.rs"
+      - "crates/*/build.rs"
       # Tests in a file of their own, by name: the pack does not see that they are `cfg(test)`.
       - "@camp/modules/ledgers/use_cases/tests.rs"
       - "@cli/tests.rs"
+      - "@cli/browse_corpus_tests.rs"
+      - "@cli/browse_tests.rs"
       - "@cli/cargo_tests.rs"
       - "@cli/families_tests.rs"
       - "@cli/omni_tests.rs"

@@ -2,6 +2,9 @@
 
 pub(crate) mod cargo_workspace_live;
 #[cfg(test)]
+pub(crate) mod opener_fake;
+pub(crate) mod opener_live;
+#[cfg(test)]
 pub(crate) mod terminal_fake;
 pub(crate) mod terminal_live;
 pub(crate) mod workspace_live;
@@ -10,6 +13,9 @@ pub(crate) mod writer_fake;
 pub(crate) mod writer_live;
 
 pub(crate) use cargo_workspace_live::CargoWorkspaceLive;
+#[cfg(test)]
+pub(crate) use opener_fake::OpenerFake;
+pub(crate) use opener_live::OpenerLive;
 #[cfg(test)]
 pub(crate) use terminal_fake::TerminalFake;
 pub(crate) use terminal_live::TerminalLive;

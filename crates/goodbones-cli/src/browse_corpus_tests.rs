@@ -1,18 +1,15 @@
 //! `browse build` over small repositories, held to what `goodbones-browser build` wrote of them
 //! (`scripts/rust-parity/dump-browse.mjs`): the three documents as JSON values, the exit code,
 //! stdout and stderr, and the page beside them.
-#![forbid(unsafe_code)]
-#![expect(
-    clippy::unwrap_used,
-    reason = "an integration test's helpers are outside a `#[test]`, which clippy.toml's exemptions do not reach"
-)]
 
 use std::path::Path;
-use std::process::Command;
 
+use goodbones_core::kernel::ordering::Collation;
 use serde_json::{Value, json};
 
-const CORPUS: &str = include_str!("fixtures/browse.json");
+use crate::browse_tests::{Said, run_in};
+
+const CORPUS: &str = include_str!("../tests/fixtures/browse.json");
 
 fn text<'v>(value: &'v Value, key: &str) -> &'v str {
     value[key].as_str().unwrap()
@@ -55,31 +52,24 @@ fn faults(above: &Path, scenario: &Value) -> Vec<String> {
         std::fs::create_dir_all(full.parent().unwrap()).unwrap();
         std::fs::write(full, text.as_str().unwrap()).unwrap();
     }
-    std::fs::create_dir(above.join("page")).unwrap();
-    std::fs::write(above.join("page/index.html"), "<html>").unwrap();
-
-    let done = Command::new(env!("CARGO_BIN_EXE_architecture"))
-        .args(["browse", "build", "--out", "site", "--page", "../page"])
-        .args(
-            scenario["roots"]
-                .as_array()
-                .unwrap()
-                .iter()
-                .map(|one| one.as_str().unwrap()),
-        )
-        .current_dir(&root)
-        .env("ARCHITECTURE_NOW", text(scenario, "now"))
-        .env("LC_ALL", "C")
-        .env_remove("ARCHITECTURE_CONFIG")
-        .output()
-        .unwrap();
-    let said = |bytes: Vec<u8>| {
-        let text = String::from_utf8(bytes).unwrap();
-        text.replace(root.to_str().unwrap(), "<repo>")
-    };
+    let mut argv = vec!["browse", "build", "--out", "site"];
+    argv.extend(
+        scenario["roots"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|one| one.as_str().unwrap()),
+    );
+    let collation = Collation::from_env(Some("C"), None, None);
+    let Said {
+        code,
+        stdout,
+        stderr,
+    } = run_in(&root, &argv, &collation, Some(text(scenario, "now")));
+    let said = |text: String| text.replace(root.to_str().unwrap(), "<repo>");
 
     let mut out = Vec::new();
-    let status = done.status.code().map(i64::from);
+    let status = Some(i64::from(code));
     if status != scenario["status"].as_i64() {
         out.push(format!("exit {} / {status:?}", scenario["status"]));
     }
@@ -97,7 +87,7 @@ fn faults(above: &Path, scenario: &Value) -> Vec<String> {
             .next()
             .map(str::to_owned)
     };
-    let (stdout, stderr) = (said(done.stdout), said(done.stderr));
+    let (stdout, stderr) = (said(stdout), said(stderr));
     if stdout != text(scenario, "stdout") || held(&stderr) != held(&expected) {
         out.push(format!("stdout {stdout:?}, stderr {stderr:?}"));
     }

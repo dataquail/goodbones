@@ -2,6 +2,7 @@
 
 use std::path::Path;
 
+use goodbones_browse::testing::PageFake;
 use goodbones_campaigns::modules::ledgers::infrastructure::clients::author_fake::AuthorFake;
 use goodbones_campaigns::modules::ledgers::infrastructure::clients::git_fake::GitFake;
 use goodbones_cargo::testing::CargoWorkspaceFake;
@@ -12,7 +13,9 @@ use goodbones_typescript::typescript_language;
 
 use crate::domain::CliFailure;
 use crate::host::Host;
-use crate::infrastructure::{FileWriterFake, FileWriterLive, TerminalFake, WorkspaceLive};
+use crate::infrastructure::{
+    FileWriterFake, FileWriterLive, OpenerFake, TerminalFake, WorkspaceLive,
+};
 use crate::run::run;
 
 pub(crate) fn write(root: &Path, file: &str, text: &str) {
@@ -79,6 +82,8 @@ pub(crate) fn invoke(
             collation: &collation,
             config: None,
             now: None,
+            page: &PageFake::of(&[("index.html", "<html>")]),
+            opener: &OpenerFake::default(),
             clock: 1_797_552_000_000.0,
         };
         let argv: Vec<String> = argv.iter().map(|one| (*one).to_owned()).collect();
@@ -383,6 +388,8 @@ fn infer_writes_nothing_when_standard_input_ends_under_a_question() {
         collation: &collation,
         config: None,
         now: None,
+        page: &PageFake::missing(),
+        opener: &OpenerFake::default(),
         clock: 0.0,
     };
     let failure = run(&host, &["infer".to_owned(), "--write".to_owned()]).unwrap_err();
@@ -423,6 +430,8 @@ fn the_notice_off_a_terminal_stands_when_infer_then_fails() {
         collation: &collation,
         config: None,
         now: None,
+        page: &PageFake::missing(),
+        opener: &OpenerFake::default(),
         clock: 0.0,
     };
     let failure = run(&host, &["infer".to_owned(), "--write".to_owned()]).unwrap_err();

@@ -65,6 +65,8 @@ export const PARITY: ReadonlyArray<ParityEntry> = [
   ["the cargo family"],
   // #213: the nudge and the history, from below the top of the git repository.
   ["a manifest in a subfolder"],
+  // #244: a workspace package's link leads into the base tree, not the checkout.
+  ["a workspace package linked in node_modules"],
 ];
 
 // The scenarios that are about a TypeScript host or the npm install rather

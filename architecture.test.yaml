@@ -1,8 +1,8 @@
-# yaml-language-server: $schema=../schema/architecture-test.schema.json
+# yaml-language-server: $schema=schema/architecture-test.schema.json
 #
-# What `crates/architecture.yaml` is expected to allow and to refuse, judged by its own rules:
+# What `architecture.yaml` is expected to allow and to refuse, judged by its own rules:
 #
-#   pnpm run test:architecture:rust
+#   pnpm run test:architecture
 #
 # No file named here has to exist. A refusal names its rule, so that one for another reason fails,
 # and stands beside the nearest import that is legal.
@@ -124,7 +124,54 @@ imports:
     expect: refused
     by: std-is-named
 
+  # The page.
+  - name: the island naming what fetches
+    from: browser/src/components/Browser.tsx
+    to: browser/src/components/lib/data.ts
+    expect: allowed
+  - name: a view naming what fetches
+    from: browser/src/components/architecture/Tree.tsx
+    to: browser/src/components/lib/data.ts
+    expect: refused
+    by: browser/src/components/architecture/*.tsx/imports
+  - name: a view naming the types of what was fetched
+    from: browser/src/components/architecture/Tree.tsx
+    to: browser/src/components/lib/model.ts
+    expect: allowed
+  - name: one browser naming the other
+    from: browser/src/components/campaigns/pick.ts
+    to: browser/src/components/architecture/selection.ts
+    expect: refused
+    by: browser/src/components/campaigns/imports
+  - name: the types naming what fetches
+    from: browser/src/components/lib/model.ts
+    to: browser/src/components/lib/data.ts
+    expect: refused
+    by: browser/src/components/imports
+  - name: a component naming React
+    from: browser/src/components/campaigns/Detail.tsx
+    to: { external: react }
+    expect: allowed
+  - name: a component naming Node
+    from: browser/src/components/campaigns/Detail.tsx
+    to: { builtin: "node:fs" }
+    expect: refused
+    by: browser/src/components/campaigns/*.tsx/imports
+
 graph:
+  - name: two files of the page that import each other
+    edges:
+      browser/src/components/campaigns/a.ts: [browser/src/components/campaigns/b.ts]
+      browser/src/components/campaigns/b.ts: [browser/src/components/campaigns/a.ts]
+    expect: refused
+    by: page-has-no-cycles
+  - name: a file of the page nothing imports
+    files: [browser/src/components/campaigns/stray.ts]
+    expect: refused
+    by: page-has-no-dead-modules
+  - name: the island, which the Astro page mounts
+    files: [browser/src/components/Browser.tsx]
+    expect: allowed
   - name: two files that import each other
     edges:
       crates/goodbones-core/src/kernel/a.rs: [crates/goodbones-core/src/kernel/b.rs]

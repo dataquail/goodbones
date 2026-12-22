@@ -182,19 +182,28 @@ epic #273: what it supersedes in ADR 3, and where things live. Read both before 
     for a `tsconfig`, and what a command reads. A command that writes a watched file redraws again.
   - _The server is ours_, over `std::net`: it bounds its connections, feeds and times, refuses a
     `Host` it was not started for, and looks the page's files up by name in a table.
-- **`crates/architecture.yaml` is the Rust workspace's policy**, run by the Rust engine through its
-  own Rust pack: `pnpm run lint:architecture:rust`, a step of `check:rust`, and so of
-  `precommit` and CI's `rust` job. It includes `crates/<crate>/architecture.yaml` for each crate.
+- **`architecture.yaml` is this repository's policy**, over `crates/` and `browser/`, a Rust scope
+  and a TypeScript one: `pnpm run lint:architecture`, in `check:rust`, and so in `precommit` and
+  CI's `rust` job. It includes `crates/<crate>/architecture.yaml` for each crate, and
+  `browser/architecture.yaml`.
   Every folder is closed, every tier has an allowlist, and there is no baseline: a finding is
   fixed, or allowed at its node beside the reason. Its header lists what it cannot hold, with the
   issues.
+  - _Both roots are always named_ (`goodbones check crates browser`): the default is `packages`
+    (#301), and over one root the other's nodes are vacant. So `explain` on a file of a campaign's
+    scope takes them after the file, and an editor gives `goodbones-lsp`
+    `initializationOptions: { "roots": ["crates", "browser"] }`.
+  - _The page's imports resolve through its installed packages_, so the policy needs
+    `pnpm install` first. A plain `cargo build` does not.
+  - _The page's rules_: the two browsers name their own folder and `lib/model.ts`, and
+    `Browser.tsx` alone names `lib/data.ts`, which alone may call `fetch`.
   - _A file or a tier_ is a key in its crate's `architecture.yaml`, with an `imports` allowlist of
     what it names today: an allowance nothing uses fails the run. A child's `imports` adds to its
     ancestors'. A `use_cases/` file takes `one-use-case`, a port `port-is-a-trait`, and a
     tier of a crate where something may print (`cli`, `js`, `lsp`) `no-talking`; in the others
     `src/` has it, and a folder's rule holds everything under it.
   - _A crate_ is a `crates/<crate>/architecture.yaml` with its `cargo:` row (what it may depend
-    on, by name), its include and an alias in `crates/architecture.yaml`, and its place in the
+    on, by name), its include and an alias in `architecture.yaml`, and its place in the
     `reach` rules, each of which lists crates by alias. Until then it fails as undeclared.
   - _The limits_ are whole or zero on purpose, so that only the change that breaks one meets it:
     every file is under an allowlist and in a closed folder, and residue, vacancy and slack are
@@ -208,8 +217,8 @@ epic #273: what it supersedes in ADR 3, and where things live. Read both before 
     `the-process-is-behind-a-port`: the pack does not see that it is `cfg(test)`.
   - _Before trusting a rule_, plant the violation and watch it fail: the probe check
     proves a rule can fire, not that it fires on what you meant. Then keep it, as an expectation.
-- **`crates/architecture.test.yaml` is what that policy is expected to allow and to refuse**, run by
-  `pnpm run test:architecture:rust` in `check:rust`: `goodbones test`, over imports and small graphs
+- **`architecture.test.yaml` is what that policy is expected to allow and to refuse**, run by
+  `pnpm run test:architecture` in `check:rust`: `goodbones test`, over imports and small graphs
   that need not exist. A probe proves that a rule can fire; an expectation, that the policy still
   says what was meant. Write a refusal with `by`, the rule's name as `check --json` prints it, and
   beside it the nearest import that is legal. One that fails after a change to the policy is the
@@ -259,7 +268,7 @@ epic #273: what it supersedes in ADR 3, and where things live. Read both before 
   advisories (none ignored, a yanked crate denied) are `pnpm run lint:advisories:rust`, CI's
   `rust-advisories` job, which nothing needs: the RustSec database moves without the repository
   changing, so a new advisory shows there and blocks no merge. Who may depend on whom is the
-  `cargo` family's job in `crates/architecture.yaml`, not `deny.toml`'s. Install it with
+  `cargo` family's job in `architecture.yaml`, not `deny.toml`'s. Install it with
   `cargo install --locked cargo-deny@0.22.2`, the version CI pins and `deny.toml` is written for.
 - **Rust is keg-only on the maintainer's machine**: put `/opt/homebrew/opt/rustup/bin` first on
   `PATH` before anything that runs cargo, including the pre-commit hook.
@@ -279,7 +288,7 @@ epic #273: what it supersedes in ADR 3, and where things live. Read both before 
   `allow_attributes_without_reason` are denied, `check:rust` refuses an inner `#![allow]`
   (which `allow_attributes` does not see), and an expectation the code stops needing fails the build. `dbg!`, `print!` and `eprint!` are denied too (`clippy.toml` lets tests
   use them); a host that writes does it at one place, which carries the `expect` and its
-  reason, and `no-talking` in `crates/architecture.yaml` says which tiers may. A match over one
+  reason, and `no-talking` in `architecture.yaml` says which tiers may. A match over one
   of our own enums lists its variants, so that a new variant fails to compile where it matters
   (`wildcard_enum_match_arm`, which sees a wildcard arm at the top of a `match` only, not a `_`
   nested in `Some(..)`, nor `matches!` or `if let`); a match over a foreign `#[non_exhaustive]` or sprawling one (a

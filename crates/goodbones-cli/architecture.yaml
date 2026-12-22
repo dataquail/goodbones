@@ -1,5 +1,5 @@
 # yaml-language-server: $schema=../../schema/architecture-node.schema.json
-# The goodbones-cli node, included from `crates/architecture.yaml`.
+# The goodbones-cli node, included from the root `architecture.yaml`.
 message: "goodbones-cli is the `goodbones` bin: one host, over every family and pack."
 name: snake_case
 cargo:

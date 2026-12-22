@@ -1,4 +1,4 @@
-# The goodbones-browse node, included from `crates/architecture.yaml`.
+# The goodbones-browse node, included from the root `architecture.yaml`.
 message: "goodbones-browse is the browser: a repository and its campaigns, as the documents its page draws. It evaluates nothing: a host hands it what one evaluation found."
 name: snake_case
 cargo:

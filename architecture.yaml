@@ -1,14 +1,17 @@
-# yaml-language-server: $schema=../schema/architecture.schema.json
+# yaml-language-server: $schema=schema/architecture.schema.json
 #
-# The architecture policy of the Rust workspace (#176), read by the Rust engine through its own
-# Rust pack. It holds what the crates share, and each crate's tree is
-# in `crates/<crate>/architecture.yaml`.
+# The architecture policy of this repository: the Rust workspace under `crates/`, and the page
+# under `browser/`, in one manifest over two languages. It holds what they share; each crate's tree
+# is in `crates/<crate>/architecture.yaml`, and the page's in `browser/architecture.yaml`.
 #
-#   pnpm run lint:architecture:rust
+#   pnpm run lint:architecture
 #
-# What it is expected to allow and to refuse is in `crates/architecture.test.yaml`:
+# What it is expected to allow and to refuse is in `architecture.test.yaml`:
 #
-#   pnpm run test:architecture:rust
+#   pnpm run test:architecture
+#
+# Always over both roots: over one, or an empty folder, a node holds no file, which `vacant`
+# refuses. `e2e/` and `website/` are outside both roots, so nothing here reads them.
 #
 # What it cannot hold, each with its issue:
 #   - that a use-case, an op or a port has a test or a fake beside it: Rust tests are inline, and
@@ -16,7 +19,9 @@
 #   - a tier inside `goodbones-lsp`, whose source is one flat folder (#225);
 #   - a path written in a `matches!` pattern (#227) or in a `macro_rules!` body. The pack lists
 #     both as limits: `goodbones facts <file> --json`;
-#   - a file named in a tree (`"gone.rs": {}`) after it is deleted, where its node allows nothing.
+#   - a file named in a tree (`"gone.rs": {}`) after it is deleted, where its node allows nothing;
+#   - an `.astro` file, which no pack reads, so the page's one route is an `entry` below;
+#   - `new EventSource(..)` in the page: `calls` does not see a constructor (#303).
 # `unwrap`, `panic!` and the like are clippy's, which denies them workspace-wide. So are the
 # `Path` methods that read the disk and `std::io`'s `stdin`, `stdout` and `stderr`, which name
 # neither `std::fs` nor `println!`: `disallowed-methods` in `clippy.toml`.
@@ -25,9 +30,14 @@
 
 resolve:
   scopes:
+    # First, because the first scope that matches a file is the one that reads it, and the Rust one
+    # below matches nearly everything.
+    - files: "^browser/"
+      language: typescript
+      options: { tsconfig: browser/tsconfig.json }
     # Every Rust file but the fixtures. It would say `^crates/`, but the engine proves a root
     # `exports` rule at `packages/zzprobe/anywhere`, which that would leave in no scope (#226).
-    # `check crates` walks nothing else, so a new crate is governed the day it is added.
+    # The roots `check` is given hold nothing else, so a new crate is governed the day it is added.
     - files: "^(?!crates/[^/]+/tests/fixtures/)"
       language: rust
       options: { manifest: Cargo.toml }
@@ -43,6 +53,7 @@ aliases:
   "@browse": crates/goodbones-browse/src
   "@cli": crates/goodbones-cli/src
   "@lsp": crates/goodbones-lsp/src
+  "@page": browser/src
 
 # The crate graph of ADR 3, held in the `Cargo.toml` files. Each crate's own list is at its node.
 cargo:
@@ -106,7 +117,16 @@ graph:
     - name: no-cycles
       message: "These files import each other. Give what they share a file of its own."
       within: "crates/*/src/**"
+    - name: page-has-no-cycles
+      message: "These files of the page import each other. Give what they share a file of its own."
+      within: "@page/**"
   orphans:
+    - name: page-has-no-dead-modules
+      message: "Nothing imports this file, so the page does not draw with it."
+      within: "@page/**"
+      withinNot: ["**/*.test.ts", "**/*.test.tsx"]
+      # `index.astro` mounts it.
+      entry: "@page/components/Browser.tsx"
     - name: no-dead-modules
       message: "Nothing imports this file, so no target compiles it."
       within: "crates/*/src/**"
@@ -182,7 +202,10 @@ limits:
   unrestricted: 0
   partial: 0
   # Fixtures are the corpora's: other repositories' files, under no rule here.
-  outside: ["crates/*/tests/fixtures/**"]
+  # The page's two config files are still judged by every rule, and nothing that was counted stops
+  # being counted. Coverage does not count an allowlist of packages alone; this goes when it does
+  # (#302).
+  outside: ["crates/*/tests/fixtures/**", "browser/*.config.ts"]
   # Every file is under an import allowlist and in a folder that lists it. Both are whole, so they
   # hold however many files there are. The other families state no floor: their share moves with
   # any file added, and an unrelated change should not meet it.
@@ -192,6 +215,11 @@ limits:
   conformance: { residue: 0, vacant: 0, slack: 0 }
 
 defs:
+  page-no-fetch:
+    message: "`{name}` reads over the network. `lib/data.ts` does that for the page, and hands on what `lib/model.ts` types."
+    subject: calls
+    match: [fetch]
+    probe: { source: 'fetch("x");', name: fetch }
   no-talking:
     message: "`{name}` prints, or ends the process. Return a value: the host says what a reader sees."
     subject: calls
@@ -224,12 +252,13 @@ tree:
   "crates/":
     message: "No node governs this. A new crate takes a `crates/<crate>/architecture.yaml`, included here under its folder's name; a new folder takes a key under its parent in its crate's file."
     children:
-      "goodbones-core/": { include: goodbones-core/architecture.yaml }
-      "goodbones-js/": { include: goodbones-js/architecture.yaml }
-      "goodbones-campaigns/": { include: goodbones-campaigns/architecture.yaml }
-      "goodbones-cargo/": { include: goodbones-cargo/architecture.yaml }
-      "goodbones-typescript/": { include: goodbones-typescript/architecture.yaml }
-      "goodbones-rust/": { include: goodbones-rust/architecture.yaml }
-      "goodbones-browse/": { include: goodbones-browse/architecture.yaml }
-      "goodbones-cli/": { include: goodbones-cli/architecture.yaml }
-      "goodbones-lsp/": { include: goodbones-lsp/architecture.yaml }
+      "goodbones-core/": { include: crates/goodbones-core/architecture.yaml }
+      "goodbones-js/": { include: crates/goodbones-js/architecture.yaml }
+      "goodbones-campaigns/": { include: crates/goodbones-campaigns/architecture.yaml }
+      "goodbones-cargo/": { include: crates/goodbones-cargo/architecture.yaml }
+      "goodbones-typescript/": { include: crates/goodbones-typescript/architecture.yaml }
+      "goodbones-rust/": { include: crates/goodbones-rust/architecture.yaml }
+      "goodbones-browse/": { include: crates/goodbones-browse/architecture.yaml }
+      "goodbones-cli/": { include: crates/goodbones-cli/architecture.yaml }
+      "goodbones-lsp/": { include: crates/goodbones-lsp/architecture.yaml }
+  "browser/": { include: browser/architecture.yaml }

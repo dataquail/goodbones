@@ -45,8 +45,8 @@ pnpm run build:website
 
 ## The repository checks itself
 
-`crates/architecture.yaml` is a real policy over `crates/`, run by the bin those crates build:
-`pnpm run lint:architecture:rust`, one of the steps of `check:rust`.
+`architecture.yaml` is a real policy over `crates/` and `browser/`, Rust and TypeScript in one
+manifest, run by the bin those crates build: `pnpm run lint:architecture`, which `check:rust` runs.
 
 ## Contributing
 

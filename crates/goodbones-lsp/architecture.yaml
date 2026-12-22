@@ -1,5 +1,5 @@
 # yaml-language-server: $schema=../../schema/architecture-node.schema.json
-# The goodbones-lsp node, included from `crates/architecture.yaml`.
+# The goodbones-lsp node, included from the root `architecture.yaml`.
 #
 # The server's source is one flat folder, with no tiers to hold (#225). What is held is which crate
 # each file may name, so the parser of a protocol message reads no policy and a site no protocol.

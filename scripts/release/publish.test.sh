@@ -18,6 +18,7 @@ cat >stub/gh <<'END'
 echo "$*" >>"$LOG"
 case "$*" in
   "api repos/o/r/commits/refs/tags/v0.2.0 "*) echo "$AT" ;;
+  *"select(.draft | not)"*) printf '%s\n' "${RELEASED:-}" ;;
   "api repos/o/r/releases?per_page=100 "*) [ -z "$FOUND" ] || printf '%s\n' "$FOUND" ;;
   "api --method DELETE repos/o/r/releases/"*) ;;
   "release create v0.2.0 "*" --draft --verify-tag "*) exit "${CREATE:-0}" ;;
@@ -38,7 +39,7 @@ awk '
   block && NF { block = 0 }
 ' "$workflow"
 steps=$(find . -name 'step*' | wc -l | tr -d ' ')
-[ "$steps" = 4 ] || { echo "expected 4 steps in the publish job, found $steps" >&2 && exit 1; }
+[ "$steps" = 5 ] || { echo "expected 5 steps in the publish job, found $steps" >&2 && exit 1; }
 
 export PATH=$box/stub:$PATH LOG=$box/log GH_TOKEN=none GH_REPO=o/r TAG=v0.2.0 VERSION=0.2.0 COMMIT=abc
 [ "$(command -v gh)" = "$box/stub/gh" ] || { echo "gh is not the stub" >&2 && exit 1; }
@@ -48,8 +49,8 @@ goodbones-0.2.0-a.tar.gz
 install.sh'
 failed=0
 
-# expect <what> <published: yes or no> <drafts deleted> <text said>, with AT, FOUND, ASSETS and
-# CREATE from the environment. As the runner does, each step is its own `bash -e`, and one that
+# expect <what> <published: yes or no> <drafts deleted> <text said>, with AT, FOUND, RELEASED, ASSETS
+# and CREATE from the environment. As the runner does, each step is its own `bash -e`, and one that
 # fails ends the job.
 expect() {
   echo archive >release/goodbones-0.2.0-a.tar.gz
@@ -59,7 +60,7 @@ expect() {
   : >log
   : >said
   code=0
-  for step in 1 2 3 4; do
+  for step in 1 2 3 4 5; do
     bash -e "step$step" >>said 2>&1 || { code=$? && break; }
   done
   published=no
@@ -81,6 +82,12 @@ AT=abc FOUND='7 true' ASSETS=$names expect "the draft of a run that failed" yes 
 AT=abc FOUND='7 true
 8 true' ASSETS=$names expect "two of them" yes 2 "releases/8"
 AT=def FOUND='' ASSETS=$names expect "a tag that moved" no 0 "was moved to def"
+AT=abc FOUND='' ASSETS=$names RELEASED='@goodbones/cli@0.9.0
+v0.1.9
+v9
+v0.1.10' expect "a version above those released" yes 0 "--latest"
+AT=abc FOUND='7 true' ASSETS=$names RELEASED='v0.1.0
+v0.10.0' expect "a version below one released" no 0 "v0.10.0 is already released"
 AT=abc FOUND='7 false' ASSETS=$names expect "a version already released" no 0 "already released"
 AT=abc FOUND='' ASSETS='SHA256SUMS
 install.sh' expect "a draft short of a file" no 0 "goodbones-0.2.0-a.tar.gz"

@@ -6,6 +6,20 @@ A release is a tag, `v<version>`, on a commit of `main`. The tag starts
 workspace has one version, `[workspace.package] version` in `Cargo.toml`, always `x.y.z`:
 prereleases are not supported.
 
+## Before the first tag
+
+Two settings of the repository, which only a maintainer can change:
+
+- **Immutable releases** (Settings, General, Releases), so that the files of a public release cannot
+  be replaced.
+- **A ruleset for `v*` tags** (Settings, Rules, Rulesets) that restricts who creates one, and blocks
+  updating and deleting them.
+
+They are what holds "a version never changes". The workflow's checks of a tag stop mistakes, and not
+somebody who can push: a pushed tag runs the workflow files of its own commit, so a commit that edits
+those files also edits the checks. Nor does an install notice: `SHA256SUMS` can be replaced together
+with the archive it describes.
+
 ## To release
 
 1. In a pull request, set the new version in `Cargo.toml` and run `cargo check --workspace`, so that
@@ -49,7 +63,8 @@ prereleases are not supported.
   tag that. The version that failed is skipped.
 
 **Never delete, move or reuse a tag,** and never change the files of a public release. Repositories
-pin exact versions, and the workflow refuses a version that is already public.
+pin exact versions, and the workflow refuses a version that is already public. It also refuses one
+below the highest released, so an old line gets no patch of its own.
 
 ## Installing
 
@@ -76,8 +91,11 @@ breaks every copy already committed.
 ### Checking who built a file
 
 `SHA256SUMS` comes from the same place as the archives, so it proves that a download is whole, and not
-who made it. The attestation proves that this repository's workflow did:
+who made it. The attestation proves that this repository's release workflow did, for that tag:
 
 ```sh
-gh attestation verify goodbones-0.2.0-x86_64-unknown-linux-musl.tar.gz --repo dataquail/goodbones
+gh attestation verify goodbones-0.2.0-x86_64-unknown-linux-musl.tar.gz \
+  --repo dataquail/goodbones \
+  --signer-workflow dataquail/goodbones/.github/workflows/release.yml \
+  --source-ref refs/tags/v0.2.0
 ```

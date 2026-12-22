@@ -24,6 +24,8 @@ fail() {
 for package in react react-dom; do
   grep -q "^## $package - " "$page" || fail "$page does not name $package, which the page bundles"
 done
+# What the packages follow below. Without it there would be nothing to cut them out by.
+grep -q '^The app bundles' "$page" || fail "$page does not begin as Vite writes it"
 bare=$(awk '
   /^## .* - [0-9]/ { if (package && !text) print package; package = $0; text = 0; next }
   NF { text = 1 }
@@ -61,4 +63,9 @@ mkdir -p "$(dirname "$out")"
   part "4. The Rust standard library"
   cat "$work/library"
 } >"$work/all"
+# The page's part, as it was written and not as it was read.
+sed -n '/^2\. The page of/,/^3\. musl/p' "$work/all" >"$work/page"
+for package in react react-dom; do
+  grep -q "^## $package - " "$work/page" || fail "the file written does not name $package"
+done
 mv "$work/all" "$out"

@@ -8,10 +8,14 @@
 
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
+use std::time::Duration;
 
 use crate::modules::site::use_cases::render_documents::Documents;
 
 pub type Outcome = Result<Arc<Documents>, Arc<str>>;
+
+/// How often one who waits is asked whether it still does.
+const LOOK: Duration = Duration::from_secs(1);
 
 struct Done {
     /// How many changes had been made when it began.
@@ -56,8 +60,9 @@ impl Latest {
             .unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// The documents as of now, waited for.
-    pub fn current(&self) -> Outcome {
+    /// The documents as of now, waited for. `None` once `has_left` says that nobody waits: a
+    /// collection may take as long as the commands it runs, and each who waits holds a connection.
+    pub fn current(&self, has_left: &dyn Fn() -> bool) -> Option<Outcome> {
         let mut state = self.state();
         let (changes, run) = (state.changes, state.runs);
         loop {
@@ -65,13 +70,25 @@ impl Latest {
                 && done.changes >= changes
                 && (done.outcome.is_ok() || done.run > run)
             {
-                return done.outcome.clone();
+                return Some(done.outcome.clone());
             }
             if state.running.is_none_or(|began| began < changes) && !state.wanted {
                 state.wanted = true;
                 self.moved.notify_all();
             }
-            state = self.wait(state);
+            let (held, waited) = self
+                .moved
+                .wait_timeout(state, LOOK)
+                .unwrap_or_else(PoisonError::into_inner);
+            state = held;
+            if waited.timed_out() {
+                // Not under the lock: it asks the system.
+                drop(state);
+                if has_left() {
+                    return None;
+                }
+                state = self.state();
+            }
         }
     }
 
@@ -133,6 +150,10 @@ mod tests {
         }
     }
 
+    fn current(latest: &Latest) -> Outcome {
+        latest.current(&|| false).unwrap()
+    }
+
     fn atlas(outcome: &Outcome) -> Result<&str, &str> {
         match outcome {
             Ok(documents) => Ok(&documents.atlas),
@@ -165,10 +186,10 @@ mod tests {
     #[test]
     fn a_success_is_kept_until_something_changes() {
         let (latest, runs, _) = collecting(Duration::ZERO);
-        assert_eq!(atlas(&latest.current()), Ok("1"));
-        assert_eq!(atlas(&latest.current()), Ok("1"));
+        assert_eq!(atlas(&current(&latest)), Ok("1"));
+        assert_eq!(atlas(&current(&latest)), Ok("1"));
         latest.changed(&Arc::from("x"));
-        assert_eq!(atlas(&latest.current()), Ok("2"));
+        assert_eq!(atlas(&current(&latest)), Ok("2"));
         assert_eq!(runs.load(Ordering::SeqCst), 2);
     }
 
@@ -177,20 +198,20 @@ mod tests {
         let (latest, _, fails) = collecting(Duration::ZERO);
         fails.store(true, Ordering::SeqCst);
         latest.changed(&Arc::from("x"));
-        let failed = latest.current();
+        let failed = current(&latest);
         assert!(atlas(&failed).is_err());
         fails.store(false, Ordering::SeqCst);
-        assert!(latest.current().is_ok());
+        assert!(current(&latest).is_ok());
     }
 
     #[test]
     fn requests_that_wait_together_share_a_collection() {
         let (latest, runs, _) = collecting(Duration::from_millis(100));
-        assert_eq!(atlas(&latest.current()), Ok("1"));
+        assert_eq!(atlas(&current(&latest)), Ok("1"));
         latest.changed(&Arc::from("x"));
         std::thread::scope(|scope| {
             for _ in 0..8 {
-                scope.spawn(|| assert_eq!(atlas(&latest.current()), Ok("2")));
+                scope.spawn(|| assert_eq!(atlas(&current(&latest)), Ok("2")));
             }
         });
         assert_eq!(runs.load(Ordering::SeqCst), 2);
@@ -202,7 +223,7 @@ mod tests {
         latest.begin();
         latest.changed(&Arc::from("x"));
         std::thread::scope(|scope| {
-            let asked = scope.spawn(|| latest.current());
+            let asked = scope.spawn(|| current(&latest));
             // The one that began before the change does not answer what was asked after it.
             latest.finish(Ok(documents(1)));
             latest.begin();

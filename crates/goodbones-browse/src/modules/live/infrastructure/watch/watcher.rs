@@ -9,7 +9,7 @@ use notify::{
     Config, ErrorKind, Event, EventKind, EventKindMask, RecommendedWatcher, RecursiveMode, Watcher,
 };
 
-use super::tree::{Arms, Reach, Tree};
+use super::tree::{Arms, Reach, Tree, What};
 use crate::modules::live::domain::burst::{Burst, Pace};
 use crate::modules::live::domain::watched::Watched;
 
@@ -35,14 +35,14 @@ struct Notified {
 }
 
 impl Arms for Notified {
-    fn arm(&mut self, folder: &str, deep: bool) {
+    fn arm(&mut self, folder: &str, deep: bool) -> bool {
         let mode = if deep {
             RecursiveMode::Recursive
         } else {
             RecursiveMode::NonRecursive
         };
         let Err(error) = self.watcher.watch(folder.as_ref(), mode) else {
-            return;
+            return true;
         };
         // One that is gone already is its parent's to report.
         if matches!(error.kind, ErrorKind::MaxFilesWatch) && !self.is_limited {
@@ -51,6 +51,7 @@ impl Arms for Notified {
                 "the system's limit on watched folders was met; a change in a folder past it does not redraw the page until another change does (on Linux, raise fs.inotify.max_user_watches)",
             );
         }
+        false
     }
 
     fn disarm(&mut self, folder: &str) {
@@ -62,18 +63,16 @@ impl Arms for Notified {
 /// Watches until it is dropped.
 pub struct RepositoryWatcher(Sender<Message>);
 
-/// Whether the event says that its paths were made, removed or renamed.
-fn moves(kind: EventKind) -> bool {
+fn what(kind: EventKind) -> What {
     match kind {
         EventKind::Any
         | EventKind::Create(_)
         | EventKind::Remove(_)
-        | EventKind::Modify(ModifyKind::Name(_) | ModifyKind::Any) => true,
+        | EventKind::Modify(ModifyKind::Name(_) | ModifyKind::Any) => What::Moved,
+        EventKind::Modify(ModifyKind::Metadata(_)) => What::Permitted,
         EventKind::Access(_)
         | EventKind::Other
-        | EventKind::Modify(ModifyKind::Data(_) | ModifyKind::Metadata(_) | ModifyKind::Other) => {
-            false
-        }
+        | EventKind::Modify(ModifyKind::Data(_) | ModifyKind::Other) => What::Written,
     }
 }
 
@@ -90,9 +89,9 @@ fn heard<A: Arms>(tree: &mut Tree<A>, burst: &mut Burst, event: notify::Result<E
         burst.touch(now);
         return;
     }
-    let moved = moves(event.kind);
+    let what = what(event.kind);
     for path in &event.paths {
-        for file in tree.happened(&path.to_string_lossy(), moved) {
+        for file in tree.happened(&path.to_string_lossy(), what) {
             burst.add(file, now);
         }
     }
@@ -211,6 +210,8 @@ mod tests {
         root: String,
         watcher: RepositoryWatcher,
         changes: Receiver<Vec<String>>,
+        /// When each was reported.
+        reported: Receiver<Instant>,
     }
 
     fn write(path: &str, text: &str) {
@@ -221,15 +222,15 @@ mod tests {
     fn watched(root: &str) -> Watched {
         let at = |path: &str| format!("{root}/{path}");
         Watched {
+            top: root.to_owned(),
             roots: vec![at("src")],
             extensions: vec![".ts".to_owned()],
             named: vec![Named::Is("package.json".to_owned())],
             folders: vec![at(".ledgers")],
-            files: vec![
-                at("architecture.yaml"),
-                at("parts/one.yaml"),
-                at("state/base.json"),
-            ],
+            files: ["architecture.yaml", "parts/one.yaml", "state/base.json"]
+                .map(at)
+                .into(),
+            ..Watched::default()
         }
     }
 
@@ -248,10 +249,12 @@ mod tests {
             write(&format!("{root}/{file}"), "0");
         }
         let (sender, changes) = channel();
+        let (stamp, reported) = channel();
         let watcher = RepositoryWatcher::start(WatchOptions {
             reach,
             pace: PACE,
             changed: Box::new(move |files| {
+                let _ = stamp.send(Instant::now());
                 let _ = sender.send(files);
             }),
             say: Box::new(|said| panic!("{said}")),
@@ -264,6 +267,7 @@ mod tests {
             root,
             watcher,
             changes,
+            reported,
         };
         // Made before the watch began, and heard of late.
         watching.quiet();
@@ -382,17 +386,34 @@ mod tests {
         });
     }
 
-    /// The case Node's watcher drops about one time in three on macOS under load.
+    /// The case Node's watcher drops about one time in three on macOS under load. What has to
+    /// hold is that the last collection reads the last state: after each edit there is a report,
+    /// which may name the folder alone, when the edit came before that was watched again.
     #[test]
     fn a_folder_made_again_over_and_over_is_never_lost() {
         each_way(|watching| {
-            for round in 0..12 {
+            let is_reported_after = |edited: Instant, round: u64| {
+                let deadline = Instant::now() + Duration::from_secs(20);
+                loop {
+                    let left = deadline.saturating_duration_since(Instant::now());
+                    match watching.reported.recv_timeout(left) {
+                        Ok(at) if at >= edited => return,
+                        Ok(_) => {}
+                        Err(error) => panic!("round {round}, after its edit: {error}"),
+                    }
+                }
+            };
+            for round in 0..40 {
                 fs::remove_dir_all(watching.at("src/a")).unwrap();
                 write(&watching.at("src/a/x.ts"), &format!("made {round}"));
-                watching.hears("src/a");
+                // At once, as it is reported, and after that.
+                std::thread::sleep(Duration::from_millis(round % 10 * 7));
+                let edited = Instant::now();
                 fs::write(watching.at("src/a/x.ts"), format!("edited {round}")).unwrap();
-                watching.hears("src/a/x.ts");
+                is_reported_after(edited, round);
             }
+            watching.quiet();
+            watching.hears_edits_of("src/a/x.ts");
         });
     }
 
@@ -426,7 +447,7 @@ mod tests {
     fn what_was_not_there_is_waited_for() {
         each_way(|watching| {
             let mut more = watched(&watching.root);
-            more.files.push(watching.at("late/deep/base.json"));
+            more.files.insert(watching.at("late/deep/base.json"));
             more.folders.push(watching.at("later/ledgers"));
             let since = SystemTime::now() + Duration::from_hours(1);
             watching.watcher.aim(more, since).recv().unwrap();
@@ -445,7 +466,7 @@ mod tests {
             write(&watching.at("other/late.json"), "0");
             write(&watching.at("more/y.ts"), "0");
             let mut more = watched(&watching.root);
-            more.files.push(watching.at("other/late.json"));
+            more.files.insert(watching.at("other/late.json"));
             more.roots.push(watching.at("more"));
             let since = SystemTime::now() - Duration::from_hours(1);
             watching.watcher.aim(more, since).recv().unwrap();
@@ -518,6 +539,123 @@ mod tests {
                 watching.hears("src/a/z.ts");
             }
             watching.hears_edits_of("src/a/x.ts");
+        });
+    }
+    /// What is reported when more is watched only after `then`, which happened as it was read.
+    fn found_late(watching: &Watching, add: impl Fn(&mut Watched), then: impl Fn()) -> Vec<String> {
+        let since = SystemTime::now();
+        std::thread::sleep(Duration::from_millis(30));
+        then();
+        let mut more = watched(&watching.root);
+        add(&mut more);
+        watching.watcher.aim(more, since).recv().unwrap();
+        let heard = watching.changes.recv_timeout(Duration::from_secs(5));
+        watching.quiet();
+        heard.unwrap_or_default()
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn what_was_removed_or_put_back_older_while_it_was_read_is_reported() {
+        each_way(|watching| {
+            for file in ["o/gone.json", "o/older.json", "o/same.json", "old"] {
+                write(&watching.at(file), "0");
+            }
+            let hour = SystemTime::now() - Duration::from_hours(1);
+            let old = fs::File::options().write(true).open(watching.at("old"));
+            old.unwrap().set_modified(hour).unwrap();
+            std::thread::sleep(Duration::from_millis(30));
+            let heard = found_late(
+                watching,
+                |more| {
+                    for file in ["o/gone.json", "o/older.json", "o/same.json"] {
+                        more.files.insert(watching.at(file));
+                    }
+                },
+                || {
+                    fs::remove_file(watching.at("o/gone.json")).unwrap();
+                    fs::rename(watching.at("old"), watching.at("o/older.json")).unwrap();
+                },
+            );
+            assert!(heard.contains(&watching.at("o/gone.json")), "{heard:?}");
+            assert!(heard.contains(&watching.at("o/older.json")), "{heard:?}");
+            assert!(!heard.contains(&watching.at("o/same.json")), "{heard:?}");
+        });
+    }
+
+    #[test]
+    fn a_name_that_comes_or_goes_in_a_folder_that_was_listed_is_reported() {
+        each_way(|watching| {
+            write(&watching.at("members/a/x"), "0");
+            let mut more = watched(&watching.root);
+            more.listed.insert(watching.at("members"));
+            let since = SystemTime::now() + Duration::from_hours(1);
+            watching.watcher.aim(more, since).recv().unwrap();
+            watching.quiet();
+            write(&watching.at("members/b/x"), "0");
+            watching.hears("members/b");
+            fs::remove_dir_all(watching.at("members/a")).unwrap();
+            watching.hears("members/a");
+            write(&watching.at("members/one"), "0");
+            watching.hears("members/one");
+        });
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_folder_closed_and_opened_again_is_watched_to_its_depth() {
+        use std::os::unix::fs::PermissionsExt;
+        each_way(|watching| {
+            write(&watching.at("src/shut/deep/y.ts"), "0");
+            watching.hears("src/shut");
+            for mode in [0o000, 0o755] {
+                let mode = fs::Permissions::from_mode(mode);
+                fs::set_permissions(watching.at("src/shut"), mode).unwrap();
+                watching.hears("src/shut");
+            }
+            watching.hears_edits_of("src/shut/deep/y.ts");
+        });
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn the_folder_a_link_leads_to_may_be_made_again() {
+        use std::os::unix::fs::symlink;
+        each_way(|watching| {
+            let away = tempfile::tempdir().unwrap();
+            let away_at = |path: &str| away.path().join(path).to_string_lossy().into_owned();
+            for (link, folder) in [
+                ("architecture.yaml", watching.at("config")),
+                ("state/base.json", away_at("config")),
+            ] {
+                let target = format!("{folder}/target");
+                write(&target, "0");
+                // By another link, which may change too.
+                let between = format!("{folder}-between");
+                symlink(&target, &between).unwrap();
+                fs::remove_file(watching.at(link)).unwrap();
+                symlink(&between, watching.at(link)).unwrap();
+                watching.hears(link);
+                for round in 0..3 {
+                    fs::write(&target, format!("edited {round}")).unwrap();
+                    watching.hears(link);
+                    fs::remove_dir_all(&folder).unwrap();
+                    watching.hears(link);
+                    write(&target, "again");
+                    watching.hears(link);
+                }
+                fs::remove_dir_all(&folder).unwrap();
+                write(&target, "in one step");
+                watching.hears(link);
+                fs::write(&target, "edited").unwrap();
+                watching.hears(link);
+                write(&format!("{folder}/other"), "0");
+                fs::remove_file(&between).unwrap();
+                symlink(format!("{folder}/other"), &between).unwrap();
+                watching.hears(link);
+                fs::write(format!("{folder}/other"), "edited").unwrap();
+                watching.hears(link);
+            }
         });
     }
 }

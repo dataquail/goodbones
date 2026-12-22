@@ -1,8 +1,9 @@
 //! The folders that are watched, and what a change in one is a change to.
 //!
 //! Only what a collection reads is watched: the roots the walk is given, less the folders it
-//! never enters, the ledgers, and the folders of a few files by name. A `target/` beside the
-//! roots costs nothing.
+//! never enters, the ledgers, and the folders of the files that were asked for. Where the system
+//! watches a tree from its top, that is the repository's: it allows few tops (on macOS a tenth of
+//! the files a process may open), and starts afresh for each.
 //!
 //! A folder is watched at its real path and known by the name the walk gives it, which differ
 //! below a symbolic link. The walk follows links, so they are followed here, a loop once.
@@ -18,16 +19,26 @@ use std::path::Path;
 use std::time::SystemTime;
 
 use goodbones_core::infrastructure::is_never_walked;
-use goodbones_core::kernel::paths::{basename, dirname};
+use goodbones_core::kernel::paths::{basename, dirname, resolve};
 
-use super::relevance::{takes_file, takes_folder, under};
+use super::relevance::{takes_file, takes_folder, takes_unnamed, under};
 use crate::modules::live::domain::watched::Watched;
 
 /// What sets a watch.
 pub trait Arms {
-    /// Watches a folder's own entries, or, `deep`, everything below it as well.
-    fn arm(&mut self, folder: &str, deep: bool);
+    /// Watches a folder's own entries, or, `deep`, everything below it as well. Whether it does.
+    fn arm(&mut self, folder: &str, deep: bool) -> bool;
     fn disarm(&mut self, folder: &str);
+}
+
+/// What an event says of its path.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum What {
+    /// Made, removed or renamed.
+    Moved,
+    /// Its permissions changed, or another thing said of it: it may be read now, or no longer.
+    Permitted,
+    Written,
 }
 
 /// How the system watches a tree.
@@ -73,7 +84,7 @@ pub struct Tree<A> {
     folders: BTreeMap<String, Folder>,
     /// The names a real path goes by.
     names: BTreeMap<String, BTreeSet<String>>,
-    /// The files a link names, by their real path.
+    /// The files that are links, by each path they lead through, there or not.
     linked: BTreeMap<String, BTreeSet<String>>,
     /// The real paths watched, and whether all that is below each is.
     armed: BTreeMap<String, bool>,
@@ -96,9 +107,72 @@ fn child_of(folder: &str, name: &str) -> String {
     }
 }
 
-/// Whether it was changed since then, or may have been.
+/// Where a path is with the links above it followed, as far down as there is anything.
+fn place_of(path: &str) -> String {
+    if let Some(real) = real_path(path) {
+        return real;
+    }
+    let above = dirname(path);
+    if above == path {
+        return above;
+    }
+    child_of(&place_of(&above), &basename(path))
+}
+
+/// The paths a link leads through, one after another. None for what is no link.
+fn way_of(file: &str) -> Vec<String> {
+    let mut way = Vec::new();
+    let mut at = file.to_owned();
+    // As many as the system follows.
+    while way.len() < 40 {
+        let Ok(to) = std::fs::read_link(&at) else {
+            break;
+        };
+        let next = resolve(&place_of(&dirname(&at)), &to.to_string_lossy());
+        at = child_of(&place_of(&dirname(&next)), &basename(&next));
+        way.push(at.clone());
+    }
+    way
+}
+
+/// Whether it was changed since then, or may have been. A file put in another's place keeps its
+/// own date, and has a new `ctime`.
 fn is_newer(metadata: &Metadata, since: Option<SystemTime>) -> bool {
-    since.is_some_and(|since| metadata.modified().is_ok_and(|at| at >= since))
+    let Some(since) = since else {
+        return false;
+    };
+    metadata.modified().is_ok_and(|at| at >= since) || is_placed_after(metadata, since)
+}
+
+#[cfg(unix)]
+fn is_placed_after(metadata: &Metadata, since: SystemTime) -> bool {
+    use std::os::unix::fs::MetadataExt;
+    let Ok(since) = since.duration_since(SystemTime::UNIX_EPOCH) else {
+        return true;
+    };
+    let at =
+        |seconds: u64, nanos: u32| (i64::try_from(seconds).unwrap_or(i64::MAX), i64::from(nanos));
+    (metadata.ctime(), metadata.ctime_nsec()) >= at(since.as_secs(), since.subsec_nanos())
+}
+
+#[cfg(not(unix))]
+fn is_placed_after(_: &Metadata, _: SystemTime) -> bool {
+    false
+}
+
+/// [`is_newer`], of what may be gone: then the folder it was in says when that last changed.
+fn is_changed(path: &str, since: SystemTime) -> bool {
+    let mut at = path.to_owned();
+    loop {
+        if let Ok(found) = std::fs::metadata(&at) {
+            return is_newer(&found, Some(since));
+        }
+        let above = dirname(&at);
+        if above == at {
+            return false;
+        }
+        at = above;
+    }
 }
 
 impl<A: Arms> Tree<A> {
@@ -117,21 +191,28 @@ impl<A: Arms> Tree<A> {
     /// Watches this from now on. What was found out by reading the repository is watched only
     /// after it was read, so what has changed `since` in a folder not watched until now is
     /// answered as a change.
-    pub fn aim(&mut self, watched: Watched, since: SystemTime) -> BTreeSet<String> {
-        let mut changed = BTreeSet::new();
-        let new_files: Vec<String> = watched
-            .files
-            .iter()
-            .filter(|one| !self.watched.files.contains(one))
+    pub fn aim(&mut self, mut watched: Watched, since: SystemTime) -> BTreeSet<String> {
+        // Every source file was asked for. The walk watches those.
+        let mut files = std::mem::take(&mut watched.files);
+        files.retain(|one| !takes_unnamed(&watched, one));
+        watched.files = files;
+        let earlier = std::mem::replace(&mut self.watched, watched);
+        let is_new = |one: &&String| {
+            let known = [&earlier.roots, &earlier.folders];
+            !earlier.files.contains(*one)
+                && !earlier.listed.contains(*one)
+                && !known.iter().any(|all| all.contains(*one))
+        };
+        let watched = &self.watched;
+        let gone = watched.roots.iter().chain(&watched.folders);
+        let mut changed: BTreeSet<String> = (watched.files.iter().chain(&watched.listed))
+            // One that is there is looked through as it is entered.
+            .chain(gone.filter(|one| !is_folder(one)))
+            .filter(is_new)
+            .filter(|one| is_changed(one, since))
             .cloned()
             .collect();
-        self.watched = watched;
         self.settle(Some(since), &mut changed);
-        for file in new_files {
-            if std::fs::metadata(&file).is_ok_and(|found| is_newer(&found, Some(since))) {
-                changed.insert(file);
-            }
-        }
         changed
     }
 
@@ -148,6 +229,9 @@ impl<A: Arms> Tree<A> {
             self.look_out(&dirname(&file));
             self.link(&file);
         }
+        for folder in self.watched.listed.clone() {
+            self.look_out(&folder);
+        }
         let ledgers = self.watched.folders.clone().into_iter();
         let roots = self.watched.roots.clone().into_iter();
         let targets = ledgers
@@ -158,6 +242,13 @@ impl<A: Arms> Tree<A> {
             if is_folder(&target) {
                 self.enter(&target, depth, since, changed);
             }
+        }
+        // One that could not be watched may be now: it was closed, or the system's limit was met.
+        let known: Vec<(String, bool)> = (self.folders.values())
+            .map(|one| (one.real.clone(), one.depth > Depth::Entries))
+            .collect();
+        for (real, deep) in known {
+            self.arm(&real, deep);
         }
     }
 
@@ -173,28 +264,38 @@ impl<A: Arms> Tree<A> {
         self.enter(&at, Depth::Entries, None, &mut BTreeSet::new());
     }
 
-    /// A file that is a link changes where it leads.
+    /// A file that is a link changes where it leads, and at each link on the way there. Where
+    /// that is may be gone, and to come again.
     fn link(&mut self, file: &str) {
-        if !Path::new(file).is_symlink() {
+        self.linked.retain(|_, names| {
+            names.remove(file);
+            !names.is_empty()
+        });
+        let way = way_of(file);
+        if way.last().is_none_or(|end| is_folder(end)) {
             return;
         }
-        let Some(real) = real_path(file).filter(|real| !is_folder(real)) else {
-            return;
-        };
-        self.arm(&dirname(&real), false);
-        self.linked.entry(real).or_default().insert(file.to_owned());
+        for place in way {
+            self.look_out(&dirname(&place));
+            self.linked
+                .entry(place)
+                .or_default()
+                .insert(file.to_owned());
+        }
     }
 
     fn arm(&mut self, real: &str, deep: bool) {
-        let deep = deep && self.reach == Reach::Whole;
+        let top = real_path(&self.watched.top)
+            .filter(|top| self.reach == Reach::Whole && under(top, real).is_some());
+        let deep = self.reach == Reach::Whole && (deep || top.is_some());
+        let real = top.as_deref().unwrap_or(real);
         let covered = self.armed.get(real).is_some_and(|whole| *whole >= deep)
             || (self.reach == Reach::Whole
                 && self
                     .armed
                     .iter()
                     .any(|(at, whole)| *whole && under(at, real).is_some()));
-        if !covered {
-            self.arms.arm(real, deep);
+        if !covered && self.arms.arm(real, deep) {
             self.armed.insert(real.to_owned(), deep);
         }
     }
@@ -307,8 +408,8 @@ impl<A: Arms> Tree<A> {
         self.catch_up();
     }
 
-    /// What the walk calls a path an event names.
-    fn names_of(&mut self, path: &str) -> BTreeSet<String> {
+    /// What the walk calls a path an event names. A folder first found by it is `changed`.
+    fn names_of(&mut self, path: &str, changed: &mut BTreeSet<String>) -> BTreeSet<String> {
         let mut found = self.linked.get(path).cloned().unwrap_or_default();
         found.extend(self.names.get(path).into_iter().flatten().cloned());
         let mut above = dirname(path);
@@ -323,9 +424,14 @@ impl<A: Arms> Tree<A> {
             return found;
         };
         for folder in self.names.get(&above).cloned().unwrap_or_default() {
-            // Below a folder not heard of yet: its own event is late, or was never sent.
+            // Below a folder not heard of yet: its own event is late, or was never sent. What was
+            // written there before it was watched is reported by nobody else.
             if let Some((first, _)) = rest.split_once('/') {
-                self.discover(&child_of(&folder, first));
+                let first = child_of(&folder, first);
+                self.discover(&first);
+                if self.folders.contains_key(&first) && takes_folder(&self.watched, &first) {
+                    changed.insert(first);
+                }
             }
             found.insert(child_of(&folder, rest));
         }
@@ -349,21 +455,32 @@ impl<A: Arms> Tree<A> {
     }
 
     /// An event at a real path: what it changes, by name, if that is anything to redraw for.
-    /// `moved` is for one that says the path was made, removed or renamed.
-    pub fn happened(&mut self, path: &str, moved: bool) -> BTreeSet<String> {
+    pub fn happened(&mut self, path: &str, what: What) -> BTreeSet<String> {
         let mut changed = BTreeSet::new();
-        for name in self.names_of(path) {
+        if what != What::Written {
+            // A folder that comes or goes takes along what a link in another leads to.
+            let below = self
+                .linked
+                .iter()
+                .filter(|(place, _)| under(path, place).is_some());
+            changed.extend(below.flat_map(|(_, names)| names.iter().cloned()));
+        }
+        for name in self.names_of(path, &mut changed) {
             let is_known = self.folders.contains_key(&name);
             let is_folder = is_folder(&name);
-            if moved && (is_known || is_folder) {
-                // One made again in the same place is another folder: it is watched afresh.
+            if what == What::Moved && self.watched.listed.contains(&dirname(&name)) {
+                changed.insert(name.clone());
+            }
+            if what != What::Written && (is_known || is_folder) {
+                // One made again in the same place is another folder: it is watched afresh. So is
+                // one that could not be entered before.
                 self.forget(&name);
                 self.discover(&name);
                 if takes_folder(&self.watched, &name) {
                     changed.insert(name);
                 }
             } else if !is_folder && takes_file(&self.watched, &name) {
-                if moved {
+                if what == What::Moved {
                     self.link(&name);
                 }
                 changed.insert(name);
@@ -379,7 +496,7 @@ pub(super) mod tests {
     use std::sync::{Arc, Mutex};
     use std::time::SystemTime;
 
-    use super::{Arms, Reach, Tree};
+    use super::{Arms, Reach, Tree, What};
     use crate::modules::live::domain::watched::Watched;
 
     /// The folders watched now.
@@ -387,8 +504,9 @@ pub(super) mod tests {
     pub(in super::super) struct ArmsFake(pub Arc<Mutex<Vec<String>>>);
 
     impl Arms for ArmsFake {
-        fn arm(&mut self, folder: &str, _: bool) {
+        fn arm(&mut self, folder: &str, _: bool) -> bool {
             self.0.lock().unwrap().push(folder.to_owned());
+            true
         }
 
         fn disarm(&mut self, folder: &str) {
@@ -428,6 +546,35 @@ pub(super) mod tests {
         assert_eq!(armed, [".", "./src", "./src/a", "./src/a/deep"]);
     }
 
+    #[test]
+    fn a_tree_watched_from_its_top_has_one_watch_however_much_is_asked_for() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().canonicalize().unwrap();
+        let root = root.to_string_lossy().into_owned();
+        let folders: Vec<String> = (0..50).map(|one| format!("{root}/crates/{one}")).collect();
+        for folder in &folders {
+            fs::create_dir_all(folder).unwrap();
+        }
+        let away = tempfile::tempdir().unwrap();
+        let away = away.path().canonicalize().unwrap();
+        let away = away.to_string_lossy().into_owned();
+        let arms = ArmsFake::default();
+        let mut tree = Tree::new(arms.clone(), Reach::Whole);
+        let watched = Watched {
+            top: root.clone(),
+            roots: vec![format!("{root}/crates/1")],
+            files: [format!("{away}/base.json")].into(),
+            listed: folders.into_iter().collect(),
+            ..Watched::default()
+        };
+        tree.aim(watched, SystemTime::now());
+        let mut armed = arms.0.lock().unwrap().clone();
+        armed.sort();
+        let mut expected = [root, away];
+        expected.sort();
+        assert_eq!(armed, expected);
+    }
+
     #[cfg(unix)]
     #[test]
     fn a_link_back_is_not_followed_and_one_aside_is() {
@@ -440,5 +587,81 @@ pub(super) mod tests {
         assert!(armed.contains(&"./src/b/deep".to_owned()));
         assert!(!armed.contains(&"./src/a/loop".to_owned()));
         assert!(!armed.contains(&"./src/a/deep/up/src/a".to_owned()));
+    }
+    #[test]
+    fn a_folder_first_heard_of_by_a_file_in_it_is_reported_whole() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().canonicalize().unwrap();
+        let root = root.to_string_lossy().into_owned();
+        fs::create_dir_all(format!("{root}/src")).unwrap();
+        let mut tree = Tree::new(ArmsFake::default(), Reach::Folder);
+        let watched = Watched {
+            roots: vec![format!("{root}/src")],
+            extensions: vec![".ts".to_owned()],
+            ..Watched::default()
+        };
+        tree.aim(watched, SystemTime::now());
+        fs::create_dir_all(format!("{root}/src/new")).unwrap();
+        fs::write(format!("{root}/src/new/unheard.ts"), "").unwrap();
+        fs::write(format!("{root}/src/new/notes.md"), "").unwrap();
+        let changed = tree.happened(&format!("{root}/src/new/notes.md"), What::Moved);
+        assert_eq!(changed, [format!("{root}/src/new")].into());
+    }
+
+    #[test]
+    fn a_folder_that_was_listed_counts_for_its_names_alone() {
+        let mut tree = Tree::new(ArmsFake::default(), Reach::Folder);
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().canonicalize().unwrap();
+        let root = root.to_string_lossy().into_owned();
+        let watched = Watched {
+            listed: [root.clone()].into(),
+            ..Watched::default()
+        };
+        tree.aim(watched, SystemTime::now());
+        let one = format!("{root}/one");
+        assert_eq!(tree.happened(&one, What::Moved), [one.clone()].into());
+        assert!(tree.happened(&one, What::Written).is_empty());
+        assert!(tree.happened(&format!("{one}/two"), What::Moved).is_empty());
+    }
+
+    /// A system that lets nothing be watched until it does.
+    struct ArmsRefused(Arc<Mutex<Option<Vec<String>>>>);
+
+    impl Arms for ArmsRefused {
+        fn arm(&mut self, folder: &str, _: bool) -> bool {
+            let mut armed = self.0.lock().unwrap();
+            armed
+                .as_mut()
+                .map(|all| all.push(folder.to_owned()))
+                .is_some()
+        }
+
+        fn disarm(&mut self, folder: &str) {
+            panic!("{folder} was not watched");
+        }
+    }
+
+    #[test]
+    fn a_watch_that_was_refused_is_asked_for_again() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().canonicalize().unwrap();
+        let root = root.to_string_lossy().into_owned();
+        fs::create_dir_all(format!("{root}/src/a/deep")).unwrap();
+        let armed = Arc::new(Mutex::new(None));
+        let mut tree = Tree::new(ArmsRefused(Arc::clone(&armed)), Reach::Folder);
+        let watched = Watched {
+            roots: vec![format!("{root}/src")],
+            ..Watched::default()
+        };
+        tree.aim(watched, SystemTime::now());
+        *armed.lock().unwrap() = Some(Vec::new());
+        tree.catch_up();
+        let mut now = armed.lock().unwrap().clone().unwrap();
+        now.sort();
+        let below = ["", "/src", "/src/a", "/src/a/deep"].map(|one| format!("{root}{one}"));
+        assert_eq!(now, below);
+        tree.catch_up();
+        assert_eq!(armed.lock().unwrap().as_ref().unwrap().len(), 4);
     }
 }

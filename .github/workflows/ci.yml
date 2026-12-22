@@ -132,6 +132,13 @@ jobs:
         with:
           tool: cargo-deny@0.22.2
 
+      # The runner has a Node of its own, so it is taken off the path: a plain build needs none.
+      - name: Build with no Node
+        run: |
+          export PATH="$HOME/.cargo/bin:/usr/bin:/bin"
+          if command -v node; then echo "node is still on the path"; exit 1; fi
+          cargo build --workspace --locked
+
       - name: Check the Rust workspace
         run: pnpm run check:rust
 

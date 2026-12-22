@@ -573,8 +573,12 @@ still the oracle, and what follows here still holds.
   - _One thread owns the policy_, which is `Rc` all through, and collects again only when a request
     wants what has changed. The server and the watcher are threads that share the documents
     (`latest.rs`). There is no async runtime.
-  - _What a collection read is what is watched_ (`watched_by` in the CLI's `browse_live.rs`), so a
-    new thing the engine reads off the disk is added there, or its edit does not redraw.
+  - _What a collection asked for is what is watched_, there or not. `browse` reads through
+    `FileSystemRecorded`, so a new read through the `FileSystem` port is watched by itself. What
+    reads past the port is added in `watched_by` (`browse_live.rs` in the CLI): the TypeScript
+    resolver's `tsconfig`s and `package.json`s, the walk, the `fn` modules, the `report` files and
+    git's state. Not watched: `node_modules/`, a `package.json` above the repository, a file outside
+    the roots that an import would now find or no longer does, and what a command reads.
   - _The server is ours_, over `std::net`: it bounds its connections, feeds and times, refuses a
     `Host` it was not started for, and looks the page's files up by name in a table.
 - **`crates/architecture.yaml` is the Rust workspace's policy**, run by the Rust engine through its

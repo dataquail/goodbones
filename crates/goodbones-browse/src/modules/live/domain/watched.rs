@@ -1,5 +1,7 @@
 //! What a redraw is due for: the places a collection read, as the host names them.
 
+use std::collections::BTreeSet;
+
 /// A file name that matters wherever the walk goes, whatever its extension.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Named {
@@ -25,6 +27,8 @@ impl Named {
 /// Every path is absolute and normalized.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Watched {
+    /// The repository.
+    pub top: String,
     /// What the walk is given. Under them, a file counts by its extension or its name, and the
     /// folders the walk never enters do not count.
     pub roots: Vec<String>,
@@ -33,9 +37,13 @@ pub struct Watched {
     pub named: Vec<Named>,
     /// Folders everything in counts: the ledgers'.
     pub folders: Vec<String>,
-    /// Files that count wherever they are, there or not: the manifest and what it includes, the
-    /// baseline, git's `HEAD`.
-    pub files: Vec<String>,
+    /// Files that count wherever they are, there or not: every one the collection asked for.
+    pub files: BTreeSet<String>,
+    /// Folders whose names were listed: one that comes or goes counts, whatever it is.
+    pub listed: BTreeSet<String>,
+    /// The collection failed, and may have met what it could not read before it could say so:
+    /// everything counts where the walk goes.
+    pub is_partial: bool,
 }
 
 fn join<T: Clone + PartialEq>(into: &mut Vec<T>, more: &[T]) {
@@ -55,7 +63,9 @@ impl Watched {
         join(&mut self.extensions, &earlier.extensions);
         join(&mut self.named, &earlier.named);
         join(&mut self.folders, &earlier.folders);
-        join(&mut self.files, &earlier.files);
+        self.files.extend(earlier.files.iter().cloned());
+        self.listed.extend(earlier.listed.iter().cloned());
+        self.is_partial = true;
         self
     }
 }
@@ -83,9 +93,10 @@ mod tests {
             files: files.iter().map(|one| (*one).to_owned()).collect(),
             ..Watched::default()
         };
-        assert_eq!(
-            of(&["/a", "/b"]).and(&of(&["/b", "/c"])),
-            of(&["/a", "/b", "/c"])
-        );
+        let all = Watched {
+            is_partial: true,
+            ..of(&["/a", "/b", "/c"])
+        };
+        assert_eq!(of(&["/a", "/b"]).and(&of(&["/b", "/c"])), all);
     }
 }

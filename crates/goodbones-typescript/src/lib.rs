@@ -33,6 +33,15 @@ pub struct TypescriptLanguage {
     package_markers: Vec<String>,
     source_roots: Vec<String>,
     extractor: TypescriptFactExtractor,
+    reads: resolve::Reads,
+}
+
+impl TypescriptLanguage {
+    /// The files its resolvers have read, absolute, there or not. The resolver reads the disk
+    /// itself, past the `FileSystem` port.
+    pub fn resolver_files(&self) -> Vec<String> {
+        self.reads.files()
+    }
 }
 
 /// The pack, as `typescriptLanguage()` builds it. The `syntax` matcher a campaign's `syntax`
@@ -47,6 +56,7 @@ pub fn typescript_language() -> TypescriptLanguage {
         package_markers: owned(&["package.json"]),
         source_roots: owned(&["src"]),
         extractor: TypescriptFactExtractor,
+        reads: resolve::Reads::default(),
     }
 }
 
@@ -93,7 +103,7 @@ impl Language for TypescriptLanguage {
         repo_root: &str,
         scope: &ResolveScope,
     ) -> Result<Box<dyn ModuleResolver>, ScopeInvalid> {
-        make_module_resolver(repo_root, std::slice::from_ref(scope))
+        resolve::make_recorded_resolver(repo_root, std::slice::from_ref(scope), &self.reads)
             .map(|resolver| Box::new(resolver) as Box<dyn ModuleResolver>)
     }
 }

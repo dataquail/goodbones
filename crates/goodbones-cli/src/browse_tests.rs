@@ -6,7 +6,7 @@ use std::net::TcpStream;
 use std::path::Path;
 use std::process::Command;
 use std::sync::mpsc::{Receiver, Sender, channel};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use goodbones_browse::testing::PageFake;
 use goodbones_campaigns::modules::ledgers::infrastructure::clients::author_fake::AuthorFake;
@@ -17,7 +17,7 @@ use goodbones_js::Quarantine;
 use serde_json::{Value, json};
 
 use crate::browse_live::watched_by;
-use crate::composition::load_policy_to_watch;
+use crate::composition::{ReadSoFar, load_policy_to_watch};
 use crate::host::Host;
 use crate::infrastructure::{FileWriterLive, TerminalFake, WorkspaceLive};
 use crate::ports::{Opener, Terminal};
@@ -113,7 +113,7 @@ impl Opener for Tells {
     }
 }
 
-const LONG: Duration = Duration::from_secs(60);
+const LONG: Duration = Duration::from_secs(30);
 
 struct Serving {
     dir: tempfile::TempDir,
@@ -191,16 +191,29 @@ impl Feed {
 
     /// Until a change names this file.
     fn hears(&mut self, file: &str) {
-        let named = format!("\"{file}\"");
-        while !self.event().contains(&named) {}
+        // A quiet feed still says that it is there, so a read does not time out.
+        let (named, deadline) = (format!("\"{file}\""), Instant::now() + LONG);
+        let mut heard = String::new();
+        while !heard.contains(&named) {
+            assert!(Instant::now() < deadline, "no {named} in {heard}");
+            heard.push_str(&self.event());
+        }
     }
 }
 
 impl Serving {
     fn over(dir: tempfile::TempDir, flags: &[&str]) -> Self {
+        Self::rooted(dir, "src", flags)
+    }
+
+    fn rooted(dir: tempfile::TempDir, within: &str, flags: &[&str]) -> Self {
         let root = dir.path().canonicalize().unwrap();
         let (tell, told) = channel();
-        let mut argv = vec!["browse".to_owned(), "src".to_owned(), "--port=0".to_owned()];
+        let mut argv = vec![
+            "browse".to_owned(),
+            within.to_owned(),
+            "--port=0".to_owned(),
+        ];
         argv.extend(flags.iter().map(|one| (*one).to_owned()));
         std::thread::spawn(move || {
             let tells = Tells(tell);
@@ -213,7 +226,8 @@ impl Serving {
         let said = told.recv_timeout(LONG).unwrap();
         let at = said.strip_prefix("browse: http://").unwrap();
         let at = at.split('/').next().unwrap().to_owned();
-        assert!(said.ends_with(" (src); watching for changes.\n"), "{said}");
+        let ending = format!(" ({within}); watching for changes.\n");
+        assert!(said.ends_with(&ending), "{said}");
         Self { dir, told, at }
     }
 
@@ -365,6 +379,120 @@ fn it_answers_to_its_own_name_and_never_outside_the_page() {
     );
 }
 
+/// What only the engine knows it asked for: a sibling a rule owes, the config another extends,
+/// a report, and the manifests of crates outside the roots.
+#[test]
+fn what_a_collection_asked_for_redraws_wherever_it_is() {
+    let tree = json!({ "src/": {
+        "layout": "open", "children": {
+            "*.ts": { "message": "Owed.", "requires": ["{base}.md"] },
+        },
+    } });
+    let reported = json!({ "c": {
+        "why": "w", "how": "h", "scope": ["src/**"],
+        "objectives": { "typed": {
+            "holdout": "file",
+            "match": { "report": { "file": "reports/tsc.txt", "format": "tsc" } },
+            "probes": { "fires": [{ "path": "src/a.ts", "report": [{ "line": 1, "code": "TS1", "message": "m" }] }] },
+        } },
+    } });
+    let dir = repository(&manifest(&json!({ "tree": tree, "campaigns": reported })));
+    let extends = |to: &str| format!("{{ \"extends\": \"{to}\" }}");
+    write(dir.path(), "tsconfig.json", &extends("./config/base.json"));
+    write(dir.path(), "config/base.json", "{}");
+    write(dir.path(), "src/new.ts", "import \"@s/old.js\";\n");
+    write(dir.path(), "reports/tsc.txt", "");
+    let serving = Serving::over(dir, &["--no-nudge"]);
+    let atlas = || serving.document("atlas").to_string();
+    assert!(atlas().contains("Owed."));
+    let mut feed = serving.feed();
+
+    for file in ["src/old.md", "src/new.md"] {
+        serving.write(file, "");
+        feed.hears(file);
+    }
+    assert_eq!(serving.document("atlas")["edges"], json!([]));
+    std::fs::remove_file(serving.dir.path().join("src/old.md")).unwrap();
+    feed.hears("src/old.md");
+
+    let paths = json!({ "compilerOptions": { "paths": { "@s/*": ["../src/*"] } } });
+    serving.write("config/base.json", &paths.to_string());
+    feed.hears("config/base.json");
+    let edges = serving.document("atlas")["edges"].to_string();
+    assert!(edges.contains("src/old.ts"), "{edges}");
+
+    let campaigns = || serving.document("campaigns")["campaigns"].clone();
+    let earlier = campaigns();
+    serving.write(
+        "reports/tsc.txt",
+        "src/old.ts(1,1): error TS2304: Cannot find name 'x'.\n",
+    );
+    feed.hears("reports/tsc.txt");
+    assert!(earlier.is_array());
+    assert_ne!(campaigns(), earlier);
+}
+
+#[test]
+fn a_crate_outside_the_roots_redraws() {
+    let dir = tempfile::tempdir().unwrap();
+    let member = |name: &str, rest: &str| {
+        format!("[package]\nname = \"{name}\"\nversion = \"0.0.0\"\nedition = \"2024\"\n{rest}")
+    };
+    let rules = json!({
+        "resolve": { "scopes": [{ "files": "^rust/", "language": "rust", "options": { "manifest": "rust/Cargo.toml" } }] },
+        "cargo": { "manifest": "rust/Cargo.toml" },
+        "tree": { "rust/crates/": {
+            "layout": "open", "children": { "b/": {
+                "layout": "open", "children": {},
+                "cargo": { "message": "Alone.", "package": "b", "workspace": [], "external": [] },
+            } },
+        } },
+    });
+    for (file, text) in [
+        ("architecture.json", rules.to_string()),
+        (
+            "rust/Cargo.toml",
+            "[workspace]\nresolver = \"3\"\nmembers = [\"crates/*\"]\n".to_owned(),
+        ),
+        ("rust/crates/a/Cargo.toml", member("a", "")),
+        ("rust/crates/a/src/lib.rs", String::new()),
+        (
+            "rust/crates/b/Cargo.toml",
+            member("b", "[dependencies]\na = { path = \"../a\" }\n"),
+        ),
+        ("rust/crates/b/src/lib.rs", String::new()),
+    ] {
+        write(dir.path(), file, &text);
+    }
+    let serving = Serving::rooted(dir, "rust/crates/a", &["--no-nudge"]);
+    let atlas = || serving.document("atlas").to_string();
+    atlas();
+    let mut feed = serving.feed();
+    serving.write("rust/crates/b/Cargo.toml", &member("b", ""));
+    feed.hears("rust/crates/b/Cargo.toml");
+    atlas();
+    serving.write("rust/crates/c/src/lib.rs", "");
+    feed.hears("rust/crates/c");
+    atlas();
+    serving.write("rust/crates/c/Cargo.toml", &member("c", ""));
+    feed.hears("rust/crates/c/Cargo.toml");
+}
+
+/// What a walk that failed met has no name it is known by.
+#[cfg(unix)]
+#[test]
+fn a_walk_that_failed_is_heard_to_be_mended() {
+    let dir = repository(&manifest(&json!({})));
+    let lost = dir.path().join("src/lost");
+    std::os::unix::fs::symlink("nowhere", &lost).unwrap();
+    let serving = Serving::over(dir, &["--no-nudge"]);
+    serving.refusal();
+    let mut feed = serving.feed();
+    std::fs::remove_file(&lost).unwrap();
+    feed.hears("src/lost");
+    serving.document("atlas");
+}
+
 /// Every way a manifest can say where its ledgers are, whether or not the policy then loads.
 #[test]
 fn the_ledger_folder_watched_is_the_one_the_manifest_names() {
@@ -389,7 +517,13 @@ fn the_ledger_folder_watched_is_the_one_the_manifest_names() {
             let watched = hosting(&root, &Collation::root(), None, &tells, &tells, |host| {
                 let loaded = load_policy_to_watch(host, &Quarantine::new());
                 assert_eq!(loaded.policy.is_ok(), text != "{", "{added}");
-                watched_by(host, &["src".to_owned()], false, &loaded)
+                watched_by(
+                    host,
+                    &["src".to_owned()],
+                    false,
+                    &loaded,
+                    ReadSoFar::default(),
+                )
             });
             let named = root.join(folder).to_string_lossy().into_owned();
             assert!(!watched.folders.is_empty());
@@ -457,9 +591,9 @@ fn a_commit_redraws_what_the_working_tree_owes() {
     git(&["add", "-A"]);
     git(&["commit", "-q", "-m", "two"]);
     feed.event();
-    let deadline = std::time::Instant::now() + LONG;
+    let deadline = Instant::now() + LONG;
     while touched(&serving.document("campaigns")) != Some(0) {
-        assert!(std::time::Instant::now() < deadline);
+        assert!(Instant::now() < deadline);
         feed.event();
     }
 }

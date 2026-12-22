@@ -1,6 +1,7 @@
 //! This host's composition of a policy: the TypeScript and Rust packs, and the campaigns and
 //! cargo families as extensions. Loading itself is the core's (`load_policy_file_use_case`).
 
+use std::collections::BTreeSet;
 use std::path::Path;
 use std::rc::Rc;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -17,7 +18,7 @@ use goodbones_campaigns::modules::ledgers::infrastructure::repositories::live::{
 };
 use goodbones_core::infrastructure::FileSystemLive;
 use goodbones_core::kernel::errors::LoadError;
-use goodbones_core::kernel::paths::resolve;
+use goodbones_core::kernel::paths::{basename, resolve};
 use goodbones_core::kernel::value::Value;
 use goodbones_core::modules::policy::load::LoadPolicyFileInput;
 use goodbones_core::modules::policy::load::{LoadedPolicy, PolicyExtension};
@@ -36,7 +37,7 @@ use crate::domain::CliFailure;
 use crate::domain::manifest_files::holds_manifest;
 use crate::evaluation::{Tree, family_of};
 use crate::host::Host;
-use crate::infrastructure::{CargoWorkspaceLive, WorkspaceLive};
+use crate::infrastructure::{CargoWorkspaceLive, FileSystemRecorded, WorkspaceLive};
 
 /// The language packs this bin carries. The Rust pack reads its workspace index through the
 /// file system it is handed, so it is built per tree.
@@ -115,9 +116,9 @@ impl Ledgers<'_> {
 
 /// The campaigns family as this host composes it: its reports and commands run here, and the
 /// matcher the TypeScript pack's files are parsed with.
-fn campaigns(host: &Host<'_>) -> CampaignsExtension {
+fn campaigns(host: &Host<'_>, reports: Rc<ReportSourceLive>) -> CampaignsExtension {
     CampaignsExtension::new()
-        .with_reports(Rc::new(ReportSourceLive::new(&host.repo_root)))
+        .with_reports(reports)
         .with_commands(Rc::new(MeasureCommandsLive::new(&host.repo_root)))
         .with_matcher("typescript", Rc::new(AstGrepMatcher::typescript()))
 }
@@ -174,12 +175,18 @@ pub(crate) struct Loaded<'h> {
     /// The manifest as it was read, when it was refused after that.
     pub refused: Option<Value>,
     engine: Rc<JsEngine>,
+    reports: Rc<ReportSourceLive>,
 }
 
 impl Loaded<'_> {
     /// The modules asked for so far, whether or not each was there.
     pub(crate) fn module_files(&self) -> Vec<String> {
         self.engine.files().into_iter().map(|(at, _)| at).collect()
+    }
+
+    /// The files the `report` terms read so far, from the repository.
+    pub(crate) fn report_files(&self) -> BTreeSet<String> {
+        self.reports.files()
     }
 }
 
@@ -192,7 +199,9 @@ pub(crate) fn load_policy_to_watch<'h>(host: &Host<'h>, quarantine: &Quarantine)
 fn load_policy_running<'h>(host: &Host<'h>, config: Option<&str>, engine: JsEngine) -> Loaded<'h> {
     let engine = Rc::new(engine);
     let functions = Rc::new(CampaignFunctionsLive::new(Rc::clone(&engine)));
-    let campaigns = campaigns(host).with_functions(Rc::<CampaignFunctionsLive>::clone(&functions));
+    let reports = Rc::new(ReportSourceLive::new(&host.repo_root));
+    let campaigns = campaigns(host, Rc::clone(&reports))
+        .with_functions(Rc::<CampaignFunctionsLive>::clone(&functions));
     // The `fn` modules are imported once the manifest is read and before it is decoded, as the
     // TypeScript host imports them.
     let import_functions =
@@ -210,25 +219,71 @@ fn load_policy_running<'h>(host: &Host<'h>, config: Option<&str>, engine: JsEngi
             refused_at: Vec::new(),
             refused: None,
             engine,
+            reports,
         },
         Err(refused) => Loaded {
             policy: Err(CliFailure::of_load(&refused.error)),
             refused_at: refused.files.into_vec(),
             refused: refused.read.map(|read| read.manifest),
             engine,
+            reports,
         },
+    }
+}
+
+/// What was read of a tree so far, absolute, there or not.
+#[derive(Default)]
+pub(crate) struct ReadSoFar {
+    pub files: BTreeSet<String>,
+    /// The folders whose names were read.
+    pub listed: BTreeSet<String>,
+}
+
+/// What a tree is read through, which keeps what it was asked.
+pub(crate) struct Reader<'t> {
+    root: &'t str,
+    file_system: &'t FileSystemRecorded,
+    typescript: &'t TypescriptLanguage,
+}
+
+impl Reader<'_> {
+    /// The resolver looks for a `package.json` all the way up the disk, and in each package an
+    /// import names. Those outside the repository, and what is installed, are left out.
+    pub(crate) fn so_far(&self) -> ReadSoFar {
+        let at = |one: &String| resolve(self.root, one);
+        let is_kept = |one: &String| {
+            !Path::new(one)
+                .components()
+                .any(|part| part.as_os_str() == "node_modules")
+                && (Path::new(one).starts_with(self.root) || basename(one) != "package.json")
+        };
+        let mut files: BTreeSet<String> = self.file_system.asked().iter().map(at).collect();
+        files.extend(self.typescript.resolver_files().into_iter().filter(is_kept));
+        ReadSoFar {
+            files,
+            listed: self.file_system.listed().iter().map(at).collect(),
+        }
     }
 }
 
 /// `host` over the tree at `root` as it is now, with the packs, the file system and the walker
 /// built over it afresh: nothing read before, or elsewhere, is answered from.
-fn with_host_at<R>(host: &Host<'_>, root: &str, run: impl FnOnce(&Host<'_>) -> R) -> R {
-    let file_system = FileSystemLive::new(root);
+fn with_host_at<R>(
+    host: &Host<'_>,
+    root: &str,
+    run: impl FnOnce(&Host<'_>, &Reader<'_>) -> R,
+) -> R {
+    let file_system = FileSystemRecorded::new(root);
     let packs = packs(&file_system);
     let languages = packs.languages();
     let cargo = packs.cargo_workspace();
     let workspace = WorkspaceLive::new(root, host.collation);
-    run(&Host {
+    let reader = Reader {
+        root,
+        file_system: &file_system,
+        typescript: &packs.typescript,
+    };
+    let there = Host {
         repo_root: root.to_owned(),
         languages: &languages,
         file_system: &file_system,
@@ -237,19 +292,24 @@ fn with_host_at<R>(host: &Host<'_>, root: &str, run: impl FnOnce(&Host<'_>) -> R
         config: host.config.clone(),
         now: host.now.clone(),
         ..*host
-    })
+    };
+    run(&there, &reader)
 }
 
 /// The repository as it is now, for a host that has read it before.
-pub(crate) fn with_host_now<R>(host: &Host<'_>, run: impl FnOnce(&Host<'_>) -> R) -> R {
-    with_host_at(host, &host.repo_root, |fresh| {
-        run(&Host {
+pub(crate) fn with_host_now<R>(
+    host: &Host<'_>,
+    run: impl FnOnce(&Host<'_>, &Reader<'_>) -> R,
+) -> R {
+    with_host_at(host, &host.repo_root, |fresh, reader| {
+        let now = Host {
             repo_root: fresh.repo_root.clone(),
             config: fresh.config.clone(),
             now: fresh.now.clone(),
             clock: clock_now(),
             ..*fresh
-        })
+        };
+        run(&now, reader)
     })
 }
 
@@ -268,7 +328,7 @@ pub(crate) fn evaluate_base_tree(
     }) {
         return Ok(None);
     }
-    with_host_at(host, root, |there| {
+    with_host_at(host, root, |there, _| {
         // A manifest named by an absolute path is this repository's, and so are the modules
         // beside it.
         let config = there.config.as_deref();
@@ -297,6 +357,6 @@ pub(crate) fn load_policy_from_manifest<'h>(
     host: &Host<'h>,
     manifest: &Value,
 ) -> Result<LoadedPolicy<'h>, LoadError> {
-    let campaigns = campaigns(host);
+    let campaigns = campaigns(host, Rc::new(ReportSourceLive::new(&host.repo_root)));
     load_policy_value_use_case(&input_of(host, None, &families(&campaigns)), manifest)
 }

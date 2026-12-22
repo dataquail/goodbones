@@ -84,7 +84,8 @@ fn write_by(stream: &mut TcpStream, mut bytes: &[u8], deadline: Instant) -> Resu
     Ok(())
 }
 
-/// Whether the client has closed its end. What it says is not read: a feed is asked for once.
+/// Whether the client has closed its end, or the half it speaks with: no browser does that and
+/// still listens. What it says is not read, since it asks once.
 fn has_left(stream: &TcpStream) -> bool {
     if stream.set_nonblocking(true).is_err() {
         return true;
@@ -185,9 +186,12 @@ impl Server {
         let _ = stream.set_nodelay(true);
         let deadline = Instant::now() + self.limits.head;
         let (reply, head_only) = match head::read(&mut stream, deadline, &self.hosts) {
-            Ok(asked) => match answer(&asked.target, &self.latest, &self.page) {
-                Answer::Reply(reply) => (reply, asked.head_only),
-                Answer::Feed => match Slot::of(feeds, self.limits.feeds) {
+            Ok(asked) => match answer(&asked.target, &self.latest, &self.page, &|| {
+                has_left(&stream)
+            }) {
+                None => return,
+                Some(Answer::Reply(reply)) => (reply, asked.head_only),
+                Some(Answer::Feed) => match Slot::of(feeds, self.limits.feeds) {
                     Some(_slot) => {
                         let _ = self.feed(&mut stream, asked.head_only);
                         return;
@@ -486,6 +490,47 @@ mod tests {
         let took = began.elapsed();
         assert!(took >= Duration::from_millis(400), "{took:?}");
         assert!(took < Duration::from_secs(8), "{took:?}");
+    }
+
+    #[test]
+    fn who_leaves_during_a_long_collection_gives_its_place_back() {
+        // Nobody collects: every document is waited for.
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let at = listener.local_addr().unwrap();
+        let server = Arc::new(Server {
+            hosts: Hosts::of("127.0.0.1", at.ip()),
+            page: page(),
+            latest: Arc::new(Latest::new()),
+            limits: Limits {
+                connections: 3,
+                ..Limits::default()
+            },
+        });
+        std::thread::spawn(move || server.serve(&listener));
+        let ask = |target: &str| {
+            let mut stream = TcpStream::connect(at).unwrap();
+            let long = Some(Duration::from_secs(20));
+            stream.set_read_timeout(long).unwrap();
+            let request = format!("GET {target} HTTP/1.1\r\nHost: localhost\r\n\r\n");
+            stream.write_all(request.as_bytes()).unwrap();
+            stream
+        };
+        let answered = |mut stream: TcpStream| {
+            let mut answer = String::new();
+            let _ = stream.read_to_string(&mut answer);
+            status(&answer).to_owned()
+        };
+        let waiting: Vec<TcpStream> = (0..3).map(|_| ask("/__goodbones/atlas.json")).collect();
+        assert_eq!(answered(ask("/")), "503");
+        // One who still waits keeps its place.
+        std::thread::sleep(Duration::from_millis(2500));
+        assert_eq!(answered(ask("/")), "503");
+        drop(waiting);
+        let deadline = Instant::now() + Duration::from_secs(20);
+        while answered(ask("/")) != "200" {
+            assert!(Instant::now() < deadline, "the places were not given back");
+            std::thread::sleep(Duration::from_millis(100));
+        }
     }
 
     #[test]

@@ -27,8 +27,14 @@ fn is_walked(watched: &Watched, path: &str) -> bool {
 }
 
 pub fn takes_file(watched: &Watched, path: &str) -> bool {
-    if watched.files.iter().any(|one| one == path)
-        || watched.roots.iter().any(|one| one == path)
+    watched.files.contains(path)
+        || takes_unnamed(watched, path)
+        || (watched.is_partial && is_walked(watched, path))
+}
+
+/// Whether a file counts for where it is and what it is called, asked for or not.
+pub fn takes_unnamed(watched: &Watched, path: &str) -> bool {
+    if watched.roots.iter().any(|one| one == path)
         || watched.folders.iter().any(|one| under(one, path).is_some())
     {
         return true;
@@ -42,12 +48,15 @@ pub fn takes_file(watched: &Watched, path: &str) -> bool {
 
 /// A folder made, removed or moved: it takes what is in it along, and what is watched may be.
 pub fn takes_folder(watched: &Watched, path: &str) -> bool {
-    let holds = |all: &[String]| all.iter().any(|one| under(path, one).is_some());
+    fn holds<'a>(path: &str, all: impl IntoIterator<Item = &'a String>) -> bool {
+        all.into_iter().any(|one| under(path, one).is_some())
+    }
     is_walked(watched, path)
         || watched.folders.iter().any(|one| under(one, path).is_some())
-        || holds(&watched.roots)
-        || holds(&watched.folders)
-        || holds(&watched.files)
+        || holds(path, &watched.roots)
+        || holds(path, &watched.folders)
+        || holds(path, &watched.files)
+        || holds(path, &watched.listed)
 }
 
 #[cfg(test)]
@@ -62,10 +71,10 @@ mod tests {
             extensions: of(&[".ts"]),
             named: vec![Named::Is("package.json".to_owned())],
             folders: of(&["/build/repo/.ledgers"]),
-            files: of(&[
-                "/build/repo/architecture.yaml",
-                "/build/repo/state/base.json",
-            ]),
+            files: ["architecture.yaml", "state/base.json"]
+                .map(|one| format!("/build/repo/{one}"))
+                .into(),
+            ..Watched::default()
         }
     }
 
@@ -92,6 +101,17 @@ mod tests {
         ] {
             assert!(!takes_file(&watched(), path), "{path}");
         }
+    }
+
+    #[test]
+    fn after_a_failure_anything_counts_where_the_walk_goes() {
+        let partial = Watched {
+            is_partial: true,
+            ..watched()
+        };
+        assert!(takes_file(&partial, "/build/repo/packages/a/dangling"));
+        assert!(!takes_file(&partial, "/build/repo/packages/node_modules/x"));
+        assert!(!takes_file(&partial, "/build/repo/other"));
     }
 
     #[test]

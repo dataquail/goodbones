@@ -141,17 +141,24 @@ fn page_file(page: &PageFiles, path: &str) -> Option<Reply> {
     })
 }
 
-/// It may wait for a collection.
-pub fn answer(target: &str, latest: &Latest, page: &PageFiles) -> Answer {
+/// It may wait for a collection, as long as the client does. `None` when that has left.
+pub fn answer(
+    target: &str,
+    latest: &Latest,
+    page: &PageFiles,
+    has_left: &dyn Fn() -> bool,
+) -> Option<Answer> {
     let path = target.split(['?', '#']).next().unwrap_or(target);
-    Answer::Reply(match path.strip_prefix(PREFIX) {
-        Some("events") => return Answer::Feed,
-        Some("atlas.json") => Reply::document(latest.current(), |one| &one.atlas),
-        Some("campaigns.json") => Reply::document(latest.current(), |one| &one.campaigns),
-        Some("status.json") => Reply::document(latest.current(), |one| &one.status),
+    let document =
+        |one: fn(&Documents) -> &str| Some(Reply::document(latest.current(has_left)?, one));
+    Some(Answer::Reply(match path.strip_prefix(PREFIX) {
+        Some("events") => return Some(Answer::Feed),
+        Some("atlas.json") => document(|one| &one.atlas)?,
+        Some("campaigns.json") => document(|one| &one.campaigns)?,
+        Some("status.json") => document(|one| &one.status)?,
         Some(_) => Reply::error("404 Not Found", &format!("no such route: {path}")),
         None => page_file(page, path).unwrap_or_else(|| Reply::text("404 Not Found", "not found")),
-    })
+    }))
 }
 
 #[cfg(test)]

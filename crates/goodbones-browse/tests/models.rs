@@ -76,17 +76,18 @@ const RECORD: &str = r#"{
 }"#;
 
 struct Repo {
+    files: Vec<String>,
     file_system: FileSystemFake,
     policy: LoadedPolicy<'static>,
     read: ManifestFile,
 }
 
 /// The fake pack, leaked: a test's policy lives as long as the test.
-fn repo() -> Repo {
+fn repo_of(files: &[&str], manifest: &str) -> Repo {
     let file_system = FileSystemFake::new(
-        FILES,
+        files.iter().copied(),
         &[
-            ("architecture.yaml", MANIFEST),
+            ("architecture.yaml", manifest),
             (".architecture-campaigns/move/sectors/scope.json", RECORD),
         ],
     );
@@ -115,10 +116,15 @@ fn repo() -> Repo {
     .map_err(|error| error.to_string())
     .unwrap();
     Repo {
+        files: files.iter().map(|one| (*one).to_owned()).collect(),
         file_system,
         policy,
         read,
     }
+}
+
+fn repo() -> Repo {
+    repo_of(&FILES, MANIFEST)
 }
 
 const FILES: [&str; 4] = [
@@ -149,11 +155,10 @@ impl Repo {
     }
 
     fn atlas(&self, manifest: WrittenManifest<'_>) -> Atlas {
-        let files = FILES.map(ToOwned::to_owned);
         let findings = collect_findings_use_case(
             &self.policy,
             &self.file_system,
-            &files,
+            &self.files,
             facts_of,
             CollectOptions { graph: true },
         );
@@ -184,7 +189,7 @@ impl Repo {
         let evaluations = evaluate_campaigns_use_case(
             &self.policy,
             self.family(),
-            &FILES.map(ToOwned::to_owned),
+            &self.files,
             &Readers {
                 text_of: &|_| "".into(),
                 facts_of: &facts_of,
@@ -238,6 +243,33 @@ fn the_deepest_node_governs_and_the_plainer_key_wins_a_tie() {
     };
     assert_eq!((node("src/pure").files, node("src").files), (3, 0));
     assert_eq!(node("src").children, ["src/pure", "src/p*", "src/odd"]);
+}
+
+/// `buildAtlas` finds a node by its id, so it counts both nodes' files on each and hangs a child
+/// of one under the other. Ids that collide are #298's to refuse.
+#[test]
+fn nodes_of_one_id_are_still_told_apart() {
+    const NODES: &str = r#"
+resolve: { scopes: [{ files: "", language: typescript }] }
+tree:
+  src/:
+    children:
+      k/: { layout: open, children: {} }
+      "k|m/": { layout: open, children: { z.ts: {} } }
+"#;
+    let repo = repo_of(&["src/k/z.ts", "src/m/z.ts"], NODES);
+    let atlas = repo.atlas(repo.manifest());
+    let nodes = atlas.manifest.nodes.iter();
+    let counted: Vec<_> = nodes.map(|one| (one.id.as_str(), one.files)).collect();
+    assert_eq!(
+        counted,
+        [("src", 0), ("src/k", 1), ("src/k", 0), ("src/k/z.ts", 1)]
+    );
+    assert_eq!(file(&atlas, "src/k/z.ts").chain, ["src", "src/k"]);
+    assert_eq!(
+        file(&atlas, "src/m/z.ts").chain,
+        ["src", "src/k", "src/k/z.ts"]
+    );
 }
 
 #[test]

@@ -18,16 +18,44 @@ use super::document::{
     AdmittedEdge, AdmittedExternal, AtlasEdge, AtlasExternal, AtlasRequirement, EdgeStatus, Refusal,
 };
 
-/// What one walked file's row of the atlas carries.
+/// What the atlas carries of one walked file.
 #[derive(Debug, Default)]
 pub struct JudgedFile {
     pub import_rules: Vec<String>,
     pub requires: Vec<AtlasRequirement>,
-    pub externals: Vec<AtlasExternal>,
+    /// By package.
+    pub externals: IndexMap<String, AtlasExternal>,
     pub builtins: Vec<String>,
-    /// One per target, in the order first imported.
-    pub edges: Vec<AtlasEdge>,
-    pub unresolved: Vec<UnresolvedEdge>,
+    /// By target, in the order first imported.
+    edges: IndexMap<String, AtlasEdge>,
+}
+
+/// Every walked file once, in the order first walked.
+#[derive(Debug, Default)]
+pub struct JudgedFiles(IndexMap<String, JudgedFile>);
+
+impl JudgedFiles {
+    /// Judges a file's specifiers, and answers those that did not resolve. One under two roots is
+    /// judged for each, into the same place, so it still has one edge a target.
+    pub fn judge(
+        &mut self,
+        policy: &LoadedPolicy<'_>,
+        file_system: &dyn FileSystem,
+        file: &str,
+        facts: &SourceFacts,
+    ) -> Vec<UnresolvedEdge> {
+        let held = self.0.entry(file.to_owned()).or_default();
+        judge_file(policy, file_system, file, facts, held)
+    }
+
+    pub fn of(&self, file: &str) -> Option<&JudgedFile> {
+        self.0.get(file)
+    }
+
+    pub fn into_edges(self) -> Vec<AtlasEdge> {
+        let files = self.0.into_values();
+        files.flat_map(|one| one.edges.into_values()).collect()
+    }
 }
 
 /// The siblings the file owes, and whether each is there.
@@ -76,24 +104,20 @@ fn admitted_by<'r>(
         .find(|one| admits(one, captures, target))
 }
 
-/// Judges every specifier of a walked file.
-pub fn judge_file(
+fn judge_file(
     policy: &LoadedPolicy<'_>,
     file_system: &dyn FileSystem,
     file: &str,
     facts: &SourceFacts,
-) -> JudgedFile {
+    judged: &mut JudgedFile,
+) -> Vec<UnresolvedEdge> {
     let selected = rules_selecting(&policy.import_rules, file);
     let allowlist = selected
         .iter()
         .find(|(rule, _)| rule.to.is_empty() && !rule.to_not.is_empty());
-    let mut judged = JudgedFile {
-        import_rules: selected.iter().map(|(rule, _)| rule.name.clone()).collect(),
-        requires: requirements_of(policy, file_system, file),
-        ..JudgedFile::default()
-    };
-    let mut edges: IndexMap<String, AtlasEdge> = IndexMap::new();
-    let mut externals: IndexMap<String, AtlasExternal> = IndexMap::new();
+    judged.import_rules = selected.iter().map(|(rule, _)| rule.name.clone()).collect();
+    judged.requires = requirements_of(policy, file_system, file);
+    let mut unresolved = Vec::new();
 
     for specifier in &facts.specifiers {
         let target = match policy.resolver.resolve(file, specifier) {
@@ -102,7 +126,7 @@ pub fn judge_file(
                 if policy.config.resolve.unresolved.as_deref() != Some("off")
                     && !any_matches(&policy.ignore_unresolved, specifier)
                 {
-                    judged.unresolved.push(UnresolvedEdge {
+                    unresolved.push(UnresolvedEdge {
                         file: file.to_owned(),
                         specifier: specifier.clone(),
                         detail: failure.detail,
@@ -127,24 +151,29 @@ pub fn judge_file(
             }
             DependencyKind::External => {
                 let package = target.package.as_ref().unwrap_or(&target.path);
-                let held = externals
-                    .entry(package.clone())
-                    .or_insert_with(|| AtlasExternal {
-                        package: package.clone(),
-                        specifiers: Vec::new(),
-                        status,
-                        admitted_by: admitted_by(allowlist, &target).map(|one| AdmittedExternal {
-                            node: one.node.clone(),
-                            entry: one.entry.clone(),
-                        }),
-                    });
+                let held =
+                    judged
+                        .externals
+                        .entry(package.clone())
+                        .or_insert_with(|| AtlasExternal {
+                            package: package.clone(),
+                            specifiers: Vec::new(),
+                            status,
+                            admitted_by: admitted_by(allowlist, &target).map(|one| {
+                                AdmittedExternal {
+                                    node: one.node.clone(),
+                                    entry: one.entry.clone(),
+                                }
+                            }),
+                        });
                 held.specifiers.push(specifier.clone());
                 if held.status != EdgeStatus::Refused {
                     held.status = status;
                 }
             }
             DependencyKind::Local => {
-                let held = edges
+                let held = judged
+                    .edges
                     .entry(target.path.clone())
                     .or_insert_with(|| AtlasEdge {
                         from: file.to_owned(),
@@ -169,7 +198,5 @@ pub fn judge_file(
             }
         }
     }
-    judged.edges = edges.into_values().collect();
-    judged.externals = externals.into_values().collect();
-    judged
+    unresolved
 }

@@ -2178,6 +2178,3295 @@
   }
  },
  {
+  "name": "a root inside another",
+  "now": "2026-09-01T00:00:00.000Z",
+  "roots": [
+   "src",
+   "src/kit"
+  ],
+  "files": {
+   "package.json": "{\n  \"name\": \"fixture\",\n  \"private\": true,\n  \"type\": \"module\"\n}\n",
+   "tsconfig.json": "{\n  \"compilerOptions\": {\n    \"baseUrl\": \".\"\n  }\n}\n",
+   "node_modules/zod/package.json": "{\n  \"name\": \"zod\",\n  \"version\": \"1.0.0\",\n  \"type\": \"module\",\n  \"exports\": {\n    \".\": \"./index.js\"\n  }\n}\n",
+   "node_modules/zod/index.js": "export const index = 1;\n",
+   "node_modules/effect/package.json": "{\n  \"name\": \"effect\",\n  \"version\": \"1.0.0\",\n  \"type\": \"module\",\n  \"exports\": {\n    \".\": \"./index.js\",\n    \"./Schema\": \"./Schema.js\"\n  }\n}\n",
+   "node_modules/effect/index.js": "export const index = 1;\n",
+   "node_modules/effect/Schema.js": "export const Schema = 1;\n",
+   "architecture.yaml": "# The manifest is drawn as it is written: this comment too.\nresolve:\n  scopes: [{ files: \"\", language: typescript, options: { tsconfig: tsconfig.json } }]\n  unresolved: error\n  ignoreUnresolved: [\"^virtual:\"]\nbaseline: baseline.json\naliases:\n  \"@src\": src\ndefs:\n  shared-kit:\n    allow: [\"@src/kit/**\", \"shared.ts\"]\n    external: [zod]\nexports:\n  - { name: no-make, message: \"No factories: {name}.\", module: \"src/kit/**\", symbols: [make] }\ngraph:\n  cycles: [{ name: no-cycles, message: \"A cycle.\", within: \"src/**\" }]\n  orphans: [{ name: no-orphans, message: \"An orphan.\", within: \"src/kit/**\", entry: [\"src/kit/a.ts\"] }]\n  reach:\n    - { name: kit-reaches-no-feature, message: \"The kit is below.\", from: \"src/kit/**\", to: \"src/features/**\" }\ntree:\n  \"@src/\": { include: rules/src.yaml }\n",
+   "rules/src.yaml": "message: \"The source.\"\nlayout: open\nimports:\n  use: shared-kit\n  message: \"Not on the list: {name}.\"\nchildren:\n  \"kit/\":\n    layout: open\n    imports: { reset: true, message: \"The kit stands alone.\", allow: [\"src/kit/**\"] }\n    importedBy: { message: \"The kit is the features'.\", allow: [\"src/features/**\"] }\n    children: {}\n  \"features/\":\n    message: \"One folder a feature.\"\n    imports: { allow: [\"node:fs\"], external: [effect, unused-pkg] }\n    children:\n      \"{feature}/\":\n        partial: true\n        imports: { message: \"One's own, and no other's.\", allow: [\"src/features/{feature}/**\"] }\n        children:\n          \"*.port.ts\":\n            requires: [\"{base}-live.ts\"]\n            members: [{ message: \"Not {name}.\", subject: members, declares: [type], in: \"*Port\", allow: [find], probe: { source: \"export type P = { x(): void }; export type AnyPort = { dump(): void };\", name: dump } }]\n          \"*-live.ts\": {}\n          \"index.ts|main.ts\":\n            surface: [{ message: \"No default.\", kinds: [default] }]\n            imports:\n              message: \"Nothing private.\"\n              deny: [{ match: [\"src/features/*/private/**\"], message: \"Private: {name}.\" }]\n  \"wild/\":\n    layout: open\n    imports: { unrestricted: true }\n    children: {}\n  \"**/\": { layout: open, children: {} }\n",
+   "baseline.json": "{\n  \"version\": 1,\n  \"entries\": [\n    \"surface|src/features/{feature}/index.ts/surface-0|src/features/cart/index.ts|default\"\n  ]\n}\n",
+   "shared.ts": "export const shared = 1;\n",
+   "outside.ts": "export const outside = 1;\n",
+   "src/app.ts": "import { a } from \"./kit/a.js\";\nimport { shared } from \"../shared.js\";\nimport { index } from \"zod\";\nimport { index as effect } from \"effect\";\nexport const app = [a, shared, index, effect];\n",
+   "src/kit/a.ts": "import { b } from \"./b.js\";\nimport { cart } from \"../features/cart/index.js\";\nexport const a = [b, cart];\n",
+   "src/kit/b.ts": "import { a } from \"./a.js\";\nexport const b = () => a;\nexport const make = 1;\n",
+   "src/kit/Zed.ts": "export const zed = 1;\n",
+   "src/kit/über.ts": "export const uber = 1;\n",
+   "src/features/cart/index.ts": "import { readFileSync } from \"node:fs\";\nimport { join } from \"node:path\";\nimport * as Schema from \"effect/Schema\";\nimport { index } from \"effect\";\nimport { index as z } from \"zod\";\nimport { make } from \"../../kit/b.js\";\nimport { make as again } from \"../../kit/b\";\nimport { shared } from \"../../../shared.js\";\nimport { outside } from \"../../../outside.js\";\nimport { secret } from \"./private/secret.js\";\nimport { gone } from \"./gone.js\";\nimport { made } from \"virtual:made\";\nexport const cart = [readFileSync, join, Schema, index, z, make, again, shared, outside, secret, gone, made];\nexport default cart;\n",
+   "src/features/cart/private/secret.ts": "export const secret = 1;\n",
+   "src/features/cart/store.port.ts": "export type StorePort = { find(): void; dump(): void };\n",
+   "src/features/cart/store.port-live.ts": "import type { StorePort } from \"./store.port.js\";\nexport const live: StorePort | null = null;\n",
+   "src/features/pay/bank.port.ts": "export type BankPort = { find(): void };\n",
+   "src/features/pay/main.ts": "import { outside } from \"../../../outside.js\";\nimport \"unlisted\";\nexport const pay = outside;\n",
+   "src/wild/x.ts": "import { outside } from \"../../outside.js\";\nimport \"zod\";\nexport const x = outside;\n",
+   "node_modules/unlisted/package.json": "{\"name\":\"unlisted\",\"version\":\"1.0.0\",\"main\":\"index.js\"}\n",
+   "node_modules/unlisted/index.js": "module.exports = 1;\n"
+  },
+  "status": 0,
+  "stdout": "wrote site: 18 files, 0 campaigns. Serve it from the root of a host.\n",
+  "stderr": "",
+  "documents": {
+   "atlas": {
+    "version": 1,
+    "name": "repo",
+    "generatedAt": "2026-09-01T00:00:00.000Z",
+    "roots": [
+     "src",
+     "src/kit"
+    ],
+    "manifest": {
+     "path": "architecture.yaml",
+     "files": [
+      {
+       "path": "architecture.yaml",
+       "text": "# The manifest is drawn as it is written: this comment too.\nresolve:\n  scopes: [{ files: \"\", language: typescript, options: { tsconfig: tsconfig.json } }]\n  unresolved: error\n  ignoreUnresolved: [\"^virtual:\"]\nbaseline: baseline.json\naliases:\n  \"@src\": src\ndefs:\n  shared-kit:\n    allow: [\"@src/kit/**\", \"shared.ts\"]\n    external: [zod]\nexports:\n  - { name: no-make, message: \"No factories: {name}.\", module: \"src/kit/**\", symbols: [make] }\ngraph:\n  cycles: [{ name: no-cycles, message: \"A cycle.\", within: \"src/**\" }]\n  orphans: [{ name: no-orphans, message: \"An orphan.\", within: \"src/kit/**\", entry: [\"src/kit/a.ts\"] }]\n  reach:\n    - { name: kit-reaches-no-feature, message: \"The kit is below.\", from: \"src/kit/**\", to: \"src/features/**\" }\ntree:\n  \"@src/\": { include: rules/src.yaml }\n"
+      },
+      {
+       "path": "rules/src.yaml",
+       "text": "message: \"The source.\"\nlayout: open\nimports:\n  use: shared-kit\n  message: \"Not on the list: {name}.\"\nchildren:\n  \"kit/\":\n    layout: open\n    imports: { reset: true, message: \"The kit stands alone.\", allow: [\"src/kit/**\"] }\n    importedBy: { message: \"The kit is the features'.\", allow: [\"src/features/**\"] }\n    children: {}\n  \"features/\":\n    message: \"One folder a feature.\"\n    imports: { allow: [\"node:fs\"], external: [effect, unused-pkg] }\n    children:\n      \"{feature}/\":\n        partial: true\n        imports: { message: \"One's own, and no other's.\", allow: [\"src/features/{feature}/**\"] }\n        children:\n          \"*.port.ts\":\n            requires: [\"{base}-live.ts\"]\n            members: [{ message: \"Not {name}.\", subject: members, declares: [type], in: \"*Port\", allow: [find], probe: { source: \"export type P = { x(): void }; export type AnyPort = { dump(): void };\", name: dump } }]\n          \"*-live.ts\": {}\n          \"index.ts|main.ts\":\n            surface: [{ message: \"No default.\", kinds: [default] }]\n            imports:\n              message: \"Nothing private.\"\n              deny: [{ match: [\"src/features/*/private/**\"], message: \"Private: {name}.\" }]\n  \"wild/\":\n    layout: open\n    imports: { unrestricted: true }\n    children: {}\n  \"**/\": { layout: open, children: {} }\n"
+      }
+     ],
+     "aliases": {
+      "@src": "src"
+     },
+     "nodes": [
+      {
+       "id": "src",
+       "key": "@src/",
+       "path": "@src/",
+       "parent": null,
+       "depth": 0,
+       "folder": true,
+       "message": "The source.",
+       "layout": "open",
+       "partial": false,
+       "position": {
+        "file": "rules/src.yaml",
+        "line": 1,
+        "column": 1
+       },
+       "imports": {
+        "message": "Not on the list: {name}.",
+        "reset": false,
+        "unrestricted": false,
+        "allowances": [
+         {
+          "kind": "allow",
+          "entry": "src/kit/**",
+          "expanded": "src/kit/**",
+          "fragment": "shared-kit",
+          "used": true
+         },
+         {
+          "kind": "allow",
+          "entry": "shared.ts",
+          "expanded": "shared.ts",
+          "fragment": "shared-kit",
+          "used": true
+         },
+         {
+          "kind": "external",
+          "entry": "zod",
+          "expanded": "zod",
+          "fragment": "shared-kit",
+          "used": true
+         }
+        ],
+        "deny": []
+       },
+       "importedBy": null,
+       "members": [],
+       "surface": [],
+       "requires": [],
+       "children": [
+        "src/kit",
+        "src/features",
+        "src/wild",
+        "src/**"
+       ],
+       "rules": [
+        "src/imports",
+        "src/layout"
+       ],
+       "files": 1
+      },
+      {
+       "id": "src/kit",
+       "key": "kit/",
+       "path": "@src/kit/",
+       "parent": "src",
+       "depth": 1,
+       "folder": true,
+       "message": null,
+       "layout": "open",
+       "partial": false,
+       "position": {
+        "file": "rules/src.yaml",
+        "line": 7,
+        "column": 3
+       },
+       "imports": {
+        "message": "The kit stands alone.",
+        "reset": true,
+        "unrestricted": false,
+        "allowances": [
+         {
+          "kind": "allow",
+          "entry": "src/kit/**",
+          "expanded": "src/kit/**",
+          "fragment": null,
+          "used": true
+         }
+        ],
+        "deny": []
+       },
+       "importedBy": {
+        "message": "The kit is the features'.",
+        "allow": [
+         "src/features/**"
+        ]
+       },
+       "members": [],
+       "surface": [],
+       "requires": [],
+       "children": [],
+       "rules": [
+        "src/kit/imports",
+        "src/kit/imported-by",
+        "src/kit/layout"
+       ],
+       "files": 8
+      },
+      {
+       "id": "src/features",
+       "key": "features/",
+       "path": "@src/features/",
+       "parent": "src",
+       "depth": 1,
+       "folder": true,
+       "message": "One folder a feature.",
+       "layout": "enumerated",
+       "partial": false,
+       "position": {
+        "file": "rules/src.yaml",
+        "line": 12,
+        "column": 3
+       },
+       "imports": {
+        "message": null,
+        "reset": false,
+        "unrestricted": false,
+        "allowances": [
+         {
+          "kind": "allow",
+          "entry": "node:fs",
+          "expanded": "node:fs",
+          "fragment": null,
+          "used": true
+         },
+         {
+          "kind": "external",
+          "entry": "effect",
+          "expanded": "effect",
+          "fragment": null,
+          "used": true
+         },
+         {
+          "kind": "external",
+          "entry": "unused-pkg",
+          "expanded": "unused-pkg",
+          "fragment": null,
+          "used": false
+         }
+        ],
+        "deny": []
+       },
+       "importedBy": null,
+       "members": [],
+       "surface": [],
+       "requires": [],
+       "children": [
+        "src/features/{feature}"
+       ],
+       "rules": [
+        "src/features/imports",
+        "src/features/layout"
+       ],
+       "files": 0
+      },
+      {
+       "id": "src/features/{feature}",
+       "key": "{feature}/",
+       "path": "@src/features/{feature}/",
+       "parent": "src/features",
+       "depth": 2,
+       "folder": true,
+       "message": null,
+       "layout": "enumerated",
+       "partial": true,
+       "position": {
+        "file": "rules/src.yaml",
+        "line": 16,
+        "column": 7
+       },
+       "imports": {
+        "message": "One's own, and no other's.",
+        "reset": false,
+        "unrestricted": false,
+        "allowances": [
+         {
+          "kind": "allow",
+          "entry": "src/features/{feature}/**",
+          "expanded": "src/features/{feature}/**",
+          "fragment": null,
+          "used": true
+         }
+        ],
+        "deny": []
+       },
+       "importedBy": null,
+       "members": [],
+       "surface": [],
+       "requires": [],
+       "children": [
+        "src/features/{feature}/*.port.ts",
+        "src/features/{feature}/*-live.ts",
+        "src/features/{feature}/index.ts"
+       ],
+       "rules": [
+        "src/features/{feature}/imports"
+       ],
+       "files": 1
+      },
+      {
+       "id": "src/features/{feature}/*.port.ts",
+       "key": "*.port.ts",
+       "path": "@src/features/{feature}/*.port.ts",
+       "parent": "src/features/{feature}",
+       "depth": 3,
+       "folder": false,
+       "message": null,
+       "layout": "enumerated",
+       "partial": false,
+       "position": {
+        "file": "rules/src.yaml",
+        "line": 20,
+        "column": 11
+       },
+       "imports": null,
+       "importedBy": null,
+       "members": [
+        {
+         "subject": "members",
+         "message": "Not {name}."
+        }
+       ],
+       "surface": [],
+       "requires": [
+        "{base}-live.ts"
+       ],
+       "children": [],
+       "rules": [
+        "src/features/{feature}/*.port.ts/members-0",
+        "src/features/{feature}/*.port.ts/requires"
+       ],
+       "files": 2
+      },
+      {
+       "id": "src/features/{feature}/*-live.ts",
+       "key": "*-live.ts",
+       "path": "@src/features/{feature}/*-live.ts",
+       "parent": "src/features/{feature}",
+       "depth": 3,
+       "folder": false,
+       "message": null,
+       "layout": "enumerated",
+       "partial": false,
+       "position": {
+        "file": "rules/src.yaml",
+        "line": 23,
+        "column": 11
+       },
+       "imports": null,
+       "importedBy": null,
+       "members": [],
+       "surface": [],
+       "requires": [],
+       "children": [],
+       "rules": [],
+       "files": 1
+      },
+      {
+       "id": "src/features/{feature}/index.ts",
+       "key": "index.ts|main.ts",
+       "path": "@src/features/{feature}/index.ts|main.ts",
+       "parent": "src/features/{feature}",
+       "depth": 3,
+       "folder": false,
+       "message": null,
+       "layout": "enumerated",
+       "partial": false,
+       "position": {
+        "file": "rules/src.yaml",
+        "line": 24,
+        "column": 11
+       },
+       "imports": {
+        "message": "Nothing private.",
+        "reset": false,
+        "unrestricted": false,
+        "allowances": [],
+        "deny": [
+         {
+          "match": [
+           "src/features/*/private/**"
+          ],
+          "message": "Private: {name}."
+         }
+        ]
+       },
+       "importedBy": null,
+       "members": [],
+       "surface": [
+        {
+         "message": "No default."
+        }
+       ],
+       "requires": [],
+       "children": [],
+       "rules": [
+        "src/features/{feature}/index.ts/imports",
+        "src/features/{feature}/index.ts/deny-0",
+        "src/features/{feature}/index.ts/surface-0"
+       ],
+       "files": 2
+      },
+      {
+       "id": "src/wild",
+       "key": "wild/",
+       "path": "@src/wild/",
+       "parent": "src",
+       "depth": 1,
+       "folder": true,
+       "message": null,
+       "layout": "open",
+       "partial": false,
+       "position": {
+        "file": "rules/src.yaml",
+        "line": 29,
+        "column": 3
+       },
+       "imports": {
+        "message": null,
+        "reset": false,
+        "unrestricted": true,
+        "allowances": [],
+        "deny": []
+       },
+       "importedBy": null,
+       "members": [],
+       "surface": [],
+       "requires": [],
+       "children": [],
+       "rules": [
+        "src/wild/layout"
+       ],
+       "files": 1
+      },
+      {
+       "id": "src/**",
+       "key": "**/",
+       "path": "@src/**/",
+       "parent": "src",
+       "depth": 1,
+       "folder": true,
+       "message": null,
+       "layout": "open",
+       "partial": false,
+       "position": {
+        "file": "rules/src.yaml",
+        "line": 33,
+        "column": 3
+       },
+       "imports": null,
+       "importedBy": null,
+       "members": [],
+       "surface": [],
+       "requires": [],
+       "children": [],
+       "rules": [
+        "src/**/layout"
+       ],
+       "files": 0
+      }
+     ],
+     "rules": [
+      {
+       "family": "exports",
+       "name": "no-make",
+       "message": "No factories: {name}.",
+       "position": {
+        "file": "architecture.yaml",
+        "line": 14,
+        "column": 5
+       }
+      },
+      {
+       "family": "cycles",
+       "name": "no-cycles",
+       "message": "A cycle.",
+       "position": {
+        "file": "architecture.yaml",
+        "line": 16,
+        "column": 12
+       }
+      },
+      {
+       "family": "orphans",
+       "name": "no-orphans",
+       "message": "An orphan.",
+       "position": {
+        "file": "architecture.yaml",
+        "line": 17,
+        "column": 13
+       }
+      },
+      {
+       "family": "reach",
+       "name": "kit-reaches-no-feature",
+       "message": "The kit is below.",
+       "position": {
+        "file": "architecture.yaml",
+        "line": 19,
+        "column": 7
+       }
+      }
+     ]
+    },
+    "files": [
+     {
+      "path": "outside.ts",
+      "name": "outside.ts",
+      "folder": "",
+      "walked": false,
+      "node": null,
+      "chain": [],
+      "importRules": [],
+      "requires": [],
+      "externals": [],
+      "builtins": [],
+      "violations": 0
+     },
+     {
+      "path": "shared.ts",
+      "name": "shared.ts",
+      "folder": "",
+      "walked": false,
+      "node": null,
+      "chain": [],
+      "importRules": [],
+      "requires": [],
+      "externals": [],
+      "builtins": [],
+      "violations": 0
+     },
+     {
+      "path": "src/app.ts",
+      "name": "app.ts",
+      "folder": "src",
+      "walked": true,
+      "node": "src",
+      "chain": [
+       "src"
+      ],
+      "importRules": [
+       "src/kit/imported-by",
+       "src/imports"
+      ],
+      "requires": [],
+      "externals": [
+       {
+        "package": "zod",
+        "specifiers": [
+         "zod"
+        ],
+        "status": "allowed",
+        "admittedBy": {
+         "node": "src",
+         "entry": "zod"
+        }
+       },
+       {
+        "package": "effect",
+        "specifiers": [
+         "effect"
+        ],
+        "status": "refused",
+        "admittedBy": null
+       }
+      ],
+      "builtins": [],
+      "violations": 2
+     },
+     {
+      "path": "src/features/cart/index.ts",
+      "name": "index.ts",
+      "folder": "src/features/cart",
+      "walked": true,
+      "node": "src/features/{feature}/index.ts",
+      "chain": [
+       "src",
+       "src/features",
+       "src/features/{feature}",
+       "src/features/{feature}/index.ts"
+      ],
+      "importRules": [
+       "src/features/{feature}/index.ts/imports",
+       "src/features/{feature}/index.ts/deny-0"
+      ],
+      "requires": [],
+      "externals": [
+       {
+        "package": "effect",
+        "specifiers": [
+         "effect/Schema",
+         "effect"
+        ],
+        "status": "allowed",
+        "admittedBy": {
+         "node": "src/features",
+         "entry": "effect"
+        }
+       },
+       {
+        "package": "zod",
+        "specifiers": [
+         "zod"
+        ],
+        "status": "allowed",
+        "admittedBy": {
+         "node": "src",
+         "entry": "zod"
+        }
+       }
+      ],
+      "builtins": [
+       "node:fs",
+       "node:path"
+      ],
+      "violations": 7
+     },
+     {
+      "path": "src/features/cart/private/secret.ts",
+      "name": "secret.ts",
+      "folder": "src/features/cart/private",
+      "walked": true,
+      "node": "src/features/{feature}",
+      "chain": [
+       "src",
+       "src/features",
+       "src/features/{feature}"
+      ],
+      "importRules": [
+       "src/features/{feature}/imports"
+      ],
+      "requires": [],
+      "externals": [],
+      "builtins": [],
+      "violations": 0
+     },
+     {
+      "path": "src/features/cart/store.port-live.ts",
+      "name": "store.port-live.ts",
+      "folder": "src/features/cart",
+      "walked": true,
+      "node": "src/features/{feature}/*-live.ts",
+      "chain": [
+       "src",
+       "src/features",
+       "src/features/{feature}",
+       "src/features/{feature}/*-live.ts"
+      ],
+      "importRules": [
+       "src/features/{feature}/imports"
+      ],
+      "requires": [],
+      "externals": [],
+      "builtins": [],
+      "violations": 0
+     },
+     {
+      "path": "src/features/cart/store.port.ts",
+      "name": "store.port.ts",
+      "folder": "src/features/cart",
+      "walked": true,
+      "node": "src/features/{feature}/*.port.ts",
+      "chain": [
+       "src",
+       "src/features",
+       "src/features/{feature}",
+       "src/features/{feature}/*.port.ts"
+      ],
+      "importRules": [
+       "src/features/{feature}/imports"
+      ],
+      "requires": [
+       {
+        "sibling": "src/features/cart/store.port-live.ts",
+        "present": true,
+        "rule": "src/features/{feature}/*.port.ts/requires"
+       }
+      ],
+      "externals": [],
+      "builtins": [],
+      "violations": 1
+     },
+     {
+      "path": "src/features/pay/bank.port.ts",
+      "name": "bank.port.ts",
+      "folder": "src/features/pay",
+      "walked": true,
+      "node": "src/features/{feature}/*.port.ts",
+      "chain": [
+       "src",
+       "src/features",
+       "src/features/{feature}",
+       "src/features/{feature}/*.port.ts"
+      ],
+      "importRules": [
+       "src/features/{feature}/imports"
+      ],
+      "requires": [
+       {
+        "sibling": "src/features/pay/bank.port-live.ts",
+        "present": false,
+        "rule": "src/features/{feature}/*.port.ts/requires"
+       }
+      ],
+      "externals": [],
+      "builtins": [],
+      "violations": 1
+     },
+     {
+      "path": "src/features/pay/main.ts",
+      "name": "main.ts",
+      "folder": "src/features/pay",
+      "walked": true,
+      "node": "src/features/{feature}/index.ts",
+      "chain": [
+       "src",
+       "src/features",
+       "src/features/{feature}",
+       "src/features/{feature}/index.ts"
+      ],
+      "importRules": [
+       "src/features/{feature}/index.ts/imports",
+       "src/features/{feature}/index.ts/deny-0"
+      ],
+      "requires": [],
+      "externals": [
+       {
+        "package": "unlisted",
+        "specifiers": [
+         "unlisted"
+        ],
+        "status": "refused",
+        "admittedBy": null
+       }
+      ],
+      "builtins": [],
+      "violations": 2
+     },
+     {
+      "path": "src/kit/a.ts",
+      "name": "a.ts",
+      "folder": "src/kit",
+      "walked": true,
+      "node": "src/kit",
+      "chain": [
+       "src",
+       "src/kit"
+      ],
+      "importRules": [
+       "src/kit/imports",
+       "src/kit/imported-by"
+      ],
+      "requires": [],
+      "externals": [],
+      "builtins": [],
+      "violations": 8
+     },
+     {
+      "path": "src/kit/a.ts",
+      "name": "a.ts",
+      "folder": "src/kit",
+      "walked": true,
+      "node": "src/kit",
+      "chain": [
+       "src",
+       "src/kit"
+      ],
+      "importRules": [
+       "src/kit/imports",
+       "src/kit/imported-by"
+      ],
+      "requires": [],
+      "externals": [],
+      "builtins": [],
+      "violations": 8
+     },
+     {
+      "path": "src/kit/b.ts",
+      "name": "b.ts",
+      "folder": "src/kit",
+      "walked": true,
+      "node": "src/kit",
+      "chain": [
+       "src",
+       "src/kit"
+      ],
+      "importRules": [
+       "src/kit/imports",
+       "src/kit/imported-by"
+      ],
+      "requires": [],
+      "externals": [],
+      "builtins": [],
+      "violations": 6
+     },
+     {
+      "path": "src/kit/b.ts",
+      "name": "b.ts",
+      "folder": "src/kit",
+      "walked": true,
+      "node": "src/kit",
+      "chain": [
+       "src",
+       "src/kit"
+      ],
+      "importRules": [
+       "src/kit/imports",
+       "src/kit/imported-by"
+      ],
+      "requires": [],
+      "externals": [],
+      "builtins": [],
+      "violations": 6
+     },
+     {
+      "path": "src/kit/über.ts",
+      "name": "über.ts",
+      "folder": "src/kit",
+      "walked": true,
+      "node": "src/kit",
+      "chain": [
+       "src",
+       "src/kit"
+      ],
+      "importRules": [
+       "src/kit/imports",
+       "src/kit/imported-by"
+      ],
+      "requires": [],
+      "externals": [],
+      "builtins": [],
+      "violations": 2
+     },
+     {
+      "path": "src/kit/über.ts",
+      "name": "über.ts",
+      "folder": "src/kit",
+      "walked": true,
+      "node": "src/kit",
+      "chain": [
+       "src",
+       "src/kit"
+      ],
+      "importRules": [
+       "src/kit/imports",
+       "src/kit/imported-by"
+      ],
+      "requires": [],
+      "externals": [],
+      "builtins": [],
+      "violations": 2
+     },
+     {
+      "path": "src/kit/Zed.ts",
+      "name": "Zed.ts",
+      "folder": "src/kit",
+      "walked": true,
+      "node": "src/kit",
+      "chain": [
+       "src",
+       "src/kit"
+      ],
+      "importRules": [
+       "src/kit/imports",
+       "src/kit/imported-by"
+      ],
+      "requires": [],
+      "externals": [],
+      "builtins": [],
+      "violations": 2
+     },
+     {
+      "path": "src/kit/Zed.ts",
+      "name": "Zed.ts",
+      "folder": "src/kit",
+      "walked": true,
+      "node": "src/kit",
+      "chain": [
+       "src",
+       "src/kit"
+      ],
+      "importRules": [
+       "src/kit/imports",
+       "src/kit/imported-by"
+      ],
+      "requires": [],
+      "externals": [],
+      "builtins": [],
+      "violations": 2
+     },
+     {
+      "path": "src/wild/x.ts",
+      "name": "x.ts",
+      "folder": "src/wild",
+      "walked": true,
+      "node": "src/wild",
+      "chain": [
+       "src",
+       "src/wild"
+      ],
+      "importRules": [
+       "src/kit/imported-by"
+      ],
+      "requires": [],
+      "externals": [
+       {
+        "package": "zod",
+        "specifiers": [
+         "zod"
+        ],
+        "status": "ungoverned",
+        "admittedBy": null
+       }
+      ],
+      "builtins": [],
+      "violations": 0
+     }
+    ],
+    "folders": [
+     {
+      "path": "src",
+      "name": "src",
+      "parent": null,
+      "depth": 0,
+      "node": "src",
+      "declares": [
+       "src"
+      ]
+     },
+     {
+      "path": "src/features",
+      "name": "features",
+      "parent": "src",
+      "depth": 1,
+      "node": "src/features",
+      "declares": [
+       "src/features"
+      ]
+     },
+     {
+      "path": "src/features/cart",
+      "name": "cart",
+      "parent": "src/features",
+      "depth": 2,
+      "node": "src/features/{feature}",
+      "declares": [
+       "src/features/{feature}"
+      ]
+     },
+     {
+      "path": "src/features/cart/private",
+      "name": "private",
+      "parent": "src/features/cart",
+      "depth": 3,
+      "node": "src/features/{feature}",
+      "declares": []
+     },
+     {
+      "path": "src/features/pay",
+      "name": "pay",
+      "parent": "src/features",
+      "depth": 2,
+      "node": "src/features/{feature}",
+      "declares": [
+       "src/features/{feature}"
+      ]
+     },
+     {
+      "path": "src/kit",
+      "name": "kit",
+      "parent": "src",
+      "depth": 1,
+      "node": "src/kit",
+      "declares": [
+       "src/kit"
+      ]
+     },
+     {
+      "path": "src/wild",
+      "name": "wild",
+      "parent": "src",
+      "depth": 1,
+      "node": "src/wild",
+      "declares": [
+       "src/wild"
+      ]
+     }
+    ],
+    "edges": [
+     {
+      "from": "src/app.ts",
+      "to": "shared.ts",
+      "specifiers": [
+       "../shared.js"
+      ],
+      "status": "allowed",
+      "admittedBy": {
+       "node": "src",
+       "entry": "shared.ts",
+       "fragment": "shared-kit"
+      },
+      "refusedBy": []
+     },
+     {
+      "from": "src/app.ts",
+      "to": "src/kit/a.ts",
+      "specifiers": [
+       "./kit/a.js"
+      ],
+      "status": "refused",
+      "admittedBy": {
+       "node": "src",
+       "entry": "src/kit/**",
+       "fragment": "shared-kit"
+      },
+      "refusedBy": [
+       {
+        "rule": "src/kit/imported-by",
+        "message": "[src/kit/imported-by] The kit is the features'."
+       }
+      ]
+     },
+     {
+      "from": "src/features/cart/index.ts",
+      "to": "outside.ts",
+      "specifiers": [
+       "../../../outside.js"
+      ],
+      "status": "refused",
+      "admittedBy": null,
+      "refusedBy": [
+       {
+        "rule": "src/features/{feature}/index.ts/imports",
+        "message": "[src/features/{feature}/index.ts/imports] Nothing private."
+       }
+      ]
+     },
+     {
+      "from": "src/features/cart/index.ts",
+      "to": "shared.ts",
+      "specifiers": [
+       "../../../shared.js"
+      ],
+      "status": "allowed",
+      "admittedBy": {
+       "node": "src",
+       "entry": "shared.ts",
+       "fragment": "shared-kit"
+      },
+      "refusedBy": []
+     },
+     {
+      "from": "src/features/cart/index.ts",
+      "to": "src/features/cart/private/secret.ts",
+      "specifiers": [
+       "./private/secret.js"
+      ],
+      "status": "refused",
+      "admittedBy": {
+       "node": "src/features/{feature}",
+       "entry": "src/features/{feature}/**",
+       "fragment": null
+      },
+      "refusedBy": [
+       {
+        "rule": "src/features/{feature}/index.ts/deny-0",
+        "message": "[src/features/{feature}/index.ts/deny-0] Private: src/features/cart/private/secret.ts."
+       }
+      ]
+     },
+     {
+      "from": "src/features/cart/index.ts",
+      "to": "src/kit/b.ts",
+      "specifiers": [
+       "../../kit/b.js",
+       "../../kit/b"
+      ],
+      "status": "allowed",
+      "admittedBy": {
+       "node": "src",
+       "entry": "src/kit/**",
+       "fragment": "shared-kit"
+      },
+      "refusedBy": []
+     },
+     {
+      "from": "src/features/cart/store.port-live.ts",
+      "to": "src/features/cart/store.port.ts",
+      "specifiers": [
+       "./store.port.js"
+      ],
+      "status": "allowed",
+      "admittedBy": {
+       "node": "src/features/{feature}",
+       "entry": "src/features/{feature}/**",
+       "fragment": null
+      },
+      "refusedBy": []
+     },
+     {
+      "from": "src/features/pay/main.ts",
+      "to": "outside.ts",
+      "specifiers": [
+       "../../../outside.js"
+      ],
+      "status": "refused",
+      "admittedBy": null,
+      "refusedBy": [
+       {
+        "rule": "src/features/{feature}/index.ts/imports",
+        "message": "[src/features/{feature}/index.ts/imports] Nothing private."
+       }
+      ]
+     },
+     {
+      "from": "src/kit/a.ts",
+      "to": "src/features/cart/index.ts",
+      "specifiers": [
+       "../features/cart/index.js",
+       "../features/cart/index.js"
+      ],
+      "status": "refused",
+      "admittedBy": null,
+      "refusedBy": [
+       {
+        "rule": "src/kit/imports",
+        "message": "[src/kit/imports] The kit stands alone."
+       }
+      ]
+     },
+     {
+      "from": "src/kit/a.ts",
+      "to": "src/kit/b.ts",
+      "specifiers": [
+       "./b.js",
+       "./b.js"
+      ],
+      "status": "refused",
+      "admittedBy": {
+       "node": "src/kit",
+       "entry": "src/kit/**",
+       "fragment": null
+      },
+      "refusedBy": [
+       {
+        "rule": "src/kit/imported-by",
+        "message": "[src/kit/imported-by] The kit is the features'."
+       }
+      ]
+     },
+     {
+      "from": "src/kit/b.ts",
+      "to": "src/kit/a.ts",
+      "specifiers": [
+       "./a.js",
+       "./a.js"
+      ],
+      "status": "refused",
+      "admittedBy": {
+       "node": "src/kit",
+       "entry": "src/kit/**",
+       "fragment": null
+      },
+      "refusedBy": [
+       {
+        "rule": "src/kit/imported-by",
+        "message": "[src/kit/imported-by] The kit is the features'."
+       }
+      ]
+     },
+     {
+      "from": "src/wild/x.ts",
+      "to": "outside.ts",
+      "specifiers": [
+       "../../outside.js"
+      ],
+      "status": "ungoverned",
+      "admittedBy": null,
+      "refusedBy": []
+     }
+    ],
+    "violations": [
+     {
+      "fingerprint": "export|no-make|src/features/cart/index.ts|src/kit/b.ts#make",
+      "kind": "export",
+      "rule": "no-make",
+      "file": "src/features/cart/index.ts",
+      "subject": "src/kit/b.ts#make",
+      "message": "[no-make] No factories: src/kit/b.ts#make.",
+      "baselined": false
+     },
+     {
+      "fingerprint": "export|no-make|src/features/cart/index.ts|src/kit/b.ts#make",
+      "kind": "export",
+      "rule": "no-make",
+      "file": "src/features/cart/index.ts",
+      "subject": "src/kit/b.ts#make",
+      "message": "[no-make] No factories: src/kit/b.ts#make.",
+      "baselined": false
+     },
+     {
+      "fingerprint": "graph|kit-reaches-no-feature|src/kit/a.ts|src/features/cart/index.ts",
+      "kind": "graph",
+      "rule": "kit-reaches-no-feature",
+      "file": "src/kit/a.ts",
+      "subject": "src/features/cart/index.ts",
+      "message": "[kit-reaches-no-feature] The kit is below. (route: src/kit/a.ts → src/features/cart/index.ts)",
+      "baselined": false
+     },
+     {
+      "fingerprint": "graph|kit-reaches-no-feature|src/kit/a.ts|src/features/cart/index.ts",
+      "kind": "graph",
+      "rule": "kit-reaches-no-feature",
+      "file": "src/kit/a.ts",
+      "subject": "src/features/cart/index.ts",
+      "message": "[kit-reaches-no-feature] The kit is below. (route: src/kit/a.ts → src/features/cart/index.ts)",
+      "baselined": false
+     },
+     {
+      "fingerprint": "graph|kit-reaches-no-feature|src/kit/a.ts|src/features/cart/private/secret.ts",
+      "kind": "graph",
+      "rule": "kit-reaches-no-feature",
+      "file": "src/kit/a.ts",
+      "subject": "src/features/cart/private/secret.ts",
+      "message": "[kit-reaches-no-feature] The kit is below. (route: src/kit/a.ts → src/features/cart/index.ts → src/features/cart/private/secret.ts)",
+      "baselined": false
+     },
+     {
+      "fingerprint": "graph|kit-reaches-no-feature|src/kit/a.ts|src/features/cart/private/secret.ts",
+      "kind": "graph",
+      "rule": "kit-reaches-no-feature",
+      "file": "src/kit/a.ts",
+      "subject": "src/features/cart/private/secret.ts",
+      "message": "[kit-reaches-no-feature] The kit is below. (route: src/kit/a.ts → src/features/cart/index.ts → src/features/cart/private/secret.ts)",
+      "baselined": false
+     },
+     {
+      "fingerprint": "graph|kit-reaches-no-feature|src/kit/b.ts|src/features/cart/index.ts",
+      "kind": "graph",
+      "rule": "kit-reaches-no-feature",
+      "file": "src/kit/b.ts",
+      "subject": "src/features/cart/index.ts",
+      "message": "[kit-reaches-no-feature] The kit is below. (route: src/kit/b.ts → src/kit/a.ts → src/features/cart/index.ts)",
+      "baselined": false
+     },
+     {
+      "fingerprint": "graph|kit-reaches-no-feature|src/kit/b.ts|src/features/cart/index.ts",
+      "kind": "graph",
+      "rule": "kit-reaches-no-feature",
+      "file": "src/kit/b.ts",
+      "subject": "src/features/cart/index.ts",
+      "message": "[kit-reaches-no-feature] The kit is below. (route: src/kit/b.ts → src/kit/a.ts → src/features/cart/index.ts)",
+      "baselined": false
+     },
+     {
+      "fingerprint": "graph|kit-reaches-no-feature|src/kit/b.ts|src/features/cart/private/secret.ts",
+      "kind": "graph",
+      "rule": "kit-reaches-no-feature",
+      "file": "src/kit/b.ts",
+      "subject": "src/features/cart/private/secret.ts",
+      "message": "[kit-reaches-no-feature] The kit is below. (route: src/kit/b.ts → src/kit/a.ts → src/features/cart/index.ts → src/features/cart/private/secret.ts)",
+      "baselined": false
+     },
+     {
+      "fingerprint": "graph|kit-reaches-no-feature|src/kit/b.ts|src/features/cart/private/secret.ts",
+      "kind": "graph",
+      "rule": "kit-reaches-no-feature",
+      "file": "src/kit/b.ts",
+      "subject": "src/features/cart/private/secret.ts",
+      "message": "[kit-reaches-no-feature] The kit is below. (route: src/kit/b.ts → src/kit/a.ts → src/features/cart/index.ts → src/features/cart/private/secret.ts)",
+      "baselined": false
+     },
+     {
+      "fingerprint": "graph|no-cycles|src/features/cart/index.ts|src/features/cart/index.ts ↔ src/kit/a.ts ↔ src/kit/b.ts",
+      "kind": "graph",
+      "rule": "no-cycles",
+      "file": "src/features/cart/index.ts",
+      "subject": "src/features/cart/index.ts ↔ src/kit/a.ts ↔ src/kit/b.ts",
+      "message": "[no-cycles] A cycle.",
+      "baselined": false
+     },
+     {
+      "fingerprint": "graph|no-orphans|src/kit/über.ts|",
+      "kind": "graph",
+      "rule": "no-orphans",
+      "file": "src/kit/über.ts",
+      "subject": null,
+      "message": "[no-orphans] An orphan.",
+      "baselined": false
+     },
+     {
+      "fingerprint": "graph|no-orphans|src/kit/über.ts|",
+      "kind": "graph",
+      "rule": "no-orphans",
+      "file": "src/kit/über.ts",
+      "subject": null,
+      "message": "[no-orphans] An orphan.",
+      "baselined": false
+     },
+     {
+      "fingerprint": "graph|no-orphans|src/kit/Zed.ts|",
+      "kind": "graph",
+      "rule": "no-orphans",
+      "file": "src/kit/Zed.ts",
+      "subject": null,
+      "message": "[no-orphans] An orphan.",
+      "baselined": false
+     },
+     {
+      "fingerprint": "graph|no-orphans|src/kit/Zed.ts|",
+      "kind": "graph",
+      "rule": "no-orphans",
+      "file": "src/kit/Zed.ts",
+      "subject": null,
+      "message": "[no-orphans] An orphan.",
+      "baselined": false
+     },
+     {
+      "fingerprint": "import|src/features/{feature}/index.ts/deny-0|src/features/cart/index.ts|src/features/cart/private/secret.ts",
+      "kind": "import",
+      "rule": "src/features/{feature}/index.ts/deny-0",
+      "file": "src/features/cart/index.ts",
+      "subject": "src/features/cart/private/secret.ts",
+      "message": "[src/features/{feature}/index.ts/deny-0] Private: src/features/cart/private/secret.ts.",
+      "baselined": false
+     },
+     {
+      "fingerprint": "import|src/features/{feature}/index.ts/imports|src/features/cart/index.ts|node:path",
+      "kind": "import",
+      "rule": "src/features/{feature}/index.ts/imports",
+      "file": "src/features/cart/index.ts",
+      "subject": "node:path",
+      "message": "[src/features/{feature}/index.ts/imports] Nothing private.",
+      "baselined": false
+     },
+     {
+      "fingerprint": "import|src/features/{feature}/index.ts/imports|src/features/cart/index.ts|outside.ts",
+      "kind": "import",
+      "rule": "src/features/{feature}/index.ts/imports",
+      "file": "src/features/cart/index.ts",
+      "subject": "outside.ts",
+      "message": "[src/features/{feature}/index.ts/imports] Nothing private.",
+      "baselined": false
+     },
+     {
+      "fingerprint": "import|src/features/{feature}/index.ts/imports|src/features/pay/main.ts|node_modules/unlisted/index.js",
+      "kind": "import",
+      "rule": "src/features/{feature}/index.ts/imports",
+      "file": "src/features/pay/main.ts",
+      "subject": "node_modules/unlisted/index.js",
+      "message": "[src/features/{feature}/index.ts/imports] Nothing private.",
+      "baselined": false
+     },
+     {
+      "fingerprint": "import|src/features/{feature}/index.ts/imports|src/features/pay/main.ts|outside.ts",
+      "kind": "import",
+      "rule": "src/features/{feature}/index.ts/imports",
+      "file": "src/features/pay/main.ts",
+      "subject": "outside.ts",
+      "message": "[src/features/{feature}/index.ts/imports] Nothing private.",
+      "baselined": false
+     },
+     {
+      "fingerprint": "import|src/imports|src/app.ts|node_modules/effect/index.js",
+      "kind": "import",
+      "rule": "src/imports",
+      "file": "src/app.ts",
+      "subject": "node_modules/effect/index.js",
+      "message": "[src/imports] Not on the list: node_modules/effect/index.js.",
+      "baselined": false
+     },
+     {
+      "fingerprint": "import|src/kit/imported-by|src/app.ts|src/kit/a.ts",
+      "kind": "import",
+      "rule": "src/kit/imported-by",
+      "file": "src/app.ts",
+      "subject": "src/kit/a.ts",
+      "message": "[src/kit/imported-by] The kit is the features'.",
+      "baselined": false
+     },
+     {
+      "fingerprint": "import|src/kit/imported-by|src/kit/a.ts|src/kit/b.ts",
+      "kind": "import",
+      "rule": "src/kit/imported-by",
+      "file": "src/kit/a.ts",
+      "subject": "src/kit/b.ts",
+      "message": "[src/kit/imported-by] The kit is the features'.",
+      "baselined": false
+     },
+     {
+      "fingerprint": "import|src/kit/imported-by|src/kit/a.ts|src/kit/b.ts",
+      "kind": "import",
+      "rule": "src/kit/imported-by",
+      "file": "src/kit/a.ts",
+      "subject": "src/kit/b.ts",
+      "message": "[src/kit/imported-by] The kit is the features'.",
+      "baselined": false
+     },
+     {
+      "fingerprint": "import|src/kit/imported-by|src/kit/b.ts|src/kit/a.ts",
+      "kind": "import",
+      "rule": "src/kit/imported-by",
+      "file": "src/kit/b.ts",
+      "subject": "src/kit/a.ts",
+      "message": "[src/kit/imported-by] The kit is the features'.",
+      "baselined": false
+     },
+     {
+      "fingerprint": "import|src/kit/imported-by|src/kit/b.ts|src/kit/a.ts",
+      "kind": "import",
+      "rule": "src/kit/imported-by",
+      "file": "src/kit/b.ts",
+      "subject": "src/kit/a.ts",
+      "message": "[src/kit/imported-by] The kit is the features'.",
+      "baselined": false
+     },
+     {
+      "fingerprint": "import|src/kit/imports|src/kit/a.ts|src/features/cart/index.ts",
+      "kind": "import",
+      "rule": "src/kit/imports",
+      "file": "src/kit/a.ts",
+      "subject": "src/features/cart/index.ts",
+      "message": "[src/kit/imports] The kit stands alone.",
+      "baselined": false
+     },
+     {
+      "fingerprint": "import|src/kit/imports|src/kit/a.ts|src/features/cart/index.ts",
+      "kind": "import",
+      "rule": "src/kit/imports",
+      "file": "src/kit/a.ts",
+      "subject": "src/features/cart/index.ts",
+      "message": "[src/kit/imports] The kit stands alone.",
+      "baselined": false
+     },
+     {
+      "fingerprint": "member|src/features/{feature}/*.port.ts/members-0|src/features/cart/store.port.ts|dump",
+      "kind": "member",
+      "rule": "src/features/{feature}/*.port.ts/members-0",
+      "file": "src/features/cart/store.port.ts",
+      "subject": "dump",
+      "message": "[src/features/{feature}/*.port.ts/members-0] Not dump.",
+      "baselined": false
+     },
+     {
+      "fingerprint": "structure|src/features/{feature}/*.port.ts/requires|src/features/pay/bank.port.ts|src/features/pay/bank.port-live.ts",
+      "kind": "structure",
+      "rule": "src/features/{feature}/*.port.ts/requires",
+      "file": "src/features/pay/bank.port.ts",
+      "subject": "src/features/pay/bank.port-live.ts",
+      "message": "[src/features/{feature}/*.port.ts/requires] This file needs its sibling.",
+      "baselined": false
+     },
+     {
+      "fingerprint": "surface|src/features/{feature}/index.ts/surface-0|src/features/cart/index.ts|default",
+      "kind": "surface",
+      "rule": "src/features/{feature}/index.ts/surface-0",
+      "file": "src/features/cart/index.ts",
+      "subject": "default",
+      "message": "[src/features/{feature}/index.ts/surface-0] No default.",
+      "baselined": true
+     }
+    ],
+    "unresolved": [
+     {
+      "file": "src/features/cart/index.ts",
+      "specifier": "./gone.js",
+      "detail": "Cannot find module './gone.js'"
+     }
+    ],
+    "cycles": 1
+   },
+   "campaigns": {
+    "version": 1,
+    "name": "repo",
+    "generatedAt": "2026-09-01T00:00:00.000Z",
+    "installed": true,
+    "ledgerDir": ".architecture-campaigns",
+    "campaigns": [],
+    "nudge": null
+   },
+   "status": {
+    "name": "repo",
+    "generatedAt": "2026-09-01T00:00:00.000Z",
+    "live": false
+   }
+  }
+ },
+ {
+  "name": "a root given twice",
+  "now": "2026-09-01T00:00:00.000Z",
+  "roots": [
+   "src",
+   "src"
+  ],
+  "files": {
+   "package.json": "{\n  \"name\": \"fixture\",\n  \"private\": true,\n  \"type\": \"module\"\n}\n",
+   "tsconfig.json": "{\n  \"compilerOptions\": {\n    \"baseUrl\": \".\"\n  }\n}\n",
+   "node_modules/zod/package.json": "{\n  \"name\": \"zod\",\n  \"version\": \"1.0.0\",\n  \"type\": \"module\",\n  \"exports\": {\n    \".\": \"./index.js\"\n  }\n}\n",
+   "node_modules/zod/index.js": "export const index = 1;\n",
+   "node_modules/effect/package.json": "{\n  \"name\": \"effect\",\n  \"version\": \"1.0.0\",\n  \"type\": \"module\",\n  \"exports\": {\n    \".\": \"./index.js\",\n    \"./Schema\": \"./Schema.js\"\n  }\n}\n",
+   "node_modules/effect/index.js": "export const index = 1;\n",
+   "node_modules/effect/Schema.js": "export const Schema = 1;\n",
+   "architecture.yaml": "# The manifest is drawn as it is written: this comment too.\nresolve:\n  scopes: [{ files: \"\", language: typescript, options: { tsconfig: tsconfig.json } }]\n  unresolved: error\n  ignoreUnresolved: [\"^virtual:\"]\nbaseline: baseline.json\naliases:\n  \"@src\": src\ndefs:\n  shared-kit:\n    allow: [\"@src/kit/**\", \"shared.ts\"]\n    external: [zod]\nexports:\n  - { name: no-make, message: \"No factories: {name}.\", module: \"src/kit/**\", symbols: [make] }\ngraph:\n  cycles: [{ name: no-cycles, message: \"A cycle.\", within: \"src/**\" }]\n  orphans: [{ name: no-orphans, message: \"An orphan.\", within: \"src/kit/**\", entry: [\"src/kit/a.ts\"] }]\n  reach:\n    - { name: kit-reaches-no-feature, message: \"The kit is below.\", from: \"src/kit/**\", to: \"src/features/**\" }\ntree:\n  \"@src/\": { include: rules/src.yaml }\n",
+   "rules/src.yaml": "message: \"The source.\"\nlayout: open\nimports:\n  use: shared-kit\n  message: \"Not on the list: {name}.\"\nchildren:\n  \"kit/\":\n    layout: open\n    imports: { reset: true, message: \"The kit stands alone.\", allow: [\"src/kit/**\"] }\n    importedBy: { message: \"The kit is the features'.\", allow: [\"src/features/**\"] }\n    children: {}\n  \"features/\":\n    message: \"One folder a feature.\"\n    imports: { allow: [\"node:fs\"], external: [effect, unused-pkg] }\n    children:\n      \"{feature}/\":\n        partial: true\n        imports: { message: \"One's own, and no other's.\", allow: [\"src/features/{feature}/**\"] }\n        children:\n          \"*.port.ts\":\n            requires: [\"{base}-live.ts\"]\n            members: [{ message: \"Not {name}.\", subject: members, declares: [type], in: \"*Port\", allow: [find], probe: { source: \"export type P = { x(): void }; export type AnyPort = { dump(): void };\", name: dump } }]\n          \"*-live.ts\": {}\n          \"index.ts|main.ts\":\n            surface: [{ message: \"No default.\", kinds: [default] }]\n            imports:\n              message: \"Nothing private.\"\n              deny: [{ match: [\"src/features/*/private/**\"], message: \"Private: {name}.\" }]\n  \"wild/\":\n    layout: open\n    imports: { unrestricted: true }\n    children: {}\n  \"**/\": { layout: open, children: {} }\n",
+   "baseline.json": "{\n  \"version\": 1,\n  \"entries\": [\n    \"surface|src/features/{feature}/index.ts/surface-0|src/features/cart/index.ts|default\"\n  ]\n}\n",
+   "shared.ts": "export const shared = 1;\n",
+   "outside.ts": "export const outside = 1;\n",
+   "src/app.ts": "import { a } from \"./kit/a.js\";\nimport { shared } from \"../shared.js\";\nimport { index } from \"zod\";\nimport { index as effect } from \"effect\";\nexport const app = [a, shared, index, effect];\n",
+   "src/kit/a.ts": "import { b } from \"./b.js\";\nimport { cart } from \"../features/cart/index.js\";\nexport const a = [b, cart];\n",
+   "src/kit/b.ts": "import { a } from \"./a.js\";\nexport const b = () => a;\nexport const make = 1;\n",
+   "src/kit/Zed.ts": "export const zed = 1;\n",
+   "src/kit/über.ts": "export const uber = 1;\n",
+   "src/features/cart/index.ts": "import { readFileSync } from \"node:fs\";\nimport { join } from \"node:path\";\nimport * as Schema from \"effect/Schema\";\nimport { index } from \"effect\";\nimport { index as z } from \"zod\";\nimport { make } from \"../../kit/b.js\";\nimport { make as again } from \"../../kit/b\";\nimport { shared } from \"../../../shared.js\";\nimport { outside } from \"../../../outside.js\";\nimport { secret } from \"./private/secret.js\";\nimport { gone } from \"./gone.js\";\nimport { made } from \"virtual:made\";\nexport const cart = [readFileSync, join, Schema, index, z, make, again, shared, outside, secret, gone, made];\nexport default cart;\n",
+   "src/features/cart/private/secret.ts": "export const secret = 1;\n",
+   "src/features/cart/store.port.ts": "export type StorePort = { find(): void; dump(): void };\n",
+   "src/features/cart/store.port-live.ts": "import type { StorePort } from \"./store.port.js\";\nexport const live: StorePort | null = null;\n",
+   "src/features/pay/bank.port.ts": "export type BankPort = { find(): void };\n",
+   "src/features/pay/main.ts": "import { outside } from \"../../../outside.js\";\nimport \"unlisted\";\nexport const pay = outside;\n",
+   "src/wild/x.ts": "import { outside } from \"../../outside.js\";\nimport \"zod\";\nexport const x = outside;\n",
+   "node_modules/unlisted/package.json": "{\"name\":\"unlisted\",\"version\":\"1.0.0\",\"main\":\"index.js\"}\n",
+   "node_modules/unlisted/index.js": "module.exports = 1;\n"
+  },
+  "status": 0,
+  "stdout": "wrote site: 26 files, 0 campaigns. Serve it from the root of a host.\n",
+  "stderr": "",
+  "documents": {
+   "atlas": {
+    "version": 1,
+    "name": "repo",
+    "generatedAt": "2026-09-01T00:00:00.000Z",
+    "roots": [
+     "src",
+     "src"
+    ],
+    "manifest": {
+     "path": "architecture.yaml",
+     "files": [
+      {
+       "path": "architecture.yaml",
+       "text": "# The manifest is drawn as it is written: this comment too.\nresolve:\n  scopes: [{ files: \"\", language: typescript, options: { tsconfig: tsconfig.json } }]\n  unresolved: error\n  ignoreUnresolved: [\"^virtual:\"]\nbaseline: baseline.json\naliases:\n  \"@src\": src\ndefs:\n  shared-kit:\n    allow: [\"@src/kit/**\", \"shared.ts\"]\n    external: [zod]\nexports:\n  - { name: no-make, message: \"No factories: {name}.\", module: \"src/kit/**\", symbols: [make] }\ngraph:\n  cycles: [{ name: no-cycles, message: \"A cycle.\", within: \"src/**\" }]\n  orphans: [{ name: no-orphans, message: \"An orphan.\", within: \"src/kit/**\", entry: [\"src/kit/a.ts\"] }]\n  reach:\n    - { name: kit-reaches-no-feature, message: \"The kit is below.\", from: \"src/kit/**\", to: \"src/features/**\" }\ntree:\n  \"@src/\": { include: rules/src.yaml }\n"
+      },
+      {
+       "path": "rules/src.yaml",
+       "text": "message: \"The source.\"\nlayout: open\nimports:\n  use: shared-kit\n  message: \"Not on the list: {name}.\"\nchildren:\n  \"kit/\":\n    layout: open\n    imports: { reset: true, message: \"The kit stands alone.\", allow: [\"src/kit/**\"] }\n    importedBy: { message: \"The kit is the features'.\", allow: [\"src/features/**\"] }\n    children: {}\n  \"features/\":\n    message: \"One folder a feature.\"\n    imports: { allow: [\"node:fs\"], external: [effect, unused-pkg] }\n    children:\n      \"{feature}/\":\n        partial: true\n        imports: { message: \"One's own, and no other's.\", allow: [\"src/features/{feature}/**\"] }\n        children:\n          \"*.port.ts\":\n            requires: [\"{base}-live.ts\"]\n            members: [{ message: \"Not {name}.\", subject: members, declares: [type], in: \"*Port\", allow: [find], probe: { source: \"export type P = { x(): void }; export type AnyPort = { dump(): void };\", name: dump } }]\n          \"*-live.ts\": {}\n          \"index.ts|main.ts\":\n            surface: [{ message: \"No default.\", kinds: [default] }]\n            imports:\n              message: \"Nothing private.\"\n              deny: [{ match: [\"src/features/*/private/**\"], message: \"Private: {name}.\" }]\n  \"wild/\":\n    layout: open\n    imports: { unrestricted: true }\n    children: {}\n  \"**/\": { layout: open, children: {} }\n"
+      }
+     ],
+     "aliases": {
+      "@src": "src"
+     },
+     "nodes": [
+      {
+       "id": "src",
+       "key": "@src/",
+       "path": "@src/",
+       "parent": null,
+       "depth": 0,
+       "folder": true,
+       "message": "The source.",
+       "layout": "open",
+       "partial": false,
+       "position": {
+        "file": "rules/src.yaml",
+        "line": 1,
+        "column": 1
+       },
+       "imports": {
+        "message": "Not on the list: {name}.",
+        "reset": false,
+        "unrestricted": false,
+        "allowances": [
+         {
+          "kind": "allow",
+          "entry": "src/kit/**",
+          "expanded": "src/kit/**",
+          "fragment": "shared-kit",
+          "used": true
+         },
+         {
+          "kind": "allow",
+          "entry": "shared.ts",
+          "expanded": "shared.ts",
+          "fragment": "shared-kit",
+          "used": true
+         },
+         {
+          "kind": "external",
+          "entry": "zod",
+          "expanded": "zod",
+          "fragment": "shared-kit",
+          "used": true
+         }
+        ],
+        "deny": []
+       },
+       "importedBy": null,
+       "members": [],
+       "surface": [],
+       "requires": [],
+       "children": [
+        "src/kit",
+        "src/features",
+        "src/wild",
+        "src/**"
+       ],
+       "rules": [
+        "src/imports",
+        "src/layout"
+       ],
+       "files": 2
+      },
+      {
+       "id": "src/kit",
+       "key": "kit/",
+       "path": "@src/kit/",
+       "parent": "src",
+       "depth": 1,
+       "folder": true,
+       "message": null,
+       "layout": "open",
+       "partial": false,
+       "position": {
+        "file": "rules/src.yaml",
+        "line": 7,
+        "column": 3
+       },
+       "imports": {
+        "message": "The kit stands alone.",
+        "reset": true,
+        "unrestricted": false,
+        "allowances": [
+         {
+          "kind": "allow",
+          "entry": "src/kit/**",
+          "expanded": "src/kit/**",
+          "fragment": null,
+          "used": true
+         }
+        ],
+        "deny": []
+       },
+       "importedBy": {
+        "message": "The kit is the features'.",
+        "allow": [
+         "src/features/**"
+        ]
+       },
+       "members": [],
+       "surface": [],
+       "requires": [],
+       "children": [],
+       "rules": [
+        "src/kit/imports",
+        "src/kit/imported-by",
+        "src/kit/layout"
+       ],
+       "files": 8
+      },
+      {
+       "id": "src/features",
+       "key": "features/",
+       "path": "@src/features/",
+       "parent": "src",
+       "depth": 1,
+       "folder": true,
+       "message": "One folder a feature.",
+       "layout": "enumerated",
+       "partial": false,
+       "position": {
+        "file": "rules/src.yaml",
+        "line": 12,
+        "column": 3
+       },
+       "imports": {
+        "message": null,
+        "reset": false,
+        "unrestricted": false,
+        "allowances": [
+         {
+          "kind": "allow",
+          "entry": "node:fs",
+          "expanded": "node:fs",
+          "fragment": null,
+          "used": true
+         },
+         {
+          "kind": "external",
+          "entry": "effect",
+          "expanded": "effect",
+          "fragment": null,
+          "used": true
+         },
+         {
+          "kind": "external",
+          "entry": "unused-pkg",
+          "expanded": "unused-pkg",
+          "fragment": null,
+          "used": false
+         }
+        ],
+        "deny": []
+       },
+       "importedBy": null,
+       "members": [],
+       "surface": [],
+       "requires": [],
+       "children": [
+        "src/features/{feature}"
+       ],
+       "rules": [
+        "src/features/imports",
+        "src/features/layout"
+       ],
+       "files": 0
+      },
+      {
+       "id": "src/features/{feature}",
+       "key": "{feature}/",
+       "path": "@src/features/{feature}/",
+       "parent": "src/features",
+       "depth": 2,
+       "folder": true,
+       "message": null,
+       "layout": "enumerated",
+       "partial": true,
+       "position": {
+        "file": "rules/src.yaml",
+        "line": 16,
+        "column": 7
+       },
+       "imports": {
+        "message": "One's own, and no other's.",
+        "reset": false,
+        "unrestricted": false,
+        "allowances": [
+         {
+          "kind": "allow",
+          "entry": "src/features/{feature}/**",
+          "expanded": "src/features/{feature}/**",
+          "fragment": null,
+          "used": true
+         }
+        ],
+        "deny": []
+       },
+       "importedBy": null,
+       "members": [],
+       "surface": [],
+       "requires": [],
+       "children": [
+        "src/features/{feature}/*.port.ts",
+        "src/features/{feature}/*-live.ts",
+        "src/features/{feature}/index.ts"
+       ],
+       "rules": [
+        "src/features/{feature}/imports"
+       ],
+       "files": 2
+      },
+      {
+       "id": "src/features/{feature}/*.port.ts",
+       "key": "*.port.ts",
+       "path": "@src/features/{feature}/*.port.ts",
+       "parent": "src/features/{feature}",
+       "depth": 3,
+       "folder": false,
+       "message": null,
+       "layout": "enumerated",
+       "partial": false,
+       "position": {
+        "file": "rules/src.yaml",
+        "line": 20,
+        "column": 11
+       },
+       "imports": null,
+       "importedBy": null,
+       "members": [
+        {
+         "subject": "members",
+         "message": "Not {name}."
+        }
+       ],
+       "surface": [],
+       "requires": [
+        "{base}-live.ts"
+       ],
+       "children": [],
+       "rules": [
+        "src/features/{feature}/*.port.ts/members-0",
+        "src/features/{feature}/*.port.ts/requires"
+       ],
+       "files": 4
+      },
+      {
+       "id": "src/features/{feature}/*-live.ts",
+       "key": "*-live.ts",
+       "path": "@src/features/{feature}/*-live.ts",
+       "parent": "src/features/{feature}",
+       "depth": 3,
+       "folder": false,
+       "message": null,
+       "layout": "enumerated",
+       "partial": false,
+       "position": {
+        "file": "rules/src.yaml",
+        "line": 23,
+        "column": 11
+       },
+       "imports": null,
+       "importedBy": null,
+       "members": [],
+       "surface": [],
+       "requires": [],
+       "children": [],
+       "rules": [],
+       "files": 2
+      },
+      {
+       "id": "src/features/{feature}/index.ts",
+       "key": "index.ts|main.ts",
+       "path": "@src/features/{feature}/index.ts|main.ts",
+       "parent": "src/features/{feature}",
+       "depth": 3,
+       "folder": false,
+       "message": null,
+       "layout": "enumerated",
+       "partial": false,
+       "position": {
+        "file": "rules/src.yaml",
+        "line": 24,
+        "column": 11
+       },
+       "imports": {
+        "message": "Nothing private.",
+        "reset": false,
+        "unrestricted": false,
+        "allowances": [],
+        "deny": [
+         {
+          "match": [
+           "src/features/*/private/**"
+          ],
+          "message": "Private: {name}."
+         }
+        ]
+       },
+       "importedBy": null,
+       "members": [],
+       "surface": [
+        {
+         "message": "No default."
+        }
+       ],
+       "requires": [],
+       "children": [],
+       "rules": [
+        "src/features/{feature}/index.ts/imports",
+        "src/features/{feature}/index.ts/deny-0",
+        "src/features/{feature}/index.ts/surface-0"
+       ],
+       "files": 4
+      },
+      {
+       "id": "src/wild",
+       "key": "wild/",
+       "path": "@src/wild/",
+       "parent": "src",
+       "depth": 1,
+       "folder": true,
+       "message": null,
+       "layout": "open",
+       "partial": false,
+       "position": {
+        "file": "rules/src.yaml",
+        "line": 29,
+        "column": 3
+       },
+       "imports": {
+        "message": null,
+        "reset": false,
+        "unrestricted": true,
+        "allowances": [],
+        "deny": []
+       },
+       "importedBy": null,
+       "members": [],
+       "surface": [],
+       "requires": [],
+       "children": [],
+       "rules": [
+        "src/wild/layout"
+       ],
+       "files": 2
+      },
+      {
+       "id": "src/**",
+       "key": "**/",
+       "path": "@src/**/",
+       "parent": "src",
+       "depth": 1,
+       "folder": true,
+       "message": null,
+       "layout": "open",
+       "partial": false,
+       "position": {
+        "file": "rules/src.yaml",
+        "line": 33,
+        "column": 3
+       },
+       "imports": null,
+       "importedBy": null,
+       "members": [],
+       "surface": [],
+       "requires": [],
+       "children": [],
+       "rules": [
+        "src/**/layout"
+       ],
+       "files": 0
+      }
+     ],
+     "rules": [
+      {
+       "family": "exports",
+       "name": "no-make",
+       "message": "No factories: {name}.",
+       "position": {
+        "file": "architecture.yaml",
+        "line": 14,
+        "column": 5
+       }
+      },
+      {
+       "family": "cycles",
+       "name": "no-cycles",
+       "message": "A cycle.",
+       "position": {
+        "file": "architecture.yaml",
+        "line": 16,
+        "column": 12
+       }
+      },
+      {
+       "family": "orphans",
+       "name": "no-orphans",
+       "message": "An orphan.",
+       "position": {
+        "file": "architecture.yaml",
+        "line": 17,
+        "column": 13
+       }
+      },
+      {
+       "family": "reach",
+       "name": "kit-reaches-no-feature",
+       "message": "The kit is below.",
+       "position": {
+        "file": "architecture.yaml",
+        "line": 19,
+        "column": 7
+       }
+      }
+     ]
+    },
+    "files": [
+     {
+      "path": "outside.ts",
+      "name": "outside.ts",
+      "folder": "",
+      "walked": false,
+      "node": null,
+      "chain": [],
+      "importRules": [],
+      "requires": [],
+      "externals": [],
+      "builtins": [],
+      "violations": 0
+     },
+     {
+      "path": "shared.ts",
+      "name": "shared.ts",
+      "folder": "",
+      "walked": false,
+      "node": null,
+      "chain": [],
+      "importRules": [],
+      "requires": [],
+      "externals": [],
+      "builtins": [],
+      "violations": 0
+     },
+     {
+      "path": "src/app.ts",
+      "name": "app.ts",
+      "folder": "src",
+      "walked": true,
+      "node": "src",
+      "chain": [
+       "src"
+      ],
+      "importRules": [
+       "src/kit/imported-by",
+       "src/imports"
+      ],
+      "requires": [],
+      "externals": [
+       {
+        "package": "zod",
+        "specifiers": [
+         "zod",
+         "zod"
+        ],
+        "status": "allowed",
+        "admittedBy": {
+         "node": "src",
+         "entry": "zod"
+        }
+       },
+       {
+        "package": "effect",
+        "specifiers": [
+         "effect",
+         "effect"
+        ],
+        "status": "refused",
+        "admittedBy": null
+       }
+      ],
+      "builtins": [],
+      "violations": 4
+     },
+     {
+      "path": "src/app.ts",
+      "name": "app.ts",
+      "folder": "src",
+      "walked": true,
+      "node": "src",
+      "chain": [
+       "src"
+      ],
+      "importRules": [
+       "src/kit/imported-by",
+       "src/imports"
+      ],
+      "requires": [],
+      "externals": [
+       {
+        "package": "zod",
+        "specifiers": [
+         "zod",
+         "zod"
+        ],
+        "status": "allowed",
+        "admittedBy": {
+         "node": "src",
+         "entry": "zod"
+        }
+       },
+       {
+        "package": "effect",
+        "specifiers": [
+         "effect",
+         "effect"
+        ],
+        "status": "refused",
+        "admittedBy": null
+       }
+      ],
+      "builtins": [],
+      "violations": 4
+     },
+     {
+      "path": "src/features/cart/index.ts",
+      "name": "index.ts",
+      "folder": "src/features/cart",
+      "walked": true,
+      "node": "src/features/{feature}/index.ts",
+      "chain": [
+       "src",
+       "src/features",
+       "src/features/{feature}",
+       "src/features/{feature}/index.ts"
+      ],
+      "importRules": [
+       "src/features/{feature}/index.ts/imports",
+       "src/features/{feature}/index.ts/deny-0"
+      ],
+      "requires": [],
+      "externals": [
+       {
+        "package": "effect",
+        "specifiers": [
+         "effect/Schema",
+         "effect",
+         "effect/Schema",
+         "effect"
+        ],
+        "status": "allowed",
+        "admittedBy": {
+         "node": "src/features",
+         "entry": "effect"
+        }
+       },
+       {
+        "package": "zod",
+        "specifiers": [
+         "zod",
+         "zod"
+        ],
+        "status": "allowed",
+        "admittedBy": {
+         "node": "src",
+         "entry": "zod"
+        }
+       }
+      ],
+      "builtins": [
+       "node:fs",
+       "node:path"
+      ],
+      "violations": 13
+     },
+     {
+      "path": "src/features/cart/index.ts",
+      "name": "index.ts",
+      "folder": "src/features/cart",
+      "walked": true,
+      "node": "src/features/{feature}/index.ts",
+      "chain": [
+       "src",
+       "src/features",
+       "src/features/{feature}",
+       "src/features/{feature}/index.ts"
+      ],
+      "importRules": [
+       "src/features/{feature}/index.ts/imports",
+       "src/features/{feature}/index.ts/deny-0"
+      ],
+      "requires": [],
+      "externals": [
+       {
+        "package": "effect",
+        "specifiers": [
+         "effect/Schema",
+         "effect",
+         "effect/Schema",
+         "effect"
+        ],
+        "status": "allowed",
+        "admittedBy": {
+         "node": "src/features",
+         "entry": "effect"
+        }
+       },
+       {
+        "package": "zod",
+        "specifiers": [
+         "zod",
+         "zod"
+        ],
+        "status": "allowed",
+        "admittedBy": {
+         "node": "src",
+         "entry": "zod"
+        }
+       }
+      ],
+      "builtins": [
+       "node:fs",
+       "node:path"
+      ],
+      "violations": 13
+     },
+     {
+      "path": "src/features/cart/private/secret.ts",
+      "name": "secret.ts",
+      "folder": "src/features/cart/private",
+      "walked": true,
+      "node": "src/features/{feature}",
+      "chain": [
+       "src",
+       "src/features",
+       "src/features/{feature}"
+      ],
+      "importRules": [
+       "src/features/{feature}/imports"
+      ],
+      "requires": [],
+      "externals": [],
+      "builtins": [],
+      "violations": 0
+     },
+     {
+      "path": "src/features/cart/private/secret.ts",
+      "name": "secret.ts",
+      "folder": "src/features/cart/private",
+      "walked": true,
+      "node": "src/features/{feature}",
+      "chain": [
+       "src",
+       "src/features",
+       "src/features/{feature}"
+      ],
+      "importRules": [
+       "src/features/{feature}/imports"
+      ],
+      "requires": [],
+      "externals": [],
+      "builtins": [],
+      "violations": 0
+     },
+     {
+      "path": "src/features/cart/store.port-live.ts",
+      "name": "store.port-live.ts",
+      "folder": "src/features/cart",
+      "walked": true,
+      "node": "src/features/{feature}/*-live.ts",
+      "chain": [
+       "src",
+       "src/features",
+       "src/features/{feature}",
+       "src/features/{feature}/*-live.ts"
+      ],
+      "importRules": [
+       "src/features/{feature}/imports"
+      ],
+      "requires": [],
+      "externals": [],
+      "builtins": [],
+      "violations": 0
+     },
+     {
+      "path": "src/features/cart/store.port-live.ts",
+      "name": "store.port-live.ts",
+      "folder": "src/features/cart",
+      "walked": true,
+      "node": "src/features/{feature}/*-live.ts",
+      "chain": [
+       "src",
+       "src/features",
+       "src/features/{feature}",
+       "src/features/{feature}/*-live.ts"
+      ],
+      "importRules": [
+       "src/features/{feature}/imports"
+      ],
+      "requires": [],
+      "externals": [],
+      "builtins": [],
+      "violations": 0
+     },
+     {
+      "path": "src/features/cart/store.port.ts",
+      "name": "store.port.ts",
+      "folder": "src/features/cart",
+      "walked": true,
+      "node": "src/features/{feature}/*.port.ts",
+      "chain": [
+       "src",
+       "src/features",
+       "src/features/{feature}",
+       "src/features/{feature}/*.port.ts"
+      ],
+      "importRules": [
+       "src/features/{feature}/imports"
+      ],
+      "requires": [
+       {
+        "sibling": "src/features/cart/store.port-live.ts",
+        "present": true,
+        "rule": "src/features/{feature}/*.port.ts/requires"
+       }
+      ],
+      "externals": [],
+      "builtins": [],
+      "violations": 2
+     },
+     {
+      "path": "src/features/cart/store.port.ts",
+      "name": "store.port.ts",
+      "folder": "src/features/cart",
+      "walked": true,
+      "node": "src/features/{feature}/*.port.ts",
+      "chain": [
+       "src",
+       "src/features",
+       "src/features/{feature}",
+       "src/features/{feature}/*.port.ts"
+      ],
+      "importRules": [
+       "src/features/{feature}/imports"
+      ],
+      "requires": [
+       {
+        "sibling": "src/features/cart/store.port-live.ts",
+        "present": true,
+        "rule": "src/features/{feature}/*.port.ts/requires"
+       }
+      ],
+      "externals": [],
+      "builtins": [],
+      "violations": 2
+     },
+     {
+      "path": "src/features/pay/bank.port.ts",
+      "name": "bank.port.ts",
+      "folder": "src/features/pay",
+      "walked": true,
+      "node": "src/features/{feature}/*.port.ts",
+      "chain": [
+       "src",
+       "src/features",
+       "src/features/{feature}",
+       "src/features/{feature}/*.port.ts"
+      ],
+      "importRules": [
+       "src/features/{feature}/imports"
+      ],
+      "requires": [
+       {
+        "sibling": "src/features/pay/bank.port-live.ts",
+        "present": false,
+        "rule": "src/features/{feature}/*.port.ts/requires"
+       }
+      ],
+      "externals": [],
+      "builtins": [],
+      "violations": 2
+     },
+     {
+      "path": "src/features/pay/bank.port.ts",
+      "name": "bank.port.ts",
+      "folder": "src/features/pay",
+      "walked": true,
+      "node": "src/features/{feature}/*.port.ts",
+      "chain": [
+       "src",
+       "src/features",
+       "src/features/{feature}",
+       "src/features/{feature}/*.port.ts"
+      ],
+      "importRules": [
+       "src/features/{feature}/imports"
+      ],
+      "requires": [
+       {
+        "sibling": "src/features/pay/bank.port-live.ts",
+        "present": false,
+        "rule": "src/features/{feature}/*.port.ts/requires"
+       }
+      ],
+      "externals": [],
+      "builtins": [],
+      "violations": 2
+     },
+     {
+      "path": "src/features/pay/main.ts",
+      "name": "main.ts",
+      "folder": "src/features/pay",
+      "walked": true,
+      "node": "src/features/{feature}/index.ts",
+      "chain": [
+       "src",
+       "src/features",
+       "src/features/{feature}",
+       "src/features/{feature}/index.ts"
+      ],
+      "importRules": [
+       "src/features/{feature}/index.ts/imports",
+       "src/features/{feature}/index.ts/deny-0"
+      ],
+      "requires": [],
+      "externals": [
+       {
+        "package": "unlisted",
+        "specifiers": [
+         "unlisted",
+         "unlisted"
+        ],
+        "status": "refused",
+        "admittedBy": null
+       }
+      ],
+      "builtins": [],
+      "violations": 4
+     },
+     {
+      "path": "src/features/pay/main.ts",
+      "name": "main.ts",
+      "folder": "src/features/pay",
+      "walked": true,
+      "node": "src/features/{feature}/index.ts",
+      "chain": [
+       "src",
+       "src/features",
+       "src/features/{feature}",
+       "src/features/{feature}/index.ts"
+      ],
+      "importRules": [
+       "src/features/{feature}/index.ts/imports",
+       "src/features/{feature}/index.ts/deny-0"
+      ],
+      "requires": [],
+      "externals": [
+       {
+        "package": "unlisted",
+        "specifiers": [
+         "unlisted",
+         "unlisted"
+        ],
+        "status": "refused",
+        "admittedBy": null
+       }
+      ],
+      "builtins": [],
+      "violations": 4
+     },
+     {
+      "path": "src/kit/a.ts",
+      "name": "a.ts",
+      "folder": "src/kit",
+      "walked": true,
+      "node": "src/kit",
+      "chain": [
+       "src",
+       "src/kit"
+      ],
+      "importRules": [
+       "src/kit/imports",
+       "src/kit/imported-by"
+      ],
+      "requires": [],
+      "externals": [],
+      "builtins": [],
+      "violations": 8
+     },
+     {
+      "path": "src/kit/a.ts",
+      "name": "a.ts",
+      "folder": "src/kit",
+      "walked": true,
+      "node": "src/kit",
+      "chain": [
+       "src",
+       "src/kit"
+      ],
+      "importRules": [
+       "src/kit/imports",
+       "src/kit/imported-by"
+      ],
+      "requires": [],
+      "externals": [],
+      "builtins": [],
+      "violations": 8
+     },
+     {
+      "path": "src/kit/b.ts",
+      "name": "b.ts",
+      "folder": "src/kit",
+      "walked": true,
+      "node": "src/kit",
+      "chain": [
+       "src",
+       "src/kit"
+      ],
+      "importRules": [
+       "src/kit/imports",
+       "src/kit/imported-by"
+      ],
+      "requires": [],
+      "externals": [],
+      "builtins": [],
+      "violations": 6
+     },
+     {
+      "path": "src/kit/b.ts",
+      "name": "b.ts",
+      "folder": "src/kit",
+      "walked": true,
+      "node": "src/kit",
+      "chain": [
+       "src",
+       "src/kit"
+      ],
+      "importRules": [
+       "src/kit/imports",
+       "src/kit/imported-by"
+      ],
+      "requires": [],
+      "externals": [],
+      "builtins": [],
+      "violations": 6
+     },
+     {
+      "path": "src/kit/über.ts",
+      "name": "über.ts",
+      "folder": "src/kit",
+      "walked": true,
+      "node": "src/kit",
+      "chain": [
+       "src",
+       "src/kit"
+      ],
+      "importRules": [
+       "src/kit/imports",
+       "src/kit/imported-by"
+      ],
+      "requires": [],
+      "externals": [],
+      "builtins": [],
+      "violations": 2
+     },
+     {
+      "path": "src/kit/über.ts",
+      "name": "über.ts",
+      "folder": "src/kit",
+      "walked": true,
+      "node": "src/kit",
+      "chain": [
+       "src",
+       "src/kit"
+      ],
+      "importRules": [
+       "src/kit/imports",
+       "src/kit/imported-by"
+      ],
+      "requires": [],
+      "externals": [],
+      "builtins": [],
+      "violations": 2
+     },
+     {
+      "path": "src/kit/Zed.ts",
+      "name": "Zed.ts",
+      "folder": "src/kit",
+      "walked": true,
+      "node": "src/kit",
+      "chain": [
+       "src",
+       "src/kit"
+      ],
+      "importRules": [
+       "src/kit/imports",
+       "src/kit/imported-by"
+      ],
+      "requires": [],
+      "externals": [],
+      "builtins": [],
+      "violations": 2
+     },
+     {
+      "path": "src/kit/Zed.ts",
+      "name": "Zed.ts",
+      "folder": "src/kit",
+      "walked": true,
+      "node": "src/kit",
+      "chain": [
+       "src",
+       "src/kit"
+      ],
+      "importRules": [
+       "src/kit/imports",
+       "src/kit/imported-by"
+      ],
+      "requires": [],
+      "externals": [],
+      "builtins": [],
+      "violations": 2
+     },
+     {
+      "path": "src/wild/x.ts",
+      "name": "x.ts",
+      "folder": "src/wild",
+      "walked": true,
+      "node": "src/wild",
+      "chain": [
+       "src",
+       "src/wild"
+      ],
+      "importRules": [
+       "src/kit/imported-by"
+      ],
+      "requires": [],
+      "externals": [
+       {
+        "package": "zod",
+        "specifiers": [
+         "zod",
+         "zod"
+        ],
+        "status": "ungoverned",
+        "admittedBy": null
+       }
+      ],
+      "builtins": [],
+      "violations": 0
+     },
+     {
+      "path": "src/wild/x.ts",
+      "name": "x.ts",
+      "folder": "src/wild",
+      "walked": true,
+      "node": "src/wild",
+      "chain": [
+       "src",
+       "src/wild"
+      ],
+      "importRules": [
+       "src/kit/imported-by"
+      ],
+      "requires": [],
+      "externals": [
+       {
+        "package": "zod",
+        "specifiers": [
+         "zod",
+         "zod"
+        ],
+        "status": "ungoverned",
+        "admittedBy": null
+       }
+      ],
+      "builtins": [],
+      "violations": 0
+     }
+    ],
+    "folders": [
+     {
+      "path": "src",
+      "name": "src",
+      "parent": null,
+      "depth": 0,
+      "node": "src",
+      "declares": [
+       "src"
+      ]
+     },
+     {
+      "path": "src/features",
+      "name": "features",
+      "parent": "src",
+      "depth": 1,
+      "node": "src/features",
+      "declares": [
+       "src/features"
+      ]
+     },
+     {
+      "path": "src/features/cart",
+      "name": "cart",
+      "parent": "src/features",
+      "depth": 2,
+      "node": "src/features/{feature}",
+      "declares": [
+       "src/features/{feature}"
+      ]
+     },
+     {
+      "path": "src/features/cart/private",
+      "name": "private",
+      "parent": "src/features/cart",
+      "depth": 3,
+      "node": "src/features/{feature}",
+      "declares": []
+     },
+     {
+      "path": "src/features/pay",
+      "name": "pay",
+      "parent": "src/features",
+      "depth": 2,
+      "node": "src/features/{feature}",
+      "declares": [
+       "src/features/{feature}"
+      ]
+     },
+     {
+      "path": "src/kit",
+      "name": "kit",
+      "parent": "src",
+      "depth": 1,
+      "node": "src/kit",
+      "declares": [
+       "src/kit"
+      ]
+     },
+     {
+      "path": "src/wild",
+      "name": "wild",
+      "parent": "src",
+      "depth": 1,
+      "node": "src/wild",
+      "declares": [
+       "src/wild"
+      ]
+     }
+    ],
+    "edges": [
+     {
+      "from": "src/app.ts",
+      "to": "shared.ts",
+      "specifiers": [
+       "../shared.js",
+       "../shared.js"
+      ],
+      "status": "allowed",
+      "admittedBy": {
+       "node": "src",
+       "entry": "shared.ts",
+       "fragment": "shared-kit"
+      },
+      "refusedBy": []
+     },
+     {
+      "from": "src/app.ts",
+      "to": "src/kit/a.ts",
+      "specifiers": [
+       "./kit/a.js",
+       "./kit/a.js"
+      ],
+      "status": "refused",
+      "admittedBy": {
+       "node": "src",
+       "entry": "src/kit/**",
+       "fragment": "shared-kit"
+      },
+      "refusedBy": [
+       {
+        "rule": "src/kit/imported-by",
+        "message": "[src/kit/imported-by] The kit is the features'."
+       }
+      ]
+     },
+     {
+      "from": "src/features/cart/index.ts",
+      "to": "outside.ts",
+      "specifiers": [
+       "../../../outside.js",
+       "../../../outside.js"
+      ],
+      "status": "refused",
+      "admittedBy": null,
+      "refusedBy": [
+       {
+        "rule": "src/features/{feature}/index.ts/imports",
+        "message": "[src/features/{feature}/index.ts/imports] Nothing private."
+       }
+      ]
+     },
+     {
+      "from": "src/features/cart/index.ts",
+      "to": "shared.ts",
+      "specifiers": [
+       "../../../shared.js",
+       "../../../shared.js"
+      ],
+      "status": "allowed",
+      "admittedBy": {
+       "node": "src",
+       "entry": "shared.ts",
+       "fragment": "shared-kit"
+      },
+      "refusedBy": []
+     },
+     {
+      "from": "src/features/cart/index.ts",
+      "to": "src/features/cart/private/secret.ts",
+      "specifiers": [
+       "./private/secret.js",
+       "./private/secret.js"
+      ],
+      "status": "refused",
+      "admittedBy": {
+       "node": "src/features/{feature}",
+       "entry": "src/features/{feature}/**",
+       "fragment": null
+      },
+      "refusedBy": [
+       {
+        "rule": "src/features/{feature}/index.ts/deny-0",
+        "message": "[src/features/{feature}/index.ts/deny-0] Private: src/features/cart/private/secret.ts."
+       }
+      ]
+     },
+     {
+      "from": "src/features/cart/index.ts",
+      "to": "src/kit/b.ts",
+      "specifiers": [
+       "../../kit/b.js",
+       "../../kit/b",
+       "../../kit/b.js",
+       "../../kit/b"
+      ],
+      "status": "allowed",
+      "admittedBy": {
+       "node": "src",
+       "entry": "src/kit/**",
+       "fragment": "shared-kit"
+      },
+      "refusedBy": []
+     },
+     {
+      "from": "src/features/cart/store.port-live.ts",
+      "to": "src/features/cart/store.port.ts",
+      "specifiers": [
+       "./store.port.js",
+       "./store.port.js"
+      ],
+      "status": "allowed",
+      "admittedBy": {
+       "node": "src/features/{feature}",
+       "entry": "src/features/{feature}/**",
+       "fragment": null
+      },
+      "refusedBy": []
+     },
+     {
+      "from": "src/features/pay/main.ts",
+      "to": "outside.ts",
+      "specifiers": [
+       "../../../outside.js",
+       "../../../outside.js"
+      ],
+      "status": "refused",
+      "admittedBy": null,
+      "refusedBy": [
+       {
+        "rule": "src/features/{feature}/index.ts/imports",
+        "message": "[src/features/{feature}/index.ts/imports] Nothing private."
+       }
+      ]
+     },
+     {
+      "from": "src/kit/a.ts",
+      "to": "src/features/cart/index.ts",
+      "specifiers": [
+       "../features/cart/index.js",
+       "../features/cart/index.js"
+      ],
+      "status": "refused",
+      "admittedBy": null,
+      "refusedBy": [
+       {
+        "rule": "src/kit/imports",
+        "message": "[src/kit/imports] The kit stands alone."
+       }
+      ]
+     },
+     {
+      "from": "src/kit/a.ts",
+      "to": "src/kit/b.ts",
+      "specifiers": [
+       "./b.js",
+       "./b.js"
+      ],
+      "status": "refused",
+      "admittedBy": {
+       "node": "src/kit",
+       "entry": "src/kit/**",
+       "fragment": null
+      },
+      "refusedBy": [
+       {
+        "rule": "src/kit/imported-by",
+        "message": "[src/kit/imported-by] The kit is the features'."
+       }
+      ]
+     },
+     {
+      "from": "src/kit/b.ts",
+      "to": "src/kit/a.ts",
+      "specifiers": [
+       "./a.js",
+       "./a.js"
+      ],
+      "status": "refused",
+      "admittedBy": {
+       "node": "src/kit",
+       "entry": "src/kit/**",
+       "fragment": null
+      },
+      "refusedBy": [
+       {
+        "rule": "src/kit/imported-by",
+        "message": "[src/kit/imported-by] The kit is the features'."
+       }
+      ]
+     },
+     {
+      "from": "src/wild/x.ts",
+      "to": "outside.ts",
+      "specifiers": [
+       "../../outside.js",
+       "../../outside.js"
+      ],
+      "status": "ungoverned",
+      "admittedBy": null,
+      "refusedBy": []
+     }
+    ],
+    "violations": [
+     {
+      "fingerprint": "export|no-make|src/features/cart/index.ts|src/kit/b.ts#make",
+      "kind": "export",
+      "rule": "no-make",
+      "file": "src/features/cart/index.ts",
+      "subject": "src/kit/b.ts#make",
+      "message": "[no-make] No factories: src/kit/b.ts#make.",
+      "baselined": false
+     },
+     {
+      "fingerprint": "export|no-make|src/features/cart/index.ts|src/kit/b.ts#make",
+      "kind": "export",
+      "rule": "no-make",
+      "file": "src/features/cart/index.ts",
+      "subject": "src/kit/b.ts#make",
+      "message": "[no-make] No factories: src/kit/b.ts#make.",
+      "baselined": false
+     },
+     {
+      "fingerprint": "export|no-make|src/features/cart/index.ts|src/kit/b.ts#make",
+      "kind": "export",
+      "rule": "no-make",
+      "file": "src/features/cart/index.ts",
+      "subject": "src/kit/b.ts#make",
+      "message": "[no-make] No factories: src/kit/b.ts#make.",
+      "baselined": false
+     },
+     {
+      "fingerprint": "export|no-make|src/features/cart/index.ts|src/kit/b.ts#make",
+      "kind": "export",
+      "rule": "no-make",
+      "file": "src/features/cart/index.ts",
+      "subject": "src/kit/b.ts#make",
+      "message": "[no-make] No factories: src/kit/b.ts#make.",
+      "baselined": false
+     },
+     {
+      "fingerprint": "graph|kit-reaches-no-feature|src/kit/a.ts|src/features/cart/index.ts",
+      "kind": "graph",
+      "rule": "kit-reaches-no-feature",
+      "file": "src/kit/a.ts",
+      "subject": "src/features/cart/index.ts",
+      "message": "[kit-reaches-no-feature] The kit is below. (route: src/kit/a.ts → src/features/cart/index.ts)",
+      "baselined": false
+     },
+     {
+      "fingerprint": "graph|kit-reaches-no-feature|src/kit/a.ts|src/features/cart/index.ts",
+      "kind": "graph",
+      "rule": "kit-reaches-no-feature",
+      "file": "src/kit/a.ts",
+      "subject": "src/features/cart/index.ts",
+      "message": "[kit-reaches-no-feature] The kit is below. (route: src/kit/a.ts → src/features/cart/index.ts)",
+      "baselined": false
+     },
+     {
+      "fingerprint": "graph|kit-reaches-no-feature|src/kit/a.ts|src/features/cart/private/secret.ts",
+      "kind": "graph",
+      "rule": "kit-reaches-no-feature",
+      "file": "src/kit/a.ts",
+      "subject": "src/features/cart/private/secret.ts",
+      "message": "[kit-reaches-no-feature] The kit is below. (route: src/kit/a.ts → src/features/cart/index.ts → src/features/cart/private/secret.ts)",
+      "baselined": false
+     },
+     {
+      "fingerprint": "graph|kit-reaches-no-feature|src/kit/a.ts|src/features/cart/private/secret.ts",
+      "kind": "graph",
+      "rule": "kit-reaches-no-feature",
+      "file": "src/kit/a.ts",
+      "subject": "src/features/cart/private/secret.ts",
+      "message": "[kit-reaches-no-feature] The kit is below. (route: src/kit/a.ts → src/features/cart/index.ts → src/features/cart/private/secret.ts)",
+      "baselined": false
+     },
+     {
+      "fingerprint": "graph|kit-reaches-no-feature|src/kit/b.ts|src/features/cart/index.ts",
+      "kind": "graph",
+      "rule": "kit-reaches-no-feature",
+      "file": "src/kit/b.ts",
+      "subject": "src/features/cart/index.ts",
+      "message": "[kit-reaches-no-feature] The kit is below. (route: src/kit/b.ts → src/kit/a.ts → src/features/cart/index.ts)",
+      "baselined": false
+     },
+     {
+      "fingerprint": "graph|kit-reaches-no-feature|src/kit/b.ts|src/features/cart/index.ts",
+      "kind": "graph",
+      "rule": "kit-reaches-no-feature",
+      "file": "src/kit/b.ts",
+      "subject": "src/features/cart/index.ts",
+      "message": "[kit-reaches-no-feature] The kit is below. (route: src/kit/b.ts → src/kit/a.ts → src/features/cart/index.ts)",
+      "baselined": false
+     },
+     {
+      "fingerprint": "graph|kit-reaches-no-feature|src/kit/b.ts|src/features/cart/private/secret.ts",
+      "kind": "graph",
+      "rule": "kit-reaches-no-feature",
+      "file": "src/kit/b.ts",
+      "subject": "src/features/cart/private/secret.ts",
+      "message": "[kit-reaches-no-feature] The kit is below. (route: src/kit/b.ts → src/kit/a.ts → src/features/cart/index.ts → src/features/cart/private/secret.ts)",
+      "baselined": false
+     },
+     {
+      "fingerprint": "graph|kit-reaches-no-feature|src/kit/b.ts|src/features/cart/private/secret.ts",
+      "kind": "graph",
+      "rule": "kit-reaches-no-feature",
+      "file": "src/kit/b.ts",
+      "subject": "src/features/cart/private/secret.ts",
+      "message": "[kit-reaches-no-feature] The kit is below. (route: src/kit/b.ts → src/kit/a.ts → src/features/cart/index.ts → src/features/cart/private/secret.ts)",
+      "baselined": false
+     },
+     {
+      "fingerprint": "graph|no-cycles|src/features/cart/index.ts|src/features/cart/index.ts ↔ src/kit/a.ts ↔ src/kit/b.ts",
+      "kind": "graph",
+      "rule": "no-cycles",
+      "file": "src/features/cart/index.ts",
+      "subject": "src/features/cart/index.ts ↔ src/kit/a.ts ↔ src/kit/b.ts",
+      "message": "[no-cycles] A cycle.",
+      "baselined": false
+     },
+     {
+      "fingerprint": "graph|no-orphans|src/kit/über.ts|",
+      "kind": "graph",
+      "rule": "no-orphans",
+      "file": "src/kit/über.ts",
+      "subject": null,
+      "message": "[no-orphans] An orphan.",
+      "baselined": false
+     },
+     {
+      "fingerprint": "graph|no-orphans|src/kit/über.ts|",
+      "kind": "graph",
+      "rule": "no-orphans",
+      "file": "src/kit/über.ts",
+      "subject": null,
+      "message": "[no-orphans] An orphan.",
+      "baselined": false
+     },
+     {
+      "fingerprint": "graph|no-orphans|src/kit/Zed.ts|",
+      "kind": "graph",
+      "rule": "no-orphans",
+      "file": "src/kit/Zed.ts",
+      "subject": null,
+      "message": "[no-orphans] An orphan.",
+      "baselined": false
+     },
+     {
+      "fingerprint": "graph|no-orphans|src/kit/Zed.ts|",
+      "kind": "graph",
+      "rule": "no-orphans",
+      "file": "src/kit/Zed.ts",
+      "subject": null,
+      "message": "[no-orphans] An orphan.",
+      "baselined": false
+     },
+     {
+      "fingerprint": "import|src/features/{feature}/index.ts/deny-0|src/features/cart/index.ts|src/features/cart/private/secret.ts",
+      "kind": "import",
+      "rule": "src/features/{feature}/index.ts/deny-0",
+      "file": "src/features/cart/index.ts",
+      "subject": "src/features/cart/private/secret.ts",
+      "message": "[src/features/{feature}/index.ts/deny-0] Private: src/features/cart/private/secret.ts.",
+      "baselined": false
+     },
+     {
+      "fingerprint": "import|src/features/{feature}/index.ts/deny-0|src/features/cart/index.ts|src/features/cart/private/secret.ts",
+      "kind": "import",
+      "rule": "src/features/{feature}/index.ts/deny-0",
+      "file": "src/features/cart/index.ts",
+      "subject": "src/features/cart/private/secret.ts",
+      "message": "[src/features/{feature}/index.ts/deny-0] Private: src/features/cart/private/secret.ts.",
+      "baselined": false
+     },
+     {
+      "fingerprint": "import|src/features/{feature}/index.ts/imports|src/features/cart/index.ts|node:path",
+      "kind": "import",
+      "rule": "src/features/{feature}/index.ts/imports",
+      "file": "src/features/cart/index.ts",
+      "subject": "node:path",
+      "message": "[src/features/{feature}/index.ts/imports] Nothing private.",
+      "baselined": false
+     },
+     {
+      "fingerprint": "import|src/features/{feature}/index.ts/imports|src/features/cart/index.ts|node:path",
+      "kind": "import",
+      "rule": "src/features/{feature}/index.ts/imports",
+      "file": "src/features/cart/index.ts",
+      "subject": "node:path",
+      "message": "[src/features/{feature}/index.ts/imports] Nothing private.",
+      "baselined": false
+     },
+     {
+      "fingerprint": "import|src/features/{feature}/index.ts/imports|src/features/cart/index.ts|outside.ts",
+      "kind": "import",
+      "rule": "src/features/{feature}/index.ts/imports",
+      "file": "src/features/cart/index.ts",
+      "subject": "outside.ts",
+      "message": "[src/features/{feature}/index.ts/imports] Nothing private.",
+      "baselined": false
+     },
+     {
+      "fingerprint": "import|src/features/{feature}/index.ts/imports|src/features/cart/index.ts|outside.ts",
+      "kind": "import",
+      "rule": "src/features/{feature}/index.ts/imports",
+      "file": "src/features/cart/index.ts",
+      "subject": "outside.ts",
+      "message": "[src/features/{feature}/index.ts/imports] Nothing private.",
+      "baselined": false
+     },
+     {
+      "fingerprint": "import|src/features/{feature}/index.ts/imports|src/features/pay/main.ts|node_modules/unlisted/index.js",
+      "kind": "import",
+      "rule": "src/features/{feature}/index.ts/imports",
+      "file": "src/features/pay/main.ts",
+      "subject": "node_modules/unlisted/index.js",
+      "message": "[src/features/{feature}/index.ts/imports] Nothing private.",
+      "baselined": false
+     },
+     {
+      "fingerprint": "import|src/features/{feature}/index.ts/imports|src/features/pay/main.ts|node_modules/unlisted/index.js",
+      "kind": "import",
+      "rule": "src/features/{feature}/index.ts/imports",
+      "file": "src/features/pay/main.ts",
+      "subject": "node_modules/unlisted/index.js",
+      "message": "[src/features/{feature}/index.ts/imports] Nothing private.",
+      "baselined": false
+     },
+     {
+      "fingerprint": "import|src/features/{feature}/index.ts/imports|src/features/pay/main.ts|outside.ts",
+      "kind": "import",
+      "rule": "src/features/{feature}/index.ts/imports",
+      "file": "src/features/pay/main.ts",
+      "subject": "outside.ts",
+      "message": "[src/features/{feature}/index.ts/imports] Nothing private.",
+      "baselined": false
+     },
+     {
+      "fingerprint": "import|src/features/{feature}/index.ts/imports|src/features/pay/main.ts|outside.ts",
+      "kind": "import",
+      "rule": "src/features/{feature}/index.ts/imports",
+      "file": "src/features/pay/main.ts",
+      "subject": "outside.ts",
+      "message": "[src/features/{feature}/index.ts/imports] Nothing private.",
+      "baselined": false
+     },
+     {
+      "fingerprint": "import|src/imports|src/app.ts|node_modules/effect/index.js",
+      "kind": "import",
+      "rule": "src/imports",
+      "file": "src/app.ts",
+      "subject": "node_modules/effect/index.js",
+      "message": "[src/imports] Not on the list: node_modules/effect/index.js.",
+      "baselined": false
+     },
+     {
+      "fingerprint": "import|src/imports|src/app.ts|node_modules/effect/index.js",
+      "kind": "import",
+      "rule": "src/imports",
+      "file": "src/app.ts",
+      "subject": "node_modules/effect/index.js",
+      "message": "[src/imports] Not on the list: node_modules/effect/index.js.",
+      "baselined": false
+     },
+     {
+      "fingerprint": "import|src/kit/imported-by|src/app.ts|src/kit/a.ts",
+      "kind": "import",
+      "rule": "src/kit/imported-by",
+      "file": "src/app.ts",
+      "subject": "src/kit/a.ts",
+      "message": "[src/kit/imported-by] The kit is the features'.",
+      "baselined": false
+     },
+     {
+      "fingerprint": "import|src/kit/imported-by|src/app.ts|src/kit/a.ts",
+      "kind": "import",
+      "rule": "src/kit/imported-by",
+      "file": "src/app.ts",
+      "subject": "src/kit/a.ts",
+      "message": "[src/kit/imported-by] The kit is the features'.",
+      "baselined": false
+     },
+     {
+      "fingerprint": "import|src/kit/imported-by|src/kit/a.ts|src/kit/b.ts",
+      "kind": "import",
+      "rule": "src/kit/imported-by",
+      "file": "src/kit/a.ts",
+      "subject": "src/kit/b.ts",
+      "message": "[src/kit/imported-by] The kit is the features'.",
+      "baselined": false
+     },
+     {
+      "fingerprint": "import|src/kit/imported-by|src/kit/a.ts|src/kit/b.ts",
+      "kind": "import",
+      "rule": "src/kit/imported-by",
+      "file": "src/kit/a.ts",
+      "subject": "src/kit/b.ts",
+      "message": "[src/kit/imported-by] The kit is the features'.",
+      "baselined": false
+     },
+     {
+      "fingerprint": "import|src/kit/imported-by|src/kit/b.ts|src/kit/a.ts",
+      "kind": "import",
+      "rule": "src/kit/imported-by",
+      "file": "src/kit/b.ts",
+      "subject": "src/kit/a.ts",
+      "message": "[src/kit/imported-by] The kit is the features'.",
+      "baselined": false
+     },
+     {
+      "fingerprint": "import|src/kit/imported-by|src/kit/b.ts|src/kit/a.ts",
+      "kind": "import",
+      "rule": "src/kit/imported-by",
+      "file": "src/kit/b.ts",
+      "subject": "src/kit/a.ts",
+      "message": "[src/kit/imported-by] The kit is the features'.",
+      "baselined": false
+     },
+     {
+      "fingerprint": "import|src/kit/imports|src/kit/a.ts|src/features/cart/index.ts",
+      "kind": "import",
+      "rule": "src/kit/imports",
+      "file": "src/kit/a.ts",
+      "subject": "src/features/cart/index.ts",
+      "message": "[src/kit/imports] The kit stands alone.",
+      "baselined": false
+     },
+     {
+      "fingerprint": "import|src/kit/imports|src/kit/a.ts|src/features/cart/index.ts",
+      "kind": "import",
+      "rule": "src/kit/imports",
+      "file": "src/kit/a.ts",
+      "subject": "src/features/cart/index.ts",
+      "message": "[src/kit/imports] The kit stands alone.",
+      "baselined": false
+     },
+     {
+      "fingerprint": "member|src/features/{feature}/*.port.ts/members-0|src/features/cart/store.port.ts|dump",
+      "kind": "member",
+      "rule": "src/features/{feature}/*.port.ts/members-0",
+      "file": "src/features/cart/store.port.ts",
+      "subject": "dump",
+      "message": "[src/features/{feature}/*.port.ts/members-0] Not dump.",
+      "baselined": false
+     },
+     {
+      "fingerprint": "member|src/features/{feature}/*.port.ts/members-0|src/features/cart/store.port.ts|dump",
+      "kind": "member",
+      "rule": "src/features/{feature}/*.port.ts/members-0",
+      "file": "src/features/cart/store.port.ts",
+      "subject": "dump",
+      "message": "[src/features/{feature}/*.port.ts/members-0] Not dump.",
+      "baselined": false
+     },
+     {
+      "fingerprint": "structure|src/features/{feature}/*.port.ts/requires|src/features/pay/bank.port.ts|src/features/pay/bank.port-live.ts",
+      "kind": "structure",
+      "rule": "src/features/{feature}/*.port.ts/requires",
+      "file": "src/features/pay/bank.port.ts",
+      "subject": "src/features/pay/bank.port-live.ts",
+      "message": "[src/features/{feature}/*.port.ts/requires] This file needs its sibling.",
+      "baselined": false
+     },
+     {
+      "fingerprint": "structure|src/features/{feature}/*.port.ts/requires|src/features/pay/bank.port.ts|src/features/pay/bank.port-live.ts",
+      "kind": "structure",
+      "rule": "src/features/{feature}/*.port.ts/requires",
+      "file": "src/features/pay/bank.port.ts",
+      "subject": "src/features/pay/bank.port-live.ts",
+      "message": "[src/features/{feature}/*.port.ts/requires] This file needs its sibling.",
+      "baselined": false
+     },
+     {
+      "fingerprint": "surface|src/features/{feature}/index.ts/surface-0|src/features/cart/index.ts|default",
+      "kind": "surface",
+      "rule": "src/features/{feature}/index.ts/surface-0",
+      "file": "src/features/cart/index.ts",
+      "subject": "default",
+      "message": "[src/features/{feature}/index.ts/surface-0] No default.",
+      "baselined": true
+     },
+     {
+      "fingerprint": "surface|src/features/{feature}/index.ts/surface-0|src/features/cart/index.ts|default",
+      "kind": "surface",
+      "rule": "src/features/{feature}/index.ts/surface-0",
+      "file": "src/features/cart/index.ts",
+      "subject": "default",
+      "message": "[src/features/{feature}/index.ts/surface-0] No default.",
+      "baselined": true
+     }
+    ],
+    "unresolved": [
+     {
+      "file": "src/features/cart/index.ts",
+      "specifier": "./gone.js",
+      "detail": "Cannot find module './gone.js'"
+     },
+     {
+      "file": "src/features/cart/index.ts",
+      "specifier": "./gone.js",
+      "detail": "Cannot find module './gone.js'"
+     }
+    ],
+    "cycles": 1
+   },
+   "campaigns": {
+    "version": 1,
+    "name": "repo",
+    "generatedAt": "2026-09-01T00:00:00.000Z",
+    "installed": true,
+    "ledgerDir": ".architecture-campaigns",
+    "campaigns": [],
+    "nudge": null
+   },
+   "status": {
+    "name": "repo",
+    "generatedAt": "2026-09-01T00:00:00.000Z",
+    "live": false
+   }
+  }
+ },
+ {
   "name": "a folder where a ledger should be",
   "now": "2026-09-01T00:00:00.000Z",
   "roots": [

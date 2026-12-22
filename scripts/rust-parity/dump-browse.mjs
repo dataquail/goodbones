@@ -174,6 +174,12 @@ children:
   },
 };
 
+// A file under two of the roots is walked, and judged, once for each.
+const overlapping = [
+  ["a root inside another", ["src", "src/kit"]],
+  ["a root given twice", ["src", "src"]],
+].map(([name, roots]) => ({ ...everyNode, name, roots }));
+
 const LEDGER = ".architecture-campaigns/legacy-to-modern/out-of-legacy.json";
 
 const unreadable = [
@@ -210,7 +216,7 @@ const running = [
   return { name: `${name}, ${what}`, now: states[last].now, roots: ["src"], files };
 });
 
-const scenarios = [everyFamily, everyNode, ...unreadable, ...running].map(
+const scenarios = [everyFamily, everyNode, ...overlapping, ...unreadable, ...running].map(
   ({ name, now = NOW, roots, files }) => {
     // The page names a repository by its folder, so the folder's name is fixed.
     const above = realpathSync(mkdtempSync(path.join(tmpdir(), "goodbones-browse-")));

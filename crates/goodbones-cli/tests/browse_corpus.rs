@@ -10,7 +10,7 @@
 use std::path::Path;
 use std::process::Command;
 
-use serde_json::Value;
+use serde_json::{Value, json};
 
 const CORPUS: &str = include_str!("fixtures/browse.json");
 
@@ -18,7 +18,8 @@ fn text<'v>(value: &'v Value, key: &str) -> &'v str {
     value[key].as_str().unwrap()
 }
 
-/// The first few places two JSON values differ at.
+/// The first few places two JSON values differ at. A key one of them lacks is a difference, though
+/// the other holds `null` there.
 fn differences(expected: &Value, answered: &Value, at: &str, out: &mut Vec<String>) {
     if expected == answered || out.len() > 8 {
         return;
@@ -29,7 +30,11 @@ fn differences(expected: &Value, answered: &Value, at: &str, out: &mut Vec<Strin
                 .keys()
                 .chain(right.keys().filter(|key| !left.contains_key(*key)))
             {
-                differences(&expected[key], &answered[key], &format!("{at}.{key}"), out);
+                let at = format!("{at}.{key}");
+                match (left.get(key), right.get(key)) {
+                    (Some(one), Some(other)) => differences(one, other, &at, out),
+                    (one, other) => out.push(format!("{at}: {one:?} / {other:?}")),
+                }
             }
         }
         (Value::Array(left), Value::Array(right)) if left.len() == right.len() => {
@@ -100,9 +105,24 @@ fn faults(above: &Path, scenario: &Value) -> Vec<String> {
     for (name, expected) in scenario["documents"].as_object().unwrap() {
         let written = std::fs::read(root.join(format!("site/__goodbones/{name}.json")));
         let answered = written.map_or(Value::Null, |one| serde_json::from_slice(&one).unwrap());
+        let before = out.len();
         differences(expected, &answered, name, &mut out);
+        if *expected != answered && out.len() == before {
+            out.push(format!("{name}: differs, at no place that was found"));
+        }
     }
     out
+}
+
+#[test]
+fn a_null_is_not_an_absent_key() {
+    let (null, absent) = (json!({"a": {"title": null}}), json!({"a": {}}));
+    for (expected, answered) in [(&null, &absent), (&absent, &null)] {
+        let mut out = Vec::new();
+        differences(expected, answered, "atlas", &mut out);
+        assert_eq!(out.len(), 1);
+        assert!(out.concat().starts_with("atlas.a.title: "));
+    }
 }
 
 #[test]

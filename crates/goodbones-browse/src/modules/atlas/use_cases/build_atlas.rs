@@ -19,7 +19,7 @@ use crate::kernel::position::WrittenManifest;
 use crate::modules::atlas::domain::document::{
     Atlas, AtlasFile, AtlasManifest, AtlasRule, AtlasViolation, ManifestText,
 };
-use crate::modules::atlas::domain::edges::{JudgedFile, judge_file};
+use crate::modules::atlas::domain::edges::{JudgedFile, JudgedFiles};
 use crate::modules::atlas::domain::nodes::{PlacedNode, Unplaced, chain_of, nodes_of};
 use crate::modules::atlas::domain::places::folders_of;
 
@@ -97,12 +97,12 @@ fn violations_of(input: &AtlasInput<'_>) -> Vec<AtlasViolation> {
 /// A file's row, counted on the node that governs it.
 fn row_of(
     path: String,
-    judged: Option<JudgedFile>,
+    judged: Option<&JudgedFile>,
     violations: usize,
     nodes: &mut [PlacedNode],
 ) -> AtlasFile {
     // One no walk saw is governed by nothing.
-    let governing = match &judged {
+    let governing = match judged {
         Some(_) => chain_of(nodes, &path),
         None => Vec::new(),
     };
@@ -114,18 +114,16 @@ fn row_of(
         .filter_map(|index| nodes.get(*index))
         .map(|one| one.node.id.clone())
         .collect();
-    let walked = judged.is_some();
-    let judged = judged.unwrap_or_default();
     AtlasFile {
         name: basename_of(&path).to_owned(),
         folder: dirname_of(&path).to_owned(),
-        walked,
+        walked: judged.is_some(),
         node: chain.last().cloned(),
         chain,
-        import_rules: judged.import_rules,
-        requires: judged.requires,
-        externals: judged.externals,
-        builtins: judged.builtins,
+        import_rules: judged.map_or_else(Vec::new, |one| one.import_rules.clone()),
+        requires: judged.map_or_else(Vec::new, |one| one.requires.clone()),
+        externals: judged.map_or_else(Vec::new, |one| one.externals.values().cloned().collect()),
+        builtins: judged.map_or_else(Vec::new, |one| one.builtins.clone()),
         violations,
         path,
     }
@@ -143,21 +141,24 @@ pub fn build_atlas_use_case(mut input: AtlasInput<'_>) -> Result<Atlas, Unplaced
     }
     let violations_in = |file: &str| violating.get(file).copied().unwrap_or(0);
 
-    let mut edges = Vec::new();
+    // A file under two of the roots is walked twice: it has a row for each, and both say what the
+    // whole pass held of it.
+    let mut judged = JudgedFiles::default();
     let mut unresolved = Vec::new();
-    let mut files = Vec::new();
     for file in walked {
         let facts = (input.facts_of)(file);
-        let mut judged = judge_file(policy, input.file_system, file, &facts);
-        edges.append(&mut judged.edges);
-        unresolved.append(&mut judged.unresolved);
+        unresolved.extend(judged.judge(policy, input.file_system, file, &facts));
+    }
+    let mut files = Vec::new();
+    for file in walked {
         files.push(row_of(
             file.clone(),
-            Some(judged),
+            judged.of(file),
             violations_in(file),
             &mut nodes,
         ));
     }
+    let mut edges = judged.into_edges();
     // The targets no walk saw, each once.
     let known: HashSet<&str> = walked.iter().map(String::as_str).collect();
     let reached: HashSet<&str> = edges.iter().map(|edge| edge.to.as_str()).collect();

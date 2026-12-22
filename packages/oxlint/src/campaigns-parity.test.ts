@@ -191,6 +191,7 @@ const policyWith = (ledgers: CampaignPolicy["ledgers"]): LoadedPolicy => ({
   resolver,
   ignoreUnresolved: [],
   notices: [],
+  warnings: [],
   baseline: makeBaselineFilter(EMPTY_BASELINE),
 });
 

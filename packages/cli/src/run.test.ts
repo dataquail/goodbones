@@ -10,6 +10,7 @@ import * as Result from "effect/Result";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { loadPolicyFromFile as loadPolicy } from "./config-loader.js";
+import { baselineWarningOf } from "./report.js";
 import {
   campaigns,
   check as checkWith,
@@ -907,6 +908,44 @@ describe("resolution and a damaged baseline", { concurrent: false }, () => {
 
     expect(Exit.isFailure(exit)).toBe(true);
     expect(output).not.toContain("carried by the baseline");
+  });
+
+  // Taken for empty all the same, but said, and why: an absent baseline is
+  // the one that says nothing.
+  it("says why a baseline that is there was taken for empty", async () => {
+    const said = async (command: string) =>
+      baselineWarningOf(await loadPolicy(baselineRoot), command);
+
+    rmSync(baselineAt, { force: true });
+    expect(await said("check")).toBeNull();
+
+    writeFileSync(baselineAt, "{ not json");
+    expect(await said("check")).toBe(
+      "the baseline .architecture-baseline.json cannot be read, so it carries nothing and every violation reports: it is not JSON",
+    );
+    expect(await said("baseline")).toBe(
+      "the baseline .architecture-baseline.json cannot be read, so it is written anew from the tree: it is not JSON",
+    );
+
+    writeFileSync(baselineAt, "[]");
+    expect(await said("conformance")).toMatch(/: it is not a baseline: it has no `entries` list$/);
+
+    rmSync(baselineAt, { force: true });
+    mkdirSync(baselineAt);
+    expect(await said("check")).toMatch(/: illegal operation on a directory$/);
+    // Nothing promises the write will go where the read did not.
+    expect(await said("baseline")).toMatch(
+      /so it carries nothing and every violation reports: illegal operation on a directory$/,
+    );
+    rmSync(baselineAt, { force: true, recursive: true });
+
+    // Root reads a file whatever its mode says.
+    if (process.getuid?.() !== 0) {
+      writeFileSync(baselineAt, JSON.stringify({ version: 1, entries: [] }), { mode: 0o200 });
+      expect(await said("check")).toMatch(/: permission denied$/);
+    }
+
+    rmSync(baselineAt, { force: true });
   });
 
   it("routes the baseline command", async () => {

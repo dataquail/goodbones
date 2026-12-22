@@ -22,6 +22,22 @@ for (const notice of policy.notices) {
   process.stderr.write(`[architecture] deprecated: ${notice}\n`);
 }
 
+// A baseline taken for empty — there and unreadable, or not a baseline — is
+// said on stderr only, since the language server speaks its protocol on
+// stdout. It may import the plugin again on every reload, so the warnings are
+// said when they differ from those of the last load in this process, not at
+// each: a repair and the same break again is said again.
+const last = globalThis as { __goodbonesBaselineWarnings?: string };
+const warnings = policy.warnings.join("\n");
+
+if (warnings !== (last.__goodbonesBaselineWarnings ?? "")) {
+  for (const warning of policy.warnings) {
+    process.stderr.write(`[architecture] warning: ${warning}\n`);
+  }
+}
+
+last.__goodbonesBaselineWarnings = warnings;
+
 export const rules: {
   readonly imports: OxlintRule;
   readonly exports: OxlintRule;

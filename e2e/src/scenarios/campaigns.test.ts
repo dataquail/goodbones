@@ -3,7 +3,6 @@ import { execFileSync } from "node:child_process";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { check, cli } from "../cli.js";
-import { oxlint } from "../oxlint.js";
 import { exports } from "../profile.js";
 import { createRepo, type Repo } from "../repo.js";
 
@@ -12,7 +11,7 @@ import { createRepo, type Repo } from "../repo.js";
 // a fix, the stale failure, `clear` again, a regression, the
 // unrecorded-growth failure, `concede`, and what `conformance` says about
 // progress and a stall. Then the phased shape: sectors born by markers, a
-// ladder, the derived phase in both hosts, attest, note and the nudge over
+// ladder, the derived phase, attest, note and the nudge over
 // a git diff. The clock is pinned through ARCHITECTURE_NOW, so a stall can
 // be made to have happened.
 
@@ -334,7 +333,7 @@ describe("an objective's ledger", { concurrent: false }, () => {
 
 // The phased shape: bounded contexts born by a `context.ts` marker, a
 // ladder from `domain` to an open `aggregates`, a windowed presence and an
-// attested step. Both hosts read the derived phase; the nudge reads a diff.
+// attested step. `check` reads the derived phase; the nudge reads a diff.
 const phased = (): Readonly<Record<string, unknown>> => ({
   resolve: { scopes: [repo.profile.scope], unresolved: "off" },
   campaigns: {
@@ -444,7 +443,7 @@ afterAll(() => {
 });
 
 describe("a campaign with sectors and phases", { concurrent: false }, () => {
-  it("births sectors from the markers and derives their phases, in both hosts", () => {
+  it("births sectors from the markers and derives their phases", () => {
     const result = check(ladder, ["src"]);
     expect(result.code).toBe(1);
     expect(result.json.campaigns[0]?.sectors.map((one) => [one.name, one.phase])).toEqual([
@@ -463,23 +462,12 @@ describe("a campaign with sectors and phases", { concurrent: false }, () => {
     expect(cleared.code, cleared.stderr).toBe(0);
     expect(check(ladder, ["src"]).code).toBe(0);
 
-    // The plugin reads the same ledgers: nothing to say once cleared, and
-    // a new I/O call in billing is unrecorded growth at `domain`, while a
-    // new knex call is not in window there.
-    const quiet = oxlint(ladder, ["src"]);
-    expect(quiet.loaded, quiet.stdout + quiet.stderr).toBe(true);
-    expect(quiet.diagnostics.filter((one) => one.rule === "architecture/campaigns")).toEqual([]);
+    // A new I/O call in billing is unrecorded growth at `domain`, while a new
+    // knex call is not in window there.
     ladder.write(
       "src/billing/service.ts",
       "export function reconcile() {\n  const text = readFileSync('x');\n  return knex(text);\n}\nexport function more() {\n  readFileSync('z');\n  return knex('w');\n}\n",
     );
-    const linted = oxlint(ladder, ["src"]);
-    expect(linted.loaded, linted.stdout + linted.stderr).toBe(true);
-    expect(
-      linted.diagnostics
-        .filter((one) => one.rule === "architecture/campaigns")
-        .map((one) => one.message),
-    ).toEqual(["[campaign/billing-ddd/no-io] Move the call behind the port."]);
     const grown = check(ladder, ["src"]);
     expect(grown.json.campaigns[0]?.new).toEqual([
       expect.objectContaining({ objective: "no-io", sector: "billing" }),

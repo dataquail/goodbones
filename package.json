@@ -21,7 +21,6 @@
     "lint:packages": "nx run-many --target=lint --projects=packages/*",
     "check:all": "nx run-many --target=check",
     "e2e": "nx run @goodbones/e2e:e2e",
-    "e2e:rust": "nx run @goodbones/e2e:e2e-rust",
     "watch:packages": "pnpm run build:packages && nx watch --projects=packages/* -- pnpm run build:packages",
     "dev:all": "pnpm run watch:packages",
     "lint": "pnpm run build:packages && NODE_OPTIONS='--experimental-strip-types --no-warnings' oxlint --type-aware --quiet packages",

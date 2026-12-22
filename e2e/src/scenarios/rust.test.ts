@@ -1,6 +1,6 @@
 import { afterAll, describe, expect, it } from "vitest";
 
-import { CARRIES_RUST, check, cli, fingerprintsOf } from "../cli.js";
+import { check, cli, fingerprintsOf } from "../cli.js";
 import { rust } from "../profile.js";
 import { createRepo } from "../repo.js";
 
@@ -68,7 +68,7 @@ const manifest = {
   },
 };
 
-describe.skipIf(!CARRIES_RUST)("a Cargo workspace", () => {
+describe("a Cargo workspace", () => {
   const repo = createRepo({
     files: {
       "Cargo.toml": '[workspace]\nmembers = ["crates/*"]\n',

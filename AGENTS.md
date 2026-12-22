@@ -165,14 +165,16 @@ pnpm run architecture:coverage                                                  
 # Everything, as the pre-commit hook runs it
 pnpm run precommit
 
-# The end-to-end suite: generated repositories through the built bin and oxlint (not in precommit)
+# The end-to-end suite: generated repositories through the Rust bin's release build, which it
+# makes first (not in precommit)
 pnpm run e2e
 FC_NUM_RUNS=3 FC_END_ON_FAILURE=1 pnpm run e2e   # the property tier, quickly
 FC_SEED=<n> FC_NUM_RUNS=1 pnpm run e2e           # replay one property failure
 
-# The parity run: the Rust bin (release build) against the tests e2e/src/parity.ts lists
-pnpm run e2e:rust
-GOODBONES_BIN=packages/cli/build/esm/main.js GOODBONES_PARITY=all pnpm run e2e:rust  # prove the harness
+GOODBONES_BIN=target/debug/architecture pnpm --dir e2e run e2e   # another bin, built already
+
+# Rewrite a Rust corpus's recorded answers where the engine now differs; each test's header says how
+UPDATE_CORPUS=1 cargo test -p goodbones-core --test differential
 
 # The browser over this repository, from the Rust bin with the page inside it
 pnpm run browse
@@ -242,10 +244,7 @@ six that exist), plus a `paths` pair in `tsconfig.base.json` and `tsconfig.resol
 `test.projects` in the root `vitest.config.ts`, an alias in `vitest.shared.ts`, a reference in the root `tsconfig.json` and
 `tsconfig.build.json`, a `references` entry in each dependent's `tsconfig.src.json` _and_
 `tsconfig.build.json`, an alias in the root manifest, an entry in the `no-dead-modules` graph rule
-for each of its barrels, and — if a host installs it — `PACKAGES` in `e2e/src/install.ts` _and_ a
-`workspace:*` devDependency in `e2e/package.json`: the e2e target builds its dependencies through
-`^build`, so a package the suite packs but does not depend on is packed unbuilt on a clean CI
-checkout (how #67 broke `main`). Before
+for each of its barrels. Before
 trusting a rule you just wrote, plant the violation it exists to catch and watch `pnpm lint` fail — the
 probe check proves a rule _can_ fire, not that it fires on what you meant.
 
@@ -257,11 +256,10 @@ in one folder — `cli/src/campaigns/`, `oxlint/src/campaigns/`, `browser/src/se
 loads `live.ts`, and the matcher, through the core's `importOptional(load, peer)`, which answers
 `null` only when `peer` itself is missing; with `none` it passes `loadPolicy` an `uninstalled` entry,
 so a `campaigns:` key is refused naming the package. Everywhere else, import the family's _types_
-only (`import type`), through the host's `campaigns/host.ts`. Three things hold this: a `deny` in
-each host's node of the policy (which sees type imports as edges too, hence the folder), an
-`optional.test.ts` in each glue folder that fails on any static value import of either package
-outside it (the graph cannot tell `import()` from `import`), and the e2e `bare-install` scenario,
-which installs the hosts without either peer. Each host's package keeps both as `workspace:*`
+only (`import type`), through the host's `campaigns/host.ts`. Two things hold this: a `deny` in
+each host's node of the policy (which sees type imports as edges too, hence the folder), and
+an `optional.test.ts` in each glue folder that fails on any static value import of either
+package outside it (the graph cannot tell `import()` from `import`). Each host's package keeps both as `workspace:*`
 devDependencies, so this repository — which runs campaigns on itself — always has them, and the
 peers publish as `^<version>`.
 
@@ -307,25 +305,22 @@ each package's tree node — so a package's layering rules are edited in the pac
 root stays the index. A position inside an included file carries the file
 (`ManifestPosition.file`), which is how an error names `packages/core/architecture.yaml:12:5`.
 
-**`e2e/` is the suite that runs what a user installs, and it lives outside `packages/` on
+**`e2e/` is the suite that runs the Rust bin as a user does, and it lives outside `packages/` on
 purpose.** The root policy's scope is `^packages/` and its walker roots are `packages`, so the
-harness and its generated fixtures are governed by no rule and seen by no walk — a fixture under
-`packages/cli/` raced the self-hosting `infer` test once. Every fixture is written to a
-realpath'd temp directory (macOS's `/var` is a symlink, and the resolver realpaths its answers)
-with its externals stubbed under the fixture's own `node_modules/`. The harness never imports
-`@goodbones/*` source: `e2e/src/cli.ts` spawns `packages/cli/build/esm/main.js`, `e2e/src/oxlint.ts`
-runs the `oxlint` binary with `packages/oxlint/build/esm/plugin.js` named by absolute path, and
-`e2e/src/install.ts` extracts `pnpm pack` tarballs into the fixture. Assertions are on
-`check --json`, never on the prose. The `e2e` Nx target depends on every build and is never
-cached or affected-filtered. It runs in CI on push to `main` only — it takes several minutes,
-so it is not on pull requests and not in `precommit` — and `release` needs it, so a red suite
-blocks the publish. Run `pnpm run e2e` locally before merging anything that touches a build.
-`e2e/src/profile.ts` is the seam a second language fills — a profile and a `resolve.scopes`
-entry; the scenarios do not change. The property tier (`e2e/src/properties/`) is metamorphic
-only — never a model of the evaluators — and a failing seed shrinks for a long time, so
-`FC_END_ON_FAILURE=1` is how to see the failure first. Running `oxlint` from inside `e2e/`
-fails to load the plugin: the plugin reads the manifest from the working directory, so lint
-from the repository root.
+harness and its generated fixtures are governed by no rule and seen by no walk. Every fixture is
+written to a realpath'd temp directory (macOS's `/var` is a symlink, and the resolver realpaths its
+answers) with its externals stubbed under the fixture's own `node_modules/`. `e2e/src/cli.ts`
+spawns `target/release/architecture`, or what `GOODBONES_BIN` names (relative to the repository
+root), without `NODE_PATH`: pnpm's bin shims set it to this workspace's store, and the resolver
+reads it, so a package a fixture never stubbed would resolve. Assertions are on `check --json`, an
+exit code or a written file, never on the prose where one of those says it. `pnpm run e2e` builds
+the browser's page and then the release bin with it inside (`--features page`), and needs no engine
+package under `packages/` built; the target is never cached or
+affected-filtered. It runs in CI on every pull request and on `main`, and is not in `precommit`.
+`e2e/src/profile.ts` is the seam a language fills — a profile and a `resolve.scopes` entry; the
+scenarios do not change. The property tier (`e2e/src/properties/`) is metamorphic only — never a
+model of the evaluators — and a failing seed shrinks for a long time, so `FC_END_ON_FAILURE=1` is
+how to see the failure first.
 
 **Imports use explicit `.js` extensions.** `moduleResolution` is `NodeNext` and the package is ESM —
 `import { x } from "./thing.js"` referring to `thing.ts` is correct, not a mistake to "fix".
@@ -538,17 +533,12 @@ supersedes in ADR 3, and where things live afterwards. **The TypeScript engine t
 changes**: no feature and no fix, only what its deletion (#279) needs. Until that lands it is
 still the oracle, and what follows here still holds.
 
-- **The parity list is how parity is judged.** `e2e/src/cli.ts` runs the bin `GOODBONES_BIN`
-  names (relative to the repository root; a `.js` realpath through Node, anything else
-  directly), and `pnpm run e2e:rust` builds `goodbones-cli` and runs the suite through
-  `e2e/vitest.parity.config.ts`, which runs only the tests `e2e/src/parity.ts` lists and skips
-  the rest. The list only grows; a sub-issue adds the tests it makes pass, a listed test that
-  fails is a failure, and an entry that names no test, an excluded file's test, a test that
-  did not run or a test whose predecessors in its scenario were skipped fails the run (a
-  scenario's tests share one fixture, so list whole scenarios). So does a test that is neither
-  listed nor excluded: a new scenario is listed, or put in `EXCLUDED_TESTS` with its reason.
-  `PROSE` there names the eligible tests that still assert on prose, for the sub-issue that lists them, and
-  host-specific scenarios are in its `EXCLUDED`, with their reasons. CI's `e2e-rust` job runs it on push to `main`, and does not gate `release`.
+- **The corpora under `crates/*/tests` are the engine's own snapshots.** The TypeScript engine gave
+  the first answers. `UPDATE_CORPUS=1 cargo test -p <crate> --test <name>` rewrites the ones that
+  differ and leaves the rest as they were, so read its diff as a change of behaviour. The test's
+  header says how to add a case, and which are frozen: a table of what Node or npm's `yaml` answers,
+  and the ledgers the npm versions wrote. The TypeScript pack's corpus resolves on the disk it is on, so
+  it names no real package, only `@corpus/…`.
 - **The TypeScript engine is the oracle.** The Rust engine is right where it answers as the
   TypeScript one does: `--json` equal as JSON values, the same exit code and fingerprints, and
   byte-identical written files (baseline, ledgers, sector records, `plan.json`). The e2e suite is

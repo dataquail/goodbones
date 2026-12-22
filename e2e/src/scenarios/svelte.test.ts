@@ -1,19 +1,11 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { check } from "../cli.js";
-import { oxlint } from "../oxlint.js";
 import { createRepo, type Repo } from "../repo.js";
 
-// A Svelte component under both hosts. oxlint lints a `.svelte` file's script
-// blocks and hands them to the plugin; the CLI walks the same file and reads
-// the same blocks. Both have to ask for the story it owes and refuse the import
-// that leaves its tier, and the CLI alone sees that the helper it imports is
-// not dead.
-
-const RULE_OF: Readonly<Record<string, string>> = {
-  import: "architecture/imports",
-  structure: "architecture/structure",
-};
+// A Svelte component: its script blocks are read as a module's. It owes its
+// story, the import that leaves its tier is refused, and the helper it imports
+// is not dead.
 
 let repo: Repo;
 
@@ -68,23 +60,14 @@ afterAll(() => {
 });
 
 describe("a Svelte component", () => {
-  it("is held to the same per-file findings by check and by oxlint", () => {
+  it("owes its story, stays in its tier, and keeps its helper alive", () => {
     const { json } = check(repo, ["ui"]);
-    const linted = oxlint(repo, ["ui"]);
-    expect(linted.loaded, linted.stdout + linted.stderr).toBe(true);
 
-    const expected = json.violations
-      .map((one) => `${RULE_OF[one.kind] ?? one.kind} ${one.file} [${one.ruleName}]`)
-      .sort();
-
-    const reported = linted.diagnostics
-      .map((one) => `${one.rule} ${one.file} ${one.message.split("]")[0] ?? ""}]`)
-      .sort();
-
-    expect(expected).toEqual([
-      "architecture/imports ui/badge.svelte [ui/imports]",
-      "architecture/structure ui/badge.svelte [ui/*.svelte/requires]",
+    expect(
+      json.violations.map((one) => `${one.kind} ${one.file} [${one.ruleName}]`).sort(),
+    ).toEqual([
+      "import ui/badge.svelte [ui/imports]",
+      "structure ui/badge.svelte [ui/*.svelte/requires]",
     ]);
-    expect(reported).toEqual(expected);
   });
 });

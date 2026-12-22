@@ -1,13 +1,10 @@
 import { afterAll, describe, expect, it } from "vitest";
 
-import { CARRIES_RUST, check, cli, fingerprintsOf } from "../cli.js";
-import { rust, typescript } from "../profile.js";
+import { check, cli, fingerprintsOf } from "../cli.js";
+import { rust } from "../profile.js";
 import { createRepo } from "../repo.js";
 
-// The `cargo` family, what a `Cargo.toml` may say, which only the Rust engine
-// carries: the one exception ADR 3 makes to a manifest both engines read. The
-// second half pins the other side of it, that the TypeScript bin refuses the
-// keys rather than ignoring them.
+// The `cargo` family: what a `Cargo.toml` may say.
 
 const crateOf = (name: string, ...dependencies: ReadonlyArray<string>): string =>
   [
@@ -37,7 +34,7 @@ const DOMAIN = "crates/todos/domain";
 const APP = "crates/todos/app";
 const ROOT_SOURCE = "#![forbid(unsafe_code)]\n";
 
-describe.skipIf(!CARRIES_RUST)("the cargo family", () => {
+describe("the cargo family", () => {
   const repo = createRepo({
     files: {
       "Cargo.toml": '[workspace]\nmembers = ["crates/todos/*", "crates/kernel"]\n',
@@ -117,30 +114,6 @@ describe.skipIf(!CARRIES_RUST)("the cargo family", () => {
 
     expect(findings()).toContain(
       `cargo|cargo/slack|architecture.yaml|crates-module: workspace "kernel"`,
-    );
-  });
-});
-
-describe.skipIf(CARRIES_RUST)("the cargo family's keys, to the TypeScript engine", () => {
-  const refusal = (manifest: Readonly<Record<string, unknown>>): string => {
-    const repo = createRepo({
-      files: { "tsconfig.json": "{}", "src/a.ts": "export const a = 1;\n" },
-      manifest: { resolve: { scopes: [typescript.scope] }, ...manifest },
-    });
-
-    const { code, stderr } = cli(repo, ["check", "src"]);
-
-    repo.dispose();
-
-    expect(code).toBe(1);
-
-    return stderr;
-  };
-
-  it("are refused at the top of the manifest and on a node", () => {
-    expect(refusal({ cargo, tree: {} })).toContain("cargo: Unexpected key");
-    expect(refusal({ tree: { "src/": { layout: "open", cargo: {} } } })).toContain(
-      'tree["src/"].cargo: Unexpected key',
     );
   });
 });

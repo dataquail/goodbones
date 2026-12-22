@@ -131,8 +131,7 @@ export const createRepo = (options: RepoOptions = {}): Repo => {
     },
     dispose: () => {
       // Dev-only: `E2E_KEEP_FIXTURES=<dir>` copies each fixture there, as it stands when its
-      // scenario ends, for the Rust engine's differential tests (epic #162). Unset, nothing
-      // changes.
+      // scenario ends, to look at. Unset, nothing changes.
       const keep = process.env.E2E_KEEP_FIXTURES;
 
       if (keep !== undefined && keep !== "") {

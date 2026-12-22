@@ -1,13 +1,11 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { check, cli } from "../cli.js";
-import { oxlint } from "../oxlint.js";
 import { createRepo, type Repo } from "../repo.js";
 
-// A `report` term through both hosts: the bin runs the campaign's command
-// once and anchors each diagnostic on the declaration at its position; the
-// plugin, loading the same manifest, reports the same hits and goes silent
-// once they are ledgered. The command is a script that prints tsc-style
+// A `report` term through the bin: it runs the campaign's command once and
+// anchors each diagnostic on the declaration at its position, and is silent
+// about one that is ledgered. The command is a script that prints tsc-style
 // lines, so the fixture needs no compiler.
 
 const manifest = (repo: Repo): Readonly<Record<string, unknown>> => ({
@@ -59,7 +57,7 @@ afterAll(() => {
 });
 
 describe("a report term", () => {
-  it("anchors a diagnostic on its declaration, and both hosts report it until it is ledgered", () => {
+  it("anchors a diagnostic on its declaration, and reports it until it is ledgered", () => {
     const before = check(repo, ["src"]);
     expect(before.code).toBe(1);
     const hits = before.json.violations.filter((one) => one.kind === "campaign");
@@ -69,27 +67,16 @@ describe("a report term", () => {
       ),
     ]);
 
-    const linted = oxlint(repo, ["src"]);
-    expect(linted.loaded, linted.stdout + linted.stderr).toBe(true);
-    expect(
-      linted.diagnostics.map((one) => `${one.rule} ${one.file}`),
-      JSON.stringify(linted.diagnostics, null, 2) + linted.stderr,
-    ).toEqual(["architecture/campaigns src/a.ts"]);
-
     const cleared = cli(repo, ["objectives", "clear", "type-errors", "src"]);
     expect(cleared.code, cleared.stderr).toBe(0);
     const after = check(repo, ["src"]);
     expect(after.code, after.stderr).toBe(0);
-    const again = oxlint(repo, ["src"]);
-    expect(again.diagnostics, JSON.stringify(again.diagnostics, null, 2) + again.stderr).toEqual(
-      [],
-    );
   });
 
   // A tool that checks one project at a time is run once per project; the
   // outputs are one report, and a diagnostic a project prints again because
   // its program includes a referenced project's files is one diagnostic.
-  it("reads several commands as one report through both hosts, keeping a shared diagnostic once", () => {
+  it("reads several commands as one report, keeping a shared diagnostic once", () => {
     const several = createRepo({
       files: {
         "src/a.ts":
@@ -142,13 +129,6 @@ describe("a report term", () => {
         expect.stringMatching(
           /^campaign\|campaign\/type-errors\/tsc\|src\/b\.ts\|other#TS2551#[0-9a-f]{8}$/,
         ),
-      ]);
-
-      const linted = oxlint(several, ["src"]);
-      expect(linted.loaded, linted.stdout + linted.stderr).toBe(true);
-      expect(linted.diagnostics.map((one) => `${one.rule} ${one.file}`).sort()).toEqual([
-        "architecture/campaigns src/a.ts",
-        "architecture/campaigns src/b.ts",
       ]);
     } finally {
       several.dispose();

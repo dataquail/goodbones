@@ -1,47 +1,24 @@
-import { spawnSync } from "node:child_process";
-import { realpathSync } from "node:fs";
+import { type ChildProcessWithoutNullStreams, spawn, spawnSync } from "node:child_process";
 import * as path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import type { Repo } from "./repo.js";
 
-// The bin a user installs, run as a subprocess from the fixture's root. This
-// module never imports `@goodbones/*`: the point is the emitted output, its
-// exit code, its stdout and its stderr.
+// The bin a user installs, run as a subprocess from the fixture's root: the
+// point is what it prints, writes and exits with.
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 
 export const ROOT = path.resolve(here, "../..");
 
 // The bin under test: `GOODBONES_BIN`, relative to the repository root when it
-// is not absolute, else this checkout's TypeScript build. `pnpm run e2e:rust`
-// points it at the Rust engine's `architecture` (see `parity.ts`).
-export const BIN = path.resolve(
-  ROOT,
-  process.env.GOODBONES_BIN ?? "packages/cli/build/esm/main.js",
-);
+// is not absolute, else the release build `pnpm run e2e` makes first.
+export const BIN = path.resolve(ROOT, process.env.GOODBONES_BIN ?? "target/release/architecture");
 
-// A JavaScript bin runs through this Node; anything else is a native
-// executable, spawned as it is. Judged on the realpath, so an installed
-// `.bin/architecture` link to `main.js` still runs through Node.
-const SCRIPT = /\.[cm]?js$/u;
-
-const isScript = (bin: string): boolean => {
-  try {
-    return SCRIPT.test(realpathSync(bin));
-  } catch {
-    // A missing bin is reported by the spawn, with its own error.
-    return SCRIPT.test(bin);
-  }
-};
-
-// Whether the bin under test is the Rust engine's. It carries the Rust pack,
-// which the TypeScript one does not, so a test over a Rust repository is
-// skipped without it.
-export const CARRIES_RUST = !isScript(BIN);
-
-const commandOf = (bin: string, argv: ReadonlyArray<string>): [string, Array<string>] =>
-  isScript(bin) ? [process.execPath, [bin, ...argv]] : [bin, [...argv]];
+// This process's environment without `NODE_PATH`, which pnpm's bin shims set
+// to the workspace's store. The resolver reads it, so a package this workspace
+// installs would resolve from inside a fixture that never stubbed it.
+const { NODE_PATH: _nodePath, ...ENV } = process.env;
 
 export type CliResult = {
   readonly code: number;
@@ -51,7 +28,7 @@ export type CliResult = {
 
 export type CliOptions = {
   readonly env?: Readonly<Record<string, string>>;
-  // The bin to run; defaults to this checkout's build.
+  // The bin to run; defaults to `BIN`.
   readonly bin?: string;
   // The most stdout a run may print; `--json` over a large tree exceeds Node's
   // default of one megabyte.
@@ -63,11 +40,9 @@ export const cli = (
   argv: ReadonlyArray<string>,
   options: CliOptions = {},
 ): CliResult => {
-  const [command, args] = commandOf(options.bin ?? BIN, argv);
-
-  const run = spawnSync(command, args, {
+  const run = spawnSync(options.bin ?? BIN, [...argv], {
     cwd: repo.root,
-    env: { ...process.env, ...options.env },
+    env: { ...ENV, ...options.env },
     encoding: "utf8",
     stdio: ["ignore", "pipe", "pipe"],
     ...(options.maxBuffer === undefined ? {} : { maxBuffer: options.maxBuffer }),
@@ -77,6 +52,10 @@ export const cli = (
 
   return { code: run.status ?? -1, stdout: run.stdout, stderr: run.stderr };
 };
+
+// A verb that runs until it is stopped, which is the caller's to do.
+export const start = (repo: Repo, argv: ReadonlyArray<string>): ChildProcessWithoutNullStreams =>
+  spawn(BIN, [...argv], { cwd: repo.root, env: ENV });
 
 // The shape `check --json` prints. Declared here rather than imported, since
 // this is the contract under test.

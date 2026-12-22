@@ -7,8 +7,8 @@ import { arbTree, LANGUAGES, parameters, PROPERTY_TIMEOUT, repoOf, tick } from "
 // Inference is sound: what `infer` writes, `check` accepts — for every tree,
 // with every way of answering the questions.
 
-describe.each(LANGUAGES)("inference is sound$suffix", ({ carried, profile }) => {
-  it.skipIf(!carried)(
+describe.each(LANGUAGES)("inference is sound$suffix", ({ profile }) => {
+  it(
     "infer then check is ok, exhaustively, with --yes, and with --collapse",
     async () => {
       await fc.assert(

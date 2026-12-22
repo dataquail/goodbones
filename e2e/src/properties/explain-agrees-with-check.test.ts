@@ -18,8 +18,8 @@ import {
 
 const EXPLAINED_PER_TREE = 3;
 
-describe.each(LANGUAGES)("explain agrees with check$suffix", ({ carried, profile }) => {
-  it.skipIf(!carried)(
+describe.each(LANGUAGES)("explain agrees with check$suffix", ({ profile }) => {
+  it(
     "explain names every rule check reported for a file",
     async () => {
       await fc.assert(

@@ -7,6 +7,7 @@ import {
   everyFamilyFingerprints,
   everyFamilyManifest,
 } from "../fixtures/every-family.js";
+import { exports, source } from "../profile.js";
 import { createRepo, type Repo } from "../repo.js";
 
 // One planted violation per family, each with its expected fingerprint: the
@@ -58,5 +59,46 @@ describe("every family fires", () => {
     // so the fingerprint survives the route changing.
     const reach = json.violations.find((one) => one.ruleName === "pure-reaches-no-adapter");
     expect(reach?.message).toContain("route: src/pure/calc.ts → src/adapters/db.ts");
+  });
+
+  it("answers for every other family when no campaign is declared", () => {
+    const { campaigns: _campaigns, ...rest } = everyFamilyManifest(repo.profile);
+    const without = createRepo({ files: everyFamilyFiles });
+    without.writeManifest(rest);
+
+    try {
+      const { code, json } = check(without, EVERY_FAMILY_ROOTS);
+      const { campaign: _campaign, ...others } = everyFamilyFingerprints;
+      expect(code).toBe(1);
+      expect(fingerprintsOf(json)).toEqual([...Object.values(others)].sort());
+      expect(json.campaigns).toEqual([]);
+    } finally {
+      without.dispose();
+    }
+  });
+
+  it("keeps only the graph's findings once every file is mended", () => {
+    const fixed = createRepo({
+      files: {
+        ...everyFamilyFiles,
+        "src/ports/thing.repository.ts": exports("port"),
+        "src/ports/thing.repository-live.ts": exports("live"),
+        "src/thing.view.ts": source({ declares: [{ calls: "useAtomValue" }] }),
+      },
+    });
+
+    fixed.remove("src/ports/stray.ts");
+    fixed.remove("src/legacy/old.ts");
+    fixed.writeManifest(everyFamilyManifest(fixed.profile));
+
+    try {
+      const { code, json } = check(fixed, EVERY_FAMILY_ROOTS);
+      expect(code).toBe(1);
+      // The cycle, the orphan and the reach remain, so check still fails.
+      expect(json.ok).toBe(false);
+      expect(json.violations.filter((one) => one.kind !== "graph")).toEqual([]);
+    } finally {
+      fixed.dispose();
+    }
   });
 });

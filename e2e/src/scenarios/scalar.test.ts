@@ -3,14 +3,12 @@ import { execFileSync } from "node:child_process";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { check, cli } from "../cli.js";
-import { oxlint } from "../oxlint.js";
 import { createRepo, type Repo } from "../repo.js";
 
-// A scalar objective through the bin and the plugin: a sector's non-blank
-// lines, recorded by `clear`, unchanged by splitting a file in two, risen
-// only by `concede`, read before and after a diff by the nudge — and, in
-// the plugin, which cannot sum a sector, the recorded number is what places
-// the sector at its phase. Assertions are on `--json` and the ledger file.
+// A scalar objective through the bin: a sector's non-blank lines, recorded by
+// `clear`, unchanged by splitting a file in two, risen only by `concede`, read
+// before and after a diff by the nudge, and what places the sector at its
+// phase. Assertions are on `--json` and the ledger file.
 
 type MeasureLedger = {
   readonly kind: string;
@@ -60,8 +58,8 @@ const at = (now: string) => ({ env: { ARCHITECTURE_NOW: now } });
 const ledger = (): MeasureLedger =>
   JSON.parse(repo.read(".architecture-campaigns/shrink/lines.json")) as MeasureLedger;
 
-const campaignDiagnostics = () =>
-  oxlint(repo, ["src"]).diagnostics.filter((one) => one.rule === "architecture/campaigns");
+const campaignFindings = () =>
+  check(repo, ["src"]).json.violations.filter((one) => one.kind === "campaign");
 
 const AMBIENT_GIT = [
   "GIT_DIR",
@@ -147,10 +145,11 @@ describe("a scalar objective", { concurrent: false }, () => {
     git("commit", "-q", "-m", "split");
   });
 
-  it("holds the sector at its phase in the plugin, reading the recorded number", () => {
-    // `no-services` belongs to `ported`: while the record is short of its
-    // target, a new service file is not in window.
-    expect(campaignDiagnostics()).toEqual([]);
+  it("holds the sector at its phase while the number is short of its target", () => {
+    // `no-services` belongs to `ported`: until then, a service file is not in
+    // window.
+    expect(check(repo, ["src"]).json.campaigns[0]?.sectors[0]).toMatchObject({ phase: "small" });
+    expect(campaignFindings()).toEqual([]);
   });
 
   it("fails on a rise, nudges it back, and takes a concession with a reason", () => {
@@ -191,7 +190,7 @@ describe("a scalar objective", { concurrent: false }, () => {
     expect(check(repo, ["src"]).code).toBe(0);
   });
 
-  it("lets the sector on at its target, in both hosts", () => {
+  it("lets the sector on at its target, where the next phase's objective counts", () => {
     repo.write("src/billing/service.ts", lines(1));
     repo.remove("src/billing/service-more.ts");
     const stale = check(repo, ["src"]);
@@ -205,11 +204,13 @@ describe("a scalar objective", { concurrent: false }, () => {
     expect(after.code, after.stderr).toBe(0);
     expect(after.json.campaigns[0]?.sectors[0]).toMatchObject({ phase: "ported" });
 
-    // The plugin reads the new record: the sector is at `ported`, so a new
-    // service file is unrecorded growth there.
+    // The sector is at `ported`, so a new service file is unrecorded growth.
     repo.write("src/billing/other-service.ts", "export const x = 1;\n");
-    expect(campaignDiagnostics().map((one) => one.message)).toEqual([
-      "[campaign/shrink/no-services] Move a use case behind the port.",
+    expect(campaignFindings().filter((one) => !one.ledgered)).toEqual([
+      expect.objectContaining({
+        ruleName: "campaign/shrink/no-services",
+        file: "src/billing/other-service.ts",
+      }),
     ]);
   });
 });

@@ -195,7 +195,6 @@ pub fn steps_of(rule: &CompiledCampaign) -> usize {
 /// Where a sector stands on the ladder, as a number: the phases behind it, plus the share of the
 /// phase it stands in that is paid — the mean of its objectives' shares, `0` at an attested
 /// phase, which nothing counts down.
-#[allow(clippy::cast_precision_loss)]
 pub fn ladder_position_of(
     rule: &CompiledCampaign,
     phase: usize,

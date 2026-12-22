@@ -96,14 +96,12 @@ pub fn evaluate_campaigns_use_case<'r>(
          -> Result<Vec<Violation>, SectorError> {
             let key = (sector.name.clone(), phase.id.clone());
             let known = end_states.borrow().get(&key).map(Rc::clone);
-            let found = match known {
-                Some(found) => found,
-                None => {
-                    let found =
-                        Rc::new(end_state_violations(policy, readers, index, sector, phase)?);
-                    end_states.borrow_mut().insert(key, Rc::clone(&found));
-                    found
-                }
+            let found = if let Some(found) = known {
+                found
+            } else {
+                let found = Rc::new(end_state_violations(policy, readers, index, sector, phase)?);
+                end_states.borrow_mut().insert(key, Rc::clone(&found));
+                found
             };
             Ok(found
                 .iter()

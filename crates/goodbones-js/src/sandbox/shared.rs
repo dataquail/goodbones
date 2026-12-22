@@ -19,7 +19,7 @@ pub(crate) struct Shared {
 }
 
 impl Shared {
-    pub fn new(stopwatch: Arc<dyn Stopwatch>) -> Self {
+    pub(crate) fn new(stopwatch: Arc<dyn Stopwatch>) -> Self {
         Self {
             deadline: Mutex::new(stopwatch.now()),
             stopwatch,
@@ -28,20 +28,20 @@ impl Shared {
         }
     }
 
-    pub fn now(&self) -> Instant {
+    pub(crate) fn now(&self) -> Instant {
         self.stopwatch.now()
     }
 
     /// Whether the running job is out of time.
-    pub fn is_late(&self) -> bool {
+    pub(crate) fn is_late(&self) -> bool {
         self.now() >= *self.deadline.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    pub fn set_deadline(&self, at: Instant) {
+    pub(crate) fn set_deadline(&self, at: Instant) {
         *self.deadline.lock().unwrap_or_else(PoisonError::into_inner) = at;
     }
 
-    pub fn note_loaded(&self, real: &str, stamp: Option<Stamp>) {
+    pub(crate) fn note_loaded(&self, real: &str, stamp: Option<Stamp>) {
         let mut loaded = self.loaded.lock().unwrap_or_else(PoisonError::into_inner);
         if !loaded
             .iter()
@@ -51,7 +51,7 @@ impl Shared {
         }
     }
 
-    pub fn loaded(&self) -> Vec<(String, Option<Stamp>)> {
+    pub(crate) fn loaded(&self) -> Vec<(String, Option<Stamp>)> {
         self.loaded
             .lock()
             .unwrap_or_else(PoisonError::into_inner)

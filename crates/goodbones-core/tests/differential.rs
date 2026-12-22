@@ -2,12 +2,10 @@
 //! lowered and loaded by this engine, against what the TypeScript engine printed for it
 //! (`scripts/rust-parity/dump-manifest.mjs --write`).
 #![forbid(unsafe_code)]
-// Helpers outside a `#[test]` are test code too; clippy.toml exempts only `#[test]` bodies.
-#![allow(
+#![expect(
     clippy::unwrap_used,
-    clippy::expect_used,
     clippy::indexing_slicing,
-    clippy::panic
+    reason = "an integration test's helpers are outside a `#[test]`, which clippy.toml's exemptions do not reach"
 )]
 
 mod support;
@@ -36,7 +34,7 @@ use support::{DirectoryFileSystem, TableLanguage, facts_from_json, first_differe
 struct CampaignsStandIn;
 
 impl ManifestExtension for CampaignsStandIn {
-    fn id(&self) -> &str {
+    fn id(&self) -> &'static str {
         "campaigns"
     }
     fn manifest_keys(&self) -> Vec<String> {
@@ -83,8 +81,7 @@ fn run(dir: &Path) -> Value {
     let expected: Value =
         serde_json::from_str(&std::fs::read_to_string(dir.join("expected.json")).unwrap()).unwrap();
     let options: Value = std::fs::read_to_string(dir.join("case.json"))
-        .map(|text| serde_json::from_str(&text).unwrap())
-        .unwrap_or_else(|_| json!({}));
+        .map_or_else(|_| json!({}), |text| serde_json::from_str(&text).unwrap());
 
     let mut extractor = FactExtractorFake::new();
     for probe in expected["probeFacts"].as_array().into_iter().flatten() {

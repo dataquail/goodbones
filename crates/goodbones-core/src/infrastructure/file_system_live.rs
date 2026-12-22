@@ -64,14 +64,12 @@ impl FileSystem for FileSystemLive {
     }
 
     fn list(&self, dir: &str) -> Vec<String> {
-        let mut names: Vec<String> = std::fs::read_dir(self.at(dir))
-            .map(|entries| {
-                entries
-                    .filter_map(Result::ok)
-                    .map(|entry| entry.file_name().to_string_lossy().into_owned())
-                    .collect()
-            })
-            .unwrap_or_default();
+        let mut names: Vec<String> = std::fs::read_dir(self.at(dir)).map_or_default(|entries| {
+            entries
+                .filter_map(Result::ok)
+                .map(|entry| entry.file_name().to_string_lossy().into_owned())
+                .collect()
+        });
         names.sort_by(|left, right| crate::kernel::ordering::compare_utf16(left, right));
         names
     }

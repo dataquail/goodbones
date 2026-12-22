@@ -1,8 +1,11 @@
 //! What a module may do, what it is refused, and what bounds it. Nothing here asserts on how long
 //! a run took: a bound a test has to reach is made short, and one it must not reach is left long.
 #![forbid(unsafe_code)]
-// An integration test is all helpers, which clippy's test exemptions do not reach.
-#![allow(clippy::unwrap_used, clippy::panic)]
+#![expect(
+    clippy::unwrap_used,
+    clippy::panic,
+    reason = "an integration test's helpers are outside a `#[test]`, which clippy.toml's exemptions do not reach"
+)]
 
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -76,7 +79,7 @@ impl World {
     fn timed(self) -> Self {
         let timer = Timer {
             now: Mutex::new(Instant::now()),
-            console: self.console.clone(),
+            console: Arc::<ConsoleFake>::clone(&self.console),
         };
         Self {
             timer: Some(Arc::new(timer)),
@@ -86,12 +89,15 @@ impl World {
 
     fn engine(&self) -> JsEngine {
         let (console, stopwatch): (Arc<dyn Console>, Arc<dyn Stopwatch>) = match &self.timer {
-            Some(timer) => (timer.clone(), timer.clone()),
-            None => (self.console.clone(), Arc::new(StopwatchLive)),
+            Some(timer) => (Arc::<Timer>::clone(timer), Arc::<Timer>::clone(timer)),
+            None => (
+                Arc::<ConsoleFake>::clone(&self.console),
+                Arc::new(StopwatchLive),
+            ),
         };
         JsEngine::new(JsOptions {
             repo_root: "/repo".to_owned(),
-            files: self.files.clone(),
+            files: Arc::<ModuleFilesFake>::clone(&self.files),
             console,
             stopwatch,
             locale: self.locale.clone(),
@@ -110,11 +116,17 @@ fn input(facts: &SourceFacts) -> CallInput<'_> {
     }
 }
 
+#[expect(
+    clippy::panic_in_result_fn,
+    reason = "an export that is no function is the test's mistake, not an error the engine answers"
+)]
 fn load(engine: &JsEngine, name: &str) -> Result<FunctionId, JsError> {
     let module = engine.import("/repo/m.mjs")?;
     match engine.function(module, name)? {
         Exported::Function(id) => Ok(id),
-        other => panic!("{name} is {other:?}"),
+        other @ (Exported::Absent | Exported::NotAFunction(_)) => {
+            panic!("{name} is {other:?}")
+        }
     }
 }
 
@@ -307,16 +319,16 @@ fn only_so_many_stuck_threads_are_left_and_none_is_let_go_while_one_runs() {
     let world = World::new(&[]).timed();
     let timer = world.timer.clone().unwrap();
     let gate = Arc::new(Gate {
-        timer: timer.clone(),
+        timer: Arc::<Timer>::clone(&timer),
         shut: Mutex::default(),
     });
     let shut = gate.shut.lock().unwrap();
     let import = |version: usize| {
         let mut options = JsOptions::live("/repo", None).with_quarantine(&world.quarantine);
-        options.files = world.files.clone();
+        options.files = Arc::<ModuleFilesFake>::clone(&world.files);
         options.bounds = world.bounds;
-        options.console = gate.clone();
-        options.stopwatch = timer.clone();
+        options.console = Arc::<Gate>::clone(&gate);
+        options.stopwatch = Arc::<Timer>::clone(&timer);
         // An edit lets the module run again, whatever became of the last version's thread.
         world
             .files

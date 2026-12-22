@@ -20,7 +20,6 @@ pub struct HistoryRow {
     pub plan_changed: bool,
 }
 
-#[allow(clippy::cast_precision_loss)]
 fn count_of(ledger: &ObjectiveLedger) -> f64 {
     match ledger {
         ObjectiveLedger::Holdouts(one) => one.holdouts() as f64,

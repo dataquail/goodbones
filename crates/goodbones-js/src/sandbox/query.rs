@@ -63,7 +63,7 @@ fn measure(rule: &Json, depth: usize, regexes: &mut usize) -> Result<(), String>
             }
             measure(one, depth + 1, regexes)
         }),
-        _ => Ok(()),
+        Json::Null | Json::Bool(_) | Json::Number(_) | Json::String(_) => Ok(()),
     }
 }
 

@@ -15,7 +15,7 @@ pub struct FunctionInput<'i> {
 }
 
 /// One thing a predicate found.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FunctionSubject {
     pub subject: String,
     pub range: Option<Range>,

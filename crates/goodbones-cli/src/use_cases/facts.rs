@@ -9,12 +9,12 @@ use crate::domain::CliFailure;
 
 /// The file, repo-relative, and what its language's pack read out of it.
 #[derive(Debug, Clone, PartialEq)]
-pub struct FileFacts {
+pub(crate) struct FileFacts {
     pub file: String,
     pub facts: SourceFacts,
 }
 
-pub fn facts_use_case(
+pub(crate) fn facts_use_case(
     policy: &LoadedPolicy<'_>,
     file_system: &dyn FileSystem,
     file: &str,

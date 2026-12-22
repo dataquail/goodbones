@@ -25,11 +25,13 @@ pub const SNAPSHOT_VERSION: u32 = 2;
 pub const CHECK_REPORT_VERSION: u32 = 1;
 
 /// Writes an `f64` as `JSON.stringify` would: an integral value without a fraction.
-#[allow(clippy::trivially_copy_pass_by_ref)]
 pub fn js_number<S: Serializer>(value: &f64, serializer: S) -> Result<S::Ok, S::Error> {
     const SAFE: f64 = 9_007_199_254_740_991.0;
     if value.is_finite() && value.fract() == 0.0 && value.abs() <= SAFE {
-        #[allow(clippy::cast_possible_truncation)]
+        #[expect(
+            clippy::cast_possible_truncation,
+            reason = "checked finite, whole and within 2^53 just above, so the cast is exact"
+        )]
         let integral = *value as i64;
         serializer.serialize_i64(integral)
     } else {
@@ -37,7 +39,6 @@ pub fn js_number<S: Serializer>(value: &f64, serializer: S) -> Result<S::Ok, S::
     }
 }
 
-#[allow(clippy::ref_option)]
 pub fn js_number_opt<S: Serializer>(value: &Option<f64>, serializer: S) -> Result<S::Ok, S::Error> {
     match value {
         Some(one) => js_number(one, serializer),

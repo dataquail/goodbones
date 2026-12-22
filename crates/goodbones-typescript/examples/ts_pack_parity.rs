@@ -3,7 +3,7 @@
 //! `scripts/rust-parity/ts-pack-dump.mjs` and answers every file and specifier in it through the
 //! Rust pack. Prints each difference and exits non-zero on any.
 //!
-//!   cargo run --example ts_pack_parity -- <dump.jsonl>
+//! `cargo run --example ts_pack_parity -- <dump.jsonl>`
 //!
 //! `pnpm run parity:ts-pack -- <root>` runs both halves.
 
@@ -18,6 +18,11 @@ fn read(root: &str, file: &str) -> Option<String> {
     Some(goodbones_core::kernel::js_text::decode_text(&bytes))
 }
 
+#[expect(
+    clippy::print_stdout,
+    clippy::print_stderr,
+    reason = "a developer's tool: the differences are its output, and its usage and errors go to stderr"
+)]
 fn main() -> ExitCode {
     let Some(path) = std::env::args().nth(1) else {
         eprintln!("usage: ts_pack_parity <dump.jsonl>");

@@ -10,7 +10,7 @@ use crate::campaigns::campaigns_said;
 use crate::domain::CliFailure;
 use crate::evaluation::Tree;
 
-pub fn conformance_use_case(
+pub(crate) fn conformance_use_case(
     tree: &Tree<'_, '_>,
     baselines: &dyn BaselineRepository,
     config_path: &str,

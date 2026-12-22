@@ -27,7 +27,7 @@ struct Document<'f> {
     limits: &'f [Limit],
 }
 
-pub fn render(read: &FileFacts, json: bool) -> String {
+pub(crate) fn render(read: &FileFacts, json: bool) -> String {
     let facts = &read.facts;
     let edges: Vec<Edge<'_>> = facts
         .specifiers

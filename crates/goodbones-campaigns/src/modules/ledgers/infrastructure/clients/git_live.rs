@@ -958,7 +958,7 @@ mod tests {
         repo.write("src/a.ts", "2\n");
 
         let tree = live.materialize(&first).unwrap();
-        let root = std::path::PathBuf::from(&tree.root);
+        let root = PathBuf::from(&tree.root);
         let text = |at: &str| std::fs::read_to_string(root.join(at)).unwrap();
         assert_eq!(text("src/a.ts"), "1\n");
         assert_eq!(text("node_modules/dep/index.js"), "kept");

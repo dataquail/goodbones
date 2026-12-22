@@ -26,7 +26,7 @@ impl ExportFix {
 /// One `resolve.scopes` entry: the files it covers, the language that reads them, and that
 /// language's own options, which the pack decodes and refuses what it does not understand.
 /// `options` is opaque to the core, in the order the manifest wrote its keys.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ResolveScope {
     /// A JavaScript regular expression matched against a file's path.
     pub files: JsRegex,

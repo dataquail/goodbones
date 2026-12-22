@@ -2,8 +2,11 @@
 //! repository, read by the repositories and saved elsewhere: the bytes are the ones the
 //! TypeScript repositories write of what they read.
 #![forbid(unsafe_code)]
-// An integration test is all helpers, which clippy's test exemptions do not reach.
-#![allow(clippy::unwrap_used, clippy::indexing_slicing, clippy::panic)]
+#![expect(
+    clippy::unwrap_used,
+    clippy::indexing_slicing,
+    reason = "an integration test's helpers are outside a `#[test]`, which clippy.toml's exemptions do not reach"
+)]
 
 use std::collections::HashMap;
 use std::path::Path;

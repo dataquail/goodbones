@@ -1,11 +1,10 @@
 //! The family through `load_policy`: what loads, what is refused, and each rule's verdicts over
 //! a workspace handed in through the port.
 #![forbid(unsafe_code)]
-#![allow(
+#![expect(
     clippy::unwrap_used,
     clippy::expect_used,
-    clippy::indexing_slicing,
-    clippy::panic
+    reason = "an integration test's helpers are outside a `#[test]`, which clippy.toml's exemptions do not reach"
 )]
 
 use goodbones_cargo::testing::CargoWorkspaceFake;

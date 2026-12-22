@@ -106,7 +106,7 @@ impl<R: BufRead> BufRead for Tee<'_, R> {
 }
 
 /// The messages up to the one that initializes the server, or to the end.
-pub fn until_initialize(from: &mut impl BufRead) -> io::Result<Vec<Message>> {
+pub(crate) fn until_initialize(from: &mut impl BufRead) -> io::Result<Vec<Message>> {
     const BLANK: &[u8] = b"\r\n\r\n";
     let mut out = Vec::new();
     loop {
@@ -137,7 +137,7 @@ pub fn until_initialize(from: &mut impl BufRead) -> io::Result<Vec<Message>> {
 }
 
 /// A connection that hears `first` before whatever `stdio` does.
-pub fn preceded_by(first: Vec<Message>, stdio: Connection) -> Connection {
+pub(crate) fn preceded_by(first: Vec<Message>, stdio: Connection) -> Connection {
     let (ours, theirs) = Connection::memory();
     let Connection { sender, receiver } = stdio;
     let heard = theirs.sender;

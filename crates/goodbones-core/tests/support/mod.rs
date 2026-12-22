@@ -1,12 +1,13 @@
 //! What the differential and ported tests share: a file system over a fixture directory, the
 //! TypeScript pack as the TypeScript engine describes it (with a fake extractor answering from the
 //! facts the oracle recorded), and JSON normalization.
-#![allow(dead_code)]
-#![allow(
+#![expect(
+    dead_code,
+    reason = "each test crate that includes this module uses only part of it"
+)]
+#![expect(
     clippy::unwrap_used,
-    clippy::expect_used,
-    clippy::indexing_slicing,
-    clippy::panic
+    reason = "an integration test's helpers are outside a `#[test]`, which clippy.toml's exemptions do not reach"
 )]
 
 use std::path::{Path, PathBuf};
@@ -24,7 +25,7 @@ use goodbones_core::ports::{
 use goodbones_core::testing::FactExtractorFake;
 
 /// The disk, under one directory, through the port.
-pub struct DirectoryFileSystem {
+pub(crate) struct DirectoryFileSystem {
     pub root: PathBuf,
 }
 
@@ -50,14 +51,12 @@ impl FileSystem for DirectoryFileSystem {
     }
 
     fn list(&self, dir: &str) -> Vec<String> {
-        let mut names: Vec<String> = std::fs::read_dir(self.at(dir))
-            .map(|entries| {
-                entries
-                    .filter_map(Result::ok)
-                    .map(|entry| entry.file_name().to_string_lossy().into_owned())
-                    .collect()
-            })
-            .unwrap_or_default();
+        let mut names: Vec<String> = std::fs::read_dir(self.at(dir)).map_or_default(|entries| {
+            entries
+                .filter_map(Result::ok)
+                .map(|entry| entry.file_name().to_string_lossy().into_owned())
+                .collect()
+        });
         names.sort();
         names
     }
@@ -90,7 +89,7 @@ impl ModuleResolver for TableResolver {
 }
 
 /// A language described as a pack describes itself, reading facts from a table.
-pub struct TableLanguage {
+pub(crate) struct TableLanguage {
     pub id: String,
     pub extensions: Vec<String>,
     pub ignored: Vec<JsRegex>,
@@ -108,7 +107,7 @@ pub struct TableLanguage {
 
 impl TableLanguage {
     /// The TypeScript pack, as `typescriptLanguage()` describes itself.
-    pub fn typescript(extractor: FactExtractorFake) -> Self {
+    pub(crate) fn typescript(extractor: FactExtractorFake) -> Self {
         Self {
             id: "typescript".to_owned(),
             extensions: [".ts", ".tsx", ".mts", ".cts", ".svelte"]
@@ -174,7 +173,7 @@ impl Language for TableLanguage {
 }
 
 /// Facts as the dump script prints them: bindings as `[specifier, bindings]` pairs.
-pub fn facts_from_json(value: &serde_json::Value) -> SourceFacts {
+pub(crate) fn facts_from_json(value: &serde_json::Value) -> SourceFacts {
     let mut facts = SourceFacts::default();
     for one in value["specifiers"].as_array().into_iter().flatten() {
         facts.specifiers.push(one.as_str().unwrap().to_owned());
@@ -192,7 +191,7 @@ pub fn facts_from_json(value: &serde_json::Value) -> SourceFacts {
 }
 
 /// Integral floats as integers, so values written by either engine compare.
-pub fn normalize(value: serde_json::Value) -> serde_json::Value {
+pub(crate) fn normalize(value: serde_json::Value) -> serde_json::Value {
     match value {
         serde_json::Value::Number(number) => match number.as_f64() {
             Some(float) if number.is_f64() => goodbones_core::kernel::value::number_to_serde(float),
@@ -206,12 +205,14 @@ pub fn normalize(value: serde_json::Value) -> serde_json::Value {
                 .map(|(key, item)| (key, normalize(item)))
                 .collect(),
         ),
-        other => other,
+        other @ (serde_json::Value::Null
+        | serde_json::Value::Bool(_)
+        | serde_json::Value::String(_)) => other,
     }
 }
 
 /// The first place two JSON values differ, as a path and both sides.
-pub fn first_difference(
+pub(crate) fn first_difference(
     path: &str,
     a: &serde_json::Value,
     b: &serde_json::Value,

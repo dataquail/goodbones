@@ -120,21 +120,33 @@ impl Value {
     pub fn as_object(&self) -> Option<&Object> {
         match self {
             Value::Object(object) => Some(object),
-            _ => None,
+            Value::Null
+            | Value::Bool(_)
+            | Value::Number(_)
+            | Value::String(_)
+            | Value::Array(_) => None,
         }
     }
 
     pub fn as_array(&self) -> Option<&Vec<Value>> {
         match self {
             Value::Array(items) => Some(items),
-            _ => None,
+            Value::Null
+            | Value::Bool(_)
+            | Value::Number(_)
+            | Value::String(_)
+            | Value::Object(_) => None,
         }
     }
 
     pub fn as_str(&self) -> Option<&str> {
         match self {
             Value::String(text) => Some(text),
-            _ => None,
+            Value::Null
+            | Value::Bool(_)
+            | Value::Number(_)
+            | Value::Array(_)
+            | Value::Object(_) => None,
         }
     }
 
@@ -227,14 +239,14 @@ pub fn number_to_serde(value: f64) -> serde_json::Value {
         return serde_json::Value::Null;
     }
     if value.fract() == 0.0 && value.abs() < 9_007_199_254_740_992.0 {
-        // Exact: the magnitude is below 2^53.
-        #[allow(clippy::cast_possible_truncation)]
+        #[expect(
+            clippy::cast_possible_truncation,
+            reason = "exact: the value is whole and its magnitude below 2^53, checked just above"
+        )]
         let integer = value as i64;
         return serde_json::Value::from(integer);
     }
-    serde_json::Number::from_f64(value)
-        .map(serde_json::Value::Number)
-        .unwrap_or(serde_json::Value::Null)
+    serde_json::Number::from_f64(value).map_or(serde_json::Value::Null, serde_json::Value::Number)
 }
 
 /// `JSON.stringify` of a string.
@@ -243,7 +255,7 @@ pub fn json_quote(text: &str) -> String {
 }
 
 /// The shortest digits that read back as `value`, and the position of the decimal point relative
-/// to them (ECMA-262 Number::toString's `s` and `n`). They are `serde_json`'s: of two equally near
+/// to them (ECMA-262 `Number::toString`'s `s` and `n`). They are `serde_json`'s: of two equally near
 /// it takes the even one, as V8 does, where the standard library's formatter takes the upper.
 fn shortest_digits(value: f64) -> (String, i64) {
     let text = serde_json::Number::from_f64(value).map_or_else(String::new, |one| one.to_string());
@@ -256,7 +268,7 @@ fn shortest_digits(value: f64) -> (String, i64) {
     (digits.trim_end_matches('0').to_owned(), n)
 }
 
-/// `String(number)`: JavaScript's Number::toString, shortest round-trip digits.
+/// `String(number)`: JavaScript's `Number::toString`, shortest round-trip digits.
 pub fn js_number(value: f64) -> String {
     if value.is_nan() {
         return "NaN".to_owned();

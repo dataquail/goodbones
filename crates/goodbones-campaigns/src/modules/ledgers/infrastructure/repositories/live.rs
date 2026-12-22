@@ -230,7 +230,10 @@ mod tests {
     fn unread<T: std::fmt::Debug>(found: Result<T, StoredUnreadable>) -> String {
         match found.unwrap_err().reason {
             Unreadable::Unread(detail) => detail,
-            other => panic!("{other:?}"),
+            other @ (Unreadable::NotJson(_)
+            | Unreadable::NotFirstLayout
+            | Unreadable::Undecodable(_)
+            | Unreadable::Misplaced(_)) => panic!("{other:?}"),
         }
     }
 

@@ -1,12 +1,6 @@
 //! `format_manifest_yaml` against the TypeScript core's `formatManifestYaml`, over the corpus
 //! `scripts/rust-parity/dump-yaml.mjs` writes: byte for byte.
 #![forbid(unsafe_code)]
-#![allow(
-    clippy::unwrap_used,
-    clippy::expect_used,
-    clippy::indexing_slicing,
-    clippy::panic
-)]
 
 use goodbones_core::kernel::value::Value;
 use goodbones_core::modules::manifest::infrastructure::yaml_format::format_manifest_yaml;

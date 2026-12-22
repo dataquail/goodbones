@@ -82,13 +82,12 @@ fn nullable(name: &'static str) -> Field {
 fn record_of<T>(value: &Value, key: &str, item: impl Fn(&Value) -> T) -> Record<T> {
     field(value, key)
         .and_then(Value::as_object)
-        .map(|entries| {
+        .map_or_default(|entries| {
             entries
                 .iter()
                 .map(|(name, one)| (name.clone(), item(one)))
                 .collect()
         })
-        .unwrap_or_default()
 }
 
 // ---------------------------------------------------------------------------------------------

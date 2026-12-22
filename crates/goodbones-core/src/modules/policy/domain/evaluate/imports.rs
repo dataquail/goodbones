@@ -83,19 +83,22 @@ mod tests {
 
     fn with(base: &Value, patch: Value) -> Value {
         let mut value = base.clone();
-        for (key, one) in patch.as_object().unwrap() {
-            value[key] = one.clone();
+        let Value::Object(patch) = patch else {
+            panic!("a patch is an object");
+        };
+        for (key, one) in patch {
+            value[&key] = one;
         }
         value
     }
 
     fn violations_of(
         rules: &[Value],
-        targets: ModuleResolverFake,
+        targets: &ModuleResolverFake,
         importer: &str,
         specifier: &str,
     ) -> Vec<String> {
-        evaluate_import_edge(&compile(rules), &targets, importer, specifier)
+        evaluate_import_edge(&compile(rules), targets, importer, specifier)
             .unwrap()
             .into_iter()
             .map(|one| one.rule_name)
@@ -130,7 +133,7 @@ mod tests {
     #[test]
     fn reports_an_edge_outside_the_allowlist() {
         assert_eq!(
-            violations_of(&[isolation()], database(), ROOT, "@org/database"),
+            violations_of(&[isolation()], &database(), ROOT, "@org/database"),
             ["domain-isolation"]
         );
     }
@@ -139,20 +142,20 @@ mod tests {
     fn allows_an_edge_to_not_exempts() {
         let targets = ModuleResolverFake::new()
             .path("@org/contracts/Policy", "packages/contracts/src/Policy.ts");
-        assert!(violations_of(&[isolation()], targets, ROOT, "@org/contracts/Policy").is_empty());
+        assert!(violations_of(&[isolation()], &targets, ROOT, "@org/contracts/Policy").is_empty());
     }
 
     #[test]
     fn ignores_a_file_from_does_not_select() {
         let other = "packages/server/src/modules/todos/commands/create-todo.handler.ts";
-        assert!(violations_of(&[isolation()], database(), other, "@org/database").is_empty());
+        assert!(violations_of(&[isolation()], &database(), other, "@org/database").is_empty());
     }
 
     #[test]
     fn exempts_a_file_from_not_matches() {
         let rule = with(&isolation(), json!({ "fromNot": "\\.test\\.ts$" }));
         let test = "packages/server/src/modules/todos/domain/todo/todo.root.test.ts";
-        assert!(violations_of(&[rule], database(), test, "@org/database").is_empty());
+        assert!(violations_of(&[rule], &database(), test, "@org/database").is_empty());
     }
 
     fn barrel_only() -> Value {
@@ -184,12 +187,12 @@ mod tests {
                 .path("foreign-barrel", "packages/server/src/modules/organization/index.ts")
         };
         let from = "packages/server/src/modules/todos/commands/create-todo.handler.ts";
-        assert!(violations_of(&[barrel_only()], targets(), from, "own").is_empty());
+        assert!(violations_of(&[barrel_only()], &targets(), from, "own").is_empty());
         assert_eq!(
-            violations_of(&[barrel_only()], targets(), from, "foreign"),
+            violations_of(&[barrel_only()], &targets(), from, "foreign"),
             ["module-barrel-only-cross-module"]
         );
-        assert!(violations_of(&[barrel_only()], targets(), from, "foreign-barrel").is_empty());
+        assert!(violations_of(&[barrel_only()], &targets(), from, "foreign-barrel").is_empty());
     }
 
     #[test]
@@ -206,9 +209,9 @@ mod tests {
                 )
         };
         let from = "packages/server/src/modules/my.module/commands/x.handler.ts";
-        assert!(violations_of(&[barrel_only()], targets(), from, "own").is_empty());
+        assert!(violations_of(&[barrel_only()], &targets(), from, "own").is_empty());
         assert_eq!(
-            violations_of(&[barrel_only()], targets(), from, "lookalike"),
+            violations_of(&[barrel_only()], &targets(), from, "lookalike"),
             ["module-barrel-only-cross-module"]
         );
     }
@@ -218,7 +221,7 @@ mod tests {
         let targets = ModuleResolverFake::new()
             .path("own", "packages/server/src/modules/a(b/domain/a.root.ts");
         let from = "packages/server/src/modules/a(b/commands/x.handler.ts";
-        assert!(violations_of(&[barrel_only()], targets, from, "own").is_empty());
+        assert!(violations_of(&[barrel_only()], &targets, from, "own").is_empty());
     }
 
     fn external_only() -> Value {
@@ -247,12 +250,12 @@ mod tests {
 
     #[test]
     fn judges_externals_by_package_and_kind() {
-        assert!(violations_of(&[external_only()], npm_targets(), ROOT, "effect").is_empty());
+        assert!(violations_of(&[external_only()], &npm_targets(), ROOT, "effect").is_empty());
         assert_eq!(
-            violations_of(&[external_only()], npm_targets(), ROOT, "lodash"),
+            violations_of(&[external_only()], &npm_targets(), ROOT, "lodash"),
             ["domain-no-external-beyond-effect"]
         );
-        assert!(violations_of(&[external_only()], npm_targets(), ROOT, "local").is_empty());
+        assert!(violations_of(&[external_only()], &npm_targets(), ROOT, "local").is_empty());
     }
 
     #[test]
@@ -273,9 +276,9 @@ mod tests {
                     external("vendor/lodash-4.17.21/index.js", "lodash"),
                 )
         };
-        assert!(violations_of(&[external_only()], vendored(), ROOT, "effect").is_empty());
+        assert!(violations_of(&[external_only()], &vendored(), ROOT, "effect").is_empty());
         assert_eq!(
-            violations_of(&[external_only()], vendored(), ROOT, "lodash"),
+            violations_of(&[external_only()], &vendored(), ROOT, "lodash"),
             ["domain-no-external-beyond-effect"]
         );
     }
@@ -290,13 +293,13 @@ mod tests {
             "toNot": ["^packages/server/src/modules/[^/]+/domain/"],
             "externals": ["effect"],
         })];
-        assert!(violations_of(&rules, npm_targets(), ROOT, "effect").is_empty());
+        assert!(violations_of(&rules, &npm_targets(), ROOT, "effect").is_empty());
         assert_eq!(
-            violations_of(&rules, npm_targets(), ROOT, "lodash"),
+            violations_of(&rules, &npm_targets(), ROOT, "lodash"),
             ["domain/imports"]
         );
         assert_eq!(
-            violations_of(&rules, npm_targets(), ROOT, "local"),
+            violations_of(&rules, &npm_targets(), ROOT, "local"),
             ["domain/imports"]
         );
     }

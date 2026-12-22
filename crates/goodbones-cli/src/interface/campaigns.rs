@@ -247,7 +247,7 @@ struct HistoryDocument<'a> {
     rows: &'a [HistoryRow],
 }
 
-pub fn render(answer: &CampaignAnswer<'_>, json: bool) -> String {
+pub(crate) fn render(answer: &CampaignAnswer<'_>, json: bool) -> String {
     lines(&match answer {
         CampaignAnswer::NoCampaigns => vec!["this policy declares no campaigns.".to_owned()],
         CampaignAnswer::Overview { campaigns, .. } if json => {

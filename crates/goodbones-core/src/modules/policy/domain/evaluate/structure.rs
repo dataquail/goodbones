@@ -392,8 +392,11 @@ mod tests {
 
     fn with(base: &Value, patch: Value) -> Value {
         let mut value = base.clone();
-        for (key, one) in patch.as_object().unwrap() {
-            value[key] = one.clone();
+        let Value::Object(patch) = patch else {
+            panic!("a patch is an object");
+        };
+        for (key, one) in patch {
+            value[&key] = one;
         }
         value
     }
@@ -411,7 +414,7 @@ mod tests {
         })
     }
 
-    fn naming(rule: Value) -> CompiledStructure {
+    fn naming(rule: &Value) -> CompiledStructure {
         compile_value(json!({ "naming": [rule] })).unwrap()
     }
 
@@ -424,7 +427,7 @@ mod tests {
 
     #[test]
     fn naming_conventions() {
-        let rule = naming(concept_name());
+        let rule = naming(&concept_name());
         assert!(at(&rule, &format!("{PROBE_AT}/create-todo.root.ts")).is_empty());
         assert!(at(&rule, &format!("{PROBE_AT}/todos.repository-live.ts")).is_empty());
         assert_eq!(
@@ -435,7 +438,7 @@ mod tests {
             at(&rule, &format!("{PROBE_AT}/TodoAggregate.root.ts")),
             ["TodoAggregate"]
         );
-        let exempt = naming(with(
+        let exempt = naming(&with(
             &concept_name(),
             json!({ "probe": { "path": format!("{PROBE_AT}/zzProbeStray.id.ts") }, "fileNot": ["\\.root\\.ts$"] }),
         ));
@@ -444,7 +447,7 @@ mod tests {
 
     #[test]
     fn naming_same_as() {
-        let rule = naming(json!({
+        let rule = naming(&json!({
             "name": "named-after-its-folder",
             "message": "A root is named after its folder.",
             "probe": { "path": "modules/alpha/domain/beta/zz.root.ts" },
@@ -461,7 +464,7 @@ mod tests {
 
     #[test]
     fn naming_probes_and_edges() {
-        let vacuous = naming(with(
+        let vacuous = naming(&with(
             &concept_name(),
             json!({ "name": "vacuous", "probe": { "path": format!("{PROBE_AT}/anything.ts") }, "convention": "^.*$" }),
         ));
@@ -485,10 +488,10 @@ mod tests {
         }
         let mut never_filled = with(&valid, json!({ "sameAs": 7 }));
         never_filled.as_object_mut().unwrap().remove("convention");
-        assert_eq!(at(&naming(never_filled), "a/thing.ts"), ["thing"]);
+        assert_eq!(at(&naming(&never_filled), "a/thing.ts"), ["thing"]);
         assert!(
             at(
-                &naming(with(&valid, json!({ "file": ["^a/[^/]+$"] }))),
+                &naming(&with(&valid, json!({ "file": ["^a/[^/]+$"] }))),
                 "a/thing.ts"
             )
             .is_empty()

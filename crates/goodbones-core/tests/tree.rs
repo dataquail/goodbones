@@ -28,6 +28,7 @@ use goodbones_core::modules::baseline::domain::baseline::Baseline;
 use goodbones_core::modules::baseline::infrastructure::baseline_repository_live::BaselineRepositoryLive;
 use goodbones_core::modules::baseline::use_cases::write_baseline::write_baseline_use_case;
 use goodbones_core::modules::manifest::domain::manifest::{Describe, ManifestExtension};
+use goodbones_core::modules::manifest::domain::schema::{Field, Schema, optional};
 use goodbones_core::modules::manifest::infrastructure::manifest_file::{
     find_manifest_file, read_manifest_file,
 };
@@ -62,8 +63,11 @@ impl ManifestExtension for CampaignsStandIn {
     fn id(&self) -> &'static str {
         "campaigns"
     }
-    fn manifest_keys(&self) -> Vec<String> {
-        vec!["campaigns".to_owned(), "ledger".to_owned()]
+    fn manifest_fields(&self) -> Vec<Field> {
+        vec![
+            optional("campaigns", Schema::Unknown),
+            optional("ledger", Schema::Unknown),
+        ]
     }
     fn decode(
         &self,
@@ -376,8 +380,7 @@ fn cases(dir: &Path, out: &mut Vec<PathBuf>) {
 }
 
 fn schema() -> jsonschema::Validator {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../packages/core/schema/conformance.schema.json");
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../schema/conformance.schema.json");
     jsonschema::validator_for(&read_json(&path)).unwrap()
 }
 

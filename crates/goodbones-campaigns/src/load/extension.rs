@@ -12,6 +12,7 @@ use goodbones_core::kernel::errors::{ConfigInvalid, LoadError};
 use goodbones_core::kernel::value::{Object, Value};
 use goodbones_core::modules::manifest::domain::lower::ProbeLanguage;
 use goodbones_core::modules::manifest::domain::manifest::{Describe, ManifestExtension};
+use goodbones_core::modules::manifest::domain::schema::Field;
 use goodbones_core::modules::policy::domain::exports::{
     compile_export_rules, export_rules_failing_their_probe,
 };
@@ -48,7 +49,9 @@ use crate::modules::manifest::domain::lower::{
     END_STATE_ROOT, LowerContext, lower_campaigns, lower_end_state,
 };
 use crate::modules::manifest::domain::rules::{CampaignRule, Probes};
-use crate::modules::manifest::domain::spec::{CampaignsSpec, DEFAULT_LEDGER_DIR, decode_campaigns};
+use crate::modules::manifest::domain::spec::{
+    CampaignsSpec, DEFAULT_LEDGER_DIR, campaigns_manifest_fields, decode_campaigns,
+};
 use crate::ports::{CampaignFunctions, NoFunctions, ReportSource};
 
 /// How a host composes the family: the report source the `report` terms read, and a syntax
@@ -159,8 +162,8 @@ impl ManifestExtension for CampaignsExtension {
         CAMPAIGNS_EXTENSION_ID
     }
 
-    fn manifest_keys(&self) -> Vec<String> {
-        vec!["campaigns".to_owned(), "ledger".to_owned()]
+    fn manifest_fields(&self) -> Vec<Field> {
+        campaigns_manifest_fields()
     }
 
     fn decode(&self, slice: &Object, describe: &Describe<'_>) -> Result<Box<dyn Any>, Vec<String>> {

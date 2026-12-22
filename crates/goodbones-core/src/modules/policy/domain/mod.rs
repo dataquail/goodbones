@@ -21,5 +21,6 @@ pub mod members;
 pub mod patterns;
 pub mod report;
 pub mod slack;
+pub mod snapshot_schema;
 pub mod structure;
 pub mod surface;

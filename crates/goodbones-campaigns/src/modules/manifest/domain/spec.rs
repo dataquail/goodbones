@@ -154,7 +154,7 @@ fn report_term() -> Schema {
 }
 
 fn detector_ref() -> Schema {
-    Schema::Lazy(detector_schema)
+    Schema::Lazy("Detector", detector_schema)
 }
 
 /// `DetectorSpec`: each object carries exactly one term key.
@@ -446,14 +446,14 @@ fn campaign() -> Schema {
 }
 
 /// `CampaignsManifest`: the slice of the manifest this family owns.
-pub fn campaigns_manifest_schema() -> Schema {
-    Schema::Struct(vec![
+pub fn campaigns_manifest_fields() -> Vec<Field> {
+    vec![
         optional(
             "campaigns",
             Schema::KeyedRecord(Box::new(kebab_id()), Box::new(campaign())),
         ),
         optional("ledger", Schema::String),
-    ])
+    ]
 }
 
 /// What the family decoded: the `campaigns` map as written (validated), and the ledger folder.
@@ -492,7 +492,12 @@ pub fn decode_campaigns(
     }
     let value = Value::Object(slice.clone());
     let mut issues = Vec::new();
-    check(&campaigns_manifest_schema(), &value, &[], &mut issues);
+    check(
+        &Schema::Struct(campaigns_manifest_fields()),
+        &value,
+        &[],
+        &mut issues,
+    );
     if !issues.is_empty() {
         return Err(issues
             .iter()

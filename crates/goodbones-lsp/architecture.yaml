@@ -1,3 +1,4 @@
+# yaml-language-server: $schema=../../schema/architecture-node.schema.json
 # The goodbones-lsp node, included from `crates/architecture.yaml`.
 #
 # The server's source is one flat folder, with no tiers to hold (#225). What is held is which crate

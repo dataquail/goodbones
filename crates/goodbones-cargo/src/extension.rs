@@ -46,8 +46,8 @@ impl ManifestExtension for CargoExtension {
         ID
     }
 
-    fn manifest_keys(&self) -> Vec<String> {
-        vec![ID.to_owned()]
+    fn manifest_fields(&self) -> Vec<Field> {
+        vec![optional(ID, cargo_schema())]
     }
 
     fn node_fields(&self) -> Vec<Field> {

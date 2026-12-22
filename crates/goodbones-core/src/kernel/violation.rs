@@ -20,7 +20,7 @@ pub enum ViolationKind {
 
 impl ViolationKind {
     /// The word a fingerprint and `--json` write.
-    pub fn as_str(self) -> &'static str {
+    pub const fn as_str(self) -> &'static str {
         match self {
             Self::Import => "import",
             Self::Export => "export",

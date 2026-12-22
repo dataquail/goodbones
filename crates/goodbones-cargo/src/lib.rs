@@ -16,7 +16,6 @@ pub mod testing;
 
 pub use extension::{CargoExtension, cargo_extension, cargo_of};
 pub use modules::manifests::domain::ports::{CargoWorkspaceClient, WorkspaceUnreadable};
-pub use modules::manifests::domain::spec::{cargo_node_schema, cargo_schema};
 pub use modules::manifests::domain::workspace::{
     CargoCrate, CargoDependency, CargoDependencyKind, CargoWorkspace, CrateRoot,
 };

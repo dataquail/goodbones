@@ -402,7 +402,11 @@ fn denial() -> Schema {
     ])
 }
 
-fn node_schema() -> Schema {
+/// The name the tree node's definition is published under.
+pub const MANIFEST_NODE: &str = "ManifestNode";
+
+/// One node of the tree, as the core decodes it: a family's `node_fields` are beside these.
+pub fn node_schema() -> Schema {
     let naming = Schema::Union(vec![
         Schema::Literals(CONVENTIONS),
         Schema::Struct(vec![
@@ -485,7 +489,7 @@ fn node_schema() -> Schema {
         optional("requiresNot", strings()),
         optional(
             "children",
-            Schema::Record(Box::new(Schema::Lazy(node_schema))),
+            Schema::Record(Box::new(Schema::Lazy(MANIFEST_NODE, node_schema))),
         ),
     ])
 }
@@ -494,7 +498,7 @@ fn node_schema() -> Schema {
 /// manifest's own, every issue listed as `<path>: <message>`, one a line.
 pub fn decode_manifest_tree(raw: &Value) -> Result<IndexMap<String, ManifestNode>, String> {
     let mut issues: Vec<Issue> = Vec::new();
-    let schema = Schema::Record(Box::new(Schema::Lazy(node_schema)));
+    let schema = Schema::Record(Box::new(Schema::Lazy(MANIFEST_NODE, node_schema)));
     check(&schema, raw, &[], &mut issues);
     if !issues.is_empty() {
         return Err(issues
@@ -595,7 +599,10 @@ pub fn manifest_schema() -> Schema {
         optional("graph", graph),
         optional("limits", limits),
         optional("aliases", Schema::Record(Box::new(Schema::String))),
-        required("tree", Schema::Record(Box::new(Schema::Lazy(node_schema)))),
+        required(
+            "tree",
+            Schema::Record(Box::new(Schema::Lazy(MANIFEST_NODE, node_schema))),
+        ),
     ])
 }
 
@@ -608,8 +615,15 @@ pub type Describe<'a> = dyn Fn(&[Segment], &str) -> String + 'a;
 pub trait ManifestExtension {
     /// Names the family in errors, and keys what it loads.
     fn id(&self) -> &str;
-    /// The top-level keys of the manifest this family owns.
-    fn manifest_keys(&self) -> Vec<String>;
+    /// The top-level fields of the manifest this family owns, as the published schema shows them.
+    fn manifest_fields(&self) -> Vec<Field>;
+    /// The keys of those fields: what the core leaves for the family to decode.
+    fn manifest_keys(&self) -> Vec<String> {
+        self.manifest_fields()
+            .iter()
+            .map(|field| field.name.to_owned())
+            .collect()
+    }
     /// The fields this family adds to a tree node, checked where the core checks its own and
     /// handed to the family's `load` placed (`PlacedNode`). None by default.
     fn node_fields(&self) -> Vec<Field> {
@@ -914,24 +928,11 @@ fn claimed_node_fields(
     config_path: &str,
     extensions: &[&dyn ManifestExtension],
 ) -> Result<Vec<(String, Vec<Field>)>, ConfigInvalid> {
-    let mut taken: Vec<(&'static str, String)> = match node_schema() {
-        Schema::Struct(fields) => fields
-            .iter()
-            .map(|field| (field.name, "core".to_owned()))
-            .collect(),
-        Schema::String
-        | Schema::Boolean
-        | Schema::Finite
-        | Schema::Unknown
-        | Schema::Literals(_)
-        | Schema::Array(_)
-        | Schema::Record(_)
-        | Schema::Union(_)
-        | Schema::Lazy(_)
-        | Schema::True
-        | Schema::KeyedRecord(..)
-        | Schema::Refine(..) => Vec::new(),
-    };
+    let mut taken: Vec<(&'static str, String)> = node_schema()
+        .fields()
+        .iter()
+        .map(|field| (field.name, "core".to_owned()))
+        .collect();
     let mut out = Vec::new();
     for extension in extensions {
         let fields = extension.node_fields();

@@ -12,7 +12,7 @@ for (const name of [
   "architecture-node.schema.json",
   "conformance.schema.json",
 ]) {
-  const from = path.join(root, "packages/core/schema", name);
+  const from = path.join(root, "schema", name);
   const to = path.join(root, "website/public/schema", name);
   mkdirSync(path.dirname(to), { recursive: true });
   copyFileSync(from, to);

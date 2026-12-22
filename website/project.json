@@ -12,7 +12,7 @@
         "command": "pnpm run build",
         "cwd": "website"
       },
-      "inputs": ["default", "{workspaceRoot}/packages/core/schema/**/*"]
+      "inputs": ["default", "{workspaceRoot}/schema/**/*"]
     },
     "dev": {
       "executor": "nx:run-commands",

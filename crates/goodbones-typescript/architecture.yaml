@@ -1,3 +1,4 @@
+# yaml-language-server: $schema=../../schema/architecture-node.schema.json
 # The goodbones-typescript node, included from `crates/architecture.yaml`.
 message: "goodbones-typescript is the TypeScript pack: facts read with oxc, specifiers resolved with the resolver the npm pack binds."
 name: snake_case

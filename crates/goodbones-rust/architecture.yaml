@@ -1,3 +1,4 @@
+# yaml-language-server: $schema=../../schema/architecture-node.schema.json
 # The goodbones-rust node, included from `crates/architecture.yaml`.
 message: "goodbones-rust is the Rust pack: the facts of a file, and the crates and `mod` trees its paths resolve through."
 name: snake_case

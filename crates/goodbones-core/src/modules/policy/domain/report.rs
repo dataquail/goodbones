@@ -1,6 +1,6 @@
 //! The documents `check --json` and `conformance --json` print, as wire types: `CheckReport`
 //! (`packages/cli/src/report.ts`) and the conformance `Snapshot` (`packages/core/src/domain/
-//! snapshot.ts`, whose schema is `packages/core/schema/conformance.schema.json`).
+//! snapshot.ts`, whose schema is `snapshot_schema.rs`, published as `schema/conformance.schema.json`).
 //!
 //! Fields are in the order the TypeScript engine writes them, an absent optional key is omitted,
 //! and a number the oracle holds as a JavaScript number (a floor, a ceiling, a progress) is

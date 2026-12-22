@@ -18,6 +18,7 @@ use goodbones_core::kernel::value::Object;
 use goodbones_core::modules::manifest::domain::manifest::{
     Describe, ManifestExtension, UninstalledExtension,
 };
+use goodbones_core::modules::manifest::domain::schema::{Field, Schema, optional};
 use goodbones_core::modules::manifest::infrastructure::manifest_file::{
     find_manifest_file, read_manifest_file,
 };
@@ -37,8 +38,11 @@ impl ManifestExtension for CampaignsStandIn {
     fn id(&self) -> &'static str {
         "campaigns"
     }
-    fn manifest_keys(&self) -> Vec<String> {
-        vec!["campaigns".to_owned(), "ledger".to_owned()]
+    fn manifest_fields(&self) -> Vec<Field> {
+        vec![
+            optional("campaigns", Schema::Unknown),
+            optional("ledger", Schema::Unknown),
+        ]
     }
     fn decode(
         &self,

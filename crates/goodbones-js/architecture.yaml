@@ -1,3 +1,4 @@
+# yaml-language-server: $schema=../../schema/architecture-node.schema.json
 # The goodbones-js node, included from `crates/architecture.yaml`.
 message: "goodbones-js runs a user's JavaScript: a `fn` term, a module manifest. It has no file, network or clock of its own."
 name: snake_case

@@ -1,3 +1,4 @@
+# yaml-language-server: $schema=../../schema/architecture-node.schema.json
 # The goodbones-campaigns node, included from `crates/architecture.yaml`.
 message: "goodbones-campaigns is a family the core does not own: a refactor as objectives over sectors, through phases."
 name: snake_case

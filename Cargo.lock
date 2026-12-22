@@ -511,7 +511,6 @@ version = "0.0.0"
 dependencies = [
  "goodbones-core",
  "indexmap",
- "jsonschema",
  "serde",
  "serde_json",
  "thiserror",
@@ -527,6 +526,7 @@ dependencies = [
  "goodbones-js",
  "goodbones-rust",
  "goodbones-typescript",
+ "jsonschema",
  "serde",
  "serde_json",
  "tempfile",

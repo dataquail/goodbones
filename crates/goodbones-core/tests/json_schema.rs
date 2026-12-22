@@ -21,7 +21,7 @@ use support::DirectoryFileSystem;
 
 fn schema(name: &str) -> jsonschema::Validator {
     let path = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../packages/core/schema")
+        .join("../../schema")
         .join(name);
     let schema: serde_json::Value =
         serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();

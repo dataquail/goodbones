@@ -30,7 +30,7 @@ all under `packages/`:
   sectors are discovered and its sector-level objectives answered, where the nudge
   (`campaigns status --changed`) is computed, and where the conformance snapshot (residue, slack,
   cycle count, leaf-first violations, per-sector phases; schema in
-  `packages/core/schema/conformance.schema.json`) is built.
+  `schema/conformance.schema.json`) is built.
 - **`@goodbones/ast-grep`** (`packages/ast-grep`) — the syntax matcher: the core's `SyntaxMatcher`
   port over `@ast-grep/napi`, for the `campaigns` family's `syntax` term. A host composes it into
   the TypeScript pack (`typescriptLanguage({ syntax: astGrepMatcher() })`) when it is installed;
@@ -279,14 +279,17 @@ its codec.** `readManifestFile` reads `architecture.yaml`/`.yml`/`.json` through
 (YAML 1.2 core schema, merge keys on, unknown tags refused) and `.mjs` through `import()`; both
 hosts discover the file by name in that order and refuse a repository holding two. `defs`/`use`
 are expanded on the raw value before decoding (`manifest/expand.ts`), so they work in every form.
-The JSON Schemas are emitted by `pnpm run schema:manifest`. `architecture.schema.json` is the
+**The published JSON Schemas are the Rust engine's**, in `schema/` at the root, which is what the
+docs site copies to `/schema/` at build (see "Rust workspace"). The TypeScript codecs still pin their
+own in `packages/core/schema/` until they are deleted (#279), emitted by `pnpm run
+schema:manifest`; those are published nowhere on the site. Of them, `architecture.schema.json` is the
 _composed_ one — the core's keys generated together with those of every family the bin loads, which
 today is `campaigns` — so the test that pins it lives in `packages/campaigns/src/manifest/
 json-schema.test.ts`, the one place that can see both codecs; the core's own
 `manifest/json-schema.test.ts` covers its half and the mechanics every key shares.
 `architecture-node.schema.json` is one node of the tree, which no family extends, so it stays the
-core's alone. Either test fails when a committed file is behind the codec — so a change to the manifest schema is followed by regenerating them,
-and the docs site copies both to `/schema/` at build. Decode errors name a line through the
+core's alone. Either test fails when a committed file is behind the codec — so a change to the manifest schema is followed by regenerating them.
+Decode errors name a line through the
 locator the YAML reader hands `loadPolicy`; a module manifest gets the path only.
 
 **The manifest may be split with `include`, and this repository's is.** `{ include: <path> }`
@@ -586,12 +589,18 @@ still the oracle, and what follows here still holds.
 - **The `cargo` family is the one thing a manifest may say that only the Rust engine reads**
   (ADR 3, "The cargo family"): a top-level `cargo` and a `cargo` on a tree node, over the
   workspace's `Cargo.toml` files. The npm packages refuse both, and
-  `e2e/src/scenarios/cargo.test.ts` pins each side. Its schemas are in
-  `crates/goodbones-cargo/schema/`, derived from the published TypeScript ones, so a change to
-  either under `packages/core/schema/` is followed by `UPDATE_SCHEMA=1 cargo test -p
-goodbones-cargo --test schema`. A family adds a field to a tree node through
-  `ManifestExtension::node_fields`, and the CLI's verbs share `evaluation.rs`, which is where a
+  `e2e/src/scenarios/cargo.test.ts` pins each side. A family states its top-level keys through
+  `ManifestExtension::manifest_fields` and adds a field to a tree node through `node_fields`, and the CLI's verbs share `evaluation.rs`, which is where a
   family's findings join the tree's.
+- **The published JSON Schemas are written from the Rust codecs**, to `schema/`:
+  `architecture.schema.json` (the core's keys and every family's), `architecture-node.schema.json`
+  (a file the manifest includes) and `conformance.schema.json`. The manifest's `Schema` is the one
+  the decoder checks with; what an editor shows for a field is `described("…", schema)` in it. The
+  snapshot's is `policy/domain/snapshot_schema.rs`, which a test holds to the struct that is
+  printed. A change to any of them is followed by
+  `UPDATE_SCHEMA=1 cargo test -p goodbones-cli schema_tests`; `goodbones-cli/src/schema_tests.rs`
+  fails while a committed file is behind. A family joins them by joining `families` in the CLI's `composition.rs`. Until #279 the same tests
+  hold these files to `packages/core/schema/`, but for the differences listed there.
 - **A `fn` module and a `.mjs` manifest run in `goodbones-js`**, an embedded QuickJS with no
   file, network or clock, bounded by `crates/goodbones-js/src/bounds.rs`. What it refuses that
   Node accepts is listed in ADR 3, "The JavaScript sandbox". `rquickjs` is compiled from C, so a

@@ -52,7 +52,7 @@ vitest.config.*.timestamp*
 # Astro
 .astro
 website/dist
-# Copied from packages/core/schema by scripts/sync-manifest-schema.mjs at build.
+# Copied from schema/ by scripts/sync-manifest-schema.mjs at build.
 website/public/schema
 
 # Written by Verdaccio the first time someone registers a throwaway user against

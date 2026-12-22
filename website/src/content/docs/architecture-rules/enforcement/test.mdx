@@ -42,17 +42,24 @@ goodbones test policy/*.test.yaml     # or the files you name
 No file named in an expectation has to exist. The policy's own rules judge each one, and nothing is
 walked, so it takes no roots.
 
+What could only pass by mistake is refused, with the reason: a path written with one of the manifest's
+aliases, a source file `check` would never read (one in `dist/`, say), a misspelled builtin.
+
 ## Imports
 
-| Field    | Meaning                                                                                                                                     |
-| -------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| `name`   | What is expected, in words. A failure prints it. Required.                                                                                  |
-| `from`   | The importing file, relative to the repository. Required.                                                                                   |
-| `to`     | A file, `{ external: <package> }` or `{ builtin: <name> }`. Required.                                                                       |
-| `expect` | `refused`: at least one rule refuses it. `allowed`: none does. Required.                                                                    |
-| `by`     | The rule that has to be among those refusing, by the `ruleName` `check --json` prints.                                                      |
-| `symbol` | A name taken across the import, for the [`exports`](/goodbones/architecture-rules/manifest/exports/) rules. Without one they are not asked. |
-| `kind`   | How `symbol` is taken: `named` (the default), `default` or `namespace`.                                                                     |
+| Field    | Meaning                                                                                                                                                               |
+| -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `name`   | What is expected, in words. A failure prints it. Required.                                                                                                            |
+| `from`   | The importing file, relative to the repository. Required.                                                                                                             |
+| `to`     | A file, `{ external: <package> }` or `{ builtin: <name> }`. Required.                                                                                                 |
+| `expect` | `refused`: at least one rule refuses it. `allowed`: none does, and one names the importing file. Required.                                                            |
+| `by`     | The rule that has to be among those refusing, by the `ruleName` `check --json` prints.                                                                                |
+| `symbol` | A name taken across the import, for the [`exports`](/goodbones/architecture-rules/manifest/exports/) rules. Without one they are not asked.                           |
+| `kind`   | How `symbol` is taken: `named`, `default` or `namespace`. Left out, it follows from the symbol: `*` is `namespace`, `default` is `default`, and any other is `named`. |
+
+A file is written out from the repository's root. A package or a builtin is not: `to: express` is
+refused, and `to: { external: express }` is meant. A package that is in this repository is a file too,
+since an import of it resolves to one.
 
 An `external` package is taken to be in pnpm's store. In a hoisted install, write its path out
 instead: `to: node_modules/effect/dist/Effect.js`. In Rust, a `builtin` is a crate the compiler ships,
@@ -69,11 +76,15 @@ files it imports. `files` lists files that are in the graph whether or not an ed
 
 ```
   architecture.test.yaml:3  the domain reaches the server
-      expected refused by domain/imports; allowed by every rule over the file: domain/imports
+      expected refused by domain/imports; allowed by every rule asked: domain/imports
 ```
 
 The exit code is `1`. With `--json` the report is one object: `files`, `total`, `failed`, and an
-entry for each expectation with `expected`, `actual`, `holds`, `refusedBy` and `selectedBy`.
+entry for each expectation with `expected`, `actual`, `holds`, `refusedBy`, `selectedBy` and
+`vacuous`.
+
+An `allowed` that no rule has a say in fails too, and is marked `vacuous`: a misspelled `from` would
+otherwise pass.
 
 ## Writing good ones
 

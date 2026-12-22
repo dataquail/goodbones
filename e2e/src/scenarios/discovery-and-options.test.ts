@@ -42,7 +42,7 @@ describe("discovery and options", { concurrent: false }, () => {
     expect(missing.code).toBe(1);
     expect(missing.stdout).toBe("");
     expect(missing.stderr).toContain("no architecture manifest found");
-    expect(missing.stderr).toContain("architecture init");
+    expect(missing.stderr).toContain("goodbones init");
   });
 
   it("walks the roots it is given, and a file as a root is that file", () => {

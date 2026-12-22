@@ -21,7 +21,7 @@ pub fn snapshot_json_schema() -> Value {
     output_json_schema(
         SNAPSHOT_SCHEMA_ID,
         "Conformance snapshot",
-        "How far a repository's tree is from its architecture manifest, as `architecture conformance --json` reports it. See https://dataquail.github.io/goodbones/architecture-rules/enforcement/conformance/.",
+        "How far a repository's tree is from its architecture manifest, as `goodbones conformance --json` reports it. See https://dataquail.github.io/goodbones/architecture-rules/enforcement/conformance/.",
         &snapshot_schema(),
     )
 }

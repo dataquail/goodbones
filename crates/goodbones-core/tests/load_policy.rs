@@ -199,7 +199,7 @@ fn names_the_language_and_the_scope_when_a_source_probe_reads_as_nothing() {
     let languages: Vec<&dyn Language> = vec![&language];
     assert_eq!(
         refusal(load(&manifest(PORT_RULE, ""), &languages)),
-        "/repo/architecture.yaml: these rules do not report their own probe, so they enforce nothing: svc/domain/members-0 — probe parsed by go, selected by the scope \"^svc/\". Fix the rule or its probe — a rule that cannot flag a violation it was written for is worse than no rule. A probe with a source snippet fails when the parser reads no site of that name out of it; `architecture facts` shows what the parser reads."
+        "/repo/architecture.yaml: these rules do not report their own probe, so they enforce nothing: svc/domain/members-0 — probe parsed by go, selected by the scope \"^svc/\". Fix the rule or its probe — a rule that cannot flag a violation it was written for is worse than no rule. A probe with a source snippet fails when the parser reads no site of that name out of it; `goodbones facts` shows what the parser reads."
     );
 }
 

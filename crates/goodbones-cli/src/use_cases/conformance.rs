@@ -1,4 +1,4 @@
-//! `architecture conformance`: the tree measured against the manifest, which never fails.
+//! `goodbones conformance`: the tree measured against the manifest, which never fails.
 
 use goodbones_core::modules::baseline::domain::ports::BaselineRepository;
 use goodbones_core::modules::policy::domain::check::ReportInput;

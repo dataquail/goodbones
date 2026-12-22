@@ -47,7 +47,7 @@ fn difference(root: &Path, now: &str, run: &mut Value) -> Option<String> {
         .iter()
         .map(|one| one.as_str().unwrap().to_owned())
         .collect();
-    let done = Command::new(env!("CARGO_BIN_EXE_architecture"))
+    let done = Command::new(env!("CARGO_BIN_EXE_goodbones"))
         .args(&args)
         .current_dir(root)
         .env("ARCHITECTURE_NOW", now)

@@ -1,4 +1,4 @@
-//! `architecture check`: every finding, held to the baseline, the ledgers, the floors and the
+//! `goodbones check`: every finding, held to the baseline, the ledgers, the floors and the
 //! ceilings.
 
 use goodbones_campaigns::modules::ledgers::domain::services::campaign_report::CampaignReport;

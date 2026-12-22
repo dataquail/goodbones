@@ -29,7 +29,7 @@
               "src"
             ],
             "status": 1,
-            "stdout": "\n3 files, 0 violations\n\ncampaign no-throw: 1 sector in an objective's window that no ledger has seen. Record them before they count as growth:\n  throws · scope  (4 hits)\n\n  architecture objectives clear no-throw\n\ncampaign legacy: 2 sectors in an objective's window that no ledger has seen. Record them before they count as growth:\n  out · scope  (1 hit)\n  declared · scope  (2 hits)\n\n  architecture objectives clear legacy\n",
+            "stdout": "\n3 files, 0 violations\n\ncampaign no-throw: 1 sector in an objective's window that no ledger has seen. Record them before they count as growth:\n  throws · scope  (4 hits)\n\n  goodbones objectives clear no-throw\n\ncampaign legacy: 2 sectors in an objective's window that no ledger has seen. Record them before they count as growth:\n  out · scope  (1 hit)\n  declared · scope  (2 hits)\n\n  goodbones objectives clear legacy\n",
             "stderr": "\ncampaign no-throw has no ledger\n"
           },
           {
@@ -179,7 +179,7 @@
               "src"
             ],
             "status": 1,
-            "stdout": "\n4 files, 0 violations\n\ncampaign no-throw: 1 new hit the ledger does not carry. Fix them, or record why the count may rise:\n  throws · scope · src/c.ts#c#3c7b0d03\n      src/c.ts: Dig.\n\n  architecture objectives concede no-throw --reason \"<why>\"\n\ncampaign legacy: 1 new hit the ledger does not carry. Fix them, or record why the count may rise:\n  declared · scope · src/c.ts#c\n      src/c.ts: Dig.\n\n  architecture objectives concede legacy --reason \"<why>\"\n",
+            "stdout": "\n4 files, 0 violations\n\ncampaign no-throw: 1 new hit the ledger does not carry. Fix them, or record why the count may rise:\n  throws · scope · src/c.ts#c#3c7b0d03\n      src/c.ts: Dig.\n\n  goodbones objectives concede no-throw --reason \"<why>\"\n\ncampaign legacy: 1 new hit the ledger does not carry. Fix them, or record why the count may rise:\n  declared · scope · src/c.ts#c\n      src/c.ts: Dig.\n\n  goodbones objectives concede legacy --reason \"<why>\"\n",
             "stderr": "\nunrecorded campaign growth\n"
           },
           {
@@ -236,7 +236,7 @@
               "src"
             ],
             "status": 1,
-            "stdout": "\n4 files, 0 violations\n\ncampaign legacy: 1 new hit the ledger does not carry. Fix them, or record why the count may rise:\n  declared · scope · src/c.ts#c\n      src/c.ts: Dig.\n\n  architecture objectives concede legacy --reason \"<why>\"\n",
+            "stdout": "\n4 files, 0 violations\n\ncampaign legacy: 1 new hit the ledger does not carry. Fix them, or record why the count may rise:\n  declared · scope · src/c.ts#c\n      src/c.ts: Dig.\n\n  goodbones objectives concede legacy --reason \"<why>\"\n",
             "stderr": "\nunrecorded campaign growth\n"
           },
           {
@@ -330,7 +330,7 @@
               "src"
             ],
             "status": 1,
-            "stdout": "\n4 files, 0 violations\n\ncampaign no-throw: 2 ledger entries no longer fire, or fire past their window. The code was fixed, or the sector moved on; clear them:\n  throws · scope · src/a.ts#g#447d5832\n  throws · scope · src/a.ts#g#447d5832~2\n\n  architecture objectives clear no-throw\n\ncampaign legacy: 1 new hit the ledger does not carry. Fix them, or record why the count may rise:\n  declared · scope · src/a.ts#h\n      src/a.ts: Dig.\n\n  architecture objectives concede legacy --reason \"<why>\"\n\ncampaign legacy: 2 ledger entries no longer fire, or fire past their window. The code was fixed, or the sector moved on; clear them:\n  declared · scope · src/a.ts#f\n  declared · scope · src/a.ts#g\n\n  architecture objectives clear legacy\n",
+            "stdout": "\n4 files, 0 violations\n\ncampaign no-throw: 2 ledger entries no longer fire, or fire past their window. The code was fixed, or the sector moved on; clear them:\n  throws · scope · src/a.ts#g#447d5832\n  throws · scope · src/a.ts#g#447d5832~2\n\n  goodbones objectives clear no-throw\n\ncampaign legacy: 1 new hit the ledger does not carry. Fix them, or record why the count may rise:\n  declared · scope · src/a.ts#h\n      src/a.ts: Dig.\n\n  goodbones objectives concede legacy --reason \"<why>\"\n\ncampaign legacy: 2 ledger entries no longer fire, or fire past their window. The code was fixed, or the sector moved on; clear them:\n  declared · scope · src/a.ts#f\n  declared · scope · src/a.ts#g\n\n  goodbones objectives clear legacy\n",
             "stderr": "\nstale ledger entries\n"
           },
           {
@@ -378,7 +378,7 @@
               "src"
             ],
             "status": 1,
-            "stdout": "\n4 files, 0 violations\n\ncampaign legacy: 1 new hit the ledger does not carry. Fix them, or record why the count may rise:\n  declared · scope · src/a.ts#h\n      src/a.ts: Dig.\n\n  architecture objectives concede legacy --reason \"<why>\"\n",
+            "stdout": "\n4 files, 0 violations\n\ncampaign legacy: 1 new hit the ledger does not carry. Fix them, or record why the count may rise:\n  declared · scope · src/a.ts#h\n      src/a.ts: Dig.\n\n  goodbones objectives concede legacy --reason \"<why>\"\n",
             "stderr": "\nunrecorded campaign growth\n"
           },
           {
@@ -423,7 +423,7 @@
               "src"
             ],
             "status": 1,
-            "stdout": "\n4 files, 0 violations\n\ncampaign legacy: 1 new hit the ledger does not carry. Fix them, or record why the count may rise:\n  declared · scope · src/a.ts#h\n      src/a.ts: Dig.\n\n  architecture objectives concede legacy --reason \"<why>\"\n\nnotice: campaign legacy has stalled — nothing has left a ledger, and no sector has been attested or noted, within its staleAfter.\n",
+            "stdout": "\n4 files, 0 violations\n\ncampaign legacy: 1 new hit the ledger does not carry. Fix them, or record why the count may rise:\n  declared · scope · src/a.ts#h\n      src/a.ts: Dig.\n\n  goodbones objectives concede legacy --reason \"<why>\"\n\nnotice: campaign legacy has stalled — nothing has left a ledger, and no sector has been attested or noted, within its staleAfter.\n",
             "stderr": "\nunrecorded campaign growth\n"
           },
           {
@@ -468,7 +468,7 @@
               "src"
             ],
             "status": 1,
-            "stdout": "\n4 files, 0 violations\n\nnotice: campaign no-throw has stalled — nothing has left a ledger, and no sector has been attested or noted, within its staleAfter.\n\ncampaign legacy: 1 new hit the ledger does not carry. Fix them, or record why the count may rise:\n  declared · scope · src/a.ts#h\n      src/a.ts: Dig.\n\n  architecture objectives concede legacy --reason \"<why>\"\n\nnotice: campaign legacy has stalled — nothing has left a ledger, and no sector has been attested or noted, within its staleAfter.\n",
+            "stdout": "\n4 files, 0 violations\n\nnotice: campaign no-throw has stalled — nothing has left a ledger, and no sector has been attested or noted, within its staleAfter.\n\ncampaign legacy: 1 new hit the ledger does not carry. Fix them, or record why the count may rise:\n  declared · scope · src/a.ts#h\n      src/a.ts: Dig.\n\n  goodbones objectives concede legacy --reason \"<why>\"\n\nnotice: campaign legacy has stalled — nothing has left a ledger, and no sector has been attested or noted, within its staleAfter.\n",
             "stderr": "\nunrecorded campaign growth\n"
           },
           {
@@ -515,7 +515,7 @@
               "src"
             ],
             "status": 1,
-            "stdout": "\n4 files, 0 violations\n\ncampaign no-throw: a ledger does not add up (holdouts ≠ initial + conceded − cleared − closed; for a scalar, recorded ≠ initial + risen − improved). The ledger was edited by hand; restore it, or record the change with `objectives concede`.\n\nnotice: campaign no-throw has stalled — nothing has left a ledger, and no sector has been attested or noted, within its staleAfter.\n\ncampaign legacy: 1 new hit the ledger does not carry. Fix them, or record why the count may rise:\n  declared · scope · src/a.ts#h\n      src/a.ts: Dig.\n\n  architecture objectives concede legacy --reason \"<why>\"\n\nnotice: campaign legacy has stalled — nothing has left a ledger, and no sector has been attested or noted, within its staleAfter.\n",
+            "stdout": "\n4 files, 0 violations\n\ncampaign no-throw: a ledger does not add up (holdouts ≠ initial + conceded − cleared − closed; for a scalar, recorded ≠ initial + risen − improved). The ledger was edited by hand; restore it, or record the change with `objectives concede`.\n\nnotice: campaign no-throw has stalled — nothing has left a ledger, and no sector has been attested or noted, within its staleAfter.\n\ncampaign legacy: 1 new hit the ledger does not carry. Fix them, or record why the count may rise:\n  declared · scope · src/a.ts#h\n      src/a.ts: Dig.\n\n  goodbones objectives concede legacy --reason \"<why>\"\n\nnotice: campaign legacy has stalled — nothing has left a ledger, and no sector has been attested or noted, within its staleAfter.\n",
             "stderr": "\nledger arithmetic does not hold\n"
           },
           {
@@ -629,7 +629,7 @@
               "src"
             ],
             "status": 1,
-            "stdout": "\n8 files, 0 violations\n\ncampaign billing-ddd: 5 sectors in an objective's window that no ledger has seen. Record them before they count as growth:\n  no-io · billing  (1 hit)\n  no-io · legacy  (1 hit)\n  no-knex · orders  (1 hit)\n  has-migration · orders  (1 hit)\n  has-flag · Zed  (1 hit)\n\n  architecture objectives clear billing-ddd\n",
+            "stdout": "\n8 files, 0 violations\n\ncampaign billing-ddd: 5 sectors in an objective's window that no ledger has seen. Record them before they count as growth:\n  no-io · billing  (1 hit)\n  no-io · legacy  (1 hit)\n  no-knex · orders  (1 hit)\n  has-migration · orders  (1 hit)\n  has-flag · Zed  (1 hit)\n\n  goodbones objectives clear billing-ddd\n",
             "stderr": "\ncampaign billing-ddd has no ledger\n"
           },
           {
@@ -801,7 +801,7 @@
               "src"
             ],
             "status": 1,
-            "stdout": "\n8 files, 0 violations\n\ncampaign billing-ddd: billing (at repository) entered a window since the last clear, and its objectives have no ledger entries for it yet. Record what is there before it counts as growth:\n  no-knex · billing  (0 hits)\n  has-migration · billing  (1 hit)\n\n  architecture objectives clear billing-ddd\n\ncampaign billing-ddd: 1 ledger entry no longer fire, or fire past their window. The code was fixed, or the sector moved on; clear them:\n  no-io · billing · read.ts#r#fac8294c\n\n  architecture objectives clear billing-ddd\n",
+            "stdout": "\n8 files, 0 violations\n\ncampaign billing-ddd: billing (at repository) entered a window since the last clear, and its objectives have no ledger entries for it yet. Record what is there before it counts as growth:\n  no-knex · billing  (0 hits)\n  has-migration · billing  (1 hit)\n\n  goodbones objectives clear billing-ddd\n\ncampaign billing-ddd: 1 ledger entry no longer fire, or fire past their window. The code was fixed, or the sector moved on; clear them:\n  no-io · billing · read.ts#r#fac8294c\n\n  goodbones objectives clear billing-ddd\n",
             "stderr": "\nstale ledger entries\n"
           },
           {
@@ -852,7 +852,7 @@
               "src"
             ],
             "status": 1,
-            "stdout": "\n9 files, 0 violations\n\ncampaign billing-ddd: 1 ledger entry no longer fire, or fire past their window. The code was fixed, or the sector moved on; clear them:\n  has-flag · Zed · ~\n\n  architecture objectives clear billing-ddd\n",
+            "stdout": "\n9 files, 0 violations\n\ncampaign billing-ddd: 1 ledger entry no longer fire, or fire past their window. The code was fixed, or the sector moved on; clear them:\n  has-flag · Zed · ~\n\n  goodbones objectives clear billing-ddd\n",
             "stderr": "\nstale ledger entries\n"
           },
           {
@@ -929,7 +929,7 @@
               "src"
             ],
             "status": 0,
-            "stdout": "src/Zed/flag.ts\n\n  may import: anything (no tier above this file states an allowlist)\n\n  may not import:\n    (nothing beyond the allowlist above)\n\n  lives in: a folder no rule governs\n\n  campaigns:\n    campaign/billing-ddd: sector Zed — phase backfilled (4 of 6, attested), reached backfilled\n      intent: rows copied\n      attested, not detected: architecture campaigns attest Zed backfilled --reason \"…\" --campaign billing-ddd\n      in window: no-io, no-knex, has-migration, has-flag\n      campaign/billing-ddd/no-io — No readFileSync($$$). (match; no hit)\n          ✗ syntax {\"pattern\":\"readFileSync($$$)\"} (0)\n      campaign/billing-ddd/no-knex — No knex($$$). (match; no hit)\n          ✗ syntax {\"pattern\":\"knex($$$)\"} (0)\n      campaign/billing-ddd/has-migration — Dig. (sector; no hit)\n          ✗ path /\\/migrations\\//\n      campaign/billing-ddd/has-flag — Dig. (sector; fires here)\n          ✓ content /flags\\.dualWrite/\n      campaign/billing-ddd/no-flag — Dig. (file; fires here)\n          ✓ content /flags\\.dualWrite/\n",
+            "stdout": "src/Zed/flag.ts\n\n  may import: anything (no tier above this file states an allowlist)\n\n  may not import:\n    (nothing beyond the allowlist above)\n\n  lives in: a folder no rule governs\n\n  campaigns:\n    campaign/billing-ddd: sector Zed — phase backfilled (4 of 6, attested), reached backfilled\n      intent: rows copied\n      attested, not detected: goodbones campaigns attest Zed backfilled --reason \"…\" --campaign billing-ddd\n      in window: no-io, no-knex, has-migration, has-flag\n      campaign/billing-ddd/no-io — No readFileSync($$$). (match; no hit)\n          ✗ syntax {\"pattern\":\"readFileSync($$$)\"} (0)\n      campaign/billing-ddd/no-knex — No knex($$$). (match; no hit)\n          ✗ syntax {\"pattern\":\"knex($$$)\"} (0)\n      campaign/billing-ddd/has-migration — Dig. (sector; no hit)\n          ✗ path /\\/migrations\\//\n      campaign/billing-ddd/has-flag — Dig. (sector; fires here)\n          ✓ content /flags\\.dualWrite/\n      campaign/billing-ddd/no-flag — Dig. (file; fires here)\n          ✓ content /flags\\.dualWrite/\n",
             "stderr": ""
           }
         ]
@@ -1124,7 +1124,7 @@
               "src"
             ],
             "status": 1,
-            "stdout": "\n10 files, 0 violations\n\ncampaign billing-ddd: 1 new hit the ledger does not carry. Fix them, or record why the count may rise:\n  no-io · Zed · io.ts#r#fac8294c\n      src/Zed/io.ts: Dig.\n\n  architecture objectives concede billing-ddd --reason \"<why>\"\n",
+            "stdout": "\n10 files, 0 violations\n\ncampaign billing-ddd: 1 new hit the ledger does not carry. Fix them, or record why the count may rise:\n  no-io · Zed · io.ts#r#fac8294c\n      src/Zed/io.ts: Dig.\n\n  goodbones objectives concede billing-ddd --reason \"<why>\"\n",
             "stderr": "\nunrecorded campaign growth\n"
           },
           {
@@ -1240,7 +1240,7 @@
               "src"
             ],
             "status": 1,
-            "stdout": "\n12 files, 0 violations\n\ncampaign billing-ddd: new (at domain) entered a window since the last clear, and its objectives have no ledger entries for it yet. Record what is there before it counts as growth:\n  no-io · new  (1 hit)\n\n  architecture objectives clear billing-ddd\n",
+            "stdout": "\n12 files, 0 violations\n\ncampaign billing-ddd: new (at domain) entered a window since the last clear, and its objectives have no ledger entries for it yet. Record what is there before it counts as growth:\n  no-io · new  (1 hit)\n\n  goodbones objectives clear billing-ddd\n",
             "stderr": "\ncampaign billing-ddd: new (at domain) entered a window no ledger has recorded\n"
           },
           {
@@ -1290,7 +1290,7 @@
               "src"
             ],
             "status": 1,
-            "stdout": "\n8 files, 0 violations\n\ncampaign billing-ddd: 2 ledger entries no longer fire, or fire past their window. The code was fixed, or the sector moved on; clear them:\n  no-knex · orders · repo.ts#r#56811a4b\n  has-migration · orders · ~\n\n  architecture objectives clear billing-ddd\n",
+            "stdout": "\n8 files, 0 violations\n\ncampaign billing-ddd: 2 ledger entries no longer fire, or fire past their window. The code was fixed, or the sector moved on; clear them:\n  no-knex · orders · repo.ts#r#56811a4b\n  has-migration · orders · ~\n\n  goodbones objectives clear billing-ddd\n",
             "stderr": "\nstale ledger entries\n"
           },
           {
@@ -1337,7 +1337,7 @@
               "src"
             ],
             "status": 1,
-            "stdout": "\n8 files, 0 violations\n\ncampaign billing-ddd: 1 defined phase changed since the last clear with no concession: repository. Add a `concessions` entry to the phase with a reason and a date, then run `objectives clear`.\n\ncampaign billing-ddd: billing (at dual-write) entered a window since the last clear, and its objectives have no ledger entries for it yet. Record what is there before it counts as growth:\n  has-flag · billing  (1 hit)\n\n  architecture objectives clear billing-ddd\n\ncampaign billing-ddd: 1 ledger entry no longer fire, or fire past their window. The code was fixed, or the sector moved on; clear them:\n  no-knex · orders · repo.ts#r#56811a4b\n\n  architecture objectives clear billing-ddd\n",
+            "stdout": "\n8 files, 0 violations\n\ncampaign billing-ddd: 1 defined phase changed since the last clear with no concession: repository. Add a `concessions` entry to the phase with a reason and a date, then run `objectives clear`.\n\ncampaign billing-ddd: billing (at dual-write) entered a window since the last clear, and its objectives have no ledger entries for it yet. Record what is there before it counts as growth:\n  has-flag · billing  (1 hit)\n\n  goodbones objectives clear billing-ddd\n\ncampaign billing-ddd: 1 ledger entry no longer fire, or fire past their window. The code was fixed, or the sector moved on; clear them:\n  no-knex · orders · repo.ts#r#56811a4b\n\n  goodbones objectives clear billing-ddd\n",
             "stderr": "\ncampaign billing-ddd: a defined phase changed without a concession\n"
           },
           {
@@ -1384,7 +1384,7 @@
               "src"
             ],
             "status": 1,
-            "stdout": "\n8 files, 0 violations\n\ncampaign billing-ddd: billing (at dual-write) entered a window since the last clear, and its objectives have no ledger entries for it yet. Record what is there before it counts as growth:\n  has-flag · billing  (1 hit)\n\n  architecture objectives clear billing-ddd\n\ncampaign billing-ddd: 1 ledger entry no longer fire, or fire past their window. The code was fixed, or the sector moved on; clear them:\n  no-knex · orders · repo.ts#r#56811a4b\n\n  architecture objectives clear billing-ddd\n\nnotice: campaign billing-ddd: plan changed — repository (receipted; the next clear re-baselines the sectors in window).\n",
+            "stdout": "\n8 files, 0 violations\n\ncampaign billing-ddd: billing (at dual-write) entered a window since the last clear, and its objectives have no ledger entries for it yet. Record what is there before it counts as growth:\n  has-flag · billing  (1 hit)\n\n  goodbones objectives clear billing-ddd\n\ncampaign billing-ddd: 1 ledger entry no longer fire, or fire past their window. The code was fixed, or the sector moved on; clear them:\n  no-knex · orders · repo.ts#r#56811a4b\n\n  goodbones objectives clear billing-ddd\n\nnotice: campaign billing-ddd: plan changed — repository (receipted; the next clear re-baselines the sectors in window).\n",
             "stderr": "\nstale ledger entries\n"
           },
           {
@@ -1431,7 +1431,7 @@
               "src"
             ],
             "status": 1,
-            "stdout": "\n8 files, 0 violations\n\ncampaign billing-ddd: 1 defined phase changed since the last clear with no concession: domain. Add a `concessions` entry to the phase with a reason and a date, then run `objectives clear`.\n\ncampaign billing-ddd: legacy (at repository) entered a window since the last clear, and its objectives have no ledger entries for it yet. Record what is there before it counts as growth:\n  no-knex · legacy  (0 hits)\n  has-migration · legacy  (1 hit)\n\n  architecture objectives clear billing-ddd\n\ncampaign billing-ddd: 2 ledger entries no longer fire, or fire past their window. The code was fixed, or the sector moved on; clear them:\n  no-knex · orders · repo.ts#r#56811a4b\n  has-migration · orders · ~\n\n  architecture objectives clear billing-ddd\n",
+            "stdout": "\n8 files, 0 violations\n\ncampaign billing-ddd: 1 defined phase changed since the last clear with no concession: domain. Add a `concessions` entry to the phase with a reason and a date, then run `objectives clear`.\n\ncampaign billing-ddd: legacy (at repository) entered a window since the last clear, and its objectives have no ledger entries for it yet. Record what is there before it counts as growth:\n  no-knex · legacy  (0 hits)\n  has-migration · legacy  (1 hit)\n\n  goodbones objectives clear billing-ddd\n\ncampaign billing-ddd: 2 ledger entries no longer fire, or fire past their window. The code was fixed, or the sector moved on; clear them:\n  no-knex · orders · repo.ts#r#56811a4b\n  has-migration · orders · ~\n\n  goodbones objectives clear billing-ddd\n",
             "stderr": "\ncampaign billing-ddd: a defined phase changed without a concession\n"
           },
           {
@@ -1479,7 +1479,7 @@
               "src"
             ],
             "status": 1,
-            "stdout": "\n8 files, 0 violations\n\ncampaign billing-ddd: 5 defined phases changed since the last clear with no concession: domain, repository, dual-write, backfilled, cutover. Add a `concessions` entry to the phase with a reason and a date, then run `objectives clear`.\n\ncampaign billing-ddd: 2 ledger entries no longer fire, or fire past their window. The code was fixed, or the sector moved on; clear them:\n  no-knex · orders · repo.ts#r#56811a4b\n  has-migration · orders · ~\n\n  architecture objectives clear billing-ddd\n\nnotice: campaign billing-ddd: plan refined — aggregates.\n",
+            "stdout": "\n8 files, 0 violations\n\ncampaign billing-ddd: 5 defined phases changed since the last clear with no concession: domain, repository, dual-write, backfilled, cutover. Add a `concessions` entry to the phase with a reason and a date, then run `objectives clear`.\n\ncampaign billing-ddd: 2 ledger entries no longer fire, or fire past their window. The code was fixed, or the sector moved on; clear them:\n  no-knex · orders · repo.ts#r#56811a4b\n  has-migration · orders · ~\n\n  goodbones objectives clear billing-ddd\n\nnotice: campaign billing-ddd: plan refined — aggregates.\n",
             "stderr": "\ncampaign billing-ddd: a defined phase changed without a concession\n"
           },
           {
@@ -1535,7 +1535,7 @@
               "src"
             ],
             "status": 1,
-            "stdout": "\n3 files, 0 violations\n\ncampaign shared: 2 sectors in an objective's window that no ledger has seen. Record them before they count as growth:\n  shared-clean · shared  (2 hits)\n  lines · shared  (measures 2)\n\n  architecture objectives clear shared\n",
+            "stdout": "\n3 files, 0 violations\n\ncampaign shared: 2 sectors in an objective's window that no ledger has seen. Record them before they count as growth:\n  shared-clean · shared  (2 hits)\n  lines · shared  (measures 2)\n\n  goodbones objectives clear shared\n",
             "stderr": "\ncampaign shared has no ledger\n"
           },
           {
@@ -1674,7 +1674,7 @@
               "src"
             ],
             "status": 1,
-            "stdout": "\n4 files, 0 violations\n\ncampaign shared: 1 new hit the ledger does not carry. Fix them, or record why the count may rise:\n  shared-clean · shared · src/kit/b.ts##3c7b0d03\n      src/kit/b.ts: Dig.\n\n  architecture objectives concede shared --reason \"<why>\"\n\ncampaign shared: 1 ledger entry no longer fire, or fire past their window. The code was fixed, or the sector moved on; clear them:\n  lines · shared · measured 3, recorded 2 — measured, not held\n\n  architecture objectives clear shared\n",
+            "stdout": "\n4 files, 0 violations\n\ncampaign shared: 1 new hit the ledger does not carry. Fix them, or record why the count may rise:\n  shared-clean · shared · src/kit/b.ts##3c7b0d03\n      src/kit/b.ts: Dig.\n\n  goodbones objectives concede shared --reason \"<why>\"\n\ncampaign shared: 1 ledger entry no longer fire, or fire past their window. The code was fixed, or the sector moved on; clear them:\n  lines · shared · measured 3, recorded 2 — measured, not held\n\n  goodbones objectives clear shared\n",
             "stderr": "\nstale ledger entries\n"
           },
           {
@@ -1804,7 +1804,7 @@
               "src"
             ],
             "status": 1,
-            "stdout": "\n4 files, 0 violations\n\ncampaign shrink: 5 sectors in an objective's window that no ledger has seen. Record them before they count as growth:\n  lines · a  (measures 9)\n  lines · b  (measures 3)\n  density · a  (measures 45)\n  density · b  (measures 15)\n  services · b  (1 hit)\n\n  architecture objectives clear shrink\n\ncampaign wiring: 1 sector in an objective's window that no ledger has seen. Record them before they count as growth:\n  wired · scope  (measures 4)\n\n  architecture objectives clear wiring\n",
+            "stdout": "\n4 files, 0 violations\n\ncampaign shrink: 5 sectors in an objective's window that no ledger has seen. Record them before they count as growth:\n  lines · a  (measures 9)\n  lines · b  (measures 3)\n  density · a  (measures 45)\n  density · b  (measures 15)\n  services · b  (1 hit)\n\n  goodbones objectives clear shrink\n\ncampaign wiring: 1 sector in an objective's window that no ledger has seen. Record them before they count as growth:\n  wired · scope  (measures 4)\n\n  goodbones objectives clear wiring\n",
             "stderr": "\ncampaign shrink has no ledger\n"
           },
           {
@@ -1946,7 +1946,7 @@
               "src"
             ],
             "status": 1,
-            "stdout": "\n4 files, 0 violations\n\ncampaign shrink: 1 ledger entry no longer fire, or fire past their window. The code was fixed, or the sector moved on; clear them:\n  density · a · measured 50, recorded 45\n\n  architecture objectives clear shrink\n",
+            "stdout": "\n4 files, 0 violations\n\ncampaign shrink: 1 ledger entry no longer fire, or fire past their window. The code was fixed, or the sector moved on; clear them:\n  density · a · measured 50, recorded 45\n\n  goodbones objectives clear shrink\n",
             "stderr": "\nstale ledger entries\n"
           },
           {
@@ -1994,7 +1994,7 @@
               "src"
             ],
             "status": 1,
-            "stdout": "\n4 files, 0 violations\n\ncampaign shrink: 1 new hit the ledger does not carry. Fix them, or record why the count may rise:\n  lines · a · measured 13, recorded 9\n\n  architecture objectives concede shrink --reason \"<why>\"\n\ncampaign shrink: 3 ledger entries no longer fire, or fire past their window. The code was fixed, or the sector moved on; clear them:\n  lines · b · measured 7, recorded 3 — a rise its phase grows\n  density · a · measured 65, recorded 45\n  density · b · measured 35, recorded 15\n\n  architecture objectives clear shrink\n",
+            "stdout": "\n4 files, 0 violations\n\ncampaign shrink: 1 new hit the ledger does not carry. Fix them, or record why the count may rise:\n  lines · a · measured 13, recorded 9\n\n  goodbones objectives concede shrink --reason \"<why>\"\n\ncampaign shrink: 3 ledger entries no longer fire, or fire past their window. The code was fixed, or the sector moved on; clear them:\n  lines · b · measured 7, recorded 3 — a rise its phase grows\n  density · a · measured 65, recorded 45\n  density · b · measured 35, recorded 15\n\n  goodbones objectives clear shrink\n",
             "stderr": "\nstale ledger entries\n"
           },
           {
@@ -2041,7 +2041,7 @@
               "src"
             ],
             "status": 1,
-            "stdout": "\n4 files, 0 violations\n\ncampaign shrink: 2 ledger entries no longer fire, or fire past their window. The code was fixed, or the sector moved on; clear them:\n  density · a · measured 65, recorded 45\n  density · b · measured 35, recorded 15\n\n  architecture objectives clear shrink\n",
+            "stdout": "\n4 files, 0 violations\n\ncampaign shrink: 2 ledger entries no longer fire, or fire past their window. The code was fixed, or the sector moved on; clear them:\n  density · a · measured 65, recorded 45\n  density · b · measured 35, recorded 15\n\n  goodbones objectives clear shrink\n",
             "stderr": "\nstale ledger entries\n"
           },
           {
@@ -2088,7 +2088,7 @@
               "src"
             ],
             "status": 1,
-            "stdout": "\n4 files, 0 violations\n\ncampaign shrink: a (at ported) entered a window since the last clear, and its objectives have no ledger entries for it yet. Record what is there before it counts as growth:\n  services · a  (1 hit)\n\n  architecture objectives clear shrink\n\ncampaign shrink: 2 ledger entries no longer fire, or fire past their window. The code was fixed, or the sector moved on; clear them:\n  lines · a · measured 3, recorded 13\n  density · b · measured 35, recorded 15\n\n  architecture objectives clear shrink\n",
+            "stdout": "\n4 files, 0 violations\n\ncampaign shrink: a (at ported) entered a window since the last clear, and its objectives have no ledger entries for it yet. Record what is there before it counts as growth:\n  services · a  (1 hit)\n\n  goodbones objectives clear shrink\n\ncampaign shrink: 2 ledger entries no longer fire, or fire past their window. The code was fixed, or the sector moved on; clear them:\n  lines · a · measured 3, recorded 13\n  density · b · measured 35, recorded 15\n\n  goodbones objectives clear shrink\n",
             "stderr": "\nstale ledger entries\n"
           },
           {
@@ -2138,7 +2138,7 @@
               "src"
             ],
             "status": 1,
-            "stdout": "\n4 files, 0 violations\n\ncampaign shrink: 1 new hit the ledger does not carry. Fix them, or record why the count may rise:\n  density · a · measured 15, recorded 45\n\n  architecture objectives concede shrink --reason \"<why>\"\n",
+            "stdout": "\n4 files, 0 violations\n\ncampaign shrink: 1 new hit the ledger does not carry. Fix them, or record why the count may rise:\n  density · a · measured 15, recorded 45\n\n  goodbones objectives concede shrink --reason \"<why>\"\n",
             "stderr": "\nunrecorded campaign growth\n"
           },
           {
@@ -2195,7 +2195,7 @@
               "src"
             ],
             "status": 1,
-            "stdout": "\n4 files, 0 violations\n\ncampaign shrink: 1 new hit the ledger does not carry. Fix them, or record why the count may rise:\n  density · a · measured 15, recorded 45\n\n  architecture objectives concede shrink --reason \"<why>\"\n\ncampaign wiring: 1 sector where a scalar objective measured no number — a function that answered something other than a number of zero or more, or a command that did not run or printed none:\n  wired · scope\n",
+            "stdout": "\n4 files, 0 violations\n\ncampaign shrink: 1 new hit the ledger does not carry. Fix them, or record why the count may rise:\n  density · a · measured 15, recorded 45\n\n  goodbones objectives concede shrink --reason \"<why>\"\n\ncampaign wiring: 1 sector where a scalar objective measured no number — a function that answered something other than a number of zero or more, or a command that did not run or printed none:\n  wired · scope\n",
             "stderr": "\ncampaign wiring: a scalar objective measured no number\n"
           },
           {
@@ -2253,7 +2253,7 @@
               "src"
             ],
             "status": 1,
-            "stdout": "\n2 files, 0 violations\n\ncampaign typed: 3 sectors in an objective's window that no ledger has seen. Record them before they count as growth:\n  tsc · scope  (2 hits)\n  lint · scope  (1 hit)\n  count · scope  (measures 1)\n\n  architecture objectives clear typed\n",
+            "stdout": "\n2 files, 0 violations\n\ncampaign typed: 3 sectors in an objective's window that no ledger has seen. Record them before they count as growth:\n  tsc · scope  (2 hits)\n  lint · scope  (1 hit)\n  count · scope  (measures 1)\n\n  goodbones objectives clear typed\n",
             "stderr": "\ncampaign typed has no ledger\n"
           },
           {
@@ -2372,7 +2372,7 @@
               "src"
             ],
             "status": 1,
-            "stdout": "\n2 files, 0 violations\n\ncampaign typed: 2 ledger entries no longer fire, or fire past their window. The code was fixed, or the sector moved on; clear them:\n  tsc · scope · src/a.ts#f#TS1#c283ff7e\n  tsc · scope · src/b.ts##TS2#56c09dfb\n\n  architecture objectives clear typed\n",
+            "stdout": "\n2 files, 0 violations\n\ncampaign typed: 2 ledger entries no longer fire, or fire past their window. The code was fixed, or the sector moved on; clear them:\n  tsc · scope · src/a.ts#f#TS1#c283ff7e\n  tsc · scope · src/b.ts##TS2#56c09dfb\n\n  goodbones objectives clear typed\n",
             "stderr": "\nstale ledger entries\n"
           },
           {
@@ -2487,7 +2487,7 @@
               "src"
             ],
             "status": 1,
-            "stdout": "\n4 files, 0 violations\n\ncampaign nest: 3 sectors in an objective's window that no ledger has seen. Record them before they count as growth:\n  js · src/a  (1 hit)\n  end-state-imports · src/b  (1 hit)\n  end-state-structure · src/b  (1 hit)\n\n  architecture objectives clear nest\n",
+            "stdout": "\n4 files, 0 violations\n\ncampaign nest: 3 sectors in an objective's window that no ledger has seen. Record them before they count as growth:\n  js · src/a  (1 hit)\n  end-state-imports · src/b  (1 hit)\n  end-state-structure · src/b  (1 hit)\n\n  goodbones objectives clear nest\n",
             "stderr": "\ncampaign nest has no ledger\n"
           },
           {
@@ -2627,7 +2627,7 @@
               "src"
             ],
             "status": 1,
-            "stdout": "\n3 files, 0 violations\n\ncampaign nest: src/a entered a window since the last clear, and its objectives have no ledger entries for it yet. Record what is there before it counts as growth:\n  end-state-imports · src/a  (0 hits)\n  end-state-structure · src/a  (0 hits)\n\n  architecture objectives clear nest\n\ncampaign nest: 2 ledger entries no longer fire, or fire past their window. The code was fixed, or the sector moved on; clear them:\n  js · src/a · old.js\n  end-state-structure · src/b · stray.ts#stray.ts\n\n  architecture objectives clear nest\n",
+            "stdout": "\n3 files, 0 violations\n\ncampaign nest: src/a entered a window since the last clear, and its objectives have no ledger entries for it yet. Record what is there before it counts as growth:\n  end-state-imports · src/a  (0 hits)\n  end-state-structure · src/a  (0 hits)\n\n  goodbones objectives clear nest\n\ncampaign nest: 2 ledger entries no longer fire, or fire past their window. The code was fixed, or the sector moved on; clear them:\n  js · src/a · old.js\n  end-state-structure · src/b · stray.ts#stray.ts\n\n  goodbones objectives clear nest\n",
             "stderr": "\nstale ledger entries\n"
           },
           {
@@ -2734,7 +2734,7 @@
               "src"
             ],
             "status": 1,
-            "stdout": "\n3 files, 0 violations\n\ncampaign files: 3 sectors in an objective's window that no ledger has seen. Record them before they count as growth:\n  throws · src/a/a  (1 hit)\n  throws · src/a/in/b  (1 hit)\n  throws · src/b/b  (1 hit)\n\n  architecture objectives clear files\n\ncampaign projects: 2 sectors in an objective's window that no ledger has seen. Record them before they count as growth:\n  throws · b  (1 hit)\n  throws · legacy  (2 hits)\n\n  architecture objectives clear projects\n\ncampaign nested: 2 sectors in an objective's window that no ledger has seen. Record them before they count as growth:\n  throws · src/a  (2 hits)\n  throws · src/b  (1 hit)\n\n  architecture objectives clear nested\n\ncampaign matched: 2 sectors in an objective's window that no ledger has seen. Record them before they count as growth:\n  throws · src/a/a.ts#default  (1 hit)\n  throws · legacy  (2 hits)\n\n  architecture objectives clear matched\n",
+            "stdout": "\n3 files, 0 violations\n\ncampaign files: 3 sectors in an objective's window that no ledger has seen. Record them before they count as growth:\n  throws · src/a/a  (1 hit)\n  throws · src/a/in/b  (1 hit)\n  throws · src/b/b  (1 hit)\n\n  goodbones objectives clear files\n\ncampaign projects: 2 sectors in an objective's window that no ledger has seen. Record them before they count as growth:\n  throws · b  (1 hit)\n  throws · legacy  (2 hits)\n\n  goodbones objectives clear projects\n\ncampaign nested: 2 sectors in an objective's window that no ledger has seen. Record them before they count as growth:\n  throws · src/a  (2 hits)\n  throws · src/b  (1 hit)\n\n  goodbones objectives clear nested\n\ncampaign matched: 2 sectors in an objective's window that no ledger has seen. Record them before they count as growth:\n  throws · src/a/a.ts#default  (1 hit)\n  throws · legacy  (2 hits)\n\n  goodbones objectives clear matched\n",
             "stderr": "\ncampaign files has no ledger\n"
           },
           {
@@ -2809,7 +2809,7 @@
               "src"
             ],
             "status": 1,
-            "stdout": "  src/b.ts\n      [src/layout] closed\n\n2 files, 1 violations\n\ncampaign no-throw: 1 sector in an objective's window that no ledger has seen. Record them before they count as growth:\n  throws · scope  (1 hit)\n\n  architecture objectives clear no-throw\n",
+            "stdout": "  src/b.ts\n      [src/layout] closed\n\n2 files, 1 violations\n\ncampaign no-throw: 1 sector in an objective's window that no ledger has seen. Record them before they count as growth:\n  throws · scope  (1 hit)\n\n  goodbones objectives clear no-throw\n",
             "stderr": "\ncampaign no-throw has no ledger\n"
           },
           {
@@ -2856,7 +2856,7 @@
               "src"
             ],
             "status": 1,
-            "stdout": "\n2 files, 0 violations, 1 carried by the baseline\n\ncampaign no-throw: 1 sector in an objective's window that no ledger has seen. Record them before they count as growth:\n  throws · scope  (1 hit)\n\n  architecture objectives clear no-throw\n",
+            "stdout": "\n2 files, 0 violations, 1 carried by the baseline\n\ncampaign no-throw: 1 sector in an objective's window that no ledger has seen. Record them before they count as growth:\n  throws · scope  (1 hit)\n\n  goodbones objectives clear no-throw\n",
             "stderr": "\ncampaign no-throw has no ledger\n"
           },
           {
@@ -2963,7 +2963,7 @@
               "src"
             ],
             "status": 1,
-            "stdout": "\n1 files, 0 violations\n\n1 baseline entries no longer fire. The code was fixed; prune them:\n  structure|src/layout|src/b.ts|b.ts\n\n  architecture baseline    # rewrites the file from what still fires\n\ncampaign no-throw: 1 ledger entry no longer fire, or fire past their window. The code was fixed, or the sector moved on; clear them:\n  throws · scope · src/a.ts##44769c6d\n\n  architecture objectives clear no-throw\n",
+            "stdout": "\n1 files, 0 violations\n\n1 baseline entries no longer fire. The code was fixed; prune them:\n  structure|src/layout|src/b.ts|b.ts\n\n  goodbones baseline    # rewrites the file from what still fires\n\ncampaign no-throw: 1 ledger entry no longer fire, or fire past their window. The code was fixed, or the sector moved on; clear them:\n  throws · scope · src/a.ts##44769c6d\n\n  goodbones objectives clear no-throw\n",
             "stderr": "\nstale baseline entries\n"
           },
           {
@@ -3816,7 +3816,7 @@
               "src"
             ],
             "status": 1,
-            "stdout": "\n3 files, 0 violations\n\ncampaign wide: 1 new hit the ledger does not carry. Fix them, or record why the count may rise:\n  wired · scope · measured 109155366714.84724, recorded 109155366714.74725\n\n  architecture objectives concede wide --reason \"<why>\"\n\nnotice: campaign wide is complete, and stays as a guard.\n",
+            "stdout": "\n3 files, 0 violations\n\ncampaign wide: 1 new hit the ledger does not carry. Fix them, or record why the count may rise:\n  wired · scope · measured 109155366714.84724, recorded 109155366714.74725\n\n  goodbones objectives concede wide --reason \"<why>\"\n\nnotice: campaign wide is complete, and stays as a guard.\n",
             "stderr": "\nunrecorded campaign growth\n"
           },
           {

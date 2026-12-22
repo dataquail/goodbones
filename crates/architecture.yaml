@@ -11,7 +11,7 @@
 #     `requires` does not see them (#224);
 #   - a tier inside `goodbones-lsp`, whose source is one flat folder (#225);
 #   - a path written in a `matches!` pattern (#227) or in a `macro_rules!` body. The pack lists
-#     both as limits: `architecture facts <file> --json`;
+#     both as limits: `goodbones facts <file> --json`;
 #   - a file named in a tree (`"gone.rs": {}`) after it is deleted, where its node allows nothing.
 # `unwrap`, `panic!` and the like are clippy's, which denies them workspace-wide. So are the
 # `Path` methods that read the disk and `std::io`'s `stdin`, `stdout` and `stderr`, which name

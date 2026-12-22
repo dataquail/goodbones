@@ -1,4 +1,4 @@
-//! `architecture facts <file>`: what the rules that select a file are evaluated against.
+//! `goodbones facts <file>`: what the rules that select a file are evaluated against.
 
 use goodbones_core::kernel::facts::SourceFacts;
 use goodbones_core::kernel::paths;

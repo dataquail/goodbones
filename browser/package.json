@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "license": "MIT",
-  "description": "The page `architecture browse` serves: the Architecture Browser and the Campaign Browser, built by Astro and embedded in the bin.",
+  "description": "The page `goodbones browse` serves: the Architecture Browser and the Campaign Browser, built by Astro and embedded in the bin.",
   "scripts": {
     "build": "astro build",
     "check": "tsc --noEmit",

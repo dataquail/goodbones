@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://dataquail.github.io/goodbones/schema/architecture.schema.json",
   "title": "Architecture manifest",
-  "description": "One manifest of a repository's architecture, read by the `architecture` bin and its language server. See https://dataquail.github.io/goodbones/architecture-rules/manifest/.",
+  "description": "One manifest of a repository's architecture, read by the `goodbones` bin and its language server. See https://dataquail.github.io/goodbones/architecture-rules/manifest/.",
   "type": "object",
   "properties": {
     "$schema": {

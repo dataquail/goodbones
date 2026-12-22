@@ -273,7 +273,7 @@ pub fn manifest_json_schema(families: &[&dyn ManifestExtension]) -> Value {
     manifest_document(
         MANIFEST_SCHEMA_ID,
         "Architecture manifest",
-        "One manifest of a repository's architecture, read by the `architecture` bin and its language server. See https://dataquail.github.io/goodbones/architecture-rules/manifest/.",
+        "One manifest of a repository's architecture, read by the `goodbones` bin and its language server. See https://dataquail.github.io/goodbones/architecture-rules/manifest/.",
         schema,
         writer.definitions,
     )

@@ -90,7 +90,7 @@ pub(crate) fn ratchets_of(outcome: &CheckOutcome) -> Vec<Ratchet> {
             code: "baseline",
             place: Place::Baseline(entry.clone()),
             message: format!(
-                "This baseline entry no longer fires. The code was fixed; prune it (`architecture baseline` rewrites the file from what still fires): {entry}"
+                "This baseline entry no longer fires. The code was fixed; prune it (`goodbones baseline` rewrites the file from what still fires): {entry}"
             ),
         })
         .collect();
@@ -100,7 +100,7 @@ pub(crate) fn ratchets_of(outcome: &CheckOutcome) -> Vec<Ratchet> {
             "coverage",
             name,
             format!(
-                "coverage is below the floor the policy states for itself: {name}: {} covered, floor {}. `architecture coverage` names the files no rule reaches.",
+                "coverage is below the floor the policy states for itself: {name}: {} covered, floor {}. `goodbones coverage` names the files no rule reaches.",
                 percent(one.actual),
                 percent(one.floor)
             ),
@@ -112,7 +112,7 @@ pub(crate) fn ratchets_of(outcome: &CheckOutcome) -> Vec<Ratchet> {
             "unreached",
             name,
             format!(
-                "more files are unreached than the ceiling the policy states for itself: {name}: {} unreached, ceiling {}. `architecture coverage` names them.",
+                "more files are unreached than the ceiling the policy states for itself: {name}: {} unreached, ceiling {}. `goodbones coverage` names them.",
                 count(one.unreached, "file", "files"),
                 js_number(one.ceiling)
             ),
@@ -125,7 +125,7 @@ pub(crate) fn ratchets_of(outcome: &CheckOutcome) -> Vec<Ratchet> {
             "conformance",
             name,
             format!(
-                "conformance is above the ceiling the policy states for itself: {name}: {}, ceiling {}. `architecture conformance` names the files, nodes and allowances.",
+                "conformance is above the ceiling the policy states for itself: {name}: {}, ceiling {}. `goodbones conformance` names the files, nodes and allowances.",
                 count(one.count, singular, plural),
                 js_number(one.ceiling)
             ),

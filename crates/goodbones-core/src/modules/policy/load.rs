@@ -579,7 +579,7 @@ fn every_probe_reported(config_path: &str, vacuous: &[String]) -> Result<(), Loa
         return Err(refused(
             config_path,
             format!(
-                "these rules do not report their own probe, so they enforce nothing: {}. Fix the rule or its probe — a rule that cannot flag a violation it was written for is worse than no rule. A probe with a source snippet fails when the parser reads no site of that name out of it; `architecture facts` shows what the parser reads.",
+                "these rules do not report their own probe, so they enforce nothing: {}. Fix the rule or its probe — a rule that cannot flag a violation it was written for is worse than no rule. A probe with a source snippet fails when the parser reads no site of that name out of it; `goodbones facts` shows what the parser reads.",
                 vacuous.join(", ")
             ),
         ));

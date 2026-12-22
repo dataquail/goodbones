@@ -159,14 +159,14 @@ pub(crate) fn render_text(checked: &Checked) -> String {
         ));
         out.extend(report.stale.iter().map(|entry| format!("  {entry}")));
         out.push(String::new());
-        out.push("  architecture baseline    # rewrites the file from what still fires".to_owned());
+        out.push("  goodbones baseline    # rewrites the file from what still fires".to_owned());
     }
     if !outcome.shortfalls.is_empty() {
         out.push(String::new());
         out.push("coverage is below the floor the policy states for itself:".to_owned());
         out.extend(outcome.shortfalls.iter().map(describe_shortfall));
         out.push(String::new());
-        out.push("  architecture coverage    # which files no rule reaches".to_owned());
+        out.push("  goodbones coverage    # which files no rule reaches".to_owned());
     }
     if !outcome.overruns.is_empty() {
         out.push(String::new());
@@ -175,14 +175,14 @@ pub(crate) fn render_text(checked: &Checked) -> String {
         );
         out.extend(outcome.overruns.iter().map(describe_overrun));
         out.push(String::new());
-        out.push("  architecture coverage    # which files no rule reaches".to_owned());
+        out.push("  goodbones coverage    # which files no rule reaches".to_owned());
     }
     if !outcome.excesses.is_empty() {
         out.push(String::new());
         out.push("conformance is above the ceiling the policy states for itself:".to_owned());
         out.extend(outcome.excesses.iter().map(describe_excess));
         out.push(String::new());
-        out.push("  architecture conformance    # which files, nodes and allowances".to_owned());
+        out.push("  goodbones conformance    # which files, nodes and allowances".to_owned());
     }
     out.extend(campaign_lines(checked));
     lines(&out)

@@ -1,4 +1,4 @@
-//! `architecture migrate`: a JavaScript manifest as the same policy in `architecture.yaml`. The
+//! `goodbones migrate`: a JavaScript manifest as the same policy in `architecture.yaml`. The
 //! module is evaluated by the embedded JavaScript runtime, through the core's `ModuleReader`.
 
 use goodbones_core::kernel::paths;

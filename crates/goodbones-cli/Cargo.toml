@@ -1,6 +1,6 @@
 [package]
 name = "goodbones-cli"
-description = "The architecture bin, a drop-in for the npm one."
+description = "The goodbones bin: the policy, run from the command line."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -8,7 +8,7 @@ license.workspace = true
 publish.workspace = true
 
 [[bin]]
-name = "architecture"
+name = "goodbones"
 path = "src/main.rs"
 
 [features]

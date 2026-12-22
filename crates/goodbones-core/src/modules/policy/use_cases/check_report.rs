@@ -1,6 +1,6 @@
 //! `check`'s report (`reportOf` in `packages/cli/src/report.ts`), over the baseline as it stands
 //! when the report is taken: read through the repository then, as the oracle reads it, so a host
-//! that lives long sees a baseline `architecture baseline` just wrote.
+//! that lives long sees a baseline `goodbones baseline` just wrote.
 
 use crate::modules::baseline::domain::ports::BaselineRepository;
 use crate::modules::policy::domain::check::check_outcome_of;

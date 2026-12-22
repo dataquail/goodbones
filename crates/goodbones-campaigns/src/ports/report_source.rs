@@ -48,7 +48,7 @@ impl ReportSpec {
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
 pub enum ReportUnavailable {
     #[error(
-        "the report command `{command}` could not be run: {detail}. The command is forked from the process that asks for the report — `architecture check`, or oxlint with the plugin loaded, which is the linter itself, and Linux can refuse to fork the linter once it holds more memory than the machine could back. A report an earlier step writes, named by `file:` instead of `command:`, is the form for CI and the editor."
+        "the report command `{command}` could not be run: {detail}. The command is forked from the process that asks for the report — `goodbones check`, or oxlint with the plugin loaded, which is the linter itself, and Linux can refuse to fork the linter once it holds more memory than the machine could back. A report an earlier step writes, named by `file:` instead of `command:`, is the form for CI and the editor."
     )]
     Command { command: String, detail: String },
     #[error(

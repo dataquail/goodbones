@@ -1,4 +1,4 @@
-//! `architecture coverage`: how much of the tree the policy reaches, per family, over the files
+//! `goodbones coverage`: how much of the tree the policy reaches, per family, over the files
 //! the limits count, with the floors and ceilings the manifest states.
 
 use crate::modules::policy::domain::coverage::{Coverage, counted_files, coverage_of};

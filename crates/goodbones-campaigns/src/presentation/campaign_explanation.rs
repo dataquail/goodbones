@@ -44,7 +44,7 @@ pub fn render_campaign_explanation(explained: &CampaignExplanation) -> Vec<Strin
     }
     if let Some(phase) = attested {
         out.push(format!(
-            "      attested, not detected: architecture campaigns attest {} {} --reason \"…\" --campaign {}",
+            "      attested, not detected: goodbones campaigns attest {} {} --reason \"…\" --campaign {}",
             explained.sector, phase.id, explained.campaign
         ));
     }

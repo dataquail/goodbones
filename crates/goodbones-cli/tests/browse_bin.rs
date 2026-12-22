@@ -5,7 +5,7 @@ use std::path::Path;
 use std::process::Command;
 
 fn browse(root: &Path, args: &[&str]) -> Command {
-    let mut command = Command::new(env!("CARGO_BIN_EXE_architecture"));
+    let mut command = Command::new(env!("CARGO_BIN_EXE_goodbones"));
     command
         .arg("browse")
         .args(args)

@@ -5,13 +5,13 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ## What this is
 
 Architecture-policy tooling: a policy written as one manifest of the repository
-(`architecture.yaml`), enforced by one Rust binary, `architecture`. It checks the five per-file
+(`architecture.yaml`), enforced by one Rust binary, `goodbones`. It checks the five per-file
 families (`imports`, `exports`, `members`, `surface`, `structure`), the `graph` family (cycles,
 orphans, transitive reach), the `limits` ratchets, `cargo` and `campaigns`.
 
 - **`crates/`** is the engine and its two hosts, the bin and the language server: see "Rust
   workspace" below.
-- **`browser/`** (`goodbones-page`) is the page `architecture browse` serves: the Architecture
+- **`browser/`** (`goodbones-page`) is the page `goodbones browse` serves: the Architecture
   Browser (the tree with every edge drawn beside it and `architecture.yaml` rendered line for line)
   and the Campaign Browser (every campaign's ladder of phases, objectives and sectors). An Astro page
   with two React islands, built into `browser/build/site` and embedded in the bin.
@@ -83,7 +83,7 @@ pnpm run e2e
 FC_NUM_RUNS=3 FC_END_ON_FAILURE=1 pnpm run e2e   # the property tier, quickly
 FC_SEED=<n> FC_NUM_RUNS=1 pnpm run e2e           # replay one property failure
 
-GOODBONES_BIN=target/debug/architecture pnpm --dir e2e run e2e   # another bin, built already
+GOODBONES_BIN=target/debug/goodbones pnpm --dir e2e run e2e   # another bin, built already
 
 # Rewrite a corpus's recorded answers where the engine now differs; each test's header says how.
 # A run that rewrote something fails, naming the files: run it again without the variable
@@ -105,11 +105,11 @@ page is, and only the cargo feature `page` reads it. The page fetches `__goodbon
 itself, so the served page and a static export are one build; the types of what it fetches are
 written by hand in `browser/src/components/lib/model.ts`, and `model.test.ts` beside it reads what
 the engine's corpora record against them. `pnpm run dev:page` runs `astro dev` on port 4322 with those routes proxied to a running
-`architecture browse` (`GOODBONES_BROWSE` names one that is not at `http://127.0.0.1:4321`).
+`goodbones browse` (`GOODBONES_BROWSE` names one that is not at `http://127.0.0.1:4321`).
 
 **`e2e/` generates its repositories.** Every fixture is written to a realpath'd temp directory
 (macOS's `/var` is a symlink, and the resolver realpaths its answers) with its externals stubbed
-under the fixture's own `node_modules/`. `e2e/src/cli.ts` spawns `target/release/architecture`, or
+under the fixture's own `node_modules/`. `e2e/src/cli.ts` spawns `target/release/goodbones`, or
 what `GOODBONES_BIN` names (relative to the repository root), without `NODE_PATH`: pnpm's bin shims
 set it to this workspace's store, and the resolver reads it, so a package a fixture never stubbed
 would resolve. Assertions are on `check --json`, an exit code or a written file, never on the prose
@@ -159,12 +159,12 @@ epic #273: what it supersedes in ADR 3, and where things live. Read both before 
   it names no real package, only `@corpus/…`.
 - **The crates** are `crates/goodbones-{core,js,campaigns,cargo,typescript,rust,browse,cli,lsp}`. The
   core names no other crate; a family or pack names the core (and `goodbones-js` where it runs
-  user code); the two hosts (`goodbones-cli`, bin `architecture`, and `goodbones-lsp`) never name
+  user code); the two hosts (`goodbones-cli`, bin `goodbones`, and `goodbones-lsp`) never name
   each other. `goodbones-browse` is the browser's two models and its server, as a library that
   `goodbones-cli` alone names: it names the core and the campaigns, evaluates nothing, and is
   handed what the CLI's `evaluation.rs` found (`src/browse.rs` there). Its corpus is replayed and rewritten by
   `UPDATE_CORPUS=1 cargo test -p goodbones-cli browse_corpus`. `crates/` has a policy of its own (below).
-- **`architecture browse` serves the page and redraws it** (`modules/live/` in `goodbones-browse`),
+- **`goodbones browse` serves the page and redraws it** (`modules/live/` in `goodbones-browse`),
   and `browse build --out <dir>` exports it. `pnpm run browse` builds both and runs it here.
   - _The page is inside the bin_, behind the cargo feature `page`, which is off so that a plain
     `cargo build` needs no Node. `pnpm run build:page` builds the page, and `cargo build -p goodbones-cli --features page` embeds it;

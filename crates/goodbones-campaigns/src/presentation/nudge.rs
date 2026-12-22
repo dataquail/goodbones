@@ -130,13 +130,13 @@ fn phase_lines(one: &SectorNudge, say: &mut Vec<String>) {
         say.extend([
             format!("    if this change taught you something about that shape: refine phase `{id}` in the manifest"),
             "    (a defined phase needs at least one objective with a probe), in its own commit — or leave a note:".to_owned(),
-            format!("      architecture campaigns note {sector} \"…\" --campaign {campaign}"),
+            format!("      goodbones campaigns note {sector} \"…\" --campaign {campaign}"),
         ]);
     }
     if phase.attested {
         say.extend([
             "    this phase is attested, not detected: no objective sees it done. When it is, record it —".to_owned(),
-            format!("      architecture campaigns attest {sector} {id} --reason \"…\" [--evidence <url>] --campaign {campaign}"),
+            format!("      goodbones campaigns attest {sector} {id} --reason \"…\" [--evidence <url>] --campaign {campaign}"),
         ]);
     }
 }

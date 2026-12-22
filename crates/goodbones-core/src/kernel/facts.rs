@@ -1,7 +1,7 @@
 //! What a policy can know about one source file, read once (ADR 3, "The fact model").
 //!
 //! A language pack produces this vocabulary out of its syntax tree, and every host reads it. The
-//! serde shapes carry their fields in the order `architecture facts --json` prints them, with an
+//! serde shapes carry their fields in the order `goodbones facts --json` prints them, with an
 //! absent optional key omitted rather than written as `null`.
 
 use indexmap::IndexMap;

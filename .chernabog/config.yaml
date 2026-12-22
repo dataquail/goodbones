@@ -17,7 +17,7 @@ localGate:
 
 # Decisions the agent must stop for and leave to a person.
 humanOnly:
-  - growing the architecture baseline (`pnpm architecture:baseline`)
+  - growing the baseline of the architecture policy (`pnpm architecture:baseline`)
   - anything touching a package's first publish or its prerelease track (see
     `RELEASE.md`)
 

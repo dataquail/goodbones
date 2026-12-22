@@ -63,7 +63,7 @@ impl Repo {
 
     fn nudge(&self, env: &[(&str, &str)]) -> (Option<i32>, String) {
         let args = ["campaigns", "status", "--changed", "--base", "main", "src"];
-        run(env!("CARGO_BIN_EXE_architecture"), &self.at, &args, env)
+        run(env!("CARGO_BIN_EXE_goodbones"), &self.at, &args, env)
     }
 
     /// The nudge after an earlier run, held to what a first run says: the TypeScript engine's

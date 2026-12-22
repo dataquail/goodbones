@@ -258,7 +258,7 @@ fn a_campaign_is_checked_measured_and_explained() {
     let text = terminal.stdout.take();
     assert!(result.unwrap_err().message.contains("no-throw"), "{text}");
     assert!(
-        text.contains("  architecture objectives clear no-throw"),
+        text.contains("  goodbones objectives clear no-throw"),
         "{text}"
     );
 

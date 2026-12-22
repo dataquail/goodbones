@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "license": "MIT",
-  "description": "The end-to-end suite: generated repositories run through the release build of the `architecture` bin, asserting on `check --json`.",
+  "description": "The end-to-end suite: generated repositories run through the release build of the `goodbones` bin, asserting on `check --json`.",
   "scripts": {
     "e2e": "vitest run",
     "check": "tsc --noEmit"

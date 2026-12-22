@@ -1,4 +1,4 @@
-//! `architecture coverage`: how much of the tree the policy reaches, per family.
+//! `goodbones coverage`: how much of the tree the policy reaches, per family.
 
 use goodbones_core::modules::policy::load::LoadedPolicy;
 use goodbones_core::modules::policy::use_cases::measure_coverage::{

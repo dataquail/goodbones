@@ -1,5 +1,5 @@
 #![forbid(unsafe_code)]
-//! The `architecture` bin: a drop-in for the npm one, at parity with it (ADR 3). This is the
+//! The `goodbones` bin (ADR 3): the policy, run from the command line. This is the
 //! composition root: it reads the process (the working directory, argv, the environment), builds
 //! the TypeScript and Rust packs, the live file system and the walker, and hands them to `run`.
 

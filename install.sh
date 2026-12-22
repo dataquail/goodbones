@@ -12,7 +12,8 @@
 #
 #   sh scripts/install-goodbones.sh --version 0.2.0 --to node_modules/.bin
 #
-# When both bins of that exact version are already there, it does nothing and uses no network.
+# When both bins of that exact version are already there, it does nothing and uses no network. So
+# on a platform with no release, bins built there and put in that folder are left as they are.
 #
 # THE CONTRACT. A committed copy installs versions released long after it, so every release keeps
 # to what the copies already out there expect:
@@ -60,7 +61,11 @@ is_version() {
   esac
 }
 
+first_bytes() { od -An -v -tx1 -N20 "$1" | tr -d ' \n'; }
+
 # Sets `target`, and `header`: how an executable of that target begins, in hex, `?` for any digit.
+# Where there is no release, `target` is empty and an executable begins as this machine's `sh` does:
+# the same format, and in ELF's bytes 18 and 19 the same CPU.
 target_of() {
   os=$(uname -s)
   cpu=$(uname -m)
@@ -86,14 +91,23 @@ target_of() {
       target=x86_64-unknown-linux-musl
       header='7f454c46????????????????????????????3e00*'
       ;;
+    *)
+      target=''
+      ours=$(first_bytes "$(command -v sh)")
+      header="${ours%"${ours#??????????????}"}??????????????????????${ours#"${ours%????}"}*"
+      ;;
+  esac
+}
+
+unsupported() {
+  case $os in
     MINGW* | MSYS* | CYGWIN* | Windows*)
       fail 3 "there is no goodbones for Windows. Run it, and this script, inside WSL."
       ;;
-    *)
-      fail 3 "there is no prebuilt goodbones for $os on $cpu. With Rust installed, build it (without the page of \`goodbones browse\`):" \
-        "  cargo install --locked --git https://github.com/dataquail/goodbones${version:+ --tag v$version} goodbones-cli goodbones-lsp"
-      ;;
   esac
+  fail 3 "there is no prebuilt goodbones for $os on $cpu. With Rust installed, build it (without the page of \`goodbones browse\`):" \
+    "  cargo install --locked --git https://github.com/dataquail/goodbones${version:+ --tag v$version} goodbones-cli goodbones-lsp" \
+    "then copy goodbones and goodbones-lsp from ~/.cargo/bin to $to. With --version, this script leaves them there."
 }
 
 # Whether the bin is this platform's and answers with this version. One of another platform (a
@@ -102,7 +116,7 @@ target_of() {
 answers() {
   [ -f "$1/$2" ] && [ -x "$1/$2" ] || return 1
   # shellcheck disable=SC2254 # `header` is a pattern.
-  case $(od -An -v -tx1 -N20 "$1/$2" | tr -d ' \n') in
+  case $(first_bytes "$1/$2") in
     $header) ;;
     2321*) ;; # `#!`: somebody's wrapper
     *) return 1 ;;
@@ -117,7 +131,7 @@ already() {
   exit 0
 }
 
-# Fetches a release's file into the working folder.
+# Fetches a release's file into the working folder. A transfer that stalls for half a minute ends.
 fetch() {
   if [ -n "$from" ]; then
     [ -f "$from/$2" ] || fail 1 "there is no $2 in $from"
@@ -125,9 +139,20 @@ fetch() {
     return
   fi
   if has curl; then
-    curl -fsSL --proto '=https' --retry 2 --connect-timeout 20 -o "$work/$2" "$RELEASES/$1/$2" && return
+    curl -fsSL --proto '=https' --retry 2 --connect-timeout 20 --speed-limit 1000 --speed-time 30 \
+      -o "$work/$2" "$RELEASES/$1/$2" && return
   else
-    wget -q -O "$work/$2" "$RELEASES/$1/$2" && return
+    got=''
+    wget -q -t 3 -T 30 -O "$work/$2" "$RELEASES/$1/$2" 2>"$work/said" && got=yes
+    # A busybox built without a TLS library of its own says so, and takes any certificate. The
+    # checksums would come over the same connection, so they would prove nothing.
+    case $(cat "$work/said") in
+      *"certificate validation not implemented"*)
+        fail 3 "this wget does not check who it downloads from, so nothing was installed: install curl, and ca-certificates with it"
+        ;;
+    esac
+    [ -z "$got" ] || return 0
+    cat "$work/said" >&2
   fi
   if [ -n "$version" ]; then
     fail 1 "could not download $RELEASES/$1/$2" \
@@ -182,6 +207,16 @@ need_tools() {
     fail 3 "nothing here can download: install curl, and ca-certificates with it"
 }
 
+# Removes what a killed run left: only a folder that a run of this script marked, and that nothing
+# has touched for a day.
+sweep() {
+  for old in "$to"/.goodbones.??????; do
+    [ -d "$old" ] && [ ! -L "$old" ] && [ -f "$old/of-install-goodbones" ] || continue
+    [ -n "$(find "$old" -prune -mtime +0 2>/dev/null)" ] || continue
+    rm -rf "$old" || :
+  done
+}
+
 main() {
   version='' to='' from='' work=''
   while [ $# -gt 0 ]; do
@@ -218,6 +253,7 @@ main() {
 
   target_of
   if [ -n "$version" ] && in_place; then already; fi
+  [ -n "$target" ] || unsupported
 
   need_tools
   for bin in goodbones goodbones-lsp; do
@@ -231,6 +267,8 @@ main() {
   trap 'exit 130' INT
   trap 'exit 143' TERM
   work=$(mktemp -d "$to/.goodbones.XXXXXX") || fail 1 "could not write in $to"
+  : >"$work/of-install-goodbones"
+  sweep
 
   if [ -n "$version" ]; then
     fetch "download/v$version" SHA256SUMS
@@ -263,6 +301,9 @@ main() {
   for bin in goodbones-lsp goodbones; do
     mv -f "$work/$folder/$bin" "$to/$bin" || fail 1 "could not move $bin into $to: run this again"
   done
+  # Another run may have put another version there meanwhile. The last of them to move a bin sees
+  # what both made of it, so a mixed pair never goes unsaid.
+  in_place || fail 1 "another run was installing into $to at the same time, and what is there is not goodbones $version: run this again"
   say "installed goodbones $version in $to"
   if [ -n "$defaulted" ]; then
     case :$PATH: in

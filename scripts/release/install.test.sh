@@ -76,7 +76,7 @@ damaged mislabelled && cp "$box/releases/download/v0.2.0/goodbones-0.2.0-$target
 
 # Only what install.sh may count on: a new tool it reaches for fails here first.
 mkdir "$box/tools"
-for tool in sh uname tr od cp mkdir mktemp tar gzip chmod mv rm sleep touch cat; do
+for tool in sh uname tr od cp mkdir mktemp tar gzip chmod mv rm sleep touch cat find; do
   ln -s "$(command -v "$tool")" "$box/tools/$tool"
 done
 if command -v sysctl >/dev/null 2>&1; then ln -s "$(command -v sysctl)" "$box/tools/sysctl"; fi
@@ -100,14 +100,18 @@ echo "$url" >>'$box'/asked
 [ -f "$file" ] || exit 22
 cp "$file" "$out"'
 stub curl curl <<END
+case "\$*" in *"--proto =https "*"--speed-limit "*"--speed-time "*) ;; *) exit 8 ;; esac
 while [ \$# -gt 0 ]; do case \$1 in -o) out=\$2; shift ;; https:*) url=\$1 ;; esac; shift; done
 $serve
 END
-stub wget wget <<END
-[ "\$1 \$2" = "-q -O" ] || exit 8
-out=\$3 url=\$4
+for name in wget careless; do
+  stub $name wget <<END
+[ "\$1 \$2 \$3 \$4 \$5 \$6" = "-q -t 3 -T 30 -O" ] || exit 8
+[ $name = wget ] || echo "wget: note: TLS certificate validation not implemented" >&2
+out=\$7 url=\$8
 $serve
 END
+done
 for name in curl wget; do
   echo "echo '$name was run' >>$box/asked; exit 7" | stub offline "$name"
 done
@@ -256,6 +260,20 @@ for pid in $pids; do
 done
 holds "$box/many/bin" 0.2.0
 
+case="a killed run's folder, a day later"
+left=$box/w/bin/.goodbones
+mkdir "$left.oldrun" "$left.newrun" "$left.others" "$left.oldrun.1"
+touch "$left.oldrun/of-install-goodbones" "$left.newrun/of-install-goodbones" "$left.oldrun.1/of-install-goodbones"
+touch -t 202001010000 "$left.oldrun" "$left.others" "$left.oldrun.1"
+run "$online" --version 0.3.0 --to "$box/w/bin"
+exits 0
+check "it is removed" [ ! -e "$left.oldrun" ]
+check "a recent one stays" [ -d "$left.newrun" ]
+check "one that no run marked stays" [ -d "$left.others" ]
+check "one of another name stays" [ -d "$left.oldrun.1" ]
+rm -r "$left.newrun" "$left.others" "$left.oldrun.1"
+holds "$box/w/bin" 0.3.0
+
 # --- Failing, and leaving what was there ------------------------------------------------------
 
 mkdir -p "$box/kept"
@@ -275,6 +293,42 @@ for with in curl wget; do
   exits 1 && holds "$box/kept" 0.2.0
   says "there is no release 9.9.9: see https://github.com/dataquail/goodbones/releases"
 done
+
+case="a wget that takes any certificate"
+run "$box/careless:$box/tools:$box/sums" --version 0.3.0 --to "$box/kept"
+exits 3 && holds "$box/kept" 0.2.0
+says "does not check who it downloads from"
+
+# Another run, of 0.2.0, that moves its goodbones-lsp in just after this one has moved both.
+real_mv=$(command -v mv)
+stub meddler mv <<END
+$real_mv "\$@" || exit
+case \$3 in */goodbones) cp "$box/pack/goodbones-0.2.0-$target/goodbones-lsp" "\$3-lsp" ;; esac
+END
+case="another version put there at the same time"
+run "$box/meddler:$online" --version 0.3.0 --to "$box/mixed"
+exits 1 && says "another run was installing into" && leaves_nothing "$box/mixed"
+run "$online" --version 0.3.0 --to "$box/mixed"
+exits 0 && holds "$box/mixed" 0.3.0
+
+case="two versions at once"
+silent=0
+for n in 1 2 3 4 5 6 7 8 9 10; do
+  codes=''
+  for v in 0.2.0 0.3.0; do
+    (
+      code=0
+      PATH=$online "$box/tools/sh" "$INSTALL" --version "$v" --to "$box/race" >/dev/null 2>&1 || code=$?
+      echo "$code" >"$box/race.$v"
+    ) &
+  done
+  wait
+  codes="$(cat "$box/race.0.2.0") $(cat "$box/race.0.3.0")"
+  one=$("$box/race/goodbones" --version) && two=$("$box/race/goodbones-lsp" --version)
+  if [ "${one#* }" != "${two#* }" ] && [ "$codes" = "0 0" ]; then silent=$((silent + 1)); fi
+done
+check "a mixed pair is never silent" [ "$silent" = 0 ]
+leaves_nothing "$box/race"
 
 case="no network"
 run "$offline" --version 0.3.0 --to "$box/kept"
@@ -322,7 +376,23 @@ echo 'case $1 in -s) echo FreeBSD ;; -m) echo amd64 ;; esac' | stub freebsd unam
 case="a platform with no bin"
 run "$box/freebsd:$online" --version 0.2.0 --to "$box/none"
 exits 3 && says "FreeBSD on amd64" && says "cargo install --locked --git https://github.com/dataquail/goodbones --tag v0.2.0"
+says "from ~/.cargo/bin to $box/none"
 check "nothing was made" [ ! -e "$box/none" ]
+
+case="a platform with no bin, and one built there"
+run "$box/freebsd:$offline" --version 0.2.0 --to "$box/kept"
+exits 0 && says "goodbones 0.2.0 is already in" && asked 0
+run "$box/freebsd:$offline" --version 0.3.0 --to "$box/kept"
+exits 3 && holds "$box/kept" 0.2.0
+
+mkdir "$box/built"
+case="a platform with no bin, and a bin of another platform"
+# shellcheck disable=SC2059 # The magic is a format.
+{ printf "$magic" && echo "echo ran >$box/ran"; } >"$box/built/goodbones"
+chmod 755 "$box/built/goodbones"
+run "$box/freebsd:$offline" --version 0.2.0 --to "$box/built"
+exits 3
+check "it was not run" [ ! -e "$box/ran" ]
 
 echo 'case $1 in -s) echo MINGW64_NT-10.0 ;; -m) echo x86_64 ;; esac' | stub windows uname
 case="Windows"

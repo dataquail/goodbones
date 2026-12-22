@@ -57,7 +57,9 @@ with the archive it describes.
 
 ## When a run fails
 
-- **A flaky failure** (a runner or a download): _Re-run failed jobs_ on the run. It replaces the
+- **A flaky failure** (a download, or "The job was not acquired by Runner" when GitHub has no macOS
+  machine free): _Re-run failed jobs_ on the run. That is safe, because nothing is public before the
+  last step. The rerun takes up what the other jobs built, which is kept for 7 days, and replaces the
   draft that a failed run may have left. A draft can also be deleted by hand.
 - **A real one,** whether or not anything was published: fix it on `main`, bump to the next patch and
   tag that. The version that failed is skipped.

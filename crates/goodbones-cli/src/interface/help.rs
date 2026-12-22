@@ -5,8 +5,9 @@ use crate::domain::browse_args::{BUILD_USAGE, SERVE_USAGE};
 use crate::domain::verb::Verb;
 use crate::interface::output::lines;
 use crate::use_cases::infer::INFER_USAGE;
+use crate::use_cases::test_policy::TEST_USAGE;
 
-const TRY: &str = "Try: check [--json] | conformance [--json] [--against <manifest>] | baseline | campaigns [status --changed | attest | note | history] | objectives [clear | concede] | coverage | explain <file> | facts <file> [--json] | init | infer | migrate | browse [build]";
+const TRY: &str = "Try: check [--json] | test [<file>...] [--json] | conformance [--json] [--against <manifest>] | baseline | campaigns [status --changed | attest | note | history] | objectives [clear | concede] | coverage | explain <file> | facts <file> [--json] | init | infer | migrate | browse [build]";
 
 /// The answer to `--version`, `--help` and `<verb> --help`, or `None` when a verb is to run.
 pub(crate) fn answer(argv: &[String]) -> Option<String> {
@@ -54,6 +55,7 @@ fn render_usage(verb: Verb) -> String {
 fn summary(verb: Verb) -> &'static str {
     match verb {
         Verb::Check => "Report every violation, and fail on one the baseline does not carry.",
+        Verb::Test => "Hold the policy to what its author expects it to allow and refuse.",
         Verb::Conformance => "Measure how far the tree is from the manifest. It never fails.",
         Verb::Baseline => "Record what fires today as debt, so that only new violations fail.",
         Verb::Campaigns => "Show where each refactor stands, and what a change owes it.",
@@ -73,6 +75,7 @@ fn summary(verb: Verb) -> &'static str {
 fn usage(verb: Verb) -> &'static [&'static str] {
     match verb {
         Verb::Check => &["check [<root>...] [--json]"],
+        Verb::Test => &[TEST_USAGE],
         Verb::Conformance => &["conformance [<root>...] [--json] [--against <manifest>]"],
         Verb::Baseline => &["baseline [<root>...]"],
         Verb::Campaigns => &[

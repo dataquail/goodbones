@@ -23,6 +23,20 @@ pub struct ResolvedTarget {
     pub package: Option<String>,
 }
 
+/// A target an author states instead of writing the import that reaches it. Nothing has to exist.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum StatedTarget<'t> {
+    /// A repo-relative path.
+    File(&'t str),
+    /// A package, and the file in it where the language's targets have one.
+    External {
+        package: &'t str,
+        path: Option<&'t str>,
+    },
+    /// A module of the runtime, by the runtime's name for it.
+    Builtin(&'t str),
+}
+
 pub trait ModuleResolver {
     fn resolve(&self, from_file: &str, specifier: &str)
     -> Result<ResolvedTarget, ImportUnresolved>;

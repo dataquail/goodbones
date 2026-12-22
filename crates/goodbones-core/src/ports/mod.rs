@@ -12,7 +12,7 @@ pub use fact_extractor::FactExtractor;
 pub use file_system::{FileSystem, ReadError};
 pub use language::{ExportFix, Language, ResolveScope};
 pub use module_reader::{ModuleManifest, ModuleReader};
-pub use module_resolver::{DependencyKind, ModuleResolver, ResolvedTarget};
+pub use module_resolver::{DependencyKind, ModuleResolver, ResolvedTarget, StatedTarget};
 pub use syntax_matcher::{
     Position, QueryFailed, QueryLimits, Range, SyntaxMatch, SyntaxMatcher, SyntaxRuleInvalid,
     SyntaxTree,

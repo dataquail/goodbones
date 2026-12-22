@@ -16,6 +16,8 @@ mod composition;
 mod domain;
 mod evaluation;
 #[cfg(test)]
+mod expectation_tests;
+#[cfg(test)]
 mod families_tests;
 mod host;
 mod infrastructure;

@@ -207,7 +207,20 @@ epic #273: what it supersedes in ADR 3, and where things live. Read both before 
   - _A test module in a file of its own_ that reads the disk is named in the exceptions of
     `the-process-is-behind-a-port`: the pack does not see that it is `cfg(test)`.
   - _Before trusting a rule_, plant the violation and watch it fail: the probe check
-    proves a rule can fire, not that it fires on what you meant.
+    proves a rule can fire, not that it fires on what you meant. Then keep it, as an expectation.
+- **`crates/architecture.test.yaml` is what that policy is expected to allow and to refuse**, run by
+  `pnpm run test:architecture:rust` in `check:rust`: `goodbones test`, over imports and small graphs
+  that need not exist. A probe proves that a rule can fire; an expectation, that the policy still
+  says what was meant. Write a refusal with `by`, the rule's name as `check --json` prints it, and
+  beside it the nearest import that is legal. One that fails after a change to the policy is the
+  change's to argue for: do not flip it to make a run green.
+  - _The verb_ is `modules/expectations/` in the core, which holds no rule: it hands the policy's
+    own evaluators an edge or a graph. A pack answers `Language::stated_target`, how it spells a
+    file, a package or a builtin it has not resolved, and that has to be what its resolver would
+    have answered.
+  - _A glob that starts with `**/`_ needs a folder before it (#299), so `**/node_modules/x/**` is
+    asked about pnpm's store. `{ external: x }` is spelled as that store; a hoisted path is written
+    out in `to`.
 - **The `cargo` family** (ADR 3, "The cargo family") is a top-level `cargo` and a `cargo` on a
   tree node, over the workspace's `Cargo.toml` files; `e2e/src/scenarios/cargo.test.ts` runs it. A
   family states its top-level keys through
@@ -215,7 +228,8 @@ epic #273: what it supersedes in ADR 3, and where things live. Read both before 
   family's findings join the tree's.
 - **The published JSON Schemas are written from the Rust codecs**, to `schema/`:
   `architecture.schema.json` (the core's keys and every family's), `architecture-node.schema.json`
-  (a file the manifest includes) and `conformance.schema.json`. The manifest's `Schema` is the one
+  (a file the manifest includes), `architecture-test.schema.json` (a file of expectations, from
+  `expectations/domain/expectations.rs`) and `conformance.schema.json`. The manifest's `Schema` is the one
   the decoder checks with; what an editor shows for a field is `described("…", schema)` in it. The
   snapshot's is `policy/domain/snapshot_schema.rs`, which a test holds to the struct that is
   printed. A change to any of them is followed by
@@ -227,7 +241,7 @@ epic #273: what it supersedes in ADR 3, and where things live. Read both before 
   build needs a C compiler. A host that lives long keeps one `Quarantine` and gives it to every
   `JsEngine`, or a module stuck in a built-in costs it a thread per load.
 - **Commands.** `pnpm run check:rust` runs rustfmt's check, a refusal of any inner `#![allow]`, clippy over every target with
-  warnings denied, the tests, and the crates' own policy, all with `--locked`, then cargo-deny; `precommit` runs it
+  warnings denied, the tests, the crates' own policy and its expectations, all with `--locked`, then cargo-deny; `precommit` runs it
   last, and CI's `rust` job runs it on every pull request and on `main`. `cargo fmt` fixes formatting.
 - **`deny.toml` is the supply chain's policy.** `pnpm run lint:deny:rust`, the last step of
   `check:rust`, is `cargo deny --offline --locked --log-level error check bans licenses sources`

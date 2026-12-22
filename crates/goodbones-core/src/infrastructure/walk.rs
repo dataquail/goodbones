@@ -388,7 +388,10 @@ mod tests {
     use crate::kernel::js_regex::JsRegex;
     use crate::kernel::ordering::Collation;
     use crate::kernel::walked::PackageRoot;
-    use crate::ports::{ExportFix, FactExtractor, Language, ModuleResolver, ResolveScope};
+    use crate::ports::{
+        ExportFix, FactExtractor, Language, ModuleResolver, ResolveScope, ResolvedTarget,
+        StatedTarget,
+    };
     use crate::testing::FactExtractorFake;
 
     struct Pack {
@@ -447,6 +450,9 @@ mod tests {
                 language: String::new(),
                 detail: String::new(),
             })
+        }
+        fn stated_target(&self, _stated: StatedTarget<'_>) -> Result<ResolvedTarget, String> {
+            Err("this pack states no target".to_owned())
         }
     }
 

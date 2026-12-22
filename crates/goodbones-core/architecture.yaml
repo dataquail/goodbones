@@ -95,6 +95,49 @@ children:
                   allow: ["@core/kernel/**", "@core/ports/**", "@core/modules/manifest/**"]
                   external: [saphyr-parser, thiserror]
                 children: { "*.rs": {} }
+          "expectations/":
+            message: "What a policy's author expects of it, and what its rules say."
+            children:
+              "mod.rs":
+                imports:
+                  message: "It declares its tiers."
+                  allow: ["@core/modules/expectations/*/mod.rs"]
+              "domain/":
+                message: "The file's codec, and the rules' verdict on what it states."
+                imports:
+                  message: "It asks the policy's evaluators, and holds no rule of its own."
+                  allow:
+                    - "@core/kernel/**"
+                    - "@core/ports/**"
+                    - "@core/modules/manifest/domain/**"
+                    - "@core/modules/policy/domain/**"
+                    - "@core/modules/expectations/domain/**"
+                  external: [indexmap, serde, serde_json]
+                children: { "*.rs": {} }
+              "use_cases/":
+                message: "One use-case a file."
+                imports:
+                  message: "A use-case names its domain, the kernel and the ports."
+                  allow:
+                    - "@core/kernel/**"
+                    - "@core/ports/**"
+                    - "@core/modules/expectations/domain/**"
+                children:
+                  "mod.rs":
+                    imports:
+                      message: "It declares the use-cases."
+                      allow: ["@core/modules/expectations/use_cases/**"]
+                  "judge_expectations.rs":
+                    surface: [{ use: one-use-case }]
+                    imports:
+                      message: "It judges by a loaded policy."
+                      allow: ["@core/modules/policy/load.rs"]
+                  # It reads through the `FileSystem` port, so no file system is reached.
+                  "read_expectations.rs":
+                    surface: [{ use: one-use-case }]
+                    imports:
+                      message: "It reads a data file as the manifest's are read."
+                      allow: ["@core/modules/manifest/infrastructure/manifest_file.rs"]
           "baseline/":
             message: "The baseline: an aggregate behind a repository."
             children:

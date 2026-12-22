@@ -14,3 +14,4 @@ pub(crate) mod infer;
 pub(crate) mod init;
 pub(crate) mod migrate;
 pub(crate) mod output;
+pub(crate) mod test_policy;

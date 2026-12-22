@@ -6,6 +6,10 @@
 #
 #   pnpm run lint:architecture:rust
 #
+# What it is expected to allow and to refuse is in `crates/architecture.test.yaml`:
+#
+#   pnpm run test:architecture:rust
+#
 # What it cannot hold, each with its issue:
 #   - that a use-case, an op or a port has a test or a fake beside it: Rust tests are inline, and
 #     `requires` does not see them (#224);

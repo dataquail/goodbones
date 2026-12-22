@@ -1,0 +1,156 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://dataquail.github.io/goodbones/schema/architecture-test.schema.json",
+  "title": "Architecture expectations",
+  "description": "What a repository expects its architecture manifest to allow and to refuse, as the `test` command reads it from `architecture.test.yaml`.",
+  "type": "object",
+  "properties": {
+    "$schema": {
+      "description": "For editors. Ignored by the loader.",
+      "type": "string"
+    },
+    "imports": {
+      "description": "Single imports, judged by the import rules, and by the `exports` rules where a `symbol` is stated.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "description": "What is expected, in words. A failure prints it.",
+            "type": "string",
+            "minLength": 1
+          },
+          "from": {
+            "description": "The importing file, repo-relative. It need not exist.",
+            "type": "string"
+          },
+          "to": {
+            "description": "What the import resolves to. It need not exist.",
+            "anyOf": [
+              {
+                "description": "A file, repo-relative. For TypeScript, a path under `node_modules/` stands for the package it is in: write one in full, as the resolver finds it, where the installer does not lay packages out as pnpm does (`node_modules/effect/dist/Effect.js` in a hoisted install).",
+                "type": "string"
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "external": {
+                    "description": "A package, by the name an `external` allowance has: npm's for TypeScript, the one in its `Cargo.toml` for Rust.",
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "path": {
+                    "description": "The file in the package, from its root, for a rule that tells one from another. TypeScript only, and `index.js` when absent. The package is taken to be in pnpm's store: `node_modules/.pnpm/<package>@<version>/node_modules/<package>/<path>`. In a hoisted install, write the whole path as a plain `to` instead.",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "external"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "builtin": {
+                    "description": "A module the runtime ships: `node:crypto` for TypeScript, `std` for Rust.",
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "required": [
+                  "builtin"
+                ],
+                "additionalProperties": false
+              }
+            ]
+          },
+          "symbol": {
+            "description": "A name taken across the import, for the `exports` rules, which are asked nothing without one. `default` for a default import, `*` for a namespace.",
+            "type": "string",
+            "minLength": 1
+          },
+          "kind": {
+            "description": "How `symbol` is taken. `named` when absent.",
+            "type": "string",
+            "enum": [
+              "named",
+              "default",
+              "namespace"
+            ]
+          },
+          "expect": {
+            "description": "`refused`: at least one rule refuses it. `allowed`: no rule does.",
+            "type": "string",
+            "enum": [
+              "allowed",
+              "refused"
+            ]
+          },
+          "by": {
+            "description": "The rule that has to be among those refusing, by the `ruleName` that `check --json` prints, so that a refusal for another reason fails. Only beside `expect: refused`: `allowed` already says that no rule refuses.",
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "name",
+          "from",
+          "to",
+          "expect"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "graph": {
+      "description": "Small import graphs, judged by the graph rules. Their edges are not judged as imports.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "description": "What is expected, in words. A failure prints it.",
+            "type": "string",
+            "minLength": 1
+          },
+          "edges": {
+            "description": "Each importing file, with the files it imports. Repo-relative, and none need exist.",
+            "type": "object",
+            "additionalProperties": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "files": {
+            "description": "Files that are in the graph whether or not an edge names them. An `orphans` rule is asked about these alone: whatever starts a route in a small graph is imported by nothing.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "expect": {
+            "description": "`refused`: at least one rule refuses it. `allowed`: no rule does.",
+            "type": "string",
+            "enum": [
+              "allowed",
+              "refused"
+            ]
+          },
+          "by": {
+            "description": "The rule that has to be among those refusing, by the `ruleName` that `check --json` prints, so that a refusal for another reason fails. Only beside `expect: refused`: `allowed` already says that no rule refuses.",
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "name",
+          "expect"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "additionalProperties": false
+}

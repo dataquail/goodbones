@@ -10,6 +10,7 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 for (const name of [
   "architecture.schema.json",
   "architecture-node.schema.json",
+  "architecture-test.schema.json",
   "conformance.schema.json",
 ]) {
   const from = path.join(root, "schema", name);

@@ -11,6 +11,7 @@ import { cli, ROOT } from "../cli.js";
 
 const VERBS = [
   "check",
+  "test",
   "conformance",
   "baseline",
   "campaigns",

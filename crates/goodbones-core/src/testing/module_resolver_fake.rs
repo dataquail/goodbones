@@ -74,7 +74,7 @@ fn package_of(path: &str) -> Option<String> {
     found
 }
 
-fn target_of_path(path: &str) -> ResolvedTarget {
+pub(crate) fn target_of_path(path: &str) -> ResolvedTarget {
     if path.starts_with("node:") {
         return ResolvedTarget {
             path: path.to_owned(),

@@ -5,6 +5,7 @@ mod npm_package;
 mod options;
 mod paths;
 mod reads;
+mod stated;
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -20,6 +21,7 @@ use unrs_resolver::{
 
 pub use npm_package::npm_package_of;
 pub use options::{TypescriptScopeOptions, decode_typescript_scope_options};
+pub use stated::stated_target;
 
 use reads::ReadFiles;
 pub(crate) use reads::Reads;

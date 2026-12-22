@@ -12,6 +12,7 @@ pub(crate) mod facts;
 pub(crate) mod infer;
 pub(crate) mod init;
 pub(crate) mod migrate;
+pub(crate) mod test_policy;
 
 pub(crate) use baseline::write_baseline_use_case;
 pub(crate) use baseline_unread::baseline_unread_use_case;
@@ -22,3 +23,4 @@ pub(crate) use facts::facts_use_case;
 pub(crate) use infer::infer_use_case;
 pub(crate) use init::init_use_case;
 pub(crate) use migrate::migrate_use_case;
+pub(crate) use test_policy::test_policy_use_case;

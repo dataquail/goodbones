@@ -12,7 +12,9 @@ mod svelte;
 use goodbones_core::kernel::errors::ScopeInvalid;
 use goodbones_core::kernel::facts::{BindingKind, DeclarationKind};
 use goodbones_core::kernel::js_regex::JsRegex;
-use goodbones_core::ports::{ExportFix, FactExtractor, Language, ModuleResolver, ResolveScope};
+use goodbones_core::ports::{
+    ExportFix, FactExtractor, Language, ModuleResolver, ResolveScope, ResolvedTarget, StatedTarget,
+};
 
 pub use extract::{
     EdgeForm, ReadBinding, ReadEdge, ReadExportSite, ReadFacts, ReadMemberSite,
@@ -20,7 +22,7 @@ pub use extract::{
 };
 pub use resolve::{
     TYPESCRIPT, TypescriptModuleResolver, TypescriptScopeOptions, decode_typescript_scope_options,
-    make_module_resolver, npm_package_of,
+    make_module_resolver, npm_package_of, stated_target,
 };
 pub use svelte::{is_svelte_component, script_of_svelte_component};
 
@@ -111,5 +113,9 @@ impl Language for TypescriptLanguage {
     ) -> Result<Box<dyn ModuleResolver>, ScopeInvalid> {
         resolve::make_recorded_resolver(repo_root, std::slice::from_ref(scope), &self.reads)
             .map(|resolver| Box::new(resolver) as Box<dyn ModuleResolver>)
+    }
+
+    fn stated_target(&self, stated: StatedTarget<'_>) -> Result<ResolvedTarget, String> {
+        stated_target(stated)
     }
 }

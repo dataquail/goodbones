@@ -15,7 +15,9 @@ exports:
     except: ["@/server.ts", "@/platform/cqrs/**"]
 ```
 
-`exports` is a top-level manifest key, not a node field.
+`exports` is a top-level manifest key, not a node field. The `module` above finds the package in
+pnpm's store. In a hoisted install, add `node_modules/@org/cqrs/**`: a leading `**/`
+[needs a folder before it](/goodbones/architecture-rules/manifest/patterns/).
 
 ## Fields
 
@@ -60,7 +62,8 @@ can never match those forms.
 ## Autofix
 
 `fix: "subpath-namespace-import"` rewrites a named import into namespace imports from matching
-subpaths. It applies only to rules without `symbols`.
+subpaths. The [language server](/goodbones/language-server/introduction/) offers it as a quick fix;
+`check` changes no file. It applies only to rules without `symbols`, and to TypeScript.
 
 ```ts
 // before

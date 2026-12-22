@@ -2,6 +2,8 @@
 
 Status: accepted, 2026-10-24. Supersedes decisions 1, 2 and 9 of
 [ADR 1](0001-use-cases-behind-ports-in-the-cli.md), and keeps its decisions 3 to 8.
+Its plan for moving the TypeScript packages ended with them: see [ADR 4](0004-the-cutover.md). Its
+model of modules, use-cases and ports still shapes `crates/`.
 
 ## Context
 

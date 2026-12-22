@@ -18,7 +18,7 @@ is done.
 A sector at an attested phase stays there until:
 
 ```bash
-architecture campaigns attest <sector> <phase> --reason "<what was checked>" [--evidence <url>]
+goodbones campaigns attest <sector> <phase> --reason "<what was checked>" [--evidence <url>]
 ```
 
 The attestation is accepted only while the sector stands at that phase, so it cannot be recorded
@@ -134,7 +134,7 @@ rich-domain
   src/domain/orders — phase behaviour-in-aggregate (2 of 4, attested), 3 days here
     intent: The invariants the services enforced now live in the aggregate, and a reviewer has read it.
     this phase is attested, not detected: no objective sees it done. When it is, record it —
-      architecture campaigns attest src/domain/orders behaviour-in-aggregate --reason "…" [--evidence <url>] --campaign rich-domain
+      goodbones campaigns attest src/domain/orders behaviour-in-aggregate --reason "…" [--evidence <url>] --campaign rich-domain
     onTouch: ratchet — ok
     ask: hold — leave the sector no worse; paydown is welcome in its own commit, not asked for
 ```
@@ -142,10 +142,10 @@ rich-domain
 When the reviewer has read the aggregate:
 
 ```bash
-architecture campaigns attest src/domain/orders behaviour-in-aggregate \
+goodbones campaigns attest src/domain/orders behaviour-in-aggregate \
   --reason "Order.ship, Order.cancel and Order.refund carry the three invariants ShippingService enforced" \
   --evidence https://github.com/your-org/app/pull/412
-architecture objectives clear rich-domain
+goodbones objectives clear rich-domain
 ```
 
 The sector moves to `services-thin`, where `no-field-writes-in-services` counts for it: every

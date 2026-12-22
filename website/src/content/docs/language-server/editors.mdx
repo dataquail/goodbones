@@ -4,8 +4,19 @@ description: Running goodbones-lsp from VS Code, Neovim and Helix.
 ---
 
 `goodbones-lsp` speaks the Language Server Protocol over stdin and stdout. It takes no arguments,
-and it treats the first workspace folder as the repository. Each editor below runs it beside the
+and it treats the first workspace folder as the repository. The
+[install script](/goodbones/architecture-rules/getting-started/installation/) puts it beside
+`goodbones`. Each editor below runs it beside the
 language server you already use for TypeScript or Rust, not instead of it.
+
+:::note[Two things to set]
+
+- **The command.** An editor finds `goodbones-lsp` by name only if it is on the `PATH` the editor has.
+  Otherwise give its path, such as `node_modules/.bin/goodbones-lsp` or `.goodbones/goodbones-lsp`.
+- **The roots.** The examples pass `src`. Pass the folders you give `goodbones check`. Without
+  `roots` the server walks `packages/`
+  ([#301](https://github.com/dataquail/goodbones/issues/301)).
+  :::
 
 In every editor, attach it to these languages:
 
@@ -34,8 +45,8 @@ are several), and configure it to:
 - run the command `goodbones-lsp`;
 - attach it to the `typescript`, `typescriptreact`, `javascript`, `svelte`, `rust`, `toml` and `yaml`
   languages;
-- pass `{ "roots": ["packages"] }` as the initialization options, with the roots your
-  `architecture check` walks.
+- pass `{ "roots": ["src"] }` as the initialization options, with the roots your
+  `goodbones check` walks.
 
 ## Neovim
 
@@ -46,7 +57,7 @@ vim.lsp.config("goodbones", {
   cmd = { "goodbones-lsp" },
   filetypes = { "typescript", "typescriptreact", "javascript", "svelte", "rust", "toml", "yaml" },
   root_markers = { ".git" },
-  init_options = { roots = { "packages" } },
+  init_options = { roots = { "src" } },
 })
 vim.lsp.enable("goodbones")
 ```
@@ -65,7 +76,7 @@ In `languages.toml`:
 ```toml
 [language-server.goodbones]
 command = "goodbones-lsp"
-config = { roots = ["packages"] }
+config = { roots = ["src"] }
 
 [[language]]
 name = "typescript"

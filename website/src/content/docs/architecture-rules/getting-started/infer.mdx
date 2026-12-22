@@ -3,13 +3,16 @@ title: Starting from the tree
 description: Generate a manifest that describes your repository as it is today.
 ---
 
-`architecture infer` walks your repository, resolves every import, and writes a manifest the code
+`goodbones infer` walks your repository, resolves every import, and writes a manifest the code
 already passes. Use it to adopt a policy on an existing codebase: you start from a clean `check`
 and tighten by deleting.
 
+It reads TypeScript only ([#310](https://github.com/dataquail/goodbones/issues/310)). For Rust,
+[write the manifest by hand](/goodbones/architecture-rules/languages/rust/#a-first-policy).
+
 ```bash
-pnpm exec architecture infer            # print it
-pnpm exec architecture infer --write    # save it as architecture.yaml
+goodbones infer            # print it
+goodbones infer --write    # save it as architecture.yaml
 ```
 
 ## What it writes
@@ -58,9 +61,12 @@ Yes to the first merges them into `{module}/`, with imports between modules writ
 ## Next steps
 
 ```bash
-pnpm exec architecture check       # passes: the manifest describes today
-pnpm exec architecture coverage    # lists the unreviewed nodes
+goodbones check src       # passes: the manifest describes today
+goodbones coverage src    # lists the unreviewed nodes
 ```
+
+Name the folders `infer` walked. Without one, both read `packages/`, and fail where there is none
+([#301](https://github.com/dataquail/goodbones/issues/301)).
 
 From here, tighten by editing: delete an `allow` entry and `check` lists the imports that relied on
 it, and remove `unrestricted` from each node you review. Imports `infer` could not resolve are

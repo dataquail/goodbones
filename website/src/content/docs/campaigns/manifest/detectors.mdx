@@ -46,8 +46,8 @@ a `syntax` term to skip parsing files the objective is not about.
 `regex`, `has`, `inside`, `precedes`, `follows`, `nthChild`, `all`, `any`, `not`) plus an optional
 `where`.
 
-The term needs `@goodbones/ast-grep` installed beside the host. Without it, a campaign with a
-`syntax` term fails to load and names the package to install.
+ast-grep is built into `goodbones`; there is nothing to install. The term reads TypeScript, and not
+yet Rust ([#202](https://github.com/dataquail/goodbones/issues/202)).
 
 - `$NAME` matches one node and `$$$` any number.
 - `kind` takes tree-sitter node kinds: `class_declaration`, `call_expression`, `arrow_function`.
@@ -92,12 +92,12 @@ Give exactly one of `command` and `file`. A probe answers the term with
 
 - **Lists.** Pass a list to run one command per project. They run in parallel; duplicate
   diagnostics count once.
-- **Timing.** Commands run once per `check` and once per plugin load, including each editor
-  session. For a slow tool, write the report in an earlier step and use `file`.
+- **Timing.** Commands run once per `check`. In an editor, the language server
+  [runs them in the background](/goodbones/language-server/introduction/#campaigns-that-run-a-command).
+  For a slow tool, write the report in an earlier step and use `file`.
 - **Keys.** Each diagnostic is keyed by enclosing declaration, code and a hash of the message, so
   it survives line moves. Repeats in one declaration get `~2`, `~3`.
-- **Failures.** A command that can't run, or a missing `file`, fails `check` once. The plugin
-  reports it on the first file the campaign selects.
+- **Failures.** A command that can't run, or a missing `file`, fails `check` once.
 
 ## The function term
 
@@ -105,12 +105,13 @@ Give exactly one of `command` and `file`. A probe answers the term with
 non-function export is refused at load. In a `.mjs` manifest you can pass the function itself.
 
 ```js
-/** @type {import("@goodbones/core").CampaignPredicate} */
 export const needsClientBoundary = ({ file, text, facts, syntax }) =>
   facts.specifiers.some((one) => one.startsWith("@vendor/browser-")) ||
   (syntax?.findAll({ pattern: "window.$X" }).length ?? 0) > 0;
 ```
 
 It receives the file's path, text, facts (`specifiers`, `bindings`, `memberSites`, `exportSites`)
-and syntax tree (`null` without a matcher). It returns a boolean, or `{ subject, range? }[]`:
+and syntax tree (`null` without a matcher). It runs in the
+[sandbox a JavaScript manifest runs in](/goodbones/architecture-rules/manifest/organizing/#javascript-manifest):
+no package, file, network or clock. It returns a boolean, or `{ subject, range? }[]`:
 declaration names for a `declaration` objective, ledger keys for a `match` one.

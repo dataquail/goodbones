@@ -74,6 +74,11 @@ So `todo/` must hold `todo.root.ts`. A `like` naming a capture no ancestor decla
 load.
 
 :::caution
+On a file key, only `like` is checked. A convention or a `regex` there loads and judges nothing
+([#304](https://github.com/dataquail/goodbones/issues/304)): write it on the folder.
+:::
+
+:::caution
 A custom `regex` that accepts every sample name the loader tries fails to load, since it could
 never fire.
 :::

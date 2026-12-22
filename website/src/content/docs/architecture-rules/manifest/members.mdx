@@ -43,7 +43,7 @@ Written on a folder, a rule covers the subtree. `declares: [class]` reaches an a
 class rather than the port type it implements.
 
 :::note
-`subject: "type-members"` still loads during the beta, with a notice. It means
+`subject: "type-members"` still loads, with a notice. It means
 `subject: members, declares: [type, interface]`.
 :::
 
@@ -51,6 +51,8 @@ class rather than the port type it implements.
 
 `subject: calls` checks callee names, such as `useState` in `useState(0)` or `useEffect` in
 `React.useEffect(fn)`. It can't tell React's `useState` from a local function of the same name.
+A constructor is not a call: `new EventSource(url)` is never reported
+([#303](https://github.com/dataquail/goodbones/issues/303)).
 
 ```yaml
 "*.view.tsx":
@@ -78,6 +80,9 @@ References aren't followed, so `in` must name the declaration where the member i
 
 Not read: anonymous classes and class expressions, constructors, private `#names`, index,
 call and construct signatures, mapped types, and computed keys.
+
+[Rust](/goodbones/architecture-rules/languages/rust/#declarations) has struct fields, trait items
+and `impl` items as its members.
 
 ## Authored probes
 

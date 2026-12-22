@@ -20,22 +20,31 @@ which files may import this one. Use them to set the direction dependencies flow
 
 ## Fields
 
-| Field          | Meaning                                                                              |
-| -------------- | ------------------------------------------------------------------------------------ |
-| `allow`        | repo-relative globs. An import whose target matches none is a violation.             |
-| `external`     | npm package names allowed. Omit to inherit the nearest ancestor's; `[]` forbids all. |
-| `deny`         | prohibitions, checked before `allow` and winning over it.                            |
-| `message`      | shown when a target falls outside `allow`.                                           |
-| `reset`        | `true`: stop inheriting ancestors' `allow` and `external`. Inherited `deny` stays.   |
-| `unrestricted` | `true`: this tier has no allowlist yet; only prohibitions apply. Implies `reset`.    |
+| Field          | Meaning                                                                                                    |
+| -------------- | ---------------------------------------------------------------------------------------------------------- |
+| `allow`        | repo-relative globs. An import whose target matches none is a violation.                                   |
+| `external`     | package names allowed, as npm or Cargo has them. Omit to inherit the nearest ancestor's; `[]` forbids all. |
+| `deny`         | prohibitions, checked before `allow` and winning over it.                                                  |
+| `message`      | shown when a target falls outside `allow`.                                                                 |
+| `reset`        | `true`: stop inheriting ancestors' `allow` and `external`. Inherited `deny` stays.                         |
+| `unrestricted` | `true`: this tier has no allowlist yet; only prohibitions apply. Implies `reset`.                          |
 
 `allow` is matched against the resolved target: the real file after `paths`, workspace links
 and package `exports` are applied. `external` is matched by package name, so `effect` admits
 every subpath of the package. To forbid one subpath, `deny` its resolved path.
 
+A runtime builtin is matched by name in `allow`: `"node:fs"`, or `"node:**"` for all of them, and
+`std` in Rust. Leave it out and the import is refused.
+
 A node that states `imports` without `allow` must set `unrestricted: true`, or the manifest
 does not decode. An unrestricted tier still inherits every prohibition above it, and
 `grep unrestricted` lists your adoption backlog.
+
+:::caution
+An allowlist that names only packages (`external`, and no `allow`) is enforced, but `explain` and
+`coverage` count the file as under no allowlist
+([#302](https://github.com/dataquail/goodbones/issues/302)).
+:::
 
 ## `deny`
 

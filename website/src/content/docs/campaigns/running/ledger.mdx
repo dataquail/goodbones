@@ -60,8 +60,8 @@ equation and fails `check`.
 ## Update the ledger
 
 ```bash
-architecture objectives clear [<campaign>[/<objective>]]
-architecture objectives concede <campaign>[/<objective>] --reason "<why>"
+goodbones objectives clear [<campaign>[/<objective>]]
+goodbones objectives concede <campaign>[/<objective>] --reason "<why>"
 ```
 
 **`clear`** reconciles the ledger with the code, never adding a holdout:
@@ -93,7 +93,7 @@ campaign billing-ddd: 1 new hit the ledger does not carry. Fix them, or record w
   no-raw-queries-outside-repository · billing · InvoiceService.ts#refund#4b02a9e1
       src/billing/InvoiceService.ts: Move the call behind the port.
 
-  architecture objectives concede billing-ddd --reason "<why>"
+  goodbones objectives concede billing-ddd --reason "<why>"
 ```
 
 ## Scalar objectives
@@ -189,7 +189,7 @@ the ledger .architecture-campaigns/billing-ddd/no-raw-queries.json cannot be rea
 ```
 
 A `sectors/` folder that cannot be listed, a folder or a file in the other's place, and a file that is
-not valid JSON are refused the same way. The oxlint plugin does not load, and the
+not valid JSON are refused the same way. The [language server](/goodbones/language-server/introduction/) reports it on the manifest, and the
 [browser](/goodbones/browser/introduction/) shows the error until the file can be
 read again. Restore the file or its permissions; don't delete it, or the next `clear` starts a new one.
 
@@ -219,5 +219,5 @@ Set `ARCHITECTURE_NOW` (ISO date or epoch milliseconds) to pin the clock for tim
 
 ## History
 
-`architecture campaigns history [<campaign>]` shows one row per commit: holdouts per objective,
+`goodbones campaigns history [<campaign>]` shows one row per commit: holdouts per objective,
 and whether the manifest changed.

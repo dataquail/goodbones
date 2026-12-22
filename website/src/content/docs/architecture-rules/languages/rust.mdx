@@ -1,0 +1,109 @@
+---
+title: Rust
+description: How goodbones reads a Rust workspace, and a first policy for one.
+---
+
+A `rust` scope reads `.rs` files and the workspace's `Cargo.toml` files. It runs no `cargo` and
+compiles nothing.
+
+```yaml
+resolve:
+  scopes:
+    - { files: "", language: rust }
+```
+
+It has one option, `manifest`: the `Cargo.toml` to read the workspace from, when it is not the one at
+the repository root. `options: { manifest: engine/Cargo.toml }`.
+
+## A first policy
+
+For a workspace whose crates are in `crates/`:
+
+```yaml
+# yaml-language-server: $schema=https://dataquail.github.io/goodbones/schema/architecture.schema.json
+resolve:
+  scopes:
+    - { files: "", language: rust }
+  unresolved: error
+tree:
+  "crates/domain/":
+    cargo: { message: "The domain takes serde and nothing else.", external: [serde] }
+    children:
+      "Cargo.toml": {}
+      "src/":
+        imports:
+          message: "The domain reads no files and reaches no other crate."
+          external: [serde]
+          allow: ["crates/domain/src/**"]
+        children:
+          "*.rs": {}
+```
+
+```bash
+goodbones check crates
+```
+
+`use std::fs;` in the domain is now refused, and so is a dependency on any other crate. The
+[`cargo`](/goodbones/architecture-rules/manifest/cargo/) key holds the `Cargo.toml`, and `imports`
+the source.
+
+:::caution
+Write the first manifest by hand. `goodbones init` writes a TypeScript scope, so in a Rust repository
+`check` then reads 0 files and passes, and `goodbones infer` asks for a `tsconfig.json`
+([#310](https://github.com/dataquail/goodbones/issues/310)).
+:::
+
+## What is an import
+
+- **Every leaf of a `use`,** and every path in an expression, a type or a macro's arguments that leads
+  to another module or crate: `std::fs::read(…)` counts without a `use`. Names of the prelude, such as
+  `Vec::new`, don't.
+- **A `mod x;`** is an import of the file it declares. So `use super::…` in a child module closes a
+  cycle with its parent: write [`cycles`](/goodbones/architecture-rules/manifest/graph/) rules with
+  that in mind.
+
+A path is split where the module ends: `crate::domain::Todo` imports the name `Todo` from the file
+that holds `crate::domain`. It then resolves by its first segment:
+
+| First segment                                | Kind       | Allowed by                            |
+| -------------------------------------------- | ---------- | ------------------------------------- |
+| `crate`, `self`, `super`, a workspace crate  | `local`    | a path glob in `allow`                |
+| another crate                                | `external` | its Cargo package name, in `external` |
+| `std`, `core`, `alloc`, `proc_macro`, `test` | `builtin`  | its name, in `allow`: `allow: [std]`  |
+
+## Declarations
+
+`members` and `surface` rules use the same `declares` words in every language. In Rust they mean:
+
+| Rust item                                        | `declares`  |
+| ------------------------------------------------ | ----------- |
+| `fn`                                             | `function`  |
+| `struct`, `union`                                | `class`     |
+| `trait`                                          | `interface` |
+| `enum`                                           | `enum`      |
+| `type`                                           | `type`      |
+| `const`, `static`                                | `variable`  |
+| `mod`, `macro_rules!`, `extern crate`, `pub use` | `other`     |
+
+- **Exports** are a file's top-level items with any visibility but private, `pub(crate)` included. A
+  `pub use a::*` is a `namespace` one. There is no `default`, and a rule that names it is refused.
+- **Members** are a struct's named fields, a trait's items and an `impl` block's items. Enum variants
+  are not members.
+- **Calls** are `f()`, `x.f()` and `a::b::f()`, each as `f`, and a macro as `println!`.
+
+## What it cannot see
+
+What the reader knows it could not read is listed as a **limit** by `goodbones facts <file>`, and no
+rule judges it:
+
+- the output of a procedural macro, the body of a `macro_rules!`, and macro arguments that are not
+  expressions;
+- whatever is under `#[cfg(test)]`, so that a tier's rules don't fire on its own tests. A test module
+  in a file of its own is read: its path tells it apart;
+- a file that no `mod` reaches, and a file that does not parse.
+
+`#[path = "…"] mod x;` and `include!("…")` are unresolved imports instead, so `unresolved: error`
+refuses them.
+
+In a [campaign](/goodbones/campaigns/getting-started/introduction/), a `syntax` term does not read
+Rust yet ([#202](https://github.com/dataquail/goodbones/issues/202)). The other terms do.

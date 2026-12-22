@@ -6,7 +6,7 @@ description: Every rule is tested at load against a case it must reject.
 A rule that stops matching anything keeps passing forever, and looks exactly like a rule that
 works. To catch that, every compiled rule carries a **probe**: a synthetic case, generated from the
 rule's own pattern, that the rule must reject. If any rule passes its probe, the policy refuses to
-load and the lint run fails.
+load and `check` fails.
 
 | Family      | The probe                                                                                              |
 | ----------- | ------------------------------------------------------------------------------------------------------ |
@@ -46,7 +46,7 @@ parsed like real code and the rule must report the named site. If it doesn't, th
 
 Write the snippet in the shape your real code takes. Members are read from type aliases and
 interfaces, through intersections and unions, but not from a class body, so a rule probed with a
-class refuses to load. Run [`architecture facts`](/goodbones/architecture-rules/enforcement/cli/)
+class refuses to load. Run [`goodbones facts`](/goodbones/architecture-rules/enforcement/cli/)
 to see what the parser reads.
 
 For `exports`, the snippet is an import and `symbol` is the binding. Every edge in the snippet is
@@ -69,9 +69,9 @@ exports:
 
 - **Plant the violation.** Before trusting a new rule, create the file it exists to catch and
   watch the check fail.
-- **Keep an edge table.** Check a list of `(importer, specifier, expected verdict)` rows on every
-  run. Include allowed rows: only those catch a rule that got too strict.
+- **Write down what you expect.** [`goodbones test`](/goodbones/architecture-rules/enforcement/test/)
+  holds the policy to a list of imports it must refuse and allow. Include allowed ones: only those
+  catch a rule that got too strict.
 
-Two other ways a policy silently stops enforcing are handled elsewhere: an
-[unresolved import is an error](/goodbones/architecture-rules/enforcement/resolution/), and a stale
-plugin build enforces a stale policy, so build before you lint.
+Another way a policy silently stops enforcing is handled elsewhere: an
+[unresolved import is an error](/goodbones/architecture-rules/enforcement/resolution/).

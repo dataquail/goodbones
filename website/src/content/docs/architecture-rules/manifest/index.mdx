@@ -35,14 +35,19 @@ tree: {}
 | `exports`   | which importers may name a given exported symbol — [Exports](/goodbones/architecture-rules/manifest/exports/)                          |
 | `graph`     | cycles, orphans and transitive reach over the whole import graph — [Graph](/goodbones/architecture-rules/manifest/graph/)              |
 | `limits`    | ceilings on the adoption backlog and conformance, floors on coverage — [Adoption](/goodbones/architecture-rules/enforcement/adoption/) |
+| `cargo`     | what the workspace's `Cargo.toml` files may say — [Cargo](/goodbones/architecture-rules/manifest/cargo/)                               |
 | `campaigns` | refactors in progress — [Campaigns](/goodbones/campaigns/getting-started/introduction/)                                                |
 | `ledger`    | the directory campaign ledgers are written to — [Ledger](/goodbones/campaigns/running/ledger/)                                         |
 | `defs`      | named fragments, reused as `{ use: <name> }` — [Reuse and splitting](/goodbones/architecture-rules/manifest/organizing/)               |
 | `tree`      | the nodes                                                                                                                              |
 
 With `aliases: { "@": "packages/server/src" }`, the glob `@/modules/` means
-`packages/server/src/modules/`. Any key, node or list item may be `{ include: <path> }`
-instead, read from another file.
+`packages/server/src/modules/`.
+
+## Splitting the manifest: `include`
+
+Any key, node or list item may be `{ include: <path> }` instead, read from another file. See
+[Reuse and splitting](/goodbones/architecture-rules/manifest/organizing/#split-the-manifest-include).
 
 ## A node
 
@@ -83,6 +88,7 @@ A key ending in `/` is a folder; anything else is a file.
 | `requiresNot` | which filenames skip that requirement?          | [Structure](/goodbones/architecture-rules/manifest/structure/)     |
 | `children`    | which files and folders does this folder admit? | [Structure](/goodbones/architecture-rules/manifest/structure/)     |
 | `partial`     | apply policy here without listing every file    | [Inheritance](/goodbones/architecture-rules/manifest/inheritance/) |
+| `cargo`       | what may the crates here depend on?             | [Cargo](/goodbones/architecture-rules/manifest/cargo/)             |
 | `layout`      | `open`: admit any file name here                | [Structure](/goodbones/architecture-rules/manifest/structure/)     |
 
 Every field is optional. An empty node, `"*.root.ts": {}`, admits the file and inherits
@@ -90,7 +96,7 @@ everything above it.
 
 ## File formats
 
-Both hosts look at the repository root for, in order, `architecture.yaml`, `architecture.yml`,
+`goodbones` and its language server look at the repository root for, in order, `architecture.yaml`, `architecture.yml`,
 `architecture.json` and `architecture.config.mjs`. Exactly one may exist. Set
 `ARCHITECTURE_CONFIG` to use a file somewhere else. For the `.mjs` form, see
 [Reuse and splitting](/goodbones/architecture-rules/manifest/organizing/#javascript-manifest).
@@ -123,3 +129,10 @@ written. An `imports` rule at `"@/modules/{module}/"` → `"domain/{subdomain}/"
 ```
 
 Top-level `deny` entries are named `repo/deny-0`, `repo/deny-1`, … in order.
+
+:::caution
+Two nodes can end up with one name, and nothing refuses it
+([#298](https://github.com/dataquail/goodbones/issues/298)): an alias and a folder of the same name,
+or a folder and a `|` key that starts with it. Their rules then share fingerprints, so a baseline
+can't tell them apart. Give the nodes different keys.
+:::

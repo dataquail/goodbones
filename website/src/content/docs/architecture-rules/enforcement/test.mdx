@@ -1,0 +1,84 @@
+---
+title: Testing a policy
+description: Hold a policy to a list of imports and graphs it is expected to allow and to refuse.
+---
+
+`goodbones test` asks your policy about imports you write down, and fails when the answer is not the
+one you expected. A [probe](/goodbones/architecture-rules/enforcement/probes/) proves that a rule can
+fire. An expectation proves that the policy still says what you meant, after someone edits it.
+
+Write them in `architecture.test.yaml`, beside the manifest:
+
+```yaml
+# yaml-language-server: $schema=https://dataquail.github.io/goodbones/schema/architecture-test.schema.json
+imports:
+  - name: the domain reaches the server
+    from: src/domain/todo.ts
+    to: src/http/server.ts
+    expect: refused
+    by: domain/imports
+  - name: the domain reaches itself
+    from: src/domain/todo.ts
+    to: src/domain/user.ts
+    expect: allowed
+  - name: the domain takes express
+    from: src/domain/todo.ts
+    to: { external: express }
+    expect: refused
+graph:
+  - name: two files import each other
+    edges:
+      src/a.ts: [src/b.ts]
+      src/b.ts: [src/a.ts]
+    expect: refused
+    by: no-cycles
+```
+
+```bash
+goodbones test                        # reads architecture.test.yaml
+goodbones test policy/*.test.yaml     # or the files you name
+```
+
+No file named in an expectation has to exist. The policy's own rules judge each one, and nothing is
+walked, so it takes no roots.
+
+## Imports
+
+| Field    | Meaning                                                                                                                                     |
+| -------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| `name`   | What is expected, in words. A failure prints it. Required.                                                                                  |
+| `from`   | The importing file, relative to the repository. Required.                                                                                   |
+| `to`     | A file, `{ external: <package> }` or `{ builtin: <name> }`. Required.                                                                       |
+| `expect` | `refused`: at least one rule refuses it. `allowed`: none does. Required.                                                                    |
+| `by`     | The rule that has to be among those refusing, by the `ruleName` `check --json` prints.                                                      |
+| `symbol` | A name taken across the import, for the [`exports`](/goodbones/architecture-rules/manifest/exports/) rules. Without one they are not asked. |
+| `kind`   | How `symbol` is taken: `named` (the default), `default` or `namespace`.                                                                     |
+
+An `external` package is taken to be in pnpm's store. In a hoisted install, write its path out
+instead: `to: node_modules/effect/dist/Effect.js`. In Rust, a `builtin` is a crate the compiler ships,
+such as `std`.
+
+## Graphs
+
+A `graph` expectation is a small import graph, for the
+[`graph`](/goodbones/architecture-rules/manifest/graph/) rules alone. `edges` maps each file to the
+files it imports. `files` lists files that are in the graph whether or not an edge names them, and an
+`orphans` rule is asked only about those.
+
+## When one fails
+
+```
+  architecture.test.yaml:3  the domain reaches the server
+      expected refused by domain/imports; allowed by every rule over the file: domain/imports
+```
+
+The exit code is `1`. With `--json` the report is one object: `files`, `total`, `failed`, and an
+entry for each expectation with `expected`, `actual`, `holds`, `refusedBy` and `selectedBy`.
+
+## Writing good ones
+
+- **State `by` on a refusal.** Otherwise one refused for another reason still passes.
+- **Pair each refusal with the nearest import that is legal.** Only an `allowed` one catches a rule
+  that got too strict.
+- **Don't flip one to make a run pass.** It failed because the policy changed what it says; whoever
+  changed the policy says why.

@@ -10,7 +10,7 @@ export default defineConfig({
     starlight({
       title: "Goodbones",
       description:
-        "Architecture policy as one manifest of your repository, enforced by oxlint and a CLI — and refactors tracked as campaigns that only move forward.",
+        "Architecture enforcement and mechanical refactors, for many languages: one manifest of your repository, checked by one binary.",
       logo: {
         light: "./src/assets/mark-light.svg",
         dark: "./src/assets/mark-dark.svg",
@@ -52,8 +52,6 @@ export default defineConfig({
           href: "https://github.com/dataquail/goodbones",
         },
       ],
-      // One group per package, so a second library lands beside this one rather
-      // than inside it.
       sidebar: [
         {
           label: "Architecture Rules",
@@ -76,16 +74,22 @@ export default defineConfig({
                 { slug: "architecture-rules/manifest/members" },
                 { slug: "architecture-rules/manifest/surface" },
                 { slug: "architecture-rules/manifest/graph" },
+                { slug: "architecture-rules/manifest/cargo" },
                 { slug: "architecture-rules/manifest/structure" },
                 { slug: "architecture-rules/manifest/inheritance" },
                 { slug: "architecture-rules/manifest/organizing" },
               ],
             },
             {
+              label: "Languages",
+              items: [{ slug: "architecture-rules/languages/rust" }],
+            },
+            {
               label: "Enforcement",
               items: [
                 { slug: "architecture-rules/enforcement/resolution" },
                 { slug: "architecture-rules/enforcement/probes" },
+                { slug: "architecture-rules/enforcement/test" },
                 { slug: "architecture-rules/enforcement/adoption" },
                 { slug: "architecture-rules/enforcement/conformance" },
                 { slug: "architecture-rules/enforcement/cli" },
@@ -139,8 +143,10 @@ export default defineConfig({
   ],
   // The site's only images are SVG, which need no optimizing, so no Sharp.
   image: { service: passthroughImageService() },
-  // Pages folded into others by the concision pass, kept reachable at their old URLs.
+  // Pages that moved, kept at their old URLs. `goodbones init` writes the `baseline` and `campaigns`
+  // ones into the manifests it starts.
   redirects: {
+    "/architecture-rules/manifest/campaigns": "/goodbones/campaigns/manifest/",
     "/architecture-rules/manifest/imported-by":
       "/goodbones/architecture-rules/manifest/imports/#importedby",
     "/architecture-rules/manifest/javascript": "/goodbones/architecture-rules/manifest/organizing/",

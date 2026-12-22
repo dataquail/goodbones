@@ -22,7 +22,7 @@ fails `check` if a new one appears, and can tell anyone editing a file that stil
 | holdout                                                | One entry in a ledger: a place the refactor has not reached yet.                                           |
 | [sector](/goodbones/campaigns/manifest/sectors/)       | A piece of code that moves through the campaign as one, such as a folder or a file.                        |
 | [phase](/goodbones/campaigns/manifest/phases/)         | A named step of the refactor; a sector's phase is the first one it has not finished.                       |
-| [nudge](/goodbones/campaigns/running/nudge/)           | `architecture campaigns status --changed`: what the files you touched owe the campaign.                    |
+| [nudge](/goodbones/campaigns/running/nudge/)           | `goodbones campaigns status --changed`: what the files you touched owe the campaign.                       |
 
 <CampaignHierarchy />
 
@@ -46,7 +46,7 @@ only for import bans; [Attested phases](/goodbones/campaigns/manifest/attested/)
 
 ## The smallest campaign
 
-One objective, no sectors, no phases. Goodbones runs this one on itself:
+One objective, no sectors, no phases. Goodbones once ran this one on itself:
 
 ```yaml
 campaigns:

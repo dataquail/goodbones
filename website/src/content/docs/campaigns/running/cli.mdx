@@ -1,9 +1,9 @@
 ---
 title: Commands
-description: Command reference for the campaign verbs of the architecture CLI.
+description: Command reference for the campaign verbs of goodbones.
 ---
 
-Campaign commands are subcommands of the `architecture` bin (see
+Campaign commands are subcommands of `goodbones` (see
 [the CLI](/goodbones/architecture-rules/enforcement/cli/)). `check` also verifies every campaign
 against its ledgers, and `explain <file>` shows a file's sector, phase and each objective's result.
 
@@ -18,7 +18,10 @@ against its ledgers, and `explain <file>` shows a file's sector, phase and each 
 | `objectives clear`           | reconcile the [ledgers](/goodbones/campaigns/running/ledger/) with the code |
 | `objectives concede`         | record why a count may rise                                                 |
 
-Every command takes optional roots to walk after its arguments. A root that is not a path in the
+Every command but `history` takes optional roots to walk after its arguments, and walks `packages/`
+when given none, which fails where there is no such folder
+([#301](https://github.com/dataquail/goodbones/issues/301)). A command that `check` prints for you
+names no root either: add yours. A root that is not a path in the
 repository is refused rather than walked; when it names a sector, the refusal points at
 `--sector`. `campaigns clear` and
 `campaigns concede` are aliases for the `objectives` verbs. `campaigns init`, `prune` and `allow`
@@ -30,7 +33,7 @@ Where a command records an author, it uses `--by <email>`, else git's `user.emai
 ## `campaigns`
 
 ```
-$ architecture campaigns
+$ goodbones campaigns
 
 1 campaign under packages
 
@@ -59,14 +62,14 @@ A campaign with phases prints where its sectors stand, and its headline is read 
 - A campaign with no phases has no ladder, and its headline is the same ratio as its objectives'.
 
 `campaigns --json`, and `campaigns status --json` without `--changed`, print the campaigns as the
-conformance snapshot carries them, a row per sector included. `architecture conformance --json` carries the same numbers: `progress` and `steps` on a campaign,
+conformance snapshot carries them, a row per sector included. `goodbones conformance --json` carries the same numbers: `progress` and `steps` on a campaign,
 `position` on a sector, and `entered` and `progress` (`null` before any sector enters) on an
 objective.
 
 ## `campaigns status --changed`
 
 ```bash
-architecture campaigns status --changed [--base <ref>] [--json] [--hotfix "<reason>"] [--by <email>]
+goodbones campaigns status --changed [--base <ref>] [--json] [--hotfix "<reason>"] [--by <email>]
 ```
 
 | Flag                  | Meaning                                                                      |
@@ -87,7 +90,7 @@ holds for every value flag of `campaigns` and `objectives`.
 ## `campaigns attest`
 
 ```bash
-architecture campaigns attest <sector> <phase> --reason "<why>" [--evidence <url>] [--by <email>] [--campaign <id>]
+goodbones campaigns attest <sector> <phase> --reason "<why>" [--evidence <url>] [--by <email>] [--campaign <id>]
 ```
 
 `--reason` is required. Accepted only while the sector is at that phase. Run `objectives clear`
@@ -97,7 +100,7 @@ afterwards to move the sector on. See
 ## `campaigns status --sector`
 
 ```bash
-architecture campaigns status --sector <sector> [--campaign <id>] [--json]
+goodbones campaigns status --sector <sector> [--campaign <id>] [--json]
 ```
 
 Where one sector stands and what holds it there, without a file to `explain` or a ledger to read:
@@ -122,7 +125,7 @@ A sector of that name in several campaigns is shown once per campaign; `--campai
 ## `campaigns note`
 
 ```bash
-architecture campaigns note <sector> "<text>" [--by <email>] [--campaign <id>]
+goodbones campaigns note <sector> "<text>" [--by <email>] [--campaign <id>]
 ```
 
 A note is at most 500 characters, and a sector holds at most 20. Past either, `note` refuses and
@@ -134,7 +137,7 @@ the sector's record in its own commit.
 ## `campaigns history`
 
 ```bash
-architecture campaigns history [<campaign>] [--since <ref>] [--json]
+goodbones campaigns history [<campaign>] [--since <ref>] [--json]
 ```
 
 Walks the git history of the ledgers and manifest from `--since <ref>`, one row per commit.
@@ -144,7 +147,7 @@ folder's manifest and ledgers.
 ## `objectives clear`
 
 ```bash
-architecture objectives clear [<campaign>[/<objective>]] [--by <email>]
+goodbones objectives clear [<campaign>[/<objective>]] [--by <email>]
 ```
 
 Reconciles every ledger, or just the one named: removes holdouts that stopped firing, rewrites
@@ -155,7 +158,7 @@ phase concession, and writes each sector's `reached` and the plan. It never adds
 ## `objectives concede`
 
 ```bash
-architecture objectives concede <campaign>[/<objective>] --reason "<why>" [--sector <name>] [--holdouts a,b] [--by <email>]
+goodbones objectives concede <campaign>[/<objective>] --reason "<why>" [--sector <name>] [--holdouts a,b] [--by <email>]
 ```
 
 | Flag              | Meaning                                                                      |

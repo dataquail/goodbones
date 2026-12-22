@@ -1,6 +1,6 @@
 ---
 title: Goodbones
-description: Write your repository's architecture in one file and enforce it with oxlint.
+description: Architecture enforcement and mechanical refactors, for many languages, from one manifest and one binary.
 template: splash
 hero:
   title: goodbones
@@ -8,10 +8,10 @@ hero:
     light: ../../assets/mark-light.svg
     dark: ../../assets/mark-dark.svg
     alt: ""
-  tagline: Write down how your repository is meant to be built, in one file, and have oxlint and a CLI enforce it.
+  tagline: Write down how your repository is meant to be built, hold every change to it, and move the code there step by step. One binary, for TypeScript and Rust today and more languages to come.
   actions:
     - text: Get Started
-      link: /goodbones/architecture-rules/getting-started/introduction/
+      link: /goodbones/architecture-rules/getting-started/installation/
       icon: right-arrow
       variant: primary
     - text: View on GitHub
@@ -24,38 +24,42 @@ import { Card, CardGrid } from "@astrojs/starlight/components";
 
 ## Architecture Rules
 
-Describe each folder's imports, exports and files in one manifest, and lint every change against it.
+Describe each folder's imports, exports and files in one manifest, and check every change against it.
 
 <CardGrid>
   <Card title="One manifest" icon="document">
     Rules sit at the folder they govern, so the file reads like a directory listing. [Read the
     overview →](/goodbones/architecture-rules/manifest/)
   </Card>
-  <Card title="Real resolution" icon="approve-check">
-    Rules match the file an import resolves to, through your `tsconfig` paths and workspace links.
-    [How resolution works →](/goodbones/architecture-rules/enforcement/resolution/)
+  <Card title="Many languages" icon="puzzle">
+    TypeScript through your `tsconfig` paths and workspace links, [Rust through its modules and
+    crates](/goodbones/architecture-rules/languages/rust/). A rule matches the file an import
+    resolves to. [How resolution works →](/goodbones/architecture-rules/enforcement/resolution/)
   </Card>
   <Card title="Tight by default" icon="setting">
     A folder admits only the files and imports you list. Loosening a rule is always explicit. [Read
     about inheritance →](/goodbones/architecture-rules/manifest/inheritance/)
   </Card>
-  <Card title="Every rule proves itself" icon="warning">
-    The plugin refuses to load if a rule can no longer match anything. [How probes work
-    →](/goodbones/architecture-rules/enforcement/probes/)
+  <Card title="Rules that prove themselves" icon="warning">
+    A rule that can no longer match anything is [refused at
+    load](/goodbones/architecture-rules/enforcement/probes/), and `goodbones test` holds the policy
+    to what you meant. [Test a policy →](/goodbones/architecture-rules/enforcement/test/)
   </Card>
   <Card title="Adopt gradually" icon="seti:config">
-    Record today's violations in a baseline; the build fails if the count grows. [Adopting a policy
-    →](/goodbones/architecture-rules/enforcement/adoption/)
+    Record today's violations in a baseline; the build fails if a new one appears. [Adopting a
+    policy →](/goodbones/architecture-rules/enforcement/adoption/)
   </Card>
-  <Card title="Editor and CLI" icon="seti:typescript">
-    Get feedback in the editor through oxlint, or check the whole repository with the CLI. [CLI
-    reference →](/goodbones/architecture-rules/enforcement/cli/)
+  <Card title="Terminal, CI and editor" icon="laptop">
+    One binary with nothing to run beside it, and a [language
+    server](/goodbones/language-server/introduction/) that reports the same findings as you type.
+    [Command reference →](/goodbones/architecture-rules/enforcement/cli/)
   </Card>
 </CardGrid>
 
 ## Campaigns
 
-Track a multi-step refactor in the same manifest, and see how far each part of the code has moved.
+Track a multi-step, mechanical refactor in the same manifest, and see how far each part of the code
+has moved.
 
 <CardGrid>
   <Card title="A refactor you can measure" icon="list-format">
@@ -67,15 +71,15 @@ Track a multi-step refactor in the same manifest, and see how far each part of t
     →](/goodbones/campaigns/manifest/phases/)
   </Card>
   <Card title="A nudge on every change" icon="rocket">
-    Anyone who touches the code is told what would move it to the next phase. [Read about the nudge
-    →](/goodbones/campaigns/running/nudge/)
+    Anyone who touches the code, a person or an agent, is told what would move it to the next phase.
+    [Read about the nudge →](/goodbones/campaigns/running/nudge/)
   </Card>
 </CardGrid>
 
 ## Browser
 
-See both, live: the tree with the manifest laid over it, and every campaign's ladder, redrawn as
-the code changes.
+See both, live: `goodbones browse` draws the tree with the manifest laid over it, and every
+campaign's ladder, and redraws them as the code changes.
 
 <CardGrid>
   <Card title="The Architecture Browser" icon="magnifier">

@@ -6,8 +6,10 @@ description: What the manifest is, what it checks, and the two guarantees behind
 import ArchitectureTree from "../../../../components/ArchitectureTree.astro";
 
 Architecture Rules lets you write your repository's architecture in one file, `architecture.yaml`,
-and enforce it with an oxlint plugin and a CLI. Reach for it when you want import boundaries,
-folder layouts and naming rules checked on every change instead of in code review.
+and enforce it with one command, `goodbones check`. Reach for it when you want import boundaries,
+folder layouts and naming rules checked on every change instead of in code review. It reads
+TypeScript and [Rust](/goodbones/architecture-rules/languages/rust/), in one manifest where a
+repository has both.
 
 ## What it enforces
 
@@ -26,10 +28,12 @@ Each question below is answered by one family of rules, each with its own page.
 | Is there an import cycle?                     | [`graph`](/goodbones/architecture-rules/manifest/graph/)         |
 | Does anything import this file?               | [`graph`](/goodbones/architecture-rules/manifest/graph/)         |
 | Can this layer reach that one, by any route?  | [`graph`](/goodbones/architecture-rules/manifest/graph/)         |
+| What may this crate depend on?                | [`cargo`](/goodbones/architecture-rules/manifest/cargo/)         |
 
-The oxlint plugin and the CLI both check the first five. `graph` needs the whole repository, so
-only the [CLI](/goodbones/architecture-rules/enforcement/cli/) checks it. To adopt rules on an
-existing codebase, see [adoption](/goodbones/architecture-rules/enforcement/adoption/).
+[`goodbones check`](/goodbones/architecture-rules/enforcement/cli/) evaluates them all, and the
+[language server](/goodbones/language-server/introduction/) shows the same findings in your editor.
+To adopt rules on an existing codebase, see
+[adoption](/goodbones/architecture-rules/enforcement/adoption/).
 
 ## A manifest is a tree
 
@@ -51,13 +55,14 @@ This says `domain/` may import only itself and `effect`, and every `*.root.ts` n
 <ArchitectureTree />
 
 To see every rule that governs one file, run
-[`architecture explain`](/goodbones/architecture-rules/enforcement/cli/).
+[`goodbones explain`](/goodbones/architecture-rules/enforcement/cli/).
 
 ## Two guarantees
 
 - **Rules match resolved files.** An import is resolved through your `tsconfig` paths and workspace
-  links before any rule sees it. An import that cannot be resolved is an error, not a skip.
+  links before any rule sees it. An import that a rule should judge and that cannot be resolved is
+  an error, not a skip.
   See [resolution](/goodbones/architecture-rules/enforcement/resolution/).
 - **Every rule proves it can fire.** Each rule is tested against a generated violation when it
-  loads, and the plugin refuses to load if one no longer matches anything.
+  loads, and the policy is refused if one no longer matches anything.
   See [probes](/goodbones/architecture-rules/enforcement/probes/).

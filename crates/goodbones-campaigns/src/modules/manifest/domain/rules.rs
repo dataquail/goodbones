@@ -20,20 +20,20 @@ pub fn target_value(target: &ImportProbeTarget) -> Value {
 }
 
 /// How a metavariable of a syntax rule is narrowed.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Narrowing {
     pub regex: Option<String>,
     pub binding: Option<BindingNarrowing>,
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BindingNarrowing {
     pub resolves: ImportProbeTarget,
     pub member: Option<Vec<String>>,
 }
 
 /// A `report` term, its sources as lists.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ReportTerm {
     pub command: Option<Vec<String>>,
     pub file: Option<Vec<String>>,
@@ -242,7 +242,7 @@ impl SectorTerm {
 }
 
 /// Where a scalar objective's number comes from, per file.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum MeasureSource {
     Lines,
     Files,

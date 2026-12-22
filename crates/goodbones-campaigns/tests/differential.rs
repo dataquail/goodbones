@@ -50,7 +50,7 @@ fn walk(dir: &Path, prefix: &str, out: &mut Vec<String>) {
             continue;
         }
         let relative = if prefix.is_empty() {
-            name.clone()
+            name
         } else {
             format!("{prefix}/{name}")
         };
@@ -280,7 +280,7 @@ fn dump_case(dir: &Path) -> Json {
         "architecture.config.mjs"
     };
     let extension = CampaignsExtension::new()
-        .with_functions(functions.clone())
+        .with_functions(Rc::<CampaignFunctionsLive>::clone(&functions))
         .with_reports(Rc::new(ReportSourceLive::new(&root)))
         .with_matcher("typescript", Rc::new(AstGrepMatcher::typescript()));
     let extensions: [&dyn goodbones_core::modules::policy::load::PolicyExtension; 1] = [&extension];

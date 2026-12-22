@@ -160,7 +160,9 @@ impl JsEngine {
                 self.state.borrow_mut().modules.insert(real, id);
                 Ok(id)
             }
-            _ => Err(JsError::Stopped(what)),
+            Done::Exported(_) | Done::Manifest(..) | Done::Answered(_) => {
+                Err(JsError::Stopped(what))
+            }
         }
     }
 
@@ -179,7 +181,9 @@ impl JsEngine {
                 }
                 Ok(found)
             }
-            _ => Err(JsError::Stopped(what)),
+            Done::Imported(_) | Done::Manifest(..) | Done::Answered(_) => {
+                Err(JsError::Stopped(what))
+            }
         }
     }
 
@@ -244,7 +248,9 @@ impl JsEngine {
         };
         match self.ask(job, &what, &entry)? {
             Done::Answered(answer) => Ok(answer),
-            _ => Err(JsError::Stopped(what)),
+            Done::Imported(_) | Done::Exported(_) | Done::Manifest(..) => {
+                Err(JsError::Stopped(what))
+            }
         }
     }
 
@@ -384,7 +390,9 @@ impl ModuleReader for JsEngine {
                 }
                 Ok(read)
             }
-            _ => Err(JsError::Stopped(what).to_string()),
+            Done::Imported(_) | Done::Exported(_) | Done::Answered(_) => {
+                Err(JsError::Stopped(what).to_string())
+            }
         }
     }
 }

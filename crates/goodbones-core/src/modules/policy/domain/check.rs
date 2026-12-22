@@ -165,7 +165,7 @@ pub fn snapshot_of(
     let mut violations = report.violations;
     violations.sort_by(|left, right| match height(left).cmp(&height(right)) {
         Ordering::Equal => collation.compare(&left.fingerprint, &right.fingerprint),
-        other => other,
+        other @ (Ordering::Less | Ordering::Greater) => other,
     });
 
     Snapshot {

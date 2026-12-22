@@ -698,7 +698,7 @@ pub fn candidates_of(
             a.members.first().map_or("", String::as_str),
             b.members.first().map_or("", String::as_str),
         ),
-        other => other,
+        other @ (Ordering::Less | Ordering::Greater) => other,
     });
     candidates
 }

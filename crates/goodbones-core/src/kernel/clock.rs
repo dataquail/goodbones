@@ -185,7 +185,12 @@ impl Token {
     fn number(self) -> i64 {
         match self {
             Self::Number { value, .. } => value,
-            _ => 0,
+            Self::Invalid
+            | Self::Unknown
+            | Self::EndOfInput
+            | Self::WhiteSpace
+            | Self::Symbol(_)
+            | Self::Keyword { .. } => 0,
         }
     }
     fn is_symbol(self, symbol: u8) -> bool {
@@ -749,7 +754,12 @@ fn parse_fields(text: &str) -> Option<Fields> {
                         scanner.next();
                         (value, length)
                     }
-                    _ => (0, 0),
+                    Token::Invalid
+                    | Token::Unknown
+                    | Token::EndOfInput
+                    | Token::WhiteSpace
+                    | Token::Symbol(_)
+                    | Token::Keyword { .. } => (0, 0),
                 };
                 has_read_number = true;
                 if scanner.peek().is_symbol(b':') {
@@ -768,7 +778,11 @@ fn parse_fields(text: &str) -> Option<Fields> {
             _ if (token.is_ascii_sign() || token.is_symbol(b')')) && has_read_number => {
                 return None;
             }
-            _ => {}
+            Token::Invalid
+            | Token::Unknown
+            | Token::EndOfInput
+            | Token::WhiteSpace
+            | Token::Symbol(_) => {}
         }
         token = scanner.next();
     }

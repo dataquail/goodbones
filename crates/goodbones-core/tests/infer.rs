@@ -127,7 +127,11 @@ fn it_infers_what_the_typescript_core_infers() {
             .get("aliases")
             .map(|one| match Value::from_serde(one) {
                 Value::Object(object) => object,
-                _ => Object::new(),
+                Value::Null
+                | Value::Bool(_)
+                | Value::Number(_)
+                | Value::String(_)
+                | Value::Array(_) => Object::new(),
             });
         let inferred = infer_manifest(
             &input,

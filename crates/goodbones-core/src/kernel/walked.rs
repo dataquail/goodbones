@@ -14,6 +14,10 @@ pub struct WalkError {
 
 impl WalkError {
     /// An I/O error of `syscall` on `path`, as Node words it.
+    #[expect(
+        clippy::wildcard_enum_match_arm,
+        reason = "`io::ErrorKind` is `#[non_exhaustive]`, so a match on it cannot list every kind"
+    )]
     pub fn of(error: &std::io::Error, syscall: &str, path: &str) -> Self {
         let (code, description) = match error.kind() {
             std::io::ErrorKind::NotFound => ("ENOENT", "no such file or directory".to_owned()),

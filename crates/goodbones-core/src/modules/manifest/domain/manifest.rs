@@ -19,7 +19,7 @@ use crate::ports::ExportFix;
 use crate::ports::ResolveScope;
 
 /// One glob, or several.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum Globs {
     One(String),
@@ -38,7 +38,7 @@ impl Globs {
 
 /// A prohibition: `match`/`matchNot` describe the target, `except` the importers it does not
 /// apply to.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Denial {
     #[serde(rename = "match")]
@@ -51,7 +51,7 @@ pub struct Denial {
 }
 
 /// Outbound: what this part of the tree may reach.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ImportsSpec {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub message: Option<String>,
@@ -68,7 +68,7 @@ pub struct ImportsSpec {
 }
 
 /// Inbound: who may reach this part of the tree.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ImportedBySpec {
     pub message: String,
@@ -78,7 +78,7 @@ pub struct ImportedBySpec {
 }
 
 /// What shape the variable part of a name must have.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum NamingSpec {
     Convention(String),
@@ -95,14 +95,14 @@ pub enum NamingSpec {
 }
 
 /// An authored probe for a `members` rule.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct MembersProbeSpec {
     pub source: String,
     pub name: String,
 }
 
 /// Which names a file may declare or call.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct MembersSpec {
     pub message: String,
@@ -122,7 +122,7 @@ pub struct MembersSpec {
 }
 
 /// A `surface` rule's naming demand.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum SurfaceConvention {
     Named(String),
@@ -139,7 +139,7 @@ pub struct Count {
 }
 
 /// An authored probe for a `surface` rule.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SourceProbeSpec {
     pub source: String,
 }
@@ -174,14 +174,14 @@ pub struct SurfaceSpec {
 }
 
 /// An authored probe for an `exports` restriction.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ExportProbeSpec {
     pub source: String,
     pub symbol: String,
 }
 
 /// Which importers may name a given exported symbol.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ExportRestriction {
     pub name: String,
     pub message: String,
@@ -232,7 +232,7 @@ impl ManifestNode {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct GraphCyclesSpec {
     pub name: String,
@@ -242,7 +242,7 @@ pub struct GraphCyclesSpec {
     pub within_not: Option<Globs>,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct GraphOrphansSpec {
     pub name: String,
@@ -253,7 +253,7 @@ pub struct GraphOrphansSpec {
     pub entry: Globs,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct GraphReachSpec {
     pub name: String,
@@ -268,7 +268,7 @@ pub struct GraphReachSpec {
     pub via: Option<Globs>,
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct GraphSpec {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cycles: Option<Vec<GraphCyclesSpec>>,
@@ -326,7 +326,7 @@ pub struct LimitsSpec {
 /// decoding: the TypeScript engine compiles it only once the scope's language is found
 /// (`routesOf`), and a bad one is refused there, so the loader compiles it into the port's
 /// [`ResolveScope`] at the same point.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ResolveScopeSpec {
     pub files: String,
     pub language: String,
@@ -335,7 +335,7 @@ pub struct ResolveScopeSpec {
 }
 
 /// How an import specifier becomes a file.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ResolveConfig {
     pub scopes: Vec<ResolveScopeSpec>,
@@ -705,7 +705,7 @@ fn normalize_legacy_resolve(input: Value) -> (Value, Vec<String>) {
         notices.push(format!(
             "resolve.scopes[{index}] names a `tsconfig` with no `language`. That shape is deprecated: write {{ files, language: \"typescript\", options: {{ tsconfig }} }}."
         ));
-        let mut rest = scope.clone();
+        let mut rest = scope;
         rest.remove("tsconfig");
         rest.insert("language", Value::String("typescript".to_owned()));
         let mut options = hoisted.clone();
@@ -723,6 +723,10 @@ fn normalize_legacy_resolve(input: Value) -> (Value, Vec<String>) {
     root.insert("resolve", Value::Object(rest_of_resolve));
     (Value::Object(root), notices)
 }
+
+/// What follows the node's key in the notice a `subject: "type-members"` rule leaves.
+const TYPE_MEMBERS_DEPRECATED: &str = " has a members rule with `subject: \"type-members\"`. \
+    That name is deprecated: write `subject: \"members\", declares: [\"type\", \"interface\"]`.";
 
 /// Until the beta ends, `subject: "type-members"` reads as `subject: "members"` with
 /// `declares: ["type", "interface"]`.
@@ -743,9 +747,7 @@ fn normalize_legacy_members(input: Value) -> (Value, Vec<String>) {
                         if spec.get("subject")
                             == Some(&Value::String("type-members".to_owned())) =>
                     {
-                        notices.push(format!(
-                            "\"{key}\" has a members rule with `subject: \"type-members\"`. That name is deprecated: write `subject: \"members\", declares: [\"type\", \"interface\"]`."
-                        ));
+                        notices.push(format!("\"{key}\"{TYPE_MEMBERS_DEPRECATED}"));
                         let mut spec = spec.clone();
                         spec.insert("subject", Value::String("members".to_owned()));
                         // `spec.declares ?? [...]`: a null is replaced as an absent key is.
@@ -760,7 +762,12 @@ fn normalize_legacy_members(input: Value) -> (Value, Vec<String>) {
                         }
                         Value::Object(spec)
                     }
-                    other => other.clone(),
+                    other @ (Value::Null
+                    | Value::Bool(_)
+                    | Value::Number(_)
+                    | Value::String(_)
+                    | Value::Array(_)
+                    | Value::Object(_)) => other.clone(),
                 })
                 .collect();
             out.insert("members", Value::Array(rewritten));
@@ -771,7 +778,11 @@ fn normalize_legacy_members(input: Value) -> (Value, Vec<String>) {
                 .map(|(child_key, child)| {
                     let child = match child {
                         Value::Object(child) => Value::Object(node(child_key, child, notices)),
-                        other => other.clone(),
+                        other @ (Value::Null
+                        | Value::Bool(_)
+                        | Value::Number(_)
+                        | Value::String(_)
+                        | Value::Array(_)) => other.clone(),
                     };
                     (child_key.clone(), child)
                 })
@@ -786,7 +797,11 @@ fn normalize_legacy_members(input: Value) -> (Value, Vec<String>) {
         .map(|(key, value)| {
             let value = match value {
                 Value::Object(value) => Value::Object(node(key, value, &mut notices)),
-                other => other.clone(),
+                other @ (Value::Null
+                | Value::Bool(_)
+                | Value::Number(_)
+                | Value::String(_)
+                | Value::Array(_)) => other.clone(),
             };
             (key.clone(), value)
         })
@@ -906,7 +921,18 @@ fn claimed_node_fields(
             .iter()
             .map(|field| (field.name, "core".to_owned()))
             .collect(),
-        _ => Vec::new(),
+        Schema::String
+        | Schema::Boolean
+        | Schema::Finite
+        | Schema::Unknown
+        | Schema::Literals(_)
+        | Schema::Array(_)
+        | Schema::Record(_)
+        | Schema::Union(_)
+        | Schema::Lazy(_)
+        | Schema::True
+        | Schema::KeyedRecord(..)
+        | Schema::Refine(..) => Vec::new(),
     };
     let mut out = Vec::new();
     for extension in extensions {
@@ -1006,7 +1032,11 @@ pub fn decode_manifest(
                 .map(|(key, item)| (key.clone(), item.clone()))
                 .collect(),
         ),
-        other => other.clone(),
+        other @ (Value::Null
+        | Value::Bool(_)
+        | Value::Number(_)
+        | Value::String(_)
+        | Value::Array(_)) => other.clone(),
     };
     let (core, mut notices) = normalize_legacy_resolve(core);
     let (core, member_notices) = normalize_legacy_members(core);
@@ -1065,7 +1095,11 @@ pub fn decode_manifest(
                 .into_iter()
                 .filter_map(|key| object.get(&key).map(|item| (key.clone(), item.clone())))
                 .collect(),
-            _ => Object::new(),
+            Value::Null
+            | Value::Bool(_)
+            | Value::Number(_)
+            | Value::String(_)
+            | Value::Array(_) => Object::new(),
         };
         let spec = extension.decode(&slice, &describe).map_err(|lines| {
             refused(

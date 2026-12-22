@@ -169,7 +169,7 @@ impl ProbeWorld {
 }
 
 /// Why a probe failed.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Expected {
     Fires,
     Ignores,

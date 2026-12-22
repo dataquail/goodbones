@@ -66,6 +66,10 @@ fn binding_of(specifier: &ImportDeclarationSpecifier<'_>) -> ReadBinding {
 
 /// The type literals written in a type, through intersections and unions. A reference is not
 /// followed. Parentheses are not kept as nodes, but are read through as the oracle does.
+#[expect(
+    clippy::wildcard_enum_match_arm,
+    reason = "oxc's syntax tree has dozens of kinds: only the ones that carry a fact are named"
+)]
 fn literal_members<'b, 'a>(node: &'b TSType<'a>, into: &mut Vec<&'b TSSignature<'a>>) {
     match node {
         TSType::TSTypeLiteral(literal) => into.extend(literal.members.iter()),

@@ -443,7 +443,13 @@ fn js_string(node: &Node) -> Option<String> {
         Kind::Scalar(Scalar::Number(value)) => Some(js_number(*value)),
         Kind::Scalar(Scalar::String(text)) => Some(text.clone()),
         Kind::Scalar(Scalar::Merge) => Some("Symbol(<<)".to_owned()),
-        _ => None,
+        Kind::Seq(_)
+        | Kind::Map(_)
+        | Kind::Alias(..)
+        | Kind::Hole(_)
+        | Kind::Bytes(_)
+        | Kind::Date(_)
+        | Kind::Opaque { .. } => None,
     }
 }
 
@@ -510,7 +516,13 @@ fn same_value_zero(a: &Node, b: &Node) -> bool {
 fn resolved(node: &Node) -> &Node {
     match &node.kind {
         Kind::Alias(target, _) => resolved(target),
-        _ => node,
+        Kind::Scalar(_)
+        | Kind::Seq(_)
+        | Kind::Map(_)
+        | Kind::Hole(_)
+        | Kind::Bytes(_)
+        | Kind::Date(_)
+        | Kind::Opaque { .. } => node,
     }
 }
 
@@ -672,7 +684,13 @@ impl Composer {
                         |(key, value)| (Rc::clone(key), Rc::clone(value)),
                     ));
                 }
-                _ => pairs.push((item, null())),
+                Kind::Scalar(_)
+                | Kind::Seq(_)
+                | Kind::Alias(..)
+                | Kind::Hole(_)
+                | Kind::Bytes(_)
+                | Kind::Date(_)
+                | Kind::Opaque { .. } => pairs.push((item, null())),
             }
         }
         if tag == CollectionTag::Pairs {
@@ -1012,12 +1030,14 @@ fn key_string(node: &Node, js: &Value) -> Result<String, YamlError> {
         Kind::Alias(_, name) => Ok(format!("*{name}")),
         Kind::Bytes(bytes) => Ok(String::from_utf8_lossy(bytes).into_owned()),
         Kind::Date(time) => Ok(date_string(*time)),
-        _ => Err(YamlError::Parse(vec![problem(
-            node.line,
-            node.column,
-            "BAD_KEY",
-            "A mapping key must be a scalar",
-        )])),
+        Kind::Scalar(_) | Kind::Seq(_) | Kind::Map(_) | Kind::Hole(_) | Kind::Opaque { .. } => {
+            Err(YamlError::Parse(vec![problem(
+                node.line,
+                node.column,
+                "BAD_KEY",
+                "A mapping key must be a scalar",
+            )]))
+        }
     }
 }
 
@@ -1028,7 +1048,14 @@ fn locator_key(node: &Node) -> Option<String> {
         Kind::Scalar(Scalar::Bool(value)) => Some(value.to_string()),
         Kind::Scalar(Scalar::Number(value)) => Some(js_number(*value)),
         Kind::Scalar(Scalar::String(text)) => Some(text.clone()),
-        _ => None,
+        Kind::Scalar(_)
+        | Kind::Seq(_)
+        | Kind::Map(_)
+        | Kind::Alias(..)
+        | Kind::Hole(_)
+        | Kind::Bytes(_)
+        | Kind::Date(_)
+        | Kind::Opaque { .. } => None,
     }
 }
 
@@ -1198,7 +1225,13 @@ impl Converter {
                 }
                 Ok(())
             }
-            _ => self.merge_one(object, source),
+            Kind::Scalar(_)
+            | Kind::Map(_)
+            | Kind::Alias(..)
+            | Kind::Hole(_)
+            | Kind::Bytes(_)
+            | Kind::Date(_)
+            | Kind::Opaque { .. } => self.merge_one(object, source),
         }
     }
 

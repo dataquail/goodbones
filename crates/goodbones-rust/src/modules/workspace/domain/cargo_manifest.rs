@@ -207,7 +207,11 @@ fn dependency_of(key: &str, kind: DependencyKind, value: &Value) -> Result<Depen
             }
             Ok(spec)
         }
-        _ => Err(format!(
+        Value::Integer(_)
+        | Value::Float(_)
+        | Value::Boolean(_)
+        | Value::Datetime(_)
+        | Value::Array(_) => Err(format!(
             "the dependency `{key}` is neither a version nor a table"
         )),
     }

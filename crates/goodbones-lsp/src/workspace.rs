@@ -1849,7 +1849,9 @@ fn origin_of(error: &LoadError, config_path: &str) -> String {
         LoadError::Config(invalid) if is_manifest_file(&invalid.config_path) => {
             invalid.config_path.clone()
         }
-        _ => config_path.to_owned(),
+        LoadError::Config(_) | LoadError::Pattern(_) | LoadError::Thrown(_) => {
+            config_path.to_owned()
+        }
     }
 }
 

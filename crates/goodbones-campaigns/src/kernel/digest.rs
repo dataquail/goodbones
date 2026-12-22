@@ -41,7 +41,9 @@ pub fn canonical(value: &Value) -> Value {
             }
             Value::Object(out)
         }
-        other => other.clone(),
+        other @ (Value::Null | Value::Bool(_) | Value::Number(_) | Value::String(_)) => {
+            other.clone()
+        }
     }
 }
 

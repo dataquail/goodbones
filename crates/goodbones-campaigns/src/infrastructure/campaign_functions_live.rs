@@ -45,7 +45,7 @@ pub fn functions_named_in(manifest: &Value) -> Vec<&str> {
                 .flat_map(|(_, one)| functions_named_in(one))
                 .collect(),
         },
-        _ => Vec::new(),
+        Value::Null | Value::Bool(_) | Value::Number(_) | Value::String(_) => Vec::new(),
     }
 }
 

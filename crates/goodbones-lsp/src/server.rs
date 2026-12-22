@@ -323,7 +323,7 @@ fn cancelled_in(batch: &[Message]) -> HashSet<RequestId> {
         .iter()
         .filter_map(|message| match message {
             Message::Notification(one) if one.method == Cancel::METHOD => one.params.get("id"),
-            _ => None,
+            Message::Request(_) | Message::Response(_) | Message::Notification(_) => None,
         })
         .filter_map(|id| serde_json::from_value(id.clone()).ok())
         .collect()

@@ -39,6 +39,10 @@ pub enum ReadError {
 
 impl ReadError {
     /// The kind of an I/O error, as a live adapter reports it.
+    #[expect(
+        clippy::wildcard_enum_match_arm,
+        reason = "`io::ErrorKind` is `#[non_exhaustive]`, so a match on it cannot list every kind"
+    )]
     pub fn of(error: &std::io::Error) -> Self {
         match error.kind() {
             std::io::ErrorKind::NotFound => Self::NotFound,

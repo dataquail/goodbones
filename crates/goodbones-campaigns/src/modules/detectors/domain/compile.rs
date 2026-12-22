@@ -116,7 +116,15 @@ impl CompiledDetector {
                 .flat_map(CompiledDetector::leaf_terms)
                 .collect(),
             CompiledDetector::Not(term) => term.leaf_terms(),
-            leaf => vec![leaf.kind()],
+            leaf @ (CompiledDetector::Path { .. }
+            | CompiledDetector::Imports { .. }
+            | CompiledDetector::Exports { .. }
+            | CompiledDetector::Members { .. }
+            | CompiledDetector::Requires(_)
+            | CompiledDetector::Content(_)
+            | CompiledDetector::Syntax { .. }
+            | CompiledDetector::Report(_)
+            | CompiledDetector::Fn(_)) => vec![leaf.kind()],
         }
     }
 
@@ -128,7 +136,14 @@ impl CompiledDetector {
             }
             CompiledDetector::Not(term) => term.report_specs(),
             CompiledDetector::Report(report) => vec![&report.spec],
-            _ => Vec::new(),
+            CompiledDetector::Path { .. }
+            | CompiledDetector::Imports { .. }
+            | CompiledDetector::Exports { .. }
+            | CompiledDetector::Members { .. }
+            | CompiledDetector::Requires(_)
+            | CompiledDetector::Content(_)
+            | CompiledDetector::Syntax { .. }
+            | CompiledDetector::Fn(_) => Vec::new(),
         }
     }
 
@@ -141,7 +156,14 @@ impl CompiledDetector {
                 .collect(),
             CompiledDetector::Not(term) => term.referenced_functions(),
             CompiledDetector::Fn(name) => vec![name.clone()],
-            _ => Vec::new(),
+            CompiledDetector::Path { .. }
+            | CompiledDetector::Imports { .. }
+            | CompiledDetector::Exports { .. }
+            | CompiledDetector::Members { .. }
+            | CompiledDetector::Requires(_)
+            | CompiledDetector::Content(_)
+            | CompiledDetector::Syntax { .. }
+            | CompiledDetector::Report(_) => Vec::new(),
         }
     }
 }
@@ -265,7 +287,7 @@ impl CompiledObjective {
                     .filter_map(|source| match source {
                         CompiledMeasureSource::Report(detect)
                         | CompiledMeasureSource::Fn(detect) => Some(detect),
-                        _ => None,
+                        CompiledMeasureSource::Lines | CompiledMeasureSource::Files => None,
                     })
                     .collect()
             })

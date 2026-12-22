@@ -192,7 +192,8 @@ impl Reach {
                     self.walk(one, level + 1, descents + usize::from(stops), weight, uses);
                 }
             }
-            _ => {}
+            serde_json::Value::Null | serde_json::Value::Bool(_) | serde_json::Value::Number(_) => {
+            }
         }
     }
 }
@@ -391,7 +392,9 @@ impl SyntaxTree for LiveTree {
         self.find_within(rule, &unlimited)
             .map_err(|failed| match failed {
                 QueryFailed::Invalid(invalid) => invalid,
-                other => SyntaxRuleInvalid {
+                other @ (QueryFailed::TooDeep { .. }
+                | QueryFailed::TooLarge { .. }
+                | QueryFailed::Late) => SyntaxRuleInvalid {
                     detail: other.to_string(),
                 },
             })
@@ -408,7 +411,7 @@ impl SyntaxTree for LiveTree {
                 serde_json::Value::Bool(_) => "boolean",
                 serde_json::Value::Number(_) => "number",
                 serde_json::Value::String(_) => "string",
-                _ => "object",
+                serde_json::Value::Array(_) | serde_json::Value::Object(_) => "object",
             };
             return Err(QueryFailed::Invalid(SyntaxRuleInvalid {
                 detail: format!("a syntax rule is an object of ast-grep rule keys, not {named}"),

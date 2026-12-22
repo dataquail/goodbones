@@ -24,7 +24,11 @@ fn strings(key: &str, value: &Value) -> Result<Vec<String>, String> {
         .iter()
         .map(|item| match item {
             Value::String(text) => Ok(text.clone()),
-            _ => Err(format!("`{key}` must be an array of strings")),
+            Value::Null
+            | Value::Bool(_)
+            | Value::Number(_)
+            | Value::Array(_)
+            | Value::Object(_) => Err(format!("`{key}` must be an array of strings")),
         })
         .collect()
 }
@@ -49,7 +53,11 @@ fn decode(options: Option<&Value>) -> Result<TypescriptScopeOptions, String> {
         match key.as_str() {
             "tsconfig" => match value {
                 Value::String(path) => tsconfig = Some(path.clone()),
-                _ => return Err("`tsconfig` must be a string".to_owned()),
+                Value::Null
+                | Value::Bool(_)
+                | Value::Number(_)
+                | Value::Array(_)
+                | Value::Object(_) => return Err("`tsconfig` must be a string".to_owned()),
             },
             "extensions" => decoded.extensions = Some(strings(key, value)?),
             "conditionNames" => decoded.condition_names = Some(strings(key, value)?),

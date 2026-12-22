@@ -422,10 +422,7 @@ fn place_key<'k>(
         GlobOptions::declaring(parent.next_group),
     )?;
     let (compiled_source, compiled_captures) = if alternatives.len() == 1 {
-        (
-            compiled_first.source.clone(),
-            compiled_first.captures.clone(),
-        )
+        (compiled_first.source.clone(), compiled_first.captures)
     } else {
         let sources = alternatives
             .iter()
@@ -440,7 +437,7 @@ fn place_key<'k>(
             .collect::<Result<Vec<_>, _>>()?;
         (
             format!("(?:{})", sources.join("|")),
-            compiled_first.captures.clone(),
+            compiled_first.captures,
         )
     };
 
@@ -451,7 +448,7 @@ fn place_key<'k>(
             .collect();
         format!("(?!(?:{})(?:/|$)){compiled_source}", escaped.join("|"))
     } else {
-        compiled_source.clone()
+        compiled_source
     };
     let path_source = if parent.source.is_empty() {
         guarded
@@ -1092,7 +1089,7 @@ impl Lowering<'_> {
                     });
                     let their_probe = probe_path_of(
                         &if parent.path_glob.is_empty() {
-                            their_glob.clone()
+                            their_glob
                         } else {
                             format!("{}/{their_glob}", parent.path_glob)
                         },
@@ -1117,7 +1114,7 @@ impl Lowering<'_> {
         }
 
         if emits_own_imports && has_allowlist {
-            let mut step_aside = overriding_children.clone();
+            let mut step_aside = overriding_children;
             step_aside.extend(narrower_siblings);
             self.rules.imports.push(ImportRule {
                 name: format!("{name}/imports"),

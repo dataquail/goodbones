@@ -204,7 +204,10 @@ fn check_fires(policy: &CargoPolicy, check: &Check) -> bool {
             each_glob(within, &|dir| fires(&undeclared, dir))
                 && dirs.iter().any(|dir| fires(&whole, dir))
         }
-        _ => {
+        CheckKind::NoRenames
+        | CheckKind::Lints
+        | CheckKind::WorkspaceForbidsUnsafe
+        | CheckKind::ForbidUnsafe => {
             let policy = alone(Vec::new());
             anywhere
                 .iter()

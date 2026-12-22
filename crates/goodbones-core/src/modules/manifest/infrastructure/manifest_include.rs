@@ -329,7 +329,9 @@ impl Expansion<'_> {
                 }
                 Ok(Value::Object(entries))
             }
-            other => Ok(other.clone()),
+            other @ (Value::Null | Value::Bool(_) | Value::Number(_) | Value::String(_)) => {
+                Ok(other.clone())
+            }
         }
     }
 }

@@ -5,6 +5,10 @@ use crate::ports::FileWriter;
 pub(crate) struct FileWriterLive;
 
 impl FileWriter for FileWriterLive {
+    #[expect(
+        clippy::wildcard_enum_match_arm,
+        reason = "`io::ErrorKind` is `#[non_exhaustive]`, so a match on it cannot list every kind"
+    )]
     fn write(&self, path: &str, text: &str) -> Result<(), String> {
         std::fs::write(path, text).map_err(|error| {
             let (code, words) = match error.kind() {

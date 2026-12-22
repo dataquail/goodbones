@@ -207,7 +207,9 @@ pub(crate) fn normalize(value: serde_json::Value) -> serde_json::Value {
                 .map(|(key, item)| (key, normalize(item)))
                 .collect(),
         ),
-        other => other,
+        other @ (serde_json::Value::Null
+        | serde_json::Value::Bool(_)
+        | serde_json::Value::String(_)) => other,
     }
 }
 

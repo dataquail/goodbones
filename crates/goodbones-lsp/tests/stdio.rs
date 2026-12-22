@@ -91,7 +91,8 @@ impl Server {
         }
     }
 
-    fn initialize(&mut self, root: &Path) {
+    /// Opens `root`, and answers what the server says of itself.
+    fn initialize(&mut self, root: &Path) -> Value {
         self.send(&framed(&json!({
             "jsonrpc": "2.0", "id": 1, "method": "initialize",
             "params": {
@@ -100,7 +101,7 @@ impl Server {
                 "initializationOptions": { "roots": ["src"] },
             },
         })));
-        self.until(1);
+        let said = self.until(1).remove(0)["result"]["serverInfo"].take();
         self.send(&framed(
             &json!({ "jsonrpc": "2.0", "method": "initialized", "params": {} }),
         ));
@@ -108,6 +109,7 @@ impl Server {
             &json!({ "jsonrpc": "2.0", "id": 2, "method": "goodbones/sync" }),
         ));
         self.until(2);
+        said
     }
 
     /// Closes the server's stdin, as an editor that is gone does.
@@ -192,6 +194,27 @@ fn edits_that_queue_while_the_tree_is_evaluated_cost_one_evaluation() {
     server.until(4);
     server.send(&framed(&json!({ "jsonrpc": "2.0", "method": "exit" })));
     assert_eq!(server.exited(), Some(0));
+}
+
+#[test]
+fn the_version_is_said_in_any_folder_and_to_the_client() {
+    let dir = tempfile::tempdir().unwrap();
+    let done = Command::new(env!("CARGO_BIN_EXE_goodbones-lsp"))
+        .arg("--version")
+        .current_dir(dir.path())
+        .stdin(Stdio::null())
+        .output()
+        .unwrap();
+    let version = env!("CARGO_PKG_VERSION");
+    assert_eq!(done.status.code(), Some(0));
+    assert_eq!(
+        String::from_utf8(done.stdout).unwrap(),
+        format!("goodbones-lsp {version}\n")
+    );
+    assert!(done.stderr.is_empty(), "{:?}", done.stderr);
+
+    let said = Server::start().initialize(&dir.path().canonicalize().unwrap());
+    assert_eq!(said, json!({ "name": "goodbones-lsp", "version": version }));
 }
 
 #[test]

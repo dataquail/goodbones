@@ -31,6 +31,7 @@ mod text;
 mod transport;
 mod workspace;
 
+use std::io::Write as _;
 use std::process::ExitCode;
 use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -52,7 +53,27 @@ fn clock() -> f64 {
         .map_or(0.0, |elapsed| elapsed.as_millis() as f64)
 }
 
+/// `goodbones-lsp --version`, and no protocol after it.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the one thing said on stdout that is not the protocol's, which has not begun"
+)]
+fn say_version() -> ExitCode {
+    let mut stdout = std::io::stdout().lock();
+    match writeln!(stdout, "goodbones-lsp {}", env!("CARGO_PKG_VERSION")) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(_) => ExitCode::FAILURE,
+    }
+}
+
 fn main() -> ExitCode {
+    // First and alone: an editor passes arguments of its own, which are let be.
+    if std::env::args_os()
+        .nth(1)
+        .is_some_and(|one| one == "--version")
+    {
+        return say_version();
+    }
     let environment = Environment {
         cwd: std::env::current_dir().map_or_default(|cwd| cwd.to_string_lossy().into_owned()),
         config: env("ARCHITECTURE_CONFIG"),

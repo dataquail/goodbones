@@ -9,6 +9,7 @@ pub(crate) mod conformance;
 pub(crate) mod coverage;
 pub(crate) mod explain;
 pub(crate) mod facts;
+pub(crate) mod help;
 pub(crate) mod infer;
 pub(crate) mod init;
 pub(crate) mod migrate;

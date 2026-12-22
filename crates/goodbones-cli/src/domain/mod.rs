@@ -5,5 +5,6 @@ pub(crate) mod campaign_args;
 pub(crate) mod failure;
 pub(crate) mod manifest_files;
 pub(crate) mod text;
+pub(crate) mod verb;
 
 pub(crate) use failure::CliFailure;

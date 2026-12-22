@@ -36,7 +36,8 @@ export type CliOptions = {
 };
 
 export const cli = (
-  repo: Repo,
+  // Only its folder: a run needs no manifest, nor anything else, in it.
+  repo: Pick<Repo, "root">,
   argv: ReadonlyArray<string>,
   options: CliOptions = {},
 ): CliResult => {

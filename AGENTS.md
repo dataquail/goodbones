@@ -639,7 +639,9 @@ build` writes. A failure names the
   (the level keeps the duplicate-version warnings quiet): a licence allowlist of exactly what the
   tree uses (a new licence is added, with the crate that needs it, by the change that first does,
   and an unused one fails), no wildcard version, no `openssl`, `openssl-sys` or `native-tls`, and
-  crates.io only. Those need no network, so they answer the same for the same tree. The
+  crates.io only. Those need no network once the crates
+  are there, so they answer the same for the same tree; the script fetches first, since a build
+  downloads only its own platform's and cargo-deny reads every one. The
   advisories (none ignored, a yanked crate denied) are `pnpm run lint:advisories:rust`, CI's
   `rust-advisories` job, which nothing needs: the RustSec database moves without the repository
   changing, so a new advisory shows there and blocks no merge. Who may depend on whom is the

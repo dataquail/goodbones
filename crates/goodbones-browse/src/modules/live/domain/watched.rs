@@ -41,9 +41,9 @@ pub struct Watched {
     pub files: BTreeSet<String>,
     /// Folders whose names were listed: one that comes or goes counts, whatever it is.
     pub listed: BTreeSet<String>,
-    /// The collection failed, and may have met what it could not read before it could say so:
-    /// everything counts where the walk goes.
-    pub is_partial: bool,
+    /// Files that were looked for and not read, there or not: what an import may lead to. One
+    /// counts as it comes or goes, and not as it is written.
+    pub sought: BTreeSet<String>,
 }
 
 fn join<T: Clone + PartialEq>(into: &mut Vec<T>, more: &[T]) {
@@ -65,7 +65,7 @@ impl Watched {
         join(&mut self.folders, &earlier.folders);
         self.files.extend(earlier.files.iter().cloned());
         self.listed.extend(earlier.listed.iter().cloned());
-        self.is_partial = true;
+        self.sought.extend(earlier.sought.iter().cloned());
         self
     }
 }
@@ -93,10 +93,9 @@ mod tests {
             files: files.iter().map(|one| (*one).to_owned()).collect(),
             ..Watched::default()
         };
-        let all = Watched {
-            is_partial: true,
-            ..of(&["/a", "/b", "/c"])
-        };
-        assert_eq!(of(&["/a", "/b"]).and(&of(&["/b", "/c"])), all);
+        assert_eq!(
+            of(&["/a", "/b"]).and(&of(&["/b", "/c"])),
+            of(&["/a", "/b", "/c"])
+        );
     }
 }

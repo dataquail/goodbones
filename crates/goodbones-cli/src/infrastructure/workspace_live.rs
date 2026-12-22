@@ -5,6 +5,8 @@
     reason = "this is the adapter that reads the disk"
 )]
 
+use std::cell::RefCell;
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 use goodbones_core::infrastructure::walk::list_workspace_projects;
@@ -20,6 +22,7 @@ use crate::ports::Workspace;
 pub(crate) struct WorkspaceLive<'w> {
     repo_root: String,
     collation: &'w Collation,
+    failed_at: RefCell<BTreeSet<String>>,
 }
 
 impl<'w> WorkspaceLive<'w> {
@@ -27,7 +30,20 @@ impl<'w> WorkspaceLive<'w> {
         Self {
             repo_root: repo_root.into(),
             collation,
+            failed_at: RefCell::default(),
         }
+    }
+
+    /// The paths a walk ended at, absolute: one that is mended lets it go on.
+    pub(crate) fn failed_at(&self) -> BTreeSet<String> {
+        self.failed_at.borrow().clone()
+    }
+
+    fn noted<T>(&self, walked: Result<T, WalkError>) -> Result<T, WalkError> {
+        if let Err(error) = &walked {
+            self.failed_at.borrow_mut().insert(error.path.clone());
+        }
+        walked
     }
 
     fn at(&self, path: &str) -> PathBuf {
@@ -41,7 +57,12 @@ impl Workspace for WorkspaceLive<'_> {
         languages: &[&dyn Language],
         roots: &[String],
     ) -> Result<Vec<String>, WalkError> {
-        list_source_files(Path::new(&self.repo_root), roots, languages, &[])
+        self.noted(list_source_files(
+            Path::new(&self.repo_root),
+            roots,
+            languages,
+            &[],
+        ))
     }
 
     fn widened_files(
@@ -50,11 +71,20 @@ impl Workspace for WorkspaceLive<'_> {
         roots: &[String],
         widened: &[String],
     ) -> Result<Vec<String>, WalkError> {
-        list_source_files(Path::new(&self.repo_root), roots, languages, widened)
+        self.noted(list_source_files(
+            Path::new(&self.repo_root),
+            roots,
+            languages,
+            widened,
+        ))
     }
 
     fn projects(&self, roots: &[String]) -> Result<Vec<WorkspaceProject>, WalkError> {
-        list_workspace_projects(Path::new(&self.repo_root), roots, self.collation)
+        self.noted(list_workspace_projects(
+            Path::new(&self.repo_root),
+            roots,
+            self.collation,
+        ))
     }
 
     fn package_roots(
@@ -62,7 +92,12 @@ impl Workspace for WorkspaceLive<'_> {
         languages: &[&dyn Language],
         roots: &[String],
     ) -> Result<Vec<PackageRoot>, WalkError> {
-        list_package_roots(Path::new(&self.repo_root), roots, languages, self.collation)
+        self.noted(list_package_roots(
+            Path::new(&self.repo_root),
+            roots,
+            languages,
+            self.collation,
+        ))
     }
 
     fn exists(&self, path: &str) -> bool {

@@ -1,10 +1,12 @@
 //! `browse` over a repository on disk: the real server, watcher and collection, and a page of one
 //! file. A client asks over a socket, as the page does.
 
+use std::cell::Cell;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::TcpStream;
 use std::path::Path;
 use std::process::Command;
+use std::rc::Rc;
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::time::{Duration, Instant};
 
@@ -12,12 +14,13 @@ use goodbones_browse::testing::PageFake;
 use goodbones_campaigns::modules::ledgers::infrastructure::clients::author_fake::AuthorFake;
 use goodbones_campaigns::modules::ledgers::infrastructure::clients::git_live::GitLive;
 use goodbones_core::infrastructure::FileSystemLive;
+use goodbones_core::kernel::clock::iso_instant;
 use goodbones_core::kernel::ordering::Collation;
 use goodbones_js::Quarantine;
 use serde_json::{Value, json};
 
 use crate::browse_live::watched_by;
-use crate::composition::{ReadSoFar, load_policy_to_watch};
+use crate::composition::{ReadSoFar, clock_now, load_policy_to_watch};
 use crate::host::Host;
 use crate::infrastructure::{FileWriterLive, TerminalFake, WorkspaceLive};
 use crate::ports::{Opener, Terminal};
@@ -61,7 +64,7 @@ fn hosting<R>(
         opener,
         config: None,
         now: now.map(str::to_owned),
-        clock: crate::composition::clock_now(),
+        clock: clock_now(),
     })
 }
 
@@ -119,6 +122,8 @@ struct Serving {
     dir: tempfile::TempDir,
     told: Receiver<String>,
     at: String,
+    /// When the last edit began, in epoch milliseconds.
+    edited: Rc<Cell<f64>>,
 }
 
 fn manifest(added: &Value) -> String {
@@ -178,25 +183,50 @@ fn repository(manifest: &str) -> tempfile::TempDir {
 }
 
 /// A feed, past its `hello`.
-struct Feed(BufReader<TcpStream>);
+struct Feed {
+    stream: BufReader<TcpStream>,
+    edited: Rc<Cell<f64>>,
+}
 
 impl Feed {
     fn event(&mut self) -> String {
         let mut said = String::new();
         while !said.ends_with("\n\n") {
-            assert!(self.0.read_line(&mut said).unwrap() > 0, "closed: {said}");
+            assert!(
+                self.stream.read_line(&mut said).unwrap() > 0,
+                "closed: {said}"
+            );
         }
         said
     }
 
-    /// Until a change names this file.
+    /// All that is said for as long.
+    fn within(&mut self, long: Duration) -> String {
+        let deadline = Instant::now() + long;
+        let mut heard = String::new();
+        while Instant::now() < deadline {
+            self.stream.get_ref().set_read_timeout(Some(long)).unwrap();
+            let _ = self.stream.read_line(&mut heard);
+        }
+        self.stream.get_ref().set_read_timeout(Some(LONG)).unwrap();
+        heard
+    }
+
+    /// Until a change made since the last edit names this file. One that names none stands for
+    /// any: the system lost count, as macOS does under load, and everything is read again.
     fn hears(&mut self, file: &str) {
         // A quiet feed still says that it is there, so a read does not time out.
         let (named, deadline) = (format!("\"{file}\""), Instant::now() + LONG);
         let mut heard = String::new();
-        while !heard.contains(&named) {
+        loop {
+            let said = self.event();
+            let at = said.split("\"at\":\"").nth(1);
+            let is_since = at.is_some_and(|at| *at >= *iso_instant(self.edited.get()));
+            if is_since && (said.contains(&named) || said.contains("\"files\":[]")) {
+                return;
+            }
+            heard.push_str(&said);
             assert!(Instant::now() < deadline, "no {named} in {heard}");
-            heard.push_str(&self.event());
         }
     }
 }
@@ -228,11 +258,27 @@ impl Serving {
         let at = at.split('/').next().unwrap().to_owned();
         let ending = format!(" ({within}); watching for changes.\n");
         assert!(said.ends_with(&ending), "{said}");
-        Self { dir, told, at }
+        Self {
+            dir,
+            told,
+            at,
+            edited: Rc::default(),
+        }
+    }
+
+    /// Before an edit: what is heard from now on is of it.
+    fn edits(&self) {
+        self.edited.set(clock_now());
     }
 
     fn write(&self, file: &str, text: &str) {
+        self.edits();
         write(self.dir.path(), file, text);
+    }
+
+    fn remove(&self, file: &str) {
+        self.edits();
+        std::fs::remove_file(self.dir.path().join(file)).unwrap();
     }
 
     fn ask(&self, target: &str, host: &str) -> TcpStream {
@@ -268,7 +314,10 @@ impl Serving {
     }
 
     fn feed(&self) -> Feed {
-        let mut feed = Feed(BufReader::new(self.ask("/__goodbones/events", &self.at)));
+        let mut feed = Feed {
+            stream: BufReader::new(self.ask("/__goodbones/events", &self.at)),
+            edited: Rc::clone(&self.edited),
+        };
         while !feed.event().contains("event: hello") {}
         feed
     }
@@ -412,7 +461,7 @@ fn what_a_collection_asked_for_redraws_wherever_it_is() {
         feed.hears(file);
     }
     assert_eq!(serving.document("atlas")["edges"], json!([]));
-    std::fs::remove_file(serving.dir.path().join("src/old.md")).unwrap();
+    serving.remove("src/old.md");
     feed.hears("src/old.md");
 
     let paths = json!({ "compilerOptions": { "paths": { "@s/*": ["../src/*"] } } });
@@ -478,17 +527,68 @@ fn a_crate_outside_the_roots_redraws() {
     feed.hears("rust/crates/c/Cargo.toml");
 }
 
-/// What a walk that failed met has no name it is known by.
+/// An import leads to a file of any extension, under a root or beside it, by a path or an alias.
+#[test]
+fn a_file_an_import_may_lead_to_redraws_as_it_comes_and_goes() {
+    let dir = repository(&manifest(&json!({})));
+    let paths = json!({ "compilerOptions": { "paths": { "@lib/*": ["./lib/*"] } } });
+    write(dir.path(), "tsconfig.json", &paths.to_string());
+    std::fs::create_dir(dir.path().join("lib")).unwrap();
+    let files = [
+        "src/data.json",
+        "src/legacy.js",
+        "src/x.css",
+        "lib/beside.json",
+    ];
+    let imports = "import \"./data.json\";\nimport \"./legacy.js\";\nimport \"./x.css\";\nimport \"@lib/beside.json\";\n";
+    write(dir.path(), "src/new.ts", imports);
+    let serving = Serving::over(dir, &["--no-nudge"]);
+    let edges = || serving.document("atlas")["edges"].to_string();
+    assert_eq!(edges(), "[]");
+    let mut feed = serving.feed();
+    for file in files {
+        serving.write(file, "");
+        feed.hears(file);
+        assert!(edges().contains(file), "{file}: {}", edges());
+        serving.remove(file);
+        feed.hears(file);
+        assert_eq!(edges(), "[]", "{file}");
+    }
+}
+
+/// A collection that fails runs its commands again each time, so what they write must not ask for
+/// the next one. What the walk failed on must.
 #[cfg(unix)]
 #[test]
-fn a_walk_that_failed_is_heard_to_be_mended() {
-    let dir = repository(&manifest(&json!({})));
+fn a_walk_that_failed_is_heard_to_be_mended_and_does_not_ask_for_itself() {
+    let command = "sh -c 'echo x >> src/.cache; echo x >> runs'";
+    let dir = repository(&manifest(&json!({ "campaigns": { "c": {
+        "why": "w", "how": "h", "scope": ["src/**"],
+        "objectives": { "typed": {
+            "holdout": "file",
+            "match": { "report": { "command": command, "format": "tsc" } },
+            "probes": { "fires": [{ "path": "src/a.ts", "report": [{ "line": 1, "code": "TS1", "message": "m" }] }] },
+        } },
+    } } })));
+    write(dir.path(), "src/.cache", "");
+    write(dir.path(), "runs", "");
     let lost = dir.path().join("src/lost");
-    std::os::unix::fs::symlink("nowhere", &lost).unwrap();
+    let runs = dir.path().join("runs");
     let serving = Serving::over(dir, &["--no-nudge"]);
-    serving.refusal();
+    serving.document("atlas");
     let mut feed = serving.feed();
-    std::fs::remove_file(&lost).unwrap();
+    // It fails from here on, which is a change too.
+    serving.edits();
+    std::os::unix::fs::symlink("nowhere", &lost).unwrap();
+    feed.hears("src/lost");
+    let before = std::fs::read_to_string(&runs).unwrap();
+    for _ in 0..3 {
+        serving.refusal();
+        let heard = feed.within(Duration::from_millis(700));
+        assert!(!heard.contains("src/.cache"), "{heard}");
+    }
+    assert!(std::fs::read_to_string(&runs).unwrap().len() > before.len());
+    serving.remove("src/lost");
     feed.hears("src/lost");
     serving.document("atlas");
 }
@@ -555,6 +655,7 @@ fn a_ledger_repaired_by_its_permissions_alone_redraws() {
         serving.document("atlas");
     }
     let mut feed = serving.feed();
+    serving.edits();
     allow(0o644);
     feed.hears(file);
     serving.document("atlas");

@@ -237,6 +237,8 @@ pub(crate) struct ReadSoFar {
     pub files: BTreeSet<String>,
     /// The folders whose names were read.
     pub listed: BTreeSet<String>,
+    /// The paths that were looked for by the resolver alone.
+    pub sought: BTreeSet<String>,
 }
 
 /// What a tree is read through, which keeps what it was asked.
@@ -244,23 +246,31 @@ pub(crate) struct Reader<'t> {
     root: &'t str,
     file_system: &'t FileSystemRecorded,
     typescript: &'t TypescriptLanguage,
+    workspace: &'t WorkspaceLive<'t>,
 }
 
 impl Reader<'_> {
     /// The resolver looks for a `package.json` all the way up the disk, and in each package an
-    /// import names. Those outside the repository, and what is installed, are left out.
+    /// import names. Those outside the repository, and what is installed, are left out; so is
+    /// whatever else it only looked for out there.
     pub(crate) fn so_far(&self) -> ReadSoFar {
         let at = |one: &String| resolve(self.root, one);
-        let is_kept = |one: &String| {
-            !Path::new(one)
-                .components()
-                .any(|part| part.as_os_str() == "node_modules")
-                && (Path::new(one).starts_with(self.root) || basename(one) != "package.json")
+        let is_ours = |one: &str| Path::new(one).starts_with(self.root);
+        let is_installed = |one: &str| {
+            let mut parts = Path::new(one).components();
+            parts.any(|part| part.as_os_str() == "node_modules")
         };
+        let is_kept =
+            |one: &String| !is_installed(one) && (is_ours(one) || basename(one) != "package.json");
+        let sought = self.typescript.resolver_sought().into_iter();
         let mut files: BTreeSet<String> = self.file_system.asked().iter().map(at).collect();
         files.extend(self.typescript.resolver_files().into_iter().filter(is_kept));
+        files.extend(self.workspace.failed_at());
         ReadSoFar {
             files,
+            sought: sought
+                .filter(|one| !is_installed(one) && is_ours(one))
+                .collect(),
             listed: self.file_system.listed().iter().map(at).collect(),
         }
     }
@@ -282,6 +292,7 @@ fn with_host_at<R>(
         root,
         file_system: &file_system,
         typescript: &packs.typescript,
+        workspace: &workspace,
     };
     let there = Host {
         repo_root: root.to_owned(),

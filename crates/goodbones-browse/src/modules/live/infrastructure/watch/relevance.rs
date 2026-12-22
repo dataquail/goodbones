@@ -18,7 +18,7 @@ pub fn under<'p>(folder: &str, path: &'p str) -> Option<&'p str> {
 
 /// Under a root, by a way the walk takes. What the walk never enters is asked of the path below
 /// the root alone: the repository may itself be in a folder named `build`.
-fn is_walked(watched: &Watched, path: &str) -> bool {
+pub fn is_walked(watched: &Watched, path: &str) -> bool {
     watched
         .roots
         .iter()
@@ -27,9 +27,7 @@ fn is_walked(watched: &Watched, path: &str) -> bool {
 }
 
 pub fn takes_file(watched: &Watched, path: &str) -> bool {
-    watched.files.contains(path)
-        || takes_unnamed(watched, path)
-        || (watched.is_partial && is_walked(watched, path))
+    watched.files.contains(path) || takes_unnamed(watched, path)
 }
 
 /// Whether a file counts for where it is and what it is called, asked for or not.
@@ -57,6 +55,7 @@ pub fn takes_folder(watched: &Watched, path: &str) -> bool {
         || holds(path, &watched.folders)
         || holds(path, &watched.files)
         || holds(path, &watched.listed)
+        || holds(path, &watched.sought)
 }
 
 #[cfg(test)]
@@ -101,17 +100,6 @@ mod tests {
         ] {
             assert!(!takes_file(&watched(), path), "{path}");
         }
-    }
-
-    #[test]
-    fn after_a_failure_anything_counts_where_the_walk_goes() {
-        let partial = Watched {
-            is_partial: true,
-            ..watched()
-        };
-        assert!(takes_file(&partial, "/build/repo/packages/a/dangling"));
-        assert!(!takes_file(&partial, "/build/repo/packages/node_modules/x"));
-        assert!(!takes_file(&partial, "/build/repo/other"));
     }
 
     #[test]

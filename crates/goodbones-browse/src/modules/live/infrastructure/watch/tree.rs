@@ -21,7 +21,7 @@ use std::time::SystemTime;
 use goodbones_core::infrastructure::is_never_walked;
 use goodbones_core::kernel::paths::{basename, dirname, resolve};
 
-use super::relevance::{takes_file, takes_folder, takes_unnamed, under};
+use super::relevance::{is_walked, takes_file, takes_folder, takes_unnamed, under};
 use crate::modules::live::domain::watched::Watched;
 
 /// What sets a watch.
@@ -194,18 +194,25 @@ impl<A: Arms> Tree<A> {
     pub fn aim(&mut self, mut watched: Watched, since: SystemTime) -> BTreeSet<String> {
         // Every source file was asked for. The walk watches those.
         let mut files = std::mem::take(&mut watched.files);
+        let mut sought = std::mem::take(&mut watched.sought);
         files.retain(|one| !takes_unnamed(&watched, one));
-        watched.files = files;
+        sought.retain(|one| !takes_unnamed(&watched, one) && !files.contains(one));
+        (watched.files, watched.sought) = (files, sought);
         let earlier = std::mem::replace(&mut self.watched, watched);
         let is_new = |one: &&String| {
             let known = [&earlier.roots, &earlier.folders];
             !earlier.files.contains(*one)
                 && !earlier.listed.contains(*one)
+                && !earlier.sought.contains(*one)
                 && !known.iter().any(|all| all.contains(*one))
         };
         let watched = &self.watched;
         let gone = watched.roots.iter().chain(&watched.folders);
-        let mut changed: BTreeSet<String> = (watched.files.iter().chain(&watched.listed))
+        // One asked for as a file, and a folder, is changed by nothing in it.
+        let asked = watched.files.iter().chain(&watched.sought);
+        let mut changed: BTreeSet<String> = asked
+            .filter(|one| !is_folder(one))
+            .chain(&watched.listed)
             // One that is there is looked through as it is entered.
             .chain(gone.filter(|one| !is_folder(one)))
             .filter(is_new)
@@ -225,12 +232,15 @@ impl<A: Arms> Tree<A> {
     fn settle(&mut self, since: Option<SystemTime>, changed: &mut BTreeSet<String>) {
         // The files and the ledgers first: when the system allows so many watches and no more,
         // it is the last folders of the source that go without.
-        for file in self.watched.files.clone() {
-            self.look_out(&dirname(&file));
-            self.link(&file);
-        }
-        for folder in self.watched.listed.clone() {
+        let asked = self.watched.files.iter().chain(&self.watched.sought);
+        let asked: Vec<String> = asked.cloned().collect();
+        let mut folders: BTreeSet<String> = asked.iter().map(|one| dirname(one)).collect();
+        folders.extend(self.watched.listed.iter().cloned());
+        for folder in folders {
             self.look_out(&folder);
+        }
+        for file in asked {
+            self.link(&file);
         }
         let ledgers = self.watched.folders.clone().into_iter();
         let roots = self.watched.roots.clone().into_iter();
@@ -454,6 +464,15 @@ impl<A: Arms> Tree<A> {
         }
     }
 
+    /// Whether a file counts for being there, or not: one an import may lead to, and a link to
+    /// nothing, which the walk fails on.
+    fn takes_as_it_moves(&self, file: &str) -> bool {
+        self.watched.sought.contains(file)
+            || (is_walked(&self.watched, file)
+                && Path::new(file).is_symlink()
+                && std::fs::metadata(file).is_err())
+    }
+
     /// An event at a real path: what it changes, by name, if that is anything to redraw for.
     pub fn happened(&mut self, path: &str, what: What) -> BTreeSet<String> {
         let mut changed = BTreeSet::new();
@@ -479,7 +498,10 @@ impl<A: Arms> Tree<A> {
                 if takes_folder(&self.watched, &name) {
                     changed.insert(name);
                 }
-            } else if !is_folder && takes_file(&self.watched, &name) {
+            } else if !is_folder
+                && (takes_file(&self.watched, &name)
+                    || (what == What::Moved && self.takes_as_it_moves(&name)))
+            {
                 if what == What::Moved {
                     self.link(&name);
                 }

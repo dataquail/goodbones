@@ -433,6 +433,13 @@ mod tests {
                 let edited = Instant::now();
                 fs::write(watching.at("src/a/x.ts"), format!("edited {round}")).unwrap();
                 is_reported_after(edited, round);
+                // That may have been the folder's report. Now it is watched, or it is not.
+                if round % 5 == 0 {
+                    watching.quiet();
+                    let edited = Instant::now();
+                    fs::write(watching.at("src/a/x.ts"), format!("again {round}")).unwrap();
+                    watching.hears_edit("src/a/x.ts", edited);
+                }
             }
             watching.quiet();
             watching.hears_edits_of("src/a/x.ts");
@@ -623,6 +630,44 @@ mod tests {
             let made = Instant::now();
             write(&watching.at("members/one"), "0");
             watching.hears_edit("members/one", made);
+        });
+    }
+
+    #[test]
+    fn a_file_that_was_looked_for_is_reported_as_it_comes_and_goes() {
+        each_way(|watching| {
+            let mut more = watched(&watching.root);
+            for file in ["src/a/data.json", "lib/data.json"] {
+                more.sought.insert(watching.at(file));
+            }
+            let since = SystemTime::now() + Duration::from_hours(1);
+            watching.watcher.aim(more, since).recv().unwrap();
+            watching.quiet();
+            for file in ["src/a/data.json", "lib/data.json"] {
+                let made = Instant::now();
+                write(&watching.at(file), "0");
+                // Its folder, where that is made with it.
+                let named = file.strip_suffix("/data.json").filter(|one| *one == "lib");
+                watching.hears_edit(named.unwrap_or(file), made);
+                let removed = Instant::now();
+                fs::remove_file(watching.at(file)).unwrap();
+                watching.hears_edit(file, removed);
+            }
+        });
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_link_to_nothing_is_reported_where_the_walk_goes() {
+        use std::os::unix::fs::symlink;
+        each_way(|watching| {
+            let made = Instant::now();
+            symlink("nowhere", watching.at("src/a/lost")).unwrap();
+            watching.hears_edit("src/a/lost", made);
+            symlink("nowhere", watching.at("src/node_modules/lost")).unwrap();
+            symlink("nowhere", watching.at("lost")).unwrap();
+            let heard = watching.changes.recv_timeout(Duration::from_millis(600));
+            assert!(heard.is_err(), "{heard:?}");
         });
     }
 

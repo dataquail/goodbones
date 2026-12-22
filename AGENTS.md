@@ -576,9 +576,9 @@ still the oracle, and what follows here still holds.
   - _What a collection asked for is what is watched_, there or not. `browse` reads through
     `FileSystemRecorded`, so a new read through the `FileSystem` port is watched by itself. What
     reads past the port is added in `watched_by` (`browse_live.rs` in the CLI): the TypeScript
-    resolver's `tsconfig`s and `package.json`s, the walk, the `fn` modules, the `report` files and
-    git's state. Not watched: `node_modules/`, a `package.json` above the repository, a file outside
-    the roots that an import would now find or no longer does, and what a command reads.
+    resolver's `tsconfig`s, `package.json`s and every name it tries for an import, the walk, the `fn` modules, the `report` files and
+    git's state. Not watched: `node_modules/`, what the resolver looks for above the repository, but
+    for a `tsconfig`, and what a command reads. A command that writes a watched file redraws again.
   - _The server is ours_, over `std::net`: it bounds its connections, feeds and times, refuses a
     `Host` it was not started for, and looks the page's files up by name in a table.
 - **`crates/architecture.yaml` is the Rust workspace's policy**, run by the Rust engine through its

@@ -46,8 +46,9 @@ fn named() -> Vec<Named> {
 }
 
 /// What the collection read, as far as it got: every path it asked for, and by hand what it read
-/// past the `FileSystem` port. The ledgers and the baseline are also taken off the manifest as it is written, not off the policy: a ledger that does not parse is what keeps the
-/// policy from loading, and its repair is the change to hear of.
+/// past the `FileSystem` port. The ledgers and the baseline are also taken off the manifest as it
+/// is written, not off the policy: a ledger that does not parse is what keeps the policy from
+/// loading, and its repair is the change to hear of.
 pub(crate) fn watched_by(
     host: &Host<'_>,
     roots: &[String],
@@ -69,7 +70,7 @@ pub(crate) fn watched_by(
         folders: Vec::new(),
         files: asked.files,
         listed: asked.listed,
-        is_partial: false,
+        sought: asked.sought,
     };
     // Each name a manifest goes by, for a second one is refused and the first may be to come.
     match host.config.as_deref() {

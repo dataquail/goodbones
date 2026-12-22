@@ -42,6 +42,12 @@ impl TypescriptLanguage {
     pub fn resolver_files(&self) -> Vec<String> {
         self.reads.files()
     }
+
+    /// The paths its resolvers have looked for without reading them, absolute, there or not:
+    /// every name an import might have led to.
+    pub fn resolver_sought(&self) -> Vec<String> {
+        self.reads.sought()
+    }
 }
 
 /// The pack, as `typescriptLanguage()` builds it. The `syntax` matcher a campaign's `syntax`

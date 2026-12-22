@@ -34,7 +34,7 @@ fn section(out: &mut Vec<String>, title: String, body: Vec<String>) {
 }
 
 #[allow(clippy::too_many_lines)]
-pub fn render_text(snapshot: &Snapshot) -> String {
+pub(crate) fn render_text(snapshot: &Snapshot) -> String {
     let reportable: Vec<_> = snapshot
         .violations
         .iter()
@@ -289,7 +289,7 @@ pub fn render_text(snapshot: &Snapshot) -> String {
     lines(&out)
 }
 
-pub fn render(snapshot: &Snapshot, json: bool) -> String {
+pub(crate) fn render(snapshot: &Snapshot, json: bool) -> String {
     if json {
         json_document(snapshot)
     } else {

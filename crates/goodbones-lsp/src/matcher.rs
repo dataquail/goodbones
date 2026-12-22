@@ -20,13 +20,13 @@ struct Answers {
     anchors: RefCell<HashMap<Position, Option<String>>>,
 }
 
-pub struct RememberingMatcher<M> {
+pub(crate) struct RememberingMatcher<M> {
     inner: Rc<M>,
     files: RefCell<HashMap<String, Rc<Answers>>>,
 }
 
 impl RememberingMatcher<AstGrepMatcher> {
-    pub fn typescript() -> Self {
+    pub(crate) fn typescript() -> Self {
         Self::over(AstGrepMatcher::typescript())
     }
 }

@@ -19,7 +19,7 @@ use super::names::{
 };
 
 /// Reads every fact out of one program.
-pub fn read_program(program: &Program<'_>) -> ReadFacts {
+pub(crate) fn read_program(program: &Program<'_>) -> ReadFacts {
     let mut reader = Reader::default();
     reader.visit_program(program);
 

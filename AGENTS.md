@@ -598,8 +598,11 @@ goodbones-cargo --test schema`. A family adds a field to a tree node through
 - **Rust is keg-only on the maintainer's machine**: put `/opt/homebrew/opt/rustup/bin` first on
   `PATH` before anything that runs cargo, including the pre-commit hook.
 - **Conventions.** The toolchain is pinned in `rust-toolchain.toml`, edition 2024.
-  `unsafe_code` is forbidden workspace-wide and `#![forbid(unsafe_code)]` heads every target
-  root. The engine never panics: clippy denies `unwrap`, `expect`, `panic!`, `todo!`,
+  `unsafe_code` is forbidden workspace-wide, and `[workspace.lints.rust]` warns (so `check:rust`
+  denies) `rust_2018_idioms`, `unreachable_pub` (a `pub` item the crate does not export is
+  `pub(crate)`; one meant to be public is exported from the crate root), `unused_extern_crates`,
+  `unused_import_braces`, `unused_lifetimes`, `unused_macro_rules` and `unused_qualifications`;
+  and `#![forbid(unsafe_code)]` heads every target root. The engine never panics: clippy denies `unwrap`, `expect`, `panic!`, `todo!`,
   `unimplemented!`, `unreachable!`, indexing and string slicing. `clippy.toml` exempts tests
   from `unwrap_used`, `expect_used`, `panic` and `indexing_slicing`; clippy has no test
   exemption for `string_slice`, so a `#[cfg(test)]` module that slices strings allows it on

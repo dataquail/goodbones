@@ -9,7 +9,7 @@ use goodbones_core::infrastructure::FileSystemLive;
 use goodbones_core::kernel::paths;
 use goodbones_core::ports::{FileSystem, ReadError};
 
-pub struct Overlay {
+pub(crate) struct Overlay {
     repo_root: String,
     /// It remembers what exists, so it is replaced before each evaluation.
     disk: RefCell<FileSystemLive>,
@@ -17,7 +17,7 @@ pub struct Overlay {
 }
 
 impl Overlay {
-    pub fn new(repo_root: &str) -> Self {
+    pub(crate) fn new(repo_root: &str) -> Self {
         Self {
             repo_root: repo_root.to_owned(),
             disk: RefCell::new(FileSystemLive::new(repo_root)),
@@ -26,18 +26,18 @@ impl Overlay {
     }
 
     /// Forgets what the disk answered.
-    pub fn refresh(&self) {
+    pub(crate) fn refresh(&self) {
         *self.disk.borrow_mut() = FileSystemLive::new(&self.repo_root);
     }
 
     /// Answers a repo-relative file with this text until it is closed.
-    pub fn open(&self, file: &str, text: &str) {
+    pub(crate) fn open(&self, file: &str, text: &str) {
         self.open
             .borrow_mut()
             .insert(file.to_owned(), text.to_owned());
     }
 
-    pub fn close(&self, file: &str) {
+    pub(crate) fn close(&self, file: &str) {
         self.open.borrow_mut().remove(file);
     }
 }

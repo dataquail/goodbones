@@ -10,7 +10,7 @@ use crate::domain::text::{floor_mark, outside_note, pad_end, pad_start, percent,
 use crate::interface::check::family_name;
 use crate::interface::output::lines;
 
-pub fn render(measure: &CoverageMeasure, roots: &[String], adoption: &Adoption) -> String {
+pub(crate) fn render(measure: &CoverageMeasure, roots: &[String], adoption: &Adoption) -> String {
     let found = &measure.coverage;
     let row = |family: CoverageFamily, note: String| {
         let one = measure.report.row(family);

@@ -2,7 +2,7 @@
 
 use crate::ports::FileWriter;
 
-pub struct FileWriterLive;
+pub(crate) struct FileWriterLive;
 
 impl FileWriter for FileWriterLive {
     fn write(&self, path: &str, text: &str) -> Result<(), String> {

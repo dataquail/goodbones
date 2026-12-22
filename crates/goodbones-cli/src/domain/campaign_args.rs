@@ -30,7 +30,7 @@ const RETIRED: [(&str, &str); 3] = [
 ];
 
 /// What a retired subcommand is refused with.
-pub fn retired(subcommand: &str) -> Option<&'static str> {
+pub(crate) fn retired(subcommand: &str) -> Option<&'static str> {
     RETIRED
         .iter()
         .find(|(name, _)| *name == subcommand)
@@ -39,15 +39,15 @@ pub fn retired(subcommand: &str) -> Option<&'static str> {
 
 /// The arguments after the command.
 #[derive(Debug, Clone, Copy)]
-pub struct Argv<'a>(pub &'a [String]);
+pub(crate) struct Argv<'a>(pub &'a [String]);
 
 impl<'a> Argv<'a> {
-    pub fn has(self, flag: &str) -> bool {
+    pub(crate) fn has(self, flag: &str) -> bool {
         self.0.iter().any(|one| one == flag)
     }
 
     /// The argument after the flag's first use; none when it is missing or another `--flag`.
-    pub fn flag(self, flag: &str) -> Option<&'a str> {
+    pub(crate) fn flag(self, flag: &str) -> Option<&'a str> {
         let at = self.0.iter().position(|one| one == flag)?;
         self.0
             .get(at + 1)
@@ -56,7 +56,7 @@ impl<'a> Argv<'a> {
     }
 
     /// `--holdouts`, or its older name, as a list.
-    pub fn holdouts(self) -> Option<Vec<String>> {
+    pub(crate) fn holdouts(self) -> Option<Vec<String>> {
         let named = self.flag("--holdouts").or_else(|| self.flag("--entries"))?;
         Some(
             named
@@ -87,13 +87,13 @@ fn owned(all: &[&str]) -> Vec<String> {
 
 /// `campaigns [<subcommand> <its arguments>] [roots…]`.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct CampaignArgs {
+pub(crate) struct CampaignArgs {
     pub subcommand: Option<String>,
     pub args: Vec<String>,
     pub roots: Vec<String>,
 }
 
-pub fn campaign_args_of(argv: Argv<'_>, ids: &[&str]) -> CampaignArgs {
+pub(crate) fn campaign_args_of(argv: Argv<'_>, ids: &[&str]) -> CampaignArgs {
     let positional = argv.positionals();
     let Some((first, rest)) = positional.split_first() else {
         return CampaignArgs::default();
@@ -125,7 +125,7 @@ pub fn campaign_args_of(argv: Argv<'_>, ids: &[&str]) -> CampaignArgs {
 
 /// `<campaign>[/<objective>]`.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Target {
+pub(crate) struct Target {
     pub campaign: String,
     pub objective: Option<String>,
 }
@@ -133,13 +133,13 @@ pub struct Target {
 /// `objectives (clear | concede) [<campaign>[/<objective>]] [roots…]`. A name no campaign has is
 /// read as a root.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct ObjectiveArgs {
+pub(crate) struct ObjectiveArgs {
     pub subcommand: Option<String>,
     pub target: Option<Target>,
     pub roots: Vec<String>,
 }
 
-pub fn objective_args_of(argv: Argv<'_>, ids: &[&str]) -> ObjectiveArgs {
+pub(crate) fn objective_args_of(argv: Argv<'_>, ids: &[&str]) -> ObjectiveArgs {
     let positional = argv.positionals();
     let Some((first, rest)) = positional.split_first() else {
         return ObjectiveArgs::default();

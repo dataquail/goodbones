@@ -60,11 +60,11 @@ use crate::text::{LineIndex, contains, overlaps, path_of, repair_uris, uri_of};
 use crate::workspace::{Finding, Settings, Severity, Workspace};
 
 /// The name every diagnostic carries as its source.
-pub const SOURCE: &str = "goodbones";
+pub(crate) const SOURCE: &str = "goodbones";
 
 /// Why the server stopped.
 #[derive(Debug, thiserror::Error)]
-pub enum ServerError {
+pub(crate) enum ServerError {
     #[error(transparent)]
     Protocol(#[from] ProtocolError),
     #[error("the connection to the client closed")]
@@ -76,7 +76,7 @@ pub enum ServerError {
 }
 
 /// What the process hands the server besides the connection.
-pub struct Environment {
+pub(crate) struct Environment {
     /// The working directory: the repository when the client names none.
     pub cwd: String,
     /// `ARCHITECTURE_CONFIG`.
@@ -153,7 +153,7 @@ struct Server<'c, 'a> {
 }
 
 /// Runs the server over a connection until the client shuts it down.
-pub fn run(connection: &Connection, environment: Environment) -> Result<(), ServerError> {
+pub(crate) fn run(connection: &Connection, environment: Environment) -> Result<(), ServerError> {
     let (id, params) = connection.initialize_start()?;
     let params: InitializeParams = match read(params) {
         Ok(params) => params,

@@ -48,7 +48,7 @@ use goodbones_js::ports::{ModuleFiles as _, Stamp};
 use goodbones_js::{JsEngine, JsOptions, Quarantine};
 
 /// How long one load or one evaluation waits for JavaScript, over all it asks.
-pub const PATIENCE: Duration = Duration::from_millis(100);
+pub(crate) const PATIENCE: Duration = Duration::from_millis(100);
 
 /// How many texts of a file a function's answers are kept for, beside those a load asked of: as
 /// typed and as saved, the two one evaluation may ask of, and as many before them.
@@ -426,7 +426,7 @@ impl Shared {
     }
 }
 
-pub struct Scripts {
+pub(crate) struct Scripts {
     shared: Arc<Shared>,
     /// How long one load or one evaluation may wait: [`PATIENCE`], but in a test.
     patience: Duration,
@@ -441,7 +441,7 @@ pub struct Scripts {
 }
 
 /// What something that asked made, and what is to be thought of it.
-pub struct Heard<T> {
+pub(crate) struct Heard<T> {
     pub made: T,
     /// A question went unanswered, so what was made means nothing yet.
     pub waits: bool,
@@ -452,7 +452,7 @@ pub struct Heard<T> {
 impl Scripts {
     /// Starts the thread. `wake` is called on it once everything asked has been answered, when
     /// somebody went on without, and when what may be asked has changed.
-    pub fn new(
+    pub(crate) fn new(
         options: impl Fn() -> JsOptions + Send + 'static,
         wake: impl Fn() + Send + 'static,
         patience: Duration,
@@ -484,7 +484,7 @@ impl Scripts {
     /// The policy is to be loaded again; `waiting` when the last load is still at it, and this is
     /// the same one going on. The modules are imported again when a file they were loaded from has
     /// moved, or when `afresh`: the last load did not stand, and may have met what has gone since.
-    pub fn begin(&self, afresh: bool, waiting: bool) {
+    pub(crate) fn begin(&self, afresh: bool, waiting: bool) {
         self.patient();
         let mut state = self.shared.lock();
         let load = state.load + u64::from(!waiting);
@@ -507,19 +507,19 @@ impl Scripts {
     }
 
     /// Whether the modules have moved since they were loaded: the policy is to be loaded again.
-    pub fn moved(&self) -> bool {
+    pub(crate) fn moved(&self) -> bool {
         let state = self.shared.lock();
         state.over || have_moved(&state.read)
     }
 
     /// A document was saved: a module that ran out of time, or that is about to, may run again.
-    pub fn saved(&self) {
+    pub(crate) fn saved(&self) {
         self.shared.lock().lift_all();
         self.shared.moved.notify_all();
     }
 
     /// A file may have changed on the disk: the same, for a function that ran out of time on it.
-    pub fn changed(&self, file: &str, read: impl FnOnce() -> Option<String>) {
+    pub(crate) fn changed(&self, file: &str, read: impl FnOnce() -> Option<String>) {
         let mut state = self.shared.lock();
         let is_running = match &state.running {
             // The change a save made is heard after the save, when what the save let run may
@@ -540,23 +540,23 @@ impl Scripts {
     }
 
     /// Whether a module was let go since this was last asked.
-    pub fn lifted(&self) -> bool {
+    pub(crate) fn lifted(&self) -> bool {
         std::mem::take(&mut self.shared.lock().lifted)
     }
 
     /// Whether no module can be run until a thread left behind ends.
-    pub fn is_crowded(&self) -> bool {
+    pub(crate) fn is_crowded(&self) -> bool {
         self.shared.lock().crowded
     }
 
     /// What follows may wait a moment again.
-    pub fn patient(&self) {
+    pub(crate) fn patient(&self) {
         self.left.set(self.patience);
     }
 
     /// The campaigns are to be evaluated: what the last time still wanted is dropped, as all that
     /// is needed is asked again, of the files as they are now. What a load waits for is not.
-    pub fn evaluating(&self) {
+    pub(crate) fn evaluating(&self) {
         let mut state = self.shared.lock();
         state.judging.clear();
         state.owed = false;
@@ -564,14 +564,14 @@ impl Scripts {
     }
 
     /// Whether what a load asked has yet to be answered.
-    pub fn is_loading(&self) -> bool {
+    pub(crate) fn is_loading(&self) -> bool {
         let state = self.shared.lock();
         let runs = |(session, one): &(u64, Asked)| *session == state.session && one.by_load;
         !state.loading.is_empty() || state.running.as_ref().is_some_and(runs)
     }
 
     /// Runs something that may ask.
-    pub fn hearing<T>(&self, act: impl FnOnce() -> T) -> Heard<T> {
+    pub(crate) fn hearing<T>(&self, act: impl FnOnce() -> T) -> Heard<T> {
         self.missed.set(false);
         self.refused.take();
         let made = act();
@@ -583,7 +583,7 @@ impl Scripts {
     }
 
     /// Runs a load, which asks all it needs again each time.
-    pub fn hearing_load<T>(&self, act: impl FnOnce() -> T) -> Heard<T> {
+    pub(crate) fn hearing_load<T>(&self, act: impl FnOnce() -> T) -> Heard<T> {
         self.shared.lock().loading.clear();
         self.loading.set(true);
         let heard = self.hearing(act);
@@ -593,13 +593,13 @@ impl Scripts {
 
     /// The files the modules were loaded from, absolute: by their real paths, and by every name
     /// they were reached by. One that was looked for and is not there is among them.
-    pub fn modules(&self) -> Vec<String> {
+    pub(crate) fn modules(&self) -> Vec<String> {
         let state = self.shared.lock();
         state.read.iter().map(|(file, _)| file.clone()).collect()
     }
 
     /// The functions of the policy loaded now. Once its modules have moved they answer nothing.
-    pub fn functions(self: &Rc<Self>) -> Rc<dyn CampaignFunctions> {
+    pub(crate) fn functions(self: &Rc<Self>) -> Rc<dyn CampaignFunctions> {
         Rc::new(Functions {
             session: self.shared.lock().session,
             scripts: Rc::clone(self),
@@ -607,7 +607,7 @@ impl Scripts {
     }
 
     /// Imports the modules the manifest's `fn` terms name.
-    pub fn load(
+    pub(crate) fn load(
         &self,
         config_path: &str,
         files: &[String],

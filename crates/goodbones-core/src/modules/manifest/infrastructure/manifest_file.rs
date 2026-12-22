@@ -3,6 +3,8 @@
 //! [`ModuleReader`], and refused by a host that has none. Either way, an `include` names a data
 //! file.
 
+use std::cell::RefCell;
+
 use crate::kernel::errors::{ConfigInvalid, LoadError};
 use crate::kernel::manifest_path::ManifestLocator;
 use crate::kernel::paths;
@@ -22,6 +24,15 @@ pub struct ManifestFile {
     pub files: Vec<String>,
     /// The functions a module manifest wrote inline, which the value names and does not hold.
     pub inline_functions: usize,
+}
+
+/// Why a manifest was not read, and every file the read got to: the root, and each `include` it
+/// met, the one that is broken or is not there among them. A host that watches the manifest
+/// learns here which file's repair to wait for.
+#[derive(Debug)]
+pub struct ManifestUnread {
+    pub error: LoadError,
+    pub files: Vec<String>,
 }
 
 /// The one manifest in `repo_root`, by name.
@@ -96,10 +107,13 @@ pub fn parse_data_file(
 
 struct Reader<'f> {
     fs: &'f dyn FileSystem,
+    /// Each file an `include` named, asked for before it is read.
+    asked: RefCell<Vec<String>>,
 }
 
 impl IncludeReader for Reader<'_> {
     fn exists(&self, file: &str) -> bool {
+        self.asked.borrow_mut().push(file.to_owned());
         self.fs.exists(file)
     }
 
@@ -114,6 +128,30 @@ pub fn read_manifest_file(
     modules: Option<&dyn ModuleReader>,
     config_path: &str,
 ) -> Result<ManifestFile, LoadError> {
+    read_manifest_files(fs, modules, config_path).map_err(|unread| unread.error)
+}
+
+/// [`read_manifest_file`], with the files it got to when it is refused.
+pub fn read_manifest_files(
+    fs: &dyn FileSystem,
+    modules: Option<&dyn ModuleReader>,
+    config_path: &str,
+) -> Result<ManifestFile, ManifestUnread> {
+    let reader = Reader {
+        fs,
+        asked: RefCell::new(vec![config_path.to_owned()]),
+    };
+    read_through(&reader, modules, config_path).map_err(|error| ManifestUnread {
+        error,
+        files: reader.asked.take(),
+    })
+}
+
+fn read_through(
+    reader: &Reader<'_>,
+    modules: Option<&dyn ModuleReader>,
+    config_path: &str,
+) -> Result<ManifestFile, LoadError> {
     let refused = |detail: String| {
         LoadError::Config(ConfigInvalid {
             config_path: config_path.to_owned(),
@@ -122,7 +160,7 @@ pub fn read_manifest_file(
     };
     let mut inline_functions = 0;
     let root = if is_data_manifest(config_path) {
-        parse_data_file(fs, config_path)?
+        parse_data_file(reader.fs, config_path)?
     } else if is_module_manifest(config_path) {
         let Some(modules) = modules else {
             return Err(refused(format!(
@@ -142,7 +180,7 @@ pub fn read_manifest_file(
             json_quote(&paths::basename(config_path))
         )));
     };
-    let assembled = expand_includes(config_path, root, &Reader { fs })?;
+    let assembled = expand_includes(config_path, root, reader)?;
     Ok(ManifestFile {
         config_path: config_path.to_owned(),
         manifest: assembled.value,
@@ -154,7 +192,7 @@ pub fn read_manifest_file(
 
 #[cfg(test)]
 mod tests {
-    use super::parse_data_file;
+    use super::{parse_data_file, read_manifest_files};
     use crate::kernel::errors::LoadError;
     use crate::kernel::js_text::decode_text;
     use crate::testing::FileSystemFake;
@@ -182,6 +220,36 @@ mod tests {
         assert_eq!(
             refusal(&fs, "/repo/folder.yaml"),
             "Error: EISDIR: illegal operation on a directory, read"
+        );
+    }
+
+    /// The file to repair is named, whether it is broken or not there yet.
+    #[test]
+    fn a_refused_read_names_every_file_it_got_to() {
+        let root = "tree:\n  a/: { include: a/part.yaml }\n  b/: { include: b/part.yaml }\n";
+        let files = |entries: &[(&str, &str)]| {
+            let fs = FileSystemFake::new(Vec::<String>::new(), entries);
+            let unread = read_manifest_files(&fs, None, "/repo/architecture.yaml").err();
+            unread.unwrap().files
+        };
+        let reached = [
+            "/repo/architecture.yaml",
+            "/repo/a/part.yaml",
+            "/repo/b/part.yaml",
+        ];
+        let good = ("/repo/a/part.yaml", "layout: open\n");
+        assert_eq!(files(&[("/repo/architecture.yaml", root), good]), reached);
+        assert_eq!(
+            files(&[
+                ("/repo/architecture.yaml", root),
+                good,
+                ("/repo/b/part.yaml", "a: [\n"),
+            ]),
+            reached
+        );
+        assert_eq!(
+            files(&[("/repo/architecture.yaml", "a: [\n")]),
+            ["/repo/architecture.yaml"]
         );
     }
 

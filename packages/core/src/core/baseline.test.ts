@@ -1,11 +1,15 @@
+import * as Result from "effect/Result";
 import { describe, expect, it } from "vitest";
 
 import type { Violation } from "../domain/violation.js";
 import {
+  BASELINE_NO_ENTRIES,
+  BASELINE_NOT_JSON,
   baselineOf,
   decodeBaseline,
   EMPTY_BASELINE,
   makeBaselineFilter,
+  parseBaseline,
   staleEntriesOf,
   unbaselined,
 } from "./baseline.js";
@@ -96,5 +100,24 @@ describe("decodeBaseline", () => {
     expect(decodeBaseline({ version: 1, entries: ["a|b|c|d", 7, null] }).entries).toEqual([
       "a|b|c|d",
     ]);
+  });
+});
+
+describe("parseBaseline", () => {
+  it("reads a baseline, dropping entries that are not fingerprints", () => {
+    expect(parseBaseline('{"version":1,"entries":["a|b|c|d",7]}')).toEqual(
+      Result.succeed({ version: 1, entries: ["a|b|c|d"] }),
+    );
+    expect(parseBaseline('{"entries":[]}')).toEqual(Result.succeed(EMPTY_BASELINE));
+  });
+
+  // Taken for empty all the same, but the host says why.
+  it("says why text is not a baseline", () => {
+    expect(parseBaseline("{")).toEqual(Result.fail(BASELINE_NOT_JSON));
+    expect(parseBaseline("")).toEqual(Result.fail(BASELINE_NOT_JSON));
+    expect(parseBaseline("[]")).toEqual(Result.fail(BASELINE_NO_ENTRIES));
+    expect(parseBaseline("null")).toEqual(Result.fail(BASELINE_NO_ENTRIES));
+    expect(parseBaseline("{}")).toEqual(Result.fail(BASELINE_NO_ENTRIES));
+    expect(parseBaseline('{"entries":"a|b|c|d"}')).toEqual(Result.fail(BASELINE_NO_ENTRIES));
   });
 });

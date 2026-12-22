@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import * as path from "node:path";
+import { getSystemErrorMap } from "node:util";
 
 import {
   type Baseline,
@@ -11,7 +12,6 @@ import {
   type CoverageFamily,
   coverageOf,
   cyclesIn,
-  decodeBaseline,
   EMPTY_BASELINE,
   expandAliases,
   fingerprintOf,
@@ -22,14 +22,17 @@ import {
   listSourceFiles,
   makeBaselineFilter,
   type ObservedEdge,
+  parseBaseline,
   residueOf,
   slackOf,
   type Snapshot,
   SNAPSHOT_VERSION,
   staleEntriesOf,
+  unreadBaselineWarning,
   vacancyOf,
   type Violation,
 } from "@goodbones/core";
+import * as Result from "effect/Result";
 
 import type { CampaignReport } from "./campaigns/host.js";
 import type { LoadedPolicy } from "./config-loader.js";
@@ -41,16 +44,60 @@ export const baselinePathOf = (policy: LoadedPolicy): string | null =>
     ? null
     : path.resolve(policy.repoRoot, policy.config.baseline);
 
-const readBaseline = (policy: LoadedPolicy): Baseline => {
+// The baseline as it stands, and why it was taken for empty when it was. An
+// absent one carries nothing and says nothing. One that is there and cannot be
+// read, or is not a baseline, carries nothing too — the safe direction, every
+// violation reports — and the reason, in the system's words for a read.
+// `invalid` when it was read and is not a baseline, which `baseline` can write
+// over; a read that failed may fail the write too.
+type BaselineRead = {
+  readonly baseline: Baseline;
+  readonly unread: string | null;
+  readonly invalid?: boolean;
+};
+
+const readBaselineFile = (policy: LoadedPolicy): BaselineRead => {
   const at = baselinePathOf(policy);
 
-  if (at === null) return EMPTY_BASELINE;
+  if (at === null) return { baseline: EMPTY_BASELINE, unread: null };
+  let text: string;
 
   try {
-    return decodeBaseline(JSON.parse(readFileSync(at, "utf8")) as unknown);
-  } catch {
-    return EMPTY_BASELINE;
+    text = readFileSync(at, "utf8");
+  } catch (cause) {
+    const { code, errno } = cause as NodeJS.ErrnoException;
+
+    if (code === "ENOENT") return { baseline: EMPTY_BASELINE, unread: null };
+
+    return {
+      baseline: EMPTY_BASELINE,
+      unread:
+        (errno === undefined ? undefined : getSystemErrorMap().get(errno)?.[1]) ?? String(cause),
+    };
   }
+
+  const parsed = parseBaseline(text);
+
+  return Result.isSuccess(parsed)
+    ? { baseline: parsed.success, unread: null }
+    : { baseline: EMPTY_BASELINE, unread: parsed.failure, invalid: true };
+};
+
+const readBaseline = (policy: LoadedPolicy): Baseline => readBaselineFile(policy).baseline;
+
+// What `check` and `conformance` say on stderr of a baseline taken for empty,
+// and what `baseline` says before it writes over one that is not a baseline.
+// One that could not be read at all may refuse the write as well, so of that
+// `baseline` says what the others do. `null` when there is nothing to say.
+export const baselineWarningOf = (policy: LoadedPolicy, command: string): string | null => {
+  const { invalid, unread } = readBaselineFile(policy);
+  const at = policy.config.baseline;
+
+  if (unread === null || at === undefined) return null;
+
+  return command === "baseline" && invalid === true
+    ? `the baseline ${at} cannot be read, so it is written anew from the tree: ${unread}`
+    : unreadBaselineWarning(at, unread);
 };
 
 export const describe = (violation: Violation): string =>

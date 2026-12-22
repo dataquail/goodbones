@@ -27,6 +27,9 @@ export type CollectOptions = {
   readonly nudge?: boolean | undefined;
   // The campaigns family to compose, for a test; found when absent.
   readonly campaigns?: CampaignsFamily | undefined;
+  // What the policy loaded with and should be said — a baseline that is there
+  // and cannot be read, taken for empty — handed to the host, which says it.
+  readonly onWarnings?: ((warnings: ReadonlyArray<string>) => void) | undefined;
 };
 
 const toPosix = (file: string): string => file.split(path.sep).join("/");
@@ -37,6 +40,8 @@ export const collect = async (options: CollectOptions): Promise<Collected> => {
     options.configFilename,
     options.campaigns,
   );
+
+  options.onWarnings?.(loaded.policy.warnings);
 
   return collectWith(loaded, options);
 };

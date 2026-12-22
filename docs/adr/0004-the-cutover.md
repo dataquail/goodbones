@@ -61,14 +61,17 @@ once, with no alias, shim, deprecation notice or compatibility mode.
   [#278](https://github.com/dataquail/goodbones/issues/278) retires the parity list and runs the
   whole suite against the Rust binary. CI's `engines-agree` job goes on comparing the two bins
   until #279 removes it with the engine it compares.
-- **The crate graph** gains `goodbones-browse` (below). Its other rows stand.
+- **The crate graph** gains `goodbones-browse` (below). ADR 3 gives both hosts "every crate
+  above". `goodbones-cli`'s row gains the new crate, and `goodbones-lsp`'s stays at the crates it
+  names today. The other rows stand.
 - **The schemas' owner.** The Rust codecs own the published JSON schemas, and the TypeScript
   generator goes with its engine. New vocabulary no longer has to reach two engines' schemas.
 - **The policy of its own under `crates/`** becomes part of the repository's one policy (below).
 
 The rest of ADR 3 stands: the fact model, the packs, the `cargo` family, the YAML reader, the
 JavaScript sandbox and the Rust conventions. Where one of those sections points to the TypeScript
-engine to define an answer, the answer is now what the Rust engine gives and the corpora pin.
+engine to define an answer, it still does until #279 lands. From #279 on, the answer is what the
+Rust engine gives and the corpora pin.
 ADR 2's model of modules, use-cases and ports still shapes the crates. Its plan for moving the
 TypeScript packages, and ADR 1's for the CLI, end with those packages.
 
@@ -121,7 +124,12 @@ TypeScript packages, and ADR 1's for the CLI, end with those packages.
     `the-server-never-reaches-the-bin`.
   - A new `reach` rule keeps `goodbones-browse`, its tests aside, from `goodbones-cargo`, the two
     packs and the two hosts. It cannot list `goodbones-js`: `reach` is transitive, and the
-    campaigns reach the runtime rightly. The `cargo:` row alone holds that one.
+    campaigns reach the runtime rightly. The `cargo:` row alone holds that one. The rule may need
+    `via: ["@camp/**/tests.rs"]`, as `campaigns-reach-the-core-and-js` has: an import of a
+    campaigns module, rather than of an item in it, otherwise reaches the TypeScript pack through
+    the campaigns' own tests.
+  - The `cargo:` message in `crates/goodbones-lsp/architecture.yaml`, "A host takes every crate but
+    the other host", stops being true, and says instead that the server does not take the browser.
 
 ### Until the deletion lands
 
@@ -130,7 +138,7 @@ TypeScript packages, and ADR 1's for the CLI, end with those packages.
   answer. That is why the rename to `goodbones` comes after the deletion.
 - **Removing `engines-agree` needs the maintainer.** It is a required status check in the
   `Protect main` ruleset, with `commitlint`, `lint`, `test`, `check` and `rust`. A pull request
-  that removes the job never reports the check, so it can never merge. The maintainer takes
+  that removes the job never reports the check, so it cannot merge without a bypass. The maintainer takes
   `engines-agree` out of the ruleset just before #279 merges, and not earlier, since until then it
   is what holds parity. The other five keep their names, whatever runs inside them.
 

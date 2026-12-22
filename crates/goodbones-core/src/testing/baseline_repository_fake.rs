@@ -4,7 +4,9 @@ use std::cell::RefCell;
 use std::collections::BTreeMap;
 
 use crate::modules::baseline::domain::baseline::Baseline;
-use crate::modules::baseline::domain::ports::{BaselineRepository, BaselineWriteFailed};
+use crate::modules::baseline::domain::ports::{
+    BaselineRepository, BaselineUnreadable, BaselineWriteFailed,
+};
 
 #[derive(Debug, Default)]
 pub struct BaselineRepositoryFake {
@@ -26,11 +28,17 @@ impl BaselineRepositoryFake {
 }
 
 impl BaselineRepository for BaselineRepositoryFake {
-    fn find_one(&self, path: &str) -> Baseline {
-        self.files
-            .borrow()
-            .get(path)
-            .map_or_else(Baseline::default, |text| Baseline::decode(text))
+    fn find_one(&self, path: &str) -> Result<Baseline, BaselineUnreadable> {
+        self.files.borrow().get(path).map_or_else(
+            || Ok(Baseline::default()),
+            |text| {
+                Baseline::parse(text).map_err(|why| BaselineUnreadable {
+                    path: path.to_owned(),
+                    reason: why.to_string(),
+                    invalid: true,
+                })
+            },
+        )
     }
 
     fn save(&self, path: &str, baseline: &Baseline) -> Result<(), BaselineWriteFailed> {

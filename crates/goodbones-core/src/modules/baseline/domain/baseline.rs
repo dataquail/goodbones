@@ -71,6 +71,25 @@ impl Baseline {
         }
     }
 
+    /// `parseBaseline`: the baseline a file's text is, or why it is not one. `decode` answers the
+    /// empty baseline for both; a host that reads one says which.
+    pub fn parse(text: &str) -> Result<Self, BaselineInvalid> {
+        let raw = serde_json::from_str::<serde_json::Value>(text)
+            .map_err(|_| BaselineInvalid::NotJson)?;
+        let entries = raw
+            .as_object()
+            .and_then(|object| object.get("entries"))
+            .and_then(serde_json::Value::as_array)
+            .ok_or(BaselineInvalid::NoEntries)?;
+        Ok(Self {
+            version: 1,
+            entries: entries
+                .iter()
+                .filter_map(|one| one.as_str().map(str::to_owned))
+                .collect(),
+        })
+    }
+
     /// `serializeBaseline`: `JSON.stringify(baseline, null, 2)` and a newline.
     pub fn serialize(&self) -> String {
         let mut text = serde_json::to_string_pretty(self).unwrap_or_default();
@@ -115,6 +134,15 @@ impl Baseline {
             .filter(|violation| !filter.is_baselined(violation))
             .collect()
     }
+}
+
+/// Why a file's text is not a baseline, in the oracle's words.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+pub enum BaselineInvalid {
+    #[error("it is not JSON")]
+    NotJson,
+    #[error("it is not a baseline: it has no `entries` list")]
+    NoEntries,
 }
 
 /// The baseline's entries as a set.
@@ -181,5 +209,28 @@ mod tests {
         assert_eq!(baseline.stale_entries_of(&now), ["import|r|gone.ts|"]);
         assert_eq!(baseline.unbaselined(&now), [&now[1]]);
         assert!(baseline.carries(&now[0]));
+    }
+
+    #[test]
+    fn parse_says_why_text_is_not_a_baseline() {
+        use super::BaselineInvalid;
+        assert_eq!(Baseline::parse("{"), Err(BaselineInvalid::NotJson));
+        assert_eq!(Baseline::parse(""), Err(BaselineInvalid::NotJson));
+        assert_eq!(Baseline::parse("[]"), Err(BaselineInvalid::NoEntries));
+        assert_eq!(Baseline::parse("{}"), Err(BaselineInvalid::NoEntries));
+        assert_eq!(
+            Baseline::parse(r#"{"entries":"a"}"#),
+            Err(BaselineInvalid::NoEntries)
+        );
+        assert_eq!(
+            Baseline::parse(r#"{"entries":["a|b|c|d",7]}"#)
+                .unwrap()
+                .entries,
+            ["a|b|c|d"]
+        );
+        assert_eq!(
+            BaselineInvalid::NoEntries.to_string(),
+            "it is not a baseline: it has no `entries` list"
+        );
     }
 }

@@ -13,6 +13,7 @@ import { facts } from "./interface/facts.command.js";
 import { init } from "./interface/init.command.js";
 import { migrate } from "./interface/migrate.command.js";
 import { type CliFailure, fail } from "./output.js";
+import { baselineWarningOf } from "./report.js";
 
 // The policy, run with no linter in the loop.
 //
@@ -53,6 +54,9 @@ export {
   type ReportedViolation,
   snapshotOf,
 } from "./report.js";
+
+// The commands that read the baseline, and so say when it cannot be read.
+const READS_BASELINE: ReadonlySet<string> = new Set(["check", "conformance", "baseline"]);
 
 // The commands that judge a campaign, and so ask its report source.
 const READS_REPORTS: ReadonlySet<string> = new Set([
@@ -110,6 +114,14 @@ export const run = (
 
     yield* Effect.sync(() => {
       for (const notice of policy.notices) process.stderr.write(`deprecated: ${notice}\n`);
+
+      // A baseline taken for empty is said once, by the commands that read
+      // it, before anything they print.
+      if (READS_BASELINE.has(command)) {
+        const warning = baselineWarningOf(policy, command);
+
+        if (warning !== null) process.stderr.write(`warning: ${warning}\n`);
+      }
     });
 
     // Every `report` a campaign names is read now, before any file asks:

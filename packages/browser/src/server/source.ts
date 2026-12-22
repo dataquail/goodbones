@@ -44,7 +44,20 @@ export const makeSource = (options: SourceOptions): Source => {
     if (named !== null) ledgerDir = watchedDir(named ?? DEFAULT_LEDGER_DIR);
   };
 
-  const load = options.compute ?? (() => collect(options));
+  // The policy is loaded again on every change, so a warning is said on
+  // stderr when what is said changes, not at each load.
+  let said = "";
+
+  const sayOnce = (warnings: ReadonlyArray<string>): void => {
+    const now = warnings.join("\n");
+
+    if (now === said) return;
+    said = now;
+
+    for (const warning of warnings) process.stderr.write(`warning: ${warning}\n`);
+  };
+
+  const load = options.compute ?? (() => collect({ ...options, onWarnings: sayOnce }));
 
   const compute = async (): Promise<Collected> => {
     if (options.watch === true) await aim();

@@ -104,6 +104,14 @@ pub(crate) fn run(host: &Host<'_>, argv: &[String]) -> Result<(), CliFailure> {
     for notice in &policy.notices {
         host.terminal.err(&format!("deprecated: {notice}"));
     }
+    // A baseline taken for empty is said once, by the commands that read it, before anything
+    // they print (`READS_BASELINE` in `packages/cli/src/run.ts`).
+    let baselines = BaselineRepositoryLive::new(host.file_system, &host.repo_root);
+    if ["check", "conformance", "baseline"].contains(&command)
+        && let Some(said) = use_cases::baseline_unread_use_case(&policy, &baselines, command)
+    {
+        host.terminal.err(&format!("warning: {said}"));
+    }
 
     let json = rest.iter().any(|one| one == "--json");
     let positional: Vec<String> = rest
@@ -133,7 +141,6 @@ pub(crate) fn run(host: &Host<'_>, argv: &[String]) -> Result<(), CliFailure> {
         collation: host.collation,
         roots: &roots,
     };
-    let baselines = BaselineRepositoryLive::new(host.file_system, &host.repo_root);
 
     match command {
         "campaigns" | "objectives" => {

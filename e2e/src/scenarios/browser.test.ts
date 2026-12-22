@@ -33,6 +33,9 @@ type CampaignsJson = {
 
 type StatusJson = { readonly live: boolean };
 
+// What the feed says of a change.
+type ChangeJson = { readonly files: ReadonlyArray<string>; readonly at: string };
+
 const ENDING = ["SIGINT", "SIGTERM", "SIGHUP"] as const;
 
 let repo: Repo;
@@ -55,24 +58,45 @@ type Documents = {
 const documentOf = <Name extends keyof Documents>(from: Repo, name: Name): Documents[Name] =>
   JSON.parse(from.read(`out/__goodbones/${name}.json`)) as Documents[Name];
 
-// What a server says as it says it: resolves with all of it so far, once it
-// holds `wanted`. The test's own timeout is what gives up.
+// What a server says as it says it: resolves with all of it so far, once that
+// is `enough`. The test's own timeout is what gives up.
 const listenTo = (stream: AsyncIterable<Uint8Array | string>) => {
   const chunks = stream[Symbol.asyncIterator]();
   const decoder = new TextDecoder();
   let said = "";
 
-  return async (wanted: string): Promise<string> => {
-    while (!said.includes(wanted)) {
+  return async (enough: (said: string) => boolean): Promise<string> => {
+    while (!enough(said)) {
       const next = await chunks.next();
 
-      if (next.done === true) throw new Error(`it ended before "${wanted}":\n${said}`);
+      if (next.done === true) throw new Error(`it ended after:\n${said}`);
       said += typeof next.value === "string" ? next.value : decoder.decode(next.value);
     }
 
     return said;
   };
 };
+
+const holds =
+  (wanted: string) =>
+  (said: string): boolean =>
+    said.includes(wanted);
+
+// Whether a feed has told of `file` since `edited`. A change that names no file
+// stands for any: the system lost count, as macOS does under load, and the
+// server reads everything again.
+const tellsOf =
+  (file: string, edited: Date) =>
+  (said: string): boolean =>
+    said
+      .split("\n\n")
+      // The last is not whole yet, or is empty.
+      .slice(0, -1)
+      .flatMap((event) => /^event: changed\ndata: (.+)$/mu.exec(event)?.[1] ?? [])
+      .map((data) => JSON.parse(data) as ChangeJson)
+      .some(
+        ({ at, files }) => new Date(at) >= edited && (files.length === 0 || files.includes(file)),
+      );
 
 describe("browser", { concurrent: false }, () => {
   it("writes the page and its documents as a static export", () => {
@@ -145,7 +169,7 @@ describe("browser", { concurrent: false }, () => {
       live.dispose();
     });
 
-    const served = await listenTo(server.stdout)("watching for changes");
+    const served = await listenTo(server.stdout)(holds("watching for changes"));
     const url = /http:\/\/[^\s/]+/u.exec(served)?.[0];
     expect(url, served).toBeDefined();
 
@@ -173,9 +197,10 @@ describe("browser", { concurrent: false }, () => {
 
     if (events.body === null) throw new Error("the feed has no body");
     const hear = listenTo(events.body);
-    await hear("event: hello");
+    await hear(holds("event: hello"));
+    const edited = new Date();
     live.write("src/pure/added.ts", exports("added"));
-    expect(await hear("src/pure/added.ts")).toContain("event: changed");
+    await hear(tellsOf("src/pure/added.ts", edited));
     expect(await filesOf()).toContain("src/pure/added.ts");
   });
 });

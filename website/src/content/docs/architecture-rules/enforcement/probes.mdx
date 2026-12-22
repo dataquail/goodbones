@@ -26,6 +26,11 @@ A generated probe proves a rule **can** fire, not that it fires on the code you 
 meets a parser: a `members` rule about a declaration shape the parser doesn't read passes its probe
 and enforces nothing. For that, write the probe yourself.
 
+Some `members` rules load only with a probe you write. The generated name is the first pattern of
+`match` without its wildcards, then `ZzProbe`: `findZzProbe` for `"find*"`. So `"find*"` and
+`"use[A-Z]*"` need none, while `[readFile]` and `"*File"`, which do not match a name that goes on, are
+refused at load until the rule has its own.
+
 ## Writing the probe yourself
 
 A `members`, `exports` or `surface` rule may carry `probe: { source, … }`. At load, the snippet is
@@ -44,9 +49,9 @@ parsed like real code and the rule must report the named site. If it doesn't, th
         name: findOneByEmail
 ```
 
-Write the snippet in the shape your real code takes. Members are read from type aliases and
-interfaces, through intersections and unions, but not from a class body, so a rule probed with a
-class refuses to load. Run [`goodbones facts`](/goodbones/architecture-rules/enforcement/cli/)
+Write the snippet in the shape your real code takes. Members are read from type aliases,
+interfaces and classes, but a rule sees only the kinds in its `declares`: this one, probed with a
+class, refuses to load. Run [`goodbones facts`](/goodbones/architecture-rules/enforcement/cli/)
 to see what the parser reads.
 
 For `exports`, the snippet is an import and `symbol` is the binding. Every edge in the snippet is

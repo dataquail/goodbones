@@ -29,6 +29,9 @@ routes-still-local:
       kind: pair
       has: { field: key, regex: "^handler$" }
       not: { has: { field: value, pattern: proxyToNest($$$) } }
+  probes:
+    fires: [{ path: src/routes.ts, source: "route({ handler: (r) => r.ok() })" }]
+    ignores: [{ path: src/routes.ts, source: "route({ handler: proxyToNest(x) })" }]
 ```
 
 Where only presence makes sense, say what a reasonable unit is in the phase's `intent`. The nudge

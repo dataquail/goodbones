@@ -8,7 +8,7 @@ phase that sector is at, and what small change would move it forward. Run it fro
 in CI.
 
 ```bash
-goodbones campaigns status --changed [--base <ref>] [--json] [--hotfix "<reason>"] [--by <email>]
+goodbones campaigns status --changed [--base <ref>] [--json] [--hotfix "<reason>"] [--by <email>] [roots...]
 ```
 
 It reads the working-tree diff against `HEAD`, or against `--base <ref>`. See
@@ -129,8 +129,9 @@ A file the diff deletes touches the sector it stood in (the one with the deepest
 so the diff that finishes a sector by deleting its files is shown and counted like any other.
 
 In CI, use `--base <ref>`: the base commit (all of it, when the manifest is in a subfolder) is
-checked out and evaluated, including rerunning `report` tools. Results are cached per commit under
-`node_modules/.cache/goodbones/`. A scalar then prints the base tree's value with the ledger's
+checked out to a temporary folder and evaluated, which reruns its `report` and `command` tools. Nothing
+is kept between runs, since what those tools answer can change while the commit does not: each run
+takes the base's time again. A scalar then prints the base tree's value with the ledger's
 record beside it (`402 → 409 (recorded 400, tolerance 20)`); without `--base` the record is the
 "before", and the line says so (`recorded 400 → now 409`).
 
@@ -202,8 +203,8 @@ is not `back`: the line reads `grows in <phase>`, and `measures[].grows` is `tru
 A diff can pay down holdouts of a phase the sector has not reached: serving reads before the
 backfill they depend on is attested, say. Nothing counts those holdouts yet, so no other check
 sees it. The nudge compares every objective of a later phase against the tree before the diff
-(the base tree with `--base`, HEAD's evaluated tree otherwise, cached per commit like the base)
-and names what was paid ahead:
+(the base tree with `--base`, HEAD's otherwise) and names what was paid ahead. So where a campaign
+has phases, a run without `--base` evaluates HEAD's tree too, and its tools run there as well:
 
 ```
     ahead of plan: routes-still-local −1 belongs to served; billing is at backfilled (not yet attested) — onAhead: advise
@@ -237,10 +238,12 @@ objectives:
   routes-still-local:
     holdout: match
     match: { syntax: { pattern: "localRoute($$$)" } }
+    probes: { fires: [{ path: src/a.ts, source: "localRoute(x)" }] }
   nothing-left:
     holdout: file
     onAhead: ignore
     match: { path: { file: "^legacy/" } }
+    probes: { fires: [{ path: legacy/a.ts, source: "" }] }
 ```
 
 When the entries on a line owe different things, each names its own:

@@ -28,16 +28,16 @@ type UserRepositoryShape = {
 
 `members` is a list. Each entry is its own rule, so a violation names the one that fired.
 
-| Field      | Meaning                                                                                |
-| ---------- | -------------------------------------------------------------------------------------- |
-| `message`  | Why. `{name}` is replaced with the offending name. Required.                           |
-| `subject`  | `members` (declared names) or `calls` (called names). Required.                        |
-| `declares` | `members` only: declaration kinds to read, `type`, `interface`, `class`. Omit for all. |
-| `in`       | `members` only: globs against the declaration's own name.                              |
-| `match`    | Names the rule is about. Omit for every name.                                          |
-| `matchNot` | Names removed from `match`.                                                            |
-| `allow`    | Names that are fine. Anything matched and not allowed is a violation.                  |
-| `probe`    | `{ source, name }`. See [Authored probes](#authored-probes).                           |
+| Field      | Meaning                                                                                           |
+| ---------- | ------------------------------------------------------------------------------------------------- |
+| `message`  | Why. `{name}` is replaced with the offending name. Required.                                      |
+| `subject`  | `members` (declared names) or `calls` (called names). Required.                                   |
+| `declares` | `members` only: declaration kinds to read, `type`, `interface`, `class`. Omit for all.            |
+| `in`       | `members` only: globs against the declaration's own name.                                         |
+| `match`    | Names the rule is about. Omit for every name.                                                     |
+| `matchNot` | Names removed from `match`.                                                                       |
+| `allow`    | Names that are fine. Anything matched and not allowed is a violation.                             |
+| `probe`    | `{ source, name }`. Required for some values of `match`. See [Authored probes](#authored-probes). |
 
 Written on a folder, a rule covers the subtree. `declares: [class]` reaches an adapter
 class rather than the port type it implements.
@@ -85,6 +85,10 @@ call and construct signatures, mapped types, and computed keys.
 and `impl` items as its members.
 
 ## Authored probes
+
+A rule whose `match` lists whole names (`[readFile]`), or starts with a suffix pattern (`"*File"`),
+needs one: the [generated probe](/goodbones/architecture-rules/enforcement/probes/#what-a-probe-cant-check)
+is a name made from the first pattern, and only a pattern ending in `*` matches it.
 
 An authored `probe` proves the rule reads your code's shape: `source` is parsed at load and
 the rule must report `name`, or the policy fails to load.

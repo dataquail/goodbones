@@ -69,7 +69,7 @@ objective.
 ## `campaigns status --changed`
 
 ```bash
-goodbones campaigns status --changed [--base <ref>] [--json] [--hotfix "<reason>"] [--by <email>]
+goodbones campaigns status --changed [--base <ref>] [--json] [--hotfix "<reason>"] [--by <email>] [roots...]
 ```
 
 | Flag                  | Meaning                                                                      |
@@ -80,7 +80,7 @@ goodbones campaigns status --changed [--base <ref>] [--json] [--hotfix "<reason>
 | `--hotfix "<reason>"` | concede growth `ratchet` or `paydown` would refuse; verdict becomes `hotfix` |
 | `--by <email>`        | author of the hotfix concession                                              |
 
-Exits non-zero when any sector's verdict is `back` or `no-paydown`.
+Exits non-zero when any sector's verdict is `back`, `no-paydown` or `ahead`.
 
 A flag that takes a value must be followed by it, as the next argument or after `=`
 (`--base main` or `--base=main`). `--base --main`, `--base=` or a `--base` at the end of the line
@@ -90,7 +90,7 @@ holds for every value flag of `campaigns` and `objectives`.
 ## `campaigns attest`
 
 ```bash
-goodbones campaigns attest <sector> <phase> --reason "<why>" [--evidence <url>] [--by <email>] [--campaign <id>]
+goodbones campaigns attest <sector> <phase> --reason "<why>" [--evidence <url>] [--by <email>] [--campaign <id>] [roots...]
 ```
 
 `--reason` is required. Accepted only while the sector is at that phase. Run `objectives clear`
@@ -100,7 +100,7 @@ afterwards to move the sector on. See
 ## `campaigns status --sector`
 
 ```bash
-goodbones campaigns status --sector <sector> [--campaign <id>] [--json]
+goodbones campaigns status --sector <sector> [--campaign <id>] [--json] [roots...]
 ```
 
 Where one sector stands and what holds it there, without a file to `explain` or a ledger to read:
@@ -125,7 +125,7 @@ A sector of that name in several campaigns is shown once per campaign; `--campai
 ## `campaigns note`
 
 ```bash
-goodbones campaigns note <sector> "<text>" [--by <email>] [--campaign <id>]
+goodbones campaigns note <sector> "<text>" [--by <email>] [--campaign <id>] [roots...]
 ```
 
 A note is at most 500 characters, and a sector holds at most 20. Past either, `note` refuses and
@@ -147,7 +147,7 @@ folder's manifest and ledgers.
 ## `objectives clear`
 
 ```bash
-goodbones objectives clear [<campaign>[/<objective>]] [--by <email>]
+goodbones objectives clear [<campaign>[/<objective>]] [--by <email>] [roots...]
 ```
 
 Reconciles every ledger, or just the one named: removes holdouts that stopped firing, rewrites
@@ -158,7 +158,7 @@ phase concession, and writes each sector's `reached` and the plan. It never adds
 ## `objectives concede`
 
 ```bash
-goodbones objectives concede <campaign>[/<objective>] --reason "<why>" [--sector <name>] [--holdouts a,b] [--by <email>]
+goodbones objectives concede <campaign>[/<objective>] --reason "<why>" [--sector <name>] [--holdouts a,b] [--by <email>] [roots...]
 ```
 
 | Flag              | Meaning                                                                      |

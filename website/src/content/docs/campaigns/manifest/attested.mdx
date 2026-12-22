@@ -18,7 +18,7 @@ is done.
 A sector at an attested phase stays there until:
 
 ```bash
-goodbones campaigns attest <sector> <phase> --reason "<what was checked>" [--evidence <url>]
+goodbones campaigns attest <sector> <phase> --reason "<what was checked>" [--evidence <url>] [roots...]
 ```
 
 The attestation is accepted only while the sector stands at that phase, so it cannot be recorded
@@ -144,8 +144,8 @@ When the reviewer has read the aggregate:
 ```bash
 goodbones campaigns attest src/domain/orders behaviour-in-aggregate \
   --reason "Order.ship, Order.cancel and Order.refund carry the three invariants ShippingService enforced" \
-  --evidence https://github.com/your-org/app/pull/412
-goodbones objectives clear rich-domain
+  --evidence https://github.com/your-org/app/pull/412 src
+goodbones objectives clear rich-domain src
 ```
 
 The sector moves to `services-thin`, where `no-field-writes-in-services` counts for it: every

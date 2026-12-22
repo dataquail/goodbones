@@ -18,6 +18,7 @@ defs:
     message: "`{name}` reads or writes the file system."
     subject: calls
     match: ["*Sync", readFile, writeFile]
+    probe: { source: 'readFile("x");', name: readFile }
   package-floor:
     external: [effect]
     allow: ["node:**"]

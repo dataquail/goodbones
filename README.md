@@ -39,10 +39,14 @@ tree:
 
 ```sh
 goodbones check src     # fails on every import, export, name or file the manifest does not allow
-goodbones test          # holds the manifest to what you expect it to allow and refuse
 goodbones campaigns src # where each refactor stands, and what is left of it
 goodbones browse src    # both, drawn as a page that follows your edits
 ```
+
+Installed as above, `goodbones` is on `PATH` in your `package.json` scripts; from a shell, run
+`node_modules/.bin/goodbones`. [`goodbones test`](https://dataquail.github.io/goodbones/architecture-rules/enforcement/test/)
+holds the manifest to what you write in `architecture.test.yaml`: the imports it should allow, and
+those it should refuse.
 
 Name the folder your code is in: the default is `packages`
 ([#301](https://github.com/dataquail/goodbones/issues/301)). `goodbones --help` lists the other verbs.

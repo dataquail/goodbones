@@ -62,6 +62,9 @@ campaigns:
     phases:
       - { id: rebuilt, objectives: [has-nest-module, has-user-authenticator] }
     objectives:
+      has-nest-module:
+        holdout: sector
+        sector: { has: { path: { file: "\\.module\\.ts$" } } }
       has-user-authenticator:
         over: shared
         holdout: sector

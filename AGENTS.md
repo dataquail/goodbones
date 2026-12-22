@@ -74,8 +74,8 @@ node beside the reason. The header lists what it cannot hold.
   `pnpm install`, since the page's imports resolve through its packages.
 - **A new file or tier needs its node**: a key in its crate's `architecture.yaml`, whose `imports` name
   what it uses today, since an unused allowance fails too. A child's add to its ancestors'. A
-  `use_cases/` file takes `one-use-case`, a port `port-is-a-trait`, and a tier where something may print
-  `no-talking`.
+  `use_cases/` file takes `one-use-case`, a port `port-is-a-trait`. In `cli`, `js` and `lsp` each tier
+  that must not print takes `no-talking`; in the other crates `src/` has it already.
 - **A new crate** needs its own `architecture.yaml` with a `cargo:` row, an include and an alias in the
   root one, and its place in the `reach` rules, which list crates by alias.
 - **Never move a limit to make a run green.** They are whole or zero so that only the change that breaks
@@ -111,8 +111,9 @@ node beside the reason. The header lists what it cannot hold.
 
 Conventions the lints do not explain by themselves (`Cargo.toml` and `clippy.toml` give the reasons):
 
-- **The engine never panics**: no `unwrap`, `expect`, `panic!`, indexing or string slicing outside tests.
-  Errors are `thiserror` types.
+- **The engine never panics**: no `unwrap`, `expect`, `panic!`, or indexing outside tests. String slicing
+  is denied in tests too: a test module that slices expects the lint on itself. Errors are `thiserror`
+  types.
 - **An exception is `#[expect(lint, reason = "…")]`**, never `#[allow]`, at the narrowest site.
 - **A match over our own enum lists its variants**, also where the lint cannot see: a `_` inside
   `Some(..)`, `matches!`, `if let`. One over a foreign `#[non_exhaustive]` enum expects the lint on its fn.

@@ -90,7 +90,7 @@ A phase with `attested: true` has no detector: it is a step a person judges done
 backfill that ran or invariants that moved into an aggregate. A sector leaves it with:
 
 ```bash
-goodbones campaigns attest <sector> <phase> --reason "<why>" [--evidence <url>]
+goodbones campaigns attest <sector> <phase> --reason "<why>" [--evidence <url>] [roots...]
 ```
 
 It is accepted only while the sector is at that phase. The nudge and `explain` name the phase as
@@ -102,7 +102,7 @@ writes out a refactor that is mostly judgment.
 An open phase is where the plan runs out. The nudge shows its `intent`; anyone can leave a note:
 
 ```bash
-goodbones campaigns note <sector> "refunds read invoices but never write them"
+goodbones campaigns note <sector> "refunds read invoices but never write them" [roots...]
 ```
 
 Adding its first objective later is free (**plan refined** in the conformance report).
@@ -151,4 +151,3 @@ endState:
 - `{ sector, via }` allows imports from another sector (`*` for any) through its `via` folder.
 - An end state needs sectors with one root: use a `glob`, `file` or `nx` perimeter. The loader
   refuses one over a `marker` perimeter, whose sectors may have several roots.
-- Only the CLI evaluates an end state.

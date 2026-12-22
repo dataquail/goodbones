@@ -49,7 +49,9 @@ children:
                   message: "A test names what runs it, and the compiler that reads the types."
                   external: [vitest, typescript]
               "data.ts": { imports: { message: "It names React.", external: [react] } }
-              "model.ts": { message: "The types of the documents." }
+              "model.ts":
+                message: "The types of the documents."
+                members: [{ use: page-no-fetch }]
           "architecture/":
             message: "The Architecture Browser."
             members: [{ use: page-no-fetch }]

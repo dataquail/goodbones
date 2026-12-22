@@ -21,6 +21,10 @@
 #     both as limits: `goodbones facts <file> --json`;
 #   - a file named in a tree (`"gone.rs": {}`) after it is deleted, where its node allows nothing;
 #   - an `.astro` file, which no pack reads, so the page's one route is an `entry` below;
+#   - a `.js`, `.jsx`, `.mjs` or `.cjs` file in the page, whatever its folder: the TypeScript pack
+#     does not walk one (#317);
+#   - a file of the page that only its own test imports: the test's import counts, so
+#     `page-has-no-dead-modules` takes it for alive;
 #   - `new EventSource(..)` in the page: `calls` does not see a constructor (#303).
 # `unwrap`, `panic!` and the like are clippy's, which denies them workspace-wide. So are the
 # `Path` methods that read the disk and `std::io`'s `stdin`, `stdout` and `stderr`, which name
@@ -272,7 +276,7 @@ campaigns:
     why: "A function clippy is told to let run past 120 lines is a rule no one can review whole. The ledger counts files, not functions: a second one in a file already listed does not show."
     how: "Split it along its own seams, one function per node key or per term family, with no change of behaviour (#272), then delete the `expect` and run `goodbones objectives clear domain-functions-under-the-ceiling crates browser`. When none is left, delete the campaign."
     owner: "@dataquail"
-    scope: "crates/*/src/modules/*/domain/**"
+    scope: ["crates/*/src/modules/*/domain/**", "crates/*/src/domain/**"]
     objectives:
       too-many-lines-expected:
         intent: "Each `expect` of `clippy::too_many_lines` in a domain is a function past the ceiling."

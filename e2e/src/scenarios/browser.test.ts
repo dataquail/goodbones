@@ -237,7 +237,7 @@ describe("browser", { concurrent: false }, () => {
       process.off("exit", stop);
     });
 
-    const served = await listenTo(server.stdout)("watching for changes");
+    const served = await listenTo(server.stdout)(holds("watching for changes"));
     const url = /http:\/\/[^\s/]+/u.exec(served)?.[0] ?? "";
     const atlas = await fetch(`${url}/__goodbones/atlas.json`);
     const said = await atlas.text();

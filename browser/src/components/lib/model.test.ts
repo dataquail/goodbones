@@ -196,14 +196,10 @@ describe("the page's types", { concurrent: false }, () => {
   it("are what the engine is recorded to write", () => {
     expect(held(documents("status"), "Status")).toEqual({ faults: [], unmet: [] });
     expect(held(documents("atlas"), "Atlas")).toEqual({ faults: [], unmet: [] });
-    // No nudge is recorded over a sector with a note.
-    expect(held(nudges(), "Nudge")).toEqual({
-      faults: [],
-      unmet: ["at", "by", "text"].map((one) => `Nudge.sectors.*.notes.*.${one}`),
-    });
+    expect(held(nudges(), "Nudge")).toEqual({ faults: [], unmet: [] });
     const view = held(documents("campaigns"), "CampaignView");
     expect(view.faults).toEqual([]);
-    // Nor a sector two markers claim, nor an attestation with its evidence.
+    // No view is recorded over a file two sectors claim, nor an attestation with its evidence.
     expect(view.unmet.filter((one) => !one.startsWith("CampaignView.nudge."))).toEqual([
       "CampaignView.campaigns.*.sectors.*.attested.*.evidence",
       "CampaignView.campaigns.*.drift.*.file",

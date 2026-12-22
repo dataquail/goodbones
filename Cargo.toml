@@ -1,5 +1,4 @@
-# The Rust engine (ADR 3, docs/adr/0003-a-rust-engine.md). The TypeScript engine under
-# `packages/` is the oracle until cutover; see "Rust workspace" in AGENTS.md.
+# The engine (ADR 3, docs/adr/0003-a-rust-engine.md); see "Rust workspace" in AGENTS.md.
 [workspace]
 resolver = "3"
 members = ["crates/*"]

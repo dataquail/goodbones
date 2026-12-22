@@ -1,7 +1,6 @@
 **/dist/
 **/build/
 **/.astro/
-**/.nx/
 pnpm-lock.yaml
 tools/oxlint/
 target/

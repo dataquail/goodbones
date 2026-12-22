@@ -190,6 +190,11 @@ pub(crate) fn root_of(dir: &tempfile::TempDir) -> PathBuf {
 
 /// What `check --json` reports, keyed as the server's diagnostics are.
 pub(crate) fn expected(root: &Path, roots: &[String]) -> BTreeSet<(String, String)> {
+    expected_by(root, None, roots)
+}
+
+/// By the manifest `config` names, or the one that is discovered.
+fn expected_by(root: &Path, config: Option<&str>, roots: &[String]) -> BTreeSet<(String, String)> {
     let repo_root = root.to_string_lossy().into_owned();
     let file_system = FileSystemLive::new(&repo_root);
     let typescript = typescript_language();
@@ -209,7 +214,7 @@ pub(crate) fn expected(root: &Path, roots: &[String]) -> BTreeSet<(String, Strin
     let extensions: [&dyn PolicyExtension; 2] = [&family, &CargoExtension];
     let loaded = load_policy_file_use_case(&LoadPolicyFileInput {
         repo_root: &repo_root,
-        config: None,
+        config,
         languages: &languages,
         file_system: &file_system,
         modules: Some(engine.as_ref()),
@@ -896,13 +901,15 @@ fn hover_explains_definition_goes_to_the_rule_and_the_fix_is_offered() {
 }
 
 #[test]
-fn publishes_what_check_reports_over_this_repository() {
+fn publishes_what_check_reports_over_these_crates() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../..")
         .canonicalize()
         .unwrap();
-    let expected = expected(&root, &owned(&["packages"]));
-    serve(&root, &["packages"], |client| {
+    let manifest = "crates/architecture.yaml";
+    let expected = expected_by(&root, Some(manifest), &owned(&["crates"]));
+    let options = json!({ "roots": ["crates"], "config": manifest });
+    serve_with(&root, &options, |client| {
         assert_eq!(client.published(), expected);
         // Every rule a violation names is placed in the manifest.
         for (file, diagnostics) in &client.diagnostics {

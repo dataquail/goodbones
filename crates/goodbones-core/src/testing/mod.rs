@@ -1,4 +1,4 @@
-//! A fake per port, as `@goodbones/core/testing` exports, and what a corpus is rewritten with.
+//! A fake per port, and what a corpus is rewritten with.
 //! Tests drive them.
 
 mod baseline_repository_fake;

@@ -11,5 +11,5 @@ git clone https://${GITHUB_TOKEN}@github.com/dataquail/goodbones.git /workspace/
 cd /workspace/goodbones
 pnpm install
 
-# Build all packages so everything is ready
-pnpm run build:all
+# Build the page the bin embeds
+pnpm run build:page

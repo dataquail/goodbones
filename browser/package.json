@@ -1,0 +1,25 @@
+{
+  "name": "goodbones-page",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "description": "The page `architecture browse` serves: the Architecture Browser and the Campaign Browser, built by Astro and embedded in the bin.",
+  "scripts": {
+    "build": "astro build",
+    "check": "tsc --noEmit",
+    "dev": "astro dev",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@astrojs/react": "^7.0.0",
+    "@testing-library/react": "^16.3.3",
+    "@types/react": "^19.2.18",
+    "@types/react-dom": "^19.2.7",
+    "astro": "^7.2.2",
+    "jsdom": "^30.0.1",
+    "react": "^19.2.8",
+    "react-dom": "^19.2.8",
+    "vitest": "^5.0.5"
+  }
+}

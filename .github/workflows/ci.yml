@@ -3,16 +3,11 @@ name: CI
 on:
   workflow_dispatch:
   pull_request:
-  # On main, the affected-only jobs below find nothing to do; the Rust job runs in full.
   push:
     branches:
       - main
 
-env:
-  NX_CLOUD_ACCESS_TOKEN: ${{ secrets.NX_CLOUD_ACCESS_TOKEN }}
-
 permissions:
-  actions: read
   contents: read
 
 jobs:
@@ -50,8 +45,6 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
-        with:
-          fetch-depth: 0
 
       - uses: pnpm/action-setup@v5
 
@@ -64,15 +57,13 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Lint affected projects
-        run: pnpm exec nx affected -t lint --base=origin/main --head=${{ github.event.pull_request.head.sha || github.sha }}
+      - name: Lint the page and the end-to-end suite
+        run: pnpm run lint
 
   test:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
-        with:
-          fetch-depth: 0
 
       - uses: pnpm/action-setup@v5
 
@@ -85,15 +76,13 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Test affected projects
-        run: pnpm exec nx affected -t test --base=origin/main --head=${{ github.event.pull_request.head.sha || github.sha }}
+      - name: Test the page
+        run: pnpm run test
 
   check:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
-        with:
-          fetch-depth: 0
 
       - uses: pnpm/action-setup@v5
 
@@ -106,8 +95,8 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Typecheck affected projects
-        run: pnpm exec nx affected -t check --base=origin/main --head=${{ github.event.pull_request.head.sha || github.sha }}
+      - name: Typecheck, and build the page and the docs site
+        run: pnpm run check
 
   # The Rust workspace (ADR 3): fmt, clippy with warnings denied, and the tests, through the
   # same `check:rust` script precommit runs. rustup on the runner installs the toolchain
@@ -143,7 +132,7 @@ jobs:
         run: pnpm run check:rust
 
   # The bin with the browser's page inside it. The `rust` job builds without it, and without Node;
-  # this one builds the page with Astro alone, no package of the TypeScript engine before it.
+  # this one builds the page first.
   rust-page:
     runs-on: ubuntu-latest
     permissions:
@@ -171,14 +160,13 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Build the page
-        run: pnpm --filter @goodbones/browser run build:page
+        run: pnpm run build:page
 
       - name: Check the bin that carries it
         run: pnpm run check:rust:page
 
   # The end-to-end suite: generated repositories run through the release build of the Rust bin.
-  # Whole on every pull request, never `nx affected`: what it runs is a cargo build Nx sees no edge
-  # to. Its cache is its own, since no other job builds the release profile.
+  # Its cache is its own, since no other job builds the release profile.
   e2e:
     runs-on: ubuntu-latest
     steps:
@@ -220,52 +208,3 @@ jobs:
 
       - name: Check the advisories
         run: pnpm run lint:advisories:rust
-
-  # Both `architecture` bins over this repository, compared (ADR 3, "The parity contract"): the
-  # reports, the exit codes and stderr, through `scripts/rust-parity/diff-bins.mjs`. It takes no
-  # secret, so the builds run without Nx Cloud, and it only reads the `rust` job's cache.
-  engines-agree:
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-    env:
-      NX_CLOUD_ACCESS_TOKEN: ""
-      NX_NO_CLOUD: "true"
-    steps:
-      - uses: actions/checkout@v6
-
-      - uses: pnpm/action-setup@v5
-
-      - name: Setup Node
-        uses: actions/setup-node@v6
-        with:
-          node-version-file: .nvmrc
-          cache: "pnpm"
-
-      - name: Install the pinned toolchain
-        run: rustup toolchain install
-
-      - uses: Swatinem/rust-cache@v2
-        with:
-          shared-key: rust
-          save-if: false
-
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
-
-      - name: Build the TypeScript bin
-        run: pnpm run build:packages
-
-      - name: Build the Rust bin, with the page
-        run: cargo build --locked -p goodbones-cli --features page
-
-      - name: Compare the two over this repository
-        run: pnpm run parity:bins
-
-      - name: Keep both outputs
-        if: failure()
-        uses: actions/upload-artifact@v7
-        with:
-          name: engines-differ
-          path: target/parity
-          if-no-files-found: ignore

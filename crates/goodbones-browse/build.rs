@@ -7,7 +7,7 @@ use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
 /// Where `astro build` leaves the page, from this crate. The one place that says so.
-const PAGE: &str = "../../packages/browser/build/site";
+const PAGE: &str = "../../browser/build/site";
 
 fn files_in(folder: &Path, under: &str, out: &mut Vec<(String, PathBuf)>) -> std::io::Result<()> {
     for entry in std::fs::read_dir(folder)? {
@@ -33,7 +33,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     println!("cargo::rerun-if-changed={}", page.display());
     if std::fs::metadata(page.join("index.html")).is_err() {
         println!(
-            "cargo::error=the feature `page` embeds the browser's page, which is not built: {} has no index.html. Run `pnpm --filter @goodbones/browser run build:page` first.",
+            "cargo::error=the feature `page` embeds the browser's page, which is not built: {} has no index.html. Run `pnpm run build:page` first.",
             page.display()
         );
         return Ok(());

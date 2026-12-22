@@ -6,14 +6,6 @@ updates:
     schedule:
       interval: weekly
     groups:
-      effect:
-        patterns:
-          - "effect"
-          - "@effect/*"
-      nx:
-        patterns:
-          - "nx"
-          - "@nx/*"
       testing:
         patterns:
           - "vitest"
@@ -35,11 +27,6 @@ updates:
         patterns:
           - "astro"
           - "@astrojs/*"
-    ignore:
-      # Pinned to the exact beta the packages declare as a peer dependency; a
-      # bump is a coordinated release, not a dependency update.
-      - dependency-name: "effect"
-      - dependency-name: "@effect/vitest"
     open-pull-requests-limit: 10
 
   - package-ecosystem: github-actions

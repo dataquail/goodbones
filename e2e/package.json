@@ -1,22 +1,18 @@
 {
-  "name": "@goodbones/e2e",
+  "name": "goodbones-e2e",
   "version": "0.0.0",
   "private": true,
   "type": "module",
   "license": "MIT",
-  "description": "The end-to-end suite: generated repositories run through the release build of the Rust `architecture` bin, asserting on `check --json`. Never published.",
+  "description": "The end-to-end suite: generated repositories run through the release build of the `architecture` bin, asserting on `check --json`.",
   "scripts": {
     "e2e": "vitest run",
-    "check": "tsc -b tsconfig.json",
-    "clean": "rm -rf build .tsbuildinfo"
+    "check": "tsc --noEmit"
   },
   "devDependencies": {
     "@types/node": "^25.9.4",
     "fast-check": "^4.9.0",
     "vitest": "^5.0.5",
     "yaml": "^2.9.0"
-  },
-  "nx": {
-    "includedScripts": []
   }
 }

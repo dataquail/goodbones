@@ -52,9 +52,3 @@ children:
       allow: ["@core/**", "@ts/**", "crates/goodbones-typescript/tests/support/**"]
       external: [serde_json]
     children: { "*.rs": {}, "support/": { children: { "*.rs": {} } } }
-  "examples/":
-    message: "The dev-only half of `pnpm run parity:ts-pack`."
-    imports:
-      message: "The example decodes a file as the core does."
-      allow: ["@core/kernel/js_text.rs"]
-    children: { "ts_pack_parity.rs": {} }

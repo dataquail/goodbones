@@ -1,5 +1,5 @@
 {
-  "name": "@goodbones/website",
+  "name": "goodbones-website",
   "version": "0.0.0",
   "private": true,
   "type": "module",
@@ -13,8 +13,5 @@
     "@fontsource-variable/atkinson-hyperlegible-mono": "^5.3.0",
     "@fontsource-variable/atkinson-hyperlegible-next": "^5.3.0",
     "astro": "^7.2.2"
-  },
-  "nx": {
-    "includedScripts": []
   }
 }

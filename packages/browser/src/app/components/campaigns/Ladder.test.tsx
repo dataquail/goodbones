@@ -2,7 +2,7 @@
 import { cleanup, fireEvent, render } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 
-import type { CampaignCard } from "../../../model/campaigns.js";
+import type { CampaignCard } from "../lib/model.js";
 import { columnOfSector, columnsOf, Ladder } from "./Ladder.js";
 import type { Pick } from "./pick.js";
 

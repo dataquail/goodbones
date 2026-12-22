@@ -1,10 +1,9 @@
 import { useEffect, useState } from "react";
 
-import type { Atlas } from "../../model/atlas.js";
-import type { CampaignView } from "../../model/campaigns.js";
 import { ArchitectureBrowser } from "./architecture/ArchitectureBrowser.js";
 import { CampaignBrowser } from "./campaigns/CampaignBrowser.js";
 import { useFeed, useModel, useRoute } from "./lib/data.js";
+import type { Atlas, CampaignView } from "./lib/model.js";
 
 // The page: two browsers under one bar. The bar says which repository, how
 // fresh the drawing is and whether it will redraw on its own; the hash says

@@ -1,6 +1,9 @@
 {
   "extends": "../../tsconfig.base.json",
   "include": ["src/**/*.test.ts", "src/**/*.test-helper.ts"],
+  // The page's types, which `src/page-types.test.ts` holds to the models. The
+  // rest of the page is `tsconfig.app.json`'s.
+  "files": ["src/app/components/lib/model.ts"],
   "exclude": ["src/app/**"],
   "references": [{ "path": "tsconfig.src.json" }],
   "compilerOptions": {

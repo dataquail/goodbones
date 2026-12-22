@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 
-import type { AtlasEdge, AtlasNode } from "../../../model/atlas.js";
+import type { AtlasEdge, AtlasNode } from "../lib/model.js";
 import type { Arc, Relation, Row } from "./rows.js";
 import { joinRelations } from "./rows.js";
 

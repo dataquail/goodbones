@@ -7,9 +7,9 @@ message: "@goodbones/browser is a third host: the Architecture Browser and the C
 layout: open
 imports:
   message: "A host composes the package. It reaches the core's barrels, the language pack's, the syntax matcher's and the campaigns family's, the page's own toolchain, and its own siblings — never another host."
-  # The floor, this host's runtime (React, bundled into the page), and the
-  # toolchain the package's own Astro config names.
-  external: [effect, vitest, react, astro, "@astrojs/react", vite]
+  # The floor, and the toolchain the package's own Astro config names. React is
+  # the page's alone, granted at `app/`.
+  external: [effect, vitest, astro, "@astrojs/react", vite]
   allow:
     - "node:**"
     - vitest.shared.ts
@@ -21,14 +21,12 @@ imports:
     - "@br/**"
   # The campaigns family and the syntax matcher are optional peers: a user who
   # never runs a campaign installs neither, and the bin must still serve the
-  # Architecture Browser. The page is bundled when the package is built, so
-  # what it names is never loaded at run time.
+  # Architecture Browser.
   deny:
     - match: "@camp/index.ts"
       except:
         - "@br/server/campaigns/**"
         - "@br/model/campaigns.ts"
-        - "@br/app/**"
         - "**/*.test.ts"
         - "**/*.test.tsx"
       message: "@goodbones/campaigns is an optional peer. On the server only server/campaigns/ names it — with the campaign model it builds — and the composition root reaches that folder through importOptional, so a repository without the package draws the Architecture Browser alone."
@@ -71,9 +69,9 @@ children:
             - "@br/server/**"
 
       # The page: React components Astro builds into `build/site`. They see
-      # the models' types and the routes, nothing of the server.
+      # the routes, and nothing of the models or the server.
       "app/":
-        message: "app/ is the Astro page: two React islands that fetch the models from `__goodbones/*` and draw them. It names the models' types and never a server module, so it is buildable with nothing of Node in it."
+        message: "app/ is the Astro page: two React islands that fetch the models from `__goodbones/*` and draw them. It names what they hold by its own types, `components/lib/model.ts`, and nothing of the engine, so either engine may write them."
         layout: open
         children: {}
         members:
@@ -86,11 +84,12 @@ children:
               source: 'console.log("x");'
               name: log
         imports:
-          message: "The page reaches the model types, React, and its own siblings. It never imports a server module — those need Node, and the page runs in a browser."
-          # React and vitest come down from the package; the component tests
-          # render through the testing library.
-          external: ["@testing-library/react"]
-          allow: ["@br/model/**", "@br/app/**", "@camp/index.ts"]
+          message: "The page reaches React and its own siblings. It imports no model, no server module and no engine package: `components/lib/model.ts` holds the types of what it fetches."
+          # From nothing: what the package may import would come down otherwise,
+          # the core and the models with it.
+          reset: true
+          external: [react, vitest, "@testing-library/react"]
+          allow: ["@br/app/**"]
 
       # The barrel and the bin.
       "*.ts":

@@ -1,4 +1,4 @@
-import type { Atlas, AtlasEdge, AtlasFile, AtlasFolder } from "../../../model/atlas.js";
+import type { Atlas, AtlasEdge, AtlasFile, AtlasFolder } from "../lib/model.js";
 
 // The tree as rows, and the edges as arcs between rows. A folder collapsed
 // stands in for everything under it: an edge into a hidden file lands on the

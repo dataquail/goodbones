@@ -109,6 +109,21 @@ mod tests {
         assert_eq!(fs.read_text("src/b.ts").as_deref(), Ok("b"));
         assert_eq!(fs.read_text("src/c.ts"), Err(ReadError::NotFound));
         assert_eq!(fs.read_text("src"), Err(ReadError::IsADirectory));
+        // Node's words, as the TypeScript bin gives them.
+        let not_a_directory = fs.read_text("src/a.ts/x").unwrap_err();
+        assert_eq!(not_a_directory.to_string(), "not a directory");
+        assert_eq!(
+            not_a_directory.node_message("src/a.ts/x"),
+            "Error: ENOTDIR: not a directory, open 'src/a.ts/x'"
+        );
+        #[cfg(unix)]
+        {
+            std::os::unix::fs::symlink("loop", dir.path().join("loop")).unwrap();
+            assert_eq!(
+                fs.read_text("loop").unwrap_err().to_string(),
+                "too many symbolic links encountered"
+            );
+        }
         assert_eq!(fs.list("src"), ["a.ts", "b.ts"]);
         assert!(fs.list("nowhere").is_empty());
         let absolute = dir.path().join("src/a.ts");

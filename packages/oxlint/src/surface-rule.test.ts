@@ -101,6 +101,7 @@ const policy = (): LoadedPolicy => {
     resolver: makeModuleResolverFake({}),
     ignoreUnresolved: [],
     notices: [],
+    warnings: [],
     baseline: makeBaselineFilter(EMPTY_BASELINE),
   };
 };

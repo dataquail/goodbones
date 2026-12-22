@@ -1,3 +1,5 @@
+import * as Result from "effect/Result";
+
 import type { Violation } from "../domain/violation.js";
 import { fingerprintOf } from "../domain/violation.js";
 
@@ -32,6 +34,36 @@ export const decodeBaseline = (raw: unknown): Baseline => {
 
   return { version: 1, entries: entries.filter((one): one is string => typeof one === "string") };
 };
+
+// Why a baseline's text is not a baseline, or the baseline it is. `decodeBaseline`
+// answers the empty baseline for both; a host that reads one says which, since a
+// baseline taken for empty reports every violation it carried as new.
+export const parseBaseline = (text: string): Result.Result<Baseline, string> => {
+  let raw: unknown;
+
+  try {
+    raw = JSON.parse(text) as unknown;
+  } catch {
+    return Result.fail(BASELINE_NOT_JSON);
+  }
+
+  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
+    return Result.fail(BASELINE_NO_ENTRIES);
+  }
+
+  return Array.isArray((raw as { entries?: unknown }).entries)
+    ? Result.succeed(decodeBaseline(raw))
+    : Result.fail(BASELINE_NO_ENTRIES);
+};
+
+export const BASELINE_NOT_JSON = "it is not JSON";
+export const BASELINE_NO_ENTRIES = "it is not a baseline: it has no `entries` list";
+
+// What a host says of a baseline it could not read, and so takes for empty:
+// `at` as the manifest writes it, `reason` why. The direction is the safe one,
+// and the sentence says so, since every violation it carried now reports.
+export const unreadBaselineWarning = (at: string, reason: string): string =>
+  `the baseline ${at} cannot be read, so it carries nothing and every violation reports: ${reason}`;
 
 export const serializeBaseline = (baseline: Baseline): string =>
   `${JSON.stringify(baseline, null, 2)}\n`;

@@ -3,9 +3,10 @@ import * as Result from "effect/Result";
 import {
   type Baseline,
   type BaselineFilter,
-  decodeBaseline,
   EMPTY_BASELINE,
   makeBaselineFilter,
+  parseBaseline,
+  unreadBaselineWarning,
 } from "../core/baseline.js";
 import {
   type CompiledExportRule,
@@ -102,6 +103,10 @@ export type LoadedPolicy = {
   readonly ignoreUnresolved: ReadonlyArray<RegExp>;
   // Deprecation notices from reading the manifest. The host prints them once.
   readonly notices: ReadonlyArray<string>;
+  // What loaded in the safe direction and should not have gone unsaid: a
+  // baseline that is there and cannot be read, taken for empty. The host
+  // prints them once, beside the notices.
+  readonly warnings: ReadonlyArray<string>;
 };
 
 export type LoadPolicyInput = {
@@ -230,19 +235,32 @@ const makeRoutingMatcher = (routes: ReadonlyArray<Route>): SyntaxMatcher => ({
 });
 
 // The baseline is read through the port, so this tier touches no file itself.
-// An absent or unreadable one carries nothing, which is the safe direction:
-// every violation reports.
-const readBaseline = (fileSystem: FileSystem, at: string | undefined): Baseline => {
-  if (at === undefined) return EMPTY_BASELINE;
+// An absent one carries nothing. So does one that is there and cannot be read,
+// which is the safe direction — every violation reports — but that one says
+// why, or a reader sees old debt reported as new and is not told the cause.
+// The port answers `null` for an absent file and an unreadable one alike, so
+// `exists` tells them apart; it has no words for the failure itself.
+const NO_TEXT = "it is there, and the file system it is read through gives no text for it";
+
+const readBaseline = (
+  fileSystem: FileSystem,
+  at: string | undefined,
+): { readonly baseline: Baseline; readonly warnings: ReadonlyArray<string> } => {
+  if (at === undefined) return { baseline: EMPTY_BASELINE, warnings: [] };
   const text = fileSystem.readText(at);
 
-  if (text === null) return EMPTY_BASELINE;
-
-  try {
-    return decodeBaseline(JSON.parse(text) as unknown);
-  } catch {
-    return EMPTY_BASELINE;
+  if (text === null) {
+    return {
+      baseline: EMPTY_BASELINE,
+      warnings: fileSystem.exists(at) ? [unreadBaselineWarning(at, NO_TEXT)] : [],
+    };
   }
+
+  const parsed = parseBaseline(text);
+
+  return Result.isSuccess(parsed)
+    ? { baseline: parsed.success, warnings: [] }
+    : { baseline: EMPTY_BASELINE, warnings: [unreadBaselineWarning(at, parsed.failure)] };
 };
 
 // Anything wrong with the policy — a bad shape, an uncompilable pattern, a rule
@@ -435,6 +453,8 @@ export const loadPolicy = (
 
   if (Result.isFailure(resolver)) return Result.fail(resolver.failure);
 
+  const baseline = readBaseline(fileSystem, config.baseline);
+
   return Result.succeed({
     repoRoot,
     config,
@@ -449,7 +469,7 @@ export const loadPolicy = (
     now,
     fileSystem,
     languages,
-    baseline: makeBaselineFilter(readBaseline(fileSystem, config.baseline)),
+    baseline: makeBaselineFilter(baseline.baseline),
     resolver: resolver.success,
     extractor,
     syntax,
@@ -458,5 +478,6 @@ export const loadPolicy = (
       (pattern: string) => new RegExp(pattern),
     ),
     notices: decoded.success.notices,
+    warnings: baseline.warnings,
   });
 };

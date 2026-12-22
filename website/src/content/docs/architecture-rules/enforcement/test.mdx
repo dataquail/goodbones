@@ -42,24 +42,26 @@ goodbones test policy/*.test.yaml     # or the files you name
 No file named in an expectation has to exist. The policy's own rules judge each one, and nothing is
 walked, so it takes no roots.
 
-What could only pass by mistake is refused, with the reason: a path written with one of the manifest's
-aliases, a source file `check` would never read (one in `dist/`, say), a misspelled builtin.
+What could only pass by mistake is refused, with the reason: a path that starts with one of the
+manifest's aliases, a source file `check` would not read (one in `dist/`, say), a builtin that does not
+exist. A misspelled file is not always noticed: see [Writing good ones](#writing-good-ones).
 
 ## Imports
 
-| Field    | Meaning                                                                                                                                                               |
-| -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `name`   | What is expected, in words. A failure prints it. Required.                                                                                                            |
-| `from`   | The importing file, relative to the repository. Required.                                                                                                             |
-| `to`     | A file, `{ external: <package> }` or `{ builtin: <name> }`. Required.                                                                                                 |
-| `expect` | `refused`: at least one rule refuses it. `allowed`: none does, and one names the importing file. Required.                                                            |
-| `by`     | The rule that has to be among those refusing, by the `ruleName` `check --json` prints.                                                                                |
-| `symbol` | A name taken across the import, for the [`exports`](/goodbones/architecture-rules/manifest/exports/) rules. Without one they are not asked.                           |
-| `kind`   | How `symbol` is taken: `named`, `default` or `namespace`. Left out, it follows from the symbol: `*` is `namespace`, `default` is `default`, and any other is `named`. |
+| Field    | Meaning                                                                                                                                                                                                              |
+| -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `name`   | What is expected, in words. A failure prints it. Required.                                                                                                                                                           |
+| `from`   | The importing file, relative to the repository. Required.                                                                                                                                                            |
+| `to`     | A file, `{ external: <package> }` or `{ builtin: <name> }`. Required.                                                                                                                                                |
+| `expect` | `refused`: at least one rule refuses it. `allowed`: none does, and the policy speaks of the importing file: a rule or an `unrestricted` node names it, or a rule makes an exception of it for this target. Required. |
+| `by`     | The rule that has to be among those refusing, by the `ruleName` `check --json` prints.                                                                                                                               |
+| `symbol` | A name taken across the import, for the [`exports`](/goodbones/architecture-rules/manifest/exports/) rules. Without one they are not asked.                                                                          |
+| `kind`   | How `symbol` is taken: `named`, `default` or `namespace`. Left out, it follows from the symbol: `*` is `namespace`, `default` is `default`, and any other is `named`.                                                |
 
 A file is written out from the repository's root. A package or a builtin is not: `to: express` is
 refused, and `to: { external: express }` is meant. A package that is in this repository is a file too,
-since an import of it resolves to one.
+since an import of it resolves to one. Write a file by the name it has, `x.ts`, and not the `x.js` an
+import of it names.
 
 An `external` package is taken to be in pnpm's store. In a hoisted install, write its path out
 instead: `to: node_modules/effect/dist/Effect.js`. In Rust, a `builtin` is a crate the compiler ships,
@@ -70,7 +72,7 @@ such as `std`.
 A `graph` expectation is a small import graph, for the
 [`graph`](/goodbones/architecture-rules/manifest/graph/) rules alone. `edges` maps each file to the
 files it imports. `files` lists files that are in the graph whether or not an edge names them, and an
-`orphans` rule is asked only about those.
+`orphans` rule is asked only about those, so list there a file it should allow.
 
 ## When one fails
 
@@ -83,13 +85,15 @@ The exit code is `1`. With `--json` the report is one object: `files`, `total`, 
 entry for each expectation with `expected`, `actual`, `holds`, `refusedBy`, `selectedBy` and
 `vacuous`.
 
-An `allowed` that no rule has a say in fails too, and is marked `vacuous`: a misspelled `from` would
-otherwise pass.
+An `allowed` fails too, and is marked `vacuous`, where no rule has a say but those over every file: a
+misspelled `from` would otherwise pass.
 
 ## Writing good ones
 
 - **State `by` on a refusal.** Otherwise one refused for another reason still passes.
 - **Pair each refusal with the nearest import that is legal.** Only an `allowed` one catches a rule
   that got too strict.
+- **Check the spelling of an `allowed` one.** A `from` misspelled below a folder a rule covers passes,
+  as do a misspelled `to` and a `symbol` that no rule lists.
 - **Don't flip one to make a run pass.** It failed because the policy changed what it says; whoever
   changed the policy says why.

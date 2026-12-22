@@ -18,8 +18,8 @@ curl -fsSL https://github.com/dataquail/goodbones/releases/download/v0.2.0/insta
 ```
 
 Then run it wherever a checkout is set up. It downloads the exact version you name, verifies its
-checksum and puts both binaries in the folder you name. When that version is already there it does
-nothing, and uses no network. To upgrade, change the version: the copy you committed installs later
+checksum and puts both binaries in the folder you name. When both are already there at that version it
+does nothing, and uses no network. To upgrade, change the version: the copy you committed installs later
 releases too.
 
 ### With Node
@@ -73,6 +73,9 @@ A bare `debian` or `ubuntu` image has nothing to download with. Install that fir
 apt-get update && apt-get install -y --no-install-recommends curl ca-certificates
 ```
 
+Without `curl` the script uses `wget`, unless it is one that does not check certificates, as in a bare
+`busybox` image: then it installs nothing and exits `3`.
+
 ## On your own machine
 
 For a single install of the latest release, into `~/.local/bin`:
@@ -83,12 +86,12 @@ curl -fsSL https://github.com/dataquail/goodbones/releases/latest/download/insta
 
 ## Platforms
 
-| Platform                   | Binary                                            |
-| -------------------------- | ------------------------------------------------- |
-| macOS, Apple silicon/Intel | yes                                               |
-| Linux, arm64 and x86-64    | yes, static, so it runs on any distribution       |
-| Windows                    | no. Run it, and the install script, inside WSL    |
-| anything else              | no. The script prints how to build it from source |
+| Platform                   | Binary                                                                                                       |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| macOS, Apple silicon/Intel | yes                                                                                                          |
+| Linux, arm64 and x86-64    | yes, static, so it runs on any distribution                                                                  |
+| Windows                    | no. Run it, and the install script, inside WSL                                                               |
+| anything else              | no. The script prints how to build it from source, and leaves alone both binaries of the version it is given |
 
 ## Write a first policy
 

@@ -36,7 +36,7 @@ expect 0 "install.sh installs it" "installed goodbones $version" \
 expect 0 "goodbones --version" "goodbones $version" "$bin/goodbones" --version
 expect 0 "goodbones-lsp --version" "goodbones-lsp $version" "$bin/goodbones-lsp" --version
 if [ "$(uname -s)" = Darwin ]; then
-  # Stripping can leave a signature that Apple silicon refuses.
+  # package.sh signs both. Apple silicon refuses to run one whose signature is broken.
   expect 0 "their signatures" "" codesign --verify --strict "$bin/goodbones" "$bin/goodbones-lsp"
 fi
 

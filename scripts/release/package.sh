@@ -26,6 +26,13 @@ cp "$bins/goodbones" "$bins/goodbones-lsp" "$root/LICENSE" "$staging/$name/"
 }
 cp "$licenses" "$staging/$name/THIRD-PARTY-LICENSES"
 chmod 755 "$staging/$name/goodbones" "$staging/$name/goodbones-lsp"
+case $target in
+  *-apple-darwin)
+    # Apple's linker signs an arm64 bin ad hoc and leaves an x86_64 one unsigned. Both are signed
+    # here, so that the two archives are alike and smoke.sh can hold both to it.
+    codesign --force --sign - "$staging/$name/goodbones" "$staging/$name/goodbones-lsp"
+    ;;
+esac
 
 # macOS's tar otherwise adds a `._` file for each extended attribute.
 COPYFILE_DISABLE=1 tar -czf "$out/$name.tar.gz" -C "$staging" "$name"

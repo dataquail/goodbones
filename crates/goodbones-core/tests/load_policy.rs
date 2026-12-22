@@ -337,7 +337,7 @@ fn refuses_a_kind_over_the_walked_files_its_rule_selects() {
 struct Widgets;
 
 impl ManifestExtension for Widgets {
-    fn id(&self) -> &str {
+    fn id(&self) -> &'static str {
         "widgets"
     }
     fn manifest_keys(&self) -> Vec<String> {
@@ -404,7 +404,7 @@ fn merges_an_extensions_kind_refusals_with_the_cores_into_one_sentence() {
 struct QuietWidgets;
 
 impl ManifestExtension for QuietWidgets {
-    fn id(&self) -> &str {
+    fn id(&self) -> &'static str {
         "widgets"
     }
     fn manifest_keys(&self) -> Vec<String> {
@@ -483,7 +483,7 @@ fn refuses_a_key_no_family_claims() {
 struct Tags(&'static str);
 
 impl ManifestExtension for Tags {
-    fn id(&self) -> &str {
+    fn id(&self) -> &'static str {
         "tags"
     }
     fn manifest_keys(&self) -> Vec<String> {

@@ -15,14 +15,14 @@ use goodbones_campaigns::infrastructure::syntax_matcher_live::AstGrepMatcher;
 use goodbones_campaigns::load::campaign_policy::{CampaignPolicy, campaigns_of};
 use goodbones_campaigns::load::extension::CampaignsExtension;
 use goodbones_campaigns::modules::detectors::domain::compile::{
-    CompiledMeasure, CompiledPerimeter,
+    CompiledMeasure, CompiledObjective, CompiledPerimeter,
 };
 use goodbones_campaigns::modules::detectors::domain::evaluate::{
     CampaignInput, EvaluationError, candidates_of, evaluate_objective, explain_detector,
     measure_file,
 };
 use goodbones_campaigns::modules::sectors::domain::sectors::{
-    Project, SectorDiscovery, discover_sectors,
+    Project, SectorDiscovery, SectorError, discover_sectors,
 };
 use goodbones_core::infrastructure::FileSystemLive;
 use goodbones_core::infrastructure::walk::list_workspace_projects;
@@ -127,6 +127,44 @@ fn scrub(text: &str, root: &str) -> String {
     text.replace(root, "<root>")
 }
 
+/// One objective's answers on one file: its hits, its explanation and what it measures.
+fn dump_objective_file(
+    objective: &CompiledObjective,
+    input: &CampaignInput<'_>,
+) -> Result<Json, EvaluationError> {
+    let mut one = serde_json::Map::new();
+    if objective.detect.is_some() {
+        let hits: Vec<Json> = evaluate_objective(objective, input)?
+            .into_iter()
+            .map(|hit| json!({ "subject": hit.violation.subject, "range": hit.range }))
+            .collect();
+        one.insert("hits".to_owned(), Json::Array(hits));
+    }
+    if let Some(detect) = objective.detector() {
+        let lines: Vec<Json> = explain_detector(Some(detect), input)?
+            .into_iter()
+            .map(|line| {
+                let mut entry = json!({ "term": line.term, "answer": line.answer });
+                if let (Some(count), Some(object)) = (line.count, entry.as_object_mut()) {
+                    object.insert("count".to_owned(), json!(count));
+                }
+                entry
+            })
+            .collect();
+        one.insert("explain".to_owned(), Json::Array(lines));
+    }
+    if let Some(measure) = &objective.measure
+        && !matches!(measure, CompiledMeasure::Command { .. })
+    {
+        let parts = measure_file(measure, input)?;
+        one.insert(
+            "measured".to_owned(),
+            json!({ "of": number_to_serde(parts.of), "per": number_to_serde(parts.per) }),
+        );
+    }
+    Ok(Json::Object(one))
+}
+
 fn dump_campaigns(
     world: &World<'_, '_>,
     files: &[String],
@@ -148,39 +186,8 @@ fn dump_campaigns(
             let mut per_file = serde_json::Map::new();
             for file in &seen {
                 let read = world.read(file);
-                let input = world.input(&read);
-                let mut one = serde_json::Map::new();
-                if objective.detect.is_some() {
-                    let hits: Vec<Json> = evaluate_objective(objective, &input)?
-                        .into_iter()
-                        .map(|hit| json!({ "subject": hit.violation.subject, "range": hit.range }))
-                        .collect();
-                    one.insert("hits".to_owned(), Json::Array(hits));
-                }
-                if let Some(detect) = objective.detector() {
-                    let lines: Vec<Json> = explain_detector(Some(detect), &input)?
-                        .into_iter()
-                        .map(|line| {
-                            let mut entry = json!({ "term": line.term, "answer": line.answer });
-                            if let (Some(count), Some(object)) = (line.count, entry.as_object_mut())
-                            {
-                                object.insert("count".to_owned(), json!(count));
-                            }
-                            entry
-                        })
-                        .collect();
-                    one.insert("explain".to_owned(), Json::Array(lines));
-                }
-                if let Some(measure) = &objective.measure
-                    && !matches!(measure, CompiledMeasure::Command { .. })
-                {
-                    let parts = measure_file(measure, &input)?;
-                    one.insert(
-                        "measured".to_owned(),
-                        json!({ "of": number_to_serde(parts.of), "per": number_to_serde(parts.per) }),
-                    );
-                }
-                per_file.insert(file.clone(), Json::Object(one));
+                let one = dump_objective_file(objective, &world.input(&read))?;
+                per_file.insert(file.clone(), one);
             }
             objectives.insert(objective.id.clone(), Json::Object(per_file));
         }
@@ -218,12 +225,10 @@ fn dump_campaigns(
             },
         )
         .map_err(|error| match error {
-            goodbones_campaigns::modules::sectors::domain::sectors::SectorError::Evaluation(
-                one,
-            ) => one,
-            other => {
+            SectorError::Evaluation(one) => one,
+            thrown @ SectorError::Thrown(_) => {
                 EvaluationError::Syntax(goodbones_core::ports::syntax_matcher::SyntaxRuleInvalid {
-                    detail: other.to_string(),
+                    detail: thrown.to_string(),
                 })
             }
         })?;
@@ -391,8 +396,7 @@ fn every_case_answers_as_the_typescript_engine_does() {
             failures.push(format!(
                 "{}: {difference}",
                 case.file_name()
-                    .map(|one| one.to_string_lossy().into_owned())
-                    .unwrap_or_default()
+                    .map_or_default(|one| one.to_string_lossy().into_owned())
             ));
         }
     }

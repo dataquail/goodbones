@@ -132,20 +132,19 @@ impl<M: SyntaxMatcher + 'static> SyntaxMatcher for RememberingMatcher<M> {
             .filter(|one| one.text == text)
             .map(Rc::clone);
         let parsed = OnceCell::new();
-        let answers = match known {
-            Some(answers) => answers,
-            None => {
-                // A file of an extension with no grammar is no tree, and is asked again.
-                let _ = parsed.set(Some(self.inner.parse(file, text)?));
-                let answers = Rc::new(Answers {
-                    text: text.to_owned(),
-                    ..Answers::default()
-                });
-                self.files
-                    .borrow_mut()
-                    .insert(file.to_owned(), Rc::clone(&answers));
-                answers
-            }
+        let answers = if let Some(answers) = known {
+            answers
+        } else {
+            // A file of an extension with no grammar is no tree, and is asked again.
+            let _ = parsed.set(Some(self.inner.parse(file, text)?));
+            let answers = Rc::new(Answers {
+                text: text.to_owned(),
+                ..Answers::default()
+            });
+            self.files
+                .borrow_mut()
+                .insert(file.to_owned(), Rc::clone(&answers));
+            answers
         };
         Some(Box::new(Tree {
             file: file.to_owned(),

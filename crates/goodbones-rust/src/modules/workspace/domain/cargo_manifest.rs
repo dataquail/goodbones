@@ -138,16 +138,13 @@ fn flag(table: &Table, key: &str, default: bool) -> bool {
 }
 
 fn strings(value: Option<&Value>) -> Vec<String> {
-    value
-        .and_then(Value::as_array)
-        .map(|items| {
-            items
-                .iter()
-                .filter_map(Value::as_str)
-                .map(ToOwned::to_owned)
-                .collect()
-        })
-        .unwrap_or_default()
+    value.and_then(Value::as_array).map_or_default(|items| {
+        items
+            .iter()
+            .filter_map(Value::as_str)
+            .map(ToOwned::to_owned)
+            .collect()
+    })
 }
 
 fn target_of(value: &Value) -> TargetSpec {
@@ -162,8 +159,7 @@ fn targets_of(table: &Table, key: &str) -> Vec<TargetSpec> {
     table
         .get(key)
         .and_then(Value::as_array)
-        .map(|items| items.iter().map(target_of).collect())
-        .unwrap_or_default()
+        .map_or_default(|items| items.iter().map(target_of).collect())
 }
 
 /// One dependency entry, or why it cannot be read.
@@ -241,9 +237,8 @@ fn package_of(root: &Table, package: &Table, limits: &mut Vec<String>) -> Option
         limits.push("`package.workspace` is not a string".to_owned());
     }
     let build = match package.get("build") {
-        None => BuildScript::Auto,
+        None | Some(Value::Boolean(true)) => BuildScript::Auto,
         Some(Value::Boolean(false)) => BuildScript::Off,
-        Some(Value::Boolean(true)) => BuildScript::Auto,
         Some(Value::String(path)) => BuildScript::Path(path.clone()),
         Some(_) => {
             limits.push("`package.build` is neither a path nor a boolean".to_owned());
@@ -282,13 +277,12 @@ fn package_of(root: &Table, package: &Table, limits: &mut Vec<String>) -> Option
         features: root
             .get("features")
             .and_then(Value::as_table)
-            .map(|features| {
+            .map_or_default(|features| {
                 features
                     .iter()
                     .map(|(name, implied)| (name.clone(), strings(Some(implied))))
                     .collect()
-            })
-            .unwrap_or_default(),
+            }),
         lints_workspace: root
             .get("lints")
             .and_then(Value::as_table)

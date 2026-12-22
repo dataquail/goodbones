@@ -147,7 +147,10 @@ impl RuleIndex {
         }
         if let Some(cargo) = field(manifest, "cargo") {
             let checks = field(cargo, "checks").and_then(Value::as_object);
-            for check in checks.into_iter().flat_map(|one| one.keys()) {
+            for check in checks
+                .into_iter()
+                .flat_map(goodbones_core::kernel::value::Object::keys)
+            {
                 let path = vec![key("cargo"), key("checks"), key(check)];
                 index.named.insert(format!("cargo/{check}"), path);
             }
@@ -157,11 +160,14 @@ impl RuleIndex {
         for (id, campaign) in field(manifest, "campaigns")
             .and_then(Value::as_object)
             .into_iter()
-            .flat_map(|one| one.iter())
+            .flat_map(goodbones_core::kernel::value::Object::iter)
         {
             let at = vec![key("campaigns"), key(id)];
             let objectives = field(campaign, "objectives").and_then(Value::as_object);
-            for objective in objectives.into_iter().flat_map(|one| one.keys()) {
+            for objective in objectives
+                .into_iter()
+                .flat_map(goodbones_core::kernel::value::Object::keys)
+            {
                 let mut path = at.clone();
                 path.extend([key("objectives"), key(objective)]);
                 index

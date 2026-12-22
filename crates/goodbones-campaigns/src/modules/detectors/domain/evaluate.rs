@@ -609,17 +609,16 @@ impl<'d, 'i, 'x> Evaluation<'d, 'i, 'x> {
     }
 
     fn leaf(&mut self, term: &'d CompiledDetector) -> Result<&LeafAnswer, EvaluationError> {
-        let at = match self
+        let at = if let Some(at) = self
             .answers
             .iter()
             .position(|(one, _)| std::ptr::eq(*one, term))
         {
-            Some(at) => at,
-            None => {
-                let answer = evaluate_leaf(term, self.input)?;
-                self.answers.push((term, answer));
-                self.answers.len() - 1
-            }
+            at
+        } else {
+            let answer = evaluate_leaf(term, self.input)?;
+            self.answers.push((term, answer));
+            self.answers.len() - 1
         };
         self.answers
             .get(at)
@@ -865,21 +864,12 @@ fn measure_source(
                 .split('\n')
                 .filter(|line| line.chars().any(|one| !is_js_whitespace(one)))
                 .count();
-            #[expect(
-                clippy::cast_precision_loss,
-                reason = "a line count is a measure's JavaScript number, and no file has 2^53 lines"
-            )]
-            let lines = lines as f64;
-            lines
+
+            lines as f64
         }
         CompiledMeasureSource::Files => 1.0,
         CompiledMeasureSource::Report(detect) => {
-            #[expect(
-                clippy::cast_precision_loss,
-                reason = "a match count is a measure's JavaScript number, far below 2^53"
-            )]
-            let count = candidates_of(detect, Unit::Match, input)?.len() as f64;
-            count
+            candidates_of(detect, Unit::Match, input)?.len() as f64
         }
         // Anything but a finite number of zero or more is `NaN`, which `check` refuses.
         CompiledMeasureSource::Fn(CompiledDetector::Fn(name)) => {
@@ -902,6 +892,7 @@ pub struct MeasureParts {
 }
 
 impl MeasureParts {
+    #[must_use]
     pub fn plus(self, other: MeasureParts) -> MeasureParts {
         MeasureParts {
             of: self.of + other.of,

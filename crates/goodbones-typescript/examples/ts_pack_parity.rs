@@ -3,7 +3,7 @@
 //! `scripts/rust-parity/ts-pack-dump.mjs` and answers every file and specifier in it through the
 //! Rust pack. Prints each difference and exits non-zero on any.
 //!
-//!   cargo run --example ts_pack_parity -- <dump.jsonl>
+//! `cargo run --example ts_pack_parity -- <dump.jsonl>`
 //!
 //! `pnpm run parity:ts-pack -- <root>` runs both halves.
 

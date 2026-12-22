@@ -35,12 +35,14 @@ impl SyntaxMatcherFake {
     }
 
     /// Stages what a text's syntax yields.
+    #[must_use]
     pub fn with(mut self, text: &str, matches: Vec<StagedMatch>) -> Self {
         self.staged.insert(text.to_owned(), matches);
         self
     }
 
     /// Only files ending in one of these parse.
+    #[must_use]
     pub fn extensions(mut self, extensions: &[&str]) -> Self {
         self.extensions = Some(extensions.iter().map(|one| (*one).to_owned()).collect());
         self

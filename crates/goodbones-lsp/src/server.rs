@@ -478,19 +478,18 @@ impl Server<'_, '_> {
                 .relative_patterns
                 .then(|| uri_of(&paths::dirname(&named)))
                 .flatten();
-            match base {
-                Some(base_uri) => GlobPattern::Relative(RelativePattern {
+            if let Some(base_uri) = base {
+                GlobPattern::Relative(RelativePattern {
                     base_uri: OneOf::Right(base_uri),
                     pattern: literal(&paths::basename(&named)),
-                }),
+                })
+            } else {
                 // Without one a client tests a pattern against the whole path.
-                None => {
-                    let relative = self.workspace.relative(&file);
-                    GlobPattern::String(format!(
-                        "**/{}",
-                        literal(relative.trim_start_matches("../"))
-                    ))
-                }
+                let relative = self.workspace.relative(&file);
+                GlobPattern::String(format!(
+                    "**/{}",
+                    literal(relative.trim_start_matches("../"))
+                ))
             }
         });
         let sources = self.workspace.campaign_globs().into_iter();

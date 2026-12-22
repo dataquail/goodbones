@@ -336,10 +336,6 @@ pub fn counted_files(files: &[String], outside: &[JsRegex]) -> Vec<String> {
 }
 
 /// `fractionOf`: an empty tree is wholly covered.
-#[expect(
-    clippy::cast_precision_loss,
-    reason = "file counts made a fraction, the published report's JavaScript number; neither nears 2^53"
-)]
 pub fn fraction_of(covered: usize, total: usize) -> f64 {
     if total == 0 {
         1.0

@@ -46,10 +46,6 @@ fn env(name: &str) -> Option<String> {
     std::env::var_os(name).map(|value| value.to_string_lossy().into_owned())
 }
 
-#[expect(
-    clippy::cast_precision_loss,
-    reason = "epoch milliseconds stay exact in an f64 for another 285,000 years"
-)]
 fn clock() -> f64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -58,9 +54,7 @@ fn clock() -> f64 {
 
 fn main() -> ExitCode {
     let environment = Environment {
-        cwd: std::env::current_dir()
-            .map(|cwd| cwd.to_string_lossy().into_owned())
-            .unwrap_or_default(),
+        cwd: std::env::current_dir().map_or_default(|cwd| cwd.to_string_lossy().into_owned()),
         config: env("ARCHITECTURE_CONFIG"),
         now: env("ARCHITECTURE_NOW"),
         clock,

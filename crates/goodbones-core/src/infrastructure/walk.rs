@@ -409,7 +409,7 @@ mod tests {
     }
 
     impl Language for Pack {
-        fn id(&self) -> &str {
+        fn id(&self) -> &'static str {
             "typescript"
         }
         fn extensions(&self) -> &[String] {

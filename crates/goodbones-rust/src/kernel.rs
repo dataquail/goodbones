@@ -66,16 +66,12 @@ impl LineTable {
 
     pub fn position(&self, start: proc_macro2::LineColumn) -> Position {
         let line = start.line.max(1);
-        let units: usize = self
-            .lines
-            .get(line - 1)
-            .map(|text| {
-                text.chars()
-                    .take(start.column)
-                    .map(char::len_utf16)
-                    .sum::<usize>()
-            })
-            .unwrap_or(start.column);
+        let units: usize = self.lines.get(line - 1).map_or(start.column, |text| {
+            text.chars()
+                .take(start.column)
+                .map(char::len_utf16)
+                .sum::<usize>()
+        });
         Position {
             line: u32::try_from(line).unwrap_or(u32::MAX),
             column: u32::try_from(units + 1).unwrap_or(u32::MAX),

@@ -731,12 +731,6 @@ const TYPE_MEMBERS_DEPRECATED: &str = " has a members rule with `subject: \"type
 /// Until the beta ends, `subject: "type-members"` reads as `subject: "members"` with
 /// `declares: ["type", "interface"]`.
 fn normalize_legacy_members(input: Value) -> (Value, Vec<String>) {
-    let Value::Object(mut root) = input else {
-        return (input, Vec::new());
-    };
-    let Some(Value::Object(tree)) = root.get("tree").cloned() else {
-        return (Value::Object(root), Vec::new());
-    };
     fn node(key: &str, value: &Object, notices: &mut Vec<String>) -> Object {
         let mut out = value.clone();
         if let Some(Value::Array(members)) = value.get("members") {
@@ -791,6 +785,12 @@ fn normalize_legacy_members(input: Value) -> (Value, Vec<String>) {
         }
         out
     }
+    let Value::Object(mut root) = input else {
+        return (input, Vec::new());
+    };
+    let Some(Value::Object(tree)) = root.get("tree").cloned() else {
+        return (Value::Object(root), Vec::new());
+    };
     let mut notices = Vec::new();
     let rewritten: Object = tree
         .iter()
@@ -839,15 +839,13 @@ pub fn describe_issue(
             format!(
                 "via `use: {}`{}",
                 json_quote(&one.name),
-                position
-                    .map(|shown| format!(" at {shown}"))
-                    .unwrap_or_default()
+                position.map_or_default(|shown| format!(" at {shown}"))
             )
         })
         .collect();
     format!(
         "  {}{}: {detail}{}",
-        at.map(|shown| format!("{shown}  ")).unwrap_or_default(),
+        at.map_or_default(|shown| format!("{shown}  ")),
         render_manifest_path(&origin.path),
         if via.is_empty() {
             String::new()
@@ -957,6 +955,47 @@ fn claimed_node_fields(
     Ok(out)
 }
 
+/// The manifest without the keys a loaded family claims: what the core decodes.
+fn unclaimed(value: &Value, is_claimed: &dyn Fn(&str) -> bool) -> Value {
+    match value {
+        Value::Object(object) => Value::Object(
+            object
+                .iter()
+                .filter(|(key, _)| !is_claimed(key))
+                .map(|(key, item)| (key.clone(), item.clone()))
+                .collect(),
+        ),
+        other @ (Value::Null
+        | Value::Bool(_)
+        | Value::Number(_)
+        | Value::String(_)
+        | Value::Array(_)) => other.clone(),
+    }
+}
+
+/// The top-level keys each loaded family claims, by family; two that claim one are refused.
+fn claimed_keys(
+    config_path: &str,
+    extensions: &[&dyn ManifestExtension],
+) -> Result<Vec<(String, String)>, ConfigInvalid> {
+    let mut claimed: Vec<(String, String)> = Vec::new();
+    for extension in extensions {
+        for key in extension.manifest_keys() {
+            if let Some((_, already)) = claimed.iter().find(|(one, _)| *one == key) {
+                return Err(refused(
+                    config_path,
+                    format!(
+                        "two loaded families both claim the manifest key `{key}` (\"{already}\" and \"{}\"). Load one of them.",
+                        extension.id()
+                    ),
+                ));
+            }
+            claimed.push((key, extension.id().to_owned()));
+        }
+    }
+    Ok(claimed)
+}
+
 /// Expands, splits off the families the core does not own, and decodes what is left.
 pub fn decode_manifest(
     config_path: &str,
@@ -978,21 +1017,7 @@ pub fn decode_manifest(
         describe_issue(config_path, options.locate, &substitutions, path, detail)
     };
 
-    let mut claimed: Vec<(String, String)> = Vec::new();
-    for extension in options.extensions {
-        for key in extension.manifest_keys() {
-            if let Some((_, already)) = claimed.iter().find(|(one, _)| *one == key) {
-                return Err(refused(
-                    config_path,
-                    format!(
-                        "two loaded families both claim the manifest key `{key}` (\"{already}\" and \"{}\"). Load one of them.",
-                        extension.id()
-                    ),
-                ));
-            }
-            claimed.push((key, extension.id().to_owned()));
-        }
-    }
+    let claimed = claimed_keys(config_path, options.extensions)?;
     let is_claimed = |key: &str| claimed.iter().any(|(one, _)| one == key);
 
     if let Value::Object(object) = &value {
@@ -1024,20 +1049,7 @@ pub fn decode_manifest(
         }
     }
 
-    let core = match &value {
-        Value::Object(object) => Value::Object(
-            object
-                .iter()
-                .filter(|(key, _)| !is_claimed(key))
-                .map(|(key, item)| (key.clone(), item.clone()))
-                .collect(),
-        ),
-        other @ (Value::Null
-        | Value::Bool(_)
-        | Value::Number(_)
-        | Value::String(_)
-        | Value::Array(_)) => other.clone(),
-    };
+    let core = unclaimed(&value, &is_claimed);
     let (core, mut notices) = normalize_legacy_resolve(core);
     let (core, member_notices) = normalize_legacy_members(core);
     notices.extend(member_notices);

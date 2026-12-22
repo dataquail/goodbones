@@ -625,7 +625,15 @@ goodbones-cargo --test schema`. A family adds a field to a tree node through
   in `[workspace.dependencies]` by the change that first uses it, and `Cargo.lock` is
   committed. `[workspace.lints.cargo] unused_dependencies = "deny"` fails the build on a
   dependency a crate does not use (`-- -D warnings` does not reach Cargo's own lint), so a
-  skeleton names the crates it may use with `use x as _;` until it uses them.
+  skeleton names the crates it may use with `use x as _;` until it uses them. The workspace
+  runs `clippy::pedantic`; a pedantic lint whose fixes read worse everywhere is allowed in
+  `[workspace.lints.clippy]` beside its reason (`cast_precision_loss`, since the engine's
+  numbers are JavaScript numbers; `case_sensitive_file_extension_comparisons`, since the oracle
+  compares extensions as written; and the rest listed there), and one site that must differ
+  expects the lint on its fn, beside the reason. A function is at most 120 lines
+  (`too-many-lines-threshold` in `clippy.toml`): one longer is split, unless the split reads
+  worse (a state machine, a dispatcher, a table), and then it expects `too_many_lines`. `trivial-copy-size-limit` is 8 bytes on
+  every target, and proper names a doc comment uses are in `doc-valid-idents`.
 
 ## Releasing
 

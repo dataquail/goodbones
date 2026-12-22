@@ -513,7 +513,7 @@ impl<'a> Workspace<'a> {
     /// The manifest says where the ledgers are. Other ones are not a change to those there were.
     fn ledgers_at(&mut self, ledgers: Option<Ledgers>) {
         if self.ledgers.is_none() || ledgers != self.manifest.ledgers {
-            self.ledgers = Some(ledgers.as_ref().map(Ledgers::read).unwrap_or_default());
+            self.ledgers = Some(ledgers.as_ref().map_or_default(Ledgers::read));
         }
         self.manifest.ledgers = ledgers;
     }
@@ -521,7 +521,7 @@ impl<'a> Workspace<'a> {
     /// Reads the ledgers again; `true` when they hold something else than the last time.
     pub(crate) fn read_ledgers(&mut self) -> bool {
         let ledgers = self.manifest.ledgers.as_ref();
-        let now = ledgers.map(Ledgers::read).unwrap_or_default();
+        let now = ledgers.map_or_default(Ledgers::read);
         let before = self.ledgers.replace(now);
         let moved = before.is_some_and(|before| Some(&before) != self.ledgers.as_ref());
         if moved {
@@ -658,6 +658,34 @@ impl<'a> Workspace<'a> {
         moved
     }
 
+    /// Nothing was read: no manifest, or two, is said where one is or would be; one that does
+    /// not parse is said on itself.
+    fn unread_manifest(&mut self, file_system: &FileSystemLive, refused: Option<LoadError>) {
+        let config_path = match manifest_path_of(
+            file_system,
+            &self.repo_root,
+            self.settings.config.as_deref(),
+        ) {
+            Ok(config_path) => config_path,
+            Err(invalid) => {
+                self.unplaced_manifest(&message_of(&LoadError::from(invalid)));
+                return;
+            }
+        };
+        self.manifest.config_path = Some(config_path.clone());
+        self.manifest.files = vec![config_path.clone()];
+        self.manifest.unread = true;
+        if let Some(error) = refused {
+            // An included file that does not parse is named by the error: it is shown there.
+            let origin = origin_of(&error, &config_path);
+            if origin != config_path {
+                self.manifest.files.push(origin.clone());
+            }
+            self.remember_texts();
+            self.refused(&message_of(&error), &origin);
+        }
+    }
+
     fn load_policy(&mut self) {
         self.composition.rust.loading();
         let file_system = FileSystemLive::new(&self.repo_root);
@@ -704,31 +732,7 @@ impl<'a> Workspace<'a> {
         }
 
         let Some(read) = read else {
-            // Nothing was read: no manifest, or two, is said where one is or would be; one that
-            // does not parse is said on itself.
-            let config_path = match manifest_path_of(
-                &file_system,
-                &self.repo_root,
-                self.settings.config.as_deref(),
-            ) {
-                Ok(config_path) => config_path,
-                Err(invalid) => {
-                    self.unplaced_manifest(&message_of(&LoadError::from(invalid)));
-                    return;
-                }
-            };
-            self.manifest.config_path = Some(config_path.clone());
-            self.manifest.files = vec![config_path.clone()];
-            self.manifest.unread = true;
-            if let Err(error) = loaded {
-                // An included file that does not parse is named by the error: it is shown there.
-                let origin = origin_of(&error, &config_path);
-                if origin != config_path {
-                    self.manifest.files.push(origin.clone());
-                }
-                self.remember_texts();
-                self.refused(&message_of(&error), &origin);
-            }
+            self.unread_manifest(&file_system, loaded.err());
             return;
         };
 
@@ -910,17 +914,14 @@ impl<'a> Workspace<'a> {
         config_path: &str,
         mut finding: Finding,
     ) -> (String, Finding) {
-        let file = site
-            .as_ref()
-            .map_or_else(|| config_path.to_owned(), |one| one.file.clone());
-        if let Some(site) = &site {
-            let position = self
-                .manifest_text(&site.file)
-                .map(|text| LineIndex::new(text).at_line_column(site.line, site.column))
-                .unwrap_or_default();
-            finding.range = Range::new(position, position);
-        }
-        (file, finding)
+        let Some(site) = site else {
+            return (config_path.to_owned(), finding);
+        };
+        let position = self
+            .manifest_text(&site.file)
+            .map_or_default(|text| LineIndex::new(text).at_line_column(site.line, site.column));
+        finding.range = Range::new(position, position);
+        (site.file, finding)
     }
 
     /// A manifest the policy cannot be loaded from, or a tree the policy refuses: each place the
@@ -1151,6 +1152,54 @@ impl<'a> Workspace<'a> {
         }
     }
 
+    /// Each file's violations and unresolved specifiers, placed in its text.
+    fn placed_in_files(
+        &self,
+        policy: &LoadedPolicy<'_>,
+        by_file: BTreeMap<&str, (Vec<&ReportedViolation>, Vec<&UnresolvedEdge>)>,
+    ) -> Vec<(String, Finding)> {
+        let mut placed = Vec::new();
+        for (file, (violations, unresolved)) in by_file {
+            // Facts kept from the last text that parsed are placed in it, with no fix: the
+            // document has moved on.
+            let kept = self.cache.get(file).filter(|one| one.kept);
+            let text = match kept {
+                Some(cached) => Some(cached.text.to_string()),
+                None => self.text_of(file),
+            }
+            .unwrap_or_default();
+            let lines = LineIndex::new(&text);
+            let sites = self.sites(file, &text);
+            let place = Placer {
+                policy,
+                file,
+                sites: &sites,
+                text: &text,
+                lines: &lines,
+            };
+            let absolute = self.absolute(file);
+            let mut seen: HashMap<(&str, Option<&str>), usize> = HashMap::new();
+            for violation in violations {
+                let nth = seen
+                    .entry((&violation.rule_name, violation.subject.as_deref()))
+                    .or_default();
+                for mut finding in self.violation_findings(&place, violation, *nth) {
+                    if kept.is_some() {
+                        finding.fix = None;
+                    }
+                    placed.push((absolute.clone(), finding));
+                }
+                *nth += 1;
+            }
+            for edge in unresolved {
+                for finding in place.unresolved(edge) {
+                    placed.push((absolute.clone(), finding));
+                }
+            }
+        }
+        placed
+    }
+
     /// What the policy finds in the tree, each finding in the file it is about.
     fn found(&self) -> Found {
         let Some(loaded) = &self.loaded else {
@@ -1261,44 +1310,7 @@ impl<'a> Workspace<'a> {
         for edge in &outcome.report.unresolved {
             by_file.entry(&edge.file).or_default().1.push(edge);
         }
-        for (file, (violations, unresolved)) in by_file {
-            // Facts kept from the last text that parsed are placed in it, with no fix: the
-            // document has moved on.
-            let kept = self.cache.get(file).filter(|one| one.kept);
-            let text = match kept {
-                Some(cached) => Some(cached.text.to_string()),
-                None => self.text_of(file),
-            }
-            .unwrap_or_default();
-            let lines = LineIndex::new(&text);
-            let sites = self.sites(file, &text);
-            let place = Placer {
-                policy,
-                file,
-                sites: &sites,
-                text: &text,
-                lines: &lines,
-            };
-            let absolute = self.absolute(file);
-            let mut seen: HashMap<(&str, Option<&str>), usize> = HashMap::new();
-            for violation in violations {
-                let nth = seen
-                    .entry((&violation.rule_name, violation.subject.as_deref()))
-                    .or_default();
-                for mut finding in self.violation_findings(&place, violation, *nth) {
-                    if kept.is_some() {
-                        finding.fix = None;
-                    }
-                    placed.push((absolute.clone(), finding));
-                }
-                *nth += 1;
-            }
-            for edge in unresolved {
-                for finding in place.unresolved(edge) {
-                    placed.push((absolute.clone(), finding));
-                }
-            }
-        }
+        placed.extend(self.placed_in_files(policy, by_file));
         let walked: HashSet<&String> = self.files.iter().collect();
         Found {
             findings: placed,
@@ -1332,8 +1344,7 @@ impl<'a> Workspace<'a> {
         let baseline_text = baseline
             .as_deref()
             .and_then(|file| std::fs::read(file).ok())
-            .map(|bytes| decode_text(&bytes))
-            .unwrap_or_default();
+            .map_or_default(|bytes| decode_text(&bytes));
         let baseline_lines = LineIndex::new(&baseline_text);
         ratchets_of(outcome)
             .into_iter()
@@ -1352,8 +1363,7 @@ impl<'a> Workspace<'a> {
                         let quoted = serde_json::to_string(&entry).unwrap_or(entry);
                         let range = baseline_text
                             .find(&quoted)
-                            .map(|at| baseline_lines.range(at, at + quoted.len()))
-                            .unwrap_or_default();
+                            .map_or_default(|at| baseline_lines.range(at, at + quoted.len()));
                         (file, Finding { range, ..finding })
                     }
                     Place::Manifest(keys) => {

@@ -199,10 +199,6 @@ impl MeasureLedger {
 
     /// How far the open sectors have come from where they entered toward the target: `1` at it,
     /// `0` where they started. A standing measure reads as its improvement over its initial.
-    #[expect(
-        clippy::cast_precision_loss,
-        reason = "a sector count scales the target as a JavaScript number, far below 2^53"
-    )]
     pub fn progress(&self, target: Option<f64>) -> f64 {
         let open = self.open().count();
         if open == 0 {

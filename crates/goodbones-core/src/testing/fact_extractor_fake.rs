@@ -16,6 +16,7 @@ impl FactExtractorFake {
     }
 
     /// Stages what `text` reads as.
+    #[must_use]
     pub fn with(mut self, text: &str, facts: SourceFacts) -> Self {
         self.facts.insert(text.to_owned(), facts);
         self

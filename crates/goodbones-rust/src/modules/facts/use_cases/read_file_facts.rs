@@ -201,6 +201,24 @@ impl Reader<'_, '_> {
         self.scopes.len().saturating_sub(1)
     }
 
+    /// A `self::` or `super::` path, from the module of scope `from`.
+    fn relative(&self, segments: &[String], from: usize, written: &str) -> Class {
+        let mut path = self.module_at(from);
+        let mut remaining = segments.iter().peekable();
+        // `self::super::x` is `super::x`.
+        remaining.next_if(|one| *one == "self");
+        while remaining.next_if(|one| *one == "super").is_some() {
+            if path.pop().is_none() {
+                return Class::Limit(format!("`{written}` climbs past the crate root"));
+            }
+        }
+        path.extend(remaining.cloned());
+        Class::Edge(Absolute {
+            krate: CrateRef::Own,
+            path,
+        })
+    }
+
     /// Classifies a path by its first segment, looked up from scope `from` outward, in the
     /// order ADR 3 gives. `excluded` holds the `use` bindings already expanded on the way here.
     fn classify(
@@ -225,15 +243,7 @@ impl Reader<'_, '_> {
             if crates.is_empty() {
                 return unattributable();
             }
-            return crates
-                .into_iter()
-                .map(|krate| {
-                    Class::Edge(Absolute {
-                        krate,
-                        path: rest.to_vec(),
-                    })
-                })
-                .collect();
+            return edges_into(crates, rest);
         }
         if excluded.len() > MAX_EXPANSION {
             return unattributable();
@@ -256,24 +266,7 @@ impl Reader<'_, '_> {
                     path: rest.to_vec(),
                 })];
             }
-            "self" | "super" => {
-                let mut path = self.module_at(from);
-                let mut remaining = segments.iter().peekable();
-                // `self::super::x` is `super::x`.
-                remaining.next_if(|one| *one == "self");
-                while remaining.next_if(|one| *one == "super").is_some() {
-                    if path.pop().is_none() {
-                        return vec![Class::Limit(format!(
-                            "`{written}` climbs past the crate root"
-                        ))];
-                    }
-                }
-                path.extend(remaining.cloned());
-                return vec![Class::Edge(Absolute {
-                    krate: CrateRef::Own,
-                    path,
-                })];
-            }
+            "self" | "super" => return vec![self.relative(segments, from, &written)],
             _ => {}
         }
         let scopes = (0..=from.min(self.current())).rev();
@@ -320,15 +313,7 @@ impl Reader<'_, '_> {
         }
         let crates = self.cx.prelude(first);
         if !crates.is_empty() {
-            return crates
-                .into_iter()
-                .map(|krate| {
-                    Class::Edge(Absolute {
-                        krate,
-                        path: rest.to_vec(),
-                    })
-                })
-                .collect();
+            return edges_into(crates, rest);
         }
         if globs == Globs::Last {
             for at in scopes {
@@ -866,8 +851,7 @@ impl Reader<'_, '_> {
 fn derives_of(meta: &Meta) -> Vec<Path> {
     meta.require_list()
         .and_then(|list| list.parse_args_with(Punctuated::<Path, Token![,]>::parse_terminated))
-        .map(|paths| paths.into_iter().collect())
-        .unwrap_or_default()
+        .map_or_default(|paths| paths.into_iter().collect())
 }
 
 impl<'ast> Visit<'ast> for Reader<'_, '_> {
@@ -1234,7 +1218,7 @@ impl<'ast> Visit<'ast> for Reader<'_, '_> {
 
     fn visit_trait_item_fn(&mut self, item: &'ast syn::TraitItemFn) {
         self.with_generics(&item.sig.generics, |me| {
-            visit::visit_trait_item_fn(me, item)
+            visit::visit_trait_item_fn(me, item);
         });
     }
 
@@ -1265,7 +1249,7 @@ impl<'ast> Visit<'ast> for Reader<'_, '_> {
 
     fn visit_foreign_item_fn(&mut self, item: &'ast syn::ForeignItemFn) {
         self.with_generics(&item.sig.generics, |me| {
-            visit::visit_foreign_item_fn(me, item)
+            visit::visit_foreign_item_fn(me, item);
         });
     }
 
@@ -1492,8 +1476,7 @@ pub fn read_file_facts_use_case(index: &WorkspaceIndex, file: &str, text: &str) 
         Some(place) if place.node.is_none() => {
             let root = index
                 .target(place)
-                .map(|target| target.root.clone())
-                .unwrap_or_default();
+                .map_or_default(|target| target.root.clone());
             out.limits.push(ReadLimit {
                 reason: format!(
                     "no `mod` declaration reaches this file from {root}; its module path is the one its layout gives"
@@ -1521,8 +1504,7 @@ pub fn read_file_facts_use_case(index: &WorkspaceIndex, file: &str, text: &str) 
     let module = cx
         .place
         .as_ref()
-        .map(|one| one.module_path.clone())
-        .unwrap_or_default();
+        .map_or_default(|one| one.module_path.clone());
     let mut declared = HashMap::new();
     declared_types(&parsed.items, &mut declared);
     let mut reader = Reader {
@@ -1544,4 +1526,17 @@ pub fn read_file_facts_use_case(index: &WorkspaceIndex, file: &str, text: &str) 
     let mut out = reader.out;
     out.export_sites = export_sites(file, &parsed.items, &reader.lines);
     out
+}
+
+/// A path into each of the crates its first segment names.
+fn edges_into(crates: Vec<CrateRef>, rest: &[String]) -> Vec<Class> {
+    crates
+        .into_iter()
+        .map(|krate| {
+            Class::Edge(Absolute {
+                krate,
+                path: rest.to_vec(),
+            })
+        })
+        .collect()
 }

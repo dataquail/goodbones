@@ -800,15 +800,7 @@ pub fn parse_date(text: &str) -> Option<f64> {
     // the next month.
     let year = year + month.div_euclid(12);
     let month = month.rem_euclid(12);
-    #[expect(
-        clippy::cast_precision_loss,
-        reason = "days within `TimeClip`'s range are exact in an f64, as `MakeDate` computes them"
-    )]
     let days = (days_from_civil(year, month + 1, 1) + day - 1) as f64;
-    #[expect(
-        clippy::cast_precision_loss,
-        reason = "milliseconds within `TimeClip`'s range are exact in an f64, as `MakeDate` computes them"
-    )]
     let date = days * 86_400_000.0 + time as f64 - offset.unwrap_or(0) as f64 * 1000.0;
     // `TimeClip`.
     (date.abs() <= 8.64e15).then_some(date + 0.0)

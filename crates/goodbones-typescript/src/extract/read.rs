@@ -176,7 +176,7 @@ impl<'a> Visit<'a> for Reader {
     }
 
     fn visit_export_all_declaration(&mut self, it: &ExportAllDeclaration<'a>) {
-        let local = it.exported.as_ref().map(export_name).unwrap_or_default();
+        let local = it.exported.as_ref().map_or_default(export_name);
         self.edge(
             it.span,
             it.source.value.as_str(),

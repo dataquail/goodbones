@@ -108,7 +108,7 @@ impl ProbeWorld {
         let text = source.unwrap_or("").to_owned();
         let reported = field(probe, "report")
             .and_then(Value::as_array)
-            .map(|all| {
+            .map_or_default(|all| {
                 all.iter()
                     .map(|one| Diagnostic {
                         file: path.clone(),
@@ -121,16 +121,14 @@ impl ProbeWorld {
                             .collect(),
                     })
                     .collect()
-            })
-            .unwrap_or_default();
+            });
         let files = field(probe, "files")
             .and_then(Value::as_array)
-            .map(|all| {
+            .map_or_default(|all| {
                 all.iter()
                     .filter_map(|one| one.as_str().map(ToOwned::to_owned))
                     .collect()
-            })
-            .unwrap_or_default();
+            });
         Self {
             facts: source.map_or_else(SourceFacts::default, |source| {
                 extractor.facts_of(&path, source)
@@ -169,7 +167,7 @@ impl ProbeWorld {
 }
 
 /// Why a probe failed.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Expected {
     Fires,
     Ignores,
@@ -251,11 +249,40 @@ fn any_matches(patterns: &[goodbones_core::kernel::js_regex::JsRegex], value: &s
     patterns.iter().any(|pattern| pattern.test(value))
 }
 
-/// `campaignsFailingTheirProbe`.
+/// Whether a scalar objective's probe measures what it states: nothing where it is ignored, the
+/// stated value where it fires with one, and something where it fires without.
 #[expect(
-    clippy::too_many_lines,
-    reason = "every campaign term's probe in one pass, in the TypeScript loader's order, so the refusal lists them as it does"
+    clippy::float_cmp,
+    reason = "JavaScript's `===` between the measure and the value rounded as a measure is, which is exact"
 )]
+fn measure_holds(measured: f64, probe: &Value, expected: Expected) -> bool {
+    if expected == Expected::Ignores {
+        measured == 0.0
+    } else {
+        match number_of(probe, "value") {
+            None => measured > 0.0,
+            Some(value) => measured == round_measure(value),
+        }
+    }
+}
+
+/// Whether any objective of the campaign fires on a probe's world.
+fn any_objective_fires(
+    rule: &CompiledCampaign,
+    world: &ProbeWorld,
+    functions: &dyn CampaignFunctions,
+) -> Result<bool, EvaluationError> {
+    for objective in &rule.objectives {
+        if let Some(own) = &objective.detect
+            && !candidates_of(own, objective.unit, &world.input(functions))?.is_empty()
+        {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+/// `campaignsFailingTheirProbe`.
 pub fn campaigns_failing_their_probe<'m>(
     rules: &[CompiledCampaign],
     extractor: &dyn FactExtractor,
@@ -315,15 +342,7 @@ pub fn campaigns_failing_their_probe<'m>(
                     let world = world_of(probe);
                     let measured =
                         value_of_parts(measure, measure_file(measure, &world.input(functions))?);
-                    let holds = if expected == Expected::Ignores {
-                        measured == 0.0
-                    } else {
-                        match number_of(probe, "value") {
-                            None => measured > 0.0,
-                            Some(value) => measured == round_measure(value),
-                        }
-                    };
-                    if !holds {
+                    if !measure_holds(measured, probe, expected) {
                         failed.push(FailedProbe {
                             measured: Some(measured),
                             ..FailedProbe::new(&objective.name, probe, expected)
@@ -331,11 +350,18 @@ pub fn campaigns_failing_their_probe<'m>(
                     }
                     Ok(())
                 };
-                for probe in &objective.probes.fires {
-                    prove(probe, Expected::Fires)?;
-                }
-                for probe in &objective.probes.ignores {
-                    prove(probe, Expected::Ignores)?;
+                let fires = objective
+                    .probes
+                    .fires
+                    .iter()
+                    .map(|one| (one, Expected::Fires));
+                let ignores = objective
+                    .probes
+                    .ignores
+                    .iter()
+                    .map(|one| (one, Expected::Ignores));
+                for (probe, expected) in fires.chain(ignores) {
+                    prove(probe, expected)?;
                 }
                 continue;
             }
@@ -347,25 +373,13 @@ pub fn campaigns_failing_their_probe<'m>(
             } else {
                 objective.unit
             };
-            for probe in &objective.probes.fires {
-                check(
-                    &mut failed,
-                    &objective.name,
-                    detect,
-                    unit,
-                    probe,
-                    Expected::Fires,
-                )?;
-            }
-            for probe in &objective.probes.ignores {
-                check(
-                    &mut failed,
-                    &objective.name,
-                    detect,
-                    unit,
-                    probe,
-                    Expected::Ignores,
-                )?;
+            for (probes, expected) in [
+                (&objective.probes.fires, Expected::Fires),
+                (&objective.probes.ignores, Expected::Ignores),
+            ] {
+                for probe in probes {
+                    check(&mut failed, &objective.name, detect, unit, probe, expected)?;
+                }
             }
         }
 
@@ -382,16 +396,7 @@ pub fn campaigns_failing_their_probe<'m>(
                 else {
                     continue;
                 };
-                let mut firing = false;
-                for objective in &rule.objectives {
-                    if let Some(own) = &objective.detect
-                        && !candidates_of(own, objective.unit, &world.input(functions))?.is_empty()
-                    {
-                        firing = true;
-                        break;
-                    }
-                }
-                if !firing {
+                if !any_objective_fires(rule, &world, functions)? {
                     reaches_end_state = true;
                 }
             }

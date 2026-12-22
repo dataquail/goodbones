@@ -294,7 +294,7 @@ fn within_of(
         vec!["cargo".into(), "checks".into(), check.into(), key.into()]
     };
     let folders = |globs: Option<&Globs>, key: &str| -> Result<Vec<String>, Refusal> {
-        let written = globs.map(Globs::list).unwrap_or_default();
+        let written = globs.map_or_default(Globs::list);
         written
             .iter()
             .map(|one| {

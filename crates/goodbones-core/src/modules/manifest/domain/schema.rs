@@ -10,7 +10,7 @@
 
 use crate::kernel::js_regex::JsRegex;
 use crate::kernel::manifest_path::{ManifestPath, Segment};
-use crate::kernel::value::{Value, js_number, json_quote};
+use crate::kernel::value::{Object, Value, js_number, json_quote};
 
 /// One field of a struct.
 pub struct Field {
@@ -157,15 +157,12 @@ impl Schema {
     fn class(&self) -> Option<Class> {
         match self {
             Schema::String | Schema::Literals(_) => Some(Class::String),
-            Schema::Boolean => Some(Class::Boolean),
+            Schema::Boolean | Schema::True => Some(Class::Boolean),
             Schema::Finite => Some(Class::Number),
-            Schema::Unknown => None,
+            Schema::Unknown | Schema::Union(_) => None,
             Schema::Array(_) => Some(Class::Array),
-            Schema::Record(_) | Schema::Struct(_) => Some(Class::Object),
-            Schema::Union(_) => None,
+            Schema::Record(_) | Schema::Struct(_) | Schema::KeyedRecord(..) => Some(Class::Object),
             Schema::Lazy(build) => build().class(),
-            Schema::True => Some(Class::Boolean),
-            Schema::KeyedRecord(..) => Some(Class::Object),
             Schema::Refine(inner, _) => inner.class(),
         }
     }
@@ -188,7 +185,9 @@ impl Schema {
                 }
             }
             Schema::Array(_) => push("array".to_owned()),
-            Schema::Record(_) | Schema::Struct(_) => push("object".to_owned()),
+            Schema::Record(_) | Schema::Struct(_) | Schema::KeyedRecord(..) => {
+                push("object".to_owned());
+            }
             Schema::Union(members) => {
                 for member in members {
                     member.expected(into);
@@ -196,7 +195,6 @@ impl Schema {
             }
             Schema::Lazy(build) => build().expected(into),
             Schema::True => push("true".to_owned()),
-            Schema::KeyedRecord(..) => push("object".to_owned()),
             Schema::Refine(inner, _) => inner.expected(into),
         }
     }
@@ -376,24 +374,7 @@ pub fn check(schema: &Schema, value: &Value, path: &[Segment], issues: &mut Vec<
             | Value::Array(_) => issues.push(mismatch(path, "object", value)),
         },
         Schema::Struct(fields) => match value {
-            Value::Object(object) => {
-                for (key, one) in object.iter() {
-                    if !fields.iter().any(|field| field.name == key) {
-                        issues.push(issue(
-                            &with(path, Segment::from(key.as_str())),
-                            format!("Unexpected key with value {}", format_value(one)),
-                        ));
-                    }
-                }
-                for field in fields {
-                    let at = with(path, Segment::from(field.name));
-                    match object.get(field.name) {
-                        Some(one) => check(&field.schema, one, &at, issues),
-                        None if field.optional => {}
-                        None => issues.push(issue(&at, "Missing key".to_owned())),
-                    }
-                }
-            }
+            Value::Object(object) => check_struct(fields, object, path, issues),
             Value::Null
             | Value::Bool(_)
             | Value::Number(_)
@@ -434,46 +415,75 @@ pub fn check(schema: &Schema, value: &Value, path: &[Segment], issues: &mut Vec<
                 refine(refinement, value, path, issues);
             }
         }
-        Schema::Union(members) => {
-            let class = class_of(value);
-            // Effect flattens a union nested in a union into its members.
-            let flattened = flatten_union(members);
-            let candidates: Vec<&Schema> = flattened
-                .into_iter()
-                .filter(|member| member.class().is_none_or(|one| one == class))
-                .filter(|member| !excluded_by_sentinel(member, value))
-                .collect();
-            if candidates.is_empty() {
-                let mut expected = Vec::new();
-                schema.expected(&mut expected);
-                issues.push(mismatch(path, &expected.join(" | "), value));
-                return;
-            }
-            let mut collected: Vec<Vec<Issue>> = Vec::new();
-            for candidate in &candidates {
-                let mut own = Vec::new();
-                check(candidate, value, path, &mut own);
-                if own.is_empty() {
-                    return;
-                }
-                collected.push(own);
-            }
-            // A value of the right type that matches none of the literals is reported against
-            // the literals together; otherwise each candidate's own issues, in order.
-            if candidates
-                .iter()
-                .all(|one| matches!(one, Schema::Literals(_)))
-            {
-                let mut expected = Vec::new();
-                for candidate in &candidates {
-                    candidate.expected(&mut expected);
-                }
-                issues.push(mismatch(path, &expected.join(" | "), value));
-                return;
-            }
-            for own in collected {
-                issues.extend(own);
-            }
+        Schema::Union(members) => check_union(schema, members, value, path, issues),
+    }
+}
+
+/// A value against a union: against each member of its type, until one takes it.
+fn check_union(
+    schema: &Schema,
+    members: &[Schema],
+    value: &Value,
+    path: &[Segment],
+    issues: &mut Vec<Issue>,
+) {
+    let class = class_of(value);
+    // Effect flattens a union nested in a union into its members.
+    let flattened = flatten_union(members);
+    let candidates: Vec<&Schema> = flattened
+        .into_iter()
+        .filter(|member| member.class().is_none_or(|one| one == class))
+        .filter(|member| !excluded_by_sentinel(member, value))
+        .collect();
+    if candidates.is_empty() {
+        let mut expected = Vec::new();
+        schema.expected(&mut expected);
+        issues.push(mismatch(path, &expected.join(" | "), value));
+        return;
+    }
+    let mut collected: Vec<Vec<Issue>> = Vec::new();
+    for candidate in &candidates {
+        let mut own = Vec::new();
+        check(candidate, value, path, &mut own);
+        if own.is_empty() {
+            return;
+        }
+        collected.push(own);
+    }
+    // A value of the right type that matches none of the literals is reported against
+    // the literals together; otherwise each candidate's own issues, in order.
+    if candidates
+        .iter()
+        .all(|one| matches!(one, Schema::Literals(_)))
+    {
+        let mut expected = Vec::new();
+        for candidate in &candidates {
+            candidate.expected(&mut expected);
+        }
+        issues.push(mismatch(path, &expected.join(" | "), value));
+        return;
+    }
+    for own in collected {
+        issues.extend(own);
+    }
+}
+
+/// An object against a struct's fields: no key it does not name, and every one it requires.
+fn check_struct(fields: &[Field], object: &Object, path: &[Segment], issues: &mut Vec<Issue>) {
+    for (key, one) in object.iter() {
+        if !fields.iter().any(|field| field.name == key) {
+            issues.push(issue(
+                &with(path, Segment::from(key.as_str())),
+                format!("Unexpected key with value {}", format_value(one)),
+            ));
+        }
+    }
+    for field in fields {
+        let at = with(path, Segment::from(field.name));
+        match object.get(field.name) {
+            Some(one) => check(&field.schema, one, &at, issues),
+            None if field.optional => {}
+            None => issues.push(issue(&at, "Missing key".to_owned())),
         }
     }
 }

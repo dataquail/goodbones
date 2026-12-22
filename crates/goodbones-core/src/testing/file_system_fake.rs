@@ -29,6 +29,7 @@ impl FileSystemFake {
     }
 
     /// Stages one more file.
+    #[must_use]
     pub fn with(mut self, path: &str, text: &str) -> Self {
         self.paths.insert(path.to_owned());
         self.contents.insert(path.to_owned(), text.to_owned());

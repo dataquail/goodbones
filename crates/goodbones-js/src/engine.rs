@@ -270,8 +270,7 @@ impl JsEngine {
             .modules
             .iter()
             .find(|(_, id)| **id == module)
-            .map(|(real, _)| real.clone())
-            .unwrap_or_default()
+            .map_or_default(|(real, _)| real.clone())
     }
 
     fn refuse_failed(&self) -> Result<(), JsError> {
@@ -302,9 +301,9 @@ impl JsEngine {
             .name("goodbones-js".to_owned())
             .stack_size(THREAD_STACK_BYTES)
             .spawn(move || {
-                // Held until the module, and all that is left of it, is gone.
-                let _token = token;
                 run(setup, &jobs_in, &done_out);
+                // Held until the module, and all that is left of it, is gone.
+                drop(token);
             })
             .map_err(|error| JsError::Stopped(format!("its thread: {error}")))?;
         state.thread = Some(Thread { jobs, done, alive });

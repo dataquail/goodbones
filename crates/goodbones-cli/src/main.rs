@@ -61,10 +61,6 @@ fn main() -> ExitCode {
         env("LANG").as_deref(),
     );
     let workspace = WorkspaceLive::new(repo_root.clone(), &collation);
-    #[expect(
-        clippy::cast_precision_loss,
-        reason = "epoch milliseconds stay exact in an f64 for another 285,000 years"
-    )]
     let clock = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0.0, |elapsed| elapsed.as_millis() as f64);

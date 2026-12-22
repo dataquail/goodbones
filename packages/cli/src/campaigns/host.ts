@@ -46,13 +46,14 @@ export type Readers = {
 
 // What the `campaigns` and `objectives` commands need from the host that is
 // not the family's: the evaluation over a set of roots, the loader a base
-// tree is read with, and where the manifest is.
+// tree is read with (`null` for a tree that holds no manifest), and where the
+// manifest is.
 export type VerbContext = {
   readonly policy: LoadedPolicy;
   readonly defaultRoots: ReadonlyArray<string>;
   readonly argv: ReadonlyArray<string>;
   readonly evaluate: (roots: ReadonlyArray<string>) => ReadonlyArray<CampaignEvaluation>;
-  readonly reload: (repoRoot: string) => Promise<CorePolicy>;
+  readonly reload: (repoRoot: string) => Promise<CorePolicy | null>;
   readonly manifestPath: string;
 };
 

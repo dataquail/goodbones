@@ -11,7 +11,7 @@ use crate::domain::text::{count, count_s, describe, number, percent};
 use crate::interface::output::{json_document, lines};
 use crate::use_cases::check::Checked;
 
-pub fn family_name(family: CoverageFamily) -> &'static str {
+pub(crate) fn family_name(family: CoverageFamily) -> &'static str {
     match family {
         CoverageFamily::Imports => "imports",
         CoverageFamily::Structure => "structure",
@@ -21,7 +21,7 @@ pub fn family_name(family: CoverageFamily) -> &'static str {
     }
 }
 
-pub fn measure_name(measure: ConformanceMeasure) -> &'static str {
+pub(crate) fn measure_name(measure: ConformanceMeasure) -> &'static str {
     match measure {
         ConformanceMeasure::Residue => "residue",
         ConformanceMeasure::Vacant => "vacant",
@@ -75,7 +75,7 @@ fn describe_overrun(one: &Overrun) -> String {
 }
 
 /// Why `check` fails, in the order the text explains it: a stale baseline first.
-pub fn failure_of(checked: &Checked) -> Option<CliFailure> {
+pub(crate) fn failure_of(checked: &Checked) -> Option<CliFailure> {
     let outcome = &checked.outcome;
     let report = &outcome.report;
     let sentence = if !report.stale.is_empty() {
@@ -117,7 +117,7 @@ fn campaign_lines(checked: &Checked) -> Vec<String> {
     render_campaign_reports(&checked.campaigns, &hits)
 }
 
-pub fn render_text(checked: &Checked) -> String {
+pub(crate) fn render_text(checked: &Checked) -> String {
     let outcome = &checked.outcome;
     let report = &outcome.report;
     let reportable: Vec<_> = report
@@ -190,7 +190,7 @@ pub fn render_text(checked: &Checked) -> String {
 
 /// What `check` prints, and how it fails. JSON is one object on stdout and nothing else there;
 /// the failure, when there is one, is a sentence on stderr and the exit code, as in text.
-pub fn render(checked: &Checked, json: bool) -> (String, Option<CliFailure>) {
+pub(crate) fn render(checked: &Checked, json: bool) -> (String, Option<CliFailure>) {
     let printed = if json {
         json_document(&checked.outcome.report)
     } else {

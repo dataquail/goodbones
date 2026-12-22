@@ -20,7 +20,6 @@ impl Concession {
     }
 }
 
-#[allow(clippy::cast_precision_loss)]
 fn size(holdouts: &[String]) -> f64 {
     holdouts.len() as f64
 }
@@ -28,6 +27,10 @@ fn size(holdouts: &[String]) -> f64 {
 /// A `match` entry is `file#anchor#hash`; an edit inside the anchored declaration changes the
 /// hash and nothing else. `entry.slice(0, entry.lastIndexOf("#"))`, which without a `#` drops the
 /// last character.
+#[expect(
+    clippy::unnecessary_wraps,
+    reason = "one of the two keys `pass` pairs holdouts by, beside `content_of`, which can find none"
+)]
 fn anchor_of(entry: &str) -> Option<String> {
     let anchor = entry.rsplit_once('#').map_or_else(
         || {
@@ -153,9 +156,10 @@ impl Ledger {
             .fold(0.0, |sum, one| sum + one.delta())
     }
 
-    // The sums are of counts, so the comparison is of whole numbers; a file that states others is
-    // compared as JavaScript compares them.
-    #[allow(clippy::float_cmp)]
+    #[expect(
+        clippy::float_cmp,
+        reason = "the sums are of counts, so the comparison is of whole numbers; a file that states others is compared as JavaScript compares them"
+    )]
     pub fn sector_arithmetic_holds(&self, sector: &str) -> bool {
         let conceded = self.conceded_total(sector);
         match self.sectors.get(sector) {
@@ -321,7 +325,6 @@ impl Ledger {
 
     /// `cleared / (initial + Σ delta − closed)`: how much of everything the objective was asked
     /// to pay down, and was not closed by a window shutting, has been paid.
-    #[allow(clippy::cast_precision_loss)]
     pub fn progress(&self) -> f64 {
         let conceded = self
             .concessions

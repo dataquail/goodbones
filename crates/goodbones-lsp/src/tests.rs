@@ -23,14 +23,16 @@ use goodbones_campaigns::modules::ledgers::domain::services::campaign_evaluation
 use goodbones_campaigns::modules::ledgers::domain::services::campaign_report::campaign_failures_of;
 use goodbones_campaigns::modules::ledgers::infrastructure::clients::measure_commands_live::MeasureCommandsLive;
 use goodbones_campaigns::modules::ledgers::use_cases::evaluate_campaigns::evaluate_campaigns_use_case;
-use goodbones_campaigns::modules::ledgers::use_cases::report_campaigns::report_campaigns_use_case;
+use goodbones_campaigns::modules::ledgers::use_cases::report_campaigns::{
+    ReportedCampaigns, report_campaigns_use_case,
+};
 use goodbones_cargo::{CargoExtension, cargo_of, evaluate_manifests_use_case};
 use goodbones_core::infrastructure::{FileSystemLive, list_source_files};
 use goodbones_core::kernel::ordering::Collation;
 use goodbones_core::kernel::paths;
 use goodbones_core::kernel::value::Value as ManifestValue;
 use goodbones_core::modules::baseline::infrastructure::baseline_repository_live::BaselineRepositoryLive;
-use goodbones_core::modules::policy::domain::check::{CampaignsInput, ReportInput};
+use goodbones_core::modules::policy::domain::check::{CampaignsInput, CheckOutcome, ReportInput};
 use goodbones_core::modules::policy::domain::report::{ReportedViolation, manifest_identity};
 use goodbones_core::modules::policy::load::{LoadPolicyFileInput, PolicyExtension};
 use goodbones_core::modules::policy::use_cases::check_report::check_report_use_case;
@@ -59,7 +61,7 @@ use crate::scripts::PATIENCE;
 use crate::server::{self, Environment, SOURCE};
 use crate::text::{path_of, uri_of};
 
-pub fn write(root: &Path, file: &str, text: &str) {
+pub(crate) fn write(root: &Path, file: &str, text: &str) {
     let at = root.join(file);
     std::fs::create_dir_all(at.parent().unwrap()).unwrap();
     std::fs::write(at, text).unwrap();
@@ -182,12 +184,12 @@ fn fixture() -> tempfile::TempDir {
     dir
 }
 
-pub fn root_of(dir: &tempfile::TempDir) -> PathBuf {
+pub(crate) fn root_of(dir: &tempfile::TempDir) -> PathBuf {
     dir.path().canonicalize().unwrap()
 }
 
 /// What `check --json` reports, keyed as the server's diagnostics are.
-pub fn expected(root: &Path, roots: &[String]) -> BTreeSet<(String, String)> {
+pub(crate) fn expected(root: &Path, roots: &[String]) -> BTreeSet<(String, String)> {
     let repo_root = root.to_string_lossy().into_owned();
     let file_system = FileSystemLive::new(&repo_root);
     let typescript = typescript_language();
@@ -200,7 +202,7 @@ pub fn expected(root: &Path, roots: &[String]) -> BTreeSet<(String, String)> {
         functions.load(config_path, files, manifest)
     };
     let family = CampaignsExtension::new()
-        .with_functions(functions.clone())
+        .with_functions(Rc::<CampaignFunctionsLive>::clone(&functions))
         .with_reports(Rc::new(ReportSourceLive::new(&repo_root)))
         .with_commands(Rc::new(MeasureCommandsLive::new(&repo_root)))
         .with_matcher("typescript", Rc::new(AstGrepMatcher::typescript()));
@@ -277,7 +279,24 @@ pub fn expected(root: &Path, roots: &[String]) -> BTreeSet<(String, String)> {
         },
     )
     .unwrap();
-    let absolute = |file: &str| paths::resolve(&repo_root, file);
+    keyed_as_diagnostics(
+        &repo_root,
+        &config_path,
+        policy.config.baseline.as_deref(),
+        &outcome,
+        &campaigns,
+    )
+}
+
+/// The check's findings keyed as the server's diagnostics are: by absolute file, then key.
+fn keyed_as_diagnostics(
+    repo_root: &str,
+    config_path: &str,
+    baseline: Option<&str>,
+    outcome: &CheckOutcome,
+    campaigns: &ReportedCampaigns<'_>,
+) -> BTreeSet<(String, String)> {
+    let absolute = |file: &str| paths::resolve(repo_root, file);
     let mut out: BTreeSet<(String, String)> = outcome
         .report
         .violations
@@ -292,7 +311,7 @@ pub fn expected(root: &Path, roots: &[String]) -> BTreeSet<(String, String)> {
             .iter()
             .map(|one| (absolute(&one.file), format!("unresolved:{}", one.specifier))),
     );
-    let ratchets = ratchets_of(&outcome);
+    let ratchets = ratchets_of(outcome);
     assert_eq!(
         ratchets.len(),
         outcome.report.stale.len()
@@ -300,17 +319,17 @@ pub fn expected(root: &Path, roots: &[String]) -> BTreeSet<(String, String)> {
             + outcome.overruns.len()
             + outcome.excesses.len()
     );
-    let baseline = policy.config.baseline.as_deref().map(absolute);
+    let baseline = baseline.map(absolute);
     out.extend(ratchets.into_iter().map(|one| {
         let file = match one.place {
             Place::Baseline(_) => baseline.clone().unwrap(),
-            Place::Manifest(_) => config_path.clone(),
+            Place::Manifest(_) => config_path.to_owned(),
         };
         (file, one.key)
     }));
     for report in &campaigns.reports {
         if !campaign_failures_of(std::slice::from_ref(report)).is_empty() {
-            out.insert((config_path.clone(), format!("campaign/{}", report.id)));
+            out.insert((config_path.to_owned(), format!("campaign/{}", report.id)));
         }
     }
     assert_eq!(outcome.report.ok, out.is_empty(), "{out:?}");
@@ -326,12 +345,12 @@ pub fn expected(root: &Path, roots: &[String]) -> BTreeSet<(String, String)> {
 }
 
 /// Marks a hit its ledger carries, which `check` passes.
-pub const LEDGERED: &str = "ledgered:";
+pub(crate) const LEDGERED: &str = "ledgered:";
 
 const NOW: &str = "2026-12-18T00:00:00.000Z";
 
 /// The client end: what it last heard for each file.
-pub struct Client {
+pub(crate) struct Client {
     connection: Connection,
     next: i32,
     diagnostics: HashMap<String, Vec<Diagnostic>>,
@@ -373,7 +392,7 @@ impl Client {
         }
     }
 
-    pub fn request(&mut self, method: &str, params: Value) -> Response {
+    pub(crate) fn request(&mut self, method: &str, params: Value) -> Response {
         self.next += 1;
         let id = RequestId::from(self.next);
         self.connection
@@ -401,7 +420,7 @@ impl Client {
         }
     }
 
-    pub fn notify(&self, method: &str, params: Value) {
+    pub(crate) fn notify(&self, method: &str, params: Value) {
         self.connection
             .sender
             .send(Message::Notification(Notification::new(
@@ -413,12 +432,12 @@ impl Client {
 
     /// Waits until the server has handled everything sent before: it evaluates and publishes
     /// before it answers any request.
-    pub fn sync(&mut self) {
+    pub(crate) fn sync(&mut self) {
         let _ = self.request("goodbones/sync", Value::Null);
     }
 
     /// Every violation and unresolved edge published, keyed as [`expected`] keys them.
-    pub fn published(&self) -> BTreeSet<(String, String)> {
+    pub(crate) fn published(&self) -> BTreeSet<(String, String)> {
         let mut out = BTreeSet::new();
         for (file, diagnostics) in &self.diagnostics {
             for diagnostic in diagnostics {
@@ -444,13 +463,13 @@ impl Client {
         out
     }
 
-    pub fn at(&self, root: &Path, file: &str) -> &[Diagnostic] {
+    pub(crate) fn at(&self, root: &Path, file: &str) -> &[Diagnostic] {
         self.diagnostics
             .get(&root.join(file).to_string_lossy().into_owned())
             .map_or(&[], Vec::as_slice)
     }
 
-    pub fn uri(root: &Path, file: &str) -> String {
+    pub(crate) fn uri(root: &Path, file: &str) -> String {
         uri_of(&root.join(file).to_string_lossy())
             .unwrap()
             .as_str()
@@ -459,22 +478,27 @@ impl Client {
 }
 
 /// Runs the server over `root`, hands the client to `body`, and shuts the server down.
-pub fn serve(root: &Path, roots: &[&str], body: impl FnOnce(&mut Client)) {
+pub(crate) fn serve(root: &Path, roots: &[&str], body: impl FnOnce(&mut Client)) {
     serve_with(root, &json!({ "roots": roots }), body);
 }
 
-pub fn serve_with(root: &Path, options: &Value, body: impl FnOnce(&mut Client)) {
+pub(crate) fn serve_with(root: &Path, options: &Value, body: impl FnOnce(&mut Client)) {
     let watched = json!({ "dynamicRegistration": true });
     serve_as(root, options, &watched, body);
 }
 
 /// `watched` is what the client says it can do with files it is asked to watch.
-pub fn serve_as(root: &Path, options: &Value, watched: &Value, body: impl FnOnce(&mut Client)) {
+pub(crate) fn serve_as(
+    root: &Path,
+    options: &Value,
+    watched: &Value,
+    body: impl FnOnce(&mut Client),
+) {
     serve_scripted(root, options, watched, JavaScript::default(), body);
 }
 
 /// What the server runs the policy's JavaScript with.
-pub struct JavaScript {
+pub(crate) struct JavaScript {
     pub bounds: Bounds,
     pub patience: Duration,
     pub console: Arc<dyn Console>,
@@ -492,7 +516,7 @@ impl Default for JavaScript {
     }
 }
 
-pub fn serve_scripted(
+pub(crate) fn serve_scripted(
     root: &Path,
     options: &Value,
     watched: &Value,
@@ -555,7 +579,7 @@ pub fn serve_scripted(
     });
 }
 
-pub fn watched(client: &Client, root: &Path, file: &str, change: FileChangeType) {
+pub(crate) fn watched(client: &Client, root: &Path, file: &str, change: FileChangeType) {
     client.notify(
         "workspace/didChangeWatchedFiles",
         json!({ "changes": [{ "uri": Client::uri(root, file), "type": change }] }),
@@ -564,7 +588,7 @@ pub fn watched(client: &Client, root: &Path, file: &str, change: FileChangeType)
 
 const ROOTS: [&str; 2] = ["src", "lib"];
 
-pub fn owned(roots: &[&str]) -> Vec<String> {
+pub(crate) fn owned(roots: &[&str]) -> Vec<String> {
     roots.iter().map(|one| (*one).to_owned()).collect()
 }
 
@@ -1024,7 +1048,7 @@ fn the_same_finding_twice_in_a_file_is_shown_at_each_site() {
     });
 }
 
-pub fn errors_at(client: &Client, root: &Path, file: &str) -> Vec<Diagnostic> {
+pub(crate) fn errors_at(client: &Client, root: &Path, file: &str) -> Vec<Diagnostic> {
     client
         .at(root, file)
         .iter()
@@ -1033,7 +1057,7 @@ pub fn errors_at(client: &Client, root: &Path, file: &str) -> Vec<Diagnostic> {
         .collect()
 }
 
-pub fn opened(client: &Client, uri: &str, text: &str) {
+pub(crate) fn opened(client: &Client, uri: &str, text: &str) {
     client.notify(
         "textDocument/didOpen",
         json!({ "textDocument": { "uri": uri, "languageId": "typescript", "version": 1, "text": text } }),

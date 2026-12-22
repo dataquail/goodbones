@@ -3,7 +3,7 @@
 use crate::interface::output::lines;
 use crate::use_cases::baseline::Written;
 
-pub fn render(written: &Written) -> String {
+pub(crate) fn render(written: &Written) -> String {
     lines(&[
         format!(
             "{} violations recorded in {}.",

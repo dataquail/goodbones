@@ -16,11 +16,16 @@ export type GitClient = {
   readonly diff: (base: string | null) => Diff;
   readonly textAt: (ref: string, file: string) => string | null;
   readonly commitOf: (ref: string) => string;
-  // The tree at `ref`, materialized in a temporary directory with the
-  // repository's `node_modules` linked beside it; the caller disposes of it.
+  // The tree at `ref`, materialized in a temporary directory with each of the
+  // checkout's `node_modules` linked beside the folder that has it, a workspace
+  // package's link leading into the tree; the caller disposes of it.
   // `root` is the manifest's folder there, and what is above it is there too.
+  // `fromCommit` is false where an entry point of a workspace package it leads
+  // to is not the commit's, so the tree resolves through what the checkout
+  // holds (a build's output), which the commit does not name.
   readonly materializeTree: (ref: string) => {
     readonly root: string;
+    readonly fromCommit: boolean;
     readonly dispose: () => void;
   };
   // Oldest first; since `since` when it is given.

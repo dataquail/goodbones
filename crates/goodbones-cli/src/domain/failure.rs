@@ -7,17 +7,17 @@ use goodbones_core::kernel::errors::LoadError;
 /// The sentence a command fails with.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 #[error("{message}")]
-pub struct CliFailure {
+pub(crate) struct CliFailure {
     pub message: String,
     pub code: u8,
 }
 
 /// Node's exit code for a top-level await that never settles: what the TypeScript bin exits
 /// with when standard input ends under one of its questions.
-pub const UNSETTLED: u8 = 13;
+pub(crate) const UNSETTLED: u8 = 13;
 
 impl CliFailure {
-    pub fn new(message: impl Into<String>) -> Self {
+    pub(crate) fn new(message: impl Into<String>) -> Self {
         Self {
             message: message.into(),
             code: 1,
@@ -26,7 +26,7 @@ impl CliFailure {
 
     /// The same failure, under what was being done when it came.
     #[must_use]
-    pub fn while_doing(self, doing: &str) -> Self {
+    pub(crate) fn while_doing(self, doing: &str) -> Self {
         Self {
             message: format!("{doing}: {}", self.message),
             ..self
@@ -34,7 +34,7 @@ impl CliFailure {
     }
 
     /// A question no answer can come to: standard input ended.
-    pub fn unanswered(message: impl Into<String>) -> Self {
+    pub(crate) fn unanswered(message: impl Into<String>) -> Self {
         Self {
             message: message.into(),
             code: UNSETTLED,
@@ -43,7 +43,7 @@ impl CliFailure {
 
     /// `String(cause)` for what the TypeScript loader throws: a tagged error prints its tag, a
     /// plain `Error` prints `Error`.
-    pub fn of_load(error: &LoadError) -> Self {
+    pub(crate) fn of_load(error: &LoadError) -> Self {
         Self::new(match error {
             LoadError::Config(one) => format!("ConfigInvalid: {one}"),
             LoadError::Pattern(one) => format!("PatternInvalid: {one}"),

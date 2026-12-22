@@ -72,7 +72,7 @@ use crate::text::{LineIndex, is_or_holds};
 
 /// What the editor configured, or the environment pinned.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Settings {
+pub(crate) struct Settings {
     /// The roots to walk, as `check` takes them; `packages` when none is named, as `check`.
     pub roots: Vec<String>,
     /// The manifest, named rather than discovered (`ARCHITECTURE_CONFIG`).
@@ -93,7 +93,7 @@ impl Default for Settings {
 
 /// How much a finding matters: an error is what `check` fails on.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub enum Severity {
+pub(crate) enum Severity {
     #[default]
     Error,
     Warning,
@@ -102,7 +102,7 @@ pub enum Severity {
 
 /// One thing to show in a file.
 #[derive(Debug, Clone, Default, PartialEq)]
-pub struct Finding {
+pub(crate) struct Finding {
     pub range: Range,
     pub severity: Severity,
     /// The rule's name, or `unresolved`, or `manifest`.
@@ -123,9 +123,9 @@ pub struct Finding {
 }
 
 /// The code an unresolved edge is reported under.
-pub const UNRESOLVED: &str = "unresolved";
+pub(crate) const UNRESOLVED: &str = "unresolved";
 /// The code a manifest that does not load is reported under.
-pub const MANIFEST: &str = "manifest";
+pub(crate) const MANIFEST: &str = "manifest";
 
 struct Cached {
     /// Of the text the facts were read from.
@@ -215,7 +215,7 @@ struct ManifestState {
     ledgers: Option<Ledgers>,
 }
 
-pub struct Workspace<'a> {
+pub(crate) struct Workspace<'a> {
     repo_root: String,
     composition: Composition<'a>,
     settings: Settings,
@@ -268,7 +268,7 @@ fn digest_of(text: &str) -> Vec<u8> {
 }
 
 impl<'a> Workspace<'a> {
-    pub fn new(
+    pub(crate) fn new(
         repo_root: String,
         composition: Composition<'a>,
         settings: Settings,
@@ -304,18 +304,18 @@ impl<'a> Workspace<'a> {
     }
 
     /// A path as the engine names it: repo-relative, forward slashes.
-    pub fn relative(&self, absolute: &str) -> String {
+    pub(crate) fn relative(&self, absolute: &str) -> String {
         paths::relative(&self.repo_root, absolute)
     }
 
-    pub fn absolute(&self, relative: &str) -> String {
+    pub(crate) fn absolute(&self, relative: &str) -> String {
         paths::resolve(&self.repo_root, relative)
     }
 
     /// Whether a change to a file, by absolute path, reloads the policy: a file the manifest
     /// spans, a folder holding one, or, while the manifest does not read, any file that could be
     /// one.
-    pub fn reloads_on(&self, absolute: &str) -> bool {
+    pub(crate) fn reloads_on(&self, absolute: &str) -> bool {
         self.manifest
             .files
             .iter()
@@ -328,7 +328,7 @@ impl<'a> Workspace<'a> {
     /// Whether a path is a module the policy runs, one such a module imports, or a folder holding
     /// them. Where no policy stands, or one waits to be loaded, it may be any: the one that is
     /// missing, or is being imported right now, is not known.
-    pub fn is_module(&self, absolute: &str) -> bool {
+    pub(crate) fn is_module(&self, absolute: &str) -> bool {
         let modules = self.modules();
         let is_one = |path: &str| modules.iter().any(|one| is_or_holds(path, one));
         let may_be = is_script(absolute) || absolute.ends_with(".json");
@@ -341,19 +341,19 @@ impl<'a> Workspace<'a> {
     }
 
     /// The files the policy's JavaScript was loaded from, absolute.
-    pub fn modules(&self) -> Vec<String> {
+    pub(crate) fn modules(&self) -> Vec<String> {
         self.composition.campaigns.scripts.modules()
     }
 
     /// Whether the last walk took a file in.
-    pub fn is_walked(&self, relative: &str) -> bool {
+    pub(crate) fn is_walked(&self, relative: &str) -> bool {
         self.seen.iter().any(|one| one == relative)
     }
 
     /// Whether a file or folder the walk does not take in, appearing or going, could move a
     /// diagnostic: it holds walked files, it is in the way of what the walk could not read, or an
     /// import could resolve to it.
-    pub fn matters(&self, relative: &str, created: bool) -> bool {
+    pub(crate) fn matters(&self, relative: &str, created: bool) -> bool {
         if relative
             .split('/')
             .any(|one| one == "node_modules" || one == ".git")
@@ -396,12 +396,12 @@ impl<'a> Workspace<'a> {
     }
 
     /// What the last evaluation found, by absolute path.
-    pub fn findings(&self) -> &BTreeMap<String, Vec<Finding>> {
+    pub(crate) fn findings(&self) -> &BTreeMap<String, Vec<Finding>> {
         &self.findings
     }
 
     /// The text of a repo-relative file: the open document's, else the disk's.
-    pub fn text_of(&self, relative: &str) -> Option<String> {
+    pub(crate) fn text_of(&self, relative: &str) -> Option<String> {
         if let Some(open) = self.open.get(relative) {
             return Some(open.clone());
         }
@@ -411,27 +411,27 @@ impl<'a> Workspace<'a> {
     }
 
     /// The text of a manifest file, absolute, as it was read at load.
-    pub fn manifest_text(&self, absolute: &str) -> Option<&str> {
+    pub(crate) fn manifest_text(&self, absolute: &str) -> Option<&str> {
         self.manifest.texts.get(absolute).map(String::as_str)
     }
 
-    pub fn policy(&self) -> Option<&LoadedPolicy<'a>> {
+    pub(crate) fn policy(&self) -> Option<&LoadedPolicy<'a>> {
         self.loaded.as_ref().map(|loaded| &loaded.policy)
     }
 
     /// Where the manifest states a rule.
-    pub fn rule_site(&self, rule: &str) -> Option<ManifestSite> {
+    pub(crate) fn rule_site(&self, rule: &str) -> Option<ManifestSite> {
         let config_path = self.manifest.config_path.as_deref()?;
         let path = self.manifest.rules.path_of(rule)?;
         site_of(self.manifest.locate.as_ref(), config_path, &path)
     }
 
     /// Where each fact of a file was written.
-    pub fn sites(&self, relative: &str, text: &str) -> Sites {
+    pub(crate) fn sites(&self, relative: &str, text: &str) -> Sites {
         sites_of(self.composition.site_readers, relative, text)
     }
 
-    pub fn open(&mut self, relative: String, text: String) {
+    pub(crate) fn open(&mut self, relative: String, text: String) {
         // The index of a Rust workspace keeps the last text of a document that parsed, as the
         // facts do: a module that does not parse declares none of the modules beneath it.
         if is_rust_input(&relative) && parses(self.composition.site_readers, &relative, &text) {
@@ -441,7 +441,7 @@ impl<'a> Workspace<'a> {
         self.open.insert(relative, text);
     }
 
-    pub fn close(&mut self, relative: &str) {
+    pub(crate) fn close(&mut self, relative: &str) {
         self.open.remove(relative);
         self.last_texts.remove(relative);
         self.composition.overlay.close(relative);
@@ -449,20 +449,20 @@ impl<'a> Workspace<'a> {
     }
 
     /// A file's text may have moved.
-    pub fn touched(&mut self, relative: &str) {
+    pub(crate) fn touched(&mut self, relative: &str) {
         self.stale.insert(relative.to_owned());
         self.rust_moved |= is_rust_input(relative);
     }
 
     /// Whether a file the walk may not take in can still move the workspace index: a source
     /// outside the roots, or a `Cargo.toml`.
-    pub fn is_indexed(&self, relative: &str) -> bool {
+    pub(crate) fn is_indexed(&self, relative: &str) -> bool {
         self.composition.rust.is_asked() && is_rust_input(relative) && !self.is_set_aside(relative)
     }
 
     /// Whether a folder that appeared may hold a crate where the walk never looks (`crates/build`,
     /// moved in whole): only the workspace's index can say.
-    pub fn may_hold_crates(&self, relative: &str) -> bool {
+    pub(crate) fn may_hold_crates(&self, relative: &str) -> bool {
         self.composition.rust.is_asked()
             && is_never_walked(relative)
             && !self.is_set_aside(relative)
@@ -470,7 +470,7 @@ impl<'a> Workspace<'a> {
     }
 
     /// The index of the Rust workspace is to be read again.
-    pub fn index_moved(&mut self) {
+    pub(crate) fn index_moved(&mut self) {
         self.rust_moved = true;
     }
 
@@ -493,17 +493,17 @@ impl<'a> Workspace<'a> {
         self.composition.rust.is_build_output(relative)
     }
 
-    pub fn is_loaded(&self) -> bool {
+    pub(crate) fn is_loaded(&self) -> bool {
         self.loaded.is_some()
     }
 
     /// A file moved on the disk, where a campaign that reads a report file may read it.
-    pub fn disk_moved(&mut self) {
+    pub(crate) fn disk_moved(&mut self) {
         self.disk += 1;
     }
 
     /// Whether a path is a ledger, a sector's record or a plan, or a folder holding them.
-    pub fn is_ledger(&self, absolute: &str) -> bool {
+    pub(crate) fn is_ledger(&self, absolute: &str) -> bool {
         self.manifest
             .ledgers
             .as_ref()
@@ -513,15 +513,15 @@ impl<'a> Workspace<'a> {
     /// The manifest says where the ledgers are. Other ones are not a change to those there were.
     fn ledgers_at(&mut self, ledgers: Option<Ledgers>) {
         if self.ledgers.is_none() || ledgers != self.manifest.ledgers {
-            self.ledgers = Some(ledgers.as_ref().map(Ledgers::read).unwrap_or_default());
+            self.ledgers = Some(ledgers.as_ref().map_or_default(Ledgers::read));
         }
         self.manifest.ledgers = ledgers;
     }
 
     /// Reads the ledgers again; `true` when they hold something else than the last time.
-    pub fn read_ledgers(&mut self) -> bool {
+    pub(crate) fn read_ledgers(&mut self) -> bool {
         let ledgers = self.manifest.ledgers.as_ref();
-        let now = ledgers.map(Ledgers::read).unwrap_or_default();
+        let now = ledgers.map_or_default(Ledgers::read);
         let before = self.ledgers.replace(now);
         let moved = before.is_some_and(|before| Some(&before) != self.ledgers.as_ref());
         if moved {
@@ -533,7 +533,7 @@ impl<'a> Workspace<'a> {
 
     /// Whether a path is a report an earlier step writes and a campaign reads, or a folder
     /// holding one.
-    pub fn is_report(&self, absolute: &str) -> bool {
+    pub(crate) fn is_report(&self, absolute: &str) -> bool {
         let reports = self.report_files();
         let is_one = |path: &str, report: &str| is_or_holds(path, report);
         !reports.is_empty()
@@ -546,7 +546,7 @@ impl<'a> Workspace<'a> {
 
     /// Whether a campaign could ask about a file no family reads: whether it is there, or which
     /// project it makes of its folder.
-    pub fn campaigns_ask(&self, relative: &str, moved: bool) -> bool {
+    pub(crate) fn campaigns_ask(&self, relative: &str, moved: bool) -> bool {
         self.campaigns().is_some()
             && !self.is_output(relative)
             && (moved || paths::basename(relative) == "project.json")
@@ -557,7 +557,7 @@ impl<'a> Workspace<'a> {
     }
 
     /// The report files the campaigns read, absolute.
-    pub fn report_files(&self) -> Vec<String> {
+    pub(crate) fn report_files(&self) -> Vec<String> {
         self.campaigns().map_or_else(Vec::new, |split| {
             let files = split.asked.files().iter();
             files.map(|file| self.absolute(file)).collect()
@@ -565,7 +565,7 @@ impl<'a> Workspace<'a> {
     }
 
     /// The globs of the sources a campaign reads that no pack does.
-    pub fn campaign_globs(&self) -> Vec<String> {
+    pub(crate) fn campaign_globs(&self) -> Vec<String> {
         let Some(split) = self.campaigns() else {
             return Vec::new();
         };
@@ -580,13 +580,13 @@ impl<'a> Workspace<'a> {
     }
 
     /// A report file was written again.
-    pub fn reported(&mut self) {
+    pub(crate) fn reported(&mut self) {
         self.reads += 1;
     }
 
     /// A document was saved: what the campaigns' programs said is out of date, whether or not a
     /// policy stands to ask them. `true` when a campaign could be judged otherwise now.
-    pub fn saved(&mut self) -> bool {
+    pub(crate) fn saved(&mut self) -> bool {
         self.composition
             .campaigns
             .programs
@@ -600,17 +600,17 @@ impl<'a> Workspace<'a> {
     }
 
     /// A file may have changed on the disk.
-    pub fn changed(&self, relative: &str) {
+    pub(crate) fn changed(&self, relative: &str) {
         let scripts = &self.composition.campaigns.scripts;
         scripts.changed(relative, || self.disk_text(relative));
     }
 
-    pub fn programs(&self) -> Rc<Programs> {
+    pub(crate) fn programs(&self) -> Rc<Programs> {
         Rc::clone(&self.composition.campaigns.programs)
     }
 
     /// The commands the policy names; `None` while there is no policy to say.
-    pub fn commands(&self) -> Option<Vec<Program>> {
+    pub(crate) fn commands(&self) -> Option<Vec<Program>> {
         self.loaded.as_ref()?;
         let asked = self
             .campaigns()
@@ -620,7 +620,7 @@ impl<'a> Workspace<'a> {
 
     /// Reads the manifest, loads the policy, and walks the roots again. Every file's text is
     /// read again, and its facts too when the manifest moved: a scope's language may have changed.
-    pub fn load(&mut self) {
+    pub(crate) fn load(&mut self) {
         self.stale.extend(self.cache.keys().cloned());
         self.composition.overlay.refresh();
         self.refresh_index();
@@ -656,6 +656,34 @@ impl<'a> Workspace<'a> {
             self.forget(is_rust);
         }
         moved
+    }
+
+    /// Nothing was read: no manifest, or two, is said where one is or would be; one that does
+    /// not parse is said on itself.
+    fn unread_manifest(&mut self, file_system: &FileSystemLive, refused: Option<LoadError>) {
+        let config_path = match manifest_path_of(
+            file_system,
+            &self.repo_root,
+            self.settings.config.as_deref(),
+        ) {
+            Ok(config_path) => config_path,
+            Err(invalid) => {
+                self.unplaced_manifest(&message_of(&LoadError::from(invalid)));
+                return;
+            }
+        };
+        self.manifest.config_path = Some(config_path.clone());
+        self.manifest.files = vec![config_path.clone()];
+        self.manifest.unread = true;
+        if let Some(error) = refused {
+            // An included file that does not parse is named by the error: it is shown there.
+            let origin = origin_of(&error, &config_path);
+            if origin != config_path {
+                self.manifest.files.push(origin.clone());
+            }
+            self.remember_texts();
+            self.refused(&message_of(&error), &origin);
+        }
     }
 
     fn load_policy(&mut self) {
@@ -704,31 +732,7 @@ impl<'a> Workspace<'a> {
         }
 
         let Some(read) = read else {
-            // Nothing was read: no manifest, or two, is said where one is or would be; one that
-            // does not parse is said on itself.
-            let config_path = match manifest_path_of(
-                &file_system,
-                &self.repo_root,
-                self.settings.config.as_deref(),
-            ) {
-                Ok(config_path) => config_path,
-                Err(invalid) => {
-                    self.unplaced_manifest(&message_of(&LoadError::from(invalid)));
-                    return;
-                }
-            };
-            self.manifest.config_path = Some(config_path.clone());
-            self.manifest.files = vec![config_path.clone()];
-            self.manifest.unread = true;
-            if let Err(error) = loaded {
-                // An included file that does not parse is named by the error: it is shown there.
-                let origin = origin_of(&error, &config_path);
-                if origin != config_path {
-                    self.manifest.files.push(origin.clone());
-                }
-                self.remember_texts();
-                self.refused(&message_of(&error), &origin);
-            }
+            self.unread_manifest(&file_system, loaded.err());
             return;
         };
 
@@ -885,7 +889,7 @@ impl<'a> Workspace<'a> {
     }
 
     /// Whether the walk takes in a repo-relative file, by its path.
-    pub fn would_walk(&self, relative: &str) -> bool {
+    pub(crate) fn would_walk(&self, relative: &str) -> bool {
         let widened: Vec<String> = self
             .campaigns()
             .into_iter()
@@ -910,17 +914,14 @@ impl<'a> Workspace<'a> {
         config_path: &str,
         mut finding: Finding,
     ) -> (String, Finding) {
-        let file = site
-            .as_ref()
-            .map_or_else(|| config_path.to_owned(), |one| one.file.clone());
-        if let Some(site) = &site {
-            let position = self
-                .manifest_text(&site.file)
-                .map(|text| LineIndex::new(text).at_line_column(site.line, site.column))
-                .unwrap_or_default();
-            finding.range = Range::new(position, position);
-        }
-        (file, finding)
+        let Some(site) = site else {
+            return (config_path.to_owned(), finding);
+        };
+        let position = self
+            .manifest_text(&site.file)
+            .map_or_default(|text| LineIndex::new(text).at_line_column(site.line, site.column));
+        finding.range = Range::new(position, position);
+        (site.file, finding)
     }
 
     /// A manifest the policy cannot be loaded from, or a tree the policy refuses: each place the
@@ -1076,7 +1077,7 @@ impl<'a> Workspace<'a> {
     }
 
     /// Evaluates the tree and places what it finds.
-    pub fn evaluate(&mut self) {
+    pub(crate) fn evaluate(&mut self) {
         self.composition.overlay.refresh();
         let scripts = Rc::clone(&self.composition.campaigns.scripts);
         scripts.patient();
@@ -1149,6 +1150,54 @@ impl<'a> Workspace<'a> {
             self.load_findings = stood.load_findings;
             self.reads += 1;
         }
+    }
+
+    /// Each file's violations and unresolved specifiers, placed in its text.
+    fn placed_in_files(
+        &self,
+        policy: &LoadedPolicy<'_>,
+        by_file: BTreeMap<&str, (Vec<&ReportedViolation>, Vec<&UnresolvedEdge>)>,
+    ) -> Vec<(String, Finding)> {
+        let mut placed = Vec::new();
+        for (file, (violations, unresolved)) in by_file {
+            // Facts kept from the last text that parsed are placed in it, with no fix: the
+            // document has moved on.
+            let kept = self.cache.get(file).filter(|one| one.kept);
+            let text = match kept {
+                Some(cached) => Some(cached.text.to_string()),
+                None => self.text_of(file),
+            }
+            .unwrap_or_default();
+            let lines = LineIndex::new(&text);
+            let sites = self.sites(file, &text);
+            let place = Placer {
+                policy,
+                file,
+                sites: &sites,
+                text: &text,
+                lines: &lines,
+            };
+            let absolute = self.absolute(file);
+            let mut seen: HashMap<(&str, Option<&str>), usize> = HashMap::new();
+            for violation in violations {
+                let nth = seen
+                    .entry((&violation.rule_name, violation.subject.as_deref()))
+                    .or_default();
+                for mut finding in self.violation_findings(&place, violation, *nth) {
+                    if kept.is_some() {
+                        finding.fix = None;
+                    }
+                    placed.push((absolute.clone(), finding));
+                }
+                *nth += 1;
+            }
+            for edge in unresolved {
+                for finding in place.unresolved(edge) {
+                    placed.push((absolute.clone(), finding));
+                }
+            }
+        }
+        placed
     }
 
     /// What the policy finds in the tree, each finding in the file it is about.
@@ -1261,44 +1310,7 @@ impl<'a> Workspace<'a> {
         for edge in &outcome.report.unresolved {
             by_file.entry(&edge.file).or_default().1.push(edge);
         }
-        for (file, (violations, unresolved)) in by_file {
-            // Facts kept from the last text that parsed are placed in it, with no fix: the
-            // document has moved on.
-            let kept = self.cache.get(file).filter(|one| one.kept);
-            let text = match kept {
-                Some(cached) => Some(cached.text.to_string()),
-                None => self.text_of(file),
-            }
-            .unwrap_or_default();
-            let lines = LineIndex::new(&text);
-            let sites = self.sites(file, &text);
-            let place = Placer {
-                policy,
-                file,
-                sites: &sites,
-                text: &text,
-                lines: &lines,
-            };
-            let absolute = self.absolute(file);
-            let mut seen: HashMap<(&str, Option<&str>), usize> = HashMap::new();
-            for violation in violations {
-                let nth = seen
-                    .entry((&violation.rule_name, violation.subject.as_deref()))
-                    .or_default();
-                for mut finding in self.violation_findings(&place, violation, *nth) {
-                    if kept.is_some() {
-                        finding.fix = None;
-                    }
-                    placed.push((absolute.clone(), finding));
-                }
-                *nth += 1;
-            }
-            for edge in unresolved {
-                for finding in place.unresolved(edge) {
-                    placed.push((absolute.clone(), finding));
-                }
-            }
-        }
+        placed.extend(self.placed_in_files(policy, by_file));
         let walked: HashSet<&String> = self.files.iter().collect();
         Found {
             findings: placed,
@@ -1332,8 +1344,7 @@ impl<'a> Workspace<'a> {
         let baseline_text = baseline
             .as_deref()
             .and_then(|file| std::fs::read(file).ok())
-            .map(|bytes| decode_text(&bytes))
-            .unwrap_or_default();
+            .map_or_default(|bytes| decode_text(&bytes));
         let baseline_lines = LineIndex::new(&baseline_text);
         ratchets_of(outcome)
             .into_iter()
@@ -1352,8 +1363,7 @@ impl<'a> Workspace<'a> {
                         let quoted = serde_json::to_string(&entry).unwrap_or(entry);
                         let range = baseline_text
                             .find(&quoted)
-                            .map(|at| baseline_lines.range(at, at + quoted.len()))
-                            .unwrap_or_default();
+                            .map_or_default(|at| baseline_lines.range(at, at + quoted.len()));
                         (file, Finding { range, ..finding })
                     }
                     Place::Manifest(keys) => {
@@ -1724,7 +1734,7 @@ impl<'a> Workspace<'a> {
     }
 
     /// Where a file stands in each campaign selecting it, and what is left to do there.
-    pub fn campaign_lines(&self, file: &str) -> Vec<String> {
+    pub(crate) fn campaign_lines(&self, file: &str) -> Vec<String> {
         let Some((loaded, split)) = self
             .loaded
             .as_ref()
@@ -1849,7 +1859,9 @@ fn origin_of(error: &LoadError, config_path: &str) -> String {
         LoadError::Config(invalid) if is_manifest_file(&invalid.config_path) => {
             invalid.config_path.clone()
         }
-        _ => config_path.to_owned(),
+        LoadError::Config(_) | LoadError::Pattern(_) | LoadError::Thrown(_) => {
+            config_path.to_owned()
+        }
     }
 }
 

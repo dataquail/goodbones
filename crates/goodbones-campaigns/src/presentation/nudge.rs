@@ -58,7 +58,6 @@ fn joined<T>(items: &[T], each: impl Fn(&T) -> String) -> String {
 }
 
 // `NaN` never gets here: a value that is no number is `None`.
-#[allow(clippy::float_cmp)]
 fn unmoved(one: &NudgeMeasure) -> bool {
     one.before == one.after
 }
@@ -212,7 +211,10 @@ fn holdout_lines(one: &SectorNudge, say: &mut Vec<String>) {
 
 /// What the diff did to the holdouts, by entry, or by count where a holdout outside the files
 /// touched moved. A scalar has its own line.
-#[allow(clippy::float_cmp)]
+#[expect(
+    clippy::float_cmp,
+    reason = "a residue moved or it did not: JavaScript's `!==` over whole counts"
+)]
 fn diff_line(one: &SectorNudge) -> Option<String> {
     let direction = one.direction.as_str();
     if !one.added.is_empty() || !one.removed.is_empty() {

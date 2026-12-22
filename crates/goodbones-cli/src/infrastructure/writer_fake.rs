@@ -5,7 +5,7 @@ use std::cell::RefCell;
 use crate::ports::FileWriter;
 
 #[derive(Debug, Default)]
-pub struct FileWriterFake {
+pub(crate) struct FileWriterFake {
     pub written: RefCell<Vec<(String, String)>>,
     /// The failure every write answers, when it fails.
     failure: Option<String>,
@@ -13,7 +13,7 @@ pub struct FileWriterFake {
 
 impl FileWriterFake {
     /// A writer every write of which fails with `message`.
-    pub fn failing(message: &str) -> Self {
+    pub(crate) fn failing(message: &str) -> Self {
         Self {
             failure: Some(message.to_owned()),
             ..Self::default()

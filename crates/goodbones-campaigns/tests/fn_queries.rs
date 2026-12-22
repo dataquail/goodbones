@@ -1,8 +1,11 @@
 //! What a `fn` module may ask of the live matcher: a query cannot be interrupted and recurses, so
 //! it runs on the module's own thread, and the costliest rule let through stays inside its stack.
 #![forbid(unsafe_code)]
-// An integration test is all helpers, which clippy's test exemptions do not reach.
-#![allow(clippy::unwrap_used, clippy::panic)]
+#![expect(
+    clippy::unwrap_used,
+    clippy::panic,
+    reason = "an integration test's helpers are outside a `#[test]`, which clippy.toml's exemptions do not reach"
+)]
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -15,6 +18,10 @@ use goodbones_js::testing::{ConsoleFake, ModuleFilesFake};
 use goodbones_js::{Answer, CallInput, Exported, JsEngine, JsError, JsOptions};
 
 /// What `f` answers for a TypeScript file.
+#[expect(
+    clippy::panic_in_result_fn,
+    reason = "an `f` that is no function, or text that does not parse, is the test's mistake, not an error the engine answers"
+)]
 fn ask(module: &str, text: &str, timeout: Duration) -> Result<Answer, JsError> {
     let mut options = JsOptions::live("/repo", None);
     options.files = Arc::new(ModuleFilesFake::new(&[("/repo/m.mjs", module)]));

@@ -6,7 +6,7 @@ use crate::modules::policy::load::{LoadPolicyInput, LoadedPolicy, load_policy};
 use crate::ports::Language;
 use crate::testing::{FactExtractorFake, FileSystemFake, LanguageFake, ModuleResolverFake};
 
-pub const MANIFEST: &str = r#"
+pub(super) const MANIFEST: &str = r#"
 baseline: baseline.json
 resolve:
   scopes:
@@ -33,14 +33,14 @@ tree:
 "#;
 
 /// `src/a.ts` and `src/b.ts` import each other; `./missing.js` resolves nowhere.
-pub fn resolver() -> ModuleResolverFake {
+pub(super) fn resolver() -> ModuleResolverFake {
     ModuleResolverFake::new()
         .path("./a.js", "src/a.ts")
         .path("./b.js", "src/b.ts")
 }
 
 /// The policy, loaded over the fake pack. Leaked: a test's policy lives as long as the test.
-pub fn policy() -> LoadedPolicy<'static> {
+pub(super) fn policy() -> LoadedPolicy<'static> {
     let fs = FileSystemFake::new(Vec::<String>::new(), &[("architecture.yaml", MANIFEST)]);
     let read = read_manifest_file(&fs, None, "architecture.yaml").unwrap();
     let language: &'static LanguageFake = Box::leak(Box::new(LanguageFake::typescript(
@@ -63,14 +63,14 @@ pub fn policy() -> LoadedPolicy<'static> {
     .unwrap()
 }
 
-pub fn files() -> Vec<String> {
+pub(super) fn files() -> Vec<String> {
     ["scripts/tool.ts", "src/a.ts", "src/b.ts"]
         .map(ToOwned::to_owned)
         .to_vec()
 }
 
 /// What each file reads as.
-pub fn facts_of(file: &str) -> crate::kernel::facts::SourceFacts {
+pub(super) fn facts_of(file: &str) -> crate::kernel::facts::SourceFacts {
     let specifiers: &[&str] = match file {
         "src/a.ts" => &["./b.js", "./missing.js"],
         "src/b.ts" => &["./a.js"],

@@ -1,1 +1,1 @@
-pub mod parity;
+pub(crate) mod parity;

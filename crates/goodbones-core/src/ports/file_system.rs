@@ -46,6 +46,10 @@ pub enum ReadError {
 
 impl ReadError {
     /// The kind of an I/O error, as a live adapter reports it.
+    #[expect(
+        clippy::wildcard_enum_match_arm,
+        reason = "`io::ErrorKind` is `#[non_exhaustive]`, so a match on it cannot list every kind"
+    )]
     pub fn of(error: &std::io::Error) -> Self {
         match error.kind() {
             std::io::ErrorKind::NotFound => Self::NotFound,
@@ -60,6 +64,10 @@ impl ReadError {
 
     /// Node's code and words for the kinds it names that a read meets. `FilesystemLoop` is not
     /// a stable kind, so it is matched by name.
+    #[expect(
+        clippy::wildcard_enum_match_arm,
+        reason = "`io::ErrorKind` is `#[non_exhaustive]`, so a match on it cannot list every kind"
+    )]
     fn coded(kind: std::io::ErrorKind) -> Option<(&'static str, &'static str)> {
         use std::io::ErrorKind;
         match kind {

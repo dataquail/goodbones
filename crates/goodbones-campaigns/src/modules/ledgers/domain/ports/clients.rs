@@ -52,8 +52,9 @@ pub trait GitClient {
     /// The tree at a commit, read as any file is. A path absent there does not exist, cannot be
     /// read and lists nothing.
     fn tree_at<'g>(&'g self, commit: &'g str) -> Box<dyn FileSystem + 'g>;
-    /// The tree at a commit, with the repository's `node_modules` linked beside it, so the packs
-    /// resolve as they would in the checkout. Its root is the manifest's folder there, and what is
+    /// The tree at a commit, with each of the checkout's `node_modules` linked beside the folder
+    /// that has it, entry by entry, so the packs resolve as they would in the checkout, but a
+    /// workspace package to the commit's copy of it. Its root is the manifest's folder there, and what is
     /// above that is there too.
     fn materialize(&self, commit: &str) -> Result<MaterializedTree, GitFailed>;
     /// The commits that touched any of the paths, oldest first; only those after `since`, when it

@@ -7,7 +7,7 @@ use goodbones_core::modules::policy::load::LoadedPolicy;
 
 /// The sentence, without its `warning: `, or `None`. `baseline` says it writes over one that is
 /// not a baseline.
-pub fn baseline_unread_use_case(
+pub(crate) fn baseline_unread_use_case(
     policy: &LoadedPolicy<'_>,
     baselines: &dyn BaselineRepository,
     command: &str,

@@ -15,7 +15,7 @@ use crate::evaluation::family_of;
 
 /// What the campaigns say of a tree.
 #[derive(Default)]
-pub struct CampaignsSaid {
+pub(crate) struct CampaignsSaid {
     /// What the core's report carries of them.
     pub input: CampaignsInput,
     pub reports: Vec<CampaignReport>,
@@ -23,7 +23,7 @@ pub struct CampaignsSaid {
     pub failures: Vec<String>,
 }
 
-pub fn campaigns_said(
+pub(crate) fn campaigns_said(
     policy: &LoadedPolicy<'_>,
     evaluations: &[CampaignEvaluation<'_>],
 ) -> Result<CampaignsSaid, CliFailure> {
@@ -58,7 +58,7 @@ pub fn campaigns_said(
 
 /// Every `report` a campaign names, read before any file asks: one that does not parse is
 /// refused. The verbs that evaluate a campaign ask for it.
-pub fn read_reports(policy: &LoadedPolicy<'_>) -> Result<(), CliFailure> {
+pub(crate) fn read_reports(policy: &LoadedPolicy<'_>) -> Result<(), CliFailure> {
     family_of(policy).map_or(Ok(()), |family| {
         family
             .read_reports()

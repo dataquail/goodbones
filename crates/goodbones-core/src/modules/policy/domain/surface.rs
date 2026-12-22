@@ -109,7 +109,7 @@ pub fn governs(rule: &CompiledSurfaceRule, site: &ExportSite) -> bool {
     if !rule.match_.is_empty() && !any_matches(&rule.match_, &site.name) {
         return false;
     }
-    !(!rule.match_not.is_empty() && any_matches(&rule.match_not, &site.name))
+    rule.match_not.is_empty() || !any_matches(&rule.match_not, &site.name)
 }
 
 /// Whether the rule reports anything over one file's sites.
@@ -120,7 +120,6 @@ pub fn reports_sites(rule: &CompiledSurfaceRule, sites: &[ExportSite]) -> bool {
         Demand::Allow(allow) => spoken.iter().any(|site| !any_matches(allow, &site.name)),
         Demand::Convention(convention) => spoken.iter().any(|site| !convention.test(&site.name)),
         Demand::Count { min, max } => {
-            #[allow(clippy::cast_precision_loss)]
             let count = spoken.len() as f64;
             count < *min || count > *max
         }

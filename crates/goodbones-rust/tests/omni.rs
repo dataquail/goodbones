@@ -887,40 +887,35 @@ fn divergences() -> Vec<Case> {
 }
 
 #[test]
-fn the_fixture_workspace_passes_every_rule() -> Result<(), String> {
-    let scratch = tempfile::tempdir().map_err(|error| error.to_string())?;
-    copy_dir(Path::new(FIXTURE), scratch.path())?;
-    let (violations, unresolved) = evaluate(scratch.path())?;
+fn the_fixture_workspace_passes_every_rule() {
+    let scratch = tempfile::tempdir().unwrap();
+    copy_dir(Path::new(FIXTURE), scratch.path()).unwrap();
+    let (violations, unresolved) = evaluate(scratch.path()).unwrap();
     assert!(violations.is_empty(), "{}", render(&violations));
     assert!(unresolved.is_empty(), "{unresolved:#?}");
-    Ok(())
 }
 
 #[test]
-fn each_rule_refuses_its_own_probe() -> Result<(), String> {
-    let failures = run(&rule_probes())?;
+fn each_rule_refuses_its_own_probe() {
+    let failures = run(&rule_probes()).unwrap();
     assert!(failures.is_empty(), "{}", failures.join("\n"));
-    Ok(())
 }
 
 #[test]
-fn the_probe_table_answers_as_omni_does() -> Result<(), String> {
-    let failures = run(&table())?;
+fn the_probe_table_answers_as_omni_does() {
+    let failures = run(&table()).unwrap();
     assert!(failures.is_empty(), "{}", failures.join("\n"));
-    Ok(())
 }
 
 #[test]
-fn the_divergences_still_diverge() -> Result<(), String> {
-    let failures = run(&divergences())?;
+fn the_divergences_still_diverge() {
+    let failures = run(&divergences()).unwrap();
     assert!(failures.is_empty(), "{}", failures.join("\n"));
-    Ok(())
 }
 
 #[test]
-fn the_manifest_claims_no_rule_it_cannot_say() -> Result<(), String> {
-    let manifest = std::fs::read_to_string(Path::new(FIXTURE).join("architecture.yaml"))
-        .map_err(|error| error.to_string())?;
+fn the_manifest_claims_no_rule_it_cannot_say() {
+    let manifest = std::fs::read_to_string(Path::new(FIXTURE).join("architecture.yaml")).unwrap();
     let probed: Vec<String> = rule_probes()
         .iter()
         .flat_map(|one| one.expect.clone())
@@ -935,5 +930,4 @@ fn the_manifest_claims_no_rule_it_cannot_say() -> Result<(), String> {
             "`{id}` is a gap and has no probe, but the manifest has a rule claiming it"
         );
     }
-    Ok(())
 }

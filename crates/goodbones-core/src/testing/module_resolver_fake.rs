@@ -18,11 +18,13 @@ impl ModuleResolverFake {
     /// Stages a target by its path alone, its kind and package read the way the TypeScript
     /// resolver reports them: `node:` is a builtin, a path under `node_modules/` is the external
     /// package after the last one, anything else is local.
+    #[must_use]
     pub fn path(self, specifier: &str, path: &str) -> Self {
         self.target(specifier, target_of_path(path))
     }
 
     /// Stages the whole target, for a test about another language.
+    #[must_use]
     pub fn target(mut self, specifier: &str, target: ResolvedTarget) -> Self {
         self.targets.insert(specifier.to_owned(), target);
         self

@@ -12,12 +12,12 @@ use crate::evaluation::Tree;
 
 /// What was written: how many entries, and where, repo-relative.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Written {
+pub(crate) struct Written {
     pub entries: usize,
     pub path: String,
 }
 
-pub fn write_baseline_use_case(
+pub(crate) fn write_baseline_use_case(
     tree: &Tree<'_, '_>,
     baselines: &dyn BaselineRepository,
     config_path: &str,

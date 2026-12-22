@@ -1,14 +1,14 @@
 //! One renderer per verb (`packages/cli/src/interface/*.command.ts`): the text a human reads, or
 //! the `--json` document, and the sentence the command fails with.
 
-pub mod baseline;
-pub mod campaigns;
-pub mod check;
-pub mod conformance;
-pub mod coverage;
-pub mod explain;
-pub mod facts;
-pub mod infer;
-pub mod init;
-pub mod migrate;
-pub mod output;
+pub(crate) mod baseline;
+pub(crate) mod campaigns;
+pub(crate) mod check;
+pub(crate) mod conformance;
+pub(crate) mod coverage;
+pub(crate) mod explain;
+pub(crate) mod facts;
+pub(crate) mod infer;
+pub(crate) mod init;
+pub(crate) mod migrate;
+pub(crate) mod output;

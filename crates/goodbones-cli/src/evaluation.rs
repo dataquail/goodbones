@@ -25,7 +25,7 @@ use crate::ports::Workspace;
 
 /// What a verb reads the tree through.
 #[derive(Clone, Copy)]
-pub struct Tree<'t, 'h> {
+pub(crate) struct Tree<'t, 'h> {
     pub policy: &'t LoadedPolicy<'h>,
     pub file_system: &'t dyn FileSystem,
     pub workspace: &'t dyn Workspace,
@@ -35,7 +35,7 @@ pub struct Tree<'t, 'h> {
     pub roots: &'t [String],
 }
 
-pub struct TreeFindings<'t> {
+pub(crate) struct TreeFindings<'t> {
     pub tree: Evaluated,
     pub campaigns: Vec<CampaignEvaluation<'t>>,
 }
@@ -45,7 +45,7 @@ fn failed(error: impl std::fmt::Display) -> CliFailure {
 }
 
 /// The campaigns a policy was loaded with.
-pub fn family_of<'t>(policy: &'t LoadedPolicy<'_>) -> Option<&'t CampaignPolicy> {
+pub(crate) fn family_of<'t>(policy: &'t LoadedPolicy<'_>) -> Option<&'t CampaignPolicy> {
     policy
         .extensions
         .iter()
@@ -55,7 +55,7 @@ pub fn family_of<'t>(policy: &'t LoadedPolicy<'_>) -> Option<&'t CampaignPolicy>
 
 impl<'t> Tree<'t, '_> {
     /// Every family, and every campaign, over the tree.
-    pub fn findings(
+    pub(crate) fn findings(
         &self,
         config_path: &str,
         options: CollectOptions,
@@ -97,7 +97,7 @@ impl<'t> Tree<'t, '_> {
     }
 
     /// The campaigns alone: what `explain` asks.
-    pub fn campaigns(
+    pub(crate) fn campaigns(
         &self,
         family: &'t CampaignPolicy,
     ) -> Result<Vec<CampaignEvaluation<'t>>, CliFailure> {

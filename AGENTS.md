@@ -524,6 +524,11 @@ A Rust engine is being built beside the TypeScript one, under epic #162, and
 [ADR 3](docs/adr/0003-a-rust-engine.md) decides it: the polyglot fact model, the crate graph, the
 parity contract and the conventions. Read it before touching `crates/`.
 
+[ADR 4](docs/adr/0004-the-cutover.md) decides the cutover to it, under epic #273: what it
+supersedes in ADR 3, and where things live afterwards. **The TypeScript engine takes no further
+changes**: no feature and no fix, only what its deletion (#279) needs. Until that lands it is
+still the oracle, and what follows here still holds.
+
 - **The parity list is how parity is judged.** `e2e/src/cli.ts` runs the bin `GOODBONES_BIN`
   names (relative to the repository root; a `.js` realpath through Node, anything else
   directly), and `pnpm run e2e:rust` builds `goodbones-cli` and runs the suite through

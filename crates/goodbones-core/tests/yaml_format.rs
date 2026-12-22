@@ -1,30 +1,37 @@
-//! `format_manifest_yaml` against the TypeScript core's `formatManifestYaml`, over the corpus
-//! `scripts/rust-parity/dump-yaml.mjs` writes: byte for byte.
+//! `format_manifest_yaml`, byte for byte, over every manifest of the corpora and a set of
+//! adversarial strings and numbers, each a value at three depths, a list item and a key. The
+//! TypeScript core wrote the first answers; `UPDATE_CORPUS=1 cargo test -p goodbones-core --test yaml_format`
+//! rewrites the ones that differ. A new case has a `name`, a `value` and a `yaml` of `""`.
 #![forbid(unsafe_code)]
 
 use goodbones_core::kernel::value::Value;
 use goodbones_core::modules::manifest::infrastructure::yaml_format::format_manifest_yaml;
 
 #[test]
-fn it_writes_what_the_typescript_core_writes() {
-    let text = std::fs::read_to_string(concat!(
+fn it_writes_what_is_recorded() {
+    let at = concat!(
         env!("CARGO_MANIFEST_DIR"),
         "/tests/fixtures/yaml-format/cases.json"
-    ))
-    .unwrap();
-    let cases: serde_json::Value = serde_json::from_str(&text).unwrap();
-    let cases = cases.as_array().unwrap();
+    );
+    let text = std::fs::read_to_string(at).unwrap();
+    let mut cases: Vec<serde_json::Value> = serde_json::from_str(&text).unwrap();
     assert!(cases.len() > 500);
     let mut failures = Vec::new();
-    for case in cases {
+    for case in &mut cases {
+        let actual = format_manifest_yaml(&Value::from_serde(&case["value"]));
         let name = case["name"].as_str().unwrap();
         let expected = case["yaml"].as_str().unwrap();
-        let actual = format_manifest_yaml(&Value::from_serde(&case["value"]));
         if actual != expected {
             failures.push(format!(
                 "{name}\n--- expected\n{expected}\n--- actual\n{actual}"
             ));
+            case["yaml"] = actual.into();
         }
+    }
+    if !failures.is_empty() && std::env::var_os("UPDATE_CORPUS").is_some() {
+        let text = serde_json::to_string_pretty(&cases).unwrap();
+        std::fs::write(at, format!("{text}\n")).unwrap();
+        return;
     }
     assert!(
         failures.is_empty(),

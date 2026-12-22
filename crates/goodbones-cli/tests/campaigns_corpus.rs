@@ -1,6 +1,10 @@
-//! The bin over repositories that run campaigns, held to what the TypeScript bin said of them
-//! (`scripts/rust-parity/dump-cli-campaigns.mjs`, which also wrote the ledgers): the exit code
-//! and stderr, the `--json` documents as values, and the text byte for byte.
+//! The bin over repositories that run campaigns, held to what is recorded of them: the exit code
+//! and stderr, the `--json` documents as values, and the text byte for byte. The TypeScript bin
+//! gave the first answers; `UPDATE_CORPUS=1 cargo test -p goodbones-cli --test campaigns_corpus`
+//! rewrites the ones that differ.
+//!
+//! A new run has its `args`, a `status` of `null`, and a `stdout` and `stderr` of `""`. The `files`
+//! and `resaved` of a state are inputs, and frozen (`ledger_bytes.rs` in goodbones-campaigns).
 #![forbid(unsafe_code)]
 #![expect(
     clippy::unwrap_used,
@@ -34,13 +38,13 @@ fn apply(root: &Path, files: &Value) {
     }
 }
 
-/// How the bin's answer differs from the oracle's, if it does.
-fn difference(root: &Path, now: &str, run: &Value) -> Option<String> {
-    let args: Vec<&str> = run["args"]
+/// How the bin's answer differs from the recorded one, if it does; the run then holds the new one.
+fn difference(root: &Path, now: &str, run: &mut Value) -> Option<String> {
+    let args: Vec<String> = run["args"]
         .as_array()
         .unwrap()
         .iter()
-        .map(|one| one.as_str().unwrap())
+        .map(|one| one.as_str().unwrap().to_owned())
         .collect();
     let done = Command::new(env!("CARGO_BIN_EXE_architecture"))
         .args(&args)
@@ -57,7 +61,7 @@ fn difference(root: &Path, now: &str, run: &Value) -> Option<String> {
     };
     let (stdout, stderr) = (said(done.stdout), said(done.stderr));
     let expected = text(run, "stdout");
-    let same = if args.contains(&"--json") && !expected.is_empty() {
+    let same = if args.iter().any(|one| one == "--json") && !expected.is_empty() {
         serde_json::from_str::<Value>(&stdout).ok() == serde_json::from_str::<Value>(expected).ok()
     } else {
         stdout == expected
@@ -66,32 +70,45 @@ fn difference(root: &Path, now: &str, run: &Value) -> Option<String> {
     if same && stderr == text(run, "stderr") && status == run["status"].as_i64() {
         return None;
     }
-    Some(format!(
+    let found = format!(
         "{args:?}\n--- expected ({}) {}\n{expected}\n--- answered ({status:?}) {stderr}\n{stdout}",
         run["status"],
         text(run, "stderr"),
-    ))
+    );
+    if !same {
+        run["stdout"] = stdout.into();
+    }
+    run["stderr"] = stderr.into();
+    run["status"] = status.into();
+    Some(found)
 }
 
 #[test]
-fn the_bin_answers_as_the_typescript_one_over_campaigns() {
-    let corpus: Value = serde_json::from_str(&std::fs::read_to_string(CORPUS).unwrap()).unwrap();
+fn the_bin_answers_as_recorded_over_campaigns() {
+    let mut corpus: Value =
+        serde_json::from_str(&std::fs::read_to_string(CORPUS).unwrap()).unwrap();
     let mut differences = Vec::new();
-    for scenario in corpus.as_array().unwrap() {
+    for scenario in corpus.as_array_mut().unwrap() {
+        let name = text(scenario, "name").to_owned();
         let dir = tempfile::tempdir().unwrap();
         let root = dir.path().canonicalize().unwrap();
-        for state in scenario["states"].as_array().unwrap() {
+        for state in scenario["states"].as_array_mut().unwrap() {
+            let (now, what) = (
+                text(state, "now").to_owned(),
+                text(state, "what").to_owned(),
+            );
             apply(&root, &state["files"]);
-            for run in state["runs"].as_array().unwrap() {
-                differences.extend(difference(&root, text(state, "now"), run).map(|found| {
-                    format!(
-                        "{} · {}: {found}",
-                        text(scenario, "name"),
-                        text(state, "what")
-                    )
-                }));
+            for run in state["runs"].as_array_mut().unwrap() {
+                differences.extend(
+                    difference(&root, &now, run).map(|found| format!("{name} · {what}: {found}")),
+                );
             }
         }
+    }
+    if !differences.is_empty() && std::env::var_os("UPDATE_CORPUS").is_some() {
+        let text = serde_json::to_string_pretty(&corpus).unwrap();
+        std::fs::write(CORPUS, format!("{text}\n")).unwrap();
+        return;
     }
     assert!(
         differences.is_empty(),

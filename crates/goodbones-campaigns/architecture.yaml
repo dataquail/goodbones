@@ -344,7 +344,7 @@ children:
                           allow: ["@camp/infrastructure/shell.rs"]
                       "*_live.rs": {}
   "tests/":
-    message: "The family against the corpora the TypeScript engine wrote."
+    message: "The family against its corpora."
     imports:
       message: "A test names what it drives."
       allow: ["@core/**", "@js/**", "@camp/**", "@ts/**"]

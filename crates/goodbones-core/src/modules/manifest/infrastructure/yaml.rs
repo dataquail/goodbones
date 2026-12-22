@@ -1328,7 +1328,9 @@ pub fn parse_yaml(text: &str) -> Result<YamlDocument, YamlError> {
 mod tests {
     use super::{YamlError, parse_yaml};
 
-    /// Every text in the table answers as yaml does: the same problems, or the same value.
+    /// Every text in the table answers as npm's `yaml` does: the same problems, or the same value.
+    /// The table is frozen: that library wrote it, so no run of this engine rewrites it. A new row
+    /// is its answer, read in UTC and written by hand.
     #[test]
     fn resolves_tags_as_yaml_does() {
         let table: Vec<serde_json::Value> =

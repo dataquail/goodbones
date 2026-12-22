@@ -40,6 +40,23 @@ fn resolution_of(resolver: &dyn ModuleResolver, file: &str, specifier: &str) -> 
     }
 }
 
+/// What the pack makes of one file: its facts as `facts --json` prints them, and each specifier's
+/// resolution.
+pub(crate) fn answer(
+    resolver: &dyn ModuleResolver,
+    file: &str,
+    text: &str,
+) -> Result<(String, Value), String> {
+    let facts = facts_of_text(file, text);
+    let resolutions = facts
+        .specifiers
+        .iter()
+        .map(|specifier| resolution_of(resolver, file, specifier))
+        .collect();
+
+    Ok((facts_json(file, &facts)?, resolutions))
+}
+
 /// What a comparison found: how many files it read, and each difference, described.
 #[derive(Debug, Default)]
 pub(crate) struct Report {
@@ -89,8 +106,7 @@ pub(crate) fn compare(
         };
         report.files += 1;
 
-        let facts = facts_of_text(file, &text);
-        let actual = facts_json(file, &facts)?;
+        let (actual, answered) = answer(&resolver, file, &text)?;
         let expected = entry
             .get("facts")
             .and_then(Value::as_str)
@@ -104,17 +120,10 @@ pub(crate) fn compare(
 
         if resolutions {
             let expected = entry.get("resolutions").cloned().unwrap_or(json!([]));
-            let actual = Value::Array(
-                facts
-                    .specifiers
-                    .iter()
-                    .map(|specifier| resolution_of(&resolver, file, specifier))
-                    .collect(),
-            );
 
-            if actual != expected {
+            if answered != expected {
                 report.differences.push(format!(
-                    "{file}: resolutions differ\n--- typescript\n{expected:#}\n--- rust\n{actual:#}"
+                    "{file}: resolutions differ\n--- typescript\n{expected:#}\n--- rust\n{answered:#}"
                 ));
             }
         }

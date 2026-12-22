@@ -743,9 +743,9 @@ mod tests {
 mod v8_errors {
     use super::JsRegex;
 
-    /// Every source in `tests/fixtures/regex/errors.json`, which
-    /// `scripts/rust-parity/dump-regex-errors.mjs` dumps from node: refused in V8's words, or
-    /// compiled where V8 compiles it.
+    /// Every source in `tests/fixtures/regex/errors.json`, refused in V8's words, or
+    /// compiled where V8 compiles it. The table is frozen: Node wrote it, so no run of this engine
+    /// rewrites it. A new row is Node's answer, written by hand.
     #[test]
     fn refuses_as_v8_does() {
         let table: serde_json::Value =

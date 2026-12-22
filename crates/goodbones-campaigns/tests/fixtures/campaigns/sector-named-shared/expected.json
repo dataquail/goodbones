@@ -1,0 +1,117 @@
+{
+  "load": {
+    "ok": true
+  },
+  "lowered": [
+    {
+      "name": "campaign/free",
+      "id": "free",
+      "scope": [
+        "^src(/.*)?"
+      ],
+      "extensions": [],
+      "perimeter": {
+        "kind": "marker",
+        "marker": [
+          "^src/[^/]*/context\\.ts$"
+        ]
+      },
+      "phases": [],
+      "objectives": [
+        {
+          "name": "campaign/free/no-todo",
+          "id": "no-todo",
+          "campaign": "free",
+          "message": "no-todo (free)",
+          "holdout": "file",
+          "match": {
+            "content": {
+              "regex": "TODO"
+            }
+          },
+          "probes": {
+            "fires": [
+              {
+                "path": "src/a.ts",
+                "source": "// TODO"
+              }
+            ],
+            "ignores": []
+          }
+        }
+      ],
+      "onComplete": "keep"
+    }
+  ],
+  "campaigns": [
+    {
+      "id": "free",
+      "files": [
+        "src/shared/a.ts",
+        "src/shared/context.ts",
+        "src/stray.ts"
+      ],
+      "objectives": {
+        "no-todo": {
+          "src/shared/a.ts": {
+            "hits": [
+              {
+                "subject": null,
+                "range": null
+              }
+            ],
+            "explain": [
+              {
+                "term": "content /TODO/",
+                "answer": true
+              }
+            ]
+          },
+          "src/shared/context.ts": {
+            "hits": [],
+            "explain": [
+              {
+                "term": "content /TODO/",
+                "answer": false
+              }
+            ]
+          },
+          "src/stray.ts": {
+            "hits": [],
+            "explain": [
+              {
+                "term": "content /TODO/",
+                "answer": false
+              }
+            ]
+          }
+        }
+      },
+      "sectors": [
+        {
+          "name": "shared",
+          "roots": [
+            "src/shared"
+          ],
+          "files": [
+            "src/shared/a.ts",
+            "src/shared/context.ts"
+          ],
+          "marker": "src/shared/context.ts",
+          "declaration": null,
+          "unmatchedOwns": []
+        }
+      ],
+      "legacy": [
+        "src/stray.ts"
+      ],
+      "shared": [],
+      "drift": [],
+      "sectorOf": {
+        "src/shared/a.ts": "shared",
+        "src/shared/context.ts": "shared",
+        "src/stray.ts": "legacy"
+      }
+    }
+  ]
+}

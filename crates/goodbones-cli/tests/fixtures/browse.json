@@ -2185,7 +2185,7 @@
   ],
   "files": {
    "tsconfig.json": "{}\n",
-   "architecture.yaml": "resolve:\n  scopes: [{ files: \"^src/\", language: typescript, options: { tsconfig: tsconfig.json } }]\ntree:\n  \"src/\": { layout: open, children: {} }\ncampaigns:\n  port:\n    why: \"Two languages.\"\n    how: \"Port one file at a time.\"\n    scope: [\"src/**\"]\n    onAhead: ratchet\n    phases:\n      - { id: fenced, intent: \"Fenced off.\", attested: true }\n      - { id: ported, objectives: [port-it, no-todo] }\n    objectives:\n      port-it:\n        holdout: file\n        onAhead: ignore\n        match: { path: { file: \"\\\\.old\\\\.ts$\" } }\n        probes: { fires: [{ path: src/x.old.ts }], ignores: [{ path: src/x.ts }] }\n      no-todo:\n        holdout: file\n        match: { content: { regex: TODO } }\n        probes: { fires: [{ path: src/x.ts, source: \"// TODO\" }], ignores: [{ path: src/x.ts, source: \"\" }] }\n",
+   "architecture.yaml": "resolve:\n  scopes: [{ files: \"^src/\", language: typescript, options: { tsconfig: tsconfig.json } }]\ntree:\n  \"src/\": { layout: open, children: {} }\ncampaigns:\n  port:\n    why: \"Two languages.\"\n    how: \"Port one file at a time.\"\n    scope: [\"src/**\"]\n    onAhead: ratchet\n    phases:\n      - { id: fenced, intent: \"Fenced off.\", attested: true, onTouch: advise }\n      - { id: ported, objectives: [port-it, no-todo], onTouch: paydown }\n    objectives:\n      port-it:\n        holdout: file\n        onAhead: ignore\n        match: { path: { file: \"\\\\.old\\\\.ts$\" } }\n        probes: { fires: [{ path: src/x.old.ts }], ignores: [{ path: src/x.ts }] }\n      no-todo:\n        holdout: file\n        match: { content: { regex: TODO } }\n        probes: { fires: [{ path: src/x.ts, source: \"// TODO\" }], ignores: [{ path: src/x.ts, source: \"\" }] }\n",
    "src/a.old.ts": "export const a = 1;\n",
    "src/b.ts": "// TODO\nexport const b = 1;\n"
   },
@@ -2205,7 +2205,7 @@
      "files": [
       {
        "path": "architecture.yaml",
-       "text": "resolve:\n  scopes: [{ files: \"^src/\", language: typescript, options: { tsconfig: tsconfig.json } }]\ntree:\n  \"src/\": { layout: open, children: {} }\ncampaigns:\n  port:\n    why: \"Two languages.\"\n    how: \"Port one file at a time.\"\n    scope: [\"src/**\"]\n    onAhead: ratchet\n    phases:\n      - { id: fenced, intent: \"Fenced off.\", attested: true }\n      - { id: ported, objectives: [port-it, no-todo] }\n    objectives:\n      port-it:\n        holdout: file\n        onAhead: ignore\n        match: { path: { file: \"\\\\.old\\\\.ts$\" } }\n        probes: { fires: [{ path: src/x.old.ts }], ignores: [{ path: src/x.ts }] }\n      no-todo:\n        holdout: file\n        match: { content: { regex: TODO } }\n        probes: { fires: [{ path: src/x.ts, source: \"// TODO\" }], ignores: [{ path: src/x.ts, source: \"\" }] }\n"
+       "text": "resolve:\n  scopes: [{ files: \"^src/\", language: typescript, options: { tsconfig: tsconfig.json } }]\ntree:\n  \"src/\": { layout: open, children: {} }\ncampaigns:\n  port:\n    why: \"Two languages.\"\n    how: \"Port one file at a time.\"\n    scope: [\"src/**\"]\n    onAhead: ratchet\n    phases:\n      - { id: fenced, intent: \"Fenced off.\", attested: true, onTouch: advise }\n      - { id: ported, objectives: [port-it, no-todo], onTouch: paydown }\n    objectives:\n      port-it:\n        holdout: file\n        onAhead: ignore\n        match: { path: { file: \"\\\\.old\\\\.ts$\" } }\n        probes: { fires: [{ path: src/x.old.ts }], ignores: [{ path: src/x.ts }] }\n      no-todo:\n        holdout: file\n        match: { content: { regex: TODO } }\n        probes: { fires: [{ path: src/x.ts, source: \"// TODO\" }], ignores: [{ path: src/x.ts, source: \"\" }] }\n"
       }
      ],
      "aliases": {},
@@ -2328,7 +2328,7 @@
         "intent": "Fenced off.",
         "attested": true,
         "objectives": [],
-        "onTouch": null,
+        "onTouch": "advise",
         "grows": [],
         "sectors": 1,
         "concessions": 0,
@@ -2348,7 +2348,7 @@
          "port-it",
          "no-todo"
         ],
-        "onTouch": null,
+        "onTouch": "paydown",
         "grows": [],
         "sectors": 0,
         "concessions": 0,

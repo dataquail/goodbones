@@ -1,0 +1,152 @@
+{
+  "resolve": {
+    "scopes": [
+      {
+        "files": "",
+        "language": "typescript",
+        "options": {
+          "tsconfig": "tsconfig.json"
+        }
+      }
+    ],
+    "unresolved": "off"
+  },
+  "campaigns": {
+    "selectors": {
+      "scope": [
+        "src/**"
+      ],
+      "objectives": {
+        "re-exports": {
+          "holdout": "declaration",
+          "match": {
+            "exports": {
+              "reexport": true
+            }
+          },
+          "probes": {
+            "fires": [
+              {
+                "path": "src/a.ts",
+                "source": "export { a } from './b.js';"
+              }
+            ]
+          }
+        },
+        "own-exports": {
+          "holdout": "declaration",
+          "match": {
+            "exports": {
+              "reexport": false
+            }
+          },
+          "probes": {
+            "fires": [
+              {
+                "path": "src/a.ts",
+                "source": "export const a = 1;"
+              }
+            ]
+          }
+        },
+        "ports-only": {
+          "holdout": "declaration",
+          "match": {
+            "members": {
+              "subject": "members",
+              "in": "*Port"
+            }
+          },
+          "probes": {
+            "fires": [
+              {
+                "path": "src/a.ts",
+                "source": "export interface APort { run(): void }"
+              }
+            ]
+          }
+        },
+        "interfaces-only": {
+          "holdout": "declaration",
+          "match": {
+            "members": {
+              "subject": "members",
+              "declares": [
+                "interface"
+              ]
+            }
+          },
+          "probes": {
+            "fires": [
+              {
+                "path": "src/a.ts",
+                "source": "export interface A { run(): void }"
+              }
+            ]
+          }
+        },
+        "through-db": {
+          "holdout": "match",
+          "match": {
+            "syntax": {
+              "pattern": "$DB.query($$$)",
+              "where": {
+                "DB": {
+                  "binding": {
+                    "resolves": "src/db/**",
+                    "member": [
+                      "db"
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          "probes": {
+            "fires": [
+              {
+                "path": "src/a.ts",
+                "source": "import { db } from './db/q.js';\ndb.query(1);",
+                "edges": {
+                  "./db/q.js": "src/db/q.ts"
+                }
+              }
+            ]
+          }
+        },
+        "through-anything-of-db": {
+          "holdout": "match",
+          "match": {
+            "syntax": {
+              "pattern": "$DB.query($$$)",
+              "where": {
+                "DB": {
+                  "binding": {
+                    "resolves": "src/db/**"
+                  }
+                }
+              }
+            }
+          },
+          "probes": {
+            "fires": [
+              {
+                "path": "src/a.ts",
+                "source": "import { db } from './db/q.js';\ndb.query(1);",
+                "edges": {
+                  "./db/q.js": "src/db/q.ts"
+                }
+              }
+            ]
+          }
+        }
+      }
+    }
+  },
+  "tree": {
+    "src/": {
+      "layout": "open",
+      "children": {}
+    }
+  }
+}

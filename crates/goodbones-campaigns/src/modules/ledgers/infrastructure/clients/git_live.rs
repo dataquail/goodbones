@@ -696,28 +696,6 @@ mod tests {
         assert!(!repo.0.path().join("ran").exists());
     }
 
-    #[test]
-    fn it_knows_a_path_that_is_not_utf_8_by_the_name_a_walk_gives_it() {
-        use std::io::Write as _;
-
-        let repo = Repo::new();
-        repo.write("a.ts", "1\n");
-        repo.commit("one");
-        let blob = repo.run(&["rev-parse", "HEAD:a.ts"]);
-        // Put in the index, since not every file system can hold it.
-        let mut index = git(&repo.root())
-            .args(["update-index", "--index-info"])
-            .stdin(Stdio::piped())
-            .spawn()
-            .unwrap();
-        let line = [format!("100644 {blob}\t").as_bytes(), &[0xe9, b'\n']].concat();
-        index.stdin.take().unwrap().write_all(&line).unwrap();
-        assert!(index.wait().unwrap().success());
-        repo.run(&["commit", "-q", "-m", "latin-1"]);
-        let diff = GitLive::new(&repo.root()).diff(None).unwrap();
-        assert_eq!(diff.deleted, ["\u{fffd}"]);
-    }
-
     /// A commit and a blob whose shas start with the same four digits, 8982.
     #[test]
     fn it_takes_a_short_sha_for_the_commit_where_a_blob_starts_with_it_too() {

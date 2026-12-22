@@ -215,6 +215,29 @@ mod tests {
     }
 
     #[test]
+    fn several_files_are_one_report() {
+        let root = tempfile::tempdir().expect("a temporary folder");
+        for (name, line) in [
+            ("one.txt", "src/d.ts(1,1): error TS1: x\n"),
+            ("two.txt", "src/d.ts(9,1): error TS2: y\n"),
+        ] {
+            std::fs::write(root.path().join(name), line).expect("the report is written");
+        }
+        let source = ReportSourceLive::new(&root.path().to_string_lossy());
+        let spec = ReportSpec {
+            command: None,
+            file: Some(vec!["one.txt".to_owned(), "two.txt".to_owned()]),
+            format: "tsc".to_owned(),
+            pattern: None,
+        };
+        let found = source
+            .diagnostics_of(&spec, "src/d.ts")
+            .expect("both files are read");
+        let codes: Vec<&str> = found.iter().map(|one| one.code.as_str()).collect();
+        assert_eq!(codes, ["TS1", "TS2"]);
+    }
+
+    #[test]
     fn several_commands_are_one_report_and_each_runs_once() {
         let root = tempfile::tempdir().expect("a temporary folder");
         let source = ReportSourceLive::new(&root.path().to_string_lossy());

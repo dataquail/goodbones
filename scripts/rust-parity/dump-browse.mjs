@@ -180,7 +180,7 @@ const overlapping = [
   ["a root given twice", ["src", "src"]],
 ].map(([name, roots]) => ({ ...everyNode, name, roots }));
 
-// Only the nudge weighs work done ahead of the plan, but the page loads the same manifest.
+// Only the nudge weighs work done ahead of the plan, and a phase's own word on a touch, but the page loads the same manifest.
 const ahead = {
   name: "an objective with its own onAhead",
   roots: ["src"],
@@ -197,8 +197,8 @@ campaigns:
     scope: ["src/**"]
     onAhead: ratchet
     phases:
-      - { id: fenced, intent: "Fenced off.", attested: true }
-      - { id: ported, objectives: [port-it, no-todo] }
+      - { id: fenced, intent: "Fenced off.", attested: true, onTouch: advise }
+      - { id: ported, objectives: [port-it, no-todo], onTouch: paydown }
     objectives:
       port-it:
         holdout: file

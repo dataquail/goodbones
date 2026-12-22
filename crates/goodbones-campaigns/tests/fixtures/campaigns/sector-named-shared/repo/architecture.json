@@ -1,0 +1,48 @@
+{
+  "resolve": {
+    "scopes": [
+      {
+        "files": "",
+        "language": "typescript",
+        "options": {
+          "tsconfig": "tsconfig.json"
+        }
+      }
+    ],
+    "unresolved": "off"
+  },
+  "campaigns": {
+    "free": {
+      "scope": [
+        "src/**"
+      ],
+      "perimeter": {
+        "marker": "src/*/context.ts"
+      },
+      "objectives": {
+        "no-todo": {
+          "holdout": "file",
+          "match": {
+            "content": {
+              "regex": "TODO"
+            }
+          },
+          "probes": {
+            "fires": [
+              {
+                "path": "src/a.ts",
+                "source": "// TODO"
+              }
+            ]
+          }
+        }
+      }
+    }
+  },
+  "tree": {
+    "src/": {
+      "layout": "open",
+      "children": {}
+    }
+  }
+}

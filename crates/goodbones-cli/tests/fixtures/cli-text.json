@@ -1317,5 +1317,96 @@
         "wrote": {}
       }
     ]
+  },
+  {
+    "name": "a manifest named by the environment",
+    "steps": [
+      {
+        "files": {
+          "architecture.config.mjs": "export default {\"resolve\":{\"scopes\":[{\"files\":\"\",\"language\":\"typescript\",\"options\":{\"tsconfig\":\"tsconfig.json\"}}],\"unresolved\":\"off\"},\"baseline\":\".architecture-baseline.json\",\"graph\":{\"cycles\":[{\"name\":\"no-cycles\",\"message\":\"These files import each other.\",\"within\":\"lib/**\"}]},\"exports\":[{\"name\":\"no-factories\",\"message\":\"A factory is built at a composition root.\",\"module\":\"lib/**\",\"symbols\":[\"makeBus\"]}],\"tree\":{\"src/\":{\"message\":\"src/ admits a port and a view.\",\"imports\":{\"message\":\"src/ may reach only itself.\",\"allow\":[\"src/**\"]},\"children\":{\"*.repository.ts\":{\"message\":\"A port needs its adapter.\",\"requires\":[\"{base}-live.ts\"],\"members\":[{\"message\":\"Port method \\\"{name}\\\" is not in the vocabulary.\",\"subject\":\"members\",\"declares\":[\"type\",\"interface\"],\"in\":\"*RepositoryShape\",\"allow\":[\"findOne\"]}]},\"*.view.tsx\":{\"surface\":[{\"message\":\"A view exports nothing named.\",\"kinds\":[\"named\"]}],\"members\":[{\"message\":\"`{name}` puts state in the View.\",\"subject\":\"calls\",\"match\":\"use[A-Z]*\",\"allow\":[\"useAtomValue\"]}]},\"ghost/\":{\"layout\":\"open\",\"imports\":{\"message\":\"ghost/ may reach lib/.\",\"allow\":[\"lib/**\"]},\"children\":{}}}}}};\n",
+          "etc/forms.ts": "import whole, { a as b } from \"../lib/a.ts\";\nimport * as all from \"../lib/b.ts\";\nimport type { T } from \"nowhere\";\nexport * from \"../lib/bus.ts\";\nexport default class Forms {\n  run() {\n    all.go(whole, b);\n  }\n}\n",
+          "etc/stray.ts": "export const stray = 1;\n",
+          "lib/a.ts": "import \"./b.ts\";\nexport const a = 1;\n",
+          "lib/b.ts": "import \"./a.ts\";\nexport const b = 1;\n",
+          "lib/bus.ts": "export const makeBus = 1;\n",
+          "src/thing.repository.ts": "import { makeBus } from \"../lib/bus.ts\";\nexport type ThingRepositoryShape = { findOneById: () => void };\nexport const x = makeBus;\n",
+          "src/thing.view.tsx": "export const V = () => useState(0);\n",
+          "tsconfig.json": "{}\n"
+        },
+        "now": "2026-09-01T00:00:00Z",
+        "env": {
+          "ARCHITECTURE_CONFIG": "architecture.config.mjs"
+        },
+        "args": [
+          "migrate"
+        ],
+        "status": 0,
+        "stdout": "wrote architecture.yaml from architecture.config.mjs.\n\nComments were not carried over; port the ones worth keeping by hand.\nThen delete architecture.config.mjs: a repository with two manifests is refused.\n",
+        "stderr": "",
+        "wrote": {
+          "architecture.yaml": "# yaml-language-server: $schema=https://dataquail.github.io/goodbones/schema/architecture.schema.json\n\nresolve:\n  scopes:\n    - files: \"\"\n      language: typescript\n      options:\n        tsconfig: tsconfig.json\n  unresolved: off\nbaseline: .architecture-baseline.json\ngraph:\n  cycles:\n    - name: no-cycles\n      message: These files import each other.\n      within: lib/**\nexports:\n  - name: no-factories\n    message: A factory is built at a composition root.\n    module: lib/**\n    symbols:\n      - makeBus\ntree:\n  src/:\n    message: src/ admits a port and a view.\n    imports:\n      message: src/ may reach only itself.\n      allow:\n        - src/**\n    children:\n      \"*.repository.ts\":\n        message: A port needs its adapter.\n        requires:\n          - \"{base}-live.ts\"\n        members:\n          - message: Port method \"{name}\" is not in the vocabulary.\n            subject: members\n            declares:\n              - type\n              - interface\n            in: \"*RepositoryShape\"\n            allow:\n              - findOne\n      \"*.view.tsx\":\n        surface:\n          - message: A view exports nothing named.\n            kinds:\n              - named\n        members:\n          - message: \"`{name}` puts state in the View.\"\n            subject: calls\n            match: use[A-Z]*\n            allow:\n              - useAtomValue\n      ghost/:\n        layout: open\n        imports:\n          message: ghost/ may reach lib/.\n          allow:\n            - lib/**\n        children: {}\n"
+        }
+      },
+      {
+        "files": {
+          "architecture.yaml": "resolve:\n  scopes:\n    - files: \"\"\n      language: typescript\n      options:\n        tsconfig: tsconfig.json\n  unresolved: off\ntree: {}\n"
+        },
+        "now": "2026-09-01T00:00:00Z",
+        "env": {
+          "ARCHITECTURE_CONFIG": "architecture.config.mjs"
+        },
+        "args": [
+          "migrate"
+        ],
+        "status": 1,
+        "stdout": "",
+        "stderr": "\narchitecture.yaml already exists; `migrate` does not overwrite it.\n",
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "env": {
+          "ARCHITECTURE_CONFIG": "architecture.yaml"
+        },
+        "args": [
+          "check",
+          "src"
+        ],
+        "status": 0,
+        "stdout": "\n2 files, 0 violations\n",
+        "stderr": "",
+        "wrote": {}
+      },
+      {
+        "files": {
+          "architecture.toml": "",
+          "architecture.config.mjs": null,
+          "architecture.yaml": null
+        },
+        "now": "2026-09-01T00:00:00Z",
+        "env": {
+          "ARCHITECTURE_CONFIG": "architecture.toml"
+        },
+        "args": [
+          "check",
+          "src"
+        ],
+        "status": 1,
+        "stdout": "",
+        "stderr": "\nConfigInvalid: <repo>/architecture.toml: a manifest is a .yaml, .yml or .json file, or a .mjs/.js module — not \"architecture.toml\".\n",
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "check",
+          "src"
+        ],
+        "status": 1,
+        "stdout": "",
+        "stderr": "\nConfigInvalid: <repo>: no architecture manifest found. Looked for architecture.yaml, architecture.yml, architecture.json, architecture.config.mjs in this directory; `architecture init` writes a starter architecture.yaml.\n",
+        "wrote": {}
+      }
+    ]
   }
 ]

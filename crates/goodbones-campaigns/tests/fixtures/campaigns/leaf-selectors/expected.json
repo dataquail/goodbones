@@ -1,0 +1,679 @@
+{
+  "load": {
+    "ok": true
+  },
+  "lowered": [
+    {
+      "name": "campaign/selectors",
+      "id": "selectors",
+      "scope": [
+        "^src(/.*)?"
+      ],
+      "extensions": [],
+      "phases": [],
+      "objectives": [
+        {
+          "name": "campaign/selectors/re-exports",
+          "id": "re-exports",
+          "campaign": "selectors",
+          "message": "re-exports (selectors)",
+          "holdout": "declaration",
+          "match": {
+            "exports": {
+              "reexport": true
+            }
+          },
+          "probes": {
+            "fires": [
+              {
+                "path": "src/a.ts",
+                "source": "export { a } from './b.js';"
+              }
+            ],
+            "ignores": []
+          }
+        },
+        {
+          "name": "campaign/selectors/own-exports",
+          "id": "own-exports",
+          "campaign": "selectors",
+          "message": "own-exports (selectors)",
+          "holdout": "declaration",
+          "match": {
+            "exports": {
+              "reexport": false
+            }
+          },
+          "probes": {
+            "fires": [
+              {
+                "path": "src/a.ts",
+                "source": "export const a = 1;"
+              }
+            ],
+            "ignores": []
+          }
+        },
+        {
+          "name": "campaign/selectors/ports-only",
+          "id": "ports-only",
+          "campaign": "selectors",
+          "message": "ports-only (selectors)",
+          "holdout": "declaration",
+          "match": {
+            "members": {
+              "subject": "members",
+              "in": [
+                "^[^/]*Port$"
+              ]
+            }
+          },
+          "probes": {
+            "fires": [
+              {
+                "path": "src/a.ts",
+                "source": "export interface APort { run(): void }"
+              }
+            ],
+            "ignores": []
+          }
+        },
+        {
+          "name": "campaign/selectors/interfaces-only",
+          "id": "interfaces-only",
+          "campaign": "selectors",
+          "message": "interfaces-only (selectors)",
+          "holdout": "declaration",
+          "match": {
+            "members": {
+              "subject": "members",
+              "declares": [
+                "interface"
+              ]
+            }
+          },
+          "probes": {
+            "fires": [
+              {
+                "path": "src/a.ts",
+                "source": "export interface A { run(): void }"
+              }
+            ],
+            "ignores": []
+          }
+        },
+        {
+          "name": "campaign/selectors/through-db",
+          "id": "through-db",
+          "campaign": "selectors",
+          "message": "through-db (selectors)",
+          "holdout": "match",
+          "match": {
+            "syntax": {
+              "rule": {
+                "pattern": "$DB.query($$$)"
+              },
+              "where": {
+                "DB": {
+                  "binding": {
+                    "resolves": "^src/db(/.*)?",
+                    "member": [
+                      "db"
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          "probes": {
+            "fires": [
+              {
+                "path": "src/a.ts",
+                "source": "import { db } from './db/q.js';\ndb.query(1);",
+                "edges": {
+                  "./db/q.js": "src/db/q.ts"
+                }
+              }
+            ],
+            "ignores": []
+          }
+        },
+        {
+          "name": "campaign/selectors/through-anything-of-db",
+          "id": "through-anything-of-db",
+          "campaign": "selectors",
+          "message": "through-anything-of-db (selectors)",
+          "holdout": "match",
+          "match": {
+            "syntax": {
+              "rule": {
+                "pattern": "$DB.query($$$)"
+              },
+              "where": {
+                "DB": {
+                  "binding": {
+                    "resolves": "^src/db(/.*)?"
+                  }
+                }
+              }
+            }
+          },
+          "probes": {
+            "fires": [
+              {
+                "path": "src/a.ts",
+                "source": "import { db } from './db/q.js';\ndb.query(1);",
+                "edges": {
+                  "./db/q.js": "src/db/q.ts"
+                }
+              }
+            ],
+            "ignores": []
+          }
+        }
+      ],
+      "onComplete": "keep"
+    }
+  ],
+  "campaigns": [
+    {
+      "id": "selectors",
+      "files": [
+        "src/db/q.ts",
+        "src/exports.ts",
+        "src/own.ts",
+        "src/ports.ts",
+        "src/uses.ts"
+      ],
+      "objectives": {
+        "re-exports": {
+          "src/db/q.ts": {
+            "hits": [],
+            "explain": [
+              {
+                "term": "exports",
+                "answer": false,
+                "count": 0
+              }
+            ]
+          },
+          "src/exports.ts": {
+            "hits": [
+              {
+                "subject": "own",
+                "range": null
+              }
+            ],
+            "explain": [
+              {
+                "term": "exports",
+                "answer": true,
+                "count": 1
+              }
+            ]
+          },
+          "src/own.ts": {
+            "hits": [],
+            "explain": [
+              {
+                "term": "exports",
+                "answer": false,
+                "count": 0
+              }
+            ]
+          },
+          "src/ports.ts": {
+            "hits": [],
+            "explain": [
+              {
+                "term": "exports",
+                "answer": false,
+                "count": 0
+              }
+            ]
+          },
+          "src/uses.ts": {
+            "hits": [],
+            "explain": [
+              {
+                "term": "exports",
+                "answer": false,
+                "count": 0
+              }
+            ]
+          }
+        },
+        "own-exports": {
+          "src/db/q.ts": {
+            "hits": [
+              {
+                "subject": "db",
+                "range": null
+              },
+              {
+                "subject": "other",
+                "range": null
+              }
+            ],
+            "explain": [
+              {
+                "term": "exports",
+                "answer": true,
+                "count": 2
+              }
+            ]
+          },
+          "src/exports.ts": {
+            "hits": [
+              {
+                "subject": "default",
+                "range": null
+              },
+              {
+                "subject": "local",
+                "range": null
+              }
+            ],
+            "explain": [
+              {
+                "term": "exports",
+                "answer": true,
+                "count": 2
+              }
+            ]
+          },
+          "src/own.ts": {
+            "hits": [
+              {
+                "subject": "own",
+                "range": null
+              }
+            ],
+            "explain": [
+              {
+                "term": "exports",
+                "answer": true,
+                "count": 1
+              }
+            ]
+          },
+          "src/ports.ts": {
+            "hits": [
+              {
+                "subject": "BusPort",
+                "range": null
+              },
+              {
+                "subject": "LogPort",
+                "range": null
+              },
+              {
+                "subject": "Plain",
+                "range": null
+              },
+              {
+                "subject": "StorePort",
+                "range": null
+              }
+            ],
+            "explain": [
+              {
+                "term": "exports",
+                "answer": true,
+                "count": 4
+              }
+            ]
+          },
+          "src/uses.ts": {
+            "hits": [],
+            "explain": [
+              {
+                "term": "exports",
+                "answer": false,
+                "count": 0
+              }
+            ]
+          }
+        },
+        "ports-only": {
+          "src/db/q.ts": {
+            "hits": [],
+            "explain": [
+              {
+                "term": "members (members)",
+                "answer": false,
+                "count": 0
+              }
+            ]
+          },
+          "src/exports.ts": {
+            "hits": [],
+            "explain": [
+              {
+                "term": "members (members)",
+                "answer": false,
+                "count": 0
+              }
+            ]
+          },
+          "src/own.ts": {
+            "hits": [],
+            "explain": [
+              {
+                "term": "members (members)",
+                "answer": false,
+                "count": 0
+              }
+            ]
+          },
+          "src/ports.ts": {
+            "hits": [
+              {
+                "subject": "BusPort",
+                "range": null
+              },
+              {
+                "subject": "LogPort",
+                "range": null
+              },
+              {
+                "subject": "StorePort",
+                "range": null
+              }
+            ],
+            "explain": [
+              {
+                "term": "members (members)",
+                "answer": true,
+                "count": 3
+              }
+            ]
+          },
+          "src/uses.ts": {
+            "hits": [],
+            "explain": [
+              {
+                "term": "members (members)",
+                "answer": false,
+                "count": 0
+              }
+            ]
+          }
+        },
+        "interfaces-only": {
+          "src/db/q.ts": {
+            "hits": [],
+            "explain": [
+              {
+                "term": "members (members)",
+                "answer": false,
+                "count": 0
+              }
+            ]
+          },
+          "src/exports.ts": {
+            "hits": [],
+            "explain": [
+              {
+                "term": "members (members)",
+                "answer": false,
+                "count": 0
+              }
+            ]
+          },
+          "src/own.ts": {
+            "hits": [],
+            "explain": [
+              {
+                "term": "members (members)",
+                "answer": false,
+                "count": 0
+              }
+            ]
+          },
+          "src/ports.ts": {
+            "hits": [
+              {
+                "subject": "BusPort",
+                "range": null
+              },
+              {
+                "subject": "Plain",
+                "range": null
+              }
+            ],
+            "explain": [
+              {
+                "term": "members (members)",
+                "answer": true,
+                "count": 2
+              }
+            ]
+          },
+          "src/uses.ts": {
+            "hits": [],
+            "explain": [
+              {
+                "term": "members (members)",
+                "answer": false,
+                "count": 0
+              }
+            ]
+          }
+        },
+        "through-db": {
+          "src/db/q.ts": {
+            "hits": [],
+            "explain": [
+              {
+                "term": "syntax {\"pattern\":\"$DB.query($$$)\"}",
+                "answer": false,
+                "count": 0
+              }
+            ]
+          },
+          "src/exports.ts": {
+            "hits": [],
+            "explain": [
+              {
+                "term": "syntax {\"pattern\":\"$DB.query($$$)\"}",
+                "answer": false,
+                "count": 0
+              }
+            ]
+          },
+          "src/own.ts": {
+            "hits": [],
+            "explain": [
+              {
+                "term": "syntax {\"pattern\":\"$DB.query($$$)\"}",
+                "answer": false,
+                "count": 0
+              }
+            ]
+          },
+          "src/ports.ts": {
+            "hits": [],
+            "explain": [
+              {
+                "term": "syntax {\"pattern\":\"$DB.query($$$)\"}",
+                "answer": false,
+                "count": 0
+              }
+            ]
+          },
+          "src/uses.ts": {
+            "hits": [
+              {
+                "subject": "#7cfcc3fa",
+                "range": {
+                  "start": {
+                    "line": 4,
+                    "column": 0
+                  },
+                  "end": {
+                    "line": 4,
+                    "column": 15
+                  }
+                }
+              },
+              {
+                "subject": "#c342a169",
+                "range": {
+                  "start": {
+                    "line": 2,
+                    "column": 0
+                  },
+                  "end": {
+                    "line": 2,
+                    "column": 11
+                  }
+                }
+              }
+            ],
+            "explain": [
+              {
+                "term": "syntax {\"pattern\":\"$DB.query($$$)\"}",
+                "answer": true,
+                "count": 2
+              }
+            ]
+          }
+        },
+        "through-anything-of-db": {
+          "src/db/q.ts": {
+            "hits": [],
+            "explain": [
+              {
+                "term": "syntax {\"pattern\":\"$DB.query($$$)\"}",
+                "answer": false,
+                "count": 0
+              }
+            ]
+          },
+          "src/exports.ts": {
+            "hits": [],
+            "explain": [
+              {
+                "term": "syntax {\"pattern\":\"$DB.query($$$)\"}",
+                "answer": false,
+                "count": 0
+              }
+            ]
+          },
+          "src/own.ts": {
+            "hits": [],
+            "explain": [
+              {
+                "term": "syntax {\"pattern\":\"$DB.query($$$)\"}",
+                "answer": false,
+                "count": 0
+              }
+            ]
+          },
+          "src/ports.ts": {
+            "hits": [],
+            "explain": [
+              {
+                "term": "syntax {\"pattern\":\"$DB.query($$$)\"}",
+                "answer": false,
+                "count": 0
+              }
+            ]
+          },
+          "src/uses.ts": {
+            "hits": [
+              {
+                "subject": "#4dd6066c",
+                "range": {
+                  "start": {
+                    "line": 3,
+                    "column": 0
+                  },
+                  "end": {
+                    "line": 3,
+                    "column": 14
+                  }
+                }
+              },
+              {
+                "subject": "#7cfcc3fa",
+                "range": {
+                  "start": {
+                    "line": 4,
+                    "column": 0
+                  },
+                  "end": {
+                    "line": 4,
+                    "column": 15
+                  }
+                }
+              },
+              {
+                "subject": "#c342a169",
+                "range": {
+                  "start": {
+                    "line": 2,
+                    "column": 0
+                  },
+                  "end": {
+                    "line": 2,
+                    "column": 11
+                  }
+                }
+              },
+              {
+                "subject": "#fa76c11d",
+                "range": {
+                  "start": {
+                    "line": 5,
+                    "column": 0
+                  },
+                  "end": {
+                    "line": 5,
+                    "column": 18
+                  }
+                }
+              }
+            ],
+            "explain": [
+              {
+                "term": "syntax {\"pattern\":\"$DB.query($$$)\"}",
+                "answer": true,
+                "count": 4
+              }
+            ]
+          }
+        }
+      },
+      "sectors": [
+        {
+          "name": "scope",
+          "roots": [
+            ""
+          ],
+          "files": [
+            "src/db/q.ts",
+            "src/exports.ts",
+            "src/own.ts",
+            "src/ports.ts",
+            "src/uses.ts"
+          ],
+          "marker": null,
+          "declaration": null,
+          "unmatchedOwns": null
+        }
+      ],
+      "legacy": [],
+      "shared": [],
+      "drift": [],
+      "sectorOf": {
+        "src/db/q.ts": "scope",
+        "src/exports.ts": "scope",
+        "src/own.ts": "scope",
+        "src/ports.ts": "scope",
+        "src/uses.ts": "scope"
+      }
+    }
+  ]
+}

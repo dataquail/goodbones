@@ -311,4 +311,21 @@ scenario(
   },
 );
 
+scenario(
+  "a manifest named by the environment",
+  { "architecture.config.mjs": `export default ${JSON.stringify(POLICY)};\n`, ...SOURCES },
+  ({ run, runIn, write }) => {
+    const module = { ARCHITECTURE_CONFIG: "architecture.config.mjs" };
+    runIn(module, "migrate");
+    // Edited by hand since, so a second `migrate` would lose the edit.
+    write({ "architecture.yaml": { resolve: RESOLVE, tree: {} } });
+    runIn(module, "migrate");
+    runIn({ ARCHITECTURE_CONFIG: "architecture.yaml" }, "check", "src");
+    write({ "architecture.toml": "", "architecture.yaml": null, "architecture.config.mjs": null });
+    runIn({ ARCHITECTURE_CONFIG: "architecture.toml" }, "check", "src");
+    run("check", "src");
+  },
+  { refused: true },
+);
+
 finish("../../../goodbones-cli/tests/fixtures/cli-text.json");

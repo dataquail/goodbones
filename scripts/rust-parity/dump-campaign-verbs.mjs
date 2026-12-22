@@ -551,4 +551,65 @@ scenario(
   },
 );
 
+scenario(
+  "a file two declarations' sectors share, and a ratio over nothing",
+  {
+    "architecture.yaml": manifest({
+      classes: campaign(
+        {
+          "no-todo": {
+            holdout: "file",
+            match: { content: { regex: "TODO" } },
+            probes: { fires: [{ path: "src/a.ts", source: "// TODO" }] },
+          },
+        },
+        {
+          perimeter: {
+            match: { exports: { declares: ["class"] } },
+            holdout: "declaration",
+            probes: { fires: [{ path: "src/a.ts", source: "export class A {}" }] },
+          },
+        },
+      ),
+      density: campaign(
+        {
+          any: {
+            measure: {
+              ratio: {
+                of: { report: { file: ["any.txt"], format: "tsc" } },
+                per: { lines: true },
+                scale: 1000,
+              },
+            },
+            direction: "down",
+            probes: {
+              fires: [
+                {
+                  path: "src/a.ts",
+                  source: "a\n",
+                  report: [{ line: 1, column: 1, code: "TS7006", message: "any" }],
+                },
+              ],
+            },
+          },
+        },
+        { perimeter: { glob: ["src/*/"] } },
+      ),
+    }),
+    "any.txt": "src/full/b.ts(1,1): error TS7006: any\nsrc/full/b.ts(1,5): error TS7006: any\n",
+    // Two sectors in one file, so what is of the whole file is neither's; one, and it is that one's.
+    "src/pair.ts": "// TODO\nexport class A {}\nexport class B {}\n",
+    "src/single.ts": "// TODO\nexport class C {}\n",
+    "src/full/a.ts": lines(4),
+    "src/full/b.ts": lines(1),
+    "src/void/a.ts": "",
+  },
+  ({ run }) => {
+    run("objectives", "clear", "src");
+    run("campaigns", "src");
+    run("campaigns", "--json", "src");
+    run("check", "src");
+  },
+);
+
 finish("campaign-verbs.json");

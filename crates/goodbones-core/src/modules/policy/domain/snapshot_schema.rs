@@ -26,18 +26,6 @@ pub fn snapshot_json_schema() -> Value {
     )
 }
 
-/// The kinds a violation carries.
-const KINDS: &[&str] = &[
-    ViolationKind::Import.as_str(),
-    ViolationKind::Export.as_str(),
-    ViolationKind::Structure.as_str(),
-    ViolationKind::Member.as_str(),
-    ViolationKind::Surface.as_str(),
-    ViolationKind::Graph.as_str(),
-    ViolationKind::Campaign.as_str(),
-    ViolationKind::Cargo.as_str(),
-];
-
 fn array(item: Schema) -> Schema {
     Schema::Array(Box::new(item))
 }
@@ -176,7 +164,7 @@ fn violation() -> Schema {
                 Schema::String,
             ),
         ),
-        required("kind", Schema::Literals(KINDS)),
+        required("kind", Schema::Literals(ViolationKind::WORDS)),
         required(
             "ruleName",
             described(

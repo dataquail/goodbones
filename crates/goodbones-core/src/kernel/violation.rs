@@ -18,20 +18,33 @@ pub enum ViolationKind {
     Cargo,
 }
 
-impl ViolationKind {
-    /// The word a fingerprint and `--json` write.
-    pub const fn as_str(self) -> &'static str {
-        match self {
-            Self::Import => "import",
-            Self::Export => "export",
-            Self::Structure => "structure",
-            Self::Member => "member",
-            Self::Surface => "surface",
-            Self::Graph => "graph",
-            Self::Campaign => "campaign",
-            Self::Cargo => "cargo",
+/// The word each kind is written as, once: the match over the kinds and the list of their words
+/// are made of the same lines, so a kind left out of the list does not compile.
+macro_rules! words {
+    ($($kind:ident => $word:literal),+ $(,)?) => {
+        impl ViolationKind {
+            /// Every kind's word, which is what the published schema of a report admits.
+            pub const WORDS: &'static [&'static str] = &[$($word),+];
+
+            /// The word a fingerprint and `--json` write.
+            pub const fn as_str(self) -> &'static str {
+                match self {
+                    $(Self::$kind => $word),+
+                }
+            }
         }
-    }
+    };
+}
+
+words! {
+    Import => "import",
+    Export => "export",
+    Structure => "structure",
+    Member => "member",
+    Surface => "surface",
+    Graph => "graph",
+    Campaign => "campaign",
+    Cargo => "cargo",
 }
 
 /// One broken rule, in one file. Serialised as the TypeScript engine's `Violation`, with
@@ -137,6 +150,15 @@ mod tests {
             message: "`{name}` is not camelCase, and neither is {name}.".to_owned(),
             file: "packages/core/src/ports/a.ts".to_owned(),
             subject: subject.map(ToOwned::to_owned),
+        }
+    }
+
+    #[test]
+    fn a_kind_is_printed_as_its_word() {
+        for word in ViolationKind::WORDS {
+            let kind: ViolationKind = serde_json::from_value(serde_json::json!(word)).unwrap();
+            assert_eq!(kind.as_str(), *word);
+            assert_eq!(serde_json::to_value(kind).unwrap(), serde_json::json!(word));
         }
     }
 

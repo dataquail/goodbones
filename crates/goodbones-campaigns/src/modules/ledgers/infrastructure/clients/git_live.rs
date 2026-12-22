@@ -14,7 +14,7 @@ use goodbones_core::kernel::js_text::decode_text;
 use goodbones_core::kernel::js_text::is_js_whitespace;
 use goodbones_core::ports::file_system::{FileSystem, ReadError};
 
-use super::git_process::{DIFF, git};
+use super::git_process::{DIFF, LOG, git};
 use crate::modules::ledgers::domain::git::{Commit, Diff, Unreadable, path_of};
 use crate::modules::ledgers::domain::ports::clients::{GitClient, GitFailed, MaterializedTree};
 
@@ -241,13 +241,13 @@ impl GitClient for GitLive {
             .map(|since| self.commit_of(since))
             .transpose()?
             .map(|since| format!("{since}..HEAD"));
-        let mut args = vec![
-            "log",
+        let mut args = LOG.to_vec();
+        args.extend([
             "--relative",
             "--reverse",
             "--format=%x00%H%x09%aI%x09%s",
             "--name-only",
-        ];
+        ]);
         args.extend(range.as_deref());
         args.push("--");
         args.extend(paths.iter().map(String::as_str));
@@ -914,6 +914,84 @@ mod tests {
         repo.write(".gitmodules", &modules("\tignore = all\n"));
         repo.run(&["commit", "-q", "-m", "ignored", ".gitmodules"]);
         sees_it(".gitmodules");
+    }
+
+    #[test]
+    fn it_reads_one_log_whatever_git_is_set_to() {
+        let repo = Repo::new();
+        repo.write("ledgers/x.json", "{}\n");
+        repo.commit("first");
+        repo.write("ledgers/a.json", "{\"a\":\"moved whole\"}\n");
+        repo.write("ledgers/b.json", "{}\n");
+        repo.commit("café");
+        repo.run(&["mv", "ledgers/a.json", "ledgers/c.json"]);
+        repo.write("ledgers/x.json", "{\"x\":2}\n");
+        repo.run(&["add", "-A"]);
+        let order = repo.0.path().join("order");
+        std::fs::write(&order, "ledgers/x.json\n").unwrap();
+
+        // The last commit is signed with a key made for the test, so that `log.showSignature` has
+        // a signature to show. Where that cannot be done (no ssh-keygen, or a git older than 2.34,
+        // which signs with no ssh key) the commit is left unsigned and that setting is read over a
+        // log with no signature in it.
+        let keys = tempfile::tempdir().unwrap();
+        let key = keys.path().join("key");
+        let made = Command::new("ssh-keygen")
+            .args(["-q", "-t", "ed25519", "-N", "", "-C", "", "-f"])
+            .arg(&key)
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status()
+            .is_ok_and(|status| status.success());
+        let signed = made && {
+            let signers = keys.path().join("allowed");
+            let public = std::fs::read_to_string(key.with_extension("pub")).unwrap();
+            std::fs::write(&signers, format!("me@example.com {}\n", public.trim())).unwrap();
+            repo.run(&["config", "gpg.format", "ssh"]);
+            repo.run(&["config", "user.signingkey", &key.to_string_lossy()]);
+            let signers = signers.to_string_lossy();
+            repo.run(&["config", "gpg.ssh.allowedSignersFile", &signers]);
+            git(&repo.root())
+                .args(["-c", "user.name=me", "-c", "user.email=me@example.com"])
+                .args(["commit", "-q", "-S", "-m", "signed"])
+                .stdout(Stdio::null())
+                .status()
+                .is_ok_and(|status| status.success())
+        };
+        if signed {
+            assert_eq!(repo.run(&["log", "-1", "--format=%G?"]), "G");
+        } else {
+            repo.run(&["commit", "-q", "-m", "signed"]);
+        }
+
+        let live = GitLive::new(&repo.root());
+        let plain = live
+            .commits_touching(&["ledgers".to_owned()], None)
+            .unwrap();
+        let read: Vec<_> = plain
+            .iter()
+            .map(|one| (one.subject.as_str(), one.files.join(" ")))
+            .collect();
+        assert_eq!(
+            read,
+            [
+                ("first", "ledgers/x.json".to_owned()),
+                ("café", "ledgers/a.json ledgers/b.json".to_owned()),
+                ("signed", "ledgers/c.json ledgers/x.json".to_owned()),
+            ]
+        );
+        for (key, value) in [
+            ("log.showRoot", "false"),
+            ("log.showSignature", "true"),
+            ("i18n.logOutputEncoding", "ISO-8859-1"),
+            ("diff.renames", "false"),
+            ("diff.orderFile", &order.to_string_lossy()),
+        ] {
+            repo.run(&["config", key, value]);
+            let read = live.commits_touching(&["ledgers".to_owned()], None);
+            assert_eq!(read.as_ref(), Ok(&plain), "{key}={value}");
+            repo.run(&["config", "--unset", key]);
+        }
     }
 
     #[test]

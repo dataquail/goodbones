@@ -225,7 +225,7 @@
     "packages/campaigns/src/modules/ledgers/infrastructure/clients/git.client-live": {
       "entered": "2026-10-25T14:51:01.887Z",
       "initial": 203,
-      "recorded": 556,
+      "recorded": 571,
       "improved": 0,
       "closed": null,
       "lastImproved": "2026-10-25T14:51:01.887Z"
@@ -455,6 +455,14 @@
       "from": 42,
       "to": 43,
       "reason": "a base tree with no manifest is a base with no campaigns (#232)"
+    },
+    {
+      "sector": "packages/campaigns/src/modules/ledgers/infrastructure/clients/git.client-live",
+      "at": "2026-12-22T16:49:41.866Z",
+      "by": "zweidenbach@gmail.com",
+      "from": 556,
+      "to": 571,
+      "reason": "The settings that change what git log prints, its rename detection and its file order pinned on the log, as the diff's are, so history reads one log whatever git is set to (#239)."
     }
   ]
 }

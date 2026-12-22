@@ -511,7 +511,6 @@ fn alike(a: &Profile, b: &Profile) -> bool {
     for one in &b.stereotypes {
         add_unique(&mut union, one.clone());
     }
-    #[allow(clippy::cast_precision_loss)]
     let ratio = intersect(&a.stereotypes, &b.stereotypes).len() as f64 / union.len() as f64;
     !union.is_empty() && ratio >= 0.5
 }
@@ -552,10 +551,6 @@ pub fn singular_of(plural: &str) -> String {
 }
 
 fn groups_of(members: &[(String, Profile)], collation: &Collation) -> Vec<Vec<String>> {
-    let mut parent: HashMap<&str, &str> = members
-        .iter()
-        .map(|(name, _)| (name.as_str(), name.as_str()))
-        .collect();
     fn find<'a>(parent: &HashMap<&'a str, &'a str>, name: &'a str) -> &'a str {
         let mut at = name;
         while let Some(next) = parent.get(at).filter(|next| **next != at) {
@@ -563,6 +558,10 @@ fn groups_of(members: &[(String, Profile)], collation: &Collation) -> Vec<Vec<St
         }
         at
     }
+    let mut parent: HashMap<&str, &str> = members
+        .iter()
+        .map(|(name, _)| (name.as_str(), name.as_str()))
+        .collect();
     for (i, (a, profile_a)) in members.iter().enumerate() {
         for (b, profile_b) in members.iter().skip(i + 1) {
             if alike(profile_a, profile_b) {
@@ -695,7 +694,7 @@ pub fn candidates_of(
             a.members.first().map_or("", String::as_str),
             b.members.first().map_or("", String::as_str),
         ),
-        other => other,
+        other @ (Ordering::Less | Ordering::Greater) => other,
     });
     candidates
 }
@@ -763,18 +762,16 @@ fn collapse(node: &mut Node<'_>) {
 // Emitting.
 
 fn shorten_with(aliases: Option<&Object>) -> impl Fn(&str) -> String {
-    let mut entries: Vec<(String, String)> = aliases
-        .map(|aliases| {
-            aliases
-                .iter()
-                .filter_map(|(alias, target)| {
-                    target
-                        .as_str()
-                        .map(|target| (alias.clone(), target.to_owned()))
-                })
-                .collect()
-        })
-        .unwrap_or_default();
+    let mut entries: Vec<(String, String)> = aliases.map_or_default(|aliases| {
+        aliases
+            .iter()
+            .filter_map(|(alias, target)| {
+                target
+                    .as_str()
+                    .map(|target| (alias.clone(), target.to_owned()))
+            })
+            .collect()
+    });
     entries.sort_by_key(|(_, target)| std::cmp::Reverse(utf16_length(target)));
     move |p: &str| {
         for (alias, target) in &entries {
@@ -801,7 +798,6 @@ fn strings(values: Vec<String>) -> Value {
     Value::Array(values.into_iter().map(Value::String).collect())
 }
 
-#[allow(clippy::cast_precision_loss)]
 fn number(value: usize) -> Value {
     Value::Number(value as f64)
 }

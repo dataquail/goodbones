@@ -92,8 +92,7 @@ impl<'i> Search<'i> {
 
     fn path_of(&self, at: Module) -> Vec<String> {
         self.tree(at.krate, at.target)
-            .map(|tree| tree.path_of(at.node))
-            .unwrap_or_default()
+            .map_or_default(|tree| tree.path_of(at.node))
     }
 
     /// Where a crate-absolute path leads, `of` seen from a target.

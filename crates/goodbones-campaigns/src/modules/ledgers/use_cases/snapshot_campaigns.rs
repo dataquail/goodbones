@@ -12,6 +12,7 @@ use crate::kernel::stamps::{latest, older_than};
 use crate::load::campaign_policy::CampaignPolicy;
 use crate::modules::detectors::domain::compile::{CompiledCampaign, CompiledObjective};
 use crate::modules::ledgers::domain::ledger::root_ops::sector_progress_of;
+use crate::modules::ledgers::domain::measure_ledger::root::MeasureLedger;
 use crate::modules::ledgers::domain::measure_ledger::root_ops::measure_sector_progress_of;
 use crate::modules::ledgers::domain::sector_record::root::SectorRecord;
 use crate::modules::ledgers::domain::services::campaign_ledgers::{CampaignLedgers, phase_id_of};
@@ -27,7 +28,11 @@ fn tally(count: usize) -> u64 {
 }
 
 /// A holdout count off a residue, which is a whole number.
-#[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+#[expect(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    reason = "a residue is a whole, non-negative count, so the cast is exact"
+)]
 fn whole(count: f64) -> u64 {
     count as u64
 }
@@ -41,7 +46,6 @@ fn objective_of(
     let rule = evaluation.rule;
     let count = own.map_or(0, |one| one.count);
     // What an objective with no ledger reads as; a ledger says the rest.
-    #[allow(clippy::cast_precision_loss)]
     let bare = SnapshotObjective {
         id: objective.id.clone(),
         phase: rule
@@ -95,7 +99,7 @@ fn objective_of(
                 value: number.and_then(|one| one.value).unwrap_or(0.0),
                 recorded: number
                     .and_then(|one| one.recorded)
-                    .or_else(|| measured.map(|one| one.recorded()))
+                    .or_else(|| measured.map(MeasureLedger::recorded))
                     .unwrap_or(0.0),
                 target: objective.target,
                 tolerance: objective.tolerance,
@@ -211,7 +215,6 @@ fn remainder_of(
     }
 }
 
-#[allow(clippy::cast_precision_loss)]
 fn snapshot_of(
     ledgers: &CampaignLedgers,
     now: f64,

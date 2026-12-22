@@ -11,7 +11,7 @@ use crate::ports::{
 /// One match as a test states it: the text, its captures, the anchor, and optionally a line; the
 /// rest of the range is filled in. `rule` narrows it to one rule (compared as its JSON text), so a test
 /// about two `syntax` terms can answer each differently.
-#[derive(Debug, Clone, Default, PartialEq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct StagedMatch {
     pub text: String,
     pub captures: IndexMap<String, String>,
@@ -35,12 +35,14 @@ impl SyntaxMatcherFake {
     }
 
     /// Stages what a text's syntax yields.
+    #[must_use]
     pub fn with(mut self, text: &str, matches: Vec<StagedMatch>) -> Self {
         self.staged.insert(text.to_owned(), matches);
         self
     }
 
     /// Only files ending in one of these parse.
+    #[must_use]
     pub fn extensions(mut self, extensions: &[&str]) -> Self {
         self.extensions = Some(extensions.iter().map(|one| (*one).to_owned()).collect());
         self

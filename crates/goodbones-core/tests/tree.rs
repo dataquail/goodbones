@@ -6,12 +6,11 @@
 //! and the heights. The Rust engine must answer the same, and write the same bytes.
 
 #![forbid(unsafe_code)]
-// Helpers outside a `#[test]` are test code too; clippy.toml exempts only `#[test]` bodies.
-#![allow(
+#![expect(
     clippy::unwrap_used,
-    clippy::expect_used,
     clippy::indexing_slicing,
-    clippy::panic
+    clippy::panic,
+    reason = "an integration test's helpers are outside a `#[test]`, which clippy.toml's exemptions do not reach"
 )]
 
 mod support;
@@ -60,7 +59,7 @@ const CORPUS: &str = "tests/fixtures/tree";
 struct CampaignsStandIn;
 
 impl ManifestExtension for CampaignsStandIn {
-    fn id(&self) -> &str {
+    fn id(&self) -> &'static str {
         "campaigns"
     }
     fn manifest_keys(&self) -> Vec<String> {
@@ -211,8 +210,22 @@ fn spec_of(dir: &Path) -> Value {
     spec
 }
 
+/// The manifest's `baseline`, where it names one.
+fn baseline_path_of(manifest: &ManifestValue) -> Option<String> {
+    match manifest {
+        ManifestValue::Object(object) => match object.get("baseline") {
+            Some(ManifestValue::String(at)) => Some(at.clone()),
+            _ => None,
+        },
+        ManifestValue::Null
+        | ManifestValue::Bool(_)
+        | ManifestValue::Number(_)
+        | ManifestValue::String(_)
+        | ManifestValue::Array(_) => None,
+    }
+}
+
 /// Runs one case as the dump script does, and prints it in the dump's shape.
-#[allow(clippy::too_many_lines)]
 fn run(dir: &Path, expected: &Value) -> (Value, String) {
     let spec = spec_of(dir);
     let manifest_dir = dir.join(spec["manifest"].as_str().unwrap());
@@ -239,17 +252,9 @@ fn run(dir: &Path, expected: &Value) -> (Value, String) {
     let config_path =
         goodbones_core::kernel::paths::basename(&find_manifest_file(&directory, ".").unwrap());
     let read = read_manifest_file(&directory, None, &config_path).unwrap();
-    let baseline_path = match &read.manifest {
-        ManifestValue::Object(object) => match object.get("baseline") {
-            Some(ManifestValue::String(at)) => Some(at.clone()),
-            _ => None,
-        },
-        _ => None,
-    };
     let fs = CaseFileSystem {
         manifest: directory,
-        baseline: baseline_path
-            .clone()
+        baseline: baseline_path_of(&read.manifest)
             .zip(spec["baseline"].as_str().map(str::to_owned)),
     };
 
@@ -346,7 +351,7 @@ fn run(dir: &Path, expected: &Value) -> (Value, String) {
                 "graph": { "covered": coverage.graph.covered, "total": coverage.graph.total },
             },
         },
-        "baselineFile": baseline_file.clone(),
+        "baselineFile": baseline_file,
         "cycles": cycles_in(graph),
         "heights": heights,
     });

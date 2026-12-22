@@ -55,7 +55,7 @@ type EvaluateBase<'e> = dyn Fn(&str, &[String]) -> Result<Option<BaseSide>, CliF
 
 /// What the campaign commands are answered with.
 #[derive(Clone, Copy)]
-pub struct CampaignVerbs<'v, 'h> {
+pub(crate) struct CampaignVerbs<'v, 'h> {
     /// Over the default roots.
     pub tree: Tree<'v, 'h>,
     pub config_path: &'v str,
@@ -69,13 +69,13 @@ pub struct CampaignVerbs<'v, 'h> {
 }
 
 /// One campaign's clear.
-pub struct Cleared {
+pub(crate) struct Cleared {
     pub outcomes: Vec<ClearOutcome>,
     pub moves: Vec<SectorMove>,
 }
 
 /// What a campaign command answers.
-pub enum CampaignAnswer<'v> {
+pub(crate) enum CampaignAnswer<'v> {
     /// The policy declares none.
     NoCampaigns,
     Overview {
@@ -109,7 +109,7 @@ pub enum CampaignAnswer<'v> {
 
 impl CampaignAnswer<'_> {
     /// What the command fails with once it has answered: a nudge that lets nothing through.
-    pub fn failure(&self) -> Option<CliFailure> {
+    pub(crate) fn failure(&self) -> Option<CliFailure> {
         let CampaignAnswer::Nudged(nudge, _, _) = self else {
             return None;
         };
@@ -411,7 +411,7 @@ impl<'v> CampaignVerbs<'v, '_> {
         })
     }
 
-    pub fn campaigns(&self) -> Result<CampaignAnswer<'v>, CliFailure> {
+    pub(crate) fn campaigns(&self) -> Result<CampaignAnswer<'v>, CliFailure> {
         let Some(family) = self.family() else {
             return Ok(CampaignAnswer::NoCampaigns);
         };
@@ -443,7 +443,7 @@ impl<'v> CampaignVerbs<'v, '_> {
         }
     }
 
-    pub fn objectives(&self) -> Result<CampaignAnswer<'v>, CliFailure> {
+    pub(crate) fn objectives(&self) -> Result<CampaignAnswer<'v>, CliFailure> {
         let Some(family) = self.family() else {
             return Ok(CampaignAnswer::NoCampaigns);
         };

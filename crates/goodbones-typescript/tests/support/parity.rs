@@ -10,7 +10,7 @@ use serde_json::{Value, json};
 
 /// The document `packages/cli/src/interface/facts.command.ts` prints: two-space indentation,
 /// keys in that order, an absent optional key omitted.
-pub fn facts_json(file: &str, facts: &SourceFacts) -> Result<String, String> {
+pub(crate) fn facts_json(file: &str, facts: &SourceFacts) -> Result<String, String> {
     let edges: Vec<Value> = facts
         .specifiers
         .iter()
@@ -42,14 +42,14 @@ fn resolution_of(resolver: &dyn ModuleResolver, file: &str, specifier: &str) -> 
 
 /// What a comparison found: how many files it read, and each difference, described.
 #[derive(Debug, Default)]
-pub struct Report {
+pub(crate) struct Report {
     pub files: usize,
     pub differences: Vec<String>,
 }
 
 /// Compares every file the dump lists. `read` gives a file's text, repo-relative; when it is
 /// `None`, the file's facts are not compared (the dump names a file the caller cannot read).
-pub fn compare(
+pub(crate) fn compare(
     dump: &str,
     root_override: Option<&str>,
     read: &dyn Fn(&str, &str) -> Option<String>,

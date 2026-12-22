@@ -46,7 +46,6 @@ fn env(name: &str) -> Option<String> {
     std::env::var_os(name).map(|value| value.to_string_lossy().into_owned())
 }
 
-#[allow(clippy::cast_precision_loss)]
 fn clock() -> f64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -55,9 +54,7 @@ fn clock() -> f64 {
 
 fn main() -> ExitCode {
     let environment = Environment {
-        cwd: std::env::current_dir()
-            .map(|cwd| cwd.to_string_lossy().into_owned())
-            .unwrap_or_default(),
+        cwd: std::env::current_dir().map_or_default(|cwd| cwd.to_string_lossy().into_owned()),
         config: env("ARCHITECTURE_CONFIG"),
         now: env("ARCHITECTURE_NOW"),
         clock,
@@ -79,7 +76,7 @@ fn main() -> ExitCode {
     let first = match transport::until_initialize(&mut std::io::stdin().lock()) {
         Ok(first) => first,
         Err(error) => {
-            eprintln!("goodbones-lsp: {error}");
+            server::log(format_args!("{error}"));
             return ExitCode::FAILURE;
         }
     };
@@ -88,7 +85,7 @@ fn main() -> ExitCode {
     let served = server::run(&connection, environment);
     drop(connection);
     if let Err(error) = served {
-        eprintln!("goodbones-lsp: {error}");
+        server::log(format_args!("{error}"));
         // The reader waits on stdin for as long as the client holds it open, so it is not waited
         // for: only long enough for the writer to have sent what it was given.
         let (done, joined) = std::sync::mpsc::channel();
@@ -99,7 +96,7 @@ fn main() -> ExitCode {
     match threads.join() {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
-            eprintln!("goodbones-lsp: {error}");
+            server::log(format_args!("{error}"));
             ExitCode::FAILURE
         }
     }

@@ -105,7 +105,6 @@ pub fn excesses_of(conformance: &ConformanceReport) -> Vec<Excess> {
         .filter_map(|measure| {
             let row = conformance.row(*measure);
             let ceiling = row.ceiling?;
-            #[allow(clippy::cast_precision_loss)]
             let breached = Bound::ceiling(ceiling).breaches(row.count as f64);
             breached.then_some(Excess {
                 measure: *measure,

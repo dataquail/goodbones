@@ -21,23 +21,23 @@ use crate::jobs::{Job, Jobs};
 
 /// One command, as the campaigns name it.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
-pub enum Program {
+pub(crate) enum Program {
     Report(String),
     Measure(String),
 }
 
 /// What it printed, or why it could not be run.
-pub type Printed = Result<String, String>;
+pub(crate) type Printed = Result<String, String>;
 
 impl Program {
-    pub fn command(&self) -> &str {
+    pub(crate) fn command(&self) -> &str {
         match self {
             Self::Report(command) | Self::Measure(command) => command,
         }
     }
 
     /// Runs it to its end, or until the leash is cut.
-    pub fn run(&self, repo_root: &str, leash: &Leash) -> Printed {
+    pub(crate) fn run(&self, repo_root: &str, leash: &Leash) -> Printed {
         let limits = match self {
             Self::Report(_) => report_source_live::LIMITS,
             Self::Measure(_) => measure_commands_live::LIMITS,
@@ -50,7 +50,7 @@ impl Program {
 
 /// The programs campaigns name.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct Asked {
+pub(crate) struct Asked {
     /// The commands, in the order `check` runs them: the reports first.
     commands: Vec<Program>,
     /// The report files an earlier step writes, as the manifest names them.
@@ -64,7 +64,7 @@ fn add<T: PartialEq>(to: &mut Vec<T>, one: T) {
 }
 
 impl Asked {
-    pub fn by(rules: &[CompiledCampaign]) -> Self {
+    pub(crate) fn by(rules: &[CompiledCampaign]) -> Self {
         let mut out = Self::default();
         for rule in rules {
             for spec in rule
@@ -89,15 +89,15 @@ impl Asked {
         out
     }
 
-    pub fn is_empty(&self) -> bool {
+    pub(crate) fn is_empty(&self) -> bool {
         self.commands.is_empty() && self.files.is_empty()
     }
 
-    pub fn commands(&self) -> &[Program] {
+    pub(crate) fn commands(&self) -> &[Program] {
         &self.commands
     }
 
-    pub fn files(&self) -> &[String] {
+    pub(crate) fn files(&self) -> &[String] {
         &self.files
     }
 }
@@ -106,7 +106,7 @@ impl Asked {
 type Parsed = (Vec<u64>, Result<Indexed, ReportUnavailable>);
 
 /// The table of what runs and what was answered, as the family reads it.
-pub struct Programs {
+pub(crate) struct Programs {
     repo_root: String,
     pub jobs: RefCell<Jobs<Program, Printed>>,
     parsed: RefCell<HashMap<String, Parsed>>,
@@ -114,7 +114,7 @@ pub struct Programs {
 }
 
 impl Programs {
-    pub fn new(repo_root: &str) -> Self {
+    pub(crate) fn new(repo_root: &str) -> Self {
         Self {
             repo_root: repo_root.to_owned(),
             jobs: RefCell::new(Jobs::new()),
@@ -123,12 +123,12 @@ impl Programs {
         }
     }
 
-    pub fn next(&self) -> Option<Job<Program>> {
+    pub(crate) fn next(&self) -> Option<Job<Program>> {
         self.jobs.borrow_mut().next()
     }
 
     /// Which answer each command last gave; `None` while one has given none.
-    pub fn serials(&self, asked: &Asked) -> Option<Vec<u64>> {
+    pub(crate) fn serials(&self, asked: &Asked) -> Option<Vec<u64>> {
         let jobs = self.jobs.borrow();
         asked
             .commands
@@ -138,7 +138,7 @@ impl Programs {
     }
 
     /// The commands with no answer yet.
-    pub fn awaited(&self, asked: &Asked) -> Vec<String> {
+    pub(crate) fn awaited(&self, asked: &Asked) -> Vec<String> {
         let jobs = self.jobs.borrow();
         asked
             .commands
@@ -149,7 +149,7 @@ impl Programs {
     }
 
     /// Whether every answer is about the sources as they are saved now.
-    pub fn read_what_is_saved(&self, asked: &Asked) -> bool {
+    pub(crate) fn read_what_is_saved(&self, asked: &Asked) -> bool {
         let jobs = self.jobs.borrow();
         asked
             .commands
@@ -158,7 +158,7 @@ impl Programs {
     }
 
     /// Forgets what the report files said: they are read again when next asked.
-    pub fn reread(&self) {
+    pub(crate) fn reread(&self) {
         *self.files.borrow_mut() = ReportSourceLive::new(&self.repo_root);
     }
 

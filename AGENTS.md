@@ -592,22 +592,48 @@ goodbones-cargo --test schema`. A family adds a field to a tree node through
   Node accepts is listed in ADR 3, "The JavaScript sandbox". `rquickjs` is compiled from C, so a
   build needs a C compiler. A host that lives long keeps one `Quarantine` and gives it to every
   `JsEngine`, or a module stuck in a built-in costs it a thread per load.
-- **Commands.** `pnpm run check:rust` runs rustfmt's check, clippy over every target with
+- **Commands.** `pnpm run check:rust` runs rustfmt's check, a refusal of any inner `#![allow]`, clippy over every target with
   warnings denied, the tests, and the crates' own policy, all with `--locked`; `precommit` runs it
   after the Nx targets, and CI's `rust` job runs it on every pull request and on `main`. `cargo fmt` fixes formatting.
 - **Rust is keg-only on the maintainer's machine**: put `/opt/homebrew/opt/rustup/bin` first on
   `PATH` before anything that runs cargo, including the pre-commit hook.
 - **Conventions.** The toolchain is pinned in `rust-toolchain.toml`, edition 2024.
-  `unsafe_code` is forbidden workspace-wide and `#![forbid(unsafe_code)]` heads every target
-  root. The engine never panics: clippy denies `unwrap`, `expect`, `panic!`, `todo!`,
+  `unsafe_code` is forbidden workspace-wide, and `[workspace.lints.rust]` warns (so `check:rust`
+  denies) `rust_2018_idioms`, `unreachable_pub` (a `pub` item the crate does not export is
+  `pub(crate)`; one meant to be public is exported from the crate root), `unused_extern_crates`,
+  `unused_import_braces`, `unused_lifetimes`, `unused_macro_rules` and `unused_qualifications`;
+  and `#![forbid(unsafe_code)]` heads every target root. The engine never panics: clippy denies `unwrap`, `expect`, `panic!`, `todo!`,
   `unimplemented!`, `unreachable!`, indexing and string slicing. `clippy.toml` exempts tests
   from `unwrap_used`, `expect_used`, `panic` and `indexing_slicing`; clippy has no test
-  exemption for `string_slice`, so a `#[cfg(test)]` module that slices strings allows it on
-  itself. Errors are `thiserror` types. Every third-party crate is pinned exactly (`=x.y.z`)
+  exemption for `string_slice`, so a `#[cfg(test)]` module that slices strings expects it on
+  itself. Nor does the engine panic in a function that answers a `Result`
+  (`panic_in_result_fn`): a test asserts in a function that returns nothing, and a helper or
+  a fake whose signature is fixed expects the lint at its site. An exception is
+  `#[expect(lint, reason = "…")]`, never `#[allow]`: `allow_attributes` and
+  `allow_attributes_without_reason` are denied, `check:rust` refuses an inner `#![allow]`
+  (which `allow_attributes` does not see), and an expectation the code stops needing fails the build. `dbg!`, `print!` and `eprint!` are denied too (`clippy.toml` lets tests
+  use them); a host that writes does it at one place, which carries the `expect` and its
+  reason, and `no-talking` in `crates/architecture.yaml` says which tiers may. A match over one
+  of our own enums lists its variants, so that a new variant fails to compile where it matters
+  (`wildcard_enum_match_arm`, which sees a wildcard arm at the top of a `match` only, not a `_`
+  nested in `Some(..)`, nor `matches!` or `if let`); a match over a foreign `#[non_exhaustive]` or sprawling one (a
+  syn or oxc tree, `io::ErrorKind`) expects the lint on its fn, beside the reason, never on a
+  module that also matches over one of ours. A shared pointer is cloned as `Arc::clone(&x)`
+  (`clone_on_ref_ptr`), a `&str` is owned with `to_owned()` (`str_to_string`), a `PartialEq`
+  that can be `Eq` derives it (`derive_partial_eq_without_eq`), and no clone is left that
+  nothing needs (`redundant_clone`, a nursery lint: a false positive takes a site `expect`). Errors are `thiserror` types. Every third-party crate is pinned exactly (`=x.y.z`)
   in `[workspace.dependencies]` by the change that first uses it, and `Cargo.lock` is
   committed. `[workspace.lints.cargo] unused_dependencies = "deny"` fails the build on a
   dependency a crate does not use (`-- -D warnings` does not reach Cargo's own lint), so a
-  skeleton names the crates it may use with `use x as _;` until it uses them.
+  skeleton names the crates it may use with `use x as _;` until it uses them. The workspace
+  runs `clippy::pedantic`; a pedantic lint whose fixes read worse everywhere is allowed in
+  `[workspace.lints.clippy]` beside its reason (`cast_precision_loss`, since the engine's
+  numbers are JavaScript numbers; `case_sensitive_file_extension_comparisons`, since the oracle
+  compares extensions as written; and the rest listed there), and one site that must differ
+  expects the lint on its fn, beside the reason. A function is at most 120 lines
+  (`too-many-lines-threshold` in `clippy.toml`): one longer is split, unless the split reads
+  worse (a state machine, a dispatcher, a table), and then it expects `too_many_lines`. `trivial-copy-size-limit` is 8 bytes on
+  every target, and proper names a doc comment uses are in `doc-valid-idents`.
 
 ## Releasing
 

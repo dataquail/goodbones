@@ -60,11 +60,11 @@ use crate::text::{LineIndex, contains, overlaps, path_of, repair_uris, uri_of};
 use crate::workspace::{Finding, Settings, Severity, Workspace};
 
 /// The name every diagnostic carries as its source.
-pub const SOURCE: &str = "goodbones";
+pub(crate) const SOURCE: &str = "goodbones";
 
 /// Why the server stopped.
 #[derive(Debug, thiserror::Error)]
-pub enum ServerError {
+pub(crate) enum ServerError {
     #[error(transparent)]
     Protocol(#[from] ProtocolError),
     #[error("the connection to the client closed")]
@@ -76,7 +76,7 @@ pub enum ServerError {
 }
 
 /// What the process hands the server besides the connection.
-pub struct Environment {
+pub(crate) struct Environment {
     /// The working directory: the repository when the client names none.
     pub cwd: String,
     /// `ARCHITECTURE_CONFIG`.
@@ -153,7 +153,7 @@ struct Server<'c, 'a> {
 }
 
 /// Runs the server over a connection until the client shuts it down.
-pub fn run(connection: &Connection, environment: Environment) -> Result<(), ServerError> {
+pub(crate) fn run(connection: &Connection, environment: Environment) -> Result<(), ServerError> {
     let (id, params) = connection.initialize_start()?;
     let params: InitializeParams = match read(params) {
         Ok(params) => params,
@@ -277,7 +277,10 @@ pub fn run(connection: &Connection, environment: Environment) -> Result<(), Serv
     server.serve(&queue)
 }
 
-#[allow(deprecated)]
+#[expect(
+    deprecated,
+    reason = "`root_uri` is deprecated by the protocol, and a client that sends no workspace folders still sends it"
+)]
 fn root_of(params: &InitializeParams) -> Option<String> {
     params
         .workspace_folders
@@ -296,8 +299,18 @@ fn read<T: DeserializeOwned>(mut value: serde_json::Value) -> Result<T, serde_js
 /// log an editor keeps of a server.
 fn extract<T: DeserializeOwned>(method: &str, value: serde_json::Value) -> Option<T> {
     read(value)
-        .map_err(|error| eprintln!("goodbones-lsp: {method} does not read: {error}"))
+        .map_err(|error| log(format_args!("{method} does not read: {error}")))
         .ok()
+}
+
+/// Says one line on stderr, which is the log an editor keeps of a server: stdout is the
+/// protocol's.
+#[expect(
+    clippy::print_stderr,
+    reason = "the one place the server writes outside the protocol; stderr is the editor's log of it"
+)]
+pub(crate) fn log(message: std::fmt::Arguments<'_>) {
+    eprintln!("goodbones-lsp: {message}");
 }
 
 fn is_exit(message: &Message) -> bool {
@@ -310,7 +323,7 @@ fn cancelled_in(batch: &[Message]) -> HashSet<RequestId> {
         .iter()
         .filter_map(|message| match message {
             Message::Notification(one) if one.method == Cancel::METHOD => one.params.get("id"),
-            _ => None,
+            Message::Request(_) | Message::Response(_) | Message::Notification(_) => None,
         })
         .filter_map(|id| serde_json::from_value(id.clone()).ok())
         .collect()
@@ -465,19 +478,18 @@ impl Server<'_, '_> {
                 .relative_patterns
                 .then(|| uri_of(&paths::dirname(&named)))
                 .flatten();
-            match base {
-                Some(base_uri) => GlobPattern::Relative(RelativePattern {
+            if let Some(base_uri) = base {
+                GlobPattern::Relative(RelativePattern {
                     base_uri: OneOf::Right(base_uri),
                     pattern: literal(&paths::basename(&named)),
-                }),
+                })
+            } else {
                 // Without one a client tests a pattern against the whole path.
-                None => {
-                    let relative = self.workspace.relative(&file);
-                    GlobPattern::String(format!(
-                        "**/{}",
-                        literal(relative.trim_start_matches("../"))
-                    ))
-                }
+                let relative = self.workspace.relative(&file);
+                GlobPattern::String(format!(
+                    "**/{}",
+                    literal(relative.trim_start_matches("../"))
+                ))
             }
         });
         let sources = self.workspace.campaign_globs().into_iter();
@@ -901,8 +913,10 @@ impl Server<'_, '_> {
     }
 
     /// The fixes the language carries out, for the diagnostics under the range.
-    // `WorkspaceEdit::changes` is lsp-types' `HashMap<Uri, _>`; its `Uri` hashes its text.
-    #[allow(clippy::mutable_key_type)]
+    #[expect(
+        clippy::mutable_key_type,
+        reason = "`WorkspaceEdit::changes` is lsp-types' `HashMap<Uri, _>`, and its `Uri` hashes its text, which never changes"
+    )]
     fn code_actions(&self, params: &CodeActionParams) -> Vec<CodeActionOrCommand> {
         let uri = &params.text_document.uri;
         self.findings_at(uri)

@@ -39,12 +39,12 @@ use crate::infrastructure::{CargoWorkspaceLive, WorkspaceLive};
 
 /// The language packs this bin carries. The Rust pack reads its workspace index through the
 /// file system it is handed, so it is built per tree.
-pub struct Packs<'fs> {
+pub(crate) struct Packs<'fs> {
     typescript: TypescriptLanguage,
     rust: RustLanguage<'fs>,
 }
 
-pub fn packs(file_system: &dyn FileSystem) -> Packs<'_> {
+pub(crate) fn packs(file_system: &dyn FileSystem) -> Packs<'_> {
     Packs {
         typescript: typescript_language(),
         rust: rust_language(file_system),
@@ -53,12 +53,12 @@ pub fn packs(file_system: &dyn FileSystem) -> Packs<'_> {
 
 impl Packs<'_> {
     /// The packs, TypeScript first: the default of a manifest that names no language.
-    pub fn languages(&self) -> [&dyn Language; 2] {
+    pub(crate) fn languages(&self) -> [&dyn Language; 2] {
         [&self.typescript, &self.rust]
     }
 
     /// The workspace's manifests, read through the index the Rust pack holds.
-    pub fn cargo_workspace(&self) -> CargoWorkspaceLive<'_> {
+    pub(crate) fn cargo_workspace(&self) -> CargoWorkspaceLive<'_> {
         CargoWorkspaceLive::new(self.rust.rust_extractor())
     }
 }
@@ -66,35 +66,35 @@ impl Packs<'_> {
 /// The engine one policy load runs its JavaScript in: a module manifest and the `fn` terms. A
 /// process of this bin loads a policy once or twice, so each engine has a quarantine of its own;
 /// a host that lives long hands every one the same (`JsOptions::with_quarantine`).
-pub fn js_engine(host: &Host<'_>) -> JsEngine {
+pub(crate) fn js_engine(host: &Host<'_>) -> JsEngine {
     JsEngine::new(JsOptions::live(&host.repo_root, host.collation.locale()))
 }
 
 /// The files the campaigns keep, as the verbs save them.
-pub struct Ledgers<'s> {
-    ledgers: ObjectiveLedgersLive<'s>,
+pub(crate) struct Ledgers<'s> {
+    objectives: ObjectiveLedgersLive<'s>,
     sector_records: SectorRecordsLive<'s>,
     plans: PlansLive<'s>,
 }
 
 /// The ledgers a policy loaded its own from: under `ledger_dir`, repo-relative.
-pub fn ledgers<'h>(host: &Host<'h>, ledger_dir: &str) -> Ledgers<'h> {
+pub(crate) fn ledgers<'h>(host: &Host<'h>, ledger_dir: &str) -> Ledgers<'h> {
     let store = LedgerStore {
         file_system: host.file_system,
         repo_root: host.repo_root.as_str().into(),
         ledger_dir: ledger_dir.into(),
     };
     Ledgers {
-        ledgers: ObjectiveLedgersLive(store.clone()),
+        objectives: ObjectiveLedgersLive(store.clone()),
         sector_records: SectorRecordsLive(store.clone()),
         plans: PlansLive(store),
     }
 }
 
 impl Ledgers<'_> {
-    pub fn repositories(&self) -> LedgerRepositories<'_> {
+    pub(crate) fn repositories(&self) -> LedgerRepositories<'_> {
         LedgerRepositories {
-            ledgers: &self.ledgers,
+            ledgers: &self.objectives,
             sector_records: &self.sector_records,
             plans: &self.plans,
         }
@@ -130,13 +130,16 @@ fn input_of<'i, 'h>(
 }
 
 /// The manifest's absolute path: named, or discovered.
-pub fn manifest_path_of(host: &Host<'_>, config: Option<&str>) -> Result<String, CliFailure> {
+pub(crate) fn manifest_path_of(
+    host: &Host<'_>,
+    config: Option<&str>,
+) -> Result<String, CliFailure> {
     core_manifest_path_of(host.file_system, &host.repo_root, config)
         .map_err(|error| CliFailure::new(format!("ConfigInvalid: {error}")))
 }
 
 /// The policy the manifest at `config` (or the discovered one) states, and its absolute path.
-pub fn load_policy_from_file<'h>(
+pub(crate) fn load_policy_from_file<'h>(
     host: &Host<'h>,
     config: Option<&str>,
 ) -> Result<(LoadedPolicy<'h>, String), CliFailure> {
@@ -150,7 +153,7 @@ fn load_policy_running<'h>(
 ) -> Result<(LoadedPolicy<'h>, String), CliFailure> {
     let engine = Rc::new(engine);
     let functions = Rc::new(CampaignFunctionsLive::new(Rc::clone(&engine)));
-    let campaigns = campaigns(host).with_functions(functions.clone());
+    let campaigns = campaigns(host).with_functions(Rc::<CampaignFunctionsLive>::clone(&functions));
     // The `fn` modules are imported once the manifest is read and before it is decoded, as the
     // TypeScript host imports them.
     let import_functions =
@@ -170,7 +173,7 @@ fn load_policy_running<'h>(
 /// packs, the file system and the walker are built over it, so nothing there is read from here. A
 /// tree that holds no manifest is `None`: it has no campaigns, and the nudge judges each as added
 /// since it.
-pub fn evaluate_base_tree(
+pub(crate) fn evaluate_base_tree(
     host: &Host<'_>,
     root: &str,
     roots: &[String],
@@ -217,7 +220,7 @@ pub fn evaluate_base_tree(
 
 /// A manifest the host holds as a value, as if it were `architecture.yaml`. It has no file for a
 /// `fn` term to resolve against, so one that names a function is refused.
-pub fn load_policy_from_manifest<'h>(
+pub(crate) fn load_policy_from_manifest<'h>(
     host: &Host<'h>,
     manifest: &Value,
 ) -> Result<LoadedPolicy<'h>, LoadError> {

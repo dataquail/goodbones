@@ -107,8 +107,7 @@ fn tokens(glob: &str) -> Vec<Token> {
         let text = |from: usize, to: usize| -> String {
             chars
                 .get(from..to)
-                .map(|slice| slice.iter().collect())
-                .unwrap_or_default()
+                .map_or_default(|slice| slice.iter().collect())
         };
         if let Some(end) = class_at(&chars, at) {
             out.push(Token::Class(text(at, end)));

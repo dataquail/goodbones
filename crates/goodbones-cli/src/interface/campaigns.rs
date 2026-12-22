@@ -249,7 +249,7 @@ struct HistoryDocument<'a> {
 
 /// What is said on stderr beside the answer, which `--json` keeps off stdout: each tree the nudge
 /// read that held no manifest.
-pub fn remarks(answer: &CampaignAnswer<'_>) -> Vec<String> {
+pub(crate) fn remarks(answer: &CampaignAnswer<'_>) -> Vec<String> {
     let CampaignAnswer::Nudged(_, _, unmanifested) = answer else {
         return Vec::new();
     };
@@ -261,7 +261,7 @@ pub fn remarks(answer: &CampaignAnswer<'_>) -> Vec<String> {
         .collect()
 }
 
-pub fn render(answer: &CampaignAnswer<'_>, json: bool) -> String {
+pub(crate) fn render(answer: &CampaignAnswer<'_>, json: bool) -> String {
     lines(&match answer {
         CampaignAnswer::NoCampaigns => vec!["this policy declares no campaigns.".to_owned()],
         CampaignAnswer::Overview { campaigns, .. } if json => {

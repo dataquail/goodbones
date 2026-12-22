@@ -15,7 +15,7 @@ use crate::host::Host;
 use crate::infrastructure::{FileWriterFake, FileWriterLive, TerminalFake, WorkspaceLive};
 use crate::run::run;
 
-pub fn write(root: &Path, file: &str, text: &str) {
+pub(crate) fn write(root: &Path, file: &str, text: &str) {
     let at = root.join(file);
     std::fs::create_dir_all(at.parent().unwrap()).unwrap();
     std::fs::write(at, text).unwrap();
@@ -45,7 +45,7 @@ fn repository() -> tempfile::TempDir {
 }
 
 /// Runs `argv` in `root` with a terminal answering `answers`, and answers what it printed.
-pub fn invoke(
+pub(crate) fn invoke(
     root: &Path,
     argv: &[&str],
     answers: &[bool],

@@ -224,15 +224,17 @@ fn timestamp(text: &str) -> f64 {
         };
         time -= 60_000 * if negative { -minutes } else { minutes };
     }
-    #[allow(clippy::cast_precision_loss)]
-    let time = time as f64;
-    time
+
+    time as f64
 }
 
 /// `Date.prototype.toString` in UTC, which is how a `!!timestamp` key is stringified. The
 /// TypeScript engine uses the process's time zone; this engine reads every key as UTC.
 fn date_string(time: f64) -> String {
-    #[allow(clippy::cast_possible_truncation)]
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "a timestamp's milliseconds are whole and within `TimeClip`'s range, far inside i64"
+    )]
     let time = time as i64;
     let days = time.div_euclid(86_400_000);
     let of_day = time.rem_euclid(86_400_000) / 1000;
@@ -437,7 +439,13 @@ fn js_string(node: &Node) -> Option<String> {
         Kind::Scalar(Scalar::Number(value)) => Some(js_number(*value)),
         Kind::Scalar(Scalar::String(text)) => Some(text.clone()),
         Kind::Scalar(Scalar::Merge) => Some("Symbol(<<)".to_owned()),
-        _ => None,
+        Kind::Seq(_)
+        | Kind::Map(_)
+        | Kind::Alias(..)
+        | Kind::Hole(_)
+        | Kind::Bytes(_)
+        | Kind::Date(_)
+        | Kind::Opaque { .. } => None,
     }
 }
 
@@ -480,6 +488,10 @@ enum Frame {
 /// Two keys are the same key when their scalars are, type and value.
 /// yaml's `uniqueKeys` test, `a === b || (isScalar(a) && isScalar(b) && a.value === b.value)`:
 /// an alias is never the scalar it names, and `.nan` is never itself.
+#[expect(
+    clippy::float_cmp,
+    reason = "JavaScript's `===` over two numbers, which is exact"
+)]
 fn same_key(a: &Node, b: &Node) -> bool {
     match (&a.kind, &b.kind) {
         (Kind::Scalar(Scalar::Merge), _) | (_, Kind::Scalar(Scalar::Merge)) => false,
@@ -490,6 +502,10 @@ fn same_key(a: &Node, b: &Node) -> bool {
 }
 
 /// `Array.prototype.includes` over scalar values: `SameValueZero`.
+#[expect(
+    clippy::float_cmp,
+    reason = "`SameValueZero` over two numbers, which is exact"
+)]
 fn same_value_zero(a: &Node, b: &Node) -> bool {
     match (&a.kind, &b.kind) {
         (Kind::Scalar(Scalar::Number(x)), Kind::Scalar(Scalar::Number(y))) => {
@@ -504,7 +520,13 @@ fn same_value_zero(a: &Node, b: &Node) -> bool {
 fn resolved(node: &Node) -> &Node {
     match &node.kind {
         Kind::Alias(target, _) => resolved(target),
-        _ => node,
+        Kind::Scalar(_)
+        | Kind::Seq(_)
+        | Kind::Map(_)
+        | Kind::Hole(_)
+        | Kind::Bytes(_)
+        | Kind::Date(_)
+        | Kind::Opaque { .. } => node,
     }
 }
 
@@ -666,7 +688,13 @@ impl Composer {
                         |(key, value)| (Rc::clone(key), Rc::clone(value)),
                     ));
                 }
-                _ => pairs.push((item, null())),
+                Kind::Scalar(_)
+                | Kind::Seq(_)
+                | Kind::Alias(..)
+                | Kind::Hole(_)
+                | Kind::Bytes(_)
+                | Kind::Date(_)
+                | Kind::Opaque { .. } => pairs.push((item, null())),
             }
         }
         if tag == CollectionTag::Pairs {
@@ -731,6 +759,10 @@ impl Composer {
         }
     }
 
+    #[expect(
+        clippy::too_many_lines,
+        reason = "the reader's state machine: one arm per parser event, each over the one stack of open nodes"
+    )]
     fn event(&mut self, event: Event<'_>, span: &Span) -> Result<(), YamlError> {
         let (line, column) = position(span);
         match event {
@@ -1006,12 +1038,14 @@ fn key_string(node: &Node, js: &Value) -> Result<String, YamlError> {
         Kind::Alias(_, name) => Ok(format!("*{name}")),
         Kind::Bytes(bytes) => Ok(String::from_utf8_lossy(bytes).into_owned()),
         Kind::Date(time) => Ok(date_string(*time)),
-        _ => Err(YamlError::Parse(vec![problem(
-            node.line,
-            node.column,
-            "BAD_KEY",
-            "A mapping key must be a scalar",
-        )])),
+        Kind::Scalar(_) | Kind::Seq(_) | Kind::Map(_) | Kind::Hole(_) | Kind::Opaque { .. } => {
+            Err(YamlError::Parse(vec![problem(
+                node.line,
+                node.column,
+                "BAD_KEY",
+                "A mapping key must be a scalar",
+            )]))
+        }
     }
 }
 
@@ -1022,7 +1056,14 @@ fn locator_key(node: &Node) -> Option<String> {
         Kind::Scalar(Scalar::Bool(value)) => Some(value.to_string()),
         Kind::Scalar(Scalar::Number(value)) => Some(js_number(*value)),
         Kind::Scalar(Scalar::String(text)) => Some(text.clone()),
-        _ => None,
+        Kind::Scalar(_)
+        | Kind::Seq(_)
+        | Kind::Map(_)
+        | Kind::Alias(..)
+        | Kind::Hole(_)
+        | Kind::Bytes(_)
+        | Kind::Date(_)
+        | Kind::Opaque { .. } => None,
     }
 }
 
@@ -1066,6 +1107,10 @@ impl Converter {
     }
 
     /// yaml's `node.toJSON(…)`.
+    #[expect(
+        clippy::float_cmp,
+        reason = "`Map.has` holds a number key by `SameValueZero`, which is exact"
+    )]
     fn convert_node(&mut self, node: &Node) -> Result<Value, YamlError> {
         match &node.kind {
             Kind::Alias(target, _) => self.alias(target),
@@ -1192,7 +1237,13 @@ impl Converter {
                 }
                 Ok(())
             }
-            _ => self.merge_one(object, source),
+            Kind::Scalar(_)
+            | Kind::Map(_)
+            | Kind::Alias(..)
+            | Kind::Hole(_)
+            | Kind::Bytes(_)
+            | Kind::Date(_)
+            | Kind::Opaque { .. } => self.merge_one(object, source),
         }
     }
 
@@ -1321,12 +1372,12 @@ mod tests {
         parse_yaml(text).unwrap().value.to_json_string()
     }
 
-    fn at(line: usize, column: usize) -> Option<ManifestPosition> {
-        Some(ManifestPosition {
+    fn at(line: usize, column: usize) -> ManifestPosition {
+        ManifestPosition {
             line,
             column,
             file: None,
-        })
+        }
     }
 
     #[test]
@@ -1393,20 +1444,23 @@ mod tests {
         )
         .unwrap();
         let locate = document.locate;
-        assert_eq!(locate(&manifest_path![]), at(1, 1));
-        assert_eq!(locate(&manifest_path!["resolve", "scopes"]), at(2, 3));
+        assert_eq!(locate(&manifest_path![]), Some(at(1, 1)));
+        assert_eq!(locate(&manifest_path!["resolve", "scopes"]), Some(at(2, 3)));
         assert_eq!(
             locate(&manifest_path!["resolve", "scopes", 0usize]),
-            at(3, 7)
+            Some(at(3, 7))
         );
         assert_eq!(
             locate(&manifest_path!["resolve", "scopes", 0usize, "language"]),
-            at(4, 7)
+            Some(at(4, 7))
         );
         assert_eq!(
             locate(&manifest_path!["tree", "src/", "imports", "allow", 1usize]),
-            at(7, 27)
+            Some(at(7, 27))
         );
-        assert_eq!(locate(&manifest_path!["tree", "missing", "x"]), at(5, 1));
+        assert_eq!(
+            locate(&manifest_path!["tree", "missing", "x"]),
+            Some(at(5, 1))
+        );
     }
 }

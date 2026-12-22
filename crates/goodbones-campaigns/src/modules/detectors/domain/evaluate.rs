@@ -61,7 +61,7 @@ pub enum EvaluationError {
 }
 
 /// A hit: a violation, the campaign and objective it belongs to, and where.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CampaignHit {
     pub violation: Violation,
     pub campaign: String,
@@ -71,7 +71,7 @@ pub struct CampaignHit {
 
 /// A candidate the leaves produced: a declaration by name, or a match by its anchor and a hash
 /// of its text. The key is the violation's subject.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Candidate {
     pub key: String,
     pub anchor: Option<String>,
@@ -104,7 +104,9 @@ impl LeafAnswer {
     fn holds_at_all(&self) -> bool {
         match self {
             LeafAnswer::File(holds) => *holds,
-            other => !other.candidates().is_empty(),
+            other @ (LeafAnswer::Declaration { .. } | LeafAnswer::Match { .. }) => {
+                !other.candidates().is_empty()
+            }
         }
     }
 
@@ -342,8 +344,10 @@ fn matches_of(candidates: Vec<Candidate>) -> LeafAnswer {
 /// line 0) stays negative, so it anchors on nothing; a fractional one is taken down to the
 /// integer below it.
 fn position_of(line: f64, column: f64) -> Position {
-    // Saturating, and a diagnostic's numbers are finite.
-    #[allow(clippy::cast_possible_truncation)]
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "`as` saturates, and a diagnostic's numbers are finite"
+    )]
     let at = |value: f64| value.floor() as i64;
     Position {
         line: at(line),
@@ -377,7 +381,10 @@ fn function_answer(
         .map_err(|error| function_failed(name, input.file, error.0))
 }
 
-#[allow(clippy::too_many_lines)]
+#[expect(
+    clippy::too_many_lines,
+    reason = "one match over every leaf term of a detector: each arm is short, and there are many"
+)]
 fn evaluate_leaf(
     term: &CompiledDetector,
     input: &CampaignInput<'_>,
@@ -401,7 +408,7 @@ fn evaluate_leaf(
                 };
                 let group = (subject.fract() == 0.0 && *subject >= 0.0)
                     .then(|| {
-                        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+                        #[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "the subject is checked whole and not negative just above, and a group past usize saturates and finds nothing")]
                         let index = *subject as usize;
                         found.get(index).cloned().flatten()
                     })
@@ -566,7 +573,15 @@ fn cost_of(detector: &CompiledDetector) -> usize {
             terms.iter().map(cost_of).max().unwrap_or(0)
         }
         CompiledDetector::Not(term) => cost_of(term),
-        leaf => LEAF_ORDER
+        leaf @ (CompiledDetector::Path { .. }
+        | CompiledDetector::Imports { .. }
+        | CompiledDetector::Exports { .. }
+        | CompiledDetector::Members { .. }
+        | CompiledDetector::Requires(_)
+        | CompiledDetector::Content(_)
+        | CompiledDetector::Syntax { .. }
+        | CompiledDetector::Report(_)
+        | CompiledDetector::Fn(_)) => LEAF_ORDER
             .iter()
             .position(|one| *one == leaf.kind())
             .unwrap_or(0),
@@ -594,17 +609,16 @@ impl<'d, 'i, 'x> Evaluation<'d, 'i, 'x> {
     }
 
     fn leaf(&mut self, term: &'d CompiledDetector) -> Result<&LeafAnswer, EvaluationError> {
-        let at = match self
+        let at = if let Some(at) = self
             .answers
             .iter()
             .position(|(one, _)| std::ptr::eq(*one, term))
         {
-            Some(at) => at,
-            None => {
-                let answer = evaluate_leaf(term, self.input)?;
-                self.answers.push((term, answer));
-                self.answers.len() - 1
-            }
+            at
+        } else {
+            let answer = evaluate_leaf(term, self.input)?;
+            self.answers.push((term, answer));
+            self.answers.len() - 1
         };
         self.answers
             .get(at)
@@ -640,7 +654,15 @@ impl<'d, 'i, 'x> Evaluation<'d, 'i, 'x> {
                 Ok(false)
             }
             CompiledDetector::Not(inner) => Ok(!self.judge(inner, candidate, unit)?),
-            leaf => {
+            leaf @ (CompiledDetector::Path { .. }
+            | CompiledDetector::Imports { .. }
+            | CompiledDetector::Exports { .. }
+            | CompiledDetector::Members { .. }
+            | CompiledDetector::Requires(_)
+            | CompiledDetector::Content(_)
+            | CompiledDetector::Syntax { .. }
+            | CompiledDetector::Report(_)
+            | CompiledDetector::Fn(_)) => {
                 let answer = self.leaf(leaf)?;
                 Ok(match candidate {
                     None => answer.holds_at_all(),
@@ -674,7 +696,15 @@ impl<'d, 'i, 'x> Evaluation<'d, 'i, 'x> {
                 Ok(None)
             }
             CompiledDetector::Not(inner) => Ok(self.prepare(inner, unit)?.map(|verdict| !verdict)),
-            leaf => {
+            leaf @ (CompiledDetector::Path { .. }
+            | CompiledDetector::Imports { .. }
+            | CompiledDetector::Exports { .. }
+            | CompiledDetector::Members { .. }
+            | CompiledDetector::Requires(_)
+            | CompiledDetector::Content(_)
+            | CompiledDetector::Syntax { .. }
+            | CompiledDetector::Report(_)
+            | CompiledDetector::Fn(_)) => {
                 if !is_file_level(leaf, unit) {
                     self.leaf(leaf)?;
                     return Ok(None);
@@ -711,7 +741,7 @@ impl<'d, 'i, 'x> Evaluation<'d, 'i, 'x> {
                     }
                 }
                 LeafAnswer::Declaration { .. } if unit == Unit::Match => {}
-                other => {
+                other @ (LeafAnswer::Declaration { .. } | LeafAnswer::Match { .. }) => {
                     for one in other.candidates() {
                         if !by_key.contains_key(&one.key) {
                             by_key.insert(one.key.clone(), one.clone());
@@ -834,15 +864,12 @@ fn measure_source(
                 .split('\n')
                 .filter(|line| line.chars().any(|one| !is_js_whitespace(one)))
                 .count();
-            #[allow(clippy::cast_precision_loss)]
-            let lines = lines as f64;
-            lines
+
+            lines as f64
         }
         CompiledMeasureSource::Files => 1.0,
         CompiledMeasureSource::Report(detect) => {
-            #[allow(clippy::cast_precision_loss)]
-            let count = candidates_of(detect, Unit::Match, input)?.len() as f64;
-            count
+            candidates_of(detect, Unit::Match, input)?.len() as f64
         }
         // Anything but a finite number of zero or more is `NaN`, which `check` refuses.
         CompiledMeasureSource::Fn(CompiledDetector::Fn(name)) => {
@@ -865,6 +892,7 @@ pub struct MeasureParts {
 }
 
 impl MeasureParts {
+    #[must_use]
     pub fn plus(self, other: MeasureParts) -> MeasureParts {
         MeasureParts {
             of: self.of + other.of,
@@ -1072,7 +1100,10 @@ pub fn describe_term(term: &CompiledDetector) -> String {
                 .map_or(String::new(), |one| format!(" [{}]", one.join(", ")))
         ),
         CompiledDetector::Fn(name) => format!("fn {name}"),
-        other => other.kind().to_owned(),
+        other
+        @ (CompiledDetector::All(_) | CompiledDetector::Any(_) | CompiledDetector::Not(_)) => {
+            other.kind().to_owned()
+        }
     }
 }
 
@@ -1094,7 +1125,15 @@ pub fn explain_detector(
                 }
             }
             CompiledDetector::Not(inner) => walk(inner, !negated, evaluation, lines)?,
-            leaf => {
+            leaf @ (CompiledDetector::Path { .. }
+            | CompiledDetector::Imports { .. }
+            | CompiledDetector::Exports { .. }
+            | CompiledDetector::Members { .. }
+            | CompiledDetector::Requires(_)
+            | CompiledDetector::Content(_)
+            | CompiledDetector::Syntax { .. }
+            | CompiledDetector::Report(_)
+            | CompiledDetector::Fn(_)) => {
                 let answer = evaluation.leaf(leaf)?;
                 lines.push(TermAnswer {
                     term: format!(
@@ -1105,7 +1144,9 @@ pub fn explain_detector(
                     answer: answer.holds_at_all(),
                     count: match answer {
                         LeafAnswer::File(_) => None,
-                        other => Some(other.candidates().len()),
+                        other @ (LeafAnswer::Declaration { .. } | LeafAnswer::Match { .. }) => {
+                            Some(other.candidates().len())
+                        }
                     },
                 });
             }

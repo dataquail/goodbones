@@ -36,7 +36,13 @@ fn kinds_named(detect: &CompiledDetector) -> Vec<(&'static str, Kind)> {
             .flatten()
             .map(|kind| ("members.declares", Kind::Declaration(*kind)))
             .collect(),
-        _ => Vec::new(),
+        CompiledDetector::Path { .. }
+        | CompiledDetector::Imports { .. }
+        | CompiledDetector::Requires(_)
+        | CompiledDetector::Content(_)
+        | CompiledDetector::Syntax { .. }
+        | CompiledDetector::Report(_)
+        | CompiledDetector::Fn(_) => Vec::new(),
     }
 }
 

@@ -51,7 +51,7 @@ fn campaign_lines(campaigns: &[CampaignHere<'_>]) -> Vec<String> {
     out
 }
 
-pub fn render(explanation: &Explanation, campaigns: &[CampaignHere<'_>]) -> String {
+pub(crate) fn render(explanation: &Explanation, campaigns: &[CampaignHere<'_>]) -> String {
     let mut out = vec![
         explanation.file.clone(),
         String::new(),
@@ -132,7 +132,7 @@ pub fn render(explanation: &Explanation, campaigns: &[CampaignHere<'_>]) -> Stri
 }
 
 /// What the cargo family says of a `Cargo.toml`, after what the core says of the file.
-pub fn render_manifest(explanation: &ManifestExplanation) -> String {
+pub(crate) fn render_manifest(explanation: &ManifestExplanation) -> String {
     let mut out = Vec::new();
     let mut body: Vec<String> = explanation
         .rules

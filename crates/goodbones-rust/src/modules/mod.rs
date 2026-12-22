@@ -1,4 +1,4 @@
-//! The pack's modules (ADR 2's layout, in snake_case): the workspace index, the facts read out
+//! The pack's modules (ADR 2's layout, in `snake_case`): the workspace index, the facts read out
 //! of one file, and the resolver over the index.
 
 pub mod facts;

@@ -78,10 +78,7 @@ fn edges(facts: &SourceFacts) -> Vec<String> {
             out.push(format!(
                 "{specifier} {} {kind}{}",
                 binding.symbol,
-                binding
-                    .local
-                    .map(|local| format!(" {local}"))
-                    .unwrap_or_default()
+                binding.local.map_or_default(|local| format!(" {local}"))
             ));
         }
     }
@@ -414,13 +411,9 @@ fn member_sites_are_fields_trait_items_and_impl_items_and_calls_name_what_they_c
                     MemberSubject::Calls => "call",
                 },
                 one.name,
-                one.in_
-                    .as_ref()
-                    .map(|in_| format!(" in {in_}"))
-                    .unwrap_or_default(),
+                one.in_.as_ref().map_or_default(|in_| format!(" in {in_}")),
                 one.declares
-                    .map(|kind| format!(" {}", kind.as_str()))
-                    .unwrap_or_default()
+                    .map_or_default(|kind| format!(" {}", kind.as_str()))
             )
         })
         .collect();

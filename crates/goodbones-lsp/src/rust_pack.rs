@@ -22,7 +22,7 @@ use goodbones_rust::{
 use crate::sites::{Placed, SiteBinding, SiteEdge, SiteReader, Sites, Span};
 use crate::text::is_or_holds;
 
-pub struct RustPack<'fs> {
+pub(crate) struct RustPack<'fs> {
     file_system: &'fs dyn FileSystem,
     /// Answers what no tree changes: the extensions, the kinds.
     shape: RustLanguage<'fs>,
@@ -38,11 +38,11 @@ pub struct RustPack<'fs> {
 type Given = Result<Rc<WorkspaceIndex>, String>;
 
 /// Whether the pack reads a file: a Rust source, or a `Cargo.toml`.
-pub fn is_rust_input(file: &str) -> bool {
+pub(crate) fn is_rust_input(file: &str) -> bool {
     is_rust(file) || paths::basename(file) == DEFAULT_MANIFEST
 }
 
-pub fn is_rust(file: &str) -> bool {
+pub(crate) fn is_rust(file: &str) -> bool {
     paths::extname(file) == ".rs"
 }
 
@@ -51,7 +51,7 @@ fn given(index: &Result<Rc<WorkspaceIndex>, IndexUnreadable>) -> Given {
 }
 
 impl<'fs> RustPack<'fs> {
-    pub fn new(file_system: &'fs dyn FileSystem) -> Self {
+    pub(crate) fn new(file_system: &'fs dyn FileSystem) -> Self {
         Self {
             file_system,
             shape: rust_language(file_system),
@@ -66,7 +66,7 @@ impl<'fs> RustPack<'fs> {
     }
 
     /// The index read from a workspace manifest, in the tree's current state.
-    pub fn index(&self, manifest: &str) -> Result<Rc<WorkspaceIndex>, IndexUnreadable> {
+    pub(crate) fn index(&self, manifest: &str) -> Result<Rc<WorkspaceIndex>, IndexUnreadable> {
         let index = self.held().rust_extractor().index(manifest);
         let mut asked = self.asked.borrow_mut();
         if !asked.iter().any(|(one, _)| one == manifest) {
@@ -76,13 +76,13 @@ impl<'fs> RustPack<'fs> {
     }
 
     /// Whether anything read so far came from a workspace index.
-    pub fn is_asked(&self) -> bool {
+    pub(crate) fn is_asked(&self) -> bool {
         !self.asked.borrow().is_empty()
     }
 
     /// Reads every index asked for again, and holds the new ones when one of them moved: the
     /// facts and the resolvers made from the old ones are then out of date.
-    pub fn refresh(&self) -> bool {
+    pub(crate) fn refresh(&self) -> bool {
         let fresh = rust_language(self.file_system);
         let now: Vec<(String, Given)> = self
             .asked
@@ -102,7 +102,7 @@ impl<'fs> RustPack<'fs> {
     }
 
     /// A policy is about to be loaded: its scopes are to be named again.
-    pub fn loading(&self) {
+    pub(crate) fn loading(&self) {
         self.scoped.borrow_mut().clear();
     }
 
@@ -110,7 +110,7 @@ impl<'fs> RustPack<'fs> {
     /// at most the default one and the cargo family's after them. When not, they are all
     /// forgotten: a file would be read over an index nothing names any more, so what came from
     /// them, the policy's resolvers included, is to be made again.
-    pub fn holds_only(&self, cargo: Option<&str>) -> bool {
+    pub(crate) fn holds_only(&self, cargo: Option<&str>) -> bool {
         let scoped = self.scoped.borrow();
         let rust = !scoped.is_empty();
         let kept = {
@@ -137,13 +137,13 @@ impl<'fs> RustPack<'fs> {
     }
 
     /// Whether a folder is a crate's, or holds one.
-    pub fn holds_a_crate(&self, folder: &str) -> bool {
+    pub(crate) fn holds_a_crate(&self, folder: &str) -> bool {
         self.crate_dirs().iter().any(|dir| is_or_holds(folder, dir))
     }
 
     /// Whether a path is in the `target` a build fills: one beside a `Cargo.toml`, which a crate
     /// that happens to be named `target` is not.
-    pub fn is_build_output(&self, path: &str) -> bool {
+    pub(crate) fn is_build_output(&self, path: &str) -> bool {
         if !self.is_asked() {
             return false;
         }

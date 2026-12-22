@@ -46,7 +46,7 @@ pnpm run build:website
 ## The repository checks itself
 
 `crates/architecture.yaml` is a real policy over `crates/`, run by the bin those crates build:
-`pnpm run lint:architecture:rust`, which `check:rust` ends with.
+`pnpm run lint:architecture:rust`, one of the steps of `check:rust`.
 
 ## Contributing
 

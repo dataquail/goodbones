@@ -28,11 +28,6 @@ resolve:
       language: rust
       options: { manifest: Cargo.toml }
   unresolved: error
-  ignoreUnresolved:
-    # `goodbones-typescript`'s example takes its corpus test's harness through `#[path]`, which the
-    # pack does not follow (ADR 3). This is matched by path in every crate, so the name is one no
-    # other module would have: a `#[path]` module of that name at another crate's root would pass.
-    - "crate::ts_pack_parity_harness"
 
 aliases:
   "@core": crates/goodbones-core/src

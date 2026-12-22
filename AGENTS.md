@@ -89,7 +89,7 @@ GOODBONES_BIN=target/debug/architecture pnpm --dir e2e run e2e   # another bin, 
 # A run that rewrote something fails, naming the files: run it again without the variable
 UPDATE_CORPUS=1 cargo test -p goodbones-core --test differential
 
-# The browser over this repository, and Astro's dev server for the page itself
+# The browser over crates/ and its policy, and Astro's dev server for the page itself
 pnpm run browse
 pnpm run dev:page
 
@@ -103,8 +103,8 @@ pnpm run build:website
 **The page and the bin meet in two places.** `crates/goodbones-browse/build.rs` says where the built
 page is, and only the cargo feature `page` reads it. The page fetches `__goodbones/*` relative to
 itself, so the served page and a static export are one build; the types of what it fetches are
-written by hand in `browser/src/components/lib/model.ts`, and nothing compares them with the Rust
-documents. `pnpm run dev:page` runs `astro dev` on port 4322 with those routes proxied to a running
+written by hand in `browser/src/components/lib/model.ts`, and `model.test.ts` beside it reads what
+the engine's corpora record against them. `pnpm run dev:page` runs `astro dev` on port 4322 with those routes proxied to a running
 `architecture browse` (`GOODBONES_BROWSE` names one that is not at `http://127.0.0.1:4321`).
 
 **`e2e/` generates its repositories.** Every fixture is written to a realpath'd temp directory
@@ -183,7 +183,7 @@ epic #273: what it supersedes in ADR 3, and where things live. Read both before 
   - _The server is ours_, over `std::net`: it bounds its connections, feeds and times, refuses a
     `Host` it was not started for, and looks the page's files up by name in a table.
 - **`crates/architecture.yaml` is the Rust workspace's policy**, run by the Rust engine through its
-  own Rust pack: `pnpm run lint:architecture:rust`, the last step of `check:rust`, and so of
+  own Rust pack: `pnpm run lint:architecture:rust`, a step of `check:rust`, and so of
   `precommit` and CI's `rust` job. It includes `crates/<crate>/architecture.yaml` for each crate.
   Every folder is closed, every tier has an allowlist, and there is no baseline: a finding is
   fixed, or allowed at its node beside the reason. Its header lists what it cannot hold, with the

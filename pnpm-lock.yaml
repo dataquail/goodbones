@@ -13,7 +13,6 @@ overrides:
   sharp: ^0.35.5
   source-map-js: ^1.2.2
   undici@8: ^8.10.2
-  js-yaml@5: ^5.4.1
   vite: ^8.3.3
 
 importers:
@@ -29,9 +28,6 @@ importers:
       '@oxlint/plugins':
         specifier: 1.88.0
         version: 1.88.0
-      '@types/node':
-        specifier: ^25.9.4
-        version: 25.9.5
       '@typescript/native':
         specifier: npm:typescript@7.0.2
         version: typescript@7.0.2

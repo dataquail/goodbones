@@ -1,7 +1,8 @@
 // What the page draws, as plain types: the three documents it fetches from
 // `__goodbones/`. They name nothing of the engine that writes them, so the
 // page can be built with none of it. The engine's are in
-// `crates/goodbones-browse/src/modules/`, and nothing compares the two.
+// `crates/goodbones-browse/src/modules/`; `model.test.ts` holds what it is
+// recorded to write to these.
 
 // `status.json`: what is served, and whether a feed says when it changes.
 export type Status = {

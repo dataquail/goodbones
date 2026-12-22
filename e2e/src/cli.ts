@@ -54,8 +54,12 @@ export const cli = (
 };
 
 // A verb that runs until it is stopped, which is the caller's to do.
-export const start = (repo: Repo, argv: ReadonlyArray<string>): ChildProcessWithoutNullStreams =>
-  spawn(BIN, [...argv], { cwd: repo.root, env: ENV });
+export const start = (
+  repo: Pick<Repo, "root">,
+  argv: ReadonlyArray<string>,
+  options: Pick<CliOptions, "env"> = {},
+): ChildProcessWithoutNullStreams =>
+  spawn(BIN, [...argv], { cwd: repo.root, env: { ...ENV, ...options.env } });
 
 // The shape `check --json` prints. Declared here rather than imported, since
 // this is the contract under test.

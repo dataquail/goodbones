@@ -1,8 +1,10 @@
 //! `campaigns status --changed --base`, run after run: each answers as the first run over the same
 //! repository would, whatever the one before it found.
 #![forbid(unsafe_code)]
-// An integration test is all helpers, which clippy's test exemptions do not reach.
-#![allow(clippy::unwrap_used, clippy::panic)]
+#![expect(
+    clippy::unwrap_used,
+    reason = "an integration test's helpers are outside a `#[test]`, which clippy.toml's exemptions do not reach"
+)]
 
 use std::path::{Path, PathBuf};
 use std::process::Command;

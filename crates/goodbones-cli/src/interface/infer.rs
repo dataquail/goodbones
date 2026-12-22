@@ -4,7 +4,7 @@
 use crate::ports::Terminal;
 use crate::use_cases::infer::InferOutcome;
 
-pub fn render(outcome: &InferOutcome, terminal: &dyn Terminal) {
+pub(crate) fn render(outcome: &InferOutcome, terminal: &dyn Terminal) {
     if !outcome.written {
         terminal.out(&outcome.yaml);
     }

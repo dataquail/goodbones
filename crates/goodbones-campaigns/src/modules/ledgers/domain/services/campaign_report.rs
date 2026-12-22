@@ -101,8 +101,6 @@ pub struct DriftReport {
     pub sectors: Vec<String>,
 }
 
-// Each flag is a field of the published `check --json` document.
-#[allow(clippy::struct_excessive_bools)]
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CampaignReport {
@@ -159,12 +157,48 @@ struct Gathering<'g, 'r> {
     scalar_stale: Vec<ReportedEntry>,
 }
 
+/// A sector whose value no open record holds.
+fn unrecorded_sector(name: &str, answered: Option<f64>) -> SectorObjectiveReport {
+    SectorObjectiveReport {
+        sector: name.to_owned(),
+        unrecorded: true,
+        arithmetic: true,
+        measure: Some(SectorMeasure {
+            value: answered,
+            recorded: None,
+            standing: if answered.is_none() {
+                "unmeasured"
+            } else {
+                "unrecorded"
+            },
+        }),
+        ..SectorObjectiveReport::default()
+    }
+}
+
+/// How a sector's value stands against its record, as the report names it.
+fn standing_of(
+    ledger: &MeasureLedger,
+    name: &str,
+    answered: Option<f64>,
+    tolerance: f64,
+) -> &'static str {
+    let Some(measured) = answered else {
+        return "unmeasured";
+    };
+    match ledger.standing_of(name, measured, tolerance) {
+        None => "unrecorded",
+        Some(Standing::Within) => "within",
+        Some(Standing::Breached) => "breached",
+        Some(Standing::Surpassed) => "surpassed",
+    }
+}
+
 impl Gathering<'_, '_> {
     /// A scalar objective, reconciled per sector against its ledger. A value worse than the
     /// record past the tolerance is growth `concede` records; better past it, progress `clear`
     /// records. A rise in a phase that `grows` the objective is on the `clear` side: the plan
     /// expected it, and the ledger is only behind.
-    #[allow(clippy::too_many_lines)]
     fn scalar(&mut self, objective: &CompiledObjective) -> ObjectiveReport {
         let rule = self.evaluation.rule;
         let ledger = self.ledgers.measure_ledger_of(rule, objective);
@@ -211,35 +245,12 @@ impl Gathering<'_, '_> {
             let (Some(ledger), Some(own)) = (ledger, own.filter(|own| own.closed.is_none())) else {
                 self.missing_ledger = true;
                 recorded = None;
-                sectors.push(SectorObjectiveReport {
-                    sector: name.clone(),
-                    unrecorded: true,
-                    arithmetic: true,
-                    measure: Some(SectorMeasure {
-                        value: answered,
-                        recorded: None,
-                        standing: if answered.is_none() {
-                            "unmeasured"
-                        } else {
-                            "unrecorded"
-                        },
-                    }),
-                    ..SectorObjectiveReport::default()
-                });
+                sectors.push(unrecorded_sector(name, answered));
                 continue;
             };
             recorded = recorded.map(|sum| sum + own.recorded);
 
-            let standing = if answered.is_none() {
-                "unmeasured"
-            } else {
-                match ledger.standing_of(name, measured, objective.tolerance) {
-                    None => "unrecorded",
-                    Some(Standing::Within) => "within",
-                    Some(Standing::Breached) => "breached",
-                    Some(Standing::Surpassed) => "surpassed",
-                }
-            };
+            let standing = standing_of(ledger, name, answered, objective.tolerance);
             let grown = standing == "breached" && self.ledgers.grows_for(rule, name, &objective.id);
             let line = format!(
                 "measured {}, recorded {}{}",

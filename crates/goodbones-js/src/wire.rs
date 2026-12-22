@@ -17,7 +17,7 @@ pub struct ModuleId(pub(crate) usize);
 pub struct FunctionId(pub(crate) usize);
 
 /// One thing a function found.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Subject {
     pub subject: String,
     pub range: Option<Range>,
@@ -63,7 +63,7 @@ pub(crate) enum Job {
 
 impl Job {
     /// What an error names.
-    pub fn what(&self) -> String {
+    pub(crate) fn what(&self) -> String {
         match self {
             Self::Import { what, .. } | Self::Manifest { what, .. } | Self::Call { what, .. } => {
                 what.clone()

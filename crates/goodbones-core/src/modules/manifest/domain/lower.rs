@@ -16,7 +16,8 @@ use crate::modules::manifest::domain::glob::{
     CaptureIndex, GlobCompilation, GlobError, GlobOptions, anchored, glob_to_regex_source, prefixed,
 };
 use crate::modules::manifest::domain::manifest::{
-    ClaimedNode, Globs, ImportsSpec, Manifest, ManifestNode, NamingSpec, SurfaceConvention,
+    ClaimedNode, ExportRestriction, Globs, GraphSpec, ImportsSpec, Manifest, ManifestNode,
+    NamingSpec, SurfaceConvention,
 };
 use crate::modules::manifest::domain::rules::{
     Adoption, Allowance, AllowanceKind, ExportProbe, ExportRule, GraphConfig, GraphCycleRule,
@@ -238,6 +239,7 @@ pub fn convention_source(name: &str) -> Option<&'static str> {
 
 /// The three naming forms, as the `name` of a node and the `convention` of a surface rule share
 /// them.
+#[derive(Clone, Copy)]
 enum Naming<'a> {
     Named(&'a str),
     Regex(&'a str),
@@ -277,7 +279,7 @@ fn naming_message_of(spec: &NamingSpec, subject: Judging) -> String {
     match spec {
         NamingSpec::Convention(name) => format!(
             "{what} is {name} here — {}.",
-            convention(name).map(|one| one.shape).unwrap_or("")
+            convention(name).map_or("", |one| one.shape)
         ),
         NamingSpec::Regex {
             message: Some(message),
@@ -422,10 +424,7 @@ fn place_key<'k>(
         GlobOptions::declaring(parent.next_group),
     )?;
     let (compiled_source, compiled_captures) = if alternatives.len() == 1 {
-        (
-            compiled_first.source.clone(),
-            compiled_first.captures.clone(),
-        )
+        (compiled_first.source.clone(), compiled_first.captures)
     } else {
         let sources = alternatives
             .iter()
@@ -440,7 +439,7 @@ fn place_key<'k>(
             .collect::<Result<Vec<_>, _>>()?;
         (
             format!("(?:{})", sources.join("|")),
-            compiled_first.captures.clone(),
+            compiled_first.captures,
         )
     };
 
@@ -451,7 +450,7 @@ fn place_key<'k>(
             .collect();
         format!("(?!(?:{})(?:/|$)){compiled_source}", escaped.join("|"))
     } else {
-        compiled_source.clone()
+        compiled_source
     };
     let path_source = if parent.source.is_empty() {
         guarded
@@ -578,7 +577,7 @@ struct Merged {
 }
 
 fn globs_of(globs: Option<&Globs>) -> Vec<String> {
-    globs.map(Globs::list).unwrap_or_default()
+    globs.map_or_default(Globs::list)
 }
 
 fn many(list: Vec<String>) -> PatternList {
@@ -598,8 +597,153 @@ struct Lowering<'m> {
 }
 
 impl Lowering<'_> {
+    fn as_pattern(&self, glob: &str) -> Result<String, Thrown> {
+        Ok(prefixed(
+            &glob_to_regex_source(
+                &expand_aliases(glob, self.aliases),
+                &CaptureIndex::new(),
+                GlobOptions::referring(1),
+            )?
+            .source,
+        ))
+    }
+
+    fn as_patterns(&self, globs: &Globs) -> Result<Vec<String>, Thrown> {
+        globs
+            .list()
+            .iter()
+            .map(|one| self.as_pattern(one))
+            .collect()
+    }
+
+    fn optional_patterns(&self, globs: Option<&Globs>) -> Result<Option<PatternList>, Thrown> {
+        globs.map(|one| self.as_patterns(one).map(many)).transpose()
+    }
+
+    /// A file the first of `globs` selects, named for `stem`.
+    fn probe_file_in(&self, globs: &Globs, stem: &str) -> String {
+        let glob = expand_aliases(
+            &globs.list().into_iter().next().unwrap_or_default(),
+            self.aliases,
+        );
+        let (folder, last) = match glob.rfind('/') {
+            Some(at) => (
+                Some(glob.get(..at).unwrap_or("").to_owned()),
+                glob.get(at + 1..).unwrap_or("").to_owned(),
+            ),
+            None => (None, glob.clone()),
+        };
+        if !last.contains('.') {
+            return self.probe_in(&glob, stem);
+        }
+        probe_path_of(
+            folder.as_deref().unwrap_or(""),
+            &replace_wildcards(&last, stem),
+        )
+    }
+
+    /// The manifest's `exports` restrictions, each probed from outside the module it guards.
+    fn lower_exports<'r>(
+        &mut self,
+        exports: impl Iterator<Item = &'r ExportRestriction>,
+    ) -> Result<(), Thrown> {
+        for rule in exports {
+            let kind = rule
+                .kinds
+                .as_ref()
+                .and_then(|list| list.first().copied())
+                .unwrap_or(BindingKind::Named);
+            let symbol = rule
+                .probe
+                .as_ref()
+                .map(|probe| probe.symbol.clone())
+                .or_else(|| probe_symbol_of_kind(kind, rule.symbols.as_ref()))
+                .unwrap_or_else(|| "zzProbeSymbol".to_owned());
+            let from = self.probe_outside("anywhere", "packages/zzprobe");
+            let to = probe_path_of(
+                &expand_aliases(
+                    &rule.module.list().into_iter().next().unwrap_or_default(),
+                    self.aliases,
+                ),
+                "",
+            );
+            let from_not = match &rule.except {
+                None => None,
+                Some(except) => Some(many(self.as_patterns(except)?)),
+            };
+            self.rules.exports.push(ExportRule {
+                name: rule.name.clone(),
+                message: rule.message.clone(),
+                probe: ExportProbe {
+                    from,
+                    to,
+                    symbol,
+                    kind: Some(kind),
+                    source: rule.probe.as_ref().map(|probe| probe.source.clone()),
+                },
+                from: PatternList::One(EVERY_FILE.to_owned()),
+                from_not,
+                to: many(self.as_patterns(&rule.module)?),
+                to_not: None,
+                symbols: rule.symbols.clone(),
+                kinds: rule.kinds.clone(),
+                fix: rule.fix,
+            });
+        }
+        Ok(())
+    }
+
+    /// The manifest's `graph` rules: cycles, orphans and reach.
+    fn lower_graph(&mut self, graph: &GraphSpec) -> Result<(), Thrown> {
+        for rule in graph.cycles.iter().flatten() {
+            let a = self.probe_file_in(&rule.within, "zz-alpha");
+            let b = self.probe_file_in(&rule.within, "zz-beta");
+            self.rules.graph.cycles.push(GraphCycleRule {
+                name: rule.name.clone(),
+                message: rule.message.clone(),
+                probe: GraphProbe {
+                    edges: vec![(a.clone(), b.clone()), (b, a)],
+                    files: None,
+                },
+                within: many(self.as_patterns(&rule.within)?),
+                within_not: self.optional_patterns(rule.within_not.as_ref())?,
+            });
+        }
+        for rule in graph.orphans.iter().flatten() {
+            let file = self.probe_file_in(&rule.within, "zz-orphan");
+            self.rules.graph.orphans.push(GraphOrphanRule {
+                name: rule.name.clone(),
+                message: rule.message.clone(),
+                probe: GraphProbe {
+                    edges: Vec::new(),
+                    files: Some(vec![file]),
+                },
+                within: many(self.as_patterns(&rule.within)?),
+                within_not: self.optional_patterns(rule.within_not.as_ref())?,
+                entry: many(self.as_patterns(&rule.entry)?),
+            });
+        }
+        for rule in graph.reach.iter().flatten() {
+            let origin = self.probe_file_in(&rule.from, "zz-origin");
+            let target = self.probe_file_in(&rule.to, "zz-target");
+            self.rules.graph.reach.push(GraphReachRule {
+                name: rule.name.clone(),
+                message: rule.message.clone(),
+                probe: GraphProbe {
+                    edges: vec![(origin, target)],
+                    files: None,
+                },
+                from: many(self.as_patterns(&rule.from)?),
+                from_not: self.optional_patterns(rule.from_not.as_ref())?,
+                to: many(self.as_patterns(&rule.to)?),
+                to_not: self.optional_patterns(rule.to_not.as_ref())?,
+                via: self.optional_patterns(rule.via.as_ref())?,
+            });
+        }
+        Ok(())
+    }
+
     fn compile(
-        &self,
         glob: &str,
         captures: &CaptureIndex,
         options: GlobOptions,
@@ -626,7 +770,6 @@ impl Lowering<'_> {
     }
 
     fn stray_basename_for(
-        &self,
         admitted: &[String],
         extension: &str,
         rule_name: &str,
@@ -650,7 +793,6 @@ impl Lowering<'_> {
             })
     }
 
-    #[allow(clippy::too_many_arguments)]
     fn merge_imports(
         &self,
         frame: &Frame,
@@ -669,13 +811,12 @@ impl Lowering<'_> {
         };
         let compile_allow = |glob: &str| -> Result<String, Thrown> {
             Ok(prefixed(
-                &self
-                    .compile(
-                        &expand_aliases(glob, self.aliases),
-                        captures,
-                        GlobOptions::referring(next_group),
-                    )?
-                    .source,
+                &Self::compile(
+                    &expand_aliases(glob, self.aliases),
+                    captures,
+                    GlobOptions::referring(next_group),
+                )?
+                .source,
             ))
         };
         let mut own = Vec::new();
@@ -735,7 +876,6 @@ impl Lowering<'_> {
 
     /// The nearest descendants, at any depth, that state their own import policy.
     fn overriding_descendants(
-        &self,
         from: &ManifestNode,
         at_path: &str,
         at_captures: &CaptureIndex,
@@ -744,7 +884,7 @@ impl Lowering<'_> {
         let mut out = Vec::new();
         for (child_key, child) in from.children.iter().flatten() {
             for one in alternatives_of(child_key) {
-                let compiled = self.compile(&one, at_captures, GlobOptions::declaring(at_group))?;
+                let compiled = Self::compile(&one, at_captures, GlobOptions::declaring(at_group))?;
                 let source = format!("{at_path}/{}", compiled.source);
                 let child_group = at_group + compiled.captures.len() - at_captures.len();
                 if child.imports.is_some() {
@@ -754,7 +894,7 @@ impl Lowering<'_> {
                         anchored(&source)
                     });
                 } else if is_folder_key(child_key) {
-                    out.extend(self.overriding_descendants(
+                    out.extend(Self::overriding_descendants(
                         child,
                         &source,
                         &compiled.captures,
@@ -766,7 +906,10 @@ impl Lowering<'_> {
         Ok(out)
     }
 
-    #[allow(clippy::too_many_lines)]
+    #[expect(
+        clippy::too_many_lines,
+        reason = "the tree walk: one node's keys in the TypeScript lowering's order, over one frame"
+    )]
     fn walk(
         &mut self,
         key: &str,
@@ -861,9 +1004,9 @@ impl Lowering<'_> {
                 let convention_source = match same_as {
                     Some(_) => None,
                     None => Some(match &naming {
-                        NamingSpec::Convention(one) => convention(one)
-                            .map(|found| found.source.to_owned())
-                            .unwrap_or_default(),
+                        NamingSpec::Convention(one) => {
+                            convention(one).map_or_default(|found| found.source.to_owned())
+                        }
                         NamingSpec::Regex { regex, .. } => regex.clone(),
                         NamingSpec::Like { .. } => String::new(),
                     }),
@@ -910,7 +1053,7 @@ impl Lowering<'_> {
                 let naming_compiled = alternatives
                     .iter()
                     .map(|one| {
-                        self.compile(
+                        Self::compile(
                             one,
                             &parent.captures,
                             GlobOptions {
@@ -958,7 +1101,7 @@ impl Lowering<'_> {
         }
 
         let overriding_children =
-            self.overriding_descendants(node, &path_source, &compiled_captures, next_group)?;
+            Self::overriding_descendants(node, &path_source, &compiled_captures, next_group)?;
 
         let empty = IndexMap::new();
         let child_entries = node.children.as_ref().unwrap_or(&empty);
@@ -973,13 +1116,12 @@ impl Lowering<'_> {
                     for child_key in child_entries.keys().filter(|one| !is_folder_key(one)) {
                         for one in alternatives_of(child_key) {
                             admitted.push(anchored(
-                                &self
-                                    .compile(
-                                        &one,
-                                        &compiled_captures,
-                                        GlobOptions::referring(next_group),
-                                    )?
-                                    .source,
+                                &Self::compile(
+                                    &one,
+                                    &compiled_captures,
+                                    GlobOptions::referring(next_group),
+                                )?
+                                .source,
                             ));
                         }
                     }
@@ -990,7 +1132,7 @@ impl Lowering<'_> {
                 let stray = if node.is_open() {
                     format!("zzprobe-stray{extension}")
                 } else {
-                    self.stray_basename_for(&admitted, &extension, &rule_name)?
+                    Self::stray_basename_for(&admitted, &extension, &rule_name)?
                 };
                 self.rules.structure.folders.push(StructureFolder {
                     name: rule_name,
@@ -1076,13 +1218,12 @@ impl Lowering<'_> {
                 }
                 for alternative in alternatives_of(sibling_key) {
                     let their_glob = expand_aliases(&alternative, self.aliases);
-                    let their_source = self
-                        .compile(
-                            &their_glob,
-                            &parent.captures,
-                            GlobOptions::declaring(parent.next_group),
-                        )?
-                        .source;
+                    let their_source = Self::compile(
+                        &their_glob,
+                        &parent.captures,
+                        GlobOptions::declaring(parent.next_group),
+                    )?
+                    .source;
                     let theirs = anchored(&if parent.path_source.is_empty() {
                         their_source
                     } else {
@@ -1090,7 +1231,7 @@ impl Lowering<'_> {
                     });
                     let their_probe = probe_path_of(
                         &if parent.path_glob.is_empty() {
-                            their_glob.clone()
+                            their_glob
                         } else {
                             format!("{}/{their_glob}", parent.path_glob)
                         },
@@ -1115,7 +1256,7 @@ impl Lowering<'_> {
         }
 
         if emits_own_imports && has_allowlist {
-            let mut step_aside = overriding_children.clone();
+            let mut step_aside = overriding_children;
             step_aside.extend(narrower_siblings);
             self.rules.imports.push(ImportRule {
                 name: format!("{name}/imports"),
@@ -1168,24 +1309,22 @@ impl Lowering<'_> {
             }
             let as_target = |glob: &str| -> Result<String, Thrown> {
                 Ok(prefixed(
-                    &self
-                        .compile(
-                            &expand_aliases(glob, self.aliases),
-                            &compiled_captures,
-                            GlobOptions::referring(next_group),
-                        )?
-                        .source,
+                    &Self::compile(
+                        &expand_aliases(glob, self.aliases),
+                        &compiled_captures,
+                        GlobOptions::referring(next_group),
+                    )?
+                    .source,
                 ))
             };
             let mut exempt = Vec::new();
             for glob in globs_of(imported_by.match_not.as_ref()) {
-                let source = self
-                    .compile(
-                        &glob,
-                        &compiled_captures,
-                        GlobOptions::referring(next_group),
-                    )?
-                    .source;
+                let source = Self::compile(
+                    &glob,
+                    &compiled_captures,
+                    GlobOptions::referring(next_group),
+                )?
+                .source;
                 exempt.push(anchored(&format!("{path_source}/{source}")));
             }
             let from_not = imported_by
@@ -1275,13 +1414,12 @@ impl Lowering<'_> {
             let rule_name = format!("{name}/surface-{index}");
             let as_path = |glob: &str| -> Result<String, Thrown> {
                 Ok(prefixed(
-                    &self
-                        .compile(
-                            &expand_aliases(glob, self.aliases),
-                            &compiled_captures,
-                            GlobOptions::referring(next_group),
-                        )?
-                        .source,
+                    &Self::compile(
+                        &expand_aliases(glob, self.aliases),
+                        &compiled_captures,
+                        GlobOptions::referring(next_group),
+                    )?
+                    .source,
                 ))
             };
             let demands = [
@@ -1325,39 +1463,42 @@ impl Lowering<'_> {
                     .and_then(|list| list.first().copied()),
                 reexport: spec.reexport,
             };
-            let probe = match &spec.probe {
-                Some(authored) => SurfaceProbe {
+            let probe = if let Some(authored) = &spec.probe {
+                SurfaceProbe {
                     from: scope_probe.clone(),
                     sites: None,
                     source: Some(authored.source.clone()),
-                },
-                None => {
-                    let sites = match &spec.count {
-                        None => vec![one_site],
-                        Some(count) if count.min.unwrap_or(0.0) > 0.0 => Vec::new(),
-                        Some(count) => {
-                            let Some(max) = count.max else {
-                                return Err(Thrown(format!(
-                                    "surface rule \"{rule_name}\" states a count with no minimum and no maximum, which nothing can violate."
-                                )));
-                            };
-                            // `Array.from({ length: max + 1 })`: ToLength truncates.
-                            let length = (max + 1.0).max(0.0).floor();
-                            #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-                            let length = length.min(1_000_000.0) as usize;
-                            (0..length)
-                                .map(|at| SurfaceSite {
-                                    name: format!("{site_name}{at}"),
-                                    ..one_site.clone()
-                                })
-                                .collect()
-                        }
-                    };
-                    SurfaceProbe {
-                        from: scope_probe.clone(),
-                        sites: Some(sites),
-                        source: None,
+                }
+            } else {
+                let sites = match &spec.count {
+                    None => vec![one_site],
+                    Some(count) if count.min.unwrap_or(0.0) > 0.0 => Vec::new(),
+                    Some(count) => {
+                        let Some(max) = count.max else {
+                            return Err(Thrown(format!(
+                                "surface rule \"{rule_name}\" states a count with no minimum and no maximum, which nothing can violate."
+                            )));
+                        };
+                        // `Array.from({ length: max + 1 })`: ToLength truncates.
+                        let length = (max + 1.0).max(0.0).floor();
+                        #[expect(
+                            clippy::cast_possible_truncation,
+                            clippy::cast_sign_loss,
+                            reason = "`ToLength` truncates, and the length is clamped to [0, 1e6] here"
+                        )]
+                        let length = length.min(1_000_000.0) as usize;
+                        (0..length)
+                            .map(|at| SurfaceSite {
+                                name: format!("{site_name}{at}"),
+                                ..one_site.clone()
+                            })
+                            .collect()
                     }
+                };
+                SurfaceProbe {
+                    from: scope_probe.clone(),
+                    sites: Some(sites),
+                    source: None,
                 }
             };
             let from_not = match &spec.except {
@@ -1392,13 +1533,12 @@ impl Lowering<'_> {
         if let Some(requires) = node.requires.as_ref().filter(|list| !list.is_empty()) {
             let mut exempt = Vec::new();
             for basename in node.requires_not.iter().flatten() {
-                let source = self
-                    .compile(
-                        basename,
-                        &compiled_captures,
-                        GlobOptions::referring(next_group),
-                    )?
-                    .source;
+                let source = Self::compile(
+                    basename,
+                    &compiled_captures,
+                    GlobOptions::referring(next_group),
+                )?
+                .source;
                 exempt.push(format!("/{source}$"));
             }
             self.rules.structure.parity.push(StructureParity {
@@ -1434,8 +1574,7 @@ fn captures_written_in(glob: &str) -> Vec<String> {
                 out.push(
                     chars
                         .get(at..=end)
-                        .map(|slice| slice.iter().collect())
-                        .unwrap_or_default(),
+                        .map_or_default(|slice| slice.iter().collect()),
                 );
                 at = end + 1;
                 continue;
@@ -1447,7 +1586,6 @@ fn captures_written_in(glob: &str) -> Vec<String> {
 }
 
 /// Lowers a decoded manifest to flat rules. `Err` is a sentence the TypeScript engine throws.
-#[allow(clippy::too_many_lines)]
 pub fn lower_manifest(
     manifest: &Manifest,
     scopes: &[ResolveScope],
@@ -1536,134 +1674,9 @@ pub fn lower_manifest(
         )?;
     }
 
-    let as_pattern = |glob: &str| -> Result<String, Thrown> {
-        Ok(prefixed(
-            &glob_to_regex_source(
-                &expand_aliases(glob, aliases),
-                &CaptureIndex::new(),
-                GlobOptions::referring(1),
-            )?
-            .source,
-        ))
-    };
-    let as_patterns = |globs: &Globs| -> Result<Vec<String>, Thrown> {
-        globs.list().iter().map(|one| as_pattern(one)).collect()
-    };
+    lowering.lower_exports(manifest.exports.iter().flatten())?;
 
-    for rule in manifest.exports.iter().flatten() {
-        let kind = rule
-            .kinds
-            .as_ref()
-            .and_then(|list| list.first().copied())
-            .unwrap_or(BindingKind::Named);
-        let symbol = rule
-            .probe
-            .as_ref()
-            .map(|probe| probe.symbol.clone())
-            .or_else(|| probe_symbol_of_kind(kind, rule.symbols.as_ref()))
-            .unwrap_or_else(|| "zzProbeSymbol".to_owned());
-        let from = lowering.probe_outside("anywhere", "packages/zzprobe");
-        let to = probe_path_of(
-            &expand_aliases(
-                &rule.module.list().into_iter().next().unwrap_or_default(),
-                aliases,
-            ),
-            "",
-        );
-        let from_not = match &rule.except {
-            None => None,
-            Some(except) => Some(many(as_patterns(except)?)),
-        };
-        lowering.rules.exports.push(ExportRule {
-            name: rule.name.clone(),
-            message: rule.message.clone(),
-            probe: ExportProbe {
-                from,
-                to,
-                symbol,
-                kind: Some(kind),
-                source: rule.probe.as_ref().map(|probe| probe.source.clone()),
-            },
-            from: PatternList::One(EVERY_FILE.to_owned()),
-            from_not,
-            to: many(as_patterns(&rule.module)?),
-            to_not: None,
-            symbols: rule.symbols.clone(),
-            kinds: rule.kinds.clone(),
-            fix: rule.fix,
-        });
-    }
-
-    let probe_file_in = |lowering: &Lowering<'_>, globs: &Globs, stem: &str| -> String {
-        let glob = expand_aliases(
-            &globs.list().into_iter().next().unwrap_or_default(),
-            aliases,
-        );
-        let (folder, last) = match glob.rfind('/') {
-            Some(at) => (
-                Some(glob.get(..at).unwrap_or("").to_owned()),
-                glob.get(at + 1..).unwrap_or("").to_owned(),
-            ),
-            None => (None, glob.clone()),
-        };
-        if !last.contains('.') {
-            return lowering.probe_in(&glob, stem);
-        }
-        probe_path_of(
-            folder.as_deref().unwrap_or(""),
-            &replace_wildcards(&last, stem),
-        )
-    };
-    let optional_patterns = |globs: Option<&Globs>| -> Result<Option<PatternList>, Thrown> {
-        globs.map(|one| as_patterns(one).map(many)).transpose()
-    };
-
-    let graph = manifest.graph.clone().unwrap_or_default();
-    for rule in graph.cycles.iter().flatten() {
-        let a = probe_file_in(&lowering, &rule.within, "zz-alpha");
-        let b = probe_file_in(&lowering, &rule.within, "zz-beta");
-        lowering.rules.graph.cycles.push(GraphCycleRule {
-            name: rule.name.clone(),
-            message: rule.message.clone(),
-            probe: GraphProbe {
-                edges: vec![(a.clone(), b.clone()), (b, a)],
-                files: None,
-            },
-            within: many(as_patterns(&rule.within)?),
-            within_not: optional_patterns(rule.within_not.as_ref())?,
-        });
-    }
-    for rule in graph.orphans.iter().flatten() {
-        let file = probe_file_in(&lowering, &rule.within, "zz-orphan");
-        lowering.rules.graph.orphans.push(GraphOrphanRule {
-            name: rule.name.clone(),
-            message: rule.message.clone(),
-            probe: GraphProbe {
-                edges: Vec::new(),
-                files: Some(vec![file]),
-            },
-            within: many(as_patterns(&rule.within)?),
-            within_not: optional_patterns(rule.within_not.as_ref())?,
-            entry: many(as_patterns(&rule.entry)?),
-        });
-    }
-    for rule in graph.reach.iter().flatten() {
-        let origin = probe_file_in(&lowering, &rule.from, "zz-origin");
-        let target = probe_file_in(&lowering, &rule.to, "zz-target");
-        lowering.rules.graph.reach.push(GraphReachRule {
-            name: rule.name.clone(),
-            message: rule.message.clone(),
-            probe: GraphProbe {
-                edges: vec![(origin, target)],
-                files: None,
-            },
-            from: many(as_patterns(&rule.from)?),
-            from_not: optional_patterns(rule.from_not.as_ref())?,
-            to: many(as_patterns(&rule.to)?),
-            to_not: optional_patterns(rule.to_not.as_ref())?,
-            via: optional_patterns(rule.via.as_ref())?,
-        });
-    }
+    lowering.lower_graph(&manifest.graph.clone().unwrap_or_default())?;
 
     Ok(lowering.rules)
 }

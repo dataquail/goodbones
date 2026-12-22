@@ -35,7 +35,7 @@ fn section(out: &mut String, title: &str, rules: &[Named]) {
 }
 
 /// `explain`, as markdown.
-pub fn explanation_markdown(explanation: &Explanation) -> String {
+pub(crate) fn explanation_markdown(explanation: &Explanation) -> String {
     let mut out = format!("**{}**\n\n", explanation.file);
     if explanation.allowlists.is_empty() {
         out.push_str("May import anything: no tier above this file states an allowlist.\n");
@@ -131,7 +131,7 @@ fn governs(workspace: &Workspace<'_>, policy: &LoadedPolicy<'_>, file: &str) -> 
 
 /// What the hover shows at a position of a repo-relative file: on an import, where it lands and
 /// what governs that file; elsewhere, what governs this one.
-pub fn hover_markdown(
+pub(crate) fn hover_markdown(
     workspace: &Workspace<'_>,
     file: &str,
     text: &str,

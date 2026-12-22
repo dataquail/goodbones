@@ -9,6 +9,10 @@ use oxc_ast::ast::{
 
 /// The name written at a key: an identifier, or a string literal (`"c-d": number`). A numeric
 /// key, a private `#name` and a computed expression are not names a rule can speak about.
+#[expect(
+    clippy::wildcard_enum_match_arm,
+    reason = "oxc's syntax tree has dozens of kinds: only the ones that carry a fact are named"
+)]
 pub(crate) fn key_name(key: &PropertyKey<'_>) -> Option<String> {
     match key {
         PropertyKey::StaticIdentifier(identifier) => Some(identifier.name.as_str().to_owned()),
@@ -29,6 +33,10 @@ pub(crate) fn export_name(name: &ModuleExportName<'_>) -> String {
 /// The key of a member shape that carries a name: a property or method signature in a type; a
 /// property, method, accessor or auto-accessor in a class. A computed key is no name, and
 /// neither is an index, call or construct signature, a static block, or a constructor.
+#[expect(
+    clippy::wildcard_enum_match_arm,
+    reason = "oxc's syntax tree has dozens of kinds: only the ones that carry a fact are named"
+)]
 pub(crate) fn signature_key<'b, 'a>(member: &'b TSSignature<'a>) -> Option<&'b PropertyKey<'a>> {
     match member {
         TSSignature::TSPropertySignature(signature) if !signature.computed => Some(&signature.key),
@@ -37,6 +45,10 @@ pub(crate) fn signature_key<'b, 'a>(member: &'b TSSignature<'a>) -> Option<&'b P
     }
 }
 
+#[expect(
+    clippy::wildcard_enum_match_arm,
+    reason = "oxc's syntax tree has dozens of kinds: only the ones that carry a fact are named"
+)]
 pub(crate) fn class_key<'b, 'a>(member: &'b ClassElement<'a>) -> Option<&'b PropertyKey<'a>> {
     match member {
         ClassElement::PropertyDefinition(property) if !property.computed => Some(&property.key),
@@ -52,6 +64,10 @@ pub(crate) fn class_key<'b, 'a>(member: &'b ClassElement<'a>) -> Option<&'b Prop
 
 /// The name a call is made by: `f()` and `x.f()` are both `f`. `x[f]()`, `x["f"]()` and a
 /// private `x.#f()` are not.
+#[expect(
+    clippy::wildcard_enum_match_arm,
+    reason = "oxc's syntax tree has dozens of kinds: only the ones that carry a fact are named"
+)]
 pub(crate) fn callee_name(callee: &Expression<'_>) -> Option<String> {
     match callee {
         Expression::Identifier(identifier) => Some(identifier.name.as_str().to_owned()),
@@ -63,6 +79,10 @@ pub(crate) fn callee_name(callee: &Expression<'_>) -> Option<String> {
 }
 
 /// `require("m")`: an identifier `require` called with a string literal first.
+#[expect(
+    clippy::wildcard_enum_match_arm,
+    reason = "oxc's syntax tree has dozens of kinds: only the ones that carry a fact are named"
+)]
 pub(crate) fn require_specifier(call: &CallExpression<'_>) -> Option<String> {
     match &call.callee {
         Expression::Identifier(identifier) if identifier.name.as_str() == "require" => {}

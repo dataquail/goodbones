@@ -23,7 +23,7 @@ import {
 import * as Effect from "effect/Effect";
 import * as Result from "effect/Result";
 
-import { type CliFailure, count, fail, report } from "../output.js";
+import { type CliFailure, count, fail, remark, report } from "../output.js";
 import type { LoadedPolicy, VerbContext } from "./host.js";
 
 // The campaign commands. `campaigns` alone is the status table; `status
@@ -563,12 +563,22 @@ export const campaigns = (context: VerbContext): Effect.Effect<void, CliFailure>
         });
 
         const current = context.evaluate(roots);
+        // The trees read that hold no manifest, each said once beside the answer.
+        const unmanifested: Array<string> = [];
+
+        const reloadAt = (ref: string) => async (root: string) => {
+          const loaded = await context.reload(root);
+
+          if (loaded === null) unmanifested.push(ref);
+
+          return loaded;
+        };
 
         const baseSide =
           base === null
             ? null
             : yield* Effect.tryPromise({
-                try: () => readBaseSideUseCase(policy, base, roots, context.reload),
+                try: () => readBaseSideUseCase(policy, base, roots, reloadAt(base)),
                 catch: (cause) =>
                   fail(`could not evaluate the base tree at ${base}: ${String(cause)}`),
               });
@@ -580,9 +590,15 @@ export const campaigns = (context: VerbContext): Effect.Effect<void, CliFailure>
           base !== null || !current.some((one) => one.rule.phases.length > 0)
             ? null
             : yield* Effect.tryPromise({
-                try: () => readBaseSideUseCase(policy, "HEAD", roots, context.reload),
+                try: () => readBaseSideUseCase(policy, "HEAD", roots, reloadAt("HEAD")),
                 catch: (cause) => fail(`could not evaluate the tree at HEAD: ${String(cause)}`),
               });
+
+        for (const ref of unmanifested) {
+          yield* remark(
+            `note: the tree at ${ref} holds no manifest, so it is read as a base with no campaigns.`,
+          );
+        }
 
         const hotfix = flagOf(argv, "--hotfix") ?? null;
 

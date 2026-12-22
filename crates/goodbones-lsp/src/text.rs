@@ -6,13 +6,13 @@ use std::fmt::Write as _;
 use lsp_types::{Position, Range, Uri};
 
 /// Where each line of one text starts, to turn byte offsets into protocol positions and back.
-pub struct LineIndex<'t> {
+pub(crate) struct LineIndex<'t> {
     text: &'t str,
     starts: Vec<usize>,
 }
 
 impl<'t> LineIndex<'t> {
-    pub fn new(text: &'t str) -> Self {
+    pub(crate) fn new(text: &'t str) -> Self {
         let mut starts = vec![0];
         starts.extend(
             text.bytes()
@@ -25,7 +25,7 @@ impl<'t> LineIndex<'t> {
 
     /// The position of a byte offset, its column counted in UTF-16 units. An offset past the
     /// end, or inside a character, is taken back to the nearest boundary before it.
-    pub fn position(&self, offset: usize) -> Position {
+    pub(crate) fn position(&self, offset: usize) -> Position {
         let mut offset = offset.min(self.text.len());
         while !self.text.is_char_boundary(offset) {
             offset -= 1;
@@ -43,12 +43,12 @@ impl<'t> LineIndex<'t> {
     }
 
     /// The range of a byte span.
-    pub fn range(&self, start: usize, end: usize) -> Range {
+    pub(crate) fn range(&self, start: usize, end: usize) -> Range {
         Range::new(self.position(start), self.position(end))
     }
 
     /// One line's text, without its line break.
-    pub fn line_text(&self, line: usize) -> &'t str {
+    pub(crate) fn line_text(&self, line: usize) -> &'t str {
         let Some(start) = self.starts.get(line).copied() else {
             return "";
         };
@@ -61,14 +61,14 @@ impl<'t> LineIndex<'t> {
     }
 
     /// The first line, whole: where a finding about the file as a whole is shown.
-    pub fn first_line(&self) -> Range {
+    pub(crate) fn first_line(&self) -> Range {
         let end = self.line_text(0).len();
         self.range(0, end)
     }
 
     /// A 1-based line and a 1-based column counted in characters, as the manifest's reader
     /// names a position.
-    pub fn at_line_column(&self, line: usize, column: usize) -> Position {
+    pub(crate) fn at_line_column(&self, line: usize, column: usize) -> Position {
         let index = line.saturating_sub(1);
         let text = self.line_text(index);
         let units: usize = text
@@ -85,19 +85,19 @@ fn to_u32(value: usize) -> u32 {
 }
 
 /// Whether a position lies in a range, both ends included.
-pub fn contains(range: &Range, position: Position) -> bool {
+pub(crate) fn contains(range: &Range, position: Position) -> bool {
     range.start <= position && position <= range.end
 }
 
 /// Whether two ranges share a position.
-pub fn overlaps(one: &Range, other: &Range) -> bool {
+pub(crate) fn overlaps(one: &Range, other: &Range) -> bool {
     one.start <= other.end && other.start <= one.end
 }
 
 const UNRESERVED: &[u8] = b"-._~/";
 
 /// The `file:` URI of an absolute path.
-pub fn uri_of(path: &str) -> Option<Uri> {
+pub(crate) fn uri_of(path: &str) -> Option<Uri> {
     let mut out = String::from("file://");
     if !path.starts_with('/') {
         out.push('/');
@@ -113,7 +113,7 @@ pub fn uri_of(path: &str) -> Option<Uri> {
 }
 
 /// The absolute path a `file:` URI names.
-pub fn path_of(uri: &Uri) -> Option<String> {
+pub(crate) fn path_of(uri: &Uri) -> Option<String> {
     let text = uri.as_str();
     let rest = text.strip_prefix("file://")?;
     // `file:///a` has an empty authority; `file://localhost/a` names this host.
@@ -129,7 +129,7 @@ pub fn path_of(uri: &Uri) -> Option<String> {
 
 /// Rewrites every URI in a message's parameters that does not read as one, escaping what a URI
 /// may not hold: some clients send a path's `[` and `]` (a route folder's) as they stand.
-pub fn repair_uris(value: &mut serde_json::Value) {
+pub(crate) fn repair_uris(value: &mut serde_json::Value) {
     match value {
         serde_json::Value::Object(fields) => {
             for (key, field) in fields.iter_mut() {
@@ -141,14 +141,20 @@ pub fn repair_uris(value: &mut serde_json::Value) {
                         *text = escaped(text);
                     }
                     serde_json::Value::Object(_) | serde_json::Value::Array(_) => {
-                        repair_uris(field)
+                        repair_uris(field);
                     }
-                    _ => {}
+                    serde_json::Value::Null
+                    | serde_json::Value::Bool(_)
+                    | serde_json::Value::Number(_)
+                    | serde_json::Value::String(_) => {}
                 }
             }
         }
         serde_json::Value::Array(items) => items.iter_mut().for_each(repair_uris),
-        _ => {}
+        serde_json::Value::Null
+        | serde_json::Value::Bool(_)
+        | serde_json::Value::Number(_)
+        | serde_json::Value::String(_) => {}
     }
 }
 
@@ -194,7 +200,7 @@ fn hex(byte: u8) -> Option<u8> {
 }
 
 /// Whether `path` is `file`, or a folder it is under.
-pub fn is_or_holds(path: &str, file: &str) -> bool {
+pub(crate) fn is_or_holds(path: &str, file: &str) -> bool {
     file.strip_prefix(path)
         .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
 }

@@ -142,8 +142,8 @@ impl V8Scan {
                     }
                     previous = Previous::Unquantifiable;
                 }
-                '{' => match self.braced() {
-                    Some((low, high)) => {
+                '{' => {
+                    if let Some((low, high)) = self.braced() {
                         // V8's order: nothing to repeat, then the bounds, then a lookbehind.
                         if previous == Previous::Unquantifiable {
                             return Some("Nothing to repeat");
@@ -158,12 +158,11 @@ impl V8Scan {
                             self.at += 1;
                         }
                         previous = Previous::Unquantifiable;
-                    }
-                    None => {
+                    } else {
                         self.at += 1;
                         previous = Previous::Quantifiable;
                     }
-                },
+                }
                 '^' | '$' | '|' => {
                     self.at += 1;
                     previous = Previous::Unquantifiable;
@@ -343,7 +342,7 @@ impl V8Scan {
                 break;
             }
             if one == '-'
-                && items.last().is_some_and(|last| last.is_some())
+                && items.last().is_some_and(Option::is_some)
                 && self.peek(1).is_some_and(|next| next != ']')
             {
                 self.at += 1;
@@ -400,19 +399,18 @@ impl V8Scan {
             'b' => Some(0x08),
             'k' if self.has_named => return Err("Invalid escape"),
             // Annex B: `\cX` for a letter, digit or `_` in a class; otherwise a literal `\`.
-            'c' => match self
-                .peek(0)
-                .filter(|one| one.is_ascii_alphanumeric() || *one == '_')
-            {
-                Some(letter) => {
+            'c' => {
+                if let Some(letter) = self
+                    .peek(0)
+                    .filter(|one| one.is_ascii_alphanumeric() || *one == '_')
+                {
                     self.at += 1;
                     Some(u32::from(letter) % 32)
-                }
-                None => {
+                } else {
                     self.at -= 1;
                     Some(u32::from('\\'))
                 }
-            },
+            }
             // Annex B: a legacy octal escape, of three digits only while it stays below 0o400.
             '0'..='7' => {
                 let mut value = escaped.to_digit(8).unwrap_or(0);

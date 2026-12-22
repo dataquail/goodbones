@@ -24,8 +24,7 @@ pub fn conformance_snapshot_use_case(
         .config
         .baseline
         .as_deref()
-        .map(|at| baselines.find_one(at))
-        .unwrap_or_default();
+        .map_or_default(|at| baselines.find_one(at));
     let outcome = check_outcome_of(policy.report_policy(), &baseline, findings, input)?;
     Ok(snapshot_of(
         outcome,

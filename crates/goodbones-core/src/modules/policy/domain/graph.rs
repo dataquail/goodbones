@@ -531,7 +531,7 @@ mod tests {
             .collect();
         edges.insert(names[199_999].clone(), vec![names[0].clone()]);
         let chain = Graph {
-            files: names.clone(),
+            files: names,
             edges,
         };
         let cycles = cycles_in(&chain);

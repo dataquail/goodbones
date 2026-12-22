@@ -15,7 +15,7 @@ pub struct CargoSpec {
     pub slack: Option<SlackSpec>,
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct ChecksSpec {
     pub declared: Option<ScopedCheckSpec>,
@@ -26,13 +26,13 @@ pub struct ChecksSpec {
     pub forbid_unsafe: Option<CheckSpec>,
 }
 
-#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 pub struct CheckSpec {
     pub message: String,
 }
 
 /// A check about the crates in some folders.
-#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ScopedCheckSpec {
     pub message: String,
@@ -48,7 +48,7 @@ pub struct SlackSpec {
     pub ceiling: f64,
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct NodeSpec {
     pub message: Option<String>,
@@ -79,7 +79,7 @@ impl NodeSpec {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 pub struct FeatureSpec {
     pub dependency: String,
     pub forbid: Vec<String>,

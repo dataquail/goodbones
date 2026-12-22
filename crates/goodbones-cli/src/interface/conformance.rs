@@ -5,7 +5,7 @@ use goodbones_campaigns::presentation::campaign_rows::render_campaign_rows;
 use goodbones_core::modules::manifest::domain::rules::AllowanceKind;
 use goodbones_core::modules::policy::domain::conformance::ConformanceMeasure;
 use goodbones_core::modules::policy::domain::coverage::fraction_of;
-use goodbones_core::modules::policy::domain::coverage_family::COVERAGE_FAMILIES;
+use goodbones_core::modules::policy::domain::coverage_family::{COVERAGE_FAMILIES, CoverageFamily};
 use goodbones_core::modules::policy::domain::report::Snapshot;
 use goodbones_core::modules::policy::domain::slack::is_concentrated;
 
@@ -33,80 +33,44 @@ fn section(out: &mut Vec<String>, title: String, body: Vec<String>) {
     out.extend(body);
 }
 
-#[allow(clippy::too_many_lines)]
-pub fn render_text(snapshot: &Snapshot) -> String {
-    let reportable: Vec<_> = snapshot
-        .violations
-        .iter()
-        .filter(|one| !one.baselined && !one.ledgered)
-        .collect();
-    let carried = snapshot.violations.len() - reportable.len();
+/// One family's coverage row.
+fn coverage_row(snapshot: &Snapshot, family: CoverageFamily) -> String {
+    let one = snapshot.coverage.row(family);
+    let fraction = fraction_of(one.covered, one.total);
+    format!(
+        "  {} {}/{}  {}{}{}",
+        pad_end(family_name(family), 10),
+        pad_start(&one.covered.to_string(), 5),
+        one.total,
+        pad_start(&percent(fraction), 4),
+        floor_mark(fraction, one.floor),
+        unreached_mark(one.covered, one.total, one.ceiling)
+    )
+}
 
-    let row = |family| {
-        let one = snapshot.coverage.row(family);
-        let fraction = fraction_of(one.covered, one.total);
-        format!(
-            "  {} {}/{}  {}{}{}",
-            pad_end(family_name(family), 10),
-            pad_start(&one.covered.to_string(), 5),
-            one.total,
-            pad_start(&percent(fraction), 4),
-            floor_mark(fraction, one.floor),
-            unreached_mark(one.covered, one.total, one.ceiling)
-        )
+/// The ceiling beside each measure that has one, and the ratchet's nudge under it.
+fn ceiling_mark(snapshot: &Snapshot, measure: ConformanceMeasure) -> String {
+    let one = snapshot.conformance.row(measure);
+    let Some(ceiling) = one.ceiling else {
+        return String::new();
     };
-
-    // The ceiling beside each measure that has one, and the ratchet's nudge under it.
-    let ceiling_mark = |measure: ConformanceMeasure| {
-        let one = snapshot.conformance.row(measure);
-        let Some(ceiling) = one.ceiling else {
-            return String::new();
-        };
-        #[allow(clippy::cast_precision_loss)]
-        let actual = one.count as f64;
-        if actual > ceiling {
-            return format!("  > {} ✗", number(ceiling));
+    let actual = one.count as f64;
+    if actual > ceiling {
+        return format!("  > {} ✗", number(ceiling));
+    }
+    format!(
+        "  ≤ {} ✓{}",
+        number(ceiling),
+        if actual < ceiling {
+            format!(", lower it to {}", one.count)
+        } else {
+            String::new()
         }
-        format!(
-            "  ≤ {} ✓{}",
-            number(ceiling),
-            if actual < ceiling {
-                format!(", lower it to {}", one.count)
-            } else {
-                String::new()
-            }
-        )
-    };
+    )
+}
 
-    let vacant_width = snapshot
-        .vacant
-        .iter()
-        .map(|one| one.node.encode_utf16().count())
-        .max()
-        .unwrap_or(0);
-    // The document carries every partly-used fragment entry; the text shows the concentrated.
-    let concentrated: Vec<_> = snapshot
-        .concentration
-        .iter()
-        .filter(|one| is_concentrated(one))
-        .collect();
-
-    let mut out = vec![format!(
-        "{} files under {}, against {}{}",
-        snapshot.files,
-        snapshot.roots.join(", "),
-        snapshot.manifest.path,
-        outside_note(snapshot.outside)
-    )];
-    section(
-        &mut out,
-        "coverage".to_owned(),
-        COVERAGE_FAMILIES
-            .iter()
-            .map(|family| row(*family))
-            .collect(),
-    );
-
+/// The files no family reaches, a folder wholly unreached by its name.
+fn residue_section(snapshot: &Snapshot, out: &mut Vec<String>) {
     let residue = &snapshot.residue;
     let mut residue_lines: Vec<String> = residue
         .folders
@@ -126,7 +90,7 @@ pub fn render_text(snapshot: &Snapshot) -> String {
             .map(|file| format!("  {file}")),
     );
     section(
-        &mut out,
+        out,
         format!(
             "residue: {} no family reaches{}{}",
             count_s(residue.files.len(), "file"),
@@ -135,12 +99,22 @@ pub fn render_text(snapshot: &Snapshot) -> String {
             } else {
                 format!(", {} wholly", count_s(residue.folders.len(), "folder"))
             },
-            ceiling_mark(ConformanceMeasure::Residue)
+            ceiling_mark(snapshot, ConformanceMeasure::Residue)
         ),
         residue_lines,
     );
+}
+
+/// The nodes that select no file.
+fn vacant_section(snapshot: &Snapshot, out: &mut Vec<String>) {
+    let vacant_width = snapshot
+        .vacant
+        .iter()
+        .map(|one| one.node.encode_utf16().count())
+        .max()
+        .unwrap_or(0);
     section(
-        &mut out,
+        out,
         format!(
             "vacant: {} {} no file{}",
             count_s(snapshot.vacant.len(), "node"),
@@ -149,7 +123,7 @@ pub fn render_text(snapshot: &Snapshot) -> String {
             } else {
                 "select"
             },
-            ceiling_mark(ConformanceMeasure::Vacant)
+            ceiling_mark(snapshot, ConformanceMeasure::Vacant)
         ),
         snapshot
             .vacant
@@ -163,8 +137,18 @@ pub fn render_text(snapshot: &Snapshot) -> String {
             })
             .collect(),
     );
+}
+
+/// What the check reports, nearest the ground first.
+fn violations_section(snapshot: &Snapshot, out: &mut Vec<String>) {
+    let reportable: Vec<_> = snapshot
+        .violations
+        .iter()
+        .filter(|one| !one.baselined && !one.ledgered)
+        .collect();
+    let carried = snapshot.violations.len() - reportable.len();
     section(
-        &mut out,
+        out,
         format!(
             "violations: {}{}{}{}",
             count_s(reportable.len(), "reportable"),
@@ -189,9 +173,13 @@ pub fn render_text(snapshot: &Snapshot) -> String {
         ),
         reportable.iter().map(|one| describe(one)).collect(),
     );
+}
+
+/// The imports that resolve to nothing, which no rule can police.
+fn unresolved_section(snapshot: &Snapshot, out: &mut Vec<String>) {
     if !snapshot.unresolved.is_empty() {
         section(
-            &mut out,
+            out,
             format!(
                 "unresolved: {} no rule can police",
                 count_s(snapshot.unresolved.len(), "import")
@@ -203,12 +191,16 @@ pub fn render_text(snapshot: &Snapshot) -> String {
                 .collect(),
         );
     }
+}
+
+/// The allowances nothing imports through.
+fn slack_section(snapshot: &Snapshot, out: &mut Vec<String>) {
     section(
-        &mut out,
+        out,
         format!(
             "slack: {} nothing imports through{}",
             count_s(snapshot.slack.len(), "allowance"),
-            ceiling_mark(ConformanceMeasure::Slack)
+            ceiling_mark(snapshot, ConformanceMeasure::Slack)
         ),
         snapshot
             .slack
@@ -227,13 +219,23 @@ pub fn render_text(snapshot: &Snapshot) -> String {
             })
             .collect(),
     );
+}
+
+/// The allowances used at fewer than half the nodes granted them.
+fn concentration_section(snapshot: &Snapshot, out: &mut Vec<String>) {
+    // The document carries every partly-used fragment entry; the text shows the concentrated.
+    let concentrated: Vec<_> = snapshot
+        .concentration
+        .iter()
+        .filter(|one| is_concentrated(one))
+        .collect();
     if !concentrated.is_empty() || snapshot.conformance.concentration.ceiling.is_some() {
         section(
-            &mut out,
+            out,
             format!(
                 "concentrated: {} used at fewer than half the nodes granted{}",
                 count_s(concentrated.len(), "allowance"),
-                ceiling_mark(ConformanceMeasure::Concentration)
+                ceiling_mark(snapshot, ConformanceMeasure::Concentration)
             ),
             concentrated
                 .iter()
@@ -250,6 +252,10 @@ pub fn render_text(snapshot: &Snapshot) -> String {
                 .collect(),
         );
     }
+}
+
+/// Each campaign's row.
+fn campaigns_section(snapshot: &Snapshot, out: &mut Vec<String>) {
     if !snapshot.campaigns.is_empty() {
         let tally = |n: usize, word: &str| {
             if n == 0 {
@@ -265,7 +271,7 @@ pub fn render_text(snapshot: &Snapshot) -> String {
             .filter(|one| one.complete && one.ledgered)
             .count();
         section(
-            &mut out,
+            out,
             format!(
                 "campaigns: {}{}{}",
                 count_s(snapshot.campaigns.len(), "campaign"),
@@ -275,6 +281,31 @@ pub fn render_text(snapshot: &Snapshot) -> String {
             render_campaign_rows(&snapshot.campaigns),
         );
     }
+}
+
+pub(crate) fn render_text(snapshot: &Snapshot) -> String {
+    let mut out = vec![format!(
+        "{} files under {}, against {}{}",
+        snapshot.files,
+        snapshot.roots.join(", "),
+        snapshot.manifest.path,
+        outside_note(snapshot.outside)
+    )];
+    section(
+        &mut out,
+        "coverage".to_owned(),
+        COVERAGE_FAMILIES
+            .iter()
+            .map(|family| coverage_row(snapshot, *family))
+            .collect(),
+    );
+    residue_section(snapshot, &mut out);
+    vacant_section(snapshot, &mut out);
+    violations_section(snapshot, &mut out);
+    unresolved_section(snapshot, &mut out);
+    slack_section(snapshot, &mut out);
+    concentration_section(snapshot, &mut out);
+    campaigns_section(snapshot, &mut out);
     out.push(String::new());
     out.push(format!("cycles: {}", snapshot.cycles));
     out.push(format!(
@@ -289,7 +320,7 @@ pub fn render_text(snapshot: &Snapshot) -> String {
     lines(&out)
 }
 
-pub fn render(snapshot: &Snapshot, json: bool) -> String {
+pub(crate) fn render(snapshot: &Snapshot, json: bool) -> String {
     if json {
         json_document(snapshot)
     } else {

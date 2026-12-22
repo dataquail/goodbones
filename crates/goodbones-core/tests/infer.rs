@@ -2,11 +2,9 @@
 //! `scripts/rust-parity/dump-infer.mjs` writes: every round of `infer --yes`'s candidates, then the
 //! manifest as YAML, byte for byte, and its counts.
 #![forbid(unsafe_code)]
-#![allow(
+#![expect(
     clippy::unwrap_used,
-    clippy::expect_used,
-    clippy::indexing_slicing,
-    clippy::panic
+    reason = "an integration test's helpers are outside a `#[test]`, which clippy.toml's exemptions do not reach"
 )]
 
 use std::collections::HashMap;
@@ -129,7 +127,11 @@ fn it_infers_what_the_typescript_core_infers() {
             .get("aliases")
             .map(|one| match Value::from_serde(one) {
                 Value::Object(object) => object,
-                _ => Object::new(),
+                Value::Null
+                | Value::Bool(_)
+                | Value::Number(_)
+                | Value::String(_)
+                | Value::Array(_) => Object::new(),
             });
         let inferred = infer_manifest(
             &input,

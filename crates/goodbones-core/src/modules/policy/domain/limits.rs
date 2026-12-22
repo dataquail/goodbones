@@ -26,8 +26,7 @@ pub fn outside_of(manifest: &Manifest) -> Result<Vec<JsRegex>, LimitsInvalid> {
         .limits
         .as_ref()
         .and_then(|limits| limits.outside.as_ref())
-        .map(Globs::list)
-        .unwrap_or_default();
+        .map_or_default(Globs::list);
     let aliases = manifest.aliases.clone().unwrap_or_default();
     globs
         .iter()
@@ -117,7 +116,6 @@ pub fn overruns_of(coverage: &CoverageReport) -> Vec<Overrun> {
             let row = coverage.row(*family);
             let ceiling = row.ceiling?;
             let unreached = row.total.saturating_sub(row.covered);
-            #[allow(clippy::cast_precision_loss)]
             let breached = Bound::ceiling(ceiling).breaches(unreached as f64);
             breached.then_some(Overrun {
                 family: *family,

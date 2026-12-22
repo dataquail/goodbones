@@ -1,8 +1,8 @@
 //! The CLI's pure parts: how a command fails, and the words and numbers every renderer shares.
 
-pub mod campaign_args;
-pub mod failure;
-pub mod manifest_files;
-pub mod text;
+pub(crate) mod campaign_args;
+pub(crate) mod failure;
+pub(crate) mod manifest_files;
+pub(crate) mod text;
 
-pub use failure::CliFailure;
+pub(crate) use failure::CliFailure;

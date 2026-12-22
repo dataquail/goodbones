@@ -150,6 +150,10 @@ fn generic_names(generics: &Generics) -> Vec<String> {
         .collect()
 }
 
+#[expect(
+    clippy::wildcard_enum_match_arm,
+    reason = "syn's syntax tree is `#[non_exhaustive]`: only the kinds that carry a fact are named"
+)]
 fn declared_types(items: &[Item], out: &mut HashMap<String, DeclarationKind>) {
     for item in items {
         let found = match item {
@@ -197,6 +201,24 @@ impl Reader<'_, '_> {
         self.scopes.len().saturating_sub(1)
     }
 
+    /// A `self::` or `super::` path, from the module of scope `from`.
+    fn relative(&self, segments: &[String], from: usize, written: &str) -> Class {
+        let mut path = self.module_at(from);
+        let mut remaining = segments.iter().peekable();
+        // `self::super::x` is `super::x`.
+        remaining.next_if(|one| *one == "self");
+        while remaining.next_if(|one| *one == "super").is_some() {
+            if path.pop().is_none() {
+                return Class::Limit(format!("`{written}` climbs past the crate root"));
+            }
+        }
+        path.extend(remaining.cloned());
+        Class::Edge(Absolute {
+            krate: CrateRef::Own,
+            path,
+        })
+    }
+
     /// Classifies a path by its first segment, looked up from scope `from` outward, in the
     /// order ADR 3 gives. `excluded` holds the `use` bindings already expanded on the way here.
     fn classify(
@@ -221,15 +243,7 @@ impl Reader<'_, '_> {
             if crates.is_empty() {
                 return unattributable();
             }
-            return crates
-                .into_iter()
-                .map(|krate| {
-                    Class::Edge(Absolute {
-                        krate,
-                        path: rest.to_vec(),
-                    })
-                })
-                .collect();
+            return edges_into(crates, rest);
         }
         if excluded.len() > MAX_EXPANSION {
             return unattributable();
@@ -252,24 +266,7 @@ impl Reader<'_, '_> {
                     path: rest.to_vec(),
                 })];
             }
-            "self" | "super" => {
-                let mut path = self.module_at(from);
-                let mut remaining = segments.iter().peekable();
-                // `self::super::x` is `super::x`.
-                remaining.next_if(|one| *one == "self");
-                while remaining.next_if(|one| *one == "super").is_some() {
-                    if path.pop().is_none() {
-                        return vec![Class::Limit(format!(
-                            "`{written}` climbs past the crate root"
-                        ))];
-                    }
-                }
-                path.extend(remaining.cloned());
-                return vec![Class::Edge(Absolute {
-                    krate: CrateRef::Own,
-                    path,
-                })];
-            }
+            "self" | "super" => return vec![self.relative(segments, from, &written)],
             _ => {}
         }
         let scopes = (0..=from.min(self.current())).rev();
@@ -316,15 +313,7 @@ impl Reader<'_, '_> {
         }
         let crates = self.cx.prelude(first);
         if !crates.is_empty() {
-            return crates
-                .into_iter()
-                .map(|krate| {
-                    Class::Edge(Absolute {
-                        krate,
-                        path: rest.to_vec(),
-                    })
-                })
-                .collect();
+            return edges_into(crates, rest);
         }
         if globs == Globs::Last {
             for at in scopes {
@@ -490,7 +479,7 @@ impl Reader<'_, '_> {
                     krate: absolute.krate,
                     path: rest.to_vec(),
                 }),
-                _ => Class::Limit(format!(
+                Class::Internal | Class::Edge(_) | Class::Limit(_) => Class::Limit(format!(
                     "`{}` starts with `{first}`, which is either the name a `use` binds here or the crate `{first}`: the pack cannot see whether the `use` binds a type or module, or only a function, const, static or macro",
                     segments.join("::")
                 )),
@@ -534,7 +523,10 @@ impl Reader<'_, '_> {
             .map(
                 |of| match self.cx.index.name_kind(&viewer, &of.krate, &of.path) {
                     NameKind::Crate => NameKind::Type,
-                    kind => kind,
+                    kind @ (NameKind::Absent
+                    | NameKind::Value
+                    | NameKind::Unknown
+                    | NameKind::Type) => kind,
                 },
             )
             .max();
@@ -859,8 +851,7 @@ impl Reader<'_, '_> {
 fn derives_of(meta: &Meta) -> Vec<Path> {
     meta.require_list()
         .and_then(|list| list.parse_args_with(Punctuated::<Path, Token![,]>::parse_terminated))
-        .map(|paths| paths.into_iter().collect())
-        .unwrap_or_default()
+        .map_or_default(|paths| paths.into_iter().collect())
 }
 
 impl<'ast> Visit<'ast> for Reader<'_, '_> {
@@ -985,7 +976,7 @@ impl<'ast> Visit<'ast> for Reader<'_, '_> {
     fn visit_block(&mut self, block: &'ast syn::Block) {
         let items = block.stmts.iter().filter_map(|stmt| match stmt {
             syn::Stmt::Item(item) => Some(item),
-            _ => None,
+            syn::Stmt::Local(_) | syn::Stmt::Expr(..) | syn::Stmt::Macro(_) => None,
         });
         let scope = scope_of(items, None, &self.lines);
         self.scopes.push(scope);
@@ -1115,6 +1106,10 @@ impl<'ast> Visit<'ast> for Reader<'_, '_> {
         self.with_generics(&item.generics, |me| visit::visit_item_trait_alias(me, item));
     }
 
+    #[expect(
+        clippy::wildcard_enum_match_arm,
+        reason = "syn's syntax tree is `#[non_exhaustive]`: only the kinds that carry a fact are named"
+    )]
     fn visit_item_trait(&mut self, item: &'ast syn::ItemTrait) {
         let owner = name_of(&item.ident);
         for inner in &item.items {
@@ -1138,6 +1133,10 @@ impl<'ast> Visit<'ast> for Reader<'_, '_> {
         self.with_generics(&item.generics, |me| visit::visit_item_trait(me, item));
     }
 
+    #[expect(
+        clippy::wildcard_enum_match_arm,
+        reason = "syn's syntax tree is `#[non_exhaustive]`: only the kinds that carry a fact are named"
+    )]
     fn visit_item_impl(&mut self, item: &'ast syn::ItemImpl) {
         let owner = match item.self_ty.as_ref() {
             Type::Path(path) => path
@@ -1175,6 +1174,10 @@ impl<'ast> Visit<'ast> for Reader<'_, '_> {
         self.with_generics(&item.generics, |me| visit::visit_item_impl(me, item));
     }
 
+    #[expect(
+        clippy::wildcard_enum_match_arm,
+        reason = "syn's syntax tree is `#[non_exhaustive]`: only the kinds that carry a fact are named"
+    )]
     fn visit_impl_item(&mut self, item: &'ast syn::ImplItem) {
         let attrs = match item {
             syn::ImplItem::Fn(one) => one.attrs.as_slice(),
@@ -1190,6 +1193,10 @@ impl<'ast> Visit<'ast> for Reader<'_, '_> {
         visit::visit_impl_item(self, item);
     }
 
+    #[expect(
+        clippy::wildcard_enum_match_arm,
+        reason = "syn's syntax tree is `#[non_exhaustive]`: only the kinds that carry a fact are named"
+    )]
     fn visit_trait_item(&mut self, item: &'ast syn::TraitItem) {
         let attrs = match item {
             syn::TraitItem::Fn(one) => one.attrs.as_slice(),
@@ -1211,7 +1218,7 @@ impl<'ast> Visit<'ast> for Reader<'_, '_> {
 
     fn visit_trait_item_fn(&mut self, item: &'ast syn::TraitItemFn) {
         self.with_generics(&item.sig.generics, |me| {
-            visit::visit_trait_item_fn(me, item)
+            visit::visit_trait_item_fn(me, item);
         });
     }
 
@@ -1223,6 +1230,10 @@ impl<'ast> Visit<'ast> for Reader<'_, '_> {
         self.with_generics(&item.generics, |me| visit::visit_trait_item_type(me, item));
     }
 
+    #[expect(
+        clippy::wildcard_enum_match_arm,
+        reason = "syn's syntax tree is `#[non_exhaustive]`: only the kinds that carry a fact are named"
+    )]
     fn visit_foreign_item(&mut self, item: &'ast syn::ForeignItem) {
         let attrs = match item {
             syn::ForeignItem::Fn(one) => one.attrs.as_slice(),
@@ -1238,7 +1249,7 @@ impl<'ast> Visit<'ast> for Reader<'_, '_> {
 
     fn visit_foreign_item_fn(&mut self, item: &'ast syn::ForeignItemFn) {
         self.with_generics(&item.sig.generics, |me| {
-            visit::visit_foreign_item_fn(me, item)
+            visit::visit_foreign_item_fn(me, item);
         });
     }
 
@@ -1331,6 +1342,10 @@ impl<'ast> Visit<'ast> for Reader<'_, '_> {
 }
 
 /// The file's surface: its top-level items with any visibility but private, in source order.
+#[expect(
+    clippy::wildcard_enum_match_arm,
+    reason = "syn's syntax tree is `#[non_exhaustive]`: only the kinds that carry a fact are named"
+)]
 fn export_sites(file: &str, items: &[Item], lines: &LineTable) -> Vec<ReadExportSite> {
     let mut sites = Vec::new();
     let site = |name: String, kind: BindingKind, declares, reexport, position| ReadExportSite {
@@ -1461,8 +1476,7 @@ pub fn read_file_facts_use_case(index: &WorkspaceIndex, file: &str, text: &str) 
         Some(place) if place.node.is_none() => {
             let root = index
                 .target(place)
-                .map(|target| target.root.clone())
-                .unwrap_or_default();
+                .map_or_default(|target| target.root.clone());
             out.limits.push(ReadLimit {
                 reason: format!(
                     "no `mod` declaration reaches this file from {root}; its module path is the one its layout gives"
@@ -1490,8 +1504,7 @@ pub fn read_file_facts_use_case(index: &WorkspaceIndex, file: &str, text: &str) 
     let module = cx
         .place
         .as_ref()
-        .map(|one| one.module_path.clone())
-        .unwrap_or_default();
+        .map_or_default(|one| one.module_path.clone());
     let mut declared = HashMap::new();
     declared_types(&parsed.items, &mut declared);
     let mut reader = Reader {
@@ -1513,4 +1526,17 @@ pub fn read_file_facts_use_case(index: &WorkspaceIndex, file: &str, text: &str) 
     let mut out = reader.out;
     out.export_sites = export_sites(file, &parsed.items, &reader.lines);
     out
+}
+
+/// A path into each of the crates its first segment names.
+fn edges_into(crates: Vec<CrateRef>, rest: &[String]) -> Vec<Class> {
+    crates
+        .into_iter()
+        .map(|krate| {
+            Class::Edge(Absolute {
+                krate,
+                path: rest.to_vec(),
+            })
+        })
+        .collect()
 }

@@ -124,7 +124,6 @@ impl CampaignLedgers {
                 Some(ObjectiveLedger::Holdouts(one)) => Some(one),
                 _ => self.ledger_of(rule, objective),
             };
-            #[allow(clippy::cast_precision_loss)]
             ledger
                 .and_then(|one| one.sectors.get(at))
                 .map_or_else(unentered, |own| own.holdouts.len() as f64)

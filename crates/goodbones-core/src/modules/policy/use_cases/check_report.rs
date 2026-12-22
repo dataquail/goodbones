@@ -19,8 +19,7 @@ pub fn check_report_use_case(
         .config
         .baseline
         .as_deref()
-        .map(|at| baselines.find_one(at))
-        .unwrap_or_default();
+        .map_or_default(|at| baselines.find_one(at));
     check_outcome_of(policy.report_policy(), &baseline, findings, input)
 }
 

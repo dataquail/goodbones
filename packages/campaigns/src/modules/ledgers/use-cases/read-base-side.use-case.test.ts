@@ -43,4 +43,47 @@ describe("readBaseSideUseCase", () => {
     expect(baseSides.written.get("abc")).toEqual(side);
     expect(git.materialized).toEqual([{ ref: "HEAD", disposed: true }]);
   });
+
+  it("keeps no side of a tree that resolves through what the checkout holds", async () => {
+    const baseSides = makeBaseSidesClientFake();
+
+    const git = makeGitClientFake({
+      shas: { HEAD: "abc" },
+      trees: { HEAD: "/base" },
+      borrowed: ["HEAD"],
+    });
+
+    const workspace = makeWorkspaceClientFake({ files: { "/base": Object.keys(TODO) } });
+    const { policy } = load(TODO, { ...fakes(), git, baseSides, workspace });
+    const base = load(TODO).policy;
+
+    const side = await readBaseSideUseCase(policy, "HEAD", ["src"], () => Promise.resolve(base));
+
+    expect(side.map((one) => one.id)).toEqual(["tidy"]);
+    expect(baseSides.written.size).toBe(0);
+    expect(git.materialized).toEqual([{ ref: "HEAD", disposed: true }]);
+  });
+
+  it("answers a tree with no manifest as a base with no campaigns", async () => {
+    const baseSides = makeBaseSidesClientFake();
+    const git = makeGitClientFake({ shas: { HEAD: "abc" }, trees: { HEAD: "/base" } });
+    const { policy } = load(TODO, { ...fakes(), git, baseSides });
+
+    const side = await readBaseSideUseCase(policy, "HEAD", ["src"], () => Promise.resolve(null));
+
+    expect(side).toEqual([]);
+    // Nothing to keep: no evaluation was run.
+    expect(baseSides.written.size).toBe(0);
+    expect(git.materialized).toEqual([{ ref: "HEAD", disposed: true }]);
+  });
+
+  it("fails as the tree's policy does, and disposes of the tree", async () => {
+    const git = makeGitClientFake({ shas: { HEAD: "abc" }, trees: { HEAD: "/base" } });
+    const { policy } = load(TODO, { ...fakes(), git });
+
+    await expect(
+      readBaseSideUseCase(policy, "HEAD", ["src"], () => Promise.reject(new Error("bogus"))),
+    ).rejects.toThrow("bogus");
+    expect(git.materialized).toEqual([{ ref: "HEAD", disposed: true }]);
+  });
 });

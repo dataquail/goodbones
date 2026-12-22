@@ -17,13 +17,13 @@ use goodbones_core::ports::Language;
 
 use crate::ports::Workspace;
 
-pub struct WorkspaceLive<'w> {
+pub(crate) struct WorkspaceLive<'w> {
     repo_root: String,
     collation: &'w Collation,
 }
 
 impl<'w> WorkspaceLive<'w> {
-    pub fn new(repo_root: impl Into<String>, collation: &'w Collation) -> Self {
+    pub(crate) fn new(repo_root: impl Into<String>, collation: &'w Collation) -> Self {
         Self {
             repo_root: repo_root.into(),
             collation,

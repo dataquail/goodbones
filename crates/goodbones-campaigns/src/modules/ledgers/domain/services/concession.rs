@@ -107,7 +107,7 @@ pub struct ConcededEntry {
 }
 
 /// A ledger with what was conceded in it, and what was left out.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Conceded<L> {
     pub ledger: L,
     pub conceded: Vec<ConcededEntry>,

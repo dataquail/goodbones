@@ -3,6 +3,7 @@ import {
   existsSync,
   lstatSync,
   mkdirSync,
+  readdirSync,
   readFileSync,
   realpathSync,
   renameSync,
@@ -22,6 +23,15 @@ const discard = (file: string): void => {
     // nor can it be removed where nothing could be written
   }
 };
+
+// The `2` is the generation of what a side says: a side kept by a release that
+// laid the base tree out otherwise is not read. The first resolved a workspace
+// package into the checkout, not the base tree (#244). A side of an earlier
+// generation is removed when one of this one is written beside it.
+const GENERATION = "base-2-";
+
+const isEarlier = (name: string): boolean =>
+  name.startsWith("base-") && name.endsWith(".json") && !name.startsWith(GENERATION);
 
 // The exact mode's cache, per commit, under `node_modules/.cache/goodbones/`:
 // in the manifest's folder, else in the nearest folder above it in the same git
@@ -62,7 +72,9 @@ export const makeBaseSidesClientLive = (repoRoot: string): BaseSidesClient => {
     const folder =
       prefix === "" ? "" : `${createHash("sha256").update(prefix).digest("hex").slice(0, 16)}-`;
 
-    return modules === undefined ? null : path.join(modules, ".cache/goodbones", `base-${folder}`);
+    return modules === undefined
+      ? null
+      : path.join(modules, ".cache/goodbones", `${GENERATION}${folder}`);
   };
 
   const at = (sha: string): string | null => {
@@ -97,6 +109,16 @@ export const makeBaseSidesClientLive = (repoRoot: string): BaseSidesClient => {
         renameSync(draft, file);
       } catch {
         discard(draft);
+
+        return;
+      }
+
+      try {
+        const folder = path.dirname(file);
+
+        for (const name of readdirSync(folder).filter(isEarlier)) discard(path.join(folder, name));
+      } catch {
+        // kept, as a side that cannot be written is not
       }
     },
   };

@@ -1,19 +1,19 @@
 //! The live adapters of the CLI's ports, and their fakes.
 
-pub mod cargo_workspace_live;
+pub(crate) mod cargo_workspace_live;
 #[cfg(test)]
-pub mod terminal_fake;
-pub mod terminal_live;
-pub mod workspace_live;
+pub(crate) mod terminal_fake;
+pub(crate) mod terminal_live;
+pub(crate) mod workspace_live;
 #[cfg(test)]
-pub mod writer_fake;
-pub mod writer_live;
+pub(crate) mod writer_fake;
+pub(crate) mod writer_live;
 
-pub use cargo_workspace_live::CargoWorkspaceLive;
+pub(crate) use cargo_workspace_live::CargoWorkspaceLive;
 #[cfg(test)]
-pub use terminal_fake::TerminalFake;
-pub use terminal_live::TerminalLive;
-pub use workspace_live::WorkspaceLive;
+pub(crate) use terminal_fake::TerminalFake;
+pub(crate) use terminal_live::TerminalLive;
+pub(crate) use workspace_live::WorkspaceLive;
 #[cfg(test)]
-pub use writer_fake::FileWriterFake;
-pub use writer_live::FileWriterLive;
+pub(crate) use writer_fake::FileWriterFake;
+pub(crate) use writer_live::FileWriterLive;

@@ -19,7 +19,7 @@ use super::names::{
 };
 
 /// Reads every fact out of one program.
-pub fn read_program(program: &Program<'_>) -> ReadFacts {
+pub(crate) fn read_program(program: &Program<'_>) -> ReadFacts {
     let mut reader = Reader::default();
     reader.visit_program(program);
 
@@ -66,6 +66,10 @@ fn binding_of(specifier: &ImportDeclarationSpecifier<'_>) -> ReadBinding {
 
 /// The type literals written in a type, through intersections and unions. A reference is not
 /// followed. Parentheses are not kept as nodes, but are read through as the oracle does.
+#[expect(
+    clippy::wildcard_enum_match_arm,
+    reason = "oxc's syntax tree has dozens of kinds: only the ones that carry a fact are named"
+)]
 fn literal_members<'b, 'a>(node: &'b TSType<'a>, into: &mut Vec<&'b TSSignature<'a>>) {
     match node {
         TSType::TSTypeLiteral(literal) => into.extend(literal.members.iter()),
@@ -172,7 +176,7 @@ impl<'a> Visit<'a> for Reader {
     }
 
     fn visit_export_all_declaration(&mut self, it: &ExportAllDeclaration<'a>) {
-        let local = it.exported.as_ref().map(export_name).unwrap_or_default();
+        let local = it.exported.as_ref().map_or_default(export_name);
         self.edge(
             it.span,
             it.source.value.as_str(),

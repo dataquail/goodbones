@@ -11,14 +11,14 @@ use crate::campaigns::campaigns_said;
 use crate::domain::CliFailure;
 use crate::evaluation::Tree;
 
-pub struct Checked {
+pub(crate) struct Checked {
     pub outcome: CheckOutcome,
     pub campaigns: Vec<CampaignReport>,
     /// Why the campaigns fail, in the order `check` explains them.
     pub campaign_failures: Vec<String>,
 }
 
-pub fn check_use_case(
+pub(crate) fn check_use_case(
     tree: &Tree<'_, '_>,
     baselines: &dyn BaselineRepository,
     config_path: &str,

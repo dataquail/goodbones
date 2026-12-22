@@ -6,7 +6,7 @@
 use serde_json::Value;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Options {
+pub(crate) struct Options {
     pub roots: Option<Vec<String>>,
     pub config: Option<String>,
     /// Whether the commands a campaign names may be run.
@@ -26,7 +26,7 @@ fn strings(value: &Value) -> Option<Vec<String>> {
 }
 
 impl Options {
-    pub fn of(value: Option<&Value>) -> Self {
+    pub(crate) fn of(value: Option<&Value>) -> Self {
         let mut out = Self {
             roots: None,
             config: None,

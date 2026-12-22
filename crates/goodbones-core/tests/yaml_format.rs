@@ -6,6 +6,7 @@
 
 use goodbones_core::kernel::value::Value;
 use goodbones_core::modules::manifest::infrastructure::yaml_format::format_manifest_yaml;
+use goodbones_core::testing::{rewrote, updating};
 
 #[test]
 fn it_writes_what_is_recorded() {
@@ -13,6 +14,7 @@ fn it_writes_what_is_recorded() {
         env!("CARGO_MANIFEST_DIR"),
         "/tests/fixtures/yaml-format/cases.json"
     );
+    let updating = updating("UPDATE_CORPUS", |name| std::env::var_os(name)).unwrap();
     let text = std::fs::read_to_string(at).unwrap();
     let mut cases: Vec<serde_json::Value> = serde_json::from_str(&text).unwrap();
     assert!(cases.len() > 500);
@@ -28,10 +30,10 @@ fn it_writes_what_is_recorded() {
             case["yaml"] = actual.into();
         }
     }
-    if !failures.is_empty() && std::env::var_os("UPDATE_CORPUS").is_some() {
+    if !failures.is_empty() && updating {
         let text = serde_json::to_string_pretty(&cases).unwrap();
         std::fs::write(at, format!("{text}\n")).unwrap();
-        return;
+        panic!("{}", rewrote("UPDATE_CORPUS", &[at.to_owned()]));
     }
     assert!(
         failures.is_empty(),

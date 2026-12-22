@@ -1,4 +1,7 @@
-//! What a corpus holds of an answer, brought up to date with what the engine says now.
+//! What a corpus holds of an answer, brought up to date with what the engine says now, and when it
+//! may be.
+
+use std::ffi::OsString;
 
 use serde_json::{Map, Value};
 
@@ -30,11 +33,65 @@ pub fn brought_up_to_date(recorded: &Value, actual: &Value) -> Value {
     }
 }
 
+/// Whether this run rewrites what is recorded: `variable` is `1`. Unset or empty, it does not. Any
+/// other value is an error, and so is `1` where `CI` is set, since a run that rewrites checks
+/// nothing. `read` is the environment, which the caller names.
+///
+/// # Errors
+///
+/// When the variable's value is not one it takes, or it is set in CI.
+pub fn updating(variable: &str, read: impl Fn(&str) -> Option<OsString>) -> Result<bool, String> {
+    let set = |name: &str| read(name).filter(|value| !value.is_empty());
+    match set(variable) {
+        None => Ok(false),
+        Some(value) if value != "1" => Err(format!(
+            "{variable} is {}: it takes 1, or is unset",
+            value.display()
+        )),
+        Some(_) if set("CI").is_some() => Err(format!(
+            "{variable} is set where CI is: what is recorded is rewritten by hand, and its diff read"
+        )),
+        Some(_) => Ok(true),
+    }
+}
+
+/// What a run that rewrote `files` fails with: it never also passes, so the next run, without
+/// `variable`, is the one that checks.
+#[must_use]
+pub fn rewrote(variable: &str, files: &[String]) -> String {
+    format!(
+        "rewrote {}:\n{}\nread the diff, then run again without {variable}",
+        files.len(),
+        files.join("\n")
+    )
+}
+
 #[cfg(test)]
 mod tests {
+    use std::ffi::OsString;
+
     use serde_json::json;
 
-    use super::brought_up_to_date;
+    use super::{brought_up_to_date, updating};
+
+    #[test]
+    fn only_a_one_outside_ci_rewrites() {
+        let run = |update: Option<&str>, ci: Option<&str>| {
+            updating("UPDATE", |name| {
+                let value = if name == "CI" { ci } else { update };
+                value.map(OsString::from)
+            })
+        };
+
+        assert_eq!(run(None, None), Ok(false));
+        assert_eq!(run(Some(""), Some("true")), Ok(false));
+        assert_eq!(run(Some("1"), None), Ok(true));
+        assert_eq!(run(Some("1"), Some("")), Ok(true));
+        for refused in ["0", "true", "11"] {
+            assert!(run(Some(refused), None).unwrap_err().contains(refused));
+        }
+        assert!(run(Some("1"), Some("true")).unwrap_err().contains("CI"));
+    }
 
     #[test]
     fn what_did_not_change_keeps_its_place() {

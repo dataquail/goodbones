@@ -9,7 +9,7 @@
 use std::path::Path;
 
 use goodbones_core::kernel::ordering::Collation;
-use goodbones_core::testing::brought_up_to_date;
+use goodbones_core::testing::{brought_up_to_date, rewrote, updating};
 use serde_json::{Value, json};
 
 use crate::browse_tests::{Said, run_in};
@@ -127,6 +127,7 @@ fn a_null_is_not_an_absent_key() {
 
 #[test]
 fn an_export_holds_what_is_recorded() {
+    let updating = updating("UPDATE_CORPUS", |name| std::env::var_os(name)).unwrap();
     let mut corpus: Value =
         serde_json::from_str(&std::fs::read_to_string(CORPUS).unwrap()).unwrap();
     let mut found = Vec::new();
@@ -137,7 +138,7 @@ fn an_export_holds_what_is_recorded() {
             found.push(format!("{} · {fault}", text(scenario, "name")));
         }
     }
-    if !found.is_empty() && std::env::var_os("UPDATE_CORPUS").is_some() {
+    if !found.is_empty() && updating {
         // One space a level, for the documents are deep. A text's own line breaks are escaped.
         let mut text = String::new();
         for line in serde_json::to_string_pretty(&corpus).unwrap().lines() {
@@ -147,7 +148,7 @@ fn an_export_holds_what_is_recorded() {
             text.push('\n');
         }
         std::fs::write(CORPUS, text).unwrap();
-        return;
+        panic!("{}", rewrote("UPDATE_CORPUS", &[CORPUS.to_owned()]));
     }
     assert!(found.is_empty(), "{}", found.join("\n"));
 }

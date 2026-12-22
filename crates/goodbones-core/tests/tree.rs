@@ -52,7 +52,7 @@ use goodbones_core::ports::{
     ExportFix, FactExtractor, FileSystem, Language, ModuleResolver, ReadError, ResolveScope,
     ResolvedTarget,
 };
-use goodbones_core::testing::{BaselineRepositoryFake, FactExtractorFake, FileSystemFake};
+use goodbones_core::testing::{BaselineRepositoryFake, FactExtractorFake, FileSystemFake, rewrote};
 use serde_json::{Value, json};
 use support::{
     DirectoryFileSystem, TableLanguage, facts_from_json, first_difference, normalize, rewrite,
@@ -397,14 +397,15 @@ fn every_tree_answers_as_recorded() {
     cases(&root, &mut all);
     assert!(all.len() > 20, "the corpus is missing: {}", all.len());
     let validator = schema();
-    let mut failures = Vec::new();
+    let updating = updating();
+    let (mut failures, mut rewritten) = (Vec::new(), Vec::new());
     for dir in &all {
         let name = dir.strip_prefix(&root).unwrap().display().to_string();
         let mut expected = read_json(&dir.join("expected.json"));
         let (actual, baseline_file) = run(dir, &expected);
 
         // Written files are byte-identical, not merely equal as values.
-        if baseline_file != expected["baselineFile"].as_str().unwrap_or_default() && !updating() {
+        if baseline_file != expected["baselineFile"].as_str().unwrap_or_default() && !updating {
             failures.push(format!("{name}: the baseline file's bytes differ"));
         }
         // The snapshot is the published shape.
@@ -418,13 +419,18 @@ fn every_tree_answers_as_recorded() {
         }
         let (actual, expected) = (normalize(actual), normalize(expected));
         if let Some(difference) = first_difference("", &actual, &expected) {
-            if updating() {
-                rewrite(dir, &actual, &["walked", "probeFacts"]);
+            if updating {
+                rewritten.push(rewrite(dir, &actual, &["walked", "probeFacts"]));
                 continue;
             }
             failures.push(format!("{name}: {difference}"));
         }
     }
+    assert!(
+        rewritten.is_empty(),
+        "{}",
+        rewrote("UPDATE_CORPUS", &rewritten)
+    );
     assert!(
         failures.is_empty(),
         "{} of {} cases differ:\n{}",

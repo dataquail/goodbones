@@ -173,7 +173,8 @@ FC_SEED=<n> FC_NUM_RUNS=1 pnpm run e2e           # replay one property failure
 
 GOODBONES_BIN=target/debug/architecture pnpm --dir e2e run e2e   # another bin, built already
 
-# Rewrite a Rust corpus's recorded answers where the engine now differs; each test's header says how
+# Rewrite a Rust corpus's recorded answers where the engine now differs; each test's header says how.
+# A run that rewrote something fails, naming the files: run it again without the variable
 UPDATE_CORPUS=1 cargo test -p goodbones-core --test differential
 
 # The browser over this repository, from the Rust bin with the page inside it
@@ -535,7 +536,9 @@ still the oracle, and what follows here still holds.
 
 - **The corpora under `crates/*/tests` are the engine's own snapshots.** The TypeScript engine gave
   the first answers. `UPDATE_CORPUS=1 cargo test -p <crate> --test <name>` rewrites the ones that
-  differ and leaves the rest as they were, so read its diff as a change of behaviour. The test's
+  differ and leaves the rest as they were, so read its diff as a change of behaviour. A run that
+  rewrote something fails and names the files, so that no run both updates and passes; `1` is the
+  only value it takes, and it is refused where `CI` is set (`UPDATE_SCHEMA` is held to the same). The test's
   header says how to add a case, and which are frozen: a table of what Node or npm's `yaml` answers,
   and the ledgers the npm versions wrote. The TypeScript pack's corpus resolves on the disk it is on, so
   it names no real package, only `@corpus/…`.
@@ -549,7 +552,9 @@ still the oracle, and what follows here still holds.
   user code); the two hosts (`goodbones-cli`, bin `architecture`, and `goodbones-lsp`) never name
   each other. `goodbones-browse` is the browser's two models and its server, as a library that
   `goodbones-cli` alone names: it names the core and the campaigns, evaluates nothing, and is
-  handed what the CLI's `evaluation.rs` found (`src/browse.rs` there). Its corpus is `node --experimental-strip-types scripts/rust-parity/dump-browse.mjs`.
+  handed what the CLI's `evaluation.rs` found (`src/browse.rs` there). Its corpus is replayed and rewritten by
+  `UPDATE_CORPUS=1 cargo test -p goodbones-cli browse_corpus`, never by the dump script beside the
+  others in `scripts/rust-parity/`, which writes the TypeScript engine's answers.
   The root `architecture.yaml` stays scoped to `^packages/`; `crates/` has a policy of
   its own (below).
 - **`architecture browse` serves the page and redraws it** (`modules/live/` in `goodbones-browse`),

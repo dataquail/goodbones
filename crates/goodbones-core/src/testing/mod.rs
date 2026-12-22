@@ -14,5 +14,5 @@ pub use fact_extractor_fake::FactExtractorFake;
 pub use file_system_fake::FileSystemFake;
 pub use language_fake::LanguageFake;
 pub use module_resolver_fake::ModuleResolverFake;
-pub use recorded::brought_up_to_date;
+pub use recorded::{brought_up_to_date, rewrote, updating};
 pub use syntax_matcher_fake::{StagedMatch, SyntaxMatcherFake};

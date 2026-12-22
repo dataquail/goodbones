@@ -14,6 +14,7 @@
 use std::path::Path;
 use std::process::Command;
 
+use goodbones_core::testing::{rewrote, updating};
 use serde_json::Value;
 
 const CORPUS: &str = concat!(
@@ -85,6 +86,7 @@ fn difference(root: &Path, now: &str, run: &mut Value) -> Option<String> {
 
 #[test]
 fn the_bin_answers_as_recorded_over_campaigns() {
+    let updating = updating("UPDATE_CORPUS", |name| std::env::var_os(name)).unwrap();
     let mut corpus: Value =
         serde_json::from_str(&std::fs::read_to_string(CORPUS).unwrap()).unwrap();
     let mut differences = Vec::new();
@@ -105,10 +107,10 @@ fn the_bin_answers_as_recorded_over_campaigns() {
             }
         }
     }
-    if !differences.is_empty() && std::env::var_os("UPDATE_CORPUS").is_some() {
+    if !differences.is_empty() && updating {
         let text = serde_json::to_string_pretty(&corpus).unwrap();
         std::fs::write(CORPUS, format!("{text}\n")).unwrap();
-        return;
+        panic!("{}", rewrote("UPDATE_CORPUS", &[CORPUS.to_owned()]));
     }
     assert!(
         differences.is_empty(),

@@ -17,6 +17,7 @@ use goodbones_core::modules::manifest::domain::infer::{
     candidates_of, infer_manifest,
 };
 use goodbones_core::modules::manifest::infrastructure::yaml_format::format_manifest_yaml;
+use goodbones_core::testing::{rewrote, updating};
 use serde_json::{Value as Json, json};
 
 fn strings(value: &Json) -> Vec<String> {
@@ -144,6 +145,7 @@ fn it_infers_what_is_recorded() {
         env!("CARGO_MANIFEST_DIR"),
         "/tests/fixtures/infer/cases.json"
     );
+    let updating = updating("UPDATE_CORPUS", |name| std::env::var_os(name)).unwrap();
     let text = std::fs::read_to_string(at).unwrap();
     let mut cases: Vec<Json> = serde_json::from_str(&text).unwrap();
     assert!(cases.len() > 100);
@@ -163,9 +165,9 @@ fn it_infers_what_is_recorded() {
             }
         }
     }
-    if !failures.is_empty() && std::env::var_os("UPDATE_CORPUS").is_some() {
+    if !failures.is_empty() && updating {
         std::fs::write(at, format!("{}\n", Json::from(cases))).unwrap();
-        return;
+        panic!("{}", rewrote("UPDATE_CORPUS", &[at.to_owned()]));
     }
     assert!(
         failures.is_empty(),

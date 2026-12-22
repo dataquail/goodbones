@@ -19,6 +19,7 @@ mod support;
 use std::path::Path;
 
 use goodbones_core::ports::ResolveScope;
+use goodbones_core::testing::{rewrote, updating};
 use goodbones_typescript::make_module_resolver;
 use serde_json::{Value, json};
 
@@ -75,10 +76,13 @@ fn answers_as_recorded() {
     let corpus = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/corpus");
     let root = corpus.canonicalize().unwrap();
     let at = corpus.join("expected.jsonl");
-    let mut dump = std::fs::read_to_string(&at).unwrap();
-    if std::env::var_os("UPDATE_CORPUS").is_some() {
-        dump = rewritten(&dump, root.to_str().unwrap());
-        std::fs::write(&at, &dump).unwrap();
+    let dump = std::fs::read_to_string(&at).unwrap();
+    if updating("UPDATE_CORPUS", |name| std::env::var_os(name)).unwrap() {
+        let answered = rewritten(&dump, root.to_str().unwrap());
+        if answered != dump {
+            std::fs::write(&at, answered).unwrap();
+            panic!("{}", rewrote("UPDATE_CORPUS", &[at.display().to_string()]));
+        }
     }
 
     let report =

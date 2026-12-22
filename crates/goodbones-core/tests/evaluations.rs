@@ -44,7 +44,7 @@ use goodbones_core::modules::policy::use_cases::evaluate_file::{
     PerFileRules, UnresolvedPolicy, evaluate_file_use_case,
 };
 use goodbones_core::ports::{ModuleResolver, ResolvedTarget};
-use goodbones_core::testing::{FactExtractorFake, FileSystemFake};
+use goodbones_core::testing::{FactExtractorFake, FileSystemFake, rewrote};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use support::{rewrite, updating};
@@ -259,12 +259,14 @@ fn evaluate_case(dir: &Path) -> Value {
 fn the_per_file_families_answer_as_recorded() {
     let cases = cases_under(Path::new(CORPUS));
     assert!(!cases.is_empty(), "no cases under {CORPUS}");
+    let updating = updating();
+    let mut rewritten = Vec::new();
     for dir in cases {
         let expected = read_json(&dir.join("expected.json"));
         let actual = evaluate_case(&dir);
-        if updating() {
+        if updating {
             if actual != expected {
-                rewrite(&dir, &actual, &[]);
+                rewritten.push(rewrite(&dir, &actual, &[]));
             }
             continue;
         }
@@ -278,4 +280,9 @@ fn the_per_file_families_answer_as_recorded() {
             assert_eq!(actual[key], expected[key], "{}: {key}", dir.display());
         }
     }
+    assert!(
+        rewritten.is_empty(),
+        "{}",
+        rewrote("UPDATE_CORPUS", &rewritten)
+    );
 }

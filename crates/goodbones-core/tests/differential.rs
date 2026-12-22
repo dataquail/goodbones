@@ -31,7 +31,7 @@ use goodbones_core::modules::policy::load::{
     ExtensionContext, LoadPolicyInput, LoadedExtension, PolicyExtension, load_policy,
 };
 use goodbones_core::ports::Language;
-use goodbones_core::testing::FactExtractorFake;
+use goodbones_core::testing::{FactExtractorFake, rewrote};
 use serde_json::{Value, json};
 use support::{
     DirectoryFileSystem, TableLanguage, facts_from_json, first_difference, normalize, rewrite,
@@ -178,7 +178,8 @@ fn every_case_answers_as_recorded() {
     let mut all = Vec::new();
     cases(&root, &mut all);
     assert!(!all.is_empty());
-    let mut failures = Vec::new();
+    let updating = updating();
+    let (mut failures, mut rewritten) = (Vec::new(), Vec::new());
     for dir in &all {
         let mut expected: Value =
             serde_json::from_str(&std::fs::read_to_string(dir.join("expected.json")).unwrap())
@@ -189,8 +190,8 @@ fn every_case_answers_as_recorded() {
         let actual = run(dir);
         let (actual, expected) = (normalize(actual), normalize(expected));
         if let Some(difference) = first_difference("", &actual, &expected) {
-            if updating() {
-                rewrite(dir, &actual, &["probeFacts"]);
+            if updating {
+                rewritten.push(rewrite(dir, &actual, &["probeFacts"]));
                 continue;
             }
             failures.push(format!(
@@ -199,6 +200,11 @@ fn every_case_answers_as_recorded() {
             ));
         }
     }
+    assert!(
+        rewritten.is_empty(),
+        "{}",
+        rewrote("UPDATE_CORPUS", &rewritten)
+    );
     assert!(
         failures.is_empty(),
         "{} of {} cases differ:\n{}",

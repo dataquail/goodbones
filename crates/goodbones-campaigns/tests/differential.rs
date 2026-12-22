@@ -36,7 +36,7 @@ use goodbones_core::modules::policy::load::LoadedPolicy;
 use goodbones_core::modules::policy::use_cases::load_policy_file::load_policy_file_use_case;
 use goodbones_core::ports::syntax_matcher::{SyntaxMatcher, SyntaxTree};
 use goodbones_core::ports::{FactExtractor, Language};
-use goodbones_core::testing::brought_up_to_date;
+use goodbones_core::testing::{brought_up_to_date, rewrote, updating};
 use goodbones_js::{JsEngine, JsOptions};
 use goodbones_typescript::typescript_language;
 use serde_json::{Value as Json, json};
@@ -388,7 +388,8 @@ fn every_case_answers_as_recorded() {
         .collect();
     cases.sort();
     assert!(!cases.is_empty());
-    let mut failures = Vec::new();
+    let updating = updating("UPDATE_CORPUS", |name| std::env::var_os(name)).unwrap();
+    let (mut failures, mut rewritten) = (Vec::new(), Vec::new());
     for case in &cases {
         let expected: Json = serde_json::from_str(
             &std::fs::read_to_string(case.join("expected.json")).expect("expected.json is there"),
@@ -396,11 +397,12 @@ fn every_case_answers_as_recorded() {
         .expect("expected.json parses");
         let actual = dump_case(case);
         if let Some(difference) = first_difference("", &expected, &actual) {
-            if std::env::var_os("UPDATE_CORPUS").is_some() {
+            if updating {
                 let answer = brought_up_to_date(&expected, &actual);
                 let text = serde_json::to_string_pretty(&answer).expect("JSON is written");
-                std::fs::write(case.join("expected.json"), format!("{text}\n"))
-                    .expect("expected.json is written");
+                let at = case.join("expected.json");
+                std::fs::write(&at, format!("{text}\n")).expect("expected.json is written");
+                rewritten.push(at.display().to_string());
                 continue;
             }
             failures.push(format!(
@@ -410,6 +412,11 @@ fn every_case_answers_as_recorded() {
             ));
         }
     }
+    assert!(
+        rewritten.is_empty(),
+        "{}",
+        rewrote("UPDATE_CORPUS", &rewritten)
+    );
     assert!(
         failures.is_empty(),
         "{} of {} cases differ:\n{}",

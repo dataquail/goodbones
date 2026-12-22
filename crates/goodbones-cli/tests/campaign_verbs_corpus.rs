@@ -17,6 +17,7 @@ use std::collections::BTreeMap;
 use std::path::Path;
 use std::process::Command;
 
+use goodbones_core::testing::{rewrote, updating};
 use serde_json::Value;
 
 const FIXTURES: &str = concat!(
@@ -197,11 +198,11 @@ fn difference(root: &Path, held: &Files, step: &mut Value) -> Option<String> {
     (!out.is_empty()).then(|| format!("{args:?}\n{out}"))
 }
 
-/// Plays a corpus, and answers what it holds: rewritten where the bin answered differently, under
-/// `UPDATE_CORPUS=1`.
+/// Plays a corpus, and answers what it holds. Under `UPDATE_CORPUS=1` it is rewritten where the bin
+/// answered differently.
 fn replay(fixture: &str) -> Value {
     let at = format!("{FIXTURES}/{fixture}");
-    let updating = std::env::var_os("UPDATE_CORPUS").is_some();
+    let updating = updating("UPDATE_CORPUS", |name| std::env::var_os(name)).unwrap();
     let mut corpus: Value = serde_json::from_str(&std::fs::read_to_string(&at).unwrap()).unwrap();
     let differences: Vec<String> = std::thread::scope(|scope| {
         let scenarios = corpus.as_array_mut().unwrap().iter_mut();
@@ -213,9 +214,13 @@ fn replay(fixture: &str) -> Value {
     });
     if !differences.is_empty() && updating {
         let text = serde_json::to_string_pretty(&corpus).unwrap();
-        std::fs::write(at, format!("{text}\n")).unwrap();
-        return corpus;
+        std::fs::write(&at, format!("{text}\n")).unwrap();
     }
+    assert!(
+        differences.is_empty() || !updating,
+        "{}",
+        rewrote("UPDATE_CORPUS", &[at])
+    );
     assert!(
         differences.is_empty(),
         "{} scenarios differ\n{}",

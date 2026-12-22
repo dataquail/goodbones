@@ -22,15 +22,17 @@ use goodbones_core::ports::{
     ExportFix, FactExtractor, FileSystem, Language, ModuleResolver, ReadError, ResolveScope,
     ResolvedTarget,
 };
-use goodbones_core::testing::{FactExtractorFake, brought_up_to_date};
+use goodbones_core::testing::{self, FactExtractorFake, brought_up_to_date};
 
-/// Whether this run rewrites the recorded answers that differ, rather than failing on them.
+/// Whether this run rewrites the recorded answers that differ. Asked before anything is compared, so
+/// that a value it does not take is refused whatever the answers are.
 pub(crate) fn updating() -> bool {
-    std::env::var_os("UPDATE_CORPUS").is_some()
+    testing::updating("UPDATE_CORPUS", |name| std::env::var_os(name)).unwrap()
 }
 
-/// Rewrites a case's `expected.json` to `actual`, keeping what it records of the case's inputs.
-pub(crate) fn rewrite(case: &Path, actual: &serde_json::Value, inputs: &[&str]) {
+/// Rewrites a case's `expected.json` to `actual`, keeping what it records of the case's inputs, and
+/// answers the file.
+pub(crate) fn rewrite(case: &Path, actual: &serde_json::Value, inputs: &[&str]) -> String {
     let at = case.join("expected.json");
     let recorded: serde_json::Value =
         serde_json::from_str(&std::fs::read_to_string(&at).unwrap()).unwrap();
@@ -43,7 +45,8 @@ pub(crate) fn rewrite(case: &Path, actual: &serde_json::Value, inputs: &[&str]) 
         }
     }
     let text = serde_json::to_string_pretty(&brought_up_to_date(&recorded, &actual)).unwrap();
-    std::fs::write(at, format!("{text}\n")).unwrap();
+    std::fs::write(&at, format!("{text}\n")).unwrap();
+    at.display().to_string()
 }
 
 /// The disk, under one directory, through the port.

@@ -21,8 +21,6 @@
 #     both as limits: `goodbones facts <file> --json`;
 #   - a file named in a tree (`"gone.rs": {}`) after it is deleted, where its node allows nothing;
 #   - an `.astro` file, which no pack reads, so the page's one route is an `entry` below;
-#   - a `.js`, `.jsx`, `.mjs` or `.cjs` file in the page, whatever its folder: the TypeScript pack
-#     does not walk one (#317);
 #   - a file of the page that only its own test imports: the test's import counts, so
 #     `page-has-no-dead-modules` takes it for alive;
 #   - `new EventSource(..)` in the page: `calls` does not see a constructor (#303).
@@ -137,7 +135,8 @@ graph:
     - name: no-dead-modules
       message: "Nothing imports this file, so no target compiles it."
       within: "crates/*/src/**"
-      entry: ["crates/*/src/lib.rs", "crates/*/src/main.rs"]
+      # `include_str!` compiles the prelude in, and is no edge.
+      entry: ["crates/*/src/lib.rs", "crates/*/src/main.rs", "@js/sandbox/prelude.js"]
   # A `via` is a file no route crosses: a `mod.rs` declares `tests.rs`, which names adapters.
   reach:
     - name: core-reaches-no-other-crate

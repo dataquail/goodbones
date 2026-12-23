@@ -20,7 +20,9 @@ use goodbones_browse::modules::site::use_cases::render_documents::{
 };
 use goodbones_campaigns::load::campaign_policy::{CampaignPolicy, campaigns_of};
 use goodbones_campaigns::load::extension::CampaignsExtension;
-use goodbones_campaigns::modules::ledgers::domain::services::campaign_evaluation::Readers;
+use goodbones_campaigns::modules::ledgers::domain::services::campaign_evaluation::{
+    Readers, SeenFiles,
+};
 use goodbones_campaigns::modules::ledgers::use_cases::evaluate_campaigns::evaluate_campaigns_use_case;
 use goodbones_campaigns::modules::ledgers::use_cases::nudge_result::{Mode, Nudge};
 use goodbones_core::kernel::facts::SourceFacts;
@@ -189,7 +191,10 @@ impl Repo {
         let evaluations = evaluate_campaigns_use_case(
             &self.policy,
             self.family(),
-            &self.files,
+            SeenFiles {
+                walked: &self.files,
+                widened: &self.files,
+            },
             &Readers {
                 text_of: &|_| "".into(),
                 facts_of: &facts_of,

@@ -15,7 +15,9 @@ use goodbones_campaigns::load::campaign_policy::{
     CAMPAIGNS_EXTENSION_ID, CampaignPolicy, campaigns_of,
 };
 use goodbones_campaigns::load::kind_refusals::kind_refusals_over;
-use goodbones_campaigns::modules::ledgers::domain::services::campaign_evaluation::Readers;
+use goodbones_campaigns::modules::ledgers::domain::services::campaign_evaluation::{
+    Readers, SeenFiles,
+};
 use goodbones_campaigns::modules::ledgers::domain::services::campaign_report::LedgeredHit;
 use goodbones_campaigns::modules::ledgers::use_cases::evaluate_campaigns::evaluate_campaigns_use_case;
 use goodbones_campaigns::modules::ledgers::use_cases::explain_campaign::explain_campaign_use_case;
@@ -1658,7 +1660,10 @@ impl<'a> Workspace<'a> {
         evaluate_campaigns_use_case(
             &loaded.policy,
             family,
-            &self.seen,
+            SeenFiles {
+                walked: &self.files,
+                widened: &self.seen,
+            },
             &Readers {
                 text_of: &|file| read(file).0,
                 facts_of: &|file| read(file).1,

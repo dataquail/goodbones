@@ -34,12 +34,16 @@ type Resolver = ResolverGeneric<ReadFiles>;
 /// The name a `resolve.scopes` entry selects this pack by.
 pub const TYPESCRIPT: &str = "typescript";
 
-const DEFAULT_EXTENSIONS: [&str; 7] = [".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".json"];
+/// A declaration comes last: what has code beside it is that code.
+const DEFAULT_EXTENSIONS: [&str; 8] = [
+    ".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".json", ".d.ts",
+];
 const DEFAULT_CONDITION_NAMES: [&str; 4] = ["import", "require", "node", "default"];
 const DEFAULT_MAIN_FIELDS: [&str; 2] = ["main", "types"];
 
 /// `.js` in a NodeNext specifier points at a `.ts` on disk. Without this every relative import
-/// resolves to nothing, and every path rule about it goes silently vacuous.
+/// resolves to nothing, and every path rule about it goes silently vacuous. The source comes first,
+/// then the file as it is named, then a declaration that stands alone.
 fn extension_alias() -> Vec<(String, Vec<String>)> {
     let alias = |from: &str, to: &[&str]| {
         (
@@ -49,9 +53,10 @@ fn extension_alias() -> Vec<(String, Vec<String>)> {
     };
 
     vec![
-        alias(".js", &[".ts", ".tsx", ".js"]),
-        alias(".mjs", &[".mts", ".mjs"]),
-        alias(".cjs", &[".cts", ".cjs"]),
+        alias(".js", &[".ts", ".tsx", ".js", ".jsx", ".d.ts"]),
+        alias(".jsx", &[".tsx", ".jsx", ".d.ts"]),
+        alias(".mjs", &[".mts", ".mjs", ".d.mts"]),
+        alias(".cjs", &[".cts", ".cjs", ".d.cts"]),
     ]
 }
 

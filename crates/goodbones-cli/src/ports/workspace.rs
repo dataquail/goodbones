@@ -20,6 +20,8 @@ pub(crate) trait Workspace {
         roots: &[String],
         widened: &[String],
     ) -> Result<Vec<String>, WalkError>;
+    /// The `.gitignore` files over `roots` that a walk of them reads, absolute, there or not.
+    fn gitignores_above(&self, roots: &[String]) -> Vec<String>;
     /// The workspace's projects under `roots` (`listWorkspaceProjects`).
     fn projects(&self, roots: &[String]) -> Result<Vec<WorkspaceProject>, WalkError>;
     /// The packages of `languages` under and above `roots` (`listPackageRoots`).

@@ -24,7 +24,6 @@ use std::path::{Path, PathBuf};
 
 use goodbones_core::kernel::errors::{ImportUnresolved, LoadError, ScopeInvalid};
 use goodbones_core::kernel::facts::{BindingKind, DeclarationKind, SourceFacts};
-use goodbones_core::kernel::js_regex::JsRegex;
 use goodbones_core::kernel::ordering::Collation;
 use goodbones_core::kernel::value::{Object, Value as ManifestValue};
 use goodbones_core::modules::baseline::domain::baseline::Baseline;
@@ -133,8 +132,8 @@ impl Language for CaseLanguage {
     fn extensions(&self) -> &[String] {
         self.pack.extensions()
     }
-    fn ignored_files(&self) -> &[JsRegex] {
-        self.pack.ignored_files()
+    fn emitted_endings(&self) -> &[String] {
+        self.pack.emitted_endings()
     }
     fn package_markers(&self) -> &[String] {
         self.pack.package_markers()

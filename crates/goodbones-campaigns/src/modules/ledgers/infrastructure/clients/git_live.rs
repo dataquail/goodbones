@@ -225,6 +225,10 @@ impl GitClient for GitLive {
         };
         link_every_modules(&checkout, &tree, &mut layout)
             .map_err(|error| failed(&format!("ln: {error}")))?;
+        // Where the repository ends, for what reads its `.gitignore` files: they count from its top
+        // down, and the checkout they are read in has its `.git` there.
+        std::fs::create_dir_all(tree.join(".git"))
+            .map_err(|error| failed(&format!("mkdir: {error}")))?;
         // Collected again, to end in no `/`.
         let root: PathBuf = tree.join(&at).components().collect();
         Ok(MaterializedTree {
@@ -1172,6 +1176,7 @@ mod tests {
             "../node_modules/between/index.js",
             "../../node_modules/hoisted/index.js",
             "../../tsconfig.base.json",
+            "../../.git",
         ] {
             assert!(root.join(at).exists(), "{at}");
         }

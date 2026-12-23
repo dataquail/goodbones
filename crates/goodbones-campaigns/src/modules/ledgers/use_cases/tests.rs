@@ -34,7 +34,7 @@ use crate::modules::ledgers::domain::ports::repositories::{
     LedgerId, LedgerRepositories, ObjectiveLedger, ObjectiveLedgersRepository, StoreFailed,
     StoredUnreadable,
 };
-use crate::modules::ledgers::domain::services::campaign_evaluation::Readers;
+use crate::modules::ledgers::domain::services::campaign_evaluation::{Readers, SeenFiles};
 use crate::modules::ledgers::domain::services::concession::ConcessionReceipt;
 use crate::modules::ledgers::infrastructure::clients::git_fake::GitFake;
 use crate::modules::ledgers::infrastructure::clients::ledgers_at_fake::LedgersAtFake;
@@ -137,7 +137,10 @@ fn over<T>(
     let evaluations = evaluate_campaigns_use_case(
         &policy,
         &family,
-        &files,
+        SeenFiles {
+            walked: &files,
+            widened: &files,
+        },
         &Readers {
             text_of: &|_| Rc::from(""),
             facts_of: &|file| Rc::new(policy.extractor().facts_of(file, "")),

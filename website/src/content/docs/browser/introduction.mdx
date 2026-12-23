@@ -50,7 +50,7 @@ there is no such folder ([#301](https://github.com/dataquail/goodbones/issues/30
 | `--no-nudge` | Don't run git, and leave out what the working tree owes the campaigns. |
 
 The page redraws whenever a source file, a manifest file, the baseline, a `tsconfig`, a `package.json`,
-a `Cargo.toml`, a report a campaign reads or a ledger changes, and on a commit, a checkout or a `git add`, since those change what the working
+a `Cargo.toml`, a `.gitignore`, a report a campaign reads or a ledger changes, and on a commit, a checkout or a `git add`, since those change what the working
 tree is compared to. It also follows the JavaScript a manifest names, and what that imports. It does not follow
 `node_modules/`, or what a campaign's command reads, so a change there alone redraws nothing.
 

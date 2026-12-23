@@ -80,6 +80,7 @@ The server also asks the editor to watch the files that can change a diagnostic:
 - the JavaScript modules the manifest names, and every module they import;
 - the baseline;
 - the `tsconfig.json` and `package.json` files the resolver reads;
+- the `.gitignore` files in the folder the editor has open;
 - any file or folder that appears or goes, since an import can resolve to a file of any kind.
 
 A change to any of them that could move a diagnostic is picked up without a save. An editor that cannot watch files still sends

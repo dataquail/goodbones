@@ -105,6 +105,7 @@
     {
       "id": "per-file",
       "files": [
+        "src/a.js",
         "src/a.ts",
         "src/single.ts",
         "src/widgets.ts"
@@ -145,6 +146,16 @@
                 "count": 0
               }
             ]
+          },
+          "src/a.js": {
+            "hits": [],
+            "explain": [
+              {
+                "term": "exports [default]",
+                "answer": false,
+                "count": 0
+              }
+            ]
           }
         }
       },
@@ -155,11 +166,12 @@
             "src"
           ],
           "files": [
+            "src/a.js",
             "src/a.ts"
           ],
           "marker": null,
           "declaration": null,
-          "unmatchedOwns": null
+          "unmatchedOwns": []
         },
         {
           "name": "src/single",
@@ -192,12 +204,14 @@
       "sectorOf": {
         "src/a.ts": "src/a",
         "src/single.ts": "src/single",
-        "src/widgets.ts": "src/widgets"
+        "src/widgets.ts": "src/widgets",
+        "src/a.js": "src/a"
       }
     },
     {
       "id": "per-component",
       "files": [
+        "src/a.js",
         "src/a.ts",
         "src/single.ts",
         "src/widgets.ts"
@@ -274,6 +288,16 @@
                 "count": 2
               }
             ]
+          },
+          "src/a.js": {
+            "hits": [],
+            "explain": [
+              {
+                "term": "syntax {\"pattern\":\"legacyCall()\"}",
+                "answer": false,
+                "count": 0
+              }
+            ]
           }
         }
       },
@@ -325,6 +349,7 @@
         }
       ],
       "legacy": [
+        "src/a.js",
         "src/a.ts"
       ],
       "shared": [],
@@ -340,7 +365,8 @@
       "sectorOf": {
         "src/a.ts": "legacy",
         "src/single.ts": "src/single.ts#Only",
-        "src/widgets.ts": "src/widgets.ts#Button"
+        "src/widgets.ts": "src/widgets.ts#Button",
+        "src/a.js": "legacy"
       }
     }
   ]

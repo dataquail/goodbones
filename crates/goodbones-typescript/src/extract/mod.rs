@@ -16,13 +16,18 @@ pub(crate) use read::read_program;
 
 use crate::svelte::{is_svelte_component, script_of_svelte_component};
 
-/// The grammar the oracle parses with: `lang: "tsx"` for a `.tsx` file and `lang: "ts"` for
-/// every other, `.js`, `.mts`, `.cts` and `.svelte` included. oxc-parser's napi binding maps a
-/// `lang` to an unambiguous module kind.
+/// The endings of a JavaScript file. JSX is read in all of them, as every bundler that takes it in
+/// a `.js` does; Flow in none, since oxc has no grammar for it.
+const JAVASCRIPT: [&str; 4] = [".js", ".jsx", ".mjs", ".cjs"];
+
+/// TypeScript with JSX for a `.tsx` file and without for `.ts`, `.mts`, `.cts` and `.svelte`, and
+/// JavaScript for the rest (ADR 5). Whether a file is a module is read off the file.
 fn source_type_of(file: &str) -> SourceType {
     let ts = SourceType::unambiguous().with_typescript(true);
 
-    if file.ends_with(".tsx") {
+    if JAVASCRIPT.iter().any(|ending| file.ends_with(ending)) {
+        SourceType::unambiguous().with_jsx(true)
+    } else if file.ends_with(".tsx") {
         ts.with_jsx(true)
     } else {
         ts

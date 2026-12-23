@@ -2,7 +2,7 @@
 //! handed, the files a campaign sees, and an `endState` evaluated per sector with the core's own
 //! evaluators. It reads no file of its own: the text and the facts come through the [`Readers`].
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
 use goodbones_core::kernel::facts::SourceFacts;
@@ -39,22 +39,33 @@ pub struct Readers<'e> {
 /// The workspace's projects, asked only when a perimeter is `nx`.
 pub type AskProjects<'e> = dyn Fn() -> Result<Vec<Project>, String> + 'e;
 
-/// The files a campaign sees: those in its scope with an extension a pack walks, or one the
-/// campaign's scope widens the walk to.
+/// The files the campaigns may see, sorted: the policy's own walk, and that walk widened by every
+/// campaign's extensions, which holds it.
+#[derive(Clone, Copy)]
+pub struct SeenFiles<'e> {
+    pub walked: &'e [String],
+    pub widened: &'e [String],
+}
+
+/// The files a campaign sees: those in its scope that the policy walks for a pack, and those of an
+/// extension its own scope widens the walk to. What another campaign widened it to is that one's.
 pub(crate) fn files_for(
     policy: &LoadedPolicy<'_>,
     rule: &CompiledCampaign,
-    files: &[String],
+    files: SeenFiles<'_>,
 ) -> Vec<String> {
+    let walked: HashSet<&String> = files.walked.iter().collect();
     files
+        .widened
         .iter()
         .filter(|file| {
             let extension = paths::extname(file);
             rule.scope.iter().any(|pattern| pattern.test(file))
-                && (policy
-                    .languages
-                    .iter()
-                    .any(|one| one.extensions().contains(&extension))
+                && ((walked.contains(file)
+                    && policy
+                        .languages
+                        .iter()
+                        .any(|one| one.extensions().contains(&extension)))
                     || rule.extensions.contains(&extension))
         })
         .cloned()

@@ -3,10 +3,12 @@
 //! `infrastructure/`, never in a `domain/` or a use-case.
 
 pub mod file_system_live;
+mod git_ignores;
 pub mod walk;
 
 pub use crate::kernel::walked::is_never_walked;
 pub use file_system_live::FileSystemLive;
+pub use git_ignores::gitignores_above;
 pub use walk::{
     ReadableFiles, list_package_roots, list_readable_source_files, list_source_files,
     walks_source_file,

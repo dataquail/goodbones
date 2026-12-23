@@ -96,7 +96,7 @@ impl<'a> Judge<'_, 'a> {
             ));
         };
         let language = route.language;
-        if !language.extensions().contains(&paths::extname(file)) || language.is_ignored(file) {
+        if !language.extensions().contains(&paths::extname(file)) {
             return Err(format!(
                 "{file} is no source file of the {} pack, so no rule is ever asked about it",
                 language.id()

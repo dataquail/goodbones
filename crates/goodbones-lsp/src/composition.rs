@@ -100,7 +100,6 @@ impl TypescriptSites<'_> {
             .extensions()
             .iter()
             .any(|extension| file.ends_with(extension.as_str()))
-            && !self.language.is_ignored(file)
     }
 }
 

@@ -57,6 +57,9 @@ is keyed on the set of files.
 Reports a file in scope that nothing imports and isn't an `entry`. An import from anywhere
 counts, including tests.
 
+A declaration file that only declares globals, such as `app.d.ts`, is imported by nothing. So is a
+config file that a tool loads by its name, such as `postcss.config.mjs`. Name each as an `entry`.
+
 ## `reach`
 
 Reports a `from` file that can reach a `to` file without passing through a `via` file. The

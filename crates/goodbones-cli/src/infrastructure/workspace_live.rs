@@ -10,7 +10,7 @@ use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 use goodbones_core::infrastructure::walk::list_workspace_projects;
-use goodbones_core::infrastructure::{list_package_roots, list_source_files};
+use goodbones_core::infrastructure::{gitignores_above, list_package_roots, list_source_files};
 use goodbones_core::kernel::ordering::Collation;
 use goodbones_core::kernel::paths;
 use goodbones_core::kernel::walked::{PackageRoot, WalkError, WorkspaceProject};
@@ -77,6 +77,10 @@ impl Workspace for WorkspaceLive<'_> {
             languages,
             widened,
         ))
+    }
+
+    fn gitignores_above(&self, roots: &[String]) -> Vec<String> {
+        gitignores_above(Path::new(&self.repo_root), roots)
     }
 
     fn projects(&self, roots: &[String]) -> Result<Vec<WorkspaceProject>, WalkError> {

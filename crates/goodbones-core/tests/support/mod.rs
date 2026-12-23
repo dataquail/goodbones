@@ -16,7 +16,6 @@ use goodbones_core::kernel::errors::ScopeInvalid;
 use goodbones_core::kernel::facts::{
     Binding, BindingKind, DeclarationKind, ExportSite, MemberSite, SourceFacts,
 };
-use goodbones_core::kernel::js_regex::JsRegex;
 use goodbones_core::kernel::js_text::decode_text;
 use goodbones_core::ports::{
     ExportFix, FactExtractor, FileSystem, Language, ModuleResolver, ReadError, ResolveScope,
@@ -117,7 +116,7 @@ impl ModuleResolver for TableResolver {
 pub(crate) struct TableLanguage {
     pub id: String,
     pub extensions: Vec<String>,
-    pub ignored: Vec<JsRegex>,
+    pub emitted: Vec<String>,
     pub markers: Vec<String>,
     pub roots: Vec<String>,
     pub fixes: Vec<ExportFix>,
@@ -135,10 +134,14 @@ impl TableLanguage {
     pub(crate) fn typescript(extractor: FactExtractorFake) -> Self {
         Self {
             id: "typescript".to_owned(),
-            extensions: [".ts", ".tsx", ".mts", ".cts", ".svelte"]
+            extensions: [
+                ".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs", ".svelte",
+            ]
+            .map(ToOwned::to_owned)
+            .to_vec(),
+            emitted: [".js", ".jsx", ".mjs", ".cjs", ".d.ts", ".d.mts", ".d.cts"]
                 .map(ToOwned::to_owned)
                 .to_vec(),
-            ignored: vec![JsRegex::new(r"\.d\.[cm]?ts$").unwrap()],
             markers: vec!["package.json".to_owned()],
             roots: vec!["src".to_owned()],
             fixes: vec![ExportFix::SubpathNamespaceImport],
@@ -158,8 +161,8 @@ impl Language for TableLanguage {
     fn extensions(&self) -> &[String] {
         &self.extensions
     }
-    fn ignored_files(&self) -> &[JsRegex] {
-        &self.ignored
+    fn emitted_endings(&self) -> &[String] {
+        &self.emitted
     }
     fn package_markers(&self) -> &[String] {
         &self.markers

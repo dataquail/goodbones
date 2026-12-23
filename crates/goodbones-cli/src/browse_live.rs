@@ -35,7 +35,7 @@ pub(crate) struct RepositoryLive<'r, 'h> {
 
 /// What decides what a walked file is, and is no source file: the walk reads it past the port.
 fn named() -> Vec<Named> {
-    let mut named: Vec<Named> = ["package.json", "project.json", "Cargo.toml"]
+    let mut named: Vec<Named> = ["package.json", "project.json", "Cargo.toml", ".gitignore"]
         .map(|one| Named::Is(one.to_owned()))
         .into();
     named.push(Named::Between {
@@ -79,6 +79,8 @@ pub(crate) fn watched_by(
             .files
             .extend(MANIFEST_FILENAMES.iter().map(|one| at(one))),
     }
+    // Those under a root count by their name.
+    watched.files.extend(host.workspace.gitignores_above(roots));
     let files = read.map_or(&loaded.refused_at, |read| &read.read.files);
     watched.files.extend(files.iter().map(|one| at(one)));
     watched.files.extend(loaded.module_files());

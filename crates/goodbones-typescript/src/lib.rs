@@ -4,7 +4,8 @@
 //! targets `resolver.ts` resolves, through `unrs_resolver`, the crate its `unrs-resolver` binds.
 //! ADR 3 (`docs/adr/0003-a-rust-engine.md`): this pack was built to answer exactly as the TypeScript
 //! one did, including where that looks wrong. What has been fixed since says so where it is: a
-//! Svelte component's script blocks are Svelte's to define (`svelte.rs`).
+//! Svelte component's script blocks are Svelte's to define (`svelte.rs`), and JavaScript and
+//! declaration files are source (ADR 5).
 
 mod extract;
 mod resolve;
@@ -12,7 +13,6 @@ mod svelte;
 
 use goodbones_core::kernel::errors::ScopeInvalid;
 use goodbones_core::kernel::facts::{BindingKind, DeclarationKind};
-use goodbones_core::kernel::js_regex::JsRegex;
 use goodbones_core::ports::{ExportFix, FactExtractor, Language, ModuleResolver, ResolveScope};
 
 pub use extract::{
@@ -30,7 +30,7 @@ pub use svelte::{is_svelte_component, script_of_svelte_component};
 #[derive(Debug, Clone)]
 pub struct TypescriptLanguage {
     extensions: Vec<String>,
-    ignored_files: Vec<JsRegex>,
+    emitted_endings: Vec<String>,
     package_markers: Vec<String>,
     source_roots: Vec<String>,
     extractor: TypescriptFactExtractor,
@@ -57,9 +57,11 @@ pub fn typescript_language() -> TypescriptLanguage {
     let owned = |list: &[&str]| list.iter().map(|one| (*one).to_owned()).collect();
 
     TypescriptLanguage {
-        extensions: owned(&[".ts", ".tsx", ".mts", ".cts", ".svelte"]),
-        // A declaration file states types, not code; no linter visits one.
-        ignored_files: JsRegex::new(r"\.d\.[cm]?ts$").into_iter().collect(),
+        extensions: owned(&[
+            ".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs", ".svelte",
+        ]),
+        // What a compiler writes, often beside the source it read.
+        emitted_endings: owned(&[".js", ".jsx", ".mjs", ".cjs", ".d.ts", ".d.mts", ".d.cts"]),
         package_markers: owned(&["package.json"]),
         source_roots: owned(&["src"]),
         extractor: TypescriptFactExtractor,
@@ -76,8 +78,8 @@ impl Language for TypescriptLanguage {
         &self.extensions
     }
 
-    fn ignored_files(&self) -> &[JsRegex] {
-        &self.ignored_files
+    fn emitted_endings(&self) -> &[String] {
+        &self.emitted_endings
     }
 
     fn package_markers(&self) -> &[String] {

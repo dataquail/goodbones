@@ -9,6 +9,7 @@ cargo:
   external:
     - icu_collator
     - icu_locale_core
+    - ignore
     - indexmap
     - regress
     - saphyr-parser
@@ -53,7 +54,7 @@ children:
         imports:
           message: "An adapter names its port and the kernel."
           allow: ["@core/kernel/**", "@core/ports/**", "@core/infrastructure/**"]
-          external: [indexmap, serde_json]
+          external: [ignore, indexmap, serde_json]
         children: { "*.rs": {} }
       "testing/":
         message: "A fake per port, and what a corpus is rewritten with, which tests of every crate drive."
@@ -253,4 +254,12 @@ children:
       message: "A test names what it drives."
       allow: ["@core/**", "crates/goodbones-core/tests/support/**"]
       external: [jsonschema, serde, serde_json]
-    children: { "*.rs": {}, "support/": { children: { "mod.rs": {} } } }
+    children:
+      "*.rs": {}
+      "support/": { children: { "mod.rs": {} } }
+      "fixtures/":
+        message: "The corpora: other repositories' files, under their own names."
+        layout: open
+        # `name` is inherited and cannot be switched off, so this admits any without a space.
+        name: { regex: "^[^ ]+$" }
+        children: { "**/": { layout: open } }

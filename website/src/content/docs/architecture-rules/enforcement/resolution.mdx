@@ -51,18 +51,29 @@ deprecation notice.
 
 ## TypeScript options
 
-| Option           | Meaning                                                                           |
-| ---------------- | --------------------------------------------------------------------------------- |
-| `tsconfig`       | Repo-relative tsconfig whose `paths` and `baseUrl` apply. Required.               |
-| `extensions`     | Tried on an extensionless specifier. Default `.ts .tsx .js .jsx .mjs .cjs .json`. |
-| `conditionNames` | Package `exports` conditions. Default `import require node default`.              |
-| `mainFields`     | `package.json` fields tried for a bare package. Default `main types`.             |
+| Option           | Meaning                                                                                 |
+| ---------------- | --------------------------------------------------------------------------------------- |
+| `tsconfig`       | Repo-relative tsconfig whose `paths` and `baseUrl` apply. Required.                     |
+| `extensions`     | Tried on an extensionless specifier. Default `.ts .tsx .js .jsx .mjs .cjs .json .d.ts`. |
+| `conditionNames` | Package `exports` conditions. Default `import require node default`.                    |
+| `mainFields`     | `package.json` fields tried for a bare package. Default `main types`.                   |
 
 :::caution[Keep `paths` targets extensionless]
 A mapped target is a template, so a `.js`-suffixed mapping turns `@/x/y.js` into a lookup for
-`y.js.js`. The resolver already maps a `.js` specifier to `.ts`/`.tsx`/`.js` (`.mjs` → `.mts`/`.mjs`,
-`.cjs` → `.cts`/`.cjs`).
+`y.js.js`. The resolver already maps a `.js` specifier to its source, as below.
 :::
+
+A specifier that names the compiled file resolves to the first of these that exists:
+
+| Written | Tried, in order                       |
+| ------- | ------------------------------------- |
+| `.js`   | `.ts`, `.tsx`, `.js`, `.jsx`, `.d.ts` |
+| `.jsx`  | `.tsx`, `.jsx`, `.d.ts`               |
+| `.mjs`  | `.mts`, `.mjs`, `.d.mts`              |
+| `.cjs`  | `.cts`, `.cjs`, `.d.cts`              |
+
+So with `x.ts` and `x.js` side by side, an import of `./x.js` is one of `x.ts`, and nothing imports
+`x.js`.
 
 ## Kinds of target
 

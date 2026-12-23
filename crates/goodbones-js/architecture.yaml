@@ -76,7 +76,9 @@ children:
             - "@js/ports/**"
             - "@js/sandbox/**"
           external: [rquickjs, serde_json]
-        children: { "*.rs": {} }
+        # The Rust scope covers the prelude, so what it imports is not read. The sandbox loads it as
+        # a script, which can import nothing.
+        children: { "*.rs": {}, "prelude.js": {} }
       "testing/":
         members: [{ use: no-talking }]
         message: "A fake per port."

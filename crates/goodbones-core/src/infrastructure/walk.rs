@@ -3,12 +3,11 @@
 
 #![expect(clippy::disallowed_methods, reason = "the walker reads the disk")]
 
-use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
 use indexmap::IndexMap;
 
-use crate::kernel::js_regex::JsRegex;
+use crate::infrastructure::git_ignores::GitIgnores;
 use crate::kernel::ordering::{Collation, compare_utf16};
 use crate::kernel::paths;
 use crate::kernel::walked::{PackageRoot, WalkError, WorkspaceProject, is_never_walked};
@@ -51,39 +50,73 @@ fn root_of(repo_root: &Path) -> String {
     paths::normalize(&repo_root.to_string_lossy())
 }
 
-/// Which entries the walk takes: the union of the languages' extensions and `widened` (a
-/// campaign's), less a file one of the languages' `ignored_files` names.
+/// What the walk does with an entry, by its name.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Taking {
+    Always,
+    /// Unless a `.gitignore` names it, or a folder it is in.
+    UnlessIgnored,
+    Never,
+}
+
+/// Which entries the walk takes: those of the languages' extensions, and of `widened` (a
+/// campaign's). What a language says a tool may write is git's to leave out, unless `widened`
+/// names it.
 struct SourceFilter<'l> {
-    extensions: HashSet<&'l str>,
-    ignored: Vec<&'l JsRegex>,
+    languages: Vec<&'l dyn Language>,
+    widened: &'l [String],
 }
 
 impl<'l> SourceFilter<'l> {
     fn of(languages: &[&'l dyn Language], widened: &'l [String]) -> Self {
-        let mut extensions: HashSet<&str> = HashSet::new();
-        for language in languages {
-            extensions.extend(language.extensions().iter().map(String::as_str));
-        }
-        extensions.extend(widened.iter().map(String::as_str));
         Self {
-            extensions,
-            ignored: languages
-                .iter()
-                .flat_map(|language| language.ignored_files())
-                .collect(),
+            languages: languages.to_vec(),
+            widened,
         }
     }
 
-    fn takes(&self, entry: &str) -> bool {
-        self.extensions.contains(extname(entry))
-            && !self.ignored.iter().any(|pattern| pattern.test(entry))
+    fn taking(&self, entry: &str) -> Taking {
+        let extension = extname(entry);
+        let is_one = |list: &[String]| list.iter().any(|one| one == extension);
+        let emitted = |language: &&dyn Language| {
+            let mut endings = language.emitted_endings().iter();
+            endings.any(|one| entry.ends_with(one.as_str()))
+        };
+        // `.ts` widens the walk to no `.d.ts`: only an ending that is the extension is named.
+        let is_named = is_one(self.widened)
+            && !self
+                .languages
+                .iter()
+                .any(|one| emitted(one) && !is_one(one.emitted_endings()));
+        let mut reading = self
+            .languages
+            .iter()
+            .filter(|one| is_one(one.extensions()))
+            .peekable();
+        if is_named {
+            Taking::Always
+        } else if reading.peek().is_none() {
+            Taking::Never
+        } else if reading.all(emitted) {
+            Taking::UnlessIgnored
+        } else {
+            Taking::Always
+        }
+    }
+
+    fn takes(&self, entry: &str, absolute: &str, ignores: &GitIgnores) -> bool {
+        match self.taking(entry) {
+            Taking::Always => true,
+            Taking::UnlessIgnored => !ignores.leave_out(absolute),
+            Taking::Never => false,
+        }
     }
 }
 
 /// The source files under `roots`, repo-relative with forward slashes, sorted by UTF-16 code
 /// units. The extension set is the union of the languages' and `widened` (a campaign's); a file
-/// one of their `ignored_files` names is stepped over. A root naming a file is that file, whatever
-/// its extension.
+/// of an ending a tool may write is stepped over where a `.gitignore` names it, unless `widened`
+/// names the ending. A root naming a file is that file, whatever its extension.
 pub fn list_source_files(
     repo_root: &Path,
     roots: &[String],
@@ -97,6 +130,7 @@ pub fn list_source_files(
     let mut pending: Vec<String> = Vec::new();
     for root in roots {
         let absolute = paths::resolve(&top, root);
+        let ignores = GitIgnores::of(&top, &absolute);
         if is_directory(&absolute)? {
             pending.push(absolute);
         } else {
@@ -110,7 +144,7 @@ pub fn list_source_files(
                 let child = join(&folder, &entry);
                 if is_directory(&child)? {
                     pending.push(child);
-                } else if filter.takes(&entry) {
+                } else if filter.takes(&entry, &child, &ignores) {
                     found.push(paths::relative(&top, &child));
                 }
             }
@@ -145,6 +179,7 @@ pub fn list_readable_source_files(
     let mut pending: Vec<(String, Vec<PathBuf>)> = Vec::new();
     for root in roots {
         let absolute = paths::resolve(&top, root);
+        let ignores = GitIgnores::of(&top, &absolute);
         match is_directory(&absolute) {
             Ok(true) => pending.push((absolute, Vec::new())),
             Ok(false) => out.files.push(paths::relative(&top, &absolute)),
@@ -176,7 +211,7 @@ pub fn list_readable_source_files(
                 let child = join(&folder, &entry);
                 match is_directory(&child) {
                     Ok(true) => pending.push((child, through.clone())),
-                    Ok(false) if filter.takes(&entry) => {
+                    Ok(false) if filter.takes(&entry, &child, &ignores) => {
                         out.files.push(paths::relative(&top, &child));
                     }
                     Ok(false) => {}
@@ -191,7 +226,8 @@ pub fn list_readable_source_files(
 }
 
 /// Whether the walk over `roots` takes in `file` (repo-relative, or absolute), by its path alone:
-/// what a host that hears of one file asks instead of walking again.
+/// what a host that hears of one file asks instead of walking again. The
+/// `.gitignore` files are read when it is one they may name.
 pub fn walks_source_file(
     repo_root: &Path,
     roots: &[String],
@@ -211,10 +247,9 @@ pub fn walks_source_file(
             .strip_prefix(&join(&root, ""))
             .is_some_and(|under| {
                 !is_never_walked(under)
-                    && under
-                        .rsplit('/')
-                        .next()
-                        .is_some_and(|one| filter.takes(one))
+                    && under.rsplit('/').next().is_some_and(|one| {
+                        filter.takes(one, &absolute, &GitIgnores::of(&top, &root))
+                    })
             })
     })
 }
@@ -367,7 +402,6 @@ mod tests {
     };
     use crate::kernel::errors::ScopeInvalid;
     use crate::kernel::facts::{BindingKind, DeclarationKind};
-    use crate::kernel::js_regex::JsRegex;
     use crate::kernel::ordering::Collation;
     use crate::kernel::walked::PackageRoot;
     use crate::ports::{ExportFix, FactExtractor, Language, ModuleResolver, ResolveScope};
@@ -375,7 +409,7 @@ mod tests {
 
     struct Pack {
         extensions: Vec<String>,
-        ignored: Vec<JsRegex>,
+        emitted: Vec<String>,
         markers: Vec<String>,
         sources: Vec<String>,
         extractor: FactExtractorFake,
@@ -383,8 +417,8 @@ mod tests {
 
     fn pack() -> Pack {
         Pack {
-            extensions: vec![".ts".into(), ".tsx".into()],
-            ignored: vec![JsRegex::new(r"\.d\.[cm]?ts$").unwrap()],
+            extensions: vec![".ts".into(), ".tsx".into(), ".js".into()],
+            emitted: vec![".js".into(), ".d.ts".into()],
             markers: vec!["package.json".into()],
             sources: vec!["src".into()],
             extractor: FactExtractorFake::default(),
@@ -398,8 +432,8 @@ mod tests {
         fn extensions(&self) -> &[String] {
             &self.extensions
         }
-        fn ignored_files(&self) -> &[JsRegex] {
-            &self.ignored
+        fn emitted_endings(&self) -> &[String] {
+            &self.emitted
         }
         fn package_markers(&self) -> &[String] {
             &self.markers
@@ -470,11 +504,66 @@ mod tests {
         .unwrap();
         assert_eq!(
             files,
-            ["notes.md", "src/a/Z.tsx", "src/a/_y.ts", "src/b.ts"]
+            [
+                "notes.md",
+                "src/a/Z.tsx",
+                "src/a/_y.ts",
+                "src/b.ts",
+                "src/types.d.ts"
+            ]
         );
         let widened =
             list_source_files(dir.path(), &["src/".into()], &languages, &[".md".into()]).unwrap();
         assert!(widened.contains(&"src/readme.md".to_owned()));
+    }
+
+    #[test]
+    fn git_leaves_out_what_a_tool_wrote_and_nothing_else() {
+        let dir = tempfile::tempdir().unwrap();
+        let files = [
+            "src/a.js",
+            "src/a.ts",
+            "src/kept.d.ts",
+            "src/out/b.d.ts",
+            "src/out/b.js",
+            "src/out/b.ts",
+            "src/stray.js",
+            "src/types.d.ts",
+        ];
+        write(dir.path(), &files);
+        // Every file but two, a source file of a language among them.
+        let ignored = "/src/**\n!/src/stray.js\n!/src/kept.d.ts\n";
+        std::fs::write(dir.path().join(".gitignore"), ignored).unwrap();
+        let pack = pack();
+        let languages: [&dyn Language; 1] = [&pack];
+        let roots = ["src".to_owned()];
+        let over = |widened: &[&str]| {
+            let widened: Vec<String> = widened.iter().map(|one| (*one).to_owned()).collect();
+            let walked = list_source_files(dir.path(), &roots, &languages, &widened).unwrap();
+            let readable = list_readable_source_files(dir.path(), &roots, &languages, &widened);
+            assert_eq!(readable.files, walked);
+            let by_path: Vec<&str> = files
+                .into_iter()
+                .filter(|file| walks_source_file(dir.path(), &roots, &languages, &widened, file))
+                .collect();
+            assert_eq!(by_path, walked);
+            walked
+        };
+        let governed = ["src/a.ts", "src/kept.d.ts", "src/out/b.ts", "src/stray.js"];
+        assert_eq!(over(&[]), governed);
+        // A campaign that names an extension sees every file of it, and no more of the others.
+        assert_eq!(over(&[".ts"]), governed);
+        assert_eq!(
+            over(&[".js"]),
+            [
+                "src/a.js",
+                "src/a.ts",
+                "src/kept.d.ts",
+                "src/out/b.js",
+                "src/out/b.ts",
+                "src/stray.js"
+            ]
+        );
     }
 
     #[test]

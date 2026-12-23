@@ -148,6 +148,15 @@ imports:
     to: browser/src/components/lib/data.ts
     expect: refused
     by: browser/src/components/imports
+  - name: a JavaScript file of the page naming what fetches
+    from: browser/src/components/campaigns/pick.js
+    to: browser/src/components/lib/data.ts
+    expect: refused
+    by: browser/src/components/campaigns/imports
+  - name: a JavaScript file of the page naming its own folder
+    from: browser/src/components/campaigns/pick.js
+    to: browser/src/components/campaigns/Detail.tsx
+    expect: allowed
   - name: a component naming React
     from: browser/src/components/campaigns/Detail.tsx
     to: { external: react }

@@ -452,6 +452,31 @@ fn an_edit_to_anything_it_is_drawn_from_redraws_an_open_page() {
     feed.hears("tsconfig.json");
 }
 
+/// What git leaves out of the walk is said in files the walk reads past the port, one of them
+/// above the roots.
+#[test]
+fn a_gitignore_that_moves_the_walk_redraws() {
+    let dir = repository(&manifest(&json!({})));
+    write(dir.path(), "src/built.js", "");
+    write(dir.path(), "src/.gitignore", "");
+    let serving = Serving::over(dir, &["--no-nudge"]);
+    let is_drawn = || {
+        let atlas = serving.document("atlas").to_string();
+        atlas.contains("built.js")
+    };
+    assert!(is_drawn());
+    let mut feed = serving.feed();
+    for (file, text, expected) in [
+        (".gitignore", "*.js\n", false),
+        ("src/.gitignore", "!built.js\n", true),
+        ("src/.gitignore", "built.js\n", false),
+    ] {
+        serving.write(file, text);
+        feed.hears(file);
+        assert_eq!(is_drawn(), expected, "{file}: {text}");
+    }
+}
+
 #[test]
 fn a_broken_manifest_is_answered_500_and_its_repair_redraws() {
     let serving = Serving::over(repository("{"), &[]);

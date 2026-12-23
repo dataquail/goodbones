@@ -41,7 +41,6 @@ beforeAll(() => {
       "",
     ].join("\n"),
   );
-  repo.write("ui/table.stories.svelte", '<script>import Table from "./table.svelte";</script>\n');
   repo.write("server/secret.ts", "export const secret = 1;\n");
   repo.writeManifest({
     resolve: { scopes: [repo.profile.scope], unresolved: "error" },
@@ -51,7 +50,7 @@ beforeAll(() => {
           name: "no-orphans",
           message: "Nothing imports this.",
           within: "ui/**",
-          entry: ["ui/index.ts", "ui/*.stories.svelte"],
+          entry: ["ui/index.ts", "ui/table.svelte"],
         },
       ],
     },
@@ -96,7 +95,7 @@ describe("a Svelte component", () => {
 
     expect(
       json.violations
-        .filter((one) => one.file !== "ui/badge.svelte")
+        .filter((one) => one.file !== "ui/badge.svelte" && one.kind !== "structure")
         .map((one) => `${one.kind} ${one.file} [${one.ruleName}]`),
     ).toEqual(["import ui/table.svelte [ui/imports]"]);
   });

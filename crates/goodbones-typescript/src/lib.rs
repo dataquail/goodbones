@@ -2,8 +2,9 @@
 //! The TypeScript language pack, over oxc: the facts `packages/typescript/src/extractor.ts`
 //! reads, parsed with `oxc_parser` at the version paired with the oracle's `oxc-parser`, and the
 //! targets `resolver.ts` resolves, through `unrs_resolver`, the crate its `unrs-resolver` binds.
-//! ADR 3 (`docs/adr/0003-a-rust-engine.md`): this pack answers exactly as the TypeScript one does,
-//! including where that looks wrong.
+//! ADR 3 (`docs/adr/0003-a-rust-engine.md`): this pack was built to answer exactly as the TypeScript
+//! one did, including where that looks wrong. What has been fixed since says so where it is: a
+//! Svelte component's script blocks are Svelte's to define (`svelte.rs`).
 
 mod extract;
 mod resolve;
@@ -22,7 +23,7 @@ pub use resolve::{
     TYPESCRIPT, TypescriptModuleResolver, TypescriptScopeOptions, decode_typescript_scope_options,
     make_module_resolver, npm_package_of,
 };
-pub use svelte::{is_svelte_component, script_of_svelte_component};
+pub use svelte::is_svelte_component;
 
 /// TypeScript, as one language pack behind the core's `Language` port. A host constructs it
 /// once, at its composition root.

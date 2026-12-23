@@ -25,6 +25,36 @@ beforeAll(() => {
       "",
     ].join("\n"),
   );
+  repo.write(
+    "ui/table.svelte",
+    [
+      '<!-- <script>import { secret } from "../server/commented";</script> -->',
+      "<svelte:head>",
+      '  <script type="application/ld+json">{"@type": "Table"}</script>',
+      "</svelte:head>",
+      "<p>{(total as Money<USD>) / 2} {total as Money<USD> / 100}</p>",
+      '<script lang="ts" generics="Row extends Record<string, unknown>">',
+      '  import { secret } from "../server/secret";',
+      "  let { row }: { row: Row } = $props();",
+      "</script><p>{total / 2}</p>",
+      "",
+      "<p>{row} {secret}</p>",
+      "",
+    ].join("\n"),
+  );
+  // Svelte 5 lets either block export what the other declares. The tag in the
+  // comment is one more place where a script could start.
+  repo.write(
+    "ui/store.svelte",
+    [
+      "<script module>class Store {}</script>",
+      "<script>",
+      "  let open = 1; // usage: <script>",
+      "  export { Store };",
+      "</script>",
+      "",
+    ].join("\n"),
+  );
   repo.write("server/secret.ts", "export const secret = 1;\n");
   repo.writeManifest({
     resolve: { scopes: [repo.profile.scope], unresolved: "error" },
@@ -34,7 +64,7 @@ beforeAll(() => {
           name: "no-orphans",
           message: "Nothing imports this.",
           within: "ui/**",
-          entry: ["ui/index.ts"],
+          entry: ["ui/index.ts", "ui/table.svelte", "ui/store.svelte"],
         },
       ],
     },
@@ -46,6 +76,7 @@ beforeAll(() => {
           "*.svelte": {
             message: "A component owes its story.",
             requires: ["{base}.stories.svelte"],
+            surface: [{ message: "A component exports no class.", declares: ["class"] }],
           },
           "*.stories.svelte": {},
           "*.ts": {},
@@ -64,10 +95,34 @@ describe("a Svelte component", () => {
     const { json } = check(repo, ["ui"]);
 
     expect(
-      json.violations.map((one) => `${one.kind} ${one.file} [${one.ruleName}]`).sort(),
-    ).toEqual([
-      "import ui/badge.svelte [ui/imports]",
-      "structure ui/badge.svelte [ui/*.svelte/requires]",
-    ]);
+      json.violations
+        .filter((one) => one.file === "ui/badge.svelte")
+        .map((one) => `${one.kind} [${one.ruleName}]`)
+        .sort(),
+    ).toEqual(["import [ui/imports]", "structure [ui/*.svelte/requires]"]);
+  });
+
+  // The `>` in its `generics` once ended the tag, and nothing held the file.
+  // Nor may the JSON or a division above the script cost it its facts. What is
+  // commented out is not read: that module does not exist, and an unresolved
+  // import is an error here.
+  it("is held by the imports of its own script, whatever stands around it", () => {
+    const { json } = check(repo, ["ui"]);
+
+    expect(
+      json.violations
+        .filter((one) => one.file === "ui/table.svelte" && one.kind !== "structure")
+        .map((one) => `${one.kind} [${one.ruleName}]`),
+    ).toEqual(["import [ui/imports]"]);
+  });
+
+  it("is held by its surface rules for what the other script block declares", () => {
+    const { json } = check(repo, ["ui"]);
+
+    expect(
+      json.violations
+        .filter((one) => one.file === "ui/store.svelte" && one.kind !== "structure")
+        .map((one) => one.kind),
+    ).toEqual(["surface"]);
   });
 });

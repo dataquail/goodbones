@@ -23,7 +23,7 @@ description: Command reference for goodbones.
 
 **Roots.** Commands that take `[roots…]` walk those folders or files. For TypeScript the walk reads
 `.ts`, `.tsx`, `.mts` and `.cts` (not `.d.ts`), plus the `<script>` blocks of a `.svelte` component
-(the markup is not read); for Rust, `.rs`. It skips `node_modules`, `build`, `dist`, `.next`, `.git`,
+(the markup is not read, but a `<script>` nested in it is); for Rust, `.rs`. It skips `node_modules`, `build`, `dist`, `.next`, `.git`,
 `storybook-static` and `coverage`.
 
 :::caution[Name your roots]

@@ -1,6 +1,8 @@
 //! The facts of one program, each with the span it was read at: what `read` collects and
 //! `exports` answers in.
 
+use std::collections::HashSet;
+
 use goodbones_core::kernel::facts::{BindingKind, DeclarationKind, MemberSubject};
 use oxc_span::Span;
 
@@ -60,4 +62,71 @@ pub struct ReadFacts {
     pub edges: Vec<ReadEdge>,
     pub member_sites: Vec<ReadMemberSite>,
     pub export_sites: Vec<ReadExportSite>,
+}
+
+/// What a fact is known again by: its kind, its place and its name. What it is said to declare is
+/// left out, since that depends on how much of the text around it was read.
+trait Known {
+    fn key(&self) -> String;
+}
+
+impl Known for ReadEdge {
+    fn key(&self) -> String {
+        format!("edge {:?} {:?} {}", self.form, self.span, self.specifier)
+    }
+}
+
+impl Known for ReadMemberSite {
+    fn key(&self) -> String {
+        format!("member {:?} {:?} {}", self.subject, self.span, self.name)
+    }
+}
+
+impl Known for ReadExportSite {
+    fn key(&self) -> String {
+        format!("export {:?} {:?} {}", self.kind, self.span, self.name)
+    }
+}
+
+impl ReadFacts {
+    /// The same facts of a text that stands `by` bytes further on.
+    pub(super) fn moved(mut self, by: usize) -> Self {
+        // A span counts in `u32`, and oxc reads no text that is longer.
+        let by = u32::try_from(by).unwrap_or(u32::MAX);
+        let edges = self.edges.iter_mut().flat_map(|edge| {
+            edge.bindings
+                .iter_mut()
+                .map(|one| &mut one.span)
+                .chain([&mut edge.span])
+        });
+        let sites = self.member_sites.iter_mut().map(|site| &mut site.span);
+        let exports = self.export_sites.iter_mut().map(|site| &mut site.span);
+
+        for span in edges.chain(sites).chain(exports) {
+            *span = Span::new(span.start.saturating_add(by), span.end.saturating_add(by));
+        }
+        self
+    }
+
+    /// Adds the other's facts, but for those that are in `seen`.
+    pub(super) fn add(&mut self, other: Self, seen: &HashSet<String>) {
+        fn new<T: Known>(facts: Vec<T>, seen: &HashSet<String>) -> impl Iterator<Item = T> {
+            facts
+                .into_iter()
+                .filter(|fact| seen.is_empty() || !seen.contains(&fact.key()))
+        }
+
+        self.edges.extend(new(other.edges, seen));
+        self.member_sites.extend(new(other.member_sites, seen));
+        self.export_sites.extend(new(other.export_sites, seen));
+    }
+
+    /// Each fact as `add` knows it again.
+    pub(super) fn keys(&self) -> impl Iterator<Item = String> {
+        let edges = self.edges.iter().map(Known::key);
+        let sites = self.member_sites.iter().map(Known::key);
+        let exports = self.export_sites.iter().map(Known::key);
+
+        edges.chain(sites).chain(exports)
+    }
 }

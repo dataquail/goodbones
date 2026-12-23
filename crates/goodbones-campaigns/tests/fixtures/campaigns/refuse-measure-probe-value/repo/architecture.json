@@ -1,0 +1,45 @@
+{
+  "resolve": {
+    "scopes": [
+      {
+        "files": "",
+        "language": "typescript",
+        "options": {
+          "tsconfig": "tsconfig.json"
+        }
+      }
+    ],
+    "unresolved": "off"
+  },
+  "campaigns": {
+    "bad": {
+      "scope": [
+        "src/**"
+      ],
+      "objectives": {
+        "weight": {
+          "measure": {
+            "fn": "./m.mjs#weigh"
+          },
+          "direction": "down",
+          "probes": {
+            "fires": [
+              {
+                "path": "src/a.ts",
+                "source": "abc",
+                "value": 4
+              }
+            ],
+            "ignores": []
+          }
+        }
+      }
+    }
+  },
+  "tree": {
+    "src/": {
+      "layout": "open",
+      "children": {}
+    }
+  }
+}

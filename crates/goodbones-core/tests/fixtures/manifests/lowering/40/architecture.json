@@ -1,0 +1,30 @@
+{
+  "resolve": {
+    "scopes": [
+      {
+        "files": "",
+        "language": "typescript",
+        "options": {
+          "tsconfig": "tsconfig.json"
+        }
+      }
+    ],
+    "unresolved": "off"
+  },
+  "aliases": {
+    "@": "pkg/src"
+  },
+  "tree": {
+    "@/modules/{module}/": {
+      "name": "kebab-case",
+      "children": {
+        "domain/{subdomain}/": {
+          "children": {
+            "*.root.ts": {},
+            "*.id.ts": {}
+          }
+        }
+      }
+    }
+  }
+}

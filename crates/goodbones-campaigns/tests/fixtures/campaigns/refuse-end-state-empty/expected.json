@@ -1,0 +1,5 @@
+{
+  "load": {
+    "thrown": "campaign \"bad\" phase \"end\" carries an `endState` that lowers to no rule at all."
+  }
+}

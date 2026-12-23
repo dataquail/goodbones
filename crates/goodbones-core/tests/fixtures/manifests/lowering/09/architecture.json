@@ -1,0 +1,32 @@
+{
+  "resolve": {
+    "scopes": [
+      {
+        "files": "",
+        "language": "typescript",
+        "options": {
+          "tsconfig": "tsconfig.json"
+        }
+      }
+    ],
+    "unresolved": "off"
+  },
+  "aliases": {
+    "@": "pkg/src"
+  },
+  "tree": {
+    "@/http/": {
+      "children": {
+        "*.endpoint.ts": {
+          "message": "Endpoints need an integration test.",
+          "requires": [
+            "{base}.integration.test.ts"
+          ],
+          "requiresNot": [
+            "login.endpoint.ts"
+          ]
+        }
+      }
+    }
+  }
+}

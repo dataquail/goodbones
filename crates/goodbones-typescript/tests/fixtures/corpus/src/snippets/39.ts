@@ -1,0 +1,1 @@
+declare const key: string; class K { constructor() {} #p(): void {} [key]: string; q = 1; }

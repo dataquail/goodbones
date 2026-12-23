@@ -1,0 +1,3 @@
+- { name: a-1, message: m, module: "src/b/**", symbols: [b] }
+- include: b.yaml
+- { name: a-3, message: m, module: "src/c/**", symbols: [c] }

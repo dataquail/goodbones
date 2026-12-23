@@ -1,0 +1,8 @@
+resolve:
+  scopes:
+    - files: "^src/"
+      language: typescript
+campaigns: {}
+tree:
+  src/:
+    layout: open

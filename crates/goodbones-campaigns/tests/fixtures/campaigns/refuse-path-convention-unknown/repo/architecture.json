@@ -1,0 +1,51 @@
+{
+  "resolve": {
+    "scopes": [
+      {
+        "files": "",
+        "language": "typescript",
+        "options": {
+          "tsconfig": "tsconfig.json"
+        }
+      }
+    ],
+    "unresolved": "off"
+  },
+  "campaigns": {
+    "bad": {
+      "scope": [
+        "src/**"
+      ],
+      "objectives": {
+        "x": {
+          "holdout": "file",
+          "match": {
+            "path": {
+              "file": "^src/([^/]+)$",
+              "subject": 1,
+              "convention": "SHOUTING"
+            }
+          },
+          "probes": {
+            "fires": [
+              {
+                "path": "src/legacy/util.js"
+              }
+            ],
+            "ignores": [
+              {
+                "path": "src/main.ts"
+              }
+            ]
+          }
+        }
+      }
+    }
+  },
+  "tree": {
+    "src/": {
+      "layout": "open",
+      "children": {}
+    }
+  }
+}

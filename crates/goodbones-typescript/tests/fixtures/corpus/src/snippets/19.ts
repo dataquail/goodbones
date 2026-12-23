@@ -1,0 +1,1 @@
+export { a, b as c } from "@corpus/m"; export * from "@corpus/m"; export * as n from "@corpus/m";

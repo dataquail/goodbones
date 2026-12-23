@@ -1,0 +1,101 @@
+{
+  "files": [
+    "architecture.json"
+  ],
+  "config": {
+    "resolve": {
+      "scopes": [
+        {
+          "files": "",
+          "language": "typescript",
+          "options": {
+            "tsconfig": "tsconfig.json"
+          }
+        }
+      ],
+      "unresolved": "off"
+    },
+    "aliases": {
+      "@": "pkg/src"
+    },
+    "tree": {
+      "@/a/": {
+        "imports": {
+          "message": "m",
+          "allow": [
+            "@/a/**"
+          ]
+        },
+        "children": {
+          "*.ts": {}
+        }
+      }
+    }
+  },
+  "notices": [],
+  "lowered": {
+    "imports": [
+      {
+        "name": "a/imports",
+        "message": "m",
+        "probe": {
+          "from": "pkg/src/a/zzprobe.ts",
+          "to": "packages/zzprobe/nowhere.ts"
+        },
+        "from": "^pkg/src/a/",
+        "toNot": [
+          "^pkg/src/a(/.*)?"
+        ],
+        "allowances": [
+          {
+            "node": "a",
+            "kind": "allow",
+            "entry": "pkg/src/a/**",
+            "pattern": "^pkg/src/a(/.*)?"
+          }
+        ]
+      }
+    ],
+    "exports": [],
+    "members": [],
+    "surface": [],
+    "graph": {
+      "cycles": [],
+      "orphans": [],
+      "reach": []
+    },
+    "adoption": {
+      "unrestricted": [],
+      "partial": []
+    },
+    "structure": {
+      "roots": [
+        {
+          "name": "@/a/taxonomy",
+          "message": "This folder is not part of the taxonomy. Declare it in the manifest deliberately, or move the file into the folder that owns it.",
+          "probe": {
+            "path": "pkg/src/a/zzprobe/stray.ts"
+          },
+          "path": "^pkg/src/a/"
+        }
+      ],
+      "folders": [
+        {
+          "name": "a/layout",
+          "message": "This folder does not admit that file.",
+          "probe": {
+            "path": "pkg/src/a/zzprobe-stray"
+          },
+          "folder": "^pkg/src/a$",
+          "files": [
+            "^[^/]*\\.ts$"
+          ]
+        }
+      ],
+      "parity": [],
+      "naming": []
+    },
+    "refusals": []
+  },
+  "probeFacts": []
+}

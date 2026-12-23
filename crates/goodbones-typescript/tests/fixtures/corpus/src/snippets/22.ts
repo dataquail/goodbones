@@ -1,0 +1,1 @@
+type X = { a: () => void; b(): void };

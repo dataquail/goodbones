@@ -4831,7 +4831,7 @@
         ],
         "status": 1,
         "stdout": "",
-        "stderr": "\nCommand failed: git -c core.quotePath=true -c diff.relative=false log --relative --reverse --format=%x00%H%x09%aI%x09%s --name-only -- .architecture-campaigns/one .architecture-campaigns/one.json architecture.yaml\n",
+        "stderr": "\nCommand failed: git -c core.quotePath=true -c diff.relative=false -c log.showRoot=true -c log.showSignature=false log --encoding=UTF-8 -M -O/dev/null --relative --reverse --format=%x00%H%x09%aI%x09%s --name-only -- .architecture-campaigns/one .architecture-campaigns/one.json architecture.yaml\n",
         "wrote": {}
       },
       {
@@ -7175,6 +7175,1508 @@
         "status": 1,
         "stdout": "{\n  \"version\": 1,\n  \"mode\": \"exact\",\n  \"base\": \"HEAD\",\n  \"touched\": [\n    \"src/a.ts\"\n  ],\n  \"sectors\": [\n    {\n      \"campaign\": \"no-throw\",\n      \"sector\": \"scope\",\n      \"phase\": {\n        \"id\": null,\n        \"index\": 0,\n        \"of\": 0,\n        \"open\": false,\n        \"attested\": false,\n        \"since\": \"2026-09-01T00:00:00.000Z\"\n      },\n      \"judged\": {\n        \"id\": null,\n        \"index\": 0\n      },\n      \"intent\": null,\n      \"objectives\": [\n        {\n          \"id\": \"throws\",\n          \"intent\": \"No throw $X.\",\n          \"shared\": false\n        }\n      ],\n      \"shared\": false,\n      \"prerequisites\": [],\n      \"notes\": [],\n      \"onTouch\": \"paydown\",\n      \"ask\": \"paydown-required\",\n      \"verdict\": \"no-paydown\",\n      \"held\": [],\n      \"residue\": {\n        \"before\": {\n          \"throws\": 1\n        },\n        \"after\": {\n          \"throws\": 1\n        }\n      },\n      \"direction\": \"neutral\",\n      \"toward\": {},\n      \"holdouts\": {\n        \"total\": 1,\n        \"touched\": 1,\n        \"cap\": 5,\n        \"shown\": [\n          {\n            \"file\": \"src/a.ts\",\n            \"subject\": \"#44769c6d\",\n            \"objective\": \"throws\",\n            \"line\": 1,\n            \"message\": \"Dig.\"\n          }\n        ],\n        \"sector\": []\n      },\n      \"added\": [],\n      \"removed\": [],\n      \"conceded\": [],\n      \"ahead\": [],\n      \"onAhead\": \"advise\",\n      \"sentBack\": null,\n      \"entered\": [],\n      \"measures\": [],\n      \"belongsInSector\": [],\n      \"unmatchedOwns\": []\n    }\n  ],\n  \"unbirths\": [],\n  \"testsChecked\": \"unknown\",\n  \"ok\": false\n}\n",
         "stderr": "\nthe diff sends a sector back under its onTouch\n",
+        "wrote": {}
+      }
+    ]
+  },
+  {
+    "name": "a phase that grows a scalar",
+    "steps": [
+      {
+        "files": {
+          ".gitignore": "node_modules/\n",
+          "architecture.yaml": "resolve:\n  scopes:\n    - files: \"\"\n      language: typescript\n      options:\n        tsconfig: tsconfig.json\n  unresolved: off\ncampaigns:\n  strangle:\n    title: A campaign\n    why: Because of the mud.\n    how: Dig.\n    scope:\n      - src/**\n    staleAfter: 14d\n    objectives:\n      no-raw:\n        intent: No rawWrite($$$).\n        holdout: match\n        match:\n          syntax:\n            pattern: rawWrite($$$)\n        probes:\n          fires:\n            - path: src/a.ts\n              source: rawWrite(1);\n      no-legacy:\n        intent: No legacy($$$).\n        holdout: match\n        match:\n          syntax:\n            pattern: legacy($$$)\n        probes:\n          fires:\n            - path: src/a.ts\n              source: legacy(1);\n      lines:\n        measure:\n          lines: true\n        direction: down\n        tolerance: 1\n        probes:\n          fires:\n            - path: src/a.ts\n              source: |\n                a\n              value: 1\n    onTouch: ratchet\n    perimeter:\n      glob:\n        - src/*/\n    phases:\n      - id: mirrored\n        objectives:\n          - no-raw\n        grows:\n          - lines\n      - id: moved\n        objectives:\n          - no-legacy\ntree:\n  src/:\n    layout: open\n    children: {}\n",
+          "src/todo/service.ts": "rawWrite(1);\nrawWrite(2);\nlegacy(1);\n",
+          "tsconfig.json": "{}\n"
+        },
+        "now": "2026-09-01T00:00:00Z",
+        "git": [
+          "init",
+          "-q",
+          "-b",
+          "main"
+        ],
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "objectives",
+          "clear",
+          "src"
+        ],
+        "status": 0,
+        "stdout": "strangle/no-raw: 1 sector entered (src/todo); 2 holdouts left.\nstrangle/no-legacy: nothing to clear; 0 holdouts left.\nstrangle/lines: 1 sector entered (src/todo); held to 3.\n",
+        "stderr": "",
+        "wrote": {
+          ".architecture-campaigns/strangle/lines.json": "{\n  \"version\": 2,\n  \"kind\": \"measure\",\n  \"campaign\": \"strangle\",\n  \"objective\": \"lines\",\n  \"created\": \"2026-09-01T00:00:00.000Z\",\n  \"direction\": \"down\",\n  \"sectors\": {\n    \"src/todo\": {\n      \"entered\": \"2026-09-01T00:00:00.000Z\",\n      \"initial\": 3,\n      \"recorded\": 3,\n      \"improved\": 0,\n      \"closed\": null,\n      \"lastImproved\": \"2026-09-01T00:00:00.000Z\"\n    }\n  },\n  \"concessions\": []\n}\n",
+          ".architecture-campaigns/strangle/no-legacy.json": "{\n  \"version\": 2,\n  \"campaign\": \"strangle\",\n  \"objective\": \"no-legacy\",\n  \"created\": \"2026-09-01T00:00:00.000Z\",\n  \"sectors\": {},\n  \"concessions\": []\n}\n",
+          ".architecture-campaigns/strangle/no-raw.json": "{\n  \"version\": 2,\n  \"campaign\": \"strangle\",\n  \"objective\": \"no-raw\",\n  \"created\": \"2026-09-01T00:00:00.000Z\",\n  \"sectors\": {\n    \"src/todo\": {\n      \"entered\": \"2026-09-01T00:00:00.000Z\",\n      \"initial\": 2,\n      \"cleared\": 0,\n      \"closed\": 0,\n      \"lastCleared\": \"2026-09-01T00:00:00.000Z\",\n      \"holdouts\": [\n        \"service.ts##030451ce\",\n        \"service.ts##eb066a9d\"\n      ]\n    }\n  },\n  \"concessions\": []\n}\n",
+          ".architecture-campaigns/strangle/plan.json": "{\n  \"version\": 2,\n  \"campaign\": \"strangle\",\n  \"phases\": [\n    {\n      \"id\": \"mirrored\",\n      \"hash\": \"54799294\",\n      \"defined\": true,\n      \"concessions\": 0\n    },\n    {\n      \"id\": \"moved\",\n      \"hash\": \"68a8c035\",\n      \"defined\": true,\n      \"concessions\": 0\n    }\n  ]\n}\n",
+          ".architecture-campaigns/strangle/sectors/src%2Ftodo.json": "{\n  \"version\": 1,\n  \"campaign\": \"strangle\",\n  \"sector\": \"src/todo\",\n  \"reached\": \"mirrored\",\n  \"since\": \"2026-09-01T00:00:00.000Z\",\n  \"attested\": [],\n  \"notes\": []\n}\n"
+        }
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "git": [
+          "add",
+          "-A"
+        ],
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "git": [
+          "commit",
+          "-q",
+          "--allow-empty",
+          "-m",
+          "feat: start"
+        ],
+        "wrote": {}
+      },
+      {
+        "files": {
+          "src/todo/service.ts": "rawWrite(2);\nlegacy(1);\nexport const a0 = 0;\nexport const a1 = 1;\nexport const a2 = 2;\nexport const a3 = 3;\n"
+        },
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "campaigns",
+          "status",
+          "--changed",
+          "src"
+        ],
+        "status": 0,
+        "stdout": "strangle\n  src/todo — phase mirrored (1 of 2), 0 days here\n    toward the next phase: no-raw 1\n      no-raw — No rawWrite($$$).\n    in the files you touched, nearest your change (1 of 1; 1 in the sector):\n      src/todo/service.ts#:1  no-raw\n    this diff: −no-raw: service.ts##030451ce  forward\n    lines: recorded 3 → now 6 (tolerance 1)  grows in mirrored\n    onTouch: ratchet — ok\n    ask: hold — leave the sector no worse; paydown is welcome in its own commit, not asked for\n\nok\n",
+        "stderr": "",
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "campaigns",
+          "status",
+          "--changed",
+          "--json",
+          "src"
+        ],
+        "status": 0,
+        "stdout": "{\n  \"version\": 1,\n  \"mode\": \"ledger\",\n  \"base\": null,\n  \"touched\": [\n    \"src/todo/service.ts\"\n  ],\n  \"sectors\": [\n    {\n      \"campaign\": \"strangle\",\n      \"sector\": \"src/todo\",\n      \"phase\": {\n        \"id\": \"mirrored\",\n        \"index\": 0,\n        \"of\": 2,\n        \"open\": false,\n        \"attested\": false,\n        \"since\": \"2026-09-01T00:00:00.000Z\"\n      },\n      \"judged\": {\n        \"id\": \"mirrored\",\n        \"index\": 0\n      },\n      \"intent\": null,\n      \"objectives\": [\n        {\n          \"id\": \"no-raw\",\n          \"intent\": \"No rawWrite($$$).\",\n          \"shared\": false\n        }\n      ],\n      \"shared\": false,\n      \"prerequisites\": [],\n      \"notes\": [],\n      \"onTouch\": \"ratchet\",\n      \"ask\": \"hold\",\n      \"verdict\": \"ok\",\n      \"held\": [],\n      \"residue\": {\n        \"before\": {\n          \"no-raw\": 2,\n          \"lines\": 0\n        },\n        \"after\": {\n          \"no-raw\": 1,\n          \"lines\": 0\n        }\n      },\n      \"direction\": \"forward\",\n      \"toward\": {\n        \"no-raw\": 1\n      },\n      \"holdouts\": {\n        \"total\": 1,\n        \"touched\": 1,\n        \"cap\": 5,\n        \"shown\": [\n          {\n            \"file\": \"src/todo/service.ts\",\n            \"subject\": \"#eb066a9d\",\n            \"objective\": \"no-raw\",\n            \"line\": 1,\n            \"message\": \"Dig.\"\n          }\n        ],\n        \"sector\": []\n      },\n      \"added\": [],\n      \"removed\": [\n        \"no-raw: service.ts##030451ce\"\n      ],\n      \"conceded\": [],\n      \"ahead\": [],\n      \"onAhead\": \"advise\",\n      \"sentBack\": null,\n      \"entered\": [],\n      \"measures\": [\n        {\n          \"objective\": \"lines\",\n          \"direction\": \"down\",\n          \"before\": 3,\n          \"after\": 6,\n          \"recorded\": 3,\n          \"target\": null,\n          \"tolerance\": 1,\n          \"back\": false,\n          \"conceded\": false,\n          \"grows\": true\n        }\n      ],\n      \"belongsInSector\": [],\n      \"unmatchedOwns\": []\n    }\n  ],\n  \"unbirths\": [],\n  \"testsChecked\": \"unknown\",\n  \"ok\": true\n}\n",
+        "stderr": "",
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "campaigns",
+          "status",
+          "--changed",
+          "--base",
+          "main",
+          "src"
+        ],
+        "status": 0,
+        "stdout": "strangle\n  src/todo — phase mirrored (1 of 2), 0 days here\n    toward the next phase: no-raw 1\n      no-raw — No rawWrite($$$).\n    in the files you touched, nearest your change (1 of 1; 1 in the sector):\n      src/todo/service.ts#:1  no-raw\n    this diff: −no-raw: service.ts##030451ce  forward\n    lines: 3 → 6 (recorded 3, tolerance 1)  grows in mirrored\n    onTouch: ratchet — ok\n    ask: hold — leave the sector no worse; paydown is welcome in its own commit, not asked for\n\nok\n",
+        "stderr": "",
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "campaigns",
+          "status",
+          "--changed",
+          "--base",
+          "main",
+          "--json",
+          "src"
+        ],
+        "status": 0,
+        "stdout": "{\n  \"version\": 1,\n  \"mode\": \"exact\",\n  \"base\": \"main\",\n  \"touched\": [\n    \"src/todo/service.ts\"\n  ],\n  \"sectors\": [\n    {\n      \"campaign\": \"strangle\",\n      \"sector\": \"src/todo\",\n      \"phase\": {\n        \"id\": \"mirrored\",\n        \"index\": 0,\n        \"of\": 2,\n        \"open\": false,\n        \"attested\": false,\n        \"since\": \"2026-09-01T00:00:00.000Z\"\n      },\n      \"judged\": {\n        \"id\": \"mirrored\",\n        \"index\": 0\n      },\n      \"intent\": null,\n      \"objectives\": [\n        {\n          \"id\": \"no-raw\",\n          \"intent\": \"No rawWrite($$$).\",\n          \"shared\": false\n        }\n      ],\n      \"shared\": false,\n      \"prerequisites\": [],\n      \"notes\": [],\n      \"onTouch\": \"ratchet\",\n      \"ask\": \"hold\",\n      \"verdict\": \"ok\",\n      \"held\": [],\n      \"residue\": {\n        \"before\": {\n          \"no-raw\": 2,\n          \"lines\": 0\n        },\n        \"after\": {\n          \"no-raw\": 1,\n          \"lines\": 0\n        }\n      },\n      \"direction\": \"forward\",\n      \"toward\": {\n        \"no-raw\": 1\n      },\n      \"holdouts\": {\n        \"total\": 1,\n        \"touched\": 1,\n        \"cap\": 5,\n        \"shown\": [\n          {\n            \"file\": \"src/todo/service.ts\",\n            \"subject\": \"#eb066a9d\",\n            \"objective\": \"no-raw\",\n            \"line\": 1,\n            \"message\": \"Dig.\"\n          }\n        ],\n        \"sector\": []\n      },\n      \"added\": [],\n      \"removed\": [\n        \"no-raw: service.ts##030451ce\"\n      ],\n      \"conceded\": [],\n      \"ahead\": [],\n      \"onAhead\": \"advise\",\n      \"sentBack\": null,\n      \"entered\": [],\n      \"measures\": [\n        {\n          \"objective\": \"lines\",\n          \"direction\": \"down\",\n          \"before\": 3,\n          \"after\": 6,\n          \"recorded\": 3,\n          \"target\": null,\n          \"tolerance\": 1,\n          \"back\": false,\n          \"conceded\": false,\n          \"grows\": true\n        }\n      ],\n      \"belongsInSector\": [],\n      \"unmatchedOwns\": []\n    }\n  ],\n  \"unbirths\": [],\n  \"testsChecked\": \"unknown\",\n  \"ok\": true\n}\n",
+        "stderr": "",
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "check",
+          "src"
+        ],
+        "status": 1,
+        "stdout": "\n1 files, 0 violations\n\ncampaign strangle: 2 ledger entries no longer fire, or fire past their window. The code was fixed, or the sector moved on; clear them:\n  no-raw · src/todo · service.ts##030451ce\n  lines · src/todo · measured 6, recorded 3 — a rise its phase grows\n\n  architecture objectives clear strangle\n",
+        "stderr": "\nstale ledger entries\n",
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "objectives",
+          "clear",
+          "src"
+        ],
+        "status": 0,
+        "stdout": "strangle/no-raw: 1 holdout cleared; 1 holdout left.\nstrangle/no-legacy: nothing to clear; 0 holdouts left.\nstrangle/lines: 1 sector grown (src/todo 3 → 6, as mirrored expects); held to 6.\n",
+        "stderr": "",
+        "wrote": {
+          ".architecture-campaigns/strangle/lines.json": "{\n  \"version\": 2,\n  \"kind\": \"measure\",\n  \"campaign\": \"strangle\",\n  \"objective\": \"lines\",\n  \"created\": \"2026-09-01T00:00:00.000Z\",\n  \"direction\": \"down\",\n  \"sectors\": {\n    \"src/todo\": {\n      \"entered\": \"2026-09-01T00:00:00.000Z\",\n      \"initial\": 3,\n      \"recorded\": 6,\n      \"improved\": 0,\n      \"closed\": null,\n      \"lastImproved\": \"2026-09-01T00:00:00.000Z\"\n    }\n  },\n  \"concessions\": [\n    {\n      \"sector\": \"src/todo\",\n      \"at\": \"2026-09-01T00:00:00.000Z\",\n      \"by\": \"unknown\",\n      \"from\": 3,\n      \"to\": 6,\n      \"reason\": \"phase mirrored grows lines\"\n    }\n  ]\n}\n",
+          ".architecture-campaigns/strangle/no-raw.json": "{\n  \"version\": 2,\n  \"campaign\": \"strangle\",\n  \"objective\": \"no-raw\",\n  \"created\": \"2026-09-01T00:00:00.000Z\",\n  \"sectors\": {\n    \"src/todo\": {\n      \"entered\": \"2026-09-01T00:00:00.000Z\",\n      \"initial\": 2,\n      \"cleared\": 1,\n      \"closed\": 0,\n      \"lastCleared\": \"2026-09-01T00:00:00.000Z\",\n      \"holdouts\": [\n        \"service.ts##eb066a9d\"\n      ]\n    }\n  },\n  \"concessions\": []\n}\n"
+        }
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "git": [
+          "add",
+          "-A"
+        ],
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "git": [
+          "commit",
+          "-q",
+          "--allow-empty",
+          "-m",
+          "refactor: one write mirrored"
+        ],
+        "wrote": {}
+      },
+      {
+        "files": {
+          "src/todo/service.ts": "legacy(1);\nexport const a0 = 0;\nexport const a1 = 1;\nexport const a2 = 2;\nexport const a3 = 3;\nexport const a4 = 4;\nexport const a5 = 5;\nexport const a6 = 6;\nexport const a7 = 7;\n"
+        },
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "campaigns",
+          "status",
+          "--changed",
+          "src"
+        ],
+        "status": 0,
+        "stdout": "strangle\n  src/todo — phase moved (2 of 2), 0 days here\n    this diff moves it from mirrored: it is judged by the phase it was found at\n    toward the next phase: no-legacy 1\n      no-legacy — No legacy($$$).\n    in the files you touched, nearest your change (1 of 1; 1 in the sector):\n      src/todo/service.ts#:1  no-legacy\n    this diff: −no-raw: service.ts##eb066a9d  forward\n    now counted: no-legacy 1 — in window from moved, not growth\n    lines: recorded 6 → now 9 (tolerance 1)  grows in mirrored\n    onTouch: ratchet (of mirrored) — ok\n    ask: hold — leave the sector no worse; paydown is welcome in its own commit, not asked for\n\nok\n",
+        "stderr": "",
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "campaigns",
+          "status",
+          "--changed",
+          "--json",
+          "src"
+        ],
+        "status": 0,
+        "stdout": "{\n  \"version\": 1,\n  \"mode\": \"ledger\",\n  \"base\": null,\n  \"touched\": [\n    \"src/todo/service.ts\"\n  ],\n  \"sectors\": [\n    {\n      \"campaign\": \"strangle\",\n      \"sector\": \"src/todo\",\n      \"phase\": {\n        \"id\": \"moved\",\n        \"index\": 1,\n        \"of\": 2,\n        \"open\": false,\n        \"attested\": false,\n        \"since\": \"2026-09-01T00:00:00.000Z\"\n      },\n      \"judged\": {\n        \"id\": \"mirrored\",\n        \"index\": 0\n      },\n      \"intent\": null,\n      \"objectives\": [\n        {\n          \"id\": \"no-legacy\",\n          \"intent\": \"No legacy($$$).\",\n          \"shared\": false\n        }\n      ],\n      \"shared\": false,\n      \"prerequisites\": [],\n      \"notes\": [],\n      \"onTouch\": \"ratchet\",\n      \"ask\": \"hold\",\n      \"verdict\": \"ok\",\n      \"held\": [],\n      \"residue\": {\n        \"before\": {\n          \"no-raw\": 1,\n          \"lines\": 0\n        },\n        \"after\": {\n          \"no-raw\": 0,\n          \"lines\": 0\n        }\n      },\n      \"direction\": \"forward\",\n      \"toward\": {\n        \"no-legacy\": 1\n      },\n      \"holdouts\": {\n        \"total\": 1,\n        \"touched\": 1,\n        \"cap\": 5,\n        \"shown\": [\n          {\n            \"file\": \"src/todo/service.ts\",\n            \"subject\": \"#b46e8de0\",\n            \"objective\": \"no-legacy\",\n            \"line\": 1,\n            \"message\": \"Dig.\"\n          }\n        ],\n        \"sector\": []\n      },\n      \"added\": [],\n      \"removed\": [\n        \"no-raw: service.ts##eb066a9d\"\n      ],\n      \"conceded\": [],\n      \"ahead\": [],\n      \"onAhead\": \"advise\",\n      \"sentBack\": null,\n      \"entered\": [\n        {\n          \"objective\": \"no-legacy\",\n          \"count\": 1\n        }\n      ],\n      \"measures\": [\n        {\n          \"objective\": \"lines\",\n          \"direction\": \"down\",\n          \"before\": 6,\n          \"after\": 9,\n          \"recorded\": 6,\n          \"target\": null,\n          \"tolerance\": 1,\n          \"back\": false,\n          \"conceded\": false,\n          \"grows\": true\n        }\n      ],\n      \"belongsInSector\": [],\n      \"unmatchedOwns\": []\n    }\n  ],\n  \"unbirths\": [],\n  \"testsChecked\": \"unknown\",\n  \"ok\": true\n}\n",
+        "stderr": "",
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "campaigns",
+          "status",
+          "--changed",
+          "--base",
+          "main",
+          "src"
+        ],
+        "status": 0,
+        "stdout": "strangle\n  src/todo — phase moved (2 of 2), 0 days here\n    this diff moves it from mirrored: it is judged by the phase it was found at\n    toward the next phase: no-legacy 1\n      no-legacy — No legacy($$$).\n    in the files you touched, nearest your change (1 of 1; 1 in the sector):\n      src/todo/service.ts#:1  no-legacy\n    this diff: −no-raw: service.ts##eb066a9d  forward\n    now counted: no-legacy 1 — in window from moved, not growth\n    lines: 6 → 9 (recorded 6, tolerance 1)  grows in mirrored\n    onTouch: ratchet (of mirrored) — ok\n    ask: hold — leave the sector no worse; paydown is welcome in its own commit, not asked for\n\nok\n",
+        "stderr": "",
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "campaigns",
+          "status",
+          "--changed",
+          "--base",
+          "main",
+          "--json",
+          "src"
+        ],
+        "status": 0,
+        "stdout": "{\n  \"version\": 1,\n  \"mode\": \"exact\",\n  \"base\": \"main\",\n  \"touched\": [\n    \"src/todo/service.ts\"\n  ],\n  \"sectors\": [\n    {\n      \"campaign\": \"strangle\",\n      \"sector\": \"src/todo\",\n      \"phase\": {\n        \"id\": \"moved\",\n        \"index\": 1,\n        \"of\": 2,\n        \"open\": false,\n        \"attested\": false,\n        \"since\": \"2026-09-01T00:00:00.000Z\"\n      },\n      \"judged\": {\n        \"id\": \"mirrored\",\n        \"index\": 0\n      },\n      \"intent\": null,\n      \"objectives\": [\n        {\n          \"id\": \"no-legacy\",\n          \"intent\": \"No legacy($$$).\",\n          \"shared\": false\n        }\n      ],\n      \"shared\": false,\n      \"prerequisites\": [],\n      \"notes\": [],\n      \"onTouch\": \"ratchet\",\n      \"ask\": \"hold\",\n      \"verdict\": \"ok\",\n      \"held\": [],\n      \"residue\": {\n        \"before\": {\n          \"no-raw\": 1,\n          \"lines\": 0\n        },\n        \"after\": {\n          \"no-raw\": 0,\n          \"lines\": 0\n        }\n      },\n      \"direction\": \"forward\",\n      \"toward\": {\n        \"no-legacy\": 1\n      },\n      \"holdouts\": {\n        \"total\": 1,\n        \"touched\": 1,\n        \"cap\": 5,\n        \"shown\": [\n          {\n            \"file\": \"src/todo/service.ts\",\n            \"subject\": \"#b46e8de0\",\n            \"objective\": \"no-legacy\",\n            \"line\": 1,\n            \"message\": \"Dig.\"\n          }\n        ],\n        \"sector\": []\n      },\n      \"added\": [],\n      \"removed\": [\n        \"no-raw: service.ts##eb066a9d\"\n      ],\n      \"conceded\": [],\n      \"ahead\": [],\n      \"onAhead\": \"advise\",\n      \"sentBack\": null,\n      \"entered\": [\n        {\n          \"objective\": \"no-legacy\",\n          \"count\": 1\n        }\n      ],\n      \"measures\": [\n        {\n          \"objective\": \"lines\",\n          \"direction\": \"down\",\n          \"before\": 6,\n          \"after\": 9,\n          \"recorded\": 6,\n          \"target\": null,\n          \"tolerance\": 1,\n          \"back\": false,\n          \"conceded\": false,\n          \"grows\": true\n        }\n      ],\n      \"belongsInSector\": [],\n      \"unmatchedOwns\": []\n    }\n  ],\n  \"unbirths\": [],\n  \"testsChecked\": \"unknown\",\n  \"ok\": true\n}\n",
+        "stderr": "",
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "check",
+          "src"
+        ],
+        "status": 1,
+        "stdout": "\n1 files, 0 violations\n\ncampaign strangle: src/todo (at moved) entered a window since the last clear, and its objectives have no ledger entries for it yet. Record what is there before it counts as growth:\n  no-legacy · src/todo  (1 hit)\n\n  architecture objectives clear strangle\n\ncampaign strangle: 2 ledger entries no longer fire, or fire past their window. The code was fixed, or the sector moved on; clear them:\n  no-raw · src/todo · service.ts##eb066a9d\n  lines · src/todo · measured 9, recorded 6 — a rise its phase grows\n\n  architecture objectives clear strangle\n",
+        "stderr": "\nstale ledger entries\n",
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "objectives",
+          "clear",
+          "src"
+        ],
+        "status": 0,
+        "stdout": "strangle/no-raw: 1 holdout cleared; 0 holdouts left.\nstrangle/no-legacy: 1 sector entered (src/todo); 1 holdout left.\nstrangle/lines: 1 sector grown (src/todo 6 → 9, as mirrored expects); held to 9.\nstrangle: src/todo moved mirrored → moved.\n",
+        "stderr": "",
+        "wrote": {
+          ".architecture-campaigns/strangle/lines.json": "{\n  \"version\": 2,\n  \"kind\": \"measure\",\n  \"campaign\": \"strangle\",\n  \"objective\": \"lines\",\n  \"created\": \"2026-09-01T00:00:00.000Z\",\n  \"direction\": \"down\",\n  \"sectors\": {\n    \"src/todo\": {\n      \"entered\": \"2026-09-01T00:00:00.000Z\",\n      \"initial\": 3,\n      \"recorded\": 9,\n      \"improved\": 0,\n      \"closed\": null,\n      \"lastImproved\": \"2026-09-01T00:00:00.000Z\"\n    }\n  },\n  \"concessions\": [\n    {\n      \"sector\": \"src/todo\",\n      \"at\": \"2026-09-01T00:00:00.000Z\",\n      \"by\": \"unknown\",\n      \"from\": 3,\n      \"to\": 6,\n      \"reason\": \"phase mirrored grows lines\"\n    },\n    {\n      \"sector\": \"src/todo\",\n      \"at\": \"2026-09-01T00:00:00.000Z\",\n      \"by\": \"unknown\",\n      \"from\": 6,\n      \"to\": 9,\n      \"reason\": \"phase mirrored grows lines\"\n    }\n  ]\n}\n",
+          ".architecture-campaigns/strangle/no-legacy.json": "{\n  \"version\": 2,\n  \"campaign\": \"strangle\",\n  \"objective\": \"no-legacy\",\n  \"created\": \"2026-09-01T00:00:00.000Z\",\n  \"sectors\": {\n    \"src/todo\": {\n      \"entered\": \"2026-09-01T00:00:00.000Z\",\n      \"initial\": 1,\n      \"cleared\": 0,\n      \"closed\": 0,\n      \"lastCleared\": \"2026-09-01T00:00:00.000Z\",\n      \"holdouts\": [\n        \"service.ts##b46e8de0\"\n      ]\n    }\n  },\n  \"concessions\": []\n}\n",
+          ".architecture-campaigns/strangle/no-raw.json": "{\n  \"version\": 2,\n  \"campaign\": \"strangle\",\n  \"objective\": \"no-raw\",\n  \"created\": \"2026-09-01T00:00:00.000Z\",\n  \"sectors\": {\n    \"src/todo\": {\n      \"entered\": \"2026-09-01T00:00:00.000Z\",\n      \"initial\": 2,\n      \"cleared\": 2,\n      \"closed\": 0,\n      \"lastCleared\": \"2026-09-01T00:00:00.000Z\",\n      \"holdouts\": []\n    }\n  },\n  \"concessions\": []\n}\n",
+          ".architecture-campaigns/strangle/sectors/src%2Ftodo.json": "{\n  \"version\": 1,\n  \"campaign\": \"strangle\",\n  \"sector\": \"src/todo\",\n  \"reached\": \"moved\",\n  \"since\": \"2026-09-01T00:00:00.000Z\",\n  \"attested\": [],\n  \"notes\": []\n}\n"
+        }
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "git": [
+          "add",
+          "-A"
+        ],
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "git": [
+          "commit",
+          "-q",
+          "--allow-empty",
+          "-m",
+          "refactor: mirrored"
+        ],
+        "wrote": {}
+      },
+      {
+        "files": {
+          "src/todo/service.ts": "legacy(1);\nexport const a0 = 0;\nexport const a1 = 1;\nexport const a2 = 2;\nexport const a3 = 3;\nexport const a4 = 4;\nexport const a5 = 5;\nexport const a6 = 6;\nexport const a7 = 7;\nexport const a8 = 8;\nexport const a9 = 9;\nexport const a10 = 10;\nexport const a11 = 11;\n"
+        },
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "campaigns",
+          "status",
+          "--changed",
+          "src"
+        ],
+        "status": 1,
+        "stdout": "strangle\n  src/todo — phase moved (2 of 2), 0 days here\n    toward the next phase: no-legacy 1\n      no-legacy — No legacy($$$).\n    in the files you touched, nearest your change (1 of 1; 1 in the sector):\n      src/todo/service.ts#:1  no-legacy\n    lines: recorded 9 → now 13 (tolerance 1)  back\n    onTouch: ratchet — back\n    ask: hold — leave the sector no worse; paydown is welcome in its own commit, not asked for\n\nnot ok\n",
+        "stderr": "\nthe diff sends a sector back under its onTouch\n",
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "campaigns",
+          "status",
+          "--changed",
+          "--json",
+          "src"
+        ],
+        "status": 1,
+        "stdout": "{\n  \"version\": 1,\n  \"mode\": \"ledger\",\n  \"base\": null,\n  \"touched\": [\n    \"src/todo/service.ts\"\n  ],\n  \"sectors\": [\n    {\n      \"campaign\": \"strangle\",\n      \"sector\": \"src/todo\",\n      \"phase\": {\n        \"id\": \"moved\",\n        \"index\": 1,\n        \"of\": 2,\n        \"open\": false,\n        \"attested\": false,\n        \"since\": \"2026-09-01T00:00:00.000Z\"\n      },\n      \"judged\": {\n        \"id\": \"moved\",\n        \"index\": 1\n      },\n      \"intent\": null,\n      \"objectives\": [\n        {\n          \"id\": \"no-legacy\",\n          \"intent\": \"No legacy($$$).\",\n          \"shared\": false\n        }\n      ],\n      \"shared\": false,\n      \"prerequisites\": [],\n      \"notes\": [],\n      \"onTouch\": \"ratchet\",\n      \"ask\": \"hold\",\n      \"verdict\": \"back\",\n      \"held\": [],\n      \"residue\": {\n        \"before\": {\n          \"no-raw\": 0,\n          \"no-legacy\": 1,\n          \"lines\": 0\n        },\n        \"after\": {\n          \"no-raw\": 0,\n          \"no-legacy\": 1,\n          \"lines\": 0\n        }\n      },\n      \"direction\": \"back\",\n      \"toward\": {\n        \"no-legacy\": 1\n      },\n      \"holdouts\": {\n        \"total\": 1,\n        \"touched\": 1,\n        \"cap\": 5,\n        \"shown\": [\n          {\n            \"file\": \"src/todo/service.ts\",\n            \"subject\": \"#b46e8de0\",\n            \"objective\": \"no-legacy\",\n            \"line\": 1,\n            \"message\": \"Dig.\"\n          }\n        ],\n        \"sector\": []\n      },\n      \"added\": [],\n      \"removed\": [],\n      \"conceded\": [],\n      \"ahead\": [],\n      \"onAhead\": \"advise\",\n      \"sentBack\": null,\n      \"entered\": [],\n      \"measures\": [\n        {\n          \"objective\": \"lines\",\n          \"direction\": \"down\",\n          \"before\": 9,\n          \"after\": 13,\n          \"recorded\": 9,\n          \"target\": null,\n          \"tolerance\": 1,\n          \"back\": true,\n          \"conceded\": false,\n          \"grows\": false\n        }\n      ],\n      \"belongsInSector\": [],\n      \"unmatchedOwns\": []\n    }\n  ],\n  \"unbirths\": [],\n  \"testsChecked\": \"unknown\",\n  \"ok\": false\n}\n",
+        "stderr": "\nthe diff sends a sector back under its onTouch\n",
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "campaigns",
+          "status",
+          "--changed",
+          "--base",
+          "main",
+          "src"
+        ],
+        "status": 1,
+        "stdout": "strangle\n  src/todo — phase moved (2 of 2), 0 days here\n    toward the next phase: no-legacy 1\n      no-legacy — No legacy($$$).\n    in the files you touched, nearest your change (1 of 1; 1 in the sector):\n      src/todo/service.ts#:1  no-legacy\n    lines: 9 → 13 (recorded 9, tolerance 1)  back\n    onTouch: ratchet — back\n    ask: hold — leave the sector no worse; paydown is welcome in its own commit, not asked for\n\nnot ok\n",
+        "stderr": "\nthe diff sends a sector back under its onTouch\n",
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "campaigns",
+          "status",
+          "--changed",
+          "--base",
+          "main",
+          "--json",
+          "src"
+        ],
+        "status": 1,
+        "stdout": "{\n  \"version\": 1,\n  \"mode\": \"exact\",\n  \"base\": \"main\",\n  \"touched\": [\n    \"src/todo/service.ts\"\n  ],\n  \"sectors\": [\n    {\n      \"campaign\": \"strangle\",\n      \"sector\": \"src/todo\",\n      \"phase\": {\n        \"id\": \"moved\",\n        \"index\": 1,\n        \"of\": 2,\n        \"open\": false,\n        \"attested\": false,\n        \"since\": \"2026-09-01T00:00:00.000Z\"\n      },\n      \"judged\": {\n        \"id\": \"moved\",\n        \"index\": 1\n      },\n      \"intent\": null,\n      \"objectives\": [\n        {\n          \"id\": \"no-legacy\",\n          \"intent\": \"No legacy($$$).\",\n          \"shared\": false\n        }\n      ],\n      \"shared\": false,\n      \"prerequisites\": [],\n      \"notes\": [],\n      \"onTouch\": \"ratchet\",\n      \"ask\": \"hold\",\n      \"verdict\": \"back\",\n      \"held\": [],\n      \"residue\": {\n        \"before\": {\n          \"no-raw\": 0,\n          \"no-legacy\": 1,\n          \"lines\": 0\n        },\n        \"after\": {\n          \"no-raw\": 0,\n          \"no-legacy\": 1,\n          \"lines\": 0\n        }\n      },\n      \"direction\": \"back\",\n      \"toward\": {\n        \"no-legacy\": 1\n      },\n      \"holdouts\": {\n        \"total\": 1,\n        \"touched\": 1,\n        \"cap\": 5,\n        \"shown\": [\n          {\n            \"file\": \"src/todo/service.ts\",\n            \"subject\": \"#b46e8de0\",\n            \"objective\": \"no-legacy\",\n            \"line\": 1,\n            \"message\": \"Dig.\"\n          }\n        ],\n        \"sector\": []\n      },\n      \"added\": [],\n      \"removed\": [],\n      \"conceded\": [],\n      \"ahead\": [],\n      \"onAhead\": \"advise\",\n      \"sentBack\": null,\n      \"entered\": [],\n      \"measures\": [\n        {\n          \"objective\": \"lines\",\n          \"direction\": \"down\",\n          \"before\": 9,\n          \"after\": 13,\n          \"recorded\": 9,\n          \"target\": null,\n          \"tolerance\": 1,\n          \"back\": true,\n          \"conceded\": false,\n          \"grows\": false\n        }\n      ],\n      \"belongsInSector\": [],\n      \"unmatchedOwns\": []\n    }\n  ],\n  \"unbirths\": [],\n  \"testsChecked\": \"unknown\",\n  \"ok\": false\n}\n",
+        "stderr": "\nthe diff sends a sector back under its onTouch\n",
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "check",
+          "src"
+        ],
+        "status": 1,
+        "stdout": "\n1 files, 0 violations\n\ncampaign strangle: 1 new hit the ledger does not carry. Fix them, or record why the count may rise:\n  lines · src/todo · measured 13, recorded 9\n\n  architecture objectives concede strangle --reason \"<why>\"\n",
+        "stderr": "\nunrecorded campaign growth\n",
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "objectives",
+          "clear",
+          "src"
+        ],
+        "status": 0,
+        "stdout": "strangle/no-raw: nothing to clear; 0 holdouts left.\nstrangle/no-legacy: nothing to clear; 1 holdout left.\nstrangle/lines: nothing to clear; held to 9.\n",
+        "stderr": "",
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "git": [
+          "add",
+          "-A"
+        ],
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "git": [
+          "commit",
+          "-q",
+          "--allow-empty",
+          "-m",
+          "feat: more"
+        ],
+        "wrote": {}
+      }
+    ]
+  },
+  {
+    "name": "a touch at an open phase",
+    "steps": [
+      {
+        "files": {
+          ".gitignore": "node_modules/\n",
+          "architecture.yaml": "resolve:\n  scopes:\n    - files: \"\"\n      language: typescript\n      options:\n        tsconfig: tsconfig.json\n  unresolved: off\ncampaigns:\n  shape:\n    title: A campaign\n    why: Because of the mud.\n    how: Dig.\n    scope:\n      - src/**\n    staleAfter: 14d\n    objectives:\n      throws:\n        intent: No throw $X.\n        holdout: match\n        match:\n          syntax:\n            pattern: throw $X\n        probes:\n          fires:\n            - path: src/a.ts\n              source: throw 1;\n    perimeter:\n      glob:\n        - src/*/\n    onTouch: ratchet\n    phases:\n      - id: quiet\n        objectives:\n          - throws\n      - id: aggregates\n        intent: Model refunds, or split them out.\ntree:\n  src/:\n    layout: open\n    children: {}\n",
+          "src/orders/a.ts": "export const a = 1;\n",
+          "src/users/a.ts": "export const a = 1;\n",
+          "tsconfig.json": "{}\n"
+        },
+        "now": "2026-09-01T00:00:00Z",
+        "git": [
+          "init",
+          "-q",
+          "-b",
+          "main"
+        ],
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "objectives",
+          "clear",
+          "src"
+        ],
+        "status": 0,
+        "stdout": "shape/throws: 2 sectors entered (src/orders, src/users); 0 holdouts left.\n",
+        "stderr": "",
+        "wrote": {
+          ".architecture-campaigns/shape/plan.json": "{\n  \"version\": 2,\n  \"campaign\": \"shape\",\n  \"phases\": [\n    {\n      \"id\": \"quiet\",\n      \"hash\": \"ae9f8db2\",\n      \"defined\": true,\n      \"concessions\": 0\n    },\n    {\n      \"id\": \"aggregates\",\n      \"hash\": \"5ff1351e\",\n      \"defined\": false,\n      \"concessions\": 0\n    }\n  ]\n}\n",
+          ".architecture-campaigns/shape/sectors/src%2Forders.json": "{\n  \"version\": 1,\n  \"campaign\": \"shape\",\n  \"sector\": \"src/orders\",\n  \"reached\": \"aggregates\",\n  \"since\": \"2026-09-01T00:00:00.000Z\",\n  \"attested\": [],\n  \"notes\": []\n}\n",
+          ".architecture-campaigns/shape/sectors/src%2Fusers.json": "{\n  \"version\": 1,\n  \"campaign\": \"shape\",\n  \"sector\": \"src/users\",\n  \"reached\": \"aggregates\",\n  \"since\": \"2026-09-01T00:00:00.000Z\",\n  \"attested\": [],\n  \"notes\": []\n}\n",
+          ".architecture-campaigns/shape/throws.json": "{\n  \"version\": 2,\n  \"campaign\": \"shape\",\n  \"objective\": \"throws\",\n  \"created\": \"2026-09-01T00:00:00.000Z\",\n  \"sectors\": {\n    \"src/orders\": {\n      \"entered\": \"2026-09-01T00:00:00.000Z\",\n      \"initial\": 0,\n      \"cleared\": 0,\n      \"closed\": 0,\n      \"lastCleared\": \"2026-09-01T00:00:00.000Z\",\n      \"holdouts\": []\n    },\n    \"src/users\": {\n      \"entered\": \"2026-09-01T00:00:00.000Z\",\n      \"initial\": 0,\n      \"cleared\": 0,\n      \"closed\": 0,\n      \"lastCleared\": \"2026-09-01T00:00:00.000Z\",\n      \"holdouts\": []\n    }\n  },\n  \"concessions\": []\n}\n"
+        }
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "git": [
+          "add",
+          "-A"
+        ],
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "git": [
+          "commit",
+          "-q",
+          "--allow-empty",
+          "-m",
+          "feat: start"
+        ],
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-02T00:00:00Z",
+        "args": [
+          "campaigns",
+          "note",
+          "src/orders",
+          "refunds read invoices",
+          "--by",
+          "me@example.com",
+          "src"
+        ],
+        "status": 0,
+        "stdout": "shape: note left on src/orders, in .architecture-campaigns/shape/sectors/src%2Forders.json.\n",
+        "stderr": "",
+        "wrote": {
+          ".architecture-campaigns/shape/sectors/src%2Forders.json": "{\n  \"version\": 1,\n  \"campaign\": \"shape\",\n  \"sector\": \"src/orders\",\n  \"reached\": \"aggregates\",\n  \"since\": \"2026-09-01T00:00:00.000Z\",\n  \"attested\": [],\n  \"notes\": [\n    {\n      \"phase\": \"aggregates\",\n      \"text\": \"refunds read invoices\",\n      \"by\": \"me@example.com\",\n      \"at\": \"2026-09-02T00:00:00.000Z\"\n    }\n  ]\n}\n"
+        }
+      },
+      {
+        "now": "2026-09-03T00:00:00Z",
+        "args": [
+          "campaigns",
+          "note",
+          "src/orders",
+          "and \"never\" write them",
+          "--by",
+          "me@example.com",
+          "src"
+        ],
+        "status": 0,
+        "stdout": "shape: note left on src/orders, in .architecture-campaigns/shape/sectors/src%2Forders.json.\n",
+        "stderr": "",
+        "wrote": {
+          ".architecture-campaigns/shape/sectors/src%2Forders.json": "{\n  \"version\": 1,\n  \"campaign\": \"shape\",\n  \"sector\": \"src/orders\",\n  \"reached\": \"aggregates\",\n  \"since\": \"2026-09-01T00:00:00.000Z\",\n  \"attested\": [],\n  \"notes\": [\n    {\n      \"at\": \"2026-09-02T00:00:00.000Z\",\n      \"by\": \"me@example.com\",\n      \"phase\": \"aggregates\",\n      \"text\": \"refunds read invoices\"\n    },\n    {\n      \"phase\": \"aggregates\",\n      \"text\": \"and \\\"never\\\" write them\",\n      \"by\": \"me@example.com\",\n      \"at\": \"2026-09-03T00:00:00.000Z\"\n    }\n  ]\n}\n"
+        }
+      },
+      {
+        "now": "2026-09-03T00:00:00Z",
+        "git": [
+          "add",
+          "-A"
+        ],
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-03T00:00:00Z",
+        "git": [
+          "commit",
+          "-q",
+          "--allow-empty",
+          "-m",
+          "chore: notes"
+        ],
+        "wrote": {}
+      },
+      {
+        "files": {
+          "src/orders/a.ts": "export const a = 2;\n",
+          "src/users/a.ts": "throw 1;\n"
+        },
+        "now": "2026-09-03T00:00:00Z",
+        "args": [
+          "campaigns",
+          "status",
+          "--changed",
+          "src"
+        ],
+        "status": 1,
+        "stdout": "shape\n  src/orders — phase aggregates (2 of 2, open), 2 days here\n    intent: Model refunds, or split them out.\n    notes (2, data, left at this phase): 2026-09-02 \"refunds read invoices\" · 2026-09-03 \"and \\\"never\\\" write them\"\n    if this change taught you something about that shape: refine phase `aggregates` in the manifest\n    (a defined phase needs at least one objective with a probe), in its own commit — or leave a note:\n      architecture campaigns note src/orders \"…\" --campaign shape\n    onTouch: ratchet — ok\n    ask: note\n  src/users — phase quiet (1 of 2), 2 days here\n    this diff moves it from aggregates: it is judged by the phase it was found at\n    toward the next phase: throws 1\n      throws — No throw $X.\n    in the files you touched, nearest your change (1 of 1; 1 in the sector):\n      src/users/a.ts#:1  throws\n    this diff: +throws: a.ts##44769c6d  back\n    went back at an open phase, held by the phase that named it: throws (quiet, ratchet)\n    onTouch: ratchet (of aggregates) — back\n    ask: note\n\nnot ok\n",
+        "stderr": "\nthe diff sends a sector back under its onTouch\n",
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-03T00:00:00Z",
+        "args": [
+          "campaigns",
+          "status",
+          "--changed",
+          "--json",
+          "src"
+        ],
+        "status": 1,
+        "stdout": "{\n  \"version\": 1,\n  \"mode\": \"ledger\",\n  \"base\": null,\n  \"touched\": [\n    \"src/orders/a.ts\",\n    \"src/users/a.ts\"\n  ],\n  \"sectors\": [\n    {\n      \"campaign\": \"shape\",\n      \"sector\": \"src/orders\",\n      \"phase\": {\n        \"id\": \"aggregates\",\n        \"index\": 1,\n        \"of\": 2,\n        \"open\": true,\n        \"attested\": false,\n        \"since\": \"2026-09-01T00:00:00.000Z\"\n      },\n      \"judged\": {\n        \"id\": \"aggregates\",\n        \"index\": 1\n      },\n      \"intent\": \"Model refunds, or split them out.\",\n      \"objectives\": [],\n      \"shared\": false,\n      \"prerequisites\": [],\n      \"notes\": [\n        {\n          \"at\": \"2026-09-02T00:00:00.000Z\",\n          \"by\": \"me@example.com\",\n          \"text\": \"refunds read invoices\"\n        },\n        {\n          \"at\": \"2026-09-03T00:00:00.000Z\",\n          \"by\": \"me@example.com\",\n          \"text\": \"and \\\"never\\\" write them\"\n        }\n      ],\n      \"onTouch\": \"ratchet\",\n      \"ask\": \"note\",\n      \"verdict\": \"ok\",\n      \"held\": [],\n      \"residue\": {\n        \"before\": {\n          \"throws\": 0\n        },\n        \"after\": {\n          \"throws\": 0\n        }\n      },\n      \"direction\": \"neutral\",\n      \"toward\": {},\n      \"holdouts\": {\n        \"total\": 0,\n        \"touched\": 0,\n        \"cap\": 5,\n        \"shown\": [],\n        \"sector\": []\n      },\n      \"added\": [],\n      \"removed\": [],\n      \"conceded\": [],\n      \"ahead\": [],\n      \"onAhead\": \"advise\",\n      \"sentBack\": null,\n      \"entered\": [],\n      \"measures\": [],\n      \"belongsInSector\": [],\n      \"unmatchedOwns\": []\n    },\n    {\n      \"campaign\": \"shape\",\n      \"sector\": \"src/users\",\n      \"phase\": {\n        \"id\": \"quiet\",\n        \"index\": 0,\n        \"of\": 2,\n        \"open\": false,\n        \"attested\": false,\n        \"since\": \"2026-09-01T00:00:00.000Z\"\n      },\n      \"judged\": {\n        \"id\": \"aggregates\",\n        \"index\": 1\n      },\n      \"intent\": null,\n      \"objectives\": [\n        {\n          \"id\": \"throws\",\n          \"intent\": \"No throw $X.\",\n          \"shared\": false\n        }\n      ],\n      \"shared\": false,\n      \"prerequisites\": [],\n      \"notes\": [],\n      \"onTouch\": \"ratchet\",\n      \"ask\": \"note\",\n      \"verdict\": \"back\",\n      \"held\": [\n        {\n          \"objective\": \"throws\",\n          \"phase\": \"quiet\",\n          \"onTouch\": \"ratchet\"\n        }\n      ],\n      \"residue\": {\n        \"before\": {\n          \"throws\": 0\n        },\n        \"after\": {\n          \"throws\": 1\n        }\n      },\n      \"direction\": \"back\",\n      \"toward\": {\n        \"throws\": 1\n      },\n      \"holdouts\": {\n        \"total\": 1,\n        \"touched\": 1,\n        \"cap\": 5,\n        \"shown\": [\n          {\n            \"file\": \"src/users/a.ts\",\n            \"subject\": \"#44769c6d\",\n            \"objective\": \"throws\",\n            \"line\": 1,\n            \"message\": \"Dig.\"\n          }\n        ],\n        \"sector\": []\n      },\n      \"added\": [\n        \"throws: a.ts##44769c6d\"\n      ],\n      \"removed\": [],\n      \"conceded\": [],\n      \"ahead\": [],\n      \"onAhead\": \"advise\",\n      \"sentBack\": null,\n      \"entered\": [],\n      \"measures\": [],\n      \"belongsInSector\": [],\n      \"unmatchedOwns\": []\n    }\n  ],\n  \"unbirths\": [],\n  \"testsChecked\": \"unknown\",\n  \"ok\": false\n}\n",
+        "stderr": "\nthe diff sends a sector back under its onTouch\n",
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-03T00:00:00Z",
+        "args": [
+          "campaigns",
+          "status",
+          "--changed",
+          "--base",
+          "main",
+          "src"
+        ],
+        "status": 1,
+        "stdout": "shape\n  src/orders — phase aggregates (2 of 2, open), 2 days here\n    intent: Model refunds, or split them out.\n    notes (2, data, left at this phase): 2026-09-02 \"refunds read invoices\" · 2026-09-03 \"and \\\"never\\\" write them\"\n    if this change taught you something about that shape: refine phase `aggregates` in the manifest\n    (a defined phase needs at least one objective with a probe), in its own commit — or leave a note:\n      architecture campaigns note src/orders \"…\" --campaign shape\n    onTouch: ratchet — ok\n    ask: note\n  src/users — phase quiet (1 of 2), 2 days here\n    this diff moves it from aggregates: it is judged by the phase it was found at\n    toward the next phase: throws 1\n      throws — No throw $X.\n    in the files you touched, nearest your change (1 of 1; 1 in the sector):\n      src/users/a.ts#:1  throws\n    this diff: +throws: a.ts##44769c6d  back\n    went back at an open phase, held by the phase that named it: throws (quiet, ratchet)\n    onTouch: ratchet (of aggregates) — back\n    ask: note\n\nnot ok\n",
+        "stderr": "\nthe diff sends a sector back under its onTouch\n",
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-03T00:00:00Z",
+        "args": [
+          "campaigns",
+          "status",
+          "--changed",
+          "--base",
+          "main",
+          "--json",
+          "src"
+        ],
+        "status": 1,
+        "stdout": "{\n  \"version\": 1,\n  \"mode\": \"exact\",\n  \"base\": \"main\",\n  \"touched\": [\n    \"src/orders/a.ts\",\n    \"src/users/a.ts\"\n  ],\n  \"sectors\": [\n    {\n      \"campaign\": \"shape\",\n      \"sector\": \"src/orders\",\n      \"phase\": {\n        \"id\": \"aggregates\",\n        \"index\": 1,\n        \"of\": 2,\n        \"open\": true,\n        \"attested\": false,\n        \"since\": \"2026-09-01T00:00:00.000Z\"\n      },\n      \"judged\": {\n        \"id\": \"aggregates\",\n        \"index\": 1\n      },\n      \"intent\": \"Model refunds, or split them out.\",\n      \"objectives\": [],\n      \"shared\": false,\n      \"prerequisites\": [],\n      \"notes\": [\n        {\n          \"at\": \"2026-09-02T00:00:00.000Z\",\n          \"by\": \"me@example.com\",\n          \"text\": \"refunds read invoices\"\n        },\n        {\n          \"at\": \"2026-09-03T00:00:00.000Z\",\n          \"by\": \"me@example.com\",\n          \"text\": \"and \\\"never\\\" write them\"\n        }\n      ],\n      \"onTouch\": \"ratchet\",\n      \"ask\": \"note\",\n      \"verdict\": \"ok\",\n      \"held\": [],\n      \"residue\": {\n        \"before\": {\n          \"throws\": 0\n        },\n        \"after\": {\n          \"throws\": 0\n        }\n      },\n      \"direction\": \"neutral\",\n      \"toward\": {},\n      \"holdouts\": {\n        \"total\": 0,\n        \"touched\": 0,\n        \"cap\": 5,\n        \"shown\": [],\n        \"sector\": []\n      },\n      \"added\": [],\n      \"removed\": [],\n      \"conceded\": [],\n      \"ahead\": [],\n      \"onAhead\": \"advise\",\n      \"sentBack\": null,\n      \"entered\": [],\n      \"measures\": [],\n      \"belongsInSector\": [],\n      \"unmatchedOwns\": []\n    },\n    {\n      \"campaign\": \"shape\",\n      \"sector\": \"src/users\",\n      \"phase\": {\n        \"id\": \"quiet\",\n        \"index\": 0,\n        \"of\": 2,\n        \"open\": false,\n        \"attested\": false,\n        \"since\": \"2026-09-01T00:00:00.000Z\"\n      },\n      \"judged\": {\n        \"id\": \"aggregates\",\n        \"index\": 1\n      },\n      \"intent\": null,\n      \"objectives\": [\n        {\n          \"id\": \"throws\",\n          \"intent\": \"No throw $X.\",\n          \"shared\": false\n        }\n      ],\n      \"shared\": false,\n      \"prerequisites\": [],\n      \"notes\": [],\n      \"onTouch\": \"ratchet\",\n      \"ask\": \"note\",\n      \"verdict\": \"back\",\n      \"held\": [\n        {\n          \"objective\": \"throws\",\n          \"phase\": \"quiet\",\n          \"onTouch\": \"ratchet\"\n        }\n      ],\n      \"residue\": {\n        \"before\": {\n          \"throws\": 0\n        },\n        \"after\": {\n          \"throws\": 1\n        }\n      },\n      \"direction\": \"back\",\n      \"toward\": {\n        \"throws\": 1\n      },\n      \"holdouts\": {\n        \"total\": 1,\n        \"touched\": 1,\n        \"cap\": 5,\n        \"shown\": [\n          {\n            \"file\": \"src/users/a.ts\",\n            \"subject\": \"#44769c6d\",\n            \"objective\": \"throws\",\n            \"line\": 1,\n            \"message\": \"Dig.\"\n          }\n        ],\n        \"sector\": []\n      },\n      \"added\": [\n        \"throws: a.ts##44769c6d\"\n      ],\n      \"removed\": [],\n      \"conceded\": [],\n      \"ahead\": [],\n      \"onAhead\": \"advise\",\n      \"sentBack\": null,\n      \"entered\": [],\n      \"measures\": [],\n      \"belongsInSector\": [],\n      \"unmatchedOwns\": []\n    }\n  ],\n  \"unbirths\": [],\n  \"testsChecked\": \"unknown\",\n  \"ok\": false\n}\n",
+        "stderr": "\nthe diff sends a sector back under its onTouch\n",
+        "wrote": {}
+      }
+    ]
+  },
+  {
+    "name": "sectors waiting on the shared files",
+    "steps": [
+      {
+        "files": {
+          ".gitignore": "node_modules/\n",
+          "architecture.yaml": "resolve:\n  scopes:\n    - files: \"\"\n      language: typescript\n      options:\n        tsconfig: tsconfig.json\n  unresolved: off\ncampaigns:\n  wait:\n    title: A campaign\n    why: Because of the mud.\n    how: Dig.\n    scope:\n      - src/**\n    staleAfter: 14d\n    objectives:\n      throws:\n        intent: No throw $X.\n        holdout: match\n        match:\n          syntax:\n            pattern: throw $X\n        probes:\n          fires:\n            - path: src/a.ts\n              source: throw 1;\n      no-old:\n        over: shared\n        holdout: match\n        match:\n          syntax:\n            pattern: oldClient($$$)\n        probes:\n          fires:\n            - path: src/a.ts\n              source: oldClient()\n    shared:\n      - src/shared/**\n    perimeter:\n      marker: src/*/context.ts\n    phases:\n      - id: quiet\n        objectives:\n          - throws\n      - id: rebuilt\n        objectives:\n          - no-old\ntree:\n  src/:\n    layout: open\n    children: {}\n",
+          "src/admins/context.ts": "export const sector = { name: \"admins\" };\n",
+          "src/loose.ts": "export {};\n",
+          "src/orders/a.ts": "throw 1;\n",
+          "src/orders/context.ts": "export const sector = { name: \"orders\" };\n",
+          "src/shared/client.ts": "oldClient(1);\noldClient(2);\n",
+          "src/users/context.ts": "export const sector = { name: \"users\" };\n",
+          "tsconfig.json": "{}\n"
+        },
+        "now": "2026-09-01T00:00:00Z",
+        "git": [
+          "init",
+          "-q",
+          "-b",
+          "main"
+        ],
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "objectives",
+          "clear",
+          "src"
+        ],
+        "status": 0,
+        "stdout": "wait/throws: 4 sectors entered (admins, orders, users, legacy); 1 holdout left.\nwait/no-old: 1 sector entered (shared); 2 holdouts left.\n",
+        "stderr": "",
+        "wrote": {
+          ".architecture-campaigns/wait/no-old.json": "{\n  \"version\": 2,\n  \"campaign\": \"wait\",\n  \"objective\": \"no-old\",\n  \"created\": \"2026-09-01T00:00:00.000Z\",\n  \"sectors\": {\n    \"shared\": {\n      \"entered\": \"2026-09-01T00:00:00.000Z\",\n      \"initial\": 2,\n      \"cleared\": 0,\n      \"closed\": 0,\n      \"lastCleared\": \"2026-09-01T00:00:00.000Z\",\n      \"holdouts\": [\n        \"src/shared/client.ts##013a37c2\",\n        \"src/shared/client.ts##f93c69c1\"\n      ]\n    }\n  },\n  \"concessions\": []\n}\n",
+          ".architecture-campaigns/wait/plan.json": "{\n  \"version\": 2,\n  \"campaign\": \"wait\",\n  \"phases\": [\n    {\n      \"id\": \"quiet\",\n      \"hash\": \"ae9f8db2\",\n      \"defined\": true,\n      \"concessions\": 0\n    },\n    {\n      \"id\": \"rebuilt\",\n      \"hash\": \"54500ea3\",\n      \"defined\": true,\n      \"concessions\": 0\n    }\n  ]\n}\n",
+          ".architecture-campaigns/wait/sectors/admins.json": "{\n  \"version\": 1,\n  \"campaign\": \"wait\",\n  \"sector\": \"admins\",\n  \"reached\": \"rebuilt\",\n  \"since\": \"2026-09-01T00:00:00.000Z\",\n  \"attested\": [],\n  \"notes\": []\n}\n",
+          ".architecture-campaigns/wait/sectors/orders.json": "{\n  \"version\": 1,\n  \"campaign\": \"wait\",\n  \"sector\": \"orders\",\n  \"reached\": \"quiet\",\n  \"since\": \"2026-09-01T00:00:00.000Z\",\n  \"attested\": [],\n  \"notes\": []\n}\n",
+          ".architecture-campaigns/wait/sectors/users.json": "{\n  \"version\": 1,\n  \"campaign\": \"wait\",\n  \"sector\": \"users\",\n  \"reached\": \"rebuilt\",\n  \"since\": \"2026-09-01T00:00:00.000Z\",\n  \"attested\": [],\n  \"notes\": []\n}\n",
+          ".architecture-campaigns/wait/throws.json": "{\n  \"version\": 2,\n  \"campaign\": \"wait\",\n  \"objective\": \"throws\",\n  \"created\": \"2026-09-01T00:00:00.000Z\",\n  \"sectors\": {\n    \"admins\": {\n      \"entered\": \"2026-09-01T00:00:00.000Z\",\n      \"initial\": 0,\n      \"cleared\": 0,\n      \"closed\": 0,\n      \"lastCleared\": \"2026-09-01T00:00:00.000Z\",\n      \"holdouts\": []\n    },\n    \"orders\": {\n      \"entered\": \"2026-09-01T00:00:00.000Z\",\n      \"initial\": 1,\n      \"cleared\": 0,\n      \"closed\": 0,\n      \"lastCleared\": \"2026-09-01T00:00:00.000Z\",\n      \"holdouts\": [\n        \"a.ts##44769c6d\"\n      ]\n    },\n    \"users\": {\n      \"entered\": \"2026-09-01T00:00:00.000Z\",\n      \"initial\": 0,\n      \"cleared\": 0,\n      \"closed\": 0,\n      \"lastCleared\": \"2026-09-01T00:00:00.000Z\",\n      \"holdouts\": []\n    },\n    \"legacy\": {\n      \"entered\": \"2026-09-01T00:00:00.000Z\",\n      \"initial\": 0,\n      \"cleared\": 0,\n      \"closed\": 0,\n      \"lastCleared\": \"2026-09-01T00:00:00.000Z\",\n      \"holdouts\": []\n    }\n  },\n  \"concessions\": []\n}\n"
+        }
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "git": [
+          "add",
+          "-A"
+        ],
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "git": [
+          "commit",
+          "-q",
+          "--allow-empty",
+          "-m",
+          "feat: start"
+        ],
+        "wrote": {}
+      },
+      {
+        "files": {
+          "src/shared/client.ts": "oldClient(1);\n"
+        },
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "campaigns",
+          "status",
+          "--changed",
+          "src"
+        ],
+        "status": 0,
+        "stdout": "wait\n  shared — held by every sector, on no phase\n    prerequisites, which hold every sector at the phase that names them:\n      no-old 1 — rebuilt: admins, users\n    in the files you touched, nearest your change (1 of 1; 1 in the sector):\n      src/shared/client.ts#:1  no-old\n    this diff: −no-old: src/shared/client.ts##013a37c2  forward\n    onTouch: advise — ok\n    ask: none — the holdouts above are context; paydown is welcome in its own commit, not asked for\n\nok\n",
+        "stderr": "",
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "campaigns",
+          "status",
+          "--changed",
+          "--json",
+          "src"
+        ],
+        "status": 0,
+        "stdout": "{\n  \"version\": 1,\n  \"mode\": \"ledger\",\n  \"base\": null,\n  \"touched\": [\n    \"src/shared/client.ts\"\n  ],\n  \"sectors\": [\n    {\n      \"campaign\": \"wait\",\n      \"sector\": \"shared\",\n      \"phase\": {\n        \"id\": null,\n        \"index\": 2,\n        \"of\": 2,\n        \"open\": false,\n        \"attested\": false,\n        \"since\": null\n      },\n      \"judged\": {\n        \"id\": null,\n        \"index\": 2\n      },\n      \"intent\": null,\n      \"objectives\": [],\n      \"shared\": true,\n      \"prerequisites\": [\n        {\n          \"objective\": \"no-old\",\n          \"count\": 1,\n          \"phase\": \"rebuilt\",\n          \"waiting\": [\n            \"admins\",\n            \"users\"\n          ]\n        }\n      ],\n      \"notes\": [],\n      \"onTouch\": \"advise\",\n      \"ask\": \"none\",\n      \"verdict\": \"ok\",\n      \"held\": [],\n      \"residue\": {\n        \"before\": {\n          \"no-old\": 2\n        },\n        \"after\": {\n          \"no-old\": 1\n        }\n      },\n      \"direction\": \"forward\",\n      \"toward\": {},\n      \"holdouts\": {\n        \"total\": 1,\n        \"touched\": 1,\n        \"cap\": 5,\n        \"shown\": [\n          {\n            \"file\": \"src/shared/client.ts\",\n            \"subject\": \"#f93c69c1\",\n            \"objective\": \"no-old\",\n            \"line\": 1,\n            \"message\": \"Dig.\"\n          }\n        ],\n        \"sector\": []\n      },\n      \"added\": [],\n      \"removed\": [\n        \"no-old: src/shared/client.ts##013a37c2\"\n      ],\n      \"conceded\": [],\n      \"ahead\": [],\n      \"onAhead\": \"advise\",\n      \"sentBack\": null,\n      \"entered\": [],\n      \"measures\": [],\n      \"belongsInSector\": [],\n      \"unmatchedOwns\": []\n    }\n  ],\n  \"unbirths\": [],\n  \"testsChecked\": \"unknown\",\n  \"ok\": true\n}\n",
+        "stderr": "",
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "campaigns",
+          "status",
+          "--changed",
+          "--base",
+          "main",
+          "src"
+        ],
+        "status": 0,
+        "stdout": "wait\n  shared — held by every sector, on no phase\n    prerequisites, which hold every sector at the phase that names them:\n      no-old 1 — rebuilt: admins, users\n    in the files you touched, nearest your change (1 of 1; 1 in the sector):\n      src/shared/client.ts#:1  no-old\n    this diff: −no-old: src/shared/client.ts##013a37c2  forward\n    onTouch: advise — ok\n    ask: none — the holdouts above are context; paydown is welcome in its own commit, not asked for\n\nok\n",
+        "stderr": "",
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "campaigns",
+          "status",
+          "--changed",
+          "--base",
+          "main",
+          "--json",
+          "src"
+        ],
+        "status": 0,
+        "stdout": "{\n  \"version\": 1,\n  \"mode\": \"exact\",\n  \"base\": \"main\",\n  \"touched\": [\n    \"src/shared/client.ts\"\n  ],\n  \"sectors\": [\n    {\n      \"campaign\": \"wait\",\n      \"sector\": \"shared\",\n      \"phase\": {\n        \"id\": null,\n        \"index\": 2,\n        \"of\": 2,\n        \"open\": false,\n        \"attested\": false,\n        \"since\": null\n      },\n      \"judged\": {\n        \"id\": null,\n        \"index\": 2\n      },\n      \"intent\": null,\n      \"objectives\": [],\n      \"shared\": true,\n      \"prerequisites\": [\n        {\n          \"objective\": \"no-old\",\n          \"count\": 1,\n          \"phase\": \"rebuilt\",\n          \"waiting\": [\n            \"admins\",\n            \"users\"\n          ]\n        }\n      ],\n      \"notes\": [],\n      \"onTouch\": \"advise\",\n      \"ask\": \"none\",\n      \"verdict\": \"ok\",\n      \"held\": [],\n      \"residue\": {\n        \"before\": {\n          \"no-old\": 2\n        },\n        \"after\": {\n          \"no-old\": 1\n        }\n      },\n      \"direction\": \"forward\",\n      \"toward\": {},\n      \"holdouts\": {\n        \"total\": 1,\n        \"touched\": 1,\n        \"cap\": 5,\n        \"shown\": [\n          {\n            \"file\": \"src/shared/client.ts\",\n            \"subject\": \"#f93c69c1\",\n            \"objective\": \"no-old\",\n            \"line\": 1,\n            \"message\": \"Dig.\"\n          }\n        ],\n        \"sector\": []\n      },\n      \"added\": [],\n      \"removed\": [\n        \"no-old: src/shared/client.ts##013a37c2\"\n      ],\n      \"conceded\": [],\n      \"ahead\": [],\n      \"onAhead\": \"advise\",\n      \"sentBack\": null,\n      \"entered\": [],\n      \"measures\": [],\n      \"belongsInSector\": [],\n      \"unmatchedOwns\": []\n    }\n  ],\n  \"unbirths\": [],\n  \"testsChecked\": \"unknown\",\n  \"ok\": true\n}\n",
+        "stderr": "",
+        "wrote": {}
+      },
+      {
+        "files": {
+          "src/users/a.ts": "export {};\n"
+        },
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "campaigns",
+          "status",
+          "--changed",
+          "src"
+        ],
+        "status": 0,
+        "stdout": "wait\n  shared — held by every sector, on no phase\n    prerequisites, which hold every sector at the phase that names them:\n      no-old 1 — rebuilt: admins, users\n    in the files you touched, nearest your change (1 of 1; 1 in the sector):\n      src/shared/client.ts#:1  no-old\n    this diff: −no-old: src/shared/client.ts##013a37c2  forward\n    onTouch: advise — ok\n    ask: none — the holdouts above are context; paydown is welcome in its own commit, not asked for\n  users at phase rebuilt (2 of 2) · nothing in your files, diff neutral\n\nok\n",
+        "stderr": "",
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "campaigns",
+          "status",
+          "--changed",
+          "--json",
+          "src"
+        ],
+        "status": 0,
+        "stdout": "{\n  \"version\": 1,\n  \"mode\": \"ledger\",\n  \"base\": null,\n  \"touched\": [\n    \"src/shared/client.ts\",\n    \"src/users/a.ts\"\n  ],\n  \"sectors\": [\n    {\n      \"campaign\": \"wait\",\n      \"sector\": \"shared\",\n      \"phase\": {\n        \"id\": null,\n        \"index\": 2,\n        \"of\": 2,\n        \"open\": false,\n        \"attested\": false,\n        \"since\": null\n      },\n      \"judged\": {\n        \"id\": null,\n        \"index\": 2\n      },\n      \"intent\": null,\n      \"objectives\": [],\n      \"shared\": true,\n      \"prerequisites\": [\n        {\n          \"objective\": \"no-old\",\n          \"count\": 1,\n          \"phase\": \"rebuilt\",\n          \"waiting\": [\n            \"admins\",\n            \"users\"\n          ]\n        }\n      ],\n      \"notes\": [],\n      \"onTouch\": \"advise\",\n      \"ask\": \"none\",\n      \"verdict\": \"ok\",\n      \"held\": [],\n      \"residue\": {\n        \"before\": {\n          \"no-old\": 2\n        },\n        \"after\": {\n          \"no-old\": 1\n        }\n      },\n      \"direction\": \"forward\",\n      \"toward\": {},\n      \"holdouts\": {\n        \"total\": 1,\n        \"touched\": 1,\n        \"cap\": 5,\n        \"shown\": [\n          {\n            \"file\": \"src/shared/client.ts\",\n            \"subject\": \"#f93c69c1\",\n            \"objective\": \"no-old\",\n            \"line\": 1,\n            \"message\": \"Dig.\"\n          }\n        ],\n        \"sector\": []\n      },\n      \"added\": [],\n      \"removed\": [\n        \"no-old: src/shared/client.ts##013a37c2\"\n      ],\n      \"conceded\": [],\n      \"ahead\": [],\n      \"onAhead\": \"advise\",\n      \"sentBack\": null,\n      \"entered\": [],\n      \"measures\": [],\n      \"belongsInSector\": [],\n      \"unmatchedOwns\": []\n    },\n    {\n      \"campaign\": \"wait\",\n      \"sector\": \"users\",\n      \"phase\": {\n        \"id\": \"rebuilt\",\n        \"index\": 1,\n        \"of\": 2,\n        \"open\": false,\n        \"attested\": false,\n        \"since\": \"2026-09-01T00:00:00.000Z\"\n      },\n      \"judged\": {\n        \"id\": \"rebuilt\",\n        \"index\": 1\n      },\n      \"intent\": null,\n      \"objectives\": [\n        {\n          \"id\": \"no-old\",\n          \"intent\": null,\n          \"shared\": true\n        }\n      ],\n      \"shared\": false,\n      \"prerequisites\": [],\n      \"notes\": [],\n      \"onTouch\": \"ratchet\",\n      \"ask\": \"hold\",\n      \"verdict\": \"ok\",\n      \"held\": [],\n      \"residue\": {\n        \"before\": {\n          \"throws\": 0\n        },\n        \"after\": {\n          \"throws\": 0\n        }\n      },\n      \"direction\": \"neutral\",\n      \"toward\": {\n        \"no-old\": 1\n      },\n      \"holdouts\": {\n        \"total\": 0,\n        \"touched\": 0,\n        \"cap\": 5,\n        \"shown\": [],\n        \"sector\": []\n      },\n      \"added\": [],\n      \"removed\": [],\n      \"conceded\": [],\n      \"ahead\": [],\n      \"onAhead\": \"advise\",\n      \"sentBack\": null,\n      \"entered\": [],\n      \"measures\": [],\n      \"belongsInSector\": [],\n      \"unmatchedOwns\": []\n    }\n  ],\n  \"unbirths\": [],\n  \"testsChecked\": \"unknown\",\n  \"ok\": true\n}\n",
+        "stderr": "",
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "campaigns",
+          "status",
+          "--changed",
+          "--base",
+          "main",
+          "src"
+        ],
+        "status": 0,
+        "stdout": "wait\n  shared — held by every sector, on no phase\n    prerequisites, which hold every sector at the phase that names them:\n      no-old 1 — rebuilt: admins, users\n    in the files you touched, nearest your change (1 of 1; 1 in the sector):\n      src/shared/client.ts#:1  no-old\n    this diff: −no-old: src/shared/client.ts##013a37c2  forward\n    onTouch: advise — ok\n    ask: none — the holdouts above are context; paydown is welcome in its own commit, not asked for\n  users at phase rebuilt (2 of 2) · nothing in your files, diff neutral\n\nok\n",
+        "stderr": "",
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "campaigns",
+          "status",
+          "--changed",
+          "--base",
+          "main",
+          "--json",
+          "src"
+        ],
+        "status": 0,
+        "stdout": "{\n  \"version\": 1,\n  \"mode\": \"exact\",\n  \"base\": \"main\",\n  \"touched\": [\n    \"src/shared/client.ts\",\n    \"src/users/a.ts\"\n  ],\n  \"sectors\": [\n    {\n      \"campaign\": \"wait\",\n      \"sector\": \"shared\",\n      \"phase\": {\n        \"id\": null,\n        \"index\": 2,\n        \"of\": 2,\n        \"open\": false,\n        \"attested\": false,\n        \"since\": null\n      },\n      \"judged\": {\n        \"id\": null,\n        \"index\": 2\n      },\n      \"intent\": null,\n      \"objectives\": [],\n      \"shared\": true,\n      \"prerequisites\": [\n        {\n          \"objective\": \"no-old\",\n          \"count\": 1,\n          \"phase\": \"rebuilt\",\n          \"waiting\": [\n            \"admins\",\n            \"users\"\n          ]\n        }\n      ],\n      \"notes\": [],\n      \"onTouch\": \"advise\",\n      \"ask\": \"none\",\n      \"verdict\": \"ok\",\n      \"held\": [],\n      \"residue\": {\n        \"before\": {\n          \"no-old\": 2\n        },\n        \"after\": {\n          \"no-old\": 1\n        }\n      },\n      \"direction\": \"forward\",\n      \"toward\": {},\n      \"holdouts\": {\n        \"total\": 1,\n        \"touched\": 1,\n        \"cap\": 5,\n        \"shown\": [\n          {\n            \"file\": \"src/shared/client.ts\",\n            \"subject\": \"#f93c69c1\",\n            \"objective\": \"no-old\",\n            \"line\": 1,\n            \"message\": \"Dig.\"\n          }\n        ],\n        \"sector\": []\n      },\n      \"added\": [],\n      \"removed\": [\n        \"no-old: src/shared/client.ts##013a37c2\"\n      ],\n      \"conceded\": [],\n      \"ahead\": [],\n      \"onAhead\": \"advise\",\n      \"sentBack\": null,\n      \"entered\": [],\n      \"measures\": [],\n      \"belongsInSector\": [],\n      \"unmatchedOwns\": []\n    },\n    {\n      \"campaign\": \"wait\",\n      \"sector\": \"users\",\n      \"phase\": {\n        \"id\": \"rebuilt\",\n        \"index\": 1,\n        \"of\": 2,\n        \"open\": false,\n        \"attested\": false,\n        \"since\": \"2026-09-01T00:00:00.000Z\"\n      },\n      \"judged\": {\n        \"id\": \"rebuilt\",\n        \"index\": 1\n      },\n      \"intent\": null,\n      \"objectives\": [\n        {\n          \"id\": \"no-old\",\n          \"intent\": null,\n          \"shared\": true\n        }\n      ],\n      \"shared\": false,\n      \"prerequisites\": [],\n      \"notes\": [],\n      \"onTouch\": \"ratchet\",\n      \"ask\": \"hold\",\n      \"verdict\": \"ok\",\n      \"held\": [],\n      \"residue\": {\n        \"before\": {\n          \"throws\": 0\n        },\n        \"after\": {\n          \"throws\": 0\n        }\n      },\n      \"direction\": \"neutral\",\n      \"toward\": {\n        \"no-old\": 1\n      },\n      \"holdouts\": {\n        \"total\": 0,\n        \"touched\": 0,\n        \"cap\": 5,\n        \"shown\": [],\n        \"sector\": []\n      },\n      \"added\": [],\n      \"removed\": [],\n      \"conceded\": [],\n      \"ahead\": [],\n      \"onAhead\": \"advise\",\n      \"sentBack\": null,\n      \"entered\": [],\n      \"measures\": [],\n      \"belongsInSector\": [],\n      \"unmatchedOwns\": []\n    }\n  ],\n  \"unbirths\": [],\n  \"testsChecked\": \"unknown\",\n  \"ok\": true\n}\n",
+        "stderr": "",
+        "wrote": {}
+      },
+      {
+        "files": {
+          "src/orders/a.ts": "export {};\n"
+        },
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "campaigns",
+          "status",
+          "--changed",
+          "src"
+        ],
+        "status": 0,
+        "stdout": "wait\n  orders — phase rebuilt (2 of 2), 0 days here\n    this diff moves it from quiet: it is judged by the phase it was found at\n    toward the next phase: no-old 1\n      no-old: a prerequisite — met on the shared files, and every sector at this phase waits on it\n    this diff: −throws: a.ts##44769c6d  forward\n    onTouch: ratchet (of quiet) — ok\n    ask: hold — leave the sector no worse; paydown is welcome in its own commit, not asked for\n  shared — held by every sector, on no phase\n    prerequisites, which hold every sector at the phase that names them:\n      no-old 1 — rebuilt: admins, orders, users\n    in the files you touched, nearest your change (1 of 1; 1 in the sector):\n      src/shared/client.ts#:1  no-old\n    this diff: −no-old: src/shared/client.ts##013a37c2  forward\n    onTouch: advise — ok\n    ask: none — the holdouts above are context; paydown is welcome in its own commit, not asked for\n  users at phase rebuilt (2 of 2) · nothing in your files, diff neutral\n\nok\n",
+        "stderr": "",
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "campaigns",
+          "status",
+          "--changed",
+          "--json",
+          "src"
+        ],
+        "status": 0,
+        "stdout": "{\n  \"version\": 1,\n  \"mode\": \"ledger\",\n  \"base\": null,\n  \"touched\": [\n    \"src/orders/a.ts\",\n    \"src/shared/client.ts\",\n    \"src/users/a.ts\"\n  ],\n  \"sectors\": [\n    {\n      \"campaign\": \"wait\",\n      \"sector\": \"orders\",\n      \"phase\": {\n        \"id\": \"rebuilt\",\n        \"index\": 1,\n        \"of\": 2,\n        \"open\": false,\n        \"attested\": false,\n        \"since\": \"2026-09-01T00:00:00.000Z\"\n      },\n      \"judged\": {\n        \"id\": \"quiet\",\n        \"index\": 0\n      },\n      \"intent\": null,\n      \"objectives\": [\n        {\n          \"id\": \"no-old\",\n          \"intent\": null,\n          \"shared\": true\n        }\n      ],\n      \"shared\": false,\n      \"prerequisites\": [],\n      \"notes\": [],\n      \"onTouch\": \"ratchet\",\n      \"ask\": \"hold\",\n      \"verdict\": \"ok\",\n      \"held\": [],\n      \"residue\": {\n        \"before\": {\n          \"throws\": 1\n        },\n        \"after\": {\n          \"throws\": 0\n        }\n      },\n      \"direction\": \"forward\",\n      \"toward\": {\n        \"no-old\": 1\n      },\n      \"holdouts\": {\n        \"total\": 0,\n        \"touched\": 0,\n        \"cap\": 5,\n        \"shown\": [],\n        \"sector\": []\n      },\n      \"added\": [],\n      \"removed\": [\n        \"throws: a.ts##44769c6d\"\n      ],\n      \"conceded\": [],\n      \"ahead\": [],\n      \"onAhead\": \"advise\",\n      \"sentBack\": null,\n      \"entered\": [],\n      \"measures\": [],\n      \"belongsInSector\": [],\n      \"unmatchedOwns\": []\n    },\n    {\n      \"campaign\": \"wait\",\n      \"sector\": \"shared\",\n      \"phase\": {\n        \"id\": null,\n        \"index\": 2,\n        \"of\": 2,\n        \"open\": false,\n        \"attested\": false,\n        \"since\": null\n      },\n      \"judged\": {\n        \"id\": null,\n        \"index\": 2\n      },\n      \"intent\": null,\n      \"objectives\": [],\n      \"shared\": true,\n      \"prerequisites\": [\n        {\n          \"objective\": \"no-old\",\n          \"count\": 1,\n          \"phase\": \"rebuilt\",\n          \"waiting\": [\n            \"admins\",\n            \"orders\",\n            \"users\"\n          ]\n        }\n      ],\n      \"notes\": [],\n      \"onTouch\": \"advise\",\n      \"ask\": \"none\",\n      \"verdict\": \"ok\",\n      \"held\": [],\n      \"residue\": {\n        \"before\": {\n          \"no-old\": 2\n        },\n        \"after\": {\n          \"no-old\": 1\n        }\n      },\n      \"direction\": \"forward\",\n      \"toward\": {},\n      \"holdouts\": {\n        \"total\": 1,\n        \"touched\": 1,\n        \"cap\": 5,\n        \"shown\": [\n          {\n            \"file\": \"src/shared/client.ts\",\n            \"subject\": \"#f93c69c1\",\n            \"objective\": \"no-old\",\n            \"line\": 1,\n            \"message\": \"Dig.\"\n          }\n        ],\n        \"sector\": []\n      },\n      \"added\": [],\n      \"removed\": [\n        \"no-old: src/shared/client.ts##013a37c2\"\n      ],\n      \"conceded\": [],\n      \"ahead\": [],\n      \"onAhead\": \"advise\",\n      \"sentBack\": null,\n      \"entered\": [],\n      \"measures\": [],\n      \"belongsInSector\": [],\n      \"unmatchedOwns\": []\n    },\n    {\n      \"campaign\": \"wait\",\n      \"sector\": \"users\",\n      \"phase\": {\n        \"id\": \"rebuilt\",\n        \"index\": 1,\n        \"of\": 2,\n        \"open\": false,\n        \"attested\": false,\n        \"since\": \"2026-09-01T00:00:00.000Z\"\n      },\n      \"judged\": {\n        \"id\": \"rebuilt\",\n        \"index\": 1\n      },\n      \"intent\": null,\n      \"objectives\": [\n        {\n          \"id\": \"no-old\",\n          \"intent\": null,\n          \"shared\": true\n        }\n      ],\n      \"shared\": false,\n      \"prerequisites\": [],\n      \"notes\": [],\n      \"onTouch\": \"ratchet\",\n      \"ask\": \"hold\",\n      \"verdict\": \"ok\",\n      \"held\": [],\n      \"residue\": {\n        \"before\": {\n          \"throws\": 0\n        },\n        \"after\": {\n          \"throws\": 0\n        }\n      },\n      \"direction\": \"neutral\",\n      \"toward\": {\n        \"no-old\": 1\n      },\n      \"holdouts\": {\n        \"total\": 0,\n        \"touched\": 0,\n        \"cap\": 5,\n        \"shown\": [],\n        \"sector\": []\n      },\n      \"added\": [],\n      \"removed\": [],\n      \"conceded\": [],\n      \"ahead\": [],\n      \"onAhead\": \"advise\",\n      \"sentBack\": null,\n      \"entered\": [],\n      \"measures\": [],\n      \"belongsInSector\": [],\n      \"unmatchedOwns\": []\n    }\n  ],\n  \"unbirths\": [],\n  \"testsChecked\": \"unknown\",\n  \"ok\": true\n}\n",
+        "stderr": "",
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "campaigns",
+          "status",
+          "--changed",
+          "--base",
+          "main",
+          "src"
+        ],
+        "status": 0,
+        "stdout": "wait\n  orders — phase rebuilt (2 of 2), 0 days here\n    this diff moves it from quiet: it is judged by the phase it was found at\n    toward the next phase: no-old 1\n      no-old: a prerequisite — met on the shared files, and every sector at this phase waits on it\n    this diff: −throws: a.ts##44769c6d  forward\n    onTouch: ratchet (of quiet) — ok\n    ask: hold — leave the sector no worse; paydown is welcome in its own commit, not asked for\n  shared — held by every sector, on no phase\n    prerequisites, which hold every sector at the phase that names them:\n      no-old 1 — rebuilt: admins, orders, users\n    in the files you touched, nearest your change (1 of 1; 1 in the sector):\n      src/shared/client.ts#:1  no-old\n    this diff: −no-old: src/shared/client.ts##013a37c2  forward\n    onTouch: advise — ok\n    ask: none — the holdouts above are context; paydown is welcome in its own commit, not asked for\n  users at phase rebuilt (2 of 2) · nothing in your files, diff neutral\n\nok\n",
+        "stderr": "",
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "campaigns",
+          "status",
+          "--changed",
+          "--base",
+          "main",
+          "--json",
+          "src"
+        ],
+        "status": 0,
+        "stdout": "{\n  \"version\": 1,\n  \"mode\": \"exact\",\n  \"base\": \"main\",\n  \"touched\": [\n    \"src/orders/a.ts\",\n    \"src/shared/client.ts\",\n    \"src/users/a.ts\"\n  ],\n  \"sectors\": [\n    {\n      \"campaign\": \"wait\",\n      \"sector\": \"orders\",\n      \"phase\": {\n        \"id\": \"rebuilt\",\n        \"index\": 1,\n        \"of\": 2,\n        \"open\": false,\n        \"attested\": false,\n        \"since\": \"2026-09-01T00:00:00.000Z\"\n      },\n      \"judged\": {\n        \"id\": \"quiet\",\n        \"index\": 0\n      },\n      \"intent\": null,\n      \"objectives\": [\n        {\n          \"id\": \"no-old\",\n          \"intent\": null,\n          \"shared\": true\n        }\n      ],\n      \"shared\": false,\n      \"prerequisites\": [],\n      \"notes\": [],\n      \"onTouch\": \"ratchet\",\n      \"ask\": \"hold\",\n      \"verdict\": \"ok\",\n      \"held\": [],\n      \"residue\": {\n        \"before\": {\n          \"throws\": 1\n        },\n        \"after\": {\n          \"throws\": 0\n        }\n      },\n      \"direction\": \"forward\",\n      \"toward\": {\n        \"no-old\": 1\n      },\n      \"holdouts\": {\n        \"total\": 0,\n        \"touched\": 0,\n        \"cap\": 5,\n        \"shown\": [],\n        \"sector\": []\n      },\n      \"added\": [],\n      \"removed\": [\n        \"throws: a.ts##44769c6d\"\n      ],\n      \"conceded\": [],\n      \"ahead\": [],\n      \"onAhead\": \"advise\",\n      \"sentBack\": null,\n      \"entered\": [],\n      \"measures\": [],\n      \"belongsInSector\": [],\n      \"unmatchedOwns\": []\n    },\n    {\n      \"campaign\": \"wait\",\n      \"sector\": \"shared\",\n      \"phase\": {\n        \"id\": null,\n        \"index\": 2,\n        \"of\": 2,\n        \"open\": false,\n        \"attested\": false,\n        \"since\": null\n      },\n      \"judged\": {\n        \"id\": null,\n        \"index\": 2\n      },\n      \"intent\": null,\n      \"objectives\": [],\n      \"shared\": true,\n      \"prerequisites\": [\n        {\n          \"objective\": \"no-old\",\n          \"count\": 1,\n          \"phase\": \"rebuilt\",\n          \"waiting\": [\n            \"admins\",\n            \"orders\",\n            \"users\"\n          ]\n        }\n      ],\n      \"notes\": [],\n      \"onTouch\": \"advise\",\n      \"ask\": \"none\",\n      \"verdict\": \"ok\",\n      \"held\": [],\n      \"residue\": {\n        \"before\": {\n          \"no-old\": 2\n        },\n        \"after\": {\n          \"no-old\": 1\n        }\n      },\n      \"direction\": \"forward\",\n      \"toward\": {},\n      \"holdouts\": {\n        \"total\": 1,\n        \"touched\": 1,\n        \"cap\": 5,\n        \"shown\": [\n          {\n            \"file\": \"src/shared/client.ts\",\n            \"subject\": \"#f93c69c1\",\n            \"objective\": \"no-old\",\n            \"line\": 1,\n            \"message\": \"Dig.\"\n          }\n        ],\n        \"sector\": []\n      },\n      \"added\": [],\n      \"removed\": [\n        \"no-old: src/shared/client.ts##013a37c2\"\n      ],\n      \"conceded\": [],\n      \"ahead\": [],\n      \"onAhead\": \"advise\",\n      \"sentBack\": null,\n      \"entered\": [],\n      \"measures\": [],\n      \"belongsInSector\": [],\n      \"unmatchedOwns\": []\n    },\n    {\n      \"campaign\": \"wait\",\n      \"sector\": \"users\",\n      \"phase\": {\n        \"id\": \"rebuilt\",\n        \"index\": 1,\n        \"of\": 2,\n        \"open\": false,\n        \"attested\": false,\n        \"since\": \"2026-09-01T00:00:00.000Z\"\n      },\n      \"judged\": {\n        \"id\": \"rebuilt\",\n        \"index\": 1\n      },\n      \"intent\": null,\n      \"objectives\": [\n        {\n          \"id\": \"no-old\",\n          \"intent\": null,\n          \"shared\": true\n        }\n      ],\n      \"shared\": false,\n      \"prerequisites\": [],\n      \"notes\": [],\n      \"onTouch\": \"ratchet\",\n      \"ask\": \"hold\",\n      \"verdict\": \"ok\",\n      \"held\": [],\n      \"residue\": {\n        \"before\": {\n          \"throws\": 0\n        },\n        \"after\": {\n          \"throws\": 0\n        }\n      },\n      \"direction\": \"neutral\",\n      \"toward\": {\n        \"no-old\": 1\n      },\n      \"holdouts\": {\n        \"total\": 0,\n        \"touched\": 0,\n        \"cap\": 5,\n        \"shown\": [],\n        \"sector\": []\n      },\n      \"added\": [],\n      \"removed\": [],\n      \"conceded\": [],\n      \"ahead\": [],\n      \"onAhead\": \"advise\",\n      \"sentBack\": null,\n      \"entered\": [],\n      \"measures\": [],\n      \"belongsInSector\": [],\n      \"unmatchedOwns\": []\n    }\n  ],\n  \"unbirths\": [],\n  \"testsChecked\": \"unknown\",\n  \"ok\": true\n}\n",
+        "stderr": "",
+        "wrote": {}
+      },
+      {
+        "files": {
+          "src/shared/client.ts": "export {};\n"
+        },
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "campaigns",
+          "status",
+          "--changed",
+          "src"
+        ],
+        "status": 0,
+        "stdout": "wait\n  orders — phase done (3 of 2), 0 days here\n    this diff moves it from quiet: it is judged by the phase it was found at\n    this diff: −throws: a.ts##44769c6d  forward\n    onTouch: ratchet (of quiet) — ok\n    ask: hold — leave the sector no worse; paydown is welcome in its own commit, not asked for\n  shared — held by every sector, on no phase\n    this diff: −no-old: src/shared/client.ts##013a37c2 · −no-old: src/shared/client.ts##f93c69c1  forward\n    onTouch: advise — ok\n    ask: none — the holdouts above are context; paydown is welcome in its own commit, not asked for\n  users — phase done (3 of 2), 0 days here\n    this diff moves it from rebuilt: it is judged by the phase it was found at\n    onTouch: ratchet (of rebuilt) — ok\n    ask: hold — leave the sector no worse; paydown is welcome in its own commit, not asked for\n\nok\n",
+        "stderr": "",
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "campaigns",
+          "status",
+          "--changed",
+          "--json",
+          "src"
+        ],
+        "status": 0,
+        "stdout": "{\n  \"version\": 1,\n  \"mode\": \"ledger\",\n  \"base\": null,\n  \"touched\": [\n    \"src/orders/a.ts\",\n    \"src/shared/client.ts\",\n    \"src/users/a.ts\"\n  ],\n  \"sectors\": [\n    {\n      \"campaign\": \"wait\",\n      \"sector\": \"orders\",\n      \"phase\": {\n        \"id\": null,\n        \"index\": 2,\n        \"of\": 2,\n        \"open\": false,\n        \"attested\": false,\n        \"since\": \"2026-09-01T00:00:00.000Z\"\n      },\n      \"judged\": {\n        \"id\": \"quiet\",\n        \"index\": 0\n      },\n      \"intent\": null,\n      \"objectives\": [],\n      \"shared\": false,\n      \"prerequisites\": [],\n      \"notes\": [],\n      \"onTouch\": \"ratchet\",\n      \"ask\": \"hold\",\n      \"verdict\": \"ok\",\n      \"held\": [],\n      \"residue\": {\n        \"before\": {\n          \"throws\": 1\n        },\n        \"after\": {\n          \"throws\": 0\n        }\n      },\n      \"direction\": \"forward\",\n      \"toward\": {},\n      \"holdouts\": {\n        \"total\": 0,\n        \"touched\": 0,\n        \"cap\": 5,\n        \"shown\": [],\n        \"sector\": []\n      },\n      \"added\": [],\n      \"removed\": [\n        \"throws: a.ts##44769c6d\"\n      ],\n      \"conceded\": [],\n      \"ahead\": [],\n      \"onAhead\": \"advise\",\n      \"sentBack\": null,\n      \"entered\": [],\n      \"measures\": [],\n      \"belongsInSector\": [],\n      \"unmatchedOwns\": []\n    },\n    {\n      \"campaign\": \"wait\",\n      \"sector\": \"shared\",\n      \"phase\": {\n        \"id\": null,\n        \"index\": 2,\n        \"of\": 2,\n        \"open\": false,\n        \"attested\": false,\n        \"since\": null\n      },\n      \"judged\": {\n        \"id\": null,\n        \"index\": 2\n      },\n      \"intent\": null,\n      \"objectives\": [],\n      \"shared\": true,\n      \"prerequisites\": [\n        {\n          \"objective\": \"no-old\",\n          \"count\": 0,\n          \"phase\": \"rebuilt\",\n          \"waiting\": []\n        }\n      ],\n      \"notes\": [],\n      \"onTouch\": \"advise\",\n      \"ask\": \"none\",\n      \"verdict\": \"ok\",\n      \"held\": [],\n      \"residue\": {\n        \"before\": {\n          \"no-old\": 2\n        },\n        \"after\": {\n          \"no-old\": 0\n        }\n      },\n      \"direction\": \"forward\",\n      \"toward\": {},\n      \"holdouts\": {\n        \"total\": 0,\n        \"touched\": 0,\n        \"cap\": 5,\n        \"shown\": [],\n        \"sector\": []\n      },\n      \"added\": [],\n      \"removed\": [\n        \"no-old: src/shared/client.ts##013a37c2\",\n        \"no-old: src/shared/client.ts##f93c69c1\"\n      ],\n      \"conceded\": [],\n      \"ahead\": [],\n      \"onAhead\": \"advise\",\n      \"sentBack\": null,\n      \"entered\": [],\n      \"measures\": [],\n      \"belongsInSector\": [],\n      \"unmatchedOwns\": []\n    },\n    {\n      \"campaign\": \"wait\",\n      \"sector\": \"users\",\n      \"phase\": {\n        \"id\": null,\n        \"index\": 2,\n        \"of\": 2,\n        \"open\": false,\n        \"attested\": false,\n        \"since\": \"2026-09-01T00:00:00.000Z\"\n      },\n      \"judged\": {\n        \"id\": \"rebuilt\",\n        \"index\": 1\n      },\n      \"intent\": null,\n      \"objectives\": [],\n      \"shared\": false,\n      \"prerequisites\": [],\n      \"notes\": [],\n      \"onTouch\": \"ratchet\",\n      \"ask\": \"hold\",\n      \"verdict\": \"ok\",\n      \"held\": [],\n      \"residue\": {\n        \"before\": {\n          \"throws\": 0\n        },\n        \"after\": {\n          \"throws\": 0\n        }\n      },\n      \"direction\": \"neutral\",\n      \"toward\": {},\n      \"holdouts\": {\n        \"total\": 0,\n        \"touched\": 0,\n        \"cap\": 5,\n        \"shown\": [],\n        \"sector\": []\n      },\n      \"added\": [],\n      \"removed\": [],\n      \"conceded\": [],\n      \"ahead\": [],\n      \"onAhead\": \"advise\",\n      \"sentBack\": null,\n      \"entered\": [],\n      \"measures\": [],\n      \"belongsInSector\": [],\n      \"unmatchedOwns\": []\n    }\n  ],\n  \"unbirths\": [],\n  \"testsChecked\": \"unknown\",\n  \"ok\": true\n}\n",
+        "stderr": "",
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "campaigns",
+          "status",
+          "--changed",
+          "--base",
+          "main",
+          "src"
+        ],
+        "status": 0,
+        "stdout": "wait\n  orders — phase done (3 of 2), 0 days here\n    this diff moves it from quiet: it is judged by the phase it was found at\n    this diff: −throws: a.ts##44769c6d  forward\n    onTouch: ratchet (of quiet) — ok\n    ask: hold — leave the sector no worse; paydown is welcome in its own commit, not asked for\n  shared — held by every sector, on no phase\n    this diff: −no-old: src/shared/client.ts##013a37c2 · −no-old: src/shared/client.ts##f93c69c1  forward\n    onTouch: advise — ok\n    ask: none — the holdouts above are context; paydown is welcome in its own commit, not asked for\n  users — phase done (3 of 2), 0 days here\n    this diff moves it from rebuilt: it is judged by the phase it was found at\n    onTouch: ratchet (of rebuilt) — ok\n    ask: hold — leave the sector no worse; paydown is welcome in its own commit, not asked for\n\nok\n",
+        "stderr": "",
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "campaigns",
+          "status",
+          "--changed",
+          "--base",
+          "main",
+          "--json",
+          "src"
+        ],
+        "status": 0,
+        "stdout": "{\n  \"version\": 1,\n  \"mode\": \"exact\",\n  \"base\": \"main\",\n  \"touched\": [\n    \"src/orders/a.ts\",\n    \"src/shared/client.ts\",\n    \"src/users/a.ts\"\n  ],\n  \"sectors\": [\n    {\n      \"campaign\": \"wait\",\n      \"sector\": \"orders\",\n      \"phase\": {\n        \"id\": null,\n        \"index\": 2,\n        \"of\": 2,\n        \"open\": false,\n        \"attested\": false,\n        \"since\": \"2026-09-01T00:00:00.000Z\"\n      },\n      \"judged\": {\n        \"id\": \"quiet\",\n        \"index\": 0\n      },\n      \"intent\": null,\n      \"objectives\": [],\n      \"shared\": false,\n      \"prerequisites\": [],\n      \"notes\": [],\n      \"onTouch\": \"ratchet\",\n      \"ask\": \"hold\",\n      \"verdict\": \"ok\",\n      \"held\": [],\n      \"residue\": {\n        \"before\": {\n          \"throws\": 1\n        },\n        \"after\": {\n          \"throws\": 0\n        }\n      },\n      \"direction\": \"forward\",\n      \"toward\": {},\n      \"holdouts\": {\n        \"total\": 0,\n        \"touched\": 0,\n        \"cap\": 5,\n        \"shown\": [],\n        \"sector\": []\n      },\n      \"added\": [],\n      \"removed\": [\n        \"throws: a.ts##44769c6d\"\n      ],\n      \"conceded\": [],\n      \"ahead\": [],\n      \"onAhead\": \"advise\",\n      \"sentBack\": null,\n      \"entered\": [],\n      \"measures\": [],\n      \"belongsInSector\": [],\n      \"unmatchedOwns\": []\n    },\n    {\n      \"campaign\": \"wait\",\n      \"sector\": \"shared\",\n      \"phase\": {\n        \"id\": null,\n        \"index\": 2,\n        \"of\": 2,\n        \"open\": false,\n        \"attested\": false,\n        \"since\": null\n      },\n      \"judged\": {\n        \"id\": null,\n        \"index\": 2\n      },\n      \"intent\": null,\n      \"objectives\": [],\n      \"shared\": true,\n      \"prerequisites\": [\n        {\n          \"objective\": \"no-old\",\n          \"count\": 0,\n          \"phase\": \"rebuilt\",\n          \"waiting\": []\n        }\n      ],\n      \"notes\": [],\n      \"onTouch\": \"advise\",\n      \"ask\": \"none\",\n      \"verdict\": \"ok\",\n      \"held\": [],\n      \"residue\": {\n        \"before\": {\n          \"no-old\": 2\n        },\n        \"after\": {\n          \"no-old\": 0\n        }\n      },\n      \"direction\": \"forward\",\n      \"toward\": {},\n      \"holdouts\": {\n        \"total\": 0,\n        \"touched\": 0,\n        \"cap\": 5,\n        \"shown\": [],\n        \"sector\": []\n      },\n      \"added\": [],\n      \"removed\": [\n        \"no-old: src/shared/client.ts##013a37c2\",\n        \"no-old: src/shared/client.ts##f93c69c1\"\n      ],\n      \"conceded\": [],\n      \"ahead\": [],\n      \"onAhead\": \"advise\",\n      \"sentBack\": null,\n      \"entered\": [],\n      \"measures\": [],\n      \"belongsInSector\": [],\n      \"unmatchedOwns\": []\n    },\n    {\n      \"campaign\": \"wait\",\n      \"sector\": \"users\",\n      \"phase\": {\n        \"id\": null,\n        \"index\": 2,\n        \"of\": 2,\n        \"open\": false,\n        \"attested\": false,\n        \"since\": \"2026-09-01T00:00:00.000Z\"\n      },\n      \"judged\": {\n        \"id\": \"rebuilt\",\n        \"index\": 1\n      },\n      \"intent\": null,\n      \"objectives\": [],\n      \"shared\": false,\n      \"prerequisites\": [],\n      \"notes\": [],\n      \"onTouch\": \"ratchet\",\n      \"ask\": \"hold\",\n      \"verdict\": \"ok\",\n      \"held\": [],\n      \"residue\": {\n        \"before\": {\n          \"throws\": 0\n        },\n        \"after\": {\n          \"throws\": 0\n        }\n      },\n      \"direction\": \"neutral\",\n      \"toward\": {},\n      \"holdouts\": {\n        \"total\": 0,\n        \"touched\": 0,\n        \"cap\": 5,\n        \"shown\": [],\n        \"sector\": []\n      },\n      \"added\": [],\n      \"removed\": [],\n      \"conceded\": [],\n      \"ahead\": [],\n      \"onAhead\": \"advise\",\n      \"sentBack\": null,\n      \"entered\": [],\n      \"measures\": [],\n      \"belongsInSector\": [],\n      \"unmatchedOwns\": []\n    }\n  ],\n  \"unbirths\": [],\n  \"testsChecked\": \"unknown\",\n  \"ok\": true\n}\n",
+        "stderr": "",
+        "wrote": {}
+      }
+    ]
+  },
+  {
+    "name": "a marker that owns what no file matches, and files deleted from under it",
+    "steps": [
+      {
+        "files": {
+          ".gitignore": "node_modules/\n",
+          "architecture.yaml": "resolve:\n  scopes:\n    - files: \"\"\n      language: typescript\n      options:\n        tsconfig: tsconfig.json\n  unresolved: off\ncampaigns:\n  nest:\n    title: A campaign\n    why: Because of the mud.\n    how: Dig.\n    scope:\n      - src/**\n    staleAfter: 14d\n    objectives:\n      has-nest:\n        intent: Rebuild the module.\n        holdout: sector\n        sector:\n          has:\n            path:\n              file: /nest/\n      throws: &a1\n        intent: No throw $X.\n        holdout: match\n        match:\n          syntax:\n            pattern: throw $X\n        probes:\n          fires:\n            - path: src/a.ts\n              source: throw 1;\n    perimeter:\n      marker: src/*/context.ts\n  flat:\n    title: A campaign\n    why: Because of the mud.\n    how: Dig.\n    scope:\n      - src/**\n    staleAfter: 14d\n    objectives:\n      throws: *a1\n  per-file:\n    title: A campaign\n    why: Because of the mud.\n    how: Dig.\n    scope:\n      - src/**\n    staleAfter: 14d\n    objectives:\n      throws: *a1\n    perimeter: file\ntree:\n  src/:\n    layout: open\n    children: {}\n",
+          "src/billing/context.ts": "export const sector = { name: \"billing\", owns: [\"src/controllers/billing*\", \"src/nest/billing/**\"] };\n",
+          "src/controllers/billingController.ts": "throw 1;\n",
+          "src/controllers/billingRoutes.ts": "throw 1;\n",
+          "src/controllers/ordersController.ts": "throw 1;\n",
+          "src/orders/context.ts": "export const sector = { name: \"orders\" };\n",
+          "src/orders/model.ts": "throw 1;\n",
+          "tsconfig.json": "{}\n"
+        },
+        "now": "2026-09-01T00:00:00Z",
+        "git": [
+          "init",
+          "-q",
+          "-b",
+          "main"
+        ],
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "objectives",
+          "clear",
+          "src"
+        ],
+        "status": 0,
+        "stdout": "nest/has-nest: 3 sectors entered (billing, orders, legacy); 3 holdouts left.\nnest/throws: 3 sectors entered (billing, orders, legacy); 4 holdouts left.\nflat/throws: 1 sector entered (scope); 4 holdouts left.\nper-file/throws: 6 sectors entered (src/billing/context, src/controllers/billingController, src/controllers/billingRoutes, src/controllers/ordersController, src/orders/context, src/orders/model); 4 holdouts left.\n",
+        "stderr": "",
+        "wrote": {
+          ".architecture-campaigns/flat/plan.json": "{\n  \"version\": 2,\n  \"campaign\": \"flat\",\n  \"phases\": []\n}\n",
+          ".architecture-campaigns/flat/sectors/scope.json": "{\n  \"version\": 1,\n  \"campaign\": \"flat\",\n  \"sector\": \"scope\",\n  \"reached\": null,\n  \"since\": \"2026-09-01T00:00:00.000Z\",\n  \"attested\": [],\n  \"notes\": []\n}\n",
+          ".architecture-campaigns/flat/throws.json": "{\n  \"version\": 2,\n  \"campaign\": \"flat\",\n  \"objective\": \"throws\",\n  \"created\": \"2026-09-01T00:00:00.000Z\",\n  \"sectors\": {\n    \"scope\": {\n      \"entered\": \"2026-09-01T00:00:00.000Z\",\n      \"initial\": 4,\n      \"cleared\": 0,\n      \"closed\": 0,\n      \"lastCleared\": \"2026-09-01T00:00:00.000Z\",\n      \"holdouts\": [\n        \"src/controllers/billingController.ts##44769c6d\",\n        \"src/controllers/billingRoutes.ts##44769c6d\",\n        \"src/controllers/ordersController.ts##44769c6d\",\n        \"src/orders/model.ts##44769c6d\"\n      ]\n    }\n  },\n  \"concessions\": []\n}\n",
+          ".architecture-campaigns/nest/has-nest.json": "{\n  \"version\": 2,\n  \"campaign\": \"nest\",\n  \"objective\": \"has-nest\",\n  \"created\": \"2026-09-01T00:00:00.000Z\",\n  \"sectors\": {\n    \"billing\": {\n      \"entered\": \"2026-09-01T00:00:00.000Z\",\n      \"initial\": 1,\n      \"cleared\": 0,\n      \"closed\": 0,\n      \"lastCleared\": \"2026-09-01T00:00:00.000Z\",\n      \"holdouts\": [\n        \"~\"\n      ]\n    },\n    \"orders\": {\n      \"entered\": \"2026-09-01T00:00:00.000Z\",\n      \"initial\": 1,\n      \"cleared\": 0,\n      \"closed\": 0,\n      \"lastCleared\": \"2026-09-01T00:00:00.000Z\",\n      \"holdouts\": [\n        \"~\"\n      ]\n    },\n    \"legacy\": {\n      \"entered\": \"2026-09-01T00:00:00.000Z\",\n      \"initial\": 1,\n      \"cleared\": 0,\n      \"closed\": 0,\n      \"lastCleared\": \"2026-09-01T00:00:00.000Z\",\n      \"holdouts\": [\n        \"~\"\n      ]\n    }\n  },\n  \"concessions\": []\n}\n",
+          ".architecture-campaigns/nest/plan.json": "{\n  \"version\": 2,\n  \"campaign\": \"nest\",\n  \"phases\": []\n}\n",
+          ".architecture-campaigns/nest/sectors/billing.json": "{\n  \"version\": 1,\n  \"campaign\": \"nest\",\n  \"sector\": \"billing\",\n  \"reached\": null,\n  \"since\": \"2026-09-01T00:00:00.000Z\",\n  \"attested\": [],\n  \"notes\": []\n}\n",
+          ".architecture-campaigns/nest/sectors/orders.json": "{\n  \"version\": 1,\n  \"campaign\": \"nest\",\n  \"sector\": \"orders\",\n  \"reached\": null,\n  \"since\": \"2026-09-01T00:00:00.000Z\",\n  \"attested\": [],\n  \"notes\": []\n}\n",
+          ".architecture-campaigns/nest/throws.json": "{\n  \"version\": 2,\n  \"campaign\": \"nest\",\n  \"objective\": \"throws\",\n  \"created\": \"2026-09-01T00:00:00.000Z\",\n  \"sectors\": {\n    \"billing\": {\n      \"entered\": \"2026-09-01T00:00:00.000Z\",\n      \"initial\": 2,\n      \"cleared\": 0,\n      \"closed\": 0,\n      \"lastCleared\": \"2026-09-01T00:00:00.000Z\",\n      \"holdouts\": [\n        \"billingController.ts##44769c6d\",\n        \"billingRoutes.ts##44769c6d\"\n      ]\n    },\n    \"orders\": {\n      \"entered\": \"2026-09-01T00:00:00.000Z\",\n      \"initial\": 1,\n      \"cleared\": 0,\n      \"closed\": 0,\n      \"lastCleared\": \"2026-09-01T00:00:00.000Z\",\n      \"holdouts\": [\n        \"model.ts##44769c6d\"\n      ]\n    },\n    \"legacy\": {\n      \"entered\": \"2026-09-01T00:00:00.000Z\",\n      \"initial\": 1,\n      \"cleared\": 0,\n      \"closed\": 0,\n      \"lastCleared\": \"2026-09-01T00:00:00.000Z\",\n      \"holdouts\": [\n        \"src/controllers/ordersController.ts##44769c6d\"\n      ]\n    }\n  },\n  \"concessions\": []\n}\n",
+          ".architecture-campaigns/per-file/plan.json": "{\n  \"version\": 2,\n  \"campaign\": \"per-file\",\n  \"phases\": []\n}\n",
+          ".architecture-campaigns/per-file/sectors/src%2Fbilling%2Fcontext.json": "{\n  \"version\": 1,\n  \"campaign\": \"per-file\",\n  \"sector\": \"src/billing/context\",\n  \"reached\": null,\n  \"since\": \"2026-09-01T00:00:00.000Z\",\n  \"attested\": [],\n  \"notes\": []\n}\n",
+          ".architecture-campaigns/per-file/sectors/src%2Fcontrollers%2FbillingController.json": "{\n  \"version\": 1,\n  \"campaign\": \"per-file\",\n  \"sector\": \"src/controllers/billingController\",\n  \"reached\": null,\n  \"since\": \"2026-09-01T00:00:00.000Z\",\n  \"attested\": [],\n  \"notes\": []\n}\n",
+          ".architecture-campaigns/per-file/sectors/src%2Fcontrollers%2FbillingRoutes.json": "{\n  \"version\": 1,\n  \"campaign\": \"per-file\",\n  \"sector\": \"src/controllers/billingRoutes\",\n  \"reached\": null,\n  \"since\": \"2026-09-01T00:00:00.000Z\",\n  \"attested\": [],\n  \"notes\": []\n}\n",
+          ".architecture-campaigns/per-file/sectors/src%2Fcontrollers%2FordersController.json": "{\n  \"version\": 1,\n  \"campaign\": \"per-file\",\n  \"sector\": \"src/controllers/ordersController\",\n  \"reached\": null,\n  \"since\": \"2026-09-01T00:00:00.000Z\",\n  \"attested\": [],\n  \"notes\": []\n}\n",
+          ".architecture-campaigns/per-file/sectors/src%2Forders%2Fcontext.json": "{\n  \"version\": 1,\n  \"campaign\": \"per-file\",\n  \"sector\": \"src/orders/context\",\n  \"reached\": null,\n  \"since\": \"2026-09-01T00:00:00.000Z\",\n  \"attested\": [],\n  \"notes\": []\n}\n",
+          ".architecture-campaigns/per-file/sectors/src%2Forders%2Fmodel.json": "{\n  \"version\": 1,\n  \"campaign\": \"per-file\",\n  \"sector\": \"src/orders/model\",\n  \"reached\": null,\n  \"since\": \"2026-09-01T00:00:00.000Z\",\n  \"attested\": [],\n  \"notes\": []\n}\n",
+          ".architecture-campaigns/per-file/throws.json": "{\n  \"version\": 2,\n  \"campaign\": \"per-file\",\n  \"objective\": \"throws\",\n  \"created\": \"2026-09-01T00:00:00.000Z\",\n  \"sectors\": {\n    \"src/billing/context\": {\n      \"entered\": \"2026-09-01T00:00:00.000Z\",\n      \"initial\": 0,\n      \"cleared\": 0,\n      \"closed\": 0,\n      \"lastCleared\": \"2026-09-01T00:00:00.000Z\",\n      \"holdouts\": []\n    },\n    \"src/controllers/billingController\": {\n      \"entered\": \"2026-09-01T00:00:00.000Z\",\n      \"initial\": 1,\n      \"cleared\": 0,\n      \"closed\": 0,\n      \"lastCleared\": \"2026-09-01T00:00:00.000Z\",\n      \"holdouts\": [\n        \"billingController.ts##44769c6d\"\n      ]\n    },\n    \"src/controllers/billingRoutes\": {\n      \"entered\": \"2026-09-01T00:00:00.000Z\",\n      \"initial\": 1,\n      \"cleared\": 0,\n      \"closed\": 0,\n      \"lastCleared\": \"2026-09-01T00:00:00.000Z\",\n      \"holdouts\": [\n        \"billingRoutes.ts##44769c6d\"\n      ]\n    },\n    \"src/controllers/ordersController\": {\n      \"entered\": \"2026-09-01T00:00:00.000Z\",\n      \"initial\": 1,\n      \"cleared\": 0,\n      \"closed\": 0,\n      \"lastCleared\": \"2026-09-01T00:00:00.000Z\",\n      \"holdouts\": [\n        \"ordersController.ts##44769c6d\"\n      ]\n    },\n    \"src/orders/context\": {\n      \"entered\": \"2026-09-01T00:00:00.000Z\",\n      \"initial\": 0,\n      \"cleared\": 0,\n      \"closed\": 0,\n      \"lastCleared\": \"2026-09-01T00:00:00.000Z\",\n      \"holdouts\": []\n    },\n    \"src/orders/model\": {\n      \"entered\": \"2026-09-01T00:00:00.000Z\",\n      \"initial\": 1,\n      \"cleared\": 0,\n      \"closed\": 0,\n      \"lastCleared\": \"2026-09-01T00:00:00.000Z\",\n      \"holdouts\": [\n        \"model.ts##44769c6d\"\n      ]\n    }\n  },\n  \"concessions\": []\n}\n"
+        }
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "git": [
+          "add",
+          "-A"
+        ],
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "git": [
+          "commit",
+          "-q",
+          "--allow-empty",
+          "-m",
+          "feat: start"
+        ],
+        "wrote": {}
+      },
+      {
+        "files": {
+          "src/controllers/billingController.ts": "throw 2;\n"
+        },
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "campaigns",
+          "status",
+          "--changed",
+          "src"
+        ],
+        "status": 0,
+        "stdout": "nest\n  billing — its objectives, 0 days here\n      has-nest — Rebuild the module.\n      throws — No throw $X.\n    of the sector as a whole:\n      has-nest: Dig.\n      (its marker owns `src/nest/billing/**`, which no file matches)\n    in the files you touched, nearest your change (1 of 1; 3 in the sector):\n      src/controllers/billingController.ts#:1  throws\n    onTouch: ratchet — ok\n    ask: hold — leave the sector no worse; paydown is welcome in its own commit, not asked for\n\nflat\n  scope — its objectives, 0 days here\n      throws — No throw $X.\n    in the files you touched, nearest your change (1 of 1; 4 in the sector):\n      src/controllers/billingController.ts#:1  throws\n    onTouch: ratchet — ok\n    ask: hold — leave the sector no worse; paydown is welcome in its own commit, not asked for\n\nper-file\n  src/controllers/billingController — its objectives, 0 days here\n      throws — No throw $X.\n    in the files you touched, nearest your change (1 of 1; 1 in the sector):\n      src/controllers/billingController.ts#:1  throws\n    onTouch: ratchet — ok\n    ask: hold — leave the sector no worse; paydown is welcome in its own commit, not asked for\n\nok\n",
+        "stderr": "",
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "campaigns",
+          "status",
+          "--changed",
+          "--json",
+          "src"
+        ],
+        "status": 0,
+        "stdout": "{\n  \"version\": 1,\n  \"mode\": \"ledger\",\n  \"base\": null,\n  \"touched\": [\n    \"src/controllers/billingController.ts\"\n  ],\n  \"sectors\": [\n    {\n      \"campaign\": \"nest\",\n      \"sector\": \"billing\",\n      \"phase\": {\n        \"id\": null,\n        \"index\": 0,\n        \"of\": 0,\n        \"open\": false,\n        \"attested\": false,\n        \"since\": \"2026-09-01T00:00:00.000Z\"\n      },\n      \"judged\": {\n        \"id\": null,\n        \"index\": 0\n      },\n      \"intent\": null,\n      \"objectives\": [\n        {\n          \"id\": \"has-nest\",\n          \"intent\": \"Rebuild the module.\",\n          \"shared\": false\n        },\n        {\n          \"id\": \"throws\",\n          \"intent\": \"No throw $X.\",\n          \"shared\": false\n        }\n      ],\n      \"shared\": false,\n      \"prerequisites\": [],\n      \"notes\": [],\n      \"onTouch\": \"ratchet\",\n      \"ask\": \"hold\",\n      \"verdict\": \"ok\",\n      \"held\": [],\n      \"residue\": {\n        \"before\": {\n          \"has-nest\": 1,\n          \"throws\": 2\n        },\n        \"after\": {\n          \"has-nest\": 1,\n          \"throws\": 2\n        }\n      },\n      \"direction\": \"neutral\",\n      \"toward\": {},\n      \"holdouts\": {\n        \"total\": 3,\n        \"touched\": 1,\n        \"cap\": 5,\n        \"shown\": [\n          {\n            \"file\": \"src/controllers/billingController.ts\",\n            \"subject\": \"#447d5832\",\n            \"objective\": \"throws\",\n            \"line\": 1,\n            \"message\": \"Dig.\"\n          }\n        ],\n        \"sector\": [\n          {\n            \"objective\": \"has-nest\",\n            \"message\": \"Dig.\"\n          }\n        ]\n      },\n      \"added\": [],\n      \"removed\": [],\n      \"conceded\": [],\n      \"ahead\": [],\n      \"onAhead\": \"advise\",\n      \"sentBack\": null,\n      \"entered\": [],\n      \"measures\": [],\n      \"belongsInSector\": [],\n      \"unmatchedOwns\": [\n        \"src/nest/billing/**\"\n      ]\n    },\n    {\n      \"campaign\": \"flat\",\n      \"sector\": \"scope\",\n      \"phase\": {\n        \"id\": null,\n        \"index\": 0,\n        \"of\": 0,\n        \"open\": false,\n        \"attested\": false,\n        \"since\": \"2026-09-01T00:00:00.000Z\"\n      },\n      \"judged\": {\n        \"id\": null,\n        \"index\": 0\n      },\n      \"intent\": null,\n      \"objectives\": [\n        {\n          \"id\": \"throws\",\n          \"intent\": \"No throw $X.\",\n          \"shared\": false\n        }\n      ],\n      \"shared\": false,\n      \"prerequisites\": [],\n      \"notes\": [],\n      \"onTouch\": \"ratchet\",\n      \"ask\": \"hold\",\n      \"verdict\": \"ok\",\n      \"held\": [],\n      \"residue\": {\n        \"before\": {\n          \"throws\": 4\n        },\n        \"after\": {\n          \"throws\": 4\n        }\n      },\n      \"direction\": \"neutral\",\n      \"toward\": {},\n      \"holdouts\": {\n        \"total\": 4,\n        \"touched\": 1,\n        \"cap\": 5,\n        \"shown\": [\n          {\n            \"file\": \"src/controllers/billingController.ts\",\n            \"subject\": \"#447d5832\",\n            \"objective\": \"throws\",\n            \"line\": 1,\n            \"message\": \"Dig.\"\n          }\n        ],\n        \"sector\": []\n      },\n      \"added\": [],\n      \"removed\": [],\n      \"conceded\": [],\n      \"ahead\": [],\n      \"onAhead\": \"advise\",\n      \"sentBack\": null,\n      \"entered\": [],\n      \"measures\": [],\n      \"belongsInSector\": [],\n      \"unmatchedOwns\": []\n    },\n    {\n      \"campaign\": \"per-file\",\n      \"sector\": \"src/controllers/billingController\",\n      \"phase\": {\n        \"id\": null,\n        \"index\": 0,\n        \"of\": 0,\n        \"open\": false,\n        \"attested\": false,\n        \"since\": \"2026-09-01T00:00:00.000Z\"\n      },\n      \"judged\": {\n        \"id\": null,\n        \"index\": 0\n      },\n      \"intent\": null,\n      \"objectives\": [\n        {\n          \"id\": \"throws\",\n          \"intent\": \"No throw $X.\",\n          \"shared\": false\n        }\n      ],\n      \"shared\": false,\n      \"prerequisites\": [],\n      \"notes\": [],\n      \"onTouch\": \"ratchet\",\n      \"ask\": \"hold\",\n      \"verdict\": \"ok\",\n      \"held\": [],\n      \"residue\": {\n        \"before\": {\n          \"throws\": 1\n        },\n        \"after\": {\n          \"throws\": 1\n        }\n      },\n      \"direction\": \"neutral\",\n      \"toward\": {},\n      \"holdouts\": {\n        \"total\": 1,\n        \"touched\": 1,\n        \"cap\": 5,\n        \"shown\": [\n          {\n            \"file\": \"src/controllers/billingController.ts\",\n            \"subject\": \"#447d5832\",\n            \"objective\": \"throws\",\n            \"line\": 1,\n            \"message\": \"Dig.\"\n          }\n        ],\n        \"sector\": []\n      },\n      \"added\": [],\n      \"removed\": [],\n      \"conceded\": [],\n      \"ahead\": [],\n      \"onAhead\": \"advise\",\n      \"sentBack\": null,\n      \"entered\": [],\n      \"measures\": [],\n      \"belongsInSector\": [],\n      \"unmatchedOwns\": []\n    }\n  ],\n  \"unbirths\": [],\n  \"testsChecked\": \"unknown\",\n  \"ok\": true\n}\n",
+        "stderr": "",
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "campaigns",
+          "status",
+          "--changed",
+          "--base",
+          "main",
+          "src"
+        ],
+        "status": 0,
+        "stdout": "nest\n  billing — its objectives, 0 days here\n      has-nest — Rebuild the module.\n      throws — No throw $X.\n    of the sector as a whole:\n      has-nest: Dig.\n      (its marker owns `src/nest/billing/**`, which no file matches)\n    in the files you touched, nearest your change (1 of 1; 3 in the sector):\n      src/controllers/billingController.ts#:1  throws\n    onTouch: ratchet — ok\n    ask: hold — leave the sector no worse; paydown is welcome in its own commit, not asked for\n\nflat\n  scope — its objectives, 0 days here\n      throws — No throw $X.\n    in the files you touched, nearest your change (1 of 1; 4 in the sector):\n      src/controllers/billingController.ts#:1  throws\n    onTouch: ratchet — ok\n    ask: hold — leave the sector no worse; paydown is welcome in its own commit, not asked for\n\nper-file\n  src/controllers/billingController — its objectives, 0 days here\n      throws — No throw $X.\n    in the files you touched, nearest your change (1 of 1; 1 in the sector):\n      src/controllers/billingController.ts#:1  throws\n    onTouch: ratchet — ok\n    ask: hold — leave the sector no worse; paydown is welcome in its own commit, not asked for\n\nok\n",
+        "stderr": "",
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "campaigns",
+          "status",
+          "--changed",
+          "--base",
+          "main",
+          "--json",
+          "src"
+        ],
+        "status": 0,
+        "stdout": "{\n  \"version\": 1,\n  \"mode\": \"exact\",\n  \"base\": \"main\",\n  \"touched\": [\n    \"src/controllers/billingController.ts\"\n  ],\n  \"sectors\": [\n    {\n      \"campaign\": \"nest\",\n      \"sector\": \"billing\",\n      \"phase\": {\n        \"id\": null,\n        \"index\": 0,\n        \"of\": 0,\n        \"open\": false,\n        \"attested\": false,\n        \"since\": \"2026-09-01T00:00:00.000Z\"\n      },\n      \"judged\": {\n        \"id\": null,\n        \"index\": 0\n      },\n      \"intent\": null,\n      \"objectives\": [\n        {\n          \"id\": \"has-nest\",\n          \"intent\": \"Rebuild the module.\",\n          \"shared\": false\n        },\n        {\n          \"id\": \"throws\",\n          \"intent\": \"No throw $X.\",\n          \"shared\": false\n        }\n      ],\n      \"shared\": false,\n      \"prerequisites\": [],\n      \"notes\": [],\n      \"onTouch\": \"ratchet\",\n      \"ask\": \"hold\",\n      \"verdict\": \"ok\",\n      \"held\": [],\n      \"residue\": {\n        \"before\": {\n          \"has-nest\": 1,\n          \"throws\": 2\n        },\n        \"after\": {\n          \"has-nest\": 1,\n          \"throws\": 2\n        }\n      },\n      \"direction\": \"neutral\",\n      \"toward\": {},\n      \"holdouts\": {\n        \"total\": 3,\n        \"touched\": 1,\n        \"cap\": 5,\n        \"shown\": [\n          {\n            \"file\": \"src/controllers/billingController.ts\",\n            \"subject\": \"#447d5832\",\n            \"objective\": \"throws\",\n            \"line\": 1,\n            \"message\": \"Dig.\"\n          }\n        ],\n        \"sector\": [\n          {\n            \"objective\": \"has-nest\",\n            \"message\": \"Dig.\"\n          }\n        ]\n      },\n      \"added\": [],\n      \"removed\": [],\n      \"conceded\": [],\n      \"ahead\": [],\n      \"onAhead\": \"advise\",\n      \"sentBack\": null,\n      \"entered\": [],\n      \"measures\": [],\n      \"belongsInSector\": [],\n      \"unmatchedOwns\": [\n        \"src/nest/billing/**\"\n      ]\n    },\n    {\n      \"campaign\": \"flat\",\n      \"sector\": \"scope\",\n      \"phase\": {\n        \"id\": null,\n        \"index\": 0,\n        \"of\": 0,\n        \"open\": false,\n        \"attested\": false,\n        \"since\": \"2026-09-01T00:00:00.000Z\"\n      },\n      \"judged\": {\n        \"id\": null,\n        \"index\": 0\n      },\n      \"intent\": null,\n      \"objectives\": [\n        {\n          \"id\": \"throws\",\n          \"intent\": \"No throw $X.\",\n          \"shared\": false\n        }\n      ],\n      \"shared\": false,\n      \"prerequisites\": [],\n      \"notes\": [],\n      \"onTouch\": \"ratchet\",\n      \"ask\": \"hold\",\n      \"verdict\": \"ok\",\n      \"held\": [],\n      \"residue\": {\n        \"before\": {\n          \"throws\": 4\n        },\n        \"after\": {\n          \"throws\": 4\n        }\n      },\n      \"direction\": \"neutral\",\n      \"toward\": {},\n      \"holdouts\": {\n        \"total\": 4,\n        \"touched\": 1,\n        \"cap\": 5,\n        \"shown\": [\n          {\n            \"file\": \"src/controllers/billingController.ts\",\n            \"subject\": \"#447d5832\",\n            \"objective\": \"throws\",\n            \"line\": 1,\n            \"message\": \"Dig.\"\n          }\n        ],\n        \"sector\": []\n      },\n      \"added\": [],\n      \"removed\": [],\n      \"conceded\": [],\n      \"ahead\": [],\n      \"onAhead\": \"advise\",\n      \"sentBack\": null,\n      \"entered\": [],\n      \"measures\": [],\n      \"belongsInSector\": [],\n      \"unmatchedOwns\": []\n    },\n    {\n      \"campaign\": \"per-file\",\n      \"sector\": \"src/controllers/billingController\",\n      \"phase\": {\n        \"id\": null,\n        \"index\": 0,\n        \"of\": 0,\n        \"open\": false,\n        \"attested\": false,\n        \"since\": \"2026-09-01T00:00:00.000Z\"\n      },\n      \"judged\": {\n        \"id\": null,\n        \"index\": 0\n      },\n      \"intent\": null,\n      \"objectives\": [\n        {\n          \"id\": \"throws\",\n          \"intent\": \"No throw $X.\",\n          \"shared\": false\n        }\n      ],\n      \"shared\": false,\n      \"prerequisites\": [],\n      \"notes\": [],\n      \"onTouch\": \"ratchet\",\n      \"ask\": \"hold\",\n      \"verdict\": \"ok\",\n      \"held\": [],\n      \"residue\": {\n        \"before\": {\n          \"throws\": 1\n        },\n        \"after\": {\n          \"throws\": 1\n        }\n      },\n      \"direction\": \"neutral\",\n      \"toward\": {},\n      \"holdouts\": {\n        \"total\": 1,\n        \"touched\": 1,\n        \"cap\": 5,\n        \"shown\": [\n          {\n            \"file\": \"src/controllers/billingController.ts\",\n            \"subject\": \"#447d5832\",\n            \"objective\": \"throws\",\n            \"line\": 1,\n            \"message\": \"Dig.\"\n          }\n        ],\n        \"sector\": []\n      },\n      \"added\": [],\n      \"removed\": [],\n      \"conceded\": [],\n      \"ahead\": [],\n      \"onAhead\": \"advise\",\n      \"sentBack\": null,\n      \"entered\": [],\n      \"measures\": [],\n      \"belongsInSector\": [],\n      \"unmatchedOwns\": []\n    }\n  ],\n  \"unbirths\": [],\n  \"testsChecked\": \"unknown\",\n  \"ok\": true\n}\n",
+        "stderr": "",
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "git": [
+          "checkout",
+          "-q",
+          "--",
+          "src"
+        ],
+        "wrote": {
+          "src/controllers/billingController.ts": "throw 1;\n"
+        }
+      },
+      {
+        "files": {
+          "src/controllers/billingRoutes.ts": null
+        },
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "campaigns",
+          "status",
+          "--changed",
+          "src"
+        ],
+        "status": 0,
+        "stdout": "nest\n  billing — its objectives, 0 days here\n      has-nest — Rebuild the module.\n      throws — No throw $X.\n    of the sector as a whole:\n      has-nest: Dig.\n      (its marker owns `src/nest/billing/**`, which no file matches)\n    this diff: −throws: billingRoutes.ts##44769c6d  forward\n    onTouch: ratchet — ok\n    ask: hold — leave the sector no worse; paydown is welcome in its own commit, not asked for\n\nflat\n  scope — its objectives, 0 days here\n      throws — No throw $X.\n    this diff: −throws: src/controllers/billingRoutes.ts##44769c6d  forward\n    onTouch: ratchet — ok\n    ask: hold — leave the sector no worse; paydown is welcome in its own commit, not asked for\n\nok\n",
+        "stderr": "",
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "campaigns",
+          "status",
+          "--changed",
+          "--json",
+          "src"
+        ],
+        "status": 0,
+        "stdout": "{\n  \"version\": 1,\n  \"mode\": \"ledger\",\n  \"base\": null,\n  \"touched\": [],\n  \"sectors\": [\n    {\n      \"campaign\": \"nest\",\n      \"sector\": \"billing\",\n      \"phase\": {\n        \"id\": null,\n        \"index\": 0,\n        \"of\": 0,\n        \"open\": false,\n        \"attested\": false,\n        \"since\": \"2026-09-01T00:00:00.000Z\"\n      },\n      \"judged\": {\n        \"id\": null,\n        \"index\": 0\n      },\n      \"intent\": null,\n      \"objectives\": [\n        {\n          \"id\": \"has-nest\",\n          \"intent\": \"Rebuild the module.\",\n          \"shared\": false\n        },\n        {\n          \"id\": \"throws\",\n          \"intent\": \"No throw $X.\",\n          \"shared\": false\n        }\n      ],\n      \"shared\": false,\n      \"prerequisites\": [],\n      \"notes\": [],\n      \"onTouch\": \"ratchet\",\n      \"ask\": \"hold\",\n      \"verdict\": \"ok\",\n      \"held\": [],\n      \"residue\": {\n        \"before\": {\n          \"has-nest\": 1,\n          \"throws\": 2\n        },\n        \"after\": {\n          \"has-nest\": 1,\n          \"throws\": 1\n        }\n      },\n      \"direction\": \"forward\",\n      \"toward\": {},\n      \"holdouts\": {\n        \"total\": 2,\n        \"touched\": 0,\n        \"cap\": 5,\n        \"shown\": [],\n        \"sector\": [\n          {\n            \"objective\": \"has-nest\",\n            \"message\": \"Dig.\"\n          }\n        ]\n      },\n      \"added\": [],\n      \"removed\": [\n        \"throws: billingRoutes.ts##44769c6d\"\n      ],\n      \"conceded\": [],\n      \"ahead\": [],\n      \"onAhead\": \"advise\",\n      \"sentBack\": null,\n      \"entered\": [],\n      \"measures\": [],\n      \"belongsInSector\": [],\n      \"unmatchedOwns\": [\n        \"src/nest/billing/**\"\n      ]\n    },\n    {\n      \"campaign\": \"flat\",\n      \"sector\": \"scope\",\n      \"phase\": {\n        \"id\": null,\n        \"index\": 0,\n        \"of\": 0,\n        \"open\": false,\n        \"attested\": false,\n        \"since\": \"2026-09-01T00:00:00.000Z\"\n      },\n      \"judged\": {\n        \"id\": null,\n        \"index\": 0\n      },\n      \"intent\": null,\n      \"objectives\": [\n        {\n          \"id\": \"throws\",\n          \"intent\": \"No throw $X.\",\n          \"shared\": false\n        }\n      ],\n      \"shared\": false,\n      \"prerequisites\": [],\n      \"notes\": [],\n      \"onTouch\": \"ratchet\",\n      \"ask\": \"hold\",\n      \"verdict\": \"ok\",\n      \"held\": [],\n      \"residue\": {\n        \"before\": {\n          \"throws\": 4\n        },\n        \"after\": {\n          \"throws\": 3\n        }\n      },\n      \"direction\": \"forward\",\n      \"toward\": {},\n      \"holdouts\": {\n        \"total\": 3,\n        \"touched\": 0,\n        \"cap\": 5,\n        \"shown\": [],\n        \"sector\": []\n      },\n      \"added\": [],\n      \"removed\": [\n        \"throws: src/controllers/billingRoutes.ts##44769c6d\"\n      ],\n      \"conceded\": [],\n      \"ahead\": [],\n      \"onAhead\": \"advise\",\n      \"sentBack\": null,\n      \"entered\": [],\n      \"measures\": [],\n      \"belongsInSector\": [],\n      \"unmatchedOwns\": []\n    }\n  ],\n  \"unbirths\": [],\n  \"testsChecked\": \"unknown\",\n  \"ok\": true\n}\n",
+        "stderr": "",
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "campaigns",
+          "status",
+          "--changed",
+          "--base",
+          "main",
+          "src"
+        ],
+        "status": 0,
+        "stdout": "nest\n  billing — its objectives, 0 days here\n      has-nest — Rebuild the module.\n      throws — No throw $X.\n    of the sector as a whole:\n      has-nest: Dig.\n      (its marker owns `src/nest/billing/**`, which no file matches)\n    this diff: −throws: billingRoutes.ts##44769c6d  forward\n    onTouch: ratchet — ok\n    ask: hold — leave the sector no worse; paydown is welcome in its own commit, not asked for\n\nflat\n  scope — its objectives, 0 days here\n      throws — No throw $X.\n    this diff: −throws: src/controllers/billingRoutes.ts##44769c6d  forward\n    onTouch: ratchet — ok\n    ask: hold — leave the sector no worse; paydown is welcome in its own commit, not asked for\n\nok\n",
+        "stderr": "",
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "campaigns",
+          "status",
+          "--changed",
+          "--base",
+          "main",
+          "--json",
+          "src"
+        ],
+        "status": 0,
+        "stdout": "{\n  \"version\": 1,\n  \"mode\": \"exact\",\n  \"base\": \"main\",\n  \"touched\": [],\n  \"sectors\": [\n    {\n      \"campaign\": \"nest\",\n      \"sector\": \"billing\",\n      \"phase\": {\n        \"id\": null,\n        \"index\": 0,\n        \"of\": 0,\n        \"open\": false,\n        \"attested\": false,\n        \"since\": \"2026-09-01T00:00:00.000Z\"\n      },\n      \"judged\": {\n        \"id\": null,\n        \"index\": 0\n      },\n      \"intent\": null,\n      \"objectives\": [\n        {\n          \"id\": \"has-nest\",\n          \"intent\": \"Rebuild the module.\",\n          \"shared\": false\n        },\n        {\n          \"id\": \"throws\",\n          \"intent\": \"No throw $X.\",\n          \"shared\": false\n        }\n      ],\n      \"shared\": false,\n      \"prerequisites\": [],\n      \"notes\": [],\n      \"onTouch\": \"ratchet\",\n      \"ask\": \"hold\",\n      \"verdict\": \"ok\",\n      \"held\": [],\n      \"residue\": {\n        \"before\": {\n          \"has-nest\": 1,\n          \"throws\": 2\n        },\n        \"after\": {\n          \"has-nest\": 1,\n          \"throws\": 1\n        }\n      },\n      \"direction\": \"forward\",\n      \"toward\": {},\n      \"holdouts\": {\n        \"total\": 2,\n        \"touched\": 0,\n        \"cap\": 5,\n        \"shown\": [],\n        \"sector\": [\n          {\n            \"objective\": \"has-nest\",\n            \"message\": \"Dig.\"\n          }\n        ]\n      },\n      \"added\": [],\n      \"removed\": [\n        \"throws: billingRoutes.ts##44769c6d\"\n      ],\n      \"conceded\": [],\n      \"ahead\": [],\n      \"onAhead\": \"advise\",\n      \"sentBack\": null,\n      \"entered\": [],\n      \"measures\": [],\n      \"belongsInSector\": [],\n      \"unmatchedOwns\": [\n        \"src/nest/billing/**\"\n      ]\n    },\n    {\n      \"campaign\": \"flat\",\n      \"sector\": \"scope\",\n      \"phase\": {\n        \"id\": null,\n        \"index\": 0,\n        \"of\": 0,\n        \"open\": false,\n        \"attested\": false,\n        \"since\": \"2026-09-01T00:00:00.000Z\"\n      },\n      \"judged\": {\n        \"id\": null,\n        \"index\": 0\n      },\n      \"intent\": null,\n      \"objectives\": [\n        {\n          \"id\": \"throws\",\n          \"intent\": \"No throw $X.\",\n          \"shared\": false\n        }\n      ],\n      \"shared\": false,\n      \"prerequisites\": [],\n      \"notes\": [],\n      \"onTouch\": \"ratchet\",\n      \"ask\": \"hold\",\n      \"verdict\": \"ok\",\n      \"held\": [],\n      \"residue\": {\n        \"before\": {\n          \"throws\": 4\n        },\n        \"after\": {\n          \"throws\": 3\n        }\n      },\n      \"direction\": \"forward\",\n      \"toward\": {},\n      \"holdouts\": {\n        \"total\": 3,\n        \"touched\": 0,\n        \"cap\": 5,\n        \"shown\": [],\n        \"sector\": []\n      },\n      \"added\": [],\n      \"removed\": [\n        \"throws: src/controllers/billingRoutes.ts##44769c6d\"\n      ],\n      \"conceded\": [],\n      \"ahead\": [],\n      \"onAhead\": \"advise\",\n      \"sentBack\": null,\n      \"entered\": [],\n      \"measures\": [],\n      \"belongsInSector\": [],\n      \"unmatchedOwns\": []\n    }\n  ],\n  \"unbirths\": [],\n  \"testsChecked\": \"unknown\",\n  \"ok\": true\n}\n",
+        "stderr": "",
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "git": [
+          "checkout",
+          "-q",
+          "--",
+          "src"
+        ],
+        "wrote": {
+          "src/controllers/billingRoutes.ts": "throw 1;\n"
+        }
+      },
+      {
+        "files": {
+          "src/controllers/ordersController.ts": null
+        },
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "campaigns",
+          "status",
+          "--changed",
+          "src"
+        ],
+        "status": 0,
+        "stdout": "flat\n  scope — its objectives, 0 days here\n      throws — No throw $X.\n    this diff: −throws: src/controllers/ordersController.ts##44769c6d  forward\n    onTouch: ratchet — ok\n    ask: hold — leave the sector no worse; paydown is welcome in its own commit, not asked for\n\nok\n",
+        "stderr": "",
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "campaigns",
+          "status",
+          "--changed",
+          "--json",
+          "src"
+        ],
+        "status": 0,
+        "stdout": "{\n  \"version\": 1,\n  \"mode\": \"ledger\",\n  \"base\": null,\n  \"touched\": [],\n  \"sectors\": [\n    {\n      \"campaign\": \"flat\",\n      \"sector\": \"scope\",\n      \"phase\": {\n        \"id\": null,\n        \"index\": 0,\n        \"of\": 0,\n        \"open\": false,\n        \"attested\": false,\n        \"since\": \"2026-09-01T00:00:00.000Z\"\n      },\n      \"judged\": {\n        \"id\": null,\n        \"index\": 0\n      },\n      \"intent\": null,\n      \"objectives\": [\n        {\n          \"id\": \"throws\",\n          \"intent\": \"No throw $X.\",\n          \"shared\": false\n        }\n      ],\n      \"shared\": false,\n      \"prerequisites\": [],\n      \"notes\": [],\n      \"onTouch\": \"ratchet\",\n      \"ask\": \"hold\",\n      \"verdict\": \"ok\",\n      \"held\": [],\n      \"residue\": {\n        \"before\": {\n          \"throws\": 4\n        },\n        \"after\": {\n          \"throws\": 3\n        }\n      },\n      \"direction\": \"forward\",\n      \"toward\": {},\n      \"holdouts\": {\n        \"total\": 3,\n        \"touched\": 0,\n        \"cap\": 5,\n        \"shown\": [],\n        \"sector\": []\n      },\n      \"added\": [],\n      \"removed\": [\n        \"throws: src/controllers/ordersController.ts##44769c6d\"\n      ],\n      \"conceded\": [],\n      \"ahead\": [],\n      \"onAhead\": \"advise\",\n      \"sentBack\": null,\n      \"entered\": [],\n      \"measures\": [],\n      \"belongsInSector\": [],\n      \"unmatchedOwns\": []\n    }\n  ],\n  \"unbirths\": [],\n  \"testsChecked\": \"unknown\",\n  \"ok\": true\n}\n",
+        "stderr": "",
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "campaigns",
+          "status",
+          "--changed",
+          "--base",
+          "main",
+          "src"
+        ],
+        "status": 0,
+        "stdout": "flat\n  scope — its objectives, 0 days here\n      throws — No throw $X.\n    this diff: −throws: src/controllers/ordersController.ts##44769c6d  forward\n    onTouch: ratchet — ok\n    ask: hold — leave the sector no worse; paydown is welcome in its own commit, not asked for\n\nok\n",
+        "stderr": "",
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "campaigns",
+          "status",
+          "--changed",
+          "--base",
+          "main",
+          "--json",
+          "src"
+        ],
+        "status": 0,
+        "stdout": "{\n  \"version\": 1,\n  \"mode\": \"exact\",\n  \"base\": \"main\",\n  \"touched\": [],\n  \"sectors\": [\n    {\n      \"campaign\": \"flat\",\n      \"sector\": \"scope\",\n      \"phase\": {\n        \"id\": null,\n        \"index\": 0,\n        \"of\": 0,\n        \"open\": false,\n        \"attested\": false,\n        \"since\": \"2026-09-01T00:00:00.000Z\"\n      },\n      \"judged\": {\n        \"id\": null,\n        \"index\": 0\n      },\n      \"intent\": null,\n      \"objectives\": [\n        {\n          \"id\": \"throws\",\n          \"intent\": \"No throw $X.\",\n          \"shared\": false\n        }\n      ],\n      \"shared\": false,\n      \"prerequisites\": [],\n      \"notes\": [],\n      \"onTouch\": \"ratchet\",\n      \"ask\": \"hold\",\n      \"verdict\": \"ok\",\n      \"held\": [],\n      \"residue\": {\n        \"before\": {\n          \"throws\": 4\n        },\n        \"after\": {\n          \"throws\": 3\n        }\n      },\n      \"direction\": \"forward\",\n      \"toward\": {},\n      \"holdouts\": {\n        \"total\": 3,\n        \"touched\": 0,\n        \"cap\": 5,\n        \"shown\": [],\n        \"sector\": []\n      },\n      \"added\": [],\n      \"removed\": [\n        \"throws: src/controllers/ordersController.ts##44769c6d\"\n      ],\n      \"conceded\": [],\n      \"ahead\": [],\n      \"onAhead\": \"advise\",\n      \"sentBack\": null,\n      \"entered\": [],\n      \"measures\": [],\n      \"belongsInSector\": [],\n      \"unmatchedOwns\": []\n    }\n  ],\n  \"unbirths\": [],\n  \"testsChecked\": \"unknown\",\n  \"ok\": true\n}\n",
+        "stderr": "",
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "git": [
+          "checkout",
+          "-q",
+          "--",
+          "src"
+        ],
+        "wrote": {
+          "src/controllers/ordersController.ts": "throw 1;\n"
+        }
+      },
+      {
+        "files": {
+          "src/orders/model.ts": null
+        },
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "campaigns",
+          "status",
+          "--changed",
+          "src"
+        ],
+        "status": 0,
+        "stdout": "nest\n  orders — its objectives, 0 days here\n      has-nest — Rebuild the module.\n    of the sector as a whole:\n      has-nest: Dig.\n    this diff: −throws: model.ts##44769c6d  forward\n    onTouch: ratchet — ok\n    ask: hold — leave the sector no worse; paydown is welcome in its own commit, not asked for\n\nflat\n  scope — its objectives, 0 days here\n      throws — No throw $X.\n    this diff: −throws: src/orders/model.ts##44769c6d  forward\n    onTouch: ratchet — ok\n    ask: hold — leave the sector no worse; paydown is welcome in its own commit, not asked for\n\nok\n",
+        "stderr": "",
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "campaigns",
+          "status",
+          "--changed",
+          "--json",
+          "src"
+        ],
+        "status": 0,
+        "stdout": "{\n  \"version\": 1,\n  \"mode\": \"ledger\",\n  \"base\": null,\n  \"touched\": [],\n  \"sectors\": [\n    {\n      \"campaign\": \"nest\",\n      \"sector\": \"orders\",\n      \"phase\": {\n        \"id\": null,\n        \"index\": 0,\n        \"of\": 0,\n        \"open\": false,\n        \"attested\": false,\n        \"since\": \"2026-09-01T00:00:00.000Z\"\n      },\n      \"judged\": {\n        \"id\": null,\n        \"index\": 0\n      },\n      \"intent\": null,\n      \"objectives\": [\n        {\n          \"id\": \"has-nest\",\n          \"intent\": \"Rebuild the module.\",\n          \"shared\": false\n        }\n      ],\n      \"shared\": false,\n      \"prerequisites\": [],\n      \"notes\": [],\n      \"onTouch\": \"ratchet\",\n      \"ask\": \"hold\",\n      \"verdict\": \"ok\",\n      \"held\": [],\n      \"residue\": {\n        \"before\": {\n          \"has-nest\": 1,\n          \"throws\": 1\n        },\n        \"after\": {\n          \"has-nest\": 1,\n          \"throws\": 0\n        }\n      },\n      \"direction\": \"forward\",\n      \"toward\": {},\n      \"holdouts\": {\n        \"total\": 1,\n        \"touched\": 0,\n        \"cap\": 5,\n        \"shown\": [],\n        \"sector\": [\n          {\n            \"objective\": \"has-nest\",\n            \"message\": \"Dig.\"\n          }\n        ]\n      },\n      \"added\": [],\n      \"removed\": [\n        \"throws: model.ts##44769c6d\"\n      ],\n      \"conceded\": [],\n      \"ahead\": [],\n      \"onAhead\": \"advise\",\n      \"sentBack\": null,\n      \"entered\": [],\n      \"measures\": [],\n      \"belongsInSector\": [],\n      \"unmatchedOwns\": []\n    },\n    {\n      \"campaign\": \"flat\",\n      \"sector\": \"scope\",\n      \"phase\": {\n        \"id\": null,\n        \"index\": 0,\n        \"of\": 0,\n        \"open\": false,\n        \"attested\": false,\n        \"since\": \"2026-09-01T00:00:00.000Z\"\n      },\n      \"judged\": {\n        \"id\": null,\n        \"index\": 0\n      },\n      \"intent\": null,\n      \"objectives\": [\n        {\n          \"id\": \"throws\",\n          \"intent\": \"No throw $X.\",\n          \"shared\": false\n        }\n      ],\n      \"shared\": false,\n      \"prerequisites\": [],\n      \"notes\": [],\n      \"onTouch\": \"ratchet\",\n      \"ask\": \"hold\",\n      \"verdict\": \"ok\",\n      \"held\": [],\n      \"residue\": {\n        \"before\": {\n          \"throws\": 4\n        },\n        \"after\": {\n          \"throws\": 3\n        }\n      },\n      \"direction\": \"forward\",\n      \"toward\": {},\n      \"holdouts\": {\n        \"total\": 3,\n        \"touched\": 0,\n        \"cap\": 5,\n        \"shown\": [],\n        \"sector\": []\n      },\n      \"added\": [],\n      \"removed\": [\n        \"throws: src/orders/model.ts##44769c6d\"\n      ],\n      \"conceded\": [],\n      \"ahead\": [],\n      \"onAhead\": \"advise\",\n      \"sentBack\": null,\n      \"entered\": [],\n      \"measures\": [],\n      \"belongsInSector\": [],\n      \"unmatchedOwns\": []\n    }\n  ],\n  \"unbirths\": [],\n  \"testsChecked\": \"unknown\",\n  \"ok\": true\n}\n",
+        "stderr": "",
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "campaigns",
+          "status",
+          "--changed",
+          "--base",
+          "main",
+          "src"
+        ],
+        "status": 0,
+        "stdout": "nest\n  orders — its objectives, 0 days here\n      has-nest — Rebuild the module.\n    of the sector as a whole:\n      has-nest: Dig.\n    this diff: −throws: model.ts##44769c6d  forward\n    onTouch: ratchet — ok\n    ask: hold — leave the sector no worse; paydown is welcome in its own commit, not asked for\n\nflat\n  scope — its objectives, 0 days here\n      throws — No throw $X.\n    this diff: −throws: src/orders/model.ts##44769c6d  forward\n    onTouch: ratchet — ok\n    ask: hold — leave the sector no worse; paydown is welcome in its own commit, not asked for\n\nok\n",
+        "stderr": "",
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "campaigns",
+          "status",
+          "--changed",
+          "--base",
+          "main",
+          "--json",
+          "src"
+        ],
+        "status": 0,
+        "stdout": "{\n  \"version\": 1,\n  \"mode\": \"exact\",\n  \"base\": \"main\",\n  \"touched\": [],\n  \"sectors\": [\n    {\n      \"campaign\": \"nest\",\n      \"sector\": \"orders\",\n      \"phase\": {\n        \"id\": null,\n        \"index\": 0,\n        \"of\": 0,\n        \"open\": false,\n        \"attested\": false,\n        \"since\": \"2026-09-01T00:00:00.000Z\"\n      },\n      \"judged\": {\n        \"id\": null,\n        \"index\": 0\n      },\n      \"intent\": null,\n      \"objectives\": [\n        {\n          \"id\": \"has-nest\",\n          \"intent\": \"Rebuild the module.\",\n          \"shared\": false\n        }\n      ],\n      \"shared\": false,\n      \"prerequisites\": [],\n      \"notes\": [],\n      \"onTouch\": \"ratchet\",\n      \"ask\": \"hold\",\n      \"verdict\": \"ok\",\n      \"held\": [],\n      \"residue\": {\n        \"before\": {\n          \"has-nest\": 1,\n          \"throws\": 1\n        },\n        \"after\": {\n          \"has-nest\": 1,\n          \"throws\": 0\n        }\n      },\n      \"direction\": \"forward\",\n      \"toward\": {},\n      \"holdouts\": {\n        \"total\": 1,\n        \"touched\": 0,\n        \"cap\": 5,\n        \"shown\": [],\n        \"sector\": [\n          {\n            \"objective\": \"has-nest\",\n            \"message\": \"Dig.\"\n          }\n        ]\n      },\n      \"added\": [],\n      \"removed\": [\n        \"throws: model.ts##44769c6d\"\n      ],\n      \"conceded\": [],\n      \"ahead\": [],\n      \"onAhead\": \"advise\",\n      \"sentBack\": null,\n      \"entered\": [],\n      \"measures\": [],\n      \"belongsInSector\": [],\n      \"unmatchedOwns\": []\n    },\n    {\n      \"campaign\": \"flat\",\n      \"sector\": \"scope\",\n      \"phase\": {\n        \"id\": null,\n        \"index\": 0,\n        \"of\": 0,\n        \"open\": false,\n        \"attested\": false,\n        \"since\": \"2026-09-01T00:00:00.000Z\"\n      },\n      \"judged\": {\n        \"id\": null,\n        \"index\": 0\n      },\n      \"intent\": null,\n      \"objectives\": [\n        {\n          \"id\": \"throws\",\n          \"intent\": \"No throw $X.\",\n          \"shared\": false\n        }\n      ],\n      \"shared\": false,\n      \"prerequisites\": [],\n      \"notes\": [],\n      \"onTouch\": \"ratchet\",\n      \"ask\": \"hold\",\n      \"verdict\": \"ok\",\n      \"held\": [],\n      \"residue\": {\n        \"before\": {\n          \"throws\": 4\n        },\n        \"after\": {\n          \"throws\": 3\n        }\n      },\n      \"direction\": \"forward\",\n      \"toward\": {},\n      \"holdouts\": {\n        \"total\": 3,\n        \"touched\": 0,\n        \"cap\": 5,\n        \"shown\": [],\n        \"sector\": []\n      },\n      \"added\": [],\n      \"removed\": [\n        \"throws: src/orders/model.ts##44769c6d\"\n      ],\n      \"conceded\": [],\n      \"ahead\": [],\n      \"onAhead\": \"advise\",\n      \"sentBack\": null,\n      \"entered\": [],\n      \"measures\": [],\n      \"belongsInSector\": [],\n      \"unmatchedOwns\": []\n    }\n  ],\n  \"unbirths\": [],\n  \"testsChecked\": \"unknown\",\n  \"ok\": true\n}\n",
+        "stderr": "",
+        "wrote": {}
+      }
+    ]
+  },
+  {
+    "name": "shared files held as a whole, and a phase that waits on a hand",
+    "steps": [
+      {
+        "files": {
+          ".gitignore": "node_modules/\n",
+          "architecture.yaml": "resolve:\n  scopes:\n    - files: \"\"\n      language: typescript\n      options:\n        tsconfig: tsconfig.json\n  unresolved: off\ncampaigns:\n  strangle:\n    title: A campaign\n    why: Because of the mud.\n    how: Dig.\n    scope:\n      - src/**\n    staleAfter: 14d\n    objectives:\n      throws: &a1\n        intent: No throw $X.\n        holdout: match\n        match:\n          syntax:\n            pattern: throw $X\n        probes:\n          fires:\n            - path: src/a.ts\n              source: throw 1;\n      has-client:\n        over: shared\n        holdout: sector\n        sector:\n          has:\n            path:\n              file: /client\\.ts$\n    shared:\n      - src/shared/**\n    perimeter:\n      marker: src/*/context.ts\n    phases:\n      - id: quiet\n        objectives:\n          - throws\n      - id: rebuilt\n        objectives:\n          - has-client\n  copy:\n    title: A campaign\n    why: Because of the mud.\n    how: Dig.\n    scope:\n      - src/**\n    staleAfter: 14d\n    objectives:\n      throws: *a1\n    perimeter:\n      marker: src/*/context.ts\n    phases:\n      - id: quiet\n        objectives:\n          - throws\n      - id: copied\n        attested: true\n      - id: aggregates\n        intent: Model refunds.\ntree:\n  src/:\n    layout: open\n    children: {}\n",
+          "lib/outside.ts": "export {};\n",
+          "src/orders/a.ts": "export {};\n",
+          "src/orders/context.ts": "export const sector = { name: \"orders\" };\n",
+          "src/shared/old.ts": "export {};\n",
+          "src/users/context.ts": "export const sector = { name: \"users\" };\n",
+          "tsconfig.json": "{}\n"
+        },
+        "now": "2026-09-01T00:00:00Z",
+        "git": [
+          "init",
+          "-q",
+          "-b",
+          "main"
+        ],
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "objectives",
+          "clear",
+          "src"
+        ],
+        "status": 0,
+        "stdout": "strangle/throws: 2 sectors entered (orders, users); 0 holdouts left.\nstrangle/has-client: 1 sector entered (shared); 1 holdout left.\ncopy/throws: 3 sectors entered (orders, users, legacy); 0 holdouts left.\n",
+        "stderr": "",
+        "wrote": {
+          ".architecture-campaigns/copy/plan.json": "{\n  \"version\": 2,\n  \"campaign\": \"copy\",\n  \"phases\": [\n    {\n      \"id\": \"quiet\",\n      \"hash\": \"ae9f8db2\",\n      \"defined\": true,\n      \"concessions\": 0\n    },\n    {\n      \"id\": \"copied\",\n      \"hash\": \"fded7e4b\",\n      \"defined\": true,\n      \"concessions\": 0\n    },\n    {\n      \"id\": \"aggregates\",\n      \"hash\": \"5ff1351e\",\n      \"defined\": false,\n      \"concessions\": 0\n    }\n  ]\n}\n",
+          ".architecture-campaigns/copy/sectors/orders.json": "{\n  \"version\": 1,\n  \"campaign\": \"copy\",\n  \"sector\": \"orders\",\n  \"reached\": \"copied\",\n  \"since\": \"2026-09-01T00:00:00.000Z\",\n  \"attested\": [],\n  \"notes\": []\n}\n",
+          ".architecture-campaigns/copy/sectors/users.json": "{\n  \"version\": 1,\n  \"campaign\": \"copy\",\n  \"sector\": \"users\",\n  \"reached\": \"copied\",\n  \"since\": \"2026-09-01T00:00:00.000Z\",\n  \"attested\": [],\n  \"notes\": []\n}\n",
+          ".architecture-campaigns/copy/throws.json": "{\n  \"version\": 2,\n  \"campaign\": \"copy\",\n  \"objective\": \"throws\",\n  \"created\": \"2026-09-01T00:00:00.000Z\",\n  \"sectors\": {\n    \"orders\": {\n      \"entered\": \"2026-09-01T00:00:00.000Z\",\n      \"initial\": 0,\n      \"cleared\": 0,\n      \"closed\": 0,\n      \"lastCleared\": \"2026-09-01T00:00:00.000Z\",\n      \"holdouts\": []\n    },\n    \"users\": {\n      \"entered\": \"2026-09-01T00:00:00.000Z\",\n      \"initial\": 0,\n      \"cleared\": 0,\n      \"closed\": 0,\n      \"lastCleared\": \"2026-09-01T00:00:00.000Z\",\n      \"holdouts\": []\n    },\n    \"legacy\": {\n      \"entered\": \"2026-09-01T00:00:00.000Z\",\n      \"initial\": 0,\n      \"cleared\": 0,\n      \"closed\": 0,\n      \"lastCleared\": \"2026-09-01T00:00:00.000Z\",\n      \"holdouts\": []\n    }\n  },\n  \"concessions\": []\n}\n",
+          ".architecture-campaigns/strangle/has-client.json": "{\n  \"version\": 2,\n  \"campaign\": \"strangle\",\n  \"objective\": \"has-client\",\n  \"created\": \"2026-09-01T00:00:00.000Z\",\n  \"sectors\": {\n    \"shared\": {\n      \"entered\": \"2026-09-01T00:00:00.000Z\",\n      \"initial\": 1,\n      \"cleared\": 0,\n      \"closed\": 0,\n      \"lastCleared\": \"2026-09-01T00:00:00.000Z\",\n      \"holdouts\": [\n        \"~\"\n      ]\n    }\n  },\n  \"concessions\": []\n}\n",
+          ".architecture-campaigns/strangle/plan.json": "{\n  \"version\": 2,\n  \"campaign\": \"strangle\",\n  \"phases\": [\n    {\n      \"id\": \"quiet\",\n      \"hash\": \"ae9f8db2\",\n      \"defined\": true,\n      \"concessions\": 0\n    },\n    {\n      \"id\": \"rebuilt\",\n      \"hash\": \"e0814c0d\",\n      \"defined\": true,\n      \"concessions\": 0\n    }\n  ]\n}\n",
+          ".architecture-campaigns/strangle/sectors/orders.json": "{\n  \"version\": 1,\n  \"campaign\": \"strangle\",\n  \"sector\": \"orders\",\n  \"reached\": \"rebuilt\",\n  \"since\": \"2026-09-01T00:00:00.000Z\",\n  \"attested\": [],\n  \"notes\": []\n}\n",
+          ".architecture-campaigns/strangle/sectors/users.json": "{\n  \"version\": 1,\n  \"campaign\": \"strangle\",\n  \"sector\": \"users\",\n  \"reached\": \"rebuilt\",\n  \"since\": \"2026-09-01T00:00:00.000Z\",\n  \"attested\": [],\n  \"notes\": []\n}\n",
+          ".architecture-campaigns/strangle/throws.json": "{\n  \"version\": 2,\n  \"campaign\": \"strangle\",\n  \"objective\": \"throws\",\n  \"created\": \"2026-09-01T00:00:00.000Z\",\n  \"sectors\": {\n    \"orders\": {\n      \"entered\": \"2026-09-01T00:00:00.000Z\",\n      \"initial\": 0,\n      \"cleared\": 0,\n      \"closed\": 0,\n      \"lastCleared\": \"2026-09-01T00:00:00.000Z\",\n      \"holdouts\": []\n    },\n    \"users\": {\n      \"entered\": \"2026-09-01T00:00:00.000Z\",\n      \"initial\": 0,\n      \"cleared\": 0,\n      \"closed\": 0,\n      \"lastCleared\": \"2026-09-01T00:00:00.000Z\",\n      \"holdouts\": []\n    }\n  },\n  \"concessions\": []\n}\n"
+        }
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "git": [
+          "add",
+          "-A"
+        ],
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "git": [
+          "commit",
+          "-q",
+          "--allow-empty",
+          "-m",
+          "feat: start"
+        ],
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "campaigns",
+          "src"
+        ],
+        "status": 0,
+        "stdout": "2 campaigns under src\n\n  copy   50%      0 left  complete\n    phases: quiet 0 → copied (attested) 2 → aggregates (open) 0  · legacy 1 file\n    throws  100%      0 left  0 cleared  0 conceded\n  strangle   50%      1 left\n    phases: quiet 0 → rebuilt 2  · shared 1 file\n    throws      100%      0 left  0 cleared  0 conceded\n    has-client    0%      1 left  0 cleared  0 conceded  over the shared files\n\n  architecture campaigns status --changed [--base <ref>] [--json]   # what a diff touches, and what to do\n  architecture campaigns status --sector <sector> [--json]          # where one sector stands, and what holds it\n  architecture objectives clear [<campaign>[/<objective>]]        # reconcile the ledgers with the code\n  architecture objectives concede <campaign>[/<objective>] --reason \"<why>\"   # record why a count may rise\n  architecture campaigns attest <sector> <phase> --reason \"<why>\" [--evidence <url>]\n  architecture campaigns note <sector> \"<text>\"\n  architecture campaigns history [<campaign>] [--since <ref>]\n",
+        "stderr": "",
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "check",
+          "src"
+        ],
+        "status": 0,
+        "stdout": "\n4 files, 0 violations\n\nnotice: campaign copy is complete, and stays as a guard.\n",
+        "stderr": "",
+        "wrote": {}
+      },
+      {
+        "files": {
+          "src/orders/a.ts": "export const a = 1;\n"
+        },
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "campaigns",
+          "status",
+          "--changed",
+          "src"
+        ],
+        "status": 0,
+        "stdout": "strangle\n  orders at phase rebuilt (2 of 2) · nothing in your files, diff neutral\n\ncopy\n  orders — phase copied (2 of 3, attested), 0 days here\n    this phase is attested, not detected: no objective sees it done. When it is, record it —\n      architecture campaigns attest orders copied --reason \"…\" [--evidence <url>] --campaign copy\n    onTouch: ratchet — ok\n    ask: hold — leave the sector no worse; paydown is welcome in its own commit, not asked for\n\nok\n",
+        "stderr": "",
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "campaigns",
+          "status",
+          "--changed",
+          "--json",
+          "src"
+        ],
+        "status": 0,
+        "stdout": "{\n  \"version\": 1,\n  \"mode\": \"ledger\",\n  \"base\": null,\n  \"touched\": [\n    \"src/orders/a.ts\"\n  ],\n  \"sectors\": [\n    {\n      \"campaign\": \"strangle\",\n      \"sector\": \"orders\",\n      \"phase\": {\n        \"id\": \"rebuilt\",\n        \"index\": 1,\n        \"of\": 2,\n        \"open\": false,\n        \"attested\": false,\n        \"since\": \"2026-09-01T00:00:00.000Z\"\n      },\n      \"judged\": {\n        \"id\": \"rebuilt\",\n        \"index\": 1\n      },\n      \"intent\": null,\n      \"objectives\": [\n        {\n          \"id\": \"has-client\",\n          \"intent\": null,\n          \"shared\": true\n        }\n      ],\n      \"shared\": false,\n      \"prerequisites\": [],\n      \"notes\": [],\n      \"onTouch\": \"ratchet\",\n      \"ask\": \"hold\",\n      \"verdict\": \"ok\",\n      \"held\": [],\n      \"residue\": {\n        \"before\": {\n          \"throws\": 0\n        },\n        \"after\": {\n          \"throws\": 0\n        }\n      },\n      \"direction\": \"neutral\",\n      \"toward\": {\n        \"has-client\": 1\n      },\n      \"holdouts\": {\n        \"total\": 0,\n        \"touched\": 0,\n        \"cap\": 5,\n        \"shown\": [],\n        \"sector\": []\n      },\n      \"added\": [],\n      \"removed\": [],\n      \"conceded\": [],\n      \"ahead\": [],\n      \"onAhead\": \"advise\",\n      \"sentBack\": null,\n      \"entered\": [],\n      \"measures\": [],\n      \"belongsInSector\": [],\n      \"unmatchedOwns\": []\n    },\n    {\n      \"campaign\": \"copy\",\n      \"sector\": \"orders\",\n      \"phase\": {\n        \"id\": \"copied\",\n        \"index\": 1,\n        \"of\": 3,\n        \"open\": false,\n        \"attested\": true,\n        \"since\": \"2026-09-01T00:00:00.000Z\"\n      },\n      \"judged\": {\n        \"id\": \"copied\",\n        \"index\": 1\n      },\n      \"intent\": null,\n      \"objectives\": [],\n      \"shared\": false,\n      \"prerequisites\": [],\n      \"notes\": [],\n      \"onTouch\": \"ratchet\",\n      \"ask\": \"hold\",\n      \"verdict\": \"ok\",\n      \"held\": [],\n      \"residue\": {\n        \"before\": {\n          \"throws\": 0\n        },\n        \"after\": {\n          \"throws\": 0\n        }\n      },\n      \"direction\": \"neutral\",\n      \"toward\": {},\n      \"holdouts\": {\n        \"total\": 0,\n        \"touched\": 0,\n        \"cap\": 5,\n        \"shown\": [],\n        \"sector\": []\n      },\n      \"added\": [],\n      \"removed\": [],\n      \"conceded\": [],\n      \"ahead\": [],\n      \"onAhead\": \"advise\",\n      \"sentBack\": null,\n      \"entered\": [],\n      \"measures\": [],\n      \"belongsInSector\": [],\n      \"unmatchedOwns\": []\n    }\n  ],\n  \"unbirths\": [],\n  \"testsChecked\": \"unknown\",\n  \"ok\": true\n}\n",
+        "stderr": "",
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "campaigns",
+          "status",
+          "--changed",
+          "--base",
+          "main",
+          "src"
+        ],
+        "status": 0,
+        "stdout": "strangle\n  orders at phase rebuilt (2 of 2) · nothing in your files, diff neutral\n\ncopy\n  orders — phase copied (2 of 3, attested), 0 days here\n    this phase is attested, not detected: no objective sees it done. When it is, record it —\n      architecture campaigns attest orders copied --reason \"…\" [--evidence <url>] --campaign copy\n    onTouch: ratchet — ok\n    ask: hold — leave the sector no worse; paydown is welcome in its own commit, not asked for\n\nok\n",
+        "stderr": "",
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "campaigns",
+          "status",
+          "--changed",
+          "--base",
+          "main",
+          "--json",
+          "src"
+        ],
+        "status": 0,
+        "stdout": "{\n  \"version\": 1,\n  \"mode\": \"exact\",\n  \"base\": \"main\",\n  \"touched\": [\n    \"src/orders/a.ts\"\n  ],\n  \"sectors\": [\n    {\n      \"campaign\": \"strangle\",\n      \"sector\": \"orders\",\n      \"phase\": {\n        \"id\": \"rebuilt\",\n        \"index\": 1,\n        \"of\": 2,\n        \"open\": false,\n        \"attested\": false,\n        \"since\": \"2026-09-01T00:00:00.000Z\"\n      },\n      \"judged\": {\n        \"id\": \"rebuilt\",\n        \"index\": 1\n      },\n      \"intent\": null,\n      \"objectives\": [\n        {\n          \"id\": \"has-client\",\n          \"intent\": null,\n          \"shared\": true\n        }\n      ],\n      \"shared\": false,\n      \"prerequisites\": [],\n      \"notes\": [],\n      \"onTouch\": \"ratchet\",\n      \"ask\": \"hold\",\n      \"verdict\": \"ok\",\n      \"held\": [],\n      \"residue\": {\n        \"before\": {\n          \"throws\": 0\n        },\n        \"after\": {\n          \"throws\": 0\n        }\n      },\n      \"direction\": \"neutral\",\n      \"toward\": {\n        \"has-client\": 1\n      },\n      \"holdouts\": {\n        \"total\": 0,\n        \"touched\": 0,\n        \"cap\": 5,\n        \"shown\": [],\n        \"sector\": []\n      },\n      \"added\": [],\n      \"removed\": [],\n      \"conceded\": [],\n      \"ahead\": [],\n      \"onAhead\": \"advise\",\n      \"sentBack\": null,\n      \"entered\": [],\n      \"measures\": [],\n      \"belongsInSector\": [],\n      \"unmatchedOwns\": []\n    },\n    {\n      \"campaign\": \"copy\",\n      \"sector\": \"orders\",\n      \"phase\": {\n        \"id\": \"copied\",\n        \"index\": 1,\n        \"of\": 3,\n        \"open\": false,\n        \"attested\": true,\n        \"since\": \"2026-09-01T00:00:00.000Z\"\n      },\n      \"judged\": {\n        \"id\": \"copied\",\n        \"index\": 1\n      },\n      \"intent\": null,\n      \"objectives\": [],\n      \"shared\": false,\n      \"prerequisites\": [],\n      \"notes\": [],\n      \"onTouch\": \"ratchet\",\n      \"ask\": \"hold\",\n      \"verdict\": \"ok\",\n      \"held\": [],\n      \"residue\": {\n        \"before\": {\n          \"throws\": 0\n        },\n        \"after\": {\n          \"throws\": 0\n        }\n      },\n      \"direction\": \"neutral\",\n      \"toward\": {},\n      \"holdouts\": {\n        \"total\": 0,\n        \"touched\": 0,\n        \"cap\": 5,\n        \"shown\": [],\n        \"sector\": []\n      },\n      \"added\": [],\n      \"removed\": [],\n      \"conceded\": [],\n      \"ahead\": [],\n      \"onAhead\": \"advise\",\n      \"sentBack\": null,\n      \"entered\": [],\n      \"measures\": [],\n      \"belongsInSector\": [],\n      \"unmatchedOwns\": []\n    }\n  ],\n  \"unbirths\": [],\n  \"testsChecked\": \"unknown\",\n  \"ok\": true\n}\n",
+        "stderr": "",
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "git": [
+          "add",
+          "-A"
+        ],
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "git": [
+          "commit",
+          "-q",
+          "--allow-empty",
+          "-m",
+          "orders"
+        ],
+        "wrote": {}
+      },
+      {
+        "files": {
+          "lib/outside.ts": null
+        },
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "campaigns",
+          "status",
+          "--changed",
+          "src"
+        ],
+        "status": 0,
+        "stdout": "nothing you touched is under a campaign (0 files in the diff).\n",
+        "stderr": "",
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "campaigns",
+          "status",
+          "--changed",
+          "--json",
+          "src"
+        ],
+        "status": 0,
+        "stdout": "{\n  \"version\": 1,\n  \"mode\": \"ledger\",\n  \"base\": null,\n  \"touched\": [],\n  \"sectors\": [],\n  \"unbirths\": [],\n  \"testsChecked\": \"unknown\",\n  \"ok\": true\n}\n",
+        "stderr": "",
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "campaigns",
+          "status",
+          "--changed",
+          "--base",
+          "main",
+          "src"
+        ],
+        "status": 0,
+        "stdout": "nothing you touched is under a campaign (0 files in the diff).\n",
+        "stderr": "",
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "campaigns",
+          "status",
+          "--changed",
+          "--base",
+          "main",
+          "--json",
+          "src"
+        ],
+        "status": 0,
+        "stdout": "{\n  \"version\": 1,\n  \"mode\": \"exact\",\n  \"base\": \"main\",\n  \"touched\": [],\n  \"sectors\": [],\n  \"unbirths\": [],\n  \"testsChecked\": \"unknown\",\n  \"ok\": true\n}\n",
+        "stderr": "",
+        "wrote": {}
+      },
+      {
+        "files": {
+          "src/shared/client.ts": "export {};\n"
+        },
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "campaigns",
+          "status",
+          "--changed",
+          "src"
+        ],
+        "status": 0,
+        "stdout": "strangle\n  shared — held by every sector, on no phase\n    this diff: −has-client: ~  forward\n    onTouch: advise — ok\n    ask: none — the holdouts above are context; paydown is welcome in its own commit, not asked for\n\ncopy\n  legacy — phase quiet (1 of 3)\n    src/shared/client.ts landed in the legacy inside the scope: this belongs in a sector\n    onTouch: ratchet — ok\n    ask: hold — leave the sector no worse; paydown is welcome in its own commit, not asked for\n\nok\n",
+        "stderr": "",
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "campaigns",
+          "status",
+          "--changed",
+          "--json",
+          "src"
+        ],
+        "status": 0,
+        "stdout": "{\n  \"version\": 1,\n  \"mode\": \"ledger\",\n  \"base\": null,\n  \"touched\": [\n    \"src/shared/client.ts\"\n  ],\n  \"sectors\": [\n    {\n      \"campaign\": \"strangle\",\n      \"sector\": \"shared\",\n      \"phase\": {\n        \"id\": null,\n        \"index\": 2,\n        \"of\": 2,\n        \"open\": false,\n        \"attested\": false,\n        \"since\": null\n      },\n      \"judged\": {\n        \"id\": null,\n        \"index\": 2\n      },\n      \"intent\": null,\n      \"objectives\": [],\n      \"shared\": true,\n      \"prerequisites\": [\n        {\n          \"objective\": \"has-client\",\n          \"count\": 0,\n          \"phase\": \"rebuilt\",\n          \"waiting\": []\n        }\n      ],\n      \"notes\": [],\n      \"onTouch\": \"advise\",\n      \"ask\": \"none\",\n      \"verdict\": \"ok\",\n      \"held\": [],\n      \"residue\": {\n        \"before\": {\n          \"has-client\": 1\n        },\n        \"after\": {\n          \"has-client\": 0\n        }\n      },\n      \"direction\": \"forward\",\n      \"toward\": {},\n      \"holdouts\": {\n        \"total\": 0,\n        \"touched\": 0,\n        \"cap\": 5,\n        \"shown\": [],\n        \"sector\": []\n      },\n      \"added\": [],\n      \"removed\": [\n        \"has-client: ~\"\n      ],\n      \"conceded\": [],\n      \"ahead\": [],\n      \"onAhead\": \"advise\",\n      \"sentBack\": null,\n      \"entered\": [],\n      \"measures\": [],\n      \"belongsInSector\": [],\n      \"unmatchedOwns\": []\n    },\n    {\n      \"campaign\": \"copy\",\n      \"sector\": \"legacy\",\n      \"phase\": {\n        \"id\": \"quiet\",\n        \"index\": 0,\n        \"of\": 3,\n        \"open\": false,\n        \"attested\": false,\n        \"since\": null\n      },\n      \"judged\": {\n        \"id\": \"quiet\",\n        \"index\": 0\n      },\n      \"intent\": null,\n      \"objectives\": [],\n      \"shared\": false,\n      \"prerequisites\": [],\n      \"notes\": [],\n      \"onTouch\": \"ratchet\",\n      \"ask\": \"hold\",\n      \"verdict\": \"ok\",\n      \"held\": [],\n      \"residue\": {\n        \"before\": {\n          \"throws\": 0\n        },\n        \"after\": {\n          \"throws\": 0\n        }\n      },\n      \"direction\": \"neutral\",\n      \"toward\": {},\n      \"holdouts\": {\n        \"total\": 0,\n        \"touched\": 0,\n        \"cap\": 5,\n        \"shown\": [],\n        \"sector\": []\n      },\n      \"added\": [],\n      \"removed\": [],\n      \"conceded\": [],\n      \"ahead\": [],\n      \"onAhead\": \"advise\",\n      \"sentBack\": null,\n      \"entered\": [],\n      \"measures\": [],\n      \"belongsInSector\": [\n        \"src/shared/client.ts\"\n      ],\n      \"unmatchedOwns\": []\n    }\n  ],\n  \"unbirths\": [],\n  \"testsChecked\": \"unknown\",\n  \"ok\": true\n}\n",
+        "stderr": "",
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "campaigns",
+          "status",
+          "--changed",
+          "--base",
+          "main",
+          "src"
+        ],
+        "status": 0,
+        "stdout": "strangle\n  shared — held by every sector, on no phase\n    this diff: −has-client: ~  forward\n    onTouch: advise — ok\n    ask: none — the holdouts above are context; paydown is welcome in its own commit, not asked for\n\ncopy\n  legacy — phase quiet (1 of 3)\n    src/shared/client.ts landed in the legacy inside the scope: this belongs in a sector\n    onTouch: ratchet — ok\n    ask: hold — leave the sector no worse; paydown is welcome in its own commit, not asked for\n\nok\n",
+        "stderr": "",
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "campaigns",
+          "status",
+          "--changed",
+          "--base",
+          "main",
+          "--json",
+          "src"
+        ],
+        "status": 0,
+        "stdout": "{\n  \"version\": 1,\n  \"mode\": \"exact\",\n  \"base\": \"main\",\n  \"touched\": [\n    \"src/shared/client.ts\"\n  ],\n  \"sectors\": [\n    {\n      \"campaign\": \"strangle\",\n      \"sector\": \"shared\",\n      \"phase\": {\n        \"id\": null,\n        \"index\": 2,\n        \"of\": 2,\n        \"open\": false,\n        \"attested\": false,\n        \"since\": null\n      },\n      \"judged\": {\n        \"id\": null,\n        \"index\": 2\n      },\n      \"intent\": null,\n      \"objectives\": [],\n      \"shared\": true,\n      \"prerequisites\": [\n        {\n          \"objective\": \"has-client\",\n          \"count\": 0,\n          \"phase\": \"rebuilt\",\n          \"waiting\": []\n        }\n      ],\n      \"notes\": [],\n      \"onTouch\": \"advise\",\n      \"ask\": \"none\",\n      \"verdict\": \"ok\",\n      \"held\": [],\n      \"residue\": {\n        \"before\": {\n          \"has-client\": 1\n        },\n        \"after\": {\n          \"has-client\": 0\n        }\n      },\n      \"direction\": \"forward\",\n      \"toward\": {},\n      \"holdouts\": {\n        \"total\": 0,\n        \"touched\": 0,\n        \"cap\": 5,\n        \"shown\": [],\n        \"sector\": []\n      },\n      \"added\": [],\n      \"removed\": [\n        \"has-client: ~\"\n      ],\n      \"conceded\": [],\n      \"ahead\": [],\n      \"onAhead\": \"advise\",\n      \"sentBack\": null,\n      \"entered\": [],\n      \"measures\": [],\n      \"belongsInSector\": [],\n      \"unmatchedOwns\": []\n    },\n    {\n      \"campaign\": \"copy\",\n      \"sector\": \"legacy\",\n      \"phase\": {\n        \"id\": \"quiet\",\n        \"index\": 0,\n        \"of\": 3,\n        \"open\": false,\n        \"attested\": false,\n        \"since\": null\n      },\n      \"judged\": {\n        \"id\": \"quiet\",\n        \"index\": 0\n      },\n      \"intent\": null,\n      \"objectives\": [],\n      \"shared\": false,\n      \"prerequisites\": [],\n      \"notes\": [],\n      \"onTouch\": \"ratchet\",\n      \"ask\": \"hold\",\n      \"verdict\": \"ok\",\n      \"held\": [],\n      \"residue\": {\n        \"before\": {\n          \"throws\": 0\n        },\n        \"after\": {\n          \"throws\": 0\n        }\n      },\n      \"direction\": \"neutral\",\n      \"toward\": {},\n      \"holdouts\": {\n        \"total\": 0,\n        \"touched\": 0,\n        \"cap\": 5,\n        \"shown\": [],\n        \"sector\": []\n      },\n      \"added\": [],\n      \"removed\": [],\n      \"conceded\": [],\n      \"ahead\": [],\n      \"onAhead\": \"advise\",\n      \"sentBack\": null,\n      \"entered\": [],\n      \"measures\": [],\n      \"belongsInSector\": [\n        \"src/shared/client.ts\"\n      ],\n      \"unmatchedOwns\": []\n    }\n  ],\n  \"unbirths\": [],\n  \"testsChecked\": \"unknown\",\n  \"ok\": true\n}\n",
+        "stderr": "",
         "wrote": {}
       }
     ]

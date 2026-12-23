@@ -1,0 +1,175 @@
+{
+  "files": [
+    "architecture.json"
+  ],
+  "config": {
+    "resolve": {
+      "scopes": [
+        {
+          "files": "",
+          "language": "typescript",
+          "options": {
+            "tsconfig": "tsconfig.json"
+          }
+        }
+      ],
+      "unresolved": "off"
+    },
+    "aliases": {
+      "@": "pkg/src"
+    },
+    "tree": {
+      "@/a/": {
+        "imports": {
+          "message": "m",
+          "allow": [
+            "@/a/**"
+          ],
+          "external": [
+            "effect"
+          ]
+        },
+        "children": {
+          "*.ts": {}
+        }
+      },
+      "@/b/": {
+        "imports": {
+          "message": "own",
+          "allow": [
+            "@/b/**"
+          ],
+          "external": [
+            "pg"
+          ]
+        },
+        "children": {
+          "*.ts": {}
+        }
+      }
+    }
+  },
+  "notices": [],
+  "lowered": {
+    "imports": [
+      {
+        "name": "a/imports",
+        "message": "m",
+        "probe": {
+          "from": "pkg/src/a/zzprobe.ts",
+          "to": "packages/zzprobe/nowhere.ts"
+        },
+        "from": "^pkg/src/a/",
+        "toNot": [
+          "^pkg/src/a(/.*)?"
+        ],
+        "externals": [
+          "effect"
+        ],
+        "allowances": [
+          {
+            "node": "a",
+            "kind": "allow",
+            "entry": "pkg/src/a/**",
+            "pattern": "^pkg/src/a(/.*)?",
+            "fragment": "shared"
+          },
+          {
+            "node": "a",
+            "kind": "external",
+            "entry": "effect",
+            "fragment": "shared"
+          }
+        ]
+      },
+      {
+        "name": "b/imports",
+        "message": "own",
+        "probe": {
+          "from": "pkg/src/b/zzprobe.ts",
+          "to": "packages/zzprobe/nowhere.ts"
+        },
+        "from": "^pkg/src/b/",
+        "toNot": [
+          "^pkg/src/b(/.*)?"
+        ],
+        "externals": [
+          "pg"
+        ],
+        "allowances": [
+          {
+            "node": "b",
+            "kind": "allow",
+            "entry": "pkg/src/b/**",
+            "pattern": "^pkg/src/b(/.*)?"
+          },
+          {
+            "node": "b",
+            "kind": "external",
+            "entry": "pg"
+          }
+        ]
+      }
+    ],
+    "exports": [],
+    "members": [],
+    "surface": [],
+    "graph": {
+      "cycles": [],
+      "orphans": [],
+      "reach": []
+    },
+    "adoption": {
+      "unrestricted": [],
+      "partial": []
+    },
+    "structure": {
+      "roots": [
+        {
+          "name": "@/a/taxonomy",
+          "message": "This folder is not part of the taxonomy. Declare it in the manifest deliberately, or move the file into the folder that owns it.",
+          "probe": {
+            "path": "pkg/src/a/zzprobe/stray.ts"
+          },
+          "path": "^pkg/src/a/"
+        },
+        {
+          "name": "@/b/taxonomy",
+          "message": "This folder is not part of the taxonomy. Declare it in the manifest deliberately, or move the file into the folder that owns it.",
+          "probe": {
+            "path": "pkg/src/b/zzprobe/stray.ts"
+          },
+          "path": "^pkg/src/b/"
+        }
+      ],
+      "folders": [
+        {
+          "name": "a/layout",
+          "message": "This folder does not admit that file.",
+          "probe": {
+            "path": "pkg/src/a/zzprobe-stray"
+          },
+          "folder": "^pkg/src/a$",
+          "files": [
+            "^[^/]*\\.ts$"
+          ]
+        },
+        {
+          "name": "b/layout",
+          "message": "This folder does not admit that file.",
+          "probe": {
+            "path": "pkg/src/b/zzprobe-stray"
+          },
+          "folder": "^pkg/src/b$",
+          "files": [
+            "^[^/]*\\.ts$"
+          ]
+        }
+      ],
+      "parity": [],
+      "naming": []
+    },
+    "refusals": []
+  },
+  "probeFacts": []
+}

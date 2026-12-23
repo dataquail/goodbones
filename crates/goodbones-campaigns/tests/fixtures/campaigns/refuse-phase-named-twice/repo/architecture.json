@@ -1,0 +1,84 @@
+{
+  "resolve": {
+    "scopes": [
+      {
+        "files": "",
+        "language": "typescript",
+        "options": {
+          "tsconfig": "tsconfig.json"
+        }
+      }
+    ],
+    "unresolved": "off"
+  },
+  "campaigns": {
+    "bad": {
+      "scope": [
+        "src/**"
+      ],
+      "phases": [
+        {
+          "id": "a",
+          "objectives": [
+            "port-it"
+          ]
+        },
+        {
+          "id": "a",
+          "objectives": [
+            "no-shim"
+          ]
+        }
+      ],
+      "objectives": {
+        "port-it": {
+          "holdout": "file",
+          "match": {
+            "path": {
+              "file": "\\.js$"
+            }
+          },
+          "probes": {
+            "fires": [
+              {
+                "path": "src/legacy/util.js"
+              }
+            ],
+            "ignores": [
+              {
+                "path": "src/main.ts"
+              }
+            ]
+          }
+        },
+        "no-shim": {
+          "holdout": "file",
+          "match": {
+            "path": {
+              "file": "shim"
+            }
+          },
+          "probes": {
+            "fires": [
+              {
+                "path": "src/shim.ts"
+              }
+            ]
+          }
+        },
+        "lines": {
+          "measure": {
+            "lines": true
+          },
+          "direction": "down"
+        }
+      }
+    }
+  },
+  "tree": {
+    "src/": {
+      "layout": "open",
+      "children": {}
+    }
+  }
+}

@@ -1,0 +1,112 @@
+{
+  "files": [
+    "architecture.json"
+  ],
+  "config": {
+    "resolve": {
+      "scopes": [
+        {
+          "files": "",
+          "language": "typescript",
+          "options": {
+            "tsconfig": "tsconfig.json"
+          }
+        }
+      ],
+      "unresolved": "off"
+    },
+    "aliases": {
+      "@": "pkg/src"
+    },
+    "tree": {
+      "@/domain/": {
+        "imports": {
+          "message": "domain may only reach itself.",
+          "allow": [
+            "@/domain/**"
+          ]
+        },
+        "children": {
+          "*.root.ts": {},
+          "*.test.ts": {
+            "imports": {
+              "unrestricted": true
+            }
+          }
+        }
+      }
+    }
+  },
+  "notices": [],
+  "lowered": {
+    "imports": [
+      {
+        "name": "domain/imports",
+        "message": "domain may only reach itself.",
+        "probe": {
+          "from": "pkg/src/domain/zzprobe.ts",
+          "to": "packages/zzprobe/nowhere.ts"
+        },
+        "from": "^pkg/src/domain/",
+        "fromNot": [
+          "^pkg/src/domain/[^/]*\\.test\\.ts$"
+        ],
+        "toNot": [
+          "^pkg/src/domain(/.*)?"
+        ],
+        "allowances": [
+          {
+            "node": "domain",
+            "kind": "allow",
+            "entry": "pkg/src/domain/**",
+            "pattern": "^pkg/src/domain(/.*)?"
+          }
+        ]
+      }
+    ],
+    "exports": [],
+    "members": [],
+    "surface": [],
+    "graph": {
+      "cycles": [],
+      "orphans": [],
+      "reach": []
+    },
+    "adoption": {
+      "unrestricted": [
+        "domain/*.test.ts"
+      ],
+      "partial": []
+    },
+    "structure": {
+      "roots": [
+        {
+          "name": "@/domain/taxonomy",
+          "message": "This folder is not part of the taxonomy. Declare it in the manifest deliberately, or move the file into the folder that owns it.",
+          "probe": {
+            "path": "pkg/src/domain/zzprobe/stray.ts"
+          },
+          "path": "^pkg/src/domain/"
+        }
+      ],
+      "folders": [
+        {
+          "name": "domain/layout",
+          "message": "This folder does not admit that file.",
+          "probe": {
+            "path": "pkg/src/domain/zzprobe-stray.ts"
+          },
+          "folder": "^pkg/src/domain$",
+          "files": [
+            "^[^/]*\\.root\\.ts$",
+            "^[^/]*\\.test\\.ts$"
+          ]
+        }
+      ],
+      "parity": [],
+      "naming": []
+    },
+    "refusals": []
+  },
+  "probeFacts": []
+}

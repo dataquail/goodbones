@@ -1,0 +1,5 @@
+{
+  "load": {
+    "thrown": "campaign \"bad\" objective \"no-shim\" is named by phase \"b\" and runs `until: a`, which is not after it; the window is empty."
+  }
+}

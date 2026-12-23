@@ -1,0 +1,35 @@
+{
+  "resolve": {
+    "scopes": [
+      {
+        "files": "",
+        "language": "typescript",
+        "options": {
+          "tsconfig": "tsconfig.json"
+        }
+      }
+    ],
+    "unresolved": "off"
+  },
+  "aliases": {
+    "@": "pkg/src"
+  },
+  "tree": {
+    "@/domain/": {
+      "imports": {
+        "message": "domain may only reach itself.",
+        "allow": [
+          "@/domain/**"
+        ]
+      },
+      "children": {
+        "*.root.ts": {},
+        "*.test.ts": {
+          "imports": {
+            "unrestricted": true
+          }
+        }
+      }
+    }
+  }
+}

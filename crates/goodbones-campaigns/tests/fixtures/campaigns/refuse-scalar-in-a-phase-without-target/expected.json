@@ -1,0 +1,5 @@
+{
+  "load": {
+    "thrown": "campaign \"bad\" phase \"small\" names the scalar objective \"lines\", which states no `target`. A phase's objectives are what a sector must meet to leave it, and a number with no target is never met: give it one, or leave it out of every phase as a standing measure."
+  }
+}

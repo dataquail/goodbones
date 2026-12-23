@@ -1,0 +1,5 @@
+{
+  "load": {
+    "error": "<root>/architecture.json: the manifest does not decode:\n  architecture.json:20:9  campaigns.bad.objectives.undirected.direction: a `measure` objective states which way is better: `direction: down` or `direction: up`\n  architecture.json:30:11  campaigns.bad.objectives[\"holds-out\"].holdout: a `measure` objective holds nothing out: it is a number, so drop `holdout`\n  architecture.json:37:11  campaigns.bad.objectives.tolerance.tolerance: Expected a value greater than or equal to 0, got -1\n  architecture.json:39:9  campaigns.bad.objectives[\"with-match\"]: an objective names exactly one of `match` (a detector over each file), `sector` (a term over the sector's files) and `measure` (a number per sector)\n  architecture.json:50:9  campaigns.bad.objectives[\"fn-unproved\"].probes: a `measure` with a `report` or `fn` source carries `probes.fires`: at least one file it must measure above zero\n  architecture.json:56:9  campaigns.bad.objectives[\"report-unproved\"].probes: a `measure` with a `report` or `fn` source carries `probes.fires`: at least one file it must measure above zero"
+  }
+}

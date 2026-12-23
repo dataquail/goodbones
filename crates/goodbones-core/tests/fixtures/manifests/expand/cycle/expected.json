@@ -1,0 +1,7 @@
+{
+  "files": [
+    "architecture.yaml"
+  ],
+  "error": "architecture.yaml: the manifest does not expand:\n  architecture.yaml:8:3  defs.c: `defs` contains a cycle: a → b → c → a.",
+  "probeFacts": []
+}

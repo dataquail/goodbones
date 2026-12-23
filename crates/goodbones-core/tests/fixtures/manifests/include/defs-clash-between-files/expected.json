@@ -1,0 +1,5 @@
+{
+  "error": "architecture.yaml: the manifest does not include:\n  b.yaml:2:3  defs.rule: `defs.rule` is already defined in a.yaml. Every file's `defs` share one namespace; rename one of them.",
+  "thrown": "ConfigInvalid",
+  "probeFacts": []
+}

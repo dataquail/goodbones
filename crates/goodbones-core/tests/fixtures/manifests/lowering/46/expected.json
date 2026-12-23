@@ -1,0 +1,88 @@
+{
+  "files": [
+    "architecture.json"
+  ],
+  "config": {
+    "resolve": {
+      "scopes": [
+        {
+          "files": "",
+          "language": "typescript",
+          "options": {
+            "tsconfig": "tsconfig.json"
+          }
+        }
+      ],
+      "unresolved": "off"
+    },
+    "aliases": {
+      "@": "pkg/src"
+    },
+    "tree": {
+      "@/a/": {
+        "name": "camelCase",
+        "children": {
+          "*.ts": {}
+        }
+      }
+    }
+  },
+  "notices": [],
+  "lowered": {
+    "imports": [],
+    "exports": [],
+    "members": [],
+    "surface": [],
+    "graph": {
+      "cycles": [],
+      "orphans": [],
+      "reach": []
+    },
+    "adoption": {
+      "unrestricted": [],
+      "partial": []
+    },
+    "structure": {
+      "roots": [
+        {
+          "name": "@/a/taxonomy",
+          "message": "This folder is not part of the taxonomy. Declare it in the manifest deliberately, or move the file into the folder that owns it.",
+          "probe": {
+            "path": "pkg/src/a/zzprobe/stray.ts"
+          },
+          "path": "^pkg/src/a/"
+        }
+      ],
+      "folders": [
+        {
+          "name": "a/layout",
+          "message": "This folder does not admit that file.",
+          "probe": {
+            "path": "pkg/src/a/zzprobe-stray"
+          },
+          "folder": "^pkg/src/a$",
+          "files": [
+            "^[^/]*\\.ts$"
+          ]
+        }
+      ],
+      "parity": [],
+      "naming": [
+        {
+          "name": "a/naming",
+          "message": "The concept name in front of the stereotype is camelCase here — a lowercase first word, then capitalised ones, with no separators.",
+          "probe": {
+            "path": "pkg/src/a/zz-probe-stray.ts"
+          },
+          "file": [
+            "^pkg/src/a/([^/.]+)[^/]*$"
+          ],
+          "subject": 1,
+          "convention": "^[a-z][a-zA-Z0-9]*$"
+        }
+      ]
+    },
+    "refusals": []
+  },
+  "probeFacts": []
+}

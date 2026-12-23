@@ -144,7 +144,8 @@ fn over<T>(
             file_system: &file_system as &dyn FileSystem,
             collation: &Collation::root(),
         },
-        &|| Ok(Vec::new()),
+        // No perimeter here is of projects, so nobody lists them.
+        &|| Err("the projects were asked for".to_owned()),
     )
     .unwrap();
     ask(&family, &evaluations[0])

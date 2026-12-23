@@ -1,0 +1,1 @@
+const m = require("@corpus/m");

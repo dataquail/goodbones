@@ -1,0 +1,186 @@
+{
+  "files": [
+    "architecture.json"
+  ],
+  "config": {
+    "resolve": {
+      "scopes": [
+        {
+          "files": "",
+          "language": "typescript",
+          "options": {
+            "tsconfig": "tsconfig.json"
+          }
+        }
+      ],
+      "unresolved": "off"
+    },
+    "aliases": {
+      "@": "pkg/src"
+    },
+    "tree": {
+      "@/platform/": {
+        "imports": {
+          "message": "platform reaches itself.",
+          "allow": [
+            "@/platform/**"
+          ]
+        },
+        "children": {
+          "*.ts": {},
+          "*.test.ts": {
+            "imports": {
+              "message": "A unit test reaches the platform and nothing live.",
+              "deny": [
+                {
+                  "match": "@/db/**",
+                  "message": "No database in a unit test."
+                }
+              ]
+            }
+          },
+          "*.integration.test.ts": {
+            "imports": {
+              "message": "An integration test may reach the database.",
+              "allow": [
+                "@/db/**"
+              ]
+            }
+          }
+        }
+      }
+    }
+  },
+  "notices": [],
+  "lowered": {
+    "imports": [
+      {
+        "name": "platform/*.test.ts/imports",
+        "message": "A unit test reaches the platform and nothing live.",
+        "probe": {
+          "from": "pkg/src/platform/zz.test.ts",
+          "to": "packages/zzprobe/nowhere.ts"
+        },
+        "from": "^pkg/src/platform/[^/]*\\.test\\.ts$",
+        "fromNot": [
+          "^pkg/src/platform/[^/]*\\.integration\\.test\\.ts$"
+        ],
+        "toNot": [
+          "^pkg/src/platform(/.*)?"
+        ],
+        "allowances": [
+          {
+            "node": "platform",
+            "kind": "allow",
+            "entry": "pkg/src/platform/**",
+            "pattern": "^pkg/src/platform(/.*)?"
+          }
+        ]
+      },
+      {
+        "name": "platform/*.test.ts/deny-0",
+        "message": "No database in a unit test.",
+        "probe": {
+          "from": "pkg/src/platform/zz.test.ts",
+          "to": "pkg/src/db/deep"
+        },
+        "from": "^pkg/src/platform/[^/]*\\.test\\.ts$",
+        "to": "^pkg/src/db(/.*)?"
+      },
+      {
+        "name": "platform/*.integration.test.ts/imports",
+        "message": "An integration test may reach the database.",
+        "probe": {
+          "from": "pkg/src/platform/zz.integration.test.ts",
+          "to": "packages/zzprobe/nowhere.ts"
+        },
+        "from": "^pkg/src/platform/[^/]*\\.integration\\.test\\.ts$",
+        "toNot": [
+          "^pkg/src/platform(/.*)?",
+          "^pkg/src/db(/.*)?"
+        ],
+        "allowances": [
+          {
+            "node": "platform",
+            "kind": "allow",
+            "entry": "pkg/src/platform/**",
+            "pattern": "^pkg/src/platform(/.*)?"
+          },
+          {
+            "node": "platform/*.integration.test.ts",
+            "kind": "allow",
+            "entry": "pkg/src/db/**",
+            "pattern": "^pkg/src/db(/.*)?"
+          }
+        ]
+      },
+      {
+        "name": "platform/imports",
+        "message": "platform reaches itself.",
+        "probe": {
+          "from": "pkg/src/platform/zzprobe.ts",
+          "to": "packages/zzprobe/nowhere.ts"
+        },
+        "from": "^pkg/src/platform/",
+        "fromNot": [
+          "^pkg/src/platform/[^/]*\\.test\\.ts$",
+          "^pkg/src/platform/[^/]*\\.integration\\.test\\.ts$"
+        ],
+        "toNot": [
+          "^pkg/src/platform(/.*)?"
+        ],
+        "allowances": [
+          {
+            "node": "platform",
+            "kind": "allow",
+            "entry": "pkg/src/platform/**",
+            "pattern": "^pkg/src/platform(/.*)?"
+          }
+        ]
+      }
+    ],
+    "exports": [],
+    "members": [],
+    "surface": [],
+    "graph": {
+      "cycles": [],
+      "orphans": [],
+      "reach": []
+    },
+    "adoption": {
+      "unrestricted": [],
+      "partial": []
+    },
+    "structure": {
+      "roots": [
+        {
+          "name": "@/platform/taxonomy",
+          "message": "This folder is not part of the taxonomy. Declare it in the manifest deliberately, or move the file into the folder that owns it.",
+          "probe": {
+            "path": "pkg/src/platform/zzprobe/stray.ts"
+          },
+          "path": "^pkg/src/platform/"
+        }
+      ],
+      "folders": [
+        {
+          "name": "platform/layout",
+          "message": "This folder does not admit that file.",
+          "probe": {
+            "path": "pkg/src/platform/zzprobe-stray"
+          },
+          "folder": "^pkg/src/platform$",
+          "files": [
+            "^[^/]*\\.ts$",
+            "^[^/]*\\.test\\.ts$",
+            "^[^/]*\\.integration\\.test\\.ts$"
+          ]
+        }
+      ],
+      "parity": [],
+      "naming": []
+    },
+    "refusals": []
+  },
+  "probeFacts": []
+}

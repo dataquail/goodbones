@@ -1,0 +1,5 @@
+{
+  "error": "surface rule \"handlers/surface-0\" states more than one of allow, convention and count. A rule makes one demand; write one entry per demand.",
+  "thrown": "Error",
+  "probeFacts": []
+}

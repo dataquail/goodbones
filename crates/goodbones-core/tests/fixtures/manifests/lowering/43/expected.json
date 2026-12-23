@@ -1,0 +1,155 @@
+{
+  "files": [
+    "architecture.json"
+  ],
+  "config": {
+    "resolve": {
+      "scopes": [
+        {
+          "files": "",
+          "language": "typescript",
+          "options": {
+            "tsconfig": "tsconfig.json"
+          }
+        }
+      ],
+      "unresolved": "off"
+    },
+    "aliases": {
+      "@": "pkg/src"
+    },
+    "tree": {
+      "@/modules/{module}/": {
+        "name": "kebab-case",
+        "children": {
+          "domain/{subdomain}/": {
+            "children": {
+              "*.root.ts": {
+                "name": {
+                  "like": "{subdomain}"
+                }
+              },
+              "*.id.ts": {}
+            }
+          }
+        }
+      }
+    }
+  },
+  "notices": [],
+  "lowered": {
+    "imports": [],
+    "exports": [],
+    "members": [],
+    "surface": [],
+    "graph": {
+      "cycles": [],
+      "orphans": [],
+      "reach": []
+    },
+    "adoption": {
+      "unrestricted": [],
+      "partial": []
+    },
+    "structure": {
+      "roots": [
+        {
+          "name": "@/modules/{module}/taxonomy",
+          "message": "This folder is not part of the taxonomy. Declare it in the manifest deliberately, or move the file into the folder that owns it.",
+          "probe": {
+            "path": "pkg/src/modules/alpha/zzprobe/stray.ts"
+          },
+          "path": "^pkg/src/modules/([^/]+)/"
+        }
+      ],
+      "folders": [
+        {
+          "name": "modules-module/layout",
+          "message": "This folder does not admit that file.",
+          "probe": {
+            "path": "pkg/src/modules/alpha/zzprobe-stray.ts"
+          },
+          "folder": "^pkg/src/modules/([^/]+)$",
+          "files": []
+        },
+        {
+          "name": "modules-module/domain/{subdomain}/layout",
+          "message": "This folder does not admit that file.",
+          "probe": {
+            "path": "pkg/src/modules/alpha/domain/beta/zzprobe-stray.ts"
+          },
+          "folder": "^pkg/src/modules/([^/]+)/domain/([^/]+)$",
+          "files": [
+            "^[^/]*\\.root\\.ts$",
+            "^[^/]*\\.id\\.ts$"
+          ]
+        }
+      ],
+      "parity": [],
+      "naming": [
+        {
+          "name": "modules-module/naming-folder",
+          "message": "This folder's name is kebab-case here — lowercase words joined by hyphens.",
+          "probe": {
+            "path": "pkg/src/modules/zzProbeStray/zzprobe.ts"
+          },
+          "file": [
+            "^pkg/src/modules/([^/]+)/"
+          ],
+          "subject": 1,
+          "convention": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+        },
+        {
+          "name": "modules-module/naming",
+          "message": "The concept name in front of the stereotype is kebab-case here — lowercase words joined by hyphens.",
+          "probe": {
+            "path": "pkg/src/modules/alpha/zzProbeStray.ts"
+          },
+          "file": [
+            "^pkg/src/modules/([^/]+)/([^/.]+)[^/]*$"
+          ],
+          "subject": 2,
+          "convention": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+        },
+        {
+          "name": "modules-module/domain/{subdomain}/naming-folder",
+          "message": "This folder's name is kebab-case here — lowercase words joined by hyphens.",
+          "probe": {
+            "path": "pkg/src/modules/alpha/domain/zzProbeStray/zzprobe.ts"
+          },
+          "file": [
+            "^pkg/src/modules/([^/]+)/domain/([^/]+)/"
+          ],
+          "subject": 2,
+          "convention": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+        },
+        {
+          "name": "modules-module/domain/{subdomain}/naming",
+          "message": "The concept name in front of the stereotype is kebab-case here — lowercase words joined by hyphens.",
+          "probe": {
+            "path": "pkg/src/modules/alpha/domain/beta/zzProbeStray.ts"
+          },
+          "file": [
+            "^pkg/src/modules/([^/]+)/domain/([^/]+)/([^/.]+)[^/]*$"
+          ],
+          "subject": 3,
+          "convention": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+        },
+        {
+          "name": "modules-module/domain/{subdomain}/*.root.ts/naming",
+          "message": "A file here is named after its folder, so its concept name is the folder's own.",
+          "probe": {
+            "path": "pkg/src/modules/alpha/domain/beta/zz.root.ts"
+          },
+          "file": [
+            "^pkg/src/modules/([^/]+)/domain/([^/]+)/([^/]*)\\.root\\.ts$"
+          ],
+          "subject": 3,
+          "sameAs": 2
+        }
+      ]
+    },
+    "refusals": []
+  },
+  "probeFacts": []
+}

@@ -1,0 +1,31 @@
+{
+  "files": [
+    "architecture.json"
+  ],
+  "error": "architecture.json: these rules do not report their own probe, so they enforce nothing: no-factories — probe parsed by typescript, selected by the scope \"\". Fix the rule or its probe — a rule that cannot flag a violation it was written for is worse than no rule. A probe with a source snippet fails when the parser reads no site of that name out of it; `architecture facts` shows what the parser reads.",
+  "probeFacts": [
+    {
+      "file": "packages/zzprobe/anywhere.ts",
+      "source": "import makeBus from \"pkg\";",
+      "facts": {
+        "specifiers": [
+          "pkg"
+        ],
+        "bindings": [
+          [
+            "pkg",
+            [
+              {
+                "symbol": "default",
+                "kind": "default",
+                "local": "makeBus"
+              }
+            ]
+          ]
+        ],
+        "memberSites": [],
+        "exportSites": []
+      }
+    }
+  ]
+}

@@ -1,0 +1,5 @@
+{
+  "load": {
+    "thrown": "campaign \"bad\" phase \"b\" grows \"shims\", which is not in window there; the entry would never apply."
+  }
+}

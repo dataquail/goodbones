@@ -1,0 +1,54 @@
+{
+  "load": {
+    "ok": true
+  },
+  "lowered": [
+    {
+      "name": "campaign/bad",
+      "id": "bad",
+      "scope": [
+        "^src(/.*)?"
+      ],
+      "extensions": [],
+      "perimeter": {
+        "kind": "marker",
+        "marker": [
+          "^src/[^/]*/context\\.ts$"
+        ]
+      },
+      "phases": [],
+      "objectives": [
+        {
+          "name": "campaign/bad/port-it",
+          "id": "port-it",
+          "campaign": "bad",
+          "message": "port-it (bad)",
+          "holdout": "file",
+          "match": {
+            "path": {
+              "file": [
+                "\\.js$"
+              ]
+            }
+          },
+          "probes": {
+            "fires": [
+              {
+                "path": "src/legacy/util.js"
+              }
+            ],
+            "ignores": [
+              {
+                "path": "src/main.ts"
+              }
+            ]
+          }
+        }
+      ],
+      "onComplete": "keep"
+    }
+  ],
+  "evaluation": {
+    "thrown": "the sector marker src/x/context.ts does not read: Error: the `sector` object's braces do not balance"
+  }
+}

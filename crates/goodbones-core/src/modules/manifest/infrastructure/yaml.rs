@@ -1465,4 +1465,21 @@ mod tests {
             Some(at(5, 1))
         );
     }
+
+    #[test]
+    fn locates_through_an_alias_the_node_it_names() {
+        let document = parse_yaml(
+            "defs:\n  rule: &rule\n    subject: calls\ntree:\n  src/:\n    members:\n      - *rule\n",
+        )
+        .unwrap();
+        assert_eq!(
+            (document.locate)(&manifest_path![
+                "tree", "src/", "members", 0usize, "subject"
+            ]),
+            Some(at(3, 5))
+        );
+        // One that is a key's value, too.
+        let document = parse_yaml("a: &a\n  b: 1\nc: *a\n").unwrap();
+        assert_eq!((document.locate)(&manifest_path!["c", "b"]), Some(at(2, 3)));
+    }
 }

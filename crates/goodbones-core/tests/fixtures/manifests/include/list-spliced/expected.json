@@ -1,0 +1,187 @@
+{
+  "files": [
+    "architecture.yaml",
+    "a.yaml",
+    "b.yaml"
+  ],
+  "config": {
+    "resolve": {
+      "scopes": [
+        {
+          "files": "^src/",
+          "language": "typescript"
+        }
+      ]
+    },
+    "exports": [
+      {
+        "name": "first",
+        "message": "m",
+        "module": "src/a/**",
+        "symbols": [
+          "a"
+        ]
+      },
+      {
+        "name": "a-1",
+        "message": "m",
+        "module": "src/b/**",
+        "symbols": [
+          "b"
+        ]
+      },
+      {
+        "name": "b",
+        "message": "m",
+        "module": "src/e/**",
+        "symbols": [
+          "e"
+        ]
+      },
+      {
+        "name": "a-3",
+        "message": "m",
+        "module": "src/c/**",
+        "symbols": [
+          "c"
+        ]
+      },
+      {
+        "name": "last",
+        "message": "m",
+        "module": "src/d/**",
+        "symbols": [
+          "d"
+        ]
+      }
+    ],
+    "tree": {
+      "src/": {
+        "layout": "open",
+        "children": {}
+      }
+    }
+  },
+  "notices": [],
+  "lowered": {
+    "imports": [],
+    "exports": [
+      {
+        "name": "first",
+        "message": "m",
+        "probe": {
+          "from": "packages/zzprobe/anywhere",
+          "to": "src/a/deep",
+          "symbol": "a",
+          "kind": "named"
+        },
+        "from": "",
+        "to": [
+          "^src/a(/.*)?"
+        ],
+        "symbols": [
+          "a"
+        ]
+      },
+      {
+        "name": "a-1",
+        "message": "m",
+        "probe": {
+          "from": "packages/zzprobe/anywhere",
+          "to": "src/b/deep",
+          "symbol": "b",
+          "kind": "named"
+        },
+        "from": "",
+        "to": [
+          "^src/b(/.*)?"
+        ],
+        "symbols": [
+          "b"
+        ]
+      },
+      {
+        "name": "b",
+        "message": "m",
+        "probe": {
+          "from": "packages/zzprobe/anywhere",
+          "to": "src/e/deep",
+          "symbol": "e",
+          "kind": "named"
+        },
+        "from": "",
+        "to": [
+          "^src/e(/.*)?"
+        ],
+        "symbols": [
+          "e"
+        ]
+      },
+      {
+        "name": "a-3",
+        "message": "m",
+        "probe": {
+          "from": "packages/zzprobe/anywhere",
+          "to": "src/c/deep",
+          "symbol": "c",
+          "kind": "named"
+        },
+        "from": "",
+        "to": [
+          "^src/c(/.*)?"
+        ],
+        "symbols": [
+          "c"
+        ]
+      },
+      {
+        "name": "last",
+        "message": "m",
+        "probe": {
+          "from": "packages/zzprobe/anywhere",
+          "to": "src/d/deep",
+          "symbol": "d",
+          "kind": "named"
+        },
+        "from": "",
+        "to": [
+          "^src/d(/.*)?"
+        ],
+        "symbols": [
+          "d"
+        ]
+      }
+    ],
+    "members": [],
+    "surface": [],
+    "graph": {
+      "cycles": [],
+      "orphans": [],
+      "reach": []
+    },
+    "adoption": {
+      "unrestricted": [],
+      "partial": []
+    },
+    "structure": {
+      "roots": [],
+      "folders": [
+        {
+          "name": "src/layout",
+          "message": "This folder does not admit that file.",
+          "probe": {
+            "path": "src/zzprobe-stray.ts"
+          },
+          "folder": "^src$",
+          "files": [
+            "^.*$"
+          ]
+        }
+      ],
+      "parity": [],
+      "naming": []
+    },
+    "refusals": []
+  },
+  "probeFacts": []
+}

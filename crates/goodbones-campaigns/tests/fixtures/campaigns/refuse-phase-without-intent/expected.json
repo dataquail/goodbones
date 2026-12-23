@@ -1,0 +1,5 @@
+{
+  "load": {
+    "thrown": "campaign \"bad\" phase \"a\" names no objective and states no `intent`. An open phase is a stated intent; a defined one names at least one objective (or is attested)."
+  }
+}

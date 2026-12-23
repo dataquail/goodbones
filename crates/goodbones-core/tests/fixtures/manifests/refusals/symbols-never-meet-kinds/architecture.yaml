@@ -1,0 +1,7 @@
+resolve:
+  scopes:
+    - files: "^src/"
+      language: typescript
+exports:
+  - { name: contradiction, message: m, module: "src/lib/**", symbols: [makeBus], kinds: [default] }
+tree: {}

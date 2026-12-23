@@ -1,0 +1,7 @@
+{
+  "files": [
+    "architecture.yaml"
+  ],
+  "error": "architecture.yaml: the manifest does not expand:\n  architecture.yaml:6:3  tree[\"src/\"]: `use: \"c\"` names no entry in `defs` — the manifest defines none.",
+  "probeFacts": []
+}

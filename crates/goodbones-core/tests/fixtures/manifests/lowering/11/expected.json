@@ -1,0 +1,121 @@
+{
+  "files": [
+    "architecture.json"
+  ],
+  "config": {
+    "resolve": {
+      "scopes": [
+        {
+          "files": "",
+          "language": "typescript",
+          "options": {
+            "tsconfig": "tsconfig.json"
+          }
+        }
+      ],
+      "unresolved": "off"
+    },
+    "aliases": {
+      "@": "pkg/src"
+    },
+    "tree": {
+      "@/modules/{module}/": {
+        "imports": {
+          "unrestricted": true
+        },
+        "importedBy": {
+          "message": "A module is private except through its barrel.",
+          "allow": [
+            "@/modules/**"
+          ],
+          "matchNot": [
+            "index.ts"
+          ]
+        },
+        "children": {
+          "index.ts": {},
+          "commands/": {
+            "children": {
+              "*.handler.ts": {}
+            }
+          }
+        }
+      }
+    }
+  },
+  "notices": [],
+  "lowered": {
+    "imports": [
+      {
+        "name": "modules-module/imported-by",
+        "message": "A module is private except through its barrel.",
+        "probe": {
+          "from": "packages/zzprobe/outsider.ts",
+          "to": "pkg/src/modules/alpha/zzprobe.ts"
+        },
+        "from": "",
+        "fromNot": [
+          "^pkg/src/modules(/.*)?"
+        ],
+        "to": "^pkg/src/modules/([^/]+)/",
+        "toNot": [
+          "^pkg/src/modules/([^/]+)/index\\.ts$"
+        ]
+      }
+    ],
+    "exports": [],
+    "members": [],
+    "surface": [],
+    "graph": {
+      "cycles": [],
+      "orphans": [],
+      "reach": []
+    },
+    "adoption": {
+      "unrestricted": [
+        "modules-module"
+      ],
+      "partial": []
+    },
+    "structure": {
+      "roots": [
+        {
+          "name": "@/modules/{module}/taxonomy",
+          "message": "This folder is not part of the taxonomy. Declare it in the manifest deliberately, or move the file into the folder that owns it.",
+          "probe": {
+            "path": "pkg/src/modules/alpha/zzprobe/stray.ts"
+          },
+          "path": "^pkg/src/modules/([^/]+)/"
+        }
+      ],
+      "folders": [
+        {
+          "name": "modules-module/layout",
+          "message": "This folder does not admit that file.",
+          "probe": {
+            "path": "pkg/src/modules/alpha/zzprobe-stray.ts"
+          },
+          "folder": "^pkg/src/modules/([^/]+)$",
+          "files": [
+            "^index\\.ts$"
+          ]
+        },
+        {
+          "name": "modules-module/commands/layout",
+          "message": "This folder does not admit that file.",
+          "probe": {
+            "path": "pkg/src/modules/alpha/commands/zzprobe-stray.ts"
+          },
+          "folder": "^pkg/src/modules/([^/]+)/commands$",
+          "files": [
+            "^[^/]*\\.handler\\.ts$"
+          ]
+        }
+      ],
+      "parity": [],
+      "naming": []
+    },
+    "refusals": []
+  },
+  "probeFacts": []
+}

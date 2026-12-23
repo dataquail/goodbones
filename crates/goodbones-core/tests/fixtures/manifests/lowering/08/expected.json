@@ -1,0 +1,87 @@
+{
+  "files": [
+    "architecture.json"
+  ],
+  "config": {
+    "resolve": {
+      "scopes": [
+        {
+          "files": "",
+          "language": "typescript",
+          "options": {
+            "tsconfig": "tsconfig.json"
+          }
+        }
+      ],
+      "unresolved": "off"
+    },
+    "aliases": {
+      "@": "pkg/src"
+    },
+    "tree": {
+      "@/interface/": {
+        "children": {
+          "http/ | cli/": {
+            "children": {
+              "index.ts": {}
+            }
+          }
+        }
+      }
+    }
+  },
+  "notices": [],
+  "lowered": {
+    "imports": [],
+    "exports": [],
+    "members": [],
+    "surface": [],
+    "graph": {
+      "cycles": [],
+      "orphans": [],
+      "reach": []
+    },
+    "adoption": {
+      "unrestricted": [],
+      "partial": []
+    },
+    "structure": {
+      "roots": [
+        {
+          "name": "@/interface/taxonomy",
+          "message": "This folder is not part of the taxonomy. Declare it in the manifest deliberately, or move the file into the folder that owns it.",
+          "probe": {
+            "path": "pkg/src/interface/zzprobe/stray.ts"
+          },
+          "path": "^pkg/src/interface/"
+        }
+      ],
+      "folders": [
+        {
+          "name": "interface/layout",
+          "message": "This folder does not admit that file.",
+          "probe": {
+            "path": "pkg/src/interface/zzprobe-stray.ts"
+          },
+          "folder": "^pkg/src/interface$",
+          "files": []
+        },
+        {
+          "name": "interface/http/layout",
+          "message": "This folder does not admit that file.",
+          "probe": {
+            "path": "pkg/src/interface/http/zzprobe-stray.ts"
+          },
+          "folder": "^pkg/src/interface/(?:http|cli)$",
+          "files": [
+            "^index\\.ts$"
+          ]
+        }
+      ],
+      "parity": [],
+      "naming": []
+    },
+    "refusals": []
+  },
+  "probeFacts": []
+}

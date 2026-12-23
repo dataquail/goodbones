@@ -1,0 +1,5 @@
+{
+  "error": "architecture.yaml: the manifest does not include:\n  src/node.yaml:2:3  children[\"x/\"]: `include: \"missing.yaml\"` names a file that does not exist (looked for src/missing.yaml, relative to src/node.yaml).",
+  "thrown": "ConfigInvalid",
+  "probeFacts": []
+}

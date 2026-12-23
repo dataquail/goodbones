@@ -2178,6 +2178,312 @@
   }
  },
  {
+  "name": "an objective with its own onAhead",
+  "now": "2026-09-01T00:00:00.000Z",
+  "roots": [
+   "src"
+  ],
+  "files": {
+   "tsconfig.json": "{}\n",
+   "architecture.yaml": "resolve:\n  scopes: [{ files: \"^src/\", language: typescript, options: { tsconfig: tsconfig.json } }]\ntree:\n  \"src/\": { layout: open, children: {} }\ncampaigns:\n  port:\n    why: \"Two languages.\"\n    how: \"Port one file at a time.\"\n    scope: [\"src/**\"]\n    onAhead: ratchet\n    phases:\n      - { id: fenced, intent: \"Fenced off.\", attested: true, onTouch: advise }\n      - { id: ported, objectives: [port-it, no-todo], onTouch: paydown }\n    objectives:\n      port-it:\n        holdout: file\n        onAhead: ignore\n        match: { path: { file: \"\\\\.old\\\\.ts$\" } }\n        probes: { fires: [{ path: src/x.old.ts }], ignores: [{ path: src/x.ts }] }\n      no-todo:\n        holdout: file\n        match: { content: { regex: TODO } }\n        probes: { fires: [{ path: src/x.ts, source: \"// TODO\" }], ignores: [{ path: src/x.ts, source: \"\" }] }\n",
+   "src/a.old.ts": "export const a = 1;\n",
+   "src/b.ts": "// TODO\nexport const b = 1;\n"
+  },
+  "status": 0,
+  "stdout": "wrote site: 2 files, 1 campaigns. Serve it from the root of a host.\n",
+  "stderr": "",
+  "documents": {
+   "atlas": {
+    "version": 1,
+    "name": "repo",
+    "generatedAt": "2026-09-01T00:00:00.000Z",
+    "roots": [
+     "src"
+    ],
+    "manifest": {
+     "path": "architecture.yaml",
+     "files": [
+      {
+       "path": "architecture.yaml",
+       "text": "resolve:\n  scopes: [{ files: \"^src/\", language: typescript, options: { tsconfig: tsconfig.json } }]\ntree:\n  \"src/\": { layout: open, children: {} }\ncampaigns:\n  port:\n    why: \"Two languages.\"\n    how: \"Port one file at a time.\"\n    scope: [\"src/**\"]\n    onAhead: ratchet\n    phases:\n      - { id: fenced, intent: \"Fenced off.\", attested: true, onTouch: advise }\n      - { id: ported, objectives: [port-it, no-todo], onTouch: paydown }\n    objectives:\n      port-it:\n        holdout: file\n        onAhead: ignore\n        match: { path: { file: \"\\\\.old\\\\.ts$\" } }\n        probes: { fires: [{ path: src/x.old.ts }], ignores: [{ path: src/x.ts }] }\n      no-todo:\n        holdout: file\n        match: { content: { regex: TODO } }\n        probes: { fires: [{ path: src/x.ts, source: \"// TODO\" }], ignores: [{ path: src/x.ts, source: \"\" }] }\n"
+      }
+     ],
+     "aliases": {},
+     "nodes": [
+      {
+       "id": "src",
+       "key": "src/",
+       "path": "src/",
+       "parent": null,
+       "depth": 0,
+       "folder": true,
+       "message": null,
+       "layout": "open",
+       "partial": false,
+       "position": {
+        "file": "architecture.yaml",
+        "line": 4,
+        "column": 3
+       },
+       "imports": null,
+       "importedBy": null,
+       "members": [],
+       "surface": [],
+       "requires": [],
+       "children": [],
+       "rules": [
+        "src/layout"
+       ],
+       "files": 2
+      }
+     ],
+     "rules": []
+    },
+    "files": [
+     {
+      "path": "src/a.old.ts",
+      "name": "a.old.ts",
+      "folder": "src",
+      "walked": true,
+      "node": "src",
+      "chain": [
+       "src"
+      ],
+      "importRules": [],
+      "requires": [],
+      "externals": [],
+      "builtins": [],
+      "violations": 0
+     },
+     {
+      "path": "src/b.ts",
+      "name": "b.ts",
+      "folder": "src",
+      "walked": true,
+      "node": "src",
+      "chain": [
+       "src"
+      ],
+      "importRules": [],
+      "requires": [],
+      "externals": [],
+      "builtins": [],
+      "violations": 0
+     }
+    ],
+    "folders": [
+     {
+      "path": "src",
+      "name": "src",
+      "parent": null,
+      "depth": 0,
+      "node": "src",
+      "declares": [
+       "src"
+      ]
+     }
+    ],
+    "edges": [],
+    "violations": [],
+    "unresolved": [],
+    "cycles": 0
+   },
+   "campaigns": {
+    "version": 1,
+    "name": "repo",
+    "generatedAt": "2026-09-01T00:00:00.000Z",
+    "installed": true,
+    "ledgerDir": ".architecture-campaigns",
+    "campaigns": [
+     {
+      "id": "port",
+      "title": null,
+      "why": "Two languages.",
+      "how": "Port one file at a time.",
+      "owner": null,
+      "scope": [
+       "^src(\\/.*)?"
+      ],
+      "perimeter": null,
+      "staleAfterDays": null,
+      "onComplete": "keep",
+      "position": {
+       "file": "architecture.yaml",
+       "line": 6,
+       "column": 3
+      },
+      "count": 0,
+      "progress": 0,
+      "steps": 2,
+      "stalled": false,
+      "complete": true,
+      "ledgered": false,
+      "missingLedger": false,
+      "arithmetic": true,
+      "phases": [
+       {
+        "id": "fenced",
+        "index": 0,
+        "defined": true,
+        "intent": "Fenced off.",
+        "attested": true,
+        "objectives": [],
+        "onTouch": "advise",
+        "grows": [],
+        "sectors": 1,
+        "concessions": 0,
+        "position": {
+         "file": "architecture.yaml",
+         "line": 12,
+         "column": 9
+        }
+       },
+       {
+        "id": "ported",
+        "index": 1,
+        "defined": true,
+        "intent": null,
+        "attested": false,
+        "objectives": [
+         "port-it",
+         "no-todo"
+        ],
+        "onTouch": "paydown",
+        "grows": [],
+        "sectors": 0,
+        "concessions": 0,
+        "position": {
+         "file": "architecture.yaml",
+         "line": 13,
+         "column": 9
+        }
+       }
+      ],
+      "objectives": [
+       {
+        "id": "port-it",
+        "message": "Port one file at a time.",
+        "intent": null,
+        "holdout": "file",
+        "phase": "ported",
+        "prerequisite": false,
+        "waiting": [],
+        "position": {
+         "file": "architecture.yaml",
+         "line": 15,
+         "column": 7
+        },
+        "count": 0,
+        "initial": 0,
+        "allowed": 0,
+        "cleared": 0,
+        "closed": 0,
+        "progress": null,
+        "lastCleared": null,
+        "concessions": 0,
+        "complete": true,
+        "ledgered": false,
+        "measure": null,
+        "sectors": []
+       },
+       {
+        "id": "no-todo",
+        "message": "Port one file at a time.",
+        "intent": null,
+        "holdout": "file",
+        "phase": "ported",
+        "prerequisite": false,
+        "waiting": [],
+        "position": {
+         "file": "architecture.yaml",
+         "line": 20,
+         "column": 7
+        },
+        "count": 0,
+        "initial": 0,
+        "allowed": 0,
+        "cleared": 0,
+        "closed": 0,
+        "progress": null,
+        "lastCleared": null,
+        "concessions": 0,
+        "complete": true,
+        "ledgered": false,
+        "measure": null,
+        "sectors": []
+       }
+      ],
+      "sectors": [
+       {
+        "name": "scope",
+        "legacy": false,
+        "shared": false,
+        "phase": 0,
+        "phaseId": "fenced",
+        "done": false,
+        "reached": null,
+        "since": null,
+        "roots": [
+         ""
+        ],
+        "marker": null,
+        "files": [
+         "src/a.old.ts",
+         "src/b.ts"
+        ],
+        "residue": {},
+        "counts": {
+         "port-it": 1,
+         "no-todo": 1
+        },
+        "values": {},
+        "ladder": 0,
+        "stalled": false,
+        "attested": [],
+        "notes": [],
+        "hits": [
+         {
+          "objective": "port-it",
+          "file": "src/a.old.ts",
+          "subject": null,
+          "line": null,
+          "entry": "src/a.old.ts",
+          "message": "Port one file at a time."
+         },
+         {
+          "objective": "no-todo",
+          "file": "src/b.ts",
+          "subject": null,
+          "line": null,
+          "entry": "src/b.ts",
+          "message": "Port one file at a time."
+         }
+        ]
+       }
+      ],
+      "legacy": {
+       "files": 0,
+       "holdouts": 0
+      },
+      "shared": null,
+      "drift": [],
+      "plan": {
+       "refined": [],
+       "changed": [],
+       "unreceipted": []
+      }
+     }
+    ],
+    "nudge": null
+   },
+   "status": {
+    "name": "repo",
+    "generatedAt": "2026-09-01T00:00:00.000Z",
+    "live": false
+   }
+  }
+ },
+ {
   "name": "a root inside another",
   "now": "2026-09-01T00:00:00.000Z",
   "roots": [

@@ -1,0 +1,7 @@
+{
+  "files": [
+    "architecture.json"
+  ],
+  "error": "architecture.json: resolve scope \"^svc/\" names the language \"go\", and no language pack by that name is loaded (loaded: typescript).",
+  "probeFacts": []
+}

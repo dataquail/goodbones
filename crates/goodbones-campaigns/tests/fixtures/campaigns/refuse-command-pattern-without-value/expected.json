@@ -1,0 +1,5 @@
+{
+  "load": {
+    "thrown": "campaign \"bad\" (size) has a `pattern` with no named group `value` to read the number from."
+  }
+}

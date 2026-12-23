@@ -1,0 +1,24 @@
+resolve:
+  scopes:
+    - files: "^src/"
+      language: typescript
+defs:
+  calls: { subject: calls, message: "no fs", match: "use[A-Z]*" }
+  surface: { message: "No default exports.", kinds: [default] }
+  export: { name: no-bus, message: m, module: "src/bus/**", symbols: [makeBus] }
+  deny: { match: "src/other/**", message: d }
+  cycle: { name: no-cycles, message: m, within: "src/**" }
+  floor: { allow: ["node:**"] }
+  imports: { message: m, use: floor }
+  node: { layout: open, children: {}, imports: { use: imports } }
+exports: [{ use: export }]
+graph: { cycles: [{ use: cycle }] }
+tree:
+  "src/":
+    layout: open
+    members: [{ use: calls, message: louder, match: "get[A-Z]*" }, { use: calls }]
+    surface: [{ use: surface }]
+    imports: { message: m, allow: ["src/**"], deny: [{ use: deny }] }
+    children:
+      "a/": { use: node }
+      "b/": { use: node, imports: { use: imports, message: b, allow: ["src/b/**"] } }

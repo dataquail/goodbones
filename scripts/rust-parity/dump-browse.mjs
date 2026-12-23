@@ -180,6 +180,41 @@ const overlapping = [
   ["a root given twice", ["src", "src"]],
 ].map(([name, roots]) => ({ ...everyNode, name, roots }));
 
+// Only the nudge weighs work done ahead of the plan, and a phase's own word on a touch, but the page loads the same manifest.
+const ahead = {
+  name: "an objective with its own onAhead",
+  roots: ["src"],
+  files: {
+    "tsconfig.json": "{}\n",
+    "architecture.yaml": `resolve:
+  scopes: [{ files: "^src/", language: typescript, options: { tsconfig: tsconfig.json } }]
+tree:
+  "src/": { layout: open, children: {} }
+campaigns:
+  port:
+    why: "Two languages."
+    how: "Port one file at a time."
+    scope: ["src/**"]
+    onAhead: ratchet
+    phases:
+      - { id: fenced, intent: "Fenced off.", attested: true, onTouch: advise }
+      - { id: ported, objectives: [port-it, no-todo], onTouch: paydown }
+    objectives:
+      port-it:
+        holdout: file
+        onAhead: ignore
+        match: { path: { file: "\\\\.old\\\\.ts$" } }
+        probes: { fires: [{ path: src/x.old.ts }], ignores: [{ path: src/x.ts }] }
+      no-todo:
+        holdout: file
+        match: { content: { regex: TODO } }
+        probes: { fires: [{ path: src/x.ts, source: "// TODO" }], ignores: [{ path: src/x.ts, source: "" }] }
+`,
+    "src/a.old.ts": "export const a = 1;\n",
+    "src/b.ts": "// TODO\nexport const b = 1;\n",
+  },
+};
+
 const LEDGER = ".architecture-campaigns/legacy-to-modern/out-of-legacy.json";
 
 const unreadable = [
@@ -216,7 +251,7 @@ const running = [
   return { name: `${name}, ${what}`, now: states[last].now, roots: ["src"], files };
 });
 
-const scenarios = [everyFamily, everyNode, ...overlapping, ...unreadable, ...running].map(
+const scenarios = [everyFamily, everyNode, ahead, ...overlapping, ...unreadable, ...running].map(
   ({ name, now = NOW, roots, files }) => {
     // The page names a repository by its folder, so the folder's name is fixed.
     const above = realpathSync(mkdtempSync(path.join(tmpdir(), "goodbones-browse-")));

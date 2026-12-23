@@ -1,0 +1,5 @@
+{
+  "error": "naming rule \"modules-module/naming-folder\" states /.*/, which admits every name this compiler can think of. A convention nothing can violate is a rule that never reports.",
+  "thrown": "Error",
+  "probeFacts": []
+}

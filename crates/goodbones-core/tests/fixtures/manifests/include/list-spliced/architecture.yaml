@@ -1,0 +1,10 @@
+resolve:
+  scopes:
+    - files: "^src/"
+      language: typescript
+exports:
+  - { name: first, message: m, module: "src/a/**", symbols: [a] }
+  - include: a.yaml
+  - { name: last, message: m, module: "src/d/**", symbols: [d] }
+tree:
+  "src/": { layout: open, children: {} }

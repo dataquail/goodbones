@@ -1,0 +1,1 @@
+interface A { a(): void } interface B extends A { b(): void }

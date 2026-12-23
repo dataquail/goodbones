@@ -1,0 +1,129 @@
+{
+  "files": [
+    "architecture.json"
+  ],
+  "config": {
+    "resolve": {
+      "scopes": [
+        {
+          "files": "",
+          "language": "typescript",
+          "options": {
+            "tsconfig": "tsconfig.json"
+          }
+        }
+      ],
+      "unresolved": "off"
+    },
+    "aliases": {
+      "@": "pkg/src"
+    },
+    "tree": {
+      "@/modules/{module}/": {
+        "imports": {
+          "deny": [
+            {
+              "match": "@/platform/**/*-live.ts",
+              "message": "Lives are wired at a root."
+            }
+          ],
+          "unrestricted": true
+        },
+        "children": {
+          "infrastructure/": {
+            "imports": {
+              "deny": [
+                {
+                  "match": "@/modules/*/interface/**",
+                  "message": "No infrastructure to interface."
+                }
+              ],
+              "unrestricted": true
+            },
+            "children": {
+              "*.repository-live.ts": {}
+            }
+          }
+        }
+      }
+    }
+  },
+  "notices": [],
+  "lowered": {
+    "imports": [
+      {
+        "name": "modules-module/infrastructure/deny-0",
+        "message": "No infrastructure to interface.",
+        "probe": {
+          "from": "pkg/src/modules/alpha/infrastructure/zzprobe.ts",
+          "to": "pkg/src/modules/zz/interface/deep"
+        },
+        "from": "^pkg/src/modules/([^/]+)/infrastructure/",
+        "to": "^pkg/src/modules/[^/]*/interface(/.*)?"
+      },
+      {
+        "name": "modules-module/deny-0",
+        "message": "Lives are wired at a root.",
+        "probe": {
+          "from": "pkg/src/modules/alpha/zzprobe.ts",
+          "to": "pkg/src/platform/deep/zz-live.ts"
+        },
+        "from": "^pkg/src/modules/([^/]+)/",
+        "to": "^pkg/src/platform/.*/[^/]*-live\\.ts"
+      }
+    ],
+    "exports": [],
+    "members": [],
+    "surface": [],
+    "graph": {
+      "cycles": [],
+      "orphans": [],
+      "reach": []
+    },
+    "adoption": {
+      "unrestricted": [
+        "modules-module",
+        "modules-module/infrastructure"
+      ],
+      "partial": []
+    },
+    "structure": {
+      "roots": [
+        {
+          "name": "@/modules/{module}/taxonomy",
+          "message": "This folder is not part of the taxonomy. Declare it in the manifest deliberately, or move the file into the folder that owns it.",
+          "probe": {
+            "path": "pkg/src/modules/alpha/zzprobe/stray.ts"
+          },
+          "path": "^pkg/src/modules/([^/]+)/"
+        }
+      ],
+      "folders": [
+        {
+          "name": "modules-module/layout",
+          "message": "This folder does not admit that file.",
+          "probe": {
+            "path": "pkg/src/modules/alpha/zzprobe-stray.ts"
+          },
+          "folder": "^pkg/src/modules/([^/]+)$",
+          "files": []
+        },
+        {
+          "name": "modules-module/infrastructure/layout",
+          "message": "This folder does not admit that file.",
+          "probe": {
+            "path": "pkg/src/modules/alpha/infrastructure/zzprobe-stray.ts"
+          },
+          "folder": "^pkg/src/modules/([^/]+)/infrastructure$",
+          "files": [
+            "^[^/]*\\.repository-live\\.ts$"
+          ]
+        }
+      ],
+      "parity": [],
+      "naming": []
+    },
+    "refusals": []
+  },
+  "probeFacts": []
+}

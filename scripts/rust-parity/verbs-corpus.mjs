@@ -51,6 +51,9 @@ const IDENTITY = {
 const CACHE = "node_modules/.cache";
 const UNSEEN = new Set([".git", "node_modules"]);
 
+// `infer` dates what it writes by the machine's clock.
+const undated = (text) => text.replace(/(?<= on\s+)\d{4}-\d\d-\d\d/gu, "<today>");
+
 const treeOf = (root, under = "") =>
   Object.fromEntries(
     readdirSync(path.join(root, under), { withFileTypes: true })
@@ -60,7 +63,7 @@ const treeOf = (root, under = "") =>
         const at = path.posix.join(under, entry.name);
         return entry.isDirectory()
           ? Object.entries(treeOf(root, at))
-          : [[at, readFileSync(path.join(root, at), "utf8")]];
+          : [[at, undated(readFileSync(path.join(root, at), "utf8"))]];
       }),
   );
 
@@ -100,7 +103,7 @@ export const scenario = (name, files, play, { refused = false } = {}) => {
 
   // The folder a base tree is laid out in is named at random, and each engine has its own inside.
   const said = (text) =>
-    text
+    undated(text)
       .replaceAll(root, "<repo>")
       .replace(/[^\s:'"`(]*\/goodbones-base-[A-Za-z0-9]+(?:\/tree\b)?/gu, "<base>");
 

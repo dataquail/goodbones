@@ -1,0 +1,60 @@
+{
+  "resolve": {
+    "scopes": [
+      {
+        "files": "",
+        "language": "typescript",
+        "options": {
+          "tsconfig": "tsconfig.json"
+        }
+      }
+    ],
+    "unresolved": "off"
+  },
+  "aliases": {
+    "@": "pkg/src"
+  },
+  "tree": {
+    "@/domain/": {
+      "imports": {
+        "message": "domain/ reaches itself and the runtime.",
+        "external": [
+          "effect",
+          "@scope/name"
+        ],
+        "allow": [
+          "@/domain/**"
+        ]
+      },
+      "children": {
+        "*.root.ts": {},
+        "pure/": {
+          "imports": {
+            "message": "no runtime here.",
+            "reset": true,
+            "allow": [
+              "@/domain/pure/**"
+            ]
+          },
+          "children": {
+            "*.ts": {}
+          }
+        },
+        "adapters/": {
+          "imports": {
+            "message": "and the driver.",
+            "external": [
+              "pg"
+            ],
+            "allow": [
+              "@/domain/**"
+            ]
+          },
+          "children": {
+            "*.ts": {}
+          }
+        }
+      }
+    }
+  }
+}

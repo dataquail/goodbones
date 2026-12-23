@@ -1,0 +1,35 @@
+{
+  "resolve": {
+    "scopes": [
+      {
+        "files": "",
+        "language": "typescript",
+        "options": {
+          "tsconfig": "tsconfig.json"
+        }
+      }
+    ],
+    "unresolved": "off"
+  },
+  "aliases": {
+    "@": "pkg/src"
+  },
+  "tree": {},
+  "graph": {
+    "cycles": [
+      {
+        "name": "c",
+        "message": "…",
+        "within": "@/**/*.ts"
+      }
+    ],
+    "reach": [
+      {
+        "name": "r",
+        "message": "…",
+        "from": "@/a/*.root.ts",
+        "to": "@/b/**"
+      }
+    ]
+  }
+}

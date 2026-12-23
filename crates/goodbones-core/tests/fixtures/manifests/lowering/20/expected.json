@@ -1,0 +1,5 @@
+{
+  "error": "\"x\" states an `imports` policy with no allowlist. If that is deliberate — the tier is not tightened yet and only its prohibitions apply — say `unrestricted: true`, so the gap is a sentence someone wrote rather than an omission nobody noticed.",
+  "thrown": "Error",
+  "probeFacts": []
+}

@@ -1,0 +1,90 @@
+{
+  "files": [
+    "architecture.json"
+  ],
+  "config": {
+    "resolve": {
+      "scopes": [
+        {
+          "files": "",
+          "language": "typescript",
+          "options": {
+            "tsconfig": "tsconfig.json"
+          }
+        }
+      ],
+      "unresolved": "off"
+    },
+    "aliases": {
+      "@": "pkg/src"
+    },
+    "tree": {
+      "@/handlers/": {
+        "layout": "open",
+        "surface": [
+          {
+            "message": "No default exports.",
+            "kinds": [
+              "default"
+            ]
+          }
+        ],
+        "children": {}
+      }
+    }
+  },
+  "notices": [],
+  "lowered": {
+    "imports": [],
+    "exports": [],
+    "members": [],
+    "surface": [
+      {
+        "name": "handlers/surface-0",
+        "message": "No default exports.",
+        "probe": {
+          "from": "pkg/src/handlers/zzprobe.ts",
+          "sites": [
+            {
+              "name": "default",
+              "kind": "default"
+            }
+          ]
+        },
+        "from": "^pkg/src/handlers/",
+        "kinds": [
+          "default"
+        ]
+      }
+    ],
+    "graph": {
+      "cycles": [],
+      "orphans": [],
+      "reach": []
+    },
+    "adoption": {
+      "unrestricted": [],
+      "partial": []
+    },
+    "structure": {
+      "roots": [],
+      "folders": [
+        {
+          "name": "handlers/layout",
+          "message": "This folder does not admit that file.",
+          "probe": {
+            "path": "pkg/src/handlers/zzprobe-stray.ts"
+          },
+          "folder": "^pkg/src/handlers$",
+          "files": [
+            "^.*$"
+          ]
+        }
+      ],
+      "parity": [],
+      "naming": []
+    },
+    "refusals": []
+  },
+  "probeFacts": []
+}

@@ -1,0 +1,46 @@
+{
+  "resolve": {
+    "scopes": [
+      {
+        "files": "",
+        "language": "typescript",
+        "options": {
+          "tsconfig": "tsconfig.json"
+        }
+      }
+    ],
+    "unresolved": "off"
+  },
+  "aliases": {
+    "@": "pkg/src"
+  },
+  "tree": {
+    "@/modules/{module}/": {
+      "imports": {
+        "unrestricted": true,
+        "deny": [
+          {
+            "match": "@/platform/**/*-live.ts",
+            "message": "Lives are wired at a root."
+          }
+        ]
+      },
+      "children": {
+        "infrastructure/": {
+          "imports": {
+            "unrestricted": true,
+            "deny": [
+              {
+                "match": "@/modules/*/interface/**",
+                "message": "No infrastructure to interface."
+              }
+            ]
+          },
+          "children": {
+            "*.repository-live.ts": {}
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,8 @@
+resolve:
+  scopes:
+    - files: "^src/"
+      language: typescript
+graph:
+  cycles:
+    - { name: broken, message: m, within: "src/[z-a]/**" }
+tree: {}

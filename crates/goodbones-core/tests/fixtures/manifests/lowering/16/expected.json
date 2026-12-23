@@ -1,0 +1,95 @@
+{
+  "files": [
+    "architecture.json"
+  ],
+  "config": {
+    "resolve": {
+      "scopes": [
+        {
+          "files": "",
+          "language": "typescript",
+          "options": {
+            "tsconfig": "tsconfig.json"
+          }
+        }
+      ],
+      "unresolved": "off"
+    },
+    "aliases": {
+      "@": "pkg/src"
+    },
+    "tree": {
+      "@/modules/{module}/": {
+        "children": {
+          "*.root-ops.ts": {
+            "importedBy": {
+              "message": "Private to command handlers.",
+              "allow": [
+                "@/modules/*/commands/**"
+              ]
+            }
+          }
+        }
+      }
+    }
+  },
+  "notices": [],
+  "lowered": {
+    "imports": [
+      {
+        "name": "modules-module/*.root-ops.ts/imported-by",
+        "message": "Private to command handlers.",
+        "probe": {
+          "from": "packages/zzprobe/outsider.ts",
+          "to": "pkg/src/modules/alpha/zz.root-ops.ts"
+        },
+        "from": "",
+        "fromNot": [
+          "^pkg/src/modules/[^/]*/commands(/.*)?"
+        ],
+        "to": "^pkg/src/modules/([^/]+)/[^/]*\\.root-ops\\.ts$"
+      }
+    ],
+    "exports": [],
+    "members": [],
+    "surface": [],
+    "graph": {
+      "cycles": [],
+      "orphans": [],
+      "reach": []
+    },
+    "adoption": {
+      "unrestricted": [],
+      "partial": []
+    },
+    "structure": {
+      "roots": [
+        {
+          "name": "@/modules/{module}/taxonomy",
+          "message": "This folder is not part of the taxonomy. Declare it in the manifest deliberately, or move the file into the folder that owns it.",
+          "probe": {
+            "path": "pkg/src/modules/alpha/zzprobe/stray.ts"
+          },
+          "path": "^pkg/src/modules/([^/]+)/"
+        }
+      ],
+      "folders": [
+        {
+          "name": "modules-module/layout",
+          "message": "This folder does not admit that file.",
+          "probe": {
+            "path": "pkg/src/modules/alpha/zzprobe-stray.ts"
+          },
+          "folder": "^pkg/src/modules/([^/]+)$",
+          "files": [
+            "^[^/]*\\.root-ops\\.ts$"
+          ]
+        }
+      ],
+      "parity": [],
+      "naming": []
+    },
+    "refusals": []
+  },
+  "probeFacts": []
+}

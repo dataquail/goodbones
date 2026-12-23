@@ -1,0 +1,5 @@
+{
+  "load": {
+    "thrown": "campaign \"bad\" (port-it) is `over: shared`, and the campaign declares no `shared`. Name the files every sector shares, or drop `over`."
+  }
+}

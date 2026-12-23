@@ -1,0 +1,47 @@
+{
+  "resolve": {
+    "scopes": [
+      {
+        "files": "",
+        "language": "typescript",
+        "options": {
+          "tsconfig": "tsconfig.json"
+        }
+      }
+    ],
+    "unresolved": "off"
+  },
+  "aliases": {
+    "@": "pkg/src"
+  },
+  "tree": {
+    "@/modules/{module}/": {
+      "imports": {
+        "unrestricted": true,
+        "deny": [
+          {
+            "match": "@/modules/*/index.ts",
+            "matchNot": [
+              "@/modules/{module}/index.ts"
+            ],
+            "except": [
+              "@/modules/*/infrastructure/acl/**"
+            ],
+            "message": "Only an ACL adapter may name a foreign barrel."
+          }
+        ]
+      },
+      "children": {
+        "infrastructure/": {
+          "children": {
+            "acl/": {
+              "children": {
+                "*.acl-live.ts": {}
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

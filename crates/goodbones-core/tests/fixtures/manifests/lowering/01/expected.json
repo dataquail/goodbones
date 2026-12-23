@@ -1,0 +1,95 @@
+{
+  "files": [
+    "architecture.json"
+  ],
+  "config": {
+    "resolve": {
+      "scopes": [
+        {
+          "files": "",
+          "language": "typescript",
+          "options": {
+            "tsconfig": "tsconfig.json"
+          }
+        }
+      ],
+      "unresolved": "off"
+    },
+    "aliases": {
+      "@": "pkg/src"
+    },
+    "tree": {
+      "@/domain/": {
+        "children": {
+          "*.root.ts": {},
+          "*.aggregate-ops.ts | *.entity-ops.ts | *.value-object-ops.ts": {
+            "message": "Constituent ops owe a sibling test.",
+            "requires": [
+              "{base}.test.ts"
+            ]
+          }
+        }
+      }
+    }
+  },
+  "notices": [],
+  "lowered": {
+    "imports": [],
+    "exports": [],
+    "members": [],
+    "surface": [],
+    "graph": {
+      "cycles": [],
+      "orphans": [],
+      "reach": []
+    },
+    "adoption": {
+      "unrestricted": [],
+      "partial": []
+    },
+    "structure": {
+      "roots": [
+        {
+          "name": "@/domain/taxonomy",
+          "message": "This folder is not part of the taxonomy. Declare it in the manifest deliberately, or move the file into the folder that owns it.",
+          "probe": {
+            "path": "pkg/src/domain/zzprobe/stray.ts"
+          },
+          "path": "^pkg/src/domain/"
+        }
+      ],
+      "folders": [
+        {
+          "name": "domain/layout",
+          "message": "This folder does not admit that file.",
+          "probe": {
+            "path": "pkg/src/domain/zzprobe-stray.ts"
+          },
+          "folder": "^pkg/src/domain$",
+          "files": [
+            "^[^/]*\\.root\\.ts$",
+            "^[^/]*\\.aggregate-ops\\.ts$",
+            "^[^/]*\\.entity-ops\\.ts$",
+            "^[^/]*\\.value-object-ops\\.ts$"
+          ]
+        }
+      ],
+      "parity": [
+        {
+          "name": "domain/*.aggregate-ops.ts/requires",
+          "message": "Constituent ops owe a sibling test.",
+          "probe": {
+            "path": "pkg/src/domain/zz.aggregate-ops.ts"
+          },
+          "file": "^pkg/src/domain/(?:[^/]*\\.aggregate-ops\\.ts|[^/]*\\.entity-ops\\.ts|[^/]*\\.value-object-ops\\.ts)$",
+          "requires": [
+            "{base}.test.ts"
+          ]
+        }
+      ],
+      "naming": []
+    },
+    "refusals": []
+  },
+  "probeFacts": []
+}

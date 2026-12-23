@@ -1,0 +1,24 @@
+{
+  "resolve": {
+    "scopes": [
+      {
+        "files": "",
+        "language": "typescript",
+        "options": {
+          "tsconfig": "tsconfig.json"
+        }
+      }
+    ],
+    "unresolved": "off"
+  },
+  "aliases": {
+    "@": "pkg/src"
+  },
+  "tree": {},
+  "deny": [
+    {
+      "match": "@",
+      "message": "Nothing may reach the package root."
+    }
+  ]
+}

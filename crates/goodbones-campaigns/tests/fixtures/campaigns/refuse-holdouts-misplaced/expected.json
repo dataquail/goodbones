@@ -1,0 +1,5 @@
+{
+  "load": {
+    "error": "<root>/architecture.json: the manifest does not decode:\n  architecture.json:21:11  campaigns.bad.objectives[\"sector-on-match\"].holdout: a `match` objective's holdout is `file`, `declaration` or `match`\n  architecture.json:44:11  campaigns.bad.objectives[\"file-on-sector\"].holdout: a `sector` objective's holdout is the sector: write `holdout: sector`\n  architecture.json:53:11  campaigns.bad.objectives[\"no-fires\"].probes: a `match` objective carries `probes.fires`: at least one source it must report, as every rule proves it can fire\n  architecture.json:76:11  campaigns.bad.objectives[\"target-on-match\"].target: `target` belongs to a `measure` objective"
+  }
+}

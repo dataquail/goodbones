@@ -1,0 +1,173 @@
+{
+  "load": {
+    "ok": true
+  },
+  "lowered": [
+    {
+      "name": "campaign/bad",
+      "id": "bad",
+      "scope": [
+        "^src(/.*)?"
+      ],
+      "extensions": [],
+      "phases": [
+        {
+          "id": "a",
+          "objectives": [
+            "port-it"
+          ],
+          "attested": false,
+          "concessions": [],
+          "hash": "e2f5a927",
+          "definition": {
+            "id": "a",
+            "attested": false,
+            "endState": null,
+            "objectives": [
+              {
+                "id": "port-it",
+                "holdout": "file",
+                "match": {
+                  "path": {
+                    "file": [
+                      "\\.js$"
+                    ]
+                  }
+                },
+                "sector": null,
+                "until": null
+              }
+            ]
+          }
+        }
+      ],
+      "objectives": [
+        {
+          "name": "campaign/bad/port-it",
+          "id": "port-it",
+          "campaign": "bad",
+          "message": "port-it (bad)",
+          "holdout": "file",
+          "match": {
+            "path": {
+              "file": [
+                "\\.js$"
+              ]
+            }
+          },
+          "probes": {
+            "fires": [
+              {
+                "path": "src/legacy/util.js"
+              }
+            ],
+            "ignores": [
+              {
+                "path": "src/main.ts"
+              }
+            ]
+          }
+        },
+        {
+          "name": "campaign/bad/no-shim",
+          "id": "no-shim",
+          "campaign": "bad",
+          "message": "no-shim (bad)",
+          "holdout": "file",
+          "until": "a",
+          "match": {
+            "path": {
+              "file": [
+                "shim"
+              ]
+            }
+          },
+          "probes": {
+            "fires": [
+              {
+                "path": "src/shim.ts"
+              }
+            ],
+            "ignores": []
+          }
+        },
+        {
+          "name": "campaign/bad/lines",
+          "id": "lines",
+          "campaign": "bad",
+          "message": "lines (bad)",
+          "measure": {
+            "lines": true
+          },
+          "direction": "down",
+          "tolerance": 0,
+          "probes": {
+            "fires": [],
+            "ignores": []
+          }
+        }
+      ],
+      "onComplete": "keep"
+    }
+  ],
+  "campaigns": [
+    {
+      "id": "bad",
+      "files": [
+        "src/a.ts"
+      ],
+      "objectives": {
+        "port-it": {
+          "src/a.ts": {
+            "hits": [],
+            "explain": [
+              {
+                "term": "path /\\.js$/",
+                "answer": false
+              }
+            ]
+          }
+        },
+        "no-shim": {
+          "src/a.ts": {
+            "hits": [],
+            "explain": [
+              {
+                "term": "path /shim/",
+                "answer": false
+              }
+            ]
+          }
+        },
+        "lines": {
+          "src/a.ts": {
+            "measured": {
+              "of": 1,
+              "per": 0
+            }
+          }
+        }
+      },
+      "sectors": [
+        {
+          "name": "scope",
+          "roots": [
+            ""
+          ],
+          "files": [
+            "src/a.ts"
+          ],
+          "marker": null,
+          "declaration": null,
+          "unmatchedOwns": null
+        }
+      ],
+      "legacy": [],
+      "shared": [],
+      "drift": [],
+      "sectorOf": {
+        "src/a.ts": "scope"
+      }
+    }
+  ]
+}

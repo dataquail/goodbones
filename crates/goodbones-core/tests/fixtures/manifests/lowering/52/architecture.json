@@ -1,0 +1,52 @@
+{
+  "resolve": {
+    "scopes": [
+      {
+        "files": "",
+        "language": "typescript",
+        "options": {
+          "tsconfig": "tsconfig.json"
+        }
+      }
+    ],
+    "unresolved": "off"
+  },
+  "aliases": {
+    "@": "pkg/src"
+  },
+  "tree": {
+    "@/a/": {
+      "imports": {
+        "use": "shared"
+      },
+      "children": {
+        "*.ts": {}
+      }
+    },
+    "@/b/": {
+      "imports": {
+        "message": "own",
+        "allow": [
+          "@/b/**"
+        ],
+        "external": [
+          "pg"
+        ]
+      },
+      "children": {
+        "*.ts": {}
+      }
+    }
+  },
+  "defs": {
+    "shared": {
+      "message": "m",
+      "allow": [
+        "@/a/**"
+      ],
+      "external": [
+        "effect"
+      ]
+    }
+  }
+}

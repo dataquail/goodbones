@@ -1,0 +1,129 @@
+{
+  "files": [
+    "architecture.json"
+  ],
+  "config": {
+    "resolve": {
+      "scopes": [
+        {
+          "files": "",
+          "language": "typescript",
+          "options": {
+            "tsconfig": "tsconfig.json"
+          }
+        }
+      ],
+      "unresolved": "off"
+    },
+    "aliases": {
+      "@": "pkg/src"
+    },
+    "tree": {
+      "@/legacy/": {
+        "layout": "open",
+        "imports": {
+          "message": "…",
+          "unrestricted": true
+        },
+        "children": {}
+      },
+      "@/wip/": {
+        "partial": true,
+        "children": {
+          "*.ts": {}
+        }
+      },
+      "@/done/": {
+        "layout": "open",
+        "imports": {
+          "message": "…",
+          "allow": [
+            "@/done/**"
+          ]
+        },
+        "children": {}
+      }
+    }
+  },
+  "notices": [],
+  "lowered": {
+    "imports": [
+      {
+        "name": "done/imports",
+        "message": "…",
+        "probe": {
+          "from": "pkg/src/done/zzprobe.ts",
+          "to": "packages/zzprobe/nowhere.ts"
+        },
+        "from": "^pkg/src/done/",
+        "toNot": [
+          "^pkg/src/done(/.*)?"
+        ],
+        "allowances": [
+          {
+            "node": "done",
+            "kind": "allow",
+            "entry": "pkg/src/done/**",
+            "pattern": "^pkg/src/done(/.*)?"
+          }
+        ]
+      }
+    ],
+    "exports": [],
+    "members": [],
+    "surface": [],
+    "graph": {
+      "cycles": [],
+      "orphans": [],
+      "reach": []
+    },
+    "adoption": {
+      "unrestricted": [
+        "legacy"
+      ],
+      "partial": [
+        "wip"
+      ]
+    },
+    "structure": {
+      "roots": [
+        {
+          "name": "@/wip/taxonomy",
+          "message": "This folder is not part of the taxonomy. Declare it in the manifest deliberately, or move the file into the folder that owns it.",
+          "probe": {
+            "path": "pkg/src/wip/zzprobe/stray.ts"
+          },
+          "path": "^pkg/src/wip/"
+        }
+      ],
+      "folders": [
+        {
+          "name": "legacy/layout",
+          "message": "This folder does not admit that file.",
+          "probe": {
+            "path": "pkg/src/legacy/zzprobe-stray.ts"
+          },
+          "folder": "^pkg/src/legacy$",
+          "files": [
+            "^.*$"
+          ]
+        },
+        {
+          "name": "done/layout",
+          "message": "This folder does not admit that file.",
+          "probe": {
+            "path": "pkg/src/done/zzprobe-stray.ts"
+          },
+          "folder": "^pkg/src/done$",
+          "files": [
+            "^.*$"
+          ]
+        }
+      ],
+      "parity": [],
+      "naming": []
+    },
+    "refusals": []
+  },
+  "probeFacts": []
+}

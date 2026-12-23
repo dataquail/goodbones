@@ -1,0 +1,1581 @@
+[
+  {
+    "name": "every family over a small tree",
+    "steps": [
+      {
+        "files": {
+          "architecture.yaml": "resolve:\n  scopes:\n    - files: \"\"\n      language: typescript\n      options:\n        tsconfig: tsconfig.json\n  unresolved: off\nbaseline: .architecture-baseline.json\ngraph:\n  cycles:\n    - name: no-cycles\n      message: These files import each other.\n      within: lib/**\nexports:\n  - name: no-factories\n    message: A factory is built at a composition root.\n    module: lib/**\n    symbols:\n      - makeBus\ntree:\n  src/:\n    message: src/ admits a port and a view.\n    imports:\n      message: src/ may reach only itself.\n      allow:\n        - src/**\n    children:\n      \"*.repository.ts\":\n        message: A port needs its adapter.\n        requires:\n          - \"{base}-live.ts\"\n        members:\n          - message: Port method \"{name}\" is not in the vocabulary.\n            subject: members\n            declares:\n              - type\n              - interface\n            in: \"*RepositoryShape\"\n            allow:\n              - findOne\n      \"*.view.tsx\":\n        surface:\n          - message: A view exports nothing named.\n            kinds:\n              - named\n        members:\n          - message: \"`{name}` puts state in the View.\"\n            subject: calls\n            match: use[A-Z]*\n            allow:\n              - useAtomValue\n      ghost/:\n        layout: open\n        imports:\n          message: ghost/ may reach lib/.\n          allow:\n            - lib/**\n        children: {}\n",
+          "etc/forms.ts": "import whole, { a as b } from \"../lib/a.ts\";\nimport * as all from \"../lib/b.ts\";\nimport type { T } from \"nowhere\";\nexport * from \"../lib/bus.ts\";\nexport default class Forms {\n  run() {\n    all.go(whole, b);\n  }\n}\n",
+          "etc/stray.ts": "export const stray = 1;\n",
+          "lib/a.ts": "import \"./b.ts\";\nexport const a = 1;\n",
+          "lib/b.ts": "import \"./a.ts\";\nexport const b = 1;\n",
+          "lib/bus.ts": "export const makeBus = 1;\n",
+          "src/thing.repository.ts": "import { makeBus } from \"../lib/bus.ts\";\nexport type ThingRepositoryShape = { findOneById: () => void };\nexport const x = makeBus;\n",
+          "src/thing.view.tsx": "export const V = () => useState(0);\n",
+          "tsconfig.json": "{}\n"
+        },
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "check",
+          "src",
+          "lib"
+        ],
+        "status": 1,
+        "stdout": "  lib/a.ts\n      [no-cycles] These files import each other.\n  src/thing.repository.ts\n      [src/*.repository.ts/requires] A port needs its adapter.\n  src/thing.repository.ts\n      [src/*.repository.ts/members-0] Port method \"findOneById\" is not in the vocabulary.\n  src/thing.repository.ts\n      [src/imports] src/ may reach only itself.\n  src/thing.repository.ts\n      [no-factories] A factory is built at a composition root.\n  src/thing.view.tsx\n      [src/*.view.tsx/surface-0] A view exports nothing named.\n  src/thing.view.tsx\n      [src/*.view.tsx/members-0] `useState` puts state in the View.\n\n5 files, 7 violations\n",
+        "stderr": "\narchitecture violations\n",
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "check",
+          "--json",
+          "src",
+          "lib",
+          "etc"
+        ],
+        "status": 1,
+        "stdout": "{\n  \"version\": 1,\n  \"files\": 7,\n  \"outside\": 0,\n  \"roots\": [\n    \"src\",\n    \"lib\",\n    \"etc\"\n  ],\n  \"ok\": false,\n  \"manifest\": {\n    \"path\": \"architecture.yaml\",\n    \"sha256\": \"45033472b3f50b2471c408850c4656187ca22e628ad94d9f25218244c5a87781\"\n  },\n  \"violations\": [\n    {\n      \"kind\": \"graph\",\n      \"ruleName\": \"no-cycles\",\n      \"message\": \"These files import each other.\",\n      \"file\": \"lib/a.ts\",\n      \"subject\": \"lib/a.ts ↔ lib/b.ts\",\n      \"fingerprint\": \"graph|no-cycles|lib/a.ts|lib/a.ts ↔ lib/b.ts\",\n      \"baselined\": false,\n      \"ledgered\": false\n    },\n    {\n      \"kind\": \"structure\",\n      \"ruleName\": \"src/*.repository.ts/requires\",\n      \"message\": \"A port needs its adapter.\",\n      \"file\": \"src/thing.repository.ts\",\n      \"subject\": \"src/thing.repository-live.ts\",\n      \"fingerprint\": \"structure|src/*.repository.ts/requires|src/thing.repository.ts|src/thing.repository-live.ts\",\n      \"baselined\": false,\n      \"ledgered\": false\n    },\n    {\n      \"kind\": \"member\",\n      \"ruleName\": \"src/*.repository.ts/members-0\",\n      \"message\": \"Port method \\\"{name}\\\" is not in the vocabulary.\",\n      \"file\": \"src/thing.repository.ts\",\n      \"subject\": \"findOneById\",\n      \"fingerprint\": \"member|src/*.repository.ts/members-0|src/thing.repository.ts|findOneById\",\n      \"baselined\": false,\n      \"ledgered\": false\n    },\n    {\n      \"kind\": \"import\",\n      \"ruleName\": \"src/imports\",\n      \"message\": \"src/ may reach only itself.\",\n      \"file\": \"src/thing.repository.ts\",\n      \"subject\": \"lib/bus.ts\",\n      \"fingerprint\": \"import|src/imports|src/thing.repository.ts|lib/bus.ts\",\n      \"baselined\": false,\n      \"ledgered\": false\n    },\n    {\n      \"kind\": \"export\",\n      \"ruleName\": \"no-factories\",\n      \"message\": \"A factory is built at a composition root.\",\n      \"file\": \"src/thing.repository.ts\",\n      \"subject\": \"lib/bus.ts#makeBus\",\n      \"fingerprint\": \"export|no-factories|src/thing.repository.ts|lib/bus.ts#makeBus\",\n      \"baselined\": false,\n      \"ledgered\": false\n    },\n    {\n      \"kind\": \"surface\",\n      \"ruleName\": \"src/*.view.tsx/surface-0\",\n      \"message\": \"A view exports nothing named.\",\n      \"file\": \"src/thing.view.tsx\",\n      \"subject\": \"V\",\n      \"fingerprint\": \"surface|src/*.view.tsx/surface-0|src/thing.view.tsx|V\",\n      \"baselined\": false,\n      \"ledgered\": false\n    },\n    {\n      \"kind\": \"member\",\n      \"ruleName\": \"src/*.view.tsx/members-0\",\n      \"message\": \"`{name}` puts state in the View.\",\n      \"file\": \"src/thing.view.tsx\",\n      \"subject\": \"useState\",\n      \"fingerprint\": \"member|src/*.view.tsx/members-0|src/thing.view.tsx|useState\",\n      \"baselined\": false,\n      \"ledgered\": false\n    }\n  ],\n  \"unresolved\": [],\n  \"stale\": [],\n  \"coverage\": {\n    \"imports\": {\n      \"covered\": 2,\n      \"total\": 7\n    },\n    \"structure\": {\n      \"covered\": 2,\n      \"total\": 7\n    },\n    \"members\": {\n      \"covered\": 2,\n      \"total\": 7\n    },\n    \"surface\": {\n      \"covered\": 1,\n      \"total\": 7\n    },\n    \"graph\": {\n      \"covered\": 3,\n      \"total\": 7\n    }\n  },\n  \"conformance\": {\n    \"residue\": {\n      \"count\": 2\n    },\n    \"vacant\": {\n      \"count\": 1\n    },\n    \"slack\": {\n      \"count\": 1\n    },\n    \"concentration\": {\n      \"count\": 0\n    }\n  },\n  \"adoption\": {\n    \"unrestricted\": [],\n    \"partial\": []\n  },\n  \"campaigns\": []\n}\n",
+        "stderr": "\narchitecture violations\n",
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "coverage",
+          "src",
+          "lib"
+        ],
+        "status": 0,
+        "stdout": "5 files under src, lib\n\n  imports        2/5   40%  under an import allowlist\n  structure      2/5   40%  in an enumerated folder (0 in an open one, 3 in none)\n  members        2/5   40%  selected by a members rule\n  surface        1/5   20%  selected by a surface rule\n  graph          3/5   60%  in a cycles or orphans scope\n\n  unrestricted tiers: (none)\n  partial tiers:      (none)\n",
+        "stderr": "",
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "coverage",
+          "src",
+          "lib",
+          "etc"
+        ],
+        "status": 0,
+        "stdout": "7 files under src, lib, etc\n\n  imports        2/7   28%  under an import allowlist\n  structure      2/7   28%  in an enumerated folder (0 in an open one, 5 in none)\n  members        2/7   28%  selected by a members rule\n  surface        1/7   14%  selected by a surface rule\n  graph          3/7   42%  in a cycles or orphans scope\n\n  unrestricted tiers: (none)\n  partial tiers:      (none)\n",
+        "stderr": "",
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "conformance",
+          "src",
+          "lib",
+          "etc"
+        ],
+        "status": 0,
+        "stdout": "7 files under src, lib, etc, against architecture.yaml\n\ncoverage\n  imports        2/7   28%\n  structure      2/7   28%\n  members        2/7   28%\n  surface        1/7   14%\n  graph          3/7   42%\n\nresidue: 2 files no family reaches, 1 folder wholly\n  etc/\n\nvacant: 1 node selects no file\n  src/ghost  1 allowance\n\nviolations: 7 reportables — nearest the ground first\n  lib/a.ts\n      [no-cycles] These files import each other.\n  src/thing.repository.ts\n      [src/imports] src/ may reach only itself.\n  src/thing.view.tsx\n      [src/*.view.tsx/members-0] `useState` puts state in the View.\n  src/thing.view.tsx\n      [src/*.view.tsx/surface-0] A view exports nothing named.\n  src/thing.repository.ts\n      [no-factories] A factory is built at a composition root.\n  src/thing.repository.ts\n      [src/*.repository.ts/members-0] Port method \"findOneById\" is not in the vocabulary.\n  src/thing.repository.ts\n      [src/*.repository.ts/requires] A port needs its adapter.\n\nslack: 1 allowance nothing imports through\n  src: allow \"src/**\"\n\ncycles: 1\nbaseline: 0 entries\nadoption: 0 unrestricted tiers, 0 partial tiers\n",
+        "stderr": "",
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "conformance",
+          "--json",
+          "src",
+          "lib",
+          "etc"
+        ],
+        "status": 0,
+        "stdout": "{\n  \"version\": 2,\n  \"manifest\": {\n    \"path\": \"architecture.yaml\",\n    \"sha256\": \"45033472b3f50b2471c408850c4656187ca22e628ad94d9f25218244c5a87781\"\n  },\n  \"roots\": [\n    \"src\",\n    \"lib\",\n    \"etc\"\n  ],\n  \"files\": 7,\n  \"outside\": 0,\n  \"ok\": false,\n  \"coverage\": {\n    \"imports\": {\n      \"covered\": 2,\n      \"total\": 7\n    },\n    \"structure\": {\n      \"covered\": 2,\n      \"total\": 7\n    },\n    \"members\": {\n      \"covered\": 2,\n      \"total\": 7\n    },\n    \"surface\": {\n      \"covered\": 1,\n      \"total\": 7\n    },\n    \"graph\": {\n      \"covered\": 3,\n      \"total\": 7\n    }\n  },\n  \"conformance\": {\n    \"residue\": {\n      \"count\": 2\n    },\n    \"vacant\": {\n      \"count\": 1\n    },\n    \"slack\": {\n      \"count\": 1\n    },\n    \"concentration\": {\n      \"count\": 0\n    }\n  },\n  \"residue\": {\n    \"files\": [\n      \"etc/forms.ts\",\n      \"etc/stray.ts\"\n    ],\n    \"folders\": [\n      \"etc\"\n    ]\n  },\n  \"vacant\": [\n    {\n      \"node\": \"src/ghost\",\n      \"allowances\": 1\n    }\n  ],\n  \"violations\": [\n    {\n      \"kind\": \"graph\",\n      \"ruleName\": \"no-cycles\",\n      \"message\": \"These files import each other.\",\n      \"file\": \"lib/a.ts\",\n      \"subject\": \"lib/a.ts ↔ lib/b.ts\",\n      \"fingerprint\": \"graph|no-cycles|lib/a.ts|lib/a.ts ↔ lib/b.ts\",\n      \"baselined\": false,\n      \"ledgered\": false\n    },\n    {\n      \"kind\": \"import\",\n      \"ruleName\": \"src/imports\",\n      \"message\": \"src/ may reach only itself.\",\n      \"file\": \"src/thing.repository.ts\",\n      \"subject\": \"lib/bus.ts\",\n      \"fingerprint\": \"import|src/imports|src/thing.repository.ts|lib/bus.ts\",\n      \"baselined\": false,\n      \"ledgered\": false\n    },\n    {\n      \"kind\": \"member\",\n      \"ruleName\": \"src/*.view.tsx/members-0\",\n      \"message\": \"`{name}` puts state in the View.\",\n      \"file\": \"src/thing.view.tsx\",\n      \"subject\": \"useState\",\n      \"fingerprint\": \"member|src/*.view.tsx/members-0|src/thing.view.tsx|useState\",\n      \"baselined\": false,\n      \"ledgered\": false\n    },\n    {\n      \"kind\": \"surface\",\n      \"ruleName\": \"src/*.view.tsx/surface-0\",\n      \"message\": \"A view exports nothing named.\",\n      \"file\": \"src/thing.view.tsx\",\n      \"subject\": \"V\",\n      \"fingerprint\": \"surface|src/*.view.tsx/surface-0|src/thing.view.tsx|V\",\n      \"baselined\": false,\n      \"ledgered\": false\n    },\n    {\n      \"kind\": \"export\",\n      \"ruleName\": \"no-factories\",\n      \"message\": \"A factory is built at a composition root.\",\n      \"file\": \"src/thing.repository.ts\",\n      \"subject\": \"lib/bus.ts#makeBus\",\n      \"fingerprint\": \"export|no-factories|src/thing.repository.ts|lib/bus.ts#makeBus\",\n      \"baselined\": false,\n      \"ledgered\": false\n    },\n    {\n      \"kind\": \"member\",\n      \"ruleName\": \"src/*.repository.ts/members-0\",\n      \"message\": \"Port method \\\"{name}\\\" is not in the vocabulary.\",\n      \"file\": \"src/thing.repository.ts\",\n      \"subject\": \"findOneById\",\n      \"fingerprint\": \"member|src/*.repository.ts/members-0|src/thing.repository.ts|findOneById\",\n      \"baselined\": false,\n      \"ledgered\": false\n    },\n    {\n      \"kind\": \"structure\",\n      \"ruleName\": \"src/*.repository.ts/requires\",\n      \"message\": \"A port needs its adapter.\",\n      \"file\": \"src/thing.repository.ts\",\n      \"subject\": \"src/thing.repository-live.ts\",\n      \"fingerprint\": \"structure|src/*.repository.ts/requires|src/thing.repository.ts|src/thing.repository-live.ts\",\n      \"baselined\": false,\n      \"ledgered\": false\n    }\n  ],\n  \"unresolved\": [],\n  \"stale\": [],\n  \"baseline\": {\n    \"size\": 0\n  },\n  \"cycles\": 1,\n  \"slack\": [\n    {\n      \"node\": \"src\",\n      \"kind\": \"allow\",\n      \"entry\": \"src/**\"\n    }\n  ],\n  \"concentration\": [],\n  \"adoption\": {\n    \"unrestricted\": [],\n    \"partial\": []\n  },\n  \"campaigns\": []\n}\n",
+        "stderr": "",
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "explain",
+          "src/thing.repository.ts",
+          "src",
+          "lib",
+          "etc"
+        ],
+        "status": 0,
+        "stdout": "src/thing.repository.ts\n\n  may import:\n    — src/imports\n        ^src(/.*)?\n\n  may not import:\n    (nothing beyond the allowlist above)\n\n  lives in: src/layout\n  owes:\n    src/thing.repository-live.ts\n\n  may not name (exports):\n    no-factories — A factory is built at a composition root.\n\n  vocabulary (members):\n    src/*.repository.ts/members-0 — Port method \"{name}\" is not in the vocabulary.\n",
+        "stderr": "",
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "facts",
+          "src/thing.repository.ts"
+        ],
+        "status": 0,
+        "stdout": "src/thing.repository.ts\n\n  edges:\n    ../lib/bus.ts\n        named     makeBus\n\n  members:\n    ThingRepositoryShape.findOneById  (type)\n\n  calls: (none)\n\n  exports:\n    named     ThingRepositoryShape  (type)\n    named     x  (variable)\n",
+        "stderr": "",
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "explain",
+          "src/thing.view.tsx",
+          "src",
+          "lib",
+          "etc"
+        ],
+        "status": 0,
+        "stdout": "src/thing.view.tsx\n\n  may import:\n    — src/imports\n        ^src(/.*)?\n\n  may not import:\n    (nothing beyond the allowlist above)\n\n  lives in: src/layout\n\n  may not name (exports):\n    no-factories — A factory is built at a composition root.\n\n  vocabulary (members):\n    src/*.view.tsx/members-0 — `{name}` puts state in the View.\n\n  may export (surface):\n    src/*.view.tsx/surface-0 — A view exports nothing named.\n",
+        "stderr": "",
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "facts",
+          "src/thing.view.tsx"
+        ],
+        "status": 0,
+        "stdout": "src/thing.view.tsx\n\n  edges: (none)\n\n  members: (none)\n\n  calls:\n    useState\n\n  exports:\n    named     V  (variable)\n",
+        "stderr": "",
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "explain",
+          "lib/a.ts",
+          "src",
+          "lib",
+          "etc"
+        ],
+        "status": 0,
+        "stdout": "lib/a.ts\n\n  may import: anything (no tier above this file states an allowlist)\n\n  may not import:\n    (nothing beyond the allowlist above)\n\n  lives in: a folder no rule governs\n\n  may not name (exports):\n    no-factories — A factory is built at a composition root.\n\n  graph:\n    no-cycles — These files import each other. (cycles)\n",
+        "stderr": "",
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "facts",
+          "lib/a.ts"
+        ],
+        "status": 0,
+        "stdout": "lib/a.ts\n\n  edges:\n    ./b.ts\n        (no bindings)\n\n  members: (none)\n\n  calls: (none)\n\n  exports:\n    named     a  (variable)\n",
+        "stderr": "",
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "explain",
+          "lib/b.ts",
+          "src",
+          "lib",
+          "etc"
+        ],
+        "status": 0,
+        "stdout": "lib/b.ts\n\n  may import: anything (no tier above this file states an allowlist)\n\n  may not import:\n    (nothing beyond the allowlist above)\n\n  lives in: a folder no rule governs\n\n  may not name (exports):\n    no-factories — A factory is built at a composition root.\n\n  graph:\n    no-cycles — These files import each other. (cycles)\n",
+        "stderr": "",
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "facts",
+          "lib/b.ts"
+        ],
+        "status": 0,
+        "stdout": "lib/b.ts\n\n  edges:\n    ./a.ts\n        (no bindings)\n\n  members: (none)\n\n  calls: (none)\n\n  exports:\n    named     b  (variable)\n",
+        "stderr": "",
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "explain",
+          "lib/bus.ts",
+          "src",
+          "lib",
+          "etc"
+        ],
+        "status": 0,
+        "stdout": "lib/bus.ts\n\n  may import: anything (no tier above this file states an allowlist)\n\n  may not import:\n    (nothing beyond the allowlist above)\n\n  lives in: a folder no rule governs\n\n  may not name (exports):\n    no-factories — A factory is built at a composition root.\n\n  graph:\n    no-cycles — These files import each other. (cycles)\n",
+        "stderr": "",
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "facts",
+          "lib/bus.ts"
+        ],
+        "status": 0,
+        "stdout": "lib/bus.ts\n\n  edges: (none)\n\n  members: (none)\n\n  calls: (none)\n\n  exports:\n    named     makeBus  (variable)\n",
+        "stderr": "",
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "explain",
+          "etc/stray.ts",
+          "src",
+          "lib",
+          "etc"
+        ],
+        "status": 0,
+        "stdout": "etc/stray.ts\n\n  may import: anything (no tier above this file states an allowlist)\n\n  may not import:\n    (nothing beyond the allowlist above)\n\n  lives in: a folder no rule governs\n\n  may not name (exports):\n    no-factories — A factory is built at a composition root.\n",
+        "stderr": "",
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "facts",
+          "etc/stray.ts"
+        ],
+        "status": 0,
+        "stdout": "etc/stray.ts\n\n  edges: (none)\n\n  members: (none)\n\n  calls: (none)\n\n  exports:\n    named     stray  (variable)\n",
+        "stderr": "",
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "explain",
+          "etc/forms.ts",
+          "src",
+          "lib",
+          "etc"
+        ],
+        "status": 0,
+        "stdout": "etc/forms.ts\n\n  may import: anything (no tier above this file states an allowlist)\n\n  may not import:\n    (nothing beyond the allowlist above)\n\n  lives in: a folder no rule governs\n\n  may not name (exports):\n    no-factories — A factory is built at a composition root.\n",
+        "stderr": "",
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "facts",
+          "etc/forms.ts"
+        ],
+        "status": 0,
+        "stdout": "etc/forms.ts\n\n  edges:\n    ../lib/a.ts\n        default   default\n        named     a\n    ../lib/b.ts\n        namespace *\n    nowhere\n        named     T\n    ../lib/bus.ts\n        namespace *\n\n  members:\n    Forms.run  (class)\n\n  calls:\n    go\n\n  exports:\n    namespace *  (re-export)\n    default   default  (class)\n",
+        "stderr": "",
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "explain",
+          "src/ghost/a.ts",
+          "src",
+          "lib",
+          "etc"
+        ],
+        "status": 0,
+        "stdout": "src/ghost/a.ts\n\n  may import:\n    — src/ghost/imports\n        ^src(/.*)?\n        ^lib(/.*)?\n\n  may not import:\n    (nothing beyond the allowlist above)\n\n  lives in: src/ghost/layout\n\n  may not name (exports):\n    no-factories — A factory is built at a composition root.\n",
+        "stderr": "",
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "explain",
+          "src/new.ts",
+          "src",
+          "lib",
+          "etc"
+        ],
+        "status": 0,
+        "stdout": "src/new.ts\n\n  may import:\n    — src/imports\n        ^src(/.*)?\n\n  may not import:\n    (nothing beyond the allowlist above)\n\n  lives in: src/layout\n\n  may not name (exports):\n    no-factories — A factory is built at a composition root.\n",
+        "stderr": "",
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "facts",
+          "--json",
+          "etc/forms.ts"
+        ],
+        "status": 0,
+        "stdout": "{\n  \"file\": \"etc/forms.ts\",\n  \"edges\": [\n    {\n      \"specifier\": \"../lib/a.ts\",\n      \"bindings\": [\n        {\n          \"symbol\": \"default\",\n          \"kind\": \"default\",\n          \"local\": \"whole\"\n        },\n        {\n          \"symbol\": \"a\",\n          \"kind\": \"named\",\n          \"local\": \"b\"\n        }\n      ]\n    },\n    {\n      \"specifier\": \"../lib/b.ts\",\n      \"bindings\": [\n        {\n          \"symbol\": \"*\",\n          \"kind\": \"namespace\",\n          \"local\": \"all\"\n        }\n      ]\n    },\n    {\n      \"specifier\": \"nowhere\",\n      \"bindings\": [\n        {\n          \"symbol\": \"T\",\n          \"kind\": \"named\",\n          \"local\": \"T\"\n        }\n      ]\n    },\n    {\n      \"specifier\": \"../lib/bus.ts\",\n      \"bindings\": [\n        {\n          \"symbol\": \"*\",\n          \"kind\": \"namespace\"\n        }\n      ]\n    }\n  ],\n  \"memberSites\": [\n    {\n      \"file\": \"etc/forms.ts\",\n      \"subject\": \"members\",\n      \"name\": \"run\",\n      \"in\": \"Forms\",\n      \"declares\": \"class\"\n    },\n    {\n      \"file\": \"etc/forms.ts\",\n      \"subject\": \"calls\",\n      \"name\": \"go\"\n    }\n  ],\n  \"exportSites\": [\n    {\n      \"file\": \"etc/forms.ts\",\n      \"name\": \"*\",\n      \"kind\": \"namespace\",\n      \"declares\": \"other\",\n      \"reexport\": true\n    },\n    {\n      \"file\": \"etc/forms.ts\",\n      \"name\": \"default\",\n      \"kind\": \"default\",\n      \"declares\": \"class\",\n      \"reexport\": false\n    }\n  ]\n}\n",
+        "stderr": "",
+        "wrote": {}
+      },
+      {
+        "files": {
+          "target.yaml": "resolve:\n  scopes:\n    - files: \"\"\n      language: typescript\n      options:\n        tsconfig: tsconfig.json\n  unresolved: off\nbaseline: .architecture-baseline.json\ngraph:\n  cycles:\n    - name: no-cycles\n      message: These files import each other.\n      within: lib/**\nexports:\n  - name: no-factories\n    message: A factory is built at a composition root.\n    module: lib/**\n    symbols:\n      - makeBus\ntree:\n  src/:\n    message: src/ admits a port and a view.\n    imports:\n      message: src/ may reach lib/.\n      allow:\n        - src/**\n        - lib/**\n    children:\n      \"*.repository.ts\":\n        message: A port needs its adapter.\n        requires:\n          - \"{base}-live.ts\"\n        members:\n          - message: Port method \"{name}\" is not in the vocabulary.\n            subject: members\n            declares:\n              - type\n              - interface\n            in: \"*RepositoryShape\"\n            allow:\n              - findOne\n      \"*.view.tsx\":\n        surface:\n          - message: A view exports nothing named.\n            kinds:\n              - named\n        members:\n          - message: \"`{name}` puts state in the View.\"\n            subject: calls\n            match: use[A-Z]*\n            allow:\n              - useAtomValue\n      ghost/:\n        layout: open\n        imports:\n          message: ghost/ may reach lib/.\n          allow:\n            - lib/**\n        children: {}\n"
+        },
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "conformance",
+          "--against",
+          "target.yaml",
+          "src",
+          "lib"
+        ],
+        "status": 0,
+        "stdout": "5 files under src, lib, against target.yaml\n\ncoverage\n  imports        2/5   40%\n  structure      2/5   40%\n  members        2/5   40%\n  surface        1/5   20%\n  graph          3/5   60%\n\nresidue: 0 files no family reaches\n\nvacant: 1 node selects no file\n  src/ghost  1 allowance\n\nviolations: 6 reportables — nearest the ground first\n  lib/a.ts\n      [no-cycles] These files import each other.\n  src/thing.view.tsx\n      [src/*.view.tsx/members-0] `useState` puts state in the View.\n  src/thing.view.tsx\n      [src/*.view.tsx/surface-0] A view exports nothing named.\n  src/thing.repository.ts\n      [no-factories] A factory is built at a composition root.\n  src/thing.repository.ts\n      [src/*.repository.ts/members-0] Port method \"findOneById\" is not in the vocabulary.\n  src/thing.repository.ts\n      [src/*.repository.ts/requires] A port needs its adapter.\n\nslack: 1 allowance nothing imports through\n  src: allow \"src/**\"\n\ncycles: 1\nbaseline: 0 entries\nadoption: 0 unrestricted tiers, 0 partial tiers\n",
+        "stderr": "",
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "conformance",
+          "--json",
+          "--against",
+          "target.yaml",
+          "src",
+          "lib"
+        ],
+        "status": 0,
+        "stdout": "{\n  \"version\": 2,\n  \"manifest\": {\n    \"path\": \"target.yaml\",\n    \"sha256\": \"db2e36e872e23a15454afccc36a108ce193f92a114d9841f2ea0b0a5795949ae\"\n  },\n  \"roots\": [\n    \"src\",\n    \"lib\"\n  ],\n  \"files\": 5,\n  \"outside\": 0,\n  \"ok\": false,\n  \"coverage\": {\n    \"imports\": {\n      \"covered\": 2,\n      \"total\": 5\n    },\n    \"structure\": {\n      \"covered\": 2,\n      \"total\": 5\n    },\n    \"members\": {\n      \"covered\": 2,\n      \"total\": 5\n    },\n    \"surface\": {\n      \"covered\": 1,\n      \"total\": 5\n    },\n    \"graph\": {\n      \"covered\": 3,\n      \"total\": 5\n    }\n  },\n  \"conformance\": {\n    \"residue\": {\n      \"count\": 0\n    },\n    \"vacant\": {\n      \"count\": 1\n    },\n    \"slack\": {\n      \"count\": 1\n    },\n    \"concentration\": {\n      \"count\": 0\n    }\n  },\n  \"residue\": {\n    \"files\": [],\n    \"folders\": []\n  },\n  \"vacant\": [\n    {\n      \"node\": \"src/ghost\",\n      \"allowances\": 1\n    }\n  ],\n  \"violations\": [\n    {\n      \"kind\": \"graph\",\n      \"ruleName\": \"no-cycles\",\n      \"message\": \"These files import each other.\",\n      \"file\": \"lib/a.ts\",\n      \"subject\": \"lib/a.ts ↔ lib/b.ts\",\n      \"fingerprint\": \"graph|no-cycles|lib/a.ts|lib/a.ts ↔ lib/b.ts\",\n      \"baselined\": false,\n      \"ledgered\": false\n    },\n    {\n      \"kind\": \"member\",\n      \"ruleName\": \"src/*.view.tsx/members-0\",\n      \"message\": \"`{name}` puts state in the View.\",\n      \"file\": \"src/thing.view.tsx\",\n      \"subject\": \"useState\",\n      \"fingerprint\": \"member|src/*.view.tsx/members-0|src/thing.view.tsx|useState\",\n      \"baselined\": false,\n      \"ledgered\": false\n    },\n    {\n      \"kind\": \"surface\",\n      \"ruleName\": \"src/*.view.tsx/surface-0\",\n      \"message\": \"A view exports nothing named.\",\n      \"file\": \"src/thing.view.tsx\",\n      \"subject\": \"V\",\n      \"fingerprint\": \"surface|src/*.view.tsx/surface-0|src/thing.view.tsx|V\",\n      \"baselined\": false,\n      \"ledgered\": false\n    },\n    {\n      \"kind\": \"export\",\n      \"ruleName\": \"no-factories\",\n      \"message\": \"A factory is built at a composition root.\",\n      \"file\": \"src/thing.repository.ts\",\n      \"subject\": \"lib/bus.ts#makeBus\",\n      \"fingerprint\": \"export|no-factories|src/thing.repository.ts|lib/bus.ts#makeBus\",\n      \"baselined\": false,\n      \"ledgered\": false\n    },\n    {\n      \"kind\": \"member\",\n      \"ruleName\": \"src/*.repository.ts/members-0\",\n      \"message\": \"Port method \\\"{name}\\\" is not in the vocabulary.\",\n      \"file\": \"src/thing.repository.ts\",\n      \"subject\": \"findOneById\",\n      \"fingerprint\": \"member|src/*.repository.ts/members-0|src/thing.repository.ts|findOneById\",\n      \"baselined\": false,\n      \"ledgered\": false\n    },\n    {\n      \"kind\": \"structure\",\n      \"ruleName\": \"src/*.repository.ts/requires\",\n      \"message\": \"A port needs its adapter.\",\n      \"file\": \"src/thing.repository.ts\",\n      \"subject\": \"src/thing.repository-live.ts\",\n      \"fingerprint\": \"structure|src/*.repository.ts/requires|src/thing.repository.ts|src/thing.repository-live.ts\",\n      \"baselined\": false,\n      \"ledgered\": false\n    }\n  ],\n  \"unresolved\": [],\n  \"stale\": [],\n  \"baseline\": {\n    \"size\": 0\n  },\n  \"cycles\": 1,\n  \"slack\": [\n    {\n      \"node\": \"src\",\n      \"kind\": \"allow\",\n      \"entry\": \"src/**\"\n    }\n  ],\n  \"concentration\": [],\n  \"adoption\": {\n    \"unrestricted\": [],\n    \"partial\": []\n  },\n  \"campaigns\": []\n}\n",
+        "stderr": "",
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "baseline",
+          "src",
+          "lib"
+        ],
+        "status": 0,
+        "stdout": "7 violations recorded in .architecture-baseline.json.\nEach one is debt the policy is carrying. Fixing one means deleting its line.\n",
+        "stderr": "",
+        "wrote": {
+          ".architecture-baseline.json": "{\n  \"version\": 1,\n  \"entries\": [\n    \"export|no-factories|src/thing.repository.ts|lib/bus.ts#makeBus\",\n    \"graph|no-cycles|lib/a.ts|lib/a.ts ↔ lib/b.ts\",\n    \"import|src/imports|src/thing.repository.ts|lib/bus.ts\",\n    \"member|src/*.repository.ts/members-0|src/thing.repository.ts|findOneById\",\n    \"member|src/*.view.tsx/members-0|src/thing.view.tsx|useState\",\n    \"structure|src/*.repository.ts/requires|src/thing.repository.ts|src/thing.repository-live.ts\",\n    \"surface|src/*.view.tsx/surface-0|src/thing.view.tsx|V\"\n  ]\n}\n"
+        }
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "check",
+          "src",
+          "lib"
+        ],
+        "status": 0,
+        "stdout": "\n5 files, 0 violations, 7 carried by the baseline\n",
+        "stderr": "",
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "conformance",
+          "src",
+          "lib"
+        ],
+        "status": 0,
+        "stdout": "5 files under src, lib, against architecture.yaml\n\ncoverage\n  imports        2/5   40%\n  structure      2/5   40%\n  members        2/5   40%\n  surface        1/5   20%\n  graph          3/5   60%\n\nresidue: 0 files no family reaches\n\nvacant: 1 node selects no file\n  src/ghost  1 allowance\n\nviolations: 0 reportables, 7 carried by the baseline or a ledger\n\nslack: 1 allowance nothing imports through\n  src: allow \"src/**\"\n\ncycles: 1\nbaseline: 7 entries\nadoption: 0 unrestricted tiers, 0 partial tiers\n",
+        "stderr": "",
+        "wrote": {}
+      },
+      {
+        "files": {
+          "src/thing.view.tsx": "export default () => null;\n"
+        },
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "check",
+          "src",
+          "lib"
+        ],
+        "status": 1,
+        "stdout": "\n5 files, 0 violations, 5 carried by the baseline\n\n2 baseline entries no longer fire. The code was fixed; prune them:\n  member|src/*.view.tsx/members-0|src/thing.view.tsx|useState\n  surface|src/*.view.tsx/surface-0|src/thing.view.tsx|V\n\n  architecture baseline    # rewrites the file from what still fires\n",
+        "stderr": "\nstale baseline entries\n",
+        "wrote": {}
+      }
+    ]
+  },
+  {
+    "name": "what the limits hold",
+    "steps": [
+      {
+        "files": {
+          "architecture.yaml": "resolve:\n  scopes:\n    - files: \"\"\n      language: typescript\n      options:\n        tsconfig: tsconfig.json\n  unresolved: off\nbaseline: .architecture-baseline.json\ngraph:\n  cycles:\n    - name: no-cycles\n      message: These files import each other.\n      within: lib/**\nexports:\n  - name: no-factories\n    message: A factory is built at a composition root.\n    module: lib/**\n    symbols:\n      - makeBus\ntree:\n  src/:\n    message: src/ admits a port and a view.\n    imports:\n      message: src/ may reach only itself.\n      allow:\n        - src/**\n    children:\n      \"*.repository.ts\":\n        message: A port needs its adapter.\n        requires:\n          - \"{base}-live.ts\"\n        members:\n          - message: Port method \"{name}\" is not in the vocabulary.\n            subject: members\n            declares:\n              - type\n              - interface\n            in: \"*RepositoryShape\"\n            allow:\n              - findOne\n      \"*.view.tsx\":\n        surface:\n          - message: A view exports nothing named.\n            kinds:\n              - named\n        members:\n          - message: \"`{name}` puts state in the View.\"\n            subject: calls\n            match: use[A-Z]*\n            allow:\n              - useAtomValue\n      ghost/:\n        layout: open\n        imports:\n          message: ghost/ may reach lib/.\n          allow:\n            - lib/**\n        children: {}\nlimits:\n  coverage:\n    imports: 0.9\n    structure: 0.1\n",
+          "etc/forms.ts": "import whole, { a as b } from \"../lib/a.ts\";\nimport * as all from \"../lib/b.ts\";\nimport type { T } from \"nowhere\";\nexport * from \"../lib/bus.ts\";\nexport default class Forms {\n  run() {\n    all.go(whole, b);\n  }\n}\n",
+          "etc/stray.ts": "export const stray = 1;\n",
+          "lib/a.ts": "import \"./b.ts\";\nexport const a = 1;\n",
+          "lib/b.ts": "import \"./a.ts\";\nexport const b = 1;\n",
+          "lib/bus.ts": "export const makeBus = 1;\n",
+          "src/thing.repository.ts": "import { makeBus } from \"../lib/bus.ts\";\nexport type ThingRepositoryShape = { findOneById: () => void };\nexport const x = makeBus;\n",
+          "src/thing.view.tsx": "export const V = () => useState(0);\n",
+          "tsconfig.json": "{}\n"
+        },
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "check",
+          "src",
+          "lib",
+          "etc"
+        ],
+        "status": 1,
+        "stdout": "  lib/a.ts\n      [no-cycles] These files import each other.\n  src/thing.repository.ts\n      [src/*.repository.ts/requires] A port needs its adapter.\n  src/thing.repository.ts\n      [src/*.repository.ts/members-0] Port method \"findOneById\" is not in the vocabulary.\n  src/thing.repository.ts\n      [src/imports] src/ may reach only itself.\n  src/thing.repository.ts\n      [no-factories] A factory is built at a composition root.\n  src/thing.view.tsx\n      [src/*.view.tsx/surface-0] A view exports nothing named.\n  src/thing.view.tsx\n      [src/*.view.tsx/members-0] `useState` puts state in the View.\n\n7 files, 7 violations\n\ncoverage is below the floor the policy states for itself:\n  imports: 28% covered, floor 90%\n\n  architecture coverage    # which files no rule reaches\n",
+        "stderr": "\ncoverage below floor\n",
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "coverage",
+          "src",
+          "lib",
+          "etc"
+        ],
+        "status": 0,
+        "stdout": "7 files under src, lib, etc\n\n  imports        2/7   28%  under an import allowlist  < 90% ✗\n  structure      2/7   28%  in an enumerated folder (0 in an open one, 5 in none)  ≥ 10% ✓\n  members        2/7   28%  selected by a members rule\n  surface        1/7   14%  selected by a surface rule\n  graph          3/7   42%  in a cycles or orphans scope\n\n  unrestricted tiers: (none)\n  partial tiers:      (none)\n",
+        "stderr": "",
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "conformance",
+          "src",
+          "lib",
+          "etc"
+        ],
+        "status": 0,
+        "stdout": "7 files under src, lib, etc, against architecture.yaml\n\ncoverage\n  imports        2/7   28%  < 90% ✗\n  structure      2/7   28%  ≥ 10% ✓\n  members        2/7   28%\n  surface        1/7   14%\n  graph          3/7   42%\n\nresidue: 2 files no family reaches, 1 folder wholly\n  etc/\n\nvacant: 1 node selects no file\n  src/ghost  1 allowance\n\nviolations: 7 reportables — nearest the ground first\n  lib/a.ts\n      [no-cycles] These files import each other.\n  src/thing.repository.ts\n      [src/imports] src/ may reach only itself.\n  src/thing.view.tsx\n      [src/*.view.tsx/members-0] `useState` puts state in the View.\n  src/thing.view.tsx\n      [src/*.view.tsx/surface-0] A view exports nothing named.\n  src/thing.repository.ts\n      [no-factories] A factory is built at a composition root.\n  src/thing.repository.ts\n      [src/*.repository.ts/members-0] Port method \"findOneById\" is not in the vocabulary.\n  src/thing.repository.ts\n      [src/*.repository.ts/requires] A port needs its adapter.\n\nslack: 1 allowance nothing imports through\n  src: allow \"src/**\"\n\ncycles: 1\nbaseline: 0 entries\nadoption: 0 unrestricted tiers, 0 partial tiers\n",
+        "stderr": "",
+        "wrote": {}
+      },
+      {
+        "files": {
+          "architecture.yaml": "resolve:\n  scopes:\n    - files: \"\"\n      language: typescript\n      options:\n        tsconfig: tsconfig.json\n  unresolved: off\nbaseline: .architecture-baseline.json\ngraph:\n  cycles:\n    - name: no-cycles\n      message: These files import each other.\n      within: lib/**\nexports:\n  - name: no-factories\n    message: A factory is built at a composition root.\n    module: lib/**\n    symbols:\n      - makeBus\ntree:\n  src/:\n    message: src/ admits a port and a view.\n    imports:\n      message: src/ may reach only itself.\n      allow:\n        - src/**\n    children:\n      \"*.repository.ts\":\n        message: A port needs its adapter.\n        requires:\n          - \"{base}-live.ts\"\n        members:\n          - message: Port method \"{name}\" is not in the vocabulary.\n            subject: members\n            declares:\n              - type\n              - interface\n            in: \"*RepositoryShape\"\n            allow:\n              - findOne\n      \"*.view.tsx\":\n        surface:\n          - message: A view exports nothing named.\n            kinds:\n              - named\n        members:\n          - message: \"`{name}` puts state in the View.\"\n            subject: calls\n            match: use[A-Z]*\n            allow:\n              - useAtomValue\n      ghost/:\n        layout: open\n        imports:\n          message: ghost/ may reach lib/.\n          allow:\n            - lib/**\n        children: {}\nlimits:\n  unreached:\n    imports: 2\n    members: 7\n"
+        },
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "check",
+          "src",
+          "lib",
+          "etc"
+        ],
+        "status": 1,
+        "stdout": "  lib/a.ts\n      [no-cycles] These files import each other.\n  src/thing.repository.ts\n      [src/*.repository.ts/requires] A port needs its adapter.\n  src/thing.repository.ts\n      [src/*.repository.ts/members-0] Port method \"findOneById\" is not in the vocabulary.\n  src/thing.repository.ts\n      [src/imports] src/ may reach only itself.\n  src/thing.repository.ts\n      [no-factories] A factory is built at a composition root.\n  src/thing.view.tsx\n      [src/*.view.tsx/surface-0] A view exports nothing named.\n  src/thing.view.tsx\n      [src/*.view.tsx/members-0] `useState` puts state in the View.\n\n7 files, 7 violations\n\nmore files are unreached than the ceiling the policy states for itself:\n  imports: 5 files unreached, ceiling 2\n\n  architecture coverage    # which files no rule reaches\n",
+        "stderr": "\nunreached above ceiling\n",
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "coverage",
+          "src",
+          "lib",
+          "etc"
+        ],
+        "status": 0,
+        "stdout": "7 files under src, lib, etc\n\n  imports        2/7   28%  under an import allowlist  5 unreached > 2 ✗\n  structure      2/7   28%  in an enumerated folder (0 in an open one, 5 in none)\n  members        2/7   28%  selected by a members rule  5 unreached ≤ 7 ✓, lower it to 5\n  surface        1/7   14%  selected by a surface rule\n  graph          3/7   42%  in a cycles or orphans scope\n\n  unrestricted tiers: (none)\n  partial tiers:      (none)\n",
+        "stderr": "",
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "conformance",
+          "src",
+          "lib",
+          "etc"
+        ],
+        "status": 0,
+        "stdout": "7 files under src, lib, etc, against architecture.yaml\n\ncoverage\n  imports        2/7   28%  5 unreached > 2 ✗\n  structure      2/7   28%\n  members        2/7   28%  5 unreached ≤ 7 ✓, lower it to 5\n  surface        1/7   14%\n  graph          3/7   42%\n\nresidue: 2 files no family reaches, 1 folder wholly\n  etc/\n\nvacant: 1 node selects no file\n  src/ghost  1 allowance\n\nviolations: 7 reportables — nearest the ground first\n  lib/a.ts\n      [no-cycles] These files import each other.\n  src/thing.repository.ts\n      [src/imports] src/ may reach only itself.\n  src/thing.view.tsx\n      [src/*.view.tsx/members-0] `useState` puts state in the View.\n  src/thing.view.tsx\n      [src/*.view.tsx/surface-0] A view exports nothing named.\n  src/thing.repository.ts\n      [no-factories] A factory is built at a composition root.\n  src/thing.repository.ts\n      [src/*.repository.ts/members-0] Port method \"findOneById\" is not in the vocabulary.\n  src/thing.repository.ts\n      [src/*.repository.ts/requires] A port needs its adapter.\n\nslack: 1 allowance nothing imports through\n  src: allow \"src/**\"\n\ncycles: 1\nbaseline: 0 entries\nadoption: 0 unrestricted tiers, 0 partial tiers\n",
+        "stderr": "",
+        "wrote": {}
+      },
+      {
+        "files": {
+          "architecture.yaml": "resolve:\n  scopes:\n    - files: \"\"\n      language: typescript\n      options:\n        tsconfig: tsconfig.json\n  unresolved: off\nbaseline: .architecture-baseline.json\ngraph:\n  cycles:\n    - name: no-cycles\n      message: These files import each other.\n      within: lib/**\nexports:\n  - name: no-factories\n    message: A factory is built at a composition root.\n    module: lib/**\n    symbols:\n      - makeBus\ntree:\n  src/:\n    message: src/ admits a port and a view.\n    imports:\n      message: src/ may reach only itself.\n      allow:\n        - src/**\n    children:\n      \"*.repository.ts\":\n        message: A port needs its adapter.\n        requires:\n          - \"{base}-live.ts\"\n        members:\n          - message: Port method \"{name}\" is not in the vocabulary.\n            subject: members\n            declares:\n              - type\n              - interface\n            in: \"*RepositoryShape\"\n            allow:\n              - findOne\n      \"*.view.tsx\":\n        surface:\n          - message: A view exports nothing named.\n            kinds:\n              - named\n        members:\n          - message: \"`{name}` puts state in the View.\"\n            subject: calls\n            match: use[A-Z]*\n            allow:\n              - useAtomValue\n      ghost/:\n        layout: open\n        imports:\n          message: ghost/ may reach lib/.\n          allow:\n            - lib/**\n        children: {}\nlimits:\n  conformance:\n    residue: 0\n    vacant: 0\n    slack: 0\n    concentration: 0\n"
+        },
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "check",
+          "src",
+          "lib",
+          "etc"
+        ],
+        "status": 1,
+        "stdout": "  lib/a.ts\n      [no-cycles] These files import each other.\n  src/thing.repository.ts\n      [src/*.repository.ts/requires] A port needs its adapter.\n  src/thing.repository.ts\n      [src/*.repository.ts/members-0] Port method \"findOneById\" is not in the vocabulary.\n  src/thing.repository.ts\n      [src/imports] src/ may reach only itself.\n  src/thing.repository.ts\n      [no-factories] A factory is built at a composition root.\n  src/thing.view.tsx\n      [src/*.view.tsx/surface-0] A view exports nothing named.\n  src/thing.view.tsx\n      [src/*.view.tsx/members-0] `useState` puts state in the View.\n\n7 files, 7 violations\n\nconformance is above the ceiling the policy states for itself:\n  residue: 2 files no family reaches, ceiling 0\n  vacant: 1 node no file is under, ceiling 0\n  slack: 1 allowance nothing imports through, ceiling 0\n\n  architecture conformance    # which files, nodes and allowances\n",
+        "stderr": "\nconformance above ceiling\n",
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "coverage",
+          "src",
+          "lib",
+          "etc"
+        ],
+        "status": 0,
+        "stdout": "7 files under src, lib, etc\n\n  imports        2/7   28%  under an import allowlist\n  structure      2/7   28%  in an enumerated folder (0 in an open one, 5 in none)\n  members        2/7   28%  selected by a members rule\n  surface        1/7   14%  selected by a surface rule\n  graph          3/7   42%  in a cycles or orphans scope\n\n  unrestricted tiers: (none)\n  partial tiers:      (none)\n",
+        "stderr": "",
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "conformance",
+          "src",
+          "lib",
+          "etc"
+        ],
+        "status": 0,
+        "stdout": "7 files under src, lib, etc, against architecture.yaml\n\ncoverage\n  imports        2/7   28%\n  structure      2/7   28%\n  members        2/7   28%\n  surface        1/7   14%\n  graph          3/7   42%\n\nresidue: 2 files no family reaches, 1 folder wholly  > 0 ✗\n  etc/\n\nvacant: 1 node selects no file  > 0 ✗\n  src/ghost  1 allowance\n\nviolations: 7 reportables — nearest the ground first\n  lib/a.ts\n      [no-cycles] These files import each other.\n  src/thing.repository.ts\n      [src/imports] src/ may reach only itself.\n  src/thing.view.tsx\n      [src/*.view.tsx/members-0] `useState` puts state in the View.\n  src/thing.view.tsx\n      [src/*.view.tsx/surface-0] A view exports nothing named.\n  src/thing.repository.ts\n      [no-factories] A factory is built at a composition root.\n  src/thing.repository.ts\n      [src/*.repository.ts/members-0] Port method \"findOneById\" is not in the vocabulary.\n  src/thing.repository.ts\n      [src/*.repository.ts/requires] A port needs its adapter.\n\nslack: 1 allowance nothing imports through  > 0 ✗\n  src: allow \"src/**\"\n\nconcentrated: 0 allowances used at fewer than half the nodes granted  ≤ 0 ✓\n\ncycles: 1\nbaseline: 0 entries\nadoption: 0 unrestricted tiers, 0 partial tiers\n",
+        "stderr": "",
+        "wrote": {}
+      },
+      {
+        "files": {
+          "architecture.yaml": "resolve:\n  scopes:\n    - files: \"\"\n      language: typescript\n      options:\n        tsconfig: tsconfig.json\n  unresolved: off\nbaseline: .architecture-baseline.json\ngraph:\n  cycles:\n    - name: no-cycles\n      message: These files import each other.\n      within: lib/**\nexports:\n  - name: no-factories\n    message: A factory is built at a composition root.\n    module: lib/**\n    symbols:\n      - makeBus\ntree:\n  src/:\n    message: src/ admits a port and a view.\n    imports:\n      message: src/ may reach only itself.\n      allow:\n        - src/**\n    children:\n      \"*.repository.ts\":\n        message: A port needs its adapter.\n        requires:\n          - \"{base}-live.ts\"\n        members:\n          - message: Port method \"{name}\" is not in the vocabulary.\n            subject: members\n            declares:\n              - type\n              - interface\n            in: \"*RepositoryShape\"\n            allow:\n              - findOne\n      \"*.view.tsx\":\n        surface:\n          - message: A view exports nothing named.\n            kinds:\n              - named\n        members:\n          - message: \"`{name}` puts state in the View.\"\n            subject: calls\n            match: use[A-Z]*\n            allow:\n              - useAtomValue\n      ghost/:\n        layout: open\n        imports:\n          message: ghost/ may reach lib/.\n          allow:\n            - lib/**\n        children: {}\nlimits:\n  conformance:\n    residue: 9\n    vacant: 1\n    slack: 9\n    concentration: 3\n"
+        },
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "check",
+          "src",
+          "lib",
+          "etc"
+        ],
+        "status": 1,
+        "stdout": "  lib/a.ts\n      [no-cycles] These files import each other.\n  src/thing.repository.ts\n      [src/*.repository.ts/requires] A port needs its adapter.\n  src/thing.repository.ts\n      [src/*.repository.ts/members-0] Port method \"findOneById\" is not in the vocabulary.\n  src/thing.repository.ts\n      [src/imports] src/ may reach only itself.\n  src/thing.repository.ts\n      [no-factories] A factory is built at a composition root.\n  src/thing.view.tsx\n      [src/*.view.tsx/surface-0] A view exports nothing named.\n  src/thing.view.tsx\n      [src/*.view.tsx/members-0] `useState` puts state in the View.\n\n7 files, 7 violations\n",
+        "stderr": "\narchitecture violations\n",
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "coverage",
+          "src",
+          "lib",
+          "etc"
+        ],
+        "status": 0,
+        "stdout": "7 files under src, lib, etc\n\n  imports        2/7   28%  under an import allowlist\n  structure      2/7   28%  in an enumerated folder (0 in an open one, 5 in none)\n  members        2/7   28%  selected by a members rule\n  surface        1/7   14%  selected by a surface rule\n  graph          3/7   42%  in a cycles or orphans scope\n\n  unrestricted tiers: (none)\n  partial tiers:      (none)\n",
+        "stderr": "",
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "conformance",
+          "src",
+          "lib",
+          "etc"
+        ],
+        "status": 0,
+        "stdout": "7 files under src, lib, etc, against architecture.yaml\n\ncoverage\n  imports        2/7   28%\n  structure      2/7   28%\n  members        2/7   28%\n  surface        1/7   14%\n  graph          3/7   42%\n\nresidue: 2 files no family reaches, 1 folder wholly  ≤ 9 ✓, lower it to 2\n  etc/\n\nvacant: 1 node selects no file  ≤ 1 ✓\n  src/ghost  1 allowance\n\nviolations: 7 reportables — nearest the ground first\n  lib/a.ts\n      [no-cycles] These files import each other.\n  src/thing.repository.ts\n      [src/imports] src/ may reach only itself.\n  src/thing.view.tsx\n      [src/*.view.tsx/members-0] `useState` puts state in the View.\n  src/thing.view.tsx\n      [src/*.view.tsx/surface-0] A view exports nothing named.\n  src/thing.repository.ts\n      [no-factories] A factory is built at a composition root.\n  src/thing.repository.ts\n      [src/*.repository.ts/members-0] Port method \"findOneById\" is not in the vocabulary.\n  src/thing.repository.ts\n      [src/*.repository.ts/requires] A port needs its adapter.\n\nslack: 1 allowance nothing imports through  ≤ 9 ✓, lower it to 1\n  src: allow \"src/**\"\n\nconcentrated: 0 allowances used at fewer than half the nodes granted  ≤ 3 ✓, lower it to 0\n\ncycles: 1\nbaseline: 0 entries\nadoption: 0 unrestricted tiers, 0 partial tiers\n",
+        "stderr": "",
+        "wrote": {}
+      },
+      {
+        "files": {
+          "architecture.yaml": "resolve:\n  scopes:\n    - files: \"\"\n      language: typescript\n      options:\n        tsconfig: tsconfig.json\n  unresolved: off\nbaseline: .architecture-baseline.json\ngraph:\n  cycles:\n    - name: no-cycles\n      message: These files import each other.\n      within: lib/**\nexports:\n  - name: no-factories\n    message: A factory is built at a composition root.\n    module: lib/**\n    symbols:\n      - makeBus\ntree:\n  src/:\n    message: src/ admits a port and a view.\n    imports:\n      message: src/ may reach only itself.\n      allow:\n        - src/**\n    children:\n      \"*.repository.ts\":\n        message: A port needs its adapter.\n        requires:\n          - \"{base}-live.ts\"\n        members:\n          - message: Port method \"{name}\" is not in the vocabulary.\n            subject: members\n            declares:\n              - type\n              - interface\n            in: \"*RepositoryShape\"\n            allow:\n              - findOne\n      \"*.view.tsx\":\n        surface:\n          - message: A view exports nothing named.\n            kinds:\n              - named\n        members:\n          - message: \"`{name}` puts state in the View.\"\n            subject: calls\n            match: use[A-Z]*\n            allow:\n              - useAtomValue\n      ghost/:\n        layout: open\n        imports:\n          message: ghost/ may reach lib/.\n          allow:\n            - lib/**\n        children: {}\nlimits:\n  outside:\n    - lib/**\n    - etc/**\n  coverage:\n    imports: 1\n  unreached:\n    imports: 0\n  conformance:\n    residue: 0\n"
+        },
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "check",
+          "src",
+          "lib",
+          "etc"
+        ],
+        "status": 1,
+        "stdout": "  lib/a.ts\n      [no-cycles] These files import each other.\n  src/thing.repository.ts\n      [src/*.repository.ts/requires] A port needs its adapter.\n  src/thing.repository.ts\n      [src/*.repository.ts/members-0] Port method \"findOneById\" is not in the vocabulary.\n  src/thing.repository.ts\n      [src/imports] src/ may reach only itself.\n  src/thing.repository.ts\n      [no-factories] A factory is built at a composition root.\n  src/thing.view.tsx\n      [src/*.view.tsx/surface-0] A view exports nothing named.\n  src/thing.view.tsx\n      [src/*.view.tsx/members-0] `useState` puts state in the View.\n\n7 files, 7 violations\n",
+        "stderr": "\narchitecture violations\n",
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "coverage",
+          "src",
+          "lib",
+          "etc"
+        ],
+        "status": 0,
+        "stdout": "7 files under src, lib, etc, 5 files outside the limits\n\n  imports        2/2  100%  under an import allowlist  ≥ 100% ✓  0 unreached ≤ 0 ✓\n  structure      2/2  100%  in an enumerated folder (0 in an open one, 0 in none)\n  members        2/2  100%  selected by a members rule\n  surface        1/2   50%  selected by a surface rule\n  graph          0/2    0%  in a cycles or orphans scope\n\n  unrestricted tiers: (none)\n  partial tiers:      (none)\n",
+        "stderr": "",
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "conformance",
+          "src",
+          "lib",
+          "etc"
+        ],
+        "status": 0,
+        "stdout": "7 files under src, lib, etc, against architecture.yaml, 5 files outside the limits\n\ncoverage\n  imports        2/2  100%  ≥ 100% ✓  0 unreached ≤ 0 ✓\n  structure      2/2  100%\n  members        2/2  100%\n  surface        1/2   50%\n  graph          0/2    0%\n\nresidue: 0 files no family reaches  ≤ 0 ✓\n\nvacant: 1 node selects no file\n  src/ghost  1 allowance\n\nviolations: 7 reportables — nearest the ground first\n  lib/a.ts\n      [no-cycles] These files import each other.\n  src/thing.repository.ts\n      [src/imports] src/ may reach only itself.\n  src/thing.view.tsx\n      [src/*.view.tsx/members-0] `useState` puts state in the View.\n  src/thing.view.tsx\n      [src/*.view.tsx/surface-0] A view exports nothing named.\n  src/thing.repository.ts\n      [no-factories] A factory is built at a composition root.\n  src/thing.repository.ts\n      [src/*.repository.ts/members-0] Port method \"findOneById\" is not in the vocabulary.\n  src/thing.repository.ts\n      [src/*.repository.ts/requires] A port needs its adapter.\n\nslack: 1 allowance nothing imports through\n  src: allow \"src/**\"\n\ncycles: 1\nbaseline: 0 entries\nadoption: 0 unrestricted tiers, 0 partial tiers\n",
+        "stderr": "",
+        "wrote": {}
+      }
+    ]
+  },
+  {
+    "name": "imports that resolve to nothing",
+    "steps": [
+      {
+        "files": {
+          "architecture.yaml": "resolve:\n  scopes:\n    - files: \"\"\n      language: typescript\n      options:\n        tsconfig: tsconfig.json\n  unresolved: error\nbaseline: .architecture-baseline.json\ngraph:\n  cycles:\n    - name: no-cycles\n      message: These files import each other.\n      within: lib/**\nexports:\n  - name: no-factories\n    message: A factory is built at a composition root.\n    module: lib/**\n    symbols:\n      - makeBus\ntree:\n  src/:\n    message: src/ admits a port and a view.\n    imports:\n      message: src/ may reach only itself.\n      allow:\n        - src/**\n    children:\n      \"*.repository.ts\":\n        message: A port needs its adapter.\n        requires:\n          - \"{base}-live.ts\"\n        members:\n          - message: Port method \"{name}\" is not in the vocabulary.\n            subject: members\n            declares:\n              - type\n              - interface\n            in: \"*RepositoryShape\"\n            allow:\n              - findOne\n      \"*.view.tsx\":\n        surface:\n          - message: A view exports nothing named.\n            kinds:\n              - named\n        members:\n          - message: \"`{name}` puts state in the View.\"\n            subject: calls\n            match: use[A-Z]*\n            allow:\n              - useAtomValue\n      ghost/:\n        layout: open\n        imports:\n          message: ghost/ may reach lib/.\n          allow:\n            - lib/**\n        children: {}\n",
+          "src/a.ts": "import \"./gone.ts\";\nimport \"nowhere\";\n",
+          "tsconfig.json": "{}\n"
+        },
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "check",
+          "src"
+        ],
+        "status": 1,
+        "stdout": "  src/a.ts\n      [src/layout] src/ admits a port and a view.\n  unresolved: src/a.ts → ./gone.ts (Cannot find module './gone.ts')\n  unresolved: src/a.ts → nowhere (Cannot find module 'nowhere')\n\n1 files, 1 violations\n",
+        "stderr": "\narchitecture violations\n",
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "check",
+          "--json",
+          "src"
+        ],
+        "status": 1,
+        "stdout": "{\n  \"version\": 1,\n  \"files\": 1,\n  \"outside\": 0,\n  \"roots\": [\n    \"src\"\n  ],\n  \"ok\": false,\n  \"manifest\": {\n    \"path\": \"architecture.yaml\",\n    \"sha256\": \"5bda21434566be5e7054d7943aa035139f188a519309e119fbb11d2a1dfc8de1\"\n  },\n  \"violations\": [\n    {\n      \"kind\": \"structure\",\n      \"ruleName\": \"src/layout\",\n      \"message\": \"src/ admits a port and a view.\",\n      \"file\": \"src/a.ts\",\n      \"subject\": \"a.ts\",\n      \"fingerprint\": \"structure|src/layout|src/a.ts|a.ts\",\n      \"baselined\": false,\n      \"ledgered\": false\n    }\n  ],\n  \"unresolved\": [\n    {\n      \"file\": \"src/a.ts\",\n      \"specifier\": \"./gone.ts\",\n      \"detail\": \"Cannot find module './gone.ts'\"\n    },\n    {\n      \"file\": \"src/a.ts\",\n      \"specifier\": \"nowhere\",\n      \"detail\": \"Cannot find module 'nowhere'\"\n    }\n  ],\n  \"stale\": [],\n  \"coverage\": {\n    \"imports\": {\n      \"covered\": 1,\n      \"total\": 1\n    },\n    \"structure\": {\n      \"covered\": 1,\n      \"total\": 1\n    },\n    \"members\": {\n      \"covered\": 0,\n      \"total\": 1\n    },\n    \"surface\": {\n      \"covered\": 0,\n      \"total\": 1\n    },\n    \"graph\": {\n      \"covered\": 0,\n      \"total\": 1\n    }\n  },\n  \"conformance\": {\n    \"residue\": {\n      \"count\": 0\n    },\n    \"vacant\": {\n      \"count\": 1\n    },\n    \"slack\": {\n      \"count\": 1\n    },\n    \"concentration\": {\n      \"count\": 0\n    }\n  },\n  \"adoption\": {\n    \"unrestricted\": [],\n    \"partial\": []\n  },\n  \"campaigns\": []\n}\n",
+        "stderr": "\narchitecture violations\n",
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "explain",
+          "src/a.ts",
+          "src"
+        ],
+        "status": 0,
+        "stdout": "src/a.ts\n\n  may import:\n    — src/imports\n        ^src(/.*)?\n\n  may not import:\n    (nothing beyond the allowlist above)\n\n  lives in: src/layout\n\n  may not name (exports):\n    no-factories — A factory is built at a composition root.\n",
+        "stderr": "",
+        "wrote": {}
+      }
+    ]
+  },
+  {
+    "name": "what the command line refuses",
+    "steps": [
+      {
+        "files": {
+          "architecture.yaml": "resolve:\n  scopes:\n    - files: \"\"\n      language: typescript\n      options:\n        tsconfig: tsconfig.json\n  unresolved: off\ntree:\n  src/:\n    layout: open\n    children: {}\n",
+          "src/a.ts": "export {};\n",
+          "tsconfig.json": "{}\n"
+        },
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "explain"
+        ],
+        "status": 1,
+        "stdout": "",
+        "stderr": "\nexplain needs a file path\n",
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "facts"
+        ],
+        "status": 1,
+        "stdout": "",
+        "stderr": "\nfacts needs a file path\n",
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "facts",
+          "src/gone.ts"
+        ],
+        "status": 1,
+        "stdout": "",
+        "stderr": "\ncould not read src/gone.ts: Error: ENOENT: no such file or directory, open '<repo>/src/gone.ts'\n",
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "frobnicate"
+        ],
+        "status": 1,
+        "stdout": "",
+        "stderr": "\nunknown command \"frobnicate\". Try: check [--json] | conformance [--json] [--against <manifest>] | baseline | campaigns [status --changed | attest | note | history] | objectives [clear | concede] | coverage | explain <file> | facts <file> [--json] | init | infer | migrate | browse [build]\n",
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "conformance",
+          "--against"
+        ],
+        "status": 1,
+        "stdout": "",
+        "stderr": "\n--against needs a manifest path\n",
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "conformance",
+          "--against",
+          "--json"
+        ],
+        "status": 1,
+        "stdout": "",
+        "stderr": "\n--against needs a manifest path\n",
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "conformance",
+          "--against",
+          "gone.yaml",
+          "src"
+        ],
+        "status": 1,
+        "stdout": "",
+        "stderr": "\nConfigInvalid: <repo>/gone.yaml: Error: ENOENT: no such file or directory, open '<repo>/gone.yaml'\n",
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "check",
+          "--against",
+          "architecture.yaml",
+          "src"
+        ],
+        "status": 1,
+        "stdout": "",
+        "stderr": "\n--against is a `conformance` flag; check does not take it\n",
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "check",
+          "nowhere"
+        ],
+        "status": 1,
+        "stdout": "",
+        "stderr": "\nENOENT: no such file or directory, stat '<repo>/nowhere'\n",
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "baseline",
+          "src"
+        ],
+        "status": 1,
+        "stdout": "",
+        "stderr": "\nthis policy declares no `baseline` path, so there is nowhere to write one\n",
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "campaigns",
+          "src"
+        ],
+        "status": 0,
+        "stdout": "this policy declares no campaigns.\n",
+        "stderr": "",
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "campaigns",
+          "init"
+        ],
+        "status": 0,
+        "stdout": "this policy declares no campaigns.\n",
+        "stderr": "",
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "campaigns",
+          "attest"
+        ],
+        "status": 0,
+        "stdout": "this policy declares no campaigns.\n",
+        "stderr": "",
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "campaigns",
+          "note"
+        ],
+        "status": 0,
+        "stdout": "this policy declares no campaigns.\n",
+        "stderr": "",
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "objectives",
+          "clear",
+          "src"
+        ],
+        "status": 0,
+        "stdout": "this policy declares no campaigns.\n",
+        "stderr": "",
+        "wrote": {}
+      }
+    ]
+  },
+  {
+    "name": "a starter, and a second one refused",
+    "steps": [
+      {
+        "files": {
+          "src/a.ts": "export {};\n",
+          "tsconfig.json": "{}\n"
+        },
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "check",
+          "src"
+        ],
+        "status": 1,
+        "stdout": "",
+        "stderr": "\nConfigInvalid: <repo>: no architecture manifest found. Looked for architecture.yaml, architecture.yml, architecture.json, architecture.config.mjs in this directory; `architecture init` writes a starter architecture.yaml.\n",
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "init"
+        ],
+        "status": 0,
+        "stdout": "wrote architecture.yaml.\n\n  architecture check       # what src/ reaches today; add it to the allowlist by name\n  architecture coverage    # how much of the tree the policy reaches\n",
+        "stderr": "",
+        "wrote": {
+          "architecture.yaml": "# yaml-language-server: $schema=https://dataquail.github.io/goodbones/schema/architecture.schema.json\n#\n# The architecture policy: one manifest of this repository.\n# https://dataquail.github.io/goodbones/architecture-rules/manifest/\n#\n# A key ending in `/` is a folder; anything else is a file. The default is\n# tight: a folder admits only the children it lists, and a file may import only\n# what it or an ancestor allows. Laxity is opted into, by name, at the node that\n# wants it. Quote every glob — `*` and `@` mean something else to YAML bare.\n\n# How an import specifier becomes a file. Every pattern below is matched\n# against a resolved path, so this is what makes the rest mean anything.\n# https://dataquail.github.io/goodbones/architecture-rules/enforcement/resolution/\nresolve:\n  scopes:\n    - files: \"\"\n      language: typescript\n      options: { tsconfig: tsconfig.json }\n  unresolved: error\n\n# Violations this repository is carrying while it adopts the policy, keyed by\n# fingerprint. Written by `architecture baseline`; the floor only rises.\n# https://dataquail.github.io/goodbones/architecture-rules/enforcement/baseline/\nbaseline: .architecture-baseline.json\n\n# Ceilings on how many tiers may say \"not tightened yet\". At zero, raising one\n# is a line in this file a reviewer sees. The same block takes coverage floors\n# and ceilings on what `architecture conformance` measures, once there are\n# numbers to write.\n# https://dataquail.github.io/goodbones/architecture-rules/enforcement/adoption/\nlimits:\n  unrestricted: 0\n  partial: 0\n\n# Refactors the repository is running, each an object: objectives (a\n# detector with a ledger under `.architecture-campaigns/` of every place the\n# pattern still occurs), over sectors the code births through a perimeter,\n# through phases toward an end. Fill one in, then\n# `architecture objectives clear <id>` to write its ledgers.\n# https://dataquail.github.io/goodbones/architecture-rules/manifest/campaigns/\n# campaigns:\n#   js-to-ts:\n#     why: The strict tsconfig cannot land while any src file is JavaScript.\n#     how: Rename to .ts, add types at the module boundary, leave the body alone.\n#     scope: { path: \"src/**\", extensions: [.js, .jsx] }\n#     perimeter: file\n#     objectives:\n#       is-ts:\n#         intent: A JavaScript file is one the strict compiler never checks.\n#         holdout: file\n#         match: { path: { file: \"\\\\.(js|jsx)$\" } }\n#         probes: { fires: [{ path: src/legacy/util.js }], ignores: [{ path: src/util.ts }] }\n#     staleAfter: 14d\n#     onComplete: remove\n\n# The repository. One open root, reaching itself and the runtime; run\n# `architecture check` to see what else it reaches, and write that down here.\n# https://dataquail.github.io/goodbones/architecture-rules/manifest/imports/\ntree:\n  \"src/\":\n    message: \"src/ is the whole program. Nothing in it is layered yet.\"\n    layout: open\n    imports:\n      message: \"This import is not on the allowlist.\"\n      allow: [\"src/**\", \"node:**\"]\n      # npm packages this tier may reach, by name.\n      external: []\n    children: {}\n"
+        }
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "init"
+        ],
+        "status": 1,
+        "stdout": "",
+        "stderr": "\narchitecture.yaml already exists. `init` writes a starter manifest for a repository that has none, and does not overwrite one.\n",
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "check",
+          "src"
+        ],
+        "status": 0,
+        "stdout": "\n1 files, 0 violations\n",
+        "stderr": "",
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "migrate"
+        ],
+        "status": 1,
+        "stdout": "",
+        "stderr": "\narchitecture.yaml is already a data file. `migrate` reads a JavaScript manifest and writes the same policy as architecture.yaml.\n",
+        "wrote": {}
+      }
+    ]
+  },
+  {
+    "name": "a module manifest migrated",
+    "steps": [
+      {
+        "files": {
+          "architecture.config.mjs": "export default {\"resolve\":{\"scopes\":[{\"files\":\"\",\"language\":\"typescript\",\"options\":{\"tsconfig\":\"tsconfig.json\"}}],\"unresolved\":\"off\"},\"baseline\":\".architecture-baseline.json\",\"graph\":{\"cycles\":[{\"name\":\"no-cycles\",\"message\":\"These files import each other.\",\"within\":\"lib/**\"}]},\"exports\":[{\"name\":\"no-factories\",\"message\":\"A factory is built at a composition root.\",\"module\":\"lib/**\",\"symbols\":[\"makeBus\"]}],\"tree\":{\"src/\":{\"message\":\"src/ admits a port and a view.\",\"imports\":{\"message\":\"src/ may reach only itself.\",\"allow\":[\"src/**\"]},\"children\":{\"*.repository.ts\":{\"message\":\"A port needs its adapter.\",\"requires\":[\"{base}-live.ts\"],\"members\":[{\"message\":\"Port method \\\"{name}\\\" is not in the vocabulary.\",\"subject\":\"members\",\"declares\":[\"type\",\"interface\"],\"in\":\"*RepositoryShape\",\"allow\":[\"findOne\"]}]},\"*.view.tsx\":{\"surface\":[{\"message\":\"A view exports nothing named.\",\"kinds\":[\"named\"]}],\"members\":[{\"message\":\"`{name}` puts state in the View.\",\"subject\":\"calls\",\"match\":\"use[A-Z]*\",\"allow\":[\"useAtomValue\"]}]},\"ghost/\":{\"layout\":\"open\",\"imports\":{\"message\":\"ghost/ may reach lib/.\",\"allow\":[\"lib/**\"]},\"children\":{}}}}}};\n",
+          "etc/forms.ts": "import whole, { a as b } from \"../lib/a.ts\";\nimport * as all from \"../lib/b.ts\";\nimport type { T } from \"nowhere\";\nexport * from \"../lib/bus.ts\";\nexport default class Forms {\n  run() {\n    all.go(whole, b);\n  }\n}\n",
+          "etc/stray.ts": "export const stray = 1;\n",
+          "lib/a.ts": "import \"./b.ts\";\nexport const a = 1;\n",
+          "lib/b.ts": "import \"./a.ts\";\nexport const b = 1;\n",
+          "lib/bus.ts": "export const makeBus = 1;\n",
+          "src/thing.repository.ts": "import { makeBus } from \"../lib/bus.ts\";\nexport type ThingRepositoryShape = { findOneById: () => void };\nexport const x = makeBus;\n",
+          "src/thing.view.tsx": "export const V = () => useState(0);\n",
+          "tsconfig.json": "{}\n"
+        },
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "check",
+          "src",
+          "lib"
+        ],
+        "status": 1,
+        "stdout": "  lib/a.ts\n      [no-cycles] These files import each other.\n  src/thing.repository.ts\n      [src/*.repository.ts/requires] A port needs its adapter.\n  src/thing.repository.ts\n      [src/*.repository.ts/members-0] Port method \"findOneById\" is not in the vocabulary.\n  src/thing.repository.ts\n      [src/imports] src/ may reach only itself.\n  src/thing.repository.ts\n      [no-factories] A factory is built at a composition root.\n  src/thing.view.tsx\n      [src/*.view.tsx/surface-0] A view exports nothing named.\n  src/thing.view.tsx\n      [src/*.view.tsx/members-0] `useState` puts state in the View.\n\n5 files, 7 violations\n",
+        "stderr": "\narchitecture violations\n",
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "migrate"
+        ],
+        "status": 0,
+        "stdout": "wrote architecture.yaml from architecture.config.mjs.\n\nComments were not carried over; port the ones worth keeping by hand.\nThen delete architecture.config.mjs: a repository with two manifests is refused.\n",
+        "stderr": "",
+        "wrote": {
+          "architecture.yaml": "# yaml-language-server: $schema=https://dataquail.github.io/goodbones/schema/architecture.schema.json\n\nresolve:\n  scopes:\n    - files: \"\"\n      language: typescript\n      options:\n        tsconfig: tsconfig.json\n  unresolved: off\nbaseline: .architecture-baseline.json\ngraph:\n  cycles:\n    - name: no-cycles\n      message: These files import each other.\n      within: lib/**\nexports:\n  - name: no-factories\n    message: A factory is built at a composition root.\n    module: lib/**\n    symbols:\n      - makeBus\ntree:\n  src/:\n    message: src/ admits a port and a view.\n    imports:\n      message: src/ may reach only itself.\n      allow:\n        - src/**\n    children:\n      \"*.repository.ts\":\n        message: A port needs its adapter.\n        requires:\n          - \"{base}-live.ts\"\n        members:\n          - message: Port method \"{name}\" is not in the vocabulary.\n            subject: members\n            declares:\n              - type\n              - interface\n            in: \"*RepositoryShape\"\n            allow:\n              - findOne\n      \"*.view.tsx\":\n        surface:\n          - message: A view exports nothing named.\n            kinds:\n              - named\n        members:\n          - message: \"`{name}` puts state in the View.\"\n            subject: calls\n            match: use[A-Z]*\n            allow:\n              - useAtomValue\n      ghost/:\n        layout: open\n        imports:\n          message: ghost/ may reach lib/.\n          allow:\n            - lib/**\n        children: {}\n"
+        }
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "migrate"
+        ],
+        "status": 1,
+        "stdout": "",
+        "stderr": "\nConfigInvalid: <repo>: more than one architecture manifest is present (architecture.yaml, architecture.config.mjs), and only one can be the policy. Delete the others, or name one with ARCHITECTURE_CONFIG.\n",
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "check",
+          "src",
+          "lib"
+        ],
+        "status": 1,
+        "stdout": "",
+        "stderr": "\nConfigInvalid: <repo>: more than one architecture manifest is present (architecture.yaml, architecture.config.mjs), and only one can be the policy. Delete the others, or name one with ARCHITECTURE_CONFIG.\n",
+        "wrote": {}
+      },
+      {
+        "files": {
+          "architecture.config.mjs": null
+        },
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "check",
+          "src",
+          "lib"
+        ],
+        "status": 1,
+        "stdout": "  lib/a.ts\n      [no-cycles] These files import each other.\n  src/thing.repository.ts\n      [src/*.repository.ts/requires] A port needs its adapter.\n  src/thing.repository.ts\n      [src/*.repository.ts/members-0] Port method \"findOneById\" is not in the vocabulary.\n  src/thing.repository.ts\n      [src/imports] src/ may reach only itself.\n  src/thing.repository.ts\n      [no-factories] A factory is built at a composition root.\n  src/thing.view.tsx\n      [src/*.view.tsx/surface-0] A view exports nothing named.\n  src/thing.view.tsx\n      [src/*.view.tsx/members-0] `useState` puts state in the View.\n\n5 files, 7 violations\n",
+        "stderr": "\narchitecture violations\n",
+        "wrote": {}
+      },
+      {
+        "files": {
+          "architecture.config.mjs": "export default { tree: 1 };\n",
+          "architecture.yaml": null
+        },
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "migrate"
+        ],
+        "status": 1,
+        "stdout": "",
+        "stderr": "\n<repo>/architecture.config.mjs: the manifest does not decode:\n  resolve: Missing key\n  tree: Expected object, got 1\n",
+        "wrote": {}
+      },
+      {
+        "files": {
+          "architecture.config.mjs": "export const resolve = {\"scopes\":[{\"files\":\"\",\"language\":\"typescript\",\"options\":{\"tsconfig\":\"tsconfig.json\"}}],\"unresolved\":\"off\"};\nexport const tree = { \"src/\": { message: \"m\", imports: { message: \"m\", allow: [\"src/**\"] } } };\n"
+        },
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "check",
+          "src",
+          "lib"
+        ],
+        "status": 1,
+        "stdout": "  src/thing.repository.ts\n      [src/layout] m\n  src/thing.repository.ts\n      [src/imports] m\n  src/thing.view.tsx\n      [src/layout] m\n\n5 files, 3 violations\n",
+        "stderr": "\narchitecture violations\n",
+        "wrote": {}
+      }
+    ]
+  },
+  {
+    "name": "what infer writes, notes and refuses",
+    "steps": [
+      {
+        "files": {
+          "package.json": "{ \"name\": \"app\", \"type\": \"module\" }\n",
+          "src/modules/auth/index.ts": "import { db } from \"../../platform/db.ts\";\nexport const login = db;\n",
+          "src/modules/billing/index.ts": "import { login } from \"../auth/index.ts\";\nexport const charge = login;\n",
+          "src/modules/shared-kernel/util.ts": "import \"nope-not-here\";\nexport const u = 1;\n",
+          "src/platform/db.ts": "export const db = 1;\n",
+          "src/server.ts": "import { login } from \"./modules/auth/index.ts\";\nimport * as fs from \"node:fs\";\nexport const s = [login, fs];\n",
+          "tsconfig.json": "{ \"compilerOptions\": { \"baseUrl\": \".\" } }\n"
+        },
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "infer",
+          "--bogus"
+        ],
+        "status": 1,
+        "stdout": "",
+        "stderr": "\nunknown flag --bogus. Usage: infer [--depth N] [--root DIR]... [--tsconfig PATH] [--write] [--yes | --exhaustive] [--collapse]\n",
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "infer",
+          "--depth",
+          "x"
+        ],
+        "status": 1,
+        "stdout": "",
+        "stderr": "\n--depth takes a whole number, not \"x\"\n",
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "infer",
+          "--depth"
+        ],
+        "status": 1,
+        "stdout": "",
+        "stderr": "\n--depth needs a value\n",
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "infer",
+          "--root"
+        ],
+        "status": 1,
+        "stdout": "",
+        "stderr": "\n--root needs a value\n",
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "infer",
+          "--root",
+          "nope"
+        ],
+        "status": 1,
+        "stdout": "",
+        "stderr": "\n--root nope is not a folder under <repo>\n",
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "infer",
+          "--tsconfig",
+          "tsconfig.nope.json"
+        ],
+        "status": 1,
+        "stdout": "",
+        "stderr": "\ntsconfig.nope.json does not exist, and the TypeScript resolver needs one to turn a specifier into a file. Name the right one with --tsconfig <path>.\n",
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "infer"
+        ],
+        "status": 0,
+        "stdout": "# yaml-language-server: $schema=https://dataquail.github.io/goodbones/schema/architecture.schema.json\n#\n# The as-built architecture of this repository, inferred on <today> by\n# `architecture infer`. Every node says what its folder does today — what it\n# imports, and nothing about what it may not. Each `allow` entry is a fact;\n# each one you delete is a decision. `unrestricted: true` marks a node nobody\n# has reviewed yet, and `limits.unrestricted` counts how many remain: lower it\n# as you go, and the policy refuses to drift back.\n#\n# https://dataquail.github.io/goodbones/architecture-rules/getting-started/infer/\n\nresolve:\n  scopes:\n    - files: \"\"\n      language: typescript\n      options:\n        tsconfig: tsconfig.json\n  unresolved: error\nbaseline: .architecture-baseline.json\nlimits:\n  unrestricted: 5\n  partial: 0\n  coverage:\n    imports: 0.6\n    graph: 1\ngraph:\n  cycles:\n    - name: no-cycles\n      message: These files import each other, directly or through others. The tree had no cycle when this\n        manifest was inferred; keep it that way.\n      within: src/**\ntree:\n  src/:\n    message: \"As built on <today>: 1 file, 2 edges.\"\n    layout: open\n    imports:\n      message: This import is not on the allowlist infer wrote for src/ on <today>. Add it by name if\n        it belongs here.\n      unrestricted: true\n      allow:\n        - node:fs\n        - src/modules/auth/**\n    children:\n      modules/:\n        message: \"As built on <today>: no files of its own.\"\n        layout: open\n        children:\n          auth/:\n            message: \"As built on <today>: 1 file, 1 edge.\"\n            layout: open\n            imports:\n              message: This import is not on the allowlist infer wrote for src/modules/auth/ on <today>. Add it\n                by name if it belongs here.\n              unrestricted: true\n              allow:\n                - src/platform/**\n            children: {}\n          billing/:\n            message: \"As built on <today>: 1 file, 1 edge.\"\n            layout: open\n            imports:\n              message: This import is not on the allowlist infer wrote for src/modules/billing/ on <today>. Add\n                it by name if it belongs here.\n              unrestricted: true\n              allow:\n                - src/modules/auth/**\n            children: {}\n          shared-kernel/:\n            message: \"As built on <today>: 1 file, 0 edges.\"\n            layout: open\n            imports:\n              message: This import is not on the allowlist infer wrote for src/modules/shared-kernel/ on\n                <today>. Add it by name if it belongs here.\n              unrestricted: true\n            children: {}\n      platform/:\n        message: \"As built on <today>: 1 file, 0 edges.\"\n        layout: open\n        imports:\n          message: This import is not on the allowlist infer wrote for src/platform/ on <today>. Add it by\n            name if it belongs here.\n          unrestricted: true\n        children: {}\n",
+        "stderr": "not a terminal, so no questions: every folder gets a node of its own. Pass --yes to accept every generalization, or run this at a terminal.\n5 files under src: 6 nodes\n\n1 imports could not be resolved, and are in no allowlist. `check` will report them until the resolver can see them or `ignoreUnresolved` names them:\n  src/modules/shared-kernel/util.ts → nope-not-here (Cannot find module 'nope-not-here')\n",
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "infer",
+          "--yes"
+        ],
+        "status": 0,
+        "stdout": "# yaml-language-server: $schema=https://dataquail.github.io/goodbones/schema/architecture.schema.json\n#\n# The as-built architecture of this repository, inferred on <today> by\n# `architecture infer`. Every node says what its folder does today — what it\n# imports, and nothing about what it may not. Each `allow` entry is a fact;\n# each one you delete is a decision. `unrestricted: true` marks a node nobody\n# has reviewed yet, and `limits.unrestricted` counts how many remain: lower it\n# as you go, and the policy refuses to drift back.\n#\n# https://dataquail.github.io/goodbones/architecture-rules/getting-started/infer/\n\nresolve:\n  scopes:\n    - files: \"\"\n      language: typescript\n      options:\n        tsconfig: tsconfig.json\n  unresolved: error\nbaseline: .architecture-baseline.json\nlimits:\n  unrestricted: 4\n  partial: 0\n  coverage:\n    imports: 0.6\n    graph: 1\ngraph:\n  cycles:\n    - name: no-cycles\n      message: These files import each other, directly or through others. The tree had no cycle when this\n        manifest was inferred; keep it that way.\n      within: src/**\ntree:\n  src/:\n    message: \"As built on <today>: 1 file, 2 edges.\"\n    layout: open\n    imports:\n      message: This import is not on the allowlist infer wrote for src/ on <today>. Add it by name if\n        it belongs here.\n      unrestricted: true\n      allow:\n        - node:fs\n        - src/modules/*/**\n    children:\n      modules/:\n        message: \"As built on <today>: no files of its own.\"\n        layout: open\n        children:\n          shared-kernel/:\n            message: \"As built on <today>: 1 file, 0 edges.\"\n            layout: open\n            imports:\n              message: This import is not on the allowlist infer wrote for src/modules/shared-kernel/ on\n                <today>. Add it by name if it belongs here.\n              unrestricted: true\n            children: {}\n          \"{module}/\":\n            message: \"As built on <today> across 2 modules (auth, billing): 2 files, 2 edges.\"\n            layout: open\n            imports:\n              message: This import is not on the allowlist infer wrote for src/modules/{module}/ on <today>.\n                Add it by name if it belongs here.\n              unrestricted: true\n              allow:\n                - src/modules/*/index.ts\n                - src/platform/**\n            children: {}\n      platform/:\n        message: \"As built on <today>: 1 file, 0 edges.\"\n        layout: open\n        imports:\n          message: This import is not on the allowlist infer wrote for src/platform/ on <today>. Add it by\n            name if it belongs here.\n          unrestricted: true\n        children: {}\n",
+        "stderr": "5 files under src: 5 nodes, 1 generalized\n\n1 imports could not be resolved, and are in no allowlist. `check` will report them until the resolver can see them or `ignoreUnresolved` names them:\n  src/modules/shared-kernel/util.ts → nope-not-here (Cannot find module 'nope-not-here')\n",
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "infer",
+          "--exhaustive",
+          "--depth",
+          "2",
+          "src"
+        ],
+        "status": 0,
+        "stdout": "# yaml-language-server: $schema=https://dataquail.github.io/goodbones/schema/architecture.schema.json\n#\n# The as-built architecture of this repository, inferred on <today> by\n# `architecture infer`. Every node says what its folder does today — what it\n# imports, and nothing about what it may not. Each `allow` entry is a fact;\n# each one you delete is a decision. `unrestricted: true` marks a node nobody\n# has reviewed yet, and `limits.unrestricted` counts how many remain: lower it\n# as you go, and the policy refuses to drift back.\n#\n# https://dataquail.github.io/goodbones/architecture-rules/getting-started/infer/\n\nresolve:\n  scopes:\n    - files: \"\"\n      language: typescript\n      options:\n        tsconfig: tsconfig.json\n  unresolved: error\nbaseline: .architecture-baseline.json\nlimits:\n  unrestricted: 5\n  partial: 0\n  coverage:\n    imports: 0.6\n    graph: 1\ngraph:\n  cycles:\n    - name: no-cycles\n      message: These files import each other, directly or through others. The tree had no cycle when this\n        manifest was inferred; keep it that way.\n      within: src/**\ntree:\n  src/:\n    message: \"As built on <today>: 1 file, 2 edges.\"\n    layout: open\n    imports:\n      message: This import is not on the allowlist infer wrote for src/ on <today>. Add it by name if\n        it belongs here.\n      unrestricted: true\n      allow:\n        - node:fs\n        - src/modules/auth/**\n    children:\n      modules/:\n        message: \"As built on <today>: no files of its own.\"\n        layout: open\n        children:\n          auth/:\n            message: \"As built on <today>: 1 file, 1 edge.\"\n            layout: open\n            imports:\n              message: This import is not on the allowlist infer wrote for src/modules/auth/ on <today>. Add it\n                by name if it belongs here.\n              unrestricted: true\n              allow:\n                - src/platform/**\n            children: {}\n          billing/:\n            message: \"As built on <today>: 1 file, 1 edge.\"\n            layout: open\n            imports:\n              message: This import is not on the allowlist infer wrote for src/modules/billing/ on <today>. Add\n                it by name if it belongs here.\n              unrestricted: true\n              allow:\n                - src/modules/auth/**\n            children: {}\n          shared-kernel/:\n            message: \"As built on <today>: 1 file, 0 edges.\"\n            layout: open\n            imports:\n              message: This import is not on the allowlist infer wrote for src/modules/shared-kernel/ on\n                <today>. Add it by name if it belongs here.\n              unrestricted: true\n            children: {}\n      platform/:\n        message: \"As built on <today>: 1 file, 0 edges.\"\n        layout: open\n        imports:\n          message: This import is not on the allowlist infer wrote for src/platform/ on <today>. Add it by\n            name if it belongs here.\n          unrestricted: true\n        children: {}\n",
+        "stderr": "5 files under src: 6 nodes\n\n1 imports could not be resolved, and are in no allowlist. `check` will report them until the resolver can see them or `ignoreUnresolved` names them:\n  src/modules/shared-kernel/util.ts → nope-not-here (Cannot find module 'nope-not-here')\n",
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "infer",
+          "--yes",
+          "--write"
+        ],
+        "status": 0,
+        "stdout": "",
+        "stderr": "wrote architecture.yaml. 5 files under src: 5 nodes, 1 generalized.\n\n1 imports could not be resolved, and are in no allowlist. `check` will report them until the resolver can see them or `ignoreUnresolved` names them:\n  src/modules/shared-kernel/util.ts → nope-not-here (Cannot find module 'nope-not-here')\n\n  architecture check       # should be clean: the manifest describes today\n  architecture coverage    # every node is unrestricted; review them one by one\n",
+        "wrote": {
+          "architecture.yaml": "# yaml-language-server: $schema=https://dataquail.github.io/goodbones/schema/architecture.schema.json\n#\n# The as-built architecture of this repository, inferred on <today> by\n# `architecture infer`. Every node says what its folder does today — what it\n# imports, and nothing about what it may not. Each `allow` entry is a fact;\n# each one you delete is a decision. `unrestricted: true` marks a node nobody\n# has reviewed yet, and `limits.unrestricted` counts how many remain: lower it\n# as you go, and the policy refuses to drift back.\n#\n# https://dataquail.github.io/goodbones/architecture-rules/getting-started/infer/\n\nresolve:\n  scopes:\n    - files: \"\"\n      language: typescript\n      options:\n        tsconfig: tsconfig.json\n  unresolved: error\nbaseline: .architecture-baseline.json\nlimits:\n  unrestricted: 4\n  partial: 0\n  coverage:\n    imports: 0.6\n    graph: 1\ngraph:\n  cycles:\n    - name: no-cycles\n      message: These files import each other, directly or through others. The tree had no cycle when this\n        manifest was inferred; keep it that way.\n      within: src/**\ntree:\n  src/:\n    message: \"As built on <today>: 1 file, 2 edges.\"\n    layout: open\n    imports:\n      message: This import is not on the allowlist infer wrote for src/ on <today>. Add it by name if\n        it belongs here.\n      unrestricted: true\n      allow:\n        - node:fs\n        - src/modules/*/**\n    children:\n      modules/:\n        message: \"As built on <today>: no files of its own.\"\n        layout: open\n        children:\n          shared-kernel/:\n            message: \"As built on <today>: 1 file, 0 edges.\"\n            layout: open\n            imports:\n              message: This import is not on the allowlist infer wrote for src/modules/shared-kernel/ on\n                <today>. Add it by name if it belongs here.\n              unrestricted: true\n            children: {}\n          \"{module}/\":\n            message: \"As built on <today> across 2 modules (auth, billing): 2 files, 2 edges.\"\n            layout: open\n            imports:\n              message: This import is not on the allowlist infer wrote for src/modules/{module}/ on <today>.\n                Add it by name if it belongs here.\n              unrestricted: true\n              allow:\n                - src/modules/*/index.ts\n                - src/platform/**\n            children: {}\n      platform/:\n        message: \"As built on <today>: 1 file, 0 edges.\"\n        layout: open\n        imports:\n          message: This import is not on the allowlist infer wrote for src/platform/ on <today>. Add it by\n            name if it belongs here.\n          unrestricted: true\n        children: {}\n"
+        }
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "infer",
+          "--yes",
+          "--write"
+        ],
+        "status": 1,
+        "stdout": "",
+        "stderr": "\narchitecture.yaml already exists. `infer --write` writes a manifest for a repository that has none, and does not overwrite one; leave --write off to print it.\n",
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "check",
+          "src"
+        ],
+        "status": 0,
+        "stdout": "\n5 files, 0 violations\n",
+        "stderr": "",
+        "wrote": {}
+      }
+    ]
+  },
+  {
+    "name": "a cheap term spares the function beside it",
+    "steps": [
+      {
+        "files": {
+          "architecture.yaml": "resolve:\n  scopes:\n    - files: \"\"\n      language: typescript\n      options:\n        tsconfig: tsconfig.json\n  unresolved: off\ncampaigns:\n  ordered:\n    scope:\n      - src/**\n    objectives:\n      one:\n        holdout: file\n        match:\n          all:\n            - fn: ./asked.mjs#asked\n            - path:\n                file: ^src/b\n        probes:\n          fires:\n            - path: src/b.ts\n              source: \"\"\ntree:\n  src/:\n    layout: open\n    children: {}\n",
+          "asked.mjs": "export const asked = ({ file }) => {\n  if (file === \"src/a.ts\") throw new Error(\"the function was asked\");\n  return [{ subject: \"f\" }];\n};\nexport const named = () => [{ subject: \"f\" }];\n",
+          "src/a.ts": "export {};\n",
+          "tsconfig.json": "{}\n"
+        },
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "check",
+          "src"
+        ],
+        "status": 0,
+        "stdout": "\n1 files, 0 violations\n\nnotice: campaign ordered is complete, and stays as a guard.\n",
+        "stderr": "",
+        "wrote": {}
+      },
+      {
+        "files": {
+          "architecture.yaml": "resolve:\n  scopes:\n    - files: \"\"\n      language: typescript\n      options:\n        tsconfig: tsconfig.json\n  unresolved: off\ncampaigns:\n  ordered:\n    scope:\n      - src/**\n    objectives:\n      one:\n        holdout: file\n        match:\n          any:\n            - fn: ./asked.mjs#asked\n            - path:\n                file: ^src/\n        probes:\n          fires:\n            - path: src/b.ts\n              source: \"\"\ntree:\n  src/:\n    layout: open\n    children: {}\n"
+        },
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "check",
+          "src"
+        ],
+        "status": 1,
+        "stdout": "\n1 files, 0 violations\n\ncampaign ordered: 1 sector in an objective's window that no ledger has seen. Record them before they count as growth:\n  one · scope  (1 hit)\n\n  architecture objectives clear ordered\n",
+        "stderr": "\ncampaign ordered has no ledger\n",
+        "wrote": {}
+      },
+      {
+        "files": {
+          "architecture.yaml": "resolve:\n  scopes:\n    - files: \"\"\n      language: typescript\n      options:\n        tsconfig: tsconfig.json\n  unresolved: off\ncampaigns:\n  ordered:\n    scope:\n      - src/**\n    objectives:\n      one:\n        holdout: declaration\n        match:\n          any:\n            - fn: ./asked.mjs#named\n            - path:\n                file: ^src/\n        probes:\n          fires:\n            - path: src/b.ts\n              source: \"\"\ntree:\n  src/:\n    layout: open\n    children: {}\n"
+        },
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "check",
+          "src"
+        ],
+        "status": 1,
+        "stdout": "\n1 files, 0 violations\n\ncampaign ordered: 1 sector in an objective's window that no ledger has seen. Record them before they count as growth:\n  one · scope  (1 hit)\n\n  architecture objectives clear ordered\n",
+        "stderr": "\ncampaign ordered has no ledger\n",
+        "wrote": {}
+      }
+    ]
+  },
+  {
+    "name": "a history over a commit whose ledger does not decode",
+    "steps": [
+      {
+        "files": {
+          "architecture.yaml": "resolve:\n  scopes:\n    - files: \"\"\n      language: typescript\n      options:\n        tsconfig: tsconfig.json\n  unresolved: off\ncampaigns:\n  no-throw:\n    title: A campaign\n    why: Because of the mud.\n    how: Dig.\n    scope:\n      - src/**\n    staleAfter: 14d\n    objectives:\n      throws:\n        intent: No throw $X.\n        holdout: match\n        match:\n          syntax:\n            pattern: throw $X\n        probes:\n          fires:\n            - path: src/a.ts\n              source: throw 1;\ntree:\n  src/:\n    layout: open\n    children: {}\n",
+          "src/a.ts": "throw 1;\n",
+          "tsconfig.json": "{}\n"
+        },
+        "now": "2026-09-01T00:00:00Z",
+        "git": [
+          "init",
+          "-q",
+          "-b",
+          "main"
+        ],
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "objectives",
+          "clear",
+          "src"
+        ],
+        "status": 0,
+        "stdout": "no-throw/throws: 1 sector entered (scope); 1 holdout left.\n",
+        "stderr": "",
+        "wrote": {
+          ".architecture-campaigns/no-throw/plan.json": "{\n  \"version\": 2,\n  \"campaign\": \"no-throw\",\n  \"phases\": []\n}\n",
+          ".architecture-campaigns/no-throw/sectors/scope.json": "{\n  \"version\": 1,\n  \"campaign\": \"no-throw\",\n  \"sector\": \"scope\",\n  \"reached\": null,\n  \"since\": \"2026-09-01T00:00:00.000Z\",\n  \"attested\": [],\n  \"notes\": []\n}\n",
+          ".architecture-campaigns/no-throw/throws.json": "{\n  \"version\": 2,\n  \"campaign\": \"no-throw\",\n  \"objective\": \"throws\",\n  \"created\": \"2026-09-01T00:00:00.000Z\",\n  \"sectors\": {\n    \"scope\": {\n      \"entered\": \"2026-09-01T00:00:00.000Z\",\n      \"initial\": 1,\n      \"cleared\": 0,\n      \"closed\": 0,\n      \"lastCleared\": \"2026-09-01T00:00:00.000Z\",\n      \"holdouts\": [\n        \"src/a.ts##44769c6d\"\n      ]\n    }\n  },\n  \"concessions\": []\n}\n"
+        }
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "git": [
+          "add",
+          "-A"
+        ],
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "git": [
+          "commit",
+          "-q",
+          "--allow-empty",
+          "-m",
+          "feat: first"
+        ],
+        "wrote": {}
+      },
+      {
+        "files": {
+          ".architecture-campaigns/no-throw/throws.json": "{ not a ledger"
+        },
+        "now": "2026-09-01T00:00:00Z",
+        "git": [
+          "add",
+          "-A"
+        ],
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "git": [
+          "commit",
+          "-q",
+          "--allow-empty",
+          "-m",
+          "feat: second"
+        ],
+        "wrote": {}
+      },
+      {
+        "files": {
+          ".architecture-campaigns/no-throw/throws.json": "{\n  \"version\": 2,\n  \"campaign\": \"no-throw\",\n  \"objective\": \"throws\",\n  \"created\": \"2026-09-01T00:00:00.000Z\",\n  \"sectors\": {\n    \"scope\": {\n      \"entered\": \"2026-09-01T00:00:00.000Z\",\n      \"initial\": 1,\n      \"cleared\": 0,\n      \"closed\": 0,\n      \"lastCleared\": \"2026-09-01T00:00:00.000Z\",\n      \"holdouts\": [\n        \"src/a.ts##44769c6d\"\n      ]\n    }\n  },\n  \"concessions\": []\n}\n"
+        },
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "campaigns",
+          "history",
+          "src"
+        ],
+        "status": 0,
+        "stdout": "no-throw: 2 commits\n\n  when        sha         throws  plan\n  2026-09-01  7eff0dd545       1  changed  feat: first\n  2026-09-01  a98a7e1348       ·    feat: second\n",
+        "stderr": "",
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "campaigns",
+          "history",
+          "--json",
+          "src"
+        ],
+        "status": 0,
+        "stdout": "{\n  \"campaign\": \"no-throw\",\n  \"rows\": [\n    {\n      \"sha\": \"7eff0dd545\",\n      \"at\": \"2026-09-01T00:00:00Z\",\n      \"subject\": \"feat: first\",\n      \"counts\": {\n        \"throws\": 1\n      },\n      \"planChanged\": true\n    },\n    {\n      \"sha\": \"a98a7e1348\",\n      \"at\": \"2026-09-01T00:00:00Z\",\n      \"subject\": \"feat: second\",\n      \"counts\": {},\n      \"planChanged\": false\n    }\n  ]\n}\n",
+        "stderr": "",
+        "wrote": {}
+      }
+    ]
+  },
+  {
+    "name": "a manifest named by the environment",
+    "steps": [
+      {
+        "files": {
+          "architecture.config.mjs": "export default {\"resolve\":{\"scopes\":[{\"files\":\"\",\"language\":\"typescript\",\"options\":{\"tsconfig\":\"tsconfig.json\"}}],\"unresolved\":\"off\"},\"baseline\":\".architecture-baseline.json\",\"graph\":{\"cycles\":[{\"name\":\"no-cycles\",\"message\":\"These files import each other.\",\"within\":\"lib/**\"}]},\"exports\":[{\"name\":\"no-factories\",\"message\":\"A factory is built at a composition root.\",\"module\":\"lib/**\",\"symbols\":[\"makeBus\"]}],\"tree\":{\"src/\":{\"message\":\"src/ admits a port and a view.\",\"imports\":{\"message\":\"src/ may reach only itself.\",\"allow\":[\"src/**\"]},\"children\":{\"*.repository.ts\":{\"message\":\"A port needs its adapter.\",\"requires\":[\"{base}-live.ts\"],\"members\":[{\"message\":\"Port method \\\"{name}\\\" is not in the vocabulary.\",\"subject\":\"members\",\"declares\":[\"type\",\"interface\"],\"in\":\"*RepositoryShape\",\"allow\":[\"findOne\"]}]},\"*.view.tsx\":{\"surface\":[{\"message\":\"A view exports nothing named.\",\"kinds\":[\"named\"]}],\"members\":[{\"message\":\"`{name}` puts state in the View.\",\"subject\":\"calls\",\"match\":\"use[A-Z]*\",\"allow\":[\"useAtomValue\"]}]},\"ghost/\":{\"layout\":\"open\",\"imports\":{\"message\":\"ghost/ may reach lib/.\",\"allow\":[\"lib/**\"]},\"children\":{}}}}}};\n",
+          "etc/forms.ts": "import whole, { a as b } from \"../lib/a.ts\";\nimport * as all from \"../lib/b.ts\";\nimport type { T } from \"nowhere\";\nexport * from \"../lib/bus.ts\";\nexport default class Forms {\n  run() {\n    all.go(whole, b);\n  }\n}\n",
+          "etc/stray.ts": "export const stray = 1;\n",
+          "lib/a.ts": "import \"./b.ts\";\nexport const a = 1;\n",
+          "lib/b.ts": "import \"./a.ts\";\nexport const b = 1;\n",
+          "lib/bus.ts": "export const makeBus = 1;\n",
+          "src/thing.repository.ts": "import { makeBus } from \"../lib/bus.ts\";\nexport type ThingRepositoryShape = { findOneById: () => void };\nexport const x = makeBus;\n",
+          "src/thing.view.tsx": "export const V = () => useState(0);\n",
+          "tsconfig.json": "{}\n"
+        },
+        "now": "2026-09-01T00:00:00Z",
+        "env": {
+          "ARCHITECTURE_CONFIG": "architecture.config.mjs"
+        },
+        "args": [
+          "migrate"
+        ],
+        "status": 0,
+        "stdout": "wrote architecture.yaml from architecture.config.mjs.\n\nComments were not carried over; port the ones worth keeping by hand.\nThen delete architecture.config.mjs: a repository with two manifests is refused.\n",
+        "stderr": "",
+        "wrote": {
+          "architecture.yaml": "# yaml-language-server: $schema=https://dataquail.github.io/goodbones/schema/architecture.schema.json\n\nresolve:\n  scopes:\n    - files: \"\"\n      language: typescript\n      options:\n        tsconfig: tsconfig.json\n  unresolved: off\nbaseline: .architecture-baseline.json\ngraph:\n  cycles:\n    - name: no-cycles\n      message: These files import each other.\n      within: lib/**\nexports:\n  - name: no-factories\n    message: A factory is built at a composition root.\n    module: lib/**\n    symbols:\n      - makeBus\ntree:\n  src/:\n    message: src/ admits a port and a view.\n    imports:\n      message: src/ may reach only itself.\n      allow:\n        - src/**\n    children:\n      \"*.repository.ts\":\n        message: A port needs its adapter.\n        requires:\n          - \"{base}-live.ts\"\n        members:\n          - message: Port method \"{name}\" is not in the vocabulary.\n            subject: members\n            declares:\n              - type\n              - interface\n            in: \"*RepositoryShape\"\n            allow:\n              - findOne\n      \"*.view.tsx\":\n        surface:\n          - message: A view exports nothing named.\n            kinds:\n              - named\n        members:\n          - message: \"`{name}` puts state in the View.\"\n            subject: calls\n            match: use[A-Z]*\n            allow:\n              - useAtomValue\n      ghost/:\n        layout: open\n        imports:\n          message: ghost/ may reach lib/.\n          allow:\n            - lib/**\n        children: {}\n"
+        }
+      },
+      {
+        "files": {
+          "architecture.yaml": "resolve:\n  scopes:\n    - files: \"\"\n      language: typescript\n      options:\n        tsconfig: tsconfig.json\n  unresolved: off\ntree: {}\n"
+        },
+        "now": "2026-09-01T00:00:00Z",
+        "env": {
+          "ARCHITECTURE_CONFIG": "architecture.config.mjs"
+        },
+        "args": [
+          "migrate"
+        ],
+        "status": 1,
+        "stdout": "",
+        "stderr": "\narchitecture.yaml already exists; `migrate` does not overwrite it.\n",
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "env": {
+          "ARCHITECTURE_CONFIG": "architecture.yaml"
+        },
+        "args": [
+          "check",
+          "src"
+        ],
+        "status": 0,
+        "stdout": "\n2 files, 0 violations\n",
+        "stderr": "",
+        "wrote": {}
+      },
+      {
+        "files": {
+          "architecture.toml": "",
+          "architecture.config.mjs": null,
+          "architecture.yaml": null
+        },
+        "now": "2026-09-01T00:00:00Z",
+        "env": {
+          "ARCHITECTURE_CONFIG": "architecture.toml"
+        },
+        "args": [
+          "check",
+          "src"
+        ],
+        "status": 1,
+        "stdout": "",
+        "stderr": "\nConfigInvalid: <repo>/architecture.toml: a manifest is a .yaml, .yml or .json file, or a .mjs/.js module — not \"architecture.toml\".\n",
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "check",
+          "src"
+        ],
+        "status": 1,
+        "stdout": "",
+        "stderr": "\nConfigInvalid: <repo>: no architecture manifest found. Looked for architecture.yaml, architecture.yml, architecture.json, architecture.config.mjs in this directory; `architecture init` writes a starter architecture.yaml.\n",
+        "wrote": {}
+      }
+    ]
+  },
+  {
+    "name": "a limit that is all a run breaks",
+    "steps": [
+      {
+        "files": {
+          "architecture.yaml": "resolve:\n  scopes:\n    - files: \"\"\n      language: typescript\n      options:\n        tsconfig: tsconfig.json\n  unresolved: off\ntree:\n  src/:\n    layout: open\n    children:\n      \"*.port.ts\":\n        surface:\n          - message: A port has no default.\n            kinds:\n              - default\n      \"*.view.ts\":\n        members:\n          - message: No state.\n            subject: calls\n            match: use[A-Z]*\nlimits:\n  coverage:\n    surface: 0.3\n    members: 0.3\n  unreached:\n    surface: 2\n",
+          "lib/alone.ts": "export const alone = 1;\n",
+          "src/a.port.ts": "export const port = 1;\n",
+          "src/b.view.ts": "export const view = () => 1;\n",
+          "tsconfig.json": "{}\n"
+        },
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "check",
+          "src",
+          "lib"
+        ],
+        "status": 0,
+        "stdout": "\n3 files, 0 violations\n",
+        "stderr": "",
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "check",
+          "--json",
+          "src",
+          "lib"
+        ],
+        "status": 0,
+        "stdout": "{\n  \"version\": 1,\n  \"files\": 3,\n  \"outside\": 0,\n  \"roots\": [\n    \"src\",\n    \"lib\"\n  ],\n  \"ok\": true,\n  \"manifest\": {\n    \"path\": \"architecture.yaml\",\n    \"sha256\": \"677f6a770de5bc2a8418ca698a8616ee4e907287021f34fdc7e104bd66ead047\"\n  },\n  \"violations\": [],\n  \"unresolved\": [],\n  \"stale\": [],\n  \"coverage\": {\n    \"imports\": {\n      \"covered\": 0,\n      \"total\": 3\n    },\n    \"structure\": {\n      \"covered\": 0,\n      \"total\": 3\n    },\n    \"members\": {\n      \"covered\": 1,\n      \"total\": 3,\n      \"floor\": 0.3\n    },\n    \"surface\": {\n      \"covered\": 1,\n      \"total\": 3,\n      \"floor\": 0.3,\n      \"ceiling\": 2\n    },\n    \"graph\": {\n      \"covered\": 0,\n      \"total\": 3\n    }\n  },\n  \"conformance\": {\n    \"residue\": {\n      \"count\": 1\n    },\n    \"vacant\": {\n      \"count\": 0\n    },\n    \"slack\": {\n      \"count\": 0\n    },\n    \"concentration\": {\n      \"count\": 0\n    }\n  },\n  \"adoption\": {\n    \"unrestricted\": [],\n    \"partial\": []\n  },\n  \"campaigns\": []\n}\n",
+        "stderr": "",
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "conformance",
+          "--json",
+          "src",
+          "lib"
+        ],
+        "status": 0,
+        "stdout": "{\n  \"version\": 2,\n  \"manifest\": {\n    \"path\": \"architecture.yaml\",\n    \"sha256\": \"677f6a770de5bc2a8418ca698a8616ee4e907287021f34fdc7e104bd66ead047\"\n  },\n  \"roots\": [\n    \"src\",\n    \"lib\"\n  ],\n  \"files\": 3,\n  \"outside\": 0,\n  \"ok\": true,\n  \"coverage\": {\n    \"imports\": {\n      \"covered\": 0,\n      \"total\": 3\n    },\n    \"structure\": {\n      \"covered\": 0,\n      \"total\": 3\n    },\n    \"members\": {\n      \"covered\": 1,\n      \"total\": 3,\n      \"floor\": 0.3\n    },\n    \"surface\": {\n      \"covered\": 1,\n      \"total\": 3,\n      \"floor\": 0.3,\n      \"ceiling\": 2\n    },\n    \"graph\": {\n      \"covered\": 0,\n      \"total\": 3\n    }\n  },\n  \"conformance\": {\n    \"residue\": {\n      \"count\": 1\n    },\n    \"vacant\": {\n      \"count\": 0\n    },\n    \"slack\": {\n      \"count\": 0\n    },\n    \"concentration\": {\n      \"count\": 0\n    }\n  },\n  \"residue\": {\n    \"files\": [\n      \"lib/alone.ts\"\n    ],\n    \"folders\": [\n      \"lib\"\n    ]\n  },\n  \"vacant\": [],\n  \"violations\": [],\n  \"unresolved\": [],\n  \"stale\": [],\n  \"baseline\": {\n    \"size\": 0\n  },\n  \"cycles\": 0,\n  \"slack\": [],\n  \"concentration\": [],\n  \"adoption\": {\n    \"unrestricted\": [],\n    \"partial\": []\n  },\n  \"campaigns\": []\n}\n",
+        "stderr": "",
+        "wrote": {}
+      },
+      {
+        "files": {
+          "architecture.yaml": "resolve:\n  scopes:\n    - files: \"\"\n      language: typescript\n      options:\n        tsconfig: tsconfig.json\n  unresolved: off\ntree:\n  src/:\n    layout: open\n    children:\n      \"*.port.ts\":\n        surface:\n          - message: A port has no default.\n            kinds:\n              - default\n      \"*.view.ts\":\n        members:\n          - message: No state.\n            subject: calls\n            match: use[A-Z]*\nlimits:\n  coverage:\n    surface: 0.4\n"
+        },
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "check",
+          "src",
+          "lib"
+        ],
+        "status": 1,
+        "stdout": "\n3 files, 0 violations\n\ncoverage is below the floor the policy states for itself:\n  surface: 33% covered, floor 40%\n\n  architecture coverage    # which files no rule reaches\n",
+        "stderr": "\ncoverage below floor\n",
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "check",
+          "--json",
+          "src",
+          "lib"
+        ],
+        "status": 1,
+        "stdout": "{\n  \"version\": 1,\n  \"files\": 3,\n  \"outside\": 0,\n  \"roots\": [\n    \"src\",\n    \"lib\"\n  ],\n  \"ok\": false,\n  \"manifest\": {\n    \"path\": \"architecture.yaml\",\n    \"sha256\": \"c19ca00654738607fd456d20a851d573cf0f2c6ad0c5fbb296e61a7642bdbbdf\"\n  },\n  \"violations\": [],\n  \"unresolved\": [],\n  \"stale\": [],\n  \"coverage\": {\n    \"imports\": {\n      \"covered\": 0,\n      \"total\": 3\n    },\n    \"structure\": {\n      \"covered\": 0,\n      \"total\": 3\n    },\n    \"members\": {\n      \"covered\": 1,\n      \"total\": 3\n    },\n    \"surface\": {\n      \"covered\": 1,\n      \"total\": 3,\n      \"floor\": 0.4\n    },\n    \"graph\": {\n      \"covered\": 0,\n      \"total\": 3\n    }\n  },\n  \"conformance\": {\n    \"residue\": {\n      \"count\": 1\n    },\n    \"vacant\": {\n      \"count\": 0\n    },\n    \"slack\": {\n      \"count\": 0\n    },\n    \"concentration\": {\n      \"count\": 0\n    }\n  },\n  \"adoption\": {\n    \"unrestricted\": [],\n    \"partial\": []\n  },\n  \"campaigns\": []\n}\n",
+        "stderr": "\ncoverage below floor\n",
+        "wrote": {}
+      },
+      {
+        "files": {
+          "architecture.yaml": "resolve:\n  scopes:\n    - files: \"\"\n      language: typescript\n      options:\n        tsconfig: tsconfig.json\n  unresolved: off\ntree:\n  src/:\n    layout: open\n    children:\n      \"*.port.ts\":\n        surface:\n          - message: A port has no default.\n            kinds:\n              - default\n      \"*.view.ts\":\n        members:\n          - message: No state.\n            subject: calls\n            match: use[A-Z]*\nlimits:\n  unreached:\n    members: 1\n"
+        },
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "check",
+          "src",
+          "lib"
+        ],
+        "status": 1,
+        "stdout": "\n3 files, 0 violations\n\nmore files are unreached than the ceiling the policy states for itself:\n  members: 2 files unreached, ceiling 1\n\n  architecture coverage    # which files no rule reaches\n",
+        "stderr": "\nunreached above ceiling\n",
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "check",
+          "--json",
+          "src",
+          "lib"
+        ],
+        "status": 1,
+        "stdout": "{\n  \"version\": 1,\n  \"files\": 3,\n  \"outside\": 0,\n  \"roots\": [\n    \"src\",\n    \"lib\"\n  ],\n  \"ok\": false,\n  \"manifest\": {\n    \"path\": \"architecture.yaml\",\n    \"sha256\": \"42776c01f14af652754350e232a2b76db289776fc167628411d697a44939e984\"\n  },\n  \"violations\": [],\n  \"unresolved\": [],\n  \"stale\": [],\n  \"coverage\": {\n    \"imports\": {\n      \"covered\": 0,\n      \"total\": 3\n    },\n    \"structure\": {\n      \"covered\": 0,\n      \"total\": 3\n    },\n    \"members\": {\n      \"covered\": 1,\n      \"total\": 3,\n      \"ceiling\": 1\n    },\n    \"surface\": {\n      \"covered\": 1,\n      \"total\": 3\n    },\n    \"graph\": {\n      \"covered\": 0,\n      \"total\": 3\n    }\n  },\n  \"conformance\": {\n    \"residue\": {\n      \"count\": 1\n    },\n    \"vacant\": {\n      \"count\": 0\n    },\n    \"slack\": {\n      \"count\": 0\n    },\n    \"concentration\": {\n      \"count\": 0\n    }\n  },\n  \"adoption\": {\n    \"unrestricted\": [],\n    \"partial\": []\n  },\n  \"campaigns\": []\n}\n",
+        "stderr": "\nunreached above ceiling\n",
+        "wrote": {}
+      },
+      {
+        "files": {
+          "architecture.yaml": "resolve:\n  scopes:\n    - files: \"\"\n      language: typescript\n      options:\n        tsconfig: tsconfig.json\n  unresolved: off\ntree:\n  src/:\n    layout: open\n    children:\n      \"*.port.ts\":\n        surface:\n          - message: A port has no default.\n            kinds:\n              - default\n      \"*.view.ts\":\n        members:\n          - message: No state.\n            subject: calls\n            match: use[A-Z]*\nlimits:\n  conformance:\n    residue: 0\n"
+        },
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "check",
+          "src",
+          "lib"
+        ],
+        "status": 1,
+        "stdout": "\n3 files, 0 violations\n\nconformance is above the ceiling the policy states for itself:\n  residue: 1 file no family reaches, ceiling 0\n\n  architecture conformance    # which files, nodes and allowances\n",
+        "stderr": "\nconformance above ceiling\n",
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "check",
+          "--json",
+          "src",
+          "lib"
+        ],
+        "status": 1,
+        "stdout": "{\n  \"version\": 1,\n  \"files\": 3,\n  \"outside\": 0,\n  \"roots\": [\n    \"src\",\n    \"lib\"\n  ],\n  \"ok\": false,\n  \"manifest\": {\n    \"path\": \"architecture.yaml\",\n    \"sha256\": \"a0899ce03f1b3bc5c0d9d20acccae6acf9f65e216b6f4b46df932c1c04ca8296\"\n  },\n  \"violations\": [],\n  \"unresolved\": [],\n  \"stale\": [],\n  \"coverage\": {\n    \"imports\": {\n      \"covered\": 0,\n      \"total\": 3\n    },\n    \"structure\": {\n      \"covered\": 0,\n      \"total\": 3\n    },\n    \"members\": {\n      \"covered\": 1,\n      \"total\": 3\n    },\n    \"surface\": {\n      \"covered\": 1,\n      \"total\": 3\n    },\n    \"graph\": {\n      \"covered\": 0,\n      \"total\": 3\n    }\n  },\n  \"conformance\": {\n    \"residue\": {\n      \"count\": 1,\n      \"ceiling\": 0\n    },\n    \"vacant\": {\n      \"count\": 0\n    },\n    \"slack\": {\n      \"count\": 0\n    },\n    \"concentration\": {\n      \"count\": 0\n    }\n  },\n  \"adoption\": {\n    \"unrestricted\": [],\n    \"partial\": []\n  },\n  \"campaigns\": []\n}\n",
+        "stderr": "\nconformance above ceiling\n",
+        "wrote": {}
+      }
+    ]
+  },
+  {
+    "name": "infer over a repository that has a manifest",
+    "steps": [
+      {
+        "files": {
+          "architecture.yaml": "aliases:\n  \"@app\": src/app\n  \"@lib\": src/lib\nresolve:\n  scopes:\n    - files: \"\"\n      language: typescript\n      options:\n        tsconfig: tsconfig.json\n  unresolved: error\ntree:\n  \"@app/\":\n    layout: open\n    children: {}\n  \"@lib/\":\n    layout: open\n    children: {}\n",
+          "other/aside.ts": "export {};\n",
+          "src/app/main.ts": "import \"../lib/util.js\";\nexport {};\n",
+          "src/lib/util.ts": "export {};\n",
+          "tsconfig.json": "{}\n"
+        },
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "infer",
+          "--exhaustive"
+        ],
+        "status": 0,
+        "stdout": "# yaml-language-server: $schema=https://dataquail.github.io/goodbones/schema/architecture.schema.json\n#\n# The as-built architecture of this repository, inferred on <today> by\n# `architecture infer`. Every node says what its folder does today — what it\n# imports, and nothing about what it may not. Each `allow` entry is a fact;\n# each one you delete is a decision. `unrestricted: true` marks a node nobody\n# has reviewed yet, and `limits.unrestricted` counts how many remain: lower it\n# as you go, and the policy refuses to drift back.\n#\n# https://dataquail.github.io/goodbones/architecture-rules/getting-started/infer/\n\nresolve:\n  scopes:\n    - files: \"\"\n      language: typescript\n      options:\n        tsconfig: tsconfig.json\n  unresolved: error\nbaseline: .architecture-baseline.json\naliases:\n  \"@app\": src/app\n  \"@lib\": src/lib\nlimits:\n  unrestricted: 2\n  partial: 0\n  coverage:\n    imports: 0.5\n    graph: 1\ngraph:\n  cycles:\n    - name: no-cycles\n      message: These files import each other, directly or through others. The tree had no cycle when this\n        manifest was inferred; keep it that way.\n      within:\n        - \"@app/**\"\n        - \"@lib/**\"\ntree:\n  \"@app/\":\n    message: \"As built on <today>: 1 file, 1 edge.\"\n    layout: open\n    imports:\n      message: This import is not on the allowlist infer wrote for src/app/ on <today>. Add it by name\n        if it belongs here.\n      unrestricted: true\n      allow:\n        - \"@lib/**\"\n    children: {}\n  \"@lib/\":\n    message: \"As built on <today>: 1 file, 0 edges.\"\n    layout: open\n    imports:\n      message: This import is not on the allowlist infer wrote for src/lib/ on <today>. Add it by name\n        if it belongs here.\n      unrestricted: true\n    children: {}\n",
+        "stderr": "2 files under src/app, src/lib: 2 nodes\n",
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "infer",
+          "--exhaustive",
+          "src/lib"
+        ],
+        "status": 0,
+        "stdout": "# yaml-language-server: $schema=https://dataquail.github.io/goodbones/schema/architecture.schema.json\n#\n# The as-built architecture of this repository, inferred on <today> by\n# `architecture infer`. Every node says what its folder does today — what it\n# imports, and nothing about what it may not. Each `allow` entry is a fact;\n# each one you delete is a decision. `unrestricted: true` marks a node nobody\n# has reviewed yet, and `limits.unrestricted` counts how many remain: lower it\n# as you go, and the policy refuses to drift back.\n#\n# https://dataquail.github.io/goodbones/architecture-rules/getting-started/infer/\n\nresolve:\n  scopes:\n    - files: \"\"\n      language: typescript\n      options:\n        tsconfig: tsconfig.json\n  unresolved: error\nbaseline: .architecture-baseline.json\naliases:\n  \"@app\": src/app\n  \"@lib\": src/lib\nlimits:\n  unrestricted: 1\n  partial: 0\n  coverage:\n    graph: 1\ngraph:\n  cycles:\n    - name: no-cycles\n      message: These files import each other, directly or through others. The tree had no cycle when this\n        manifest was inferred; keep it that way.\n      within: \"@lib/**\"\ntree:\n  \"@lib/\":\n    message: \"As built on <today>: 1 file, 0 edges.\"\n    layout: open\n    imports:\n      message: This import is not on the allowlist infer wrote for src/lib/ on <today>. Add it by name\n        if it belongs here.\n      unrestricted: true\n    children: {}\n",
+        "stderr": "1 files under src/lib: 1 nodes\n",
+        "wrote": {}
+      }
+    ]
+  }
+]

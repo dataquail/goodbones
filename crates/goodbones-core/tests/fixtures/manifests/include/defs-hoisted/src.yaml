@@ -1,0 +1,5 @@
+defs:
+  no-fs: { subject: calls, message: "no fs", match: "use[A-Z]*" }
+use: floor
+children: {}
+members: [{ use: no-fs }]

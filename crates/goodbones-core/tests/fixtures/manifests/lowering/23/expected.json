@@ -1,0 +1,79 @@
+{
+  "files": [
+    "architecture.json"
+  ],
+  "config": {
+    "resolve": {
+      "scopes": [
+        {
+          "files": "",
+          "language": "typescript",
+          "options": {
+            "tsconfig": "tsconfig.json"
+          }
+        }
+      ],
+      "unresolved": "off"
+    },
+    "exports": [
+      {
+        "name": "no-factories",
+        "message": "A factory is built at a composition root.",
+        "module": [
+          "**/node_modules/pkg/**",
+          "**/node_modules/other/**"
+        ],
+        "symbols": [
+          "makeBus"
+        ]
+      }
+    ],
+    "aliases": {
+      "@": "pkg/src"
+    },
+    "tree": {}
+  },
+  "notices": [],
+  "lowered": {
+    "imports": [],
+    "exports": [
+      {
+        "name": "no-factories",
+        "message": "A factory is built at a composition root.",
+        "probe": {
+          "from": "packages/zzprobe/anywhere.ts",
+          "to": "deep/node_modules/pkg/deep",
+          "symbol": "makeBus",
+          "kind": "named"
+        },
+        "from": "",
+        "to": [
+          "^.*/node_modules/pkg(/.*)?",
+          "^.*/node_modules/other(/.*)?"
+        ],
+        "symbols": [
+          "makeBus"
+        ]
+      }
+    ],
+    "members": [],
+    "surface": [],
+    "graph": {
+      "cycles": [],
+      "orphans": [],
+      "reach": []
+    },
+    "adoption": {
+      "unrestricted": [],
+      "partial": []
+    },
+    "structure": {
+      "roots": [],
+      "folders": [],
+      "parity": [],
+      "naming": []
+    },
+    "refusals": []
+  },
+  "probeFacts": []
+}

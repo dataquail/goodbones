@@ -1,0 +1,134 @@
+{
+  "files": [
+    "architecture.json"
+  ],
+  "config": {
+    "resolve": {
+      "scopes": [
+        {
+          "files": "",
+          "language": "typescript",
+          "options": {
+            "tsconfig": "tsconfig.json"
+          }
+        }
+      ],
+      "unresolved": "off"
+    },
+    "aliases": {
+      "@": "pkg/src"
+    },
+    "tree": {
+      "@/modules/{module}/": {
+        "imports": {
+          "deny": [
+            {
+              "match": "@/modules/*/index.ts",
+              "matchNot": [
+                "@/modules/{module}/index.ts"
+              ],
+              "except": [
+                "@/modules/*/infrastructure/acl/**"
+              ],
+              "message": "Only an ACL adapter may name a foreign barrel."
+            }
+          ],
+          "unrestricted": true
+        },
+        "children": {
+          "infrastructure/": {
+            "children": {
+              "acl/": {
+                "children": {
+                  "*.acl-live.ts": {}
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "notices": [],
+  "lowered": {
+    "imports": [
+      {
+        "name": "modules-module/deny-0",
+        "message": "Only an ACL adapter may name a foreign barrel.",
+        "probe": {
+          "from": "pkg/src/modules/alpha/zzprobe.ts",
+          "to": "pkg/src/modules/zz/index.ts"
+        },
+        "from": "^pkg/src/modules/([^/]+)/",
+        "fromNot": [
+          "^pkg/src/modules/[^/]*/infrastructure/acl(/.*)?"
+        ],
+        "to": "^pkg/src/modules/[^/]*/index\\.ts",
+        "toNot": [
+          "^pkg/src/modules/$1/index\\.ts"
+        ]
+      }
+    ],
+    "exports": [],
+    "members": [],
+    "surface": [],
+    "graph": {
+      "cycles": [],
+      "orphans": [],
+      "reach": []
+    },
+    "adoption": {
+      "unrestricted": [
+        "modules-module"
+      ],
+      "partial": []
+    },
+    "structure": {
+      "roots": [
+        {
+          "name": "@/modules/{module}/taxonomy",
+          "message": "This folder is not part of the taxonomy. Declare it in the manifest deliberately, or move the file into the folder that owns it.",
+          "probe": {
+            "path": "pkg/src/modules/alpha/zzprobe/stray.ts"
+          },
+          "path": "^pkg/src/modules/([^/]+)/"
+        }
+      ],
+      "folders": [
+        {
+          "name": "modules-module/layout",
+          "message": "This folder does not admit that file.",
+          "probe": {
+            "path": "pkg/src/modules/alpha/zzprobe-stray.ts"
+          },
+          "folder": "^pkg/src/modules/([^/]+)$",
+          "files": []
+        },
+        {
+          "name": "modules-module/infrastructure/layout",
+          "message": "This folder does not admit that file.",
+          "probe": {
+            "path": "pkg/src/modules/alpha/infrastructure/zzprobe-stray.ts"
+          },
+          "folder": "^pkg/src/modules/([^/]+)/infrastructure$",
+          "files": []
+        },
+        {
+          "name": "modules-module/infrastructure/acl/layout",
+          "message": "This folder does not admit that file.",
+          "probe": {
+            "path": "pkg/src/modules/alpha/infrastructure/acl/zzprobe-stray.ts"
+          },
+          "folder": "^pkg/src/modules/([^/]+)/infrastructure/acl$",
+          "files": [
+            "^[^/]*\\.acl-live\\.ts$"
+          ]
+        }
+      ],
+      "parity": [],
+      "naming": []
+    },
+    "refusals": []
+  },
+  "probeFacts": []
+}

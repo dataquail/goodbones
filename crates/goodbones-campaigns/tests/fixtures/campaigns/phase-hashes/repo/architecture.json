@@ -1,0 +1,676 @@
+{
+  "resolve": {
+    "scopes": [
+      {
+        "files": "",
+        "language": "typescript",
+        "options": {
+          "tsconfig": "tsconfig.json"
+        }
+      }
+    ],
+    "unresolved": "off"
+  },
+  "campaigns": {
+    "plain": {
+      "scope": [
+        "src/**"
+      ],
+      "phases": [
+        {
+          "id": "a",
+          "objectives": [
+            "port-it"
+          ]
+        },
+        {
+          "id": "b",
+          "objectives": [
+            "no-shim"
+          ]
+        }
+      ],
+      "objectives": {
+        "port-it": {
+          "holdout": "file",
+          "match": {
+            "path": {
+              "file": "\\.js$"
+            }
+          },
+          "probes": {
+            "fires": [
+              {
+                "path": "src/legacy/util.js"
+              }
+            ],
+            "ignores": [
+              {
+                "path": "src/main.ts"
+              }
+            ]
+          }
+        },
+        "no-shim": {
+          "holdout": "file",
+          "match": {
+            "path": {
+              "file": "shim"
+            }
+          },
+          "probes": {
+            "fires": [
+              {
+                "path": "src/shim.ts"
+              }
+            ]
+          }
+        },
+        "lines": {
+          "measure": {
+            "lines": true
+          },
+          "direction": "down"
+        }
+      }
+    },
+    "objective-ahead-ignored": {
+      "scope": [
+        "src/**"
+      ],
+      "phases": [
+        {
+          "id": "a",
+          "objectives": [
+            "port-it"
+          ]
+        },
+        {
+          "id": "b",
+          "objectives": [
+            "no-shim"
+          ]
+        }
+      ],
+      "objectives": {
+        "port-it": {
+          "holdout": "file",
+          "match": {
+            "path": {
+              "file": "\\.js$"
+            }
+          },
+          "probes": {
+            "fires": [
+              {
+                "path": "src/legacy/util.js"
+              }
+            ],
+            "ignores": [
+              {
+                "path": "src/main.ts"
+              }
+            ]
+          }
+        },
+        "no-shim": {
+          "holdout": "file",
+          "match": {
+            "path": {
+              "file": "shim"
+            }
+          },
+          "probes": {
+            "fires": [
+              {
+                "path": "src/shim.ts"
+              }
+            ]
+          },
+          "onAhead": "ignore"
+        },
+        "lines": {
+          "measure": {
+            "lines": true
+          },
+          "direction": "down"
+        }
+      }
+    },
+    "objective-ahead-advised": {
+      "scope": [
+        "src/**"
+      ],
+      "phases": [
+        {
+          "id": "a",
+          "objectives": [
+            "port-it"
+          ]
+        },
+        {
+          "id": "b",
+          "objectives": [
+            "no-shim"
+          ]
+        }
+      ],
+      "objectives": {
+        "port-it": {
+          "holdout": "file",
+          "match": {
+            "path": {
+              "file": "\\.js$"
+            }
+          },
+          "probes": {
+            "fires": [
+              {
+                "path": "src/legacy/util.js"
+              }
+            ],
+            "ignores": [
+              {
+                "path": "src/main.ts"
+              }
+            ]
+          }
+        },
+        "no-shim": {
+          "holdout": "file",
+          "match": {
+            "path": {
+              "file": "shim"
+            }
+          },
+          "probes": {
+            "fires": [
+              {
+                "path": "src/shim.ts"
+              }
+            ]
+          },
+          "onAhead": "advise"
+        },
+        "lines": {
+          "measure": {
+            "lines": true
+          },
+          "direction": "down"
+        }
+      }
+    },
+    "campaign-ahead-ignored": {
+      "scope": [
+        "src/**"
+      ],
+      "onAhead": "ignore",
+      "phases": [
+        {
+          "id": "a",
+          "objectives": [
+            "port-it"
+          ]
+        },
+        {
+          "id": "b",
+          "objectives": [
+            "no-shim"
+          ]
+        }
+      ],
+      "objectives": {
+        "port-it": {
+          "holdout": "file",
+          "match": {
+            "path": {
+              "file": "\\.js$"
+            }
+          },
+          "probes": {
+            "fires": [
+              {
+                "path": "src/legacy/util.js"
+              }
+            ],
+            "ignores": [
+              {
+                "path": "src/main.ts"
+              }
+            ]
+          }
+        },
+        "no-shim": {
+          "holdout": "file",
+          "match": {
+            "path": {
+              "file": "shim"
+            }
+          },
+          "probes": {
+            "fires": [
+              {
+                "path": "src/shim.ts"
+              }
+            ]
+          }
+        },
+        "lines": {
+          "measure": {
+            "lines": true
+          },
+          "direction": "down"
+        }
+      }
+    },
+    "phase-ahead-ignored": {
+      "scope": [
+        "src/**"
+      ],
+      "phases": [
+        {
+          "id": "a",
+          "objectives": [
+            "port-it"
+          ]
+        },
+        {
+          "id": "b",
+          "objectives": [
+            "no-shim"
+          ],
+          "onAhead": "ignore"
+        }
+      ],
+      "objectives": {
+        "port-it": {
+          "holdout": "file",
+          "match": {
+            "path": {
+              "file": "\\.js$"
+            }
+          },
+          "probes": {
+            "fires": [
+              {
+                "path": "src/legacy/util.js"
+              }
+            ],
+            "ignores": [
+              {
+                "path": "src/main.ts"
+              }
+            ]
+          }
+        },
+        "no-shim": {
+          "holdout": "file",
+          "match": {
+            "path": {
+              "file": "shim"
+            }
+          },
+          "probes": {
+            "fires": [
+              {
+                "path": "src/shim.ts"
+              }
+            ]
+          }
+        },
+        "lines": {
+          "measure": {
+            "lines": true
+          },
+          "direction": "down"
+        }
+      }
+    },
+    "phase-intent-reworded": {
+      "scope": [
+        "src/**"
+      ],
+      "phases": [
+        {
+          "id": "a",
+          "objectives": [
+            "port-it"
+          ],
+          "intent": "the files are typed"
+        },
+        {
+          "id": "b",
+          "objectives": [
+            "no-shim"
+          ]
+        }
+      ],
+      "objectives": {
+        "port-it": {
+          "holdout": "file",
+          "match": {
+            "path": {
+              "file": "\\.js$"
+            }
+          },
+          "probes": {
+            "fires": [
+              {
+                "path": "src/legacy/util.js"
+              }
+            ],
+            "ignores": [
+              {
+                "path": "src/main.ts"
+              }
+            ]
+          }
+        },
+        "no-shim": {
+          "holdout": "file",
+          "match": {
+            "path": {
+              "file": "shim"
+            }
+          },
+          "probes": {
+            "fires": [
+              {
+                "path": "src/shim.ts"
+              }
+            ]
+          }
+        },
+        "lines": {
+          "measure": {
+            "lines": true
+          },
+          "direction": "down"
+        }
+      }
+    },
+    "objective-intent-reworded": {
+      "scope": [
+        "src/**"
+      ],
+      "phases": [
+        {
+          "id": "a",
+          "objectives": [
+            "port-it"
+          ]
+        },
+        {
+          "id": "b",
+          "objectives": [
+            "no-shim"
+          ]
+        }
+      ],
+      "objectives": {
+        "port-it": {
+          "holdout": "file",
+          "match": {
+            "path": {
+              "file": "\\.js$"
+            }
+          },
+          "probes": {
+            "fires": [
+              {
+                "path": "src/legacy/util.js"
+              }
+            ],
+            "ignores": [
+              {
+                "path": "src/main.ts"
+              }
+            ]
+          }
+        },
+        "no-shim": {
+          "holdout": "file",
+          "match": {
+            "path": {
+              "file": "shim"
+            }
+          },
+          "probes": {
+            "fires": [
+              {
+                "path": "src/shim.ts"
+              }
+            ]
+          },
+          "intent": "a shim is typed in name only"
+        },
+        "lines": {
+          "measure": {
+            "lines": true
+          },
+          "direction": "down"
+        }
+      }
+    },
+    "grows": {
+      "scope": [
+        "src/**"
+      ],
+      "phases": [
+        {
+          "id": "a",
+          "objectives": [
+            "port-it"
+          ],
+          "grows": [
+            "lines"
+          ]
+        },
+        {
+          "id": "b",
+          "objectives": [
+            "no-shim"
+          ]
+        }
+      ],
+      "objectives": {
+        "port-it": {
+          "holdout": "file",
+          "match": {
+            "path": {
+              "file": "\\.js$"
+            }
+          },
+          "probes": {
+            "fires": [
+              {
+                "path": "src/legacy/util.js"
+              }
+            ],
+            "ignores": [
+              {
+                "path": "src/main.ts"
+              }
+            ]
+          }
+        },
+        "no-shim": {
+          "holdout": "file",
+          "match": {
+            "path": {
+              "file": "shim"
+            }
+          },
+          "probes": {
+            "fires": [
+              {
+                "path": "src/shim.ts"
+              }
+            ]
+          }
+        },
+        "lines": {
+          "measure": {
+            "lines": true
+          },
+          "direction": "down"
+        }
+      }
+    },
+    "open-phase-last": {
+      "scope": [
+        "src/**"
+      ],
+      "phases": [
+        {
+          "id": "a",
+          "objectives": [
+            "port-it"
+          ]
+        },
+        {
+          "id": "b",
+          "objectives": [
+            "no-shim"
+          ]
+        },
+        {
+          "id": "c",
+          "intent": "later"
+        }
+      ],
+      "objectives": {
+        "port-it": {
+          "holdout": "file",
+          "match": {
+            "path": {
+              "file": "\\.js$"
+            }
+          },
+          "probes": {
+            "fires": [
+              {
+                "path": "src/legacy/util.js"
+              }
+            ],
+            "ignores": [
+              {
+                "path": "src/main.ts"
+              }
+            ]
+          }
+        },
+        "no-shim": {
+          "holdout": "file",
+          "match": {
+            "path": {
+              "file": "shim"
+            }
+          },
+          "probes": {
+            "fires": [
+              {
+                "path": "src/shim.ts"
+              }
+            ]
+          }
+        },
+        "lines": {
+          "measure": {
+            "lines": true
+          },
+          "direction": "down"
+        }
+      }
+    },
+    "a-phase-inserted-before": {
+      "scope": [
+        "src/**"
+      ],
+      "phases": [
+        {
+          "id": "z",
+          "objectives": [
+            "extra"
+          ]
+        },
+        {
+          "id": "a",
+          "objectives": [
+            "port-it"
+          ]
+        },
+        {
+          "id": "b",
+          "objectives": [
+            "no-shim"
+          ]
+        }
+      ],
+      "objectives": {
+        "port-it": {
+          "holdout": "file",
+          "match": {
+            "path": {
+              "file": "\\.js$"
+            }
+          },
+          "probes": {
+            "fires": [
+              {
+                "path": "src/legacy/util.js"
+              }
+            ],
+            "ignores": [
+              {
+                "path": "src/main.ts"
+              }
+            ]
+          }
+        },
+        "no-shim": {
+          "holdout": "file",
+          "match": {
+            "path": {
+              "file": "shim"
+            }
+          },
+          "probes": {
+            "fires": [
+              {
+                "path": "src/shim.ts"
+              }
+            ]
+          }
+        },
+        "lines": {
+          "measure": {
+            "lines": true
+          },
+          "direction": "down"
+        },
+        "extra": {
+          "holdout": "file",
+          "match": {
+            "path": {
+              "file": "extra"
+            }
+          },
+          "probes": {
+            "fires": [
+              {
+                "path": "src/extra.ts"
+              }
+            ]
+          }
+        }
+      }
+    }
+  },
+  "tree": {
+    "src/": {
+      "layout": "open",
+      "children": {}
+    }
+  }
+}

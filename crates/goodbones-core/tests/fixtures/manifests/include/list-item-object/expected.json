@@ -1,0 +1,86 @@
+{
+  "files": [
+    "architecture.yaml",
+    "rule.yaml"
+  ],
+  "config": {
+    "resolve": {
+      "scopes": [
+        {
+          "files": "^src/",
+          "language": "typescript"
+        }
+      ]
+    },
+    "exports": [
+      {
+        "name": "one",
+        "message": "m",
+        "module": "src/a/**",
+        "symbols": [
+          "a"
+        ]
+      }
+    ],
+    "tree": {
+      "src/": {
+        "layout": "open",
+        "children": {}
+      }
+    }
+  },
+  "notices": [],
+  "lowered": {
+    "imports": [],
+    "exports": [
+      {
+        "name": "one",
+        "message": "m",
+        "probe": {
+          "from": "packages/zzprobe/anywhere",
+          "to": "src/a/deep",
+          "symbol": "a",
+          "kind": "named"
+        },
+        "from": "",
+        "to": [
+          "^src/a(/.*)?"
+        ],
+        "symbols": [
+          "a"
+        ]
+      }
+    ],
+    "members": [],
+    "surface": [],
+    "graph": {
+      "cycles": [],
+      "orphans": [],
+      "reach": []
+    },
+    "adoption": {
+      "unrestricted": [],
+      "partial": []
+    },
+    "structure": {
+      "roots": [],
+      "folders": [
+        {
+          "name": "src/layout",
+          "message": "This folder does not admit that file.",
+          "probe": {
+            "path": "src/zzprobe-stray.ts"
+          },
+          "folder": "^src$",
+          "files": [
+            "^.*$"
+          ]
+        }
+      ],
+      "parity": [],
+      "naming": []
+    },
+    "refusals": []
+  },
+  "probeFacts": []
+}

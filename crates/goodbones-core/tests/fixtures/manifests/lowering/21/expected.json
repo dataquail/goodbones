@@ -1,0 +1,64 @@
+{
+  "files": [
+    "architecture.json"
+  ],
+  "config": {
+    "resolve": {
+      "scopes": [
+        {
+          "files": "",
+          "language": "typescript",
+          "options": {
+            "tsconfig": "tsconfig.json"
+          }
+        }
+      ],
+      "unresolved": "off"
+    },
+    "deny": [
+      {
+        "match": "@",
+        "message": "Nothing may reach the package root."
+      }
+    ],
+    "aliases": {
+      "@": "pkg/src"
+    },
+    "tree": {}
+  },
+  "notices": [],
+  "lowered": {
+    "imports": [
+      {
+        "name": "repo/deny-0",
+        "message": "Nothing may reach the package root.",
+        "probe": {
+          "from": "packages/zzprobe/anywhere.ts",
+          "to": "pkg/src"
+        },
+        "from": "",
+        "to": "^pkg/src"
+      }
+    ],
+    "exports": [],
+    "members": [],
+    "surface": [],
+    "graph": {
+      "cycles": [],
+      "orphans": [],
+      "reach": []
+    },
+    "adoption": {
+      "unrestricted": [],
+      "partial": []
+    },
+    "structure": {
+      "roots": [],
+      "folders": [],
+      "parity": [],
+      "naming": []
+    },
+    "refusals": []
+  },
+  "probeFacts": []
+}

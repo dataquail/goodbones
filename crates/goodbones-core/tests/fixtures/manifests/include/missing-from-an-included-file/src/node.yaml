@@ -1,0 +1,2 @@
+children:
+  x/: { include: missing.yaml }

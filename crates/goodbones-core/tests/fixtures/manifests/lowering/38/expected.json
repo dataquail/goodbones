@@ -1,0 +1,95 @@
+{
+  "files": [
+    "architecture.json"
+  ],
+  "config": {
+    "resolve": {
+      "scopes": [
+        {
+          "files": "",
+          "language": "typescript",
+          "options": {
+            "tsconfig": "tsconfig.json"
+          }
+        }
+      ],
+      "unresolved": "off"
+    },
+    "aliases": {
+      "@": "pkg/src"
+    },
+    "tree": {
+      "@/domain/": {
+        "layout": "open",
+        "members": [
+          {
+            "message": "…",
+            "subject": "members",
+            "in": "*Shape",
+            "declares": [
+              "class",
+              "interface"
+            ]
+          }
+        ],
+        "children": {}
+      }
+    }
+  },
+  "notices": [],
+  "lowered": {
+    "imports": [],
+    "exports": [],
+    "members": [
+      {
+        "name": "domain/members-0",
+        "message": "…",
+        "probe": {
+          "from": "pkg/src/domain/zzprobe.ts",
+          "name": "zzProbeMember",
+          "in": "ZzProbeRepositoryShape",
+          "declares": "class"
+        },
+        "from": "^pkg/src/domain/",
+        "subject": "members",
+        "in": [
+          "^[^/]*Shape$"
+        ],
+        "declares": [
+          "class",
+          "interface"
+        ]
+      }
+    ],
+    "surface": [],
+    "graph": {
+      "cycles": [],
+      "orphans": [],
+      "reach": []
+    },
+    "adoption": {
+      "unrestricted": [],
+      "partial": []
+    },
+    "structure": {
+      "roots": [],
+      "folders": [
+        {
+          "name": "domain/layout",
+          "message": "This folder does not admit that file.",
+          "probe": {
+            "path": "pkg/src/domain/zzprobe-stray.ts"
+          },
+          "folder": "^pkg/src/domain$",
+          "files": [
+            "^.*$"
+          ]
+        }
+      ],
+      "parity": [],
+      "naming": []
+    },
+    "refusals": []
+  },
+  "probeFacts": []
+}

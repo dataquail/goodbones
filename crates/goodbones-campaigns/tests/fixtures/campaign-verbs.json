@@ -3277,5 +3277,77 @@
         "wrote": {}
       }
     ]
+  },
+  {
+    "name": "a file two declarations' sectors share, and a ratio over nothing",
+    "steps": [
+      {
+        "files": {
+          "any.txt": "src/full/b.ts(1,1): error TS7006: any\nsrc/full/b.ts(1,5): error TS7006: any\n",
+          "architecture.yaml": "resolve:\n  scopes:\n    - files: \"\"\n      language: typescript\n      options:\n        tsconfig: tsconfig.json\n  unresolved: off\ncampaigns:\n  classes:\n    title: A campaign\n    why: Because of the mud.\n    how: Dig.\n    scope:\n      - src/**\n    staleAfter: 14d\n    objectives:\n      no-todo:\n        holdout: file\n        match:\n          content:\n            regex: TODO\n        probes:\n          fires:\n            - path: src/a.ts\n              source: // TODO\n      no-call:\n        intent: No legacyCall().\n        holdout: match\n        match:\n          syntax:\n            pattern: legacyCall()\n        probes:\n          fires:\n            - path: src/a.ts\n              source: legacyCall();\n    perimeter:\n      match:\n        exports:\n          declares:\n            - class\n      holdout: declaration\n      probes:\n        fires:\n          - path: src/a.ts\n            source: export class A {}\n  density:\n    title: A campaign\n    why: Because of the mud.\n    how: Dig.\n    scope:\n      - src/**\n    staleAfter: 14d\n    objectives:\n      any:\n        measure:\n          ratio:\n            of:\n              report:\n                file:\n                  - any.txt\n                format: tsc\n            per:\n              lines: true\n            scale: 1000\n        direction: down\n        probes:\n          fires:\n            - path: src/a.ts\n              source: |\n                a\n              report:\n                - line: 1\n                  column: 1\n                  code: TS7006\n                  message: any\n    perimeter:\n      glob:\n        - src/*/\ntree:\n  src/:\n    layout: open\n    children: {}\n",
+          "src/full/a.ts": "export const a0 = 0;\nexport const a1 = 1;\nexport const a2 = 2;\nexport const a3 = 3;\n",
+          "src/full/b.ts": "export const a0 = 0;\n",
+          "src/pair.ts": "// TODO\nexport class A {}\nexport class B {\n  static {\n    legacyCall();\n  }\n}\n",
+          "src/single.ts": "// TODO\nexport class C {}\n",
+          "src/void/a.ts": "",
+          "tsconfig.json": "{}\n"
+        },
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "objectives",
+          "clear",
+          "src"
+        ],
+        "status": 0,
+        "stdout": "classes/no-todo: 4 sectors entered (src/pair.ts#A, src/pair.ts#B, src/single.ts#C, legacy); 2 holdouts left.\nclasses/no-call: 4 sectors entered (src/pair.ts#A, src/pair.ts#B, src/single.ts#C, legacy); 1 holdout left.\ndensity/any: 3 sectors entered (src/full, src/void, legacy); held to 400.\n",
+        "stderr": "",
+        "wrote": {
+          ".architecture-campaigns/classes/no-call.json": "{\n  \"version\": 2,\n  \"campaign\": \"classes\",\n  \"objective\": \"no-call\",\n  \"created\": \"2026-09-01T00:00:00.000Z\",\n  \"sectors\": {\n    \"src/pair.ts#A\": {\n      \"entered\": \"2026-09-01T00:00:00.000Z\",\n      \"initial\": 0,\n      \"cleared\": 0,\n      \"closed\": 0,\n      \"lastCleared\": \"2026-09-01T00:00:00.000Z\",\n      \"holdouts\": []\n    },\n    \"src/pair.ts#B\": {\n      \"entered\": \"2026-09-01T00:00:00.000Z\",\n      \"initial\": 1,\n      \"cleared\": 0,\n      \"closed\": 0,\n      \"lastCleared\": \"2026-09-01T00:00:00.000Z\",\n      \"holdouts\": [\n        \"pair.ts#B#79785b35\"\n      ]\n    },\n    \"src/single.ts#C\": {\n      \"entered\": \"2026-09-01T00:00:00.000Z\",\n      \"initial\": 0,\n      \"cleared\": 0,\n      \"closed\": 0,\n      \"lastCleared\": \"2026-09-01T00:00:00.000Z\",\n      \"holdouts\": []\n    },\n    \"legacy\": {\n      \"entered\": \"2026-09-01T00:00:00.000Z\",\n      \"initial\": 0,\n      \"cleared\": 0,\n      \"closed\": 0,\n      \"lastCleared\": \"2026-09-01T00:00:00.000Z\",\n      \"holdouts\": []\n    }\n  },\n  \"concessions\": []\n}\n",
+          ".architecture-campaigns/classes/no-todo.json": "{\n  \"version\": 2,\n  \"campaign\": \"classes\",\n  \"objective\": \"no-todo\",\n  \"created\": \"2026-09-01T00:00:00.000Z\",\n  \"sectors\": {\n    \"src/pair.ts#A\": {\n      \"entered\": \"2026-09-01T00:00:00.000Z\",\n      \"initial\": 0,\n      \"cleared\": 0,\n      \"closed\": 0,\n      \"lastCleared\": \"2026-09-01T00:00:00.000Z\",\n      \"holdouts\": []\n    },\n    \"src/pair.ts#B\": {\n      \"entered\": \"2026-09-01T00:00:00.000Z\",\n      \"initial\": 0,\n      \"cleared\": 0,\n      \"closed\": 0,\n      \"lastCleared\": \"2026-09-01T00:00:00.000Z\",\n      \"holdouts\": []\n    },\n    \"src/single.ts#C\": {\n      \"entered\": \"2026-09-01T00:00:00.000Z\",\n      \"initial\": 1,\n      \"cleared\": 0,\n      \"closed\": 0,\n      \"lastCleared\": \"2026-09-01T00:00:00.000Z\",\n      \"holdouts\": [\n        \"single.ts\"\n      ]\n    },\n    \"legacy\": {\n      \"entered\": \"2026-09-01T00:00:00.000Z\",\n      \"initial\": 1,\n      \"cleared\": 0,\n      \"closed\": 0,\n      \"lastCleared\": \"2026-09-01T00:00:00.000Z\",\n      \"holdouts\": [\n        \"src/pair.ts\"\n      ]\n    }\n  },\n  \"concessions\": []\n}\n",
+          ".architecture-campaigns/classes/plan.json": "{\n  \"version\": 2,\n  \"campaign\": \"classes\",\n  \"phases\": []\n}\n",
+          ".architecture-campaigns/classes/sectors/src%2Fpair.ts%23A.json": "{\n  \"version\": 1,\n  \"campaign\": \"classes\",\n  \"sector\": \"src/pair.ts#A\",\n  \"reached\": null,\n  \"since\": \"2026-09-01T00:00:00.000Z\",\n  \"attested\": [],\n  \"notes\": []\n}\n",
+          ".architecture-campaigns/classes/sectors/src%2Fpair.ts%23B.json": "{\n  \"version\": 1,\n  \"campaign\": \"classes\",\n  \"sector\": \"src/pair.ts#B\",\n  \"reached\": null,\n  \"since\": \"2026-09-01T00:00:00.000Z\",\n  \"attested\": [],\n  \"notes\": []\n}\n",
+          ".architecture-campaigns/classes/sectors/src%2Fsingle.ts%23C.json": "{\n  \"version\": 1,\n  \"campaign\": \"classes\",\n  \"sector\": \"src/single.ts#C\",\n  \"reached\": null,\n  \"since\": \"2026-09-01T00:00:00.000Z\",\n  \"attested\": [],\n  \"notes\": []\n}\n",
+          ".architecture-campaigns/density/any.json": "{\n  \"version\": 2,\n  \"kind\": \"measure\",\n  \"campaign\": \"density\",\n  \"objective\": \"any\",\n  \"created\": \"2026-09-01T00:00:00.000Z\",\n  \"direction\": \"down\",\n  \"sectors\": {\n    \"src/full\": {\n      \"entered\": \"2026-09-01T00:00:00.000Z\",\n      \"initial\": 400,\n      \"recorded\": 400,\n      \"improved\": 0,\n      \"closed\": null,\n      \"lastImproved\": \"2026-09-01T00:00:00.000Z\"\n    },\n    \"src/void\": {\n      \"entered\": \"2026-09-01T00:00:00.000Z\",\n      \"initial\": 0,\n      \"recorded\": 0,\n      \"improved\": 0,\n      \"closed\": null,\n      \"lastImproved\": \"2026-09-01T00:00:00.000Z\"\n    },\n    \"legacy\": {\n      \"entered\": \"2026-09-01T00:00:00.000Z\",\n      \"initial\": 0,\n      \"recorded\": 0,\n      \"improved\": 0,\n      \"closed\": null,\n      \"lastImproved\": \"2026-09-01T00:00:00.000Z\"\n    }\n  },\n  \"concessions\": []\n}\n",
+          ".architecture-campaigns/density/plan.json": "{\n  \"version\": 2,\n  \"campaign\": \"density\",\n  \"phases\": []\n}\n",
+          ".architecture-campaigns/density/sectors/src%2Ffull.json": "{\n  \"version\": 1,\n  \"campaign\": \"density\",\n  \"sector\": \"src/full\",\n  \"reached\": null,\n  \"since\": \"2026-09-01T00:00:00.000Z\",\n  \"attested\": [],\n  \"notes\": []\n}\n",
+          ".architecture-campaigns/density/sectors/src%2Fvoid.json": "{\n  \"version\": 1,\n  \"campaign\": \"density\",\n  \"sector\": \"src/void\",\n  \"reached\": null,\n  \"since\": \"2026-09-01T00:00:00.000Z\",\n  \"attested\": [],\n  \"notes\": []\n}\n"
+        }
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "campaigns",
+          "src"
+        ],
+        "status": 0,
+        "stdout": "2 campaigns under src\n\n  density  100%      0 left  complete\n    any    0%  measures 400, held to 400\n  classes    0%      3 left\n    no-todo    0%      2 left  0 cleared  0 conceded\n    no-call    0%      1 left  0 cleared  0 conceded\n\n  architecture campaigns status --changed [--base <ref>] [--json]   # what a diff touches, and what to do\n  architecture campaigns status --sector <sector> [--json]          # where one sector stands, and what holds it\n  architecture objectives clear [<campaign>[/<objective>]]        # reconcile the ledgers with the code\n  architecture objectives concede <campaign>[/<objective>] --reason \"<why>\"   # record why a count may rise\n  architecture campaigns attest <sector> <phase> --reason \"<why>\" [--evidence <url>]\n  architecture campaigns note <sector> \"<text>\"\n  architecture campaigns history [<campaign>] [--since <ref>]\n",
+        "stderr": "",
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "campaigns",
+          "--json",
+          "src"
+        ],
+        "status": 0,
+        "stdout": "{\n  \"version\": 1,\n  \"campaigns\": [\n    {\n      \"id\": \"classes\",\n      \"title\": \"A campaign\",\n      \"count\": 3,\n      \"progress\": 0,\n      \"steps\": 0,\n      \"objectives\": [\n        {\n          \"id\": \"no-todo\",\n          \"phase\": null,\n          \"initial\": 2,\n          \"allowed\": 0,\n          \"count\": 2,\n          \"cleared\": 0,\n          \"closed\": 0,\n          \"entered\": 4,\n          \"progress\": 0,\n          \"lastCleared\": \"2026-09-01T00:00:00.000Z\",\n          \"concessions\": 0,\n          \"complete\": false,\n          \"ledgered\": true\n        },\n        {\n          \"id\": \"no-call\",\n          \"phase\": null,\n          \"initial\": 1,\n          \"allowed\": 0,\n          \"count\": 1,\n          \"cleared\": 0,\n          \"closed\": 0,\n          \"entered\": 4,\n          \"progress\": 0,\n          \"lastCleared\": \"2026-09-01T00:00:00.000Z\",\n          \"concessions\": 0,\n          \"complete\": false,\n          \"ledgered\": true\n        }\n      ],\n      \"phases\": [],\n      \"sectors\": [\n        {\n          \"name\": \"src/pair.ts#A\",\n          \"phase\": null,\n          \"reached\": null,\n          \"files\": 1,\n          \"position\": 0,\n          \"residue\": {\n            \"no-todo\": 0,\n            \"no-call\": 0\n          },\n          \"stalled\": false\n        },\n        {\n          \"name\": \"src/pair.ts#B\",\n          \"phase\": null,\n          \"reached\": null,\n          \"files\": 1,\n          \"position\": 0,\n          \"residue\": {\n            \"no-todo\": 0,\n            \"no-call\": 1\n          },\n          \"stalled\": false\n        },\n        {\n          \"name\": \"src/single.ts#C\",\n          \"phase\": null,\n          \"reached\": null,\n          \"files\": 1,\n          \"position\": 0,\n          \"residue\": {\n            \"no-todo\": 1,\n            \"no-call\": 0\n          },\n          \"stalled\": false\n        }\n      ],\n      \"legacy\": {\n        \"files\": 3,\n        \"holdouts\": 1\n      },\n      \"plan\": {\n        \"refined\": [],\n        \"changed\": [],\n        \"unreceipted\": []\n      },\n      \"stalled\": false,\n      \"complete\": false,\n      \"onComplete\": \"keep\",\n      \"ledgered\": true\n    },\n    {\n      \"id\": \"density\",\n      \"title\": \"A campaign\",\n      \"count\": 0,\n      \"progress\": 1,\n      \"steps\": 0,\n      \"objectives\": [\n        {\n          \"id\": \"any\",\n          \"phase\": null,\n          \"initial\": 0,\n          \"allowed\": 0,\n          \"count\": 0,\n          \"cleared\": 0,\n          \"closed\": 0,\n          \"entered\": 3,\n          \"progress\": 0,\n          \"lastCleared\": \"2026-09-01T00:00:00.000Z\",\n          \"concessions\": 0,\n          \"complete\": false,\n          \"ledgered\": true,\n          \"measure\": {\n            \"direction\": \"down\",\n            \"value\": 400,\n            \"recorded\": 400,\n            \"target\": null,\n            \"tolerance\": 0\n          }\n        }\n      ],\n      \"phases\": [],\n      \"sectors\": [\n        {\n          \"name\": \"src/full\",\n          \"phase\": null,\n          \"reached\": null,\n          \"files\": 2,\n          \"position\": 0,\n          \"residue\": {\n            \"any\": 0\n          },\n          \"stalled\": false\n        },\n        {\n          \"name\": \"src/void\",\n          \"phase\": null,\n          \"reached\": null,\n          \"files\": 1,\n          \"position\": 0,\n          \"residue\": {\n            \"any\": 0\n          },\n          \"stalled\": false\n        }\n      ],\n      \"legacy\": {\n        \"files\": 2,\n        \"holdouts\": 0\n      },\n      \"plan\": {\n        \"refined\": [],\n        \"changed\": [],\n        \"unreceipted\": []\n      },\n      \"stalled\": false,\n      \"complete\": true,\n      \"onComplete\": \"keep\",\n      \"ledgered\": true\n    }\n  ]\n}\n",
+        "stderr": "",
+        "wrote": {}
+      },
+      {
+        "now": "2026-09-01T00:00:00Z",
+        "args": [
+          "check",
+          "src"
+        ],
+        "status": 1,
+        "stdout": "\n5 files, 0 violations\n\ncampaign classes: 1 file is in two sectors. A perimeter nests another; narrow one:\n  src/pair.ts  (src/pair.ts#A, src/pair.ts#B)\n\nnotice: campaign density is complete, and stays as a guard.\n",
+        "stderr": "\ncampaign classes: a file is in two sectors\n",
+        "wrote": {}
+      }
+    ]
   }
 ]

@@ -1,0 +1,98 @@
+{
+  "files": [
+    "architecture.json"
+  ],
+  "config": {
+    "resolve": {
+      "scopes": [
+        {
+          "files": "",
+          "language": "typescript",
+          "options": {
+            "tsconfig": "tsconfig.json"
+          }
+        }
+      ],
+      "unresolved": "off"
+    },
+    "aliases": {
+      "@": "pkg/src"
+    },
+    "tree": {
+      "@/handlers/": {
+        "layout": "open",
+        "surface": [
+          {
+            "message": "two",
+            "count": {
+              "max": 2
+            }
+          }
+        ],
+        "children": {}
+      }
+    }
+  },
+  "notices": [],
+  "lowered": {
+    "imports": [],
+    "exports": [],
+    "members": [],
+    "surface": [
+      {
+        "name": "handlers/surface-0",
+        "message": "two",
+        "probe": {
+          "from": "pkg/src/handlers/zzprobe.ts",
+          "sites": [
+            {
+              "name": "zzProbeMember0",
+              "kind": "named"
+            },
+            {
+              "name": "zzProbeMember1",
+              "kind": "named"
+            },
+            {
+              "name": "zzProbeMember2",
+              "kind": "named"
+            }
+          ]
+        },
+        "from": "^pkg/src/handlers/",
+        "count": {
+          "max": 2
+        }
+      }
+    ],
+    "graph": {
+      "cycles": [],
+      "orphans": [],
+      "reach": []
+    },
+    "adoption": {
+      "unrestricted": [],
+      "partial": []
+    },
+    "structure": {
+      "roots": [],
+      "folders": [
+        {
+          "name": "handlers/layout",
+          "message": "This folder does not admit that file.",
+          "probe": {
+            "path": "pkg/src/handlers/zzprobe-stray.ts"
+          },
+          "folder": "^pkg/src/handlers$",
+          "files": [
+            "^.*$"
+          ]
+        }
+      ],
+      "parity": [],
+      "naming": []
+    },
+    "refusals": []
+  },
+  "probeFacts": []
+}

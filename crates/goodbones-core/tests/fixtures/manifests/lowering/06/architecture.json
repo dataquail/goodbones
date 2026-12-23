@@ -1,0 +1,46 @@
+{
+  "resolve": {
+    "scopes": [
+      {
+        "files": "",
+        "language": "typescript",
+        "options": {
+          "tsconfig": "tsconfig.json"
+        }
+      }
+    ],
+    "unresolved": "off"
+  },
+  "aliases": {
+    "@": "pkg/src"
+  },
+  "tree": {
+    "@/modules/{module}/": {
+      "imports": {
+        "allow": [
+          "@/modules/{module}/**"
+        ],
+        "deny": [
+          {
+            "match": "**/*.test.ts",
+            "message": "Nothing imports a test file."
+          }
+        ]
+      },
+      "children": {
+        "commands/": {
+          "imports": {
+            "reset": true,
+            "message": "commands see their own domain.",
+            "allow": [
+              "@/modules/{module}/domain/**"
+            ]
+          },
+          "children": {
+            "*.handler.ts": {}
+          }
+        }
+      }
+    }
+  }
+}

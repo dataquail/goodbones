@@ -1,0 +1,139 @@
+{
+  "files": [
+    "architecture.json"
+  ],
+  "config": {
+    "resolve": {
+      "scopes": [
+        {
+          "files": "",
+          "language": "typescript",
+          "options": {
+            "tsconfig": "tsconfig.json"
+          }
+        }
+      ],
+      "unresolved": "off"
+    },
+    "aliases": {
+      "@": "pkg/src"
+    },
+    "tree": {
+      "@/modules/{module}/": {
+        "name": "PascalCase",
+        "children": {
+          "domain/{subdomain}/": {
+            "children": {
+              "*.root.ts": {},
+              "*.id.ts": {}
+            }
+          }
+        }
+      }
+    }
+  },
+  "notices": [],
+  "lowered": {
+    "imports": [],
+    "exports": [],
+    "members": [],
+    "surface": [],
+    "graph": {
+      "cycles": [],
+      "orphans": [],
+      "reach": []
+    },
+    "adoption": {
+      "unrestricted": [],
+      "partial": []
+    },
+    "structure": {
+      "roots": [
+        {
+          "name": "@/modules/{module}/taxonomy",
+          "message": "This folder is not part of the taxonomy. Declare it in the manifest deliberately, or move the file into the folder that owns it.",
+          "probe": {
+            "path": "pkg/src/modules/alpha/zzprobe/stray.ts"
+          },
+          "path": "^pkg/src/modules/([^/]+)/"
+        }
+      ],
+      "folders": [
+        {
+          "name": "modules-module/layout",
+          "message": "This folder does not admit that file.",
+          "probe": {
+            "path": "pkg/src/modules/alpha/zzprobe-stray.ts"
+          },
+          "folder": "^pkg/src/modules/([^/]+)$",
+          "files": []
+        },
+        {
+          "name": "modules-module/domain/{subdomain}/layout",
+          "message": "This folder does not admit that file.",
+          "probe": {
+            "path": "pkg/src/modules/alpha/domain/beta/zzprobe-stray.ts"
+          },
+          "folder": "^pkg/src/modules/([^/]+)/domain/([^/]+)$",
+          "files": [
+            "^[^/]*\\.root\\.ts$",
+            "^[^/]*\\.id\\.ts$"
+          ]
+        }
+      ],
+      "parity": [],
+      "naming": [
+        {
+          "name": "modules-module/naming-folder",
+          "message": "This folder's name is PascalCase here — capitalised words with no separators.",
+          "probe": {
+            "path": "pkg/src/modules/zz-probe-stray/zzprobe.ts"
+          },
+          "file": [
+            "^pkg/src/modules/([^/]+)/"
+          ],
+          "subject": 1,
+          "convention": "^[A-Z][a-zA-Z0-9]*$"
+        },
+        {
+          "name": "modules-module/naming",
+          "message": "The concept name in front of the stereotype is PascalCase here — capitalised words with no separators.",
+          "probe": {
+            "path": "pkg/src/modules/alpha/zz-probe-stray.ts"
+          },
+          "file": [
+            "^pkg/src/modules/([^/]+)/([^/.]+)[^/]*$"
+          ],
+          "subject": 2,
+          "convention": "^[A-Z][a-zA-Z0-9]*$"
+        },
+        {
+          "name": "modules-module/domain/{subdomain}/naming-folder",
+          "message": "This folder's name is PascalCase here — capitalised words with no separators.",
+          "probe": {
+            "path": "pkg/src/modules/alpha/domain/zz-probe-stray/zzprobe.ts"
+          },
+          "file": [
+            "^pkg/src/modules/([^/]+)/domain/([^/]+)/"
+          ],
+          "subject": 2,
+          "convention": "^[A-Z][a-zA-Z0-9]*$"
+        },
+        {
+          "name": "modules-module/domain/{subdomain}/naming",
+          "message": "The concept name in front of the stereotype is PascalCase here — capitalised words with no separators.",
+          "probe": {
+            "path": "pkg/src/modules/alpha/domain/beta/zz-probe-stray.ts"
+          },
+          "file": [
+            "^pkg/src/modules/([^/]+)/domain/([^/]+)/([^/.]+)[^/]*$"
+          ],
+          "subject": 3,
+          "convention": "^[A-Z][a-zA-Z0-9]*$"
+        }
+      ]
+    },
+    "refusals": []
+  },
+  "probeFacts": []
+}

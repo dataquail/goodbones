@@ -1,0 +1,2019 @@
+{
+  "load": {
+    "ok": true
+  },
+  "lowered": [
+    {
+      "name": "campaign/plain",
+      "id": "plain",
+      "scope": [
+        "^src(/.*)?"
+      ],
+      "extensions": [],
+      "phases": [
+        {
+          "id": "a",
+          "objectives": [
+            "port-it"
+          ],
+          "attested": false,
+          "concessions": [],
+          "hash": "e2f5a927",
+          "definition": {
+            "id": "a",
+            "attested": false,
+            "endState": null,
+            "objectives": [
+              {
+                "id": "port-it",
+                "holdout": "file",
+                "match": {
+                  "path": {
+                    "file": [
+                      "\\.js$"
+                    ]
+                  }
+                },
+                "sector": null,
+                "until": null
+              }
+            ]
+          }
+        },
+        {
+          "id": "b",
+          "objectives": [
+            "no-shim"
+          ],
+          "attested": false,
+          "concessions": [],
+          "hash": "51a7c8b2",
+          "definition": {
+            "id": "b",
+            "attested": false,
+            "endState": null,
+            "objectives": [
+              {
+                "id": "no-shim",
+                "holdout": "file",
+                "match": {
+                  "path": {
+                    "file": [
+                      "shim"
+                    ]
+                  }
+                },
+                "sector": null,
+                "until": null
+              }
+            ]
+          }
+        }
+      ],
+      "objectives": [
+        {
+          "name": "campaign/plain/port-it",
+          "id": "port-it",
+          "campaign": "plain",
+          "message": "port-it (plain)",
+          "holdout": "file",
+          "match": {
+            "path": {
+              "file": [
+                "\\.js$"
+              ]
+            }
+          },
+          "probes": {
+            "fires": [
+              {
+                "path": "src/legacy/util.js"
+              }
+            ],
+            "ignores": [
+              {
+                "path": "src/main.ts"
+              }
+            ]
+          }
+        },
+        {
+          "name": "campaign/plain/no-shim",
+          "id": "no-shim",
+          "campaign": "plain",
+          "message": "no-shim (plain)",
+          "holdout": "file",
+          "match": {
+            "path": {
+              "file": [
+                "shim"
+              ]
+            }
+          },
+          "probes": {
+            "fires": [
+              {
+                "path": "src/shim.ts"
+              }
+            ],
+            "ignores": []
+          }
+        },
+        {
+          "name": "campaign/plain/lines",
+          "id": "lines",
+          "campaign": "plain",
+          "message": "lines (plain)",
+          "measure": {
+            "lines": true
+          },
+          "direction": "down",
+          "tolerance": 0,
+          "probes": {
+            "fires": [],
+            "ignores": []
+          }
+        }
+      ],
+      "onComplete": "keep"
+    },
+    {
+      "name": "campaign/objective-ahead-ignored",
+      "id": "objective-ahead-ignored",
+      "scope": [
+        "^src(/.*)?"
+      ],
+      "extensions": [],
+      "phases": [
+        {
+          "id": "a",
+          "objectives": [
+            "port-it"
+          ],
+          "attested": false,
+          "concessions": [],
+          "hash": "e2f5a927",
+          "definition": {
+            "id": "a",
+            "attested": false,
+            "endState": null,
+            "objectives": [
+              {
+                "id": "port-it",
+                "holdout": "file",
+                "match": {
+                  "path": {
+                    "file": [
+                      "\\.js$"
+                    ]
+                  }
+                },
+                "sector": null,
+                "until": null
+              }
+            ]
+          }
+        },
+        {
+          "id": "b",
+          "objectives": [
+            "no-shim"
+          ],
+          "attested": false,
+          "concessions": [],
+          "hash": "53abbce6",
+          "definition": {
+            "id": "b",
+            "attested": false,
+            "endState": null,
+            "objectives": [
+              {
+                "id": "no-shim",
+                "holdout": "file",
+                "match": {
+                  "path": {
+                    "file": [
+                      "shim"
+                    ]
+                  }
+                },
+                "sector": null,
+                "until": null,
+                "onAhead": "ignore"
+              }
+            ]
+          }
+        }
+      ],
+      "objectives": [
+        {
+          "name": "campaign/objective-ahead-ignored/port-it",
+          "id": "port-it",
+          "campaign": "objective-ahead-ignored",
+          "message": "port-it (objective-ahead-ignored)",
+          "holdout": "file",
+          "match": {
+            "path": {
+              "file": [
+                "\\.js$"
+              ]
+            }
+          },
+          "probes": {
+            "fires": [
+              {
+                "path": "src/legacy/util.js"
+              }
+            ],
+            "ignores": [
+              {
+                "path": "src/main.ts"
+              }
+            ]
+          }
+        },
+        {
+          "name": "campaign/objective-ahead-ignored/no-shim",
+          "id": "no-shim",
+          "campaign": "objective-ahead-ignored",
+          "message": "no-shim (objective-ahead-ignored)",
+          "holdout": "file",
+          "onAhead": "ignore",
+          "match": {
+            "path": {
+              "file": [
+                "shim"
+              ]
+            }
+          },
+          "probes": {
+            "fires": [
+              {
+                "path": "src/shim.ts"
+              }
+            ],
+            "ignores": []
+          }
+        },
+        {
+          "name": "campaign/objective-ahead-ignored/lines",
+          "id": "lines",
+          "campaign": "objective-ahead-ignored",
+          "message": "lines (objective-ahead-ignored)",
+          "measure": {
+            "lines": true
+          },
+          "direction": "down",
+          "tolerance": 0,
+          "probes": {
+            "fires": [],
+            "ignores": []
+          }
+        }
+      ],
+      "onComplete": "keep"
+    },
+    {
+      "name": "campaign/objective-ahead-advised",
+      "id": "objective-ahead-advised",
+      "scope": [
+        "^src(/.*)?"
+      ],
+      "extensions": [],
+      "phases": [
+        {
+          "id": "a",
+          "objectives": [
+            "port-it"
+          ],
+          "attested": false,
+          "concessions": [],
+          "hash": "e2f5a927",
+          "definition": {
+            "id": "a",
+            "attested": false,
+            "endState": null,
+            "objectives": [
+              {
+                "id": "port-it",
+                "holdout": "file",
+                "match": {
+                  "path": {
+                    "file": [
+                      "\\.js$"
+                    ]
+                  }
+                },
+                "sector": null,
+                "until": null
+              }
+            ]
+          }
+        },
+        {
+          "id": "b",
+          "objectives": [
+            "no-shim"
+          ],
+          "attested": false,
+          "concessions": [],
+          "hash": "412505f8",
+          "definition": {
+            "id": "b",
+            "attested": false,
+            "endState": null,
+            "objectives": [
+              {
+                "id": "no-shim",
+                "holdout": "file",
+                "match": {
+                  "path": {
+                    "file": [
+                      "shim"
+                    ]
+                  }
+                },
+                "sector": null,
+                "until": null,
+                "onAhead": "advise"
+              }
+            ]
+          }
+        }
+      ],
+      "objectives": [
+        {
+          "name": "campaign/objective-ahead-advised/port-it",
+          "id": "port-it",
+          "campaign": "objective-ahead-advised",
+          "message": "port-it (objective-ahead-advised)",
+          "holdout": "file",
+          "match": {
+            "path": {
+              "file": [
+                "\\.js$"
+              ]
+            }
+          },
+          "probes": {
+            "fires": [
+              {
+                "path": "src/legacy/util.js"
+              }
+            ],
+            "ignores": [
+              {
+                "path": "src/main.ts"
+              }
+            ]
+          }
+        },
+        {
+          "name": "campaign/objective-ahead-advised/no-shim",
+          "id": "no-shim",
+          "campaign": "objective-ahead-advised",
+          "message": "no-shim (objective-ahead-advised)",
+          "holdout": "file",
+          "onAhead": "advise",
+          "match": {
+            "path": {
+              "file": [
+                "shim"
+              ]
+            }
+          },
+          "probes": {
+            "fires": [
+              {
+                "path": "src/shim.ts"
+              }
+            ],
+            "ignores": []
+          }
+        },
+        {
+          "name": "campaign/objective-ahead-advised/lines",
+          "id": "lines",
+          "campaign": "objective-ahead-advised",
+          "message": "lines (objective-ahead-advised)",
+          "measure": {
+            "lines": true
+          },
+          "direction": "down",
+          "tolerance": 0,
+          "probes": {
+            "fires": [],
+            "ignores": []
+          }
+        }
+      ],
+      "onComplete": "keep"
+    },
+    {
+      "name": "campaign/campaign-ahead-ignored",
+      "id": "campaign-ahead-ignored",
+      "scope": [
+        "^src(/.*)?"
+      ],
+      "extensions": [],
+      "onAhead": "ignore",
+      "phases": [
+        {
+          "id": "a",
+          "objectives": [
+            "port-it"
+          ],
+          "attested": false,
+          "concessions": [],
+          "hash": "e2f5a927",
+          "definition": {
+            "id": "a",
+            "attested": false,
+            "endState": null,
+            "objectives": [
+              {
+                "id": "port-it",
+                "holdout": "file",
+                "match": {
+                  "path": {
+                    "file": [
+                      "\\.js$"
+                    ]
+                  }
+                },
+                "sector": null,
+                "until": null
+              }
+            ]
+          }
+        },
+        {
+          "id": "b",
+          "objectives": [
+            "no-shim"
+          ],
+          "attested": false,
+          "concessions": [],
+          "hash": "51a7c8b2",
+          "definition": {
+            "id": "b",
+            "attested": false,
+            "endState": null,
+            "objectives": [
+              {
+                "id": "no-shim",
+                "holdout": "file",
+                "match": {
+                  "path": {
+                    "file": [
+                      "shim"
+                    ]
+                  }
+                },
+                "sector": null,
+                "until": null
+              }
+            ]
+          }
+        }
+      ],
+      "objectives": [
+        {
+          "name": "campaign/campaign-ahead-ignored/port-it",
+          "id": "port-it",
+          "campaign": "campaign-ahead-ignored",
+          "message": "port-it (campaign-ahead-ignored)",
+          "holdout": "file",
+          "match": {
+            "path": {
+              "file": [
+                "\\.js$"
+              ]
+            }
+          },
+          "probes": {
+            "fires": [
+              {
+                "path": "src/legacy/util.js"
+              }
+            ],
+            "ignores": [
+              {
+                "path": "src/main.ts"
+              }
+            ]
+          }
+        },
+        {
+          "name": "campaign/campaign-ahead-ignored/no-shim",
+          "id": "no-shim",
+          "campaign": "campaign-ahead-ignored",
+          "message": "no-shim (campaign-ahead-ignored)",
+          "holdout": "file",
+          "match": {
+            "path": {
+              "file": [
+                "shim"
+              ]
+            }
+          },
+          "probes": {
+            "fires": [
+              {
+                "path": "src/shim.ts"
+              }
+            ],
+            "ignores": []
+          }
+        },
+        {
+          "name": "campaign/campaign-ahead-ignored/lines",
+          "id": "lines",
+          "campaign": "campaign-ahead-ignored",
+          "message": "lines (campaign-ahead-ignored)",
+          "measure": {
+            "lines": true
+          },
+          "direction": "down",
+          "tolerance": 0,
+          "probes": {
+            "fires": [],
+            "ignores": []
+          }
+        }
+      ],
+      "onComplete": "keep"
+    },
+    {
+      "name": "campaign/phase-ahead-ignored",
+      "id": "phase-ahead-ignored",
+      "scope": [
+        "^src(/.*)?"
+      ],
+      "extensions": [],
+      "phases": [
+        {
+          "id": "a",
+          "objectives": [
+            "port-it"
+          ],
+          "attested": false,
+          "concessions": [],
+          "hash": "e2f5a927",
+          "definition": {
+            "id": "a",
+            "attested": false,
+            "endState": null,
+            "objectives": [
+              {
+                "id": "port-it",
+                "holdout": "file",
+                "match": {
+                  "path": {
+                    "file": [
+                      "\\.js$"
+                    ]
+                  }
+                },
+                "sector": null,
+                "until": null
+              }
+            ]
+          }
+        },
+        {
+          "id": "b",
+          "objectives": [
+            "no-shim"
+          ],
+          "attested": false,
+          "onAhead": "ignore",
+          "concessions": [],
+          "hash": "51a7c8b2",
+          "definition": {
+            "id": "b",
+            "attested": false,
+            "endState": null,
+            "objectives": [
+              {
+                "id": "no-shim",
+                "holdout": "file",
+                "match": {
+                  "path": {
+                    "file": [
+                      "shim"
+                    ]
+                  }
+                },
+                "sector": null,
+                "until": null
+              }
+            ]
+          }
+        }
+      ],
+      "objectives": [
+        {
+          "name": "campaign/phase-ahead-ignored/port-it",
+          "id": "port-it",
+          "campaign": "phase-ahead-ignored",
+          "message": "port-it (phase-ahead-ignored)",
+          "holdout": "file",
+          "match": {
+            "path": {
+              "file": [
+                "\\.js$"
+              ]
+            }
+          },
+          "probes": {
+            "fires": [
+              {
+                "path": "src/legacy/util.js"
+              }
+            ],
+            "ignores": [
+              {
+                "path": "src/main.ts"
+              }
+            ]
+          }
+        },
+        {
+          "name": "campaign/phase-ahead-ignored/no-shim",
+          "id": "no-shim",
+          "campaign": "phase-ahead-ignored",
+          "message": "no-shim (phase-ahead-ignored)",
+          "holdout": "file",
+          "match": {
+            "path": {
+              "file": [
+                "shim"
+              ]
+            }
+          },
+          "probes": {
+            "fires": [
+              {
+                "path": "src/shim.ts"
+              }
+            ],
+            "ignores": []
+          }
+        },
+        {
+          "name": "campaign/phase-ahead-ignored/lines",
+          "id": "lines",
+          "campaign": "phase-ahead-ignored",
+          "message": "lines (phase-ahead-ignored)",
+          "measure": {
+            "lines": true
+          },
+          "direction": "down",
+          "tolerance": 0,
+          "probes": {
+            "fires": [],
+            "ignores": []
+          }
+        }
+      ],
+      "onComplete": "keep"
+    },
+    {
+      "name": "campaign/phase-intent-reworded",
+      "id": "phase-intent-reworded",
+      "scope": [
+        "^src(/.*)?"
+      ],
+      "extensions": [],
+      "phases": [
+        {
+          "id": "a",
+          "intent": "the files are typed",
+          "objectives": [
+            "port-it"
+          ],
+          "attested": false,
+          "concessions": [],
+          "hash": "e2f5a927",
+          "definition": {
+            "id": "a",
+            "attested": false,
+            "endState": null,
+            "objectives": [
+              {
+                "id": "port-it",
+                "holdout": "file",
+                "match": {
+                  "path": {
+                    "file": [
+                      "\\.js$"
+                    ]
+                  }
+                },
+                "sector": null,
+                "until": null
+              }
+            ]
+          }
+        },
+        {
+          "id": "b",
+          "objectives": [
+            "no-shim"
+          ],
+          "attested": false,
+          "concessions": [],
+          "hash": "51a7c8b2",
+          "definition": {
+            "id": "b",
+            "attested": false,
+            "endState": null,
+            "objectives": [
+              {
+                "id": "no-shim",
+                "holdout": "file",
+                "match": {
+                  "path": {
+                    "file": [
+                      "shim"
+                    ]
+                  }
+                },
+                "sector": null,
+                "until": null
+              }
+            ]
+          }
+        }
+      ],
+      "objectives": [
+        {
+          "name": "campaign/phase-intent-reworded/port-it",
+          "id": "port-it",
+          "campaign": "phase-intent-reworded",
+          "message": "port-it (phase-intent-reworded)",
+          "holdout": "file",
+          "match": {
+            "path": {
+              "file": [
+                "\\.js$"
+              ]
+            }
+          },
+          "probes": {
+            "fires": [
+              {
+                "path": "src/legacy/util.js"
+              }
+            ],
+            "ignores": [
+              {
+                "path": "src/main.ts"
+              }
+            ]
+          }
+        },
+        {
+          "name": "campaign/phase-intent-reworded/no-shim",
+          "id": "no-shim",
+          "campaign": "phase-intent-reworded",
+          "message": "no-shim (phase-intent-reworded)",
+          "holdout": "file",
+          "match": {
+            "path": {
+              "file": [
+                "shim"
+              ]
+            }
+          },
+          "probes": {
+            "fires": [
+              {
+                "path": "src/shim.ts"
+              }
+            ],
+            "ignores": []
+          }
+        },
+        {
+          "name": "campaign/phase-intent-reworded/lines",
+          "id": "lines",
+          "campaign": "phase-intent-reworded",
+          "message": "lines (phase-intent-reworded)",
+          "measure": {
+            "lines": true
+          },
+          "direction": "down",
+          "tolerance": 0,
+          "probes": {
+            "fires": [],
+            "ignores": []
+          }
+        }
+      ],
+      "onComplete": "keep"
+    },
+    {
+      "name": "campaign/objective-intent-reworded",
+      "id": "objective-intent-reworded",
+      "scope": [
+        "^src(/.*)?"
+      ],
+      "extensions": [],
+      "phases": [
+        {
+          "id": "a",
+          "objectives": [
+            "port-it"
+          ],
+          "attested": false,
+          "concessions": [],
+          "hash": "e2f5a927",
+          "definition": {
+            "id": "a",
+            "attested": false,
+            "endState": null,
+            "objectives": [
+              {
+                "id": "port-it",
+                "holdout": "file",
+                "match": {
+                  "path": {
+                    "file": [
+                      "\\.js$"
+                    ]
+                  }
+                },
+                "sector": null,
+                "until": null
+              }
+            ]
+          }
+        },
+        {
+          "id": "b",
+          "objectives": [
+            "no-shim"
+          ],
+          "attested": false,
+          "concessions": [],
+          "hash": "51a7c8b2",
+          "definition": {
+            "id": "b",
+            "attested": false,
+            "endState": null,
+            "objectives": [
+              {
+                "id": "no-shim",
+                "holdout": "file",
+                "match": {
+                  "path": {
+                    "file": [
+                      "shim"
+                    ]
+                  }
+                },
+                "sector": null,
+                "until": null
+              }
+            ]
+          }
+        }
+      ],
+      "objectives": [
+        {
+          "name": "campaign/objective-intent-reworded/port-it",
+          "id": "port-it",
+          "campaign": "objective-intent-reworded",
+          "message": "port-it (objective-intent-reworded)",
+          "holdout": "file",
+          "match": {
+            "path": {
+              "file": [
+                "\\.js$"
+              ]
+            }
+          },
+          "probes": {
+            "fires": [
+              {
+                "path": "src/legacy/util.js"
+              }
+            ],
+            "ignores": [
+              {
+                "path": "src/main.ts"
+              }
+            ]
+          }
+        },
+        {
+          "name": "campaign/objective-intent-reworded/no-shim",
+          "id": "no-shim",
+          "campaign": "objective-intent-reworded",
+          "message": "no-shim (objective-intent-reworded)",
+          "intent": "a shim is typed in name only",
+          "holdout": "file",
+          "match": {
+            "path": {
+              "file": [
+                "shim"
+              ]
+            }
+          },
+          "probes": {
+            "fires": [
+              {
+                "path": "src/shim.ts"
+              }
+            ],
+            "ignores": []
+          }
+        },
+        {
+          "name": "campaign/objective-intent-reworded/lines",
+          "id": "lines",
+          "campaign": "objective-intent-reworded",
+          "message": "lines (objective-intent-reworded)",
+          "measure": {
+            "lines": true
+          },
+          "direction": "down",
+          "tolerance": 0,
+          "probes": {
+            "fires": [],
+            "ignores": []
+          }
+        }
+      ],
+      "onComplete": "keep"
+    },
+    {
+      "name": "campaign/grows",
+      "id": "grows",
+      "scope": [
+        "^src(/.*)?"
+      ],
+      "extensions": [],
+      "phases": [
+        {
+          "id": "a",
+          "objectives": [
+            "port-it"
+          ],
+          "attested": false,
+          "grows": [
+            "lines"
+          ],
+          "concessions": [],
+          "hash": "3e872922",
+          "definition": {
+            "id": "a",
+            "attested": false,
+            "endState": null,
+            "grows": [
+              "lines"
+            ],
+            "objectives": [
+              {
+                "id": "port-it",
+                "holdout": "file",
+                "match": {
+                  "path": {
+                    "file": [
+                      "\\.js$"
+                    ]
+                  }
+                },
+                "sector": null,
+                "until": null
+              }
+            ]
+          }
+        },
+        {
+          "id": "b",
+          "objectives": [
+            "no-shim"
+          ],
+          "attested": false,
+          "concessions": [],
+          "hash": "51a7c8b2",
+          "definition": {
+            "id": "b",
+            "attested": false,
+            "endState": null,
+            "objectives": [
+              {
+                "id": "no-shim",
+                "holdout": "file",
+                "match": {
+                  "path": {
+                    "file": [
+                      "shim"
+                    ]
+                  }
+                },
+                "sector": null,
+                "until": null
+              }
+            ]
+          }
+        }
+      ],
+      "objectives": [
+        {
+          "name": "campaign/grows/port-it",
+          "id": "port-it",
+          "campaign": "grows",
+          "message": "port-it (grows)",
+          "holdout": "file",
+          "match": {
+            "path": {
+              "file": [
+                "\\.js$"
+              ]
+            }
+          },
+          "probes": {
+            "fires": [
+              {
+                "path": "src/legacy/util.js"
+              }
+            ],
+            "ignores": [
+              {
+                "path": "src/main.ts"
+              }
+            ]
+          }
+        },
+        {
+          "name": "campaign/grows/no-shim",
+          "id": "no-shim",
+          "campaign": "grows",
+          "message": "no-shim (grows)",
+          "holdout": "file",
+          "match": {
+            "path": {
+              "file": [
+                "shim"
+              ]
+            }
+          },
+          "probes": {
+            "fires": [
+              {
+                "path": "src/shim.ts"
+              }
+            ],
+            "ignores": []
+          }
+        },
+        {
+          "name": "campaign/grows/lines",
+          "id": "lines",
+          "campaign": "grows",
+          "message": "lines (grows)",
+          "measure": {
+            "lines": true
+          },
+          "direction": "down",
+          "tolerance": 0,
+          "probes": {
+            "fires": [],
+            "ignores": []
+          }
+        }
+      ],
+      "onComplete": "keep"
+    },
+    {
+      "name": "campaign/open-phase-last",
+      "id": "open-phase-last",
+      "scope": [
+        "^src(/.*)?"
+      ],
+      "extensions": [],
+      "phases": [
+        {
+          "id": "a",
+          "objectives": [
+            "port-it"
+          ],
+          "attested": false,
+          "concessions": [],
+          "hash": "e2f5a927",
+          "definition": {
+            "id": "a",
+            "attested": false,
+            "endState": null,
+            "objectives": [
+              {
+                "id": "port-it",
+                "holdout": "file",
+                "match": {
+                  "path": {
+                    "file": [
+                      "\\.js$"
+                    ]
+                  }
+                },
+                "sector": null,
+                "until": null
+              }
+            ]
+          }
+        },
+        {
+          "id": "b",
+          "objectives": [
+            "no-shim"
+          ],
+          "attested": false,
+          "concessions": [],
+          "hash": "51a7c8b2",
+          "definition": {
+            "id": "b",
+            "attested": false,
+            "endState": null,
+            "objectives": [
+              {
+                "id": "no-shim",
+                "holdout": "file",
+                "match": {
+                  "path": {
+                    "file": [
+                      "shim"
+                    ]
+                  }
+                },
+                "sector": null,
+                "until": null
+              }
+            ]
+          }
+        },
+        {
+          "id": "c",
+          "intent": "later",
+          "objectives": [],
+          "attested": false,
+          "concessions": [],
+          "hash": "45d4bf71",
+          "definition": {
+            "id": "c",
+            "attested": false,
+            "endState": null,
+            "objectives": []
+          }
+        }
+      ],
+      "objectives": [
+        {
+          "name": "campaign/open-phase-last/port-it",
+          "id": "port-it",
+          "campaign": "open-phase-last",
+          "message": "port-it (open-phase-last)",
+          "holdout": "file",
+          "match": {
+            "path": {
+              "file": [
+                "\\.js$"
+              ]
+            }
+          },
+          "probes": {
+            "fires": [
+              {
+                "path": "src/legacy/util.js"
+              }
+            ],
+            "ignores": [
+              {
+                "path": "src/main.ts"
+              }
+            ]
+          }
+        },
+        {
+          "name": "campaign/open-phase-last/no-shim",
+          "id": "no-shim",
+          "campaign": "open-phase-last",
+          "message": "no-shim (open-phase-last)",
+          "holdout": "file",
+          "match": {
+            "path": {
+              "file": [
+                "shim"
+              ]
+            }
+          },
+          "probes": {
+            "fires": [
+              {
+                "path": "src/shim.ts"
+              }
+            ],
+            "ignores": []
+          }
+        },
+        {
+          "name": "campaign/open-phase-last/lines",
+          "id": "lines",
+          "campaign": "open-phase-last",
+          "message": "lines (open-phase-last)",
+          "measure": {
+            "lines": true
+          },
+          "direction": "down",
+          "tolerance": 0,
+          "probes": {
+            "fires": [],
+            "ignores": []
+          }
+        }
+      ],
+      "onComplete": "keep"
+    },
+    {
+      "name": "campaign/a-phase-inserted-before",
+      "id": "a-phase-inserted-before",
+      "scope": [
+        "^src(/.*)?"
+      ],
+      "extensions": [],
+      "phases": [
+        {
+          "id": "z",
+          "objectives": [
+            "extra"
+          ],
+          "attested": false,
+          "concessions": [],
+          "hash": "d578210c",
+          "definition": {
+            "id": "z",
+            "attested": false,
+            "endState": null,
+            "objectives": [
+              {
+                "id": "extra",
+                "holdout": "file",
+                "match": {
+                  "path": {
+                    "file": [
+                      "extra"
+                    ]
+                  }
+                },
+                "sector": null,
+                "until": null
+              }
+            ]
+          }
+        },
+        {
+          "id": "a",
+          "objectives": [
+            "port-it"
+          ],
+          "attested": false,
+          "concessions": [],
+          "hash": "e2f5a927",
+          "definition": {
+            "id": "a",
+            "attested": false,
+            "endState": null,
+            "objectives": [
+              {
+                "id": "port-it",
+                "holdout": "file",
+                "match": {
+                  "path": {
+                    "file": [
+                      "\\.js$"
+                    ]
+                  }
+                },
+                "sector": null,
+                "until": null
+              }
+            ]
+          }
+        },
+        {
+          "id": "b",
+          "objectives": [
+            "no-shim"
+          ],
+          "attested": false,
+          "concessions": [],
+          "hash": "51a7c8b2",
+          "definition": {
+            "id": "b",
+            "attested": false,
+            "endState": null,
+            "objectives": [
+              {
+                "id": "no-shim",
+                "holdout": "file",
+                "match": {
+                  "path": {
+                    "file": [
+                      "shim"
+                    ]
+                  }
+                },
+                "sector": null,
+                "until": null
+              }
+            ]
+          }
+        }
+      ],
+      "objectives": [
+        {
+          "name": "campaign/a-phase-inserted-before/port-it",
+          "id": "port-it",
+          "campaign": "a-phase-inserted-before",
+          "message": "port-it (a-phase-inserted-before)",
+          "holdout": "file",
+          "match": {
+            "path": {
+              "file": [
+                "\\.js$"
+              ]
+            }
+          },
+          "probes": {
+            "fires": [
+              {
+                "path": "src/legacy/util.js"
+              }
+            ],
+            "ignores": [
+              {
+                "path": "src/main.ts"
+              }
+            ]
+          }
+        },
+        {
+          "name": "campaign/a-phase-inserted-before/no-shim",
+          "id": "no-shim",
+          "campaign": "a-phase-inserted-before",
+          "message": "no-shim (a-phase-inserted-before)",
+          "holdout": "file",
+          "match": {
+            "path": {
+              "file": [
+                "shim"
+              ]
+            }
+          },
+          "probes": {
+            "fires": [
+              {
+                "path": "src/shim.ts"
+              }
+            ],
+            "ignores": []
+          }
+        },
+        {
+          "name": "campaign/a-phase-inserted-before/lines",
+          "id": "lines",
+          "campaign": "a-phase-inserted-before",
+          "message": "lines (a-phase-inserted-before)",
+          "measure": {
+            "lines": true
+          },
+          "direction": "down",
+          "tolerance": 0,
+          "probes": {
+            "fires": [],
+            "ignores": []
+          }
+        },
+        {
+          "name": "campaign/a-phase-inserted-before/extra",
+          "id": "extra",
+          "campaign": "a-phase-inserted-before",
+          "message": "extra (a-phase-inserted-before)",
+          "holdout": "file",
+          "match": {
+            "path": {
+              "file": [
+                "extra"
+              ]
+            }
+          },
+          "probes": {
+            "fires": [
+              {
+                "path": "src/extra.ts"
+              }
+            ],
+            "ignores": []
+          }
+        }
+      ],
+      "onComplete": "keep"
+    }
+  ],
+  "campaigns": [
+    {
+      "id": "plain",
+      "files": [
+        "src/a.ts"
+      ],
+      "objectives": {
+        "port-it": {
+          "src/a.ts": {
+            "hits": [],
+            "explain": [
+              {
+                "term": "path /\\.js$/",
+                "answer": false
+              }
+            ]
+          }
+        },
+        "no-shim": {
+          "src/a.ts": {
+            "hits": [],
+            "explain": [
+              {
+                "term": "path /shim/",
+                "answer": false
+              }
+            ]
+          }
+        },
+        "lines": {
+          "src/a.ts": {
+            "measured": {
+              "of": 1,
+              "per": 0
+            }
+          }
+        }
+      },
+      "sectors": [
+        {
+          "name": "scope",
+          "roots": [
+            ""
+          ],
+          "files": [
+            "src/a.ts"
+          ],
+          "marker": null,
+          "declaration": null,
+          "unmatchedOwns": null
+        }
+      ],
+      "legacy": [],
+      "shared": [],
+      "drift": [],
+      "sectorOf": {
+        "src/a.ts": "scope"
+      }
+    },
+    {
+      "id": "objective-ahead-ignored",
+      "files": [
+        "src/a.ts"
+      ],
+      "objectives": {
+        "port-it": {
+          "src/a.ts": {
+            "hits": [],
+            "explain": [
+              {
+                "term": "path /\\.js$/",
+                "answer": false
+              }
+            ]
+          }
+        },
+        "no-shim": {
+          "src/a.ts": {
+            "hits": [],
+            "explain": [
+              {
+                "term": "path /shim/",
+                "answer": false
+              }
+            ]
+          }
+        },
+        "lines": {
+          "src/a.ts": {
+            "measured": {
+              "of": 1,
+              "per": 0
+            }
+          }
+        }
+      },
+      "sectors": [
+        {
+          "name": "scope",
+          "roots": [
+            ""
+          ],
+          "files": [
+            "src/a.ts"
+          ],
+          "marker": null,
+          "declaration": null,
+          "unmatchedOwns": null
+        }
+      ],
+      "legacy": [],
+      "shared": [],
+      "drift": [],
+      "sectorOf": {
+        "src/a.ts": "scope"
+      }
+    },
+    {
+      "id": "objective-ahead-advised",
+      "files": [
+        "src/a.ts"
+      ],
+      "objectives": {
+        "port-it": {
+          "src/a.ts": {
+            "hits": [],
+            "explain": [
+              {
+                "term": "path /\\.js$/",
+                "answer": false
+              }
+            ]
+          }
+        },
+        "no-shim": {
+          "src/a.ts": {
+            "hits": [],
+            "explain": [
+              {
+                "term": "path /shim/",
+                "answer": false
+              }
+            ]
+          }
+        },
+        "lines": {
+          "src/a.ts": {
+            "measured": {
+              "of": 1,
+              "per": 0
+            }
+          }
+        }
+      },
+      "sectors": [
+        {
+          "name": "scope",
+          "roots": [
+            ""
+          ],
+          "files": [
+            "src/a.ts"
+          ],
+          "marker": null,
+          "declaration": null,
+          "unmatchedOwns": null
+        }
+      ],
+      "legacy": [],
+      "shared": [],
+      "drift": [],
+      "sectorOf": {
+        "src/a.ts": "scope"
+      }
+    },
+    {
+      "id": "campaign-ahead-ignored",
+      "files": [
+        "src/a.ts"
+      ],
+      "objectives": {
+        "port-it": {
+          "src/a.ts": {
+            "hits": [],
+            "explain": [
+              {
+                "term": "path /\\.js$/",
+                "answer": false
+              }
+            ]
+          }
+        },
+        "no-shim": {
+          "src/a.ts": {
+            "hits": [],
+            "explain": [
+              {
+                "term": "path /shim/",
+                "answer": false
+              }
+            ]
+          }
+        },
+        "lines": {
+          "src/a.ts": {
+            "measured": {
+              "of": 1,
+              "per": 0
+            }
+          }
+        }
+      },
+      "sectors": [
+        {
+          "name": "scope",
+          "roots": [
+            ""
+          ],
+          "files": [
+            "src/a.ts"
+          ],
+          "marker": null,
+          "declaration": null,
+          "unmatchedOwns": null
+        }
+      ],
+      "legacy": [],
+      "shared": [],
+      "drift": [],
+      "sectorOf": {
+        "src/a.ts": "scope"
+      }
+    },
+    {
+      "id": "phase-ahead-ignored",
+      "files": [
+        "src/a.ts"
+      ],
+      "objectives": {
+        "port-it": {
+          "src/a.ts": {
+            "hits": [],
+            "explain": [
+              {
+                "term": "path /\\.js$/",
+                "answer": false
+              }
+            ]
+          }
+        },
+        "no-shim": {
+          "src/a.ts": {
+            "hits": [],
+            "explain": [
+              {
+                "term": "path /shim/",
+                "answer": false
+              }
+            ]
+          }
+        },
+        "lines": {
+          "src/a.ts": {
+            "measured": {
+              "of": 1,
+              "per": 0
+            }
+          }
+        }
+      },
+      "sectors": [
+        {
+          "name": "scope",
+          "roots": [
+            ""
+          ],
+          "files": [
+            "src/a.ts"
+          ],
+          "marker": null,
+          "declaration": null,
+          "unmatchedOwns": null
+        }
+      ],
+      "legacy": [],
+      "shared": [],
+      "drift": [],
+      "sectorOf": {
+        "src/a.ts": "scope"
+      }
+    },
+    {
+      "id": "phase-intent-reworded",
+      "files": [
+        "src/a.ts"
+      ],
+      "objectives": {
+        "port-it": {
+          "src/a.ts": {
+            "hits": [],
+            "explain": [
+              {
+                "term": "path /\\.js$/",
+                "answer": false
+              }
+            ]
+          }
+        },
+        "no-shim": {
+          "src/a.ts": {
+            "hits": [],
+            "explain": [
+              {
+                "term": "path /shim/",
+                "answer": false
+              }
+            ]
+          }
+        },
+        "lines": {
+          "src/a.ts": {
+            "measured": {
+              "of": 1,
+              "per": 0
+            }
+          }
+        }
+      },
+      "sectors": [
+        {
+          "name": "scope",
+          "roots": [
+            ""
+          ],
+          "files": [
+            "src/a.ts"
+          ],
+          "marker": null,
+          "declaration": null,
+          "unmatchedOwns": null
+        }
+      ],
+      "legacy": [],
+      "shared": [],
+      "drift": [],
+      "sectorOf": {
+        "src/a.ts": "scope"
+      }
+    },
+    {
+      "id": "objective-intent-reworded",
+      "files": [
+        "src/a.ts"
+      ],
+      "objectives": {
+        "port-it": {
+          "src/a.ts": {
+            "hits": [],
+            "explain": [
+              {
+                "term": "path /\\.js$/",
+                "answer": false
+              }
+            ]
+          }
+        },
+        "no-shim": {
+          "src/a.ts": {
+            "hits": [],
+            "explain": [
+              {
+                "term": "path /shim/",
+                "answer": false
+              }
+            ]
+          }
+        },
+        "lines": {
+          "src/a.ts": {
+            "measured": {
+              "of": 1,
+              "per": 0
+            }
+          }
+        }
+      },
+      "sectors": [
+        {
+          "name": "scope",
+          "roots": [
+            ""
+          ],
+          "files": [
+            "src/a.ts"
+          ],
+          "marker": null,
+          "declaration": null,
+          "unmatchedOwns": null
+        }
+      ],
+      "legacy": [],
+      "shared": [],
+      "drift": [],
+      "sectorOf": {
+        "src/a.ts": "scope"
+      }
+    },
+    {
+      "id": "grows",
+      "files": [
+        "src/a.ts"
+      ],
+      "objectives": {
+        "port-it": {
+          "src/a.ts": {
+            "hits": [],
+            "explain": [
+              {
+                "term": "path /\\.js$/",
+                "answer": false
+              }
+            ]
+          }
+        },
+        "no-shim": {
+          "src/a.ts": {
+            "hits": [],
+            "explain": [
+              {
+                "term": "path /shim/",
+                "answer": false
+              }
+            ]
+          }
+        },
+        "lines": {
+          "src/a.ts": {
+            "measured": {
+              "of": 1,
+              "per": 0
+            }
+          }
+        }
+      },
+      "sectors": [
+        {
+          "name": "scope",
+          "roots": [
+            ""
+          ],
+          "files": [
+            "src/a.ts"
+          ],
+          "marker": null,
+          "declaration": null,
+          "unmatchedOwns": null
+        }
+      ],
+      "legacy": [],
+      "shared": [],
+      "drift": [],
+      "sectorOf": {
+        "src/a.ts": "scope"
+      }
+    },
+    {
+      "id": "open-phase-last",
+      "files": [
+        "src/a.ts"
+      ],
+      "objectives": {
+        "port-it": {
+          "src/a.ts": {
+            "hits": [],
+            "explain": [
+              {
+                "term": "path /\\.js$/",
+                "answer": false
+              }
+            ]
+          }
+        },
+        "no-shim": {
+          "src/a.ts": {
+            "hits": [],
+            "explain": [
+              {
+                "term": "path /shim/",
+                "answer": false
+              }
+            ]
+          }
+        },
+        "lines": {
+          "src/a.ts": {
+            "measured": {
+              "of": 1,
+              "per": 0
+            }
+          }
+        }
+      },
+      "sectors": [
+        {
+          "name": "scope",
+          "roots": [
+            ""
+          ],
+          "files": [
+            "src/a.ts"
+          ],
+          "marker": null,
+          "declaration": null,
+          "unmatchedOwns": null
+        }
+      ],
+      "legacy": [],
+      "shared": [],
+      "drift": [],
+      "sectorOf": {
+        "src/a.ts": "scope"
+      }
+    },
+    {
+      "id": "a-phase-inserted-before",
+      "files": [
+        "src/a.ts"
+      ],
+      "objectives": {
+        "port-it": {
+          "src/a.ts": {
+            "hits": [],
+            "explain": [
+              {
+                "term": "path /\\.js$/",
+                "answer": false
+              }
+            ]
+          }
+        },
+        "no-shim": {
+          "src/a.ts": {
+            "hits": [],
+            "explain": [
+              {
+                "term": "path /shim/",
+                "answer": false
+              }
+            ]
+          }
+        },
+        "lines": {
+          "src/a.ts": {
+            "measured": {
+              "of": 1,
+              "per": 0
+            }
+          }
+        },
+        "extra": {
+          "src/a.ts": {
+            "hits": [],
+            "explain": [
+              {
+                "term": "path /extra/",
+                "answer": false
+              }
+            ]
+          }
+        }
+      },
+      "sectors": [
+        {
+          "name": "scope",
+          "roots": [
+            ""
+          ],
+          "files": [
+            "src/a.ts"
+          ],
+          "marker": null,
+          "declaration": null,
+          "unmatchedOwns": null
+        }
+      ],
+      "legacy": [],
+      "shared": [],
+      "drift": [],
+      "sectorOf": {
+        "src/a.ts": "scope"
+      }
+    }
+  ]
+}

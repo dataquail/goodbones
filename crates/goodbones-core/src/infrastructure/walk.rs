@@ -380,7 +380,8 @@ pub fn list_package_roots(
 #[cfg(test)]
 mod tests {
     use super::{
-        list_package_roots, list_readable_source_files, list_source_files, walks_source_file,
+        list_package_roots, list_readable_source_files, list_source_files, list_workspace_projects,
+        walks_source_file,
     };
     use crate::kernel::errors::ScopeInvalid;
     use crate::kernel::facts::{BindingKind, DeclarationKind};
@@ -573,6 +574,22 @@ mod tests {
             sorted.sort_unstable();
             assert_eq!(sorted, walked, "{roots:?}");
         }
+    }
+
+    #[test]
+    fn it_finds_projects_outside_the_folders_no_walk_enters() {
+        let dir = tempfile::tempdir().unwrap();
+        write(
+            dir.path(),
+            &[
+                "libs/one/project.json",
+                "libs/node_modules/dep/project.json",
+            ],
+        );
+        let projects =
+            list_workspace_projects(dir.path(), &["libs".into()], &Collation::root()).unwrap();
+        let roots: Vec<&str> = projects.iter().map(|one| one.root.as_str()).collect();
+        assert_eq!(roots, ["libs/one"]);
     }
 
     #[test]

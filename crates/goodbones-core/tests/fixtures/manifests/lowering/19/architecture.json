@@ -1,0 +1,29 @@
+{
+  "resolve": {
+    "scopes": [
+      {
+        "files": "",
+        "language": "typescript",
+        "options": {
+          "tsconfig": "tsconfig.json"
+        }
+      }
+    ],
+    "unresolved": "off"
+  },
+  "aliases": {
+    "@": "pkg/src"
+  },
+  "tree": {
+    "@/scripts/": {
+      "layout": "open",
+      "children": {},
+      "imports": {
+        "message": "scripts reach only the runtime.",
+        "external": [
+          "effect"
+        ]
+      }
+    }
+  }
+}

@@ -1,0 +1,74 @@
+{
+  "resolve": {
+    "scopes": [
+      {
+        "files": "",
+        "language": "typescript",
+        "options": {
+          "tsconfig": "tsconfig.json"
+        }
+      }
+    ],
+    "unresolved": "off"
+  },
+  "campaigns": {
+    "bad": {
+      "scope": [
+        "src/**"
+      ],
+      "objectives": {
+        "undirected": {
+          "measure": {
+            "lines": true
+          }
+        },
+        "holds-out": {
+          "measure": {
+            "lines": true
+          },
+          "direction": "down",
+          "holdout": "file"
+        },
+        "tolerance": {
+          "measure": {
+            "lines": true
+          },
+          "direction": "down",
+          "tolerance": -1
+        },
+        "with-match": {
+          "measure": {
+            "lines": true
+          },
+          "direction": "down",
+          "match": {
+            "path": {
+              "file": "x"
+            }
+          }
+        },
+        "fn-unproved": {
+          "measure": {
+            "fn": "./m.mjs#m"
+          },
+          "direction": "down"
+        },
+        "report-unproved": {
+          "measure": {
+            "report": {
+              "file": "r.txt",
+              "format": "tsc"
+            }
+          },
+          "direction": "down"
+        }
+      }
+    }
+  },
+  "tree": {
+    "src/": {
+      "layout": "open",
+      "children": {}
+    }
+  }
+}

@@ -1,0 +1,1 @@
+namespace N { export const inner = 1; } export namespace M { export const y = 2; }

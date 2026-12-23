@@ -463,4 +463,238 @@ for (const onTouch of ["ratchet", "paydown"]) {
   );
 }
 
+// ---------------------------------------------------------------- what a phase, a prerequisite and a marker say
+
+scenario(
+  "a phase that grows a scalar",
+  {
+    ...IGNORED,
+    "architecture.yaml": manifest({
+      strangle: campaign(
+        {
+          "no-raw": syntax("rawWrite($$$)", "rawWrite(1);"),
+          "no-legacy": syntax("legacy($$$)", "legacy(1);"),
+          lines: {
+            measure: { lines: true },
+            direction: "down",
+            tolerance: 1,
+            probes: { fires: [{ path: "src/a.ts", source: "a\n", value: 1 }] },
+          },
+        },
+        {
+          onTouch: "ratchet",
+          perimeter: { glob: ["src/*/"] },
+          phases: [
+            { id: "mirrored", objectives: ["no-raw"], grows: ["lines"] },
+            { id: "moved", objectives: ["no-legacy"] },
+          ],
+        },
+      ),
+    }),
+    "src/todo/service.ts": "rawWrite(1);\nrawWrite(2);\nlegacy(1);\n",
+  },
+  (play) => {
+    const { write, commit, run } = play;
+    const nudge = nudges(run);
+    started(play);
+    const step = (text, subject) => {
+      write({ "src/todo/service.ts": text });
+      nudge("main");
+      run("check", "src");
+      run("objectives", "clear", "src");
+      commit(subject);
+    };
+    // A rise its phase expects, the change that completes the phase, and a rise after it.
+    step(`rawWrite(2);\nlegacy(1);\n${lines(4)}`, "refactor: one write mirrored");
+    step(`legacy(1);\n${lines(8)}`, "refactor: mirrored");
+    step(`legacy(1);\n${lines(12)}`, "feat: more");
+  },
+);
+
+scenario(
+  "a touch at an open phase",
+  {
+    ...IGNORED,
+    "architecture.yaml": manifest({
+      shape: campaign(
+        { throws: THROWS },
+        {
+          perimeter: { glob: ["src/*/"] },
+          onTouch: "ratchet",
+          phases: [
+            { id: "quiet", objectives: ["throws"] },
+            { id: "aggregates", intent: "Model refunds, or split them out." },
+          ],
+        },
+      ),
+    }),
+    "src/orders/a.ts": "export const a = 1;\n",
+    "src/users/a.ts": "export const a = 1;\n",
+  },
+  (play) => {
+    const { write, commit, at, run } = play;
+    const nudge = nudges(run);
+    started(play);
+    at("2026-09-02T00:00:00Z");
+    run("campaigns", "note", "src/orders", "refunds read invoices", ...BY, "src");
+    at("2026-09-03T00:00:00Z");
+    run("campaigns", "note", "src/orders", 'and "never" write them', ...BY, "src");
+    commit("chore: notes");
+    write({ "src/orders/a.ts": "export const a = 2;\n", "src/users/a.ts": "throw 1;\n" });
+    nudge("main");
+  },
+);
+
+scenario(
+  "sectors waiting on the shared files",
+  {
+    ...IGNORED,
+    "architecture.yaml": manifest({
+      wait: campaign(
+        {
+          throws: THROWS,
+          "no-old": {
+            over: "shared",
+            holdout: "match",
+            match: { syntax: { pattern: "oldClient($$$)" } },
+            probes: { fires: [{ path: "src/a.ts", source: "oldClient()" }] },
+          },
+        },
+        {
+          shared: ["src/shared/**"],
+          perimeter: { marker: "src/*/context.ts" },
+          phases: [
+            { id: "quiet", objectives: ["throws"] },
+            { id: "rebuilt", objectives: ["no-old"] },
+          ],
+        },
+      ),
+    }),
+    "src/shared/client.ts": "oldClient(1);\noldClient(2);\n",
+    "src/orders/context.ts": marker("orders"),
+    "src/orders/a.ts": "throw 1;\n",
+    "src/users/context.ts": marker("users"),
+    "src/admins/context.ts": marker("admins"),
+    "src/loose.ts": "export {};\n",
+  },
+  (play) => {
+    const { write, run } = play;
+    const nudge = nudges(run);
+    started(play);
+    write({ "src/shared/client.ts": "oldClient(1);\n" });
+    nudge("main");
+    write({ "src/users/a.ts": "export {};\n" });
+    nudge("main");
+    // It pays its own debt, and waits at the phase that names the shared files' objective.
+    write({ "src/orders/a.ts": "export {};\n" });
+    nudge("main");
+    write({ "src/shared/client.ts": "export {};\n" });
+    nudge("main");
+  },
+);
+
+scenario(
+  "a marker that owns what no file matches, and files deleted from under it",
+  {
+    ...IGNORED,
+    "architecture.yaml": manifest({
+      nest: campaign(
+        {
+          "has-nest": {
+            intent: "Rebuild the module.",
+            holdout: "sector",
+            sector: { has: { path: { file: "/nest/" } } },
+          },
+          throws: THROWS,
+        },
+        { perimeter: { marker: "src/*/context.ts" } },
+      ),
+      flat: campaign({ throws: THROWS }),
+      "per-file": campaign({ throws: THROWS }, { perimeter: "file" }),
+    }),
+    "src/billing/context.ts":
+      'export const sector = { name: "billing", owns: ["src/controllers/billing*", "src/nest/billing/**"] };\n',
+    "src/controllers/billingController.ts": "throw 1;\n",
+    "src/controllers/billingRoutes.ts": "throw 1;\n",
+    "src/controllers/ordersController.ts": "throw 1;\n",
+    "src/orders/context.ts": marker("orders"),
+    "src/orders/model.ts": "throw 1;\n",
+  },
+  (play) => {
+    const { write, git, run } = play;
+    const nudge = nudges(run);
+    started(play);
+    write({ "src/controllers/billingController.ts": "throw 2;\n" });
+    nudge("main");
+    // Each deletion alone: the sector it stood in is the one the nudge names.
+    for (const gone of ["billingRoutes", "ordersController"]) {
+      git("checkout", "-q", "--", "src");
+      write({ [`src/controllers/${gone}.ts`]: null });
+      nudge("main");
+    }
+    git("checkout", "-q", "--", "src");
+    write({ "src/orders/model.ts": null });
+    nudge("main");
+  },
+);
+
+scenario(
+  "shared files held as a whole, and a phase that waits on a hand",
+  {
+    ...IGNORED,
+    "architecture.yaml": manifest({
+      strangle: campaign(
+        {
+          throws: THROWS,
+          "has-client": {
+            over: "shared",
+            holdout: "sector",
+            sector: { has: { path: { file: "/client\\.ts$" } } },
+          },
+        },
+        {
+          shared: ["src/shared/**"],
+          perimeter: { marker: "src/*/context.ts" },
+          phases: [
+            { id: "quiet", objectives: ["throws"] },
+            { id: "rebuilt", objectives: ["has-client"] },
+          ],
+        },
+      ),
+      copy: campaign(
+        { throws: THROWS },
+        {
+          perimeter: { marker: "src/*/context.ts" },
+          phases: [
+            { id: "quiet", objectives: ["throws"] },
+            { id: "copied", attested: true },
+            { id: "aggregates", intent: "Model refunds." },
+          ],
+        },
+      ),
+    }),
+    "src/shared/old.ts": "export {};\n",
+    "src/orders/context.ts": marker("orders"),
+    "src/orders/a.ts": "export {};\n",
+    "src/users/context.ts": marker("users"),
+    "lib/outside.ts": "export {};\n",
+  },
+  (play) => {
+    const { write, commit, run } = play;
+    const nudge = nudges(run);
+    started(play);
+    // It is asked of the shared files once, and of no sector.
+    run("campaigns", "src");
+    run("check", "src");
+    write({ "src/orders/a.ts": "export const a = 1;\n" });
+    nudge("main");
+    commit("orders");
+    // Outside the scope, so nobody's.
+    write({ "lib/outside.ts": null });
+    nudge("main");
+    write({ "src/shared/client.ts": "export {};\n" });
+    nudge("main");
+  },
+);
+
 finish("nudge.json");

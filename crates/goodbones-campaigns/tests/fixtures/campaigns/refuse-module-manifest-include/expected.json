@@ -1,0 +1,5 @@
+{
+  "load": {
+    "error": "<root>/architecture.config.mjs: the manifest does not decode:\n  src.yaml:2:1  tree[\"src/\"].layout: Expected \"open\", got \"shut\""
+  }
+}

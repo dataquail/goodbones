@@ -1,0 +1,31 @@
+{
+  "resolve": {
+    "scopes": [
+      {
+        "files": "",
+        "language": "typescript",
+        "options": {
+          "tsconfig": "tsconfig.json"
+        }
+      }
+    ],
+    "unresolved": "off"
+  },
+  "aliases": {
+    "@": "pkg/src"
+  },
+  "tree": {
+    "@/modules/{module}/": {
+      "children": {
+        "*.root-ops.ts": {
+          "importedBy": {
+            "message": "Private to command handlers.",
+            "allow": [
+              "@/modules/*/commands/**"
+            ]
+          }
+        }
+      }
+    }
+  }
+}

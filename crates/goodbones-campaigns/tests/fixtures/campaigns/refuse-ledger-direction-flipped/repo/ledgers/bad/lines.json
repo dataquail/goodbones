@@ -1,0 +1,19 @@
+{
+  "version": 2,
+  "kind": "measure",
+  "campaign": "bad",
+  "objective": "lines",
+  "created": "2026-09-15T00:00:00.000Z",
+  "direction": "down",
+  "sectors": {
+    "scope": {
+      "entered": "2026-09-15T00:00:00.000Z",
+      "initial": 120,
+      "recorded": 120,
+      "improved": 0,
+      "closed": null,
+      "lastImproved": "2026-09-15T00:00:00.000Z"
+    }
+  },
+  "concessions": []
+}

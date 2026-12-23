@@ -129,6 +129,55 @@ fn infer_asks_and_a_declined_group_is_not_asked_again() {
 }
 
 #[test]
+fn infer_asks_apart_whether_to_tighten_what_one_may_reach_in_another() {
+    let dir = tempfile::tempdir().unwrap();
+    for (at, text) in [
+        ("tsconfig.json", "{}"),
+        (
+            "src/modules/auth/index.ts",
+            "import { login } from \"./commands/login.handler.ts\";\nexport { login };\n",
+        ),
+        (
+            "src/modules/auth/commands/login.handler.ts",
+            "export const login = 1;\n",
+        ),
+        (
+            "src/modules/billing/index.ts",
+            "import { charge } from \"./commands/charge.handler.ts\";\nexport { charge };\n",
+        ),
+        (
+            "src/modules/billing/commands/charge.handler.ts",
+            "import { login } from \"../../auth/index.ts\";\nexport const charge = login;\n",
+        ),
+    ] {
+        write(dir.path(), at, text);
+    }
+    for (tighten, holds, lacks) in [
+        (true, "src/modules/*/index.ts", "src/modules/*/**"),
+        (false, "src/modules/*/**", "src/modules/*/index.ts"),
+    ] {
+        let (result, terminal, writer) =
+            invoke(dir.path(), &["infer", "--write"], &[true, tighten], true);
+        assert_eq!(result, Ok(()));
+        let questions = terminal.questions.borrow();
+        assert_eq!(questions.len(), 2, "{questions:?}");
+        assert!(questions[0].contains("auth, billing"));
+        assert!(questions[0].contains("as one node, src/modules/{module}/?"));
+        assert!(questions[1].contains("src/modules/*/index.ts"));
+        let written = writer.written.borrow();
+        assert!(written[0].1.contains("\"{module}/\":"), "{}", written[0].1);
+        assert!(written[0].1.contains(holds), "{}", written[0].1);
+        assert!(!written[0].1.contains(lacks), "{}", written[0].1);
+    }
+    // No to the first, and the second is not asked.
+    let (result, terminal, writer) = invoke(dir.path(), &["infer", "--write"], &[false], true);
+    assert_eq!(result, Ok(()));
+    assert_eq!(terminal.questions.borrow().len(), 1);
+    let written = writer.written.borrow();
+    assert!(!written[0].1.contains("{module}"), "{}", written[0].1);
+}
+
+#[test]
 fn an_inferred_manifest_checks_clean() {
     let dir = repository();
     let (result, _, _) = invoke(dir.path(), &["infer", "--yes", "--write"], &[], false);

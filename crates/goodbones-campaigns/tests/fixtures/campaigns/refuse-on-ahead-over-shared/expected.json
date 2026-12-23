@@ -1,0 +1,5 @@
+{
+  "load": {
+    "thrown": "campaign \"bad\" objective \"no-shim\" sets `onAhead` and is `over: shared`; the shared files stand on no phase to be ahead of."
+  }
+}

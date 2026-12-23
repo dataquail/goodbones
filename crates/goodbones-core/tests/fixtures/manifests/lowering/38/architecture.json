@@ -1,0 +1,34 @@
+{
+  "resolve": {
+    "scopes": [
+      {
+        "files": "",
+        "language": "typescript",
+        "options": {
+          "tsconfig": "tsconfig.json"
+        }
+      }
+    ],
+    "unresolved": "off"
+  },
+  "aliases": {
+    "@": "pkg/src"
+  },
+  "tree": {
+    "@/domain/": {
+      "layout": "open",
+      "children": {},
+      "members": [
+        {
+          "message": "…",
+          "subject": "members",
+          "declares": [
+            "class",
+            "interface"
+          ],
+          "in": "*Shape"
+        }
+      ]
+    }
+  }
+}

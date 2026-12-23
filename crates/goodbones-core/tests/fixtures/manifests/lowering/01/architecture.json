@@ -1,0 +1,30 @@
+{
+  "resolve": {
+    "scopes": [
+      {
+        "files": "",
+        "language": "typescript",
+        "options": {
+          "tsconfig": "tsconfig.json"
+        }
+      }
+    ],
+    "unresolved": "off"
+  },
+  "aliases": {
+    "@": "pkg/src"
+  },
+  "tree": {
+    "@/domain/": {
+      "children": {
+        "*.root.ts": {},
+        "*.aggregate-ops.ts | *.entity-ops.ts | *.value-object-ops.ts": {
+          "message": "Constituent ops owe a sibling test.",
+          "requires": [
+            "{base}.test.ts"
+          ]
+        }
+      }
+    }
+  }
+}

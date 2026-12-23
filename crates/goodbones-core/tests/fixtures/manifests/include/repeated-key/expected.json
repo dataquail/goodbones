@@ -1,0 +1,5 @@
+{
+  "error": "tree.yaml: the manifest does not parse:\n  tree.yaml:2:1  DUPLICATE_KEY: Map keys must be unique at line 2, column 1:",
+  "thrown": "ConfigInvalid",
+  "probeFacts": []
+}

@@ -1,0 +1,31 @@
+{
+  "resolve": {
+    "scopes": [
+      {
+        "files": "",
+        "language": "typescript",
+        "options": {
+          "tsconfig": "tsconfig.json"
+        }
+      }
+    ],
+    "unresolved": "off"
+  },
+  "aliases": {
+    "@": "pkg/src"
+  },
+  "tree": {
+    "@/handlers/": {
+      "layout": "open",
+      "children": {},
+      "surface": [
+        {
+          "message": "No default exports.",
+          "kinds": [
+            "default"
+          ]
+        }
+      ]
+    }
+  }
+}

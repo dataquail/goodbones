@@ -1,0 +1,1 @@
+import { makeCommandBus as make } from "@corpus/m";

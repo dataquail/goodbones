@@ -1,0 +1,4 @@
+name: one
+message: m
+module: "src/a/**"
+symbols: [a]

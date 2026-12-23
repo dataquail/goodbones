@@ -1,0 +1,5 @@
+{
+  "error": "\"modules-module/*.root-ops.ts\" allows {module} in importedBy, but a capture from this node's own path cannot be used there: importedBy patterns are matched against the importing file, and {module} was declared by this file's path. Use a wildcard (the barrel rules are what stop another module reaching in), or move the restriction to that importer's own node as an `imports` allowlist.",
+  "thrown": "Error",
+  "probeFacts": []
+}

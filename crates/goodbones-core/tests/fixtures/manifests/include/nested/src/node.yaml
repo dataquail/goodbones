@@ -1,0 +1,3 @@
+layout: open
+children:
+  "server/": { include: ./server/node.yaml }

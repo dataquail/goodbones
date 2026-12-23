@@ -1,0 +1,91 @@
+{
+  "files": [
+    "architecture.json"
+  ],
+  "config": {
+    "resolve": {
+      "scopes": [
+        {
+          "files": "",
+          "language": "typescript",
+          "options": {
+            "tsconfig": "tsconfig.json"
+          }
+        }
+      ],
+      "unresolved": "off"
+    },
+    "aliases": {
+      "@": "pkg/src"
+    },
+    "tree": {
+      "@/scripts/": {
+        "layout": "open",
+        "imports": {
+          "message": "scripts reach only the runtime.",
+          "external": [
+            "effect"
+          ]
+        },
+        "children": {}
+      }
+    }
+  },
+  "notices": [],
+  "lowered": {
+    "imports": [
+      {
+        "name": "scripts/imports",
+        "message": "scripts reach only the runtime.",
+        "probe": {
+          "from": "pkg/src/scripts/zzprobe.ts",
+          "to": "packages/zzprobe/nowhere.ts"
+        },
+        "from": "^pkg/src/scripts/",
+        "toNot": [],
+        "externals": [
+          "effect"
+        ],
+        "allowances": [
+          {
+            "node": "scripts",
+            "kind": "external",
+            "entry": "effect"
+          }
+        ]
+      }
+    ],
+    "exports": [],
+    "members": [],
+    "surface": [],
+    "graph": {
+      "cycles": [],
+      "orphans": [],
+      "reach": []
+    },
+    "adoption": {
+      "unrestricted": [],
+      "partial": []
+    },
+    "structure": {
+      "roots": [],
+      "folders": [
+        {
+          "name": "scripts/layout",
+          "message": "This folder does not admit that file.",
+          "probe": {
+            "path": "pkg/src/scripts/zzprobe-stray.ts"
+          },
+          "folder": "^pkg/src/scripts$",
+          "files": [
+            "^.*$"
+          ]
+        }
+      ],
+      "parity": [],
+      "naming": []
+    },
+    "refusals": []
+  },
+  "probeFacts": []
+}

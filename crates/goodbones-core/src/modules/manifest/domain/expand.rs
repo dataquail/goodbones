@@ -262,3 +262,22 @@ pub fn fragment_of(substitutions: &[Substitution], path: &[Segment]) -> Option<S
         .last()
         .map(|one| one.name.clone())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::expand_manifest;
+    use crate::kernel::value::{Object, Value};
+
+    #[test]
+    fn defs_and_the_schema_key_are_not_the_decoders_to_see() {
+        let of = |keys: &[&str]| {
+            let mut out = Object::new();
+            for key in keys {
+                out.insert(*key, Value::Object(Object::new()));
+            }
+            Value::Object(out)
+        };
+        let expanded = expand_manifest(&of(&["$schema", "defs", "tree"])).unwrap();
+        assert_eq!(expanded.value, of(&["tree"]));
+    }
+}

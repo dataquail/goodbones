@@ -25,6 +25,10 @@ pub enum Schema {
     Boolean,
     /// `Schema.Finite`: a number that is neither infinite nor `NaN`.
     Finite,
+    /// `Schema.Null`.
+    Null,
+    /// `Schema.Literal(n)`: that number alone.
+    Number(f64),
     /// Anything at all.
     Unknown,
     /// One of a closed set of strings.
@@ -34,8 +38,9 @@ pub enum Schema {
     Record(Box<Schema>),
     Struct(Vec<Field>),
     Union(Vec<Schema>),
-    /// A schema built on demand, for the recursive tree node.
-    Lazy(fn() -> Schema),
+    /// A schema built on demand, for a recursive one, and the name its definition is published
+    /// under.
+    Lazy(&'static str, fn() -> Schema),
     /// `Schema.Literal(true)`.
     True,
     /// String keys that must pass a schema of their own, to values of another. A key that fails is
@@ -43,6 +48,8 @@ pub enum Schema {
     KeyedRecord(Box<Schema>, Box<Schema>),
     /// A schema with a check that runs once the value has passed it: `.check(…)`.
     Refine(Box<Schema>, Refinement),
+    /// A schema and what an editor shows for it. The description decides nothing.
+    Described(Box<Schema>, &'static str),
 }
 
 /// A check on a value that already has its schema's shape.
@@ -80,6 +87,11 @@ pub fn optional(name: &'static str, schema: Schema) -> Field {
     }
 }
 
+/// A schema with the description the published one carries.
+pub fn described(description: &'static str, schema: Schema) -> Schema {
+    Schema::Described(Box::new(schema), description)
+}
+
 /// How Effect prints the value it rejected.
 pub fn format_value(value: &Value) -> String {
     match value {
@@ -106,15 +118,20 @@ fn flatten_union(members: &[Schema]) -> Vec<&Schema> {
     for member in members {
         match member {
             Schema::Union(inner) => out.extend(flatten_union(inner)),
+            Schema::Described(inner, _) => {
+                out.extend(flatten_union(std::slice::from_ref(inner.as_ref())));
+            }
             other @ (Schema::String
             | Schema::Boolean
             | Schema::Finite
+            | Schema::Null
+            | Schema::Number(_)
             | Schema::Unknown
             | Schema::Literals(_)
             | Schema::Array(_)
             | Schema::Record(_)
             | Schema::Struct(_)
-            | Schema::Lazy(_)
+            | Schema::Lazy(..)
             | Schema::True
             | Schema::KeyedRecord(..)
             | Schema::Refine(..)) => out.push(other),
@@ -135,12 +152,45 @@ fn class_of(value: &Value) -> Class {
 }
 
 impl Schema {
-    fn resolved(&self) -> Option<Schema> {
+    /// A struct's fields, and none of any other schema.
+    pub fn fields(&self) -> &[Field] {
         match self {
-            Schema::Lazy(build) => Some(build()),
+            Schema::Struct(fields) => fields,
+            Schema::Described(inner, _) => inner.fields(),
             Schema::String
             | Schema::Boolean
             | Schema::Finite
+            | Schema::Null
+            | Schema::Number(_)
+            | Schema::Unknown
+            | Schema::Literals(_)
+            | Schema::Array(_)
+            | Schema::Record(_)
+            | Schema::Union(_)
+            | Schema::Lazy(..)
+            | Schema::True
+            | Schema::KeyedRecord(..)
+            | Schema::Refine(..) => &[],
+        }
+    }
+
+    /// The schema beneath its descriptions.
+    fn undescribed(&self) -> &Schema {
+        let mut schema = self;
+        while let Schema::Described(inner, _) = schema {
+            schema = inner;
+        }
+        schema
+    }
+
+    fn resolved(&self) -> Option<Schema> {
+        match self {
+            Schema::Lazy(_, build) => Some(build()),
+            Schema::String
+            | Schema::Boolean
+            | Schema::Finite
+            | Schema::Null
+            | Schema::Number(_)
             | Schema::Unknown
             | Schema::Literals(_)
             | Schema::Array(_)
@@ -149,7 +199,8 @@ impl Schema {
             | Schema::Union(_)
             | Schema::True
             | Schema::KeyedRecord(..)
-            | Schema::Refine(..) => None,
+            | Schema::Refine(..)
+            | Schema::Described(..) => None,
         }
     }
 
@@ -158,12 +209,13 @@ impl Schema {
         match self {
             Schema::String | Schema::Literals(_) => Some(Class::String),
             Schema::Boolean | Schema::True => Some(Class::Boolean),
-            Schema::Finite => Some(Class::Number),
+            Schema::Finite | Schema::Number(_) => Some(Class::Number),
+            Schema::Null => Some(Class::Null),
             Schema::Unknown | Schema::Union(_) => None,
             Schema::Array(_) => Some(Class::Array),
             Schema::Record(_) | Schema::Struct(_) | Schema::KeyedRecord(..) => Some(Class::Object),
-            Schema::Lazy(build) => build().class(),
-            Schema::Refine(inner, _) => inner.class(),
+            Schema::Lazy(_, build) => build().class(),
+            Schema::Refine(inner, _) | Schema::Described(inner, _) => inner.class(),
         }
     }
 
@@ -178,6 +230,8 @@ impl Schema {
             Schema::String => push("string".to_owned()),
             Schema::Boolean => push("boolean".to_owned()),
             Schema::Finite => push("number".to_owned()),
+            Schema::Null => push("null".to_owned()),
+            Schema::Number(only) => push(js_number(*only)),
             Schema::Unknown => push("unknown".to_owned()),
             Schema::Literals(literals) => {
                 for literal in *literals {
@@ -193,9 +247,9 @@ impl Schema {
                     member.expected(into);
                 }
             }
-            Schema::Lazy(build) => build().expected(into),
+            Schema::Lazy(_, build) => build().expected(into),
             Schema::True => push("true".to_owned()),
-            Schema::Refine(inner, _) => inner.expected(into),
+            Schema::Refine(inner, _) | Schema::Described(inner, _) => inner.expected(into),
         }
     }
 }
@@ -273,13 +327,16 @@ fn refine(refinement: &Refinement, value: &Value, path: &[Segment], issues: &mut
 fn excluded_by_sentinel(member: &Schema, value: &Value) -> bool {
     let built;
     let member = match member {
-        Schema::Lazy(build) => {
+        Schema::Described(inner, _) => return excluded_by_sentinel(inner, value),
+        Schema::Lazy(_, build) => {
             built = build();
             &built
         }
         other @ (Schema::String
         | Schema::Boolean
         | Schema::Finite
+        | Schema::Null
+        | Schema::Number(_)
         | Schema::Unknown
         | Schema::Literals(_)
         | Schema::Array(_)
@@ -295,21 +352,24 @@ fn excluded_by_sentinel(member: &Schema, value: &Value) -> bool {
     };
     fields.iter().filter(|field| !field.optional).any(|field| {
         let found = object.get(field.name);
-        match &field.schema {
+        match field.schema.undescribed() {
             Schema::True => !matches!(found, Some(Value::Bool(true))),
             Schema::Literals([only]) => !matches!(found, Some(Value::String(text)) if text == only),
+            Schema::Number(only) => found != Some(&Value::Number(*only)),
             Schema::String
             | Schema::Boolean
             | Schema::Finite
+            | Schema::Null
             | Schema::Unknown
             | Schema::Literals(_)
             | Schema::Array(_)
             | Schema::Record(_)
             | Schema::Struct(_)
             | Schema::Union(_)
-            | Schema::Lazy(_)
+            | Schema::Lazy(..)
             | Schema::KeyedRecord(..)
-            | Schema::Refine(..) => false,
+            | Schema::Refine(..)
+            | Schema::Described(..) => false,
         }
     })
 }
@@ -321,7 +381,18 @@ pub fn check(schema: &Schema, value: &Value, path: &[Segment], issues: &mut Vec<
         return;
     }
     match schema {
-        Schema::Lazy(_) | Schema::Unknown => {}
+        Schema::Lazy(..) | Schema::Unknown => {}
+        Schema::Described(inner, _) => check(inner, value, path, issues),
+        Schema::Null => {
+            if !matches!(value, Value::Null) {
+                issues.push(mismatch(path, "null", value));
+            }
+        }
+        Schema::Number(only) => {
+            if *value != Value::Number(*only) {
+                issues.push(mismatch(path, &js_number(*only), value));
+            }
+        }
         Schema::String => {
             if !matches!(value, Value::String(_)) {
                 issues.push(mismatch(path, "string", value));
@@ -587,6 +658,61 @@ mod tests {
                 "Expected a value greater than or equal to 0, got -1",
                 "Expected a value with a length of at least 1, got []",
             ]
+        );
+    }
+
+    #[test]
+    fn a_description_changes_no_refusal() {
+        use super::described;
+        let bare = |describe: bool| {
+            let says = |schema| {
+                if describe {
+                    described("What it is.", schema)
+                } else {
+                    schema
+                }
+            };
+            Schema::Struct(vec![required(
+                "measure",
+                says(Schema::Union(vec![
+                    says(Schema::Struct(vec![required("lines", says(Schema::True))])),
+                    says(Schema::Struct(vec![required("fn", Schema::String)])),
+                    says(Schema::Union(vec![Schema::Null, Schema::Number(2.0)])),
+                ])),
+            )])
+        };
+        for value in [
+            serde_json::json!({ "measure": { "lines": false } }),
+            serde_json::json!({ "measure": { "lines": true, "x": 1 } }),
+            serde_json::json!({ "measure": 3 }),
+            serde_json::json!({ "measure": "x" }),
+        ] {
+            let value = Value::from_serde(&value);
+            let (mut plain, mut said) = (Vec::new(), Vec::new());
+            check(&bare(false), &value, &[], &mut plain);
+            check(&bare(true), &value, &[], &mut said);
+            assert!(!plain.is_empty());
+            assert_eq!(plain, said);
+        }
+    }
+
+    #[test]
+    fn holds_a_value_to_null_or_to_one_number() {
+        let schema = Schema::Union(vec![Schema::Null, Schema::Number(2.0)]);
+        let messages = |value: Value| {
+            let mut issues = Vec::new();
+            check(&schema, &value, &[], &mut issues);
+            issues
+                .into_iter()
+                .map(|one| one.message)
+                .collect::<Vec<_>>()
+        };
+        assert!(messages(Value::Null).is_empty());
+        assert!(messages(Value::Number(2.0)).is_empty());
+        assert_eq!(messages(Value::Number(3.0)), ["Expected 2, got 3"]);
+        assert_eq!(
+            messages(Value::String("x".to_owned())),
+            ["Expected null | 2, got \"x\""]
         );
     }
 }

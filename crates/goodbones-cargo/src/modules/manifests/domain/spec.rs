@@ -2,7 +2,7 @@
 //! workspace, and a `cargo` on a tree node, about the crates beneath it.
 
 use goodbones_core::modules::manifest::domain::manifest::Globs;
-use goodbones_core::modules::manifest::domain::schema::{Schema, optional, required};
+use goodbones_core::modules::manifest::domain::schema::{Schema, described, optional, required};
 use indexmap::IndexMap;
 use serde::Deserialize;
 
@@ -103,9 +103,14 @@ fn scoped_check() -> Schema {
     ])
 }
 
+/// What an editor shows for the top-level `cargo`.
+const ABOUT: &str = "What the workspace's Cargo.toml files may say, as a whole. Read by the Rust engine only: the npm packages refuse this key.";
+/// What it shows for a tree node's.
+const ABOUT_NODE: &str = "What the Cargo.toml of each crate at or beneath this folder may say: its dependencies, deny by default, and the features it may turn on. Read by the Rust engine only: the npm packages refuse this key.";
+
 /// The top-level `cargo`.
 pub fn cargo_schema() -> Schema {
-    Schema::Struct(vec![
+    let schema = Schema::Struct(vec![
         optional("manifest", Schema::String),
         optional(
             "checks",
@@ -125,13 +130,14 @@ pub fn cargo_schema() -> Schema {
                 optional("ceiling", Schema::Finite),
             ]),
         ),
-    ])
+    ]);
+    described(ABOUT, schema)
 }
 
 /// A tree node's `cargo`.
 pub fn cargo_node_schema() -> Schema {
     let record = |of: Schema| Schema::Record(Box::new(of));
-    Schema::Struct(vec![
+    let schema = Schema::Struct(vec![
         optional("message", Schema::String),
         optional("package", Schema::String),
         optional("workspace", strings()),
@@ -149,5 +155,6 @@ pub fn cargo_node_schema() -> Schema {
             ]))),
         ),
         optional("reset", Schema::Boolean),
-    ])
+    ]);
+    described(ABOUT_NODE, schema)
 }

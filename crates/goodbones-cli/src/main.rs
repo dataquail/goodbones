@@ -19,6 +19,8 @@ mod omni_tests;
 mod ports;
 mod run;
 #[cfg(test)]
+mod schema_tests;
+#[cfg(test)]
 mod tests;
 mod use_cases;
 

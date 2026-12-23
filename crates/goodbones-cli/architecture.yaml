@@ -1,3 +1,4 @@
+# yaml-language-server: $schema=../../schema/architecture-node.schema.json
 # The goodbones-cli node, included from `crates/architecture.yaml`.
 message: "goodbones-cli is the `architecture` bin: one host, over every family and pack."
 name: snake_case
@@ -12,7 +13,7 @@ cargo:
     - goodbones-typescript
     - goodbones-rust
   external: [serde, serde_json, thiserror]
-  devExternal: [tempfile]
+  devExternal: [jsonschema, tempfile]
 imports: { message: "Not on this tier's allowlist.", allow: [std] }
 children:
   "src/":
@@ -116,7 +117,7 @@ children:
         imports:
           message: "A test names what it drives."
           allow: ["@core/**", "@camp/**", "@cargo/**", "@ts/**", "@cli/**"]
-          external: [serde_json, tempfile]
+          external: [jsonschema, serde_json, tempfile]
       "domain/":
         members: [{ use: no-talking }]
         message: "The bin's own values: its flags, its failure, its wording."

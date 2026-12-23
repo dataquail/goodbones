@@ -1,3 +1,4 @@
+# yaml-language-server: $schema=../../schema/architecture-node.schema.json
 # The goodbones-cargo node, included from `crates/architecture.yaml`.
 message: "goodbones-cargo is the `cargo` family: what a manifest says of a workspace's `Cargo.toml` files. Only the Rust engine has it."
 name: snake_case
@@ -6,7 +7,6 @@ cargo:
   package: goodbones-cargo
   workspace: [goodbones-core]
   external: [indexmap, serde, serde_json, thiserror]
-  devExternal: [jsonschema]
 imports: { message: "Not on this tier's allowlist.", allow: [std] }
 children:
   "src/":
@@ -70,9 +70,8 @@ children:
                       allow: ["@cargo/modules/manifests/use_cases/**"]
                   "*.rs": { surface: [{ use: one-use-case }] }
   "tests/":
-    message: "The family through the core's loader, and its schemas."
+    message: "The family through the core's loader."
     imports:
       message: "A test names what it drives."
       allow: ["@core/**", "@cargo/**"]
-      external: [jsonschema, serde_json]
     children: { "*.rs": {} }

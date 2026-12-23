@@ -7,5 +7,5 @@ tools/oxlint/
 target/
 # The Rust packs' corpora are inputs read byte for byte, oddities included.
 crates/*/tests/fixtures/
-# Generated and pinned by a Rust test (tests/schema.rs), which writes serde_json's layout.
-crates/goodbones-cargo/schema/
+# Generated and pinned by a Rust test (goodbones-cli's schema_tests.rs), which writes serde_json's layout.
+/schema/

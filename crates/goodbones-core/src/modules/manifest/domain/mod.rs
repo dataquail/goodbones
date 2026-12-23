@@ -4,6 +4,7 @@ pub mod expand;
 pub mod file_names;
 pub mod glob;
 pub mod infer;
+pub mod json_schema;
 pub mod lower;
 pub mod manifest;
 pub mod rules;

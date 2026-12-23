@@ -1,3 +1,4 @@
+# yaml-language-server: $schema=../../schema/architecture-node.schema.json
 # The goodbones-core node of the Rust workspace's policy, included from `crates/architecture.yaml`,
 # where the aliases, the `defs` and the graph rules are. A tier inherits `std` and nothing else.
 message: "goodbones-core is the engine without a language: the manifest, the families, the ports. It names no other crate."

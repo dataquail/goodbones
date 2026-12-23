@@ -110,6 +110,12 @@ fn campaigns(host: &Host<'_>) -> CampaignsExtension {
         .with_matcher("typescript", Rc::new(AstGrepMatcher::typescript()))
 }
 
+/// Every family this bin carries beside the core's own, the campaigns as the host composed them.
+/// It is the one list of them: a load takes it, so a family added here is in each.
+pub(crate) fn families(campaigns: &CampaignsExtension) -> [&dyn PolicyExtension; 2] {
+    [campaigns, &CargoExtension]
+}
+
 fn input_of<'i, 'h>(
     host: &'i Host<'h>,
     config: Option<&'i str>,
@@ -163,7 +169,7 @@ fn load_policy_running<'h>(
     load_policy_file_use_case(&LoadPolicyFileInput {
         modules: Some(engine.as_ref()),
         screen: Some(&import_functions),
-        ..input_of(host, config, &[&campaigns, &CargoExtension])
+        ..input_of(host, config, &families(&campaigns))
     })
     .map(|loaded| (loaded.policy, loaded.config_path))
     .map_err(|refused| CliFailure::of_load(&refused.error))
@@ -225,8 +231,5 @@ pub(crate) fn load_policy_from_manifest<'h>(
     manifest: &Value,
 ) -> Result<LoadedPolicy<'h>, LoadError> {
     let campaigns = campaigns(host);
-    load_policy_value_use_case(
-        &input_of(host, None, &[&campaigns, &CargoExtension]),
-        manifest,
-    )
+    load_policy_value_use_case(&input_of(host, None, &families(&campaigns)), manifest)
 }

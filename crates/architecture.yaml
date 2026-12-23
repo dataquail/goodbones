@@ -1,4 +1,4 @@
-# yaml-language-server: $schema=goodbones-cargo/schema/architecture.schema.json
+# yaml-language-server: $schema=../schema/architecture.schema.json
 #
 # The architecture policy of the Rust workspace (#176), read by the Rust engine through its own
 # Rust pack. The root `architecture.yaml` governs `packages/` and says nothing of these crates;
@@ -83,6 +83,7 @@ exports:
       - "@cli/cargo_tests.rs"
       - "@cli/families_tests.rs"
       - "@cli/omni_tests.rs"
+      - "@cli/schema_tests.rs"
       - "@lsp/tests.rs"
       - "@lsp/families_tests.rs"
       - "@lsp/scripts_tests.rs"

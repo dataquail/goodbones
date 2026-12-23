@@ -340,8 +340,8 @@ impl ManifestExtension for Widgets {
     fn id(&self) -> &'static str {
         "widgets"
     }
-    fn manifest_keys(&self) -> Vec<String> {
-        vec!["widgets".to_owned()]
+    fn manifest_fields(&self) -> Vec<Field> {
+        vec![optional("widgets", Schema::Unknown)]
     }
     fn decode(&self, slice: &Object, describe: &Describe<'_>) -> Result<Box<dyn Any>, Vec<String>> {
         match slice.get("widgets") {
@@ -407,8 +407,8 @@ impl ManifestExtension for QuietWidgets {
     fn id(&self) -> &'static str {
         "widgets"
     }
-    fn manifest_keys(&self) -> Vec<String> {
-        vec!["widgets".to_owned()]
+    fn manifest_fields(&self) -> Vec<Field> {
+        vec![optional("widgets", Schema::Unknown)]
     }
     fn decode(&self, slice: &Object, describe: &Describe<'_>) -> Result<Box<dyn Any>, Vec<String>> {
         Widgets.decode(slice, describe)
@@ -486,7 +486,7 @@ impl ManifestExtension for Tags {
     fn id(&self) -> &'static str {
         "tags"
     }
-    fn manifest_keys(&self) -> Vec<String> {
+    fn manifest_fields(&self) -> Vec<Field> {
         Vec::new()
     }
     fn node_fields(&self) -> Vec<Field> {

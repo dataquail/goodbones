@@ -23,7 +23,7 @@ pub(crate) fn check_use_case(
     baselines: &dyn BaselineRepository,
     config_path: &str,
 ) -> Result<Checked, CliFailure> {
-    let found = tree.findings(config_path, CollectOptions::default())?;
+    let found = tree.findings(config_path, &tree.facts(), CollectOptions::default())?;
     let said = campaigns_said(tree.policy, &found.campaigns)?;
     let manifest = tree.workspace.manifest_identity(config_path);
     let outcome = check_report_use_case(

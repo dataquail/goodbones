@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 
-import type { Atlas, AtlasNode, AtlasPosition } from "../../../model/atlas.js";
+import type { Atlas, AtlasNode, AtlasPosition } from "../lib/model.js";
 import { Detail } from "./Detail.js";
 import { ManifestPane } from "./ManifestPane.js";
 import { arcsOf, foldersRevealing, initiallyExpanded, relationsOf, rowsOf } from "./rows.js";

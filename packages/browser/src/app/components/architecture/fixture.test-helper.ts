@@ -1,4 +1,4 @@
-import type { Atlas, AtlasEdge, AtlasFile, AtlasFolder, AtlasNode } from "../../../model/atlas.js";
+import type { Atlas, AtlasEdge, AtlasFile, AtlasFolder, AtlasNode } from "../lib/model.js";
 
 // A small atlas by hand: two folders, four files, three edges (one refused),
 // two nodes with positions in a six-line manifest.

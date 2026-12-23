@@ -16,7 +16,7 @@ pub(crate) fn conformance_use_case(
     config_path: &str,
 ) -> Result<Snapshot, CliFailure> {
     // The snapshot counts cycles and orders violations by the graph, so it is always built.
-    let found = tree.findings(config_path, CollectOptions { graph: true })?;
+    let found = tree.findings(config_path, &tree.facts(), CollectOptions { graph: true })?;
     let said = campaigns_said(tree.policy, &found.campaigns)?;
     let manifest = tree.workspace.manifest_identity(config_path);
     conformance_snapshot_use_case(

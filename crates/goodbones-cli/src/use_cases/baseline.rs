@@ -28,7 +28,7 @@ pub(crate) fn write_baseline_use_case(
             WriteBaselineError::NoBaselinePath.to_string(),
         ));
     };
-    let found = tree.findings(config_path, CollectOptions::default())?;
+    let found = tree.findings(config_path, &tree.facts(), CollectOptions::default())?;
     let baseline = write(baselines, Some(&at), &found.tree.findings.violations)
         .map_err(|error| CliFailure::new(error.to_string()))?;
     Ok(Written {

@@ -1,4 +1,4 @@
-import type { Atlas, AtlasFile, AtlasFolder, AtlasNode, EdgeStatus } from "../../../model/atlas.js";
+import type { Atlas, AtlasFile, AtlasFolder, AtlasNode, EdgeStatus } from "../lib/model.js";
 import type { Selection } from "./selection.js";
 
 // What the manifest says about the thing under the pointer, in the CLI's

@@ -53,11 +53,17 @@ pub(crate) fn family_of<'t>(policy: &'t LoadedPolicy<'_>) -> Option<&'t Campaign
         .and_then(|(_, value)| campaigns_of(value.as_ref()))
 }
 
-impl<'t> Tree<'t, '_> {
+impl<'t, 'h> Tree<'t, 'h> {
+    /// The files of the tree, each read and parsed at most once by all that share it.
+    pub(crate) fn facts(&self) -> FactsCache<'t, 'h> {
+        FactsCache::new(self.policy, self.file_system)
+    }
+
     /// Every family, and every campaign, over the tree.
     pub(crate) fn findings(
         &self,
         config_path: &str,
+        cache: &FactsCache<'_, '_>,
         options: CollectOptions,
     ) -> Result<TreeFindings<'t>, CliFailure> {
         let policy = self.policy;
@@ -65,7 +71,6 @@ impl<'t> Tree<'t, '_> {
             .workspace
             .source_files(&policy.languages, self.roots)
             .map_err(failed)?;
-        let cache = FactsCache::new(policy, self.file_system);
         let family = family_of(policy).filter(|one| !one.campaign_rules.is_empty());
         let seen = match family {
             Some(family) => self.files_of(family)?,
@@ -77,7 +82,7 @@ impl<'t> Tree<'t, '_> {
         let mut tree = evaluate_tree_through(
             policy,
             self.file_system,
-            &cache,
+            cache,
             walked,
             config_path,
             refused,
@@ -90,7 +95,7 @@ impl<'t> Tree<'t, '_> {
             tree.findings.violations.extend(found);
         }
         let campaigns = match family {
-            Some(family) => self.evaluate(family, &seen, &cache)?,
+            Some(family) => self.evaluate(family, &seen, cache)?,
             None => Vec::new(),
         };
         Ok(TreeFindings { tree, campaigns })
@@ -101,8 +106,7 @@ impl<'t> Tree<'t, '_> {
         &self,
         family: &'t CampaignPolicy,
     ) -> Result<Vec<CampaignEvaluation<'t>>, CliFailure> {
-        let cache = FactsCache::new(self.policy, self.file_system);
-        self.evaluate(family, &self.files_of(family)?, &cache)
+        self.evaluate(family, &self.files_of(family)?, &self.facts())
     }
 
     fn files_of(&self, family: &CampaignPolicy) -> Result<Vec<String>, CliFailure> {

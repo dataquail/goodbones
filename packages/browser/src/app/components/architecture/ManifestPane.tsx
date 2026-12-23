@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 
-import type { Atlas, AtlasNode, AtlasPosition } from "../../../model/atlas.js";
+import type { Atlas, AtlasNode, AtlasPosition } from "../lib/model.js";
 import { tokenizeLines } from "./yaml-tokens.js";
 
 // The manifest, rendered as it was written — every file `include` pulled in

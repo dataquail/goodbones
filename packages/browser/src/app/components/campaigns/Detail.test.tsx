@@ -1,9 +1,8 @@
 // @vitest-environment jsdom
-import type { Nudge } from "@goodbones/campaigns";
 import { cleanup, render } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 
-import type { CampaignCard, CampaignView } from "../../../model/campaigns.js";
+import type { CampaignCard, CampaignView, Nudge } from "../lib/model.js";
 import { Detail } from "./Detail.js";
 
 // The detail panel over a campaign with shared files: a prerequisite says

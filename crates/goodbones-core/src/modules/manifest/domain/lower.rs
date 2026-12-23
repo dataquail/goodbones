@@ -388,6 +388,18 @@ struct Placement {
     next_group: usize,
 }
 
+impl Placement {
+    /// Above every root of the tree.
+    fn top() -> Self {
+        Self {
+            glob: String::new(),
+            source: String::new(),
+            captures: CaptureIndex::new(),
+            next_group: 1,
+        }
+    }
+}
+
 /// A node's path under its parent's: its key's alternatives joined to the parent's path, a
 /// capturing or wildcard key excluding what a literal sibling covers.
 fn place_key<'k>(
@@ -530,16 +542,87 @@ pub fn place_claimed_nodes(
         Ok(())
     }
     let mut out = Vec::new();
-    let root = Placement {
-        glob: String::new(),
-        source: String::new(),
-        captures: CaptureIndex::new(),
-        next_group: 1,
-    };
+    let root = Placement::top();
     let empty = IndexMap::new();
     let aliases = manifest.aliases.as_ref().unwrap_or(&empty);
     let at = vec![Segment::from("tree")];
     walk(&manifest.tree, &root, None, &at, aliases, claimed, &mut out)?;
+    Ok(out)
+}
+
+/// One node of the tree, placed as lowering places it: what a drawing of the manifest joins its
+/// files, its rules and its text by.
+#[derive(Debug, Clone)]
+pub struct TreeNode<'m> {
+    /// The name its rules go by (`core/src/core`).
+    pub name: String,
+    /// The key as written.
+    pub key: &'m str,
+    /// Where the node is written, in the expanded manifest.
+    pub path: ManifestPath,
+    /// Its parent's index in the list; `None` for a root of the tree.
+    pub parent: Option<usize>,
+    pub depth: usize,
+    /// Whether it is a folder: its key says so, or it has children.
+    pub folder: bool,
+    /// The key's first alternative, aliases expanded.
+    pub pattern: String,
+    /// The node's path as a regex source, anchored at neither end.
+    pub source: String,
+    pub node: &'m ManifestNode,
+}
+
+/// Places every node, each parent before its children, in the order the tree is written.
+pub fn place_tree(manifest: &Manifest) -> Result<Vec<TreeNode<'_>>, Thrown> {
+    fn walk<'m>(
+        nodes: &'m IndexMap<String, ManifestNode>,
+        above: &Placement,
+        parent: Option<usize>,
+        at: &ManifestPath,
+        aliases: &IndexMap<String, String>,
+        out: &mut Vec<TreeNode<'m>>,
+    ) -> Result<(), Thrown> {
+        for (key, node) in nodes {
+            let place = place_key(key, nodes.keys(), above, aliases)?;
+            let mut path = at.clone();
+            path.push(Segment::from(key.as_str()));
+            let (name, depth) = match parent.and_then(|index| out.get(index)) {
+                None => (root_name_of(key), 0),
+                Some(parent) => (child_name_of(&parent.name, key), parent.depth + 1),
+            };
+            let index = out.len();
+            out.push(TreeNode {
+                name,
+                key,
+                path: path.clone(),
+                parent,
+                depth,
+                folder: is_folder_key(key) || node.children.is_some(),
+                pattern: alternatives_of(key)
+                    .first()
+                    .map_or_default(|one| expand_aliases(one, aliases)),
+                source: place.source.clone(),
+                node,
+            });
+            if let Some(children) = &node.children {
+                path.push(Segment::from("children"));
+                walk(children, &place, Some(index), &path, aliases, out)?;
+            }
+        }
+        Ok(())
+    }
+    let empty = IndexMap::new();
+    let aliases = manifest.aliases.as_ref().unwrap_or(&empty);
+    let mut out = Vec::new();
+    let at = vec![Segment::from("tree")];
+    walk(
+        &manifest.tree,
+        &Placement::top(),
+        None,
+        &at,
+        aliases,
+        &mut out,
+    )?;
     Ok(out)
 }
 
@@ -1713,8 +1796,48 @@ fn replace_wildcards(last: &str, stem: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{alternatives_of, probe_member_name, probe_path_of, root_name_of};
-    use crate::modules::manifest::domain::manifest::Globs;
+    use super::{alternatives_of, place_tree, probe_member_name, probe_path_of, root_name_of};
+    use crate::modules::manifest::domain::manifest::{Globs, Manifest};
+
+    #[test]
+    fn places_every_node_as_its_rules_are_named() {
+        let manifest: Manifest = serde_json::from_value(serde_json::json!({
+            "resolve": { "scopes": [] },
+            "aliases": { "~": "packages" },
+            "tree": { "~/": { "children": {
+                "core/": { "children": { "a|b": {} } },
+                "{name}/": {}
+            } } }
+        }))
+        .unwrap();
+        let placed = place_tree(&manifest).unwrap();
+        let of = |index: usize| {
+            let one = &placed[index];
+            (
+                one.name.as_str(),
+                one.source.as_str(),
+                one.parent,
+                one.folder,
+            )
+        };
+        assert_eq!(of(0), ("", "packages", None, true));
+        assert_eq!(of(1), ("/core", "packages/core", Some(0), true));
+        assert_eq!(of(2), ("/core/a", "packages/core/(?:a|b)", Some(1), false));
+        assert_eq!(
+            of(3),
+            (
+                "/{name}",
+                "packages/(?!(?:core)(?:/|$))([^/]+)",
+                Some(0),
+                true
+            )
+        );
+        assert_eq!(placed[2].path.len(), 6);
+        assert_eq!(
+            (placed[2].depth, placed[0].pattern.as_str()),
+            (2, "packages")
+        );
+    }
 
     #[test]
     fn fills_a_probe_path() {

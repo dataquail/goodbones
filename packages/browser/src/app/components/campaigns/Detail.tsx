@@ -1,12 +1,11 @@
-import type { SectorNudge } from "@goodbones/campaigns";
-
 import type {
   CampaignCard,
   CampaignView,
   ObjectiveCard,
   PhaseCard,
   SectorCard,
-} from "../../../model/campaigns.js";
+  SectorNudge,
+} from "../lib/model.js";
 import type { Pick } from "./pick.js";
 
 // What the CLI would say about the thing under the pointer: `campaigns` for

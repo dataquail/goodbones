@@ -3,11 +3,12 @@
 message: "goodbones-cli is the `architecture` bin: one host, over every family and pack."
 name: snake_case
 cargo:
-  message: "A host takes every crate but the other host."
+  message: "The bin takes every crate but the other host."
   package: goodbones-cli
   workspace:
     - goodbones-core
     - goodbones-js
+    - goodbones-browse
     - goodbones-campaigns
     - goodbones-cargo
     - goodbones-typescript
@@ -37,7 +38,9 @@ children:
             - "@core/modules/baseline/infrastructure/**"
             - "@core/modules/policy/use_cases/**"
             - "@camp/modules/ledgers/infrastructure/clients/**"
+            - "@browse/modules/site/**"
             - "@cargo/lib.rs"
+            - "@cli/browse.rs"
             - "@cli/campaigns.rs"
             - "@cli/composition.rs"
             - "@cli/evaluation.rs"
@@ -97,6 +100,21 @@ children:
             - "@cargo/lib.rs"
             - "@cli/domain/**"
             - "@cli/ports/**"
+      "browse.rs":
+        members: [{ use: no-talking }]
+        message: "What `browse` shows, from the pass the tree's verbs share."
+        imports:
+          message: "It hands one evaluation to the browser's models."
+          allow:
+            - "@core/kernel/**"
+            - "@core/modules/baseline/domain/**"
+            - "@core/modules/policy/use_cases/**"
+            - "@browse/kernel/**"
+            - "@browse/modules/**"
+            - "@cli/campaigns.rs"
+            - "@cli/evaluation.rs"
+            - "@cli/host.rs"
+            - "@cli/domain/**"
       "campaigns.rs":
         members: [{ use: no-talking }]
         message: "What the campaigns add to the verbs that are not theirs."
@@ -211,6 +229,7 @@ children:
             - "@camp/presentation/**"
             - "@camp/modules/ledgers/domain/**"
             - "@camp/modules/ledgers/use_cases/**"
+            - "@browse/modules/site/use_cases/render_documents.rs"
             - "@cargo/lib.rs"
             - "@cli/domain/**"
             - "@cli/interface/**"

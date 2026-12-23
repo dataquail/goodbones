@@ -1,4 +1,4 @@
-import type { CampaignCard, ObjectiveCard, SectorCard } from "../../../model/campaigns.js";
+import type { CampaignCard, ObjectiveCard, SectorCard } from "../lib/model.js";
 import type { Pick } from "./pick.js";
 
 // The ladder, drawn: one column per phase with its objectives beneath, an end

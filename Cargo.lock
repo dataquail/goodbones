@@ -488,6 +488,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "goodbones-browse"
+version = "0.0.0"
+dependencies = [
+ "goodbones-campaigns",
+ "goodbones-core",
+ "indexmap",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror",
+]
+
+[[package]]
 name = "goodbones-campaigns"
 version = "0.0.0"
 dependencies = [
@@ -520,6 +533,7 @@ dependencies = [
 name = "goodbones-cli"
 version = "0.0.0"
 dependencies = [
+ "goodbones-browse",
  "goodbones-campaigns",
  "goodbones-cargo",
  "goodbones-core",

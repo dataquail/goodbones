@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 
-import type { CampaignCard, CampaignView } from "../../../model/campaigns.js";
+import type { CampaignCard, CampaignView } from "../lib/model.js";
 import { Detail } from "./Detail.js";
 import { Ladder } from "./Ladder.js";
 import type { Pick } from "./pick.js";

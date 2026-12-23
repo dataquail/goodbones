@@ -30,16 +30,24 @@ them. oxlint never saw them, because it reads `.gitignore`.
    rules: applied to all files, a `.gitignore` would let a tracked `.ts` leave the policy in
    silence, which is the fault being fixed. It holds for a campaign too: one whose
    `scope.extensions` names `.js` still sees every `.js` file, ignored or not, and the campaigns
-   beside it do not.
+   beside it do not. The same goes for what is read in a file and what an import resolves to: 7 and
+   8 are tried in the order that keeps it.
 5. **Only what is committed counts.** The `.gitignore` files are read from the repository's top
    down, also when the manifest is in a folder below it. The user's global excludes and
    `.git/info/exclude` are not read, so every machine walks the same files, and no git is run. A
-   root named on the command line is walked though it is ignored, as `dist` is.
+   root named on the command line is walked though a pattern ignores that folder, as `dist` is; a
+   pattern for what is in it still counts.
 6. **A declaration file gets the answer JavaScript gets.** Its imports are edges, and its interfaces
    and exports are read. An ambient one is imported by nothing, so an `orphans` rule wants it as an
    `entry`. That is documented and not excused by the engine, which cannot tell it from a dead one.
-7. **JavaScript is parsed as JavaScript with JSX,** in all four endings.
-8. **No new key leaves a file out.** `.gitignore`, a node of its own, an orphan `entry` and
+7. **JavaScript is parsed as JavaScript with JSX,** in all four endings. A file that is refused so
+   is parsed as TypeScript without JSX, as every one was before: a campaign that named `.js` read
+   type annotations and `import type` in one, Flow's among them.
+8. **An import resolves as it did, and only one that did not is tried again:** `./x.js` as `x.jsx`
+   and `x.d.ts`, `./x.jsx` as `x.tsx` and `x.d.ts`, `./x` as `x.d.ts`, and the module endings with
+   theirs. It is a second resolver and not a longer list for the first, which tries a file before a
+   folder's index, and a `paths` pattern before a package.
+9. **No new key leaves a file out.** `.gitignore`, a node of its own, an orphan `entry` and
    `limits.outside` say it already.
 
 ## Consequences
@@ -49,8 +57,12 @@ them. oxlint never saw them, because it reads `.gitignore`.
 - **A tracked `.js` or `.d.ts` file that a `.gitignore` pattern also matches is left out,** and
   nothing says so ([#335](https://github.com/dataquail/goodbones/issues/335)). Only git's index
   knows of one.
-- A file oxc refuses, Flow included, is held by its place and its name alone
+- A file that neither parse accepts, as most Flow with JSX is, is held by its place and name alone
   ([#332](https://github.com/dataquail/goodbones/issues/332)).
 - `module.exports` is not read as an export, and some `require` forms are no edge
   ([#331](https://github.com/dataquail/goodbones/issues/331)).
+- A file that no resolve scope covers has its imports unread, in silence
+  ([#338](https://github.com/dataquail/goodbones/issues/338)). That is older, and now holds for these
+  files too.
+- A hand-written `x.d.ts` beside `x.js` is imported by nothing, since the import is one of `x.js`.
 - A pack to come says which of its files a tool writes, and gets the same treatment.

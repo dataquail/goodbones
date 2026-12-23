@@ -19,20 +19,20 @@ pub(crate) use read::read_program;
 use crate::svelte::{is_svelte_component, script_bodies};
 
 /// The endings of a JavaScript file. JSX is read in all of them, as every bundler that takes it in
-/// a `.js` does; Flow in none, since oxc has no grammar for it.
+/// a `.js` does.
 const JAVASCRIPT: [&str; 4] = [".js", ".jsx", ".mjs", ".cjs"];
 
-/// TypeScript with JSX for a `.tsx` file and without for `.ts`, `.mts`, `.cts` and `.svelte`, and
-/// JavaScript for the rest (ADR 5). Whether a file is a module is read off the file.
-fn source_type_of(file: &str) -> SourceType {
+/// How a file is parsed, and how one that is refused is parsed again. TypeScript has JSX in a
+/// `.tsx` file and none in `.ts`, `.mts`, `.cts` and `.svelte`. The rest is JavaScript, and where
+/// that is refused TypeScript, as every file was read before ADR 5: much of what is written in
+/// Flow parses so. Whether a file is a module is read off the file.
+fn source_types_of(file: &str) -> (SourceType, Option<SourceType>) {
     let ts = SourceType::unambiguous().with_typescript(true);
 
     if JAVASCRIPT.iter().any(|ending| file.ends_with(ending)) {
-        SourceType::unambiguous().with_jsx(true)
-    } else if file.ends_with(".tsx") {
-        ts.with_jsx(true)
+        (SourceType::unambiguous().with_jsx(true), Some(ts))
     } else {
-        ts
+        (ts.with_jsx(file.ends_with(".tsx")), None)
     }
 }
 
@@ -83,16 +83,24 @@ pub fn parses(file: &str, text: &str) -> bool {
     })
 }
 
-fn parsed<T>(file: &str, source: &str, read: impl FnOnce(&ParserReturn<'_>) -> T) -> T {
-    let allocator = Allocator::default();
-    let parsed = Parser::new(&allocator, source, source_type_of(file))
-        .with_options(ParseOptions {
-            preserve_parens: false,
-            ..ParseOptions::default()
-        })
-        .parse();
+fn parsed<T>(file: &str, source: &str, read: impl Fn(&ParserReturn<'_>) -> T) -> T {
+    let (first, again) = source_types_of(file);
+    let parsed_as = |source_type: SourceType| {
+        let allocator = Allocator::default();
+        let parsed = Parser::new(&allocator, source, source_type)
+            .with_options(ParseOptions {
+                preserve_parens: false,
+                ..ParseOptions::default()
+            })
+            .parse();
 
-    read(&parsed)
+        (read(&parsed), parsed.fatal_error)
+    };
+
+    match (parsed_as(first), again) {
+        ((_, true), Some(again)) => parsed_as(again).0,
+        ((read, _), _) => read,
+    }
 }
 
 /// The facts with the spans stripped: one entry per specifier, in the order first written,
@@ -171,5 +179,24 @@ mod tests {
         assert!(parses("a.ts", ""));
         assert!(parses("a.ts", "// nothing yet\n"));
         assert!(parses("a.ts", "import { b } from \"./b.ts\";\n"));
+    }
+
+    #[test]
+    fn javascript_with_type_syntax_is_read_as_typescript() {
+        let flow =
+            "// @flow\nimport fs from \"node:fs\";\nexport const f = (x: string): number => 1;\n";
+        let types = "import type { A } from \"./a.js\";\nexport const a = 1;\n";
+        for ending in [".js", ".jsx", ".mjs", ".cjs"] {
+            for (text, module) in [(flow, "node:fs"), (types, "./a.js")] {
+                let file = format!("a{ending}");
+                assert!(parses(&file, text), "{file}: {text}");
+                let read = read_text(&file, text);
+                assert_eq!(read.edges.len(), 1);
+                assert_eq!(read.edges[0].specifier, module);
+                assert_eq!(read.export_sites.len(), 1);
+            }
+        }
+        assert!(parses("a.js", "export const a = <b>1</b>;\n"));
+        assert!(!parses("a.js", "import { x\n"));
     }
 }

@@ -54,6 +54,32 @@ impl GitLive {
         Ok(said)
     }
 
+    /// Puts in a laid-out tree each `.gitignore` of the commit that its archive left out, as one
+    /// does for an `export-ignore`: the walk of the tree reads them, as that of the checkout does.
+    fn put_ignores(&self, commit: &str, tree: &Path) -> Result<(), GitFailed> {
+        let listed = self.ask(&["ls-tree", "-r", "-z", "--full-tree", commit])?;
+        for entry in listed.split('\0') {
+            let Some((stated, path)) = entry.split_once('\t') else {
+                continue;
+            };
+            let mut stated = stated.split(' ');
+            let (mode, sha) = (stated.next().unwrap_or_default(), stated.nth(1));
+            let at = tree.join(path);
+            // Its folder is not there where that was left out too, and then there is nothing in it.
+            // One that is a symbolic link says nothing to git.
+            let is_left_out = at.file_name().is_some_and(|name| name == ".gitignore")
+                && mode.starts_with("100")
+                && at.symlink_metadata().is_err()
+                && at.parent().is_some_and(Path::is_dir);
+            if let Some(sha) = sha.filter(|_| is_left_out) {
+                let text = self.ask(&["cat-file", "blob", sha])?;
+                std::fs::write(&at, text)
+                    .map_err(|error| GitFailed::Command(format!("write: {error}")))?;
+            }
+        }
+        Ok(())
+    }
+
     /// The configuration that turns off every filter a `.gitattributes` may name (git-lfs is one),
     /// for the files of a commit that are laid out to be resolved through and not read. Empty
     /// where none is set up, which git says by failing.
@@ -203,6 +229,7 @@ impl GitClient for GitLive {
             let own = format!(":(top,literal){}", prefix.trim_end_matches('/'));
             lay_out(&top, commit, &tree, &[], Some(&own))?;
         }
+        self.put_ignores(commit, &tree)?;
         let mut at = PathBuf::new();
         for name in std::iter::once("").chain(prefix.split_terminator('/')) {
             at.push(name);
@@ -1192,6 +1219,26 @@ mod tests {
         let tree = live.materialize(&second).unwrap();
         let between = Path::new(&tree.root).join("../node_modules/between/index.js");
         assert_eq!(std::fs::read_to_string(between).unwrap(), "committed");
+    }
+
+    #[test]
+    fn a_materialized_tree_holds_the_gitignore_files_an_archive_leaves_out() {
+        let (repo, live, _) = below();
+        repo.write(
+            ".gitattributes",
+            ".gitignore export-ignore\nlib export-ignore\n",
+        );
+        repo.write(".gitignore", "top.js\n");
+        repo.write("lib/.gitignore", "gone.js\n");
+        repo.write(&format!("{FOLDER}/src/.gitignore"), "own.js\n");
+        let second = repo.commit("ignores");
+        repo.write(".gitignore", "since.js\n");
+
+        let tree = live.materialize(&second).unwrap();
+        let read = |at: &str| std::fs::read_to_string(Path::new(&tree.root).join(at));
+        assert_eq!(read("../../.gitignore").unwrap(), "top.js\n");
+        assert_eq!(read("src/.gitignore").unwrap(), "own.js\n");
+        assert!(read("../../lib/.gitignore").is_err());
     }
 
     #[cfg(unix)]

@@ -36,7 +36,10 @@ walked whatever git says of it.
 
 - The `.gitignore` files count from the top of the git repository down. Your global excludes and
   `.git/info/exclude` do not, so every machine walks the same files.
-- A root you name is walked even if it is ignored.
+- A root you name is walked even if a pattern ignores that folder, as `generated/` does. A pattern
+  for what is in it, such as `generated/**`, still counts.
+- Patterns are read as git reads them, except for a few rare forms, such as three stars in a row or a
+  class like `[[:alpha:]]`.
 - A campaign whose [`scope.extensions`](/goodbones/campaigns/manifest/sectors/#the-scope) names `.js`
   sees every `.js` file in its scope, ignored or not.
 - A file that git tracks although a pattern names it is left out too
@@ -45,8 +48,12 @@ walked whatever git says of it.
 **What is not read in a file.**
 
 - One that does not parse is held by its place and its name alone, and nothing says so
-  ([#332](https://github.com/dataquail/goodbones/issues/332)). That includes Flow. JSX is read in every
-  JavaScript file.
+  ([#332](https://github.com/dataquail/goodbones/issues/332)). JSX is read in every JavaScript file.
+  One with type syntax is read as TypeScript without JSX, which takes in much of what is written in
+  Flow.
+- One that no [`resolve` scope](/goodbones/architecture-rules/enforcement/resolution/) covers has its
+  imports unread, and nothing says so
+  ([#338](https://github.com/dataquail/goodbones/issues/338)).
 - `require("x")` is an import of the whole module. `module.exports` is not read as an export, and
   `require.resolve("x")` is no import
   ([#331](https://github.com/dataquail/goodbones/issues/331)).

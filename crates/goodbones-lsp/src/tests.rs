@@ -1300,6 +1300,24 @@ fn a_stray_javascript_file_is_judged_until_git_leaves_it_out() {
 }
 
 #[test]
+fn a_gitignore_in_a_root_the_walk_enters_only_by_name_is_heard() {
+    let dir = fixture();
+    let root = root_of(&dir);
+    write(&root, "lib/bus.ts", "export const makeBus = () => 1;\n");
+    let stray = "import { makeBus } from \"../lib/bus.ts\";\nmakeBus();\n";
+    write(&root, "dist/stray.js", stray);
+    let roots = ["src", "lib", "dist"];
+    serve(&root, &roots, |client| {
+        assert!(!client.at(&root, "dist/stray.js").is_empty());
+        write(&root, "dist/.gitignore", "*.js\n");
+        watched(client, &root, "dist/.gitignore", FileChangeType::CREATED);
+        client.sync();
+        assert!(client.at(&root, "dist/stray.js").is_empty());
+        assert_eq!(client.published(), expected(&root, &owned(&roots)));
+    });
+}
+
+#[test]
 fn a_deleted_folder_is_one_event_for_every_file_in_it() {
     let dir = fixture();
     let root = root_of(&dir);

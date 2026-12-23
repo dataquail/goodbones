@@ -826,13 +826,14 @@ impl Server<'_, '_> {
             return;
         }
         let name = path.rsplit('/').next().unwrap_or("");
-        // The resolver's configuration, and what git leaves out of the walk.
-        let walk_reads = name == ".gitignore"
-            || (name.starts_with("tsconfig") && name.ends_with(".json"))
-            || name == "package.json";
+        let resolver_reads =
+            (name.starts_with("tsconfig") && name.ends_with(".json")) || name == "package.json";
+        // A root may be a folder the walk enters only when it is named.
+        let leaves_out = name == ".gitignore" && self.workspace.walks_beside(&relative);
         let is_manifest = self.workspace.reloads_on(&path)
             || (MANIFEST_FILENAMES.contains(&name) && !relative.contains('/'));
-        if (walk_reads && !is_never_walked(&relative))
+        if (resolver_reads && !is_never_walked(&relative))
+            || leaves_out
             || is_manifest
             || (change != FileChangeType::CHANGED
                 && self

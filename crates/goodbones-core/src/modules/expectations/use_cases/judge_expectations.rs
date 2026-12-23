@@ -53,6 +53,7 @@ pub struct JudgedExpectation {
 
 struct Judge<'p, 'a> {
     policy: &'p LoadedPolicy<'a>,
+    walks: &'p dyn Fn(&str) -> bool,
 }
 
 /// A `to` that is no path is a specifier, or a name: every import resolves to a file.
@@ -100,6 +101,11 @@ impl<'a> Judge<'_, 'a> {
             return Err(format!(
                 "{file} is no source file of the {} pack, so no rule is ever asked about it",
                 language.id()
+            ));
+        }
+        if !(self.walks)(file) {
+            return Err(format!(
+                "a `.gitignore` leaves {file} out, so `check` judges it only when the root it is given is an ignored folder that holds it"
             ));
         }
         Ok(language)
@@ -185,12 +191,14 @@ impl<'a> Judge<'_, 'a> {
     }
 }
 
-/// Judges every expectation, or refuses a file that asks what the policy could not answer.
+/// Judges every expectation, or refuses a file that asks what the policy could not answer. `walks`
+/// says whether `check` over the whole repository takes in a source file, there or not.
 pub fn judge_expectations_use_case(
     policy: &LoadedPolicy<'_>,
     stated: &[Expectations],
+    walks: &dyn Fn(&str) -> bool,
 ) -> Result<Vec<JudgedExpectation>, LoadError> {
-    let judge = Judge { policy };
+    let judge = Judge { policy, walks };
     let mut out = Vec::new();
     for file in stated {
         let mut refusals = Vec::new();
@@ -311,7 +319,8 @@ tree:
         })
         .unwrap();
         let stated = read_expectations_use_case(&fs, "t.yaml").map_err(|one| one.to_string())?;
-        judge_expectations_use_case(&policy, &[stated]).map_err(|one| one.to_string())
+        judge_expectations_use_case(&policy, &[stated], &|file| !file.ends_with("ignored.ts"))
+            .map_err(|one| one.to_string())
     }
 
     fn import(rest: &str) -> JudgedExpectation {
@@ -511,6 +520,19 @@ tree:
         for to in ["src/dist/a.js", "src/app/theme.css", "src/app/data.json"] {
             assert!(import(&format!("from: src/app/a.ts, to: {to}, expect: allowed")).holds);
         }
+    }
+
+    #[test]
+    fn a_file_the_walk_leaves_out_is_refused() {
+        for text in [
+            "imports: [{ name: n, from: src/domain/ignored.ts, to: src/infra/x.ts, expect: refused }]",
+            "graph: [{ name: n, files: [src/ignored.ts], expect: refused }]",
+        ] {
+            let refused = judged(text).unwrap_err();
+            assert!(refused.contains("a `.gitignore` leaves src/"), "{refused}");
+        }
+        // It may be imported all the same.
+        assert!(import("from: src/app/a.ts, to: src/app/ignored.ts, expect: allowed").holds);
     }
 
     #[test]

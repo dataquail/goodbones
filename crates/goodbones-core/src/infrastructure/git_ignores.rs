@@ -10,7 +10,7 @@ use std::path::Path;
 use std::rc::Rc;
 
 use ignore::Match;
-use ignore::gitignore::Gitignore;
+use ignore::gitignore::{Gitignore, GitignoreBuilder};
 
 use crate::kernel::paths;
 
@@ -36,6 +36,48 @@ fn upwards(folder: &str) -> impl Iterator<Item = String> {
 /// linked worktree and a submodule. `None` outside any.
 fn top_of(folder: &str) -> Option<String> {
     upwards(folder).find(|one| Path::new(&within(one, ".git")).exists())
+}
+
+/// A pattern as the `ignore` crate has to be told it: a brace is an ordinary character to git, and
+/// opens a list of alternatives there. In a character class it is one to both.
+fn literal_braces(pattern: &str) -> String {
+    let mut out = String::with_capacity(pattern.len());
+    let mut rest = pattern.chars().peekable();
+    let mut in_class = false;
+    while let Some(one) = rest.next() {
+        if !in_class && matches!(one, '{' | '}') {
+            out.push('\\');
+        }
+        out.push(one);
+        match one {
+            '\\' => out.extend(rest.next()),
+            '[' if !in_class => {
+                in_class = true;
+                out.extend(rest.next_if(|next| matches!(next, '!' | '^')));
+                // The first character is of the class, whatever it is.
+                out.extend(rest.next_if_eq(&']'));
+            }
+            ']' => in_class = false,
+            _ => {}
+        }
+    }
+    out
+}
+
+/// What the file in `folder` says. git reads none through a symbolic link.
+fn file_of(folder: &str) -> Option<Gitignore> {
+    let at = within(folder, GITIGNORE);
+    if !std::fs::symlink_metadata(&at).is_ok_and(|one| one.is_file()) {
+        return None;
+    }
+    let bytes = std::fs::read(&at).ok()?;
+    let text = String::from_utf8_lossy(&bytes);
+    let mut builder = GitignoreBuilder::new(folder);
+    for line in text.trim_start_matches('\u{FEFF}').lines() {
+        // A pattern that does not read names nothing, and the others still do.
+        let _ = builder.add_line(None, &literal_braces(line));
+    }
+    builder.build().ok()
 }
 
 /// One folder: what its own file says, and the folders above it as far as the repository goes.
@@ -105,9 +147,8 @@ impl GitIgnores {
         let mut level = above;
         for one in missing.into_iter().rev() {
             let is_named = self.root == one || self.root.starts_with(&within(&one, ""));
-            let at = within(&one, GITIGNORE);
             let made = Rc::new(Level {
-                file: Path::new(&at).is_file().then(|| Gitignore::new(&at).0),
+                file: file_of(&one),
                 is_ignored: !is_named
                     && level
                         .as_ref()
@@ -202,6 +243,40 @@ mod tests {
             ("src/b.jsx", false),
         ] {
             assert_eq!(left_out(dir.path(), "", "src", file), expected, "{file}");
+        }
+    }
+
+    /// As `git check-ignore` answers for each.
+    #[test]
+    fn a_brace_is_a_character_and_a_linked_file_is_not_read() {
+        let dir = tempfile::tempdir().unwrap();
+        write(
+            dir.path(),
+            &[
+                (
+                    ".gitignore",
+                    "/src/*.{js,map}\n{a}.js\n\\{b}.js\n[{]c.js\n[]{]d.js\nlast.js\r\n",
+                ),
+                ("rules", "*.js\n"),
+            ],
+        );
+        for (file, expected) in [
+            ("src/a.js", false),
+            ("src/x.{js,map}", true),
+            ("src/{a}.js", true),
+            ("src/{b}.js", true),
+            ("src/{c.js", true),
+            ("src/]d.js", true),
+            ("src/{d.js", true),
+            ("src/last.js", true),
+        ] {
+            assert_eq!(left_out(dir.path(), "", "src", file), expected, "{file}");
+        }
+        #[cfg(unix)]
+        {
+            std::fs::create_dir(dir.path().join("src")).unwrap();
+            std::os::unix::fs::symlink("../rules", dir.path().join("src/.gitignore")).unwrap();
+            assert!(!left_out(dir.path(), "", "src", "src/a.js"));
         }
     }
 

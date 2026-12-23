@@ -890,6 +890,20 @@ impl<'a> Workspace<'a> {
         self.cache.retain(|file, _| files.contains(file));
     }
 
+    /// Whether the walk enters the folder a repo-relative file is in, or a root is below that one.
+    pub(crate) fn walks_beside(&self, relative: &str) -> bool {
+        let folder = paths::dirname(&self.absolute(relative));
+        self.settings.roots.iter().any(|root| {
+            let root = self.absolute(root);
+            let below = |one: &str, other: &str| {
+                let under = one.strip_prefix(other)?;
+                (under.is_empty() || under.starts_with('/')).then(|| under.to_owned())
+            };
+            below(&root, &folder).is_some()
+                || below(&folder, &root).is_some_and(|under| !is_never_walked(&under))
+        })
+    }
+
     /// Whether the walk takes in a repo-relative file, by its path.
     pub(crate) fn would_walk(&self, relative: &str) -> bool {
         let widened: Vec<String> = self

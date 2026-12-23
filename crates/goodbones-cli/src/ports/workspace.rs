@@ -20,6 +20,8 @@ pub(crate) trait Workspace {
         roots: &[String],
         widened: &[String],
     ) -> Result<Vec<String>, WalkError>;
+    /// Whether a walk of the whole repository takes in a source file, there or not.
+    fn walks(&self, languages: &[&dyn Language], file: &str) -> bool;
     /// The `.gitignore` files over `roots` that a walk of them reads, absolute, there or not.
     fn gitignores_above(&self, roots: &[String]) -> Vec<String>;
     /// The workspace's projects under `roots` (`listWorkspaceProjects`).

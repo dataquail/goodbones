@@ -126,6 +126,29 @@ fn a_loosened_rule_fails_and_names_the_expectation() {
 }
 
 #[test]
+fn a_file_git_ignores_is_asked_about_only_where_check_would_read_it() {
+    let asked = |file: &str| {
+        let stated = format!(
+            "imports: [{{ name: n, from: src/domain/{file}, to: src/infra/x.ts, expect: refused }}]\n"
+        );
+        let dir = repository(TYPESCRIPT, &stated);
+        write(dir.path(), ".gitignore", "built.*\n");
+        test(dir.path(), &[]).0
+    };
+    assert_eq!(asked("written.js"), Ok(()));
+    assert_eq!(asked("built.ts"), Ok(()));
+    let refused = asked("built.js").unwrap_err();
+    assert_eq!(refused.code, 1);
+    assert!(
+        refused
+            .message
+            .contains("a `.gitignore` leaves src/domain/built.js out"),
+        "{}",
+        refused.message
+    );
+}
+
+#[test]
 fn a_refusal_for_another_reason_fails_with_the_rule_that_decided() {
     let stated = "imports:\n  - { name: n, from: src/domain/a.ts, to: src/infra/x.ts, expect: refused, by: gone }\n";
     let dir = repository(TYPESCRIPT, stated);

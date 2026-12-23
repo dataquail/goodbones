@@ -43,7 +43,7 @@ No file named in an expectation has to exist. The policy's own rules judge each 
 walked, so it takes no roots.
 
 What could only pass by mistake is refused, with the reason: a path that starts with one of the
-manifest's aliases, a source file `check` would not read (one in `dist/`, say), a builtin that does not
+manifest's aliases, a source file `check` would not read (one in `dist/`, or a `.js` file that `.gitignore` names), a builtin that does not
 exist. A misspelled file is not always noticed: see [Writing good ones](#writing-good-ones).
 
 ## Imports

@@ -34,30 +34,40 @@ type Resolver = ResolverGeneric<ReadFiles>;
 /// The name a `resolve.scopes` entry selects this pack by.
 pub const TYPESCRIPT: &str = "typescript";
 
-/// A declaration comes last: what has code beside it is that code.
-const DEFAULT_EXTENSIONS: [&str; 8] = [
-    ".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".json", ".d.ts",
-];
+const DEFAULT_EXTENSIONS: [&str; 7] = [".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".json"];
+/// Tried only for what [`DEFAULT_EXTENSIONS`] does not find.
+const DECLARATION: &str = ".d.ts";
 const DEFAULT_CONDITION_NAMES: [&str; 4] = ["import", "require", "node", "default"];
 const DEFAULT_MAIN_FIELDS: [&str; 2] = ["main", "types"];
 
 /// `.js` in a NodeNext specifier points at a `.ts` on disk. Without this every relative import
-/// resolves to nothing, and every path rule about it goes silently vacuous. The source comes first,
-/// then the file as it is named, then a declaration that stands alone.
+/// resolves to nothing, and every path rule about it goes silently vacuous.
 fn extension_alias() -> Vec<(String, Vec<String>)> {
-    let alias = |from: &str, to: &[&str]| {
-        (
-            from.to_owned(),
-            to.iter().map(|one| (*one).to_owned()).collect(),
-        )
-    };
+    aliases(&[
+        (".js", &[".ts", ".tsx", ".js"]),
+        (".mjs", &[".mts", ".mjs"]),
+        (".cjs", &[".cts", ".cjs"]),
+    ])
+}
 
-    vec![
-        alias(".js", &[".ts", ".tsx", ".js", ".jsx", ".d.ts"]),
-        alias(".jsx", &[".tsx", ".jsx", ".d.ts"]),
-        alias(".mjs", &[".mts", ".mjs", ".d.mts"]),
-        alias(".cjs", &[".cts", ".cjs", ".d.cts"]),
-    ]
+/// What else a specifier may name: JSX by the name of its output, and a declaration that stands
+/// alone.
+fn fallback_alias() -> Vec<(String, Vec<String>)> {
+    aliases(&[
+        (".js", &[".jsx", ".d.ts"]),
+        (".jsx", &[".tsx", ".d.ts"]),
+        (".mjs", &[".d.mts"]),
+        (".cjs", &[".d.cts"]),
+    ])
+}
+
+fn aliases(list: &[(&str, &[&str])]) -> Vec<(String, Vec<String>)> {
+    list.iter()
+        .map(|(from, to)| {
+            let to = to.iter().map(|one| (*one).to_owned()).collect();
+            ((*from).to_owned(), to)
+        })
+        .collect()
 }
 
 fn owned(list: Option<&Vec<String>>, default: &[&str]) -> Vec<String> {
@@ -65,7 +75,15 @@ fn owned(list: Option<&Vec<String>>, default: &[&str]) -> Vec<String> {
         .unwrap_or_else(|| default.iter().map(|one| (*one).to_owned()).collect())
 }
 
-fn resolver_of(repo_root: &str, options: &TypescriptScopeOptions, reads: &Reads) -> Resolver {
+/// The resolver, and the one asked where it finds nothing. They are two so that a fallback is never
+/// tried before anything the first would find: a `paths` pattern, a folder's index and a package
+/// all come after a file in one resolver's order (ADR 5).
+fn resolvers_of(
+    repo_root: &str,
+    options: &TypescriptScopeOptions,
+    reads: &Reads,
+) -> (Resolver, Resolver) {
+    let is_default = options.extensions.is_none();
     let options = ResolveOptions {
         tsconfig: Some(TsconfigDiscovery::Manual(TsconfigOptions {
             config_file: paths::resolve(&[repo_root, &options.tsconfig]),
@@ -78,12 +96,23 @@ fn resolver_of(repo_root: &str, options: &TypescriptScopeOptions, reads: &Reads)
         builtin_modules: true,
         ..ResolveOptions::default()
     };
-    Resolver::new_with_file_system(ReadFiles(reads.clone()), options)
+    let mut fallback = ResolveOptions {
+        extension_alias: fallback_alias(),
+        ..options.clone()
+    };
+    if is_default {
+        fallback.extensions.push(DECLARATION.to_owned());
+    }
+    let first = Resolver::new_with_file_system(ReadFiles(reads.clone()), options);
+    // It shares what the first has read.
+    let fallback = first.clone_with_options(fallback);
+    (first, fallback)
 }
 
 struct Scope {
     matches: JsRegex,
     resolver: Resolver,
+    fallback: Resolver,
 }
 
 type Outcome = Result<ResolvedTarget, ImportUnresolved>;
@@ -111,9 +140,12 @@ fn scope_of(repo_root: &str, scope: &ResolveScope, reads: &Reads) -> Result<Scop
 
     let options = decode_typescript_scope_options(scope)?;
 
+    let (resolver, fallback) = resolvers_of(repo_root, &options, reads);
+
     Ok(Scope {
         matches: scope.files.clone(),
-        resolver: resolver_of(repo_root, &options, reads),
+        resolver,
+        fallback,
     })
 }
 
@@ -166,7 +198,18 @@ impl TypescriptModuleResolver {
         from_file: &str,
         specifier: &str,
     ) -> Outcome {
-        match scope.resolver.resolve(directory, specifier) {
+        // What neither finds is reported in the words of the first.
+        let found = scope
+            .resolver
+            .resolve(directory, specifier)
+            .or_else(|error| {
+                if matches!(error, ResolveError::Builtin { .. }) {
+                    return Err(error);
+                }
+                let again = scope.fallback.resolve(directory, specifier);
+                again.map_err(|_| error)
+            });
+        match found {
             Ok(resolution) => Ok(self.target_of(&resolution.full_path())),
             Err(ResolveError::Builtin { resolved, .. }) => Ok(ResolvedTarget {
                 path: resolved,
@@ -358,5 +401,62 @@ mod tests {
             let answer = resolver.resolve("src/a.ts", "./lib/deep");
             assert_eq!(answer.is_ok(), found, "{extension}");
         }
+    }
+
+    /// ADR 5: what resolved before the fallbacks were added resolves as it did.
+    #[test]
+    fn a_fallback_is_tried_only_where_nothing_else_resolves() {
+        let repo = tempfile::tempdir().unwrap();
+        let root = repo.path().canonicalize().unwrap();
+        for (at, text) in [
+            (
+                "tsconfig.json",
+                r#"{ "compilerOptions": { "baseUrl": ".", "paths": { "*": ["./types/*"] } } }"#,
+            ),
+            ("types/legacy.d.ts", ""),
+            ("types/gone.d.ts", ""),
+            (
+                "node_modules/legacy/package.json",
+                r#"{ "name": "legacy", "main": "index.js" }"#,
+            ),
+            ("node_modules/legacy/index.js", ""),
+            ("src/x/index.ts", ""),
+            ("src/x.d.ts", ""),
+            ("src/both.tsx", ""),
+            ("src/both.jsx", ""),
+            ("src/both.d.ts", ""),
+            ("src/view.tsx", ""),
+            ("src/plain.jsx", ""),
+            ("src/stub.d.ts", ""),
+            ("src/stub.d.mts", ""),
+            ("src/stub.d.cts", ""),
+        ] {
+            let full = root.join(at);
+            fs::create_dir_all(full.parent().unwrap()).unwrap();
+            fs::write(full, text).unwrap();
+        }
+        let root = root.to_str().unwrap();
+        let resolver = make_module_resolver(root, &[scope("", "typescript")]).unwrap();
+        for (specifier, path) in [
+            // An installed package, a folder's index and the file as named, each with a fallback
+            // that one resolver would have tried first.
+            ("legacy", "node_modules/legacy/index.js"),
+            ("./x", "src/x/index.ts"),
+            ("./both.jsx", "src/both.jsx"),
+            ("./both.js", "src/both.tsx"),
+            // Nothing else is there.
+            ("gone", "types/gone.d.ts"),
+            ("./view.jsx", "src/view.tsx"),
+            ("./plain.js", "src/plain.jsx"),
+            ("./stub", "src/stub.d.ts"),
+            ("./stub.js", "src/stub.d.ts"),
+            ("./stub.mjs", "src/stub.d.mts"),
+            ("./stub.cjs", "src/stub.d.cts"),
+        ] {
+            let target = resolver.resolve("src/a.ts", specifier).unwrap();
+            assert_eq!(target.path, path, "{specifier}");
+        }
+        let missing = resolver.resolve("src/a.ts", "./missing.js").unwrap_err();
+        assert_eq!(missing.detail, "Cannot find module './missing.js'");
     }
 }

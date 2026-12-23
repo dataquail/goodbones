@@ -23,7 +23,7 @@ pub use resolve::{
     TYPESCRIPT, TypescriptModuleResolver, TypescriptScopeOptions, decode_typescript_scope_options,
     make_module_resolver, npm_package_of,
 };
-pub use svelte::{is_svelte_component, script_of_svelte_component};
+pub use svelte::is_svelte_component;
 
 /// TypeScript, as one language pack behind the core's `Language` port. A host constructs it
 /// once, at its composition root.

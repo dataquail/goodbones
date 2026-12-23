@@ -30,12 +30,13 @@ beforeAll(() => {
     [
       '<!-- <script>import { secret } from "../server/commented";</script> -->',
       "<svelte:head>",
-      '  <script>import { secret } from "../server/inert";</script>',
+      '  <script type="application/ld+json">{"@type": "Table"}</script>',
       "</svelte:head>",
+      "<p>{(total as Money<USD>) / 2} {total as Money<USD> / 100}</p>",
       '<script lang="ts" generics="Row extends Record<string, unknown>">',
       '  import { secret } from "../server/secret";',
       "  let { row }: { row: Row } = $props();",
-      "</script>",
+      "</script><p>{total / 2}</p>",
       "",
       "<p>{row} {secret}</p>",
       "",
@@ -88,9 +89,10 @@ describe("a Svelte component", () => {
   });
 
   // The `>` in its `generics` once ended the tag, and nothing held the file.
-  // What is commented out or in the head is not the component's: neither of
-  // those two modules exists, and an unresolved import is an error here.
-  it("is held by the imports of its own script, whatever its tag says", () => {
+  // Nor may the JSON or a division above the script cost it its facts. What is
+  // commented out is not read: that module does not exist, and an unresolved
+  // import is an error here.
+  it("is held by the imports of its own script, whatever stands around it", () => {
     const { json } = check(repo, ["ui"]);
 
     expect(

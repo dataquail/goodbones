@@ -1,6 +1,9 @@
 //! The facts of one program, each with the span it was read at: what `read` collects and
 //! `exports` answers in.
 
+use std::collections::HashSet;
+use std::fmt::Debug;
+
 use goodbones_core::kernel::facts::{BindingKind, DeclarationKind, MemberSubject};
 use oxc_span::Span;
 
@@ -60,4 +63,47 @@ pub struct ReadFacts {
     pub edges: Vec<ReadEdge>,
     pub member_sites: Vec<ReadMemberSite>,
     pub export_sites: Vec<ReadExportSite>,
+}
+
+impl ReadFacts {
+    /// The same facts of a text that stands `by` bytes further on.
+    pub(super) fn moved(mut self, by: usize) -> Self {
+        // A span counts in `u32`, and oxc reads no text that is longer.
+        let by = u32::try_from(by).unwrap_or(u32::MAX);
+        let edges = self.edges.iter_mut().flat_map(|edge| {
+            edge.bindings
+                .iter_mut()
+                .map(|one| &mut one.span)
+                .chain([&mut edge.span])
+        });
+        let sites = self.member_sites.iter_mut().map(|site| &mut site.span);
+        let exports = self.export_sites.iter_mut().map(|site| &mut site.span);
+
+        for span in edges.chain(sites).chain(exports) {
+            *span = Span::new(span.start.saturating_add(by), span.end.saturating_add(by));
+        }
+        self
+    }
+
+    /// Adds the other's facts, but for those that are in `seen`.
+    pub(super) fn add(&mut self, other: Self, seen: &HashSet<String>) {
+        fn new<T: Debug>(facts: Vec<T>, seen: &HashSet<String>) -> impl Iterator<Item = T> {
+            facts
+                .into_iter()
+                .filter(|fact| seen.is_empty() || !seen.contains(&format!("{fact:?}")))
+        }
+
+        self.edges.extend(new(other.edges, seen));
+        self.member_sites.extend(new(other.member_sites, seen));
+        self.export_sites.extend(new(other.export_sites, seen));
+    }
+
+    /// Each fact, its span included, as `add` knows it again.
+    pub(super) fn keys(&self) -> impl Iterator<Item = String> {
+        let edges = self.edges.iter().map(|one| format!("{one:?}"));
+        let sites = self.member_sites.iter().map(|one| format!("{one:?}"));
+        let exports = self.export_sites.iter().map(|one| format!("{one:?}"));
+
+        edges.chain(sites).chain(exports)
+    }
 }

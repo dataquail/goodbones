@@ -54,6 +54,10 @@ a `Cargo.toml`, a report a campaign reads or a ledger changes, and on a commit, 
 tree is compared to. It also follows the JavaScript a manifest names, and what that imports. It does not follow
 `node_modules/`, or what a campaign's command reads, so a change there alone redraws nothing.
 
+On macOS a redraw can be missed while many files are being made and removed elsewhere: the system
+reports nothing for some edits ([#321](https://github.com/dataquail/goodbones/issues/321)). The page
+is then stale until the next change: saving the file again redraws it.
+
 A binary you built yourself without the page says so and exits: see the repository's
 [README](https://github.com/dataquail/goodbones#development).
 

@@ -585,6 +585,9 @@ scenario(
     nudge("main");
     write({ "src/users/a.ts": "export {};\n" });
     nudge("main");
+    // It pays its own debt, and waits at the phase that names the shared files' objective.
+    write({ "src/orders/a.ts": "export {};\n" });
+    nudge("main");
     write({ "src/shared/client.ts": "export {};\n" });
     nudge("main");
   },

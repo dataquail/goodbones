@@ -328,4 +328,67 @@ scenario(
   { refused: true },
 );
 
+// No rule is broken here, so a limit is all that can fail the run.
+scenario(
+  "a limit that is all a run breaks",
+  {
+    "src/a.port.ts": "export const port = 1;\n",
+    "src/b.view.ts": "export const view = () => 1;\n",
+    "lib/alone.ts": "export const alone = 1;\n",
+  },
+  ({ run, write }) => {
+    const under = (limits) => {
+      write({
+        "architecture.yaml": {
+          resolve: RESOLVE,
+          tree: {
+            "src/": {
+              layout: "open",
+              children: {
+                "*.port.ts": {
+                  surface: [{ message: "A port has no default.", kinds: ["default"] }],
+                },
+                "*.view.ts": {
+                  members: [{ message: "No state.", subject: "calls", match: "use[A-Z]*" }],
+                },
+              },
+            },
+          },
+          limits,
+        },
+      });
+      run("check", "src", "lib");
+      run("check", "--json", "src", "lib");
+    };
+    under({ coverage: { surface: 0.3, members: 0.3 }, unreached: { surface: 2 } });
+    run("conformance", "--json", "src", "lib");
+    under({ coverage: { surface: 0.4 } });
+    under({ unreached: { members: 1 } });
+    under({ conformance: { residue: 0 } });
+  },
+  { refused: true },
+);
+
+// What is there already names the aliases, the resolver and the folders to walk.
+scenario(
+  "infer over a repository that has a manifest",
+  {
+    "architecture.yaml": {
+      aliases: { "@app": "src/app", "@lib": "src/lib" },
+      resolve: { ...RESOLVE, unresolved: "error" },
+      tree: {
+        "@app/": { layout: "open", children: {} },
+        "@lib/": { layout: "open", children: {} },
+      },
+    },
+    "src/app/main.ts": 'import "../lib/util.js";\nexport {};\n',
+    "src/lib/util.ts": "export {};\n",
+    "other/aside.ts": "export {};\n",
+  },
+  ({ run }) => {
+    run("infer", "--exhaustive");
+    run("infer", "--exhaustive", "src/lib");
+  },
+);
+
 finish("../../../goodbones-cli/tests/fixtures/cli-text.json");

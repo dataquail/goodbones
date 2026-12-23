@@ -129,14 +129,32 @@ fn without_base_folder(said: &str) -> String {
     out + rest
 }
 
-/// `infer` dates what it writes by the machine's clock, which no recording can hold.
+/// `infer` dates what it writes by the machine's clock, which no recording can hold. A long line is
+/// wrapped, so the date may be on the line after its "on".
 fn undated(said: &str) -> String {
-    const BEFORE: &str = "inferred on ";
-    let Some((before, after)) = said.split_once(BEFORE) else {
-        return said.to_owned();
-    };
-    let rest = after.trim_start_matches(|one: char| one.is_ascii_digit() || one == '-');
-    format!("{before}{BEFORE}<today>{rest}")
+    let mut out = String::new();
+    let mut rest = said;
+    while let Some(at) = rest.find(" on") {
+        let (before, after) = rest.split_at(at + " on".len());
+        let date = after.trim_start();
+        let (gap, _) = after.split_at(after.len() - date.len());
+        out.push_str(before);
+        out.push_str(gap);
+        rest = date;
+        if let Some(day) = date.get(..10).filter(|day| !gap.is_empty() && is_day(day)) {
+            out.push_str("<today>");
+            rest = date.strip_prefix(day).unwrap_or(date);
+        }
+    }
+    out + rest
+}
+
+/// `2026-09-01`.
+fn is_day(text: &str) -> bool {
+    text.char_indices().all(|(at, one)| match at {
+        4 | 7 => one == '-',
+        _ => one.is_ascii_digit(),
+    })
 }
 
 /// The files a step wrote, by what they hold now, and `null` for each it removed.

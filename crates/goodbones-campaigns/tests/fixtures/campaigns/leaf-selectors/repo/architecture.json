@@ -139,6 +139,94 @@
               }
             ]
           }
+        },
+        "imports-left": {
+          "holdout": "file",
+          "match": {
+            "imports": {
+              "resolves": {
+                "external": "left"
+              }
+            }
+          },
+          "probes": {
+            "fires": [
+              {
+                "path": "src/a.ts",
+                "source": "import l from 'left';",
+                "edges": {
+                  "left": {
+                    "external": "left"
+                  }
+                }
+              }
+            ]
+          }
+        },
+        "imports-other-of-db": {
+          "holdout": "file",
+          "match": {
+            "imports": {
+              "resolves": "src/db/**",
+              "symbols": [
+                "other"
+              ]
+            }
+          },
+          "probes": {
+            "fires": [
+              {
+                "path": "src/a.ts",
+                "source": "import { other } from './db/q.js';",
+                "edges": {
+                  "./db/q.js": "src/db/q.ts"
+                }
+              }
+            ]
+          }
+        },
+        "queries-in-functions": {
+          "holdout": "match",
+          "match": {
+            "all": [
+              {
+                "syntax": {
+                  "pattern": "$DB.query($$$)"
+                }
+              },
+              {
+                "exports": {
+                  "declares": [
+                    "function"
+                  ]
+                }
+              }
+            ]
+          },
+          "probes": {
+            "fires": [
+              {
+                "path": "src/a.ts",
+                "source": "export function a(db: any) { db.query(1); }"
+              }
+            ]
+          }
+        },
+        "named-own": {
+          "holdout": "declaration",
+          "match": {
+            "exports": {
+              "name": "own*"
+            }
+          },
+          "probes": {
+            "fires": [
+              {
+                "path": "src/a.ts",
+                "source": "export const own = 1;"
+              }
+            ]
+          }
         }
       }
     }

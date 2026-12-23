@@ -52,7 +52,7 @@ const CACHE = "node_modules/.cache";
 const UNSEEN = new Set([".git", "node_modules"]);
 
 // `infer` dates what it writes by the machine's clock.
-const undated = (text) => text.replace(/(?<=inferred on )\d{4}-\d\d-\d\d/gu, "<today>");
+const undated = (text) => text.replace(/(?<= on\s+)\d{4}-\d\d-\d\d/gu, "<today>");
 
 const treeOf = (root, under = "") =>
   Object.fromEntries(

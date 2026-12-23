@@ -562,6 +562,7 @@ scenario(
             match: { content: { regex: "TODO" } },
             probes: { fires: [{ path: "src/a.ts", source: "// TODO" }] },
           },
+          "no-call": syntax("legacyCall()", "legacyCall();"),
         },
         {
           perimeter: {
@@ -597,8 +598,10 @@ scenario(
       ),
     }),
     "any.txt": "src/full/b.ts(1,1): error TS7006: any\nsrc/full/b.ts(1,5): error TS7006: any\n",
-    // Two sectors in one file, so what is of the whole file is neither's; one, and it is that one's.
-    "src/pair.ts": "// TODO\nexport class A {}\nexport class B {}\n",
+    // Two sectors in one file, so what is of the whole file is neither's, and what is in a class is
+    // its own; one, and it is that one's.
+    "src/pair.ts":
+      "// TODO\nexport class A {}\nexport class B {\n  static {\n    legacyCall();\n  }\n}\n",
     "src/single.ts": "// TODO\nexport class C {}\n",
     "src/full/a.ts": lines(4),
     "src/full/b.ts": lines(1),

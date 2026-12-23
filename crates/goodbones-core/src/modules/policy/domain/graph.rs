@@ -523,6 +523,21 @@ mod tests {
     }
 
     #[test]
+    fn a_cycle_is_seen_through_the_files_its_rule_speaks_to() {
+        let rule = CompiledGraphCycleRule {
+            within: vec![JsRegex::new("^src/").unwrap()],
+            within_not: vec![JsRegex::new(r"\.test\.ts$").unwrap()],
+            ..cycle_rule()
+        };
+        for through in ["src/a.test.ts", "lib/b.ts"] {
+            let shape = graph(&[("src/a.ts", through), (through, "src/a.ts")], &[]);
+            assert_eq!(evaluate_cycles(&rule, &shape).len(), 0, "{through}");
+        }
+        let shape = graph(&[("src/a.ts", "src/b.ts"), ("src/b.ts", "src/a.ts")], &[]);
+        assert_eq!(evaluate_cycles(&rule, &shape).len(), 1);
+    }
+
+    #[test]
     fn a_deep_chain_does_not_exhaust_the_stack() {
         let names: Vec<String> = (0..200_000).map(|at| format!("f{at:06}")).collect();
         let mut edges: BTreeMap<String, Vec<String>> = names

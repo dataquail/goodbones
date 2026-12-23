@@ -1,6 +1,8 @@
 //! What `browse` was asked (`packages/browser/src/main.ts`).
 
-const USAGE: &str = "browse [<root>...] [--port <n>] [--host <h>] [--open] [--no-nudge] | browse build --out <dir> [<root>...] [--no-nudge]";
+pub(crate) const SERVE_USAGE: &str =
+    "browse [<root>...] [--port <n>] [--host <h>] [--open] [--no-nudge]";
+pub(crate) const BUILD_USAGE: &str = "browse build --out <dir> [<root>...] [--no-nudge]";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum BrowseArgs {
@@ -50,7 +52,11 @@ pub(crate) fn parse_browse_args(rest: &[String]) -> Result<BrowseArgs, String> {
                 nudge = false;
                 continue;
             }
-            _ if one.starts_with('-') => return Err(format!("unknown flag {one}. Try: {USAGE}")),
+            _ if one.starts_with('-') => {
+                return Err(format!(
+                    "unknown flag {one}. Try: {SERVE_USAGE} | {BUILD_USAGE}"
+                ));
+            }
             _ => {
                 roots.push(one.clone());
                 continue;
@@ -67,7 +73,9 @@ pub(crate) fn parse_browse_args(rest: &[String]) -> Result<BrowseArgs, String> {
         roots.push("packages".to_owned());
     }
     if is_build {
-        let out = out.ok_or_else(|| format!("browse build needs --out <dir>. Try: {USAGE}"))?;
+        let out = out.ok_or_else(|| {
+            format!("browse build needs --out <dir>. Try: {SERVE_USAGE} | {BUILD_USAGE}")
+        })?;
         return Ok(BrowseArgs::Build { out, roots });
     }
     let port = match port {

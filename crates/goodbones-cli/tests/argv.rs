@@ -10,7 +10,7 @@ use std::process::Command;
 #[test]
 fn an_argument_that_is_not_utf8_is_read_lossily() {
     let dir = tempfile::tempdir().unwrap();
-    let output = Command::new(env!("CARGO_BIN_EXE_architecture"))
+    let output = Command::new(env!("CARGO_BIN_EXE_goodbones"))
         .current_dir(dir.path())
         .arg("check")
         .arg(OsString::from_vec(b"src/caf\xe9.ts".to_vec()))

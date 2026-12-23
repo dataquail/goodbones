@@ -41,8 +41,8 @@ pub(crate) fn render(outcome: &InferOutcome, terminal: &dyn Terminal) {
     }
     if outcome.written {
         terminal.err("");
-        terminal.err("  architecture check       # should be clean: the manifest describes today");
+        terminal.err("  goodbones check       # should be clean: the manifest describes today");
         terminal
-            .err("  architecture coverage    # every node is unrestricted; review them one by one");
+            .err("  goodbones coverage    # every node is unrestricted; review them one by one");
     }
 }

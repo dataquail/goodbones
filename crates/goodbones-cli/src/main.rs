@@ -1,5 +1,5 @@
 #![forbid(unsafe_code)]
-//! The `architecture` bin: a drop-in for the npm one, at parity with it (ADR 3). This is the
+//! The `goodbones` bin (ADR 3): the policy, run from the command line. This is the
 //! composition root: it reads the process (the working directory, argv, the environment), builds
 //! the TypeScript and Rust packs, the live file system and the walker, and hands them to `run`.
 
@@ -48,16 +48,21 @@ fn env(name: &str) -> Option<String> {
 
 fn main() -> ExitCode {
     let terminal = TerminalLive;
-    let Ok(cwd) = std::env::current_dir() else {
-        terminal.err("\nthe working directory cannot be read");
-        return ExitCode::FAILURE;
-    };
-    let repo_root = cwd.to_string_lossy().into_owned();
     // Lossily, as `env` reads: `std::env::args` panics on an argument that is not UTF-8.
     let argv: Vec<String> = std::env::args_os()
         .skip(1)
         .map(|one| one.to_string_lossy().into_owned())
         .collect();
+    // Before the process is read any further: it is the same in every folder.
+    if let Some(said) = interface::help::answer(&argv) {
+        terminal.out(&said);
+        return ExitCode::SUCCESS;
+    }
+    let Ok(cwd) = std::env::current_dir() else {
+        terminal.err("\nthe working directory cannot be read");
+        return ExitCode::FAILURE;
+    };
+    let repo_root = cwd.to_string_lossy().into_owned();
 
     let file_system = FileSystemLive::new(&repo_root);
     let packs = composition::packs(&file_system);

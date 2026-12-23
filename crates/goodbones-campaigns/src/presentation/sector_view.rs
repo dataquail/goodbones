@@ -72,7 +72,7 @@ pub fn render_sector_view(view: &SectorView) -> Vec<String> {
     }
     if phase.attested {
         out.push(format!(
-            "  this phase is attested, not detected: architecture campaigns attest {} {} --reason \"…\" --campaign {}",
+            "  this phase is attested, not detected: goodbones campaigns attest {} {} --reason \"…\" --campaign {}",
             view.sector,
             phase.id.as_deref().unwrap_or_default(),
             view.campaign

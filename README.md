@@ -5,7 +5,7 @@ paths, restricted export sites, what a file may export, folder taxonomy with sib
 declared-member allowlists, cycles, orphans and transitive reach over the whole import graph, and
 campaigns that track a refactor as objectives with ledgers that only shrink, over sectors the code
 births, through phases, with a nudge for whoever touches one — enforced
-by one binary, `architecture`, written in Rust.
+by one binary, `goodbones`, written in Rust.
 
 📖 **[Documentation](https://dataquail.github.io/goodbones)**
 
@@ -15,8 +15,8 @@ packages that came before it stay on the registry at the versions they have, and
 ## Repository layout
 
 ```
-crates/         the engine, the `architecture` bin and the language server
-browser/        the page `architecture browse` serves, embedded in the bin
+crates/         the engine, the `goodbones` bin and the language server
+browser/        the page `goodbones browse` serves, embedded in the bin
 e2e/            the end-to-end suite, over the bin
 schema/         the published JSON Schemas
 website/        Astro + Starlight documentation site (GitHub Pages)

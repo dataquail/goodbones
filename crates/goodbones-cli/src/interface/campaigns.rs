@@ -19,13 +19,13 @@ use crate::interface::output::{json_document, lines};
 use crate::use_cases::campaign_verbs::CampaignAnswer;
 
 const HELP: [&str; 7] = [
-    "  architecture campaigns status --changed [--base <ref>] [--json]   # what a diff touches, and what to do",
-    "  architecture campaigns status --sector <sector> [--json]          # where one sector stands, and what holds it",
-    "  architecture objectives clear [<campaign>[/<objective>]]        # reconcile the ledgers with the code",
-    "  architecture objectives concede <campaign>[/<objective>] --reason \"<why>\"   # record why a count may rise",
-    "  architecture campaigns attest <sector> <phase> --reason \"<why>\" [--evidence <url>]",
-    "  architecture campaigns note <sector> \"<text>\"",
-    "  architecture campaigns history [<campaign>] [--since <ref>]",
+    "  goodbones campaigns status --changed [--base <ref>] [--json]   # what a diff touches, and what to do",
+    "  goodbones campaigns status --sector <sector> [--json]          # where one sector stands, and what holds it",
+    "  goodbones objectives clear [<campaign>[/<objective>]]        # reconcile the ledgers with the code",
+    "  goodbones objectives concede <campaign>[/<objective>] --reason \"<why>\"   # record why a count may rise",
+    "  goodbones campaigns attest <sector> <phase> --reason \"<why>\" [--evidence <url>]",
+    "  goodbones campaigns note <sector> \"<text>\"",
+    "  goodbones campaigns history [<campaign>] [--since <ref>]",
 ];
 
 /// `count` of a tally a ledger keeps, which is a number rather than a length.
@@ -161,7 +161,7 @@ fn sent_back_lines(campaign: &str, one: &SentBack) -> Vec<String> {
         ));
         out.extend(one.revoked.iter().map(|phase| {
             format!(
-                "  architecture campaigns attest {sector} {phase} --reason \"…\" --campaign {campaign}"
+                "  goodbones campaigns attest {sector} {phase} --reason \"…\" --campaign {campaign}"
             )
         }));
     }

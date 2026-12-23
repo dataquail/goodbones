@@ -13,7 +13,7 @@ export const ROOT = path.resolve(here, "../..");
 
 // The bin under test: `GOODBONES_BIN`, relative to the repository root when it
 // is not absolute, else the release build `pnpm run e2e` makes first.
-export const BIN = path.resolve(ROOT, process.env.GOODBONES_BIN ?? "target/release/architecture");
+export const BIN = path.resolve(ROOT, process.env.GOODBONES_BIN ?? "target/release/goodbones");
 
 // This process's environment without `NODE_PATH`, which pnpm's bin shims set
 // to the workspace's store. The resolver reads it, so a package this workspace
@@ -36,7 +36,8 @@ export type CliOptions = {
 };
 
 export const cli = (
-  repo: Repo,
+  // Only its folder: a run needs no manifest, nor anything else, in it.
+  repo: Pick<Repo, "root">,
   argv: ReadonlyArray<string>,
   options: CliOptions = {},
 ): CliResult => {

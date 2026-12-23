@@ -113,7 +113,7 @@ const CampaignDetail = ({
         <dd className={campaign.ledgered ? "good" : "bad"}>
           {campaign.ledgered
             ? `every objective, under ${view.ledgerDir}/${campaign.id}/`
-            : "missing: run `architecture objectives clear`"}
+            : "missing: run `goodbones objectives clear`"}
         </dd>
         <dt>arithmetic</dt>
         <dd className={campaign.arithmetic ? "good" : "bad"}>
@@ -317,7 +317,7 @@ const PhaseDetail = ({
           An attested phase is not detected: no objective sees it done. A sector leaves it when
           someone records that it is, with{" "}
           <code>
-            architecture campaigns attest &lt;sector&gt; {phase.id} --reason "…" --campaign{" "}
+            goodbones campaigns attest &lt;sector&gt; {phase.id} --reason "…" --campaign{" "}
             {campaign.id}
           </code>
           .

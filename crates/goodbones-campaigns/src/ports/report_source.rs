@@ -42,13 +42,12 @@ impl ReportSpec {
     }
 }
 
-/// A report that could not be had. The first two are the core's `ReportUnavailable`, word for
-/// word; the third is what the oracle throws as a plain `Error` when an output does not parse as
-/// its format says.
+/// A report that could not be had: its command did not run, its file did not read, or its output
+/// does not parse as its format says.
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
 pub enum ReportUnavailable {
     #[error(
-        "the report command `{command}` could not be run: {detail}. The command is forked from the process that asks for the report — `architecture check`, or oxlint with the plugin loaded, which is the linter itself, and Linux can refuse to fork the linter once it holds more memory than the machine could back. A report an earlier step writes, named by `file:` instead of `command:`, is the form for CI and the editor."
+        "the report command `{command}` could not be run: {detail}. The command is forked from the process that asks for the report — `goodbones check`, or the language server — and Linux can refuse to fork a process that holds more memory than the machine could back. A report an earlier step writes, named by `file:` instead of `command:`, is the form for CI and the editor."
     )]
     Command { command: String, detail: String },
     #[error(

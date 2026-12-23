@@ -1,4 +1,4 @@
-//! `architecture baseline`: record every violation the tree produces as debt the policy carries.
+//! `goodbones baseline`: record every violation the tree produces as debt the policy carries.
 
 use crate::kernel::violation::Violation;
 use crate::modules::baseline::domain::baseline::Baseline;

@@ -178,7 +178,7 @@ fn difference(root: &Path, held: &Files, step: &mut Value) -> Option<String> {
         .map(ToOwned::to_owned)
         .collect();
     let dir = root.join(step["cwd"].as_str().unwrap_or_default());
-    let mut command = hermetic(env!("CARGO_BIN_EXE_architecture"), &dir);
+    let mut command = hermetic(env!("CARGO_BIN_EXE_goodbones"), &dir);
     command
         .args(&args)
         .env("ARCHITECTURE_NOW", text(step, "now"));

@@ -1,6 +1,6 @@
 //! A manifest value as a YAML document (`formatManifestYaml`): what `yaml@2.9.0`'s
 //! `stringify(value, { lineWidth: 100, blockQuote: "literal", schema: "core" })` writes, byte for
-//! byte, for the values a manifest holds. `architecture infer` and `migrate` write with it.
+//! byte, for the values a manifest holds. `goodbones infer` and `migrate` write with it.
 //!
 //! The port follows `yaml/dist/stringify/*` line by line, narrowed to what a plain JavaScript value
 //! produces: no comments, anchors, tags or flow collections (a created collection is block, and an

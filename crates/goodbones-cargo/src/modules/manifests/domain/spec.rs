@@ -104,9 +104,9 @@ fn scoped_check() -> Schema {
 }
 
 /// What an editor shows for the top-level `cargo`.
-const ABOUT: &str = "What the workspace's Cargo.toml files may say, as a whole. Read by the Rust engine only: the npm packages refuse this key.";
+const ABOUT: &str = "What the workspace's Cargo.toml files may say, as a whole.";
 /// What it shows for a tree node's.
-const ABOUT_NODE: &str = "What the Cargo.toml of each crate at or beneath this folder may say: its dependencies, deny by default, and the features it may turn on. Read by the Rust engine only: the npm packages refuse this key.";
+const ABOUT_NODE: &str = "What the Cargo.toml of each crate at or beneath this folder may say: its dependencies, deny by default, and the features it may turn on.";
 
 /// The top-level `cargo`.
 pub fn cargo_schema() -> Schema {

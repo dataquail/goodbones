@@ -55,7 +55,7 @@ fn unrecorded_lines(campaign: &CampaignReport, out: &mut Vec<String>) {
     });
     out.extend(unrecorded);
     out.push(String::new());
-    out.push(format!("  architecture objectives clear {}", campaign.id));
+    out.push(format!("  goodbones objectives clear {}", campaign.id));
 }
 
 /// The hits no ledger carries, each with the first place it fires, and the verb that records
@@ -85,7 +85,7 @@ fn new_hit_lines(campaign: &CampaignReport, hits: &[PresentedHit<'_>], out: &mut
     }
     out.push(String::new());
     out.push(format!(
-        "  architecture objectives concede {id} --reason \"<why>\""
+        "  goodbones objectives concede {id} --reason \"<why>\""
     ));
 }
 
@@ -153,7 +153,7 @@ fn campaign_lines(campaign: &CampaignReport, hits: &[PresentedHit<'_>]) -> Vec<S
             ),
         );
         out.extend(campaign.stale.iter().map(at));
-        say(&mut out, format!("  architecture objectives clear {id}"));
+        say(&mut out, format!("  goodbones objectives clear {id}"));
     }
     if !campaign.arithmetic {
         say(

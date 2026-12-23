@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://dataquail.github.io/goodbones/schema/conformance.schema.json",
   "title": "Conformance snapshot",
-  "description": "How far a repository's tree is from its architecture manifest, as `architecture conformance --json` reports it. See https://dataquail.github.io/goodbones/architecture-rules/enforcement/conformance/.",
+  "description": "How far a repository's tree is from its architecture manifest, as `goodbones conformance --json` reports it. See https://dataquail.github.io/goodbones/architecture-rules/enforcement/conformance/.",
   "type": "object",
   "properties": {
     "version": {

@@ -1,4 +1,4 @@
-//! `architecture explain <file>`: which rules govern a file (`explain.command.ts`). A flat config
+//! `goodbones explain <file>`: which rules govern a file (`explain.command.ts`). A flat config
 //! you grep; a tree you have to walk.
 
 use crate::kernel::js_regex::JsRegex;

@@ -1282,7 +1282,7 @@ impl<'a> Workspace<'a> {
         if let Some(split) = &loaded.campaigns {
             placed.extend(self.campaign_findings(loaded, &split.typed, &|file| self.typed(file)));
             placed.extend(split.withheld.iter().map(|campaign| {
-                self.campaign_notice(loaded, campaign, "This campaign asks a command, and this server was started with `commands: false`, or with options it could not read, so it is not judged here. `architecture check` judges it.".to_owned())
+                self.campaign_notice(loaded, campaign, "This campaign asks a command, and this server was started with `commands: false`, or with options it could not read, so it is not judged here. `goodbones check` judges it.".to_owned())
             }));
         }
         let policy_file = self.relative(&loaded.config_path);

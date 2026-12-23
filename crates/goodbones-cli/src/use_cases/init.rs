@@ -1,4 +1,4 @@
-//! `architecture init`: a starter manifest, for a repository that has none.
+//! `goodbones init`: a starter manifest, for a repository that has none.
 
 use goodbones_core::kernel::paths;
 
@@ -28,13 +28,13 @@ resolve:
   unresolved: error
 
 # Violations this repository is carrying while it adopts the policy, keyed by
-# fingerprint. Written by `architecture baseline`; the floor only rises.
+# fingerprint. Written by `goodbones baseline`; the floor only rises.
 # https://dataquail.github.io/goodbones/architecture-rules/enforcement/baseline/
 baseline: .architecture-baseline.json
 
 # Ceilings on how many tiers may say "not tightened yet". At zero, raising one
 # is a line in this file a reviewer sees. The same block takes coverage floors
-# and ceilings on what `architecture conformance` measures, once there are
+# and ceilings on what `goodbones conformance` measures, once there are
 # numbers to write.
 # https://dataquail.github.io/goodbones/architecture-rules/enforcement/adoption/
 limits:
@@ -45,7 +45,7 @@ limits:
 # detector with a ledger under `.architecture-campaigns/` of every place the
 # pattern still occurs), over sectors the code births through a perimeter,
 # through phases toward an end. Fill one in, then
-# `architecture objectives clear <id>` to write its ledgers.
+# `goodbones objectives clear <id>` to write its ledgers.
 # https://dataquail.github.io/goodbones/architecture-rules/manifest/campaigns/
 # campaigns:
 #   js-to-ts:
@@ -63,7 +63,7 @@ limits:
 #     onComplete: remove
 
 # The repository. One open root, reaching itself and the runtime; run
-# `architecture check` to see what else it reaches, and write that down here.
+# `goodbones check` to see what else it reaches, and write that down here.
 # https://dataquail.github.io/goodbones/architecture-rules/manifest/imports/
 tree:
   "src/":

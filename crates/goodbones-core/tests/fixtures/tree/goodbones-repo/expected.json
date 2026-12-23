@@ -1174,7 +1174,7 @@
     "ok": true,
     "manifest": {
       "path": "architecture.yaml",
-      "sha256": "3d748cda54d760ce31e03d80ebddab94018629a30e1c6665909f3f3e985fa608"
+      "sha256": "438c738f8d4da848179697f12d54f02f2081b3e98758ca1257957cb1ae07ea8e"
     },
     "violations": [],
     "unresolved": [],
@@ -1234,7 +1234,7 @@
     "version": 2,
     "manifest": {
       "path": "architecture.yaml",
-      "sha256": "3d748cda54d760ce31e03d80ebddab94018629a30e1c6665909f3f3e985fa608"
+      "sha256": "438c738f8d4da848179697f12d54f02f2081b3e98758ca1257957cb1ae07ea8e"
     },
     "roots": [
       "packages"

@@ -1,4 +1,4 @@
-//! `architecture infer`: the as-built manifest, for a repository that has none (`infer.ts`). The
+//! `goodbones infer`: the as-built manifest, for a repository that has none (`infer.ts`). The
 //! core decides what the tree says (`infer_manifest`); this is the host around it: it walks,
 //! parses and resolves every file, asks the questions only a human can answer, proves the result
 //! loads, and writes the YAML.
@@ -399,7 +399,7 @@ fn header(date: &str) -> String {
         "# yaml-language-server: $schema=https://dataquail.github.io/goodbones/schema/architecture.schema.json
 #
 # The as-built architecture of this repository, inferred on {date} by
-# `architecture infer`. Every node says what its folder does today — what it
+# `goodbones infer`. Every node says what its folder does today — what it
 # imports, and nothing about what it may not. Each `allow` entry is a fact;
 # each one you delete is a decision. `unrestricted: true` marks a node nobody
 # has reviewed yet, and `limits.unrestricted` counts how many remain: lower it

@@ -1,4 +1,4 @@
-//! `architecture baseline`: every violation the tree produces, recorded as debt.
+//! `goodbones baseline`: every violation the tree produces, recorded as debt.
 
 use goodbones_core::kernel::paths;
 use goodbones_core::modules::baseline::domain::ports::BaselineRepository;

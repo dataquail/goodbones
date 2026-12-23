@@ -3101,7 +3101,7 @@
           "src"
         ],
         "status": 1,
-        "stdout": "ladder\n  Billing — phase backfilled (4 of 6, attested), 0 days here\n    this diff moves it from repository: it is judged by the phase it was found at\n    intent: rows copied\n    this phase is attested, not detected: no objective sees it done. When it is, record it —\n      architecture campaigns attest Billing backfilled --reason \"…\" [--evidence <url>] --campaign ladder\n    this diff: −has-migration: ~ · −no-knex: read.ts#k#56811a4b  mixed\n    size: recorded 2 → now 3 (target 3)  back\n    onTouch: paydown (of repository) — back\n    ask: paydown-required — this diff edits a holdout, so the sector must leave with fewer\n\nnot ok\n",
+        "stdout": "ladder\n  Billing — phase backfilled (4 of 6, attested), 0 days here\n    this diff moves it from repository: it is judged by the phase it was found at\n    intent: rows copied\n    this phase is attested, not detected: no objective sees it done. When it is, record it —\n      goodbones campaigns attest Billing backfilled --reason \"…\" [--evidence <url>] --campaign ladder\n    this diff: −has-migration: ~ · −no-knex: read.ts#k#56811a4b  mixed\n    size: recorded 2 → now 3 (target 3)  back\n    onTouch: paydown (of repository) — back\n    ask: paydown-required — this diff edits a holdout, so the sector must leave with fewer\n\nnot ok\n",
         "stderr": "\nthe diff sends a sector back under its onTouch\n",
         "wrote": {}
       },
@@ -3130,7 +3130,7 @@
           "src"
         ],
         "status": 0,
-        "stdout": "ladder\n  Billing — phase backfilled (4 of 6, attested), 0 days here\n    this diff moves it from domain: it is judged by the phase it was found at\n    intent: rows copied\n    this phase is attested, not detected: no objective sees it done. When it is, record it —\n      architecture campaigns attest Billing backfilled --reason \"…\" [--evidence <url>] --campaign ladder\n    this diff: −no-io: read.ts#r#fac8294c  forward\n    onTouch: ratchet (of domain) — ok\n    ask: hold — leave the sector no worse; paydown is welcome in its own commit, not asked for\n\nok\n",
+        "stdout": "ladder\n  Billing — phase backfilled (4 of 6, attested), 0 days here\n    this diff moves it from domain: it is judged by the phase it was found at\n    intent: rows copied\n    this phase is attested, not detected: no objective sees it done. When it is, record it —\n      goodbones campaigns attest Billing backfilled --reason \"…\" [--evidence <url>] --campaign ladder\n    this diff: −no-io: read.ts#r#fac8294c  forward\n    onTouch: ratchet (of domain) — ok\n    ask: hold — leave the sector no worse; paydown is welcome in its own commit, not asked for\n\nok\n",
         "stderr": "",
         "wrote": {}
       },
@@ -3224,7 +3224,7 @@
           "src"
         ],
         "status": 0,
-        "stdout": "ladder\n  Billing — phase backfilled (4 of 6, attested), 0 days here\n    this diff moves it from domain: it is judged by the phase it was found at\n    intent: rows copied\n    this phase is attested, not detected: no objective sees it done. When it is, record it —\n      architecture campaigns attest Billing backfilled --reason \"…\" [--evidence <url>] --campaign ladder\n    this diff: −no-io: read.ts#r#fac8294c  forward\n    onTouch: ratchet (of domain) — ok\n    ask: hold — leave the sector no worse; paydown is welcome in its own commit, not asked for\n\nok\n",
+        "stdout": "ladder\n  Billing — phase backfilled (4 of 6, attested), 0 days here\n    this diff moves it from domain: it is judged by the phase it was found at\n    intent: rows copied\n    this phase is attested, not detected: no objective sees it done. When it is, record it —\n      goodbones campaigns attest Billing backfilled --reason \"…\" [--evidence <url>] --campaign ladder\n    this diff: −no-io: read.ts#r#fac8294c  forward\n    onTouch: ratchet (of domain) — ok\n    ask: hold — leave the sector no worse; paydown is welcome in its own commit, not asked for\n\nok\n",
         "stderr": "",
         "wrote": {}
       },
@@ -3282,7 +3282,7 @@
           "src"
         ],
         "status": 1,
-        "stdout": "ladder\n  Billing — phase backfilled (4 of 6, attested), 0 days here\n    this diff moves it from repository: it is judged by the phase it was found at\n    intent: rows copied\n    this phase is attested, not detected: no objective sees it done. When it is, record it —\n      architecture campaigns attest Billing backfilled --reason \"…\" [--evidence <url>] --campaign ladder\n    this diff: −has-migration: ~ · −no-knex: read.ts#k#56811a4b  mixed\n    size: 2 → 3 (recorded 2, target 3)  back\n    onTouch: paydown (of repository) — back\n    ask: paydown-required — this diff edits a holdout, so the sector must leave with fewer\n\nnot ok\n",
+        "stdout": "ladder\n  Billing — phase backfilled (4 of 6, attested), 0 days here\n    this diff moves it from repository: it is judged by the phase it was found at\n    intent: rows copied\n    this phase is attested, not detected: no objective sees it done. When it is, record it —\n      goodbones campaigns attest Billing backfilled --reason \"…\" [--evidence <url>] --campaign ladder\n    this diff: −has-migration: ~ · −no-knex: read.ts#k#56811a4b  mixed\n    size: 2 → 3 (recorded 2, target 3)  back\n    onTouch: paydown (of repository) — back\n    ask: paydown-required — this diff edits a holdout, so the sector must leave with fewer\n\nnot ok\n",
         "stderr": "\nthe diff sends a sector back under its onTouch\n",
         "wrote": {}
       },
@@ -3314,7 +3314,7 @@
           "src"
         ],
         "status": 1,
-        "stdout": "ladder\n  Billing — phase backfilled (4 of 6, attested), 3 days here\n    intent: rows copied\n    this phase is attested, not detected: no objective sees it done. When it is, record it —\n      architecture campaigns attest Billing backfilled --reason \"…\" [--evidence <url>] --campaign ladder\n    size: recorded 2 → now 9 (target 3)  back\n    onTouch: ratchet — back\n    ask: hold — leave the sector no worse; paydown is welcome in its own commit, not asked for\n\nnot ok\n",
+        "stdout": "ladder\n  Billing — phase backfilled (4 of 6, attested), 3 days here\n    intent: rows copied\n    this phase is attested, not detected: no objective sees it done. When it is, record it —\n      goodbones campaigns attest Billing backfilled --reason \"…\" [--evidence <url>] --campaign ladder\n    size: recorded 2 → now 9 (target 3)  back\n    onTouch: ratchet — back\n    ask: hold — leave the sector no worse; paydown is welcome in its own commit, not asked for\n\nnot ok\n",
         "stderr": "\nthe diff sends a sector back under its onTouch\n",
         "wrote": {}
       },
@@ -3343,7 +3343,7 @@
           "src"
         ],
         "status": 1,
-        "stdout": "ladder\n  Billing — phase backfilled (4 of 6, attested), 3 days here\n    intent: rows copied\n    this phase is attested, not detected: no objective sees it done. When it is, record it —\n      architecture campaigns attest Billing backfilled --reason \"…\" [--evidence <url>] --campaign ladder\n    size: 3 → 9 (recorded 2, target 3)  back\n    onTouch: ratchet — back\n    ask: hold — leave the sector no worse; paydown is welcome in its own commit, not asked for\n\nnot ok\n",
+        "stdout": "ladder\n  Billing — phase backfilled (4 of 6, attested), 3 days here\n    intent: rows copied\n    this phase is attested, not detected: no objective sees it done. When it is, record it —\n      goodbones campaigns attest Billing backfilled --reason \"…\" [--evidence <url>] --campaign ladder\n    size: 3 → 9 (recorded 2, target 3)  back\n    onTouch: ratchet — back\n    ask: hold — leave the sector no worse; paydown is welcome in its own commit, not asked for\n\nnot ok\n",
         "stderr": "\nthe diff sends a sector back under its onTouch\n",
         "wrote": {}
       },
@@ -3647,7 +3647,7 @@
           "src"
         ],
         "status": 0,
-        "stdout": "ladder/no-io: 1 holdout conceded, recorded by me@example.com.\n  Billing · read.ts#r#fac8294c\n\nthis concession moves Billing back cutover → domain.\nIt revokes Billing's attestation of backfilled: what was attested no longer holds. Once it does again, attest it anew:\n  architecture campaigns attest Billing backfilled --reason \"…\" --campaign ladder\n",
+        "stdout": "ladder/no-io: 1 holdout conceded, recorded by me@example.com.\n  Billing · read.ts#r#fac8294c\n\nthis concession moves Billing back cutover → domain.\nIt revokes Billing's attestation of backfilled: what was attested no longer holds. Once it does again, attest it anew:\n  goodbones campaigns attest Billing backfilled --reason \"…\" --campaign ladder\n",
         "stderr": "",
         "wrote": {
           ".architecture-campaigns/ladder/no-io.json": "{\n  \"version\": 2,\n  \"campaign\": \"ladder\",\n  \"objective\": \"no-io\",\n  \"created\": \"2026-09-01T00:00:00.000Z\",\n  \"sectors\": {\n    \"Billing\": {\n      \"entered\": \"2026-09-01T00:00:00.000Z\",\n      \"initial\": 1,\n      \"cleared\": 1,\n      \"closed\": 0,\n      \"lastCleared\": \"2026-09-02T00:00:00.000Z\",\n      \"holdouts\": [\n        \"read.ts#r#fac8294c\"\n      ]\n    },\n    \"orders\": {\n      \"entered\": \"2026-09-01T00:00:00.000Z\",\n      \"initial\": 0,\n      \"cleared\": 0,\n      \"closed\": 0,\n      \"lastCleared\": \"2026-09-01T00:00:00.000Z\",\n      \"holdouts\": []\n    },\n    \"legacy\": {\n      \"entered\": \"2026-09-01T00:00:00.000Z\",\n      \"initial\": 1,\n      \"cleared\": 0,\n      \"closed\": 0,\n      \"lastCleared\": \"2026-09-01T00:00:00.000Z\",\n      \"holdouts\": [\n        \"src/loose.ts#r#fac8294c\"\n      ]\n    }\n  },\n  \"concessions\": [\n    {\n      \"sector\": \"Billing\",\n      \"at\": \"2026-09-05T12:00:00.000Z\",\n      \"by\": \"me@example.com\",\n      \"delta\": 1,\n      \"reason\": \"a deadline\",\n      \"holdouts\": [\n        \"read.ts#r#fac8294c\"\n      ]\n    }\n  ]\n}\n",
@@ -7303,7 +7303,7 @@
           "src"
         ],
         "status": 1,
-        "stdout": "\n1 files, 0 violations\n\ncampaign strangle: 2 ledger entries no longer fire, or fire past their window. The code was fixed, or the sector moved on; clear them:\n  no-raw · src/todo · service.ts##030451ce\n  lines · src/todo · measured 6, recorded 3 — a rise its phase grows\n\n  architecture objectives clear strangle\n",
+        "stdout": "\n1 files, 0 violations\n\ncampaign strangle: 2 ledger entries no longer fire, or fire past their window. The code was fixed, or the sector moved on; clear them:\n  no-raw · src/todo · service.ts##030451ce\n  lines · src/todo · measured 6, recorded 3 — a rise its phase grows\n\n  goodbones objectives clear strangle\n",
         "stderr": "\nstale ledger entries\n",
         "wrote": {}
       },
@@ -7409,7 +7409,7 @@
           "src"
         ],
         "status": 1,
-        "stdout": "\n1 files, 0 violations\n\ncampaign strangle: src/todo (at moved) entered a window since the last clear, and its objectives have no ledger entries for it yet. Record what is there before it counts as growth:\n  no-legacy · src/todo  (1 hit)\n\n  architecture objectives clear strangle\n\ncampaign strangle: 2 ledger entries no longer fire, or fire past their window. The code was fixed, or the sector moved on; clear them:\n  no-raw · src/todo · service.ts##eb066a9d\n  lines · src/todo · measured 9, recorded 6 — a rise its phase grows\n\n  architecture objectives clear strangle\n",
+        "stdout": "\n1 files, 0 violations\n\ncampaign strangle: src/todo (at moved) entered a window since the last clear, and its objectives have no ledger entries for it yet. Record what is there before it counts as growth:\n  no-legacy · src/todo  (1 hit)\n\n  goodbones objectives clear strangle\n\ncampaign strangle: 2 ledger entries no longer fire, or fire past their window. The code was fixed, or the sector moved on; clear them:\n  no-raw · src/todo · service.ts##eb066a9d\n  lines · src/todo · measured 9, recorded 6 — a rise its phase grows\n\n  goodbones objectives clear strangle\n",
         "stderr": "\nstale ledger entries\n",
         "wrote": {}
       },
@@ -7517,7 +7517,7 @@
           "src"
         ],
         "status": 1,
-        "stdout": "\n1 files, 0 violations\n\ncampaign strangle: 1 new hit the ledger does not carry. Fix them, or record why the count may rise:\n  lines · src/todo · measured 13, recorded 9\n\n  architecture objectives concede strangle --reason \"<why>\"\n",
+        "stdout": "\n1 files, 0 violations\n\ncampaign strangle: 1 new hit the ledger does not carry. Fix them, or record why the count may rise:\n  lines · src/todo · measured 13, recorded 9\n\n  goodbones objectives concede strangle --reason \"<why>\"\n",
         "stderr": "\nunrecorded campaign growth\n",
         "wrote": {}
       },
@@ -7678,7 +7678,7 @@
           "src"
         ],
         "status": 1,
-        "stdout": "shape\n  src/orders — phase aggregates (2 of 2, open), 2 days here\n    intent: Model refunds, or split them out.\n    notes (2, data, left at this phase): 2026-09-02 \"refunds read invoices\" · 2026-09-03 \"and \\\"never\\\" write them\"\n    if this change taught you something about that shape: refine phase `aggregates` in the manifest\n    (a defined phase needs at least one objective with a probe), in its own commit — or leave a note:\n      architecture campaigns note src/orders \"…\" --campaign shape\n    onTouch: ratchet — ok\n    ask: note\n  src/users — phase quiet (1 of 2), 2 days here\n    this diff moves it from aggregates: it is judged by the phase it was found at\n    toward the next phase: throws 1\n      throws — No throw $X.\n    in the files you touched, nearest your change (1 of 1; 1 in the sector):\n      src/users/a.ts#:1  throws\n    this diff: +throws: a.ts##44769c6d  back\n    went back at an open phase, held by the phase that named it: throws (quiet, ratchet)\n    onTouch: ratchet (of aggregates) — back\n    ask: note\n\nnot ok\n",
+        "stdout": "shape\n  src/orders — phase aggregates (2 of 2, open), 2 days here\n    intent: Model refunds, or split them out.\n    notes (2, data, left at this phase): 2026-09-02 \"refunds read invoices\" · 2026-09-03 \"and \\\"never\\\" write them\"\n    if this change taught you something about that shape: refine phase `aggregates` in the manifest\n    (a defined phase needs at least one objective with a probe), in its own commit — or leave a note:\n      goodbones campaigns note src/orders \"…\" --campaign shape\n    onTouch: ratchet — ok\n    ask: note\n  src/users — phase quiet (1 of 2), 2 days here\n    this diff moves it from aggregates: it is judged by the phase it was found at\n    toward the next phase: throws 1\n      throws — No throw $X.\n    in the files you touched, nearest your change (1 of 1; 1 in the sector):\n      src/users/a.ts#:1  throws\n    this diff: +throws: a.ts##44769c6d  back\n    went back at an open phase, held by the phase that named it: throws (quiet, ratchet)\n    onTouch: ratchet (of aggregates) — back\n    ask: note\n\nnot ok\n",
         "stderr": "\nthe diff sends a sector back under its onTouch\n",
         "wrote": {}
       },
@@ -7707,7 +7707,7 @@
           "src"
         ],
         "status": 1,
-        "stdout": "shape\n  src/orders — phase aggregates (2 of 2, open), 2 days here\n    intent: Model refunds, or split them out.\n    notes (2, data, left at this phase): 2026-09-02 \"refunds read invoices\" · 2026-09-03 \"and \\\"never\\\" write them\"\n    if this change taught you something about that shape: refine phase `aggregates` in the manifest\n    (a defined phase needs at least one objective with a probe), in its own commit — or leave a note:\n      architecture campaigns note src/orders \"…\" --campaign shape\n    onTouch: ratchet — ok\n    ask: note\n  src/users — phase quiet (1 of 2), 2 days here\n    this diff moves it from aggregates: it is judged by the phase it was found at\n    toward the next phase: throws 1\n      throws — No throw $X.\n    in the files you touched, nearest your change (1 of 1; 1 in the sector):\n      src/users/a.ts#:1  throws\n    this diff: +throws: a.ts##44769c6d  back\n    went back at an open phase, held by the phase that named it: throws (quiet, ratchet)\n    onTouch: ratchet (of aggregates) — back\n    ask: note\n\nnot ok\n",
+        "stdout": "shape\n  src/orders — phase aggregates (2 of 2, open), 2 days here\n    intent: Model refunds, or split them out.\n    notes (2, data, left at this phase): 2026-09-02 \"refunds read invoices\" · 2026-09-03 \"and \\\"never\\\" write them\"\n    if this change taught you something about that shape: refine phase `aggregates` in the manifest\n    (a defined phase needs at least one objective with a probe), in its own commit — or leave a note:\n      goodbones campaigns note src/orders \"…\" --campaign shape\n    onTouch: ratchet — ok\n    ask: note\n  src/users — phase quiet (1 of 2), 2 days here\n    this diff moves it from aggregates: it is judged by the phase it was found at\n    toward the next phase: throws 1\n      throws — No throw $X.\n    in the files you touched, nearest your change (1 of 1; 1 in the sector):\n      src/users/a.ts#:1  throws\n    this diff: +throws: a.ts##44769c6d  back\n    went back at an open phase, held by the phase that named it: throws (quiet, ratchet)\n    onTouch: ratchet (of aggregates) — back\n    ask: note\n\nnot ok\n",
         "stderr": "\nthe diff sends a sector back under its onTouch\n",
         "wrote": {}
       },
@@ -8462,7 +8462,7 @@
           "src"
         ],
         "status": 0,
-        "stdout": "2 campaigns under src\n\n  copy   50%      0 left  complete\n    phases: quiet 0 → copied (attested) 2 → aggregates (open) 0  · legacy 1 file\n    throws  100%      0 left  0 cleared  0 conceded\n  strangle   50%      1 left\n    phases: quiet 0 → rebuilt 2  · shared 1 file\n    throws      100%      0 left  0 cleared  0 conceded\n    has-client    0%      1 left  0 cleared  0 conceded  over the shared files\n\n  architecture campaigns status --changed [--base <ref>] [--json]   # what a diff touches, and what to do\n  architecture campaigns status --sector <sector> [--json]          # where one sector stands, and what holds it\n  architecture objectives clear [<campaign>[/<objective>]]        # reconcile the ledgers with the code\n  architecture objectives concede <campaign>[/<objective>] --reason \"<why>\"   # record why a count may rise\n  architecture campaigns attest <sector> <phase> --reason \"<why>\" [--evidence <url>]\n  architecture campaigns note <sector> \"<text>\"\n  architecture campaigns history [<campaign>] [--since <ref>]\n",
+        "stdout": "2 campaigns under src\n\n  copy   50%      0 left  complete\n    phases: quiet 0 → copied (attested) 2 → aggregates (open) 0  · legacy 1 file\n    throws  100%      0 left  0 cleared  0 conceded\n  strangle   50%      1 left\n    phases: quiet 0 → rebuilt 2  · shared 1 file\n    throws      100%      0 left  0 cleared  0 conceded\n    has-client    0%      1 left  0 cleared  0 conceded  over the shared files\n\n  goodbones campaigns status --changed [--base <ref>] [--json]   # what a diff touches, and what to do\n  goodbones campaigns status --sector <sector> [--json]          # where one sector stands, and what holds it\n  goodbones objectives clear [<campaign>[/<objective>]]        # reconcile the ledgers with the code\n  goodbones objectives concede <campaign>[/<objective>] --reason \"<why>\"   # record why a count may rise\n  goodbones campaigns attest <sector> <phase> --reason \"<why>\" [--evidence <url>]\n  goodbones campaigns note <sector> \"<text>\"\n  goodbones campaigns history [<campaign>] [--since <ref>]\n",
         "stderr": "",
         "wrote": {}
       },
@@ -8489,7 +8489,7 @@
           "src"
         ],
         "status": 0,
-        "stdout": "strangle\n  orders at phase rebuilt (2 of 2) · nothing in your files, diff neutral\n\ncopy\n  orders — phase copied (2 of 3, attested), 0 days here\n    this phase is attested, not detected: no objective sees it done. When it is, record it —\n      architecture campaigns attest orders copied --reason \"…\" [--evidence <url>] --campaign copy\n    onTouch: ratchet — ok\n    ask: hold — leave the sector no worse; paydown is welcome in its own commit, not asked for\n\nok\n",
+        "stdout": "strangle\n  orders at phase rebuilt (2 of 2) · nothing in your files, diff neutral\n\ncopy\n  orders — phase copied (2 of 3, attested), 0 days here\n    this phase is attested, not detected: no objective sees it done. When it is, record it —\n      goodbones campaigns attest orders copied --reason \"…\" [--evidence <url>] --campaign copy\n    onTouch: ratchet — ok\n    ask: hold — leave the sector no worse; paydown is welcome in its own commit, not asked for\n\nok\n",
         "stderr": "",
         "wrote": {}
       },
@@ -8518,7 +8518,7 @@
           "src"
         ],
         "status": 0,
-        "stdout": "strangle\n  orders at phase rebuilt (2 of 2) · nothing in your files, diff neutral\n\ncopy\n  orders — phase copied (2 of 3, attested), 0 days here\n    this phase is attested, not detected: no objective sees it done. When it is, record it —\n      architecture campaigns attest orders copied --reason \"…\" [--evidence <url>] --campaign copy\n    onTouch: ratchet — ok\n    ask: hold — leave the sector no worse; paydown is welcome in its own commit, not asked for\n\nok\n",
+        "stdout": "strangle\n  orders at phase rebuilt (2 of 2) · nothing in your files, diff neutral\n\ncopy\n  orders — phase copied (2 of 3, attested), 0 days here\n    this phase is attested, not detected: no objective sees it done. When it is, record it —\n      goodbones campaigns attest orders copied --reason \"…\" [--evidence <url>] --campaign copy\n    onTouch: ratchet — ok\n    ask: hold — leave the sector no worse; paydown is welcome in its own commit, not asked for\n\nok\n",
         "stderr": "",
         "wrote": {}
       },

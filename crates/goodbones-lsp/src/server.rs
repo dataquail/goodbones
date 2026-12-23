@@ -230,7 +230,7 @@ pub(crate) fn run(connection: &Connection, environment: Environment) -> Result<(
         id,
         serde_json::json!({
             "capabilities": capabilities,
-            "serverInfo": { "name": "goodbones-lsp" },
+            "serverInfo": { "name": "goodbones-lsp", "version": env!("CARGO_PKG_VERSION") },
         }),
     )?;
 

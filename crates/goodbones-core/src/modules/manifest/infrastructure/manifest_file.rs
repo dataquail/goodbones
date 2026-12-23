@@ -46,7 +46,7 @@ pub fn find_manifest_file(fs: &dyn FileSystem, repo_root: &str) -> Result<String
         [] => Err(ConfigInvalid {
             config_path: repo_root.to_owned(),
             detail: format!(
-                "no architecture manifest found. Looked for {} in this directory; `architecture init` writes a starter architecture.yaml.",
+                "no architecture manifest found. Looked for {} in this directory; `goodbones init` writes a starter architecture.yaml.",
                 MANIFEST_FILENAMES.join(", ")
             ),
         }),
@@ -164,7 +164,7 @@ fn read_through(
     } else if is_module_manifest(config_path) {
         let Some(modules) = modules else {
             return Err(refused(format!(
-                "{} is a JavaScript manifest, and this host runs no JavaScript. Write the manifest as architecture.yaml (`architecture migrate` converts one).",
+                "{} is a JavaScript manifest, and this host runs no JavaScript. Write the manifest as architecture.yaml (`goodbones migrate` converts one).",
                 json_quote(&paths::basename(config_path))
             )));
         };

@@ -12,21 +12,21 @@ use oxc_ast::ast::{
 use oxc_ast_visit::{Visit, walk};
 use oxc_span::{GetSpan, Span};
 
-use super::exports::export_sites_of;
+use super::exports::{Names, export_sites_of};
 use super::facts::{EdgeForm, ReadBinding, ReadEdge, ReadFacts, ReadMemberSite};
 use super::names::{
     callee_name, class_key, export_name, key_name, require_specifier, signature_key,
 };
 
-/// Reads every fact out of one program.
-pub(crate) fn read_program(program: &Program<'_>) -> ReadFacts {
+/// Reads every fact out of one program, with the names it sees and does not declare `around` it.
+pub(crate) fn read_program(program: &Program<'_>, around: &Names) -> ReadFacts {
     let mut reader = Reader::default();
     reader.visit_program(program);
 
     ReadFacts {
         edges: reader.edges,
         member_sites: reader.member_sites,
-        export_sites: export_sites_of(&program.body),
+        export_sites: export_sites_of(&program.body, around),
     }
 }
 

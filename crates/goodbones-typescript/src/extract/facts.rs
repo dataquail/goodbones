@@ -2,7 +2,6 @@
 //! `exports` answers in.
 
 use std::collections::HashSet;
-use std::fmt::Debug;
 
 use goodbones_core::kernel::facts::{BindingKind, DeclarationKind, MemberSubject};
 use oxc_span::Span;
@@ -65,6 +64,30 @@ pub struct ReadFacts {
     pub export_sites: Vec<ReadExportSite>,
 }
 
+/// What a fact is known again by: its kind, its place and its name. What it is said to declare is
+/// left out, since that depends on how much of the text around it was read.
+trait Known {
+    fn key(&self) -> String;
+}
+
+impl Known for ReadEdge {
+    fn key(&self) -> String {
+        format!("edge {:?} {:?} {}", self.form, self.span, self.specifier)
+    }
+}
+
+impl Known for ReadMemberSite {
+    fn key(&self) -> String {
+        format!("member {:?} {:?} {}", self.subject, self.span, self.name)
+    }
+}
+
+impl Known for ReadExportSite {
+    fn key(&self) -> String {
+        format!("export {:?} {:?} {}", self.kind, self.span, self.name)
+    }
+}
+
 impl ReadFacts {
     /// The same facts of a text that stands `by` bytes further on.
     pub(super) fn moved(mut self, by: usize) -> Self {
@@ -87,10 +110,10 @@ impl ReadFacts {
 
     /// Adds the other's facts, but for those that are in `seen`.
     pub(super) fn add(&mut self, other: Self, seen: &HashSet<String>) {
-        fn new<T: Debug>(facts: Vec<T>, seen: &HashSet<String>) -> impl Iterator<Item = T> {
+        fn new<T: Known>(facts: Vec<T>, seen: &HashSet<String>) -> impl Iterator<Item = T> {
             facts
                 .into_iter()
-                .filter(|fact| seen.is_empty() || !seen.contains(&format!("{fact:?}")))
+                .filter(|fact| seen.is_empty() || !seen.contains(&fact.key()))
         }
 
         self.edges.extend(new(other.edges, seen));
@@ -98,11 +121,11 @@ impl ReadFacts {
         self.export_sites.extend(new(other.export_sites, seen));
     }
 
-    /// Each fact, its span included, as `add` knows it again.
+    /// Each fact as `add` knows it again.
     pub(super) fn keys(&self) -> impl Iterator<Item = String> {
-        let edges = self.edges.iter().map(|one| format!("{one:?}"));
-        let sites = self.member_sites.iter().map(|one| format!("{one:?}"));
-        let exports = self.export_sites.iter().map(|one| format!("{one:?}"));
+        let edges = self.edges.iter().map(Known::key);
+        let sites = self.member_sites.iter().map(Known::key);
+        let exports = self.export_sites.iter().map(Known::key);
 
         edges.chain(sites).chain(exports)
     }

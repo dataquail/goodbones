@@ -3,16 +3,20 @@
 //! that namespace's, not the module's, so only the program body is read. `export =` is a
 //! CommonJS surface and is stepped over.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use goodbones_core::kernel::facts::{BindingKind, DeclarationKind};
 use oxc_ast::ast::{
-    Declaration, ExportDefaultDeclaration, ExportDefaultDeclarationKind, Statement,
+    Declaration, ExportDefaultDeclaration, ExportDefaultDeclarationKind,
+    ImportDeclarationSpecifier, Statement,
 };
 use oxc_span::{GetSpan as _, Span};
 
 use super::facts::ReadExportSite;
 use super::names::{export_name, pattern_names};
+
+/// The names a program declares at its top level, with what it declares them as.
+pub(crate) type Names = HashMap<String, DeclarationKind>;
 
 /// The names a declaration introduces, with what it declares them as. A destructuring pattern
 /// introduces names too; they read as `variable` like the rest.
@@ -107,16 +111,15 @@ fn default_declared_names(node: &ExportDefaultDeclaration<'_>) -> Vec<(String, D
 )]
 fn default_declares(
     node: &ExportDefaultDeclaration<'_>,
-    locals: &HashMap<String, DeclarationKind>,
+    declared: impl Fn(&str) -> Option<DeclarationKind>,
 ) -> DeclarationKind {
     match &node.declaration {
         ExportDefaultDeclarationKind::FunctionDeclaration(_) => DeclarationKind::Function,
         ExportDefaultDeclarationKind::ClassDeclaration(_) => DeclarationKind::Class,
         ExportDefaultDeclarationKind::TSInterfaceDeclaration(_) => DeclarationKind::Interface,
-        ExportDefaultDeclarationKind::Identifier(identifier) => locals
-            .get(identifier.name.as_str())
-            .copied()
-            .unwrap_or(DeclarationKind::Expression),
+        ExportDefaultDeclarationKind::Identifier(identifier) => {
+            declared(identifier.name.as_str()).unwrap_or(DeclarationKind::Expression)
+        }
         _ => DeclarationKind::Expression,
     }
 }
@@ -134,18 +137,48 @@ fn top_level_names(statement: &Statement<'_>) -> Vec<(String, DeclarationKind)> 
     }
 }
 
+pub(crate) fn names_of(body: &[Statement<'_>]) -> Names {
+    body.iter().flat_map(top_level_names).collect()
+}
+
+/// The names a program's imports bind, which no declaration elsewhere explains.
+fn imported_names<'b>(body: &'b [Statement<'_>]) -> HashSet<&'b str> {
+    let mut names = HashSet::new();
+
+    for statement in body {
+        if let Statement::ImportDeclaration(import) = statement {
+            names.extend(import.specifiers.iter().flatten().map(|one| match one {
+                ImportDeclarationSpecifier::ImportSpecifier(named) => named.local.name.as_str(),
+                ImportDeclarationSpecifier::ImportDefaultSpecifier(default) => {
+                    default.local.name.as_str()
+                }
+                ImportDeclarationSpecifier::ImportNamespaceSpecifier(namespace) => {
+                    namespace.local.name.as_str()
+                }
+            }));
+        } else if let Some(Declaration::TSImportEqualsDeclaration(import)) =
+            statement_declaration(statement)
+        {
+            names.insert(import.id.name.as_str());
+        }
+    }
+    names
+}
+
+/// What a program exports. `around` is what is in its scope from outside of it: the names the other
+/// script blocks of a Svelte component declare.
 #[expect(
     clippy::wildcard_enum_match_arm,
     reason = "oxc's syntax tree has dozens of kinds: only the ones that carry a fact are named"
 )]
-pub(crate) fn export_sites_of(body: &[Statement<'_>]) -> Vec<ReadExportSite> {
-    let mut locals: HashMap<String, DeclarationKind> = HashMap::new();
-
-    for statement in body {
-        for (name, declares) in top_level_names(statement) {
-            locals.insert(name, declares);
-        }
-    }
+pub(crate) fn export_sites_of(body: &[Statement<'_>], around: &Names) -> Vec<ReadExportSite> {
+    let own = names_of(body);
+    let imported = imported_names(body);
+    let declared = |name: &str| {
+        own.get(name)
+            .or_else(|| around.get(name).filter(|_| !imported.contains(name)))
+            .copied()
+    };
 
     let mut sites = Vec::new();
     let mut site = |span: Span, name: String, kind, declares, reexport| {
@@ -175,10 +208,7 @@ pub(crate) fn export_sites_of(body: &[Statement<'_>]) -> Vec<ReadExportSite> {
                 for specifier in &export.specifiers {
                     let name = export_name(&specifier.exported);
                     let local = export_name(&specifier.local);
-                    let declares = locals
-                        .get(&local)
-                        .copied()
-                        .unwrap_or(DeclarationKind::Other);
+                    let declares = declared(&local).unwrap_or(DeclarationKind::Other);
                     let kind = kind_of(&name);
                     site(specifier.span, name, kind, declares, false);
                 }
@@ -194,7 +224,7 @@ pub(crate) fn export_sites_of(body: &[Statement<'_>]) -> Vec<ReadExportSite> {
                 default.span,
                 "default".to_owned(),
                 BindingKind::Default,
-                default_declares(default, &locals),
+                default_declares(default, declared),
                 false,
             ),
             Statement::ExportAllDeclaration(all) => site(

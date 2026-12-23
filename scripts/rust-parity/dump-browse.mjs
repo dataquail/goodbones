@@ -6,7 +6,7 @@
 //   pnpm run build:packages
 //   node --experimental-strip-types scripts/rust-parity/dump-browse.mjs   # rewrites the corpus
 //
-// Replayed by `crates/goodbones-cli/tests/browse_corpus.rs`. This repository, the largest case, is
+// Replayed by `crates/goodbones-cli/src/browse_corpus_tests.rs`. This repository, the largest case, is
 // `diff-bins.mjs`'s.
 
 import { spawnSync } from "node:child_process";

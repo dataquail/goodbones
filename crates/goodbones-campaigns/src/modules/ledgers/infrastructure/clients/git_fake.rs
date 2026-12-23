@@ -68,4 +68,8 @@ impl GitClient for GitFake {
     fn commits_touching(&self, _: &[String], _: Option<&str>) -> Result<Vec<Commit>, GitFailed> {
         Ok(self.commits.clone())
     }
+
+    fn state_files(&self) -> Vec<String> {
+        Vec::new()
+    }
 }

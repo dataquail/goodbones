@@ -64,6 +64,9 @@ pub trait GitClient {
         paths: &[String],
         since: Option<&str>,
     ) -> Result<Vec<Commit>, GitFailed>;
+    /// The files of its own that git writes when `HEAD` moves or the index does, absolute, there
+    /// or not. None where there is no repository.
+    fn state_files(&self) -> Vec<String>;
 }
 
 /// The ledgers as a commit has them: one, or one sector's record.

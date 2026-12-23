@@ -12,6 +12,7 @@ use std::process::{Command, Stdio};
 
 use goodbones_core::kernel::js_text::decode_text;
 use goodbones_core::kernel::js_text::is_js_whitespace;
+use goodbones_core::kernel::paths::resolve;
 use goodbones_core::ports::file_system::{FileSystem, ReadError};
 
 use super::git_process::{DIFF, LOG, git};
@@ -230,6 +231,16 @@ impl GitClient for GitLive {
             root: root.to_string_lossy().into_owned(),
             kept: Box::new(folder),
         })
+    }
+
+    fn state_files(&self) -> Vec<String> {
+        // A commit moves the branch and leaves `HEAD` as it is, but writes the index, and `HEAD`'s
+        // log where one is kept. In a linked worktree each is somewhere else, which git knows.
+        ["HEAD", "index", "logs/HEAD"]
+            .iter()
+            .filter_map(|name| self.ask(&["rev-parse", "--git-path", name]).ok())
+            .map(|path| resolve(&self.repo_root, path.trim_end_matches('\n')))
+            .collect()
     }
 
     fn commits_touching(
@@ -587,6 +598,25 @@ mod tests {
     use crate::modules::ledgers::domain::git::Hunk;
 
     struct Repo(tempfile::TempDir);
+
+    #[test]
+    fn the_files_a_commit_writes_are_named_in_a_worktree_too() {
+        let repo = Repo::new();
+        repo.write("a.ts", "1");
+        repo.commit("one");
+        let beside = tempfile::tempdir().unwrap();
+        let linked = beside.path().join("linked");
+        repo.run(&["worktree", "add", "-q", linked.to_str().unwrap()]);
+        for root in [repo.root(), linked.to_string_lossy().into_owned()] {
+            let files = GitLive::new(&root).state_files();
+            assert_eq!(files.len(), 3);
+            for file in files {
+                assert!(Path::new(&file).is_file(), "{file}");
+            }
+        }
+        let none = GitLive::new(&beside.path().to_string_lossy());
+        assert!(none.state_files().is_empty());
+    }
 
     impl Repo {
         fn new() -> Self {

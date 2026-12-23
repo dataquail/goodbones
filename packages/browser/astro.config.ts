@@ -1,19 +1,15 @@
-import * as path from "node:path";
-
 import react from "@astrojs/react";
 import { defineConfig } from "astro/config";
 
-import { goodbonesBrowser } from "./src/server/vite-plugin.js";
-
 // The page: one Astro route with two React islands, built to `build/site`
-// as flat files (`index.html`) so the bin and a static host serve the same
-// thing. In `astro dev` the routes are mounted on Vite's server over the
-// repository `GOODBONES_REPO` names — this one by default — so the page can
-// be worked on against real data with hot reload.
+// as flat files (`index.html`), which the bin embeds and a static host serves
+// alike. It names no engine, so `astro build` needs none built.
+//
+// `astro dev` is for working on the page itself, with hot reload: what it
+// fetches comes from a running `browse`, over whichever repository that was
+// started in. `GOODBONES_BROWSE` names one that is not at the default port.
 
-const here = path.dirname(new URL(import.meta.url).pathname);
-const repoRoot = path.resolve(process.env.GOODBONES_REPO ?? path.join(here, "../.."));
-const roots = (process.env.GOODBONES_ROOTS ?? "packages").split(",").filter((one) => one !== "");
+const browse = process.env.GOODBONES_BROWSE ?? "http://127.0.0.1:4321";
 
 export default defineConfig({
   srcDir: "./src/app",
@@ -22,9 +18,12 @@ export default defineConfig({
   output: "static",
   build: { format: "file" },
   integrations: [react()],
+  // Beside `browse`, whose default port is Astro's too.
+  server: { port: 4322 },
   vite: {
-    plugins: [
-      goodbonesBrowser({ repoRoot, roots, configFilename: process.env.ARCHITECTURE_CONFIG }),
-    ],
+    server: {
+      // `browse` answers only to its own name, so the request says that one.
+      proxy: { "/__goodbones": { target: browse, changeOrigin: true } },
+    },
   },
 });

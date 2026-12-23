@@ -1,8 +1,10 @@
 //! This host's composition of a policy: the TypeScript and Rust packs, and the campaigns and
 //! cargo families as extensions. Loading itself is the core's (`load_policy_file_use_case`).
 
+use std::collections::BTreeSet;
 use std::path::Path;
 use std::rc::Rc;
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use goodbones_campaigns::infrastructure::campaign_functions_live::CampaignFunctionsLive;
 use goodbones_campaigns::infrastructure::report_source_live::ReportSourceLive;
@@ -16,7 +18,7 @@ use goodbones_campaigns::modules::ledgers::infrastructure::repositories::live::{
 };
 use goodbones_core::infrastructure::FileSystemLive;
 use goodbones_core::kernel::errors::LoadError;
-use goodbones_core::kernel::paths::resolve;
+use goodbones_core::kernel::paths::{basename, resolve};
 use goodbones_core::kernel::value::Value;
 use goodbones_core::modules::policy::load::LoadPolicyFileInput;
 use goodbones_core::modules::policy::load::{LoadedPolicy, PolicyExtension};
@@ -27,7 +29,7 @@ use goodbones_core::modules::policy::use_cases::load_policy_value::load_policy_v
 use goodbones_core::ports::{FileSystem, Language};
 
 use goodbones_cargo::CargoExtension;
-use goodbones_js::{JsEngine, JsOptions};
+use goodbones_js::{JsEngine, JsOptions, Quarantine};
 use goodbones_rust::{RustLanguage, rust_language};
 use goodbones_typescript::{TypescriptLanguage, typescript_language};
 
@@ -35,7 +37,7 @@ use crate::domain::CliFailure;
 use crate::domain::manifest_files::holds_manifest;
 use crate::evaluation::{Tree, family_of};
 use crate::host::Host;
-use crate::infrastructure::{CargoWorkspaceLive, WorkspaceLive};
+use crate::infrastructure::{CargoWorkspaceLive, FileSystemRecorded, WorkspaceLive};
 
 /// The language packs this bin carries. The Rust pack reads its workspace index through the
 /// file system it is handed, so it is built per tree.
@@ -63,11 +65,22 @@ impl Packs<'_> {
     }
 }
 
+/// The clock, in epoch milliseconds.
+pub(crate) fn clock_now() -> f64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0.0, |elapsed| elapsed.as_millis() as f64)
+}
+
 /// The engine one policy load runs its JavaScript in: a module manifest and the `fn` terms. A
-/// process of this bin loads a policy once or twice, so each engine has a quarantine of its own;
-/// a host that lives long hands every one the same (`JsOptions::with_quarantine`).
+/// verb loads a policy once or twice, so each engine has a quarantine of its own; `browse`, which
+/// lives long, hands every one the same (`JsOptions::with_quarantine`).
 pub(crate) fn js_engine(host: &Host<'_>) -> JsEngine {
-    JsEngine::new(JsOptions::live(&host.repo_root, host.collation.locale()))
+    JsEngine::new(js_options(host))
+}
+
+fn js_options(host: &Host<'_>) -> JsOptions {
+    JsOptions::live(&host.repo_root, host.collation.locale())
 }
 
 /// The files the campaigns keep, as the verbs save them.
@@ -103,9 +116,9 @@ impl Ledgers<'_> {
 
 /// The campaigns family as this host composes it: its reports and commands run here, and the
 /// matcher the TypeScript pack's files are parsed with.
-fn campaigns(host: &Host<'_>) -> CampaignsExtension {
+fn campaigns(host: &Host<'_>, reports: Rc<ReportSourceLive>) -> CampaignsExtension {
     CampaignsExtension::new()
-        .with_reports(Rc::new(ReportSourceLive::new(&host.repo_root)))
+        .with_reports(reports)
         .with_commands(Rc::new(MeasureCommandsLive::new(&host.repo_root)))
         .with_matcher("typescript", Rc::new(AstGrepMatcher::typescript()))
 }
@@ -150,29 +163,165 @@ pub(crate) fn load_policy_from_file<'h>(
     host: &Host<'h>,
     config: Option<&str>,
 ) -> Result<PolicyFile<'h>, CliFailure> {
-    load_policy_running(host, config, js_engine(host))
+    load_policy_running(host, config, js_engine(host)).policy
 }
 
-fn load_policy_running<'h>(
-    host: &Host<'h>,
-    config: Option<&str>,
-    engine: JsEngine,
-) -> Result<PolicyFile<'h>, CliFailure> {
+/// A load, and what is known of the manifest however it ended: what a host that loads it again
+/// has to watch.
+pub(crate) struct Loaded<'h> {
+    pub policy: Result<PolicyFile<'h>, CliFailure>,
+    /// The manifest's files the read got to, absolute, when it was refused.
+    pub refused_at: Vec<String>,
+    /// The manifest as it was read, when it was refused after that.
+    pub refused: Option<Value>,
+    engine: Rc<JsEngine>,
+    reports: Rc<ReportSourceLive>,
+}
+
+impl Loaded<'_> {
+    /// The modules asked for so far, whether or not each was there.
+    pub(crate) fn module_files(&self) -> Vec<String> {
+        self.engine.files().into_iter().map(|(at, _)| at).collect()
+    }
+
+    /// The files the `report` terms read so far, from the repository.
+    pub(crate) fn report_files(&self) -> BTreeSet<String> {
+        self.reports.files()
+    }
+}
+
+/// [`load_policy_from_file`], for a host that watches.
+pub(crate) fn load_policy_to_watch<'h>(host: &Host<'h>, quarantine: &Quarantine) -> Loaded<'h> {
+    let engine = JsEngine::new(js_options(host).with_quarantine(quarantine));
+    load_policy_running(host, host.config.as_deref(), engine)
+}
+
+fn load_policy_running<'h>(host: &Host<'h>, config: Option<&str>, engine: JsEngine) -> Loaded<'h> {
     let engine = Rc::new(engine);
     let functions = Rc::new(CampaignFunctionsLive::new(Rc::clone(&engine)));
-    let campaigns = campaigns(host).with_functions(Rc::<CampaignFunctionsLive>::clone(&functions));
+    let reports = Rc::new(ReportSourceLive::new(&host.repo_root));
+    let campaigns = campaigns(host, Rc::clone(&reports))
+        .with_functions(Rc::<CampaignFunctionsLive>::clone(&functions));
     // The `fn` modules are imported once the manifest is read and before it is decoded, as the
     // TypeScript host imports them.
     let import_functions =
         |config_path: &str, files: &[String], manifest: &Value| -> Result<(), LoadError> {
             functions.load(config_path, files, manifest)
         };
-    load_policy_file_use_case(&LoadPolicyFileInput {
+    let loaded = load_policy_file_use_case(&LoadPolicyFileInput {
         modules: Some(engine.as_ref()),
         screen: Some(&import_functions),
         ..input_of(host, config, &families(&campaigns))
+    });
+    match loaded {
+        Ok(read) => Loaded {
+            policy: Ok(read),
+            refused_at: Vec::new(),
+            refused: None,
+            engine,
+            reports,
+        },
+        Err(refused) => Loaded {
+            policy: Err(CliFailure::of_load(&refused.error)),
+            refused_at: refused.files.into_vec(),
+            refused: refused.read.map(|read| read.manifest),
+            engine,
+            reports,
+        },
+    }
+}
+
+/// What was read of a tree so far, absolute, there or not.
+#[derive(Default)]
+pub(crate) struct ReadSoFar {
+    pub files: BTreeSet<String>,
+    /// The folders whose names were read.
+    pub listed: BTreeSet<String>,
+    /// The paths that were looked for by the resolver alone.
+    pub sought: BTreeSet<String>,
+}
+
+/// What a tree is read through, which keeps what it was asked.
+pub(crate) struct Reader<'t> {
+    root: &'t str,
+    file_system: &'t FileSystemRecorded,
+    typescript: &'t TypescriptLanguage,
+    workspace: &'t WorkspaceLive<'t>,
+}
+
+impl Reader<'_> {
+    /// The resolver looks for a `package.json` all the way up the disk, and in each package an
+    /// import names. Those outside the repository, and what is installed, are left out; so is
+    /// whatever else it only looked for out there.
+    pub(crate) fn so_far(&self) -> ReadSoFar {
+        let at = |one: &String| resolve(self.root, one);
+        let is_ours = |one: &str| Path::new(one).starts_with(self.root);
+        let is_installed = |one: &str| {
+            let mut parts = Path::new(one).components();
+            parts.any(|part| part.as_os_str() == "node_modules")
+        };
+        let is_kept =
+            |one: &String| !is_installed(one) && (is_ours(one) || basename(one) != "package.json");
+        let sought = self.typescript.resolver_sought().into_iter();
+        let mut files: BTreeSet<String> = self.file_system.asked().iter().map(at).collect();
+        files.extend(self.typescript.resolver_files().into_iter().filter(is_kept));
+        files.extend(self.workspace.failed_at());
+        ReadSoFar {
+            files,
+            sought: sought
+                .filter(|one| !is_installed(one) && is_ours(one))
+                .collect(),
+            listed: self.file_system.listed().iter().map(at).collect(),
+        }
+    }
+}
+
+/// `host` over the tree at `root` as it is now, with the packs, the file system and the walker
+/// built over it afresh: nothing read before, or elsewhere, is answered from.
+fn with_host_at<R>(
+    host: &Host<'_>,
+    root: &str,
+    run: impl FnOnce(&Host<'_>, &Reader<'_>) -> R,
+) -> R {
+    let file_system = FileSystemRecorded::new(root);
+    let packs = packs(&file_system);
+    let languages = packs.languages();
+    let cargo = packs.cargo_workspace();
+    let workspace = WorkspaceLive::new(root, host.collation);
+    let reader = Reader {
+        root,
+        file_system: &file_system,
+        typescript: &packs.typescript,
+        workspace: &workspace,
+    };
+    let there = Host {
+        repo_root: root.to_owned(),
+        languages: &languages,
+        file_system: &file_system,
+        workspace: &workspace,
+        cargo: &cargo,
+        config: host.config.clone(),
+        now: host.now.clone(),
+        ..*host
+    };
+    run(&there, &reader)
+}
+
+/// The repository as it is now, for a host that has read it before.
+pub(crate) fn with_host_now<R>(
+    host: &Host<'_>,
+    run: impl FnOnce(&Host<'_>, &Reader<'_>) -> R,
+) -> R {
+    with_host_at(host, &host.repo_root, |fresh, reader| {
+        let now = Host {
+            repo_root: fresh.repo_root.clone(),
+            config: fresh.config.clone(),
+            now: fresh.now.clone(),
+            clock: clock_now(),
+            ..*fresh
+        };
+        run(&now, reader)
     })
-    .map_err(|refused| CliFailure::of_load(&refused.error))
 }
 
 /// The campaigns evaluated over another tree on disk, at `root`, through the policy it holds: the
@@ -184,44 +333,33 @@ pub(crate) fn evaluate_base_tree(
     root: &str,
     roots: &[String],
 ) -> Result<Option<BaseSide>, CliFailure> {
-    let file_system = FileSystemLive::new(root);
+    let on_disk = FileSystemLive::new(root);
     if !holds_manifest(host.config.as_deref(), |name| {
-        file_system.exists(&resolve(root, name))
+        on_disk.exists(&resolve(root, name))
     }) {
         return Ok(None);
     }
-    let packs = packs(&file_system);
-    let languages = packs.languages();
-    let cargo = packs.cargo_workspace();
-    let workspace = WorkspaceLive::new(root, host.collation);
-    let there = Host {
-        repo_root: root.to_owned(),
-        languages: &languages,
-        file_system: &file_system,
-        workspace: &workspace,
-        cargo: &cargo,
-        config: host.config.clone(),
-        now: host.now.clone(),
-        ..*host
-    };
-    // A manifest named by an absolute path is this repository's, and so are the modules beside it.
-    let config = there.config.as_deref();
-    let own = config.is_none_or(|one| Path::new(&resolve(root, one)).starts_with(root));
-    let engine = js_engine(if own { &there } else { host });
-    let policy = load_policy_running(&there, config, engine)?.policy;
-    let tree = Tree {
-        policy: &policy,
-        file_system: &file_system,
-        workspace: &workspace,
-        cargo: &cargo,
-        collation: host.collation,
-        roots,
-    };
-    let evaluations = match family_of(&policy) {
-        Some(family) => tree.campaigns(family)?,
-        None => Vec::new(),
-    };
-    Ok(Some(BaseSide::of(&evaluations)))
+    with_host_at(host, root, |there, _| {
+        // A manifest named by an absolute path is this repository's, and so are the modules
+        // beside it.
+        let config = there.config.as_deref();
+        let own = config.is_none_or(|one| Path::new(&resolve(root, one)).starts_with(root));
+        let engine = js_engine(if own { there } else { host });
+        let policy = load_policy_running(there, config, engine).policy?.policy;
+        let tree = Tree {
+            policy: &policy,
+            file_system: there.file_system,
+            workspace: there.workspace,
+            cargo: there.cargo,
+            collation: host.collation,
+            roots,
+        };
+        let evaluations = match family_of(&policy) {
+            Some(family) => tree.campaigns(family)?,
+            None => Vec::new(),
+        };
+        Ok(Some(BaseSide::of(&evaluations)))
+    })
 }
 
 /// A manifest the host holds as a value, as if it were `architecture.yaml`. It has no file for a
@@ -230,6 +368,6 @@ pub(crate) fn load_policy_from_manifest<'h>(
     host: &Host<'h>,
     manifest: &Value,
 ) -> Result<LoadedPolicy<'h>, LoadError> {
-    let campaigns = campaigns(host);
+    let campaigns = campaigns(host, Rc::new(ReportSourceLive::new(&host.repo_root)));
     load_policy_value_use_case(&input_of(host, None, &families(&campaigns)), manifest)
 }

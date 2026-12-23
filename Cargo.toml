@@ -27,6 +27,10 @@ goodbones-rust = { path = "crates/goodbones-rust" }
 ast-grep-config = "=0.45.3"
 ast-grep-core = "=0.45.3"
 ast-grep-language = { version = "=0.45.3", default-features = false, features = ["napi-lang"] }
+# The page's server: `httparse` reads a request's head over `std::net`, and `notify` hears of a
+# change to the repository.
+httparse = "=1.10.1"
+notify = "=9.0.1"
 jsonschema = { version = "=0.66.1", default-features = false }
 # ICU4X root collation: what `String.prototype.localeCompare` orders by under an `en` locale.
 icu_collator = "=2.4.1"

@@ -1,22 +1,35 @@
 //! What `browse` was asked (`packages/browser/src/main.ts`).
 
-const USAGE: &str = "browse build --out <dir> --page <dir> [<root>...] [--no-nudge]";
+const USAGE: &str = "browse [<root>...] [--port <n>] [--host <h>] [--open] [--no-nudge] | browse build --out <dir> [<root>...] [--no-nudge]";
 
-/// `browse build`: a static export.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct BrowseArgs {
-    pub out: String,
-    /// The built page, until the bin carries its own (#277).
-    pub page: String,
+pub(crate) enum BrowseArgs {
+    Serve(ServeArgs),
+    /// `browse build`: a static export.
+    Build {
+        out: String,
+        roots: Vec<String>,
+    },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct ServeArgs {
     pub roots: Vec<String>,
+    pub host: String,
+    pub port: u16,
+    pub open: bool,
+    /// Whether to run git for what the working tree owes.
+    pub nudge: bool,
 }
 
 /// The arguments after `browse`.
 pub(crate) fn parse_browse_args(rest: &[String]) -> Result<BrowseArgs, String> {
-    let Some(("build", rest)) = rest.split_first().map(|(one, rest)| (one.as_str(), rest)) else {
-        return Err(format!("browse only exports so far. Try: {USAGE}"));
+    let (is_build, rest) = match rest.split_first() {
+        Some((one, rest)) if one == "build" => (true, rest),
+        _ => (false, rest),
     };
-    let (mut out, mut page, mut roots) = (None, None, Vec::new());
+    let (mut out, mut host, mut port) = (None, None, None);
+    let (mut open, mut nudge, mut roots) = (false, true, Vec::new());
     let mut rest = rest.iter();
     while let Some(one) = rest.next() {
         // As the campaign verbs take a value flag: beside its value, or joined to it.
@@ -25,11 +38,19 @@ pub(crate) fn parse_browse_args(rest: &[String]) -> Result<BrowseArgs, String> {
             _ => (one.as_str(), None),
         };
         let held = match flag {
-            "--out" => &mut out,
-            "--page" => &mut page,
-            // An export never carries the nudge, so this asks for what is done anyway.
-            "--no-nudge" if joined.is_none() => continue,
-            _ if one.starts_with("--") => return Err(format!("unknown flag {one}. Try: {USAGE}")),
+            "--out" if is_build => &mut out,
+            "--host" if !is_build => &mut host,
+            "--port" if !is_build => &mut port,
+            "--open" if !is_build && joined.is_none() => {
+                open = true;
+                continue;
+            }
+            // An export never carries the nudge, so there this asks for what is done anyway.
+            "--no-nudge" if joined.is_none() => {
+                nudge = false;
+                continue;
+            }
+            _ if one.starts_with('-') => return Err(format!("unknown flag {one}. Try: {USAGE}")),
             _ => {
                 roots.push(one.clone());
                 continue;
@@ -45,44 +66,103 @@ pub(crate) fn parse_browse_args(rest: &[String]) -> Result<BrowseArgs, String> {
     if roots.is_empty() {
         roots.push("packages".to_owned());
     }
-    let needed = |held: Option<String>, flag: &str| {
-        held.ok_or_else(|| format!("browse build needs {flag} <dir>. Try: {USAGE}"))
+    if is_build {
+        let out = out.ok_or_else(|| format!("browse build needs --out <dir>. Try: {USAGE}"))?;
+        return Ok(BrowseArgs::Build { out, roots });
+    }
+    let port = match port {
+        // Digits alone: `parse` takes a `+` too.
+        Some(text) => Some(&text)
+            .filter(|text| text.bytes().all(|one| one.is_ascii_digit()))
+            .and_then(|text| text.parse().ok())
+            .ok_or_else(|| format!("--port needs a number from 0 to 65535, not {text}"))?,
+        None => 4321,
     };
-    Ok(BrowseArgs {
-        out: needed(out, "--out")?,
-        page: needed(page, "--page")?,
+    Ok(BrowseArgs::Serve(ServeArgs {
         roots,
-    })
+        host: host.unwrap_or_else(|| "127.0.0.1".to_owned()),
+        port,
+        open,
+        nudge,
+    }))
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{BrowseArgs, parse_browse_args};
+    use super::{BrowseArgs, ServeArgs, parse_browse_args};
 
     fn parse(line: &str) -> Result<BrowseArgs, String> {
         let argv: Vec<String> = line.split_whitespace().map(str::to_owned).collect();
         parse_browse_args(&argv)
     }
 
+    fn served(line: &str) -> ServeArgs {
+        match parse(line).unwrap() {
+            BrowseArgs::Serve(args) => args,
+            BrowseArgs::Build { .. } => panic!("{line} is served"),
+        }
+    }
+
     #[test]
-    fn it_reads_the_folders_and_the_roots() {
-        let read = parse("build --out site src --page=built lib --no-nudge").unwrap();
-        assert_eq!((read.out.as_str(), read.page.as_str()), ("site", "built"));
-        assert_eq!(read.roots, ["src", "lib"]);
-        assert_eq!(parse("build --out a --page b").unwrap().roots, ["packages"]);
+    fn it_serves_unless_told_to_build() {
+        let plain = ServeArgs {
+            roots: vec!["packages".to_owned()],
+            host: "127.0.0.1".to_owned(),
+            port: 4321,
+            open: false,
+            nudge: true,
+        };
+        assert_eq!(served(""), plain);
+        assert_eq!(
+            served("src --port 80 --host=0.0.0.0 lib --open --no-nudge"),
+            ServeArgs {
+                roots: vec!["src".to_owned(), "lib".to_owned()],
+                host: "0.0.0.0".to_owned(),
+                port: 80,
+                open: true,
+                nudge: false,
+            }
+        );
+        assert_eq!(served("--port=0").port, 0);
+        assert_eq!(served("src build").roots, ["src", "build"]);
+    }
+
+    #[test]
+    fn a_build_reads_its_folder_and_the_roots() {
+        let built = |out: &str, roots: &[&str]| {
+            Ok(BrowseArgs::Build {
+                out: out.to_owned(),
+                roots: roots.iter().map(|one| (*one).to_owned()).collect(),
+            })
+        };
+        assert_eq!(
+            parse("build --out site src lib --no-nudge"),
+            built("site", &["src", "lib"])
+        );
+        assert_eq!(parse("build --out=a"), built("a", &["packages"]));
     }
 
     #[test]
     fn what_it_does_not_know_is_refused() {
         let refused = |line: &str| parse(line).unwrap_err();
-        assert!(refused("").contains("browse build --out"));
-        assert!(refused("serve").contains("browse build --out"));
-        assert!(refused("build --page b").contains("needs --out <dir>"));
-        assert!(refused("build --out a").contains("needs --page <dir>"));
-        assert_eq!(refused("build --out --page b"), "--out needs a value");
+        assert!(refused("build").contains("needs --out <dir>"));
+        assert_eq!(refused("build --out --no-nudge"), "--out needs a value");
         assert_eq!(refused("build --out="), "--out needs a value");
-        assert_eq!(refused("build --page"), "--page needs a value");
-        assert!(refused("build --port 1").starts_with("unknown flag --port."));
-        assert!(refused("build --no-nudge=x").starts_with("unknown flag --no-nudge=x."));
+        assert_eq!(refused("--port"), "--port needs a value");
+        assert_eq!(refused("--host --open"), "--host needs a value");
+        for port in ["65536", "-1", "+80", "http"] {
+            let said = refused(&format!("--port {port}"));
+            assert!(said.starts_with("--port needs a number"), "{said}");
+        }
+        for line in [
+            "build --port 1",
+            "build --page a",
+            "--out a",
+            "--open=yes",
+            "--no-nudge=x",
+            "-h",
+        ] {
+            assert!(refused(line).starts_with("unknown flag -"), "{line}");
+        }
     }
 }

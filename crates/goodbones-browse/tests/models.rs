@@ -1,5 +1,5 @@
 //! The two models over small repositories in memory: what the corpus
-//! (`goodbones-cli/tests/browse_corpus.rs`) cannot show, and what a reader should find here.
+//! (`goodbones-cli/src/browse_corpus_tests.rs`) cannot show, and what a reader should find here.
 #![forbid(unsafe_code)]
 #![expect(
     clippy::unwrap_used,

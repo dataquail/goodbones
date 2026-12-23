@@ -5,10 +5,12 @@ cargo:
   message: "The browser draws the core's values and the campaigns'. It names no pack, no host and not the cargo family, whose findings reach it as violations."
   package: goodbones-browse
   workspace: [goodbones-core, goodbones-campaigns]
-  external: [indexmap, serde, serde_json, thiserror]
+  external: [httparse, indexmap, notify, serde, serde_json, thiserror]
   devExternal: [tempfile]
 imports: { message: "Not on this tier's allowlist.", allow: [std] }
 children:
+  "build.rs":
+    message: "It embeds the built page, when the feature asks for one, and reads the disk to do it."
   "src/":
     members: [{ use: no-talking }]
     children:
@@ -95,6 +97,44 @@ children:
                   "campaign_view_result.rs":
                     imports: { message: "It is written as JSON.", external: [serde] }
                   "*.rs": { surface: [{ use: one-use-case }] }
+          "live/":
+            message: "The page kept current: the repository collected again, served, and watched."
+            children:
+              "mod.rs":
+                imports:
+                  message: "It declares its tiers."
+                  allow: ["@browse/modules/live/*/mod.rs"]
+              "domain/":
+                message: "What is watched, when a burst is over, and the repository as a port."
+                imports:
+                  message: "It names itself."
+                  allow: ["@browse/modules/live/domain/**"]
+                children:
+                  "ports/":
+                    children:
+                      "mod.rs": {}
+                      "*.rs": { surface: [{ use: port-is-a-trait }] }
+                  "*.rs": {}
+              "infrastructure/":
+                message: "The threads: the server, the watcher, and the documents they share."
+                imports:
+                  message: "It names its domain, the page and its documents, and the core's paths and walk."
+                  allow:
+                    - "@core/kernel/**"
+                    - "@core/infrastructure/**"
+                    - "@core/modules/manifest/domain/**"
+                    - "@browse/modules/live/**"
+                    - "@browse/modules/site/domain/**"
+                    - "@browse/modules/site/use_cases/render_documents.rs"
+                  external: [serde_json]
+                children:
+                  "http/":
+                    imports: { message: "It reads a request's head.", external: [httparse] }
+                    children: { "*.rs": {} }
+                  "watch/":
+                    imports: { message: "It hears from the system.", external: [notify] }
+                    children: { "*.rs": {} }
+                  "*.rs": {}
           "site/":
             message: "The page, with the documents beside it."
             children:

@@ -6,7 +6,9 @@ use goodbones_cargo::CargoWorkspaceClient;
 use goodbones_core::kernel::ordering::Collation;
 use goodbones_core::ports::{FileSystem, Language};
 
-use crate::ports::{FileWriter, Terminal, Workspace};
+use goodbones_browse::modules::site::domain::ports::Page;
+
+use crate::ports::{FileWriter, Opener, Terminal, Workspace};
 
 pub(crate) struct Host<'h> {
     /// The working directory, absolute: the repository.
@@ -26,6 +28,9 @@ pub(crate) struct Host<'h> {
     /// The base trees already evaluated.
     /// The order `localeCompare` sorts by in this process's locale.
     pub collation: &'h Collation,
+    /// The built page `browse` serves, or why this bin has none.
+    pub page: &'h dyn Page,
+    pub opener: &'h dyn Opener,
     /// `ARCHITECTURE_CONFIG`: the manifest, named rather than discovered.
     pub config: Option<String>,
     /// `ARCHITECTURE_NOW`: the clock the campaigns are judged by, pinned.

@@ -4,6 +4,7 @@
 mod npm_package;
 mod options;
 mod paths;
+mod reads;
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -13,11 +14,17 @@ use goodbones_core::kernel::errors::{ImportUnresolved, ScopeInvalid};
 use goodbones_core::kernel::js_regex::JsRegex;
 use goodbones_core::ports::{DependencyKind, ModuleResolver, ResolveScope, ResolvedTarget};
 use unrs_resolver::{
-    ResolveError, ResolveOptions, Resolver, TsconfigDiscovery, TsconfigOptions, TsconfigReferences,
+    ResolveError, ResolveOptions, ResolverGeneric, TsconfigDiscovery, TsconfigOptions,
+    TsconfigReferences,
 };
 
 pub use npm_package::npm_package_of;
 pub use options::{TypescriptScopeOptions, decode_typescript_scope_options};
+
+use reads::ReadFiles;
+pub(crate) use reads::Reads;
+
+type Resolver = ResolverGeneric<ReadFiles>;
 
 /// The name a `resolve.scopes` entry selects this pack by.
 pub const TYPESCRIPT: &str = "typescript";
@@ -48,8 +55,8 @@ fn owned(list: Option<&Vec<String>>, default: &[&str]) -> Vec<String> {
         .unwrap_or_else(|| default.iter().map(|one| (*one).to_owned()).collect())
 }
 
-fn resolver_of(repo_root: &str, options: &TypescriptScopeOptions) -> Resolver {
-    Resolver::new(ResolveOptions {
+fn resolver_of(repo_root: &str, options: &TypescriptScopeOptions, reads: &Reads) -> Resolver {
+    let options = ResolveOptions {
         tsconfig: Some(TsconfigDiscovery::Manual(TsconfigOptions {
             config_file: paths::resolve(&[repo_root, &options.tsconfig]),
             references: TsconfigReferences::Disabled,
@@ -60,7 +67,8 @@ fn resolver_of(repo_root: &str, options: &TypescriptScopeOptions) -> Resolver {
         main_fields: owned(options.main_fields.as_ref(), &DEFAULT_MAIN_FIELDS),
         builtin_modules: true,
         ..ResolveOptions::default()
-    })
+    };
+    Resolver::new_with_file_system(ReadFiles(reads.clone()), options)
 }
 
 struct Scope {
@@ -79,7 +87,7 @@ pub struct TypescriptModuleResolver {
 }
 
 /// Every scope here is TypeScript's: a scope naming another language is one it cannot serve.
-fn scope_of(repo_root: &str, scope: &ResolveScope) -> Result<Scope, ScopeInvalid> {
+fn scope_of(repo_root: &str, scope: &ResolveScope, reads: &Reads) -> Result<Scope, ScopeInvalid> {
     if scope.language != TYPESCRIPT {
         return Err(ScopeInvalid {
             files: scope.files.source().to_owned(),
@@ -95,7 +103,7 @@ fn scope_of(repo_root: &str, scope: &ResolveScope) -> Result<Scope, ScopeInvalid
 
     Ok(Scope {
         matches: scope.files.clone(),
-        resolver: resolver_of(repo_root, &options),
+        resolver: resolver_of(repo_root, &options, reads),
     })
 }
 
@@ -103,11 +111,20 @@ pub fn make_module_resolver(
     repo_root: &str,
     scopes: &[ResolveScope],
 ) -> Result<TypescriptModuleResolver, ScopeInvalid> {
+    make_recorded_resolver(repo_root, scopes, &Reads::default())
+}
+
+/// [`make_module_resolver`], which notes the files it reads.
+pub(crate) fn make_recorded_resolver(
+    repo_root: &str,
+    scopes: &[ResolveScope],
+    reads: &Reads,
+) -> Result<TypescriptModuleResolver, ScopeInvalid> {
     Ok(TypescriptModuleResolver {
         repo_root: repo_root.to_owned(),
         scopes: scopes
             .iter()
-            .map(|scope| scope_of(repo_root, scope))
+            .map(|scope| scope_of(repo_root, scope, reads))
             .collect::<Result<_, _>>()?,
         cache: Mutex::new(HashMap::new()),
     })

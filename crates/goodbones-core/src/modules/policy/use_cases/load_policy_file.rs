@@ -6,7 +6,7 @@ use crate::kernel::clock::now_of;
 use crate::kernel::errors::{ConfigInvalid, LoadError};
 use crate::kernel::paths;
 use crate::modules::manifest::infrastructure::manifest_file::{
-    ManifestFile, find_manifest_file, read_manifest_file,
+    ManifestFile, ManifestUnread, find_manifest_file, read_manifest_files,
 };
 use crate::modules::policy::load::{
     LoadPolicyFileInput, LoadPolicyInput, LoadedPolicy, load_policy,
@@ -41,11 +41,28 @@ pub struct PolicyFile<'a> {
 pub struct PolicyFileRefused {
     pub error: LoadError,
     pub read: Option<Box<ManifestFile>>,
+    /// The manifest's files the read got to, root first, whether or not it was refused there:
+    /// what a host watches for the repair. None when no manifest was found.
+    pub files: Box<[String]>,
 }
 
 impl From<LoadError> for PolicyFileRefused {
     fn from(error: LoadError) -> Self {
-        Self { error, read: None }
+        Self {
+            error,
+            read: None,
+            files: Box::default(),
+        }
+    }
+}
+
+impl From<ManifestUnread> for PolicyFileRefused {
+    fn from(unread: ManifestUnread) -> Self {
+        Self {
+            error: unread.error,
+            read: None,
+            files: unread.files.into(),
+        }
     }
 }
 
@@ -56,7 +73,7 @@ pub fn load_policy_file_use_case<'a>(
 ) -> Result<PolicyFile<'a>, PolicyFileRefused> {
     let config_path = manifest_path_of(input.file_system, input.repo_root, input.config)
         .map_err(LoadError::from)?;
-    let read = read_manifest_file(input.file_system, input.modules, &config_path)?;
+    let read = read_manifest_files(input.file_system, input.modules, &config_path)?;
     let loaded = (|| {
         if let Some(screen) = input.screen {
             screen(&config_path, &read.files, &read.manifest)?;
@@ -83,6 +100,7 @@ pub fn load_policy_file_use_case<'a>(
         }),
         Err(error) => Err(PolicyFileRefused {
             error,
+            files: read.files.as_slice().into(),
             read: Some(Box::new(read)),
         }),
     }
@@ -125,6 +143,7 @@ mod tests {
         let read = refused.read.unwrap();
         assert_eq!(read.config_path, "/repo/architecture.yaml");
         assert_eq!(read.files.len(), 2);
+        assert_eq!(refused.files.as_ref(), read.files);
         assert!(read.locate.is_some());
         assert!(
             refused.error.to_string().contains("bogus"),
@@ -134,9 +153,25 @@ mod tests {
     }
 
     #[test]
+    fn a_manifest_refused_as_it_is_read_names_the_files_to_repair() {
+        let root = "tree:\n  src/:\n    include: src.yaml\n";
+        let files = [
+            ("/repo/architecture.yaml", root),
+            ("/repo/src.yaml", "a: [\n"),
+        ];
+        let refused = load(&FileSystemFake::new(Vec::<String>::new(), &files)).unwrap();
+        assert!(refused.read.is_none());
+        assert_eq!(
+            refused.files.as_ref(),
+            ["/repo/architecture.yaml", "/repo/src.yaml"]
+        );
+    }
+
+    #[test]
     fn a_manifest_not_found_has_nothing_read() {
         let refused = load(&FileSystemFake::new(Vec::<String>::new(), &[])).unwrap();
         assert!(refused.read.is_none());
+        assert!(refused.files.is_empty());
         assert!(
             refused
                 .error

@@ -5,6 +5,7 @@
 //! command that cannot be spawned, or a file that is not there, is, and that failure is cached
 //! as the report would have been.
 
+use std::collections::BTreeSet;
 use std::path::Path;
 use std::sync::Mutex;
 
@@ -70,6 +71,7 @@ pub struct ReportSourceLive {
     repo_root: String,
     max_buffer: usize,
     cache: Mutex<IndexMap<String, Result<Indexed, ReportUnavailable>>>,
+    files: Mutex<BTreeSet<String>>,
 }
 
 impl ReportSourceLive {
@@ -78,10 +80,19 @@ impl ReportSourceLive {
             repo_root: repo_root.to_owned(),
             max_buffer: MAX_BUFFER,
             cache: Mutex::new(IndexMap::new()),
+            files: Mutex::default(),
         }
     }
 
+    /// The files read so far for the terms that name one, as they name it, there or not.
+    pub fn files(&self) -> BTreeSet<String> {
+        self.files.lock().map_or_default(|files| files.clone())
+    }
+
     fn file_text(&self, file: &str) -> Result<String, ReportUnavailable> {
+        if let Ok(mut files) = self.files.lock() {
+            files.insert(file.to_owned());
+        }
         let at = Path::new(&self.repo_root).join(file);
         std::fs::read(&at)
             .map(|bytes| decode_text(&bytes))

@@ -261,6 +261,46 @@ mod tests {
     }
 
     #[test]
+    fn a_ledger_that_names_another_objective_is_not_this_ones() {
+        let dir = tempfile::tempdir().unwrap();
+        let ledger = dir.path().join(LEDGER);
+        std::fs::create_dir_all(ledger.parent().unwrap()).unwrap();
+        let named = |objective: &str| {
+            let text = format!(
+                r#"{{"version":2,"campaign":"c","objective":"{objective}","created":"2026-09-01T00:00:00.000Z","sectors":{{}},"concessions":[]}}"#
+            );
+            std::fs::write(&ledger, text).unwrap();
+            let mut found = None;
+            over(dir.path(), |store| {
+                found = Some(ObjectiveLedgersLive(store).find_one(ID));
+            });
+            found.unwrap()
+        };
+        assert!(named("throws").unwrap().is_some());
+        let refused = named("other").unwrap_err().reason;
+        assert_eq!(refused, Unreadable::Misplaced("c/other".into()));
+    }
+
+    #[test]
+    fn only_the_json_files_beside_the_records_are_records() {
+        let dir = tempfile::tempdir().unwrap();
+        let records = dir.path().join(RECORDS);
+        std::fs::create_dir_all(&records).unwrap();
+        std::fs::write(records.join("notes.txt"), "not a record").unwrap();
+        for sector in ["b", "a"] {
+            let text = format!(
+                r#"{{"version":1,"campaign":"c","sector":"{sector}","reached":null,"since":"2026-09-01T00:00:00.000Z","attested":[],"notes":[]}}"#
+            );
+            std::fs::write(records.join(format!("{sector}.json")), text).unwrap();
+        }
+        over(dir.path(), |store| {
+            let found = SectorRecordsLive(store).find_all("c").unwrap();
+            let sectors: Vec<_> = found.iter().map(|one| one.sector.as_str()).collect();
+            assert_eq!(sectors, ["a", "b"]);
+        });
+    }
+
+    #[test]
     fn a_file_in_the_place_of_the_records_is_refused() {
         let dir = tempfile::tempdir().unwrap();
         let records = dir.path().join(RECORDS);

@@ -372,6 +372,30 @@ fn tar_is_given_none_of_the_options_its_environment_holds() {
     assert_eq!((status, left), (Some(0), 0), "{said}");
 }
 
+/// git reads it whatever it is asked: the hunks would widen, and lines nobody touched be near.
+#[test]
+fn git_is_given_none_of_the_diff_options_its_environment_holds() {
+    let by_line = manifest("^src/")
+        .replace("holdout: file", "holdout: match")
+        .replace(
+            r#"{ all: [{ path: { file: "^src/" } }, { content: { regex: throw } }] }"#,
+            "{ syntax: { pattern: throw $X } }",
+        );
+    assert!(by_line.contains("pattern"), "{by_line}");
+    let text = |changed: &str| format!("throw 1;\n\n\n\n{changed}\nthrow 2;\nthrow 3;\n");
+    let repo = Repo::new(&[
+        ("architecture.yaml", &by_line),
+        ("src/a.ts", &text("const a = 1;")),
+    ]);
+    repo.write("src/a.ts", &text("const a = 2;"));
+    let plain = repo.nudge(&[]);
+    assert_eq!(plain.0, Some(0), "{}", plain.1);
+    let lines: Vec<&str> = plain.1.split("src/a.ts#:").skip(1).collect();
+    let nearest: Vec<_> = lines.iter().map(|one| one.get(..1)).collect();
+    assert_eq!(nearest, [Some("6"), Some("7"), Some("1")], "{}", plain.1);
+    assert_eq!(repo.nudge(&[("GIT_DIFF_OPTS", "-u9")]), plain);
+}
+
 const TERMS: &str = "export const all = ({ text }) => text.includes('throw');\n";
 
 #[test]

@@ -388,6 +388,14 @@ mod tests {
     }
 
     #[test]
+    fn a_sector_may_be_named_shared_where_no_files_are() {
+        let mut rule = billing();
+        assert!(is_shared(&rule, "shared") && !is_shared(&rule, "billing"));
+        rule.shared = None;
+        assert!(!is_shared(&rule, "shared"));
+    }
+
+    #[test]
     fn a_shared_objective_counts_for_a_sector_only_from_the_phase_naming_it() {
         let lines = ObjectiveRule {
             holdout: None,

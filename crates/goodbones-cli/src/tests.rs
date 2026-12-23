@@ -162,12 +162,19 @@ fn infer_asks_apart_whether_to_tighten_what_one_may_reach_in_another() {
         let questions = terminal.questions.borrow();
         assert_eq!(questions.len(), 2, "{questions:?}");
         assert!(questions[0].contains("auth, billing"));
+        assert!(questions[0].contains("as one node, src/modules/{module}/?"));
         assert!(questions[1].contains("src/modules/*/index.ts"));
         let written = writer.written.borrow();
         assert!(written[0].1.contains("\"{module}/\":"), "{}", written[0].1);
         assert!(written[0].1.contains(holds), "{}", written[0].1);
         assert!(!written[0].1.contains(lacks), "{}", written[0].1);
     }
+    // No to the first, and the second is not asked.
+    let (result, terminal, writer) = invoke(dir.path(), &["infer", "--write"], &[false], true);
+    assert_eq!(result, Ok(()));
+    assert_eq!(terminal.questions.borrow().len(), 1);
+    let written = writer.written.borrow();
+    assert!(!written[0].1.contains("{module}"), "{}", written[0].1);
 }
 
 #[test]

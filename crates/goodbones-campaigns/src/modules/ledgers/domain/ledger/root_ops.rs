@@ -499,5 +499,7 @@ mod tests {
         let noted = iso_instant(T0 + DAY);
         assert!(!ledger.is_stalled(Some(DAY), T0 + DAY + 1.0, Some(&noted)));
         assert!(!ledger.is_stalled(None, T0 + 9.0 * DAY, None));
+        // One with nothing left to clear waits for nobody.
+        assert!(!entered(&[]).is_stalled(Some(DAY), T0 + 9.0 * DAY, None));
     }
 }

@@ -1478,5 +1478,8 @@ mod tests {
             ]),
             Some(at(3, 5))
         );
+        // One that is a key's value, too.
+        let document = parse_yaml("a: &a\n  b: 1\nc: *a\n").unwrap();
+        assert_eq!((document.locate)(&manifest_path!["c", "b"]), Some(at(2, 3)));
     }
 }

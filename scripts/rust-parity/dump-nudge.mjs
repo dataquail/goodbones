@@ -638,4 +638,63 @@ scenario(
   },
 );
 
+scenario(
+  "shared files held as a whole, and a phase that waits on a hand",
+  {
+    ...IGNORED,
+    "architecture.yaml": manifest({
+      strangle: campaign(
+        {
+          throws: THROWS,
+          "has-client": {
+            over: "shared",
+            holdout: "sector",
+            sector: { has: { path: { file: "/client\\.ts$" } } },
+          },
+        },
+        {
+          shared: ["src/shared/**"],
+          perimeter: { marker: "src/*/context.ts" },
+          phases: [
+            { id: "quiet", objectives: ["throws"] },
+            { id: "rebuilt", objectives: ["has-client"] },
+          ],
+        },
+      ),
+      copy: campaign(
+        { throws: THROWS },
+        {
+          perimeter: { marker: "src/*/context.ts" },
+          phases: [
+            { id: "quiet", objectives: ["throws"] },
+            { id: "copied", attested: true },
+            { id: "aggregates", intent: "Model refunds." },
+          ],
+        },
+      ),
+    }),
+    "src/shared/old.ts": "export {};\n",
+    "src/orders/context.ts": marker("orders"),
+    "src/orders/a.ts": "export {};\n",
+    "src/users/context.ts": marker("users"),
+    "lib/outside.ts": "export {};\n",
+  },
+  (play) => {
+    const { write, commit, run } = play;
+    const nudge = nudges(run);
+    started(play);
+    // It is asked of the shared files once, and of no sector.
+    run("campaigns", "src");
+    run("check", "src");
+    write({ "src/orders/a.ts": "export const a = 1;\n" });
+    nudge("main");
+    commit("orders");
+    // Outside the scope, so nobody's.
+    write({ "lib/outside.ts": null });
+    nudge("main");
+    write({ "src/shared/client.ts": "export {};\n" });
+    nudge("main");
+  },
+);
+
 finish("nudge.json");

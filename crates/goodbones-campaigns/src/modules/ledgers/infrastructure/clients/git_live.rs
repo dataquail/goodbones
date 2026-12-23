@@ -1237,7 +1237,12 @@ mod tests {
         assert_eq!(text("../../media/a.bin"), "pointer\n");
 
         repo.run(&["config", "filter.my.big.smudge", "false"]);
-        assert!(live.materialize(&filtered).is_err());
+        // git's own reason, which names the file and the filter, is not in it (#320).
+        let refused = live.materialize(&filtered).map(|tree| tree.root);
+        assert_eq!(
+            refused.unwrap_err().to_string(),
+            format!("`git archive {filtered}` failed")
+        );
     }
 
     #[cfg(unix)]

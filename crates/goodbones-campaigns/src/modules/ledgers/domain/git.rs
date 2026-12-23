@@ -411,7 +411,10 @@ diff --git a/z.ts b/z.ts
                 "\u{1b}[1mdiff --git a/x b/x",
             ),
         ] {
-            assert_eq!(Diff::parse(text), Err(Unreadable(line.to_owned())));
+            let refused = Diff::parse(text).unwrap_err();
+            assert_eq!(refused, Unreadable(line.to_owned()));
+            let said = format!("cannot read this line of what git printed: {line}");
+            assert_eq!(refused.to_string(), said);
         }
         for nothing in ["", "\n", "* Unmerged path a.ts\n"] {
             assert!(Diff::parse(nothing).unwrap().touched.is_empty());

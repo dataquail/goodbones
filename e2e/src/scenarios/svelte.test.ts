@@ -25,6 +25,23 @@ beforeAll(() => {
       "",
     ].join("\n"),
   );
+  repo.write(
+    "ui/table.svelte",
+    [
+      '<!-- <script>import { secret } from "../server/commented";</script> -->',
+      "<svelte:head>",
+      '  <script>import { secret } from "../server/inert";</script>',
+      "</svelte:head>",
+      '<script lang="ts" generics="Row extends Record<string, unknown>">',
+      '  import { secret } from "../server/secret";',
+      "  let { row }: { row: Row } = $props();",
+      "</script>",
+      "",
+      "<p>{row} {secret}</p>",
+      "",
+    ].join("\n"),
+  );
+  repo.write("ui/table.stories.svelte", '<script>import Table from "./table.svelte";</script>\n');
   repo.write("server/secret.ts", "export const secret = 1;\n");
   repo.writeManifest({
     resolve: { scopes: [repo.profile.scope], unresolved: "error" },
@@ -34,7 +51,7 @@ beforeAll(() => {
           name: "no-orphans",
           message: "Nothing imports this.",
           within: "ui/**",
-          entry: ["ui/index.ts"],
+          entry: ["ui/index.ts", "ui/*.stories.svelte"],
         },
       ],
     },
@@ -64,10 +81,23 @@ describe("a Svelte component", () => {
     const { json } = check(repo, ["ui"]);
 
     expect(
-      json.violations.map((one) => `${one.kind} ${one.file} [${one.ruleName}]`).sort(),
-    ).toEqual([
-      "import ui/badge.svelte [ui/imports]",
-      "structure ui/badge.svelte [ui/*.svelte/requires]",
-    ]);
+      json.violations
+        .filter((one) => one.file === "ui/badge.svelte")
+        .map((one) => `${one.kind} [${one.ruleName}]`)
+        .sort(),
+    ).toEqual(["import [ui/imports]", "structure [ui/*.svelte/requires]"]);
+  });
+
+  // The `>` in its `generics` once ended the tag, and nothing held the file.
+  // What is commented out or in the head is not the component's: neither of
+  // those two modules exists, and an unresolved import is an error here.
+  it("is held by the imports of its own script, whatever its tag says", () => {
+    const { json } = check(repo, ["ui"]);
+
+    expect(
+      json.violations
+        .filter((one) => one.file !== "ui/badge.svelte")
+        .map((one) => `${one.kind} ${one.file} [${one.ruleName}]`),
+    ).toEqual(["import ui/table.svelte [ui/imports]"]);
   });
 });

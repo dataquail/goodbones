@@ -59,7 +59,7 @@ them. oxlint never saw them, because it reads `.gitignore`.
   nothing says so ([#335](https://github.com/dataquail/goodbones/issues/335)). Only git's index
   knows of one.
 - A little JavaScript means something else as TypeScript, and is read as that: `f(a < b, c > (d))`
-  calls `a`. JSX whose only child is a name, `<b>{x}</b>`, can be a cast, and then a call between it
+  calls `a`. JSX whose only child is one word or one name, `<b>word</b>` or `<b>{x}</b>`, can be a cast, and then a call between it
   and a later `/` on the same line is not seen. In 51,855 distinct JavaScript files, those of
   installed packages included, and 119 JSX files, neither order found a fact that the other did not.
 - A file that neither parse accepts, as most Flow with JSX is, is held by its place and name alone

@@ -83,11 +83,12 @@ const holds =
   (said: string): boolean =>
     said.includes(wanted);
 
-// Whether a feed has told of `file` since `edited`. A change that names no file
-// stands for any: the system lost count, as macOS does under load, and the
-// server reads everything again.
+// Whether a feed has told of `file` since `edited`, this many times. A change
+// that names a folder stands for what is in it, `""` being the repository: macOS
+// may say no more of a new file. One that names nothing stands for any: the
+// system lost count. The page reads everything again at each.
 const tellsOf =
-  (file: string, edited: Date) =>
+  (file: string, edited: Date, times: number) =>
   (said: string): boolean =>
     said
       .split("\n\n")
@@ -95,9 +96,12 @@ const tellsOf =
       .slice(0, -1)
       .flatMap((event) => /^event: changed\ndata: (.+)$/mu.exec(event)?.[1] ?? [])
       .map((data) => JSON.parse(data) as ChangeJson)
-      .some(
-        ({ at, files }) => new Date(at) >= edited && (files.length === 0 || files.includes(file)),
-      );
+      .filter(
+        ({ at, files }) =>
+          new Date(at) >= edited &&
+          (files.length === 0 ||
+            files.some((one) => one === "" || one === file || file.startsWith(`${one}/`))),
+      ).length >= times;
 
 describe("browser", { concurrent: false }, () => {
   it("writes the page and its documents as a static export", () => {
@@ -201,8 +205,16 @@ describe("browser", { concurrent: false }, () => {
     await hear(holds("event: hello"));
     const edited = new Date();
     live.write("src/pure/added.ts", exports("added"));
-    await hear(tellsOf("src/pure/added.ts", edited));
-    expect(await filesOf()).toContain("src/pure/added.ts");
+    let found: ReadonlyArray<string> = [];
+
+    // One told of a folder may be of what came before the file was there, and
+    // then another is still to come. If none does, this waits until it times out.
+    for (let times = 1; !found.includes("src/pure/added.ts"); times += 1) {
+      await hear(tellsOf("src/pure/added.ts", edited, times));
+      found = await filesOf();
+    }
+
+    expect(found).toContain("src/pure/added.ts");
   });
 
   // No job runs the root's `browse` script, so this serves what it says: its

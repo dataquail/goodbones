@@ -23,18 +23,19 @@ use crate::svelte::{Candidate, is_svelte_component, script_candidates};
 /// a `.js` does.
 const JAVASCRIPT: [&str; 4] = [".js", ".jsx", ".mjs", ".cjs"];
 
-/// How a file is parsed, and how one that is refused is parsed again. TypeScript has JSX in a
-/// `.tsx` file and none in `.ts`, `.mts`, `.cts` and `.svelte`. The rest is JavaScript, and where
-/// that is refused TypeScript, as every file was read before ADR 5: much of what is written in
-/// Flow parses so. Whether a file is a module is read off the file.
+/// How a file is parsed, and how one that is refused is parsed again. All are TypeScript, with JSX
+/// in a `.tsx` file and without elsewhere. A JavaScript file that is refused so is parsed as
+/// JavaScript with JSX. That comes second, though it is the file's own language: each was read as
+/// TypeScript before ADR 5, and `call<string>(1)` is one to it and two comparisons to JavaScript,
+/// which would not refuse it. Whether a file is a module is read off the file.
 fn source_types_of(file: &str) -> (SourceType, Option<SourceType>) {
     let ts = SourceType::unambiguous().with_typescript(true);
+    let is_javascript = JAVASCRIPT.iter().any(|ending| file.ends_with(ending));
 
-    if JAVASCRIPT.iter().any(|ending| file.ends_with(ending)) {
-        (SourceType::unambiguous().with_jsx(true), Some(ts))
-    } else {
-        (ts.with_jsx(file.ends_with(".tsx")), None)
-    }
+    (
+        ts.with_jsx(file.ends_with(".tsx")),
+        is_javascript.then(|| SourceType::unambiguous().with_jsx(true)),
+    )
 }
 
 /// Parses one text and reads its facts with the spans they came from. A syntax error does not
@@ -226,7 +227,49 @@ mod tests {
                 assert_eq!(read.export_sites.len(), 1);
             }
         }
-        assert!(parses("a.js", "export const a = <b>1</b>;\n"));
         assert!(!parses("a.js", "import { x\n"));
+    }
+
+    fn calls(file: &str, text: &str) -> Vec<String> {
+        let sites = read_text(file, text).member_sites;
+        sites.into_iter().map(|one| one.name).collect()
+    }
+
+    // JavaScript accepts the first two as well, as comparisons that call nothing.
+    #[test]
+    fn a_call_with_type_arguments_in_a_javascript_file_is_a_call() {
+        for (text, name) in [
+            (
+                "import { old } from \"x\";\nexport const f = () => old<string>(1);\n",
+                "old",
+            ),
+            (
+                "import fs from \"node:fs\";\nfs.readFileSync<string>(\"a\");\n",
+                "readFileSync",
+            ),
+            ("old(1);\n", "old"),
+        ] {
+            for ending in [".js", ".jsx", ".mjs", ".cjs"] {
+                let found = calls(&format!("a{ending}"), text);
+                assert_eq!(found, calls("a.ts", text), "{text}");
+                assert!(found.iter().any(|one| one.ends_with(name)), "{found:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn jsx_in_a_javascript_file_is_read() {
+        let text = "import { a } from \"./a.js\";\nexport const V = () => <b id=\"c\">{a()}</b>; // note\nz();\n";
+        for ending in [".js", ".jsx", ".mjs", ".cjs"] {
+            let file = format!("a{ending}");
+            assert!(parses(&file, text), "{file}");
+            let read = read_text(&file, text);
+            assert_eq!(read.edges.len(), 1);
+            assert_eq!(read.export_sites.len(), 1);
+            assert_eq!(calls(&file, text), ["a", "z"]);
+        }
+        // A cast of `{ a }` to TypeScript, and what follows it is read all the same.
+        let text = "export const V = () => <b>{a}</b>; // note\nz();\n";
+        assert_eq!(calls("a.js", text), ["z"]);
     }
 }

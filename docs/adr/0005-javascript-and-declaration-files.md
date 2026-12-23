@@ -40,9 +40,10 @@ them. oxlint never saw them, because it reads `.gitignore`.
 6. **A declaration file gets the answer JavaScript gets.** Its imports are edges, and its interfaces
    and exports are read. An ambient one is imported by nothing, so an `orphans` rule wants it as an
    `entry`. That is documented and not excused by the engine, which cannot tell it from a dead one.
-7. **JavaScript is parsed as JavaScript with JSX,** in all four endings. A file that is refused so
-   is parsed as TypeScript without JSX, as every one was before: a campaign that named `.js` read
-   type annotations and `import type` in one, Flow's among them.
+7. **A JavaScript file is parsed as TypeScript without JSX, as every one was before, and as
+   JavaScript with JSX only where that is refused.** A campaign that named `.js` read annotations,
+   `import type` and `call<string>(1)` in one. The other order would lose the last in silence:
+   JavaScript accepts it, as two comparisons.
 8. **An import resolves as it did, and only one that did not is tried again:** `./x.js` as `x.jsx`
    and `x.d.ts`, `./x.jsx` as `x.tsx` and `x.d.ts`, `./x` as `x.d.ts`, and the module endings with
    theirs. It is a second resolver and not a longer list for the first, which tries a file before a
@@ -57,6 +58,10 @@ them. oxlint never saw them, because it reads `.gitignore`.
 - **A tracked `.js` or `.d.ts` file that a `.gitignore` pattern also matches is left out,** and
   nothing says so ([#335](https://github.com/dataquail/goodbones/issues/335)). Only git's index
   knows of one.
+- A little JavaScript means something else as TypeScript, and is read as that: `f(a < b, c > (d))`
+  calls `a`. JSX whose only child is a name, `<b>{x}</b>`, can be a cast, and then a call between it
+  and a later `/` on the same line is not seen. In 51,855 distinct JavaScript files, those of
+  installed packages included, and 119 JSX files, neither order found a fact that the other did not.
 - A file that neither parse accepts, as most Flow with JSX is, is held by its place and name alone
   ([#332](https://github.com/dataquail/goodbones/issues/332)).
 - `module.exports` is not read as an export, and some `require` forms are no edge

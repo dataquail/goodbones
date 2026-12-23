@@ -48,9 +48,9 @@ walked whatever git says of it.
 **What is not read in a file.**
 
 - One that does not parse is held by its place and its name alone, and nothing says so
-  ([#332](https://github.com/dataquail/goodbones/issues/332)). JSX is read in every JavaScript file.
-  One with type syntax is read as TypeScript without JSX, which takes in much of what is written in
-  Flow.
+  ([#332](https://github.com/dataquail/goodbones/issues/332)). A JavaScript
+  file is read as TypeScript without JSX, which takes in much of what is written in Flow, and as
+  JavaScript with JSX where that does not parse.
 - One that no [`resolve` scope](/goodbones/architecture-rules/enforcement/resolution/) covers has its
   imports unread, and nothing says so
   ([#338](https://github.com/dataquail/goodbones/issues/338)).

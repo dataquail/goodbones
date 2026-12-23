@@ -17,7 +17,7 @@ use crate::modules::manifest::domain::manifest::{
     ClaimedNode, DecodeOptions, Describe, Manifest, ManifestExtension, ResolveScopeSpec,
     UninstalledExtension, decode_manifest, describe_issue,
 };
-use crate::modules::manifest::domain::rules::{Adoption, LoweredRules};
+use crate::modules::manifest::domain::rules::{Adoption, LoweredRules, PatternList};
 use crate::modules::policy::domain::check::ReportPolicy;
 use crate::modules::policy::domain::coverage::CoverageInputs;
 use crate::modules::policy::domain::exports::{
@@ -32,7 +32,7 @@ use crate::modules::policy::domain::imports::{
 use crate::modules::policy::domain::members::{
     CompiledMemberRule, compile_member_rules, member_rules_failing_their_probe,
 };
-use crate::modules::policy::domain::patterns::any_matches;
+use crate::modules::policy::domain::patterns::{any_matches, compile_patterns};
 use crate::modules::policy::domain::structure::{
     CompiledStructure, compile_structure, structure_rules_failing_their_probe,
 };
@@ -40,7 +40,8 @@ use crate::modules::policy::domain::surface::{
     CompiledSurfaceRule, compile_surface_rules, surface_rules_failing_their_probe,
 };
 use crate::ports::{
-    FactExtractor, FileSystem, Language, ModuleReader, ModuleResolver, ResolveScope, ResolvedTarget,
+    FactExtractor, FileSystem, Language, ModuleReader, ModuleResolver, ResolveScope,
+    ResolvedTarget, StatedTarget,
 };
 
 /// A scope, paired with the language it names.
@@ -151,6 +152,19 @@ impl ModuleResolver for RoutingResolver {
                 detail: "no resolve scope in the architecture config matches this file".to_owned(),
             }),
         }
+    }
+
+    fn stated_target(
+        &self,
+        from_file: &str,
+        stated: StatedTarget<'_>,
+    ) -> Result<ResolvedTarget, String> {
+        self.resolvers
+            .iter()
+            .find(|(files, _)| files.test(from_file))
+            .ok_or_else(|| "no resolve scope of the manifest covers the importing file".to_owned())?
+            .1
+            .stated_target(from_file, stated)
     }
 }
 
@@ -320,6 +334,8 @@ pub struct LoadedPolicy<'a> {
     pub config: Manifest,
     pub lowered: LoweredRules,
     pub import_rules: Vec<CompiledImportRule>,
+    /// The files under a node that says `unrestricted: true`.
+    pub unrestricted: Vec<JsRegex>,
     pub export_rules: Vec<CompiledExportRule>,
     pub member_rules: Vec<CompiledMemberRule>,
     pub surface_rules: Vec<CompiledSurfaceRule>,
@@ -669,6 +685,11 @@ fn ignore_unresolved_of(config: &Manifest) -> Result<Vec<JsRegex>, LoadError> {
         .collect()
 }
 
+fn unrestricted_of(rules: &LoweredRules) -> Result<Vec<JsRegex>, LoadError> {
+    let paths = PatternList::Many(rules.unrestricted_paths.clone());
+    Ok(compile_patterns("unrestricted", "path", Some(&paths))?)
+}
+
 /// Anything wrong with the policy — a bad shape, an uncompilable pattern, a rule that cannot
 /// report its own probe, a kind its language cannot produce — is refused.
 pub fn load_policy<'a>(input: &LoadPolicyInput<'_, 'a>) -> Result<LoadedPolicy<'a>, LoadError> {
@@ -789,8 +810,9 @@ pub fn load_policy<'a>(input: &LoadPolicyInput<'_, 'a>) -> Result<LoadedPolicy<'
     Ok(LoadedPolicy {
         repo_root: input.repo_root.to_owned(),
         config,
-        lowered: rules,
         import_rules,
+        unrestricted: unrestricted_of(&rules)?,
+        lowered: rules,
         export_rules,
         member_rules,
         surface_rules,

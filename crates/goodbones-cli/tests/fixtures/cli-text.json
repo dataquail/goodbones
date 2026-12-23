@@ -707,7 +707,7 @@
         ],
         "status": 1,
         "stdout": "",
-        "stderr": "\nunknown command \"frobnicate\". Try: check [--json] | conformance [--json] [--against <manifest>] | baseline | campaigns [status --changed | attest | note | history] | objectives [clear | concede] | coverage | explain <file> | facts <file> [--json] | init | infer | migrate | browse [build]\n",
+        "stderr": "\nunknown command \"frobnicate\". Try: check [--json] | test [<file>...] [--json] | conformance [--json] [--against <manifest>] | baseline | campaigns [status --changed | attest | note | history] | objectives [clear | concede] | coverage | explain <file> | facts <file> [--json] | init | infer | migrate | browse [build]\n",
         "wrote": {}
       },
       {

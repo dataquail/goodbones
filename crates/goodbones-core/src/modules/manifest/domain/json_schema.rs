@@ -299,8 +299,9 @@ pub fn manifest_node_json_schema(families: &[&dyn ManifestExtension]) -> Value {
     )
 }
 
-/// A document this engine prints, which has no `use` and no `include`.
-pub fn output_json_schema(id: &str, title: &str, description: &str, schema: &Schema) -> Value {
+/// A document with no `use` and no `include`: one this engine prints, or a data file that is no
+/// manifest.
+pub fn plain_json_schema(id: &str, title: &str, description: &str, schema: &Schema) -> Value {
     let mut writer = Writer {
         references: false,
         node_fields: &[],

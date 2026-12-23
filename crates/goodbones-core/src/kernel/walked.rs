@@ -1,6 +1,24 @@
 //! What a walk of the repository answers: the values a host's port speaks, which the walker
 //! (`infrastructure::walk`) makes.
 
+/// Folders no policy is written about and no linter visits: a package store, build output, the
+/// VCS and a coverage report are never the architecture.
+const SKIPPED: [&str; 7] = [
+    "node_modules",
+    "build",
+    "dist",
+    ".next",
+    ".git",
+    "storybook-static",
+    "coverage",
+];
+
+/// Whether a path has a folder in it the walk never enters (a package store, build output, the
+/// VCS, a coverage report).
+pub fn is_never_walked(path: &str) -> bool {
+    path.split('/').any(|one| SKIPPED.contains(&one))
+}
+
 /// A folder the walk could not read, in the words Node's `fs` throws with, since that is what
 /// the TypeScript bin prints.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]

@@ -4,6 +4,7 @@
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Verb {
     Check,
+    Test,
     Conformance,
     Baseline,
     Campaigns,
@@ -19,8 +20,9 @@ pub(crate) enum Verb {
 
 impl Verb {
     /// Every verb, in the order the help lists them.
-    pub(crate) const ALL: [Self; 12] = [
+    pub(crate) const ALL: [Self; 13] = [
         Self::Check,
+        Self::Test,
         Self::Conformance,
         Self::Baseline,
         Self::Campaigns,
@@ -37,6 +39,7 @@ impl Verb {
     pub(crate) fn name(self) -> &'static str {
         match self {
             Self::Check => "check",
+            Self::Test => "test",
             Self::Conformance => "conformance",
             Self::Baseline => "baseline",
             Self::Campaigns => "campaigns",
@@ -64,7 +67,8 @@ impl Verb {
             | Self::Campaigns
             | Self::Objectives
             | Self::Explain => true,
-            Self::Coverage
+            Self::Test
+            | Self::Coverage
             | Self::Facts
             | Self::Init
             | Self::Infer

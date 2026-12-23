@@ -251,6 +251,7 @@ children:
           message: "A renderer names what a verb answered, and no adapter."
           allow:
             - "@core/kernel/**"
+            - "@core/modules/expectations/**"
             - "@core/modules/manifest/domain/**"
             - "@core/modules/policy/domain/**"
             - "@core/modules/policy/use_cases/**"

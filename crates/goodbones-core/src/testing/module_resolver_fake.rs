@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 
 use crate::kernel::errors::ImportUnresolved;
-use crate::ports::{DependencyKind, ModuleResolver, ResolvedTarget};
+use crate::ports::{DependencyKind, ModuleResolver, ResolvedTarget, StatedTarget};
 
 /// Keyed by specifier alone: a test states the edges it is about, never the resolution
 /// algorithm. A specifier not staged does not resolve.
@@ -45,6 +45,22 @@ impl ModuleResolver for ModuleResolverFake {
                 specifier: specifier.to_owned(),
                 detail: "not staged in the fake".to_owned(),
             })
+    }
+
+    fn stated_target(
+        &self,
+        _from_file: &str,
+        stated: StatedTarget<'_>,
+    ) -> Result<ResolvedTarget, String> {
+        match stated {
+            StatedTarget::File(path) => Ok(target_of_path(path)),
+            StatedTarget::External { package, path } => Ok(target_of_path(&format!(
+                "node_modules/{package}/{}",
+                path.unwrap_or("index.js")
+            ))),
+            StatedTarget::Builtin(name) if name.starts_with("node:") => Ok(target_of_path(name)),
+            StatedTarget::Builtin(name) => Err(format!("`{name}` is no builtin")),
+        }
     }
 }
 

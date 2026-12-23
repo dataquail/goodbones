@@ -4,10 +4,10 @@
 use std::rc::Rc;
 
 use goodbones_core::kernel::errors::ImportUnresolved;
-use goodbones_core::ports::{DependencyKind, ModuleResolver, ResolvedTarget};
+use goodbones_core::ports::{DependencyKind, ModuleResolver, ResolvedTarget, StatedTarget};
 
 use crate::modules::workspace::domain::workspace_index::{
-    BUILTIN_CRATES, CrateId, DependencyTarget, ModKind, ModTree, WorkspaceIndex,
+    BUILTIN_CRATES, Crate, CrateId, DependencyTarget, ModKind, ModTree, WorkspaceIndex,
 };
 
 /// The crates the compiler ships besides those every target's extern prelude holds.
@@ -24,6 +24,10 @@ impl RustModuleResolver {
     pub fn new(index: Rc<WorkspaceIndex>) -> Self {
         Self { index }
     }
+}
+
+fn is_shipped(name: &str) -> bool {
+    BUILTIN_CRATES.contains(&name) || SHIPPED.contains(&name)
 }
 
 fn is_identifier(segment: &str) -> bool {
@@ -119,7 +123,106 @@ impl RustModuleResolver {
     }
 }
 
+/// Where in this repository an import of a crate lands.
+fn is_here(package: &str, krate: &Crate) -> String {
+    let Some(file) = krate.lib().map(|lib| &lib.root) else {
+        return format!(
+            "`{package}` is a crate of this repository with no library, so no import can name it. Write the path of the file that was meant as `to`."
+        );
+    };
+    format!(
+        "`{package}` is a crate of this repository, so an import of it resolves to a file. Write `to: {file}`, or the module's own file."
+    )
+}
+
+impl RustModuleResolver {
+    /// A package as the resolver names it, which is as its `Cargo.toml` does, or why it names no
+    /// such package.
+    fn stated_package(&self, from_file: &str, package: &str) -> Result<(), String> {
+        if BUILTIN_CRATES.contains(&package) {
+            return Err(format!(
+                "`{package}` comes with the compiler. Write `{{ builtin: {package} }}`."
+            ));
+        }
+        if package.is_empty() || package.contains(['/', ':', '.']) {
+            return Err(format!(
+                "`{package}` is not a package's name, as its Cargo.toml has it."
+            ));
+        }
+        let name = package.replace('-', "_");
+        let every = || self.index.crates.iter();
+        let found = self.crate_named(from_file, &name).or_else(|| {
+            // The package of a library with another name, or a dependency under a name of its
+            // own: neither is what the resolver calls it.
+            every()
+                .position(|krate| krate.package == package)
+                .map(DependencyTarget::InRepository)
+                .or_else(|| {
+                    every()
+                        .flat_map(|krate| &krate.dependencies)
+                        .find(|one| one.name == name)
+                        .map(|one| one.target.clone())
+                })
+        });
+        match found {
+            Some(DependencyTarget::InRepository(id)) => Err(self.index.krate(id).map_or_else(
+                || format!("`{package}` is a crate of this repository"),
+                |krate| is_here(package, krate),
+            )),
+            Some(DependencyTarget::Foreign(called)) if called != package => Err(format!(
+                "the package is `{called}` in its Cargo.toml, and to the rules. Write `{{ external: {called} }}`."
+            )),
+            None if SHIPPED.contains(&package) => Err(format!(
+                "`{package}` comes with the compiler. Write `{{ builtin: {package} }}`."
+            )),
+            // One it takes, or one nothing depends on yet, which is what a refusal is often about.
+            Some(DependencyTarget::Foreign(_)) | None => Ok(()),
+        }
+    }
+}
+
 impl ModuleResolver for RustModuleResolver {
+    /// A package is its name alone, since a path into another crate stops at the crate.
+    fn stated_target(
+        &self,
+        from_file: &str,
+        stated: StatedTarget<'_>,
+    ) -> Result<ResolvedTarget, String> {
+        let target = |path: &str, kind, package| {
+            Ok(ResolvedTarget {
+                path: path.to_owned(),
+                kind,
+                package,
+            })
+        };
+        match stated {
+            StatedTarget::File(path) => target(path, DependencyKind::Local, None),
+            StatedTarget::External { path: Some(_), .. } => Err(
+                "a Rust import of a package resolves to the package, and to no file in it. Drop `path`."
+                    .to_owned(),
+            ),
+            StatedTarget::External {
+                package,
+                path: None,
+            } => {
+                self.stated_package(from_file, package)?;
+                target(package, DependencyKind::External, Some(package.to_owned()))
+            }
+            StatedTarget::Builtin(name) if is_shipped(name) => {
+                target(name, DependencyKind::Builtin, None)
+            }
+            StatedTarget::Builtin(name) => Err(format!(
+                "`{name}` is no crate the compiler ships: {}.",
+                BUILTIN_CRATES
+                    .iter()
+                    .chain(&SHIPPED)
+                    .copied()
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            )),
+        }
+    }
+
     fn resolve(
         &self,
         from_file: &str,
@@ -202,5 +305,104 @@ impl ModuleResolver for RustModuleResolver {
                 format!("no package the workspace index reads depends on a crate named `{first}`"),
             )),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use goodbones_core::ports::{DependencyKind, ModuleResolver, ResolvedTarget, StatedTarget};
+    use goodbones_core::testing::FileSystemFake;
+
+    use super::{Rc, RustModuleResolver};
+    use crate::modules::workspace::use_cases::read_workspace_index::read_workspace_index_use_case;
+
+    const ROOT: &str = r#"
+[workspace]
+members = ["a", "b", "c"]
+"#;
+    const A: &str = r#"
+[package]
+name = "a"
+[dependencies]
+my-b = { path = "../b" }
+proc-macro2 = "1"
+short = { package = "a-long-name", version = "1" }
+"#;
+    const B: &str = r#"
+[package]
+name = "my-b"
+[lib]
+name = "bee"
+"#;
+
+    fn stated(stated: StatedTarget<'_>) -> Result<ResolvedTarget, String> {
+        let fs = FileSystemFake::new(
+            Vec::<String>::new(),
+            &[
+                ("Cargo.toml", ROOT),
+                ("a/Cargo.toml", A),
+                ("a/src/lib.rs", ""),
+                ("b/Cargo.toml", B),
+                ("b/src/lib.rs", ""),
+                (
+                    "c/Cargo.toml",
+                    "[package]\nname = \"tool\"\nversion = \"0.0.0\"\n",
+                ),
+                ("c/src/main.rs", ""),
+            ],
+        );
+        let index = read_workspace_index_use_case(&fs, "Cargo.toml").unwrap();
+        RustModuleResolver::new(Rc::new(index)).stated_target("a/src/new.rs", stated)
+    }
+
+    fn package(package: &str) -> Result<ResolvedTarget, String> {
+        stated(StatedTarget::External {
+            package,
+            path: None,
+        })
+    }
+
+    #[test]
+    fn a_package_is_its_name_and_a_builtin_its_crate() {
+        // One the crate takes, and one nothing takes yet.
+        for name in ["proc-macro2", "serde_json"] {
+            let target = package(name).unwrap();
+            assert_eq!(target.path, name);
+            assert_eq!(target.kind, DependencyKind::External);
+            assert_eq!(target.package.as_deref(), Some(name));
+        }
+        for name in ["std", "core", "alloc", "proc_macro", "test"] {
+            let target = stated(StatedTarget::Builtin(name)).unwrap();
+            assert_eq!(
+                (target.path.as_str(), target.kind),
+                (name, DependencyKind::Builtin)
+            );
+        }
+        let file = stated(StatedTarget::File("crates/a/src/lib.rs")).unwrap();
+        assert_eq!(file.kind, DependencyKind::Local);
+    }
+
+    #[test]
+    fn what_no_rust_import_resolves_to_is_refused_with_what_was_meant() {
+        for (name, said) in [
+            ("std", "`{ builtin: std }`"),
+            ("test", "`{ builtin: test }`"),
+            // By its package's name, and by its library's.
+            ("my-b", "`to: b/src/lib.rs`"),
+            ("bee", "`to: b/src/lib.rs`"),
+            ("tool", "Write the path of the file that was meant"),
+            ("proc_macro2", "`{ external: proc-macro2 }`"),
+            ("short", "`{ external: a-long-name }`"),
+            ("serde::de", "is not a package's name"),
+        ] {
+            let refused = package(name).unwrap_err();
+            assert!(refused.contains(said), "{name}: {refused}");
+        }
+        let into = StatedTarget::External {
+            package: "serde",
+            path: Some("src/de.rs"),
+        };
+        assert!(stated(into).unwrap_err().contains("Drop `path`"));
+        assert!(stated(StatedTarget::Builtin("node:fs")).is_err());
     }
 }

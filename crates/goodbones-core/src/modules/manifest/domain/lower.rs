@@ -34,6 +34,11 @@ pub const ANY_FILE: &str = "^.*$";
 /// The `from` side of a rule that applies to every file.
 const EVERY_FILE: &str = "";
 
+/// Whether a rule's `from` pattern, by its source, selects every file: a root rule's, or `**`.
+pub fn selects_every_file(source: &str) -> bool {
+    source == EVERY_FILE || source == ANY_FILE
+}
+
 const DEFAULT_IMPORTS_MESSAGE: &str = "This import is not on this folder's allowlist.";
 
 /// What lowering needs to know about a language: its id and what a source file of it is called.
@@ -1010,9 +1015,6 @@ impl Lowering<'_> {
         if node.partial == Some(true) {
             self.rules.adoption.partial.push(name.to_owned());
         }
-        if node.imports.as_ref().and_then(|one| one.unrestricted) == Some(true) {
-            self.rules.adoption.unrestricted.push(name.to_owned());
-        }
         let Placement {
             glob: joined_glob,
             source: path_source,
@@ -1058,6 +1060,14 @@ impl Lowering<'_> {
 
         let is_folder = is_folder_key(key) || node.children.is_some();
         let self_pattern = anchored(&path_source);
+        if node.imports.as_ref().and_then(|one| one.unrestricted) == Some(true) {
+            self.rules.adoption.unrestricted.push(name.to_owned());
+            self.rules.unrestricted_paths.push(if is_folder {
+                prefixed(&format!("{path_source}/"))
+            } else {
+                self_pattern.clone()
+            });
+        }
 
         if let Some(naming) = frame.naming.clone() {
             let declared_here: Vec<&String> = compiled_captures

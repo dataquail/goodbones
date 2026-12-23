@@ -69,10 +69,19 @@ fn is_module_manifest(config_path: &str) -> bool {
     [".mjs", ".js", ".cjs"].contains(&paths::extension(config_path).as_str())
 }
 
-/// Reads one data file through the port.
+/// Reads one of the manifest's data files through the port.
 pub fn parse_data_file(
     fs: &dyn FileSystem,
     config_path: &str,
+) -> Result<SourceDocument, LoadError> {
+    parse_data_file_as(fs, config_path, "the manifest")
+}
+
+/// Reads one data file through the port. `what` is the file as its refusal names it.
+pub fn parse_data_file_as(
+    fs: &dyn FileSystem,
+    config_path: &str,
+    what: &str,
 ) -> Result<SourceDocument, LoadError> {
     let text = fs.read_text(config_path).map_err(|error| {
         LoadError::Config(ConfigInvalid {
@@ -99,7 +108,7 @@ pub fn parse_data_file(
                 .collect();
             Err(LoadError::Config(ConfigInvalid {
                 config_path: config_path.to_owned(),
-                detail: format!("the manifest does not parse:\n{}", lines.join("\n")),
+                detail: format!("{what} does not parse:\n{}", lines.join("\n")),
             }))
         }
     }

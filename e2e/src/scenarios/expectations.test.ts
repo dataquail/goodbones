@@ -1,0 +1,240 @@
+import { afterAll, describe, expect, it } from "vitest";
+import { stringify as toYaml } from "yaml";
+
+import { cli } from "../cli.js";
+import { type Profile, rust, typescript } from "../profile.js";
+import { createRepo } from "../repo.js";
+
+// `goodbones test`: what a policy's author expects of it, judged by its own
+// rules. No source file named here exists, so each fixture is a manifest and a
+// file of expectations.
+
+type TestJson = {
+  readonly files: ReadonlyArray<string>;
+  readonly total: number;
+  readonly failed: number;
+  readonly expectations: ReadonlyArray<{
+    readonly file: string;
+    readonly line: number;
+    readonly family: "imports" | "graph";
+    readonly name: string;
+    readonly expected: "allowed" | "refused";
+    readonly by: string | null;
+    readonly actual: "allowed" | "refused";
+    readonly holds: boolean;
+    readonly refusedBy: ReadonlyArray<{ readonly ruleName: string }>;
+    readonly selectedBy: ReadonlyArray<string>;
+    readonly vacuous: boolean;
+  }>;
+};
+
+const FILE = "architecture.test.yaml";
+
+const manifestOf = (
+  profile: Profile,
+  // What the domain may import.
+  allow: ReadonlyArray<string>,
+): Readonly<Record<string, unknown>> => ({
+  aliases: { "@": "src" },
+  resolve: { scopes: [profile.scope] },
+  exports: [
+    {
+      name: "make-is-the-roots",
+      message: "Only the root builds one.",
+      module: "src/infra/**",
+      symbols: ["make"],
+      except: ["src/root/**"],
+    },
+  ],
+  graph: {
+    cycles: [{ name: "no-cycles", message: "These import each other.", within: "src/**" }],
+    reach: [
+      {
+        name: "domain-reaches-no-infra",
+        message: "The domain reaches an adapter.",
+        from: "src/domain/**",
+        to: "src/infra/**",
+      },
+    ],
+  },
+  tree: {
+    "src/domain/": {
+      layout: "open",
+      imports: { message: "The domain names itself.", allow, external: ["granted"] },
+    },
+  },
+});
+
+describe.each([typescript, rust])("expectations under a $language scope", (profile) => {
+  const at = (file: string): string => `${file}${profile.extension}`;
+  const model = at("src/domain/model");
+  const port = at("src/domain/port");
+  const store = at("src/infra/store");
+
+  const expectations = {
+    imports: [
+      {
+        name: "a domain naming an adapter",
+        from: model,
+        to: store,
+        expect: "refused",
+        by: "src-domain/imports",
+      },
+      { name: "a domain naming its port", from: model, to: port, expect: "allowed" },
+      {
+        name: "a domain naming a granted package",
+        from: model,
+        to: { external: "granted" },
+        expect: "allowed",
+      },
+      {
+        name: "a domain naming another package",
+        from: model,
+        to: { external: "other" },
+        expect: "refused",
+        by: "src-domain/imports",
+      },
+      {
+        name: "an app building an adapter",
+        from: at("src/app/run"),
+        to: store,
+        symbol: "make",
+        expect: "refused",
+        by: "make-is-the-roots",
+      },
+      {
+        name: "the root building an adapter",
+        from: at("src/root/main"),
+        to: store,
+        symbol: "make",
+        expect: "allowed",
+      },
+    ],
+    graph: [
+      {
+        name: "a domain reaching an adapter through its port",
+        edges: { [model]: [port], [port]: [store] },
+        expect: "refused",
+        by: "domain-reaches-no-infra",
+      },
+      { name: "an adapter naming a port", edges: { [store]: [port] }, expect: "allowed" },
+    ],
+  };
+
+  const repo = createRepo({ profile, manifest: manifestOf(profile, ["src/domain/**"]) });
+  afterAll(repo.dispose);
+
+  const run = (): { readonly code: number; readonly json: TestJson } => {
+    const { code, stdout } = cli(repo, ["test", "--json"]);
+
+    return { code, json: JSON.parse(stdout) as TestJson };
+  };
+
+  it("fails where there is no file, and where the file states nothing", () => {
+    const missing = cli(repo, ["test"]);
+
+    expect(missing.code).toBe(1);
+    expect(missing.stderr).toContain(FILE);
+
+    repo.write(FILE, "imports: []\n");
+    const empty = cli(repo, ["test"]);
+
+    expect(empty.code).toBe(1);
+    expect(empty.stdout).toBe("");
+  });
+
+  it("passes a policy that says what is expected", () => {
+    repo.write(FILE, toYaml(expectations));
+    const { code, json } = run();
+
+    expect(json.expectations.filter((one) => !one.holds)).toEqual([]);
+    expect(json).toMatchObject({ files: [FILE], total: 8, failed: 0 });
+    expect(code).toBe(0);
+    expect(cli(repo, ["test", FILE]).code).toBe(0);
+  });
+
+  it("fails a loosened rule, and names the expectation where it is written", () => {
+    repo.writeManifest(manifestOf(profile, ["src/domain/**", "src/infra/**"]));
+    const { code, json } = run();
+    const failed = json.expectations.filter((one) => !one.holds);
+
+    expect(code).toBe(1);
+    expect(json.failed).toBe(1);
+    expect(failed).toMatchObject([
+      {
+        file: FILE,
+        line: 2,
+        name: "a domain naming an adapter",
+        expected: "refused",
+        actual: "allowed",
+        refusedBy: [],
+        selectedBy: ["src-domain/imports"],
+      },
+    ]);
+    expect(cli(repo, ["test"]).stdout).toContain("a domain naming an adapter");
+  });
+
+  it("fails a refusal that another rule made", () => {
+    const [first] = expectations.imports;
+    repo.writeManifest(manifestOf(profile, ["src/domain/**"]));
+    repo.write(FILE, toYaml({ imports: [{ ...first, by: "make-is-the-roots" }] }));
+    const { code, json } = run();
+
+    expect(code).toBe(1);
+    expect(json.expectations[0]).toMatchObject({ actual: "refused", holds: false });
+    expect(json.expectations[0]?.refusedBy.map((one) => one.ruleName)).toEqual([
+      "src-domain/imports",
+    ]);
+  });
+
+  it("fails an allowed that no rule had a say in, as a misspelled path has", () => {
+    const misspelled = at("src/domian/model");
+
+    repo.write(
+      FILE,
+      toYaml({
+        imports: [{ name: "an import", from: misspelled, to: store, expect: "allowed" }],
+        // The cycles rule names every file of `src/`, so the folder is misspelled at the top.
+        graph: [
+          { name: "a shape", edges: { [at("scr/domain/model")]: [store] }, expect: "allowed" },
+          {
+            name: "no cycle",
+            edges: { [model]: [port, at("src/domain/other")] },
+            expect: "allowed",
+          },
+        ],
+      }),
+    );
+    const { code, json } = run();
+
+    expect(code).toBe(1);
+    expect(json.expectations).toMatchObject([
+      { name: "an import", actual: "allowed", vacuous: true, holds: false },
+      { name: "a shape", actual: "allowed", vacuous: true, holds: false },
+      { name: "no cycle", actual: "allowed", vacuous: false, holds: true },
+    ]);
+  });
+
+  it.each([
+    ["a bare package", { from: model, to: "granted" }, '{ external: "granted" }'],
+    ["an alias", { from: model, to: at("@/infra/store") }, store],
+    ["a folder never walked", { from: at("src/domain/build/model"), to: store }, "never enters"],
+    ["an unknown builtin", { from: model, to: { builtin: "node:cyrpto" } }, "node:cyrpto"],
+  ])("refuses %s, and says what to write", (_, edge, said) => {
+    repo.write(FILE, toYaml({ imports: [{ name: "n", ...edge, expect: "refused" }] }));
+    const refused = cli(repo, ["test"]);
+
+    expect(refused.code).toBe(1);
+    expect(refused.stdout).toBe("");
+    expect(refused.stderr).toContain(`${FILE}:`);
+    expect(refused.stderr).toContain(said);
+  });
+
+  it("names the line of a key it does not know", () => {
+    repo.write(FILE, `imports:\n  - name: n\n    form: ${model}\n`);
+    const refused = cli(repo, ["test"]);
+
+    expect(refused.code).toBe(1);
+    expect(refused.stderr).toContain(`${FILE}:3:5`);
+  });
+});

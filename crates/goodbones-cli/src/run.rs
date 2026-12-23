@@ -31,6 +31,7 @@ use crate::use_cases::campaign_verbs::CampaignVerbs;
 use crate::use_cases::{
     self,
     infer::{PolicyLoads, parse_infer_flags},
+    test_policy::TEST_USAGE,
 };
 use goodbones_core::modules::policy::use_cases::explain_file::explain_file_use_case;
 
@@ -99,6 +100,26 @@ fn browse(host: &Host<'_>, rest: &[String]) -> Result<(), CliFailure> {
     }
 }
 
+/// `test`: the policy held to its author's expectations. It walks nothing and reads no source.
+fn test(host: &Host<'_>, rest: &[String]) -> Result<(), CliFailure> {
+    let (flags, files): (Vec<String>, Vec<String>) =
+        rest.iter().cloned().partition(|one| one.starts_with('-'));
+    if let Some(other) = flags.iter().find(|one| *one != "--json") {
+        return Err(CliFailure::new(format!(
+            "test does not take {other}. Try: {TEST_USAGE}"
+        )));
+    }
+    let read = load_policy_from_file(host, host.config.as_deref())?;
+    for notice in &read.policy.notices {
+        host.terminal.err(&format!("deprecated: {notice}"));
+    }
+    let tested =
+        use_cases::test_policy_use_case(&read.policy, host.file_system, &read.config_path, &files)?;
+    let (printed, failure) = interface::test_policy::render(&tested, !flags.is_empty());
+    host.terminal.out(&printed);
+    failure.map_or(Ok(()), Err)
+}
+
 /// `run(repoRoot, argv, configFilename)`.
 #[expect(
     clippy::too_many_lines,
@@ -138,6 +159,7 @@ pub(crate) fn run(host: &Host<'_>, argv: &[String]) -> Result<(), CliFailure> {
         Verb::Infer => return infer(host, rest),
         // It has flags of its own, and reads the manifest as text beside the policy.
         Verb::Browse => return browse(host, rest),
+        Verb::Test => return test(host, rest),
         Verb::Check
         | Verb::Conformance
         | Verb::Baseline
@@ -305,6 +327,6 @@ pub(crate) fn run(host: &Host<'_>, argv: &[String]) -> Result<(), CliFailure> {
             Ok(())
         }
         // Answered above, before a policy was read.
-        Verb::Init | Verb::Infer | Verb::Migrate | Verb::Browse => Ok(()),
+        Verb::Test | Verb::Init | Verb::Infer | Verb::Migrate | Verb::Browse => Ok(()),
     }
 }

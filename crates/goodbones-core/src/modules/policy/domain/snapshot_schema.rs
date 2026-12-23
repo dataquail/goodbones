@@ -6,7 +6,7 @@
 use serde_json::Value;
 
 use crate::kernel::violation::ViolationKind;
-use crate::modules::manifest::domain::json_schema::output_json_schema;
+use crate::modules::manifest::domain::json_schema::plain_json_schema;
 use crate::modules::manifest::domain::schema::{Schema, described, optional, required};
 use crate::modules::policy::domain::report::SNAPSHOT_VERSION;
 
@@ -18,7 +18,7 @@ pub const SNAPSHOT_SCHEMA_ID: &str =
 
 /// The document at [`SNAPSHOT_SCHEMA_ID`].
 pub fn snapshot_json_schema() -> Value {
-    output_json_schema(
+    plain_json_schema(
         SNAPSHOT_SCHEMA_ID,
         "Conformance snapshot",
         "How far a repository's tree is from its architecture manifest, as `goodbones conformance --json` reports it. See https://dataquail.github.io/goodbones/architecture-rules/enforcement/conformance/.",

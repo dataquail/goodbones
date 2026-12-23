@@ -325,6 +325,10 @@ pub struct LoweredRules {
     pub graph: GraphConfig,
     pub adoption: Adoption,
     pub structure: StructureConfig,
+    /// The paths of the nodes that say `unrestricted: true`, which lower to no rule. Not part of
+    /// the rules as they are written out.
+    #[serde(skip)]
+    pub unrestricted_paths: Vec<String>,
     /// What lowering refuses, as sentences, made a `ConfigInvalid` by the loader.
     pub refusals: Vec<String>,
 }

@@ -1,0 +1,174 @@
+# yaml-language-server: $schema=../schema/architecture-test.schema.json
+#
+# What `crates/architecture.yaml` is expected to allow and to refuse, judged by its own rules:
+#
+#   pnpm run test:architecture:rust
+#
+# No file named here has to exist. A refusal names its rule, so that one for another reason fails,
+# and stands beside the nearest import that is legal.
+
+imports:
+  # The crates.
+  - name: the core naming a pack
+    from: crates/goodbones-core/src/modules/policy/load.rs
+    to: crates/goodbones-rust/src/lib.rs
+    expect: refused
+    by: crates/goodbones-core/src/modules/policy/load.rs/imports
+  - name: the CLI's composition naming a pack
+    from: crates/goodbones-cli/src/composition.rs
+    to: crates/goodbones-rust/src/lib.rs
+    expect: allowed
+  - name: the CLI's dispatcher naming a pack
+    from: crates/goodbones-cli/src/run.rs
+    to: crates/goodbones-rust/src/lib.rs
+    expect: refused
+    by: crates/goodbones-cli/src/run.rs/imports
+  - name: a pack naming the campaigns
+    from: crates/goodbones-typescript/src/lib.rs
+    to: crates/goodbones-campaigns/src/lib.rs
+    expect: refused
+    by: crates/goodbones-typescript/src/lib.rs/imports
+  - name: a pack naming the core's ports
+    from: crates/goodbones-typescript/src/lib.rs
+    to: crates/goodbones-core/src/ports/mod.rs
+    expect: allowed
+  - name: the server naming the browser
+    from: crates/goodbones-lsp/src/server.rs
+    to: crates/goodbones-browse/src/lib.rs
+    expect: refused
+    by: crates/goodbones-lsp/src/server.rs/imports
+
+  # The tiers.
+  - name: the kernel naming a module
+    from: crates/goodbones-core/src/kernel/paths.rs
+    to: crates/goodbones-core/src/modules/policy/domain/graph.rs
+    expect: refused
+    by: crates/goodbones-core/src/kernel/imports
+  - name: a domain naming the kernel
+    from: crates/goodbones-core/src/modules/policy/domain/graph.rs
+    to: crates/goodbones-core/src/kernel/paths.rs
+    expect: allowed
+  - name: a domain naming its module's adapter
+    from: crates/goodbones-core/src/modules/baseline/domain/baseline.rs
+    to: crates/goodbones-core/src/modules/baseline/infrastructure/baseline_repository_live.rs
+    expect: refused
+    by: crates/goodbones-core/src/modules/baseline/domain/imports
+  - name: a domain naming its module's use-case
+    from: crates/goodbones-core/src/modules/baseline/domain/baseline.rs
+    to: crates/goodbones-core/src/modules/baseline/use_cases/write_baseline.rs
+    expect: refused
+    by: crates/goodbones-core/src/modules/baseline/domain/imports
+  - name: a use-case naming another
+    from: crates/goodbones-core/src/modules/policy/use_cases/evaluate_file.rs
+    to: crates/goodbones-core/src/modules/policy/use_cases/evaluate_tree.rs
+    expect: refused
+    by: crates/goodbones-core/src/modules/policy/use_cases/imports
+  - name: a use-case naming its module's domain
+    from: crates/goodbones-core/src/modules/policy/use_cases/evaluate_file.rs
+    to: crates/goodbones-core/src/modules/policy/domain/imports.rs
+    expect: allowed
+  - name: a verb's use-case naming a renderer
+    from: crates/goodbones-cli/src/use_cases/check.rs
+    to: crates/goodbones-cli/src/interface/check.rs
+    expect: refused
+    by: crates/goodbones-cli/src/use_cases/imports
+  - name: a renderer naming a verb's use-case
+    from: crates/goodbones-cli/src/interface/check.rs
+    to: crates/goodbones-cli/src/use_cases/check.rs
+    expect: allowed
+
+  # What a tier takes from outside.
+  - name: the core's domain naming a parser
+    from: crates/goodbones-core/src/modules/policy/domain/graph.rs
+    to: { external: oxc_parser }
+    expect: refused
+    by: crates/goodbones-core/src/modules/policy/domain/imports
+  - name: the TypeScript extractor naming its parser
+    from: crates/goodbones-typescript/src/extract/mod.rs
+    to: { external: oxc_parser }
+    expect: allowed
+  - name: the TypeScript resolver naming the parser
+    from: crates/goodbones-typescript/src/resolve/mod.rs
+    to: { external: oxc_parser }
+    expect: refused
+    by: crates/goodbones-typescript/src/resolve/imports
+
+  # The process, behind a port.
+  - name: a domain naming std::fs
+    from: crates/goodbones-core/src/modules/policy/domain/graph.rs
+    to: { builtin: std }
+    symbol: fs
+    expect: refused
+    by: the-process-is-behind-a-port
+  - name: a domain naming std::collections
+    from: crates/goodbones-core/src/modules/policy/domain/graph.rs
+    to: { builtin: std }
+    symbol: collections
+    expect: allowed
+  - name: a live adapter naming std::fs
+    from: crates/goodbones-core/src/infrastructure/file_system_live.rs
+    to: { builtin: std }
+    symbol: fs
+    expect: allowed
+  - name: a use-case naming std::process
+    from: crates/goodbones-cli/src/use_cases/check.rs
+    to: { builtin: std }
+    symbol: process
+    expect: refused
+    by: the-process-is-behind-a-port
+  - name: a glob over std, even in an adapter
+    from: crates/goodbones-core/src/infrastructure/file_system_live.rs
+    to: { builtin: std }
+    symbol: "*"
+    kind: namespace
+    expect: refused
+    by: std-is-named
+
+graph:
+  - name: two files that import each other
+    edges:
+      crates/goodbones-core/src/kernel/a.rs: [crates/goodbones-core/src/kernel/b.rs]
+      crates/goodbones-core/src/kernel/b.rs: [crates/goodbones-core/src/kernel/a.rs]
+    expect: refused
+    by: no-cycles
+  - name: a file no module declares
+    files: [crates/goodbones-core/src/kernel/stray.rs]
+    expect: refused
+    by: no-dead-modules
+  - name: a crate root, which nothing imports
+    files: [crates/goodbones-core/src/lib.rs]
+    expect: allowed
+  - name: a domain that reaches an adapter through a sibling
+    edges:
+      crates/goodbones-core/src/modules/baseline/domain/baseline.rs:
+        - crates/goodbones-core/src/modules/baseline/domain/ports.rs
+      crates/goodbones-core/src/modules/baseline/domain/ports.rs:
+        - crates/goodbones-core/src/modules/baseline/infrastructure/baseline_repository_live.rs
+    expect: refused
+    by: domains-reach-no-adapter
+  - name: a use-case that reaches the walker through the domain
+    edges:
+      crates/goodbones-core/src/modules/policy/use_cases/evaluate_tree.rs:
+        - crates/goodbones-core/src/modules/policy/domain/collect.rs
+      crates/goodbones-core/src/modules/policy/domain/collect.rs:
+        - crates/goodbones-core/src/infrastructure/walk.rs
+    expect: refused
+    by: use-cases-reach-no-adapter
+  - name: the bin reaching the server
+    edges:
+      crates/goodbones-cli/src/run.rs: [crates/goodbones-cli/src/composition.rs]
+      crates/goodbones-cli/src/composition.rs: [crates/goodbones-lsp/src/composition.rs]
+    expect: refused
+    by: hosts-never-reach-each-other
+  - name: the campaigns reaching a pack
+    edges:
+      crates/goodbones-campaigns/src/load/extension.rs: [crates/goodbones-rust/src/lib.rs]
+    expect: refused
+    by: campaigns-reach-the-core-and-js
+  - name: the campaigns' tests, which are the only route to a pack
+    edges:
+      crates/goodbones-campaigns/src/modules/ledgers/use_cases/mod.rs:
+        - crates/goodbones-campaigns/src/modules/ledgers/use_cases/tests.rs
+      crates/goodbones-campaigns/src/modules/ledgers/use_cases/tests.rs:
+        - crates/goodbones-rust/src/lib.rs
+    expect: allowed

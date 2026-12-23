@@ -5,6 +5,9 @@
 use std::path::{Path, PathBuf};
 
 use goodbones_campaigns::load::extension::CampaignsExtension;
+use goodbones_core::modules::expectations::domain::expectations::{
+    EXPECTATIONS_SCHEMA_ID, expectations_json_schema,
+};
 use goodbones_core::modules::manifest::domain::json_schema::{
     MANIFEST_NODE_SCHEMA_ID, MANIFEST_SCHEMA_ID, manifest_json_schema, manifest_node_json_schema,
 };
@@ -21,6 +24,7 @@ use crate::composition::families;
 const MANIFEST: &str = "architecture.schema.json";
 const NODE: &str = "architecture-node.schema.json";
 const CONFORMANCE: &str = "conformance.schema.json";
+const EXPECTATIONS: &str = "architecture-test.schema.json";
 
 fn root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
@@ -30,8 +34,8 @@ fn read(at: &Path) -> String {
     std::fs::read_to_string(at).unwrap_or_else(|error| panic!("{}: {error}", at.display()))
 }
 
-/// The three documents, as the codecs of this build write them.
-fn generated() -> [(&'static str, Value); 3] {
+/// The documents, as the codecs of this build write them.
+fn generated() -> [(&'static str, Value); 4] {
     let campaigns = CampaignsExtension::new();
     let families: Vec<&dyn ManifestExtension> = families(&campaigns)
         .into_iter()
@@ -41,6 +45,7 @@ fn generated() -> [(&'static str, Value); 3] {
         (MANIFEST, manifest_json_schema(&families)),
         (NODE, manifest_node_json_schema(&families)),
         (CONFORMANCE, snapshot_json_schema()),
+        (EXPECTATIONS, expectations_json_schema()),
     ]
 }
 
@@ -92,6 +97,7 @@ fn each_schema_names_itself_at_the_url_the_docs_site_serves() {
         (MANIFEST, MANIFEST_SCHEMA_ID),
         (NODE, MANIFEST_NODE_SCHEMA_ID),
         (CONFORMANCE, SNAPSHOT_SCHEMA_ID),
+        (EXPECTATIONS, EXPECTATIONS_SCHEMA_ID),
     ] {
         assert_eq!(
             id,
@@ -117,6 +123,9 @@ fn this_repositorys_manifests_validate() {
         }
     }
     assert!(nodes > 7, "the included nodes are missing: {nodes}");
+    let expectations = read(&root().join("crates/architecture.test.yaml"));
+    let refused = refusals(&validator(EXPECTATIONS), &expectations);
+    assert!(refused.is_empty(), "{refused:#?}");
 }
 
 #[test]
@@ -194,4 +203,24 @@ fn the_cargo_family_is_held_to_its_keys() {
     assert!(!valid(&with("{ check: {} }", "{}")));
     assert!(!valid(&with("{}", "{ externals: [x] }")));
     assert!(!valid(&with("{}", "{ external: x }")));
+}
+
+#[test]
+fn an_expectation_is_held_to_its_keys_and_its_targets() {
+    let expectations = validator(EXPECTATIONS);
+    let with = |to: &str, rest: &str| {
+        let text = format!("imports: [{{ name: n, from: a, to: {to}, expect: refused{rest} }}]");
+        refusals(&expectations, &text)
+    };
+    for to in ["b", "{ external: e, path: p }", "{ builtin: std }"] {
+        assert_eq!(
+            with(to, ", by: r, symbol: s, kind: named"),
+            Vec::<String>::new()
+        );
+    }
+    assert!(!with("{ external: e, builtin: b }", "").is_empty());
+    assert!(!with("b", ", bye: r").is_empty());
+    let shape = "graph: [{ name: n, edges: { a: [b] }, files: [c], expect: allowed }]";
+    assert_eq!(refusals(&expectations, shape), Vec::<String>::new());
+    assert!(!refusals(&expectations, "graph: [{ name: n, expect: maybe }]").is_empty());
 }

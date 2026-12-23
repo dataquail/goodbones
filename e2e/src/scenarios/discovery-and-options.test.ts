@@ -4,8 +4,8 @@ import { check, cli } from "../cli.js";
 import { exports, imports } from "../profile.js";
 import { createRepo, type Repo } from "../repo.js";
 
-// How the bin finds its manifest and its files, and the two ways an
-// unresolved edge is silenced.
+// How the bin finds its manifest and its files, the two ways an unresolved
+// edge is silenced, and a rule that can never fire, refused at load.
 
 const policy = (repo: Repo, resolve: Readonly<Record<string, unknown>> = {}) => ({
   resolve: { scopes: [repo.profile.scope], unresolved: "error", ...resolve },
@@ -133,5 +133,37 @@ describe("discovery and options", { concurrent: false }, () => {
     expect(json.files, stderr).toBe(2);
     expect(json.violations).toEqual([]);
     expect(code).toBe(0);
+  });
+
+  it("refuses a manifest whose rule fails its probe, naming the rule", () => {
+    // An authored probe the parser reads no such site out of: the rule can
+    // never fire on what it was written for.
+    repo.writeManifest({
+      resolve: { scopes: [repo.profile.scope], unresolved: "error" },
+      tree: {
+        "src/": {
+          layout: "open",
+          children: {
+            "*.view.ts": {
+              members: [
+                {
+                  message: "`{name}` puts state in the View.",
+                  subject: "calls",
+                  match: "use[A-Z]*",
+                  allow: ["useAtomValue"],
+                  probe: { source: "export const nothing = 1;", name: "useState" },
+                },
+              ],
+            },
+          },
+        },
+      },
+    });
+
+    const refused = cli(repo, ["check", "--json", "src"]);
+    expect(refused.code).toBe(1);
+    expect(refused.stdout).toBe("");
+    expect(refused.stderr).toContain("do not report their own probe");
+    expect(refused.stderr).toContain("src/*.view.ts/members-0");
   });
 });

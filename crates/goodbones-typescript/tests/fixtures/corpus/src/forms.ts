@@ -1,4 +1,4 @@
-import "server-only";
+import "@corpus/side-effect";
 import def, { a, b as c, "d-e" as de, default as dflt } from "./lib/index.js";
 import * as ns from "@lib/util";
 import type { Util } from "@lib/util.js";

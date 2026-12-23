@@ -133,7 +133,7 @@ describe("a baseline that cannot be read", { concurrent: false }, () => {
     repo.write(AT, carried);
   });
 
-  // Node's words for the failure, in both engines: a file where a folder of
+  // Node's words for the failure: a file where a folder of
   // the path should be.
   it("takes one under a file for empty, and says why", () => {
     writeManifest("lib/legacy.ts/baseline.json");

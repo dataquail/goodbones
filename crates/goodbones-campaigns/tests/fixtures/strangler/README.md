@@ -1,9 +1,9 @@
 # The strangler's seeded faults
 
-`faults.json` is what the TypeScript bin says about the faults, controls and probes of
+`faults.json` is what the bin says about the faults, controls and probes of
 [experiment 1](https://github.com/dataquail/hapi-nest-strangler/blob/bc566b0c2f79c0084c0ff09e1f6714bb0c680d81/docs/plan/campaign-experiments/01-seeded-faults.md)
-of `dataquail/hapi-nest-strangler`. `scripts/rust-parity/dump-strangler-faults.mjs` records it, and
-`crates/goodbones-cli/tests/campaign_verbs_corpus.rs` replays it through the Rust bin. Each fault is
+of `dataquail/hapi-nest-strangler`. The TypeScript bin recorded it first, and
+`crates/goodbones-cli/tests/campaign_verbs_corpus.rs` replays it and says how to rewrite it. Each fault is
 asked about in the ledger mode (the working tree) and the exact one (`--base`), as text and as
 `--json`, and then `check` is.
 
@@ -15,11 +15,12 @@ layer at a time. Its service and routes keep the writes, emits and handlers the 
 little else; the Nest side is a file per thing an objective looks for. The objective
 `no-role-checks-in-routes`, the phases' `concessions` and the other sectors are left out.
 
-**The `fn` terms are that repository's own.** `scripts/rust-parity/strangler-terms.mjs` is its
-`campaigns/strangle-hapi.mjs`, unchanged: `crossModuleReach` (F7), `sharedStateSplit` (F5) and
+**The `fn` terms are that repository's own.** The scenarios' `campaigns/strangle-hapi.mjs` is
+its module, unchanged: `crossModuleReach` (F7), `sharedStateSplit` (F5) and
 `hapiLines`.
 
-**The outcomes**, which the script states and refuses to record without:
+**The outcomes**, which the test states beside the recording, so that rewriting it cannot hide a fault
+that is no longer caught:
 
 | Outcome                      | Cases                                |
 | ---------------------------- | ------------------------------------ |

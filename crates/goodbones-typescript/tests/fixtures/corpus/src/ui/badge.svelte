@@ -10,7 +10,7 @@
   const run = () => format(label);
 </script>
 
-<!-- <script>import { commented } from "nowhere";</script> -->
+<!-- <script>import { commented } from "@corpus/commented";</script> -->
 <span class="badge" on:click={() => clicked()}>{label} {one} 😀</span>
 <style>
   span { color: red; }

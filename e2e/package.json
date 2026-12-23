@@ -4,24 +4,15 @@
   "private": true,
   "type": "module",
   "license": "MIT",
-  "description": "The end-to-end suite: generated repositories run through the built `architecture` bin and through oxlint loading the built plugin, asserting on `check --json`. Never published.",
+  "description": "The end-to-end suite: generated repositories run through the release build of the Rust `architecture` bin, asserting on `check --json`. Never published.",
   "scripts": {
     "e2e": "vitest run",
-    "e2e:rust": "vitest run --config vitest.parity.config.ts",
     "check": "tsc -b tsconfig.json",
     "clean": "rm -rf build .tsbuildinfo"
   },
   "devDependencies": {
-    "@goodbones/ast-grep": "workspace:*",
-    "@goodbones/browser": "workspace:*",
-    "@goodbones/campaigns": "workspace:*",
-    "@goodbones/cli": "workspace:*",
-    "@goodbones/core": "workspace:*",
-    "@goodbones/oxlint": "workspace:*",
-    "@goodbones/typescript": "workspace:*",
     "@types/node": "^25.9.4",
     "fast-check": "^4.9.0",
-    "oxlint": "1.88.0",
     "vitest": "^5.0.5",
     "yaml": "^2.9.0"
   },

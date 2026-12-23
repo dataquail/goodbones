@@ -1,8 +1,7 @@
 import { exports, type FileContent, imports, type Profile, source } from "../profile.js";
 
-// One planted violation per family, and one tree both hosts are run over: the
-// CLI proves all seven fire through the bin, and the plugin is held to the
-// same per-file answer. Every fingerprint below is what `check --json` reports.
+// One planted violation per family. Every fingerprint below is what
+// `check --json` reports.
 
 export const everyFamilyManifest = (profile: Profile): Readonly<Record<string, unknown>> => ({
   resolve: { scopes: [profile.scope], unresolved: "error" },

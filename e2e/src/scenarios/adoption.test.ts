@@ -34,6 +34,10 @@ describe("adoption", { concurrent: false }, () => {
     expect(wrote.code, wrote.stderr).toBe(0);
     expect(wrote.stdout).toContain("wrote architecture.yaml");
     expect(repo.exists("architecture.yaml")).toBe(true);
+
+    const explained = cli(repo, ["explain", "src/server.ts"]);
+    expect(explained.code, explained.stderr).toBe(0);
+    expect(explained.stdout).toContain("src/imports");
   });
 
   it("fails on the first external import, and passes once the package is allowed", () => {

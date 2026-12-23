@@ -46,7 +46,7 @@ children:
           external: [serde_json, unrs_resolver]
         children: { "*.rs": {} }
   "tests/":
-    message: "The pack against the npm pack's answers."
+    message: "The pack against its corpus."
     imports:
       message: "A test names what it drives."
       allow: ["@core/**", "@ts/**", "crates/goodbones-typescript/tests/support/**"]

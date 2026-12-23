@@ -56,7 +56,7 @@ children:
           external: [indexmap, serde_json]
         children: { "*.rs": {} }
       "testing/":
-        message: "A fake per port, which tests of every crate drive."
+        message: "A fake per port, and what a corpus is rewritten with, which tests of every crate drive."
         imports:
           message: "A fake names the port it fills."
           allow:
@@ -203,7 +203,7 @@ children:
                       allow: ["@core/modules/manifest/infrastructure/manifest_file.rs"]
                   "*.rs": { surface: [{ use: one-use-case }] }
   "tests/":
-    message: "The core against the corpora the TypeScript engine wrote."
+    message: "The core against its corpora."
     imports:
       message: "A test names what it drives."
       allow: ["@core/**", "crates/goodbones-core/tests/support/**"]

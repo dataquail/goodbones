@@ -13,6 +13,7 @@ use goodbones_core::modules::manifest::infrastructure::yaml::parse_yaml;
 use goodbones_core::modules::policy::domain::snapshot_schema::{
     SNAPSHOT_SCHEMA_ID, snapshot_json_schema,
 };
+use goodbones_core::testing::{rewrote, updating};
 use serde_json::{Value, json};
 
 use crate::composition::families;
@@ -62,18 +63,27 @@ fn refusals(validator: &jsonschema::Validator, text: &str) -> Vec<String> {
 
 #[test]
 fn the_committed_schemas_are_what_the_codecs_write() {
+    let updating = updating("UPDATE_SCHEMA", |name| std::env::var_os(name)).unwrap();
+    let mut rewritten = Vec::new();
     for (name, schema) in generated() {
         let at = root().join("schema").join(name);
         let text = format!("{}\n", serde_json::to_string_pretty(&schema).unwrap());
-        if std::env::var_os("UPDATE_SCHEMA").is_some() {
-            std::fs::create_dir_all(at.parent().unwrap()).unwrap();
-            std::fs::write(&at, &text).unwrap();
+        if std::fs::read_to_string(&at).unwrap_or_default() == text {
+            continue;
         }
         assert!(
-            std::fs::read_to_string(&at).unwrap_or_default() == text,
+            updating,
             "schema/{name} is behind: UPDATE_SCHEMA=1 cargo test -p goodbones-cli schema_tests"
         );
+        std::fs::create_dir_all(at.parent().unwrap()).unwrap();
+        std::fs::write(&at, &text).unwrap();
+        rewritten.push(format!("schema/{name}"));
     }
+    assert!(
+        rewritten.is_empty(),
+        "{}",
+        rewrote("UPDATE_SCHEMA", &rewritten)
+    );
 }
 
 #[test]

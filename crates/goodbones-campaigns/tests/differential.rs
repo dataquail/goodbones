@@ -1,9 +1,11 @@
 //! The differential corpus of the campaigns family (#172): each case under
 //! `tests/fixtures/campaigns/<case>/repo` is a repository with a manifest, and `expected.json`
-//! beside it is what the TypeScript engine made of it (`scripts/rust-parity/dump-campaigns.mjs`)
-//! — the load's refusal, or the lowered campaigns and, per campaign, the files it sees, every
+//! beside it is what the engine makes of it: the load's refusal, or the lowered campaigns and, per campaign, the files it sees, every
 //! objective's hits, `explain` lines and measured parts per file, and the sectors its perimeter
-//! births. The Rust engine must answer the same, as JSON values.
+//! births, as JSON values. The TypeScript engine wrote the first answers;
+//! `UPDATE_CORPUS=1 cargo test -p goodbones-campaigns --test differential` rewrites the ones that
+//! differ. A new case is a folder with a `repo/` and an `expected.json` of `{}`, and a `locale` where
+//! it is not to be answered under `en_US.UTF-8`.
 #![forbid(unsafe_code)]
 
 use std::path::Path;
@@ -34,6 +36,7 @@ use goodbones_core::modules::policy::load::LoadedPolicy;
 use goodbones_core::modules::policy::use_cases::load_policy_file::load_policy_file_use_case;
 use goodbones_core::ports::syntax_matcher::{SyntaxMatcher, SyntaxTree};
 use goodbones_core::ports::{FactExtractor, Language};
+use goodbones_core::testing::{brought_up_to_date, rewrote, updating};
 use goodbones_js::{JsEngine, JsOptions};
 use goodbones_typescript::typescript_language;
 use serde_json::{Value as Json, json};
@@ -267,7 +270,7 @@ fn dump_campaigns(
 fn dump_case(dir: &Path) -> Json {
     let repo = dir.join("repo");
     let root = repo.to_string_lossy().into_owned();
-    // The `LC_ALL` the oracle answered this case under.
+    // The `LC_ALL` this case is answered under.
     let locale = std::fs::read_to_string(dir.join("locale")).ok();
     let collation = Collation::for_locale(locale.as_deref().map(str::trim));
     let typescript = typescript_language();
@@ -375,7 +378,7 @@ fn first_difference(path: &str, left: &Json, right: &Json) -> Option<String> {
 }
 
 #[test]
-fn every_case_answers_as_the_typescript_engine_does() {
+fn every_case_answers_as_recorded() {
     let corpus = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/campaigns");
     let mut cases: Vec<_> = std::fs::read_dir(&corpus)
         .expect("the corpus is there")
@@ -385,7 +388,8 @@ fn every_case_answers_as_the_typescript_engine_does() {
         .collect();
     cases.sort();
     assert!(!cases.is_empty());
-    let mut failures = Vec::new();
+    let updating = updating("UPDATE_CORPUS", |name| std::env::var_os(name)).unwrap();
+    let (mut failures, mut rewritten) = (Vec::new(), Vec::new());
     for case in &cases {
         let expected: Json = serde_json::from_str(
             &std::fs::read_to_string(case.join("expected.json")).expect("expected.json is there"),
@@ -393,6 +397,14 @@ fn every_case_answers_as_the_typescript_engine_does() {
         .expect("expected.json parses");
         let actual = dump_case(case);
         if let Some(difference) = first_difference("", &expected, &actual) {
+            if updating {
+                let answer = brought_up_to_date(&expected, &actual);
+                let text = serde_json::to_string_pretty(&answer).expect("JSON is written");
+                let at = case.join("expected.json");
+                std::fs::write(&at, format!("{text}\n")).expect("expected.json is written");
+                rewritten.push(at.display().to_string());
+                continue;
+            }
             failures.push(format!(
                 "{}: {difference}",
                 case.file_name()
@@ -400,6 +412,11 @@ fn every_case_answers_as_the_typescript_engine_does() {
             ));
         }
     }
+    assert!(
+        rewritten.is_empty(),
+        "{}",
+        rewrote("UPDATE_CORPUS", &rewritten)
+    );
     assert!(
         failures.is_empty(),
         "{} of {} cases differ:\n{}",

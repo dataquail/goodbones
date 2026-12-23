@@ -1,6 +1,6 @@
 //! What the differential and ported tests share: a file system over a fixture directory, the
-//! TypeScript pack as the TypeScript engine describes it (with a fake extractor answering from the
-//! facts the oracle recorded), and JSON normalization.
+//! TypeScript pack as it describes itself (with a fake extractor answering from the facts a case
+//! records), JSON normalization, and the rewriting of a corpus.
 #![expect(
     dead_code,
     reason = "each test crate that includes this module uses only part of it"
@@ -22,7 +22,32 @@ use goodbones_core::ports::{
     ExportFix, FactExtractor, FileSystem, Language, ModuleResolver, ReadError, ResolveScope,
     ResolvedTarget,
 };
-use goodbones_core::testing::FactExtractorFake;
+use goodbones_core::testing::{self, FactExtractorFake, brought_up_to_date};
+
+/// Whether this run rewrites the recorded answers that differ. Asked before anything is compared, so
+/// that a value it does not take is refused whatever the answers are.
+pub(crate) fn updating() -> bool {
+    testing::updating("UPDATE_CORPUS", |name| std::env::var_os(name)).unwrap()
+}
+
+/// Rewrites a case's `expected.json` to `actual`, keeping what it records of the case's inputs, and
+/// answers the file.
+pub(crate) fn rewrite(case: &Path, actual: &serde_json::Value, inputs: &[&str]) -> String {
+    let at = case.join("expected.json");
+    let recorded: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(&at).unwrap()).unwrap();
+    let mut actual = actual.clone();
+    if let Some(answer) = actual.as_object_mut() {
+        for key in inputs {
+            if let Some(input) = recorded.get(key) {
+                answer.insert((*key).to_owned(), input.clone());
+            }
+        }
+    }
+    let text = serde_json::to_string_pretty(&brought_up_to_date(&recorded, &actual)).unwrap();
+    std::fs::write(&at, format!("{text}\n")).unwrap();
+    at.display().to_string()
+}
 
 /// The disk, under one directory, through the port.
 pub(crate) struct DirectoryFileSystem {

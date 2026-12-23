@@ -15,8 +15,8 @@ import {
 // The baseline round trip: for any set of violations, `baseline` then `check`
 // is ok, every entry is marked baselined, and nothing is stale.
 
-describe.each(LANGUAGES)("baseline round trip$suffix", ({ carried, profile }) => {
-  it.skipIf(!carried)(
+describe.each(LANGUAGES)("baseline round trip$suffix", ({ profile }) => {
+  it(
     "baseline then check is ok with every finding carried and no entry stale",
     async () => {
       await fc.assert(

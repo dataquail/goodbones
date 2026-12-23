@@ -1,9 +1,9 @@
 //! The differential corpus of the per-file families (#166): each case under
 //! `tests/fixtures/evaluations/` is given facts, a resolver table and the files that exist, and
-//! its `expected.json` is what the TypeScript engine made of them
-//! (`scripts/rust-parity/dump-evaluations.mjs`). The Rust engine must answer the same, violations
-//! and fingerprints alike.
-
+//! its `expected.json` is what the engine makes of them, violations and fingerprints alike. The
+//! TypeScript engine wrote the first answers; `UPDATE_CORPUS=1 cargo test -p goodbones-core --test evaluations`
+//! rewrites the ones that differ. A new case is a folder with a `case.json` and an `expected.json`
+//! of `{}`.
 #![forbid(unsafe_code)]
 #![expect(
     clippy::unwrap_used,
@@ -11,6 +11,8 @@
     clippy::panic,
     reason = "an integration test's helpers are outside a `#[test]`, which clippy.toml's exemptions do not reach"
 )]
+
+mod support;
 
 use std::collections::HashMap;
 use std::fs;
@@ -42,9 +44,10 @@ use goodbones_core::modules::policy::use_cases::evaluate_file::{
     PerFileRules, UnresolvedPolicy, evaluate_file_use_case,
 };
 use goodbones_core::ports::{ModuleResolver, ResolvedTarget};
-use goodbones_core::testing::{FactExtractorFake, FileSystemFake};
+use goodbones_core::testing::{FactExtractorFake, FileSystemFake, rewrote};
 use serde::Deserialize;
 use serde_json::{Value, json};
+use support::{rewrite, updating};
 
 const CORPUS: &str = "tests/fixtures/evaluations";
 
@@ -252,32 +255,34 @@ fn evaluate_case(dir: &Path) -> Value {
     })
 }
 
-fn each_case(check: impl Fn(&Path, &Value, &Value)) {
+#[test]
+fn the_per_file_families_answer_as_recorded() {
     let cases = cases_under(Path::new(CORPUS));
     assert!(!cases.is_empty(), "no cases under {CORPUS}");
+    let updating = updating();
+    let mut rewritten = Vec::new();
     for dir in cases {
         let expected = read_json(&dir.join("expected.json"));
-        check(&dir, &evaluate_case(&dir), &expected);
-    }
-}
-
-#[test]
-fn the_per_file_families_answer_as_the_typescript_engine_does() {
-    each_case(|dir, actual, expected| {
-        for key in ["violations", "unresolved", "edges", "probeFailures"] {
+        let actual = evaluate_case(&dir);
+        if updating {
+            if actual != expected {
+                rewritten.push(rewrite(&dir, &actual, &[]));
+            }
+            continue;
+        }
+        for key in [
+            "violations",
+            "fingerprints",
+            "unresolved",
+            "edges",
+            "probeFailures",
+        ] {
             assert_eq!(actual[key], expected[key], "{}: {key}", dir.display());
         }
-    });
-}
-
-#[test]
-fn the_fingerprints_are_the_typescript_engines() {
-    each_case(|dir, actual, expected| {
-        assert_eq!(
-            actual["fingerprints"],
-            expected["fingerprints"],
-            "{}",
-            dir.display()
-        );
-    });
+    }
+    assert!(
+        rewritten.is_empty(),
+        "{}",
+        rewrote("UPDATE_CORPUS", &rewritten)
+    );
 }

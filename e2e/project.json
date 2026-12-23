@@ -7,20 +7,11 @@
     "e2e": {
       "executor": "nx:run-commands",
       "cache": false,
-      "dependsOn": ["^build", { "projects": ["@goodbones/oxlint"], "target": "build" }],
-      "options": {
-        "command": "pnpm run e2e",
-        "cwd": "e2e"
-      }
-    },
-    "e2e-rust": {
-      "executor": "nx:run-commands",
-      "cache": false,
-      "dependsOn": ["^build", { "projects": ["@goodbones/oxlint"], "target": "build" }],
       "options": {
         "commands": [
-          "cargo build --release --locked -p goodbones-cli",
-          "pnpm --dir e2e run e2e:rust"
+          "pnpm --filter @goodbones/browser run build:page",
+          "cargo build --release --locked -p goodbones-cli --features page",
+          "pnpm --dir e2e run e2e"
         ],
         "parallel": false,
         "cwd": "{workspaceRoot}"
@@ -41,7 +32,9 @@
       "options": {
         "command": "pnpm exec oxlint --type-aware --quiet e2e",
         "cwd": "{workspaceRoot}",
-        "env": { "NODE_OPTIONS": "--experimental-strip-types --no-warnings" }
+        "env": {
+          "NODE_OPTIONS": "--experimental-strip-types --no-warnings"
+        }
       }
     }
   },

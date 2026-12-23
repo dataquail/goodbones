@@ -1,6 +1,9 @@
-//! Every ledger, sector record and plan the TypeScript bin wrote for the corpus and for this
-//! repository, read by the repositories and saved elsewhere: the bytes are the ones the
-//! TypeScript repositories write of what they read.
+//! Every ledger, sector record and plan of the corpus and of this repository, read by the
+//! repositories and saved elsewhere, byte for byte.
+//!
+//! The corpus's are the `files` and the `resaved` of `fixtures/cli-campaigns.json`, and both are
+//! frozen: the npm versions wrote them, as they wrote the ledgers repositories hold today, so no run
+//! of this engine rewrites them. `resaved` is what those versions write of a file edited by hand.
 #![forbid(unsafe_code)]
 #![expect(
     clippy::unwrap_used,
@@ -96,7 +99,7 @@ fn this_repositorys_ledgers_are_saved_as_they_were_read() {
 }
 
 #[test]
-fn the_corpus_ledgers_are_saved_as_the_typescript_engine_saves_them_again() {
+fn the_corpus_ledgers_are_saved_as_the_npm_versions_save_them() {
     let corpus: Value = serde_json::from_str(include_str!("fixtures/cli-campaigns.json")).unwrap();
     let mut saved = 0;
     for scenario in corpus.as_array().unwrap() {

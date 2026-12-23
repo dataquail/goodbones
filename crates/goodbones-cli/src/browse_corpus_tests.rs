@@ -1,15 +1,20 @@
-//! `browse build` over small repositories, held to what `goodbones-browser build` wrote of them
-//! (`scripts/rust-parity/dump-browse.mjs`): the three documents as JSON values, the exit code,
-//! stdout and stderr, and the page beside them.
+//! `browse build` over small repositories, held to what is recorded of them: the three documents as
+//! JSON values, the exit code, stdout and stderr, and the page beside them. `goodbones-browser build`
+//! gave the first answers; `UPDATE_CORPUS=1 cargo test -p goodbones-cli browse_corpus` rewrites the
+//! ones that differ.
+//!
+//! A new scenario has a `name`, a `now`, its `roots` and `files`, a `status` of `null`, a `stdout` and
+//! `stderr` of `""`, and `documents` whose `atlas`, `campaigns` and `status` are `null`.
 
 use std::path::Path;
 
 use goodbones_core::kernel::ordering::Collation;
+use goodbones_core::testing::{brought_up_to_date, rewrote, updating};
 use serde_json::{Value, json};
 
 use crate::browse_tests::{Said, run_in};
 
-const CORPUS: &str = include_str!("../tests/fixtures/browse.json");
+const CORPUS: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/browse.json");
 
 fn text<'v>(value: &'v Value, key: &str) -> &'v str {
     value[key].as_str().unwrap()
@@ -43,8 +48,9 @@ fn differences(expected: &Value, answered: &Value, at: &str, out: &mut Vec<Strin
     }
 }
 
-/// How the bin's answer over one repository differs from the oracle's.
-fn faults(above: &Path, scenario: &Value) -> Vec<String> {
+/// How the bin's answer over one repository differs from the recorded one; the scenario then holds
+/// the new one.
+fn faults(above: &Path, scenario: &mut Value) -> Vec<String> {
     // The page names a repository by its folder.
     let root = above.join("repo");
     for (at, text) in scenario["files"].as_object().unwrap() {
@@ -72,6 +78,7 @@ fn faults(above: &Path, scenario: &Value) -> Vec<String> {
     let status = Some(i64::from(code));
     if status != scenario["status"].as_i64() {
         out.push(format!("exit {} / {status:?}", scenario["status"]));
+        scenario["status"] = status.into();
     }
     let refused = status != Some(0);
     // This bin names a refused manifest's error by its kind, as every verb of it does, and
@@ -90,9 +97,11 @@ fn faults(above: &Path, scenario: &Value) -> Vec<String> {
     let (stdout, stderr) = (said(stdout), said(stderr));
     if stdout != text(scenario, "stdout") || held(&stderr) != held(&expected) {
         out.push(format!("stdout {stdout:?}, stderr {stderr:?}"));
+        scenario["stdout"] = stdout.into();
+        scenario["stderr"] = stderr.into();
     }
     assert_eq!(root.join("site/index.html").exists(), !refused);
-    for (name, expected) in scenario["documents"].as_object().unwrap() {
+    for (name, expected) in scenario["documents"].as_object_mut().unwrap() {
         let written = std::fs::read(root.join(format!("site/__goodbones/{name}.json")));
         let answered = written.map_or(Value::Null, |one| serde_json::from_slice(&one).unwrap());
         let before = out.len();
@@ -100,6 +109,7 @@ fn faults(above: &Path, scenario: &Value) -> Vec<String> {
         if *expected != answered && out.len() == before {
             out.push(format!("{name}: differs, at no place that was found"));
         }
+        *expected = brought_up_to_date(expected, &answered);
     }
     out
 }
@@ -116,15 +126,29 @@ fn a_null_is_not_an_absent_key() {
 }
 
 #[test]
-fn an_export_holds_what_the_typescript_one_does() {
-    let corpus: Value = serde_json::from_str(CORPUS).unwrap();
+fn an_export_holds_what_is_recorded() {
+    let updating = updating("UPDATE_CORPUS", |name| std::env::var_os(name)).unwrap();
+    let mut corpus: Value =
+        serde_json::from_str(&std::fs::read_to_string(CORPUS).unwrap()).unwrap();
     let mut found = Vec::new();
-    for scenario in corpus.as_array().unwrap() {
+    for scenario in corpus.as_array_mut().unwrap() {
         let dir = tempfile::tempdir().unwrap();
         let above = dir.path().canonicalize().unwrap();
         for fault in faults(&above, scenario) {
             found.push(format!("{} · {fault}", text(scenario, "name")));
         }
+    }
+    if !found.is_empty() && updating {
+        // One space a level, for the documents are deep. A text's own line breaks are escaped.
+        let mut text = String::new();
+        for line in serde_json::to_string_pretty(&corpus).unwrap().lines() {
+            let said = line.trim_start_matches(' ');
+            text.extend(std::iter::repeat_n(' ', (line.len() - said.len()) / 2));
+            text.push_str(said);
+            text.push('\n');
+        }
+        std::fs::write(CORPUS, text).unwrap();
+        panic!("{}", rewrote("UPDATE_CORPUS", &[CORPUS.to_owned()]));
     }
     assert!(found.is_empty(), "{}", found.join("\n"));
 }

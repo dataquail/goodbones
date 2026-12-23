@@ -1,10 +1,13 @@
 //! The differential corpus of the whole-tree half of the core (#168): each case under
 //! `tests/fixtures/tree/` is a manifest, the facts of every file of a walked tree, a resolver
-//! table, the siblings that exist and a baseline file, and its `expected.json` is what the
-//! TypeScript engine's own CLI made of them (`scripts/rust-parity/dump-tree.mjs`): the check
-//! report, the conformance snapshot, the coverage report, the baseline file's bytes, the cycles
-//! and the heights. The Rust engine must answer the same, and write the same bytes.
-
+//! table, the siblings that exist and a baseline file, and its `expected.json` is what the engine
+//! makes of them: the check report, the conformance snapshot, the coverage report, the baseline
+//! file's bytes, the cycles and the heights. The TypeScript engine wrote the first answers;
+//! `UPDATE_CORPUS=1 cargo test -p goodbones-core --test tree` rewrites the ones that differ.
+//!
+//! `walked` and `probeFacts` are inputs `expected.json` holds, and are kept: the files the walk
+//! found, and what the TypeScript pack reads in each snippet a probe is authored with. A new case
+//! starts from an `expected.json` with those two alone, written by hand.
 #![forbid(unsafe_code)]
 #![expect(
     clippy::unwrap_used,
@@ -49,13 +52,16 @@ use goodbones_core::ports::{
     ExportFix, FactExtractor, FileSystem, Language, ModuleResolver, ReadError, ResolveScope,
     ResolvedTarget,
 };
-use goodbones_core::testing::{BaselineRepositoryFake, FactExtractorFake, FileSystemFake};
+use goodbones_core::testing::{BaselineRepositoryFake, FactExtractorFake, FileSystemFake, rewrote};
 use serde_json::{Value, json};
-use support::{DirectoryFileSystem, TableLanguage, facts_from_json, first_difference, normalize};
+use support::{
+    DirectoryFileSystem, TableLanguage, facts_from_json, first_difference, normalize, rewrite,
+    updating,
+};
 
 const CORPUS: &str = "tests/fixtures/tree";
 
-/// What the dump script loads in place of `@goodbones/campaigns`: it claims the family's keys
+/// It stands for the campaigns family: it claims the family's keys
 /// and loads nothing.
 struct CampaignsStandIn;
 
@@ -88,7 +94,7 @@ impl PolicyExtension for CampaignsStandIn {
     }
 }
 
-/// `{ "<file>" | "*": { "<specifier>": target } }`, as the dump script's resolver reads it.
+/// `{ "<file>" | "*": { "<specifier>": target } }`.
 #[derive(Clone)]
 struct CaseResolver {
     table: BTreeMap<String, BTreeMap<String, ResolvedTarget>>,
@@ -113,7 +119,7 @@ impl ModuleResolver for CaseResolver {
     }
 }
 
-/// The TypeScript pack as it describes itself, its probes read from what the oracle parsed and
+/// The TypeScript pack as it describes itself, its probes read from what the case records and
 /// its resolver the case's table.
 struct CaseLanguage {
     pack: TableLanguage,
@@ -277,7 +283,7 @@ fn run(dir: &Path, expected: &Value) -> (Value, String) {
     })
     .unwrap_or_else(|error| panic!("{}: {error}", dir.display()));
 
-    // The host's half: the walk the oracle made, the facts the case stages, the siblings that
+    // The host's half: the walk, the facts the case stages, the siblings that
     // exist, and the manifest's bytes.
     let walked: Vec<String> = serde_json::from_value(expected["walked"].clone()).unwrap();
     let staged: BTreeMap<String, SourceFacts> = spec["files"]
@@ -318,7 +324,7 @@ fn run(dir: &Path, expected: &Value) -> (Value, String) {
         facts_of,
         CollectOptions { graph: true },
     );
-    // The oracle's corpus was dumped under `LANG=en_US.UTF-8`: the root collation.
+    // The corpus is ordered as `en_US.UTF-8` orders: the root collation.
     let snapshot =
         conformance_snapshot_use_case(&policy, &baselines, &with_graph, input, &Collation::root())
             .unwrap();
@@ -385,20 +391,21 @@ fn schema() -> jsonschema::Validator {
 }
 
 #[test]
-fn every_tree_answers_as_the_typescript_engine_does() {
+fn every_tree_answers_as_recorded() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join(CORPUS);
     let mut all = Vec::new();
     cases(&root, &mut all);
     assert!(all.len() > 20, "the corpus is missing: {}", all.len());
     let validator = schema();
-    let mut failures = Vec::new();
+    let updating = updating();
+    let (mut failures, mut rewritten) = (Vec::new(), Vec::new());
     for dir in &all {
         let name = dir.strip_prefix(&root).unwrap().display().to_string();
         let mut expected = read_json(&dir.join("expected.json"));
         let (actual, baseline_file) = run(dir, &expected);
 
         // Written files are byte-identical, not merely equal as values.
-        if baseline_file != expected["baselineFile"].as_str().unwrap() {
+        if baseline_file != expected["baselineFile"].as_str().unwrap_or_default() && !updating {
             failures.push(format!("{name}: the baseline file's bytes differ"));
         }
         // The snapshot is the published shape.
@@ -412,9 +419,18 @@ fn every_tree_answers_as_the_typescript_engine_does() {
         }
         let (actual, expected) = (normalize(actual), normalize(expected));
         if let Some(difference) = first_difference("", &actual, &expected) {
+            if updating {
+                rewritten.push(rewrite(dir, &actual, &["walked", "probeFacts"]));
+                continue;
+            }
             failures.push(format!("{name}: {difference}"));
         }
     }
+    assert!(
+        rewritten.is_empty(),
+        "{}",
+        rewrote("UPDATE_CORPUS", &rewritten)
+    );
     assert!(
         failures.is_empty(),
         "{} of {} cases differ:\n{}",
@@ -424,10 +440,14 @@ fn every_tree_answers_as_the_typescript_engine_does() {
     );
 }
 
-/// A baseline either engine wrote is read by the other: the oracle's bytes decode, re-serialize
-/// to themselves, and agree with the Rust engine on what is stale.
+/// A recorded baseline's bytes decode and re-serialize to themselves, and it holds every entry the
+/// recorded report carries.
 #[test]
-fn baselines_round_trip_between_engines() {
+fn a_recorded_baseline_is_read_and_written_as_it_was() {
+    // The other test is rewriting what this one reads.
+    if updating() {
+        return;
+    }
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join(CORPUS);
     let mut all = Vec::new();
     cases(&root, &mut all);
@@ -440,8 +460,6 @@ fn baselines_round_trip_between_engines() {
             "{}",
             dir.display()
         );
-        // The baseline the case staged, as the oracle read it: its stale entries are the
-        // oracle's.
         if let Some(text) = spec_of(dir)["baseline"].as_str() {
             let staged = Baseline::decode(text);
             let carried: Vec<&str> = expected["check"]["violations"]

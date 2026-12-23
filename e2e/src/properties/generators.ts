@@ -1,6 +1,5 @@
 import * as fc from "fast-check";
 
-import { CARRIES_RUST } from "../cli.js";
 import {
   type FileSpec,
   type ImportSpec,
@@ -20,14 +19,13 @@ import { createRepo, type Repo } from "../repo.js";
 // the evaluators again, in a test.
 
 // The languages a property is run over: the name its suite adds to the
-// property's, and whether the bin under test carries the language.
+// property's.
 export const LANGUAGES: ReadonlyArray<{
   readonly suffix: string;
   readonly profile: Profile;
-  readonly carried: boolean;
 }> = [
-  { suffix: "", profile: typescript, carried: true },
-  { suffix: " (rust)", profile: rust, carried: CARRIES_RUST },
+  { suffix: "", profile: typescript },
+  { suffix: " (rust)", profile: rust },
 ];
 
 const FOLDERS = ["auth", "billing", "orders", "shared", "platform", "domain", "commands"];

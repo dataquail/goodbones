@@ -30,10 +30,10 @@ const importers = (tree: Tree): ReadonlyArray<number> =>
     edge.local.length + edge.external.length > 0 ? [index] : [],
   );
 
-describe.each(LANGUAGES)("one edge, one finding$suffix", ({ carried, profile }) => {
+describe.each(LANGUAGES)("one edge, one finding$suffix", ({ profile }) => {
   const outside = `lib/outside${profile.extension}`;
 
-  it.skipIf(!carried)(
+  it(
     "adding an import outside the allowlist is one import fingerprint on the importer; removing it, none",
     async () => {
       await fc.assert(

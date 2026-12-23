@@ -1,5 +1,6 @@
-//! `kernel::clock::parse_date` against `Date.parse`, over the table
-//! `scripts/rust-parity/dump-date-parse.mjs` writes from Node in UTC.
+//! `kernel::clock::parse_date` against `Date.parse`, over a table of
+//! what Node answers in UTC. The table is frozen: V8 is what it records, so no run of this engine
+//! rewrites it. A new row is Node's answer, written by hand.
 #![forbid(unsafe_code)]
 
 use goodbones_core::kernel::clock::parse_date;

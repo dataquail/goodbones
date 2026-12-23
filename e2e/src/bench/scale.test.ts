@@ -14,7 +14,7 @@ import { createRepo, type Repo } from "../repo.js";
 //
 //   BENCH=1 pnpm exec vitest run src/bench --root e2e
 //   BENCH=1 BENCH_FILES=2000 BENCH_RUNS=5 pnpm exec vitest run src/bench --root e2e
-//   BENCH=1 BENCH_BIN=/elsewhere/packages/cli/build/esm/main.js …   # another checkout's build
+//   BENCH=1 BENCH_BIN=/elsewhere/target/release/architecture …      # another checkout's build
 //   BENCH=1 BENCH_BODY=0 …                                          # the facts alone, no body
 //
 // The tree is four layers of `BENCH_FILES` files, each importing a handful of

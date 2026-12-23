@@ -1,75 +1,111 @@
-import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
 import * as path from "node:path";
 
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, onTestFinished } from "vitest";
 
+import { cli, start } from "../cli.js";
 import {
   EVERY_FAMILY_ROOTS,
   everyFamilyFiles,
   everyFamilyManifest,
 } from "../fixtures/every-family.js";
-import { type Installed, installPacked, packAll, type Tarballs } from "../install.js";
+import { exports } from "../profile.js";
 import { createRepo, type Repo } from "../repo.js";
 
-// The browser as npm ships it: installed into the fixture beside the CLI, its
-// bin resolves, and `build --out` writes the page with both models beside it
-// — the atlas naming the fixture's files and edges, the campaign the fixture
-// declares.
-
-let packed: string;
-let tarballs: Tarballs;
-let repo: Repo;
-let installed: Installed;
-
-beforeAll(() => {
-  packed = realpathSync(mkdtempSync(path.join(tmpdir(), "goodbones-pack-")));
-  tarballs = packAll(packed);
-  repo = createRepo({ files: everyFamilyFiles });
-  repo.writeManifest(everyFamilyManifest(repo.profile));
-  installed = installPacked(repo, tarballs);
-});
-
-afterAll(() => {
-  repo.dispose();
-  rmSync(packed, { force: true, recursive: true });
-});
+// The browser, from the page the bin carries: `browse build` writes it with the
+// three documents beside it, and `browse` serves the same and says when the
+// repository changes.
 
 type AtlasJson = {
   readonly version: number;
   readonly name: string;
   readonly files: ReadonlyArray<{ readonly path: string; readonly walked: boolean }>;
-  readonly edges: ReadonlyArray<{
-    readonly from: string;
-    readonly to: string;
-    readonly status: string;
-  }>;
-  readonly manifest: { readonly nodes: ReadonlyArray<{ readonly id: string }> };
+  readonly edges: ReadonlyArray<unknown>;
+  readonly manifest: { readonly nodes: ReadonlyArray<unknown> };
 };
 
-describe("browser", () => {
-  it("ships the page, and writes a static export over the fixture through the installed bin", () => {
-    const site = path.join(installed.packages.browser ?? "", "build", "site", "index.html");
-    expect(existsSync(site)).toBe(true);
+type CampaignsJson = {
+  readonly campaigns: ReadonlyArray<{
+    readonly id: string;
+    readonly sectors: ReadonlyArray<unknown>;
+  }>;
+  readonly nudge: unknown;
+};
 
-    const bin = path.join(path.dirname(installed.bin), "goodbones-browser");
-    expect(existsSync(bin)).toBe(true);
+type StatusJson = { readonly live: boolean };
 
-    const run = spawnSync(process.execPath, [bin, "build", "--out", "out", ...EVERY_FAMILY_ROOTS], {
-      cwd: repo.root,
-      encoding: "utf8",
-    });
+// What the feed says of a change.
+type ChangeJson = { readonly files: ReadonlyArray<string>; readonly at: string };
 
-    expect(run.status, run.stderr).toBe(0);
+const ENDING = ["SIGINT", "SIGTERM", "SIGHUP"] as const;
+
+let repo: Repo;
+
+beforeAll(() => {
+  repo = createRepo({ files: everyFamilyFiles });
+  repo.writeManifest(everyFamilyManifest(repo.profile));
+});
+
+afterAll(() => {
+  repo.dispose();
+});
+
+type Documents = {
+  readonly atlas: AtlasJson;
+  readonly campaigns: CampaignsJson;
+  readonly status: StatusJson;
+};
+
+const documentOf = <Name extends keyof Documents>(from: Repo, name: Name): Documents[Name] =>
+  JSON.parse(from.read(`out/__goodbones/${name}.json`)) as Documents[Name];
+
+// What a server says as it says it: resolves with all of it so far, once that
+// is `enough`. The test's own timeout is what gives up.
+const listenTo = (stream: AsyncIterable<Uint8Array | string>) => {
+  const chunks = stream[Symbol.asyncIterator]();
+  const decoder = new TextDecoder();
+  let said = "";
+
+  return async (enough: (said: string) => boolean): Promise<string> => {
+    while (!enough(said)) {
+      const next = await chunks.next();
+
+      if (next.done === true) throw new Error(`it ended after:\n${said}`);
+      said += typeof next.value === "string" ? next.value : decoder.decode(next.value);
+    }
+
+    return said;
+  };
+};
+
+const holds =
+  (wanted: string) =>
+  (said: string): boolean =>
+    said.includes(wanted);
+
+// Whether a feed has told of `file` since `edited`. A change that names no file
+// stands for any: the system lost count, as macOS does under load, and the
+// server reads everything again.
+const tellsOf =
+  (file: string, edited: Date) =>
+  (said: string): boolean =>
+    said
+      .split("\n\n")
+      // The last is not whole yet, or is empty.
+      .slice(0, -1)
+      .flatMap((event) => /^event: changed\ndata: (.+)$/mu.exec(event)?.[1] ?? [])
+      .map((data) => JSON.parse(data) as ChangeJson)
+      .some(
+        ({ at, files }) => new Date(at) >= edited && (files.length === 0 || files.includes(file)),
+      );
+
+describe("browser", { concurrent: false }, () => {
+  it("writes the page and its documents as a static export", () => {
+    const run = cli(repo, ["browse", "build", "--out", "out", ...EVERY_FAMILY_ROOTS]);
+    expect(run.code, run.stderr).toBe(0);
     expect(run.stdout).toContain("wrote out:");
+    expect(repo.read("out/index.html")).toContain("/_astro/");
 
-    expect(repo.exists("out/index.html")).toBe(true);
-
-    const atlas = JSON.parse(
-      readFileSync(repo.path("out/__goodbones/atlas.json"), "utf8"),
-    ) as AtlasJson;
-
+    const atlas = documentOf(repo, "atlas");
     expect(atlas.version).toBe(1);
     expect(atlas.name).toBe(path.basename(repo.root));
     expect(atlas.files.length).toBeGreaterThan(0);
@@ -77,22 +113,94 @@ describe("browser", () => {
     expect(atlas.edges.length).toBeGreaterThan(0);
     expect(atlas.manifest.nodes.length).toBeGreaterThan(0);
 
-    const campaigns = JSON.parse(
-      readFileSync(repo.path("out/__goodbones/campaigns.json"), "utf8"),
-    ) as {
-      campaigns: ReadonlyArray<{ readonly id: string; readonly sectors: ReadonlyArray<unknown> }>;
-      nudge: unknown;
-    };
-
-    expect(campaigns.campaigns.map((one) => one.id)).toEqual(["legacy-to-modern"]);
-    expect(campaigns.campaigns[0]?.sectors.length).toBeGreaterThan(0);
+    const view = documentOf(repo, "campaigns");
+    expect(view.campaigns.map((one) => one.id)).toEqual(["legacy-to-modern"]);
+    expect(view.campaigns[0]?.sectors.length).toBeGreaterThan(0);
     // A static export runs no git: the nudge is the served page's alone.
-    expect(campaigns.nudge).toBeNull();
+    expect(view.nudge).toBeNull();
 
-    const status = JSON.parse(readFileSync(repo.path("out/__goodbones/status.json"), "utf8")) as {
-      live: boolean;
+    expect(documentOf(repo, "status").live).toBe(false);
+  });
+
+  it("exports a repository that declares no campaign", () => {
+    const { campaigns: _campaigns, ...rest } = everyFamilyManifest(repo.profile);
+    const without = createRepo({ files: everyFamilyFiles, manifest: rest });
+
+    try {
+      const run = cli(without, ["browse", "build", "--out", "out", ...EVERY_FAMILY_ROOTS]);
+      expect(run.code, run.stderr).toBe(0);
+      expect(documentOf(without, "atlas").files.length).toBeGreaterThan(0);
+      expect(documentOf(without, "campaigns").campaigns).toEqual([]);
+    } finally {
+      without.dispose();
+    }
+  });
+
+  it("serves the page, and says when a file changes", async () => {
+    const live = createRepo({ files: everyFamilyFiles });
+    live.writeManifest(everyFamilyManifest(live.profile));
+    const server = start(live, ["browse", "--port", "0", ...EVERY_FAMILY_ROOTS]);
+    const feed = new AbortController();
+
+    const stop = (): void => {
+      server.kill("SIGKILL");
     };
 
-    expect(status.live).toBe(false);
+    // A signal ends a process without its `exit` event, so each is heard, and
+    // then sent again to end this one as it would have.
+    const stopOn = (signal: NodeJS.Signals): void => {
+      stop();
+      process.kill(process.pid, signal);
+    };
+
+    // However the test ends, by its timeout too, and if this process exits or is
+    // told to end first. Only a SIGKILL of this process leaves the server
+    // running, since nothing here runs then.
+    process.once("exit", stop);
+
+    for (const signal of ENDING) process.once(signal, stopOn);
+    onTestFinished(() => {
+      feed.abort();
+      stop();
+      process.off("exit", stop);
+
+      for (const signal of ENDING) process.off(signal, stopOn);
+
+      live.dispose();
+    });
+
+    const served = await listenTo(server.stdout)(holds("watching for changes"));
+    const url = /http:\/\/[^\s/]+/u.exec(served)?.[0];
+    expect(url, served).toBeDefined();
+
+    const get = async (at: string): Promise<Response> => {
+      const answer = await fetch(`${url ?? ""}/${at}`);
+      expect(answer.status, at).toBe(200);
+
+      return answer;
+    };
+
+    expect(await (await get("")).text()).toContain("/_astro/");
+
+    const filesOf = async (): Promise<ReadonlyArray<string>> =>
+      ((await (await get("__goodbones/atlas.json")).json()) as AtlasJson).files.map(
+        (file) => file.path,
+      );
+
+    expect(await filesOf()).not.toContain("src/pure/added.ts");
+    const view = (await (await get("__goodbones/campaigns.json")).json()) as CampaignsJson;
+    expect(view.campaigns.map((one) => one.id)).toEqual(["legacy-to-modern"]);
+    const status = (await (await get("__goodbones/status.json")).json()) as StatusJson;
+    expect(status.live).toBe(true);
+
+    const events = await fetch(`${url ?? ""}/__goodbones/events`, { signal: feed.signal });
+
+    if (events.body === null) throw new Error("the feed has no body");
+    const hear = listenTo(events.body);
+    await hear(holds("event: hello"));
+    const edited = new Date();
+    live.write("src/pure/added.ts", exports("added"));
+    await hear(tellsOf("src/pure/added.ts", edited));
+    expect(await filesOf()).toContain("src/pure/added.ts");
   });
 });

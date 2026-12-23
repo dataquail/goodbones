@@ -1,6 +1,11 @@
 //! The differential corpus: every manifest under `tests/fixtures/manifests`, read, decoded,
-//! lowered and loaded by this engine, against what the TypeScript engine printed for it
-//! (`scripts/rust-parity/dump-manifest.mjs --write`).
+//! lowered and loaded, against its `expected.json`. The TypeScript engine wrote the first answers;
+//! `UPDATE_CORPUS=1 cargo test -p goodbones-core --test differential` rewrites the ones that differ.
+//!
+//! A new case is a folder with a manifest and an `expected.json` of `{}`. `probeFacts` is an input:
+//! what the TypeScript pack reads in each snippet a probe is authored with, which the core cannot
+//! ask it, so it is written by hand and kept. `evaluations.rs` and `tree.rs` read these cases:
+//! rewrite this corpus first.
 #![forbid(unsafe_code)]
 #![expect(
     clippy::unwrap_used,
@@ -26,11 +31,14 @@ use goodbones_core::modules::policy::load::{
     ExtensionContext, LoadPolicyInput, LoadedExtension, PolicyExtension, load_policy,
 };
 use goodbones_core::ports::Language;
-use goodbones_core::testing::FactExtractorFake;
+use goodbones_core::testing::{FactExtractorFake, rewrote};
 use serde_json::{Value, json};
-use support::{DirectoryFileSystem, TableLanguage, facts_from_json, first_difference, normalize};
+use support::{
+    DirectoryFileSystem, TableLanguage, facts_from_json, first_difference, normalize, rewrite,
+    updating,
+};
 
-/// What the dump script loads in place of `@goodbones/campaigns`: it claims the family's keys
+/// It stands for the campaigns family: it claims the family's keys
 /// and decodes them to themselves.
 struct CampaignsStandIn;
 
@@ -80,7 +88,7 @@ fn cases(dir: &Path, out: &mut Vec<PathBuf>) {
     }
 }
 
-/// Runs one case as the dump script does, and prints it in the dump's shape.
+/// Runs one case, and prints it in the shape `expected.json` holds.
 fn run(dir: &Path) -> Value {
     let expected: Value =
         serde_json::from_str(&std::fs::read_to_string(dir.join("expected.json")).unwrap()).unwrap();
@@ -165,12 +173,13 @@ fn run(dir: &Path) -> Value {
 }
 
 #[test]
-fn every_case_answers_as_the_typescript_engine_does() {
+fn every_case_answers_as_recorded() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/manifests");
     let mut all = Vec::new();
     cases(&root, &mut all);
     assert!(!all.is_empty());
-    let mut failures = Vec::new();
+    let updating = updating();
+    let (mut failures, mut rewritten) = (Vec::new(), Vec::new());
     for dir in &all {
         let mut expected: Value =
             serde_json::from_str(&std::fs::read_to_string(dir.join("expected.json")).unwrap())
@@ -181,12 +190,21 @@ fn every_case_answers_as_the_typescript_engine_does() {
         let actual = run(dir);
         let (actual, expected) = (normalize(actual), normalize(expected));
         if let Some(difference) = first_difference("", &actual, &expected) {
+            if updating {
+                rewritten.push(rewrite(dir, &actual, &["probeFacts"]));
+                continue;
+            }
             failures.push(format!(
                 "{}: {difference}",
                 dir.strip_prefix(&root).unwrap().display()
             ));
         }
     }
+    assert!(
+        rewritten.is_empty(),
+        "{}",
+        rewrote("UPDATE_CORPUS", &rewritten)
+    );
     assert!(
         failures.is_empty(),
         "{} of {} cases differ:\n{}",

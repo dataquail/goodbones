@@ -78,8 +78,8 @@ mod tests {
         assert_eq!(value.map(|one| stored(&one)), Ok(text.to_owned()));
     }
 
-    /// Doubles of every magnitude, each with its bits, as `JSON.stringify` writes them
-    /// (`scripts/rust-parity/dump-cli-campaigns.mjs`).
+    /// Doubles of every magnitude, each with its bits, as `JSON.stringify` writes them.
+    /// The table is frozen: Node wrote it, so no run of this engine rewrites it.
     #[test]
     fn a_number_is_read_to_its_last_bit_and_written_as_json_stringify_writes_it() {
         let numbers = include_str!("../../tests/fixtures/numbers.txt");

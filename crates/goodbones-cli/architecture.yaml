@@ -269,5 +269,7 @@ children:
     message: "The built bin, over the corpora."
     imports:
       message: "A test runs the bin, and names none of it."
+      # Not the bin's: when a corpus may be rewritten, which every crate's corpora ask alike.
+      allow: ["@core/testing/**"]
       external: [serde_json, tempfile]
     children: { "*.rs": {} }

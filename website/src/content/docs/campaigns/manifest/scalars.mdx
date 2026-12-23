@@ -44,7 +44,7 @@ Each measure is counted per file and summed over the sector.
 | `lines: true`               | Non-blank lines, comments included. Reformatting is not progress.                                                                                               |
 | `files: true`               | 1, so the value is the sector's file count.                                                                                                                     |
 | `report: <term>`            | The diagnostics a [`report` term](/goodbones/campaigns/manifest/detectors/) puts on it.                                                                         |
-| `fn: module#export`         | The number a `CampaignMeasure` function returns.                                                                                                                |
+| `fn: module#export`         | The number the function returns.                                                                                                                                |
 | `ratio: { of, per, scale }` | Two of the above. The sector's value is `scale × Σof / Σper`, or 0 when `Σper` is 0.                                                                            |
 | `command: <shell>`          | Not summed: runs once from the repository root; its output is read whole, or through a `pattern` with a `value` group. Only for a campaign with no `perimeter`. |
 
@@ -61,7 +61,7 @@ moves past `tolerance`, `check` fails:
   objective: run `objectives clear`. The plan expected the rise, and `clear` records it.
 
 A phase may name only a scalar with a `target`; the sector leaves the phase when the value
-reaches it. A scalar no phase names only ratchets. The editor rule never reports scalars.
+reaches it. A scalar no phase names only ratchets.
 
 ## Probes
 

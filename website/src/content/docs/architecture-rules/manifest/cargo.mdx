@@ -1,0 +1,94 @@
+---
+title: Cargo
+description: What the Cargo.toml files of a workspace may say, such as which crates may depend on which.
+---
+
+`cargo` rules check a Cargo workspace's `Cargo.toml` files. Use them to say which crates may depend on
+which, and which third-party crates each may take. Imports are checked separately, by
+[`imports`](/goodbones/architecture-rules/manifest/imports/).
+
+It is written in two places: on a tree node, about the crates in that folder, and at the top level,
+about the workspace.
+
+```yaml
+cargo:
+  checks:
+    declared: { message: "Give the crate a node that states `cargo`." }
+    lints: { message: "Inherit the workspace's lints." }
+  slack: { message: "No crate takes this. Delete the entry." }
+tree:
+  "crates/{module}/":
+    layout: open
+    children:
+      "domain/":
+        layout: open
+        cargo:
+          message: "A domain takes the kernel and serde."
+          package: "{module}-domain"
+          workspace: [kernel]
+          external: [serde]
+          devExternal: [proptest]
+```
+
+## On a node
+
+Everything is refused unless listed.
+
+| Field          | Meaning                                                                                                     |
+| -------------- | ----------------------------------------------------------------------------------------------------------- |
+| `message`      | Why. Printed with the dependency at fault.                                                                  |
+| `workspace`    | Workspace crates it may depend on.                                                                          |
+| `external`     | Any other crate it may depend on, a path dependency outside the workspace included.                         |
+| `devWorkspace` | Workspace crates its dev-dependencies may add.                                                              |
+| `devExternal`  | Other crates its dev-dependencies may add.                                                                  |
+| `package`      | What the crate must be named.                                                                               |
+| `only`         | Holds a grant to some values of a capture: `{ sha2: { module: [auth] } }`.                                  |
+| `optional`     | Allows a dependency only as an optional one, of the features named: `{ serde: [wire] }`.                    |
+| `features`     | Features it may not turn on in a dependency: `[{ dependency: kernel, forbid: [application], message: … }]`. |
+| `reset`        | `true`: drop what the ancestors grant.                                                                      |
+
+- A crate is held to the deepest node stating `cargo` at its folder or above it. The lists, `only`
+  and `optional` add to the ancestors'.
+- `cargo: {}` grants nothing of its own. A node stating only `features` is a prohibition, and leaves
+  the allowlist above it in force.
+- Names are globs over the package's real name, whatever key it is taken under. `["*"]` opens a list,
+  and `{capture}` refers back to the node's path.
+- Build dependencies are held to `workspace` and `external`.
+
+## At the top level
+
+`manifest` names the workspace's root `Cargo.toml`, when it is not the one at the repository root.
+Each check is optional, and takes a `message`:
+
+| Check                    | Reports                                                                                              |
+| ------------------------ | ---------------------------------------------------------------------------------------------------- |
+| `declared`               | a crate that no node stating `cargo` governs. `withinNot` leaves folders out; `"."` is the root one. |
+| `members`                | a `Cargo.toml` under `within` that is not a workspace member.                                        |
+| `noRenames`              | a workspace crate taken under another name (`package = "…"`).                                        |
+| `lints`                  | a member without `[lints] workspace = true`.                                                         |
+| `workspaceForbidsUnsafe` | a workspace that does not set `unsafe_code = "forbid"`.                                              |
+| `forbidUnsafe`           | a target whose root file lacks `#![forbid(unsafe_code)]`.                                            |
+
+`slack` reports each grant no crate uses, past `ceiling` (default `0`).
+
+`within` and `withinNot` are globs over crate folders: `crates/*` is the crates directly there, and
+`crates/**` everything beneath.
+
+:::tip
+State `declared`. A node whose folder holds no crate judges nothing, so a misspelled folder is silent
+without it.
+:::
+
+## Findings
+
+A finding is a violation of kind `cargo`, on the `Cargo.toml` it is about. A
+[baseline](/goodbones/architecture-rules/enforcement/adoption/) carries it like any other. The whole
+workspace is judged, whichever roots `check` was given, and a `Cargo.toml` that cannot be read fails
+the run.
+
+```
+  crates/domain/Cargo.toml
+      [crates-domain/cargo] The domain is pure. (`domain` takes external crate `serde` as a dependency)
+```
+
+`goodbones explain crates/domain/Cargo.toml` prints what a crate may take.

@@ -59,7 +59,7 @@ A `name` convention is inherited by the subtree, and a descendant's own `name` r
   name: { regex: "^(?:Database|[a-z0-9]+(?:-[a-z0-9]+)*)$" }
   children:
     "migrations/": { name: snake_case }
-    "**/": { name: kebab-case }
+    "queries/": { name: kebab-case }
 ```
 
 ## Prohibitions

@@ -17,6 +17,13 @@ table is literal, including dots.
 
 A trailing `/**` also matches the folder itself: `@/domain/**` matches `@/domain`.
 
+:::caution[A leading `**/` needs a folder before it]
+`**/node_modules/yaml/**` matches `node_modules/.pnpm/yaml@2.0.0/node_modules/yaml/…`, and not a
+hoisted `node_modules/yaml/…` at the root
+([#299](https://github.com/dataquail/goodbones/issues/299)). `**/b.ts` misses a `b.ts` at the root
+too. Where both must match, write both patterns: `["node_modules/yaml/**", "**/node_modules/yaml/**"]`.
+:::
+
 ## Captures
 
 A `{name}` in a tree key captures one segment. Below that node, `{name}` refers back to the

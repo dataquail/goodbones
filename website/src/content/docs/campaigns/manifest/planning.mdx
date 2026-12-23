@@ -29,6 +29,9 @@ routes-still-local:
       kind: pair
       has: { field: key, regex: "^handler$" }
       not: { has: { field: value, pattern: proxyToNest($$$) } }
+  probes:
+    fires: [{ path: src/routes.ts, source: "route({ handler: (r) => r.ok() })" }]
+    ignores: [{ path: src/routes.ts, source: "route({ handler: proxyToNest(x) })" }]
 ```
 
 Where only presence makes sense, say what a reasonable unit is in the phase's `intent`. The nudge
@@ -50,7 +53,7 @@ removing, and it also matches the response body that reports the flag.
 - A detector that keys on a name present for another reason is already satisfied where it should
   not be. "The method names `backendClient`" read as mirrored in a module that used the client
   for something else.
-- [`architecture explain <file>`](/goodbones/architecture-rules/enforcement/cli/#explain) prints each objective's verdict
+- [`goodbones explain <file>`](/goodbones/architecture-rules/enforcement/cli/#explain) prints each objective's verdict
   on one file. Use it while writing a detector, before any `clear`.
 
 ## Order phases by what is left to detect

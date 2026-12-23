@@ -1,25 +1,21 @@
 ---
 title: Introduction
-description: A language server over the Rust engine that shows every rule's findings in the editor, the graph family's included, exactly where `architecture check` reports them.
+description: The editor integration. It shows every rule's findings in the editor, the graph family's included, exactly as `goodbones check` reports them.
 ---
 
-`goodbones-lsp` is a language server. It holds the whole repository in memory and evaluates the
-policy the way [`architecture check`](/goodbones/architecture-rules/enforcement/cli/) does, so the
-editor and CI cannot disagree. Unlike the oxlint plugin, which sees one file at a time, it also
-shows the [`graph`](/goodbones/architecture-rules/manifest/graph/) family: cycles, orphans and
-reach.
+`goodbones-lsp` is a language server, and goodbones' editor integration. It holds the whole repository in memory and evaluates the
+policy the way [`goodbones check`](/goodbones/architecture-rules/enforcement/cli/) does, so the
+editor and CI cannot disagree. That includes the
+[`graph`](/goodbones/architecture-rules/manifest/graph/) family: cycles, orphans and reach.
 
-:::caution[Not released yet]
-The language server is part of the Rust engine, which is being built beside the TypeScript one and
-is not published. To try it, build it from a checkout of the repository:
+It comes in the same archive as `goodbones`, and the
+[install script](/goodbones/architecture-rules/getting-started/installation/) puts both in the same
+folder. [Editor setup](/goodbones/language-server/editors/) shows how to run it.
 
-```sh
-cargo build --release -p goodbones-lsp
-# the binary is target/release/goodbones-lsp; put it on your PATH
-```
-
-No editor extension is published. [Editor setup](/goodbones/language-server/editors/) shows how to
-run it from a generic client.
+:::caution[Name your roots]
+The server walks `packages/` unless `initializationOptions.roots` says otherwise. Where the code is
+somewhere else, pass the same roots you give `goodbones check`
+([#301](https://github.com/dataquail/goodbones/issues/301)).
 :::
 
 ## What it shows
@@ -53,12 +49,12 @@ run it from a generic client.
 - **What the walk cannot read.** A root that does not exist, or a link to nothing, is an error on
   the manifest. `check` stops there; the language server goes on and evaluates the rest.
 - **Hover.** On a source file: which rules govern it and why, as
-  [`architecture explain`](/goodbones/architecture-rules/enforcement/cli/) prints it. On an import:
+  [`goodbones explain`](/goodbones/architecture-rules/enforcement/cli/) prints it. On an import:
   where it resolves to, and then the same. A file in a campaign's scope adds where it stands in
   the campaign, and a `Cargo.toml` adds what the `cargo` family allows it.
 - **Go to definition** from a diagnostic to the manifest node that states its rule.
-- **Quick fix.** An `exports` rule with `fix: subpath-namespace-import` offers the same rewrite the
-  oxlint plugin does.
+- **Quick fix.** An `exports` rule with `fix: subpath-namespace-import` offers to
+  [rewrite the import](/goodbones/architecture-rules/manifest/exports/#autofix).
 
 ## What it watches
 
@@ -93,11 +89,11 @@ saves, and saving the manifest reloads it.
 
 The client may pass `initializationOptions`:
 
-| Option     | Default        | Meaning                                                                             |
-| ---------- | -------------- | ----------------------------------------------------------------------------------- |
-| `roots`    | `["packages"]` | The folders to walk, as the positional arguments of `architecture check` name them. |
-| `config`   | discovered     | The manifest, relative to the workspace root, instead of the discovered one.        |
-| `commands` | `true`         | Whether the commands the campaigns name may run.                                    |
+| Option     | Default        | Meaning                                                                          |
+| ---------- | -------------- | -------------------------------------------------------------------------------- |
+| `roots`    | `["packages"]` | The folders to walk, as the positional arguments of `goodbones check` name them. |
+| `config`   | discovered     | The manifest, relative to the workspace root, instead of the discovered one.     |
+| `commands` | `true`         | Whether the commands the campaigns name may run.                                 |
 
 An option of the wrong type is left out, and the editor shows a warning. No command is run when:
 
@@ -132,7 +128,7 @@ has run again. A campaign that reads a report or a command is judged over the fi
 because those are the files the command read. Until each of its commands has answered once, the
 campaign's key in the manifest says which are awaited. Every other campaign follows you as you type.
 
-There is no time limit, as `architecture check` has none. A command that never ends, such as one
+There is no time limit, as `goodbones check` has none. A command that never ends, such as one
 left in watch mode, keeps the ones after it waiting: the campaigns that need them say so, and
 everything else is still judged. Take it out of the manifest and it is stopped, with whatever it
 started in its process group. The same happens to a running command when the editor closes the
@@ -140,16 +136,15 @@ server.
 
 :::caution[Opening a repository runs its commands]
 The commands are the ones the repository's manifest names, and they run with your permissions, as
-they do under `architecture check`. That is every `report` command, which the oxlint plugin also
-runs when an editor loads it, and every `measure` command, which the plugin never runs. In a
+they do under `goodbones check`. That is every `report` and every `measure` command. In a
 repository you do not trust, pass `"commands": false`: none is run, and each campaign that needs one
 says that it is not judged.
 :::
 
 ## JavaScript the manifest names
 
-A [`fn` term](/goodbones/campaigns/manifest/detectors/) and an `architecture.config.mjs` are JavaScript. The Rust engine
-runs it in a sandbox with no file, network or clock, and one import or one call may take up to
+A [`fn` term](/goodbones/campaigns/manifest/detectors/) and an `architecture.config.mjs` are JavaScript. `goodbones` runs
+it in a sandbox with no file, network or clock, and one import or one call may take up to
 10 seconds. The language server runs it on a thread of its own, so that typing never waits for it:
 
 - A load or an evaluation waits for JavaScript a tenth of a second at most, over everything it

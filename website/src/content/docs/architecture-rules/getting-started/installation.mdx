@@ -1,40 +1,107 @@
 ---
 title: Installation
-description: Install the plugin and CLI, write a first manifest, and watch a rule fire.
+description: Install goodbones at a pinned version, write a first manifest, and watch a rule fire.
 ---
 
 import { Steps } from "@astrojs/starlight/components";
 
-Add a first policy to a TypeScript repository and watch it catch a bad import.
+`goodbones` is one binary. It needs neither Node nor Rust. Its archive also holds `goodbones-lsp`,
+the [language server](/goodbones/language-server/introduction/) for your editor.
+
+## In a repository
+
+Commit a copy of the install script, so that everyone and CI run the same version:
+
+```bash
+mkdir -p scripts
+curl -fsSL https://github.com/dataquail/goodbones/releases/download/v0.2.0/install.sh -o scripts/install-goodbones.sh
+```
+
+Then run it wherever a checkout is set up. It downloads the exact version you name, verifies its
+checksum and puts both binaries in the folder you name. When both are already there at that version it
+does nothing, and uses no network. To upgrade, change the version: the copy you committed installs later
+releases too.
+
+### With Node
+
+Run it from `prepare` in `package.json`, into the folder where scripts look for commands:
+
+```json
+{
+  "scripts": {
+    "prepare": "sh scripts/install-goodbones.sh --version 0.2.0 --to node_modules/.bin",
+    "lint:architecture": "goodbones check src"
+  }
+}
+```
+
+`npm install` or `pnpm install` now installs it. Run it with `npm run lint:architecture`, or as
+`node_modules/.bin/goodbones`. An install with `--ignore-scripts` skips `prepare`, so run the script
+yourself there.
+
+:::caution
+Don't run it as `npx goodbones`. It is not an npm package, so where the binary is missing `npx` asks
+the registry for whatever has that name.
+:::
+
+### With only Rust, or with neither
+
+Install into a folder of its own, and ignore it:
+
+```bash
+sh scripts/install-goodbones.sh --version 0.2.0 --to .goodbones
+echo '/.goodbones/' >> .gitignore
+.goodbones/goodbones --version
+```
+
+Call the script from whatever sets a checkout up, such as a `Makefile` or a `justfile`.
+
+### In CI
+
+Where installing the packages already ran `prepare`, there is nothing more to install. Elsewhere, in
+GitHub Actions:
+
+```yaml
+- uses: actions/checkout@v6
+- run: sh scripts/install-goodbones.sh --version 0.2.0 --to .goodbones
+- run: .goodbones/goodbones check src
+```
+
+A bare `debian` or `ubuntu` image has nothing to download with. Install that first:
+
+```bash
+apt-get update && apt-get install -y --no-install-recommends curl ca-certificates
+```
+
+Without `curl` the script uses `wget`, unless it is one that does not check certificates, as in a bare
+`busybox` image: then it installs nothing and exits `3`.
+
+## On your own machine
+
+For a single install of the latest release, into `~/.local/bin`:
+
+```bash
+curl -fsSL https://github.com/dataquail/goodbones/releases/latest/download/install.sh | sh
+```
+
+## Platforms
+
+| Platform                   | Binary                                                                                                       |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| macOS, Apple silicon/Intel | yes                                                                                                          |
+| Linux, arm64 and x86-64    | yes, static, so it runs on any distribution                                                                  |
+| Windows                    | no. Run it, and the install script, inside WSL                                                               |
+| anything else              | no. The script prints how to build it from source, and leaves alone both binaries of the version it is given |
+
+## Write a first policy
+
+This is a first policy for a TypeScript repository with its code in `src/`. For a Rust one, start from
+[its first policy](/goodbones/architecture-rules/languages/rust/#a-first-policy). The commands
+below say `goodbones`: put the folder you installed it in on your `PATH`, or write its path.
 
 <Steps>
 
-1. Install the oxlint plugin and the CLI:
-
-   ```bash
-   pnpm add -D @goodbones/oxlint   # editor and CI feedback through oxlint
-   pnpm add -D @goodbones/cli      # the `architecture` command
-   ```
-
-2. Enable the plugin's rules in `.oxlintrc.json`:
-
-   ```json
-   {
-     "jsPlugins": [{ "name": "architecture", "specifier": "@goodbones/oxlint" }],
-     "rules": {
-       "architecture/imports": "error",
-       "architecture/exports": "error",
-       "architecture/members": "error",
-       "architecture/structure": "error",
-       "architecture/surface": "error"
-     }
-   }
-   ```
-
-   The plugin also has an `architecture/campaigns` rule; see
-   [Campaigns installation](/goodbones/campaigns/getting-started/installation/).
-
-3. Write `architecture.yaml` at the repository root:
+1. Write `architecture.yaml` at the repository root:
 
    ```yaml
    # yaml-language-server: $schema=https://dataquail.github.io/goodbones/schema/architecture.schema.json
@@ -50,7 +117,6 @@ Add a first policy to a TypeScript repository and watch it catch a bad import.
      "@/domain/":
        imports:
          message: "domain/ may not reach the framework."
-         reset: true
          external: [effect]
          allow: ["@/domain/**"]
        children:
@@ -61,41 +127,55 @@ Add a first policy to a TypeScript repository and watch it catch a bad import.
 
    - `src/domain/` admits only `.ts` files.
    - Files there may import only from `src/domain/` and `effect`. Anything else fails with the message.
-   - Every import in the repository must resolve to a file.
+   - An import in those files that resolves to nothing is an error too.
 
-   Or run `pnpm exec architecture init` for a starter, or
+   Or run `goodbones init` for a commented starter, or
    [infer one](/goodbones/architecture-rules/getting-started/infer/) from your code.
 
-4. Plant a violation and watch it fail:
+2. Check the repository, naming the folder your code is in:
 
    ```bash
-   echo 'import "express";' > src/domain/probe.ts
-   pnpm oxlint src
-   rm src/domain/probe.ts
+   goodbones check src
    ```
 
-5. Run the CLI to check the whole repository, including the
-   [`graph`](/goodbones/architecture-rules/manifest/graph/) rules the plugin cannot see:
+   :::caution[Name your roots]
+   With no folder, `check` reads `packages/`, and fails with `ENOENT` in a repository without one
+   ([#301](https://github.com/dataquail/goodbones/issues/301)). The commands `init` and `infer` print
+   as next steps name none either: add yours.
+   :::
+
+3. Plant a violation and watch it fail:
 
    ```bash
-   pnpm exec architecture check
+   mkdir -p src/domain
+   echo 'export const outside = 1;' > src/probe.ts
+   echo 'import "../probe.js";' > src/domain/probe.ts
+   goodbones check src
    ```
+
+   ```
+     src/domain/probe.ts
+         [domain/imports] domain/ may not reach the framework.
+   ```
+
+   Then take it out:
+
+   ```bash
+   rm src/probe.ts src/domain/probe.ts
+   ```
+
+4. Run `goodbones check src` in CI, and set up
+   [your editor](/goodbones/language-server/editors/).
 
 </Steps>
 
 ## Errors at load
 
-The plugin reads the manifest when oxlint starts. A malformed manifest stops the lint with every
-error at once, each naming its file, line and column. A rule that can no longer match anything
-also stops it; see [probes](/goodbones/architecture-rules/enforcement/probes/).
+The manifest is read before anything is checked. A malformed one fails with every error at once,
+each naming its file, line and column. A rule that can no longer match anything fails too; see
+[probes](/goodbones/architecture-rules/enforcement/probes/).
 
-## Editor completion
+## Completion in the manifest
 
 The first-line comment points your YAML extension (such as VS Code's) at the manifest's schema, so
 it completes keys and flags misspellings as you type.
-
-:::caution
-If you load the plugin from a workspace package instead of npm, build it before linting (for
-example in a `prelint` script). oxlint loads the compiled output, so a stale build enforces a stale
-policy and still passes.
-:::

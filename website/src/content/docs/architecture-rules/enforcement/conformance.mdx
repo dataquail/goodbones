@@ -9,9 +9,9 @@ measurement and never fails. To fail a build on a measure, set a ceiling in
 [`limits.conformance`](/goodbones/architecture-rules/enforcement/adoption/) and `check` enforces it.
 
 ```bash
-architecture conformance [roots…]                        # text report
-architecture conformance --json [roots…]                 # snapshot document
-architecture conformance --against target.yaml [roots…]  # measure against another manifest
+goodbones conformance [roots…]                        # text report
+goodbones conformance --json [roots…]                 # snapshot document
+goodbones conformance --against target.yaml [roots…]  # measure against another manifest
 ```
 
 ## What it measures
@@ -66,14 +66,14 @@ the target grants that nothing would use. The snapshot's `manifest.path` names t
 
 `--json` prints one document to stdout, defined by
 [`/schema/conformance.schema.json`](/goodbones/schema/conformance.schema.json). It extends
-[`check --json`](/goodbones/architecture-rules/enforcement/cli/#check): `version`, `manifest`,
+[`check --json`](/goodbones/architecture-rules/enforcement/cli/#check): `manifest`,
 `roots`, `files`, `outside`, `ok`, `coverage`, `conformance`, `violations`, `unresolved`, `stale`
 and `adoption` mean the same there. `ok` is what `check` would exit with. `outside` counts the
 walked files under the manifest's `limits.outside`; `coverage` and `residue` leave them out.
 
 ```json
 {
-  "version": 1,
+  "version": 2,
   "manifest": { "path": "architecture.yaml", "sha256": "…" },
   "roots": ["packages"],
   "files": 94,
@@ -113,5 +113,4 @@ walked files under the manifest's `limits.outside`; `coverage` and `residue` lea
 | `campaigns`     | Each [campaign](/goodbones/campaigns/getting-started/introduction/): `progress` and `steps`, `objectives` (ledger totals: `initial`, `allowed`, `count`, `cleared`, `closed`, `entered`, `progress`, `lastCleared`, `concessions`, `phase`), `phases`, `sectors` (`phase`, `reached`, `files`, `position`, `residue` per objective), `legacy`, `plan` (`refined`, `changed`, `unreceipted`), `stalled`, `complete`. See [The ledger](/goodbones/campaigns/running/ledger/) and [Commands](/goodbones/campaigns/running/cli/#campaigns). |
 
 To compare snapshots across commits: `manifest.sha256` tells you whether the policy changed, and
-violations are keyed by line-independent fingerprints. `decodeSnapshot` in `@goodbones/core` reads a
-snapshot back and refuses unknown keys.
+violations are keyed by line-independent fingerprints.

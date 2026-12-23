@@ -1,16 +1,57 @@
 # goodbones
 
-Architecture policy as one manifest of your repository — import boundaries over resolved module
-paths, restricted export sites, what a file may export, folder taxonomy with sibling parity,
-declared-member allowlists, cycles, orphans and transitive reach over the whole import graph, and
-campaigns that track a refactor as objectives with ledgers that only shrink, over sectors the code
-births, through phases, with a nudge for whoever touches one — enforced
-by one binary, `goodbones`, written in Rust.
+Architecture enforcement, and multi-step mechanical refactors, for many languages: TypeScript and
+Rust today. You write how your repository is meant to be built in one manifest, `architecture.yaml`,
+and one binary, `goodbones`, holds every change to it.
 
 📖 **[Documentation](https://dataquail.github.io/goodbones)**
 
-It has no release yet ([#282](https://github.com/dataquail/goodbones/issues/282)); build it from source as below. The npm
-packages that came before it stay on the registry at the versions they have, and get no new ones.
+## Install
+
+Commit a copy of the install script, and run it from `prepare`, or from whatever sets a checkout up. It
+needs neither Node nor Rust, and a repeat uses no network:
+
+```sh
+mkdir -p scripts
+curl -fsSL https://github.com/dataquail/goodbones/releases/download/v0.2.0/install.sh -o scripts/install-goodbones.sh
+sh scripts/install-goodbones.sh --version 0.2.0 --to node_modules/.bin
+```
+
+[Installation](https://dataquail.github.io/goodbones/architecture-rules/getting-started/installation/)
+has the other ways: a repository without Node, CI, and a single install on your machine. There are
+binaries for macOS and Linux, and none for Windows outside WSL.
+
+## Use
+
+```yaml
+# architecture.yaml
+resolve:
+  scopes:
+    - { files: "", language: typescript, options: { tsconfig: tsconfig.json } }
+tree:
+  "src/domain/":
+    imports:
+      message: "domain/ may not reach the framework."
+      allow: ["src/domain/**"]
+    children:
+      "*.ts": {}
+```
+
+```sh
+goodbones check src     # fails on every import, export, name or file the manifest does not allow
+goodbones campaigns src # where each refactor stands, and what is left of it
+goodbones browse src    # both, drawn as a page that follows your edits
+```
+
+Installed as above, `goodbones` is on `PATH` in your `package.json` scripts; from a shell, run
+`node_modules/.bin/goodbones`. [`goodbones test`](https://dataquail.github.io/goodbones/architecture-rules/enforcement/test/)
+holds the manifest to what you write in `architecture.test.yaml`: the imports it should allow, and
+those it should refuse.
+
+Name the folder your code is in: the default is `packages`
+([#301](https://github.com/dataquail/goodbones/issues/301)). `goodbones --help` lists the other verbs.
+`goodbones-lsp`, in the same archive, shows the findings in
+[your editor](https://dataquail.github.io/goodbones/language-server/introduction/).
 
 ## Repository layout
 
@@ -20,7 +61,7 @@ browser/        the page `goodbones browse` serves, embedded in the bin
 e2e/            the end-to-end suite, over the bin
 schema/         the published JSON Schemas
 website/        Astro + Starlight documentation site (GitHub Pages)
-scripts/        the local oxlint rules, and the schemas' copy into the docs site
+scripts/        the release's scripts, the local oxlint rules, and the docs site's checks
 ```
 
 ## Development
@@ -33,7 +74,7 @@ pnpm install
 pnpm lint                 # oxlint over the page and the end-to-end suite, type-aware
 pnpm run test             # the page's tests
 pnpm run check            # typecheck, and build the page and the docs site
-pnpm run check:rust       # fmt, clippy, tests, the crates' own policy, cargo-deny
+pnpm run check:rust       # fmt, clippy, tests, the repository's own policy, cargo-deny
 pnpm run precommit        # all of the above
 
 pnpm run e2e              # generated repositories through the release build
@@ -43,15 +84,14 @@ pnpm run dev:website      # docs site at localhost:4321
 pnpm run build:website
 ```
 
-## The repository checks itself
+A plain `cargo build` needs no Node, and its `browse` has no page to serve. For one that does:
+`pnpm run build:page`, then `cargo build -p goodbones-cli --features page`.
 
 `architecture.yaml` is a real policy over `crates/` and `browser/`, Rust and TypeScript in one
-manifest, run by the bin those crates build: `pnpm run lint:architecture`, which `check:rust` runs.
+manifest: `pnpm run lint:architecture`. [RELEASE.md](RELEASE.md) says how a version is released.
 
-## Contributing
-
-Commits must follow the [conventional-commit](https://www.conventionalcommits.org) format;
-commitlint enforces it on every commit and in CI.
+Commits follow the [conventional-commit](https://www.conventionalcommits.org) format; commitlint
+enforces it on every commit and in CI.
 
 ## License
 

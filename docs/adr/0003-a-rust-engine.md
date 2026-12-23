@@ -4,6 +4,9 @@ Status: accepted, 2026-12-18. Records the decisions of epic
 [#162](https://github.com/dataquail/goodbones/issues/162) and adds the ones a survey of the code
 settles ([#163](https://github.com/dataquail/goodbones/issues/163)). Every later sub-issue of the
 epic cites this ADR for the fact model and the crate boundaries, and does not reopen them.
+Superseded in part by [ADR 4](0004-the-cutover.md): Decisions 1 and 8, the parity contract, the
+schemas' owner, the crate graph (which gains `goodbones-browse`), and the policy of its own under
+`crates/`.
 
 ## Context
 

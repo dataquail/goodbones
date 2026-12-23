@@ -17,14 +17,14 @@ baseline: .architecture-baseline.json
 ```
 
 ```bash
-architecture baseline    # record what the repository currently violates
-architecture check       # passes, carrying those and refusing anything new
+goodbones baseline src    # record what the repository currently violates
+goodbones check src       # passes, carrying those and refusing anything new
 ```
 
 - **Entries ignore line numbers.** Each is a fingerprint, `kind|rule|file|subject`, so reformatting
   or moving code doesn't break a match.
 - **A stale entry fails `check`.** When you fix a violation, `check` fails until you remove its
-  entry by rerunning `architecture baseline`. So the count only goes down.
+  entry by rerunning `goodbones baseline`. So the count only goes down.
 
 ```
 2 baseline entries no longer fire. The code was fixed; prune them:
@@ -66,13 +66,13 @@ limits:
     concentration: 0
 ```
 
-| Key            | Checked by                      | Fails when                                         |
-| -------------- | ------------------------------- | -------------------------------------------------- |
-| `unrestricted` | the plugin and `check`, at load | more `unrestricted` tiers than allowed; names them |
-| `partial`      | the plugin and `check`, at load | more `partial` folders than allowed; names them    |
-| `coverage`     | `check`                         | a family's fraction is under its floor             |
-| `unreached`    | `check`                         | a family leaves more files unreached than allowed  |
-| `conformance`  | `check`                         | a measure's count is over its ceiling              |
+| Key            | Checked by | Fails when                                         |
+| -------------- | ---------- | -------------------------------------------------- |
+| `unrestricted` | at load    | more `unrestricted` tiers than allowed; names them |
+| `partial`      | at load    | more `partial` folders than allowed; names them    |
+| `coverage`     | `check`    | a family's fraction is under its floor             |
+| `unreached`    | `check`    | a family leaves more files unreached than allowed  |
+| `conformance`  | `check`    | a measure's count is over its ceiling              |
 
 **Coverage floors.** A file counts toward a family when:
 
@@ -91,7 +91,7 @@ them where the tree is changing.
   folder the policy leaves open growing, though the policy reaches exactly what it did.
 - The count moves only when a file no rule reaches is added. Deleting reached files leaves it
   alone, and deleting unreached ones lowers it.
-- State either or both per family. `architecture coverage` prints the count beside the fraction,
+- State either or both per family. `goodbones coverage` prints the count beside the fraction,
   and says when a ceiling can be lowered.
 
 **`outside`** names files none of these numbers count: a package that is open by design, such as
@@ -99,7 +99,7 @@ one being strangled, or a vendored tree. Every rule still judges those files. Th
 of the coverage floors, the unreached ceilings and `residue`.
 
 **Conformance ceilings** cap the measures
-[`architecture conformance`](/goodbones/architecture-rules/enforcement/conformance/) reports:
+[`goodbones conformance`](/goodbones/architecture-rules/enforcement/conformance/) reports:
 
 | Measure         | Counts                                                        |
 | --------------- | ------------------------------------------------------------- |
@@ -115,10 +115,10 @@ For cycles, use a [`cycles` rule](/goodbones/architecture-rules/manifest/graph/)
 
 ## `coverage`
 
-`architecture coverage` prints the numbers `check` compares against the floors.
+`goodbones coverage` prints the numbers `check` compares against the floors.
 
 ```
-$ architecture coverage packages
+$ goodbones coverage packages
 
 61 files under packages
 

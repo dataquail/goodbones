@@ -55,6 +55,9 @@ export * from "./ids.js"; // namespace *, re-export
 
 Exports inside a `namespace` body and `export =` aren't counted.
 
+In Rust, an export is a top-level item with any visibility but private. See
+[how its items map to `declares`](/goodbones/architecture-rules/languages/rust/#declarations).
+
 ## Common rules
 
 No default exports:

@@ -27,10 +27,20 @@ A scope sets the language and options for the files it covers. Use several when 
 | Field      | Meaning                                                                          |
 | ---------- | -------------------------------------------------------------------------------- |
 | `files`    | A **regular expression** (not a glob) matched against the importing file's path. |
-| `language` | The language pack, e.g. `typescript`.                                            |
+| `language` | The language pack: `typescript` or `rust`.                                       |
 | `options`  | The language's options. An unknown key is an error at load.                      |
 
-The first matching scope wins, so put the catch-all `files: ""` last.
+The first matching scope wins, so put the catch-all `files: ""` last. A repository with two
+languages gives each its own scope:
+
+```yaml
+resolve:
+  scopes:
+    - { files: "^crates/", language: rust }
+    - { files: "^web/", language: typescript, options: { tsconfig: web/tsconfig.json } }
+```
+
+For Rust's one option, see [Rust](/goodbones/architecture-rules/languages/rust/).
 
 :::note[Deprecated shape]
 `{ files, tsconfig }` with no `language` still loads, read as
@@ -56,11 +66,11 @@ A mapped target is a template, so a `.js`-suffixed mapping turns `@/x/y.js` into
 
 ## Kinds of target
 
-| Kind       | What it is                            | Governed by             |
-| ---------- | ------------------------------------- | ----------------------- |
-| `local`    | a file inside the repository          | `imports.allow`, `deny` |
-| `external` | a third-party package                 | `imports.external`      |
-| `builtin`  | a runtime builtin, e.g. `node:crypto` | neither                 |
+| Kind       | What it is                                   | Governed by             |
+| ---------- | -------------------------------------------- | ----------------------- |
+| `local`    | a file inside the repository                 | `imports.allow`, `deny` |
+| `external` | a third-party package                        | `imports.external`      |
+| `builtin`  | a runtime builtin, e.g. `node:crypto`, `std` | `imports.allow`, `deny` |
 
 `imports.external` matches the **package name** (`effect`, `@scope/name`). `allow` and `deny` match
 the resolved path, so to forbid one subpath of a package, match where it resolves.
@@ -72,3 +82,14 @@ the resolved path, so to forbid one subpath of a package, match where it resolve
 - `ignoreUnresolved` — regexes matched against the **specifier**, for virtual modules or files
   generated after lint time. Comment each entry.
 - `unresolved: "off"` — for a first-day adoption spike only.
+
+An unresolved import is reported only in a file that an `imports` rule selects
+([#185](https://github.com/dataquail/goodbones/issues/185)), so a file under no such rule can hold one
+unseen.
+
+:::caution[`NODE_PATH` changes the answer]
+The TypeScript resolver also looks in the folders `NODE_PATH` names, so a package the repository
+does not have can resolve ([#294](https://github.com/dataquail/goodbones/issues/294)). `pnpm run`
+and `pnpm exec` may set it. Where a missing dependency has to be caught, as in CI, call the binary
+itself with `NODE_PATH` unset: `env -u NODE_PATH node_modules/.bin/goodbones check src`.
+:::

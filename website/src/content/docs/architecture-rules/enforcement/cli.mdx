@@ -1,15 +1,15 @@
 ---
 title: The CLI
-description: Command reference for the architecture CLI.
+description: Command reference for goodbones.
 ---
 
-The `architecture` CLI checks the same manifest as the oxlint plugin, without a linter. Run it in
-CI next to oxlint: it also evaluates [`graph`](/goodbones/architecture-rules/manifest/graph/) rules
-and writes baselines, which the plugin can't.
+`goodbones <verb>` runs from the repository's root. `goodbones --help` lists the verbs,
+`goodbones <verb> --help` says how one is used, and `goodbones --version` prints the version.
 
 | Command                       | What it does                                                                      |
 | ----------------------------- | --------------------------------------------------------------------------------- |
 | [`check`](#check)             | Evaluate the policy. The default when no command is given.                        |
+| [`test`](#test)               | Hold the policy to what you expect it to allow and refuse.                        |
 | [`conformance`](#conformance) | Measure how far the tree is from the policy.                                      |
 | [`baseline`](#baseline)       | Record the violations the repository has today.                                   |
 | [`coverage`](#coverage)       | Show how much of the tree each rule family reaches.                               |
@@ -18,12 +18,19 @@ and writes baselines, which the plugin can't.
 | [`init`](#init)               | Write a starter `architecture.yaml`.                                              |
 | [`infer`](#infer)             | Write a manifest describing the tree as it is.                                    |
 | [`migrate`](#migrate)         | Convert a JavaScript manifest to `architecture.yaml`.                             |
+| [`browse`](#browse)           | Serve the policy and its campaigns as a page, or export it.                       |
 | `campaigns`, `objectives`     | Campaign commands; see [Campaigns → Commands](/goodbones/campaigns/running/cli/). |
 
-**Roots.** Commands that take `[roots…]` walk those directories, defaulting to `packages`. For
-TypeScript the walk reads `.ts`, `.tsx`, `.mts` and `.cts` (not `.d.ts`), plus the `<script>` blocks
-of a `.svelte` component (the markup is not read, as oxlint does not lint it), and skips
-`node_modules`, `build`, `dist`, `.next` and `coverage`.
+**Roots.** Commands that take `[roots…]` walk those folders or files. For TypeScript the walk reads
+`.ts`, `.tsx`, `.mts` and `.cts` (not `.d.ts`), plus the `<script>` blocks of a `.svelte` component
+(the markup is not read); for Rust, `.rs`. It skips `node_modules`, `build`, `dist`, `.next`, `.git`,
+`storybook-static` and `coverage`.
+
+:::caution[Name your roots]
+The default is `packages`. In a repository without that folder, a command given no root fails with
+`ENOENT` ([#301](https://github.com/dataquail/goodbones/issues/301)). A root that exists and holds no
+source passes with `0 files, 0 violations`, so look at the count the first time.
+:::
 
 **Manifest.** Found in the working directory as `architecture.yaml`, `.yml`, `.json` or
 `architecture.config.mjs` (exactly one may exist), or named by the `ARCHITECTURE_CONFIG` environment
@@ -32,15 +39,15 @@ variable.
 **Exit codes.** `0` on success, `1` on failure, with the reason on stderr. Unknown commands and a
 manifest that fails to load exit `1`.
 
-## Graph rules
-
-Only `check` (and `conformance`) evaluate `graph` rules: the plugin sees one file at a time. Both the
-plugin and the CLI still probe graph rules at load, so a rule that can't fire fails either one.
+**`NODE_PATH`.** The TypeScript resolver reads it, so a package found there counts as installed, and
+`check` can answer differently in another shell
+([#294](https://github.com/dataquail/goodbones/issues/294)). See
+[Resolution](/goodbones/architecture-rules/enforcement/resolution/#unresolved-imports).
 
 ## `check`
 
 ```bash
-architecture check [--json] [roots…]
+goodbones check [--json] [roots…]
 ```
 
 | Flag     | Meaning                                                                   |
@@ -57,7 +64,9 @@ node path in the manifest.
       [modules-module/domain/{subdomain}/imports] domain/ holds the model — no
       framework, no persistence, no bus.
 
-  1284 files, 1 violations, 37 carried by the baseline
+1284 files, 1 violations, 37 carried by the baseline
+
+architecture violations
 ```
 
 In scripts, assert on `--json` output, not the text:
@@ -66,18 +75,20 @@ In scripts, assert on `--json` output, not the text:
 {
   "version": 1,
   "files": 90,
+  "outside": 0,
   "roots": ["packages"],
   "ok": false,
   "manifest": { "path": "architecture.yaml", "sha256": "…" },
   "violations": [
     {
-      "fingerprint": "import|cli/imports|packages/cli/src/x.ts|packages/oxlint/src/y.ts",
+      "fingerprint": "import|domain/imports|packages/domain/src/x.ts|packages/http/src/y.ts",
       "kind": "import",
-      "ruleName": "cli/imports",
-      "file": "packages/cli/src/x.ts",
-      "subject": "packages/oxlint/src/y.ts",
+      "ruleName": "domain/imports",
+      "file": "packages/domain/src/x.ts",
+      "subject": "packages/http/src/y.ts",
       "message": "…",
-      "baselined": false
+      "baselined": false,
+      "ledgered": false
     }
   ],
   "unresolved": [{ "file": "…", "specifier": "…", "detail": "…" }],
@@ -88,21 +99,31 @@ In scripts, assert on `--json` output, not the text:
 }
 ```
 
-| Field         | Meaning                                                                             |
-| ------------- | ----------------------------------------------------------------------------------- |
-| `ok`          | `true` only when nothing would fail the run.                                        |
-| `manifest`    | The manifest path and a hash of it (the root file only, when split with `include`). |
-| `violations`  | Every finding, baselined included. `fingerprint` is the baseline key.               |
-| `stale`       | Baseline entries the code no longer produces.                                       |
-| `coverage`    | Per family, as [`coverage`](#coverage) prints, with `floor` and `ceiling` when set. |
-| `outside`     | Walked files under `limits.outside`, which `coverage` and the residue leave out.    |
-| `conformance` | Per measure, with `ceiling` when `limits.conformance` sets one.                     |
-| `version`     | The shape's version.                                                                |
+| Field         | Meaning                                                                                                                           |
+| ------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| `ok`          | `true` only when nothing would fail the run.                                                                                      |
+| `manifest`    | The manifest path and a hash of it (the root file only, when split with `include`).                                               |
+| `violations`  | Every finding, baselined included. `fingerprint` is the baseline key, and `ledgered` marks a campaign holdout its ledger carries. |
+| `stale`       | Baseline entries the code no longer produces.                                                                                     |
+| `coverage`    | Per family, as [`coverage`](#coverage) prints, with `floor` and `ceiling` when set.                                               |
+| `outside`     | Walked files under `limits.outside`, which `coverage` and the residue leave out.                                                  |
+| `conformance` | Per measure, with `ceiling` when `limits.conformance` sets one.                                                                   |
+| `version`     | The shape's version.                                                                                                              |
+
+## `test`
+
+```bash
+goodbones test [<file>…] [--json]
+```
+
+Asks the policy about the imports and graphs written in `architecture.test.yaml`, or in the files you
+name, and exits `1` if it does not say what they expect. It walks nothing, so it takes no roots. See
+[Testing a policy](/goodbones/architecture-rules/enforcement/test/).
 
 ## `conformance`
 
 ```bash
-architecture conformance [--json] [--against <manifest>] [roots…]
+goodbones conformance [--json] [--against <manifest>] [roots…]
 ```
 
 | Flag                   | Meaning                                                        |
@@ -115,7 +136,7 @@ Always exits `0` once the policy loads. See [Conformance](/goodbones/architectur
 ## `baseline`
 
 ```bash
-architecture baseline [roots…]
+goodbones baseline [roots…]
 ```
 
 Rewrites the file named by the manifest's `baseline` key from every current violation. Exits `1` if
@@ -124,7 +145,7 @@ the manifest declares no `baseline`. See [Adoption](/goodbones/architecture-rule
 ## `coverage`
 
 ```bash
-architecture coverage [roots…]
+goodbones coverage [roots…]
 ```
 
 Prints each family's reach, plus the `unrestricted` and `partial` tiers. Doesn't fail on floors;
@@ -133,7 +154,7 @@ Prints each family's reach, plus the `unrestricted` and `partial` tiers. Doesn't
 ## `explain`
 
 ```bash
-architecture explain <file> [roots…]
+goodbones explain <file> [roots…]
 ```
 
 Shows the rules that govern one file: the import allowlist in force after inheritance, every
@@ -142,13 +163,13 @@ prohibition that reaches it, the folder rule that admits it, the siblings it owe
 fires too much or not at all.
 
 ```
-$ architecture explain packages/server/src/modules/todos/commands/create-todo.handler.ts
+$ goodbones explain packages/server/src/modules/todos/commands/create-todo.handler.ts
 
   may import:
     — modules-module/commands/imports
         ^node:.*
         ^packages/server/src/modules/$1/domain(/.*)?
-        /node_modules/effect/
+        external: effect
 
   may not import:
     modules-module/deny-1 — A module may only import another module through its index.ts barrel.
@@ -163,12 +184,13 @@ The allowlist shows compiled regular expressions. `$1` is a
 
 For a campaign, it prints the file's sector and phase, the objectives in window (✗ marks one firing
 here), the nearest holdouts, and a truth table: every leaf term of each detector and what it answered
-for this file.
+for this file. For a `Cargo.toml`, it prints what the
+[`cargo`](/goodbones/architecture-rules/manifest/cargo/) rules let that crate take.
 
 ## `facts`
 
 ```bash
-architecture facts <file> [--json]
+goodbones facts <file> [--json]
 ```
 
 | Flag     | Meaning                             |
@@ -178,7 +200,7 @@ architecture facts <file> [--json]
 Shows what rules are evaluated against: import edges and bindings, members, calls, and exports.
 
 ```
-$ architecture facts packages/server/src/modules/todos/commands/create-todo.handler.ts
+$ goodbones facts packages/server/src/modules/todos/commands/create-todo.handler.ts
 
   edges:
     effect
@@ -222,21 +244,24 @@ A computed specifier is not an edge. Forms that take the whole module (`import *
 ## `init`
 
 ```bash
-architecture init
+goodbones init
 ```
 
 Writes a starter `architecture.yaml`: one open root, both adoption ceilings at zero, and comments
-linking to the docs. Exits `1` if any manifest file already exists.
+linking to the docs. Exits `1` if any manifest file already exists. The starter is for TypeScript,
+whatever the repository holds ([#310](https://github.com/dataquail/goodbones/issues/310)): for Rust,
+[start from this one](/goodbones/architecture-rules/languages/rust/#a-first-policy).
 
 ## `infer`
 
 ```bash
-architecture infer [--depth N] [--root DIR]... [--tsconfig PATH] [--write]
+goodbones infer [--depth N] [--root DIR]... [--tsconfig PATH] [--write]
                    [--yes | --exhaustive] [--collapse]
 ```
 
 Prints a manifest that describes the tree as it is: `check` passes on it with zero violations. See
-[Starting from the tree](/goodbones/architecture-rules/getting-started/infer/).
+[Starting from the tree](/goodbones/architecture-rules/getting-started/infer/). It reads TypeScript
+only.
 
 | Flag              | Meaning                                                                                                                                         |
 | ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -253,10 +278,19 @@ Sibling folders with the same shape are offered as one wildcarded node (`modules
 ## `migrate`
 
 ```bash
-architecture migrate
+goodbones migrate
 ```
 
 Rewrites the JavaScript manifest (found by name or via `ARCHITECTURE_CONFIG`) as
 `architecture.yaml`. Comments are lost. Exits `1` if the module fails to decode, if the manifest is
 already a data file, or if `architecture.yaml` exists. Delete the module afterwards: two manifests
-are refused. See [Organizing a manifest](/goodbones/architecture-rules/manifest/organizing/).
+are refused. See [Reuse and splitting](/goodbones/architecture-rules/manifest/organizing/#javascript-manifest).
+
+## `browse`
+
+```bash
+goodbones browse [roots…] [--port <n>] [--host <h>] [--open] [--no-nudge]
+goodbones browse build --out <dir> [roots…]
+```
+
+Serves [the browser](/goodbones/browser/introduction/), or writes it to a folder for a static host.

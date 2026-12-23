@@ -1,7 +1,9 @@
 # 1. Use-cases behind ports in the CLI
 
 Status: accepted, 2026-10-23. Decisions 1, 2 and 9 superseded by
-[ADR 2](0002-modules-of-use-cases-over-a-domain.md).
+[ADR 2](0002-modules-of-use-cases-over-a-domain.md). Its plan for `@goodbones/cli` ended when
+[#279](https://github.com/dataquail/goodbones/issues/279) deleted that package: see
+[ADR 4](0004-the-cutover.md).
 
 ## Context
 

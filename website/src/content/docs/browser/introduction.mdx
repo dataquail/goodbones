@@ -15,7 +15,7 @@ the siblings it owes green. In the middle, `architecture.yaml` is rendered as wr
 file under its own tab, and the node governing the hovered file lights up in gold, as does its pill
 in the tree. Hover a line of the manifest and every file its node governs lights up. Click either to
 keep it, and the right-hand pane says what
-[`architecture explain`](/goodbones/architecture-rules/enforcement/cli/) would: what the file may
+[`goodbones explain`](/goodbones/architecture-rules/enforcement/cli/) would: what the file may
 import and which allowance admitted each edge, who imports it, what it owes, and every violation
 on it. An allowance no import uses is struck through where it was written.
 
@@ -34,30 +34,37 @@ ladder; a prerequisite is drawn like them, and names the sectors it holds; a pha
 ## Running it
 
 ```bash
-pnpm add -D @goodbones/browser
-pnpm exec goodbones-browser            # serves http://127.0.0.1:4321/ over the current repository
-pnpm exec goodbones-browser --open     # and opens it
+goodbones browse src            # serves http://127.0.0.1:4321/ over the current repository
+goodbones browse src --open     # and opens it
 ```
 
-The Campaign Browser draws campaigns only when `@goodbones/campaigns` is installed beside the
-browser (and `@goodbones/ast-grep`, if an objective uses a `syntax` term). Without it, the
-Architecture Browser works as usual and the Campaign Browser says which package to install.
+Run it from the repository's root. It reads the same manifest `check` does (`ARCHITECTURE_CONFIG`
+names another) and walks the roots you name. With none it walks `packages/`, and shows an error where
+there is no such folder ([#301](https://github.com/dataquail/goodbones/issues/301)).
 
-Run it from the repository's root, as you run `architecture`. It reads the same manifest
-(`ARCHITECTURE_CONFIG` names another) and walks the same roots (`packages` by default; pass others
-as arguments). The page redraws whenever a source file, a manifest file or a ledger changes, and on a commit,
-a checkout or a `git add`, since those change what the working tree is compared to. A campaign's
-`fn` module and a `.mjs` manifest are imported again when they change; a module those import in
-turn is not, and a change there needs a restart.
+| Flag         | Meaning                                                                |
+| ------------ | ---------------------------------------------------------------------- |
+| `--port <n>` | The port. Default `4321`; `0` takes a free one.                        |
+| `--host <h>` | The address to listen on. Default `127.0.0.1`, this machine only.      |
+| `--open`     | Open the page in your browser.                                         |
+| `--no-nudge` | Don't run git, and leave out what the working tree owes the campaigns. |
 
-```bash
-pnpm exec goodbones-browser serve src lib --port 4000
-```
+The page redraws whenever a source file, a manifest file, the baseline, a `tsconfig`, a `package.json`,
+a `Cargo.toml`, a report a campaign reads or a ledger changes, and on a commit, a checkout or a `git add`, since those change what the working
+tree is compared to. It also follows the JavaScript a manifest names, and what that imports. It does not follow
+`node_modules/`, or what a campaign's command reads, so a change there alone redraws nothing.
+
+On macOS a redraw can be missed while many files are being made and removed elsewhere: the system
+reports nothing for some edits ([#321](https://github.com/dataquail/goodbones/issues/321)). The page
+is then stale until the next change: saving the file again redraws it.
+
+A binary you built yourself without the page says so and exits: see the repository's
+[README](https://github.com/dataquail/goodbones#development).
 
 ## Hosting a snapshot
 
 ```bash
-pnpm exec goodbones-browser build --out architecture-site
+goodbones browse build --out architecture-site src
 ```
 
 writes the same page with the models as of now, for a static host. Serve the folder from the root
@@ -66,9 +73,8 @@ carries no nudge.
 
 ## What it draws from
 
-The browser is a third host over the same core the CLI and the plugin answer to. It loads the
-policy the way the CLI does, walks and parses each file once, and builds two models: the atlas
-(every file with its governing node, every edge with its verdict and the allowance that admitted
+It loads the policy the way `check` does, walks and parses each file once, and builds two models: the
+atlas (every file with its governing node, every edge with its verdict and the allowance that admitted
 it, every violation, and the manifest's text with each node's position in it) and the campaign view
 (every campaign's phases, objectives, sectors, ledgers, records and the working tree's nudge).
 Both are served as JSON beside the page, so anything else can read them too:

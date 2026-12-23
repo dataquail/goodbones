@@ -33,12 +33,6 @@ graph:
 
 <ImportGraph />
 
-:::caution[CLI only]
-Graph rules run in [`architecture check`](/goodbones/architecture-rules/enforcement/cli/),
-not in the oxlint plugin. Both [probe](/goodbones/architecture-rules/enforcement/probes/) them
-at load, so a broken rule fails either.
-:::
-
 ## Fields
 
 Every rule needs `name` and `message`.
@@ -79,5 +73,6 @@ The baseline entry is keyed on origin and target, not the route.
 ## What's in the graph
 
 Every walked file, with an edge per import that resolves to another walked file, type-only
-imports included. External packages and builtins aren't in it. `check` reports unresolved
+imports included. Only the roots you name are walked, so a rule sees no edge through a folder left
+out. External packages and builtins aren't in it. `check` reports unresolved
 imports separately.

@@ -40,7 +40,7 @@ campaigns:
     objectives:
       no-io-in-domain:
         intent: A domain module that reads the file system cannot be tested without one.
-        holdout: declaration
+        holdout: file
         match:
           all:
             - path: { file: "/domain/" }
@@ -69,7 +69,7 @@ Only `objectives` is required.
 | `owner`      | Who runs the campaign. Printed in the status table.                                                                                                                                                                                |
 | `scope`      | Globs of the files it sees (default: every file), as [`graph`](/goodbones/architecture-rules/manifest/graph/) takes. `{ path, extensions }` also widens the walk. See [Sectors](/goodbones/campaigns/manifest/sectors/#the-scope). |
 | `legacy`     | Which unclaimed files count as legacy. Default: all of them. See [Sectors](/goodbones/campaigns/manifest/sectors/).                                                                                                                |
-| `shared`     | The files every sector shares: on no phase, in no sector. See [Sectors](/goodbones/campaigns/manifest/sectors/#the-sharedFiles).                                                                                                   |
+| `shared`     | The files every sector shares: on no phase, in no sector. See [Sectors](/goodbones/campaigns/manifest/sectors/#the-shared-files).                                                                                                  |
 | `perimeter`  | How a sector is recognized. See [Sectors](/goodbones/campaigns/manifest/sectors/).                                                                                                                                                 |
 | `onTouch`    | What a touched sector owes: `advise`, `ratchet` or `paydown`. See [The nudge](/goodbones/campaigns/running/nudge/).                                                                                                                |
 | `onAhead`    | What a diff owes that pays down a phase the sector has not reached: `advise` (default), `ratchet` or `ignore`. See [`onAhead`](/goodbones/campaigns/running/nudge/#onahead).                                                       |

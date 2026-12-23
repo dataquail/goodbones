@@ -46,7 +46,7 @@ jobs:
     steps:
       - uses: actions/checkout@v6
 
-      - uses: pnpm/action-setup@v5
+      - uses: pnpm/action-setup@v6.1.1
 
       - name: Setup Node
         uses: actions/setup-node@v6
@@ -65,7 +65,7 @@ jobs:
     steps:
       - uses: actions/checkout@v6
 
-      - uses: pnpm/action-setup@v5
+      - uses: pnpm/action-setup@v6.1.1
 
       - name: Setup Node
         uses: actions/setup-node@v6
@@ -84,7 +84,7 @@ jobs:
     steps:
       - uses: actions/checkout@v6
 
-      - uses: pnpm/action-setup@v5
+      - uses: pnpm/action-setup@v6.1.1
 
       - name: Setup Node
         uses: actions/setup-node@v6
@@ -106,7 +106,7 @@ jobs:
     steps:
       - uses: actions/checkout@v6
 
-      - uses: pnpm/action-setup@v5
+      - uses: pnpm/action-setup@v6.1.1
 
       - name: Install the pinned toolchain
         run: rustup toolchain install
@@ -150,7 +150,7 @@ jobs:
     steps:
       - uses: actions/checkout@v6
 
-      - uses: pnpm/action-setup@v5
+      - uses: pnpm/action-setup@v6.1.1
 
       - name: Setup Node
         uses: actions/setup-node@v6
@@ -182,7 +182,7 @@ jobs:
     steps:
       - uses: actions/checkout@v6
 
-      - uses: pnpm/action-setup@v5
+      - uses: pnpm/action-setup@v6.1.1
 
       - name: Setup Node
         uses: actions/setup-node@v6
@@ -209,7 +209,7 @@ jobs:
     steps:
       - uses: actions/checkout@v6
 
-      - uses: pnpm/action-setup@v5
+      - uses: pnpm/action-setup@v6.1.1
 
       - name: Install cargo-deny
         uses: taiki-e/install-action@v2

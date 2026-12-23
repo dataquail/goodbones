@@ -42,6 +42,19 @@ beforeAll(() => {
       "",
     ].join("\n"),
   );
+  // Svelte 5 lets either block export what the other declares. The tag in the
+  // comment is one more place where a script could start.
+  repo.write(
+    "ui/store.svelte",
+    [
+      "<script module>class Store {}</script>",
+      "<script>",
+      "  let open = 1; // usage: <script>",
+      "  export { Store };",
+      "</script>",
+      "",
+    ].join("\n"),
+  );
   repo.write("server/secret.ts", "export const secret = 1;\n");
   repo.writeManifest({
     resolve: { scopes: [repo.profile.scope], unresolved: "error" },
@@ -51,7 +64,7 @@ beforeAll(() => {
           name: "no-orphans",
           message: "Nothing imports this.",
           within: "ui/**",
-          entry: ["ui/index.ts", "ui/table.svelte"],
+          entry: ["ui/index.ts", "ui/table.svelte", "ui/store.svelte"],
         },
       ],
     },
@@ -63,6 +76,7 @@ beforeAll(() => {
           "*.svelte": {
             message: "A component owes its story.",
             requires: ["{base}.stories.svelte"],
+            surface: [{ message: "A component exports no class.", declares: ["class"] }],
           },
           "*.stories.svelte": {},
           "*.ts": {},
@@ -97,8 +111,18 @@ describe("a Svelte component", () => {
 
     expect(
       json.violations
-        .filter((one) => one.file !== "ui/badge.svelte" && one.kind !== "structure")
-        .map((one) => `${one.kind} ${one.file} [${one.ruleName}]`),
-    ).toEqual(["import ui/table.svelte [ui/imports]"]);
+        .filter((one) => one.file === "ui/table.svelte" && one.kind !== "structure")
+        .map((one) => `${one.kind} [${one.ruleName}]`),
+    ).toEqual(["import [ui/imports]"]);
+  });
+
+  it("is held by its surface rules for what the other script block declares", () => {
+    const { json } = check(repo, ["ui"]);
+
+    expect(
+      json.violations
+        .filter((one) => one.file === "ui/store.svelte" && one.kind !== "structure")
+        .map((one) => one.kind),
+    ).toEqual(["surface"]);
   });
 });

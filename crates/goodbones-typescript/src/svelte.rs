@@ -14,8 +14,12 @@ use std::collections::{BTreeMap, HashMap};
 use std::ops::Range;
 
 /// Of the candidates that end at one closing tag, how many are parsed at each side: the first 32
-/// and the last 32. It bounds what is parsed to 64 times the file. A component loses a script to it
-/// only with 32 others before the script's own and 32 behind it, and no `</script>` between them.
+/// and the last 32. It bounds what one reading of a component parses to 64 times the file.
+///
+/// A candidate is a place where a script's text may start. A tag has one, and two where a quoted
+/// value of it holds a `>`. A component loses a script to the bound only with 32 candidates before
+/// the script's own and 32 behind it, and no `</script>` between them: 32 tags on each side, or as
+/// few as 16 that all have such a value.
 const TRIED: usize = 32;
 
 const OPEN: &str = "<script";
@@ -75,6 +79,23 @@ fn closing_tag(closing: &[(usize, usize)], at: usize) -> Option<(usize, usize)> 
         .copied()
 }
 
+/// Where the text of a script may stand.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Candidate {
+    pub body: Range<usize>,
+    /// Whether its tag has a `type` that is no script's, as `application/ld+json`. Its facts are
+    /// read like any other's. It is only not expected to parse.
+    pub data: bool,
+}
+
+/// An opening tag's end: where the text behind it starts, and whether that is data. A tag that
+/// Svelte refuses has no such place.
+#[derive(Debug, Clone, Copy)]
+struct TagEnd {
+    body: Option<usize>,
+    data: bool,
+}
+
 /// The opening tags, read as Svelte reads one at the root: a value is quoted, or runs to a space
 /// or a `>`, and a `{` is a character like any other.
 struct Tags<'t> {
@@ -82,30 +103,39 @@ struct Tags<'t> {
     /// Where the tag ends, by each place between two attributes that was met. What follows such a
     /// place does not depend on where the tag began, so no stretch is read for every `<script` in
     /// front of it.
-    ends: HashMap<usize, Option<usize>>,
+    ends: HashMap<usize, TagEnd>,
 }
 
 impl Tags<'_> {
-    /// Where the body behind a tag starts, from behind the tag's name. `None` where Svelte refuses
-    /// the tag.
-    fn end(&mut self, name: usize) -> Option<usize> {
+    /// The end of a tag, from behind its name.
+    fn end(&mut self, name: usize) -> TagEnd {
         let mut met = Vec::new();
         let mut at = name;
 
-        let end = loop {
+        let mut end = loop {
             at = past(self.text, at, is_js_space);
             if let Some(&known) = self.ends.get(&at) {
                 break known;
             }
-            met.push(at);
-            match self.attribute(at) {
+            let next = self.attribute(at);
+            let attribute = next.and_then(|next| self.text.get(at..next));
+            met.push((at, attribute.is_some_and(says_data)));
+            match next {
                 Some(next) if next > at => at = next,
-                Some(_) => break rest(self.text, at).starts_with('>').then_some(at + 1),
-                None => break None,
+                Some(_) | None => {
+                    let closes = next.is_some() && rest(self.text, at).starts_with('>');
+                    break TagEnd {
+                        body: closes.then_some(at + 1),
+                        data: false,
+                    };
+                }
             }
         };
 
-        self.ends.extend(met.into_iter().map(|at| (at, end)));
+        for (at, data) in met.into_iter().rev() {
+            end.data |= data;
+            self.ends.insert(at, end);
+        }
         end
     }
 
@@ -136,6 +166,19 @@ impl Tags<'_> {
     }
 }
 
+/// Whether an attribute is a `type` that no script has. A script's is empty, `module`, or names a
+/// language, as `text/javascript` does.
+fn says_data(attribute: &str) -> bool {
+    attribute
+        .strip_prefix("type")
+        .and_then(|after| after.trim_start_matches(is_js_space).strip_prefix('='))
+        .is_some_and(|value| {
+            let value = value.trim_matches(|c| is_js_space(c) || matches!(c, '"' | '\''));
+            let value = value.to_ascii_lowercase();
+            !value.is_empty() && value != "module" && !value.contains("script")
+        })
+}
+
 /// The comments at the head of the file, before any other markup than script blocks. There nothing
 /// is open that a `<!--` could be inside of, so each is a comment for certain.
 fn head_comments(tags: &mut Tags<'_>, closing: &[(usize, usize)]) -> Vec<Range<usize>> {
@@ -151,6 +194,7 @@ fn head_comments(tags: &mut Tags<'_>, closing: &[(usize, usize)]) -> Vec<Range<u
             end
         } else if opens(text, at) {
             tags.end(at + OPEN.len())
+                .body
                 .and_then(|body| closing_tag(closing, body))
                 .map(|(_, end)| end)
         } else {
@@ -209,14 +253,14 @@ fn openings(text: &str, head: &[Range<usize>]) -> Vec<usize> {
 ///
 /// A candidate starts where Svelte ends the opening tag, and as well at the first `>`, which is
 /// where the author of a tag with a quote left open ended it.
-pub(crate) fn script_bodies(text: &str) -> Vec<Vec<Range<usize>>> {
+pub(crate) fn script_candidates(text: &str) -> Vec<Vec<Candidate>> {
     let closing = closing_tags(text);
     let mut tags = Tags {
         text,
         ends: HashMap::new(),
     };
     let head = head_comments(&mut tags, &closing);
-    let mut groups: BTreeMap<usize, Vec<usize>> = BTreeMap::new();
+    let mut groups: BTreeMap<usize, Vec<(usize, bool)>> = BTreeMap::new();
     let mut bracket = Some(0);
 
     for at in openings(text, &head) {
@@ -225,9 +269,10 @@ pub(crate) fn script_bodies(text: &str) -> Vec<Vec<Range<usize>>> {
         if bracket.is_some_and(|body| body <= name) {
             bracket = rest(text, name).find('>').map(|found| name + found + 1);
         }
-        for body in tags.end(name).into_iter().chain(bracket) {
+        let end = tags.end(name);
+        for body in end.body.into_iter().chain(bracket) {
             if let Some((close, _)) = closing_tag(&closing, body) {
-                groups.entry(close).or_default().push(body);
+                groups.entry(close).or_default().push((body, end.data));
             }
         }
     }
@@ -236,13 +281,17 @@ pub(crate) fn script_bodies(text: &str) -> Vec<Vec<Range<usize>>> {
         .into_iter()
         .map(|(close, mut bodies)| {
             bodies.sort_unstable();
-            bodies.dedup();
+            // One place is code if any of its tags says so: `false` sorts first, and stays.
+            bodies.dedup_by_key(|&mut (body, _)| body);
             let last = bodies.len().saturating_sub(TRIED);
             bodies
                 .into_iter()
                 .enumerate()
                 .filter(|&(index, _)| index < TRIED || index >= last)
-                .map(|(_, body)| body..close)
+                .map(|(_, (body, data))| Candidate {
+                    body: body..close,
+                    data,
+                })
                 .collect()
         })
         .collect()
@@ -250,7 +299,9 @@ pub(crate) fn script_bodies(text: &str) -> Vec<Vec<Range<usize>>> {
 
 #[cfg(test)]
 mod tests {
-    use super::{TRIED, script_bodies};
+    use goodbones_core::kernel::facts::DeclarationKind;
+
+    use super::{TRIED, script_candidates};
     use crate::{parses, read_text};
 
     /// What a component imports, in the order it is read.
@@ -316,7 +367,7 @@ mod tests {
             "<script lang=\"ts\"",
             "",
         ] {
-            assert!(script_bodies(text).is_empty(), "{text}");
+            assert!(script_candidates(text).is_empty(), "{text}");
         }
     }
 
@@ -413,7 +464,7 @@ mod tests {
     #[test]
     fn a_fact_two_candidates_share_is_read_once() {
         let text = "<script>\nimport \"a\";\n// <script>\nimport \"b\";\nb();\n</script>";
-        assert_eq!(script_bodies(text).first().map(Vec::len), Some(2));
+        assert_eq!(script_candidates(text).first().map(Vec::len), Some(2));
         assert_eq!(imports(text), ["a", "b"]);
         assert_eq!(read_text("page.svelte", text).member_sites.len(), 1);
     }
@@ -431,6 +482,88 @@ mod tests {
         assert_eq!(read(TRIED - 1, 5 * TRIED), 1);
         assert_eq!(read(5 * TRIED, TRIED - 1), 1);
         assert_eq!(read(TRIED, TRIED), 0);
+
+        // A tag with a `>` in a quoted value is two candidates.
+        let read_quoted = |each: usize| {
+            let mention = "\"<script a='>'>\";\n".repeat(each);
+            imports(&format!(
+                "{{{mention}}}<script>import \"own\";{mention}</script>"
+            ))
+            .len()
+        };
+        assert_eq!(read_quoted(TRIED / 2 - 1), 1);
+        assert_eq!(read_quoted(TRIED / 2), 0);
+    }
+
+    /// What a component exports, each with what it was declared as.
+    fn exports(text: &str) -> Vec<(String, DeclarationKind)> {
+        read_text("page.svelte", text)
+            .export_sites
+            .into_iter()
+            .map(|site| (site.name, site.declares))
+            .collect()
+    }
+
+    #[test]
+    fn an_export_sees_what_the_other_block_declares() {
+        for (module, own, expected) in [
+            (
+                "class Store {}",
+                "export { Store };",
+                DeclarationKind::Class,
+            ),
+            (
+                "const Store = 1;",
+                "export { Store };",
+                DeclarationKind::Variable,
+            ),
+            (
+                "export { Store };",
+                "function Store() {}",
+                DeclarationKind::Function,
+            ),
+            // Its own declaration goes first.
+            (
+                "class Store {}",
+                "let Store; export { Store };",
+                DeclarationKind::Variable,
+            ),
+            // What it imports, no declaration elsewhere explains.
+            (
+                "class Store {}",
+                "import Store from \"a\"; export { Store };",
+                DeclarationKind::Other,
+            ),
+            // Text of a comment declares nothing, though it parses.
+            (
+                "// <script> class Store {}\nlet a;",
+                "export { Store };",
+                DeclarationKind::Other,
+            ),
+            ("let a;", "export { Store };", DeclarationKind::Other),
+        ] {
+            let text = format!("<script module>{module}</script>\n<script>{own}</script>");
+            assert_eq!(exports(&text), [("Store".to_owned(), expected)], "{text}");
+        }
+        assert_eq!(
+            exports("<script module>class A {}</script><script>export default A;</script>"),
+            [("default".to_owned(), DeclarationKind::Class)]
+        );
+    }
+
+    // The text behind the comment's tag is a candidate that does not see what stands before it.
+    #[test]
+    fn an_export_two_candidates_share_is_the_outermost_ones() {
+        for (export, name) in [("export { a };", "a"), ("export default a;", "default")] {
+            for tag in ["<script>", "<script lang=\"ts\">", "<script a='>'>"] {
+                let text = format!("<script>\nlet a = 1; // usage: {tag}\n{export}\n</script>");
+                assert_eq!(
+                    exports(&text),
+                    [(name.to_owned(), DeclarationKind::Variable)],
+                    "{text}"
+                );
+            }
+        }
     }
 
     // Each of these once took a time that grows with the square of the text.
@@ -452,10 +585,10 @@ mod tests {
             "</script",
         ] {
             let text = format!("{}</script>", unit.repeat(400_000 / unit.len()));
-            let parsed: usize = script_bodies(&text)
+            let parsed: usize = script_candidates(&text)
                 .iter()
                 .flatten()
-                .map(ExactSizeIterator::len)
+                .map(|one| one.body.len())
                 .sum();
             assert!(parsed <= 2 * TRIED * text.len(), "{unit}: {parsed}");
         }
@@ -469,6 +602,32 @@ mod tests {
         ));
         assert!(parses("a.svelte", "<p>a</p>"));
         assert!(!parses("a.svelte", "<script>import { a</script>"));
+
+        // JSON is not expected to parse, and costs the script beside it nothing.
+        for data in [
+            "type=\"application/ld+json\"",
+            "id=a type='importmap'",
+            "type=application/json data-x=\"a>b\"",
+        ] {
+            let json = format!("<svelte:head><script {data}>{{\"a\": 1}}</script></svelte:head>");
+            assert!(parses("a.svelte", &format!("{json}\n{OWN}")), "{data}");
+            assert!(
+                !parses("a.svelte", &format!("{json}\n<script>import {{ a</script>")),
+                "{data}"
+            );
+        }
+        for code in [
+            "",
+            "type=\"module\"",
+            "type=\"text/javascript\"",
+            "type",
+            "data-type=\"a\"",
+        ] {
+            assert!(
+                !parses("a.svelte", &format!("<script {code}>{{\"a\": 1}}</script>")),
+                "{code}"
+            );
+        }
     }
 
     // A span is a byte range in the file, whatever the markup before the script holds.

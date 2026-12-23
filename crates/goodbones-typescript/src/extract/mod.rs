@@ -13,10 +13,11 @@ use oxc_allocator::Allocator;
 use oxc_parser::{ParseOptions, Parser, ParserReturn};
 use oxc_span::SourceType;
 
+use exports::{Names, names_of};
 pub use facts::{EdgeForm, ReadBinding, ReadEdge, ReadExportSite, ReadFacts, ReadMemberSite};
 pub(crate) use read::read_program;
 
-use crate::svelte::{is_svelte_component, script_bodies};
+use crate::svelte::{Candidate, is_svelte_component, script_candidates};
 
 /// The endings of a JavaScript file. JSX is read in all of them, as every bundler that takes it in
 /// a `.js` does.
@@ -41,20 +42,25 @@ fn source_types_of(file: &str) -> (SourceType, Option<SourceType>) {
 /// read as it stands. A Svelte component is read through its script blocks alone, each parsed by
 /// itself: every candidate for one adds the facts it gives, whichever others give some.
 pub fn read_text(file: &str, text: &str) -> ReadFacts {
-    let read = |source: &str| parsed(file, source, |parsed| read_program(&parsed.program));
+    let read = |source: &str, around: &Names| {
+        parsed(file, source, |parsed| read_program(&parsed.program, around))
+    };
 
     if !is_svelte_component(file) {
-        return read(text);
+        return read(text, &Names::new());
     }
+    let groups = script_candidates(text);
+    let names = component_names(file, text, &groups);
     let mut facts = ReadFacts::default();
-    for group in script_bodies(text) {
-        // Candidates that end at one closing tag share text, and may give one fact twice.
+    for group in groups {
+        // Candidates that end at one closing tag share text, and may give one fact twice. The
+        // outermost comes first, and its reading is kept: it saw the most.
         let mut seen = HashSet::new();
         let shared = group.len() > 1;
 
-        for body in group {
+        for Candidate { body, .. } in group {
             let start = body.start;
-            let found = read(text.get(body).unwrap_or_default()).moved(start);
+            let found = read(text.get(body).unwrap_or_default(), &names).moved(start);
             let keys: Vec<String> = if shared {
                 found.keys().collect()
             } else {
@@ -67,19 +73,43 @@ pub fn read_text(file: &str, text: &str) -> ReadFacts {
     facts
 }
 
+/// What the script blocks of a component declare: each sees the names of the others. Of the
+/// candidates that end at one closing tag only the outermost that parses is asked. One inside of it
+/// is text of its own, a comment or a string, and what that spells out nobody declares.
+fn component_names(file: &str, text: &str, groups: &[Vec<Candidate>]) -> Names {
+    // A single script has nobody else's names to see.
+    if groups.len() < 2 {
+        return Names::new();
+    }
+    groups
+        .iter()
+        .filter_map(|group| {
+            group.iter().find_map(|one| {
+                let source = text.get(one.body.clone()).unwrap_or_default();
+                parsed(file, source, |parsed| {
+                    (!parsed.fatal_error).then(|| names_of(&parsed.program.body))
+                })
+            })
+        })
+        .flatten()
+        .collect()
+}
+
 /// Whether a text parses. One that does not reads as a file with no facts, which is also what an
 /// empty file reads as: a host that keeps a file's last facts while it is typed in asks here. A
-/// Svelte component does when each closing tag ends a script that does.
+/// Svelte component does when each closing tag ends a script that does, or one whose tag says that
+/// it holds data.
 pub fn parses(file: &str, text: &str) -> bool {
     let reads = |source: &str| parsed(file, source, |parsed| !parsed.fatal_error);
 
     if !is_svelte_component(file) {
         return reads(text);
     }
-    script_bodies(text).into_iter().all(|group| {
-        group
-            .into_iter()
-            .any(|body| reads(text.get(body).unwrap_or_default()))
+    script_candidates(text).into_iter().all(|group| {
+        group.iter().all(|one| one.data)
+            || group
+                .into_iter()
+                .any(|one| reads(text.get(one.body).unwrap_or_default()))
     })
 }
 

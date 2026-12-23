@@ -128,11 +128,21 @@ jobs:
           if command -v node; then echo "node is still on the path"; exit 1; fi
           cargo build --workspace --locked
 
+      # The policy holds the page too, whose imports resolve through its installed packages.
+      - name: Setup Node
+        uses: actions/setup-node@v6
+        with:
+          node-version-file: .nvmrc
+          cache: "pnpm"
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
       - name: Check the Rust workspace
         run: pnpm run check:rust
 
-  # The bin with the browser's page inside it. The `rust` job builds without it, and without Node;
-  # this one builds the page first.
+  # The bin with the browser's page inside it. The `rust` job builds without it, and
+  # installs packages only for the policy to read; this one builds the page first.
   rust-page:
     runs-on: ubuntu-latest
     permissions:

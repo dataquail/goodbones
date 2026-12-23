@@ -104,7 +104,7 @@ panic_in_result_fn = "deny"
 allow_attributes = "deny"
 allow_attributes_without_reason = "deny"
 # The engine does not talk: a host says what a reader sees at the one place it writes, which
-# carries an `expect` (`no-talking` in crates/architecture.yaml says where). Tests may.
+# carries an `expect` (`no-talking` in architecture.yaml says where). Tests may.
 dbg_macro = "deny"
 print_stdout = "deny"
 print_stderr = "deny"

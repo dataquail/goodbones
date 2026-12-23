@@ -1,5 +1,5 @@
 # yaml-language-server: $schema=../../schema/architecture-node.schema.json
-# The goodbones-campaigns node, included from `crates/architecture.yaml`.
+# The goodbones-campaigns node, included from the root `architecture.yaml`.
 message: "goodbones-campaigns is a family the core does not own: a refactor as objectives over sectors, through phases."
 name: snake_case
 cargo:
@@ -349,4 +349,11 @@ children:
       message: "A test names what it drives."
       allow: ["@core/**", "@js/**", "@camp/**", "@ts/**"]
       external: [serde_json, tempfile]
-    children: { "*.rs": {} }
+    children:
+      "*.rs": {}
+      "fixtures/":
+        message: "The corpus: other repositories' files, under their own names."
+        layout: open
+        # `name` is inherited and cannot be switched off, so this admits any without a space.
+        name: { regex: "^[^ ]+$" }
+        children: { "**/": { layout: open } }

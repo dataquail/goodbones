@@ -1,0 +1,81 @@
+# yaml-language-server: $schema=../schema/architecture-node.schema.json
+# The page's node, included from the root `architecture.yaml`.
+message: "No node governs this. browser/ is the page `goodbones browse` serves, and its source is under `src/components/`: a new folder there, or a new config file, takes a key in `browser/architecture.yaml`."
+children:
+  "astro.config.ts":
+    message: "How Astro builds the page."
+    imports:
+      { message: "It names Astro and its React integration.", external: [astro, "@astrojs/react"] }
+  "vitest.config.ts":
+    message: "How the page's tests run."
+    imports: { message: "It names vitest.", external: [vitest] }
+  "src/":
+    # `pages/`, `styles/` and `public/` hold no file a pack reads, so they have no node: a source
+    # file put in one is refused.
+    message: "The page's source, which is under `components/`."
+    surface:
+      - message: "No default exports. A default has no name to grep for, and every importer may call it something different."
+        kinds: [default]
+        probe: { source: "export default function main() {}" }
+      - message: "Re-export by name. `export *` hides what a module is."
+        kinds: [namespace]
+    children:
+      "components/":
+        message: "The island, the two browsers it draws, and what the page reads."
+        imports:
+          message: "What the page draws is typed by `lib/model.ts`, which names nothing."
+          allow: ["@page/components/lib/model.ts"]
+        members:
+          - message: "`{name}` prints. The page reports through what it draws; a console line in a page a user opens is noise in their devtools."
+            subject: calls
+            match: [log, warn, error, info, debug, trace]
+            probe: { source: 'console.log("x");', name: log }
+        children:
+          "Browser.tsx":
+            message: "The island Astro mounts. It alone reads the documents, and hands each to its browser."
+            members: [{ use: page-no-fetch }]
+            imports:
+              message: "The island names the two browsers and what fetches."
+              external: [react]
+              allow:
+                - "@page/components/architecture/ArchitectureBrowser.tsx"
+                - "@page/components/campaigns/CampaignBrowser.tsx"
+                - "@page/components/lib/data.ts"
+          "lib/":
+            message: "What the page reads, and its types."
+            children:
+              "*.test.ts":
+                imports:
+                  message: "A test names what runs it, and the compiler that reads the types."
+                  external: [vitest, typescript]
+              "data.ts": { imports: { message: "It names React.", external: [react] } }
+              "model.ts":
+                message: "The types of the documents."
+                members: [{ use: page-no-fetch }]
+          "architecture/":
+            message: "The Architecture Browser."
+            members: [{ use: page-no-fetch }]
+            imports:
+              message: "It draws what it is handed, and names its own folder and the types."
+              allow: ["@page/components/architecture/**"]
+            children:
+              "*.test.ts|*.test.tsx":
+                imports:
+                  message: "A test names what runs it."
+                  external: [vitest, "@testing-library/react"]
+              "*.test-helper.ts": {}
+              "*.tsx": { imports: { message: "A component names React.", external: [react] } }
+              "*.ts": {}
+          "campaigns/":
+            message: "The Campaign Browser."
+            members: [{ use: page-no-fetch }]
+            imports:
+              message: "It draws what it is handed, and names its own folder and the types."
+              allow: ["@page/components/campaigns/**"]
+            children:
+              "*.test.tsx":
+                imports:
+                  message: "A test names what runs it."
+                  external: [vitest, "@testing-library/react"]
+              "*.tsx": { imports: { message: "A component names React.", external: [react] } }
+              "*.ts": {}

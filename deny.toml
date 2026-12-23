@@ -5,7 +5,7 @@
 # job of its own that gates nothing.
 #
 # Who may depend on whom inside the workspace is not said here: that is the `cargo` family's job in
-# crates/architecture.yaml, and one place says it. So no ban below carries `wrappers`.
+# architecture.yaml, and one place says it. So no ban below carries `wrappers`.
 
 [graph]
 all-features = true
@@ -18,7 +18,7 @@ yanked = "deny"
 [licenses]
 # Exactly the licences the dependency tree uses, read with every feature on. A new licence is
 # added by the change that first needs it, with a comment naming the crate; an allowance nothing
-# uses fails the run, as an unused allowance in crates/architecture.yaml does.
+# uses fails the run, as an unused allowance in architecture.yaml does.
 allow = [
   "MIT",
   "Apache-2.0",

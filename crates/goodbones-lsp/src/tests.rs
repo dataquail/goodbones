@@ -190,11 +190,6 @@ pub(crate) fn root_of(dir: &tempfile::TempDir) -> PathBuf {
 
 /// What `check --json` reports, keyed as the server's diagnostics are.
 pub(crate) fn expected(root: &Path, roots: &[String]) -> BTreeSet<(String, String)> {
-    expected_by(root, None, roots)
-}
-
-/// By the manifest `config` names, or the one that is discovered.
-fn expected_by(root: &Path, config: Option<&str>, roots: &[String]) -> BTreeSet<(String, String)> {
     let repo_root = root.to_string_lossy().into_owned();
     let file_system = FileSystemLive::new(&repo_root);
     let typescript = typescript_language();
@@ -214,7 +209,7 @@ fn expected_by(root: &Path, config: Option<&str>, roots: &[String]) -> BTreeSet<
     let extensions: [&dyn PolicyExtension; 2] = [&family, &CargoExtension];
     let loaded = load_policy_file_use_case(&LoadPolicyFileInput {
         repo_root: &repo_root,
-        config,
+        config: None,
         languages: &languages,
         file_system: &file_system,
         modules: Some(engine.as_ref()),
@@ -900,42 +895,70 @@ fn hover_explains_definition_goes_to_the_rule_and_the_fix_is_offered() {
     });
 }
 
-/// The workspace's own sources and policy, without the fixtures, which the policy leaves out.
-fn copy_of_these_crates(from: &Path, to: &Path) {
+/// What git would not hold of a folder of the repository: built, installed or downloaded.
+#[cfg(unix)]
+const NOT_SOURCES: [&str; 3] = ["node_modules", "build", ".astro"];
+
+#[cfg(unix)]
+fn copy_of_sources(from: &Path, to: &Path) {
     std::fs::create_dir_all(to).unwrap();
     for entry in std::fs::read_dir(from).unwrap() {
         let (at, name) = entry.map(|one| (one.path(), one.file_name())).unwrap();
         if !at.is_dir() {
             std::fs::copy(&at, to.join(name)).unwrap();
-        } else if name != "fixtures" {
-            copy_of_these_crates(&at, &to.join(name));
+        } else if NOT_SOURCES.iter().all(|one| name != *one) {
+            copy_of_sources(&at, &to.join(name));
         }
     }
 }
 
-/// These crates have no finding, so one is planted: two empty answers would agree about anything.
+/// The repository has no finding, so one is planted in each of its languages: two empty answers
+/// would agree about anything.
+#[cfg(unix)]
 #[test]
-fn publishes_what_check_reports_over_these_crates() {
+fn publishes_what_check_reports_over_this_repository_in_both_its_languages() {
     let dir = tempfile::tempdir().unwrap();
     let root = root_of(&dir);
-    let workspace = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-    copy_of_these_crates(&workspace.join("crates"), &root.join("crates"));
-    for file in ["Cargo.toml", "Cargo.lock"] {
+    let workspace = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../..")
+        .canonicalize()
+        .unwrap();
+    for folder in ["crates", "browser", ".architecture-campaigns"] {
+        copy_of_sources(&workspace.join(folder), &root.join(folder));
+    }
+    for file in [
+        "architecture.yaml",
+        "Cargo.toml",
+        "Cargo.lock",
+        "tsconfig.base.json",
+    ] {
         std::fs::copy(workspace.join(file), root.join(file)).unwrap();
     }
-    let planted = "crates/goodbones-core/src/kernel/planted.rs";
-    write(
-        &root,
-        planted,
-        "use crate::infrastructure::FileSystemLive;\n",
-    );
+    // The page's imports resolve through its installed packages.
+    for packages in ["node_modules", "browser/node_modules"] {
+        std::os::unix::fs::symlink(workspace.join(packages), root.join(packages)).unwrap();
+    }
+    let planted = [
+        (
+            "crates/goodbones-core/src/kernel/planted.rs",
+            "use crate::infrastructure::FileSystemLive;\n",
+        ),
+        (
+            "browser/src/components/campaigns/planted.ts",
+            "import { useFeed } from \"../lib/data.js\";\nexport const planted = useFeed;\n",
+        ),
+    ];
+    for (file, text) in planted {
+        write(&root, file, text);
+    }
 
-    let manifest = "crates/architecture.yaml";
-    let expected = expected_by(&root, Some(manifest), &owned(&["crates"]));
-    let at = root.join(planted).to_string_lossy().into_owned();
-    assert!(expected.iter().any(|(file, _)| *file == at), "{expected:?}");
-    let options = json!({ "roots": ["crates"], "config": manifest });
-    serve_with(&root, &options, |client| {
+    let roots = ["crates", "browser"];
+    let expected = expected(&root, &owned(&roots));
+    for (file, _) in planted {
+        let at = root.join(file).to_string_lossy().into_owned();
+        assert!(expected.iter().any(|(file, _)| *file == at), "{expected:?}");
+    }
+    serve(&root, &roots, |client| {
         assert_eq!(client.published(), expected);
         // Every rule a violation names is placed in the manifest.
         for (file, diagnostics) in &client.diagnostics {
@@ -953,11 +976,22 @@ fn publishes_what_check_reports_over_these_crates() {
             }
         }
 
-        // Without it there is nothing to say, of the load either.
-        std::fs::remove_file(root.join(planted)).unwrap();
-        watched(client, &root, planted, FileChangeType::DELETED);
+        // Without them there is nothing to say, of the load either.
+        for (file, _) in planted {
+            std::fs::remove_file(root.join(file)).unwrap();
+            watched(client, &root, file, FileChangeType::DELETED);
+        }
         client.sync();
-        let said: Vec<_> = client.diagnostics.values().flatten().collect();
+        // But for what the ledger of a campaign holds, which is owed and no finding.
+        let said: Vec<_> = client
+            .diagnostics
+            .values()
+            .flatten()
+            .filter(|one| {
+                !matches!(&one.code, Some(lsp_types::NumberOrString::String(rule))
+                    if rule.starts_with("campaign/") && one.severity != Some(DiagnosticSeverity::ERROR))
+            })
+            .collect();
         assert!(said.is_empty(), "{said:?}");
     });
 }

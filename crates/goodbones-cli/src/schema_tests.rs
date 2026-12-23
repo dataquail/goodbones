@@ -110,20 +110,22 @@ fn each_schema_names_itself_at_the_url_the_docs_site_serves() {
 #[test]
 fn this_repositorys_manifests_validate() {
     let manifest = validator(MANIFEST);
-    let refused = refusals(&manifest, &read(&root().join("crates/architecture.yaml")));
+    let refused = refusals(&manifest, &read(&root().join("architecture.yaml")));
     assert!(refused.is_empty(), "{refused:#?}");
     let node = validator(NODE);
     let mut nodes = 0;
-    for folder in std::fs::read_dir(root().join("crates")).unwrap() {
-        let at = folder.unwrap().path().join("architecture.yaml");
+    let crates = std::fs::read_dir(root().join("crates")).unwrap();
+    let folders = crates.map(|one| one.unwrap().path());
+    for folder in folders.chain([root().join("browser")]) {
+        let at = folder.join("architecture.yaml");
         if at.exists() {
             let refused = refusals(&node, &read(&at));
             assert!(refused.is_empty(), "{}: {refused:#?}", at.display());
             nodes += 1;
         }
     }
-    assert!(nodes > 7, "the included nodes are missing: {nodes}");
-    let expectations = read(&root().join("crates/architecture.test.yaml"));
+    assert!(nodes > 9, "the included nodes are missing: {nodes}");
+    let expectations = read(&root().join("architecture.test.yaml"));
     let refused = refusals(&validator(EXPECTATIONS), &expectations);
     assert!(refused.is_empty(), "{refused:#?}");
 }

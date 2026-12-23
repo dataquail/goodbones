@@ -1,8 +1,8 @@
 //! `browse` over a repository on disk: the real server, watcher and collection, and a page of one
 //! file. A client asks over a socket, as the page does.
 
-use std::cell::Cell;
-use std::io::{BufRead, BufReader, Read, Write};
+use std::cell::RefCell;
+use std::io::{BufRead, BufReader, ErrorKind, Read, Write};
 use std::net::TcpStream;
 use std::path::Path;
 use std::process::Command;
@@ -116,14 +116,31 @@ impl Opener for Tells {
     }
 }
 
-const LONG: Duration = Duration::from_secs(30);
+const LONG: Duration = Duration::from_secs(60);
+
+/// How long an edit is waited for before it is made again. macOS sends nothing for some of them,
+/// and does not say so, while many files are made elsewhere, as by a build: it was seen of
+/// `FSEvents` alone, for seconds on end. One that is not watched for is not heard however often
+/// it is made. Linux says when it lost count, so there one edit has to do.
+const AGAIN: Duration = if cfg!(target_os = "macos") {
+    Duration::from_secs(3)
+} else {
+    LONG
+};
+
+/// The last edit, as it is made: told whether it was made before.
+#[derive(Default)]
+struct Edit {
+    /// When it was first begun, in epoch milliseconds.
+    began: f64,
+    make: Option<Box<dyn Fn(bool)>>,
+}
 
 struct Serving {
     dir: tempfile::TempDir,
     told: Receiver<String>,
     at: String,
-    /// When the last edit began, in epoch milliseconds.
-    edited: Rc<Cell<f64>>,
+    edited: Rc<RefCell<Edit>>,
 }
 
 fn manifest(added: &Value) -> String {
@@ -185,49 +202,84 @@ fn repository(manifest: &str) -> tempfile::TempDir {
 /// A feed, past its `hello`.
 struct Feed {
     stream: BufReader<TcpStream>,
-    edited: Rc<Cell<f64>>,
+    /// What was read of the next event.
+    said: String,
+    edited: Rc<RefCell<Edit>>,
+}
+
+/// Whether a change to one is a change to the other: a folder's report stands for what is in it.
+fn is_of(one: &str, other: &str) -> bool {
+    let (one, other) = (Path::new(one), Path::new(other));
+    one.starts_with(other) || other.starts_with(one)
+}
+
+/// Whether a change stands for this file: one of no file stands for any, for the system lost
+/// count, and so does one of a folder the repository is in, the only ones not named from it here.
+fn tells_of(change: &Value, file: &str) -> bool {
+    let files = change["files"].as_array().unwrap();
+    files.is_empty()
+        || files
+            .iter()
+            .filter_map(Value::as_str)
+            .any(|one| Path::new(one).is_absolute() || is_of(one, file))
 }
 
 impl Feed {
     fn event(&mut self) -> String {
-        let mut said = String::new();
-        while !said.ends_with("\n\n") {
-            assert!(
-                self.stream.read_line(&mut said).unwrap() > 0,
-                "closed: {said}"
-            );
+        self.event_by(Instant::now() + LONG).unwrap()
+    }
+
+    /// The next event, or a line that says the feed is there. None when neither came by then.
+    fn event_by(&mut self, deadline: Instant) -> Option<String> {
+        while !self.said.ends_with("\n\n") {
+            let left = deadline.saturating_duration_since(Instant::now());
+            if left.is_zero() {
+                return None;
+            }
+            self.stream.get_ref().set_read_timeout(Some(left)).unwrap();
+            match self.stream.read_line(&mut self.said) {
+                Ok(read) => assert!(read > 0, "closed: {}", self.said),
+                Err(error) => assert!(
+                    matches!(error.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut),
+                    "{error}"
+                ),
+            }
         }
-        said
+        Some(std::mem::take(&mut self.said))
     }
 
     /// All that is said for as long.
     fn within(&mut self, long: Duration) -> String {
         let deadline = Instant::now() + long;
-        let mut heard = String::new();
-        while Instant::now() < deadline {
-            self.stream.get_ref().set_read_timeout(Some(long)).unwrap();
-            let _ = self.stream.read_line(&mut heard);
-        }
-        self.stream.get_ref().set_read_timeout(Some(LONG)).unwrap();
-        heard
+        std::iter::from_fn(|| self.event_by(deadline)).collect()
     }
 
-    /// Until a change made since the last edit names this file. One that names none stands for
-    /// any: the system lost count, as macOS does under load, and everything is read again.
+    /// Until a change made since the last edit began tells of this file.
     fn hears(&mut self, file: &str) {
-        // A quiet feed still says that it is there, so a read does not time out.
-        let (named, deadline) = (format!("\"{file}\""), Instant::now() + LONG);
+        let deadline = Instant::now() + LONG;
+        let mut again = Instant::now() + AGAIN;
+        let began = iso_instant(self.edited.borrow().began);
         let mut heard = String::new();
-        loop {
-            let said = self.event();
-            let at = said.split("\"at\":\"").nth(1);
-            let is_since = at.is_some_and(|at| *at >= *iso_instant(self.edited.get()));
-            if is_since && (said.contains(&named) || said.contains("\"files\":[]")) {
+        while Instant::now() < deadline {
+            let Some(said) = self.event_by(again.min(deadline)) else {
+                if Instant::now() < deadline {
+                    heard.push_str("(made again)\n");
+                    let edit = self.edited.borrow();
+                    edit.make.as_ref().expect("an edit was made")(true);
+                    again = Instant::now() + AGAIN;
+                }
+                continue;
+            };
+            let change = said.split_once("data: ").map(|(_, data)| data);
+            let change = change.map(|data| serde_json::from_str::<Value>(data).unwrap());
+            if change.is_some_and(|one| {
+                one["at"].as_str().is_some_and(|at| *at >= *began) && tells_of(&one, file)
+            }) {
                 return;
             }
             heard.push_str(&said);
-            assert!(Instant::now() < deadline, "no {named} in {heard}");
         }
+        panic!("no \"{file}\" in {heard}");
     }
 }
 
@@ -266,19 +318,41 @@ impl Serving {
         }
     }
 
-    /// Before an edit: what is heard from now on is of it.
-    fn edits(&self) {
-        self.edited.set(clock_now());
+    /// Makes an edit: what is heard from now on is of it.
+    fn edits(&self, make: impl Fn(bool) + 'static) {
+        self.edited.borrow_mut().began = clock_now();
+        make(false);
+        self.edited.borrow_mut().make = Some(Box::new(make));
     }
 
     fn write(&self, file: &str, text: &str) {
-        self.edits();
-        write(self.dir.path(), file, text);
+        let (root, file, text) = (self.dir.path().to_owned(), file.to_owned(), text.to_owned());
+        // What is new comes again only once it has gone, with the folders made for it.
+        let made = Path::new(&file)
+            .ancestors()
+            .filter(|one| !one.as_os_str().is_empty() && !root.join(one).exists())
+            .last()
+            .map(|one| root.join(one));
+        self.edits(move |is_again| {
+            if let Some(made) = made.as_ref().filter(|_| is_again) {
+                if made.is_dir() {
+                    std::fs::remove_dir_all(made).unwrap();
+                } else {
+                    std::fs::remove_file(made).unwrap();
+                }
+            }
+            write(&root, &file, &text);
+        });
     }
 
     fn remove(&self, file: &str) {
-        self.edits();
-        std::fs::remove_file(self.dir.path().join(file)).unwrap();
+        let at = self.dir.path().join(file);
+        self.edits(move |is_again| {
+            if is_again {
+                std::fs::write(&at, "").unwrap();
+            }
+            std::fs::remove_file(&at).unwrap();
+        });
     }
 
     fn ask(&self, target: &str, host: &str) -> TcpStream {
@@ -316,6 +390,7 @@ impl Serving {
     fn feed(&self) -> Feed {
         let mut feed = Feed {
             stream: BufReader::new(self.ask("/__goodbones/events", &self.at)),
+            said: String::new(),
             edited: Rc::clone(&self.edited),
         };
         while !feed.event().contains("event: hello") {}
@@ -578,8 +653,12 @@ fn a_walk_that_failed_is_heard_to_be_mended_and_does_not_ask_for_itself() {
     serving.document("atlas");
     let mut feed = serving.feed();
     // It fails from here on, which is a change too.
-    serving.edits();
-    std::os::unix::fs::symlink("nowhere", &lost).unwrap();
+    serving.edits(move |is_again| {
+        if is_again {
+            std::fs::remove_file(&lost).unwrap();
+        }
+        std::os::unix::fs::symlink("nowhere", &lost).unwrap();
+    });
     feed.hears("src/lost");
     let before = std::fs::read_to_string(&runs).unwrap();
     for _ in 0..3 {
@@ -643,9 +722,10 @@ fn a_ledger_repaired_by_its_permissions_alone_redraws() {
     let file = ".architecture-campaigns/c/old.json";
     write(dir.path(), file, &ledger(1));
     let at = dir.path().join(file);
-    let allow =
-        |mode| std::fs::set_permissions(&at, std::fs::Permissions::from_mode(mode)).unwrap();
-    allow(0o200);
+    let allow = |at: &Path, mode| {
+        std::fs::set_permissions(at, std::fs::Permissions::from_mode(mode)).unwrap();
+    };
+    allow(&at, 0o200);
     // Root reads anything: there the change is heard, and nothing was refused.
     let is_refused = std::fs::read(&at).is_err();
     let serving = Serving::over(dir, &["--no-nudge"]);
@@ -655,8 +735,12 @@ fn a_ledger_repaired_by_its_permissions_alone_redraws() {
         serving.document("atlas");
     }
     let mut feed = serving.feed();
-    serving.edits();
-    allow(0o644);
+    serving.edits(move |is_again| {
+        if is_again {
+            allow(&at, 0o200);
+        }
+        allow(&at, 0o644);
+    });
     feed.hears(file);
     serving.document("atlas");
 }
@@ -691,11 +775,17 @@ fn a_commit_redraws_what_the_working_tree_owes() {
     let mut feed = serving.feed();
     git(&["add", "-A"]);
     git(&["commit", "-q", "-m", "two"]);
-    feed.event();
     let deadline = Instant::now() + LONG;
-    while touched(&serving.document("campaigns")) != Some(0) {
+    loop {
+        // Only what was heard of is collected again.
+        let heard = feed.event_by((Instant::now() + AGAIN).min(deadline));
+        if touched(&serving.document("campaigns")) == Some(0) {
+            return;
+        }
         assert!(Instant::now() < deadline);
-        feed.event();
+        if heard.is_none() {
+            git(&["commit", "-q", "--allow-empty", "-m", "again"]);
+        }
     }
 }
 

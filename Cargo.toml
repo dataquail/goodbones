@@ -155,3 +155,11 @@ case_sensitive_file_extension_comparisons = "allow"
 # a test would meet a shallower recursion than the shipped bin allows.
 [profile.dev.package.rquickjs-sys]
 opt-level = 2
+
+# What a release ships (scripts/release/), and what `pnpm run e2e` runs. Panics unwind, and must:
+# QuickJS's bindings catch one at the C boundary, a panic on the JavaScript thread becomes an
+# error of the policy, and the language server and `browse` outlive a worker's.
+[profile.release]
+lto = "fat"
+codegen-units = 1
+strip = true

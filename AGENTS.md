@@ -300,3 +300,11 @@ epic #273: what it supersedes in ADR 3, and where things live. Read both before 
   (`too-many-lines-threshold` in `clippy.toml`): one longer is split, unless the split reads
   worse (a state machine, a dispatcher, a table), and then it expects `too_many_lines`. `trivial-copy-size-limit` is 8 bytes on
   every target, and proper names a doc comment uses are in `doc-valid-idents`.
+
+## Releasing
+
+A pushed tag `v<version>` releases the binaries, and `RELEASE.md` says how. The maintainer pushes it:
+never push a tag or create a release, not even to test. `.github/workflows/release-dry-run.yml` runs
+the same build on a pull request that touches the workflows, `install.sh`, `scripts/release/` or
+`Cargo.toml`. Consumers commit copies of `install.sh`, so its header is a contract with releases to
+come. The scripts' tests are `scripts/release/*.test.sh`.

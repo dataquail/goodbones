@@ -1,0 +1,126 @@
+# Releases the binaries of a pushed tag `v<version>` (RELEASE.md). It runs for nothing else, and
+# has no manual trigger. Nothing is public before the last step: a run that fails leaves at most a
+# draft, which only maintainers see and the next run replaces.
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions: {}
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  # Before anything is built: the tag is the version's, and its commit is on main.
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.tag.outputs.version }}
+      commit: ${{ steps.tag.outputs.commit }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Check the tag
+        id: tag
+        run: scripts/release/check-tag.sh "$GITHUB_REF_NAME" >>"$GITHUB_OUTPUT"
+
+  build:
+    needs: verify
+    uses: ./.github/workflows/release-build.yml
+    permissions:
+      contents: read
+    with:
+      # The commit that was checked, whatever the tag says by now.
+      ref: ${{ needs.verify.outputs.commit }}
+
+  # Who built each file and from what, for `gh attestation verify`.
+  attest:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release
+          path: release
+
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: release/*
+
+  # The one job that can write to the repository. It checks nothing out and runs no script of it.
+  publish:
+    needs: [verify, build, attest]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: ${{ github.ref_name }}
+      COMMIT: ${{ needs.verify.outputs.commit }}
+      VERSION: ${{ needs.verify.outputs.version }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release
+          path: release
+
+      - name: Check what is about to be released
+        run: |
+          at=$(gh api "repos/$GH_REPO/commits/refs/tags/$TAG" --jq .sha)
+          if [ "$at" != "$COMMIT" ]; then
+            echo "::error::$TAG was moved to $at after $COMMIT was built."
+            exit 1
+          fi
+          cd release
+          sha256sum --check --strict SHA256SUMS
+
+      # So the one released last is always the highest, and `--latest` below is always right: a rerun
+      # of an old tag would otherwise give everyone who names no version an older one.
+      - name: Refuse a version below one already released
+        run: |
+          gh api "repos/$GH_REPO/releases?per_page=100" --paginate \
+            --jq '.[] | select(.draft | not) | .tag_name' >released
+          highest=$( (grep -Ex 'v[0-9]+\.[0-9]+\.[0-9]+' released || true; echo "$TAG") | sort -V | tail -n 1)
+          if [ "$highest" != "$TAG" ]; then
+            echo "::error::$highest is already released, and $TAG is below it: release a version above it."
+            exit 1
+          fi
+
+      - name: Clear the draft of a run that failed
+        run: |
+          gh api "repos/$GH_REPO/releases?per_page=100" --paginate \
+            --jq '.[] | select(.tag_name == env.TAG) | "\(.id) \(.draft)"' >found
+          while read -r id draft; do
+            if [ "$draft" != true ]; then
+              echo "::error::$TAG is already released. A released version never changes: release the next patch."
+              exit 1
+            fi
+            gh api --method DELETE "repos/$GH_REPO/releases/$id"
+          done <found
+
+      - name: Draft the release, with every file
+        run: |
+          gh release create "$TAG" release/* --draft --verify-tag --generate-notes --title "goodbones $VERSION"
+          gh release view "$TAG" --json assets --jq '.assets[] | select(.state == "uploaded") | .name' | LC_ALL=C sort >uploaded
+          (cd release && LC_ALL=C ls) >expected
+          diff expected uploaded
+
+      - name: Make it public
+        run: gh release edit "$TAG" --draft=false --latest

@@ -1,14 +1,10 @@
 # yaml-language-server: $schema=../schema/architecture.schema.json
 #
 # The architecture policy of the Rust workspace (#176), read by the Rust engine through its own
-# Rust pack. The root `architecture.yaml` governs `packages/` and says nothing of these crates;
-# this manifest is the other way round. It holds what the crates share, and each crate's tree is
+# Rust pack. It holds what the crates share, and each crate's tree is
 # in `crates/<crate>/architecture.yaml`.
 #
 #   pnpm run lint:architecture:rust
-#
-# The TypeScript bin refuses this file at its `cargo` key, which only the Rust engine reads (ADR 3,
-# "The cargo family").
 #
 # What it cannot hold, each with its issue:
 #   - that a use-case, an op or a port has a test or a fake beside it: Rust tests are inline, and
@@ -32,11 +28,6 @@ resolve:
       language: rust
       options: { manifest: Cargo.toml }
   unresolved: error
-  ignoreUnresolved:
-    # `goodbones-typescript`'s example takes its corpus test's harness through `#[path]`, which the
-    # pack does not follow (ADR 3). This is matched by path in every crate, so the name is one no
-    # other module would have: a `#[path]` module of that name at another crate's root would pass.
-    - "crate::ts_pack_parity_harness"
 
 aliases:
   "@core": crates/goodbones-core/src

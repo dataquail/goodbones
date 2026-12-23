@@ -1,14 +1,12 @@
-//! Compares the Rust pack with a dump of the TypeScript pack written by
-//! `scripts/rust-parity/ts-pack-dump.mjs`: each file's `facts --json` text byte for byte, and each
-//! specifier's resolution as a JSON value. Shared by the committed-corpus test and the
-//! `ts_pack_parity` example, which runs over any repository.
+//! Compares the pack with recorded answers: each file's `facts --json` text byte for byte, and each
+//! specifier's resolution as a JSON value.
 
 use goodbones_core::kernel::facts::SourceFacts;
 use goodbones_core::ports::{ModuleResolver, ResolveScope};
 use goodbones_typescript::{facts_of_text, make_module_resolver};
 use serde_json::{Value, json};
 
-/// The document `packages/cli/src/interface/facts.command.ts` prints: two-space indentation,
+/// The document `facts --json` prints: two-space indentation,
 /// keys in that order, an absent optional key omitted.
 pub(crate) fn facts_json(file: &str, facts: &SourceFacts) -> Result<String, String> {
     let edges: Vec<Value> = facts
@@ -114,7 +112,7 @@ pub(crate) fn compare(
 
         if actual != expected {
             report.differences.push(format!(
-                "{file}: facts differ\n--- typescript\n{expected}\n--- rust\n{actual}"
+                "{file}: facts differ\n--- expected\n{expected}\n--- answered\n{actual}"
             ));
         }
 
@@ -123,7 +121,7 @@ pub(crate) fn compare(
 
             if answered != expected {
                 report.differences.push(format!(
-                    "{file}: resolutions differ\n--- typescript\n{expected:#}\n--- rust\n{answered:#}"
+                    "{file}: resolutions differ\n--- expected\n{expected:#}\n--- answered\n{answered:#}"
                 ));
             }
         }

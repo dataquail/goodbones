@@ -1,8 +1,9 @@
+import { readFileSync } from "node:fs";
 import * as path from "node:path";
 
 import { afterAll, beforeAll, describe, expect, it, onTestFinished } from "vitest";
 
-import { cli, start } from "../cli.js";
+import { cli, ROOT, start } from "../cli.js";
 import {
   EVERY_FAMILY_ROOTS,
   everyFamilyFiles,
@@ -202,5 +203,45 @@ describe("browser", { concurrent: false }, () => {
     live.write("src/pure/added.ts", exports("added"));
     await hear(tellsOf("src/pure/added.ts", edited));
     expect(await filesOf()).toContain("src/pure/added.ts");
+  });
+
+  // No job runs the root's `browse` script, so this serves what it says: its
+  // variables and its arguments, over this repository.
+  it("serves this repository as `pnpm run browse` asks", async () => {
+    const { scripts } = JSON.parse(readFileSync(path.join(ROOT, "package.json"), "utf8")) as {
+      readonly scripts: Readonly<Record<string, string>>;
+    };
+
+    const run = /&& (?<env>(?:\w+=\S+ )*)cargo run .* -- (?<argv>browse.*)$/u.exec(
+      scripts.browse ?? "",
+    )?.groups;
+
+    const env = Object.fromEntries(
+      (run?.env ?? "")
+        .trim()
+        .split(" ")
+        .map((one) => one.split("=")),
+    ) as Record<string, string>;
+
+    const argv = (run?.argv ?? "").split(" ");
+    expect(argv[0], scripts.browse).toBe("browse");
+    const server = start({ root: ROOT }, [...argv, "--port", "0"], { env });
+
+    const stop = (): void => {
+      server.kill("SIGKILL");
+    };
+
+    process.once("exit", stop);
+    onTestFinished(() => {
+      stop();
+      process.off("exit", stop);
+    });
+
+    const served = await listenTo(server.stdout)(holds("watching for changes"));
+    const url = /http:\/\/[^\s/]+/u.exec(served)?.[0] ?? "";
+    const atlas = await fetch(`${url}/__goodbones/atlas.json`);
+    const said = await atlas.text();
+    expect(atlas.status, said.slice(0, 300)).toBe(200);
+    expect((JSON.parse(said) as AtlasJson).files.length).toBeGreaterThan(100);
   });
 });

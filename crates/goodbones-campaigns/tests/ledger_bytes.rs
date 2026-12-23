@@ -1,8 +1,8 @@
-//! Every ledger, sector record and plan of the corpus and of this repository, read by the
-//! repositories and saved elsewhere, byte for byte.
+//! Every ledger, sector record and plan of the corpus, and of the two campaigns this repository ran
+//! on its npm packages, read by the repositories and saved elsewhere, byte for byte.
 //!
-//! The corpus's are the `files` and the `resaved` of `fixtures/cli-campaigns.json`, and both are
-//! frozen: the npm versions wrote them, as they wrote the ledgers repositories hold today, so no run
+//! The corpus's are the `files` and the `resaved` of `fixtures/cli-campaigns.json`, this
+//! repository's are `fixtures/goodbones-ledgers`, and all are frozen: the npm versions wrote them, as they wrote the ledgers repositories hold today, so no run
 //! of this engine rewrites them. `resaved` is what those versions write of a file edited by hand.
 #![forbid(unsafe_code)]
 #![expect(
@@ -91,10 +91,10 @@ fn committed(dir: &Path, under: &str, out: &mut HashMap<String, String>) {
 }
 
 #[test]
-fn this_repositorys_ledgers_are_saved_as_they_were_read() {
+fn the_ledgers_this_repository_kept_are_saved_as_they_were_read() {
     let mut files = HashMap::new();
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-    committed(&root.join(DIR), "", &mut files);
+    let kept = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/goodbones-ledgers");
+    committed(&kept, "", &mut files);
     assert!(round_trips(&files, &HashMap::new()) > 0);
 }
 

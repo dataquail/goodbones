@@ -250,7 +250,7 @@ fn names_the_package_to_install_for_a_key_a_family_the_host_could_not_load_would
     let languages: Vec<&dyn Language> = vec![&language];
     let uninstalled = [UninstalledExtension {
         manifest_keys: vec!["campaigns".to_owned()],
-        install: "@goodbones/campaigns".to_owned(),
+        install: "the-family".to_owned(),
     }];
     assert_eq!(
         refusal(load_with(
@@ -259,7 +259,7 @@ fn names_the_package_to_install_for_a_key_a_family_the_host_could_not_load_would
             &[],
             &uninstalled
         )),
-        "/repo/architecture.yaml: the manifest does not decode:\n  campaigns: belongs to a family that is not installed. Install `@goodbones/campaigns` beside this host to use it."
+        "/repo/architecture.yaml: the manifest does not decode:\n  campaigns: belongs to a family that is not installed. Install `the-family` beside this host to use it."
     );
 }
 

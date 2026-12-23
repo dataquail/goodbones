@@ -101,92 +101,19 @@ fn each_schema_names_itself_at_the_url_the_docs_site_serves() {
     }
 }
 
-/// Every place two documents differ.
-fn differences(at: &str, ours: &Value, theirs: &Value, out: &mut Vec<String>) {
-    match (ours, theirs) {
-        (Value::Object(ours), Value::Object(theirs)) => {
-            for (key, value) in ours {
-                match theirs.get(key) {
-                    Some(other) => differences(&format!("{at}/{key}"), value, other, out),
-                    None => out.push(format!("+{at}/{key}")),
-                }
-            }
-            for key in theirs.keys().filter(|key| !ours.contains_key(*key)) {
-                out.push(format!("-{at}/{key}"));
-            }
-        }
-        (Value::Array(ours), Value::Array(theirs)) => {
-            for (index, value) in ours.iter().enumerate() {
-                match theirs.get(index) {
-                    Some(other) => differences(&format!("{at}/{index}"), value, other, out),
-                    None => out.push(format!("+{at}/{index}={value}")),
-                }
-            }
-            for index in ours.len()..theirs.len() {
-                out.push(format!("-{at}/{index}"));
-            }
-        }
-        _ if ours == theirs => {}
-        _ => out.push(format!("{at}: {ours}, not {theirs}")),
-    }
-}
-
-/// Until the TypeScript engine is deleted (#279), the schemas its codecs write are in
-/// `packages/core/schema`, and these say the same but for what is listed here. Delete this test
-/// with those files.
-#[test]
-fn the_schemas_say_what_the_typescript_ones_do() {
-    const ID: &str = "^[a-z0-9]+(?:-[a-z0-9]+)*$";
-    let published = |name: &str| -> Value {
-        serde_json::from_str(&read(&root().join("packages/core/schema").join(name))).unwrap()
-    };
-    let against = |name: &str, theirs: &Value| {
-        let mut out = Vec::new();
-        differences("", &schema(name), theirs, &mut out);
-        out
-    };
-
-    // The TypeScript generator writes the first reference to the detector as a copy of its
-    // definition. The copy is the definition, so a reference says the same.
-    let mut manifest = published(MANIFEST);
-    let detector = manifest["$defs"]["Detector"].clone();
-    let copy = &mut manifest["properties"]["campaigns"]["patternProperties"][ID]["anyOf"][2]["properties"]
-        ["objectives"]["patternProperties"][ID]["anyOf"][2]["properties"]["match"];
-    assert_eq!(*copy, detector);
-    *copy = json!({ "$ref": "#/$defs/Detector" });
-
-    let node = "+/$defs/ManifestNode/anyOf/2/properties/cargo";
-    assert_eq!(against(MANIFEST, &manifest), ["+/properties/cargo", node]);
-    assert_eq!(
-        against(NODE, &published(NODE)),
-        ["+/properties/cargo", node]
-    );
-    assert_eq!(
-        against(CONFORMANCE, &published(CONFORMANCE)),
-        ["+/properties/violations/items/properties/kind/enum/7=\"cargo\""]
-    );
-}
-
 #[test]
 fn this_repositorys_manifests_validate() {
     let manifest = validator(MANIFEST);
-    for name in ["architecture.yaml", "crates/architecture.yaml"] {
-        let refused = refusals(&manifest, &read(&root().join(name)));
-        assert!(refused.is_empty(), "{name}: {refused:#?}");
-    }
+    let refused = refusals(&manifest, &read(&root().join("crates/architecture.yaml")));
+    assert!(refused.is_empty(), "{refused:#?}");
     let node = validator(NODE);
     let mut nodes = 0;
-    for parent in ["packages", "crates"] {
-        let Ok(folders) = std::fs::read_dir(root().join(parent)) else {
-            continue;
-        };
-        for folder in folders {
-            let at = folder.unwrap().path().join("architecture.yaml");
-            if at.exists() {
-                let refused = refusals(&node, &read(&at));
-                assert!(refused.is_empty(), "{}: {refused:#?}", at.display());
-                nodes += 1;
-            }
+    for folder in std::fs::read_dir(root().join("crates")).unwrap() {
+        let at = folder.unwrap().path().join("architecture.yaml");
+        if at.exists() {
+            let refused = refusals(&node, &read(&at));
+            assert!(refused.is_empty(), "{}: {refused:#?}", at.display());
+            nodes += 1;
         }
     }
     assert!(nodes > 7, "the included nodes are missing: {nodes}");

@@ -36,33 +36,18 @@ yarn-error.log
 .DS_Store
 Thumbs.db
 
-.nx/cache
-.nx/workspace-data
-
-# Nx graph output
-output.html
-output.json
+# Left by Nx in a checkout from before #279
+.nx/
 
 vitest.config.*.timestamp*
 
 .secrets
-.cursor/rules/nx-rules.mdc
-.github/instructions/nx.instructions.md
 
 # Astro
 .astro
 website/dist
 # Copied from schema/ by scripts/sync-manifest-schema.mjs at build.
 website/public/schema
-
-# Written by Verdaccio the first time someone registers a throwaway user against
-# the local registry (see RELEASE.md, "Testing a publish locally").
-.verdaccio/htpasswd
-
-# Scratch config files written by the config-loader tests. They live inside the
-# package because Vitest resolves the loader's dynamic import through its own
-# module graph, which does not reach outside the project root.
-packages/*/.tmp-*
 
 # Notes
 /docs/scratch
@@ -72,16 +57,6 @@ packages/*/.tmp-*
 # DevPod
 .devcontainer/.env
 
-# Compiled output emitted beside its own source. A build misconfigured to write into
-# `src/` shadows the `.ts` it came from: TypeScript resolves the stale `.js` first and
-# every type from that module silently degrades to `any`. Ignoring keeps the artifacts
-# out of a commit — it does not stop the shadowing, so delete them if a build starts
-# resolving a workspace package as `any`.
-packages/*/src/**/*.js
-packages/*/src/**/*.mjs
-packages/*/src/**/*.cjs
-packages/*/src/**/*.d.ts
-packages/*/src/**/*.map
 .chernabog/local.yaml
 
 # Rust

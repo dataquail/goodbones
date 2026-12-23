@@ -1,4 +1,4 @@
 packages:
-  - packages/*
+  - browser
   - website
   - e2e

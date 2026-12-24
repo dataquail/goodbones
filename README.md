@@ -13,8 +13,8 @@ needs neither Node nor Rust, and a repeat uses no network:
 
 ```sh
 mkdir -p scripts
-curl -fsSL https://github.com/dataquail/goodbones/releases/download/v0.2.0/install.sh -o scripts/install-goodbones.sh
-sh scripts/install-goodbones.sh --version 0.2.0 --to node_modules/.bin
+curl -fsSL https://github.com/dataquail/goodbones/releases/download/v0.3.0/install.sh -o scripts/install-goodbones.sh
+sh scripts/install-goodbones.sh --version 0.3.0 --to node_modules/.bin
 ```
 
 [Installation](https://dataquail.github.io/goodbones/architecture-rules/getting-started/installation/)

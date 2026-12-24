@@ -75,6 +75,22 @@ const CampaignDetail = ({
         {campaign.id}
         {campaign.position === null ? "" : ` · ${at(campaign.position)}`}
       </p>
+      {campaign.unparsed.length > 0 ? (
+        <>
+          <h3>Held</h3>
+          <p className="bad">
+            goodbones could not parse what this campaign needs to read. Its numbers leave these
+            files out, and no ledger of it is written until they are read.
+          </p>
+          <ul className="list">
+            {campaign.unparsed.map((file) => (
+              <li key={file} className="mono">
+                {file}
+              </li>
+            ))}
+          </ul>
+        </>
+      ) : null}
       {campaign.why !== null ? (
         <>
           <h3>Why</h3>

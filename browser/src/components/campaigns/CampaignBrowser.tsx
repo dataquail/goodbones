@@ -101,6 +101,7 @@ export const CampaignBrowser = ({ onSelect, selection, view }: Props): React.JSX
         <div className="camp-head">
           <h2>
             {campaign.title ?? campaign.id}
+            {campaign.unparsed.length > 0 ? <span className="flag bad">held</span> : null}
             {campaign.stalled ? <span className="flag bad">stalled</span> : null}
             {campaign.complete ? <span className="flag good">complete</span> : null}
             {campaign.missingLedger ? <span className="flag warn">no ledger</span> : null}

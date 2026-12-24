@@ -733,7 +733,8 @@
      }
     ],
     "unresolved": [],
-    "cycles": 1
+    "cycles": 1,
+    "unparsed": []
    },
    "campaigns": {
     "version": 1,
@@ -868,7 +869,8 @@
        "refined": [],
        "changed": [],
        "unreceipted": []
-      }
+      },
+      "unparsed": []
      }
     ],
     "nudge": null
@@ -2159,7 +2161,8 @@
       "detail": "Cannot find module './gone.js'"
      }
     ],
-    "cycles": 1
+    "cycles": 1,
+    "unparsed": []
    },
    "campaigns": {
     "version": 1,
@@ -2286,7 +2289,8 @@
     "edges": [],
     "violations": [],
     "unresolved": [],
-    "cycles": 0
+    "cycles": 0,
+    "unparsed": []
    },
    "campaigns": {
     "version": 1,
@@ -2471,7 +2475,8 @@
        "refined": [],
        "changed": [],
        "unreceipted": []
-      }
+      },
+      "unparsed": []
      }
     ],
     "nudge": null
@@ -3924,7 +3929,8 @@
       "detail": "Cannot find module './gone.js'"
      }
     ],
-    "cycles": 1
+    "cycles": 1,
+    "unparsed": []
    },
    "campaigns": {
     "version": 1,
@@ -5754,7 +5760,8 @@
       "detail": "Cannot find module './gone.js'"
      }
     ],
-    "cycles": 1
+    "cycles": 1,
+    "unparsed": []
    },
    "campaigns": {
     "version": 1,
@@ -5994,7 +6001,8 @@
     "edges": [],
     "violations": [],
     "unresolved": [],
-    "cycles": 0
+    "cycles": 0,
+    "unparsed": []
    },
    "campaigns": {
     "version": 1,
@@ -6150,7 +6158,8 @@
        "refined": [],
        "changed": [],
        "unreceipted": []
-      }
+      },
+      "unparsed": []
      },
      {
       "id": "legacy",
@@ -6344,7 +6353,8 @@
        "refined": [],
        "changed": [],
        "unreceipted": []
-      }
+      },
+      "unparsed": []
      }
     ],
     "nudge": null
@@ -6682,7 +6692,8 @@
     "edges": [],
     "violations": [],
     "unresolved": [],
-    "cycles": 0
+    "cycles": 0,
+    "unparsed": []
    },
    "campaigns": {
     "version": 1,
@@ -7417,7 +7428,8 @@
        "refined": [],
        "changed": [],
        "unreceipted": []
-      }
+      },
+      "unparsed": []
      }
     ],
     "nudge": null
@@ -7600,7 +7612,8 @@
     "edges": [],
     "violations": [],
     "unresolved": [],
-    "cycles": 0
+    "cycles": 0,
+    "unparsed": []
    },
    "campaigns": {
     "version": 1,
@@ -7960,7 +7973,8 @@
        "refined": [],
        "changed": [],
        "unreceipted": []
-      }
+      },
+      "unparsed": []
      }
     ],
     "nudge": null
@@ -8139,7 +8153,8 @@
     "edges": [],
     "violations": [],
     "unresolved": [],
-    "cycles": 0
+    "cycles": 0,
+    "unparsed": []
    },
    "campaigns": {
     "version": 1,
@@ -8487,7 +8502,8 @@
        "refined": [],
        "changed": [],
        "unreceipted": []
-      }
+      },
+      "unparsed": []
      },
      {
       "id": "wiring",
@@ -8614,7 +8630,8 @@
        "refined": [],
        "changed": [],
        "unreceipted": []
-      }
+      },
+      "unparsed": []
      }
     ],
     "nudge": null
@@ -8736,7 +8753,8 @@
     "edges": [],
     "violations": [],
     "unresolved": [],
-    "cycles": 0
+    "cycles": 0,
+    "unparsed": []
    },
    "campaigns": {
     "version": 1,
@@ -8876,7 +8894,551 @@
        "refined": [],
        "changed": [],
        "unreceipted": []
+      },
+      "unparsed": []
+     }
+    ],
+    "nudge": null
+   },
+   "status": {
+    "name": "repo",
+    "generatedAt": "2026-09-01T00:00:00.000Z",
+    "live": false
+   }
+  }
+ },
+ {
+  "name": "a file that does not parse, and the campaign it holds",
+  "now": "2026-09-01T00:00:00.000Z",
+  "roots": [
+   "src"
+  ],
+  "files": {
+   "architecture.yaml": "resolve:\n  scopes:\n    - files: \"\"\n      language: typescript\n      options:\n        tsconfig: tsconfig.json\n  unresolved: off\ntree:\n  src/:\n    layout: open\n    children: {}\ncampaigns:\n  by-path:\n    why: w\n    how: h\n    scope: src/**\n    objectives:\n      old:\n        holdout: file\n        match: { path: { file: old } }\n        probes: { fires: [{ path: src/old.ts }] }\n  by-export:\n    why: w\n    how: h\n    scope: src/**\n    perimeter: { glob: src/*/ }\n    phases:\n      - { id: out, objectives: [legacy] }\n      - { id: ran, attested: true }\n    objectives:\n      legacy:\n        holdout: declaration\n        match: { exports: { name: legacy* } }\n        probes: { fires: [{ path: src/z.ts, source: export const legacyZ = 1; }] }\n  by-report:\n    why: w\n    how: h\n    scope: src/**\n    objectives:\n      warned:\n        holdout: declaration\n        match: { report: { file: lint.txt, format: tsc } }\n        probes:\n          fires: [{ path: src/z.ts, source: \"function f() { x }\", report: [{ code: TS1, line: 0, column: 15, message: m }] }]\n",
+   "tsconfig.json": "{}\n",
+   "lint.txt": "",
+   "src/a/old.ts": "export function legacyA() \n  return 1;\n}\n",
+   "src/a/b.ts": "export const legacyB = 1;\n"
+  },
+  "status": 0,
+  "stdout": "wrote site: 2 files, 3 campaigns. Serve it from the root of a host.\n",
+  "stderr": "",
+  "documents": {
+   "atlas": {
+    "version": 1,
+    "name": "repo",
+    "generatedAt": "2026-09-01T00:00:00.000Z",
+    "roots": [
+     "src"
+    ],
+    "manifest": {
+     "path": "architecture.yaml",
+     "files": [
+      {
+       "path": "architecture.yaml",
+       "text": "resolve:\n  scopes:\n    - files: \"\"\n      language: typescript\n      options:\n        tsconfig: tsconfig.json\n  unresolved: off\ntree:\n  src/:\n    layout: open\n    children: {}\ncampaigns:\n  by-path:\n    why: w\n    how: h\n    scope: src/**\n    objectives:\n      old:\n        holdout: file\n        match: { path: { file: old } }\n        probes: { fires: [{ path: src/old.ts }] }\n  by-export:\n    why: w\n    how: h\n    scope: src/**\n    perimeter: { glob: src/*/ }\n    phases:\n      - { id: out, objectives: [legacy] }\n      - { id: ran, attested: true }\n    objectives:\n      legacy:\n        holdout: declaration\n        match: { exports: { name: legacy* } }\n        probes: { fires: [{ path: src/z.ts, source: export const legacyZ = 1; }] }\n  by-report:\n    why: w\n    how: h\n    scope: src/**\n    objectives:\n      warned:\n        holdout: declaration\n        match: { report: { file: lint.txt, format: tsc } }\n        probes:\n          fires: [{ path: src/z.ts, source: \"function f() { x }\", report: [{ code: TS1, line: 0, column: 15, message: m }] }]\n"
       }
+     ],
+     "aliases": {},
+     "nodes": [
+      {
+       "id": "src",
+       "key": "src/",
+       "path": "src/",
+       "parent": null,
+       "depth": 0,
+       "folder": true,
+       "message": null,
+       "layout": "open",
+       "partial": false,
+       "position": {
+        "file": "architecture.yaml",
+        "line": 9,
+        "column": 3
+       },
+       "imports": null,
+       "importedBy": null,
+       "members": [],
+       "surface": [],
+       "requires": [],
+       "children": [],
+       "rules": [
+        "src/layout"
+       ],
+       "files": 2
+      }
+     ],
+     "rules": []
+    },
+    "files": [
+     {
+      "path": "src/a/b.ts",
+      "name": "b.ts",
+      "folder": "src/a",
+      "walked": true,
+      "node": "src",
+      "chain": [
+       "src"
+      ],
+      "importRules": [],
+      "requires": [],
+      "externals": [],
+      "builtins": [],
+      "violations": 0
+     },
+     {
+      "path": "src/a/old.ts",
+      "name": "old.ts",
+      "folder": "src/a",
+      "walked": true,
+      "node": "src",
+      "chain": [
+       "src"
+      ],
+      "importRules": [],
+      "requires": [],
+      "externals": [],
+      "builtins": [],
+      "violations": 0
+     }
+    ],
+    "folders": [
+     {
+      "path": "src",
+      "name": "src",
+      "parent": null,
+      "depth": 0,
+      "node": "src",
+      "declares": [
+       "src"
+      ]
+     },
+     {
+      "path": "src/a",
+      "name": "a",
+      "parent": "src",
+      "depth": 1,
+      "node": "src",
+      "declares": []
+     }
+    ],
+    "edges": [],
+    "violations": [],
+    "unresolved": [],
+    "unparsed": [
+     "src/a/old.ts"
+    ],
+    "cycles": 0
+   },
+   "campaigns": {
+    "version": 1,
+    "name": "repo",
+    "generatedAt": "2026-09-01T00:00:00.000Z",
+    "installed": true,
+    "ledgerDir": ".architecture-campaigns",
+    "campaigns": [
+     {
+      "id": "by-path",
+      "title": null,
+      "why": "w",
+      "how": "h",
+      "owner": null,
+      "scope": [
+       "^src(\\/.*)?"
+      ],
+      "perimeter": null,
+      "staleAfterDays": null,
+      "onComplete": "keep",
+      "position": {
+       "file": "architecture.yaml",
+       "line": 13,
+       "column": 3
+      },
+      "count": 1,
+      "progress": 0,
+      "steps": 0,
+      "stalled": false,
+      "complete": false,
+      "ledgered": false,
+      "missingLedger": true,
+      "arithmetic": true,
+      "phases": [],
+      "objectives": [
+       {
+        "id": "old",
+        "message": "h",
+        "intent": null,
+        "holdout": "file",
+        "phase": null,
+        "prerequisite": false,
+        "waiting": [],
+        "position": {
+         "file": "architecture.yaml",
+         "line": 18,
+         "column": 7
+        },
+        "count": 1,
+        "initial": 1,
+        "allowed": 0,
+        "cleared": 0,
+        "closed": 0,
+        "progress": 0,
+        "lastCleared": null,
+        "concessions": 0,
+        "complete": false,
+        "ledgered": false,
+        "measure": null,
+        "sectors": [
+         {
+          "sector": "scope",
+          "count": 1,
+          "holdouts": [],
+          "new": [
+           "src/a/old.ts"
+          ],
+          "stale": [],
+          "drifted": 0,
+          "unrecorded": true,
+          "initial": null,
+          "cleared": null,
+          "closed": null,
+          "lastCleared": null,
+          "measure": null
+         }
+        ]
+       }
+      ],
+      "sectors": [
+       {
+        "name": "scope",
+        "legacy": false,
+        "shared": false,
+        "phase": 0,
+        "phaseId": null,
+        "done": false,
+        "reached": null,
+        "since": null,
+        "roots": [
+         ""
+        ],
+        "marker": null,
+        "files": [
+         "src/a/b.ts",
+         "src/a/old.ts"
+        ],
+        "residue": {
+         "old": 1
+        },
+        "counts": {
+         "old": 1
+        },
+        "values": {},
+        "ladder": 0,
+        "stalled": false,
+        "attested": [],
+        "notes": [],
+        "hits": [
+         {
+          "objective": "old",
+          "file": "src/a/old.ts",
+          "subject": null,
+          "line": null,
+          "entry": "src/a/old.ts",
+          "message": "h"
+         }
+        ]
+       }
+      ],
+      "legacy": {
+       "files": 0,
+       "holdouts": 0
+      },
+      "shared": null,
+      "drift": [],
+      "plan": {
+       "refined": [],
+       "changed": [],
+       "unreceipted": []
+      },
+      "unparsed": []
+     },
+     {
+      "id": "by-export",
+      "title": null,
+      "why": "w",
+      "how": "h",
+      "owner": null,
+      "scope": [
+       "^src(\\/.*)?"
+      ],
+      "perimeter": "glob",
+      "staleAfterDays": null,
+      "onComplete": "keep",
+      "position": {
+       "file": "architecture.yaml",
+       "line": 22,
+       "column": 3
+      },
+      "count": 1,
+      "progress": 0,
+      "steps": 2,
+      "stalled": false,
+      "complete": false,
+      "ledgered": false,
+      "missingLedger": false,
+      "arithmetic": true,
+      "phases": [
+       {
+        "id": "out",
+        "index": 0,
+        "defined": true,
+        "intent": null,
+        "attested": false,
+        "objectives": [
+         "legacy"
+        ],
+        "onTouch": null,
+        "grows": [],
+        "sectors": 1,
+        "concessions": 0,
+        "position": {
+         "file": "architecture.yaml",
+         "line": 28,
+         "column": 9
+        }
+       },
+       {
+        "id": "ran",
+        "index": 1,
+        "defined": true,
+        "intent": null,
+        "attested": true,
+        "objectives": [],
+        "onTouch": null,
+        "grows": [],
+        "sectors": 0,
+        "concessions": 0,
+        "position": {
+         "file": "architecture.yaml",
+         "line": 29,
+         "column": 9
+        }
+       }
+      ],
+      "objectives": [
+       {
+        "id": "legacy",
+        "message": "h",
+        "intent": null,
+        "holdout": "declaration",
+        "phase": "out",
+        "prerequisite": false,
+        "waiting": [],
+        "position": {
+         "file": "architecture.yaml",
+         "line": 31,
+         "column": 7
+        },
+        "count": 1,
+        "initial": 1,
+        "allowed": 0,
+        "cleared": 0,
+        "closed": 0,
+        "progress": 0,
+        "lastCleared": null,
+        "concessions": 0,
+        "complete": false,
+        "ledgered": false,
+        "measure": null,
+        "sectors": [
+         {
+          "sector": "src/a",
+          "count": 1,
+          "holdouts": [],
+          "new": [],
+          "stale": [],
+          "drifted": 0,
+          "unrecorded": false,
+          "initial": null,
+          "cleared": null,
+          "closed": null,
+          "lastCleared": null,
+          "measure": null
+         }
+        ]
+       }
+      ],
+      "sectors": [
+       {
+        "name": "src/a",
+        "legacy": false,
+        "shared": false,
+        "phase": 0,
+        "phaseId": "out",
+        "done": false,
+        "reached": null,
+        "since": null,
+        "roots": [
+         "src/a"
+        ],
+        "marker": null,
+        "files": [
+         "src/a/b.ts",
+         "src/a/old.ts"
+        ],
+        "residue": {
+         "legacy": 1
+        },
+        "counts": {
+         "legacy": 1
+        },
+        "values": {},
+        "ladder": 0,
+        "stalled": false,
+        "attested": [],
+        "notes": [],
+        "hits": [
+         {
+          "objective": "legacy",
+          "file": "src/a/b.ts",
+          "subject": "legacyB",
+          "line": null,
+          "entry": "b.ts#legacyB",
+          "message": "h"
+         }
+        ]
+       }
+      ],
+      "legacy": {
+       "files": 0,
+       "holdouts": 0
+      },
+      "shared": null,
+      "drift": [],
+      "plan": {
+       "refined": [],
+       "changed": [],
+       "unreceipted": []
+      },
+      "unparsed": [
+       "src/a/old.ts"
+      ]
+     },
+     {
+      "id": "by-report",
+      "title": null,
+      "why": "w",
+      "how": "h",
+      "owner": null,
+      "scope": [
+       "^src(\\/.*)?"
+      ],
+      "perimeter": null,
+      "staleAfterDays": null,
+      "onComplete": "keep",
+      "position": {
+       "file": "architecture.yaml",
+       "line": 35,
+       "column": 3
+      },
+      "count": 0,
+      "progress": 1,
+      "steps": 0,
+      "stalled": false,
+      "complete": false,
+      "ledgered": false,
+      "missingLedger": false,
+      "arithmetic": true,
+      "phases": [],
+      "objectives": [
+       {
+        "id": "warned",
+        "message": "h",
+        "intent": null,
+        "holdout": "declaration",
+        "phase": null,
+        "prerequisite": false,
+        "waiting": [],
+        "position": {
+         "file": "architecture.yaml",
+         "line": 40,
+         "column": 7
+        },
+        "count": 0,
+        "initial": 0,
+        "allowed": 0,
+        "cleared": 0,
+        "closed": 0,
+        "progress": null,
+        "lastCleared": null,
+        "concessions": 0,
+        "complete": false,
+        "ledgered": false,
+        "measure": null,
+        "sectors": [
+         {
+          "sector": "scope",
+          "count": 0,
+          "holdouts": [],
+          "new": [],
+          "stale": [],
+          "drifted": 0,
+          "unrecorded": false,
+          "initial": null,
+          "cleared": null,
+          "closed": null,
+          "lastCleared": null,
+          "measure": null
+         }
+        ]
+       }
+      ],
+      "sectors": [
+       {
+        "name": "scope",
+        "legacy": false,
+        "shared": false,
+        "phase": 0,
+        "phaseId": null,
+        "done": false,
+        "reached": null,
+        "since": null,
+        "roots": [
+         ""
+        ],
+        "marker": null,
+        "files": [
+         "src/a/b.ts",
+         "src/a/old.ts"
+        ],
+        "residue": {
+         "warned": 0
+        },
+        "counts": {
+         "warned": 0
+        },
+        "values": {},
+        "ladder": 0,
+        "stalled": false,
+        "attested": [],
+        "notes": [],
+        "hits": []
+       }
+      ],
+      "legacy": {
+       "files": 0,
+       "holdouts": 0
+      },
+      "shared": null,
+      "drift": [],
+      "plan": {
+       "refined": [],
+       "changed": [],
+       "unreceipted": []
+      },
+      "unparsed": [
+       "src/a/old.ts"
+      ]
      }
     ],
     "nudge": null

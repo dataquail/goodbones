@@ -101,6 +101,10 @@ node beside the reason. The header lists what it cannot hold.
   `described("…", schema)` in its codec.
 - **A pack's resolver** answers `ModuleResolver::stated_target` for `goodbones test` as it would have
   answered `resolve`, and refuses a target it never answers: judged, that one passes whatever the rule.
+- **A pack says when it could not parse a file** (`Extraction::unparsed`), and only then. `check` fails on
+  it, and holds every campaign that reads a parse ([ADR 6](docs/adr/0006-a-file-that-does-not-parse.md)).
+  A resolver says it of what it reads by itself, and `unsure` is for what may be valid. A new detector
+  term answers `reads_a_parse`, and joins the table in `e2e/src/scenarios/holdouts-kept.test.ts`.
 - **`.mjs` manifests and `fn` modules run in QuickJS** (`goodbones-js`): no file, network or clock, bounded
   by `bounds.rs`. A build needs a C compiler. A host that lives long gives every `JsEngine` one
   `Quarantine`, or a stuck module costs it a thread at each load.

@@ -7,7 +7,7 @@ use goodbones_core::kernel::value::js_number;
 
 use super::lines::{count, count_s};
 use crate::modules::ledgers::domain::services::campaign_report::{
-    CampaignReport, ReportedEntry, never_cleared, unrecorded_sectors_of,
+    BY_HAND, CampaignReport, ReportedEntry, never_cleared, unrecorded_sectors_of,
 };
 
 /// A hit as the report's readers know it: where it is, and what it says.
@@ -89,6 +89,42 @@ fn new_hit_lines(campaign: &CampaignReport, hits: &[PresentedHit<'_>], out: &mut
     ));
 }
 
+/// The files that hold it, and the ways to free it.
+fn held_by_lines(campaign: &CampaignReport) -> Vec<String> {
+    if campaign.unparsed.is_empty() {
+        return Vec::new();
+    }
+    let mut out = vec![
+        String::new(),
+        format!(
+            "campaign {} is held: what it counts may depend on what goodbones could not parse, so it was not compared with its ledgers.",
+            campaign.id
+        ),
+    ];
+    let refused = campaign.refused();
+    if !refused.is_empty() {
+        out.push(
+            "Fix what does not parse. A source, not a manifest, can be left out of `resolve.scopes` instead:"
+                .to_owned(),
+        );
+        out.extend(refused.iter().map(|file| format!("  {file}")));
+    }
+    if !campaign.missed.is_empty() {
+        out.push(format!(
+            "{} of a ledger {} not found in a component where a script, or its tag, was refused that may be its own. {BY_HAND}",
+            count(campaign.missed.len(), "entry", "entries"),
+            if campaign.missed.len() == 1 { "is" } else { "are" }
+        ));
+        out.extend(campaign.missed.iter().map(|one| {
+            format!(
+                "  {} · {} · {}  ({})",
+                one.objective, one.sector, one.entry, one.file
+            )
+        }));
+    }
+    out
+}
+
 fn campaign_lines(campaign: &CampaignReport, hits: &[PresentedHit<'_>]) -> Vec<String> {
     let id = &campaign.id;
     let mut out: Vec<String> = Vec::new();
@@ -97,6 +133,7 @@ fn campaign_lines(campaign: &CampaignReport, hits: &[PresentedHit<'_>]) -> Vec<S
         out.push(line);
     };
 
+    out.extend(held_by_lines(campaign));
     if !campaign.drift.is_empty() {
         say(
             &mut out,

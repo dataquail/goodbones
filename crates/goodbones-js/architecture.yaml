@@ -76,8 +76,8 @@ children:
             - "@js/ports/**"
             - "@js/sandbox/**"
           external: [rquickjs, serde_json]
-        # The Rust scope covers the prelude, so what it imports is not read. The sandbox loads it as
-        # a script, which can import nothing.
+        # The prelude is read as JavaScript, by a scope of its own in the root manifest, so this
+        # allowlist holds it too. The sandbox loads it as a script, which can import nothing.
         children: { "*.rs": {}, "prelude.js": {} }
       "testing/":
         members: [{ use: no-talking }]

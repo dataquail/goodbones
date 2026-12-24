@@ -189,6 +189,9 @@ pub struct CampaignCard {
     pub shared: Option<SnapshotRemainder>,
     pub drift: Vec<DriftReport>,
     pub plan: PlanDiff,
+    /// The files that hold it, not having been parsed whole: its numbers leave out what is there, no
+    /// sector of it is `done`, and the nudge does not judge it.
+    pub unparsed: Vec<String>,
 }
 
 /// Version 1.

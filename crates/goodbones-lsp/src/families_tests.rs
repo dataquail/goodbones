@@ -268,6 +268,86 @@ fn a_ledger_is_read_again_when_it_changes_even_one_that_kept_the_policy_from_loa
 }
 
 #[test]
+fn a_file_that_does_not_parse_holds_its_campaign_and_calls_no_holdout_cleared() {
+    let dir = fixture();
+    let root = root_of(&dir);
+    write(
+        &root,
+        LEDGER,
+        &ledger(&["src/new.ts#load#b1cbe110", "src/old.ts##328acefb"]),
+    );
+    let broken = "export const a = ;\nfetch(a);\n";
+    let whole = std::fs::read_to_string(root.join("src/old.ts")).unwrap();
+    serve(&root, &ROOTS, |client| {
+        let on_manifest = |client: &Client| {
+            with_code(client.at(&root, "architecture.yaml"), "campaign/no-fetch")
+                .iter()
+                .map(|one| (one.severity, one.message.clone()))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(on_manifest(client), []);
+
+        // Typed into a document read before, it keeps the facts it had, and holds nothing.
+        let uri = Client::uri(&root, "src/old.ts");
+        opened(client, &uri, broken);
+        client.sync();
+        assert_eq!(on_manifest(client), []);
+
+        // Saved so and closed, it is what the disk says, and the campaign is held as `check`
+        // holds it.
+        write(&root, "src/old.ts", broken);
+        client.notify(
+            "textDocument/didClose",
+            json!({ "textDocument": { "uri": uri } }),
+        );
+        client.sync();
+        let said = on_manifest(client);
+        assert_eq!(said.len(), 1, "{said:?}");
+        assert_eq!(said[0].0, Some(DiagnosticSeverity::ERROR));
+        assert!(said[0].1.contains("no-fetch is held"), "{said:?}");
+
+        write(&root, "src/old.ts", &whole);
+        watched(client, &root, "src/old.ts", FileChangeType::CHANGED);
+        client.sync();
+        assert_eq!(on_manifest(client), []);
+    });
+}
+
+#[test]
+fn a_script_typed_into_a_component_holds_no_campaign_until_it_is_saved() {
+    let dir = fixture();
+    let root = root_of(&dir);
+    let whole = "<script>\nexport const load = () => fetch(2);\n</script>\n";
+    // Its tag never ends, before a script that does.
+    let typed = format!("<script module>\nexport const b = 1;\n{whole}");
+    write(&root, "src/card.svelte", whole);
+    serve(&root, &ROOTS, |client| {
+        let held = |client: &Client| {
+            let on_manifest = client.at(&root, "architecture.yaml");
+            with_code(on_manifest, "campaign/no-fetch")
+                .iter()
+                .filter(|one| one.message.contains("is held"))
+                .count()
+        };
+        assert_eq!(held(client), 0);
+        let uri = Client::uri(&root, "src/card.svelte");
+        opened(client, &uri, whole);
+        client.sync();
+        opened(client, &uri, &typed);
+        client.sync();
+        assert_eq!(held(client), 0);
+
+        write(&root, "src/card.svelte", &typed);
+        client.notify(
+            "textDocument/didClose",
+            json!({ "textDocument": { "uri": uri } }),
+        );
+        client.sync();
+        assert_eq!(held(client), 1);
+    });
+}
+
+#[test]
 fn a_campaign_answered_by_the_files_follows_what_is_typed() {
     let dir = fixture();
     let root = root_of(&dir);

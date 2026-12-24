@@ -171,6 +171,8 @@ export type Atlas = {
     readonly specifier: string;
     readonly detail: string;
   }>;
+  // The files goodbones could not parse: nothing they import or declare is here.
+  readonly unparsed: ReadonlyArray<string>;
   readonly cycles: number;
 };
 
@@ -348,6 +350,10 @@ export type CampaignCard = {
     readonly changed: ReadonlyArray<string>;
     readonly unreceipted: ReadonlyArray<string>;
   };
+  // The files that hold it: goodbones could not parse all of them, and what it
+  // counts may depend on them. No sector of it is `done`, and the nudge has no
+  // verdict on it.
+  readonly unparsed: ReadonlyArray<string>;
 };
 
 export type CampaignView = {
@@ -358,7 +364,8 @@ export type CampaignView = {
   readonly installed: boolean;
   readonly ledgerDir: string;
   readonly campaigns: ReadonlyArray<CampaignCard>;
-  // `campaigns status --changed` over the working tree, when git answered.
+  // `campaigns status --changed` over the working tree, when git answered, for
+  // the campaigns that nothing holds.
   readonly nudge: Nudge | null;
 };
 

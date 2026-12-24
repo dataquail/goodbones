@@ -8,7 +8,7 @@ mod read;
 use std::collections::HashSet;
 
 use goodbones_core::kernel::facts::{Binding, ExportSite, MemberSite, SourceFacts};
-use goodbones_core::ports::FactExtractor;
+use goodbones_core::ports::{Extraction, FactExtractor};
 use oxc_allocator::Allocator;
 use oxc_parser::{ParseOptions, Parser, ParserReturn};
 use oxc_span::SourceType;
@@ -17,7 +17,7 @@ use exports::{Names, names_of};
 pub use facts::{EdgeForm, ReadBinding, ReadEdge, ReadExportSite, ReadFacts, ReadMemberSite};
 pub(crate) use read::read_program;
 
-use crate::svelte::{Candidate, is_svelte_component, script_candidates};
+use crate::svelte::{Candidate, Scripts, is_svelte_component, script_candidates};
 
 /// The endings of a JavaScript file. JSX is read in all of them, as every bundler that takes it in
 /// a `.js` does.
@@ -42,26 +42,54 @@ fn source_types_of(file: &str) -> (SourceType, Option<SourceType>) {
 /// fail: oxc returns what it could recover, an empty program when it could not, and that is
 /// read as it stands. A Svelte component is read through its script blocks alone, each parsed by
 /// itself: every candidate for one adds the facts it gives, whichever others give some.
+///
+/// A component is `unparsed` when a script at its head is refused, whatever its others give. One
+/// that stands further on may be in a string or in an element (``{@html `<script>${code}</script>`}``),
+/// and a valid component is not to be called unread for it: a broken script there makes it `unsure`,
+/// and so does a tag that is no whole script's.
 pub fn read_text(file: &str, text: &str) -> ReadFacts {
     let read = |source: &str, around: &Names| {
-        parsed(file, source, |parsed| read_program(&parsed.program, around))
+        parsed(file, source, |parsed| ReadFacts {
+            unparsed: parsed.fatal_error,
+            ..read_program(&parsed.program, around)
+        })
     };
 
     if !is_svelte_component(file) {
         return read(text, &Names::new());
     }
-    let groups = script_candidates(text);
+    let Scripts {
+        groups,
+        unended,
+        loose,
+    } = script_candidates(text);
     let names = component_names(file, text, &groups);
-    let mut facts = ReadFacts::default();
+    let mut facts = ReadFacts {
+        unparsed: unended,
+        unsure: loose,
+        ..ReadFacts::default()
+    };
     for group in groups {
         // Candidates that end at one closing tag share text, and may give one fact twice. The
         // outermost comes first, and its reading is kept: it saw the most.
         let mut seen = HashSet::new();
         let shared = group.len() > 1;
 
-        for Candidate { body, .. } in group {
+        let mut is_told = false;
+        let mut refused = false;
+
+        for Candidate {
+            body,
+            data,
+            own,
+            guess,
+        } in group
+        {
             let start = body.start;
             let found = read(text.get(body).unwrap_or_default(), &names).moved(start);
+            facts.unparsed |= own && found.unparsed;
+            is_told |= own;
+            refused |= found.unparsed && !data && !guess;
             let keys: Vec<String> = if shared {
                 found.keys().collect()
             } else {
@@ -70,6 +98,8 @@ pub fn read_text(file: &str, text: &str) -> ReadFacts {
             facts.add(found, &seen);
             seen.extend(keys);
         }
+        // Where one is the component's own, the others that end with it are text inside of it.
+        facts.unsure |= refused && !is_told;
     }
     facts
 }
@@ -99,19 +129,32 @@ fn component_names(file: &str, text: &str, groups: &[Vec<Candidate>]) -> Names {
 /// Whether a text parses. One that does not reads as a file with no facts, which is also what an
 /// empty file reads as: a host that keeps a file's last facts while it is typed in asks here. A
 /// Svelte component does when each closing tag ends a script that does, or one whose tag says that
-/// it holds data.
+/// it holds data, and whatever starts at its head ends. That is stricter than
+/// [`ReadFacts::unparsed`], and refuses some valid components: the cost here is only that older facts
+/// are kept.
 pub fn parses(file: &str, text: &str) -> bool {
     let reads = |source: &str| parsed(file, source, |parsed| !parsed.fatal_error);
 
     if !is_svelte_component(file) {
         return reads(text);
     }
-    script_candidates(text).into_iter().all(|group| {
-        group.iter().all(|one| one.data)
-            || group
-                .into_iter()
-                .any(|one| reads(text.get(one.body).unwrap_or_default()))
-    })
+    let Scripts {
+        groups, unended, ..
+    } = script_candidates(text);
+    !unended
+        && groups.into_iter().all(|group| {
+            let mut code = group.iter().filter(|one| !one.data).peekable();
+            let has_own = group.iter().any(|one| one.own);
+            let mut is_read =
+                |one: &Candidate| reads(text.get(one.body.clone()).unwrap_or_default());
+            // What stands inside of the component's own script does not stand for it.
+            code.peek().is_none()
+                || if has_own {
+                    code.filter(|one| one.own).all(is_read)
+                } else {
+                    group.iter().any(&mut is_read)
+                }
+        })
 }
 
 fn parsed<T>(file: &str, source: &str, read: impl Fn(&ParserReturn<'_>) -> T) -> T {
@@ -193,8 +236,13 @@ pub fn facts_of_text(file: &str, text: &str) -> SourceFacts {
 pub struct TypescriptFactExtractor;
 
 impl FactExtractor for TypescriptFactExtractor {
-    fn facts_of(&self, file: &str, text: &str) -> SourceFacts {
-        facts_of_text(file, text)
+    fn read(&self, file: &str, text: &str) -> Extraction {
+        let read = read_text(file, text);
+        Extraction {
+            facts: source_facts_of(file, &read),
+            unparsed: read.unparsed,
+            unsure: read.unsure,
+        }
     }
 }
 
@@ -210,6 +258,20 @@ mod tests {
         assert!(parses("a.ts", ""));
         assert!(parses("a.ts", "// nothing yet\n"));
         assert!(parses("a.ts", "import { b } from \"./b.ts\";\n"));
+    }
+
+    #[test]
+    fn a_file_is_unparsed_when_every_parse_it_is_given_refuses_it() {
+        let unparsed = |file: &str, text: &str| read_text(file, text).unparsed;
+        for file in ["a.ts", "a.tsx", "a.d.ts", "a.js", "a.mjs"] {
+            assert!(unparsed(file, "import { x\n"), "{file}");
+            assert!(!unparsed(file, ""), "{file}");
+            assert!(!unparsed(file, "export const a = 1;\n"), "{file}");
+        }
+        // Refused as TypeScript, and read as JavaScript.
+        assert!(!unparsed("a.js", "export const a = <p>one</p>;\n"));
+        // An error the parser goes on after leaves the facts whole.
+        assert!(!unparsed("a.ts", "const a = 1;\nconst a = 2;\n"));
     }
 
     #[test]

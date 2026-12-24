@@ -144,6 +144,8 @@ fn over<T>(
         &Readers {
             text_of: &|_| Rc::from(""),
             facts_of: &|file| Rc::new(policy.extractor().facts_of(file, "")),
+            is_unparsed: &|_| false,
+            is_unsure: &|_| false,
             file_system: &file_system as &dyn FileSystem,
             collation: &Collation::root(),
         },
@@ -310,7 +312,7 @@ fn a_ledger_that_cannot_be_saved_fails_the_clear() {
         };
         clear_objectives_use_case(family, repositories, NOW, evaluation, None, "me").unwrap_err()
     });
-    assert_eq!(failed.to_string(), "old cannot be written: no space");
+    assert_eq!(failed.to_string(), "Error: old cannot be written: no space");
     // The plan is recorded last, so it does not say a clear happened.
     assert!(kept.plans.held.borrow().is_empty());
 }

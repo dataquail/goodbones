@@ -24,7 +24,9 @@ goodbones check src       # passes, carrying those and refusing anything new
 - **Entries ignore line numbers.** Each is a fingerprint, `kind|rule|file|subject`, so reformatting
   or moving code doesn't break a match.
 - **A stale entry fails `check`.** When you fix a violation, `check` fails until you remove its
-  entry by rerunning `goodbones baseline`. So the count only goes down.
+  entry by rerunning `goodbones baseline`. So the count only goes down. While a file
+  [does not parse](/goodbones/architecture-rules/enforcement/cli/#files-that-do-not-parse), no entry
+  is called stale and the baseline is not written.
 
 ```
 2 baseline entries no longer fire. The code was fixed; prune them:

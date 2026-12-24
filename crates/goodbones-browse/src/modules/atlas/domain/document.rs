@@ -230,5 +230,7 @@ pub struct Atlas {
     pub edges: Vec<AtlasEdge>,
     pub violations: Vec<AtlasViolation>,
     pub unresolved: Vec<UnresolvedEdge>,
+    /// The files goodbones could not parse: no edge or fact of one is here.
+    pub unparsed: Vec<String>,
     pub cycles: usize,
 }

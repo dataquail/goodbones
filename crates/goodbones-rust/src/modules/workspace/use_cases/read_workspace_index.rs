@@ -2,7 +2,8 @@
 //! the root manifest's members, each package's targets and dependencies, every in-repository
 //! path dependency in turn, and the `mod` tree of every target, walked as rustc finds files.
 
-use std::collections::{HashMap, HashSet, VecDeque};
+use std::cell::RefCell;
+use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
 use std::rc::Rc;
 
 use goodbones_core::kernel::paths;
@@ -186,14 +187,23 @@ fn body_of(items: &[Item], lines: &LineTable) -> ModBody {
 }
 
 struct Reader<'a> {
-    fs: &'a dyn FileSystem,
+    disk: &'a Disk<'a>,
     parsed: HashMap<String, Rc<ModBody>>,
     /// Whether each file that parsed forbids unsafe code.
     forbids: HashMap<String, bool>,
     limits: HashMap<String, Vec<IndexLimit>>,
 }
 
-impl Reader<'_> {
+impl<'a> Reader<'a> {
+    fn over(disk: &'a Disk<'a>) -> Self {
+        Self {
+            disk,
+            parsed: HashMap::new(),
+            forbids: HashMap::new(),
+            limits: HashMap::new(),
+        }
+    }
+
     fn limit(&mut self, file: &str, reason: String, position: Position) {
         let list = self.limits.entry(file.to_owned()).or_default();
         let limit = IndexLimit { reason, position };
@@ -203,15 +213,13 @@ impl Reader<'_> {
     }
 
     /// A file's module, parsed once for every target that reaches it. A file that does not parse
-    /// declares nothing; the extractor reports it.
+    /// declares nothing, and is noted.
     fn body(&mut self, file: &str) -> Rc<ModBody> {
         if let Some(found) = self.parsed.get(file) {
             return Rc::clone(found);
         }
         let mut body = Rc::default();
-        if let Ok(text) = self.fs.read_text(file)
-            && let Ok(parsed) = syn::parse_file(&text)
-        {
+        if let Some((text, parsed)) = self.disk.source(file) {
             body = Rc::new(ModBody {
                 test: is_cfg_test(&parsed.attrs),
                 ..body_of(&parsed.items, &LineTable::new(&text))
@@ -286,7 +294,7 @@ impl Reader<'_> {
     ) -> Option<String> {
         let flat = join(dir, &format!("{}.rs", decl.name));
         let folder = join(&join(dir, &decl.name), "mod.rs");
-        let there = |path: &str| inside(path).is_some() && self.fs.exists(path);
+        let there = |path: &str| inside(path).is_some() && self.disk.fs.exists(path);
         match (there(&flat), there(&folder)) {
             (true, true) => {
                 self.limit(
@@ -649,7 +657,7 @@ impl Workspace {
 
 /// Finds the workspace a package belongs to as Cargo does, each manifest on the way up read once.
 struct Workspaces<'a> {
-    fs: &'a dyn FileSystem,
+    disk: &'a Disk<'a>,
     read: HashMap<String, Option<Workspace>>,
 }
 
@@ -661,9 +669,10 @@ impl Workspaces<'_> {
         }
         let path = join(dir, "Cargo.toml");
         let found = self
+            .disk
             .fs
             .exists(&path)
-            .then(|| read_manifest(self.fs, &path).ok())
+            .then(|| self.disk.manifest(&path).ok())
             .flatten()
             .and_then(|manifest| manifest.workspace)
             .map(|section| Workspace {
@@ -709,17 +718,54 @@ impl Pending {
     }
 }
 
-fn read_manifest(fs: &dyn FileSystem, path: &str) -> Result<CargoManifest, IndexUnreadable> {
-    let text = fs
-        .read_text(path)
-        .map_err(|error| IndexUnreadable::Unreadable {
-            manifest: path.to_owned(),
-            detail: error.to_string(),
-        })?;
-    read_cargo_manifest(&text).map_err(|detail| IndexUnreadable::Unparsable {
-        manifest: path.to_owned(),
-        detail,
-    })
+/// The tree as the index is read from it. Every manifest and every source goes through here, so
+/// one that is there and does not parse is noted, whatever its reader goes on without.
+struct Disk<'a> {
+    fs: &'a dyn FileSystem,
+    refused: RefCell<BTreeSet<String>>,
+}
+
+impl<'a> Disk<'a> {
+    fn over(fs: &'a dyn FileSystem) -> Self {
+        Self {
+            fs,
+            refused: RefCell::default(),
+        }
+    }
+
+    fn noted<T, E>(&self, path: &str, read: Result<T, E>) -> Result<T, E> {
+        if read.is_err() && self.fs.exists(path) {
+            self.refused.borrow_mut().insert(path.to_owned());
+        }
+        read
+    }
+
+    fn manifest(&self, path: &str) -> Result<CargoManifest, IndexUnreadable> {
+        let text = self
+            .fs
+            .read_text(path)
+            .map_err(|error| IndexUnreadable::Unreadable {
+                manifest: path.to_owned(),
+                detail: error.to_string(),
+            });
+        let read = text.and_then(|text| {
+            read_cargo_manifest(&text).map_err(|detail| IndexUnreadable::Unparsable {
+                manifest: path.to_owned(),
+                detail,
+            })
+        });
+        self.noted(path, read)
+    }
+
+    /// A source, parsed, with its text.
+    fn source(&self, path: &str) -> Option<(String, syn::File)> {
+        let read = self.fs.read_text(path).map_err(|_| ()).and_then(|text| {
+            syn::parse_file(&text)
+                .map(|file| (text, file))
+                .map_err(|_| ())
+        });
+        self.noted(path, read).ok()
+    }
 }
 
 /// Where a dependency's `path` leads: an in-repository folder holding a `Cargo.toml`, or `None`
@@ -731,8 +777,8 @@ fn path_of(fs: &dyn FileSystem, base: &str, spec: &DependencySpec) -> Option<Str
 }
 
 /// Whether the package in `dir` says `workspace = "<root>"`.
-fn names_workspace(fs: &dyn FileSystem, dir: &str, root: &str) -> bool {
-    read_manifest(fs, &join(dir, "Cargo.toml"))
+fn names_workspace(disk: &Disk<'_>, dir: &str, root: &str) -> bool {
+    disk.manifest(&join(dir, "Cargo.toml"))
         .ok()
         .and_then(|manifest| manifest.package?.workspace)
         .and_then(|named| inside(&join(dir, &named)))
@@ -742,7 +788,7 @@ fn names_workspace(fs: &dyn FileSystem, dir: &str, root: &str) -> bool {
 /// The patches whose crate lies in the repository. Cargo reads them from the root of the
 /// workspace it builds, so one set applies to every package the index reads.
 fn patches_from(
-    fs: &dyn FileSystem,
+    disk: &Disk<'_>,
     root_dir: &str,
     root: &CargoManifest,
     workspaces: &mut Workspaces<'_>,
@@ -753,7 +799,7 @@ fn patches_from(
         .filter(|_| root.workspace.is_none())
         .and_then(|package| workspaces.of(root_dir, package))
         .and_then(|found| {
-            read_manifest(fs, &join(&found.dir, "Cargo.toml"))
+            disk.manifest(&join(&found.dir, "Cargo.toml"))
                 .ok()
                 .map(|manifest| (found.dir, manifest.patches))
         });
@@ -761,8 +807,8 @@ fn patches_from(
     patches
         .iter()
         .filter_map(|patch| {
-            let dir = path_of(fs, &base, &patch.spec)?;
-            let package = read_manifest(fs, &join(&dir, "Cargo.toml")).ok()?.package?;
+            let dir = path_of(disk.fs, &base, &patch.spec)?;
+            let package = disk.manifest(&join(&dir, "Cargo.toml")).ok()?.package?;
             let version = package
                 .version
                 .clone()
@@ -913,8 +959,9 @@ pub fn read_workspace_index_use_case(
     fs: &dyn FileSystem,
     manifest: &str,
 ) -> Result<WorkspaceIndex, IndexUnreadable> {
+    let disk = Disk::over(fs);
     let root_dir = parent(manifest);
-    let root = read_manifest(fs, manifest)?;
+    let root = disk.manifest(manifest)?;
     let mut root_limits = root.limits.clone();
     // Members first, so that a crate both reach is one.
     let mut members: VecDeque<String> = VecDeque::new();
@@ -932,10 +979,10 @@ pub fn read_workspace_index_use_case(
     }
 
     let mut workspaces = Workspaces {
-        fs,
+        disk: &disk,
         read: HashMap::new(),
     };
-    let patches = patches_from(fs, &root_dir, &root, &mut workspaces);
+    let patches = patches_from(&disk, &root_dir, &root, &mut workspaces);
     let place = |base: &str, spec: &DependencySpec| {
         path_of(fs, base, spec).or_else(|| patch_for(&patches, spec).map(|one| one.dir.clone()))
     };
@@ -956,7 +1003,7 @@ pub fn read_workspace_index_use_case(
         let (manifest, limits) = if dir == root_dir {
             (root.clone(), std::mem::take(&mut root_limits))
         } else {
-            match read_manifest(fs, &join(&dir, "Cargo.toml")) {
+            match disk.manifest(&join(&dir, "Cargo.toml")) {
                 Ok(read) => {
                     let limits = read.limits.clone();
                     (read, limits)
@@ -996,7 +1043,7 @@ pub fn read_workspace_index_use_case(
                                 if is_under(&found, &workspace.dir) {
                                     !workspace.excludes(&found)
                                 } else {
-                                    names_workspace(fs, &found, &workspace.dir)
+                                    names_workspace(&disk, &found, &workspace.dir)
                                 }
                             });
                         if joins {
@@ -1023,12 +1070,7 @@ pub fn read_workspace_index_use_case(
         pending.push(one);
     }
 
-    let mut reader = Reader {
-        fs,
-        parsed: HashMap::new(),
-        forbids: HashMap::new(),
-        limits: HashMap::new(),
-    };
+    let mut reader = Reader::over(&disk);
     let crates = crates_of(fs, &pending, &place, &mut reader);
     let mut limits = reader.limits;
     put_root_limits(&mut limits, &crates, manifest, root_limits);
@@ -1041,6 +1083,7 @@ pub fn read_workspace_index_use_case(
         places,
         limits,
         unread,
+        unparsed: disk.refused.into_inner().into_iter().collect(),
         unsafe_code: root.workspace.and_then(|one| one.unsafe_code),
     })
 }
@@ -1232,6 +1275,8 @@ mod tests {
         let forbids: Vec<Option<bool>> = a.targets.iter().map(|one| one.forbids_unsafe).collect();
         assert_eq!(forbids, [Some(true), Some(false), None]);
         assert_eq!(a.outside_roots, ["../far.rs"]);
+        // Every file read that does not parse, whichever of its readers met it.
+        assert_eq!(index.unparsed, ["a/tests/t.rs", "broken/Cargo.toml"]);
         let unread: Vec<&str> = index.unread.iter().map(|(at, _)| at.as_str()).collect();
         assert_eq!(
             unread,

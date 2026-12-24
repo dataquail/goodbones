@@ -274,7 +274,8 @@ impl<'d> Drawing<'d> {
             shared: is_shared(rule, &state.name),
             phase: state.phase,
             phase_id: rule.phases.get(state.phase).map(|one| one.id.clone()),
-            done: self.is_done(state),
+            // Of a held campaign nobody knows: what stands in the way may be what was not read.
+            done: self.is_done(state) && self.report.unparsed.is_empty(),
             reached: record.and_then(|one| one.reached.clone()),
             since: record.map(|one| one.since.clone()),
             roots: state.sector.roots.clone(),
@@ -341,6 +342,7 @@ impl<'d> Drawing<'d> {
             shared: snapshot.shared.clone(),
             drift: report.drift.clone(),
             plan: report.plan.clone(),
+            unparsed: report.unparsed.clone(),
         }
     }
 }

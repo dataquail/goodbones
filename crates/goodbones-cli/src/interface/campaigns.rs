@@ -16,7 +16,7 @@ use serde::Serialize;
 
 use crate::domain::text::{count_s, number};
 use crate::interface::output::{json_document, lines};
-use crate::use_cases::campaign_verbs::CampaignAnswer;
+use crate::use_cases::campaign_verbs::{BaseGap, CampaignAnswer};
 
 const HELP: [&str; 7] = [
     "  goodbones campaigns status --changed [--base <ref>] [--json]   # what a diff touches, and what to do",
@@ -247,16 +247,22 @@ struct HistoryDocument<'a> {
     rows: &'a [HistoryRow],
 }
 
-/// What is said on stderr beside the answer, which `--json` keeps off stdout: each tree the nudge
-/// read that held no manifest.
+/// What is said on stderr beside the answer, which `--json` keeps off stdout: what the trees the
+/// nudge judged by did not say.
 pub(crate) fn remarks(answer: &CampaignAnswer<'_>) -> Vec<String> {
-    let CampaignAnswer::Nudged(_, _, unmanifested) = answer else {
+    let CampaignAnswer::Nudged(_, _, gaps) = answer else {
         return Vec::new();
     };
-    unmanifested
-        .iter()
-        .map(|at| {
-            format!("note: the tree at {at} holds no manifest, so it is read as a base with no campaigns.")
+    gaps.iter()
+        .map(|gap| match gap {
+            BaseGap::NoManifest(at) => format!(
+                "note: the tree at {at} holds no manifest, so it is read as a base with no campaigns."
+            ),
+            BaseGap::Held(at, held) => format!(
+                "note: goodbones could not parse {} in the tree at {at}, so campaign {} is judged by its ledgers, and work ahead of a sector's phase is not looked for.",
+                held.files.join(", "),
+                held.id
+            ),
         })
         .collect()
 }

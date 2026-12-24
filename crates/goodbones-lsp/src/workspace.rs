@@ -137,10 +137,14 @@ struct Cached {
     text: Rc<str>,
     /// The open document does not parse as it stands, and these are the last facts that did.
     kept: bool,
+    /// The pack could not parse it, and there were no earlier facts to keep.
+    unparsed: bool,
+    /// The pack refused a part of it that may be source, or none.
+    unsure: bool,
 }
 
 /// The facts this host holds, as the core's whole-tree pass takes them. A file that could not be
-/// read was cached with no facts, as one that does not parse, so the pass never fails on a read:
+/// read was cached with no facts, as an empty one, so the pass never fails on a read:
 /// a file deleted under the editor is a moment, not a policy failure.
 struct Held<'c>(&'c HashMap<String, Cached>);
 
@@ -150,6 +154,14 @@ impl FactsSource for Held<'_> {
             || Rc::new(SourceFacts::default()),
             |one| Rc::clone(&one.facts),
         )
+    }
+
+    fn is_unparsed(&self, file: &str) -> bool {
+        self.0.get(file).is_some_and(|one| one.unparsed)
+    }
+
+    fn is_unsure(&self, file: &str) -> bool {
+        self.0.get(file).is_some_and(|one| one.unsure)
     }
 
     fn failure(&self) -> Option<String> {
@@ -199,7 +211,13 @@ const AWAITED: &str = "This campaign is judged once";
 const CROWDED: &str = "as many functions as may be ran out of time and cannot be interrupted, and no other is started until one ends.";
 
 /// One file as a campaign reads it.
-type Reading = (Rc<str>, Rc<SourceFacts>);
+#[derive(Clone, Default)]
+struct Reading {
+    text: Rc<str>,
+    facts: Rc<SourceFacts>,
+    unparsed: bool,
+    unsure: bool,
+}
 
 /// The manifest as last read: where it is, the files it spans, and where each rule is stated.
 #[derive(Default)]
@@ -1025,7 +1043,7 @@ impl<'a> Workspace<'a> {
                 continue;
             }
             let open = self.open.get(file);
-            // A file that cannot be read contributes no facts, as one that does not parse.
+            // A file that cannot be read contributes no facts, as an empty one.
             let text = open
                 .cloned()
                 .or_else(|| self.disk_text(file))
@@ -1044,14 +1062,16 @@ impl<'a> Workspace<'a> {
                 self.cache.insert(file.clone(), last);
                 continue;
             }
-            let facts = extractor.facts_of(file, &text);
+            let read = extractor.read(file, &text);
             self.cache.insert(
                 file.clone(),
                 Cached {
                     digest,
-                    facts: Rc::new(facts),
+                    facts: Rc::new(read.facts),
                     text: text.into(),
                     kept: false,
+                    unparsed: read.unparsed,
+                    unsure: read.unsure,
                 },
             );
         }
@@ -1078,17 +1098,24 @@ impl<'a> Workspace<'a> {
                 facts: Rc::clone(&cached.facts),
                 text: Rc::clone(&cached.text),
                 kept: true,
+                unparsed: false,
+                unsure: cached.unsure,
             });
         }
         let text = match self.last_texts.get(file) {
             Some(last) if parses(readers, file, last) => last.to_string(),
             _ => self.disk_text(file)?,
         };
-        parses(readers, file, &text).then(|| Cached {
-            digest: digest_of(&text),
-            facts: Rc::new(extractor.facts_of(file, &text)),
-            text: text.into(),
-            kept: true,
+        parses(readers, file, &text).then(|| {
+            let read = extractor.read(file, &text);
+            Cached {
+                digest: digest_of(&text),
+                facts: Rc::new(read.facts),
+                text: text.into(),
+                kept: true,
+                unparsed: false,
+                unsure: read.unsure,
+            }
         })
     }
 
@@ -1430,10 +1457,12 @@ impl<'a> Workspace<'a> {
 
     /// A file as it stands in the editor, with the facts of that same text.
     fn typed(&self, file: &str) -> Reading {
-        self.cache.get(file).map_or_else(
-            || (Rc::from(""), Rc::default()),
-            |one| (Rc::clone(&one.text), Rc::clone(&one.facts)),
-        )
+        self.cache.get(file).map_or_default(|one| Reading {
+            text: Rc::clone(&one.text),
+            facts: Rc::clone(&one.facts),
+            unparsed: one.unparsed,
+            unsure: one.unsure,
+        })
     }
 
     /// A file as it was last saved.
@@ -1442,8 +1471,13 @@ impl<'a> Workspace<'a> {
             let text = self.disk_text(file).unwrap_or_default();
             let held = self.cache.get(file);
             if held.is_none_or(|one| *one.text != *text) {
-                let facts = policy.extractor().facts_of(file, &text);
-                return (text.into(), Rc::new(facts));
+                let read = policy.extractor().read(file, &text);
+                return Reading {
+                    text: text.into(),
+                    facts: Rc::new(read.facts),
+                    unparsed: read.unparsed,
+                    unsure: read.unsure,
+                };
             }
         }
         self.typed(file)
@@ -1679,8 +1713,10 @@ impl<'a> Workspace<'a> {
                 widened: &self.seen,
             },
             &Readers {
-                text_of: &|file| read(file).0,
-                facts_of: &|file| read(file).1,
+                text_of: &|file| read(file).text,
+                facts_of: &|file| read(file).facts,
+                is_unparsed: &|file| read(file).unparsed,
+                is_unsure: &|file| read(file).unsure,
                 file_system: self.composition.overlay,
                 collation: self.composition.collation,
             },
@@ -1733,7 +1769,7 @@ impl<'a> Workspace<'a> {
         let violation = &one.hit.violation;
         let reported = ReportedViolation::of(violation, false);
         let range = one.hit.range.map_or_else(
-            || LineIndex::new(&read(&violation.file).0).first_line(),
+            || LineIndex::new(&read(&violation.file).text).first_line(),
             |range| Range::new(position_of(range.start), position_of(range.end)),
         );
         let finding = Finding {

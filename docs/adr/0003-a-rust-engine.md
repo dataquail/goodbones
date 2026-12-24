@@ -6,7 +6,7 @@ settles ([#163](https://github.com/dataquail/goodbones/issues/163)). Every later
 epic cites this ADR for the fact model and the crate boundaries, and does not reopen them.
 Superseded in part by [ADR 4](0004-the-cutover.md): Decisions 1 and 8, the parity contract, the
 schemas' owner, the crate graph (which gains `goodbones-browse`), and the policy of its own under
-`crates/`.
+`crates/`. And by [ADR 6](0006-a-file-that-does-not-parse.md): what a file that does not parse is.
 
 ## Context
 
@@ -453,7 +453,8 @@ and never turned into an edge, a binding or a site. The Rust pack's limits are:
 - the body of a `macro_rules!` definition, one limit per definition, naming the macro: its arms are
   patterns, not code, so a path or a call written in one is read neither there nor where the macro
   is used;
-- a file that does not parse (empty facts, as for TypeScript, plus this limit);
+- a file that does not parse (empty facts, plus this limit; it fails `check` since
+  [ADR 6](0006-a-file-that-does-not-parse.md));
 - a file under a target root that the `mod` tree does not reach, and a file under no target root;
 - a `super` past the crate root;
 - a path whose first segment the pack cannot attribute, with no glob `use` in scope, or that may

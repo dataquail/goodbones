@@ -25,9 +25,9 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use goodbones_core::kernel::errors::ScopeInvalid;
-use goodbones_core::kernel::facts::{BindingKind, DeclarationKind, SourceFacts};
+use goodbones_core::kernel::facts::{BindingKind, DeclarationKind};
 use goodbones_core::ports::{
-    ExportFix, FactExtractor, FileSystem, Language, ModuleResolver, ResolveScope,
+    ExportFix, Extraction, FactExtractor, FileSystem, Language, ModuleResolver, ResolveScope,
 };
 use indexmap::IndexMap;
 use serde_json::Value;
@@ -132,14 +132,23 @@ impl RustFactExtractor<'_> {
     }
 
     /// The facts with the position each came from.
-    pub fn read(&self, file: &str, text: &str) -> ReadFacts {
+    pub fn read_facts(&self, file: &str, text: &str) -> ReadFacts {
         read_file_facts_use_case(&self.index_for(file), file, text)
     }
 }
 
+/// What was read of a file, as the core's port answers it.
+pub fn extraction_of(read: &ReadFacts) -> Extraction {
+    Extraction {
+        facts: source_facts_of(read),
+        unparsed: read.unparsed,
+        unsure: false,
+    }
+}
+
 impl FactExtractor for RustFactExtractor<'_> {
-    fn facts_of(&self, file: &str, text: &str) -> SourceFacts {
-        source_facts_of(&self.read(file, text))
+    fn read(&self, file: &str, text: &str) -> Extraction {
+        extraction_of(&self.read_facts(file, text))
     }
 }
 

@@ -158,6 +158,7 @@ const campaign: CampaignCard = {
   shared: { files: 1, holdouts: 1 },
   drift: [],
   plan: { refined: [], changed: [], unreceipted: [] },
+  unparsed: [],
 };
 
 const nudgeOnShared: Nudge = {
@@ -214,25 +215,23 @@ const nudgeOnShared: Nudge = {
   ok: true,
 };
 
-const show = (nudge: Nudge | null, shown: Parameters<typeof Detail>[0]["shown"]): string => {
+const show = (
+  nudge: Nudge | null,
+  shown: Parameters<typeof Detail>[0]["shown"],
+  card: CampaignCard = campaign,
+): string => {
   const view: CampaignView = {
     version: 1,
     name: "repo",
     generatedAt: "2026-10-01T00:00:00.000Z",
     installed: true,
     ledgerDir: ".architecture-campaigns",
-    campaigns: [campaign],
+    campaigns: [card],
     nudge,
   };
 
   const { container } = render(
-    <Detail
-      view={view}
-      campaign={campaign}
-      shown={shown}
-      pinned={false}
-      onPick={() => undefined}
-    />,
+    <Detail view={view} campaign={card} shown={shown} pinned={false} onPick={() => undefined} />,
   );
 
   return container.textContent;
@@ -244,6 +243,18 @@ describe("Detail", () => {
     expect(text).toContain("prerequisite");
     expect(text).toContain("Read over the shared files and ledgered there, under shared.");
     expect(text).toContain("Held at ready until it is met: scope.");
+  });
+
+  it("names the files that hold a campaign, and nothing where none do", () => {
+    const text = show(
+      null,
+      { kind: "campaign" },
+      { ...campaign, unparsed: ["svc/adapters/pg.go"] },
+    );
+
+    expect(text).toContain("goodbones could not parse all of these files");
+    expect(text).toContain("svc/adapters/pg.go");
+    expect(show(null, { kind: "campaign" })).not.toContain("could not parse");
   });
 
   it("shows a phase's onTouch and what it grows, and marks the prerequisite among its objectives", () => {

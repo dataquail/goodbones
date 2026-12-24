@@ -136,6 +136,7 @@ const campaign = (): CampaignCard => ({
   shared: null,
   drift: [],
   plan: { refined: [], changed: [], unreceipted: [] },
+  unparsed: [],
 });
 
 describe("Ladder", { concurrent: false }, () => {
@@ -153,6 +154,30 @@ describe("Ladder", { concurrent: false }, () => {
       columnOfSector(standing, columnsOf(standing), sector("scope", 0, false, { only: 1 })),
     ).toBe(0);
     expect(columnOfSector(standing, columnsOf(standing), sector("scope", 0, true, {}))).toBe(1);
+  });
+
+  it("draws no sector of a held campaign as done", () => {
+    const [first] = campaign().sectors;
+
+    if (first === undefined) throw new Error("no sector");
+    const past = { ...first, name: "scope", legacy: false, phase: 3, done: false, residue: {} };
+    const held = { ...campaign(), unparsed: ["a.ts"], sectors: [past] };
+    expect(columnOfSector(held, columnsOf(held), past)).toBe(2);
+
+    const { container } = render(
+      <Ladder
+        campaign={held}
+        nudged={new Set()}
+        hover={null}
+        selected={null}
+        onHover={() => undefined}
+        onPick={() => undefined}
+      />,
+    );
+
+    expect(container.querySelector("g.sector-box.done")).toBeNull();
+    expect(container.querySelector(".sector-count")?.textContent).toBe("?");
+    expect(container.textContent).toContain("0 of 1 sectors there");
   });
 
   it("draws every phase, objective and sector, and lights what a hovered objective touches", () => {

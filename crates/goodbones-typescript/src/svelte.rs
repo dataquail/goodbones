@@ -57,9 +57,14 @@ fn past(text: &str, at: usize, skipped: impl Fn(char) -> bool) -> usize {
 
 /// Whether the `<script` at `at` is a tag's whole name.
 fn opens(text: &str, at: usize) -> bool {
-    rest(text, at)
-        .strip_prefix(OPEN)
-        .is_some_and(|after| after.starts_with(|c| is_js_space(c) || matches!(c, '/' | '>')))
+    names(text, at, OPEN)
+}
+
+/// Whether the tag at `at` is this one, its name written whole.
+fn names(text: &str, at: usize, open: &str) -> bool {
+    rest(text, at).strip_prefix(open).is_some_and(|after| {
+        after.is_empty() || after.starts_with(|c| is_js_space(c) || matches!(c, '/' | '>'))
+    })
 }
 
 /// Every `</script\s*>`, in order: where it starts and where it ends.
@@ -86,14 +91,23 @@ pub(crate) struct Candidate {
     /// Whether its tag has a `type` that is no script's, as `application/ld+json`. Its facts are
     /// read like any other's. It is only not expected to parse.
     pub data: bool,
+    /// Whether it is certainly a script of the component's own, and code: see [`Head`]. Of any other
+    /// that does not parse nobody can tell whether it is one.
+    pub own: bool,
+    /// Whether it starts at the first `>` of a tag that Svelte ends further on. That such a one is
+    /// refused says nothing.
+    pub guess: bool,
 }
 
-/// An opening tag's end: where the text behind it starts, and whether that is data. A tag that
-/// Svelte refuses has no such place.
+/// An opening tag's end: where the text behind it starts, whether that is data, and whether every
+/// attribute is one a script may have. A tag that Svelte refuses has no such place, or attributes
+/// that are none: where the `>` is missing, the code behind the tag is read as its attributes, up
+/// to the first `>` in it.
 #[derive(Debug, Clone, Copy)]
 struct TagEnd {
     body: Option<usize>,
     data: bool,
+    sound: bool,
 }
 
 /// The opening tags, read as Svelte reads one at the root: a value is quoted, or runs to a space
@@ -119,7 +133,11 @@ impl Tags<'_> {
             }
             let next = self.attribute(at);
             let attribute = next.and_then(|next| self.text.get(at..next));
-            met.push((at, attribute.is_some_and(says_data)));
+            met.push((
+                at,
+                attribute.is_some_and(says_data),
+                attribute.is_none_or(is_sound),
+            ));
             match next {
                 Some(next) if next > at => at = next,
                 Some(_) | None => {
@@ -127,13 +145,15 @@ impl Tags<'_> {
                     break TagEnd {
                         body: closes.then_some(at + 1),
                         data: false,
+                        sound: closes,
                     };
                 }
             }
         };
 
-        for (at, data) in met.into_iter().rev() {
+        for (at, data, sound) in met.into_iter().rev() {
             end.data |= data;
+            end.sound &= sound;
             self.ends.insert(at, end);
         }
         end
@@ -166,6 +186,54 @@ impl Tags<'_> {
     }
 }
 
+/// The words a declaration or an import starts with. No attribute of a script is named so. `async` is
+/// one, and what follows it in a declaration is here.
+const DECLARES: [&str; 13] = [
+    "export",
+    "import",
+    "const",
+    "let",
+    "var",
+    "function",
+    "class",
+    "interface",
+    "enum",
+    "namespace",
+    "declare",
+    "abstract",
+    "return",
+];
+
+/// Whether what was read as an attribute may be one of a script, and is not code that a missing `>`
+/// or a quote left open put there. A quoted value with a `>` is one that a quote left open made when
+/// it goes on to another line or declares something; that of `generics` may do the first.
+fn is_sound(attribute: &str) -> bool {
+    let (name, value) = attribute
+        .split_once('=')
+        .map_or((attribute, ""), |(name, value)| (name, value));
+    let name = name.trim_matches(is_js_space);
+    let value = value.trim_matches(is_js_space);
+    let quoted = value.starts_with(['"', '\'']) && value.len() > 1;
+
+    name.chars()
+        .all(|c| c.is_alphanumeric() || matches!(c, '_' | '-' | ':' | '.'))
+        && !DECLARES.contains(&name)
+        && if quoted {
+            let mut words = value.split(|c: char| !c.is_alphanumeric());
+            !value.contains('>')
+                || if name == "generics" {
+                    // In quotes it is a type, as in `Pick<T, 'export'>`.
+                    !value
+                        .split(|c| is_js_space(c) || matches!(c, '>' | ';'))
+                        .any(|word| word == "export")
+                } else {
+                    !value.contains('\n') && !words.any(|word| DECLARES.contains(&word))
+                }
+        } else {
+            !value.contains(['"', '\'', '<', '=', '`'])
+        }
+}
+
 /// Whether an attribute is a `type` that no script has. A script's is empty, `module`, or names a
 /// language, as `text/javascript` does.
 fn says_data(attribute: &str) -> bool {
@@ -179,31 +247,88 @@ fn says_data(attribute: &str) -> bool {
         })
 }
 
-/// The comments at the head of the file, before any other markup than script blocks. There nothing
-/// is open that a `<!--` could be inside of, so each is a comment for certain.
-fn head_comments(tags: &mut Tags<'_>, closing: &[(usize, usize)]) -> Vec<Range<usize>> {
+const OPTIONS: &str = "<svelte:options";
+
+/// Where the `<svelte:options>` at `at` ends, which Svelte takes only empty: `None` where that is
+/// not certain. An expression is read over only as far as nothing in it can hide a brace: one with a
+/// `/`, which may start a comment or a regex, or with a `${`, is not.
+fn options_end(text: &str, at: usize) -> Option<usize> {
+    let mut chars = rest(text, at + OPTIONS.len()).char_indices().peekable();
+    let base = at + OPTIONS.len();
+    let mut depth = 0_usize;
+
+    while let Some((offset, c)) = chars.next() {
+        match c {
+            '"' | '\'' | '`' => loop {
+                match chars.next()?.1 {
+                    '\\' if depth > 0 => {
+                        chars.next();
+                    }
+                    '$' if c == '`' => return None,
+                    end if end == c => break,
+                    _ => {}
+                }
+            },
+            '{' => depth += 1,
+            '}' => depth = depth.checked_sub(1)?,
+            '/' if depth > 0 => return None,
+            '/' if chars.peek().is_some_and(|&(_, next)| next == '>') => {
+                return Some(base + offset + 2);
+            }
+            '>' if depth == 0 => {
+                let close = past(text, base + offset + 1, is_js_space);
+                let name = rest(text, close).strip_prefix("</svelte:options")?;
+                let name = name.trim_start_matches(is_js_space);
+                return name.starts_with('>').then(|| text.len() - name.len() + 1);
+            }
+            _ => {}
+        }
+    }
+    None
+}
+
+/// The head of the file: what comes before any other markup than script blocks, comments and
+/// `<svelte:options>`. There nothing is open that a `<!--` or a `<script` could be inside of, so
+/// each is what it looks like.
+#[derive(Debug, Default)]
+struct Head {
+    comments: Vec<Range<usize>>,
+    /// Where the text of each script starts, but for those that hold data.
+    scripts: Vec<usize>,
+    /// Whether something there does not end: a comment, or a script, not one of data, whose
+    /// opening tag has no end or that no tag closes. Svelte refuses each.
+    unended: bool,
+}
+
+fn head_of(tags: &mut Tags<'_>, closing: &[(usize, usize)]) -> Head {
     let text = tags.text;
-    let mut comments = Vec::new();
+    let mut head = Head::default();
     let mut at = 0;
 
     loop {
         at = past(text, at, is_js_space);
         let next = if let Some(comment) = rest(text, at).strip_prefix("<!--") {
             let end = comment.find("-->").map(|length| at + 4 + length + 3);
-            comments.extend(end.map(|end| at..end));
+            head.comments.extend(end.map(|end| at..end));
+            head.unended |= end.is_none();
             end
         } else if opens(text, at) {
-            tags.end(at + OPEN.len())
-                .body
-                .and_then(|body| closing_tag(closing, body))
-                .map(|(_, end)| end)
+            let tag = tags.end(at + OPEN.len());
+            let close = tag.body.and_then(|body| closing_tag(closing, body));
+            if !tag.data {
+                head.scripts.extend(tag.body);
+                head.unended |= !tag.sound || close.is_none();
+            }
+            close.map(|(_, end)| end)
+        } else if names(text, at, OPTIONS) {
+            options_end(text, at)
         } else {
             None
         };
 
         match next {
             Some(next) => at = next,
-            None => return comments,
+            None => return head,
         }
     }
 }
@@ -211,7 +336,7 @@ fn head_comments(tags: &mut Tags<'_>, closing: &[(usize, usize)]) -> Vec<Range<u
 /// Every `<script` that may be one of the component's own: all but those in a comment.
 ///
 /// This is the one place where a script is hidden, so it takes proof. The first is
-/// [`head_comments`]. The second holds anywhere: a `<!--` stands before the `<script` with no `>`
+/// [`Head`]. The second holds anywhere: a `<!--` stands before the `<script` with no `>`
 /// and no `}` between the two, and a `-->` comes behind it. Then either
 ///
 /// - the `<!--` starts a comment. It has not ended before the `<script`, since `-->` has a `>`.
@@ -248,53 +373,94 @@ fn openings(text: &str, head: &[Range<usize>]) -> Vec<usize> {
     found
 }
 
+/// What [`script_candidates`] finds in a component.
+#[derive(Debug, Default)]
+pub(crate) struct Scripts {
+    pub groups: Vec<Vec<Candidate>>,
+    /// Whether something at the head of the file does not end, so that a script of the component's
+    /// own is not among the candidates, or not as it was meant: see [`Head`].
+    pub unended: bool,
+    /// Whether further on there is a script tag that starts no text, or text no closing tag ends, or
+    /// a `</script>` that nothing opened. It may be the component's own with a slip in it, or text
+    /// of an expression.
+    pub loose: bool,
+}
+
+/// Whether some `</script>` closes nothing: no `<script` stands between it and the one before. One
+/// in a comment counts, as its closing tag may be there too.
+fn has_stray_close(text: &str, closing: &[(usize, usize)]) -> bool {
+    let mut before = 0;
+    closing.iter().any(|&(start, end)| {
+        let between = text.get(before..start).unwrap_or_default();
+        let base = std::mem::replace(&mut before, end);
+        !between
+            .match_indices(OPEN)
+            .any(|(at, _)| opens(text, base + at))
+    })
+}
+
 /// Where the text of the component's scripts may stand: a group for each closing tag that ends
 /// one, holding the candidates that end there, in order.
 ///
 /// A candidate starts where Svelte ends the opening tag, and as well at the first `>`, which is
 /// where the author of a tag with a quote left open ended it.
-pub(crate) fn script_candidates(text: &str) -> Vec<Vec<Candidate>> {
+pub(crate) fn script_candidates(text: &str) -> Scripts {
     let closing = closing_tags(text);
     let mut tags = Tags {
         text,
         ends: HashMap::new(),
     };
-    let head = head_comments(&mut tags, &closing);
-    let mut groups: BTreeMap<usize, Vec<(usize, bool)>> = BTreeMap::new();
+    let head = head_of(&mut tags, &closing);
+    let mut groups: BTreeMap<usize, Vec<(usize, bool, bool)>> = BTreeMap::new();
     let mut bracket = Some(0);
+    let mut loose = has_stray_close(text, &closing);
 
-    for at in openings(text, &head) {
+    for at in openings(text, &head.comments) {
         let name = at + OPEN.len();
         // The first `>` behind the tag before may be the first behind this one too.
         if bracket.is_some_and(|body| body <= name) {
             bracket = rest(text, name).find('>').map(|found| name + found + 1);
         }
         let end = tags.end(name);
-        for body in end.body.into_iter().chain(bracket) {
+        let own = end.body.and_then(|body| closing_tag(&closing, body));
+        loose |= !end.data && (!end.sound || own.is_none());
+        let places = end.body.map(|body| (body, false));
+        for (body, guess) in places.into_iter().chain(bracket.map(|body| (body, true))) {
             if let Some((close, _)) = closing_tag(&closing, body) {
-                groups.entry(close).or_default().push((body, end.data));
+                groups
+                    .entry(close)
+                    .or_default()
+                    .push((body, end.data, guess));
             }
         }
     }
 
-    groups
+    let groups = groups
         .into_iter()
         .map(|(close, mut bodies)| {
             bodies.sort_unstable();
             // One place is code if any of its tags says so: `false` sorts first, and stays.
-            bodies.dedup_by_key(|&mut (body, _)| body);
+            bodies.dedup_by_key(|&mut (body, ..)| body);
             let last = bodies.len().saturating_sub(TRIED);
+            loose |= last > TRIED;
             bodies
                 .into_iter()
                 .enumerate()
                 .filter(|&(index, _)| index < TRIED || index >= last)
-                .map(|(_, (body, data))| Candidate {
+                .map(|(_, (body, data, guess))| Candidate {
                     body: body..close,
                     data,
+                    own: head.scripts.contains(&body),
+                    guess,
                 })
                 .collect()
         })
-        .collect()
+        .collect();
+    Scripts {
+        groups,
+        unended: head.unended,
+        loose,
+    }
 }
 
 #[cfg(test)]
@@ -323,6 +489,110 @@ mod tests {
     fn reads_both_script_blocks() {
         let text = "<script module>\nimport \"a\";\n</script>\n<script lang=\"ts\">\nimport \"b\";\n</script >\n<p>{x}</p>\n";
         assert_eq!(imports(text), ["a", "b"]);
+    }
+
+    fn unparsed(text: &str) -> bool {
+        read_text("page.svelte", text).unparsed
+    }
+
+    #[test]
+    fn a_script_at_the_head_that_does_not_parse_is_said() {
+        for text in [
+            "<script>const = ;</script><p>a</p>",
+            "\n<!-- one --><script lang=\"ts\">const = ;</script>",
+            "<script module>const = ;</script><script>let a = 1</script>",
+            "<script module>let a = 1</script>\n<script>const = ;</script>",
+            // Another language, which goodbones does not read.
+            "<script lang=\"coffee\">square = (x) -> x * x</script>",
+            // Never closed.
+            "<script>let a = 1",
+            "<script>let a = 1</script><script>let b = 2",
+            "<!-- <script>let a = 1</script>",
+            // The opening tag never ends, and what is behind it was read as its attributes.
+            "<script module\nexport const a = 1;\n</script>",
+            "<script module\nexport const a = (x) => x;\n</script>",
+            "<script module\nexport const a = b > c;\n</script>",
+            "<script module\nexport type A = B<C>;\n</script>",
+            "<script module lang=>\nexport const a = ;\n</script>",
+            "<script module lang=\"ts>\nexport const a = \"a\";\n</script>",
+            "<script module lang=\"ts>\nexport const a = \"a\", b = \"b\";\n</script>",
+            "<script async\nfunction a() {}\n</script>",
+            "<script generics=\"T>\nexport const a = \"a\";\n</script>",
+            "<script generics=\"T>export const a = \"a\";\n</script>",
+            "<script module",
+            "<script",
+            // Behind what else may stand at the head.
+            "<svelte:options runes />\n<script>const = ;</script>",
+            "<svelte:options runes={true}></svelte:options >\n<script>const = ;</script>",
+            "<svelte:options customElement={{ tag: \"x-}>\", props: { a: {} } }}/><script>const = ;</script>",
+        ] {
+            assert!(unparsed(text), "{text}");
+        }
+        assert_eq!(
+            imports("<script module>const = ;</script><script>import \"own\"</script>"),
+            ["own"]
+        );
+    }
+
+    // Svelte accepts all but the last two, whose broken script nobody can tell from these.
+    #[test]
+    fn a_script_that_may_not_be_the_components_own_is_not_said() {
+        for text in [
+            "",
+            "<p>a</p>",
+            "<script></script>",
+            "<script>let a = 1 // <script>\n</script>",
+            "<!-- <script>const = ;</script> --><p>a</p>",
+            "<script type=\"application/ld+json\">{\"a\": 1}</script>",
+            "<script type=\"text/template\"><b></script><script>let a = 1</script>",
+            "<script>let a = 1</script>{@html `<script>${a}</script>`}",
+            "<p>{\"<script>\"}</p><script>let a = 1</script>",
+            "<svelte:head><script>{a b}</script></svelte:head>",
+            "<p>a</p><script>const = ;</script>",
+            "<style>p { color: red }</style><script>const = ;</script>",
+            // An expression that is not read over for certain.
+            "<svelte:options customElement={{ extend: (a) => a / 2 }}/><script>const = ;</script>",
+            "<svelte:options runes>",
+            "<svelte:optionsx/><script>const = ;</script>",
+            "<script lang=\"ts\" generics=\"T extends Map<\n  K, V>\">let a = 1</script>",
+            "<script data-x=\"it's >\" data-y={a} lang = ts>let a = 1</script>",
+            "<script async src=\"https://x.js\"></script>",
+            "<script async>let a = 1</script>",
+            "<script lang=\"ts\" generics=\"T extends Pick<A, 'export'>\">let a = 1</script>",
+        ] {
+            assert!(!unparsed(text), "{text}");
+        }
+    }
+
+    #[test]
+    fn a_component_with_a_slip_that_may_be_in_its_own_script_is_unsure() {
+        let unsure = |text: &str| read_text("page.svelte", text).unsure;
+        for text in [
+            "<p>a</p><script>const = ;</script>",
+            "stray <script>const = ;</script>",
+            "<p>a</p><script>let a = 1",
+            "<p>a</p><script module\nexport const a = (x) => x;\n</script>",
+            "<svelte:head><script>{a b}</script></svelte:head>",
+            // The name is mistyped: only the closing tag is left to tell.
+            "<scrpt module>export const a = 1;</script>",
+            "< script module>export const a = 1;</script>",
+            "<script>let a = 1</script><scrpt>let b = 1;</script>",
+        ] {
+            assert!(unsure(text), "{text}");
+        }
+        for text in [
+            "",
+            "<p>a</p>",
+            "<script>let a = 1 // <script>\n</script><p>a</p>",
+            "<p>a</p><script lang=\"ts\" generics=\"T extends Map<K, V>\">let a = 1</script>",
+            "<!-- <script>const = ;</script> --><p>a</p>",
+            "<p>a</p><!-- <script>const = ;</script> -->",
+            "<svelte:head><script type=\"application/ld+json\">{\"a\": 1}</script></svelte:head>",
+            "<svelte:head><script src=\"https://x.js\"></script></svelte:head><script>let a</script>",
+            "<svelte:head><script async src=\"https://x.js\"></script></svelte:head>",
+        ] {
+            assert!(!unsure(text), "{text}");
+        }
     }
 
     // Svelte 5 parses each block by itself too (#333).
@@ -367,7 +637,7 @@ mod tests {
             "<script lang=\"ts\"",
             "",
         ] {
-            assert!(script_candidates(text).is_empty(), "{text}");
+            assert!(script_candidates(text).groups.is_empty(), "{text}");
         }
     }
 
@@ -464,7 +734,10 @@ mod tests {
     #[test]
     fn a_fact_two_candidates_share_is_read_once() {
         let text = "<script>\nimport \"a\";\n// <script>\nimport \"b\";\nb();\n</script>";
-        assert_eq!(script_candidates(text).first().map(Vec::len), Some(2));
+        assert_eq!(
+            script_candidates(text).groups.first().map(Vec::len),
+            Some(2)
+        );
         assert_eq!(imports(text), ["a", "b"]);
         assert_eq!(read_text("page.svelte", text).member_sites.len(), 1);
     }
@@ -586,6 +859,7 @@ mod tests {
         ] {
             let text = format!("{}</script>", unit.repeat(400_000 / unit.len()));
             let parsed: usize = script_candidates(&text)
+                .groups
                 .iter()
                 .flatten()
                 .map(|one| one.body.len())
@@ -602,6 +876,15 @@ mod tests {
         ));
         assert!(parses("a.svelte", "<p>a</p>"));
         assert!(!parses("a.svelte", "<script>import { a</script>"));
+        // One more is being typed in.
+        assert!(!parses(
+            "a.svelte",
+            "<script module>\nexport const b = 1;\n<script>let a = 1</script>\n<p>a</p>"
+        ));
+        assert!(!parses(
+            "a.svelte",
+            "<script>let a = 1</script>\n<script module>\nexport const b"
+        ));
 
         // JSON is not expected to parse, and costs the script beside it nothing.
         for data in [

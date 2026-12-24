@@ -48,7 +48,7 @@
       "type": "number"
     },
     "ok": {
-      "description": "What `check` would exit with: true when no reportable violation, unresolved import, stale baseline entry or coverage shortfall exists.",
+      "description": "What `check` would exit with: true when no reportable violation, unresolved import, unparsed file, stale baseline entry or coverage shortfall exists.",
       "type": "boolean"
     },
     "coverage": {
@@ -429,8 +429,16 @@
         "additionalProperties": false
       }
     },
+    "unparsed": {
+      "description": "Files that could not be parsed, sorted. No rule saw what they import, declare, call or export, so what is measured here may be wrong. Absent when there are none.",
+      "type": "array",
+      "items": {
+        "description": "Repo-relative, with forward slashes.",
+        "type": "string"
+      }
+    },
     "stale": {
-      "description": "Baseline entries the code no longer produces.",
+      "description": "Baseline entries the code no longer produces. Empty while a file is unparsed: an entry about code that was not read is not fixed.",
       "type": "array",
       "items": {
         "type": "string"
@@ -925,6 +933,14 @@
           "ledgered": {
             "description": "Whether every objective has a ledger.",
             "type": "boolean"
+          },
+          "unparsed": {
+            "description": "The files that hold the campaign: goodbones could not parse everything in them, and what the campaign counts may depend on that. Its numbers may be wrong, and no ledger of it is written meanwhile. Absent when there are none.",
+            "type": "array",
+            "items": {
+              "description": "Repo-relative, with forward slashes.",
+              "type": "string"
+            }
           }
         },
         "required": [

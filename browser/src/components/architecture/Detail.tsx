@@ -85,6 +85,8 @@ const Overview = ({
         </dd>
         <dt>unresolved</dt>
         <dd className={atlas.unresolved.length > 0 ? "bad" : "good"}>{atlas.unresolved.length}</dd>
+        <dt>unparsed</dt>
+        <dd className={atlas.unparsed.length > 0 ? "bad" : "good"}>{atlas.unparsed.length}</dd>
         <dt>cycles</dt>
         <dd className={atlas.cycles > 0 ? "bad" : "good"}>{atlas.cycles}</dd>
       </dl>
@@ -116,6 +118,27 @@ const Overview = ({
             </li>
           ))}
       </ul>
+      {atlas.unparsed.length > 0 ? (
+        <>
+          <h3>Unparsed</h3>
+          <p className="muted small">No rule saw what is in these files.</p>
+          <ul className="list">
+            {atlas.unparsed.map((path) => (
+              <li key={path}>
+                <button
+                  type="button"
+                  className="link mono"
+                  onClick={() => {
+                    onSelect({ kind: "file", path });
+                  }}
+                >
+                  {path}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </>
+      ) : null}
       {atlas.manifest.rules.length > 0 ? (
         <>
           <h3>Repository-wide rules</h3>
@@ -215,6 +238,9 @@ const NodeCrumbs = ({
   </div>
 );
 
+const UNPARSED_FILE =
+  "goodbones could not parse this file, so no rule saw what it imports, declares, calls or exports.";
+
 const FileDetail = ({
   atlas,
   onSelect,
@@ -244,6 +270,7 @@ const FileDetail = ({
       {!file.walked ? (
         <p className="muted">Outside the walk: reached from it, governed by nothing.</p>
       ) : null}
+      {atlas.unparsed.includes(path) ? <p className="bad">{UNPARSED_FILE}</p> : null}
       <NodeCrumbs atlas={atlas} chain={file.chain} onSelect={onSelect} />
       {node?.message !== null && node?.message !== undefined ? (
         <p className="message">{node.message}</p>

@@ -37,7 +37,8 @@ resolve:
   scopes:
     # First, because the first scope that matches a file is the one that reads it, and the Rust one
     # below matches nearly everything.
-    - files: "^browser/"
+    # The sandbox's script is JavaScript in a crate, and the Rust pack cannot parse it (ADR 6).
+    - files: "^browser/|^crates/[^/]+/src/.*\\.js$"
       language: typescript
       options: { tsconfig: browser/tsconfig.json }
     # Every Rust file but the fixtures. It would say `^crates/`, but the engine proves a root

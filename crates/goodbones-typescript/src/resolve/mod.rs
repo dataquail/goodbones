@@ -121,6 +121,7 @@ type Outcome = Result<ResolvedTarget, ImportUnresolved>;
 /// `makeModuleResolverLive` takes a list, and so does this.
 pub struct TypescriptModuleResolver {
     repo_root: String,
+    reads: Reads,
     scopes: Vec<Scope>,
     cache: Mutex<HashMap<(usize, PathBuf, String), Outcome>>,
 }
@@ -156,18 +157,21 @@ pub fn make_module_resolver(
     make_recorded_resolver(repo_root, scopes, &Reads::default())
 }
 
-/// [`make_module_resolver`], which notes the files it reads.
+/// [`make_module_resolver`], which notes the files it reads. Those it refused are its own: another
+/// of the pack's may be over another tree.
 pub(crate) fn make_recorded_resolver(
     repo_root: &str,
     scopes: &[ResolveScope],
     reads: &Reads,
 ) -> Result<TypescriptModuleResolver, ScopeInvalid> {
+    let reads = reads.with_own_refused();
     Ok(TypescriptModuleResolver {
         repo_root: repo_root.to_owned(),
         scopes: scopes
             .iter()
-            .map(|scope| scope_of(repo_root, scope, reads))
+            .map(|scope| scope_of(repo_root, scope, &reads))
             .collect::<Result<_, _>>()?,
+        reads,
         cache: Mutex::new(HashMap::new()),
     })
 }
@@ -216,16 +220,31 @@ impl TypescriptModuleResolver {
                 kind: DependencyKind::Builtin,
                 package: None,
             }),
-            Err(error) => Err(ImportUnresolved {
-                from_file: from_file.to_owned(),
-                specifier: specifier.to_owned(),
-                detail: error.to_string(),
-            }),
+            Err(error) => {
+                if let ResolveError::Json(refused) = &error {
+                    self.reads.refuse(&refused.path);
+                }
+                Err(ImportUnresolved {
+                    from_file: from_file.to_owned(),
+                    specifier: specifier.to_owned(),
+                    detail: error.to_string(),
+                })
+            }
         }
     }
 }
 
 impl ModuleResolver for TypescriptModuleResolver {
+    /// The `tsconfig`s and `package.json`s, also those above the root, which start with `../`. No
+    /// source is read to resolve an import.
+    fn unparsed(&self) -> Vec<String> {
+        let refused = self.reads.refused();
+        let named = refused
+            .iter()
+            .map(|path| paths::relative(&self.repo_root, path));
+        named.collect()
+    }
+
     fn stated_target(
         &self,
         from_file: &str,
@@ -404,6 +423,55 @@ mod tests {
     }
 
     /// ADR 5: what resolved before the fallbacks were added resolves as it did.
+    #[test]
+    fn a_manifest_it_resolves_with_that_does_not_parse_is_named() {
+        let repo = tempfile::tempdir().unwrap();
+        let root = repo.path().canonicalize().unwrap();
+        let write = |at: &str, text: &str| {
+            let full = root.join(at);
+            fs::create_dir_all(full.parent().unwrap()).unwrap();
+            fs::write(full, text).unwrap();
+        };
+        let of = |tsconfig: &str, package: &str| {
+            write("tsconfig.json", tsconfig);
+            write("libs/db/package.json", package);
+            write("libs/db/index.ts", "");
+            let resolver =
+                make_module_resolver(root.to_str().unwrap(), &[scope("", "typescript")]).unwrap();
+            assert!(resolver.unparsed().is_empty());
+            let _ = resolver.resolve("src/a.ts", "#db");
+            let _ = resolver.resolve("src/a.ts", "../libs/db");
+            resolver.unparsed()
+        };
+        // A comment and a last comma are a `tsconfig`'s to have.
+        let config =
+            "{ // one\n \"compilerOptions\": { \"paths\": { \"#db\": [\"./libs/db\"] }, } }";
+        let package = r#"{ "name": "db" }"#;
+        assert!(of(config, package).is_empty());
+        assert_eq!(of(config, "{ \"name\": "), ["libs/db/package.json"]);
+        assert_eq!(of("{ \"compilerOptions\": ", package), ["tsconfig.json"]);
+        assert!(of(config, "\u{FEFF}{}").is_empty());
+        // What the resolver takes, though a stricter parser would not.
+        assert!(of(config, r#"{ "name": "\ud83d x" }"#).is_empty());
+        let deep = format!("{{ \"x\": {}{} }}", "[".repeat(200), "]".repeat(200));
+        assert!(of(config, &deep).is_empty());
+        // It takes no empty one: whatever is imported through that is unresolved.
+        assert_eq!(of(config, ""), ["libs/db/package.json"]);
+
+        // Above the root, it is named from there, and no other resolver of the pack names it.
+        write("tsconfig.json", "{ \"compilerOptions\": ");
+        write("app/tsconfig.json", r#"{ "extends": "../tsconfig.json" }"#);
+        let reads = super::Reads::default();
+        let app = root.join("app");
+        let over = |at: &std::path::Path| {
+            super::make_recorded_resolver(at.to_str().unwrap(), &[scope("", "typescript")], &reads)
+        };
+        let (above, other) = (over(&app).unwrap(), over(&app).unwrap());
+        let _ = above.resolve("src/a.ts", "#db");
+        assert_eq!(above.unparsed(), ["../tsconfig.json"]);
+        assert!(other.unparsed().is_empty());
+    }
+
     #[test]
     fn a_fallback_is_tried_only_where_nothing_else_resolves() {
         let repo = tempfile::tempdir().unwrap();

@@ -27,6 +27,12 @@ repository is refused rather than walked; when it names a sector, the refusal po
 `campaigns concede` are aliases for the `objectives` verbs. `campaigns init`, `prune` and `allow`
 were removed and are refused with a pointer to their replacement.
 
+While goodbones could not parse a file, a campaign that reads what is in source files
+[is held](/goodbones/campaigns/running/ledger/#when-a-source-file-does-not-parse): its status is still
+printed, and no command writes its ledgers until the file parses. In `--json` it has an `unparsed`
+list, and a `missed` list of the ledger entries that
+[can't be found](/goodbones/campaigns/running/ledger/#a-svelte-script-that-may-be-data) in a component.
+
 Where a command records an author, it uses `--by <email>`, else git's `user.email`, else
 `GIT_AUTHOR_EMAIL`. `attest`, `note` and `concede` fail without one.
 

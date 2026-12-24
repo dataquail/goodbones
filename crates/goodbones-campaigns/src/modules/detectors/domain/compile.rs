@@ -147,6 +147,30 @@ impl CompiledDetector {
         }
     }
 
+    /// Whether a file its pack cannot parse may be answered otherwise than it would be parsed.
+    ///
+    /// `imports`, `exports` and `members` read the facts. A `fn` is handed them. `syntax` reads
+    /// another parser's tree, which recovers from an error in its own way and may lose or move a
+    /// match. So may the declaration that a diagnostic of a `report` is anchored on, which a file
+    /// as a whole does not ask. `path`, `requires` and `content` read no tree at all.
+    pub fn reads_a_parse(&self, unit: Unit) -> bool {
+        match self {
+            CompiledDetector::All(terms) | CompiledDetector::Any(terms) => {
+                terms.iter().any(|term| term.reads_a_parse(unit))
+            }
+            CompiledDetector::Not(term) => term.reads_a_parse(unit),
+            CompiledDetector::Imports { .. }
+            | CompiledDetector::Exports { .. }
+            | CompiledDetector::Members { .. }
+            | CompiledDetector::Syntax { .. }
+            | CompiledDetector::Fn(_) => true,
+            CompiledDetector::Report(_) => unit != Unit::File,
+            CompiledDetector::Path { .. }
+            | CompiledDetector::Requires(_)
+            | CompiledDetector::Content(_) => false,
+        }
+    }
+
     /// Each `fn` term's name, in order.
     pub fn referenced_functions(&self) -> Vec<String> {
         match self {
@@ -291,6 +315,27 @@ impl CompiledObjective {
                 .collect()
         })
     }
+
+    /// Whether what it finds may be another where a file is not parsed.
+    pub fn reads_a_parse(&self) -> bool {
+        // A measure counts a report's diagnostics, wherever each is anchored.
+        let measured = self.measure_detectors();
+        let in_sector = match &self.sector {
+            Some(CompiledSectorTerm::Has(detect)) => detect.reads_a_parse(Unit::File),
+            Some(CompiledSectorTerm::OneRoot | CompiledSectorTerm::OneHost(_)) | None => false,
+        };
+        in_sector
+            || self
+                .detect
+                .as_ref()
+                .is_some_and(|one| one.reads_a_parse(self.unit))
+            || measured.iter().any(|one| one.reads_a_parse(Unit::File))
+            // Where files stand and what stands beside them is all that `structure` asks.
+            || self
+                .end_state
+                .as_ref()
+                .is_some_and(|one| one.family != "structure")
+    }
 }
 
 #[expect(
@@ -359,6 +404,26 @@ impl CompiledCampaign {
             out.push(detect);
         }
         out
+    }
+
+    /// Whether a file that is not parsed holds the campaign (ADR 6): some objective, or what
+    /// births its sectors, may find something else in it.
+    pub fn reads_a_parse(&self) -> bool {
+        self.births_by_a_parse() || self.objectives.iter().any(CompiledObjective::reads_a_parse)
+    }
+
+    /// Whether its sectors are born by what a file says.
+    pub fn births_by_a_parse(&self) -> bool {
+        match &self.perimeter {
+            Some(CompiledPerimeter::Match { detect, unit, .. }) => detect.reads_a_parse(*unit),
+            Some(
+                CompiledPerimeter::File
+                | CompiledPerimeter::Nx
+                | CompiledPerimeter::Glob(_)
+                | CompiledPerimeter::Marker { .. },
+            )
+            | None => false,
+        }
     }
 }
 

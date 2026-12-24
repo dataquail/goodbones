@@ -193,6 +193,59 @@ not valid JSON are refused the same way. The [language server](/goodbones/langua
 [browser](/goodbones/browser/introduction/) shows the error until the file can be
 read again. Restore the file or its permissions; don't delete it, or the next `clear` starts a new one.
 
+## When a source file does not parse
+
+While there is a file goodbones
+[could not parse](/goodbones/architecture-rules/enforcement/cli/#files-that-do-not-parse), every
+campaign that reads what is in source files is **held**. A holdout that can't be found then isn't cleared:
+
+- `check` fails, names the files, and doesn't compare the campaign with its ledgers.
+- `clear`, `concede`, `attest`, `note` and `campaigns status --changed` refuse, and write nothing.
+- `campaigns`, `conformance`, `explain` and the browser show the campaign, and say its numbers are not
+  whole.
+
+The file need not be in the campaign's `scope`: a broken `mod.rs`, `Cargo.toml`, `package.json` or
+`tsconfig.json` elsewhere can change where an import leads. Whether the campaign is held depends on what
+its objectives ask:
+
+| Holds                                                             | Doesn't hold                                 |
+| ----------------------------------------------------------------- | -------------------------------------------- |
+| `imports`, `exports`, `members`, `syntax`, `fn`                   | `path`, `requires`, `content`                |
+| `report`, at `holdout: declaration` or `match`                    | `report` at `holdout: file`, or as a measure |
+| an `endState`, unless it states nothing but the layout of folders | the measures `lines`, `files` and `command`  |
+
+`clear <campaign>` still works for a campaign that isn't held.
+
+A source left out of `resolve.scopes` holds nothing. If it doesn't parse, an import that leads through it
+may resolve elsewhere, and `clear` then takes a holdout found by that import for cleared. So read the
+ledger diff when you leave out a source that others import.
+
+### A Svelte script that may be data
+
+A `<script>` behind markup, `<style>` or text can be a block of data in a valid component, so `check`
+doesn't report one that doesn't parse. It does look at the ledger. If a holdout in that component can't be
+found any more, the campaign is held, and the message names the holdout and the component. The same goes
+for a `</script>` that nothing opens, as a mistyped `<scrpt>` leaves.
+
+Fix the script and it is found again. If the component is valid as it is and the holdout is gone for good,
+edit the ledger by hand:
+
+- remove the holdout, and add 1 to the sector's `cleared`;
+- for a [scalar](/goodbones/campaigns/manifest/objectives/), set `recorded` to the new value, and add the
+  difference to `improved`.
+
+`concede` isn't a way through: it records growth, and refuses while the campaign is held.
+
+If both tags are mistyped (`<scrpt>` … `</scrpt>`), nothing tells the script from markup, and `clear` takes
+its holdouts for cleared. The same is so for a script inside a comment, or one whose `type` says it holds
+data.
+
+### A file that is missing
+
+A file that isn't there is not one that doesn't parse. Without `node_modules`, an import of a package, or
+one that a `tsconfig.json` from a package maps, doesn't resolve, and `clear` takes the holdouts found by it
+for cleared ([#343](https://github.com/dataquail/goodbones/issues/343)). Install before you run `clear`.
+
 ## Reviewing a ledger diff
 
 - [ ] Removed holdout, `cleared` +1: progress.

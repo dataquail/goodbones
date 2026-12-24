@@ -3,6 +3,7 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   realpathSync,
   rmSync,
@@ -50,6 +51,8 @@ export type Repo = {
   readonly write: (file: string, content: FileContent) => void;
   readonly writeManifest: (content: ManifestContent, format?: ManifestFormat) => string;
   readonly read: (file: string) => string;
+  // Every file under a folder, repo-relative.
+  readonly list: (folder: string) => ReadonlyArray<string>;
   readonly exists: (file: string) => boolean;
   readonly remove: (file: string) => void;
   readonly dispose: () => void;
@@ -119,6 +122,11 @@ export const createRepo = (options: RepoOptions = {}): Repo => {
     write,
     writeManifest,
     read: (file) => readFileSync(at(file), "utf8"),
+    list: (folder) =>
+      readdirSync(at(folder), { recursive: true, withFileTypes: true })
+        .filter((one) => one.isFile())
+        .map((one) => path.relative(root, path.join(one.parentPath, one.name)))
+        .sort(),
     exists: (file) => existsSync(at(file)),
     remove: (file) => {
       rmSync(at(file), { force: true, recursive: true });

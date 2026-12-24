@@ -17,9 +17,11 @@ use crate::modules::ledgers::domain::ledger::root::Ledger;
 use crate::modules::ledgers::domain::measure_ledger::root::MeasureLedger;
 use crate::modules::ledgers::domain::plan::root_ops::{PlanDiff, plan_diff_of};
 use crate::modules::ledgers::domain::sector_record::root::SectorRecord;
-use crate::modules::phases::domain::campaign_state::{CampaignEvaluation, ObjectiveHit};
+use crate::modules::phases::domain::campaign_state::{CampaignEvaluation, Missed, ObjectiveHit};
 use crate::modules::phases::domain::phases::{Residue, is_behind, ledgered_for};
-use crate::modules::sectors::domain::sectors::is_shared;
+use crate::modules::sectors::domain::sectors::{
+    SECTOR_HOLDOUT, is_shared, relative_to, root_of, sector_named,
+};
 
 /// For a scalar objective in one sector: the value measured, the value the ledger holds the
 /// sector to (`null` before `clear` records it), and where the one stands against the other.
@@ -88,6 +90,16 @@ pub struct ReportedEntry {
     pub entry: String,
 }
 
+/// An entry a ledger carries that is not found in `file`, where a script was refused that may be the
+/// component's own.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct ReportedMiss {
+    pub objective: String,
+    pub sector: String,
+    pub entry: String,
+    pub file: String,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Unmeasured {
     pub objective: String,
@@ -123,6 +135,56 @@ pub struct CampaignReport {
     pub sectors: Vec<SectorReport>,
     pub drift: Vec<DriftReport>,
     pub plan: PlanDiff,
+    /// The files that hold it: it was not compared with its ledgers, and its counts are of what
+    /// could be read.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub unparsed: Vec<String>,
+    /// What its ledgers carry of those of them that may be valid, and is not found there.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub missed: Vec<ReportedMiss>,
+}
+
+/// The way through for a component that is valid, and whose entries are gone for good.
+pub const BY_HAND: &str = "Fix the script. If the component is valid as it is and they are gone for good, take them out of the ledger by hand: remove a holdout and add 1 to `cleared` of its sector, or set `recorded` to the new value and add the difference to `improved`.";
+
+impl CampaignReport {
+    /// The files that hold it whatever a ledger carries.
+    pub fn refused(&self) -> Vec<&str> {
+        let is_missed = |file: &&String| self.missed.iter().any(|one| one.file == **file);
+        let refused = self.unparsed.iter().filter(|file| !is_missed(file));
+        refused.map(String::as_str).collect()
+    }
+
+    /// The report of a campaign held by files that were not parsed. What is not found may be there,
+    /// and what is found may not be new: nothing it says of a ledger can be relied on.
+    fn held_by(mut self, unparsed: &[String], missed: &[Missed]) -> Self {
+        if unparsed.is_empty() {
+            return self;
+        }
+        self.unparsed = unparsed.to_vec();
+        self.missed = missed
+            .iter()
+            .map(|one| ReportedMiss {
+                objective: one.objective.clone(),
+                sector: one.sector.clone(),
+                entry: one.entry.clone(),
+                file: one.file.clone(),
+            })
+            .collect();
+        self.new.clear();
+        self.stale.clear();
+        self.unmeasured.clear();
+        self.drifted = 0;
+        self.missing_ledger = false;
+        self.complete = false;
+        for sector in self.objectives.iter_mut().flat_map(|one| &mut one.sectors) {
+            sector.new.clear();
+            sector.stale.clear();
+            sector.drifted = 0;
+            sector.unrecorded = false;
+        }
+        self
+    }
 }
 
 /// Hits in window, by objective and sector.
@@ -552,7 +614,76 @@ fn campaign_report_of(
             })
             .collect(),
         plan: plan_diff_of(rule, ledgers.plans.get(&rule.id)),
+        unparsed: Vec::new(),
+        missed: Vec::new(),
     }
+    .held_by(&evaluation.unparsed, &evaluation.missed)
+}
+
+/// Whether a ledger's entry is about this file, or may be. Where the sector is gone, its root is
+/// too, and the entry is compared with the end of the path.
+fn is_about(evaluation: &CampaignEvaluation<'_>, stale: &ReportedEntry, file: &str) -> bool {
+    let named = |relative: &str| {
+        stale
+            .entry
+            .strip_prefix(relative)
+            .is_some_and(|rest| rest.is_empty() || rest.starts_with('#'))
+    };
+    let is_whole = stale.entry == SECTOR_HOLDOUT
+        || evaluation
+            .rule
+            .objectives
+            .iter()
+            .any(|one| one.id == stale.objective && one.measure.is_some());
+
+    match sector_named(&evaluation.index, &stale.sector) {
+        Some(sector) if is_whole => sector.files.iter().any(|one| one == file),
+        Some(sector) => named(relative_to(file, root_of(&sector, file))),
+        None => {
+            !is_whole
+                && std::iter::once(file)
+                    .chain(
+                        file.match_indices('/')
+                            .filter_map(|(at, _)| file.get(at + 1..)),
+                    )
+                    .any(named)
+        }
+    }
+}
+
+/// What `clear` would drop from a ledger, or record as better, because of what is not found in one
+/// of the `unsure` files. Asked of a campaign before anything holds it.
+pub fn missed_of(
+    ledgers: &CampaignLedgers,
+    now: f64,
+    evaluation: &CampaignEvaluation<'_>,
+    unsure: &[&String],
+) -> Vec<Missed> {
+    let rule = evaluation.rule;
+    let births = rule.births_by_a_parse();
+    let asks = |id: &str| {
+        let mut own = rule.objectives.iter().filter(|one| one.id == id);
+        births || own.any(CompiledObjective::reads_a_parse)
+    };
+    if unsure.is_empty() {
+        return Vec::new();
+    }
+    campaign_report_of(ledgers, now, evaluation)
+        .stale
+        .into_iter()
+        .filter(|one| asks(&one.objective))
+        .filter_map(|one| {
+            let own = unsure.iter().find(|file| is_about(evaluation, &one, file));
+            // What is not found may have born a sector, and then moved what any file had in it.
+            let file = own.or_else(|| unsure.first().filter(|_| births))?;
+            Some(Missed {
+                file: (*file).clone(),
+                objective: one.objective,
+                sector: one.sector,
+                entry: one.entry,
+            })
+        })
+        .collect()
 }
 
 /// `campaignReportsOf`.
@@ -574,7 +705,8 @@ pub struct LedgeredHit<'h> {
     pub ledgered: bool,
 }
 
-/// Every hit in window, campaign by campaign, each held to its ledger.
+/// Every hit in window, campaign by campaign, each held to its ledger. Of a campaign held by files
+/// that were not parsed, only those a ledger carries: the others may be growth or not.
 pub fn ledgered_hits_of<'h>(
     ledgers: &CampaignLedgers,
     evaluations: &'h [CampaignEvaluation<'_>],
@@ -611,7 +743,8 @@ pub fn ledgered_hits_of<'h>(
                         hit.sector.as_str(),
                         hit.entry.clone(),
                     )),
-                }),
+                })
+                .filter(|one| one.ledgered || evaluation.unparsed.is_empty()),
         );
     }
     out
@@ -660,7 +793,11 @@ pub fn never_cleared(campaign: &CampaignReport) -> bool {
 /// holds of, in the campaigns' order.
 pub fn campaign_failures_of(campaigns: &[CampaignReport]) -> Vec<String> {
     type Reason = fn(&CampaignReport) -> Option<String>;
-    let reasons: [Reason; 8] = [
+    let reasons: [Reason; 9] = [
+        |one| {
+            (!one.unparsed.is_empty())
+                .then(|| format!("campaign {}: files it reads could not be parsed", one.id))
+        },
         |one| {
             (!one.drift.is_empty())
                 .then(|| format!("campaign {}: a file is in two sectors", one.id))

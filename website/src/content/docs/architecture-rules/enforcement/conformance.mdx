@@ -67,9 +67,13 @@ the target grants that nothing would use. The snapshot's `manifest.path` names t
 `--json` prints one document to stdout, defined by
 [`/schema/conformance.schema.json`](/goodbones/schema/conformance.schema.json). It extends
 [`check --json`](/goodbones/architecture-rules/enforcement/cli/#check): `manifest`,
-`roots`, `files`, `outside`, `ok`, `coverage`, `conformance`, `violations`, `unresolved`, `stale`
-and `adoption` mean the same there. `ok` is what `check` would exit with. `outside` counts the
+`roots`, `files`, `outside`, `ok`, `coverage`, `conformance`, `violations`, `unresolved`,
+`stale` and `adoption` mean the same there. `ok` is what `check` would exit with. `outside` counts the
 walked files under the manifest's `limits.outside`; `coverage` and `residue` leave them out.
+
+Where goodbones [could not parse](/goodbones/architecture-rules/enforcement/cli/#files-that-do-not-parse)
+some files, the document has an `unparsed` list of them, and so has each campaign they hold. The
+measures are then taken without what is in those files.
 
 ```json
 {

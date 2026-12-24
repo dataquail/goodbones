@@ -1,6 +1,7 @@
 //! `infer`'s output (`infer.ts`): the manifest on stdout unless it was written, and the summary,
 //! the unresolved imports and the next steps on stderr.
 
+use crate::domain::text::count_s;
 use crate::ports::Terminal;
 use crate::use_cases::infer::InferOutcome;
 
@@ -36,6 +37,16 @@ pub(crate) fn render(outcome: &InferOutcome, terminal: &dyn Terminal) {
             outcome.unresolved.len()
         ));
         for one in &outcome.unresolved {
+            terminal.err(&format!("  {one}"));
+        }
+    }
+    if !outcome.unparsed.is_empty() {
+        terminal.err("");
+        terminal.err(&format!(
+            "goodbones could not parse {}, so what is imported there is in no allowlist. `check` fails until each parses, or until no `resolve.scopes` pattern covers it:",
+            count_s(outcome.unparsed.len(), "file")
+        ));
+        for one in &outcome.unparsed {
             terminal.err(&format!("  {one}"));
         }
     }

@@ -37,6 +37,8 @@ pub struct ReadFacts {
     pub member_sites: Vec<ReadMemberSite>,
     pub export_sites: Vec<ReadExportSite>,
     pub limits: Vec<ReadLimit>,
+    /// `syn` refused the file. The limits say why, and there is nothing else.
+    pub unparsed: bool,
 }
 
 /// The facts with the positions stripped: one entry per specifier, in the order first written,

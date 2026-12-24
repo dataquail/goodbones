@@ -184,6 +184,8 @@ pub struct CheckReport {
     pub manifest: ManifestIdentity,
     pub violations: Vec<ReportedViolation>,
     pub unresolved: Vec<UnresolvedEdge>,
+    /// The files a pack was to read and could not parse. `stale` names nothing while there is one.
+    pub unparsed: Vec<String>,
     pub stale: Vec<String>,
     pub coverage: CoverageReport,
     pub conformance: ConformanceReport,
@@ -343,6 +345,9 @@ pub struct SnapshotCampaign {
     /// `keep` or `remove`.
     pub on_complete: String,
     pub ledgered: bool,
+    /// The files that hold it (ADR 6): not all of them parsed, and what it counts may depend on it.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub unparsed: Vec<String>,
 }
 
 /// What `conformance --json` prints.
@@ -360,6 +365,9 @@ pub struct Snapshot {
     pub vacant: Vec<SnapshotVacancy>,
     pub violations: Vec<ReportedViolation>,
     pub unresolved: Vec<UnresolvedEdge>,
+    /// As `check` names them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub unparsed: Vec<String>,
     pub stale: Vec<String>,
     pub baseline: SnapshotBaseline,
     pub cycles: usize,

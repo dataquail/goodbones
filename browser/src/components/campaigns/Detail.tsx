@@ -75,6 +75,24 @@ const CampaignDetail = ({
         {campaign.id}
         {campaign.position === null ? "" : ` · ${at(campaign.position)}`}
       </p>
+      {campaign.unparsed.length > 0 ? (
+        <>
+          <h3>Held</h3>
+          <p className="bad">
+            goodbones could not parse all of these files, and what this campaign counts may depend
+            on what is there. Until it can, the numbers here are not whole, no ledger of it is
+            written, and the working tree is not judged by it. `goodbones check` says how to free
+            it.
+          </p>
+          <ul className="list">
+            {campaign.unparsed.map((file) => (
+              <li key={file} className="mono">
+                {file}
+              </li>
+            ))}
+          </ul>
+        </>
+      ) : null}
       {campaign.why !== null ? (
         <>
           <h3>Why</h3>
@@ -219,7 +237,9 @@ const CampaignDetail = ({
       {view.nudge !== null ? (
         <>
           <h3>Working tree</h3>
-          {view.nudge.touched.length === 0 ? (
+          {campaign.unparsed.length > 0 ? (
+            <p className="muted">Not judged: the campaign is held.</p>
+          ) : view.nudge.touched.length === 0 ? (
             <p className="muted">No uncommitted change touches the scope.</p>
           ) : nudged.length === 0 ? (
             <p className="muted">

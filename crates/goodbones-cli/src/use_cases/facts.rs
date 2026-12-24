@@ -12,6 +12,8 @@ use crate::domain::CliFailure;
 pub(crate) struct FileFacts {
     pub file: String,
     pub facts: SourceFacts,
+    /// The pack could not parse the file: the facts are not all it says.
+    pub unparsed: bool,
 }
 
 pub(crate) fn facts_use_case(
@@ -27,8 +29,10 @@ pub(crate) fn facts_use_case(
             error.node_message(&at)
         ))
     })?;
+    let read = policy.extractor().read(&relative, &text);
     Ok(FileFacts {
-        facts: policy.extractor().facts_of(&relative, &text),
+        facts: read.facts,
+        unparsed: read.unparsed,
         file: relative,
     })
 }

@@ -29,3 +29,16 @@ pub fn day(stamp: &str) -> String {
     let units: Vec<u16> = stamp.encode_utf16().take(10).collect();
     String::from_utf16_lossy(&units)
 }
+
+/// What holds a campaign, as every presenter says it: the count, then each file under it.
+pub fn held_lines(unparsed: &[String], indent: &str) -> Vec<String> {
+    if unparsed.is_empty() {
+        return Vec::new();
+    }
+    let mut out = vec![format!(
+        "{indent}held: goodbones could not parse everything in {}, and what it counts may depend on that, so its numbers are not whole and no ledger of it is written:",
+        count_s(unparsed.len(), "file")
+    )];
+    out.extend(unparsed.iter().map(|file| format!("{indent}  {file}")));
+    out
+}

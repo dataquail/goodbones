@@ -54,6 +54,26 @@ describe("ArchitectureBrowser", { concurrent: false }, () => {
     expect(rows.queryByTitle("svc/adapters/pg.go")).toBeNull();
   });
 
+  it("lists the files that could not be parsed, and says so at the file", () => {
+    const file = "svc/domain/repo.go";
+    const broken = { ...atlas(), unparsed: [file] };
+    const said = "goodbones could not parse this file";
+
+    const { container, rerender } = render(
+      <ArchitectureBrowser atlas={broken} selection={null} onSelect={() => undefined} />,
+    );
+
+    expect(within(container).getByText("Unparsed")).toBeTruthy();
+    expect(container.textContent).toContain(file);
+    expect(container.textContent).not.toContain(said);
+
+    rerender(<ArchitectureBrowser atlas={broken} selection={file} onSelect={() => undefined} />);
+    expect(container.textContent).toContain(said);
+
+    rerender(<ArchitectureBrowser atlas={atlas()} selection={file} onSelect={() => undefined} />);
+    expect(container.textContent).not.toContain(said);
+  });
+
   it("brings a later selection on screen without opening it", () => {
     const deep = {
       ...atlas(),

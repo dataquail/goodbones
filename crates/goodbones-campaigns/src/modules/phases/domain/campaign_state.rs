@@ -72,6 +72,32 @@ pub struct CampaignEvaluation<'r> {
     /// Every hit, whether or not its objective is in window for its sector.
     pub hits: Vec<ObjectiveHit>,
     pub sectors: IndexMap<String, SectorState>,
+    /// The files that hold the campaign (ADR 6): it needs what files say, and these were not all
+    /// parsed. Not only their own holdouts are in doubt. An import of another file may lead elsewhere
+    /// through them, a sector whose holdouts were not seen may stand at a later phase, and one that a
+    /// `match` births may not be there at all.
+    pub unparsed: Vec<String>,
+    /// What a ledger carries of those files that are only unsure, and is not found in them: why each
+    /// of those is in `unparsed`. A file that may be valid holds nothing by itself.
+    pub missed: Vec<Missed>,
+}
+
+/// An entry of a ledger that is not found where a script was refused that may be the file's own.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Missed {
+    pub objective: String,
+    pub sector: String,
+    pub entry: String,
+    pub file: String,
+}
+
+impl CampaignEvaluation<'_> {
+    /// The files that hold it whatever a ledger carries: all but the unsure ones.
+    pub fn refused(&self) -> Vec<&str> {
+        let is_missed = |file: &&String| self.missed.iter().any(|one| one.file == **file);
+        let refused = self.unparsed.iter().filter(|file| !is_missed(file));
+        refused.map(String::as_str).collect()
+    }
 }
 
 /// One file as the detectors read it.
@@ -496,6 +522,8 @@ pub fn evaluate_campaign<'r>(
         index,
         hits,
         sectors,
+        unparsed: Vec::new(),
+        missed: Vec::new(),
     })
 }
 

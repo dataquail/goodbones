@@ -77,7 +77,13 @@ pub fn check_outcome_of(
     input: ReportInput<'_>,
 ) -> Result<CheckOutcome, LimitsInvalid> {
     let filter = baseline.filter();
-    let stale = baseline.stale_entries_of(&findings.violations);
+    // An entry about a file nobody could read fires no more, and is not fixed. A graph entry can
+    // name another file than the one that cut the cycle, so none is called stale.
+    let stale = if findings.unparsed.is_empty() {
+        baseline.stale_entries_of(&findings.violations)
+    } else {
+        Vec::new()
+    };
 
     let mut violations: Vec<ReportedViolation> = findings
         .violations
@@ -102,6 +108,7 @@ pub fn check_outcome_of(
         .count();
     let ok = reportable == 0
         && findings.unresolved.is_empty()
+        && findings.unparsed.is_empty()
         && stale.is_empty()
         && shortfalls.is_empty()
         && overruns.is_empty()
@@ -118,6 +125,7 @@ pub fn check_outcome_of(
             manifest: input.manifest.clone(),
             violations,
             unresolved: findings.unresolved.clone(),
+            unparsed: findings.unparsed.clone(),
             stale,
             coverage,
             conformance,
@@ -181,6 +189,7 @@ pub fn snapshot_of(
         vacant: outcome.measures.vacant,
         violations,
         unresolved: report.unresolved,
+        unparsed: report.unparsed,
         stale: report.stale,
         baseline: SnapshotBaseline {
             size: baseline.entries.len(),

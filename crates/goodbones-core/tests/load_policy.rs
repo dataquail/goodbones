@@ -26,7 +26,7 @@ use goodbones_core::modules::policy::load::{
     ExtensionContext, KindRefusal, LoadPolicyInput, LoadedExtension, LoadedPolicy, PolicyExtension,
     load_policy,
 };
-use goodbones_core::ports::{ExportFix, Language, ModuleResolver};
+use goodbones_core::ports::{ExportFix, FactExtractor, Language, ModuleResolver};
 use goodbones_core::testing::{FactExtractorFake, FileSystemFake};
 use support::TableLanguage;
 
@@ -165,6 +165,22 @@ fn resolves_through_the_scopes_language_and_refuses_a_file_no_scope_covers() {
             .to_string(),
         "web/index.ts imports \"svc/domain/repo\", which does not resolve: no resolve scope in the architecture config matches this file"
     );
+}
+
+#[test]
+fn a_file_is_unparsed_when_the_pack_its_scope_names_says_so() {
+    let language = go(FactExtractorFake::new().refusing("broken"));
+    let languages: Vec<&dyn Language> = vec![&language];
+    let policy = load(&manifest("[]", ""), &languages).unwrap();
+    let unparsed = |file: &str, text: &str| policy.extractor().read(file, text).unparsed;
+    assert!(unparsed("svc/main.go", "broken"));
+    assert!(!unparsed("svc/main.go", "whole"));
+    // A campaign may have brought it in, and used its facts while it was whole.
+    assert!(unparsed("svc/page.vue", "broken"));
+    assert!(!unparsed("svc/page.vue", "whole"));
+    // No scope covers it, so nobody was asked to parse it.
+    assert!(!unparsed("web/main.go", "broken"));
+    assert!(!policy.reads("web/main.go"));
 }
 
 const PORT_RULE: &str = r#"[{ message: "m", subject: members, in: Repo, allow: [FindMany], probe: { source: "type Repo interface { FindOne() }", name: FindOne } }]"#;

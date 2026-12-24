@@ -198,6 +198,8 @@ impl Repo {
             &Readers {
                 text_of: &|_| "".into(),
                 facts_of: &facts_of,
+                is_unparsed: &|_| false,
+                is_unsure: &|_| false,
                 file_system: &self.file_system,
                 collation: &collation,
             },

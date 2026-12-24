@@ -190,6 +190,7 @@ pub fn build_atlas_use_case(mut input: AtlasInput<'_>) -> Result<Atlas, Unplaced
         edges,
         violations: violations_of(&input),
         unresolved,
+        unparsed: input.findings.unparsed.clone(),
         cycles: cycles_in(input.graph).len(),
         manifest: AtlasManifest {
             path: input.manifest.path.to_owned(),

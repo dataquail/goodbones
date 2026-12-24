@@ -7,6 +7,7 @@ use std::rc::Rc;
 use goodbones_core::kernel::violation::Violation;
 use goodbones_core::modules::policy::load::LoadedPolicy;
 
+use crate::kernel::stamps::sorted_unique;
 use crate::load::campaign_policy::CampaignPolicy;
 use crate::modules::detectors::domain::compile::{CompiledMeasure, CompiledPerimeter};
 use crate::modules::detectors::domain::evaluate::{needs_syntax, number_from_output};
@@ -14,6 +15,7 @@ use crate::modules::ledgers::domain::sector_record::root::SectorRecord;
 use crate::modules::ledgers::domain::services::campaign_evaluation::{
     AskProjects, EndStates, Readers, SeenFiles, end_state_violations, family_of, files_for,
 };
+use crate::modules::ledgers::domain::services::campaign_report::missed_of;
 use crate::modules::manifest::domain::rules::PhaseRule;
 use crate::modules::phases::domain::campaign_state::{
     CampaignEvaluation, CampaignEvaluationInput, FileReading, Surroundings, evaluate_campaign,
@@ -130,5 +132,44 @@ pub fn evaluate_campaigns_use_case<'r>(
             },
         )?);
     }
+    hold(policy, family, files, readers, &mut out);
     Ok(out)
+}
+
+/// Finds what holds each campaign (ADR 6), once all are evaluated: a pack says what it could not
+/// parse to resolve with only when it has resolved everything.
+///
+/// Every file of the policy's walk that is unparsed holds every campaign that needs a parse, in its
+/// scope or not. What an import leads to may be decided in another file, and which one is the
+/// pack's to know.
+fn hold(
+    policy: &LoadedPolicy<'_>,
+    family: &CampaignPolicy,
+    files: SeenFiles<'_>,
+    readers: &Readers<'_>,
+    evaluations: &mut [CampaignEvaluation<'_>],
+) {
+    if !evaluations.iter().any(|one| one.rule.reads_a_parse()) {
+        return;
+    }
+    let walked = policy.unparsed_among(&policy.evaluated(files.walked), readers.is_unparsed);
+    for evaluation in evaluations {
+        let rule = evaluation.rule;
+        if !rule.reads_a_parse() {
+            continue;
+        }
+        let seen = files_for(policy, rule, files);
+        let unsure: Vec<&String> = seen
+            .iter()
+            .filter(|file| (readers.is_unsure)(file))
+            .collect();
+        let missed = missed_of(&family.ledgers, policy.now, evaluation, &unsure);
+        let own = seen.iter().filter(|file| (readers.is_unparsed)(file));
+        let unparsed = walked
+            .iter()
+            .chain(own)
+            .chain(missed.iter().map(|one| &one.file));
+        evaluation.unparsed = sorted_unique(unparsed.cloned());
+        evaluation.missed = missed;
+    }
 }

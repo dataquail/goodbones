@@ -5,7 +5,7 @@
 use goodbones_core::kernel::value::js_number;
 use goodbones_core::modules::policy::domain::report::{SnapshotCampaign, SnapshotObjective};
 
-use super::lines::{pad_end, pad_start};
+use super::lines::{held_lines, pad_end, pad_start};
 
 /// `—` for an objective no sector has entered: not 0%, and not 100%.
 fn percent(fraction: Option<f64>) -> String {
@@ -104,6 +104,7 @@ pub fn render_campaign_rows(campaigns: &[SnapshotCampaign]) -> Vec<String> {
                 .as_ref()
                 .map_or(String::new(), |owner| format!("  {owner}"))
         ));
+        out.extend(held_lines(&one.unparsed, "    "));
         if !one.phases.is_empty() {
             let phases: Vec<String> = one
                 .phases

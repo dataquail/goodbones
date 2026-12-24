@@ -343,6 +343,13 @@ fn a_file_that_does_not_parse_has_empty_facts_and_a_limit() {
     let facts = read("pub fn (\n");
     assert!(facts.specifiers.is_empty());
     assert!(reasons(&facts)[0].starts_with("the file does not parse"));
+    let fs = workspace();
+    let language = rust_language(&fs);
+    let unparsed = |text: &str| language.extractor().read(LIST, text).unparsed;
+    assert!(unparsed("pub fn (\n"));
+    // A macro is not looked into, which is a limit of the pack and no refusal.
+    assert!(!unparsed("fn f() { odd![=> 1 1]; }\n"));
+    assert!(!unparsed(""));
 }
 
 #[test]

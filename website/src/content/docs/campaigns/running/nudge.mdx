@@ -135,6 +135,13 @@ takes the base's time again. A scalar then prints the base tree's value with the
 record beside it (`402 → 409 (recorded 400, tolerance 20)`); without `--base` the record is the
 "before", and the line says so (`recorded 400 → now 409`).
 
+If a file read for the base tree
+[does not parse](/goodbones/campaigns/running/ledger/#when-a-source-file-does-not-parse), each campaign
+it holds is judged by its ledgers, as without `--base`, and a note on stderr says so. So a diff can
+mend the file, and a holdout added with the repair is still growth. A holdout written into the ledger by hand is
+named too. For that campaign, work done ahead of a sector's phase is not looked for. If the file that doesn't parse is in the working tree, the nudge
+refuses.
+
 **A diff is judged by the phase the sector stood at before it.** That is the base tree's phase
 with `--base`, and the phase the ledgers place the sector at otherwise (an objective the sector has
 no ledger entry for counts as met only up to the phase it has `reached`). Only the objectives in

@@ -340,16 +340,26 @@ impl Server<'_, '_> {
     /// Asks the client to watch every file a change to could move a diagnostic: the sources,
     /// the manifests and what they include, the modules they name, the baseline, and the resolver's configuration.
     fn register_watchers(&self) -> Result<(), ServerError> {
-        let extensions: Vec<&str> = self
+        let mut extensions: Vec<&str> = Vec::new();
+        for one in self
             .extensions
             .iter()
             .map(|one| one.trim_start_matches('.'))
             .chain(["yaml", "yml", "json", "mjs", "js", "toml"])
-            .collect();
+        {
+            if !extensions.contains(&one) {
+                extensions.push(one);
+            }
+        }
         let options = DidChangeWatchedFilesRegistrationOptions {
             watchers: vec![
                 FileSystemWatcher {
                     glob_pattern: GlobPattern::String(format!("**/*.{{{}}}", extensions.join(","))),
+                    kind: None,
+                },
+                // What the walk leaves out.
+                FileSystemWatcher {
+                    glob_pattern: GlobPattern::String("**/.gitignore".to_owned()),
                     kind: None,
                 },
                 // An import can resolve to a file of any kind, and a folder that goes is one
@@ -818,9 +828,12 @@ impl Server<'_, '_> {
         let name = path.rsplit('/').next().unwrap_or("");
         let resolver_reads =
             (name.starts_with("tsconfig") && name.ends_with(".json")) || name == "package.json";
+        // A root may be a folder the walk enters only when it is named.
+        let leaves_out = name == ".gitignore" && self.workspace.walks_beside(&relative);
         let is_manifest = self.workspace.reloads_on(&path)
             || (MANIFEST_FILENAMES.contains(&name) && !relative.contains('/'));
         if (resolver_reads && !is_never_walked(&relative))
+            || leaves_out
             || is_manifest
             || (change != FileChangeType::CHANGED
                 && self

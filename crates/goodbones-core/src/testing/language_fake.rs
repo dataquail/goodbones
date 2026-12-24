@@ -3,7 +3,6 @@
 
 use crate::kernel::errors::ScopeInvalid;
 use crate::kernel::facts::{BindingKind, DeclarationKind};
-use crate::kernel::js_regex::JsRegex;
 use crate::ports::{ExportFix, FactExtractor, Language, ModuleResolver, ResolveScope};
 use crate::testing::fact_extractor_fake::FactExtractorFake;
 use crate::testing::module_resolver_fake::ModuleResolverFake;
@@ -12,7 +11,7 @@ use crate::testing::module_resolver_fake::ModuleResolverFake;
 pub struct LanguageFake {
     id: String,
     extensions: Vec<String>,
-    ignored: Vec<JsRegex>,
+    emitted: Vec<String>,
     markers: Vec<String>,
     roots: Vec<String>,
     fixes: Vec<ExportFix>,
@@ -29,7 +28,7 @@ impl LanguageFake {
         Self {
             id: "typescript".to_owned(),
             extensions: vec![".ts".to_owned()],
-            ignored: Vec::new(),
+            emitted: Vec::new(),
             markers: vec!["package.json".to_owned()],
             roots: vec!["src".to_owned()],
             fixes: vec![ExportFix::SubpathNamespaceImport],
@@ -48,8 +47,8 @@ impl Language for LanguageFake {
     fn extensions(&self) -> &[String] {
         &self.extensions
     }
-    fn ignored_files(&self) -> &[JsRegex] {
-        &self.ignored
+    fn emitted_endings(&self) -> &[String] {
+        &self.emitted
     }
     fn package_markers(&self) -> &[String] {
         &self.markers

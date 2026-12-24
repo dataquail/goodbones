@@ -34,6 +34,8 @@ jsonschema = { version = "=0.66.1", default-features = false }
 # ICU4X root collation: what `String.prototype.localeCompare` orders by under an `en` locale.
 icu_collator = "=2.4.1"
 icu_locale_core = "=2.4.0"
+# `.gitignore` files, matched as git matches them. ast-grep brings it already.
+ignore = "=0.4.35"
 indexmap = { version = "=2.15.0", features = ["serde"] }
 # The language server's protocol: rust-analyzer's scaffold and types (#175).
 lsp-server = "=0.10.0"

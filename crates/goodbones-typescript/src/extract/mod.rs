@@ -19,17 +19,23 @@ pub(crate) use read::read_program;
 
 use crate::svelte::{Candidate, is_svelte_component, script_candidates};
 
-/// The grammar the oracle parses with: `lang: "tsx"` for a `.tsx` file and `lang: "ts"` for
-/// every other, `.js`, `.mts`, `.cts` and `.svelte` included. oxc-parser's napi binding maps a
-/// `lang` to an unambiguous module kind.
-fn source_type_of(file: &str) -> SourceType {
-    let ts = SourceType::unambiguous().with_typescript(true);
+/// The endings of a JavaScript file. JSX is read in all of them, as every bundler that takes it in
+/// a `.js` does.
+const JAVASCRIPT: [&str; 4] = [".js", ".jsx", ".mjs", ".cjs"];
 
-    if file.ends_with(".tsx") {
-        ts.with_jsx(true)
-    } else {
-        ts
-    }
+/// How a file is parsed, and how one that is refused is parsed again. All are TypeScript, with JSX
+/// in a `.tsx` file and without elsewhere. A JavaScript file that is refused so is parsed as
+/// JavaScript with JSX. That comes second, though it is the file's own language: each was read as
+/// TypeScript before ADR 5, and `call<string>(1)` is one to it and two comparisons to JavaScript,
+/// which would not refuse it. Whether a file is a module is read off the file.
+fn source_types_of(file: &str) -> (SourceType, Option<SourceType>) {
+    let ts = SourceType::unambiguous().with_typescript(true);
+    let is_javascript = JAVASCRIPT.iter().any(|ending| file.ends_with(ending));
+
+    (
+        ts.with_jsx(file.ends_with(".tsx")),
+        is_javascript.then(|| SourceType::unambiguous().with_jsx(true)),
+    )
 }
 
 /// Parses one text and reads its facts with the spans they came from. A syntax error does not
@@ -108,16 +114,24 @@ pub fn parses(file: &str, text: &str) -> bool {
     })
 }
 
-fn parsed<T>(file: &str, source: &str, read: impl FnOnce(&ParserReturn<'_>) -> T) -> T {
-    let allocator = Allocator::default();
-    let parsed = Parser::new(&allocator, source, source_type_of(file))
-        .with_options(ParseOptions {
-            preserve_parens: false,
-            ..ParseOptions::default()
-        })
-        .parse();
+fn parsed<T>(file: &str, source: &str, read: impl Fn(&ParserReturn<'_>) -> T) -> T {
+    let (first, again) = source_types_of(file);
+    let parsed_as = |source_type: SourceType| {
+        let allocator = Allocator::default();
+        let parsed = Parser::new(&allocator, source, source_type)
+            .with_options(ParseOptions {
+                preserve_parens: false,
+                ..ParseOptions::default()
+            })
+            .parse();
 
-    read(&parsed)
+        (read(&parsed), parsed.fatal_error)
+    };
+
+    match (parsed_as(first), again) {
+        ((_, true), Some(again)) => parsed_as(again).0,
+        ((read, _), _) => read,
+    }
 }
 
 /// The facts with the spans stripped: one entry per specifier, in the order first written,
@@ -196,5 +210,66 @@ mod tests {
         assert!(parses("a.ts", ""));
         assert!(parses("a.ts", "// nothing yet\n"));
         assert!(parses("a.ts", "import { b } from \"./b.ts\";\n"));
+    }
+
+    #[test]
+    fn javascript_with_type_syntax_is_read_as_typescript() {
+        let flow =
+            "// @flow\nimport fs from \"node:fs\";\nexport const f = (x: string): number => 1;\n";
+        let types = "import type { A } from \"./a.js\";\nexport const a = 1;\n";
+        for ending in [".js", ".jsx", ".mjs", ".cjs"] {
+            for (text, module) in [(flow, "node:fs"), (types, "./a.js")] {
+                let file = format!("a{ending}");
+                assert!(parses(&file, text), "{file}: {text}");
+                let read = read_text(&file, text);
+                assert_eq!(read.edges.len(), 1);
+                assert_eq!(read.edges[0].specifier, module);
+                assert_eq!(read.export_sites.len(), 1);
+            }
+        }
+        assert!(!parses("a.js", "import { x\n"));
+    }
+
+    fn calls(file: &str, text: &str) -> Vec<String> {
+        let sites = read_text(file, text).member_sites;
+        sites.into_iter().map(|one| one.name).collect()
+    }
+
+    // JavaScript accepts the first two as well, as comparisons that call nothing.
+    #[test]
+    fn a_call_with_type_arguments_in_a_javascript_file_is_a_call() {
+        for (text, name) in [
+            (
+                "import { old } from \"x\";\nexport const f = () => old<string>(1);\n",
+                "old",
+            ),
+            (
+                "import fs from \"node:fs\";\nfs.readFileSync<string>(\"a\");\n",
+                "readFileSync",
+            ),
+            ("old(1);\n", "old"),
+        ] {
+            for ending in [".js", ".jsx", ".mjs", ".cjs"] {
+                let found = calls(&format!("a{ending}"), text);
+                assert_eq!(found, calls("a.ts", text), "{text}");
+                assert!(found.iter().any(|one| one.ends_with(name)), "{found:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn jsx_in_a_javascript_file_is_read() {
+        let text = "import { a } from \"./a.js\";\nexport const V = () => <b id=\"c\">{a()}</b>; // note\nz();\n";
+        for ending in [".js", ".jsx", ".mjs", ".cjs"] {
+            let file = format!("a{ending}");
+            assert!(parses(&file, text), "{file}");
+            let read = read_text(&file, text);
+            assert_eq!(read.edges.len(), 1);
+            assert_eq!(read.export_sites.len(), 1);
+            assert_eq!(calls(&file, text), ["a", "z"]);
+        }
+        // A cast of `{ a }` to TypeScript, and what follows it is read all the same.
+        let text = "export const V = () => <b>{a}</b>; // note\nz();\n";
+        assert_eq!(calls("a.js", text), ["z"]);
     }
 }

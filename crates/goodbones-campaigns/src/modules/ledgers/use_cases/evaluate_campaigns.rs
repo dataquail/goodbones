@@ -12,7 +12,7 @@ use crate::modules::detectors::domain::compile::{CompiledMeasure, CompiledPerime
 use crate::modules::detectors::domain::evaluate::{needs_syntax, number_from_output};
 use crate::modules::ledgers::domain::sector_record::root::SectorRecord;
 use crate::modules::ledgers::domain::services::campaign_evaluation::{
-    AskProjects, EndStates, Readers, end_state_violations, family_of, files_for,
+    AskProjects, EndStates, Readers, SeenFiles, end_state_violations, family_of, files_for,
 };
 use crate::modules::manifest::domain::rules::PhaseRule;
 use crate::modules::phases::domain::campaign_state::{
@@ -25,7 +25,7 @@ use crate::ports::{NoReports, ReportSource};
 pub fn evaluate_campaigns_use_case<'r>(
     policy: &LoadedPolicy<'_>,
     family: &'r CampaignPolicy,
-    files: &[String],
+    files: SeenFiles<'_>,
     readers: &Readers<'_>,
     projects: &AskProjects<'_>,
 ) -> Result<Vec<CampaignEvaluation<'r>>, SectorError> {

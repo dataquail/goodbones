@@ -21,10 +21,42 @@ description: Command reference for goodbones.
 | [`browse`](#browse)           | Serve the policy and its campaigns as a page, or export it.                       |
 | `campaigns`, `objectives`     | Campaign commands; see [Campaigns → Commands](/goodbones/campaigns/running/cli/). |
 
-**Roots.** Commands that take `[roots…]` walk those folders or files. For TypeScript the walk reads
-`.ts`, `.tsx`, `.mts` and `.cts` (not `.d.ts`), plus the `<script>` blocks of a `.svelte` component
-(the markup is not read, but a `<script>` nested in it is); for Rust, `.rs`. It skips `node_modules`, `build`, `dist`, `.next`, `.git`,
-`storybook-static` and `coverage`.
+**Roots.** Commands that take `[roots…]` walk those folders or files. It skips `node_modules`,
+`build`, `dist`, `.next`, `.git`, `storybook-static` and `coverage`. What it reads:
+
+- **TypeScript and JavaScript:** `.ts`, `.tsx`, `.mts`, `.cts`, `.js`, `.jsx`, `.mjs`, `.cjs` and the
+  declaration files `.d.ts`, `.d.mts` and `.d.cts`.
+- **Svelte:** the `<script>` blocks of a `.svelte` component. The markup is not read, but a
+  `<script>` nested in it is.
+- **Rust:** `.rs`.
+
+**What git ignores.** A compiler often writes JavaScript and declaration files beside their source.
+Such a file is left out when a `.gitignore` names it or a folder it is in. Every other source file is
+walked whatever git says of it.
+
+- The `.gitignore` files count from the top of the git repository down. Your global excludes and
+  `.git/info/exclude` do not, so every machine walks the same files.
+- A root you name is walked even if a pattern ignores that folder, as `generated/` does. A pattern
+  for what is in it, such as `generated/**`, still counts.
+- Patterns are read as git reads them, except for a few rare forms, such as three stars in a row or a
+  class like `[[:alpha:]]`.
+- A campaign whose [`scope.extensions`](/goodbones/campaigns/manifest/sectors/#the-scope) names `.js`
+  sees every `.js` file in its scope, ignored or not.
+- A file that git tracks although a pattern names it is left out too
+  ([#335](https://github.com/dataquail/goodbones/issues/335)). Negate the pattern for it.
+
+**What is not read in a file.**
+
+- One that does not parse is held by its place and its name alone, and nothing says so
+  ([#332](https://github.com/dataquail/goodbones/issues/332)). A JavaScript
+  file is read as TypeScript without JSX, which takes in much of what is written in Flow, and as
+  JavaScript with JSX where that does not parse.
+- One that no [`resolve` scope](/goodbones/architecture-rules/enforcement/resolution/) covers has its
+  imports unread, and nothing says so
+  ([#338](https://github.com/dataquail/goodbones/issues/338)).
+- `require("x")` is an import of the whole module. `module.exports` is not read as an export, and
+  `require.resolve("x")` is no import
+  ([#331](https://github.com/dataquail/goodbones/issues/331)).
 
 :::caution[Name your roots]
 The default is `packages`. In a repository without that folder, a command given no root fails with

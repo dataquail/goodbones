@@ -19,7 +19,9 @@ use goodbones_campaigns::infrastructure::report_source_live::ReportSourceLive;
 use goodbones_campaigns::infrastructure::syntax_matcher_live::AstGrepMatcher;
 use goodbones_campaigns::load::campaign_policy::campaigns_of;
 use goodbones_campaigns::load::extension::CampaignsExtension;
-use goodbones_campaigns::modules::ledgers::domain::services::campaign_evaluation::Readers;
+use goodbones_campaigns::modules::ledgers::domain::services::campaign_evaluation::{
+    Readers, SeenFiles,
+};
 use goodbones_campaigns::modules::ledgers::domain::services::campaign_report::campaign_failures_of;
 use goodbones_campaigns::modules::ledgers::infrastructure::clients::measure_commands_live::MeasureCommandsLive;
 use goodbones_campaigns::modules::ledgers::use_cases::evaluate_campaigns::evaluate_campaigns_use_case;
@@ -226,7 +228,7 @@ pub(crate) fn expected(root: &Path, roots: &[String]) -> BTreeSet<(String, Strin
     let mut evaluated = evaluate_tree_use_case(
         &policy,
         &file_system,
-        walked,
+        walked.clone(),
         &config_path,
         CollectOptions::default(),
     )
@@ -248,7 +250,10 @@ pub(crate) fn expected(root: &Path, roots: &[String]) -> BTreeSet<(String, Strin
     let evaluations = evaluate_campaigns_use_case(
         &policy,
         family,
-        &seen,
+        SeenFiles {
+            walked: &walked,
+            widened: &seen,
+        },
         &Readers {
             text_of: &|file| cache.text_of(file),
             facts_of: &|file| cache.facts_of(file),
@@ -1272,6 +1277,43 @@ fn a_file_of_another_kind_an_import_resolves_to_moves_the_diagnostics() {
         client.sync();
         assert_eq!(unresolved(client), 1);
         assert_eq!(client.published(), expected(&root, &owned(&ROOTS)));
+    });
+}
+
+#[test]
+fn a_stray_javascript_file_is_judged_until_git_leaves_it_out() {
+    let dir = fixture();
+    let root = root_of(&dir);
+    let stray = "import { db } from \"../adapters/db.ts\";\nexport const view = <b>{db}</b>;\n";
+    write(&root, "src/pure/stray.js", stray);
+    serve(&root, &ROOTS, |client| {
+        let is_judged = |client: &Client| !client.at(&root, "src/pure/stray.js").is_empty();
+        assert!(is_judged(client));
+        for (ignored, expects) in [("*.js\n", false), ("", true)] {
+            write(&root, ".gitignore", ignored);
+            watched(client, &root, ".gitignore", FileChangeType::CHANGED);
+            client.sync();
+            assert_eq!(is_judged(client), expects, "{ignored}");
+            assert_eq!(client.published(), expected(&root, &owned(&ROOTS)));
+        }
+    });
+}
+
+#[test]
+fn a_gitignore_in_a_root_the_walk_enters_only_by_name_is_heard() {
+    let dir = fixture();
+    let root = root_of(&dir);
+    write(&root, "lib/bus.ts", "export const makeBus = () => 1;\n");
+    let stray = "import { makeBus } from \"../lib/bus.ts\";\nmakeBus();\n";
+    write(&root, "dist/stray.js", stray);
+    let roots = ["src", "lib", "dist"];
+    serve(&root, &roots, |client| {
+        assert!(!client.at(&root, "dist/stray.js").is_empty());
+        write(&root, "dist/.gitignore", "*.js\n");
+        watched(client, &root, "dist/.gitignore", FileChangeType::CREATED);
+        client.sync();
+        assert!(client.at(&root, "dist/stray.js").is_empty());
+        assert_eq!(client.published(), expected(&root, &owned(&roots)));
     });
 }
 

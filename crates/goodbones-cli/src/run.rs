@@ -113,8 +113,13 @@ fn test(host: &Host<'_>, rest: &[String]) -> Result<(), CliFailure> {
     for notice in &read.policy.notices {
         host.terminal.err(&format!("deprecated: {notice}"));
     }
-    let tested =
-        use_cases::test_policy_use_case(&read.policy, host.file_system, &read.config_path, &files)?;
+    let tested = use_cases::test_policy_use_case(
+        &read.policy,
+        host.file_system,
+        host.workspace,
+        &read.config_path,
+        &files,
+    )?;
     let (printed, failure) = interface::test_policy::render(&tested, !flags.is_empty());
     host.terminal.out(&printed);
     failure.map_or(Ok(()), Err)

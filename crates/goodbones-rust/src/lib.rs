@@ -26,7 +26,6 @@ use std::rc::Rc;
 
 use goodbones_core::kernel::errors::ScopeInvalid;
 use goodbones_core::kernel::facts::{BindingKind, DeclarationKind, SourceFacts};
-use goodbones_core::kernel::js_regex::JsRegex;
 use goodbones_core::ports::{
     ExportFix, FactExtractor, FileSystem, Language, ModuleResolver, ResolveScope,
 };
@@ -204,7 +203,7 @@ impl Language for RustLanguage<'_> {
         &self.extensions
     }
 
-    fn ignored_files(&self) -> &[JsRegex] {
+    fn emitted_endings(&self) -> &[String] {
         &[]
     }
 

@@ -11,6 +11,7 @@ use goodbones_core::modules::policy::load::LoadedPolicy;
 use goodbones_core::ports::FileSystem;
 
 use crate::domain::CliFailure;
+use crate::ports::Workspace;
 
 pub(crate) const TEST_USAGE: &str = "test [<file>...] [--json]";
 
@@ -26,6 +27,7 @@ pub(crate) struct Tested {
 pub(crate) fn test_policy_use_case(
     policy: &LoadedPolicy<'_>,
     file_system: &dyn FileSystem,
+    workspace: &dyn Workspace,
     config_path: &str,
     named: &[String],
 ) -> Result<Tested, CliFailure> {
@@ -59,7 +61,8 @@ pub(crate) fn test_policy_use_case(
         .map(|path| read_expectations_use_case(file_system, path))
         .collect::<Result<Vec<_>, _>>()
         .map_err(failed)?;
-    let mut expectations = judge_expectations_use_case(policy, &stated).map_err(failed)?;
+    let walks = |file: &str| workspace.walks(&policy.languages, file);
+    let mut expectations = judge_expectations_use_case(policy, &stated, &walks).map_err(failed)?;
     for one in &mut expectations {
         one.file = shown(&one.file);
     }

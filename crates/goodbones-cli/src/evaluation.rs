@@ -7,7 +7,9 @@ use goodbones_campaigns::load::campaign_policy::{
     CAMPAIGNS_EXTENSION_ID, CampaignPolicy, campaigns_of,
 };
 use goodbones_campaigns::load::kind_refusals::kind_refusals_over;
-use goodbones_campaigns::modules::ledgers::domain::services::campaign_evaluation::Readers;
+use goodbones_campaigns::modules::ledgers::domain::services::campaign_evaluation::{
+    Readers, SeenFiles,
+};
 use goodbones_campaigns::modules::ledgers::use_cases::evaluate_campaigns::evaluate_campaigns_use_case;
 use goodbones_campaigns::modules::phases::domain::campaign_state::CampaignEvaluation;
 use goodbones_campaigns::modules::sectors::domain::sectors::Project;
@@ -67,10 +69,7 @@ impl<'t, 'h> Tree<'t, 'h> {
         options: CollectOptions,
     ) -> Result<TreeFindings<'t>, CliFailure> {
         let policy = self.policy;
-        let walked = self
-            .workspace
-            .source_files(&policy.languages, self.roots)
-            .map_err(failed)?;
+        let walked = self.walked()?;
         let family = family_of(policy).filter(|one| !one.campaign_rules.is_empty());
         let seen = match family {
             Some(family) => self.files_of(family)?,
@@ -94,8 +93,12 @@ impl<'t, 'h> Tree<'t, 'h> {
                 evaluate_manifests_use_case(cargo, self.cargo, self.file_system).map_err(failed)?;
             tree.findings.violations.extend(found);
         }
+        let files = SeenFiles {
+            walked: &tree.files,
+            widened: &seen,
+        };
         let campaigns = match family {
-            Some(family) => self.evaluate(family, &seen, cache)?,
+            Some(family) => self.evaluate(family, files, cache)?,
             None => Vec::new(),
         };
         Ok(TreeFindings { tree, campaigns })
@@ -106,7 +109,18 @@ impl<'t, 'h> Tree<'t, 'h> {
         &self,
         family: &'t CampaignPolicy,
     ) -> Result<Vec<CampaignEvaluation<'t>>, CliFailure> {
-        self.evaluate(family, &self.files_of(family)?, &self.facts())
+        let files = SeenFiles {
+            walked: &self.walked()?,
+            widened: &self.files_of(family)?,
+        };
+        self.evaluate(family, files, &self.facts())
+    }
+
+    /// The files the policy governs.
+    fn walked(&self) -> Result<Vec<String>, CliFailure> {
+        self.workspace
+            .source_files(&self.policy.languages, self.roots)
+            .map_err(failed)
     }
 
     fn files_of(&self, family: &CampaignPolicy) -> Result<Vec<String>, CliFailure> {
@@ -122,7 +136,7 @@ impl<'t, 'h> Tree<'t, 'h> {
     fn evaluate(
         &self,
         family: &'t CampaignPolicy,
-        files: &[String],
+        files: SeenFiles<'_>,
         cache: &FactsCache<'_, '_>,
     ) -> Result<Vec<CampaignEvaluation<'t>>, CliFailure> {
         let projects = || {

@@ -20,11 +20,9 @@ language server you already use for TypeScript or Rust, not instead of it.
 
 In every editor, attach it to these languages:
 
-- TypeScript (`typescript`, `typescriptreact`) and Svelte, for the source diagnostics, hover and
-  quick fixes;
-- JavaScript (`javascript`), so that saving a module a `fn` term names, or
-  `architecture.config.mjs`, loads the policy again, and for the `.js` sources a campaign's scope
-  may take in;
+- TypeScript (`typescript`, `typescriptreact`), JavaScript (`javascript`, `javascriptreact`) and
+  Svelte, for the source diagnostics, hover and quick fixes. Saving a JavaScript module that a `fn`
+  term names, or `architecture.config.mjs`, also loads the policy again;
 - Rust, and TOML for `Cargo.toml`, when the policy has a `rust` scope or a `cargo` key;
 - YAML, so that saving `architecture.yaml` reloads the policy in an editor that does not watch
   files.
@@ -43,8 +41,8 @@ No goodbones extension is published. Use a generic LSP client extension from the
 are several), and configure it to:
 
 - run the command `goodbones-lsp`;
-- attach it to the `typescript`, `typescriptreact`, `javascript`, `svelte`, `rust`, `toml` and `yaml`
-  languages;
+- attach it to the `typescript`, `typescriptreact`, `javascript`, `javascriptreact`, `svelte`, `rust`,
+  `toml` and `yaml` languages;
 - pass `{ "roots": ["src"] }` as the initialization options, with the roots your
   `goodbones check` walks.
 
@@ -55,7 +53,9 @@ With Neovim 0.11 or later:
 ```lua
 vim.lsp.config("goodbones", {
   cmd = { "goodbones-lsp" },
-  filetypes = { "typescript", "typescriptreact", "javascript", "svelte", "rust", "toml", "yaml" },
+  filetypes = {
+    "typescript", "typescriptreact", "javascript", "javascriptreact", "svelte", "rust", "toml", "yaml",
+  },
   root_markers = { ".git" },
   init_options = { roots = { "src" } },
 })
@@ -88,6 +88,10 @@ language-servers = ["typescript-language-server", "goodbones"]
 
 [[language]]
 name = "javascript"
+language-servers = ["typescript-language-server", "goodbones"]
+
+[[language]]
+name = "jsx"
 language-servers = ["typescript-language-server", "goodbones"]
 
 [[language]]

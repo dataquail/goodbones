@@ -91,14 +91,15 @@ campaigns:
 
 ## The scope
 
-`scope` is the globs the campaign sees. `{ path, extensions }` adds files the language pack
-skips:
+`scope` is the globs the campaign sees, over the files the policy walks. `{ path, extensions }` adds
+files the language pack skips:
 
 ```yaml
-scope: { path: src/**, extensions: [.js, .jsx] }
+scope: { path: src/**, extensions: [.vue] }
 ```
 
-Only this campaign sees them. Objectives over files the pack can't parse can use only `path`,
+Only this campaign sees them. JavaScript needs no `extensions`, but naming `.js` also takes in the
+files that [a `.gitignore` leaves out](/goodbones/architecture-rules/enforcement/cli/). Objectives over files the pack can't parse can use only `path`,
 `report` or `fn` terms.
 
 ## Sector terms

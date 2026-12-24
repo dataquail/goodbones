@@ -15,7 +15,6 @@ use goodbones_core::kernel::errors::LoadError;
 use goodbones_core::kernel::facts::{
     BindingKind, DeclarationKind, MemberSite, MemberSubject, SourceFacts,
 };
-use goodbones_core::kernel::js_regex::JsRegex;
 use goodbones_core::kernel::value::{Object, Value};
 use goodbones_core::modules::manifest::domain::lower::PlacedNode;
 use goodbones_core::modules::manifest::domain::manifest::{
@@ -39,7 +38,7 @@ fn go(extractor: FactExtractorFake) -> TableLanguage {
     TableLanguage {
         id: "go".to_owned(),
         extensions: vec![".go".to_owned()],
-        ignored: vec![JsRegex::new("_test\\.go$").unwrap()],
+        emitted: Vec::new(),
         markers: vec!["go.mod".to_owned()],
         roots: Vec::new(),
         fixes: Vec::new(),

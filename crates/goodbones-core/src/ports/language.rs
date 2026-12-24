@@ -41,14 +41,10 @@ pub trait Language {
     fn id(&self) -> &str;
     /// The extensions of a source file the walker visits, with the dot.
     fn extensions(&self) -> &[String];
-    /// Files carrying one of those extensions that are not source (`\.d\.ts$`).
-    fn ignored_files(&self) -> &[JsRegex];
-    /// Whether a file is one of [`Language::ignored_files`].
-    fn is_ignored(&self, file: &str) -> bool {
-        self.ignored_files()
-            .iter()
-            .any(|pattern| pattern.test(file))
-    }
+    /// The endings of a source file a tool may write beside another (`.js`, `.d.ts`), with the
+    /// dot. The walk leaves one out where a `.gitignore` names it (ADR 5); a source file of any
+    /// other ending is walked whatever git says of it.
+    fn emitted_endings(&self) -> &[String];
     /// The files whose presence makes a folder a package of this language.
     fn package_markers(&self) -> &[String];
     /// The folder names a package keeps its source under, in order of preference.

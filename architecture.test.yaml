@@ -38,6 +38,17 @@ imports:
     expect: refused
     by: crates/goodbones-lsp/src/server.rs/imports
 
+  # The sandbox's script, which is JavaScript in a crate and read by a scope of its own.
+  - name: the prelude naming a file of the page
+    from: crates/goodbones-js/src/sandbox/prelude.js
+    to: browser/src/components/lib/model.ts
+    expect: refused
+    by: crates/goodbones-js/src/sandbox/imports
+  - name: the prelude naming what stands beside it
+    from: crates/goodbones-js/src/sandbox/prelude.js
+    to: crates/goodbones-js/src/sandbox/mod.rs
+    expect: allowed
+
   # The tiers.
   - name: the kernel naming a module
     from: crates/goodbones-core/src/kernel/paths.rs

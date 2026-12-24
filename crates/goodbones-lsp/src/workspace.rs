@@ -139,6 +139,8 @@ struct Cached {
     kept: bool,
     /// The pack could not parse it, and there were no earlier facts to keep.
     unparsed: bool,
+    /// The pack refused a part of it that may be source, or none.
+    unsure: bool,
 }
 
 /// The facts this host holds, as the core's whole-tree pass takes them. A file that could not be
@@ -156,6 +158,10 @@ impl FactsSource for Held<'_> {
 
     fn is_unparsed(&self, file: &str) -> bool {
         self.0.get(file).is_some_and(|one| one.unparsed)
+    }
+
+    fn is_unsure(&self, file: &str) -> bool {
+        self.0.get(file).is_some_and(|one| one.unsure)
     }
 
     fn failure(&self) -> Option<String> {
@@ -210,6 +216,7 @@ struct Reading {
     text: Rc<str>,
     facts: Rc<SourceFacts>,
     unparsed: bool,
+    unsure: bool,
 }
 
 /// The manifest as last read: where it is, the files it spans, and where each rule is stated.
@@ -1064,6 +1071,7 @@ impl<'a> Workspace<'a> {
                     text: text.into(),
                     kept: false,
                     unparsed: read.unparsed,
+                    unsure: read.unsure,
                 },
             );
         }
@@ -1091,18 +1099,23 @@ impl<'a> Workspace<'a> {
                 text: Rc::clone(&cached.text),
                 kept: true,
                 unparsed: false,
+                unsure: cached.unsure,
             });
         }
         let text = match self.last_texts.get(file) {
             Some(last) if parses(readers, file, last) => last.to_string(),
             _ => self.disk_text(file)?,
         };
-        parses(readers, file, &text).then(|| Cached {
-            digest: digest_of(&text),
-            facts: Rc::new(extractor.facts_of(file, &text)),
-            text: text.into(),
-            kept: true,
-            unparsed: false,
+        parses(readers, file, &text).then(|| {
+            let read = extractor.read(file, &text);
+            Cached {
+                digest: digest_of(&text),
+                facts: Rc::new(read.facts),
+                text: text.into(),
+                kept: true,
+                unparsed: false,
+                unsure: read.unsure,
+            }
         })
     }
 
@@ -1448,6 +1461,7 @@ impl<'a> Workspace<'a> {
             text: Rc::clone(&one.text),
             facts: Rc::clone(&one.facts),
             unparsed: one.unparsed,
+            unsure: one.unsure,
         })
     }
 
@@ -1462,6 +1476,7 @@ impl<'a> Workspace<'a> {
                     text: text.into(),
                     facts: Rc::new(read.facts),
                     unparsed: read.unparsed,
+                    unsure: read.unsure,
                 };
             }
         }
@@ -1701,6 +1716,7 @@ impl<'a> Workspace<'a> {
                 text_of: &|file| read(file).text,
                 facts_of: &|file| read(file).facts,
                 is_unparsed: &|file| read(file).unparsed,
+                is_unsure: &|file| read(file).unsure,
                 file_system: self.composition.overlay,
                 collation: self.composition.collation,
             },

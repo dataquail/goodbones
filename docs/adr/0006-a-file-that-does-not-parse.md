@@ -32,9 +32,11 @@ the Rust pack refused 9, 4 of them valid only in an edition before 2021.
    key to allow it. The way out is the one there is for a file goodbones is not to read: a
    `resolve.scopes` pattern that does not cover it. The message says that goodbones could not parse
    the file, not that the file is wrong: some are valid in a dialect no pack reads.
-3. **Only a file of an ending some loaded pack reads can be unparsed.** A campaign's
-   `scope.extensions` may bring in any other, such as `.vue`, which nobody said could be parsed. A `.js` file that the first scope to match hands to
-   the Rust pack is one, though: its content was read by nobody, and a scope of its own mends that.
+3. **Where facts are read, what the pack says is believed,** whatever the file's ending. The files read
+   are the walked ones of an ending some loaded pack names, and those of any ending that a campaign's
+   `scope.extensions` takes in, each where a scope hands it to a pack. So a `.vue` file that a scope
+   hands to the TypeScript pack, and a `.js` file handed to the Rust pack, are unparsed: their content
+   was read by nobody. A file that no scope covers is never opened for this.
 4. **What is not known is not called fixed.** While a file is unparsed, no baseline entry is stale and
    `baseline` writes nothing. That is so for every entry, because a cycle's names one file and is cut
    in another.
@@ -42,10 +44,15 @@ the Rust pack refused 9, 4 of them valid only in an edition before 2021.
    ledger. `clear`, `concede`, `attest`, `note` and `status --changed`, with `--hotfix` or without, refuse
    before they write a byte. `status`, `conformance`, `explain` and the page still show it, and say that
    its numbers are not whole.
-6. **It is held by any file in its own scope,** also one that `check` does not list because only the
-   campaign's `scope.extensions` takes it in.
+6. **It is held by any file of the evaluation that was refused,** and not only by those in its scope.
+   Where an import leads can be decided by a file far from the one that states it: a Rust module that
+   declares others, a member's `Cargo.toml`, a `package.json` or a `tsconfig.json`. To follow which
+   file decided what would be a rule for each case. This one has none, and costs little, since `check`
+   is red until the file is mended anyway. What a resolver reads by itself counts too, though no root
+   holds it (`ModuleResolver::unparsed`): `check` names it by its path, and `baseline` refuses. The
+   exception is the way out: a source that the scopes leave out holds nothing.
 7. **A campaign needs what is in a file if one of its terms can be answered otherwise by a refused
-   parse:**
+   parse,** and is held only then:
    - `imports`, `exports`, `members` and `fn` read the facts, and an end state is made of the first
      three. One of `structure` alone reads only where files are.
    - `syntax` reads another parser's tree, which recovers from errors. What it finds in a broken file
@@ -61,14 +68,29 @@ the Rust pack refused 9, 4 of them valid only in an edition before 2021.
    meanwhile: most documents do not parse halfway through a line. One that never parsed holds it as
    the disk's does.
 
+10. **What may have been the component's own script holds its ledger entries, and fails nothing by
+    itself.** Only the scripts at the head of a Svelte component are certainly its own; comments and
+    `<svelte:options>` may stand before them. A refused one there, or one whose tag never ends, is
+    unparsed. One behind markup, `<style>` or text may be data in a valid component, and so may a
+    `</script>` that nothing opens, which is what `<scrpt>` leaves. `check` does not report those, for
+    it would be wrong of valid components. But if a ledger or baseline entry in such a component would
+    otherwise go stale, or a record be surpassed, the campaign is held, or the baseline not written,
+    and each entry is named with the reason. Such a component may be valid and the entry gone for good,
+    so the way through is to edit the ledger or the baseline by hand, which the message says how to do.
+    `concede` is no way through: it adds holdouts, and it writes nothing while the campaign is held.
+
 ## Consequences
 
 - A policy can fail that passed: on a file nobody could read, which no rule had judged.
-- One broken file in a large scope stops the ledgers of every campaign over it that reads facts. It is
-  one file to mend, and the alternative loses holdouts for good.
-- A Svelte component is parsed one `<script>` at a time, and only those at its head are certainly its
-  own. One behind markup, `<svelte:options>` or `<style>` may be a string or a block of data, so where
-  it does not parse, nothing says so. In 2,408 components with a script, all but one begin with it.
+- One broken file stops the ledgers of every campaign of the repository that reads facts, also of one
+  that it could not have changed. It is one file to mend, and the alternative loses holdouts for good.
+- Each walked file that a scope covers is parsed, whether or not a rule asks for its facts. Under a
+  policy whose rules read no facts, that is a parse that was not made before.
+- Holdouts can still be lost, in silence, in three ways. A component where both tags of a script are
+  mistyped (`<scrpt>` … `</scrpt>`) is markup to every reader. A source that the scopes leave out is
+  not judged, so if it does not parse, or stops parsing, an import that leads through it may resolve
+  otherwise. And a manifest that parses and says something else, or something goodbones cannot take in,
+  is believed.
 - `<script lang="coffee">`, Flow that neither parse accepts, and Rust that only an edition before
   2021 accepts are reported, and are left out by a scope. A file left out has its imports unread, in silence
   ([#338](https://github.com/dataquail/goodbones/issues/338)).

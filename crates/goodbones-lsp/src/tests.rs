@@ -258,6 +258,7 @@ pub(crate) fn expected(root: &Path, roots: &[String]) -> BTreeSet<(String, Strin
             text_of: &|file| cache.text_of(file),
             facts_of: &|file| cache.facts_of(file),
             is_unparsed: &|file| cache.is_unparsed(file),
+            is_unsure: &|file| cache.is_unsure(file),
             file_system: &file_system,
             collation: &collation,
         },

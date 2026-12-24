@@ -1,6 +1,4 @@
 import { execFileSync } from "node:child_process";
-import { readdirSync } from "node:fs";
-import * as path from "node:path";
 
 import { afterEach, describe, expect, it } from "vitest";
 
@@ -171,12 +169,7 @@ const settled = (language: Language): Repo => {
 
 // Every file a verb writes, by what it holds.
 const written = (repo: Repo): Readonly<Record<string, string>> => {
-  const kept = readdirSync(repo.path(".architecture-campaigns"), {
-    recursive: true,
-    withFileTypes: true,
-  })
-    .filter((one) => one.isFile())
-    .map((one) => path.relative(repo.root, path.join(one.parentPath, one.name)));
+  const kept = repo.list(".architecture-campaigns");
 
   return Object.fromEntries(
     [...kept, ".architecture-baseline.json"].map((file) => [file, repo.read(file)]),
@@ -288,6 +281,24 @@ describe.each(LANGUAGES)("a $name file that does not parse", (language) => {
     const conceded = nudge();
     succeeds(conceded);
     expect(JSON.parse(conceded.stdout)).toMatchObject({
+      sectors: [{ added: [], conceded: [expect.stringMatching(/legacy_?new$/i)] }],
+    });
+
+    // Written into the ledger by hand, with no concession, it is said as well.
+    const ledger = ".architecture-campaigns/move/legacy.json";
+
+    const byHand = JSON.parse(repo.read(ledger)) as {
+      concessions: ReadonlyArray<string>;
+      readonly sectors: { readonly scope: { initial: number } };
+    };
+
+    byHand.concessions = [];
+    byHand.sectors.scope.initial += 1;
+    repo.write(ledger, `${JSON.stringify(byHand, null, 2)}\n`);
+    succeeds(check(repo, ["src"]));
+    const unsaid = nudge();
+    succeeds(unsaid);
+    expect(JSON.parse(unsaid.stdout)).toMatchObject({
       sectors: [{ added: [], conceded: [expect.stringMatching(/legacy_?new$/i)] }],
     });
   });

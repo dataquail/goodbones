@@ -36,7 +36,7 @@ pub fn held_lines(unparsed: &[String], indent: &str) -> Vec<String> {
         return Vec::new();
     }
     let mut out = vec![format!(
-        "{indent}held: it needs what is in {} goodbones could not parse, so its numbers are not whole and no ledger of it is written:",
+        "{indent}held: goodbones could not parse everything in {}, and what it counts may depend on that, so its numbers are not whole and no ledger of it is written:",
         count_s(unparsed.len(), "file")
     )];
     out.extend(unparsed.iter().map(|file| format!("{indent}  {file}")));

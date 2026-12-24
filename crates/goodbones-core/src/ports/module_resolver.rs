@@ -50,4 +50,12 @@ pub trait ModuleResolver {
     ) -> Result<ResolvedTarget, String> {
         Err("this resolver answers for no target but one an import names".to_owned())
     }
+
+    /// The files it has read by itself to resolve with, and could not parse, repo-relative: a module
+    /// that declares others, or a manifest that says where a package's files are. What it answered
+    /// may be another once they are repaired, so nothing may be concluded from it (ADR 6). Asked once
+    /// it has resolved all it is asked to.
+    fn unparsed(&self) -> Vec<String> {
+        Vec::new()
+    }
 }

@@ -770,26 +770,57 @@ fn a_ledger_repaired_by_its_permissions_alone_redraws() {
     serving.document("atlas");
 }
 
+fn git_in(root: &Path, args: &[&str]) {
+    let mut command = Command::new("git");
+    for (name, _) in std::env::vars_os() {
+        if name.to_string_lossy().starts_with("GIT_") {
+            command.env_remove(name);
+        }
+    }
+    let done = command
+        .current_dir(root)
+        .args(["-c", "user.name=me", "-c", "user.email=me@example.com"])
+        .args(["-c", "commit.gpgsign=false"])
+        .args(args)
+        .output()
+        .unwrap();
+    assert!(done.status.success(), "{done:?}");
+}
+
+#[test]
+fn a_campaign_that_is_held_hides_no_verdict_of_another() {
+    let mut both: Value = serde_json::from_str(&manifest(&json!({}))).unwrap();
+    both["campaigns"]["read"] = json!({
+        "why": "w",
+        "how": "h",
+        "scope": ["src/**"],
+        "objectives": { "legacy": {
+            "holdout": "declaration",
+            "match": { "exports": { "name": "legacy*" } },
+            "probes": { "fires": [{ "path": "src/x.ts", "source": "export const legacyX = 1;" }] },
+        } },
+    });
+    let dir = repository(&both.to_string());
+    git_in(dir.path(), &["init", "-q"]);
+    git_in(dir.path(), &["add", "-A"]);
+    git_in(dir.path(), &["commit", "-q", "-m", "one"]);
+    write(dir.path(), "src/old2.ts", "export {};\n");
+    write(dir.path(), "src/broken.ts", "export const legacyA = ;\n");
+    let view = Serving::over(dir, &[]).document("campaigns");
+    let sectors = view["nudge"]["sectors"].as_array().unwrap();
+    assert_eq!(sectors.len(), 1, "{sectors:?}");
+    assert_eq!(sectors[0]["campaign"], "c");
+    assert!(sectors[0]["added"].to_string().contains("src/old2.ts"));
+    let held = view["campaigns"].as_array().unwrap();
+    let held = held.iter().find(|one| one["id"] == "read").unwrap();
+    assert_eq!(held["unparsed"], json!(["src/broken.ts"]));
+}
+
 #[test]
 fn a_commit_redraws_what_the_working_tree_owes() {
     let dir = repository(&manifest(&json!({})));
     let root = dir.path().to_owned();
-    let git = |args: &[&str]| {
-        let mut command = Command::new("git");
-        for (name, _) in std::env::vars_os() {
-            if name.to_string_lossy().starts_with("GIT_") {
-                command.env_remove(name);
-            }
-        }
-        let done = command
-            .current_dir(&root)
-            .args(["-c", "user.name=me", "-c", "user.email=me@example.com"])
-            .args(["-c", "commit.gpgsign=false"])
-            .args(args)
-            .output()
-            .unwrap();
-        assert!(done.status.success(), "{done:?}");
-    };
+    let git = |args: &[&str]| git_in(&root, args);
     git(&["init", "-q"]);
     git(&["add", "-A"]);
     git(&["commit", "-q", "-m", "one"]);

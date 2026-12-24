@@ -43,6 +43,7 @@ impl FactExtractor for FactExtractorFake {
         Extraction {
             facts,
             unparsed: self.unparsed.contains(text),
+            unsure: false,
         }
     }
 }

@@ -16,6 +16,8 @@ type Paths = Arc<Mutex<BTreeSet<PathBuf>>>;
 pub(crate) struct Reads {
     read: Paths,
     sought: Paths,
+    /// Those read that are no JSON.
+    refused: Paths,
 }
 
 fn note(all: &Paths, path: &Path) {
@@ -40,6 +42,35 @@ impl Reads {
     pub(crate) fn sought(&self) -> Vec<String> {
         listed(&self.sought)
     }
+
+    /// Those refused that are there still: a file that has gone since says nothing any more.
+    pub(super) fn refused(&self) -> Vec<String> {
+        let is_there = |path: &String| {
+            FileSystemOs::metadata(Path::new(path)).is_ok_and(FileMetadata::is_file)
+        };
+        listed(&self.refused).into_iter().filter(is_there).collect()
+    }
+
+    /// A file the resolver said it could not parse.
+    pub(super) fn refuse(&self, path: &Path) {
+        note(&self.refused, path);
+    }
+
+    /// Whether a `package.json` parses is asked as it is read: the resolver goes on without one
+    /// that does not, and may then answer with another file, or that there is none.
+    fn judge(&self, path: &Path, read: Result<&[u8], &io::Error>) {
+        let parses = |bytes: &[u8]| {
+            let text = bytes.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(bytes);
+            serde_json::from_slice::<serde_json::Value>(text).is_ok()
+        };
+        let is_manifest = path.file_name().is_some_and(|name| name == "package.json");
+        if is_manifest && read.is_ok_and(|bytes| !parses(bytes)) {
+            self.refuse(path);
+        } else {
+            let mut refused = self.refused.lock().unwrap_or_else(PoisonError::into_inner);
+            refused.remove(path);
+        }
+    }
 }
 
 pub(super) struct ReadFiles(pub(super) Reads);
@@ -51,12 +82,16 @@ impl FileSystem for ReadFiles {
 
     fn read(&self, path: &Path) -> io::Result<Vec<u8>> {
         note(&self.0.read, path);
-        FileSystem::read(&FileSystemOs, path)
+        let read = FileSystem::read(&FileSystemOs, path);
+        self.0.judge(path, read.as_deref());
+        read
     }
 
     fn read_to_string(&self, path: &Path) -> io::Result<String> {
         note(&self.0.read, path);
-        FileSystemOs::read_to_string(path)
+        let read = FileSystemOs::read_to_string(path);
+        self.0.judge(path, read.as_deref().map(str::as_bytes));
+        read
     }
 
     fn metadata(&self, path: &Path) -> io::Result<FileMetadata> {

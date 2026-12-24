@@ -118,35 +118,38 @@ pub fn reached_languages<'a>(
 }
 
 /// A file is parsed by the language whose scope covers it; a file no scope covers reads as
-/// nothing.
-///
-/// Only a file of an ending that some pack reads is `unparsed`. A campaign's scope may bring in any
-/// other (`.vue`, `.css`), which the pack its path routes to never said it could parse.
+/// nothing. What its pack says of it stands, also for a file of an ending the pack does not name,
+/// which a campaign's scope brought in: its facts are used where it parses.
 pub struct RoutingExtractor<'r, 'a> {
     routes: &'r [Route<'a>],
 }
 
 impl FactExtractor for RoutingExtractor<'_, '_> {
     fn read(&self, file: &str, text: &str) -> Extraction {
-        let Some(route) = route_for(self.routes, file) else {
-            return Extraction::default();
-        };
-        let read = route.language.extractor().read(file, text);
-        let extension = extname(file);
-        let is_source = || {
-            let mut languages = self.routes.iter().map(|one| one.language);
-            languages.any(|one| one.extensions().contains(&extension))
-        };
-        Extraction {
-            unparsed: read.unparsed && is_source(),
-            facts: read.facts,
-        }
+        route_for(self.routes, file).map_or_default(|route| {
+            let extractor = route.language.extractor();
+            extractor.read(file, text)
+        })
     }
 }
 
 /// One resolver per scope, behind one port that picks the scope by the importing file.
 pub struct RoutingResolver {
-    resolvers: Vec<(JsRegex, Box<dyn ModuleResolver>)>,
+    resolvers: Vec<ScopeResolver>,
+}
+
+struct ScopeResolver {
+    files: JsRegex,
+    language: String,
+    /// Of the pack's sources.
+    extensions: Vec<String>,
+    resolver: Box<dyn ModuleResolver>,
+}
+
+impl RoutingResolver {
+    fn scope_for(&self, file: &str) -> Option<&ScopeResolver> {
+        self.resolvers.iter().find(|one| one.files.test(file))
+    }
 }
 
 impl ModuleResolver for RoutingResolver {
@@ -155,12 +158,8 @@ impl ModuleResolver for RoutingResolver {
         from_file: &str,
         specifier: &str,
     ) -> Result<ResolvedTarget, ImportUnresolved> {
-        match self
-            .resolvers
-            .iter()
-            .find(|(files, _)| files.test(from_file))
-        {
-            Some((_, resolver)) => resolver.resolve(from_file, specifier),
+        match self.scope_for(from_file) {
+            Some(scope) => scope.resolver.resolve(from_file, specifier),
             None => Err(ImportUnresolved {
                 from_file: from_file.to_owned(),
                 specifier: specifier.to_owned(),
@@ -174,12 +173,29 @@ impl ModuleResolver for RoutingResolver {
         from_file: &str,
         stated: StatedTarget<'_>,
     ) -> Result<ResolvedTarget, String> {
-        self.resolvers
-            .iter()
-            .find(|(files, _)| files.test(from_file))
+        self.scope_for(from_file)
             .ok_or_else(|| "no resolve scope of the manifest covers the importing file".to_owned())?
-            .1
+            .resolver
             .stated_target(from_file, stated)
+    }
+
+    /// Every pack's, sorted. A source that the scopes leave out, or give to another pack, is not
+    /// among them: that is how a manifest says that goodbones is not to read it.
+    fn unparsed(&self) -> Vec<String> {
+        let mut found: Vec<String> = Vec::new();
+        for scope in &self.resolvers {
+            let is_left_out = |file: &String| {
+                scope.extensions.contains(&extname(file))
+                    && self
+                        .scope_for(file)
+                        .is_none_or(|own| own.language != scope.language)
+            };
+            let own = scope.resolver.unparsed();
+            found.extend(own.into_iter().filter(|file| !is_left_out(file)));
+        }
+        found.sort();
+        found.dedup();
+        found
     }
 }
 
@@ -374,6 +390,38 @@ impl<'a> LoadedPolicy<'a> {
         RoutingExtractor {
             routes: &self.routes,
         }
+    }
+
+    /// Whether some pack is to read the file: one that no scope covers has no facts, whatever is in
+    /// it.
+    pub fn reads(&self, file: &str) -> bool {
+        route_for(&self.routes, file).is_some()
+    }
+
+    /// The walked files of a loaded language's extensions (`collectFindings`'s `known` filter): a
+    /// root naming another file is walked, and counted by the reports, but evaluated by no family.
+    pub fn evaluated(&self, walked: &[String]) -> Vec<String> {
+        let is_known = |file: &&String| {
+            let extension = extname(file);
+            let mut languages = self.languages.iter();
+            languages.any(|language| language.extensions().contains(&extension))
+        };
+        walked.iter().filter(is_known).cloned().collect()
+    }
+
+    /// Every file that was to be read and could not be parsed, sorted and once each: of `files`,
+    /// whether or not a rule asked for the facts, and of what the packs read by themselves to
+    /// resolve with, which may be outside of every root.
+    pub fn unparsed_among(
+        &self,
+        files: &[String],
+        is_unparsed: impl Fn(&str) -> bool,
+    ) -> Vec<String> {
+        let of_files = files.iter().filter(|file| is_unparsed(file)).cloned();
+        let mut unparsed: Vec<String> = of_files.chain(self.resolver.unparsed()).collect();
+        unparsed.sort();
+        unparsed.dedup();
+        unparsed
     }
 
     /// The parts of the policy a report reads.
@@ -605,12 +653,28 @@ fn named_with_parser(name: &str, has_source: bool, from: &str, routes: &[Route<'
 }
 
 /// A rule that does not report its own probe enforces nothing, and is refused.
-fn every_probe_reported(config_path: &str, vacuous: &[String]) -> Result<(), LoadError> {
+fn every_probe_reported(
+    config_path: &str,
+    repo_root: &str,
+    vacuous: &[String],
+    routes: &[Route<'_>],
+) -> Result<(), LoadError> {
     if !vacuous.is_empty() {
+        let resolver = resolver_of(config_path, repo_root, routes);
+        let unparsed = resolver.map_or_default(|one| one.unparsed());
+        // A probe's source is read as if it stood in the tree, so the tree may be what is wrong.
+        let amiss = if unparsed.is_empty() {
+            String::new()
+        } else {
+            format!(
+                " goodbones could not parse {}, and a probe may be read otherwise for it: fix that first.",
+                unparsed.join(", ")
+            )
+        };
         return Err(refused(
             config_path,
             format!(
-                "these rules do not report their own probe, so they enforce nothing: {}. Fix the rule or its probe — a rule that cannot flag a violation it was written for is worse than no rule. A probe with a source snippet fails when the parser reads no site of that name out of it; `goodbones facts` shows what the parser reads.",
+                "these rules do not report their own probe, so they enforce nothing: {}. Fix the rule or its probe — a rule that cannot flag a violation it was written for is worse than no rule. A probe with a source snippet fails when the parser reads no site of that name out of it; `goodbones facts` shows what the parser reads.{amiss}",
                 vacuous.join(", ")
             ),
         ));
@@ -684,7 +748,12 @@ fn resolver_of(
             .language
             .make_resolver(repo_root, &route.scope)
             .map_err(|error| refused(config_path, error.to_string()))?;
-        resolvers.push((route.scope.files.clone(), resolver));
+        resolvers.push(ScopeResolver {
+            files: route.scope.files.clone(),
+            language: route.language.id().to_owned(),
+            extensions: route.language.extensions().to_vec(),
+            resolver,
+        });
     }
     Ok(RoutingResolver { resolvers })
 }
@@ -816,7 +885,7 @@ pub fn load_policy<'a>(input: &LoadPolicyInput<'_, 'a>) -> Result<LoadedPolicy<'
     vacuous.extend(graph_rules_failing_their_probe(&graph));
     vacuous.extend(extension_vacuous);
 
-    every_probe_reported(config_path, &vacuous)?;
+    every_probe_reported(config_path, input.repo_root, &vacuous, &routes)?;
 
     let resolver = resolver_of(config_path, input.repo_root, &routes)?;
     let ignore_unresolved = ignore_unresolved_of(&config)?;

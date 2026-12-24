@@ -145,6 +145,7 @@ fn over<T>(
             text_of: &|_| Rc::from(""),
             facts_of: &|file| Rc::new(policy.extractor().facts_of(file, "")),
             is_unparsed: &|_| false,
+            is_unsure: &|_| false,
             file_system: &file_system as &dyn FileSystem,
             collation: &Collation::root(),
         },

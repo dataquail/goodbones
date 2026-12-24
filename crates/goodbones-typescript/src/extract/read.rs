@@ -28,6 +28,7 @@ pub(crate) fn read_program(program: &Program<'_>, around: &Names) -> ReadFacts {
         member_sites: reader.member_sites,
         export_sites: export_sites_of(&program.body, around),
         unparsed: false,
+        unsure: false,
     }
 }
 

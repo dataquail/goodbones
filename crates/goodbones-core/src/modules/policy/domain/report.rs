@@ -345,7 +345,7 @@ pub struct SnapshotCampaign {
     /// `keep` or `remove`.
     pub on_complete: String,
     pub ledgered: bool,
-    /// The files that hold it (ADR 6): it needs what they say, and they could not be parsed.
+    /// The files that hold it (ADR 6): not all of them parsed, and what it counts may depend on it.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub unparsed: Vec<String>,
 }

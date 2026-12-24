@@ -45,7 +45,8 @@ fn source_types_of(file: &str) -> (SourceType, Option<SourceType>) {
 ///
 /// A component is `unparsed` when a script at its head is refused, whatever its others give. One
 /// that stands further on may be in a string or in an element (``{@html `<script>${code}</script>`}``),
-/// and a valid component is not to be called unread for it: a broken script there is not said.
+/// and a valid component is not to be called unread for it: a broken script there makes it `unsure`,
+/// and so does a tag that is no whole script's.
 pub fn read_text(file: &str, text: &str) -> ReadFacts {
     let read = |source: &str, around: &Names| {
         parsed(file, source, |parsed| ReadFacts {
@@ -57,10 +58,15 @@ pub fn read_text(file: &str, text: &str) -> ReadFacts {
     if !is_svelte_component(file) {
         return read(text, &Names::new());
     }
-    let Scripts { groups, unclosed } = script_candidates(text);
+    let Scripts {
+        groups,
+        unended,
+        loose,
+    } = script_candidates(text);
     let names = component_names(file, text, &groups);
     let mut facts = ReadFacts {
-        unparsed: unclosed,
+        unparsed: unended,
+        unsure: loose,
         ..ReadFacts::default()
     };
     for group in groups {
@@ -69,10 +75,21 @@ pub fn read_text(file: &str, text: &str) -> ReadFacts {
         let mut seen = HashSet::new();
         let shared = group.len() > 1;
 
-        for Candidate { body, own, .. } in group {
+        let mut is_told = false;
+        let mut refused = false;
+
+        for Candidate {
+            body,
+            data,
+            own,
+            guess,
+        } in group
+        {
             let start = body.start;
             let found = read(text.get(body).unwrap_or_default(), &names).moved(start);
             facts.unparsed |= own && found.unparsed;
+            is_told |= own;
+            refused |= found.unparsed && !data && !guess;
             let keys: Vec<String> = if shared {
                 found.keys().collect()
             } else {
@@ -81,6 +98,8 @@ pub fn read_text(file: &str, text: &str) -> ReadFacts {
             facts.add(found, &seen);
             seen.extend(keys);
         }
+        // Where one is the component's own, the others that end with it are text inside of it.
+        facts.unsure |= refused && !is_told;
     }
     facts
 }
@@ -110,20 +129,32 @@ fn component_names(file: &str, text: &str, groups: &[Vec<Candidate>]) -> Names {
 /// Whether a text parses. One that does not reads as a file with no facts, which is also what an
 /// empty file reads as: a host that keeps a file's last facts while it is typed in asks here. A
 /// Svelte component does when each closing tag ends a script that does, or one whose tag says that
-/// it holds data. That is stricter than [`ReadFacts::unparsed`], and refuses some valid components:
-/// the cost here is only that older facts are kept.
+/// it holds data, and whatever starts at its head ends. That is stricter than
+/// [`ReadFacts::unparsed`], and refuses some valid components: the cost here is only that older facts
+/// are kept.
 pub fn parses(file: &str, text: &str) -> bool {
     let reads = |source: &str| parsed(file, source, |parsed| !parsed.fatal_error);
 
     if !is_svelte_component(file) {
         return reads(text);
     }
-    script_candidates(text).groups.into_iter().all(|group| {
-        group.iter().all(|one| one.data)
-            || group
-                .into_iter()
-                .any(|one| reads(text.get(one.body).unwrap_or_default()))
-    })
+    let Scripts {
+        groups, unended, ..
+    } = script_candidates(text);
+    !unended
+        && groups.into_iter().all(|group| {
+            let mut code = group.iter().filter(|one| !one.data).peekable();
+            let has_own = group.iter().any(|one| one.own);
+            let mut is_read =
+                |one: &Candidate| reads(text.get(one.body.clone()).unwrap_or_default());
+            // What stands inside of the component's own script does not stand for it.
+            code.peek().is_none()
+                || if has_own {
+                    code.filter(|one| one.own).all(is_read)
+                } else {
+                    group.iter().any(&mut is_read)
+                }
+        })
 }
 
 fn parsed<T>(file: &str, source: &str, read: impl Fn(&ParserReturn<'_>) -> T) -> T {
@@ -210,6 +241,7 @@ impl FactExtractor for TypescriptFactExtractor {
         Extraction {
             facts: source_facts_of(file, &read),
             unparsed: read.unparsed,
+            unsure: read.unsure,
         }
     }
 }

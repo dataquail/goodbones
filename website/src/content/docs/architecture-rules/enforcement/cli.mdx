@@ -149,25 +149,29 @@ A file goodbones cannot parse says nothing about what it imports, declares, call
 rule can judge that. `check` names the file and fails:
 
 ```
-goodbones could not parse 1 file, so no rule saw what is imported, declared, called or exported there. Fix what does not parse, or leave out of `resolve.scopes` what goodbones is not to read:
+goodbones could not parse 1 file, so no rule saw what is there, and an import that leads through it may be resolved wrongly. Fix what does not parse, or leave out of `resolve.scopes` a source that goodbones is not to read:
   src/billing/invoice.ts
 ```
 
 Until it parses, nothing that is missing from it counts as fixed: no baseline entry is stale,
-[`baseline`](#baseline) writes nothing, and a campaign that needs what is in the file
+[`baseline`](#baseline) writes nothing, and every campaign that reads what is in source files
 [is held](/goodbones/campaigns/running/ledger/#when-a-source-file-does-not-parse).
+
+The list also has what goodbones reads to resolve imports, even outside the roots you gave: a Rust module
+that declares others, a `Cargo.toml`, a `package.json` or a `tsconfig.json`.
 
 The file may be valid code in a dialect goodbones does not read: Flow with JSX, a
 `<script lang="coffee">`, or Rust that only an edition before 2021 accepts. Leave such a file out of every
 [`resolve.scopes`](/goodbones/architecture-rules/enforcement/resolution/) pattern. Only its place and
-its name are judged then.
+its name are judged then, and an import that leads through it may resolve elsewhere without a word.
 
 A file can also be handed to the wrong language: `files: ""` for Rust takes in a `.js` file as well, and
 the Rust pack cannot parse it. Put a scope for its own language before that one.
 
-In a Svelte component, only the scripts it begins with are held to this. One that stands behind
-markup, `<svelte:options>` or `<style>` may be data and not code, so nothing says when it does not
-parse.
+In a Svelte component, this is so for the scripts it begins with; comments and `<svelte:options>` may
+stand before them. One behind markup, `<style>` or text may be data and not code, so `check` doesn't
+report it. Nothing is lost for that: if a baseline or ledger entry of the component can't be found,
+`baseline` and the campaign [stop and name it](/goodbones/campaigns/running/ledger/#a-svelte-script-that-may-be-data).
 
 ## `test`
 
@@ -200,7 +204,7 @@ goodbones baseline [roots…]
 
 Rewrites the file named by the manifest's `baseline` key from every current violation. Exits `1` if
 the manifest declares no `baseline`, or if a file [does not parse](#files-that-do-not-parse), since
-the entries of that file would be dropped. See [Adoption](/goodbones/architecture-rules/enforcement/adoption/).
+entries would be dropped. See [Adoption](/goodbones/architecture-rules/enforcement/adoption/).
 
 ## `coverage`
 

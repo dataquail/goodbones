@@ -806,18 +806,19 @@ pub fn root_of<'s>(sector: &'s Sector, file: &str) -> &'s str {
         .map_or("", String::as_str)
 }
 
+/// A file as a ledger names it: relative to its sector's root.
+pub fn relative_to<'f>(file: &'f str, root: &str) -> &'f str {
+    if root.is_empty() {
+        return file;
+    }
+    file.get(root.len() + 1..)
+        .filter(|stripped| !stripped.is_empty())
+        .unwrap_or(file)
+}
+
 /// `entryOf`: a hit's ledger entry, relative to the sector's root.
 pub fn entry_of(violation: &Violation, root: &str) -> String {
-    let stripped = if root.is_empty() {
-        violation.file.as_str()
-    } else {
-        violation.file.get(root.len() + 1..).unwrap_or("")
-    };
-    let relative = if stripped.is_empty() {
-        violation.file.as_str()
-    } else {
-        stripped
-    };
+    let relative = relative_to(&violation.file, root);
     match &violation.subject {
         None => relative.to_owned(),
         Some(subject) => format!("{relative}#{subject}"),

@@ -252,7 +252,7 @@ describe("Detail", () => {
       { ...campaign, unparsed: ["svc/adapters/pg.go"] },
     );
 
-    expect(text).toContain("goodbones could not parse what this campaign needs to read.");
+    expect(text).toContain("goodbones could not parse all of these files");
     expect(text).toContain("svc/adapters/pg.go");
     expect(show(null, { kind: "campaign" })).not.toContain("could not parse");
   });

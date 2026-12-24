@@ -3429,7 +3429,7 @@
           "check"
         ],
         "status": 1,
-        "stdout": "\n3 files, 0 violations\n\ngoodbones could not parse 1 file, so no rule saw what is imported, declared, called or exported there. Fix what does not parse, or leave out of `resolve.scopes` what goodbones is not to read:\n  packages/a/old.ts\n\ncampaign by-export is held: it needs what is in 1 file goodbones could not parse, so it was not compared with its ledgers. Fix what does not parse, or leave out of `resolve.scopes` what goodbones is not to read:\n  packages/a/old.ts\n\ncampaign by-report is held: it needs what is in 1 file goodbones could not parse, so it was not compared with its ledgers. Fix what does not parse, or leave out of `resolve.scopes` what goodbones is not to read:\n  packages/a/old.ts\n",
+        "stdout": "\n3 files, 0 violations\n\ngoodbones could not parse 1 file, so no rule saw what is there, and an import that leads through it may be resolved wrongly. Fix what does not parse, or leave out of `resolve.scopes` a source that goodbones is not to read:\n  packages/a/old.ts\n\ncampaign by-export is held: what it counts may depend on what goodbones could not parse, so it was not compared with its ledgers.\nFix what does not parse, or leave out of `resolve.scopes` a source that goodbones is not to read:\n  packages/a/old.ts\n\ncampaign by-report is held: what it counts may depend on what goodbones could not parse, so it was not compared with its ledgers.\nFix what does not parse, or leave out of `resolve.scopes` a source that goodbones is not to read:\n  packages/a/old.ts\n",
         "stderr": "\nfiles could not be parsed\n",
         "wrote": {}
       },
@@ -3450,7 +3450,7 @@
           "conformance"
         ],
         "status": 0,
-        "stdout": "3 files under packages, against architecture.yaml\n\ncoverage\n  imports        0/3    0%\n  structure      0/3    0%\n  members        0/3    0%\n  surface        0/3    0%\n  graph          0/3    0%\n\nresidue: 3 files no family reaches, 1 folder wholly\n  packages/\n\nvacant: 0 nodes select no file\n\nviolations: 0 reportables, 3 carried by the baseline or a ledger\n\nunparsed: 1 file goodbones could not parse, and measured without what is there\n  packages/a/old.ts\n\nslack: 0 allowances nothing imports through\n\ncampaigns: 3 campaigns\n  by-path    0%      1 left\n    old    0%      1 left  0 cleared  0 conceded\n  by-export    0%      3 left\n    held: it needs what is in 1 file goodbones could not parse, so its numbers are not whole and no ledger of it is written:\n      packages/a/old.ts\n    phases: out 2 → ran (attested) 0\n    legacy    0%      3 left  0 cleared  0 conceded\n  by-report    0%      1 left\n    held: it needs what is in 1 file goodbones could not parse, so its numbers are not whole and no ledger of it is written:\n      packages/a/old.ts\n    warned    0%      1 left  0 cleared  0 conceded\n\ncycles: 0\nbaseline: 0 entries\nadoption: 0 unrestricted tiers, 0 partial tiers\n",
+        "stdout": "3 files under packages, against architecture.yaml\n\ncoverage\n  imports        0/3    0%\n  structure      0/3    0%\n  members        0/3    0%\n  surface        0/3    0%\n  graph          0/3    0%\n\nresidue: 3 files no family reaches, 1 folder wholly\n  packages/\n\nvacant: 0 nodes select no file\n\nviolations: 0 reportables, 3 carried by the baseline or a ledger\n\nunparsed: 1 file goodbones could not parse, and measured without what is there\n  packages/a/old.ts\n\nslack: 0 allowances nothing imports through\n\ncampaigns: 3 campaigns\n  by-path    0%      1 left\n    old    0%      1 left  0 cleared  0 conceded\n  by-export    0%      3 left\n    held: goodbones could not parse everything in 1 file, and what it counts may depend on that, so its numbers are not whole and no ledger of it is written:\n      packages/a/old.ts\n    phases: out 2 → ran (attested) 0\n    legacy    0%      3 left  0 cleared  0 conceded\n  by-report    0%      1 left\n    held: goodbones could not parse everything in 1 file, and what it counts may depend on that, so its numbers are not whole and no ledger of it is written:\n      packages/a/old.ts\n    warned    0%      1 left  0 cleared  0 conceded\n\ncycles: 0\nbaseline: 0 entries\nadoption: 0 unrestricted tiers, 0 partial tiers\n",
         "stderr": "",
         "wrote": {}
       },
@@ -3462,7 +3462,7 @@
         ],
         "status": 1,
         "stdout": "",
-        "stderr": "\ncampaign by-export is held, so nothing was written: goodbones could not parse packages/a/old.ts, and what the campaign counts depends on what is there. Fix what does not parse, or leave out of `resolve.scopes` what goodbones is not to read.\n",
+        "stderr": "\ncampaign by-export is held, so nothing was written: goodbones could not parse packages/a/old.ts, and what the campaign counts may depend on what is there. Fix what does not parse, or leave out of `resolve.scopes` a source that goodbones is not to read.\n",
         "wrote": {}
       },
       {
@@ -3486,7 +3486,7 @@
         ],
         "status": 1,
         "stdout": "",
-        "stderr": "\ncampaign by-export is held, so nothing was written: goodbones could not parse packages/a/old.ts, and what the campaign counts depends on what is there. Fix what does not parse, or leave out of `resolve.scopes` what goodbones is not to read.\n",
+        "stderr": "\ncampaign by-export is held, so nothing was written: goodbones could not parse packages/a/old.ts, and what the campaign counts may depend on what is there. Fix what does not parse, or leave out of `resolve.scopes` a source that goodbones is not to read.\n",
         "wrote": {}
       },
       {
@@ -3498,7 +3498,7 @@
         ],
         "status": 1,
         "stdout": "",
-        "stderr": "\ncampaign by-report is held, so nothing was written: goodbones could not parse packages/a/old.ts, and what the campaign counts depends on what is there. Fix what does not parse, or leave out of `resolve.scopes` what goodbones is not to read.\n",
+        "stderr": "\ncampaign by-report is held, so nothing was written: goodbones could not parse packages/a/old.ts, and what the campaign counts may depend on what is there. Fix what does not parse, or leave out of `resolve.scopes` a source that goodbones is not to read.\n",
         "wrote": {}
       },
       {
@@ -3514,7 +3514,7 @@
         ],
         "status": 1,
         "stdout": "",
-        "stderr": "\ncampaign by-export is held, so nothing was written: goodbones could not parse packages/a/old.ts, and what the campaign counts depends on what is there. Fix what does not parse, or leave out of `resolve.scopes` what goodbones is not to read.\n",
+        "stderr": "\ncampaign by-export is held, so nothing was written: goodbones could not parse packages/a/old.ts, and what the campaign counts may depend on what is there. Fix what does not parse, or leave out of `resolve.scopes` a source that goodbones is not to read.\n",
         "wrote": {}
       },
       {
@@ -3533,7 +3533,7 @@
         ],
         "status": 1,
         "stdout": "",
-        "stderr": "\ncampaign by-export is held, so nothing was written: goodbones could not parse packages/a/old.ts, and what the campaign counts depends on what is there. Fix what does not parse, or leave out of `resolve.scopes` what goodbones is not to read.\n",
+        "stderr": "\ncampaign by-export is held, so nothing was written: goodbones could not parse packages/a/old.ts, and what the campaign counts may depend on what is there. Fix what does not parse, or leave out of `resolve.scopes` a source that goodbones is not to read.\n",
         "wrote": {}
       },
       {
@@ -3550,7 +3550,7 @@
         ],
         "status": 1,
         "stdout": "",
-        "stderr": "\ncampaign by-export is held, so nothing was written: goodbones could not parse packages/a/old.ts, and what the campaign counts depends on what is there. Fix what does not parse, or leave out of `resolve.scopes` what goodbones is not to read.\n",
+        "stderr": "\ncampaign by-export is held, so nothing was written: goodbones could not parse packages/a/old.ts, and what the campaign counts may depend on what is there. Fix what does not parse, or leave out of `resolve.scopes` a source that goodbones is not to read.\n",
         "wrote": {}
       },
       {
@@ -3560,7 +3560,7 @@
           "status"
         ],
         "status": 0,
-        "stdout": "3 campaigns under packages\n\n  by-path    0%      1 left\n    old    0%      1 left  0 cleared  0 conceded\n  by-export    0%      3 left\n    held: it needs what is in 1 file goodbones could not parse, so its numbers are not whole and no ledger of it is written:\n      packages/a/old.ts\n    phases: out 2 → ran (attested) 0\n    legacy    0%      3 left  0 cleared  0 conceded\n  by-report    0%      1 left\n    held: it needs what is in 1 file goodbones could not parse, so its numbers are not whole and no ledger of it is written:\n      packages/a/old.ts\n    warned    0%      1 left  0 cleared  0 conceded\n\n  goodbones campaigns status --changed [--base <ref>] [--json]   # what a diff touches, and what to do\n  goodbones campaigns status --sector <sector> [--json]          # where one sector stands, and what holds it\n  goodbones objectives clear [<campaign>[/<objective>]]        # reconcile the ledgers with the code\n  goodbones objectives concede <campaign>[/<objective>] --reason \"<why>\"   # record why a count may rise\n  goodbones campaigns attest <sector> <phase> --reason \"<why>\" [--evidence <url>]\n  goodbones campaigns note <sector> \"<text>\"\n  goodbones campaigns history [<campaign>] [--since <ref>]\n",
+        "stdout": "3 campaigns under packages\n\n  by-path    0%      1 left\n    old    0%      1 left  0 cleared  0 conceded\n  by-export    0%      3 left\n    held: goodbones could not parse everything in 1 file, and what it counts may depend on that, so its numbers are not whole and no ledger of it is written:\n      packages/a/old.ts\n    phases: out 2 → ran (attested) 0\n    legacy    0%      3 left  0 cleared  0 conceded\n  by-report    0%      1 left\n    held: goodbones could not parse everything in 1 file, and what it counts may depend on that, so its numbers are not whole and no ledger of it is written:\n      packages/a/old.ts\n    warned    0%      1 left  0 cleared  0 conceded\n\n  goodbones campaigns status --changed [--base <ref>] [--json]   # what a diff touches, and what to do\n  goodbones campaigns status --sector <sector> [--json]          # where one sector stands, and what holds it\n  goodbones objectives clear [<campaign>[/<objective>]]        # reconcile the ledgers with the code\n  goodbones objectives concede <campaign>[/<objective>] --reason \"<why>\"   # record why a count may rise\n  goodbones campaigns attest <sector> <phase> --reason \"<why>\" [--evidence <url>]\n  goodbones campaigns note <sector> \"<text>\"\n  goodbones campaigns history [<campaign>] [--since <ref>]\n",
         "stderr": "",
         "wrote": {}
       },
@@ -3585,7 +3585,7 @@
           "packages/a"
         ],
         "status": 0,
-        "stdout": "by-export · packages/a — phase out (1 of 2), reached out since 2026-09-01\n  held: it needs what is in 1 file goodbones could not parse, so its numbers are not whole and no ledger of it is written:\n    packages/a/old.ts\n  toward the next phase: legacy 1\n  legacy — 1 holdout in window: h\n    packages/a/b.ts  legacyB\n",
+        "stdout": "by-export · packages/a — phase out (1 of 2), reached out since 2026-09-01\n  held: goodbones could not parse everything in 1 file, and what it counts may depend on that, so its numbers are not whole and no ledger of it is written:\n    packages/a/old.ts\n  toward the next phase: legacy 1\n  legacy — 1 holdout in window: h\n    packages/a/b.ts  legacyB\n",
         "stderr": "",
         "wrote": {}
       },
@@ -3598,7 +3598,7 @@
         ],
         "status": 1,
         "stdout": "",
-        "stderr": "\ncampaign by-export is held, so nothing was written: goodbones could not parse packages/a/old.ts, and what the campaign counts depends on what is there. Fix what does not parse, or leave out of `resolve.scopes` what goodbones is not to read.\n",
+        "stderr": "\ncampaign by-export is held, so nothing was written: goodbones could not parse packages/a/old.ts, and what the campaign counts may depend on what is there. Fix what does not parse, or leave out of `resolve.scopes` a source that goodbones is not to read.\n",
         "wrote": {}
       },
       {
@@ -3614,7 +3614,7 @@
         ],
         "status": 1,
         "stdout": "",
-        "stderr": "\ncampaign by-export is held, so nothing was written: goodbones could not parse packages/a/old.ts, and what the campaign counts depends on what is there. Fix what does not parse, or leave out of `resolve.scopes` what goodbones is not to read.\n",
+        "stderr": "\ncampaign by-export is held, so nothing was written: goodbones could not parse packages/a/old.ts, and what the campaign counts may depend on what is there. Fix what does not parse, or leave out of `resolve.scopes` a source that goodbones is not to read.\n",
         "wrote": {}
       },
       {
@@ -3624,7 +3624,7 @@
           "packages/a/old.ts"
         ],
         "status": 0,
-        "stdout": "packages/a/old.ts\n\n  may import: anything (no tier above this file states an allowlist)\n\n  may not import:\n    (nothing beyond the allowlist above)\n\n  lives in: a folder no rule governs\n\n  campaigns:\n    campaign/by-path: sector scope\n      in window: old ✗\n      nearest holdouts in this file:\n        old\n      campaign/by-path/old — h. (file; fires here)\n          ✓ path /old/\n    campaign/by-export: sector packages/a — phase out (1 of 2), reached out\n      held: it needs what is in 1 file goodbones could not parse, so its numbers are not whole and no ledger of it is written:\n        packages/a/old.ts\n      in window: legacy\n      campaign/by-export/legacy — h. (declaration; no hit)\n          ✗ exports /^legacy[^/]*$/ (0)\n    campaign/by-report: sector scope\n      held: it needs what is in 1 file goodbones could not parse, so its numbers are not whole and no ledger of it is written:\n        packages/a/old.ts\n      in window: warned\n      campaign/by-report/warned — h. (declaration; fires here)\n          ✓ report tsc file lint.txt (1)\n",
+        "stdout": "packages/a/old.ts\n\n  may import: anything (no tier above this file states an allowlist)\n\n  may not import:\n    (nothing beyond the allowlist above)\n\n  lives in: a folder no rule governs\n\n  campaigns:\n    campaign/by-path: sector scope\n      in window: old ✗\n      nearest holdouts in this file:\n        old\n      campaign/by-path/old — h. (file; fires here)\n          ✓ path /old/\n    campaign/by-export: sector packages/a — phase out (1 of 2), reached out\n      held: goodbones could not parse everything in 1 file, and what it counts may depend on that, so its numbers are not whole and no ledger of it is written:\n        packages/a/old.ts\n      in window: legacy\n      campaign/by-export/legacy — h. (declaration; no hit)\n          ✗ exports /^legacy[^/]*$/ (0)\n    campaign/by-report: sector scope\n      held: goodbones could not parse everything in 1 file, and what it counts may depend on that, so its numbers are not whole and no ledger of it is written:\n        packages/a/old.ts\n      in window: warned\n      campaign/by-report/warned — h. (declaration; fires here)\n          ✓ report tsc file lint.txt (1)\n",
         "stderr": "",
         "wrote": {}
       },

@@ -33,6 +33,8 @@ pub struct Readers<'e> {
     pub facts_of: &'e dyn Fn(&str) -> Rc<SourceFacts>,
     /// Whether those facts lack what the file says, its pack having failed to parse it.
     pub is_unparsed: &'e dyn Fn(&str) -> bool,
+    /// Whether they may lack it: a part of the file that may be source was refused.
+    pub is_unsure: &'e dyn Fn(&str) -> bool,
     pub file_system: &'e dyn FileSystem,
     /// The order `localeCompare` sorts by in this process's locale.
     pub collation: &'e Collation,

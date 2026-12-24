@@ -9400,7 +9400,7 @@
         "shared": false,
         "phase": 0,
         "phaseId": null,
-        "done": true,
+        "done": false,
         "reached": null,
         "since": null,
         "roots": [

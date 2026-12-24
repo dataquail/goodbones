@@ -5,7 +5,9 @@ use goodbones_core::modules::baseline::domain::ports::BaselineRepository;
 use goodbones_core::modules::baseline::use_cases::write_baseline::{
     WriteBaselineError, write_baseline_use_case as write,
 };
+use goodbones_core::modules::policy::load::LoadedPolicy;
 use goodbones_core::modules::policy::use_cases::collect_findings::CollectOptions;
+use goodbones_core::modules::policy::use_cases::evaluate_tree::{Evaluated, FactsCache};
 
 use crate::domain::CliFailure;
 use crate::evaluation::Tree;
@@ -15,6 +17,30 @@ use crate::evaluation::Tree;
 pub(crate) struct Written {
     pub entries: usize,
     pub path: String,
+}
+
+/// The entries of the baseline there is that are about an unsure file and no longer fire.
+fn missed_in(
+    baselines: &dyn BaselineRepository,
+    at: &str,
+    tree: &Evaluated,
+    cache: &FactsCache<'_, '_>,
+    policy: &LoadedPolicy<'_>,
+) -> Vec<String> {
+    let Ok(baseline) = baselines.find_one(at) else {
+        return Vec::new();
+    };
+    let mut stale = baseline.stale_entries_of(&tree.findings.violations);
+    if !stale.is_empty() {
+        let about: Vec<String> = policy
+            .evaluated(&tree.files)
+            .iter()
+            .filter(|file| cache.is_unsure(file))
+            .map(|file| format!("|{file}|"))
+            .collect();
+        stale.retain(|entry| about.iter().any(|one| entry.contains(one)));
+    }
+    stale
 }
 
 pub(crate) fn write_baseline_use_case(
@@ -28,13 +54,22 @@ pub(crate) fn write_baseline_use_case(
             WriteBaselineError::NoBaselinePath.to_string(),
         ));
     };
-    let found = tree.findings(config_path, &tree.facts(), CollectOptions::default())?;
+    let cache = tree.facts();
+    let found = tree.findings(config_path, &cache, CollectOptions::default())?;
     // The entries of a file that was not parsed do not fire, and would be dropped as fixed.
     let unparsed = &found.tree.findings.unparsed;
     if !unparsed.is_empty() {
         return Err(CliFailure::new(format!(
-            "the baseline was not written: goodbones could not parse {}, so what fires there is not known. Fix what does not parse, or leave out of `resolve.scopes` what goodbones is not to read.",
+            "the baseline was not written: goodbones could not parse {}, so what fires there is not known. Fix what does not parse, or leave out of `resolve.scopes` a source that goodbones is not to read.",
             unparsed.join(", ")
+        )));
+    }
+    // Nor what no longer fires in a component where a script was refused that may be its own.
+    let missed = missed_in(baselines, &at, &found.tree, &cache, policy);
+    if !missed.is_empty() {
+        return Err(CliFailure::new(format!(
+            "the baseline was not written: a script or its tag was refused that may be the component's own, and entries of the baseline no longer fire there: {}. Fix the script. If the component is valid as it is and they are gone for good, take them out of the baseline by hand.",
+            missed.join(", ")
         )));
     }
     let baseline = write(baselines, Some(&at), &found.tree.findings.violations)

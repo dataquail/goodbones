@@ -277,6 +277,10 @@ pub struct WorkspaceIndex {
     /// What a `Cargo.toml` says that the index could not take in (a member that does not parse,
     /// a dependency of no shape it knows): the manifest, and why.
     pub unread: Vec<(String, String)>,
+    /// The sources and the manifests read for the index that could not be read or parsed, sorted.
+    /// The modules one declares and the crates one names are missing from it, and a path through
+    /// them ends early.
+    pub unparsed: Vec<String>,
     /// The level `[workspace.lints.rust]` sets `unsafe_code` to.
     pub unsafe_code: Option<String>,
 }

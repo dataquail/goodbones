@@ -317,7 +317,7 @@ impl CompiledObjective {
     }
 
     /// Whether what it finds may be another where a file is not parsed.
-    fn reads_a_parse(&self) -> bool {
+    pub fn reads_a_parse(&self) -> bool {
         // A measure counts a report's diagnostics, wherever each is anchored.
         let measured = self.measure_detectors();
         let in_sector = match &self.sector {
@@ -409,7 +409,12 @@ impl CompiledCampaign {
     /// Whether a file that is not parsed holds the campaign (ADR 6): some objective, or what
     /// births its sectors, may find something else in it.
     pub fn reads_a_parse(&self) -> bool {
-        let by_match = match &self.perimeter {
+        self.births_by_a_parse() || self.objectives.iter().any(CompiledObjective::reads_a_parse)
+    }
+
+    /// Whether its sectors are born by what a file says.
+    pub fn births_by_a_parse(&self) -> bool {
+        match &self.perimeter {
             Some(CompiledPerimeter::Match { detect, unit, .. }) => detect.reads_a_parse(*unit),
             Some(
                 CompiledPerimeter::File
@@ -418,8 +423,7 @@ impl CompiledCampaign {
                 | CompiledPerimeter::Marker { .. },
             )
             | None => false,
-        };
-        by_match || self.objectives.iter().any(CompiledObjective::reads_a_parse)
+        }
     }
 }
 

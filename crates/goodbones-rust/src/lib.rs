@@ -142,6 +142,7 @@ pub fn extraction_of(read: &ReadFacts) -> Extraction {
     Extraction {
         facts: source_facts_of(read),
         unparsed: read.unparsed,
+        unsure: false,
     }
 }
 

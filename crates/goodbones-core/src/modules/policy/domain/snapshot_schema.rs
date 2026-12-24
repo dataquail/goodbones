@@ -727,7 +727,7 @@ fn campaign() -> Schema {
             described("Whether every objective has a ledger.", Schema::Boolean),
         ),
         unparsed_files(
-            "The files that hold the campaign: it needs what they say, and they could not be parsed. Its numbers leave them out, and no ledger of it is written until they are read. Absent when there are none.",
+            "The files that hold the campaign: goodbones could not parse everything in them, and what the campaign counts may depend on that. Its numbers may be wrong, and no ledger of it is written meanwhile. Absent when there are none.",
         ),
     ])
 }

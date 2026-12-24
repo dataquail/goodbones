@@ -45,7 +45,8 @@ fn texts_of(host: &Host<'_>, files: &[String]) -> Result<Vec<ManifestText>, CliF
 }
 
 /// What the working tree owes against `HEAD`, or nothing where git does not answer: a repository
-/// with no commit, or none at all.
+/// with no commit, or none at all. A campaign that is held has no verdict, and its card says why.
+/// The others are judged without it.
 fn nudge_of(
     host: &Host<'_>,
     family: &CampaignPolicy,
@@ -57,6 +58,11 @@ fn nudge_of(
     }
     let diff = host.git.diff(None).ok()?;
     let ledgers = ledgers(host, &family.ledger_dir);
+    let judged: Vec<CampaignEvaluation<'_>> = evaluations
+        .iter()
+        .filter(|one| one.unparsed.is_empty())
+        .cloned()
+        .collect();
     nudge_changes_use_case(NudgeInput {
         family,
         repositories: ledgers.repositories(),
@@ -65,7 +71,7 @@ fn nudge_of(
             git: host.git,
             ledger_dir: &family.ledger_dir,
         },
-        evaluations,
+        evaluations: &judged,
         diff: &diff,
         base: None,
         head_tree: None,

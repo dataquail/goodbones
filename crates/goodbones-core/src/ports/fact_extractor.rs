@@ -9,6 +9,10 @@ pub struct Extraction {
     /// The pack could not parse the text, or a part of it that is certainly source. The facts lack
     /// what it says, so nothing may be concluded from what they do not hold (ADR 6).
     pub unparsed: bool,
+    /// A part of the text that may be source, and may as well be none, was refused. The file is not
+    /// `unparsed` for it, since it may be valid. Only what it was once known to hold is not to be
+    /// called gone.
+    pub unsure: bool,
 }
 
 /// `file` is the repo-relative path the facts are attributed to; it also decides the grammar.

@@ -65,6 +65,8 @@ pub struct ReadFacts {
     /// The text was refused by every parse it is given, or a script of a component was that is
     /// certainly the component's own.
     pub unparsed: bool,
+    /// A script of a component was refused, or lacks a tag, that may be its own or none at all.
+    pub unsure: bool,
 }
 
 /// What a fact is known again by: its kind, its place and its name. What it is said to declare is

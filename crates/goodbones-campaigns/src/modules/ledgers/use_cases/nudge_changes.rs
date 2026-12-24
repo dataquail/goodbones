@@ -528,6 +528,43 @@ impl<'n> Campaign<'n> {
         out
     }
 
+    /// What the working tree's ledgers carry for a sector and HEAD's do not, whether or not a
+    /// concession says so: a holdout that is there, or a recorded value that is worse.
+    fn unsaid_growth(&self, judged: &Judged<'_>, head: &CampaignLedgers) -> Vec<String> {
+        let (rule, name) = (self.rule, judged.name);
+        let mut found = Vec::new();
+        for objective in self.objectives(&judged.dimensions) {
+            let id = &objective.id;
+            if objective.measure.is_some() {
+                let recorded = |side: &CampaignLedgers| {
+                    let ledger = side.measure_ledger_of(rule, objective)?;
+                    ledger.sectors.get(name).map(|own| own.recorded)
+                };
+                if let (Some(was), Some(now)) = (recorded(head), recorded(self.ledgers()))
+                    && MeasureLedger::bound_for(&objective.direction, was, 0.0).breaches(now)
+                {
+                    found.push(format!("{id}: {} → {}", js_number(was), js_number(now)));
+                }
+                continue;
+            }
+            let hits = self.evaluation.hits.iter();
+            let entries: Vec<String> = hits
+                .filter(|hit| hit.sector == name && hit.objective == *id)
+                .map(|hit| hit.entry.clone())
+                .collect();
+            let Some(ledger) = self.ledgers().ledger_of(rule, objective) else {
+                continue;
+            };
+            let carried = ledger.reconcile(name, &entries, objective.unit).ledgered;
+            let new = head.ledger_of(rule, objective).map_or_else(
+                || carried.clone(),
+                |one| one.reconcile(name, &carried, objective.unit).unrecorded,
+            );
+            found.extend(new.iter().map(|entry| format!("{id}: {entry}")));
+        }
+        found
+    }
+
     /// One judgement, and the verdict and the direction are both read off it. A holdout dimension
     /// goes back by any rise past what it is held to; a scalar by its tolerance, where no record
     /// covers the rise. Only the holdouts are paid down: a scalar has none to touch.
@@ -834,6 +871,13 @@ impl<'n> Campaign<'n> {
         if let Some(head) = self.head().filter(|_| self.base.is_none()) {
             let own = head_concessions_of(self.ledgers(), &head.ledgers, rule, name);
             changes.conceded.extend(own);
+            // Where a base tree was asked for and not all read, it cannot say what the diff wrote
+            // into a ledger with no concession. HEAD's ledgers can.
+            if self.input.base.is_some() {
+                let unsaid = self.unsaid_growth(judged, &head.ledgers);
+                changes.conceded.extend(unsaid);
+                changes.conceded = sorted_unique(std::mem::take(&mut changes.conceded));
+            }
         }
         let Judgement {
             ask,

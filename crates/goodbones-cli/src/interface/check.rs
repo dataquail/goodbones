@@ -156,7 +156,7 @@ pub(crate) fn render_text(checked: &Checked) -> String {
     if !report.unparsed.is_empty() {
         out.push(String::new());
         out.push(format!(
-            "goodbones could not parse {}, so no rule saw what is imported, declared, called or exported there. Fix what does not parse, or leave out of `resolve.scopes` what goodbones is not to read:",
+            "goodbones could not parse {}, so no rule saw what is there, and an import that leads through it may be resolved wrongly. Fix what does not parse, or leave out of `resolve.scopes` a source that goodbones is not to read:",
             count_s(report.unparsed.len(), "file")
         ));
         out.extend(report.unparsed.iter().map(|file| format!("  {file}")));

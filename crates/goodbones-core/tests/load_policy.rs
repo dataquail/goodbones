@@ -168,17 +168,19 @@ fn resolves_through_the_scopes_language_and_refuses_a_file_no_scope_covers() {
 }
 
 #[test]
-fn only_a_file_some_loaded_language_reads_is_unparsed() {
+fn a_file_is_unparsed_when_the_pack_its_scope_names_says_so() {
     let language = go(FactExtractorFake::new().refusing("broken"));
     let languages: Vec<&dyn Language> = vec![&language];
     let policy = load(&manifest("[]", ""), &languages).unwrap();
     let unparsed = |file: &str, text: &str| policy.extractor().read(file, text).unparsed;
     assert!(unparsed("svc/main.go", "broken"));
     assert!(!unparsed("svc/main.go", "whole"));
-    // The pack its path routes to never said it reads this ending.
-    assert!(!unparsed("svc/page.vue", "broken"));
+    // A campaign may have brought it in, and used its facts while it was whole.
+    assert!(unparsed("svc/page.vue", "broken"));
+    assert!(!unparsed("svc/page.vue", "whole"));
     // No scope covers it, so nobody was asked to parse it.
     assert!(!unparsed("web/main.go", "broken"));
+    assert!(!policy.reads("web/main.go"));
 }
 
 const PORT_RULE: &str = r#"[{ message: "m", subject: members, in: Repo, allow: [FindMany], probe: { source: "type Repo interface { FindOne() }", name: FindOne } }]"#;

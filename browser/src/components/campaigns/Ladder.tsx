@@ -58,6 +58,10 @@ export const columnOfSector = (
 
   // On no phase: it stands before the ladder, in the first column.
   if (campaign.phases.length === 0 || sector.shared) return 0;
+
+  // Of a held campaign, one that would be done: short of the end, as far as
+  // anybody can tell.
+  if (sector.phase >= campaign.phases.length) return columns.length - 2;
   const at = columns.findIndex((one) => one.kind === "phase" && one.index === sector.phase);
 
   return at === -1 ? 0 : at;
@@ -157,6 +161,7 @@ export const Ladder = ({
         ? focusObjective.phase === campaign.phases[index]?.id
         : focusPhaseIndex === index;
 
+  const held = campaign.unparsed.length > 0;
   const dimmed = focus !== null && focus.kind !== "campaign";
 
   return (
@@ -321,6 +326,8 @@ export const Ladder = ({
         const cy = laneY + 6 + row * (SECTOR_H + SECTOR_GAP);
         const left = Object.entries(sector.residue).reduce((sum, [, n]) => sum + n, 0);
         const pick: Pick = { kind: "sector", name: sector.name };
+        // Nothing found is not nothing left where files were not read.
+        const count = held && left === 0 ? "?" : String(left);
 
         const kind = sector.done
           ? "done"
@@ -346,7 +353,7 @@ export const Ladder = ({
               {truncate(sector.name, 16)}
             </text>
             <text x={cx + COL - 18} y={cy + 19} className="sector-count" textAnchor="end">
-              {sector.done ? "done" : sector.stalled ? `${String(left)} ⏸` : String(left)}
+              {sector.done ? "done" : sector.stalled ? `${count} ⏸` : count}
             </text>
             <title>
               {sector.name}: {String(sector.files.length)} files

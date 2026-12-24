@@ -121,6 +121,7 @@ type Outcome = Result<ResolvedTarget, ImportUnresolved>;
 /// `makeModuleResolverLive` takes a list, and so does this.
 pub struct TypescriptModuleResolver {
     repo_root: String,
+    reads: Reads,
     scopes: Vec<Scope>,
     cache: Mutex<HashMap<(usize, PathBuf, String), Outcome>>,
 }
@@ -164,6 +165,7 @@ pub(crate) fn make_recorded_resolver(
 ) -> Result<TypescriptModuleResolver, ScopeInvalid> {
     Ok(TypescriptModuleResolver {
         repo_root: repo_root.to_owned(),
+        reads: reads.clone(),
         scopes: scopes
             .iter()
             .map(|scope| scope_of(repo_root, scope, reads))
@@ -216,16 +218,32 @@ impl TypescriptModuleResolver {
                 kind: DependencyKind::Builtin,
                 package: None,
             }),
-            Err(error) => Err(ImportUnresolved {
-                from_file: from_file.to_owned(),
-                specifier: specifier.to_owned(),
-                detail: error.to_string(),
-            }),
+            Err(error) => {
+                if let ResolveError::Json(refused) = &error {
+                    self.reads.refuse(&refused.path);
+                }
+                Err(ImportUnresolved {
+                    from_file: from_file.to_owned(),
+                    specifier: specifier.to_owned(),
+                    detail: error.to_string(),
+                })
+            }
         }
     }
 }
 
 impl ModuleResolver for TypescriptModuleResolver {
+    /// The `tsconfig`s and `package.json`s. No source is read to resolve an import.
+    fn unparsed(&self) -> Vec<String> {
+        let refused = self.reads.refused().into_iter();
+        // One resolver's reads are every other's of the pack, and one of those may be over another
+        // tree.
+        refused
+            .map(|path| paths::relative(&self.repo_root, std::path::Path::new(&path)))
+            .filter(|path| !path.starts_with("../"))
+            .collect()
+    }
+
     fn stated_target(
         &self,
         from_file: &str,
@@ -404,6 +422,36 @@ mod tests {
     }
 
     /// ADR 5: what resolved before the fallbacks were added resolves as it did.
+    #[test]
+    fn a_manifest_it_resolves_with_that_does_not_parse_is_named() {
+        let repo = tempfile::tempdir().unwrap();
+        let root = repo.path().canonicalize().unwrap();
+        let write = |at: &str, text: &str| {
+            let full = root.join(at);
+            fs::create_dir_all(full.parent().unwrap()).unwrap();
+            fs::write(full, text).unwrap();
+        };
+        let of = |tsconfig: &str, package: &str| {
+            write("tsconfig.json", tsconfig);
+            write("libs/db/package.json", package);
+            write("libs/db/index.ts", "");
+            let resolver =
+                make_module_resolver(root.to_str().unwrap(), &[scope("", "typescript")]).unwrap();
+            assert!(resolver.unparsed().is_empty());
+            let _ = resolver.resolve("src/a.ts", "#db");
+            let _ = resolver.resolve("src/a.ts", "../libs/db");
+            resolver.unparsed()
+        };
+        // A comment and a last comma are a `tsconfig`'s to have.
+        let config =
+            "{ // one\n \"compilerOptions\": { \"paths\": { \"#db\": [\"./libs/db\"] }, } }";
+        let package = r#"{ "name": "db" }"#;
+        assert!(of(config, package).is_empty());
+        assert_eq!(of(config, "{ \"name\": "), ["libs/db/package.json"]);
+        assert_eq!(of("{ \"compilerOptions\": ", package), ["tsconfig.json"]);
+        assert!(of(config, "\u{FEFF}{}").is_empty());
+    }
+
     #[test]
     fn a_fallback_is_tried_only_where_nothing_else_resolves() {
         let repo = tempfile::tempdir().unwrap();

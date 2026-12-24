@@ -20,15 +20,18 @@ pub trait FactsSource {
     fn facts_of(&self, file: &str) -> Rc<SourceFacts>;
     /// Whether the file's pack could not parse it: its facts are not all it says.
     fn is_unparsed(&self, file: &str) -> bool;
+    /// Whether a part of the file that may be source, or none at all, was refused.
+    fn is_unsure(&self, file: &str) -> bool;
     /// The first file that could not be read, in Node's words: the pass fails with it.
     fn failure(&self) -> Option<String>;
 }
 
-/// One file's facts, and whether its pack could not parse it.
+/// One file's facts, and what its pack said of the parse.
 #[derive(Clone)]
 struct Parsed {
     facts: Rc<SourceFacts>,
     unparsed: bool,
+    unsure: bool,
 }
 
 /// Each file's facts, read through the `FileSystem` port and parsed at most once, and its text
@@ -94,6 +97,7 @@ impl<'c, 'a> FactsCache<'c, 'a> {
         let parsed = Parsed {
             facts: Rc::new(read.facts),
             unparsed: read.unparsed,
+            unsure: read.unsure,
         };
         self.parsed
             .borrow_mut()
@@ -109,6 +113,10 @@ impl<'c, 'a> FactsCache<'c, 'a> {
         FactsSource::is_unparsed(self, file)
     }
 
+    pub fn is_unsure(&self, file: &str) -> bool {
+        FactsSource::is_unsure(self, file)
+    }
+
     /// The first read that failed.
     pub fn failure(&self) -> Option<String> {
         FactsSource::failure(self)
@@ -120,8 +128,13 @@ impl FactsSource for FactsCache<'_, '_> {
         self.parsed(file).facts
     }
 
+    // A file no pack is to read is not opened for either answer: it may be one that cannot be.
     fn is_unparsed(&self, file: &str) -> bool {
-        self.parsed(file).unparsed
+        self.policy.reads(file) && self.parsed(file).unparsed
+    }
+
+    fn is_unsure(&self, file: &str) -> bool {
+        self.policy.reads(file) && self.parsed(file).unsure
     }
 
     fn failure(&self) -> Option<String> {
@@ -138,22 +151,6 @@ pub enum EvaluateError {
     /// A file that could not be read, in Node's words.
     #[error("{0}")]
     Read(String),
-}
-
-/// The walked files of a loaded language's extensions (`collectFindings`'s `known` filter): a
-/// root naming another file is walked, and counted by the reports, but evaluated by no family.
-pub fn evaluated_files(policy: &LoadedPolicy<'_>, walked: &[String]) -> Vec<String> {
-    walked
-        .iter()
-        .filter(|file| {
-            let extension = paths::extname(file);
-            policy
-                .languages
-                .iter()
-                .any(|language| language.extensions().contains(&extension))
-        })
-        .cloned()
-        .collect()
 }
 
 /// The walk, and what the policy makes of it.
@@ -195,7 +192,7 @@ pub fn evaluate_tree_through(
 ) -> Result<Evaluated, EvaluateError> {
     // The second kind check (ADR 3): the TypeScript pack produces every kind, so it never fires
     // over it.
-    let files = evaluated_files(policy, &walked);
+    let files = policy.evaluated(&walked);
     let mut refusals = policy.kind_refusals_over(&files);
     refusals.extend(refused);
     if !refusals.is_empty() {
@@ -211,14 +208,7 @@ pub fn evaluate_tree_through(
         |file| facts.facts_of(file),
         options,
     );
-    // Every file is asked, whether or not a rule read its facts. One under two of the roots is
-    // walked twice, and named once.
-    findings.unparsed = files
-        .iter()
-        .filter(|file| facts.is_unparsed(file))
-        .cloned()
-        .collect();
-    findings.unparsed.dedup();
+    findings.unparsed = policy.unparsed_among(&files, |file| facts.is_unparsed(file));
     if let Some(failure) = facts.failure() {
         return Err(EvaluateError::Read(failure));
     }
@@ -303,6 +293,10 @@ mod tests {
 
         fn is_unparsed(&self, file: &str) -> bool {
             file == "src/b.ts"
+        }
+
+        fn is_unsure(&self, _: &str) -> bool {
+            false
         }
 
         fn failure(&self) -> Option<String> {

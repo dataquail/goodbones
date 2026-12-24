@@ -182,6 +182,10 @@ impl RustModuleResolver {
 }
 
 impl ModuleResolver for RustModuleResolver {
+    fn unparsed(&self) -> Vec<String> {
+        self.index.unparsed.clone()
+    }
+
     /// A package is its name alone, since a path into another crate stops at the crate.
     fn stated_target(
         &self,

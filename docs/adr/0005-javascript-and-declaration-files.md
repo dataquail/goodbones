@@ -3,7 +3,8 @@
 Status: accepted, 2026-12-23. Decides
 [#317](https://github.com/dataquail/goodbones/issues/317). Supersedes the `extensions` and
 `ignoredFiles` of the TypeScript pack in [ADR 3](0003-a-rust-engine.md) ("What in the ports and
-facts is TypeScript's").
+facts is TypeScript's"). Superseded in part by [ADR 6](0006-a-file-that-does-not-parse.md): the
+consequence that names #332.
 
 ## Context
 

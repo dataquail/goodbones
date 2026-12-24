@@ -26,7 +26,7 @@ use goodbones_core::modules::policy::load::{
     ExtensionContext, KindRefusal, LoadPolicyInput, LoadedExtension, LoadedPolicy, PolicyExtension,
     load_policy,
 };
-use goodbones_core::ports::{ExportFix, Language, ModuleResolver};
+use goodbones_core::ports::{ExportFix, FactExtractor, Language, ModuleResolver};
 use goodbones_core::testing::{FactExtractorFake, FileSystemFake};
 use support::TableLanguage;
 
@@ -165,6 +165,20 @@ fn resolves_through_the_scopes_language_and_refuses_a_file_no_scope_covers() {
             .to_string(),
         "web/index.ts imports \"svc/domain/repo\", which does not resolve: no resolve scope in the architecture config matches this file"
     );
+}
+
+#[test]
+fn only_a_file_some_loaded_language_reads_is_unparsed() {
+    let language = go(FactExtractorFake::new().refusing("broken"));
+    let languages: Vec<&dyn Language> = vec![&language];
+    let policy = load(&manifest("[]", ""), &languages).unwrap();
+    let unparsed = |file: &str, text: &str| policy.extractor().read(file, text).unparsed;
+    assert!(unparsed("svc/main.go", "broken"));
+    assert!(!unparsed("svc/main.go", "whole"));
+    // The pack its path routes to never said it reads this ending.
+    assert!(!unparsed("svc/page.vue", "broken"));
+    // No scope covers it, so nobody was asked to parse it.
+    assert!(!unparsed("web/main.go", "broken"));
 }
 
 const PORT_RULE: &str = r#"[{ message: "m", subject: members, in: Repo, allow: [FindMany], probe: { source: "type Repo interface { FindOne() }", name: FindOne } }]"#;

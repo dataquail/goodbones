@@ -25,6 +25,9 @@ struct Document<'f> {
     /// document is unchanged.
     #[serde(skip_serializing_if = "<[Limit]>::is_empty")]
     limits: &'f [Limit],
+    /// Only where it is so.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    unparsed: bool,
 }
 
 pub(crate) fn render(read: &FileFacts, json: bool) -> String {
@@ -44,6 +47,7 @@ pub(crate) fn render(read: &FileFacts, json: bool) -> String {
             member_sites: &facts.member_sites,
             export_sites: &facts.export_sites,
             limits: &facts.limits,
+            unparsed: read.unparsed,
         });
     }
     let declared: Vec<&MemberSite> = facts
@@ -64,11 +68,14 @@ pub(crate) fn render(read: &FileFacts, json: bool) -> String {
         }
     };
 
-    let mut out = vec![
-        read.file.clone(),
-        String::new(),
-        heading(edges.is_empty(), "edges"),
-    ];
+    let mut out = vec![read.file.clone(), String::new()];
+    if read.unparsed {
+        out.push(
+            "  goodbones could not parse this file: what follows is not all it says.".to_owned(),
+        );
+        out.push(String::new());
+    }
+    out.push(heading(edges.is_empty(), "edges"));
     for edge in &edges {
         out.push(format!("    {}", edge.specifier));
         if edge.bindings.is_empty() {

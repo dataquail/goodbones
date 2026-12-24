@@ -2,7 +2,7 @@
 
 use goodbones_core::kernel::value::{js_number, json_quote};
 
-use super::lines::{count_s, day};
+use super::lines::{count_s, day, held_lines};
 use crate::modules::ledgers::domain::services::campaign_ledgers::describe_value;
 use crate::modules::ledgers::use_cases::view_sector::{SectorView, ViewedHoldout, ViewedMeasure};
 
@@ -67,6 +67,7 @@ pub fn render_sector_view(view: &SectorView) -> Vec<String> {
             .as_ref()
             .map_or(String::new(), |one| format!(" since {}", day(one)))
     )];
+    out.extend(held_lines(&view.unparsed, "  "));
     if let Some(intent) = &phase.intent {
         out.push(format!("  intent: {intent}"));
     }

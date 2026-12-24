@@ -72,6 +72,10 @@ pub struct CampaignEvaluation<'r> {
     /// Every hit, whether or not its objective is in window for its sector.
     pub hits: Vec<ObjectiveHit>,
     pub sectors: IndexMap<String, SectorState>,
+    /// The files that hold the campaign (ADR 6): it needs what they say, and they were not parsed.
+    /// Not only their own holdouts are in doubt. A sector whose holdouts were not seen may stand at
+    /// a later phase, and one that a `match` births may not be there at all.
+    pub unparsed: Vec<String>,
 }
 
 /// One file as the detectors read it.
@@ -119,6 +123,8 @@ pub type EndStateOfSector<'e> =
 pub struct CampaignEvaluationInput<'e> {
     /// The files in the campaign's scope.
     pub files: &'e [String],
+    /// Those of them that hold it, not having been parsed.
+    pub unparsed: Vec<String>,
     pub read: &'e dyn Fn(&str) -> Rc<FileReading>,
     pub read_text: &'e dyn Fn(&str) -> Option<String>,
     pub surroundings: Surroundings<'e>,
@@ -496,6 +502,7 @@ pub fn evaluate_campaign<'r>(
         index,
         hits,
         sectors,
+        unparsed: input.unparsed.clone(),
     })
 }
 

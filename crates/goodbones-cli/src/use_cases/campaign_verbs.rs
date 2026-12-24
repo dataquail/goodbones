@@ -6,7 +6,7 @@
 
 use goodbones_campaigns::load::campaign_policy::CampaignPolicy;
 use goodbones_campaigns::modules::detectors::domain::compile::CompiledCampaign;
-use goodbones_campaigns::modules::ledgers::domain::base_side::BaseSide;
+use goodbones_campaigns::modules::ledgers::domain::base_side::{BaseSide, HeldBase};
 use goodbones_campaigns::modules::ledgers::domain::ports::clients::{
     AuthorClient, GitClient, GitFailed, LedgersAtClient,
 };
@@ -35,6 +35,7 @@ use goodbones_campaigns::modules::ledgers::use_cases::replay_history::{
     HistoryRow, replay_history_use_case,
 };
 use goodbones_campaigns::modules::ledgers::use_cases::snapshot_campaigns::snapshot_campaigns_use_case;
+use goodbones_campaigns::modules::ledgers::use_cases::verb_failed::refuse_held;
 use goodbones_campaigns::modules::ledgers::use_cases::view_sector::{
     SectorView, view_sector_use_case,
 };
@@ -74,6 +75,14 @@ pub(crate) struct Cleared {
     pub moves: Vec<SectorMove>,
 }
 
+/// What the nudge could not take from a tree it judged by.
+pub(crate) enum BaseGap {
+    /// The ref whose tree held no manifest.
+    NoManifest(String),
+    /// The ref, and the campaign that files which were not parsed hold there.
+    Held(String, HeldBase),
+}
+
 /// What a campaign command answers.
 pub(crate) enum CampaignAnswer<'v> {
     /// The policy declares none.
@@ -83,8 +92,8 @@ pub(crate) enum CampaignAnswer<'v> {
         campaigns: Vec<SnapshotCampaign>,
     },
     Sector(Vec<SectorView>),
-    /// What the diff owes, the clock it is told by, and the refs whose tree held no manifest.
-    Nudged(Box<Nudge>, f64, Vec<String>),
+    /// What the diff owes, the clock it is told by, and what the trees before it did not say.
+    Nudged(Box<Nudge>, f64, Vec<BaseGap>),
     History(Vec<(&'v CompiledCampaign, Vec<HistoryRow>)>),
     Attested {
         campaign: String,
@@ -280,16 +289,24 @@ impl<'v> CampaignVerbs<'v, '_> {
             .map_err(|error| CliFailure::new(format!("could not read the diff: Error: {error}")))?;
         let evaluations = self.evaluate(roots)?;
         let roots = self.roots_or_default(roots);
-        // The refs whose tree held no manifest: a base with no campaigns, said beside the answer.
-        let mut unmanifested = Vec::new();
+        // Said beside the answer. A tree with no manifest is a base with no campaigns.
+        let mut gaps = Vec::new();
         let mut side = |at: &str, doing: &str| {
             let side = self
                 .base_side(&diff.against, roots)
                 .map_err(|failure| failure.while_doing(doing))?;
             if side.is_none() {
-                unmanifested.push(at.to_owned());
+                gaps.push(BaseGap::NoManifest(at.to_owned()));
             }
-            Ok::<_, CliFailure>(Some(side.unwrap_or_else(|| BaseSide::of(&[]))))
+            let side = side.unwrap_or_default();
+            let is_judged = |id: &str| evaluations.iter().any(|one| one.rule.id == id);
+            gaps.extend(
+                side.held
+                    .iter()
+                    .filter(|one| is_judged(&one.id))
+                    .map(|one| BaseGap::Held(at.to_owned(), one.clone())),
+            );
+            Ok::<_, CliFailure>(Some(side))
         };
         let (base, head_tree) = match base {
             Some(base) => (
@@ -320,8 +337,8 @@ impl<'v> CampaignVerbs<'v, '_> {
             now,
             collation: self.tree.collation,
         })
-        .map_err(|error| failed(format!("Error: {error}")))?;
-        Ok(CampaignAnswer::Nudged(Box::new(nudge), now, unmanifested))
+        .map_err(failed)?;
+        Ok(CampaignAnswer::Nudged(Box::new(nudge), now, gaps))
     }
 
     fn history(
@@ -478,18 +495,22 @@ impl<'v> CampaignVerbs<'v, '_> {
         let by =
             author_of(self.argv.flag("--by"), self.author).unwrap_or_else(|| "unknown".to_owned());
         let mut cleared = Vec::new();
-        for evaluation in self.evaluate(&parsed.roots)? {
+        let mut evaluations = self.evaluate(&parsed.roots)?;
+        evaluations.retain(|one| target.is_none_or(|target| target.campaign == one.rule.id));
+        // Each before any: a clear that is refused has written nothing.
+        evaluations
+            .iter()
+            .try_for_each(refuse_held)
+            .map_err(failed)?;
+        for evaluation in evaluations {
             let rule = evaluation.rule;
-            if target.is_some_and(|one| one.campaign != rule.id) {
-                continue;
-            }
             if let Some(only) = only.filter(|only| !has_objective(rule, only)) {
                 return refused(format!("no objective of {} is named \"{only}\"", rule.id));
             }
             let now = self.tree.policy.now;
             let outcomes =
                 clear_objectives_use_case(family, self.repositories, now, &evaluation, only, &by)
-                    .map_err(|error| failed(format!("Error: {error}")))?;
+                    .map_err(failed)?;
             // Where each sector went, read off the ledgers as they stood: a clear of one
             // objective places no sector, so it says nothing.
             let moves = if only.is_none() {

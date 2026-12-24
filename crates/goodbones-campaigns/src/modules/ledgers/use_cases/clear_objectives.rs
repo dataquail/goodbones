@@ -4,6 +4,7 @@
 
 use goodbones_core::modules::policy::domain::bound::Standing;
 
+use super::verb_failed::{VerbFailed, refuse_held};
 use crate::load::campaign_policy::CampaignPolicy;
 use crate::modules::detectors::domain::compile::CompiledObjective;
 use crate::modules::ledgers::domain::ledger::root::Ledger;
@@ -311,7 +312,8 @@ pub fn clear_objectives_use_case(
     evaluation: &CampaignEvaluation<'_>,
     only: Option<&str>,
     by: &str,
-) -> Result<Vec<ClearOutcome>, StoreFailed> {
+) -> Result<Vec<ClearOutcome>, VerbFailed> {
+    refuse_held(evaluation)?;
     let rule = evaluation.rule;
     let clearing = Clearing {
         family,

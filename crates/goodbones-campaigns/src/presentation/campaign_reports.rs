@@ -89,6 +89,20 @@ fn new_hit_lines(campaign: &CampaignReport, hits: &[PresentedHit<'_>], out: &mut
     ));
 }
 
+/// The files that hold it, and the ways to free it.
+fn held_by_lines(campaign: &CampaignReport) -> Vec<String> {
+    if campaign.unparsed.is_empty() {
+        return Vec::new();
+    }
+    let said = format!(
+        "campaign {} is held: it needs what is in {} goodbones could not parse, so it was not compared with its ledgers. Fix what does not parse, or leave out of `resolve.scopes` what goodbones is not to read:",
+        campaign.id,
+        count_s(campaign.unparsed.len(), "file")
+    );
+    let files = campaign.unparsed.iter().map(|file| format!("  {file}"));
+    [String::new(), said].into_iter().chain(files).collect()
+}
+
 fn campaign_lines(campaign: &CampaignReport, hits: &[PresentedHit<'_>]) -> Vec<String> {
     let id = &campaign.id;
     let mut out: Vec<String> = Vec::new();
@@ -97,6 +111,7 @@ fn campaign_lines(campaign: &CampaignReport, hits: &[PresentedHit<'_>]) -> Vec<S
         out.push(line);
     };
 
+    out.extend(held_by_lines(campaign));
     if !campaign.drift.is_empty() {
         say(
             &mut out,

@@ -136,6 +136,7 @@ const campaign = (): CampaignCard => ({
   shared: null,
   drift: [],
   plan: { refined: [], changed: [], unreceipted: [] },
+  unparsed: [],
 });
 
 describe("Ladder", { concurrent: false }, () => {

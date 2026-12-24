@@ -341,6 +341,7 @@ impl<'d> Drawing<'d> {
             shared: snapshot.shared.clone(),
             drift: report.drift.clone(),
             plan: report.plan.clone(),
+            unparsed: report.unparsed.clone(),
         }
     }
 }

@@ -82,7 +82,8 @@
       "unrestricted": [],
       "partial": []
     },
-    "campaigns": []
+    "campaigns": [],
+    "unparsed": []
   },
   "snapshot": {
     "version": 2,

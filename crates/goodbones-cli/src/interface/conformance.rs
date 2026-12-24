@@ -193,6 +193,24 @@ fn unresolved_section(snapshot: &Snapshot, out: &mut Vec<String>) {
     }
 }
 
+/// The files no rule saw the inside of, which every number above and below may be wrong by.
+fn unparsed_section(snapshot: &Snapshot, out: &mut Vec<String>) {
+    if !snapshot.unparsed.is_empty() {
+        section(
+            out,
+            format!(
+                "unparsed: {} goodbones could not parse, and measured without what is there",
+                count_s(snapshot.unparsed.len(), "file")
+            ),
+            snapshot
+                .unparsed
+                .iter()
+                .map(|file| format!("  {file}"))
+                .collect(),
+        );
+    }
+}
+
 /// The allowances nothing imports through.
 fn slack_section(snapshot: &Snapshot, out: &mut Vec<String>) {
     section(
@@ -303,6 +321,7 @@ pub(crate) fn render_text(snapshot: &Snapshot) -> String {
     vacant_section(snapshot, &mut out);
     violations_section(snapshot, &mut out);
     unresolved_section(snapshot, &mut out);
+    unparsed_section(snapshot, &mut out);
     slack_section(snapshot, &mut out);
     concentration_section(snapshot, &mut out);
     campaigns_section(snapshot, &mut out);

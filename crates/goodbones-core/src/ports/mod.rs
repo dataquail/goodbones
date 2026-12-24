@@ -8,7 +8,7 @@ pub mod module_reader;
 pub mod module_resolver;
 pub mod syntax_matcher;
 
-pub use fact_extractor::FactExtractor;
+pub use fact_extractor::{Extraction, FactExtractor};
 pub use file_system::{FileSystem, ReadError};
 pub use language::{ExportFix, Language, ResolveScope};
 pub use module_reader::{ModuleManifest, ModuleReader};

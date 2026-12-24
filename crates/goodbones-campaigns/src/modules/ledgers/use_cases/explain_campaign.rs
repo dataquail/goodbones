@@ -53,6 +53,8 @@ pub struct CampaignExplanation {
     pub in_window: Vec<ExplainedObjective>,
     pub measures: Vec<ExplainedMeasure>,
     pub holdouts: Vec<ExplainedHoldout>,
+    /// The files that hold the campaign, not having been parsed.
+    pub unparsed: Vec<String>,
 }
 
 /// `None` for a file in no sector.
@@ -78,6 +80,7 @@ pub fn explain_campaign_use_case(
         .collect();
 
     Some(CampaignExplanation {
+        unparsed: evaluation.unparsed.clone(),
         campaign: rule.id.clone(),
         name: rule.name.clone(),
         phases: rule.phases.len(),

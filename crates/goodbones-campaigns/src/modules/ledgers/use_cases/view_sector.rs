@@ -89,6 +89,9 @@ pub struct SectorView {
     pub objectives: Vec<ViewedObjective>,
     pub measures: Vec<ViewedMeasure>,
     pub notes: Vec<ViewedNote>,
+    /// The files that hold the campaign, not having been parsed: what is here leaves them out.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub unparsed: Vec<String>,
 }
 
 /// `None` for a sector the campaign does not birth.
@@ -163,6 +166,7 @@ pub fn view_sector_use_case(
         .collect();
 
     Some(SectorView {
+        unparsed: evaluation.unparsed.clone(),
         campaign: rule.id.clone(),
         sector: name.to_owned(),
         phase: ViewedPhase {

@@ -189,6 +189,8 @@ pub struct CampaignCard {
     pub shared: Option<SnapshotRemainder>,
     pub drift: Vec<DriftReport>,
     pub plan: PlanDiff,
+    /// The files that hold it, not having been parsed: its numbers leave them out.
+    pub unparsed: Vec<String>,
 }
 
 /// Version 1.

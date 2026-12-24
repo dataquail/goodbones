@@ -193,6 +193,28 @@ not valid JSON are refused the same way. The [language server](/goodbones/langua
 [browser](/goodbones/browser/introduction/) shows the error until the file can be
 read again. Restore the file or its permissions; don't delete it, or the next `clear` starts a new one.
 
+## When a source file does not parse
+
+A campaign that needs what is in a file goodbones
+[could not parse](/goodbones/architecture-rules/enforcement/cli/#files-that-do-not-parse) is **held**.
+Its holdouts there can't be found, and that doesn't make them cleared:
+
+- `check` fails, names the files, and doesn't compare the campaign with its ledgers.
+- `clear`, `concede`, `attest`, `note` and `campaigns status --changed` refuse, and write nothing.
+- `campaigns`, `conformance`, `explain` and the browser show the campaign, and say its numbers are not
+  whole.
+
+Every file in the campaign's `scope` counts, also one that only `scope.extensions` takes in. Whether it
+holds the campaign depends on what the objectives ask:
+
+| Holds                                                             | Doesn't hold                                 |
+| ----------------------------------------------------------------- | -------------------------------------------- |
+| `imports`, `exports`, `members`, `syntax`, `fn`                   | `path`, `requires`, `content`                |
+| `report`, at `holdout: declaration` or `match`                    | `report` at `holdout: file`, or as a measure |
+| an `endState`, unless it states nothing but the layout of folders | the measures `lines`, `files` and `command`  |
+
+`clear <campaign>` still works for a campaign the file doesn't hold.
+
 ## Reviewing a ledger diff
 
 - [ ] Removed holdout, `cleared` +1: progress.

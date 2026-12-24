@@ -62,6 +62,9 @@ pub struct ReadFacts {
     pub edges: Vec<ReadEdge>,
     pub member_sites: Vec<ReadMemberSite>,
     pub export_sites: Vec<ReadExportSite>,
+    /// The text was refused by every parse it is given, or a script of a component was that is
+    /// certainly the component's own.
+    pub unparsed: bool,
 }
 
 /// What a fact is known again by: its kind, its place and its name. What it is said to declare is

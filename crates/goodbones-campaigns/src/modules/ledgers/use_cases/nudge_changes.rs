@@ -15,6 +15,7 @@ use super::nudge_result::{
     NudgeHoldouts, NudgeMeasure, NudgeSentBack, NudgedNote, NudgedPhase, Prerequisite,
     SectorHoldout, SectorNudge, Unbirth, Verdict, Working,
 };
+use super::verb_failed::{VerbFailed, refuse_held};
 use crate::kernel::stamps::sorted_unique;
 use crate::load::campaign_policy::CampaignPolicy;
 use crate::modules::detectors::domain::compile::{
@@ -292,7 +293,12 @@ impl<'n> Campaign<'n> {
     fn head(&self) -> Option<&HeadSide<'n>> {
         self.head
             .get_or_init(|| {
-                if self.input.base.is_some() {
+                // In the exact mode too, for a campaign the base tree was not all read for.
+                let is_judged_exactly = self
+                    .input
+                    .base
+                    .is_some_and(|base| !base.held.iter().any(|one| one.id == self.rule.id));
+                if is_judged_exactly {
                     None
                 } else {
                     HeadSide::of(&self.input, self.rule)
@@ -942,8 +948,10 @@ impl<'n> Campaign<'n> {
 /// the exact mode; the "after" side is the tree now. A sector is judged by the phase it stood at
 /// before the diff: entering a later phase's window is what the campaign asks for, so what that
 /// window counts for the first time is listed as entered, and neither it nor the later phase's
-/// `onTouch` is held against the diff that got the sector there.
-pub fn nudge_changes_use_case(input: NudgeInput<'_>) -> Result<Nudge, StoreFailed> {
+/// `onTouch` is held against the diff that got the sector there. A campaign held by files that were
+/// not parsed has no "after", and fails the whole nudge.
+pub fn nudge_changes_use_case(input: NudgeInput<'_>) -> Result<Nudge, VerbFailed> {
+    input.evaluations.iter().try_for_each(refuse_held)?;
     let (mut sectors, mut unbirths) = (Vec::new(), Vec::new());
     for evaluation in input.evaluations {
         unbirths.extend(unbirths_of(&input, evaluation.rule));

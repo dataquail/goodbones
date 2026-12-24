@@ -8,10 +8,10 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use goodbones_core::kernel::errors::ScopeInvalid;
-use goodbones_core::kernel::facts::{BindingKind, DeclarationKind, SourceFacts};
+use goodbones_core::kernel::facts::{BindingKind, DeclarationKind};
 use goodbones_core::kernel::paths;
 use goodbones_core::ports::{
-    ExportFix, FactExtractor, FileSystem, Language, ModuleResolver, ResolveScope,
+    ExportFix, Extraction, FactExtractor, FileSystem, Language, ModuleResolver, ResolveScope,
 };
 use goodbones_rust::{
     DEFAULT_MANIFEST, IndexUnreadable, Position, ReadFacts, RustLanguage, WorkspaceIndex,
@@ -167,16 +167,16 @@ impl<'fs> RustPack<'fs> {
             })
     }
 
-    fn read(&self, file: &str, text: &str) -> ReadFacts {
+    fn read_facts(&self, file: &str, text: &str) -> ReadFacts {
         // A file no other index places is read over the default one.
         let _ = self.index(DEFAULT_MANIFEST);
-        self.held().rust_extractor().read(file, text)
+        self.held().rust_extractor().read_facts(file, text)
     }
 }
 
 impl FactExtractor for RustPack<'_> {
-    fn facts_of(&self, file: &str, text: &str) -> SourceFacts {
-        goodbones_rust::source_facts_of(&self.read(file, text))
+    fn read(&self, file: &str, text: &str) -> Extraction {
+        goodbones_rust::extraction_of(&self.read_facts(file, text))
     }
 }
 
@@ -280,7 +280,7 @@ impl SiteReader for RustPack<'_> {
         if !is_rust(file) {
             return None;
         }
-        let read = self.read(file, text);
+        let read = self.read_facts(file, text);
         let written = Written::new(text);
         Some(Sites {
             edges: read
@@ -369,7 +369,7 @@ mod tests {
         load(&["alt/Cargo.toml"]);
         assert!(pack.holds_only(None));
         // A file no scope's index places asks for the default one.
-        let _ = pack.read("a.rs", "");
+        let _ = pack.read_facts("a.rs", "");
         load(&["alt/Cargo.toml"]);
         assert!(pack.holds_only(None));
         assert_eq!(asked(), ["alt/Cargo.toml", "Cargo.toml"]);

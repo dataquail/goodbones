@@ -157,6 +157,7 @@ impl<'t, 'h> Tree<'t, 'h> {
             &Readers {
                 text_of: &|file| cache.text_of(file),
                 facts_of: &|file| cache.facts_of(file),
+                is_unparsed: &|file| cache.is_unparsed(file),
                 file_system: self.file_system,
                 collation: self.collation,
             },

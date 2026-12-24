@@ -3,6 +3,7 @@
 
 use goodbones_core::kernel::value::js_number;
 
+use super::lines::held_lines;
 use crate::modules::detectors::domain::compile::CompiledObjective;
 use crate::modules::detectors::domain::evaluate::TermAnswer;
 use crate::modules::ledgers::domain::services::campaign_ledgers::{HOLDOUT_CAP, describe_value};
@@ -39,6 +40,7 @@ pub fn render_campaign_explanation(explained: &CampaignExplanation) -> Vec<Strin
             .as_ref()
             .map_or(String::new(), |one| format!(", reached {one}"))
     )];
+    out.extend(held_lines(&explained.unparsed, "      "));
     if let Some(intent) = phase.and_then(|one| one.intent.as_ref()) {
         out.push(format!("      intent: {intent}"));
     }

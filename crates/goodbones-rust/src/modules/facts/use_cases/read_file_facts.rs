@@ -1498,6 +1498,7 @@ pub fn read_file_facts_use_case(index: &WorkspaceIndex, file: &str, text: &str) 
                 reason: format!("the file does not parse: {error}"),
                 position: lines.position(error.span().start()),
             });
+            out.unparsed = true;
             return out;
         }
     };

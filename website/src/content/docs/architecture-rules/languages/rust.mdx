@@ -100,7 +100,9 @@ rule judges it:
   expressions;
 - whatever is under `#[cfg(test)]`, so that a tier's rules don't fire on its own tests. A test module
   in a file of its own is read: its path tells it apart;
-- a file that does not parse.
+- a file that does not parse, which also
+  [fails `check`](/goodbones/architecture-rules/enforcement/cli/#files-that-do-not-parse). Rust that
+  only an edition before 2021 accepts, such as `Box<Fn()>` without its `dyn`, may be one.
 
 A file that no `mod` reaches is listed too, but it is judged, at the module path its place in the
 folders gives it.

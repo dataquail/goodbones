@@ -5,9 +5,10 @@
 use std::any::Any;
 
 use crate::kernel::errors::{ConfigInvalid, ImportUnresolved, LoadError};
-use crate::kernel::facts::{BindingKind, DeclarationKind, SourceFacts};
+use crate::kernel::facts::{BindingKind, DeclarationKind};
 use crate::kernel::js_regex::JsRegex;
 use crate::kernel::manifest_path::ManifestLocator;
+use crate::kernel::paths::extname;
 use crate::kernel::value::{Value, js_number, json_quote};
 use crate::modules::manifest::domain::expand::Substitution;
 use crate::modules::manifest::domain::lower::{
@@ -40,7 +41,7 @@ use crate::modules::policy::domain::surface::{
     CompiledSurfaceRule, compile_surface_rules, surface_rules_failing_their_probe,
 };
 use crate::ports::{
-    FactExtractor, FileSystem, Language, ModuleReader, ModuleResolver, ResolveScope,
+    Extraction, FactExtractor, FileSystem, Language, ModuleReader, ModuleResolver, ResolveScope,
     ResolvedTarget, StatedTarget,
 };
 
@@ -118,14 +119,28 @@ pub fn reached_languages<'a>(
 
 /// A file is parsed by the language whose scope covers it; a file no scope covers reads as
 /// nothing.
+///
+/// Only a file of an ending that some pack reads is `unparsed`. A campaign's scope may bring in any
+/// other (`.vue`, `.css`), which the pack its path routes to never said it could parse.
 pub struct RoutingExtractor<'r, 'a> {
     routes: &'r [Route<'a>],
 }
 
 impl FactExtractor for RoutingExtractor<'_, '_> {
-    fn facts_of(&self, file: &str, text: &str) -> SourceFacts {
-        route_for(self.routes, file)
-            .map_or_default(|route| route.language.extractor().facts_of(file, text))
+    fn read(&self, file: &str, text: &str) -> Extraction {
+        let Some(route) = route_for(self.routes, file) else {
+            return Extraction::default();
+        };
+        let read = route.language.extractor().read(file, text);
+        let extension = extname(file);
+        let is_source = || {
+            let mut languages = self.routes.iter().map(|one| one.language);
+            languages.any(|one| one.extensions().contains(&extension))
+        };
+        Extraction {
+            unparsed: read.unparsed && is_source(),
+            facts: read.facts,
+        }
     }
 }
 

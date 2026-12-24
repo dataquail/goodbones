@@ -110,10 +110,19 @@ pub fn evaluate_campaigns_use_case<'r>(
                 .collect())
         };
         let seen = files_for(policy, rule, files);
+        let unparsed = if rule.reads_a_parse() {
+            seen.iter()
+                .filter(|file| (readers.is_unparsed)(file))
+                .cloned()
+                .collect()
+        } else {
+            Vec::new()
+        };
         out.push(evaluate_campaign(
             rule,
             &CampaignEvaluationInput {
                 files: &seen,
+                unparsed,
                 read: &read,
                 read_text: &|file| Some((readers.text_of)(file).to_string()),
                 surroundings: Surroundings {

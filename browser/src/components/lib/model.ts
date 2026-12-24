@@ -171,6 +171,8 @@ export type Atlas = {
     readonly specifier: string;
     readonly detail: string;
   }>;
+  // The files goodbones could not parse: nothing they import or declare is here.
+  readonly unparsed: ReadonlyArray<string>;
   readonly cycles: number;
 };
 
@@ -348,6 +350,9 @@ export type CampaignCard = {
     readonly changed: ReadonlyArray<string>;
     readonly unreceipted: ReadonlyArray<string>;
   };
+  // The files that hold it: it needs what they say, and goodbones could not
+  // parse them. Its numbers leave them out.
+  readonly unparsed: ReadonlyArray<string>;
 };
 
 export type CampaignView = {

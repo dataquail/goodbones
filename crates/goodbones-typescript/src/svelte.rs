@@ -86,6 +86,9 @@ pub(crate) struct Candidate {
     /// Whether its tag has a `type` that is no script's, as `application/ld+json`. Its facts are
     /// read like any other's. It is only not expected to parse.
     pub data: bool,
+    /// Whether it is certainly a script of the component's own, and code: see [`Head`]. Of any other
+    /// that does not parse nobody can tell whether it is one.
+    pub own: bool,
 }
 
 /// An opening tag's end: where the text behind it starts, and whether that is data. A tag that
@@ -179,31 +182,43 @@ fn says_data(attribute: &str) -> bool {
         })
 }
 
-/// The comments at the head of the file, before any other markup than script blocks. There nothing
-/// is open that a `<!--` could be inside of, so each is a comment for certain.
-fn head_comments(tags: &mut Tags<'_>, closing: &[(usize, usize)]) -> Vec<Range<usize>> {
+/// The head of the file: what comes before any other markup than script blocks and comments. There
+/// nothing is open that a `<!--` or a `<script` could be inside of, so each is what it looks like.
+#[derive(Debug, Default)]
+struct Head {
+    comments: Vec<Range<usize>>,
+    /// Where the text of each script starts, but for those that hold data.
+    scripts: Vec<usize>,
+    /// Whether a script there, not one of data, has no closing tag. Svelte refuses that.
+    unclosed: bool,
+}
+
+fn head_of(tags: &mut Tags<'_>, closing: &[(usize, usize)]) -> Head {
     let text = tags.text;
-    let mut comments = Vec::new();
+    let mut head = Head::default();
     let mut at = 0;
 
     loop {
         at = past(text, at, is_js_space);
         let next = if let Some(comment) = rest(text, at).strip_prefix("<!--") {
             let end = comment.find("-->").map(|length| at + 4 + length + 3);
-            comments.extend(end.map(|end| at..end));
+            head.comments.extend(end.map(|end| at..end));
             end
         } else if opens(text, at) {
-            tags.end(at + OPEN.len())
-                .body
-                .and_then(|body| closing_tag(closing, body))
-                .map(|(_, end)| end)
+            let tag = tags.end(at + OPEN.len());
+            let close = tag.body.and_then(|body| closing_tag(closing, body));
+            if let Some(body) = tag.body.filter(|_| !tag.data) {
+                head.scripts.push(body);
+                head.unclosed |= close.is_none();
+            }
+            close.map(|(_, end)| end)
         } else {
             None
         };
 
         match next {
             Some(next) => at = next,
-            None => return comments,
+            None => return head,
         }
     }
 }
@@ -211,7 +226,7 @@ fn head_comments(tags: &mut Tags<'_>, closing: &[(usize, usize)]) -> Vec<Range<u
 /// Every `<script` that may be one of the component's own: all but those in a comment.
 ///
 /// This is the one place where a script is hidden, so it takes proof. The first is
-/// [`head_comments`]. The second holds anywhere: a `<!--` stands before the `<script` with no `>`
+/// [`Head`]. The second holds anywhere: a `<!--` stands before the `<script` with no `>`
 /// and no `}` between the two, and a `-->` comes behind it. Then either
 ///
 /// - the `<!--` starts a comment. It has not ended before the `<script`, since `-->` has a `>`.
@@ -248,22 +263,30 @@ fn openings(text: &str, head: &[Range<usize>]) -> Vec<usize> {
     found
 }
 
+/// What [`script_candidates`] finds in a component.
+#[derive(Debug, Default)]
+pub(crate) struct Scripts {
+    pub groups: Vec<Vec<Candidate>>,
+    /// Whether a script at the head of the file has no closing tag, and so no candidate.
+    pub unclosed: bool,
+}
+
 /// Where the text of the component's scripts may stand: a group for each closing tag that ends
 /// one, holding the candidates that end there, in order.
 ///
 /// A candidate starts where Svelte ends the opening tag, and as well at the first `>`, which is
 /// where the author of a tag with a quote left open ended it.
-pub(crate) fn script_candidates(text: &str) -> Vec<Vec<Candidate>> {
+pub(crate) fn script_candidates(text: &str) -> Scripts {
     let closing = closing_tags(text);
     let mut tags = Tags {
         text,
         ends: HashMap::new(),
     };
-    let head = head_comments(&mut tags, &closing);
+    let head = head_of(&mut tags, &closing);
     let mut groups: BTreeMap<usize, Vec<(usize, bool)>> = BTreeMap::new();
     let mut bracket = Some(0);
 
-    for at in openings(text, &head) {
+    for at in openings(text, &head.comments) {
         let name = at + OPEN.len();
         // The first `>` behind the tag before may be the first behind this one too.
         if bracket.is_some_and(|body| body <= name) {
@@ -277,7 +300,7 @@ pub(crate) fn script_candidates(text: &str) -> Vec<Vec<Candidate>> {
         }
     }
 
-    groups
+    let groups = groups
         .into_iter()
         .map(|(close, mut bodies)| {
             bodies.sort_unstable();
@@ -291,10 +314,15 @@ pub(crate) fn script_candidates(text: &str) -> Vec<Vec<Candidate>> {
                 .map(|(_, (body, data))| Candidate {
                     body: body..close,
                     data,
+                    own: head.scripts.contains(&body),
                 })
                 .collect()
         })
-        .collect()
+        .collect();
+    Scripts {
+        groups,
+        unclosed: head.unclosed,
+    }
 }
 
 #[cfg(test)]
@@ -323,6 +351,52 @@ mod tests {
     fn reads_both_script_blocks() {
         let text = "<script module>\nimport \"a\";\n</script>\n<script lang=\"ts\">\nimport \"b\";\n</script >\n<p>{x}</p>\n";
         assert_eq!(imports(text), ["a", "b"]);
+    }
+
+    fn unparsed(text: &str) -> bool {
+        read_text("page.svelte", text).unparsed
+    }
+
+    #[test]
+    fn a_script_at_the_head_that_does_not_parse_is_said() {
+        for text in [
+            "<script>const = ;</script><p>a</p>",
+            "\n<!-- one --><script lang=\"ts\">const = ;</script>",
+            "<script module>const = ;</script><script>let a = 1</script>",
+            "<script module>let a = 1</script>\n<script>const = ;</script>",
+            // Another language, which goodbones does not read.
+            "<script lang=\"coffee\">square = (x) -> x * x</script>",
+            // Never closed.
+            "<script>let a = 1",
+            "<script>let a = 1</script><script>let b = 2",
+        ] {
+            assert!(unparsed(text), "{text}");
+        }
+        assert_eq!(
+            imports("<script module>const = ;</script><script>import \"own\"</script>"),
+            ["own"]
+        );
+    }
+
+    // Svelte accepts all but the last two, whose broken script nobody can tell from these.
+    #[test]
+    fn a_script_that_may_not_be_the_components_own_is_not_said() {
+        for text in [
+            "",
+            "<p>a</p>",
+            "<script></script>",
+            "<script>let a = 1 // <script>\n</script>",
+            "<!-- <script>const = ;</script> --><p>a</p>",
+            "<script type=\"application/ld+json\">{\"a\": 1}</script>",
+            "<script type=\"text/template\"><b></script><script>let a = 1</script>",
+            "<script>let a = 1</script>{@html `<script>${a}</script>`}",
+            "<p>{\"<script>\"}</p><script>let a = 1</script>",
+            "<svelte:head><script>{a b}</script></svelte:head>",
+            "<p>a</p><script>const = ;</script>",
+            "<style>p { color: red }</style><script>const = ;</script>",
+        ] {
+            assert!(!unparsed(text), "{text}");
+        }
     }
 
     // Svelte 5 parses each block by itself too (#333).
@@ -367,7 +441,7 @@ mod tests {
             "<script lang=\"ts\"",
             "",
         ] {
-            assert!(script_candidates(text).is_empty(), "{text}");
+            assert!(script_candidates(text).groups.is_empty(), "{text}");
         }
     }
 
@@ -464,7 +538,10 @@ mod tests {
     #[test]
     fn a_fact_two_candidates_share_is_read_once() {
         let text = "<script>\nimport \"a\";\n// <script>\nimport \"b\";\nb();\n</script>";
-        assert_eq!(script_candidates(text).first().map(Vec::len), Some(2));
+        assert_eq!(
+            script_candidates(text).groups.first().map(Vec::len),
+            Some(2)
+        );
         assert_eq!(imports(text), ["a", "b"]);
         assert_eq!(read_text("page.svelte", text).member_sites.len(), 1);
     }
@@ -586,6 +663,7 @@ mod tests {
         ] {
             let text = format!("{}</script>", unit.repeat(400_000 / unit.len()));
             let parsed: usize = script_candidates(&text)
+                .groups
                 .iter()
                 .flatten()
                 .map(|one| one.body.len())

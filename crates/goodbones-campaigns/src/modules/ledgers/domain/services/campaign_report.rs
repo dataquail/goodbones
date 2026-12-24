@@ -123,6 +123,34 @@ pub struct CampaignReport {
     pub sectors: Vec<SectorReport>,
     pub drift: Vec<DriftReport>,
     pub plan: PlanDiff,
+    /// The files that hold it: it was not compared with its ledgers, and its counts are of what
+    /// could be read.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub unparsed: Vec<String>,
+}
+
+impl CampaignReport {
+    /// The report of a campaign held by files that were not parsed. What is not found may be there,
+    /// and what is found may not be new: nothing it says of a ledger can be relied on.
+    fn held_by(mut self, unparsed: &[String]) -> Self {
+        if unparsed.is_empty() {
+            return self;
+        }
+        self.unparsed = unparsed.to_vec();
+        self.new.clear();
+        self.stale.clear();
+        self.unmeasured.clear();
+        self.drifted = 0;
+        self.missing_ledger = false;
+        self.complete = false;
+        for sector in self.objectives.iter_mut().flat_map(|one| &mut one.sectors) {
+            sector.new.clear();
+            sector.stale.clear();
+            sector.drifted = 0;
+            sector.unrecorded = false;
+        }
+        self
+    }
 }
 
 /// Hits in window, by objective and sector.
@@ -552,7 +580,9 @@ fn campaign_report_of(
             })
             .collect(),
         plan: plan_diff_of(rule, ledgers.plans.get(&rule.id)),
+        unparsed: Vec::new(),
     }
+    .held_by(&evaluation.unparsed)
 }
 
 /// `campaignReportsOf`.
@@ -574,7 +604,8 @@ pub struct LedgeredHit<'h> {
     pub ledgered: bool,
 }
 
-/// Every hit in window, campaign by campaign, each held to its ledger.
+/// Every hit in window, campaign by campaign, each held to its ledger. Of a campaign held by files
+/// that were not parsed, only those a ledger carries: the others may be growth or not.
 pub fn ledgered_hits_of<'h>(
     ledgers: &CampaignLedgers,
     evaluations: &'h [CampaignEvaluation<'_>],
@@ -611,7 +642,8 @@ pub fn ledgered_hits_of<'h>(
                         hit.sector.as_str(),
                         hit.entry.clone(),
                     )),
-                }),
+                })
+                .filter(|one| one.ledgered || evaluation.unparsed.is_empty()),
         );
     }
     out
@@ -660,7 +692,11 @@ pub fn never_cleared(campaign: &CampaignReport) -> bool {
 /// holds of, in the campaigns' order.
 pub fn campaign_failures_of(campaigns: &[CampaignReport]) -> Vec<String> {
     type Reason = fn(&CampaignReport) -> Option<String>;
-    let reasons: [Reason; 8] = [
+    let reasons: [Reason; 9] = [
+        |one| {
+            (!one.unparsed.is_empty())
+                .then(|| format!("campaign {}: files it reads could not be parsed", one.id))
+        },
         |one| {
             (!one.drift.is_empty())
                 .then(|| format!("campaign {}: a file is in two sectors", one.id))

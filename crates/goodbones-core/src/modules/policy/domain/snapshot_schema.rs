@@ -7,7 +7,7 @@ use serde_json::Value;
 
 use crate::kernel::violation::ViolationKind;
 use crate::modules::manifest::domain::json_schema::plain_json_schema;
-use crate::modules::manifest::domain::schema::{Schema, described, optional, required};
+use crate::modules::manifest::domain::schema::{Field, Schema, described, optional, required};
 use crate::modules::policy::domain::report::SNAPSHOT_VERSION;
 
 #[cfg(doc)]
@@ -36,6 +36,11 @@ fn nullable(schema: Schema) -> Schema {
 
 fn path() -> Schema {
     described("Repo-relative, with forward slashes.", Schema::String)
+}
+
+/// The files that were not parsed, present only where there are some.
+fn unparsed_files(says: &'static str) -> Field {
+    optional("unparsed", described(says, array(path())))
 }
 
 fn manifest() -> Schema {
@@ -721,6 +726,9 @@ fn campaign() -> Schema {
             "ledgered",
             described("Whether every objective has a ledger.", Schema::Boolean),
         ),
+        unparsed_files(
+            "The files that hold the campaign: it needs what they say, and they could not be parsed. Its numbers leave them out, and no ledger of it is written until they are read. Absent when there are none.",
+        ),
     ])
 }
 
@@ -746,7 +754,7 @@ pub fn snapshot_schema() -> Schema {
         required(
             "ok",
             described(
-                "What `check` would exit with: true when no reportable violation, unresolved import, stale baseline entry or coverage shortfall exists.",
+                "What `check` would exit with: true when no reportable violation, unresolved import, unparsed file, stale baseline entry or coverage shortfall exists.",
                 Schema::Boolean,
             ),
         ),
@@ -792,10 +800,13 @@ pub fn snapshot_schema() -> Schema {
                 array(unresolved()),
             ),
         ),
+        unparsed_files(
+            "Files that could not be parsed, sorted. No rule saw what they import, declare, call or export, so what is measured here may be wrong. Absent when there are none.",
+        ),
         required(
             "stale",
             described(
-                "Baseline entries the code no longer produces.",
+                "Baseline entries the code no longer produces. Empty while a file is unparsed: an entry about code that was not read is not fixed.",
                 array(Schema::String),
             ),
         ),
@@ -926,6 +937,7 @@ mod tests {
             complete: false,
             on_complete: "keep".to_owned(),
             ledgered: true,
+            unparsed: some(filled, text()).into_iter().collect(),
         }
     }
 
@@ -988,6 +1000,7 @@ mod tests {
                 specifier: text(),
                 detail: text(),
             }],
+            unparsed: some(filled, text()).into_iter().collect(),
             stale: vec![text()],
             baseline: SnapshotBaseline { size: 1 },
             cycles: 0,

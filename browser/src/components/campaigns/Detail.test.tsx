@@ -158,6 +158,7 @@ const campaign: CampaignCard = {
   shared: { files: 1, holdouts: 1 },
   drift: [],
   plan: { refined: [], changed: [], unreceipted: [] },
+  unparsed: [],
 };
 
 const nudgeOnShared: Nudge = {

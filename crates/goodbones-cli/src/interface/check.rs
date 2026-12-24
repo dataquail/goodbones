@@ -74,11 +74,14 @@ fn describe_overrun(one: &Overrun) -> String {
     )
 }
 
-/// Why `check` fails, in the order the text explains it: a stale baseline first.
+/// Why `check` fails, in the order the text explains it: what was not read first, since the rest is
+/// said without it.
 pub(crate) fn failure_of(checked: &Checked) -> Option<CliFailure> {
     let outcome = &checked.outcome;
     let report = &outcome.report;
-    let sentence = if !report.stale.is_empty() {
+    let sentence = if !report.unparsed.is_empty() {
+        "files could not be parsed"
+    } else if !report.stale.is_empty() {
         "stale baseline entries"
     } else if let Some(failure) = checked.campaign_failures.first() {
         failure
@@ -150,6 +153,14 @@ pub(crate) fn render_text(checked: &Checked) -> String {
             String::new()
         }
     ));
+    if !report.unparsed.is_empty() {
+        out.push(String::new());
+        out.push(format!(
+            "goodbones could not parse {}, so no rule saw what is imported, declared, called or exported there. Fix what does not parse, or leave out of `resolve.scopes` what goodbones is not to read:",
+            count_s(report.unparsed.len(), "file")
+        ));
+        out.extend(report.unparsed.iter().map(|file| format!("  {file}")));
+    }
     // The ratchet: a fixed violation must leave the baseline, or the floor never rises.
     if !report.stale.is_empty() {
         out.push(String::new());

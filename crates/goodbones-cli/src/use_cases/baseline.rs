@@ -29,6 +29,14 @@ pub(crate) fn write_baseline_use_case(
         ));
     };
     let found = tree.findings(config_path, &tree.facts(), CollectOptions::default())?;
+    // The entries of a file that was not parsed do not fire, and would be dropped as fixed.
+    let unparsed = &found.tree.findings.unparsed;
+    if !unparsed.is_empty() {
+        return Err(CliFailure::new(format!(
+            "the baseline was not written: goodbones could not parse {}, so what fires there is not known. Fix what does not parse, or leave out of `resolve.scopes` what goodbones is not to read.",
+            unparsed.join(", ")
+        )));
+    }
     let baseline = write(baselines, Some(&at), &found.tree.findings.violations)
         .map_err(|error| CliFailure::new(error.to_string()))?;
     Ok(Written {

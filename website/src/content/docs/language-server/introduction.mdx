@@ -66,8 +66,10 @@ A Rust file is read over the whole Cargo workspace, since a module declared in o
 another. When an edit moves what the workspace declares, every Rust file is read again.
 
 A document that does not parse, as most do halfway through a line, keeps the facts it last had
-until it parses again or is closed. `check` reads such a file as having none, so for that while the
-two can differ.
+until it parses again or is closed. `check` fails on such a file, so for that while the two can
+differ. A file that does not parse on disk gets no diagnostic of its own here, but a campaign it
+[holds](/goodbones/campaigns/running/ledger/#when-a-source-file-does-not-parse) gets one, in the
+manifest.
 
 The server also asks the editor to watch the files that can change a diagnostic:
 

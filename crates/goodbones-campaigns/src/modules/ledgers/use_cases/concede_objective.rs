@@ -2,7 +2,7 @@
 //! or, for a scalar, each sector in window whose number is worse than its record is held to it.
 //! A concession that sends a sector back below an attested phase revokes that attestation.
 
-use super::verb_failed::VerbFailed;
+use super::verb_failed::{VerbFailed, refuse_held};
 use crate::load::campaign_policy::CampaignPolicy;
 use crate::modules::ledgers::domain::ports::repositories::{LedgerRepositories, ObjectiveLedger};
 use crate::modules::ledgers::domain::services::concession::{
@@ -34,6 +34,7 @@ pub fn concede_objective_use_case(
     concession: Concession<'_>,
     receipt: &ConcessionReceipt<'_>,
 ) -> Result<ConcedeOutcome, VerbFailed> {
+    refuse_held(evaluation)?;
     let rule = evaluation.rule;
     let Concession {
         objective: id,

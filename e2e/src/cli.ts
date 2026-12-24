@@ -91,6 +91,8 @@ export type CheckJson = {
     readonly specifier: string;
     readonly detail: string;
   }>;
+  // The files no pack could parse.
+  readonly unparsed: ReadonlyArray<string>;
   readonly stale: ReadonlyArray<string>;
   readonly coverage: Readonly<
     Record<
@@ -153,6 +155,8 @@ export type CheckJson = {
       readonly changed: ReadonlyArray<string>;
       readonly unreceipted: ReadonlyArray<string>;
     };
+    // The files that hold it; absent when none do.
+    readonly unparsed?: ReadonlyArray<string>;
   }>;
 };
 

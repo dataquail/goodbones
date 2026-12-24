@@ -18,8 +18,17 @@ use crate::ports::{FactExtractor, FileSystem};
 pub trait FactsSource {
     /// A walked file's facts. Asked as often as the passes need them.
     fn facts_of(&self, file: &str) -> Rc<SourceFacts>;
+    /// Whether the file's pack could not parse it: its facts are not all it says.
+    fn is_unparsed(&self, file: &str) -> bool;
     /// The first file that could not be read, in Node's words: the pass fails with it.
     fn failure(&self) -> Option<String>;
+}
+
+/// One file's facts, and whether its pack could not parse it.
+#[derive(Clone)]
+struct Parsed {
+    facts: Rc<SourceFacts>,
+    unparsed: bool,
 }
 
 /// Each file's facts, read through the `FileSystem` port and parsed at most once, and its text
@@ -29,7 +38,7 @@ pub trait FactsSource {
 pub struct FactsCache<'c, 'a> {
     policy: &'c LoadedPolicy<'a>,
     file_system: &'c dyn FileSystem,
-    parsed: RefCell<HashMap<String, Rc<SourceFacts>>>,
+    parsed: RefCell<HashMap<String, Parsed>>,
     texts: RefCell<HashMap<String, Rc<str>>>,
     failed: RefCell<Option<String>>,
 }
@@ -72,8 +81,32 @@ impl<'c, 'a> FactsCache<'c, 'a> {
         text
     }
 
+    fn parsed(&self, file: &str) -> Parsed {
+        if let Some(known) = self.parsed.borrow().get(file) {
+            return known.clone();
+        }
+        let held = self.texts.borrow().get(file).map(Rc::clone);
+        let parse = |text: &str| self.policy.extractor().read(file, text);
+        let read = match held {
+            Some(text) => parse(&text),
+            None => self.read(file).as_deref().map_or_default(parse),
+        };
+        let parsed = Parsed {
+            facts: Rc::new(read.facts),
+            unparsed: read.unparsed,
+        };
+        self.parsed
+            .borrow_mut()
+            .insert(file.to_owned(), parsed.clone());
+        parsed
+    }
+
     pub fn facts_of(&self, file: &str) -> Rc<SourceFacts> {
         FactsSource::facts_of(self, file)
+    }
+
+    pub fn is_unparsed(&self, file: &str) -> bool {
+        FactsSource::is_unparsed(self, file)
     }
 
     /// The first read that failed.
@@ -84,19 +117,11 @@ impl<'c, 'a> FactsCache<'c, 'a> {
 
 impl FactsSource for FactsCache<'_, '_> {
     fn facts_of(&self, file: &str) -> Rc<SourceFacts> {
-        if let Some(known) = self.parsed.borrow().get(file) {
-            return Rc::clone(known);
-        }
-        let held = self.texts.borrow().get(file).map(Rc::clone);
-        let parse = |text: &str| self.policy.extractor().facts_of(file, text);
-        let facts = Rc::new(match held {
-            Some(text) => parse(&text),
-            None => self.read(file).as_deref().map_or_default(parse),
-        });
-        self.parsed
-            .borrow_mut()
-            .insert(file.to_owned(), Rc::clone(&facts));
-        facts
+        self.parsed(file).facts
+    }
+
+    fn is_unparsed(&self, file: &str) -> bool {
+        self.parsed(file).unparsed
     }
 
     fn failure(&self) -> Option<String> {
@@ -179,13 +204,21 @@ pub fn evaluate_tree_through(
             detail: kind_refusal_sentence(&refusals),
         }));
     }
-    let findings = collect_findings(
+    let mut findings = collect_findings(
         TreeRules::of(policy),
         file_system,
         &files,
         |file| facts.facts_of(file),
         options,
     );
+    // Every file is asked, whether or not a rule read its facts. One under two of the roots is
+    // walked twice, and named once.
+    findings.unparsed = files
+        .iter()
+        .filter(|file| facts.is_unparsed(file))
+        .cloned()
+        .collect();
+    findings.unparsed.dedup();
     if let Some(failure) = facts.failure() {
         return Err(EvaluateError::Read(failure));
     }
@@ -268,6 +301,10 @@ mod tests {
             Rc::new(fixture::facts_of(file))
         }
 
+        fn is_unparsed(&self, file: &str) -> bool {
+            file == "src/b.ts"
+        }
+
         fn failure(&self) -> Option<String> {
             None
         }
@@ -291,5 +328,6 @@ mod tests {
         // The fixture's cycle, read from the host's facts alone.
         assert_eq!(evaluated.findings.violations.len(), 1);
         assert_eq!(evaluated.findings.unresolved.len(), 1);
+        assert_eq!(evaluated.findings.unparsed, ["src/b.ts"]);
     }
 }

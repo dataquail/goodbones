@@ -4,7 +4,7 @@
 
 use goodbones_core::kernel::clock::iso_instant;
 
-use super::verb_failed::VerbFailed;
+use super::verb_failed::{VerbFailed, refuse_held};
 use crate::load::campaign_policy::CampaignPolicy;
 use crate::modules::ledgers::domain::ports::repositories::LedgerRepositories;
 use crate::modules::ledgers::domain::sector_record::root::{Attestation, SectorRecord};
@@ -30,6 +30,7 @@ pub fn attest_sector_use_case(
     sector: &str,
     step: &AttestedStep<'_>,
 ) -> Result<String, VerbFailed> {
+    refuse_held(evaluation)?;
     let rule = evaluation.rule;
     let refused = |sentence: String| Err(VerbFailed::Refused(sentence));
     let id = step.phase;

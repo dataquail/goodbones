@@ -31,8 +31,21 @@ pub struct BaseCampaign {
     pub hits: Vec<BaseHit>,
 }
 
+/// A campaign of the base tree that files which were not parsed hold there.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct HeldBase {
+    pub id: String,
+    pub files: Vec<String>,
+}
+
 #[derive(Debug, Clone, Default, PartialEq)]
-pub struct BaseSide(pub Vec<BaseCampaign>);
+pub struct BaseSide {
+    pub campaigns: Vec<BaseCampaign>,
+    /// Those with no side here: what was not read of them would look like the diff's own growth, so
+    /// each is judged by its ledgers. Refusing instead would refuse the very change that repairs
+    /// the file.
+    pub held: Vec<HeldBase>,
+}
 
 impl BaseSide {
     pub fn of(evaluations: &[CampaignEvaluation<'_>]) -> Self {
@@ -66,11 +79,22 @@ impl BaseSide {
                 })
                 .collect(),
         };
-        Self(evaluations.iter().map(campaign).collect())
+        let (read, held): (Vec<_>, Vec<_>) =
+            evaluations.iter().partition(|one| one.unparsed.is_empty());
+        Self {
+            campaigns: read.into_iter().map(campaign).collect(),
+            held: held
+                .into_iter()
+                .map(|one| HeldBase {
+                    id: one.rule.id.clone(),
+                    files: one.unparsed.clone(),
+                })
+                .collect(),
+        }
     }
 
     pub fn campaign(&self, id: &str) -> Option<&BaseCampaign> {
-        self.0.iter().find(|one| one.id == id)
+        self.campaigns.iter().find(|one| one.id == id)
     }
 }
 

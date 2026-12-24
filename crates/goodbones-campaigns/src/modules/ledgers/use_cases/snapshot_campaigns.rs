@@ -226,7 +226,13 @@ fn snapshot_of(
         .objectives
         .iter()
         .enumerate()
-        .map(|(at, one)| objective_of(ledgers, evaluation, one, report.objectives.get(at)))
+        .map(|(at, one)| {
+            let own = objective_of(ledgers, evaluation, one, report.objectives.get(at));
+            SnapshotObjective {
+                complete: own.complete && evaluation.unparsed.is_empty(),
+                ..own
+            }
+        })
         .collect();
     let total_initial = objectives
         .iter()
@@ -295,6 +301,7 @@ fn snapshot_of(
         complete: report.complete,
         on_complete: rule.on_complete.clone(),
         ledgered: objectives.iter().all(|one| one.ledgered),
+        unparsed: report.unparsed,
         objectives,
     }
 }

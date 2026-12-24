@@ -439,6 +439,8 @@ pub(crate) struct InferOutcome {
     pub roots: Vec<String>,
     pub nodes: usize,
     pub unresolved: Vec<String>,
+    /// The files that could not be parsed, whose imports are in no allowlist.
+    pub unparsed: Vec<String>,
     pub generalized: usize,
     pub has_cycles: bool,
     /// Whether it was written to `architecture.yaml` rather than left to print.
@@ -482,6 +484,14 @@ fn targets_of(
         targets.insert(file.clone(), found);
     }
     (targets, unresolved)
+}
+
+/// The files that could not be parsed, one walked under two roots named once.
+fn unparsed_of(cache: &FactsCache<'_, '_>, files: &[String]) -> Vec<String> {
+    let unparsed = files.iter().filter(|file| cache.is_unparsed(file));
+    let mut unparsed: Vec<String> = unparsed.cloned().collect();
+    unparsed.dedup();
+    unparsed
 }
 
 /// The questions are asked at the host's terminal, where `decide` writes them. With no one at it,
@@ -537,6 +547,7 @@ pub(crate) fn infer_use_case<'h>(
 
     let cache = FactsCache::new(policy, host.file_system);
     let (targets, unresolved) = targets_of(policy, &cache, &files);
+    let unparsed = unparsed_of(&cache, &files);
     if let Some(failure) = cache.failure() {
         return Err(CliFailure::new(failure));
     }
@@ -612,6 +623,7 @@ pub(crate) fn infer_use_case<'h>(
         roots: setting.roots.clone(),
         nodes: inferred.nodes,
         unresolved,
+        unparsed,
         generalized: generalized.len(),
         has_cycles,
         written: flags.write,

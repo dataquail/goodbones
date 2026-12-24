@@ -47,10 +47,9 @@ walked whatever git says of it.
 
 **What is not read in a file.**
 
-- One that does not parse is held by its place and its name alone, and nothing says so
-  ([#332](https://github.com/dataquail/goodbones/issues/332)). A JavaScript
-  file is read as TypeScript without JSX, which takes in much of what is written in Flow, and as
-  JavaScript with JSX where that does not parse.
+- One that goodbones cannot parse fails [`check`](#files-that-do-not-parse), which names it. A
+  JavaScript file is read as TypeScript without JSX, which takes in much of what is written in Flow,
+  and as JavaScript with JSX where that does not parse.
 - One that no [`resolve` scope](/goodbones/architecture-rules/enforcement/resolution/) covers has its
   imports unread, and nothing says so
   ([#338](https://github.com/dataquail/goodbones/issues/338)).
@@ -86,8 +85,8 @@ goodbones check [--json] [roots…]
 | -------- | ------------------------------------------------------------------------- |
 | `--json` | Print one JSON object on stdout. The failure reason still goes to stderr. |
 
-Exits `1` on any unbaselined violation, unresolved import, stale baseline entry, coverage below a
-floor, more files unreached than a ceiling allows, conformance measure above a ceiling, or failing
+Exits `1` on any unbaselined violation, unresolved import, file it could not parse, stale baseline
+entry, coverage below a floor, more files unreached than a ceiling allows, conformance measure above a ceiling, or failing
 campaign. Each finding names its rule by its
 node path in the manifest.
 
@@ -124,6 +123,7 @@ In scripts, assert on `--json` output, not the text:
     }
   ],
   "unresolved": [{ "file": "…", "specifier": "…", "detail": "…" }],
+  "unparsed": [],
   "stale": ["<fingerprint>"],
   "coverage": { "imports": { "covered": 90, "total": 90, "floor": 1 } },
   "conformance": { "slack": { "count": 4, "ceiling": 5 } },
@@ -136,11 +136,38 @@ In scripts, assert on `--json` output, not the text:
 | `ok`          | `true` only when nothing would fail the run.                                                                                      |
 | `manifest`    | The manifest path and a hash of it (the root file only, when split with `include`).                                               |
 | `violations`  | Every finding, baselined included. `fingerprint` is the baseline key, and `ledgered` marks a campaign holdout its ledger carries. |
-| `stale`       | Baseline entries the code no longer produces.                                                                                     |
+| `unparsed`    | Files goodbones could not parse. A campaign that one holds has an `unparsed` of its own.                                          |
+| `stale`       | Baseline entries the code no longer produces. Empty while a file is unparsed.                                                     |
 | `coverage`    | Per family, as [`coverage`](#coverage) prints, with `floor` and `ceiling` when set.                                               |
 | `outside`     | Walked files under `limits.outside`, which `coverage` and the residue leave out.                                                  |
 | `conformance` | Per measure, with `ceiling` when `limits.conformance` sets one.                                                                   |
 | `version`     | The shape's version.                                                                                                              |
+
+### Files that do not parse
+
+A file goodbones cannot parse says nothing about what it imports, declares, calls or exports, so no
+rule can judge that. `check` names the file and fails:
+
+```
+goodbones could not parse 1 file, so no rule saw what is imported, declared, called or exported there. Fix what does not parse, or leave out of `resolve.scopes` what goodbones is not to read:
+  src/billing/invoice.ts
+```
+
+Until it parses, nothing that is missing from it counts as fixed: no baseline entry is stale,
+[`baseline`](#baseline) writes nothing, and a campaign that needs what is in the file
+[is held](/goodbones/campaigns/running/ledger/#when-a-source-file-does-not-parse).
+
+The file may be valid code in a dialect goodbones does not read: Flow with JSX, a
+`<script lang="coffee">`, or Rust that only an edition before 2021 accepts. Leave such a file out of every
+[`resolve.scopes`](/goodbones/architecture-rules/enforcement/resolution/) pattern. Only its place and
+its name are judged then.
+
+A file can also be handed to the wrong language: `files: ""` for Rust takes in a `.js` file as well, and
+the Rust pack cannot parse it. Put a scope for its own language before that one.
+
+In a Svelte component, only the scripts it begins with are held to this. One that stands behind
+markup, `<svelte:options>` or `<style>` may be data and not code, so nothing says when it does not
+parse.
 
 ## `test`
 
@@ -172,7 +199,8 @@ goodbones baseline [roots…]
 ```
 
 Rewrites the file named by the manifest's `baseline` key from every current violation. Exits `1` if
-the manifest declares no `baseline`. See [Adoption](/goodbones/architecture-rules/enforcement/adoption/).
+the manifest declares no `baseline`, or if a file [does not parse](#files-that-do-not-parse), since
+the entries of that file would be dropped. See [Adoption](/goodbones/architecture-rules/enforcement/adoption/).
 
 ## `coverage`
 
@@ -250,7 +278,8 @@ $ goodbones facts packages/server/src/modules/todos/commands/create-todo.handler
 ```
 
 If a rule should fire and doesn't: when the site is listed here, the rule's pattern doesn't select
-it (check `explain`); when it isn't, the parser doesn't read that syntax.
+it (check `explain`); when it isn't, the parser doesn't read that syntax. For a file that does not
+parse it says so, and `--json` has `"unparsed": true`.
 
 **What counts as an import edge:**
 
@@ -305,7 +334,7 @@ only.
 | `--exhaustive`    | Ask nothing; describe every folder on its own. The default off a terminal.                                                                      |
 | `--collapse`      | Fold a node's children into it when every child reaches the same things.                                                                        |
 
-Sibling folders with the same shape are offered as one wildcarded node (`modules/{module}/`), one question each. The output sets `limits.unrestricted` and `limits.coverage` to today's numbers. Unresolved imports are listed on stderr. An unknown flag exits `1`.
+Sibling folders with the same shape are offered as one wildcarded node (`modules/{module}/`), one question each. The output sets `limits.unrestricted` and `limits.coverage` to today's numbers. Unresolved imports are listed on stderr, and so are files that do not parse. An unknown flag exits `1`.
 
 ## `migrate`
 

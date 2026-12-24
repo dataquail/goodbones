@@ -14,7 +14,7 @@ Commit a copy of the install script, so that everyone and CI run the same versio
 
 ```bash
 mkdir -p scripts
-curl -fsSL https://github.com/dataquail/goodbones/releases/download/v0.2.0/install.sh -o scripts/install-goodbones.sh
+curl -fsSL https://github.com/dataquail/goodbones/releases/download/v0.3.0/install.sh -o scripts/install-goodbones.sh
 ```
 
 Then run it wherever a checkout is set up. It downloads the exact version you name, verifies its
@@ -29,7 +29,7 @@ Run it from `prepare` in `package.json`, into the folder where scripts look for 
 ```json
 {
   "scripts": {
-    "prepare": "sh scripts/install-goodbones.sh --version 0.2.0 --to node_modules/.bin",
+    "prepare": "sh scripts/install-goodbones.sh --version 0.3.0 --to node_modules/.bin",
     "lint:architecture": "goodbones check src"
   }
 }
@@ -49,7 +49,7 @@ the registry for whatever has that name.
 Install into a folder of its own, and ignore it:
 
 ```bash
-sh scripts/install-goodbones.sh --version 0.2.0 --to .goodbones
+sh scripts/install-goodbones.sh --version 0.3.0 --to .goodbones
 echo '/.goodbones/' >> .gitignore
 .goodbones/goodbones --version
 ```
@@ -63,7 +63,7 @@ GitHub Actions:
 
 ```yaml
 - uses: actions/checkout@v6
-- run: sh scripts/install-goodbones.sh --version 0.2.0 --to .goodbones
+- run: sh scripts/install-goodbones.sh --version 0.3.0 --to .goodbones
 - run: .goodbones/goodbones check src
 ```
 

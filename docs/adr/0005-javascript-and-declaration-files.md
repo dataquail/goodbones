@@ -60,9 +60,13 @@ them. oxlint never saw them, because it reads `.gitignore`.
   nothing says so ([#335](https://github.com/dataquail/goodbones/issues/335)). Only git's index
   knows of one.
 - A little JavaScript means something else as TypeScript, and is read as that: `f(a < b, c > (d))`
-  calls `a`. JSX whose only child is one word or one name, `<b>word</b>` or `<b>{x}</b>`, can be a cast, and then a call between it
-  and a later `/` on the same line is not seen. In 51,855 distinct JavaScript files, those of
-  installed packages included, and 119 JSX files, neither order found a fact that the other did not.
+  calls `a`. JSX can be a cast where all that its element holds also reads as an expression, such as
+  `<b>word</b>`, `<b>{x}</b>` or `<b>fn(1)</b>`, and a `/` comes later on the line. The text from the
+  closing tag to that `/` is then a regular expression, and a call or an export in it is lost:
+  `const v = <li>{x}</li>; export const Z = 1; // z` exports nothing. What the element holds is read as
+  code, so a call can appear that is not there: `const v = <b>fn(1)</b>; // note` calls `fn`. In 51,855
+  distinct JavaScript files, those of installed packages included, and 119 JSX files, neither order
+  found a fact that the other did not.
 - A file that neither parse accepts, as most Flow with JSX is, is held by its place and name alone
   ([#332](https://github.com/dataquail/goodbones/issues/332)).
 - `module.exports` is not read as an export, and some `require` forms are no edge

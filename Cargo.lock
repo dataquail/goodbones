@@ -489,7 +489,7 @@ dependencies = [
 
 [[package]]
 name = "goodbones-browse"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "goodbones-campaigns",
  "goodbones-core",
@@ -504,7 +504,7 @@ dependencies = [
 
 [[package]]
 name = "goodbones-campaigns"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "ast-grep-config",
  "ast-grep-core",
@@ -522,7 +522,7 @@ dependencies = [
 
 [[package]]
 name = "goodbones-cargo"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "goodbones-core",
  "indexmap",
@@ -533,7 +533,7 @@ dependencies = [
 
 [[package]]
 name = "goodbones-cli"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "goodbones-browse",
  "goodbones-campaigns",
@@ -551,7 +551,7 @@ dependencies = [
 
 [[package]]
 name = "goodbones-core"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "icu_collator",
  "icu_locale_core",
@@ -570,7 +570,7 @@ dependencies = [
 
 [[package]]
 name = "goodbones-js"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "goodbones-core",
  "indexmap",
@@ -582,7 +582,7 @@ dependencies = [
 
 [[package]]
 name = "goodbones-lsp"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "goodbones-campaigns",
  "goodbones-cargo",
@@ -601,7 +601,7 @@ dependencies = [
 
 [[package]]
 name = "goodbones-rust"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "goodbones-core",
  "indexmap",
@@ -616,7 +616,7 @@ dependencies = [
 
 [[package]]
 name = "goodbones-typescript"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "goodbones-core",
  "nodejs-built-in-modules",

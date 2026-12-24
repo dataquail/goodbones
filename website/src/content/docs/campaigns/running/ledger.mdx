@@ -237,7 +237,14 @@ edit the ledger by hand:
 `concede` isn't a way through: it records growth, and refuses while the campaign is held.
 
 If both tags are mistyped (`<scrpt>` … `</scrpt>`), nothing tells the script from markup, and `clear` takes
-its holdouts for cleared.
+its holdouts for cleared. The same is so for a script inside a comment, or one whose `type` says it holds
+data.
+
+### A file that is missing
+
+A file that isn't there is not one that doesn't parse. Without `node_modules`, an import of a package, or
+one that a `tsconfig.json` from a package maps, doesn't resolve, and `clear` takes the holdouts found by it
+for cleared ([#343](https://github.com/dataquail/goodbones/issues/343)). Install before you run `clear`.
 
 ## Reviewing a ledger diff
 

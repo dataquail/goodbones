@@ -31,7 +31,8 @@ the Rust pack refused 9, 4 of them valid only in an edition before 2021.
 2. **`check` names every such file and fails,** in the text and in `unparsed` of `--json`. There is no
    key to allow it. The way out is the one there is for a file goodbones is not to read: a
    `resolve.scopes` pattern that does not cover it. The message says that goodbones could not parse
-   the file, not that the file is wrong: some are valid in a dialect no pack reads.
+   the file, not that the file is wrong: some are valid in a dialect no pack reads. A manifest has no
+   such way out, since no scope pattern is about one: it has to be mended.
 3. **Where facts are read, what the pack says is believed,** whatever the file's ending. The files read
    are the walked ones of an ending some loaded pack names, and those of any ending that a campaign's
    `scope.extensions` takes in, each where a scope hands it to a pack. So a `.vue` file that a scope
@@ -49,7 +50,10 @@ the Rust pack refused 9, 4 of them valid only in an edition before 2021.
    declares others, a member's `Cargo.toml`, a `package.json` or a `tsconfig.json`. To follow which
    file decided what would be a rule for each case. This one has none, and costs little, since `check`
    is red until the file is mended anyway. What a resolver reads by itself counts too, though no root
-   holds it (`ModuleResolver::unparsed`): `check` names it by its path, and `baseline` refuses. The
+   holds it (`ModuleResolver::unparsed`): `check` names it by its path, which starts with `../` where
+   the file is above the policy's root, and `baseline` refuses. A `package.json` is judged by the
+   parser the resolver has, so one that a stricter parser refuses passes. An empty one does not: the
+   resolver answers no import that leads through it, and its holdouts would be lost. The
    exception is the way out: a source that the scopes leave out holds nothing.
 7. **A campaign needs what is in a file if one of its terms can be answered otherwise by a refused
    parse,** and is held only then:
@@ -86,11 +90,20 @@ the Rust pack refused 9, 4 of them valid only in an edition before 2021.
   that it could not have changed. It is one file to mend, and the alternative loses holdouts for good.
 - Each walked file that a scope covers is parsed, whether or not a rule asks for its facts. Under a
   policy whose rules read no facts, that is a parse that was not made before.
-- Holdouts can still be lost, in silence, in three ways. A component where both tags of a script are
-  mistyped (`<scrpt>` … `</scrpt>`) is markup to every reader. A source that the scopes leave out is
-  not judged, so if it does not parse, or stops parsing, an import that leads through it may resolve
-  otherwise. And a manifest that parses and says something else, or something goodbones cannot take in,
-  is believed.
+- Holdouts can still be lost, in silence, where every file that was read parses:
+  - both tags of a script are mistyped (`<scrpt>` … `</scrpt>`), which is markup to every reader; a
+    head script is given a `type` that says it holds data; or an unclosed comment swallows a script;
+  - a component is renamed, and its script broken behind markup, in one change: no entry names it by
+    its new path;
+  - a source that the scopes leave out does not parse, or stops parsing: it is not judged, and an
+    import that leads through it may resolve otherwise;
+  - a manifest parses and says something else, as an emptied `tsconfig.json` does, or something
+    goodbones cannot take in, as a `Cargo.toml` without a name;
+  - a file is missing, and not broken, as when `node_modules` is not installed and an import leads
+    through a package or a `tsconfig.json` from there ([#343](https://github.com/dataquail/goodbones/issues/343)).
+- The Rust limit on editions reaches every file of the `mod` trees and targets of the workspace, also
+  outside the roots, such as a bench. A scope that names only the sources, such as `^src/`, leaves
+  the others out.
 - `<script lang="coffee">`, Flow that neither parse accepts, and Rust that only an edition before
   2021 accepts are reported, and are left out by a scope. A file left out has its imports unread, in silence
   ([#338](https://github.com/dataquail/goodbones/issues/338)).

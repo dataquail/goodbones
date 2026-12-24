@@ -186,8 +186,9 @@ impl Tags<'_> {
     }
 }
 
-/// The words a declaration or an import starts with. No attribute of a script is named so.
-const DECLARES: [&str; 14] = [
+/// The words a declaration or an import starts with. No attribute of a script is named so. `async` is
+/// one, and what follows it in a declaration is here.
+const DECLARES: [&str; 13] = [
     "export",
     "import",
     "const",
@@ -195,7 +196,6 @@ const DECLARES: [&str; 14] = [
     "var",
     "function",
     "class",
-    "async",
     "interface",
     "enum",
     "namespace",
@@ -222,7 +222,10 @@ fn is_sound(attribute: &str) -> bool {
             let mut words = value.split(|c: char| !c.is_alphanumeric());
             !value.contains('>')
                 || if name == "generics" {
-                    !words.any(|word| word == "export")
+                    // In quotes it is a type, as in `Pick<T, 'export'>`.
+                    !value
+                        .split(|c| is_js_space(c) || matches!(c, '>' | ';'))
+                        .any(|word| word == "export")
                 } else {
                     !value.contains('\n') && !words.any(|word| DECLARES.contains(&word))
                 }
@@ -513,6 +516,9 @@ mod tests {
             "<script module lang=>\nexport const a = ;\n</script>",
             "<script module lang=\"ts>\nexport const a = \"a\";\n</script>",
             "<script module lang=\"ts>\nexport const a = \"a\", b = \"b\";\n</script>",
+            "<script async\nfunction a() {}\n</script>",
+            "<script generics=\"T>\nexport const a = \"a\";\n</script>",
+            "<script generics=\"T>export const a = \"a\";\n</script>",
             "<script module",
             "<script",
             // Behind what else may stand at the head.
@@ -550,6 +556,9 @@ mod tests {
             "<svelte:optionsx/><script>const = ;</script>",
             "<script lang=\"ts\" generics=\"T extends Map<\n  K, V>\">let a = 1</script>",
             "<script data-x=\"it's >\" data-y={a} lang = ts>let a = 1</script>",
+            "<script async src=\"https://x.js\"></script>",
+            "<script async>let a = 1</script>",
+            "<script lang=\"ts\" generics=\"T extends Pick<A, 'export'>\">let a = 1</script>",
         ] {
             assert!(!unparsed(text), "{text}");
         }
@@ -580,6 +589,7 @@ mod tests {
             "<p>a</p><!-- <script>const = ;</script> -->",
             "<svelte:head><script type=\"application/ld+json\">{\"a\": 1}</script></svelte:head>",
             "<svelte:head><script src=\"https://x.js\"></script></svelte:head><script>let a</script>",
+            "<svelte:head><script async src=\"https://x.js\"></script></svelte:head>",
         ] {
             assert!(!unsure(text), "{text}");
         }

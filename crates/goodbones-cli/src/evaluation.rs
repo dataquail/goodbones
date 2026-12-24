@@ -101,6 +101,10 @@ impl<'t, 'h> Tree<'t, 'h> {
             Some(family) => self.evaluate(family, files, cache)?,
             None => Vec::new(),
         };
+        // Again, now that the campaigns resolved what no rule of the tree asked for.
+        tree.findings.unparsed = policy.unparsed_among(&policy.evaluated(&tree.files), |file| {
+            cache.is_unparsed(file)
+        });
         Ok(TreeFindings { tree, campaigns })
     }
 

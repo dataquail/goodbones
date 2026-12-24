@@ -102,7 +102,9 @@ rule judges it:
   in a file of its own is read: its path tells it apart;
 - a file that does not parse, which also
   [fails `check`](/goodbones/architecture-rules/enforcement/cli/#files-that-do-not-parse). Rust that
-  only an edition before 2021 accepts, such as `Box<Fn()>` without its `dyn`, may be one.
+  only an edition before 2021 accepts, such as `Box<Fn()>` without its `dyn`, may be one. The
+  modules and targets outside the roots you check are read too, such as `benches/`; a scope of `^src/`
+  leaves them out.
 
 A file that no `mod` reaches is listed too, but it is judged, at the module path its place in the
 folders gives it.

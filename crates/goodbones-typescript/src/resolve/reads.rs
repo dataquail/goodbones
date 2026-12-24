@@ -7,7 +7,9 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 
-use unrs_resolver::{FileMetadata, FileSystem, FileSystemOs, ResolveError};
+use unrs_resolver::{
+    FileMetadata, FileSystem, FileSystemOs, ResolveError, ResolveOptions, Resolver,
+};
 
 type Paths = Arc<Mutex<BTreeSet<PathBuf>>>;
 
@@ -16,7 +18,7 @@ type Paths = Arc<Mutex<BTreeSet<PathBuf>>>;
 pub(crate) struct Reads {
     read: Paths,
     sought: Paths,
-    /// Those read that are no JSON.
+    /// Those read that the resolver cannot take in.
     refused: Paths,
 }
 
@@ -34,7 +36,25 @@ fn listed(all: &Paths) -> Vec<String> {
         .collect()
 }
 
+/// Whether the resolver takes a `package.json` in. A name that starts with `#` is looked up in the
+/// nearest one, so it answers with that file's error, or that nothing there has the name.
+fn resolves_with(manifest: &Path) -> bool {
+    let asked = manifest.parent().map(|folder| {
+        let resolver = Resolver::new(ResolveOptions::default());
+        resolver.resolve(folder, "#goodbones")
+    });
+    !matches!(asked, Some(Err(ResolveError::Json(_))))
+}
+
 impl Reads {
+    /// These, but for what was refused, which starts empty.
+    pub(super) fn with_own_refused(&self) -> Self {
+        Self {
+            refused: Paths::default(),
+            ..self.clone()
+        }
+    }
+
     pub(crate) fn files(&self) -> Vec<String> {
         listed(&self.read)
     }
@@ -43,12 +63,12 @@ impl Reads {
         listed(&self.sought)
     }
 
-    /// Those refused that are there still: a file that has gone since says nothing any more.
-    pub(super) fn refused(&self) -> Vec<String> {
-        let is_there = |path: &String| {
-            FileSystemOs::metadata(Path::new(path)).is_ok_and(FileMetadata::is_file)
-        };
-        listed(&self.refused).into_iter().filter(is_there).collect()
+    /// Those refused that are there still, each once, by the path no link leads through: a package
+    /// that is linked is read by both of its own.
+    pub(super) fn refused(&self) -> BTreeSet<PathBuf> {
+        let all = self.refused.lock().unwrap_or_else(PoisonError::into_inner);
+        let real = |path: &PathBuf| FileSystemOs::canonicalize(path).ok();
+        all.iter().filter_map(real).collect()
     }
 
     /// A file the resolver said it could not parse.
@@ -57,11 +77,12 @@ impl Reads {
     }
 
     /// Whether a `package.json` parses is asked as it is read: the resolver goes on without one
-    /// that does not, and may then answer with another file, or that there is none.
+    /// that does not, and may then answer with another file, or that there is none. Where
+    /// `serde_json` refuses one, the resolver has the last word, since its own parser takes more.
     fn judge(&self, path: &Path, read: Result<&[u8], &io::Error>) {
         let parses = |bytes: &[u8]| {
             let text = bytes.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(bytes);
-            serde_json::from_slice::<serde_json::Value>(text).is_ok()
+            serde_json::from_slice::<serde_json::Value>(text).is_ok() || resolves_with(path)
         };
         let is_manifest = path.file_name().is_some_and(|name| name == "package.json");
         if is_manifest && read.is_ok_and(|bytes| !parses(bytes)) {

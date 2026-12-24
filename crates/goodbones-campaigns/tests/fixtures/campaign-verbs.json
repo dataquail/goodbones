@@ -3429,7 +3429,7 @@
           "check"
         ],
         "status": 1,
-        "stdout": "\n3 files, 0 violations\n\ngoodbones could not parse 1 file, so no rule saw what is there, and an import that leads through it may be resolved wrongly. Fix what does not parse, or leave out of `resolve.scopes` a source that goodbones is not to read:\n  packages/a/old.ts\n\ncampaign by-export is held: what it counts may depend on what goodbones could not parse, so it was not compared with its ledgers.\nFix what does not parse, or leave out of `resolve.scopes` a source that goodbones is not to read:\n  packages/a/old.ts\n\ncampaign by-report is held: what it counts may depend on what goodbones could not parse, so it was not compared with its ledgers.\nFix what does not parse, or leave out of `resolve.scopes` a source that goodbones is not to read:\n  packages/a/old.ts\n",
+        "stdout": "\n3 files, 0 violations\n\ngoodbones could not parse 1 file, so no rule saw what is there, and an import that leads through it may be resolved wrongly. Fix what does not parse. A source, not a manifest, can be left out of `resolve.scopes` instead:\n  packages/a/old.ts\n\ncampaign by-export is held: what it counts may depend on what goodbones could not parse, so it was not compared with its ledgers.\nFix what does not parse. A source, not a manifest, can be left out of `resolve.scopes` instead:\n  packages/a/old.ts\n\ncampaign by-report is held: what it counts may depend on what goodbones could not parse, so it was not compared with its ledgers.\nFix what does not parse. A source, not a manifest, can be left out of `resolve.scopes` instead:\n  packages/a/old.ts\n",
         "stderr": "\nfiles could not be parsed\n",
         "wrote": {}
       },
@@ -3462,7 +3462,7 @@
         ],
         "status": 1,
         "stdout": "",
-        "stderr": "\ncampaign by-export is held, so nothing was written: goodbones could not parse packages/a/old.ts, and what the campaign counts may depend on what is there. Fix what does not parse, or leave out of `resolve.scopes` a source that goodbones is not to read.\n",
+        "stderr": "\ncampaign by-export is held, so nothing was written: goodbones could not parse packages/a/old.ts, and what the campaign counts may depend on what is there. Fix what does not parse. A source, not a manifest, can be left out of `resolve.scopes` instead.\n",
         "wrote": {}
       },
       {
@@ -3486,7 +3486,7 @@
         ],
         "status": 1,
         "stdout": "",
-        "stderr": "\ncampaign by-export is held, so nothing was written: goodbones could not parse packages/a/old.ts, and what the campaign counts may depend on what is there. Fix what does not parse, or leave out of `resolve.scopes` a source that goodbones is not to read.\n",
+        "stderr": "\ncampaign by-export is held, so nothing was written: goodbones could not parse packages/a/old.ts, and what the campaign counts may depend on what is there. Fix what does not parse. A source, not a manifest, can be left out of `resolve.scopes` instead.\n",
         "wrote": {}
       },
       {
@@ -3498,7 +3498,7 @@
         ],
         "status": 1,
         "stdout": "",
-        "stderr": "\ncampaign by-report is held, so nothing was written: goodbones could not parse packages/a/old.ts, and what the campaign counts may depend on what is there. Fix what does not parse, or leave out of `resolve.scopes` a source that goodbones is not to read.\n",
+        "stderr": "\ncampaign by-report is held, so nothing was written: goodbones could not parse packages/a/old.ts, and what the campaign counts may depend on what is there. Fix what does not parse. A source, not a manifest, can be left out of `resolve.scopes` instead.\n",
         "wrote": {}
       },
       {
@@ -3514,7 +3514,7 @@
         ],
         "status": 1,
         "stdout": "",
-        "stderr": "\ncampaign by-export is held, so nothing was written: goodbones could not parse packages/a/old.ts, and what the campaign counts may depend on what is there. Fix what does not parse, or leave out of `resolve.scopes` a source that goodbones is not to read.\n",
+        "stderr": "\ncampaign by-export is held, so nothing was written: goodbones could not parse packages/a/old.ts, and what the campaign counts may depend on what is there. Fix what does not parse. A source, not a manifest, can be left out of `resolve.scopes` instead.\n",
         "wrote": {}
       },
       {
@@ -3533,7 +3533,7 @@
         ],
         "status": 1,
         "stdout": "",
-        "stderr": "\ncampaign by-export is held, so nothing was written: goodbones could not parse packages/a/old.ts, and what the campaign counts may depend on what is there. Fix what does not parse, or leave out of `resolve.scopes` a source that goodbones is not to read.\n",
+        "stderr": "\ncampaign by-export is held, so nothing was written: goodbones could not parse packages/a/old.ts, and what the campaign counts may depend on what is there. Fix what does not parse. A source, not a manifest, can be left out of `resolve.scopes` instead.\n",
         "wrote": {}
       },
       {
@@ -3550,7 +3550,7 @@
         ],
         "status": 1,
         "stdout": "",
-        "stderr": "\ncampaign by-export is held, so nothing was written: goodbones could not parse packages/a/old.ts, and what the campaign counts may depend on what is there. Fix what does not parse, or leave out of `resolve.scopes` a source that goodbones is not to read.\n",
+        "stderr": "\ncampaign by-export is held, so nothing was written: goodbones could not parse packages/a/old.ts, and what the campaign counts may depend on what is there. Fix what does not parse. A source, not a manifest, can be left out of `resolve.scopes` instead.\n",
         "wrote": {}
       },
       {
@@ -3598,7 +3598,7 @@
         ],
         "status": 1,
         "stdout": "",
-        "stderr": "\ncampaign by-export is held, so nothing was written: goodbones could not parse packages/a/old.ts, and what the campaign counts may depend on what is there. Fix what does not parse, or leave out of `resolve.scopes` a source that goodbones is not to read.\n",
+        "stderr": "\ncampaign by-export is held, so nothing was written: goodbones could not parse packages/a/old.ts, and what the campaign counts may depend on what is there. Fix what does not parse. A source, not a manifest, can be left out of `resolve.scopes` instead.\n",
         "wrote": {}
       },
       {
@@ -3614,7 +3614,7 @@
         ],
         "status": 1,
         "stdout": "",
-        "stderr": "\ncampaign by-export is held, so nothing was written: goodbones could not parse packages/a/old.ts, and what the campaign counts may depend on what is there. Fix what does not parse, or leave out of `resolve.scopes` a source that goodbones is not to read.\n",
+        "stderr": "\ncampaign by-export is held, so nothing was written: goodbones could not parse packages/a/old.ts, and what the campaign counts may depend on what is there. Fix what does not parse. A source, not a manifest, can be left out of `resolve.scopes` instead.\n",
         "wrote": {}
       },
       {

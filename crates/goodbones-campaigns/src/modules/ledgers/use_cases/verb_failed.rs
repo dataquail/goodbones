@@ -13,7 +13,7 @@ pub enum VerbFailed {
     #[error("{0}")]
     Refused(String),
     /// Files the campaign needs were not parsed (ADR 6).
-    #[error("campaign {campaign} is held, so nothing was written: goodbones could not parse {}, and what the campaign counts may depend on what is there. Fix what does not parse, or leave out of `resolve.scopes` a source that goodbones is not to read.", files.join(", "))]
+    #[error("campaign {campaign} is held, so nothing was written: goodbones could not parse {}, and what the campaign counts may depend on what is there. Fix what does not parse. A source, not a manifest, can be left out of `resolve.scopes` instead.", files.join(", "))]
     Held {
         campaign: String,
         files: Vec<String>,

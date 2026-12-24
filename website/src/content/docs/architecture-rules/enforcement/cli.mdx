@@ -149,7 +149,7 @@ A file goodbones cannot parse says nothing about what it imports, declares, call
 rule can judge that. `check` names the file and fails:
 
 ```
-goodbones could not parse 1 file, so no rule saw what is there, and an import that leads through it may be resolved wrongly. Fix what does not parse, or leave out of `resolve.scopes` a source that goodbones is not to read:
+goodbones could not parse 1 file, so no rule saw what is there, and an import that leads through it may be resolved wrongly. Fix what does not parse. A source, not a manifest, can be left out of `resolve.scopes` instead:
   src/billing/invoice.ts
 ```
 
@@ -158,12 +158,17 @@ Until it parses, nothing that is missing from it counts as fixed: no baseline en
 [is held](/goodbones/campaigns/running/ledger/#when-a-source-file-does-not-parse).
 
 The list also has what goodbones reads to resolve imports, even outside the roots you gave: a Rust module
-that declares others, a `Cargo.toml`, a `package.json` or a `tsconfig.json`.
+that declares others, a `Cargo.toml`, a `package.json` or a `tsconfig.json`. One above the manifest's
+folder is named with a `../`. No scope leaves out a `Cargo.toml`, a `package.json` or a `tsconfig.json`:
+it has to be mended. An empty `package.json` counts too, since no import that leads through it resolves.
 
 The file may be valid code in a dialect goodbones does not read: Flow with JSX, a
 `<script lang="coffee">`, or Rust that only an edition before 2021 accepts. Leave such a file out of every
 [`resolve.scopes`](/goodbones/architecture-rules/enforcement/resolution/) pattern. Only its place and
 its name are judged then, and an import that leads through it may resolve elsewhere without a word.
+
+For Rust that is every module and every target of the workspace, so a bench in the 2018 edition can fail a
+`check` over `src`. Give the scope `files: "^src/"` to leave the rest out.
 
 A file can also be handed to the wrong language: `files: ""` for Rust takes in a `.js` file as well, and
 the Rust pack cannot parse it. Put a scope for its own language before that one.

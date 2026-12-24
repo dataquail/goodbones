@@ -60,7 +60,7 @@ pub(crate) fn write_baseline_use_case(
     let unparsed = &found.tree.findings.unparsed;
     if !unparsed.is_empty() {
         return Err(CliFailure::new(format!(
-            "the baseline was not written: goodbones could not parse {}, so what fires there is not known. Fix what does not parse, or leave out of `resolve.scopes` a source that goodbones is not to read.",
+            "the baseline was not written: goodbones could not parse {}, so what fires there is not known. Fix what does not parse. A source, not a manifest, can be left out of `resolve.scopes` instead.",
             unparsed.join(", ")
         )));
     }

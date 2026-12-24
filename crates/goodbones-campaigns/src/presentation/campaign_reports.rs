@@ -104,7 +104,7 @@ fn held_by_lines(campaign: &CampaignReport) -> Vec<String> {
     let refused = campaign.refused();
     if !refused.is_empty() {
         out.push(
-            "Fix what does not parse, or leave out of `resolve.scopes` a source that goodbones is not to read:"
+            "Fix what does not parse. A source, not a manifest, can be left out of `resolve.scopes` instead:"
                 .to_owned(),
         );
         out.extend(refused.iter().map(|file| format!("  {file}")));

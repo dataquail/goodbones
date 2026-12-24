@@ -157,19 +157,21 @@ pub fn make_module_resolver(
     make_recorded_resolver(repo_root, scopes, &Reads::default())
 }
 
-/// [`make_module_resolver`], which notes the files it reads.
+/// [`make_module_resolver`], which notes the files it reads. Those it refused are its own: another
+/// of the pack's may be over another tree.
 pub(crate) fn make_recorded_resolver(
     repo_root: &str,
     scopes: &[ResolveScope],
     reads: &Reads,
 ) -> Result<TypescriptModuleResolver, ScopeInvalid> {
+    let reads = reads.with_own_refused();
     Ok(TypescriptModuleResolver {
         repo_root: repo_root.to_owned(),
-        reads: reads.clone(),
         scopes: scopes
             .iter()
-            .map(|scope| scope_of(repo_root, scope, reads))
+            .map(|scope| scope_of(repo_root, scope, &reads))
             .collect::<Result<_, _>>()?,
+        reads,
         cache: Mutex::new(HashMap::new()),
     })
 }
@@ -233,15 +235,14 @@ impl TypescriptModuleResolver {
 }
 
 impl ModuleResolver for TypescriptModuleResolver {
-    /// The `tsconfig`s and `package.json`s. No source is read to resolve an import.
+    /// The `tsconfig`s and `package.json`s, also those above the root, which start with `../`. No
+    /// source is read to resolve an import.
     fn unparsed(&self) -> Vec<String> {
-        let refused = self.reads.refused().into_iter();
-        // One resolver's reads are every other's of the pack, and one of those may be over another
-        // tree.
-        refused
-            .map(|path| paths::relative(&self.repo_root, std::path::Path::new(&path)))
-            .filter(|path| !path.starts_with("../"))
-            .collect()
+        let refused = self.reads.refused();
+        let named = refused
+            .iter()
+            .map(|path| paths::relative(&self.repo_root, path));
+        named.collect()
     }
 
     fn stated_target(
@@ -450,6 +451,25 @@ mod tests {
         assert_eq!(of(config, "{ \"name\": "), ["libs/db/package.json"]);
         assert_eq!(of("{ \"compilerOptions\": ", package), ["tsconfig.json"]);
         assert!(of(config, "\u{FEFF}{}").is_empty());
+        // What the resolver takes, though a stricter parser would not.
+        assert!(of(config, r#"{ "name": "\ud83d x" }"#).is_empty());
+        let deep = format!("{{ \"x\": {}{} }}", "[".repeat(200), "]".repeat(200));
+        assert!(of(config, &deep).is_empty());
+        // It takes no empty one: whatever is imported through that is unresolved.
+        assert_eq!(of(config, ""), ["libs/db/package.json"]);
+
+        // Above the root, it is named from there, and no other resolver of the pack names it.
+        write("tsconfig.json", "{ \"compilerOptions\": ");
+        write("app/tsconfig.json", r#"{ "extends": "../tsconfig.json" }"#);
+        let reads = super::Reads::default();
+        let app = root.join("app");
+        let over = |at: &std::path::Path| {
+            super::make_recorded_resolver(at.to_str().unwrap(), &[scope("", "typescript")], &reads)
+        };
+        let (above, other) = (over(&app).unwrap(), over(&app).unwrap());
+        let _ = above.resolve("src/a.ts", "#db");
+        assert_eq!(above.unparsed(), ["../tsconfig.json"]);
+        assert!(other.unparsed().is_empty());
     }
 
     #[test]

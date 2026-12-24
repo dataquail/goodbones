@@ -1,4 +1,4 @@
-import { chmodSync } from "node:fs";
+import { chmodSync, mkdirSync, symlinkSync } from "node:fs";
 
 import { afterEach, describe, expect, it } from "vitest";
 
@@ -71,6 +71,10 @@ const expectKept = (
   const { code, json } = check(repo, ["src"]);
   expect(code).toBe(1);
   expect(json.campaigns[0]).toMatchObject({ stale: [], unparsed: [file] });
+
+  // What only a campaign resolved through is in the list of `check` as well. A
+  // file of an ending that only a campaign takes in is not.
+  if (named === file && !file.endsWith(".es6")) expect(json.unparsed).toEqual([file]);
 
   const cleared = cli(repo, ["objectives", "clear", "c", "src"]);
   expect(cleared.code, cleared.stdout).toBe(1);
@@ -180,6 +184,40 @@ describe("a file outside the scope that decides where an import leads", () => {
     expectKept(repo, "libs/db/package.json", '{ "name": "db", "main": "./src/i.ts"\n');
   });
 
+  it.each([
+    ["a lone surrogate", '"\\ud83d x"'],
+    ["deep nesting", `${"[".repeat(200)}${"]".repeat(200)}`],
+  ])("is no package.json that the resolver takes, as with %s", (_, value) => {
+    const repo = repoOf(
+      typescript,
+      {
+        "libs/db/package.json": `{ "name": "db", "main": "./src/i.ts", "x": ${value} }\n`,
+        "libs/db/src/i.ts": "export const db = 1;\n",
+        "src/pure/a.ts": 'import "../../libs/db";\n',
+      },
+      FAR,
+    );
+
+    succeeds(cli(repo, ["objectives", "clear", "src"]));
+    expect(repo.read(LEDGER)).toContain("src/pure/a.ts");
+    expect(check(repo, ["src"])).toMatchObject({ code: 0, json: { unparsed: [] } });
+  });
+
+  // The resolver takes no empty one, so what is imported through it is unresolved.
+  it("is an empty package.json", () => {
+    const repo = repoOf(
+      typescript,
+      {
+        "libs/db/package.json": '{ "name": "db", "main": "./src/i.ts" }\n',
+        "libs/db/src/i.ts": "export const db = 1;\n",
+        "src/pure/a.ts": 'import "../../libs/db";\n',
+      },
+      FAR,
+    );
+
+    expectKept(repo, "libs/db/package.json", "");
+  });
+
   it("is a tsconfig.json", () => {
     const repo = repoOf(
       typescript,
@@ -228,6 +266,48 @@ describe("a file outside the scope that decides where an import leads", () => {
     expect(json).toMatchObject({ unparsed: ["src/legacy/mod.rs"], stale: [] });
     expect(cli(repo, ["baseline", "src/pure"]).code).toBe(1);
     expect(repo.read(".architecture-baseline.json")).toBe(before);
+  });
+
+  it.each([
+    ["what a tsconfig.json extends", "base.json", "@db", "libs/db.ts"],
+    ["a linked package's package.json", "sib/package.json", "sib", "../sib/**"],
+  ])("is above the policy's root: %s", (_, file, specifier, resolves) => {
+    const whole = repoOf(
+      typescript,
+      {
+        "app/tsconfig.json": '{ "extends": "../base.json" }\n',
+        "base.json": '{ "compilerOptions": { "paths": { "@db": ["./app/libs/db.ts"] } } }\n',
+        "app/libs/db.ts": "export const db = 1;\n",
+        "sib/package.json": '{ "name": "sib", "main": "./i.ts" }\n',
+        "sib/i.ts": "export const sib = 1;\n",
+        "app/src/pure/a.ts": `import "${specifier}";\n`,
+      },
+      objective(
+        { imports: { resolves } },
+        {
+          path: "src/pure/x.ts",
+          source: `import "${specifier}";`,
+          edges: { [specifier]: resolves.replace("**", "i.ts") },
+        },
+      ),
+    );
+
+    whole.write("app/architecture.yaml", whole.read("architecture.yaml"));
+    mkdirSync(whole.path("app/node_modules"));
+    symlinkSync("../../sib", whole.path("app/node_modules/sib"), "junction");
+    const app = { ...whole, root: whole.path("app") };
+    const at = `app/${LEDGER}`;
+    succeeds(cli(app, ["objectives", "clear", "src"]));
+    succeeds(check(app, ["src"]));
+    const ledger = whole.read(at);
+    expect(ledger).toContain("src/pure/a.ts");
+
+    whole.write(file, "{");
+    const { code, json } = check(app, ["src"]);
+    expect(code).toBe(1);
+    expect(json.unparsed).toEqual([`../${file}`]);
+    expect(cli(app, ["objectives", "clear", "src"]).code).toBe(1);
+    expect(whole.read(at)).toBe(ledger);
   });
 
   it("is let go when the scopes leave it out", () => {
@@ -310,8 +390,11 @@ describe("a component whose script goodbones cannot read", () => {
     succeeds(check(repo, ["src"]));
   });
 
-  it("clears as ever where a script holds data", () => {
-    const data = `${HEAD}<svelte:head><script type="application/ld+json">{"a": 1}</script></svelte:head>\n`;
+  it.each([
+    ["holds data", '<script type="application/ld+json">{"a": 1}</script>'],
+    ["is loaded", '<script async src="https://example.com/a.js"></script>'],
+  ])("clears as ever where a script of the document's head %s", (_, script) => {
+    const data = `${HEAD}<svelte:head>${script}</svelte:head>\n`;
     const repo = repoOf(typescript, { [FILE]: data }, LEGACY);
     succeeds(cli(repo, ["objectives", "clear", "src"]));
     repo.write(FILE, data.replace("legacyA", "renewed"));

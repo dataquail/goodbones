@@ -159,7 +159,7 @@
         "from": "",
         "fromNot": [
           "^src/main\\.ts(?:/.*)?$",
-          "^src/gen(?:/.*)?$",
+          "^src/gen/.*$",
           "^src/old(/.*)?$"
         ],
         "to": "^lib(/.*)?"
@@ -281,11 +281,11 @@
           "from": "src/alpha/beta/zzprobe.ts",
           "sites": [
             {
-              "name": "zz_beta",
+              "name": "zz0_beta",
               "kind": "named"
             },
             {
-              "name": "zz_beta",
+              "name": "zz1_beta",
               "kind": "named"
             }
           ]

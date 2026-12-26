@@ -75,7 +75,7 @@ surface:
 
 - **`pascal` and `camel` part a name at `_` and `-`,** and keep the
   other letters as they are written. `camel` lowers the first word, all of it where it is a run of capitals.
-- **`snake` and `kebab` also part it at a capital.** A run of capitals is one word.
+- **`snake` and `kebab` also part it at a capital** that follows a letter or a digit. A run of capitals is one word.
 - **A digit begins no word:** `item2` stays `item2`.
 - A name that is in the case already does not change.
 
@@ -108,7 +108,14 @@ A filter works on a value that is captured already. It is refused where a patter
 - `importedBy.matchNot`;
 - the patterns of `graph`, which take no captures either.
 
-`{a|b}` is no choice between two names. Write a list of patterns.
+### Any other brace is refused
+
+A name, and a filter, is letters and digits and begins with a letter. `{module|snake_case}`, `{module_name}`
+and `{a,b}` are none, and are refused at load wherever a glob stands.
+
+- For one of several names, write a list of patterns. `{a|b}` is no choice either.
+- For a brace as it is, write a class: `[{]id[}]` is the folder `{id}`.
+- `paths` in `requires` are no globs, and no brace can be written there.
 
 ## What `except` leaves out
 
@@ -119,7 +126,10 @@ A filter works on a value that is captured already. It is refused where a patter
 | ------------------------------------- | ------------------------------------------------- | ------------------ |
 | `src/a.ts`                            | `src/a.ts`                                        | `src/a.tsx`        |
 | `src/gen`, `src/gen/` or `src/gen/**` | everything beneath `src/gen/`                     | `src/generated.ts` |
+| `src/*/`                              | everything beneath a folder of `src/`             | `src/a.ts`         |
 | `src/gen*`                            | `src/generated.ts`, everything beneath `src/gen/` | `src/a/gen.ts`     |
+
+A `/` at the end says a folder, and takes no file: `src/*` leaves out `src/a.ts` too.
 
 Below a key with a capture, it may refer to it: `src/{module}/{module|pascal}.ts`.
 

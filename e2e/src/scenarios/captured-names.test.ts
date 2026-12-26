@@ -203,6 +203,149 @@ describe.each([typescript, rust])("captured names under a $language scope", (pro
   });
 });
 
+// With a `/` at its end, a glob is a folder: a file whose name it would match stays in.
+describe.each([
+  ["src/*/", ["src/a.ts", "src/generated.ts"]],
+  ["src/**/", ["src/a.ts", "src/generated.ts"]],
+  ["src/g*/", ["src/a.ts", "src/generated.ts", "src/lib/x.ts"]],
+  ["src/[a-g]*/", ["src/a.ts", "src/generated.ts", "src/lib/x.ts"]],
+])("except: %s", (except, left) => {
+  const files = ["src/a.ts", "src/generated.ts", "src/gen/x.ts", "src/lib/x.ts"];
+
+  const repo = createRepo({
+    files: {
+      "lib/target.ts": "export const thing = 1;\n",
+      ...Object.fromEntries(
+        files.map((file) => [
+          file,
+          `import { thing } from "${typescript.specifier(file, "lib/target.ts")}";\nexport const bad = thing;\n`,
+        ]),
+      ),
+    },
+    manifest: {
+      resolve: { scopes: [typescript.scope] },
+      deny: [{ id: "everywhere", message: "m", match: "lib/**", except }],
+      exports: [{ name: "symbol", message: "m", module: "lib/**", symbols: ["thing"], except }],
+      tree: {
+        "src/": {
+          layout: "open",
+          surface: [{ id: "names", message: "m", match: "bad", except }],
+          requires: [{ id: "owes", message: "m", except, paths: ["{dir}/{base}.md"] }],
+        },
+      },
+    },
+  });
+
+  afterAll(repo.dispose);
+
+  it("leaves out what is beneath a folder, and no file", () => {
+    expect(
+      check(repo, "src", "lib")
+        .violations.map((one) => `${one.ruleName} ${one.file}`)
+        .sort(),
+    ).toEqual(
+      ["everywhere", "names", "owes", "symbol"].flatMap((rule) =>
+        left.map((file) => `${rule} ${file}`),
+      ),
+    );
+  });
+});
+
+describe("a probe that is written, beside a capture", () => {
+  const manifest = (name: string) => ({
+    resolve: { scopes: [typescript.scope] },
+    tree: {
+      "src/{m}/": {
+        layout: "open",
+        children: {
+          "{x}.ts": {
+            surface: [
+              {
+                message: "m",
+                match: "{x}_*",
+                convention: "snake_case",
+                probe: { source: `export const ${name} = 1;` },
+              },
+            ],
+          },
+        },
+      },
+    },
+  });
+
+  const repo = createRepo({ files: { "src/a/b.ts": "" }, manifest: manifest("create_todo_X") });
+
+  afterAll(repo.dispose);
+
+  it("is told the file it is read as, and what the captures hold there", () => {
+    const { code, stderr } = cli(repo, ["check", "src"]);
+
+    expect(code).not.toBe(0);
+    expect(stderr).toContain("read as src/alpha/beta.ts, where {m} is `alpha` and {x} is `beta`");
+
+    repo.writeManifest(manifest("beta_X"));
+
+    expect(cli(repo, ["check", "src"]).code).toBe(0);
+  });
+});
+
+describe("a table that an end state names", () => {
+  const manifest = (allow: string, filters: Readonly<Record<string, unknown>>) => ({
+    resolve: { scopes: [typescript.scope] },
+    filters,
+    tree: { "src/": { layout: "open" } },
+    campaigns: {
+      move: {
+        title: "Move",
+        objectives: {},
+        scope: "src/**",
+        perimeter: { glob: "src/*/" },
+        phases: [
+          {
+            id: "end",
+            intent: "Moved.",
+            endState: {
+              "~/{p}/": { layout: "open", surface: [{ message: "m", match: "*Root", allow }] },
+            },
+          },
+        ],
+      },
+    },
+  });
+
+  const changed = (repo: Repo): ReadonlyArray<string> =>
+    (
+      JSON.parse(cli(repo, ["check", "src", "--json"]).stdout) as {
+        campaigns: ReadonlyArray<{ plan: { changed: ReadonlyArray<string> } }>;
+      }
+    ).campaigns.flatMap((one) => one.plan.changed);
+
+  const owner = { role: "platform" };
+
+  it.each([
+    ["{p|owner}Root", 1],
+    ["{p|pascal}Root", 0],
+  ])("is part of what the phase asks: %s", (allow, count) => {
+    const repo = createRepo({
+      files: { "src/a/role/x.ts": "export const x = 1;\n" },
+      manifest: manifest(allow, { owner, other: { a: "b" } }),
+    });
+
+    try {
+      expect(cli(repo, ["objectives", "clear", "src"])).toMatchObject({ code: 0 });
+      expect(changed(repo)).toHaveLength(0);
+
+      repo.writeManifest(manifest(allow, { owner, other: { a: "c" } }));
+      expect(changed(repo)).toHaveLength(0);
+
+      repo.writeManifest(manifest(allow, { owner: { role: "other" }, other: { a: "b" } }));
+      expect(changed(repo)).toHaveLength(count);
+    } finally {
+      repo.dispose();
+    }
+  });
+});
+
 describe("an except that names a file", () => {
   const breaking = 'import { thing } from "../lib/target.js";\nexport const bad = thing;\n';
   const except = "src/one.ts";

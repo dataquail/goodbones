@@ -1,0 +1,4 @@
+{
+  "error": "pattern \"src/lib/{m|kebab-case}/**\" has a brace that is no {capture}. Did you mean `{m|kebab}`? For a brace as it is, write `[{]` and `[}]`.",
+  "thrown": "Error"
+}

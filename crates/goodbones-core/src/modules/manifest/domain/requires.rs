@@ -9,8 +9,9 @@ use crate::kernel::js_regex::JsRegex;
 use crate::kernel::paths::{basename, normalize};
 use crate::modules::manifest::domain::filters::{Filters, apply};
 use crate::modules::manifest::domain::glob::{
-    CaptureIndex, GlobError, GlobOptions, anchored, captures_in, excepting, expand_aliases,
-    glob_to_regex_source, names_a_filter, no_filter_here, referring_source,
+    CaptureIndex, GlobError, GlobOptions, anchored, brace_refused, capture_named, captures_in,
+    excepting, expand_aliases, glob_to_regex_source, names_a_filter, no_filter_here,
+    referring_source,
 };
 use crate::modules::manifest::domain::manifest::{
     Globs, ManifestNode, RequiresEntry, RequiresSpec,
@@ -49,7 +50,7 @@ pub fn fill(template: &str, value: &dyn Fn(&str) -> Option<String>) -> String {
 fn names_in(template: &str) -> Vec<String> {
     let names = RefCell::new(Vec::new());
     fill(template, &|written| {
-        let name = captures_in(&format!("{{{written}}}")).pop()?;
+        let name = capture_named(written)?;
         names.borrow_mut().push(name);
         Some(String::new())
     });
@@ -168,6 +169,9 @@ impl RequiringNode<'_> {
             ));
         }
         siblings.iter().find_map(|sibling| {
+            if let Some(brace) = stray_brace(sibling, self.filters) {
+                return Some(format!("\"{}\" {brace}", self.name));
+            }
             if let Some(own) = filtered_placeholder(sibling) {
                 return Some(format!("\"{}\" {own}", self.name));
             }
@@ -193,6 +197,11 @@ impl RequiringNode<'_> {
         siblings: &[String],
         exempt: &[String],
     ) -> Result<Result<StructureParity, String>, GlobError> {
+        // Asked as they are written: a lowered table is no name of a filter.
+        let names_a_capture = siblings
+            .iter()
+            .flat_map(|one| names_in(one))
+            .any(|one| one != BASE);
         let siblings = match self.lowered_templates(siblings) {
             Ok(siblings) => siblings,
             Err(refusal) => return Ok(Err(refusal)),
@@ -205,10 +214,6 @@ impl RequiringNode<'_> {
                 format!("^(?:.*/)?{}$", self.referring(basename)?)
             });
         }
-        let names_a_capture = siblings
-            .iter()
-            .flat_map(|one| names_in(one))
-            .any(|one| one != BASE);
         let selecting = compiled(&anchored(self.source))?;
         let excepted = patterns(&file_not)?;
         let probe = path_among(&self.globs, &|path| {
@@ -254,12 +259,15 @@ impl RequiringNode<'_> {
         if let Some(refusal) = self.paths_refused(&paths, &selected) {
             return Ok(Err(refusal));
         }
+        let mut names_a_capture = paths
+            .iter()
+            .flat_map(|one| names_in(one))
+            .any(|one| one != BASE && one != DIR);
         let paths = match self.lowered_templates(&paths) {
             Ok(paths) => paths,
             Err(refusal) => return Ok(Err(refusal)),
         };
         let mut file_not = Vec::new();
-        let mut names_a_capture = false;
         for glob in entry.except.as_ref().map_or_default(Globs::list) {
             let glob = expand_aliases(&glob, self.aliases);
             names_a_capture |= !captures_in(&glob).is_empty();
@@ -275,10 +283,6 @@ impl RequiringNode<'_> {
             Ok(probe) => probe,
             Err(refusal) => return Ok(Err(refusal)),
         };
-        names_a_capture |= paths
-            .iter()
-            .flat_map(|one| names_in(one))
-            .any(|one| one != BASE && one != DIR);
         let (name, place) = named(entry.id.as_ref(), place.to_owned());
         Ok(Ok(StructureParity {
             name,
@@ -346,7 +350,7 @@ impl RequiringNode<'_> {
         if names_a_filter(glob) {
             return Some(format!("is refused: {}", no_filter_here(glob)));
         }
-        if let Some(brace) = stray_brace(glob) {
+        if let Some(brace) = stray_brace(glob, self.filters) {
             return Some(brace);
         }
         let kept = captures_in(glob)
@@ -492,7 +496,7 @@ impl RequiringNode<'_> {
             return Some("has no `paths`, so it asks for nothing.".to_owned());
         }
         paths.iter().find_map(|path| {
-            if let Some(brace) = stray_brace(path) {
+            if let Some(brace) = stray_brace(path, self.filters) {
                 return Some(brace);
             }
             if let Some(own) = filtered_placeholder(path) {
@@ -587,14 +591,10 @@ fn path_among(globs: &[String], takes: &dyn Fn(&str) -> bool) -> Result<Option<S
 }
 
 /// A brace that is no `{capture}`: a name that a capture cannot have, or half a pair.
-fn stray_brace(glob: &str) -> Option<String> {
-    let rest = fill(glob, &|name| {
-        let is_name = captures_in(&format!("{{{name}}}")).len() == 1;
-        is_name.then(String::new)
-    });
-    rest.contains(['{', '}']).then(|| {
-        format!("writes \"{glob}\", which has a brace that is no {{capture}}. A name is letters and digits, and begins with a letter.")
-    })
+fn stray_brace(glob: &str, filters: Filters<'_>) -> Option<String> {
+    let rest = fill(glob, &|name| capture_named(name).map(|_| String::new()));
+    rest.contains(['{', '}'])
+        .then(|| format!("writes \"{glob}\", which {}", brace_refused(glob, filters)))
 }
 
 fn name_refused(path: &str, name: &str, selected: &Selected) -> Option<String> {
@@ -638,7 +638,7 @@ pub fn stem_of(file: &str) -> &str {
 
 #[cfg(test)]
 mod tests {
-    use super::{fill, may_be_judged, names_in, stray_brace};
+    use super::{Filters, fill, may_be_judged, names_in, stray_brace};
 
     #[test]
     fn fills_what_it_knows_and_leaves_the_rest() {
@@ -654,11 +654,11 @@ mod tests {
 
     #[test]
     fn a_brace_is_a_capture_or_refused() {
-        assert_eq!(stray_brace("{a}/{b2}.rs"), None);
-        assert_eq!(stray_brace("{a|pascal}.rs"), None);
-        assert!(stray_brace("{a_b}.rs").is_some());
-        assert!(stray_brace("{a.rs").is_some());
-        assert!(stray_brace("a}.rs").is_some());
+        assert_eq!(stray_brace("{a}/{b2}.rs", Filters::default()), None);
+        assert_eq!(stray_brace("{a|pascal}.rs", Filters::default()), None);
+        assert!(stray_brace("{a_b}.rs", Filters::default()).is_some());
+        assert!(stray_brace("{a.rs", Filters::default()).is_some());
+        assert!(stray_brace("a}.rs", Filters::default()).is_some());
     }
 
     #[test]

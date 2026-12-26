@@ -233,7 +233,7 @@ pub fn literal_glob(path: &str) -> String {
     let mut out = String::new();
     for one in path.chars() {
         match one {
-            '[' | '{' | '*' | '?' => {
+            '[' | '{' | '}' | '*' | '?' => {
                 out.push('[');
                 out.push(one);
                 out.push(']');
@@ -252,6 +252,76 @@ fn escape_literal(one: char, out: &mut String) {
     out.push(one);
 }
 
+/// What is wrong with a brace that is no `{capture}`: as text it would match nothing that anyone
+/// meant, and a rule could prove itself with it. `inside` is what each pair of braces holds.
+pub fn brace_refused(glob: &str, filters: Filters<'_>) -> String {
+    let odd = glob
+        .split('{')
+        .skip(1)
+        .filter_map(|one| one.split_once('}').map(|(inside, _)| inside))
+        .find(|inside| capture_named(inside).is_none());
+    let hint = odd.and_then(|inside| {
+        if inside.contains(',') {
+            return Some("For one of several names, write a list of patterns.".to_owned());
+        }
+        let (name, filter) = match inside.split_once('|') {
+            Some((name, filter)) => (name.trim(), Some(filter.trim())),
+            None => (inside.trim(), None),
+        };
+        let meant = match filter {
+            Some(filter) if filter.contains('|') => {
+                return Some("A capture goes through one filter.".to_owned());
+            }
+            Some(filter) => format!("{name}|{}", filters.nearest(filter)?),
+            None => name.to_owned(),
+        };
+        capture_named(&meant)?;
+        Some(format!("Did you mean `{{{meant}}}`?"))
+    });
+    format!(
+        "has a brace that is no {{capture}}. {}",
+        hint.unwrap_or_else(|| {
+            "A name is letters and digits, and begins with a letter; so is a filter, after a `|`."
+                .to_owned()
+        })
+    )
+}
+
+/// The capture that a pair of braces holding `inside` is.
+pub fn capture_named(inside: &str) -> Option<String> {
+    let mut all = tokens(&format!("{{{inside}}}")).into_iter();
+    match (all.next(), all.next()) {
+        (Some(Token::Capture(name, _)), None) => Some(name),
+        _ => None,
+    }
+}
+
+/// Refuses a glob with a brace that is no `{capture}`.
+pub fn no_stray_brace(glob: &str, filters: Filters<'_>) -> Result<(), GlobError> {
+    let is_stray = tokens(glob)
+        .iter()
+        .any(|one| matches!(one, Token::Literal('{' | '}')));
+    if !is_stray {
+        return Ok(());
+    }
+    Err(GlobError(format!(
+        "pattern \"{glob}\" {} For a brace as it is, write `[{{]` and `[}}]`.",
+        brace_refused(glob, filters)
+    )))
+}
+
+/// A lowered source over paths, held to whole paths: the one it names, or the folder and what is
+/// beneath it. One with a `/` at its end is a folder, and takes only what is beneath.
+pub fn whole(source: &str) -> String {
+    if source.ends_with('/') {
+        anchored(&format!("{source}.*"))
+    } else if source.ends_with("/.*)?") {
+        anchored(source)
+    } else {
+        anchored(&format!("{source}(?:/.*)?"))
+    }
+}
+
 /// What an `except` leaves out: the path it names, or the folder and what is beneath it, and never
 /// what only begins as it does.
 pub fn excepting(
@@ -259,19 +329,13 @@ pub fn excepting(
     captures: &CaptureIndex,
     filters: Filters<'_>,
 ) -> Result<String, GlobError> {
-    let path = glob.strip_suffix('/').unwrap_or(glob);
-    if path.is_empty() {
+    if matches!(glob, "" | "/") {
         return Err(GlobError(
             "an `except` names no path. Leave it out, or name what the rule is not about."
                 .to_owned(),
         ));
     }
-    let source = referring_source(path, captures, filters)?;
-    Ok(if source.ends_with("/.*)?") {
-        anchored(&source)
-    } else {
-        anchored(&format!("{source}(?:/.*)?"))
-    })
+    Ok(whole(&referring_source(glob, captures, filters)?))
 }
 
 /// A glob that refers to captures, through the filters it may name.
@@ -300,6 +364,7 @@ fn compile_glob(
     options: GlobOptions,
     filters: Option<Filters<'_>>,
 ) -> Result<GlobCompilation, GlobError> {
+    no_stray_brace(glob, filters.unwrap_or_default())?;
     let mut declared = captures.clone();
     let mut wildcards = Vec::new();
     let mut group = options.next_group;
@@ -415,8 +480,11 @@ pub fn prefixed(source: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{CaptureIndex, GlobOptions, glob_to_regex_source, literal_glob};
+    use super::{
+        CaptureIndex, GlobOptions, excepting, glob_to_regex_source, literal_glob, referring_source,
+    };
     use crate::kernel::js_regex::JsRegex;
+    use crate::modules::manifest::domain::filters::Filters;
 
     fn source(glob: &str) -> String {
         glob_to_regex_source(glob, &CaptureIndex::new(), GlobOptions::declaring(1))
@@ -450,12 +518,80 @@ mod tests {
             "src/a*b?",
             "src/(x)+[...all]",
             "src/a|b",
+            "src/}{",
         ] {
             let pattern = JsRegex::new(&format!("^{}$", source(&literal_glob(path)))).unwrap();
             assert!(pattern.test(path), "{path}");
         }
         let slug = JsRegex::new(&format!("^{}$", source(&literal_glob("src/[slug]")))).unwrap();
         assert!(!slug.test("src/s"));
+    }
+
+    #[test]
+    fn a_path_is_a_file_or_a_folder_and_one_with_a_slash_a_folder() {
+        for (glob, taken, not) in [
+            (
+                "src/gen",
+                vec!["src/gen", "src/gen/a.ts"],
+                vec!["src/gen.ts", "src/generated.ts"],
+            ),
+            (
+                "src/gen/",
+                vec!["src/gen/a.ts"],
+                vec!["src/gen", "src/generated.ts"],
+            ),
+            ("src/gen/**", vec!["src/gen/a.ts"], vec!["src/generated.ts"]),
+            ("src/*", vec!["src/a.ts", "src/a/b.ts"], vec!["src"]),
+            (
+                "src/*/",
+                vec!["src/a/b.ts", "src/a/b/c.ts"],
+                vec!["src/a.ts"],
+            ),
+            (
+                "src/**/",
+                vec!["src/a/b.ts", "src/a/b/c.ts"],
+                vec!["src/a.ts"],
+            ),
+            (
+                "src/g*/",
+                vec!["src/g/a.ts", "src/gen/a.ts"],
+                vec!["src/generated.ts"],
+            ),
+            ("src/*/*/", vec!["src/a/b/c.ts"], vec!["src/a/b.ts"]),
+        ] {
+            let source = excepting(glob, &CaptureIndex::new(), Filters::default()).unwrap();
+            let pattern = JsRegex::new(&source).unwrap();
+            for one in taken {
+                assert!(pattern.test(one), "{glob} takes {one}");
+            }
+            for one in not {
+                assert!(!pattern.test(one), "{glob} does not take {one}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_brace_that_is_no_capture_is_refused_with_what_was_meant() {
+        let declared: CaptureIndex = std::iter::once(("m".to_owned(), 1)).collect();
+        for (glob, hint) in [
+            ("{m|snake_case}Root", "Did you mean `{m|snake}`?"),
+            ("{m|kebab-case}", "Did you mean `{m|kebab}`?"),
+            ("{m | pascal}", "Did you mean `{m|pascal}`?"),
+            ("{m|pascal|lower}", "A capture goes through one filter."),
+            ("{m|}", "A name is letters and digits"),
+            ("{m_x}", "A name is letters and digits"),
+            ("{a,b}", "write a list of patterns"),
+            ("{m}{", "A name is letters and digits"),
+            ("m}", "A name is letters and digits"),
+            ("{m|snakeCase}", "Did you mean `snake`?"),
+        ] {
+            let error = referring_source(glob, &declared, Filters::default()).unwrap_err();
+            assert!(error.0.contains(hint), "{glob}: {error}");
+        }
+        assert_eq!(
+            referring_source("[{]{m}[}]", &declared, Filters::default()).unwrap(),
+            "[{]$1[}]"
+        );
     }
 
     #[test]

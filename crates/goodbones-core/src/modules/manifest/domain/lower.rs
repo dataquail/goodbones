@@ -15,8 +15,9 @@ use crate::modules::manifest::domain::expand::{Substitution, fragment_of};
 use crate::modules::manifest::domain::filters::{Filters, filter_refusals};
 pub use crate::modules::manifest::domain::glob::expand_aliases;
 use crate::modules::manifest::domain::glob::{
-    CaptureIndex, GlobCompilation, GlobError, GlobOptions, Token, anchored, captures_in, excepting,
-    glob_to_regex_source, names_a_filter, no_filter_here, prefixed, referring_source, tokens,
+    CaptureIndex, GlobCompilation, GlobError, GlobOptions, Token, anchored, brace_refused,
+    capture_named, captures_in, excepting, glob_to_regex_source, names_a_filter, no_filter_here,
+    no_stray_brace, prefixed, referring_source, tokens,
 };
 use crate::modules::manifest::domain::manifest::{
     ClaimedNode, ExportRestriction, Globs, GraphSpec, ImportsSpec, Manifest, ManifestNode,
@@ -342,6 +343,7 @@ fn place_key<'k>(
     if names_a_filter(key) {
         return Err(Thrown(no_filter_here(key)));
     }
+    no_stray_brace(key, Filters::default())?;
     let alternatives: Vec<String> = alternatives_of(key)
         .iter()
         .map(|one| expand_aliases(one, aliases))
@@ -508,7 +510,26 @@ pub struct TreeNode<'m> {
     pub pattern: String,
     /// The node's path as a regex source, anchored at neither end.
     pub source: String,
+    pub captures: CaptureIndex,
     pub node: &'m ManifestNode,
+}
+
+/// What the captures of a rule's node hold in the path of its probe, by their names.
+pub fn captures_at_probe(manifest: &Manifest, node: &str, probe: &str) -> Vec<(String, String)> {
+    let placed = place_tree(manifest).unwrap_or_default();
+    placed
+        .iter()
+        .filter(|one| one.name == node)
+        .find_map(|one| {
+            let below = if one.folder { "/" } else { "$" };
+            let source = format!("{}{below}", prefixed(&one.source));
+            let found = JsRegex::new(&source).ok()?.exec(probe)?;
+            let values = one.captures.iter().filter_map(|(name, group)| {
+                Some((name.clone(), found.get(*group).cloned().flatten()?))
+            });
+            Some(values.collect())
+        })
+        .unwrap_or_default()
 }
 
 /// Places every node, each parent before its children, in the order the tree is written.
@@ -541,6 +562,7 @@ pub fn place_tree(manifest: &Manifest) -> Result<Vec<TreeNode<'_>>, Thrown> {
                     .first()
                     .map_or_default(|one| expand_aliases(one, aliases)),
                 source: place.source.clone(),
+                captures: place.captures.clone(),
                 node,
             });
             if let Some(children) = &node.children {
@@ -1879,20 +1901,22 @@ impl Lowering<'_> {
                             reason = "`ToLength` truncates, and the length is clamped to [0, 1e6] here"
                         )]
                         let length = length.min(1_000_000.0) as usize;
-                        // Each has a name of its own where `match` takes one.
-                        let is_numbered = kind != BindingKind::Named
-                            || at_probe
-                                .is_selected(spec.match_.as_ref(), &format!("{site_name}0"))?;
-                        (0..length)
-                            .map(|at| SurfaceSite {
-                                name: if is_numbered {
-                                    format!("{site_name}{at}")
-                                } else {
-                                    site_name.clone()
-                                },
+                        let several = kind == BindingKind::Named && length > 1;
+                        let mut sites = Vec::new();
+                        for at in 0..length {
+                            let numbered =
+                                at_probe.numbered(spec.match_.as_ref(), &site_name, at)?;
+                            if several && numbered.is_none() {
+                                return Err(Thrown(format!(
+                                    "surface rule \"{rule_name}\" allows {max} of the one name that `match` selects, and a file seldom exports a name twice, so it would hardly ever report. Leave `count` out and say `forbid`, widen `match`, or prove it with a `probe`."
+                                )));
+                            }
+                            sites.push(SurfaceSite {
+                                name: numbered.unwrap_or_else(|| site_name.clone()),
                                 ..one_site.clone()
-                            })
-                            .collect()
+                            });
+                        }
+                        sites
                     }
                 };
                 SurfaceProbe {
@@ -1954,6 +1978,13 @@ impl Lowering<'_> {
     }
 }
 
+/// `2`, `2,` or `2,3`: what a regex has between braces.
+fn is_a_count(inside: &str) -> bool {
+    let (least, most) = inside.split_once(',').unwrap_or((inside, ""));
+    let is_number = |one: &str| one.chars().all(|one| one.is_ascii_digit());
+    !least.is_empty() && is_number(least) && is_number(most)
+}
+
 /// A user's regex, where `{name}` is what the capture holds, and may go through a filter. An escaped
 /// brace, one in a class and a `{2,3}` are the regex's own, and so is every `$`.
 fn regex_with_captures(
@@ -1971,8 +2002,8 @@ fn regex_with_captures(
             _ => first.len_utf8(),
         };
         let named = rest.strip_prefix('{').and_then(|rest| rest.split_once('}'));
-        let written = named.map(|(inside, _)| format!("{{{inside}}}"));
-        if let Some(written) = written.filter(|one| captures_in(one).len() == 1) {
+        let written = named.filter(|(inside, _)| capture_named(inside).is_some());
+        if let Some(written) = written.map(|(inside, _)| format!("{{{inside}}}")) {
             // Grouped, so that a quantifier after it is about all of it.
             let source = referring_source(&written, captures, filters)
                 .map_err(|error| Thrown(format!("convention /{regex}/: {}", error.0)))?;
@@ -1980,6 +2011,19 @@ fn regex_with_captures(
             out.push_str(&source);
             out.push(')');
             at += written.len();
+            continue;
+        }
+        if matches!(first, '{' | '}') {
+            let inside = named.map(|(inside, _)| inside);
+            let Some(count) = inside.filter(|one| is_a_count(one)) else {
+                return Err(Thrown(format!(
+                    "convention /{regex}/ {} For a brace as it is, write `\\{{` and `\\}}`.",
+                    brace_refused(regex, filters)
+                )));
+            };
+            let length = count.len() + 2;
+            out.push_str(rest.get(..length).unwrap_or_default());
+            at += length;
             continue;
         }
         let next = rest.chars().nth(1);
@@ -1993,9 +2037,7 @@ fn regex_with_captures(
     }
     // As it was written, so that what is refused is what the user knows.
     if out != regex {
-        let plain = fill(regex, &|name| {
-            (captures_in(&format!("{{{name}}}")).len() == 1).then(|| "x".to_owned())
-        });
+        let plain = fill(regex, &|name| capture_named(name).map(|_| "x".to_owned()));
         js_regex(&plain)?;
     }
     Ok(out)

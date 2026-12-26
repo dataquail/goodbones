@@ -11,7 +11,7 @@ pub type FilterTables = IndexMap<String, IndexMap<String, String>>;
 /// Every case, by the word a pattern writes.
 pub const CASES: &[&str] = &["pascal", "camel", "snake", "kebab", "lower", "upper"];
 
-/// The name's words: what `_` and `-` part, and a capital that begins one. The last of a run of
+/// The name's words: what `_` and `-` part, and a capital that begins one, after a letter or a digit. The last of a run of
 /// capitals begins the next word where a small letter follows, and a digit begins none.
 fn words(name: &str) -> Vec<String> {
     let mut out = Vec::new();
@@ -22,8 +22,9 @@ fn words(name: &str) -> Vec<String> {
             let before = at.checked_sub(1).and_then(|at| chars.get(at));
             let begins = one.is_uppercase()
                 && before.is_some_and(|before| {
-                    !before.is_uppercase()
-                        || chars.get(at + 1).is_some_and(|one| one.is_lowercase())
+                    before.is_alphanumeric()
+                        && (!before.is_uppercase()
+                            || chars.get(at + 1).is_some_and(|one| one.is_lowercase()))
                 });
             if begins {
                 out.push(std::mem::take(&mut word));
@@ -52,6 +53,8 @@ fn pascal(name: &str) -> String {
 fn camel(name: &str) -> String {
     let name = name.trim_start_matches(['_', '-']);
     let first = words(name).into_iter().next().unwrap_or_default();
+    let word = first.find(|one: char| !one.is_alphanumeric());
+    let first = first.get(..word.unwrap_or(first.len())).unwrap_or_default();
     let rest = name.get(first.len()..).unwrap_or_default();
     // What follows inside the first part is a word already, and keeps its capital.
     format!("{}{}", first.to_lowercase(), pascal(rest))
@@ -163,11 +166,27 @@ impl<'t> Filters<'t> {
         }
         let table = self.tables.and_then(|tables| tables.get(name));
         table.map(lowered_table).ok_or_else(|| {
+            let hint = self.nearest(name).map_or_else(
+                || "For one of several names, write a list of patterns".to_owned(),
+                |meant| format!("Did you mean `{meant}`?"),
+            );
             format!(
-                "`{name}` is no filter: there are {}, and the tables under `filters`. For one of several names, write a list of patterns",
+                "`{name}` is no filter: there are {}, and the tables under `filters`. {hint}",
                 CASES.join(", ")
             )
         })
+    }
+
+    /// The filter that `written` is another spelling of, as `snake_case` is of `snake`.
+    pub fn nearest(&self, written: &str) -> Option<&str> {
+        fn plain(name: &str) -> String {
+            let name: String = name.chars().filter(char::is_ascii_alphanumeric).collect();
+            let name = name.to_ascii_lowercase();
+            name.strip_suffix("case").unwrap_or(&name).to_owned()
+        }
+        let tables = self.tables.into_iter().flat_map(IndexMap::keys);
+        let mut all = CASES.iter().copied().chain(tables.map(String::as_str));
+        all.find(|one| plain(one) == plain(written))
     }
 }
 
@@ -205,6 +224,21 @@ mod tests {
                 *expected,
                 "{case} of {expected}, which is in it already"
             );
+        }
+    }
+
+    #[test]
+    fn a_capital_begins_a_word_after_a_letter_or_a_digit_alone() {
+        for (name, kebab, camel) in [
+            ("User.Service", "user.service", "user.Service"),
+            ("(Auth)", "(auth)", "(Auth)"),
+            ("[Slug]", "[slug]", "[Slug]"),
+            ("$Foo", "$foo", "$Foo"),
+            ("v2Item", "v2-item", "v2Item"),
+        ] {
+            assert_eq!(in_case("kebab", name).unwrap(), kebab);
+            assert_eq!(in_case("snake", name).unwrap(), kebab.replace('-', "_"));
+            assert_eq!(in_case("camel", name).unwrap(), camel);
         }
     }
 

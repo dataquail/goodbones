@@ -5,7 +5,7 @@ use indexmap::IndexMap;
 use crate::kernel::js_regex::JsRegex;
 use crate::modules::manifest::domain::filters::{Filters, apply};
 use crate::modules::manifest::domain::glob::{
-    CaptureIndex, GlobError, anchored, captures_in, referring_source,
+    CaptureIndex, GlobError, anchored, captures_in, no_stray_brace, referring_source,
 };
 use crate::modules::manifest::domain::manifest::{Globs, NamingRule, SurfaceConvention};
 use crate::modules::manifest::domain::pattern::{Captures, substitute};
@@ -78,10 +78,12 @@ impl<'f> ProbeValues<'f> {
                 None => (written, None),
             };
             let value = self.values.get(name)?;
-            match filter {
-                Some(filter) => Some(apply(&self.filters.lowered(filter).ok()?, value)),
-                None => Some(value.clone()),
-            }
+            let value = match filter {
+                Some(filter) => apply(&self.filters.lowered(filter).ok()?, value),
+                None => value.clone(),
+            };
+            // A brace of the value's own is no capture.
+            Some(value.replace(['{', '}'], "?"))
         })
     }
 
@@ -91,6 +93,7 @@ impl<'f> ProbeValues<'f> {
         let Some(first) = globs.and_then(|one| one.list().into_iter().next()) else {
             return Ok(otherwise.to_owned());
         };
+        no_stray_brace(&first, self.filters)?;
         let glob = self.fill(&first);
         let built = name_built_on(&glob);
         if self.selects(&glob, &built)? {
@@ -99,6 +102,33 @@ impl<'f> ProbeValues<'f> {
         // A class that does not compile fills nothing, and is refused where its rule is compiled.
         let filled = path_selected(&glob, 0, None).ok().flatten();
         Ok(filled.unwrap_or(built))
+    }
+
+    /// `name` with a number, as one of several that the first of the globs selects: at its end, or
+    /// where the glob has a `*`. `None` where the glob is about one name.
+    pub fn numbered(
+        &self,
+        globs: Option<&Globs>,
+        name: &str,
+        number: usize,
+    ) -> Result<Option<String>, GlobError> {
+        let at_the_end = format!("{name}{number}");
+        if self.is_selected(globs, &at_the_end)? {
+            return Ok(Some(at_the_end));
+        }
+        let Some(first) = globs.and_then(|one| one.list().into_iter().next()) else {
+            return Ok(None);
+        };
+        let glob = self.fill(&first);
+        let Some((before, after)) = glob.split_once('*') else {
+            return Ok(None);
+        };
+        let numbered = format!("{before}zz{number}{}", after.trim_start_matches('*'));
+        let made = path_selected(&numbered, 0, None).ok().flatten();
+        Ok(match made {
+            Some(made) if self.selects(&glob, &made)? => Some(made),
+            Some(_) | None => None,
+        })
     }
 
     /// The type that a member is probed in: any, or one that the first of the globs selects.
@@ -118,7 +148,10 @@ impl<'f> ProbeValues<'f> {
     /// Whether the first of the globs, if there are any, selects a name.
     pub fn is_selected(&self, globs: Option<&Globs>, name: &str) -> Result<bool, GlobError> {
         match globs.and_then(|one| one.list().into_iter().next()) {
-            Some(first) => self.selects(&self.fill(&first), name),
+            Some(first) => {
+                no_stray_brace(&first, self.filters)?;
+                self.selects(&self.fill(&first), name)
+            }
             None => Ok(true),
         }
     }

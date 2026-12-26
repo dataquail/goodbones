@@ -1,0 +1,9 @@
+resolve:
+  scopes:
+    - files: "^src/"
+      language: typescript
+
+tree:
+  src/{m}/:
+    layout: open
+    children: { "x.ts": { requires: ["{m|snake_case}.md"] } }

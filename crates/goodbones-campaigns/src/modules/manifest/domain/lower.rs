@@ -671,7 +671,41 @@ fn lower_perimeter(lowering: &Lowering<'_, '_>, spec: &Value) -> Result<Perimete
     }
 }
 
-fn phase_definition(phase: &PhaseRule, objectives: &[ObjectiveRule]) -> Value {
+/// The tables of the manifest's `filters` that an end state names: they say what it asks, and are
+/// written outside of it.
+fn tables_named_in(end_state: &Value, tables: &FilterTables) -> Option<Value> {
+    fn is_named(value: &Value, name: &str) -> bool {
+        let in_text = |text: &str| {
+            text.split('{').skip(1).any(|one| {
+                let inside = one.split_once('}').map(|(inside, _)| inside);
+                let filter = inside.and_then(|one| one.split_once('|'));
+                filter.is_some_and(|(_, filter)| filter == name)
+            })
+        };
+        match value {
+            Value::String(_) => value.as_str().is_some_and(in_text),
+            Value::Array(items) => items.iter().any(|one| is_named(one, name)),
+            Value::Object(fields) => fields.iter().any(|(_, one)| is_named(one, name)),
+            Value::Null | Value::Bool(_) | Value::Number(_) => false,
+        }
+    }
+    let named: Vec<(&str, Option<Value>)> = tables
+        .iter()
+        .filter(|(name, _)| is_named(end_state, name))
+        .map(|(name, table)| {
+            let entries = table.iter();
+            let entries = entries.map(|(from, to)| (from.as_str(), Some(string(to))));
+            (name.as_str(), Some(object(entries.collect())))
+        })
+        .collect();
+    (!named.is_empty()).then(|| object(named))
+}
+
+fn phase_definition(
+    phase: &PhaseRule,
+    objectives: &[ObjectiveRule],
+    tables: Option<&FilterTables>,
+) -> Value {
     let mut grows = phase.grows.clone();
     if let Some(grows) = grows.as_mut() {
         grows.sort_by(|left, right| compare_utf16(left, right));
@@ -751,6 +785,13 @@ fn phase_definition(phase: &PhaseRule, objectives: &[ObjectiveRule]) -> Value {
         (
             "endState",
             Some(phase.end_state.clone().unwrap_or(Value::Null)),
+        ),
+        (
+            "filters",
+            phase
+                .end_state
+                .as_ref()
+                .and_then(|one| tables_named_in(one, tables?)),
         ),
         ("grows", grows.as_deref().map(strings)),
         ("objectives", Some(Value::Array(listed))),
@@ -1051,7 +1092,7 @@ fn lower_campaign(
 
     let definitions: Vec<Value> = phases
         .iter()
-        .map(|phase| phase_definition(phase, &objectives))
+        .map(|phase| phase_definition(phase, &objectives, lowering.context.filters))
         .collect();
     for (phase, definition) in phases.iter_mut().zip(definitions) {
         phase.hash = digest(&definition);

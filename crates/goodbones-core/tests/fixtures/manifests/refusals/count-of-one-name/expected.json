@@ -1,0 +1,4 @@
+{
+  "error": "surface rule \"src-m/surface-0\" allows 1 of the one name that `match` selects, and a file seldom exports a name twice, so it would hardly ever report. Leave `count` out and say `forbid`, widen `match`, or prove it with a `probe`.",
+  "thrown": "Error"
+}

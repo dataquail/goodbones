@@ -60,7 +60,8 @@ covered [below](#authored-probes).
 ```
 
 In a `regex`, a capture is the text it holds, never a pattern. A brace of the regex's own (`[a-z]{2,3}`)
-stays as it is; write `\\{` for a literal one before a name.
+stays as it is. Any other brace is refused at load; for a literal one write `\{` and `\}`, or `\\{` where
+YAML has the regex in double quotes.
 
 An entry with a `match` and a `convention` needs an [authored probe](#authored-probes).
 
@@ -113,5 +114,8 @@ fails to load.
 probe:
   source: "export default function main() {}"
 ```
+
+The snippet is read as a file that the node's path is about, so a name built from a capture is built from
+[what the capture holds there](/goodbones/architecture-rules/enforcement/probes/#below-a-capture).
 
 See [Probes](/goodbones/architecture-rules/enforcement/probes/).

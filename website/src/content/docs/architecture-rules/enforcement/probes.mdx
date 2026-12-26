@@ -28,7 +28,8 @@ and enforces nothing. For that, write the probe yourself.
 
 Some rules load only with a probe you write. The generated name is one that the first pattern of `match`
 selects, with the captures of the node's path filled in. A `matchNot` or an `allow` that lets that name
-through, or a `convention` beside a `match`, needs a snippet with a name that breaks the rule.
+through, or a `convention` beside a `match`, needs a snippet with a name that breaks the rule. So does a
+`count` with a `max` of one or more over a `match` that is one name.
 
 ## Writing the probe yourself
 
@@ -71,6 +72,24 @@ Where the manifest names several languages, `probe.from` can say which file the 
 See [Exports](/goodbones/architecture-rules/manifest/exports/#authored-probes).
 
 `imports` rules have no authored probe.
+
+### Below a capture
+
+The snippet is read as a file made from the node's path. Its captures hold `alpha`, `beta`, `gamma` and
+`delta`, in the order they are written, so a name built from one is built from these:
+
+```yaml
+"src/{module}/":
+  children:
+    "{command}.ts":
+      surface:
+        - message: "`{name}` is not in snake_case."
+          match: "{command}_*"
+          convention: snake_case
+          probe: { source: "export const beta_X = 1;" } # read as src/alpha/beta.ts
+```
+
+Where such a rule is refused, the message has the path and what each capture holds in it.
 
 ## Two more habits
 

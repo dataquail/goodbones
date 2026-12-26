@@ -1,0 +1,9 @@
+resolve:
+  scopes:
+    - files: "^src/"
+      language: typescript
+
+tree:
+  src/{m}/:
+    layout: open
+    members: [{ message: m, subject: calls, match: "{m_x}Reset" }]

@@ -1,0 +1,4 @@
+{
+  "error": "convention /^{m | snake}_x{2,3}$/ has a brace that is no {capture}. Did you mean `{m|snake}`? For a brace as it is, write `\\{` and `\\}`.",
+  "thrown": "Error"
+}

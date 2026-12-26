@@ -186,6 +186,9 @@ pub struct AtlasViolation {
     pub fingerprint: String,
     pub kind: ViolationKind,
     pub rule: String,
+    /// The nodes whose entries report it. More than one may share a rule's `id`, and a rule that
+    /// is not of the tree has none.
+    pub nodes: Vec<String>,
     pub file: String,
     pub subject: Option<String>,
     pub message: String,

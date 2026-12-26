@@ -7,6 +7,7 @@ use std::rc::Rc;
 use goodbones_core::kernel::clock::iso_instant;
 use goodbones_core::kernel::facts::SourceFacts;
 use goodbones_core::kernel::ordering::{Collation, compare_utf16};
+use goodbones_core::kernel::violation::{Violation, ViolationKind};
 use goodbones_core::modules::baseline::domain::baseline::Baseline;
 use goodbones_core::modules::policy::domain::findings::Findings;
 use goodbones_core::modules::policy::domain::graph::{Graph, cycles_in};
@@ -74,6 +75,21 @@ fn rules_of(policy: &LoadedPolicy<'_>, manifest: WrittenManifest<'_>) -> Vec<Atl
     out
 }
 
+/// The nodes whose entries report a violation, by the places of its rule.
+fn nodes_reporting(policy: &LoadedPolicy<'_>, one: &Violation) -> Vec<String> {
+    let mut places = policy.places_of(one);
+    if places.is_empty() {
+        places.push(&one.rule_name);
+    }
+    let mut out: Vec<String> = Vec::new();
+    for (node, _) in places.iter().filter_map(|place| place.rsplit_once('/')) {
+        if one.kind != ViolationKind::Cargo && !out.iter().any(|known| known == node) {
+            out.push(node.to_owned());
+        }
+    }
+    out
+}
+
 fn violations_of(input: &AtlasInput<'_>) -> Vec<AtlasViolation> {
     let baselined = input.baseline.filter();
     let mut out: Vec<AtlasViolation> = input
@@ -84,6 +100,7 @@ fn violations_of(input: &AtlasInput<'_>) -> Vec<AtlasViolation> {
             fingerprint: one.fingerprint(),
             kind: one.kind,
             rule: one.rule_name.clone(),
+            nodes: nodes_reporting(input.policy, one),
             file: one.file.clone(),
             subject: one.subject.clone(),
             message: one.formatted_message(),

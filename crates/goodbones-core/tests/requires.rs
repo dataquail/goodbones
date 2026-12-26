@@ -9,14 +9,19 @@
 mod support;
 
 use goodbones_core::modules::manifest::infrastructure::yaml::parse_yaml;
+use goodbones_core::modules::policy::domain::coverage::vacant_entries_of;
 use goodbones_core::modules::policy::domain::evaluate::structure::evaluate_structure;
-use goodbones_core::modules::policy::load::{LoadPolicyInput, load_policy};
+use goodbones_core::modules::policy::load::{LoadPolicyInput, LoadedPolicy, load_policy};
 use goodbones_core::ports::Language;
 use goodbones_core::testing::{FactExtractorFake, FileSystemFake};
 use support::TableLanguage;
 
-/// The rule and the missing path of each thing the file owes, where `there` exists.
-fn owed_beside(tree: &str, there: &[&str], file: &str) -> Vec<String> {
+/// Loads a tree over a repository that holds `there`, and hands it on, or the refusal.
+fn with_policy<T>(
+    tree: &str,
+    there: &[&str],
+    ask: impl FnOnce(&LoadedPolicy<'_>, &FileSystemFake) -> T,
+) -> Result<T, String> {
     let text =
         format!("resolve: {{ scopes: [{{ files: \"\", language: typescript }}] }}\ntree:\n{tree}");
     let language = TableLanguage::typescript(FactExtractorFake::new());
@@ -33,11 +38,28 @@ fn owed_beside(tree: &str, there: &[&str], file: &str) -> Vec<String> {
         uninstalled: &[],
         now: 0.0,
     })
-    .unwrap();
-    evaluate_structure(&policy.structure, &files, file)
-        .into_iter()
-        .map(|one| format!("{} {}", one.rule_name, one.subject.unwrap_or_default()))
-        .collect()
+    .map_err(|error| error.to_string())?;
+    Ok(ask(&policy, &files))
+}
+
+/// The rule and the missing path of each thing the file owes, where `there` exists.
+fn owed_beside(tree: &str, there: &[&str], file: &str) -> Vec<String> {
+    with_policy(tree, there, |policy, files| {
+        evaluate_structure(&policy.structure, files, file)
+            .into_iter()
+            .map(|one| format!("{} {}", one.rule_name, one.subject.unwrap_or_default()))
+            .collect()
+    })
+    .unwrap()
+}
+
+/// One entry on `src/`, as `files`, `paths` and what else it states.
+fn entry(stated: &str) -> String {
+    format!("  src/:\n    layout: open\n    requires: [{{ id: e, message: m, {stated} }}]\n")
+}
+
+fn refused(tree: &str) -> String {
+    with_policy(tree, &[], |_, _| ()).unwrap_err()
 }
 
 fn owed(tree: &str, file: &str) -> Vec<String> {
@@ -220,4 +242,154 @@ fn a_name_is_filled_as_text() {
     requires: [{ id: t, message: m, files: "{x}.ts", paths: ["{dir}/{x}.md"] }]
 "#;
     assert_eq!(owed(tree, "src/[a+b]$1{dir}.ts"), ["t src/[a+b]$1{dir}.md"]);
+}
+
+#[test]
+fn except_reads_the_captures_of_the_first_glob_that_matches() {
+    let tree = entry(
+        r#"files: ["{x}_live_test.ts", "{x}_test.ts", "{x}_spec.ts"], except: "src/{x}_test.ts", paths: ["docs/{x}.md"]"#,
+    );
+    // The second glob would read `a_live`, and is not asked.
+    let refusal = refused(&tree);
+    assert!(refusal.contains("\"{x}_test.ts\""), "{refusal}");
+    let tree = entry(
+        r#"files: ["{x}_live_test.ts", "**/{x}_test.ts"], except: "src/{x}_test.ts", paths: ["docs/{x}.md"]"#,
+    );
+    assert_eq!(owed(&tree, "src/a_live_test.ts"), ["e docs/a.md"]);
+    assert!(owed(&tree, "src/b_test.ts").is_empty());
+    assert_eq!(owed(&tree, "src/in/b_test.ts"), ["e docs/b.md"]);
+}
+
+#[test]
+fn except_after_other_globs_keeps_the_captures_of_the_node() {
+    let tree = r#"
+  "src/{m}/{n}/":
+    layout: open
+    requires:
+      - id: e
+        message: m
+        files: ["{x}/{y}.a.ts", "{y}.b.ts", "{x}.c.ts"]
+        except: "src/{n}/{m}/*.c.ts"
+        paths: ["{m}-{n}.md"]
+"#;
+    assert_eq!(owed(tree, "src/p/q/z.c.ts"), ["e p-q.md"]);
+    assert!(owed(tree, "src/p/p/z.c.ts").is_empty());
+    assert_eq!(owed(tree, "src/p/p/z.b.ts"), ["e p-p.md"]);
+}
+
+#[test]
+fn paths_that_are_folders_are_refused() {
+    for path in ["{dir}", "src", "./src/", "{dir}/..", "docs/", "src/ports"] {
+        let refusal = refused(&entry(&format!(
+            r#"files: "ports/{{p}}.ts", paths: ["{path}"]"#
+        )));
+        assert!(refusal.contains("which is a folder"), "{path}: {refusal}");
+    }
+}
+
+#[test]
+fn files_are_below_the_node() {
+    for glob in [
+        "src/ports/{x}.ts",
+        "./{x}.ts",
+        "../{x}.ts",
+        "/{x}.ts",
+        "a/../{x}.ts",
+    ] {
+        let refusal = refused(&entry(&format!(r#"files: "{glob}", paths: ["{{x}}.md"]"#)));
+        assert!(
+            refusal.contains("`files` is below the node"),
+            "{glob}: {refusal}"
+        );
+    }
+}
+
+#[test]
+fn an_entry_about_no_file_is_vacant() {
+    let tree = entry(r#"files: "ports/{p}_repositry.ts", paths: ["docs/{p}.md"]"#);
+    let vacant = |files: &[&str]| {
+        let files: Vec<String> = files.iter().map(|one| (*one).to_owned()).collect();
+        with_policy(&tree, &[], |policy, _| {
+            vacant_entries_of(&policy.structure, &files)
+        })
+        .unwrap()
+    };
+    let found = vacant(&["src/ports/a_repository.ts"]);
+    assert_eq!(found.len(), 1);
+    assert_eq!(found[0].node, "src");
+    assert_eq!(found[0].requires.as_deref(), Some("e"));
+    assert!(vacant(&["src/ports/a_repositry.ts"]).is_empty());
+}
+
+#[test]
+fn each_glob_of_files_has_a_file_left() {
+    let refusal = refused(&entry(
+        r#"files: ["{m}_a.ts", "{m}_b.ts"], except: "src/*_b.ts", paths: ["docs/{m}.md"]"#,
+    ));
+    assert!(refusal.contains("\"{m}_b.ts\""), "{refusal}");
+    assert!(!refusal.contains("enforce nothing"), "{refusal}");
+}
+
+#[test]
+fn a_string_with_nothing_to_exempt_is_refused() {
+    for list in ["", "requires: [], "] {
+        let refusal = refused(&format!(
+            "  src/:\n    children:\n      \"*.ts\": {{ {list}requiresNot: [\"a.ts\"] }}\n"
+        ));
+        assert!(refusal.contains("`requiresNot`"), "{refusal}");
+    }
+}
+
+#[test]
+fn a_word_of_a_probe_is_a_name_like_another() {
+    for (glob, except) in [
+        ("{m}/index.ts", "src/alpha/**"),
+        ("**/{m}.ts", "src/deep/**"),
+    ] {
+        let tree = entry(&format!(
+            r#"files: "{glob}", except: "{except}", paths: ["docs/{{m}}.md"]"#
+        ));
+        assert_eq!(owed(&tree, "src/b/index.ts").len(), 1, "{glob}");
+        let left = except.replace("**", "index.ts");
+        assert!(owed(&tree, &left).is_empty(), "{glob}");
+    }
+}
+
+#[test]
+fn a_file_may_answer_for_itself_where_another_does_not() {
+    let tree = entry(r#"files: ["{x}.ts", "{x}.tsx"], paths: ["{dir}/{x}.ts"]"#);
+    assert_eq!(owed(&tree, "src/b.tsx"), ["e src/b.ts"]);
+}
+
+#[test]
+fn a_class_in_the_key_has_a_probe() {
+    let entry = "requires: [{ id: e, message: m, paths: [\"docs/{base}.md\"] }]";
+    let tree = format!("  src/:\n    children:\n      \"[A-Z]*.ts\": {{ {entry} }}\n");
+    assert_eq!(owed(&tree, "src/Ab.ts"), ["e docs/Ab.md"]);
+    let tree = format!("  \"src/v[0-9]/\":\n    layout: open\n    {entry}\n");
+    assert_eq!(owed(&tree, "src/v1/a.ts"), ["e docs/a.md"]);
+    let tree = "  src/:\n    children:\n      \"{p}_repo[a-z]*.ts\": { requires: [\"{p}.md\"] }\n";
+    assert_eq!(
+        owed(tree, "src/a_repository.ts"),
+        ["src/{p}_repo[a-z]*.ts/requires src/a.md"]
+    );
+}
+
+#[test]
+fn any_alternative_of_a_key_may_be_the_one_that_is_judged() {
+    for key in ["a.sql | b.ts", "b.ts | a.sql"] {
+        let tree = format!(
+            "  src/:\n    children:\n      \"{key}\": {{ requires: [{{ id: e, message: m, paths: [\"docs/{{base}}.md\"] }}] }}\n"
+        );
+        assert_eq!(owed(&tree, "src/b.ts"), ["e docs/b.md"], "{key}");
+    }
+}
+
+#[test]
+fn brackets_are_as_written_in_paths() {
+    let tree = entry(r#"files: "**/{x}.ts", paths: ["app/[{x}]/page.ts"]"#);
+    assert_eq!(owed(&tree, "src/b.ts"), ["e app/[b]/page.ts"]);
+    assert!(owed_beside(&tree, &["app/[b]/page.ts"], "src/b.ts").is_empty());
+    let refusal = refused(&entry(r#"files: "{x}.ts", paths: ["app/[{nope}]/p.ts"]"#));
+    assert!(refusal.contains("{nope}"), "{refusal}");
 }

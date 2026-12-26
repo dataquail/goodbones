@@ -209,6 +209,13 @@ fn vacancy() -> Schema {
                 Schema::Finite,
             ),
         ),
+        optional(
+            "requires",
+            described(
+                "The rule of an entry of `requires`, where that is what selects no file and not the node's allowlist.",
+                Schema::String,
+            ),
+        ),
     ])
 }
 
@@ -1029,6 +1036,7 @@ mod tests {
             vacant: vec![SnapshotVacancy {
                 node: text(),
                 allowances: 1,
+                requires: some(filled, text()),
             }],
             violations: vec![ReportedViolation {
                 kind: ViolationKind::Cargo,

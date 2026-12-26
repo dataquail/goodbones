@@ -203,12 +203,15 @@ pub struct Residue {
     pub folders: Vec<String>,
 }
 
-/// A node that states an import allowlist and selects no walked file.
+/// A node that states an import allowlist, or an entry of `requires`, that selects no walked file.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SnapshotVacancy {
     pub node: String,
     /// Distinct entries the node wrote, `allow` and `external` together.
     pub allowances: usize,
+    /// The rule of the entry of `requires`, where that is what selects no file.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub requires: Option<String>,
 }
 
 /// An allowance no observed edge uses.

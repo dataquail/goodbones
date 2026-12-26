@@ -21,16 +21,16 @@ pnpm's store. In a hoisted install, add `node_modules/@org/cqrs/**`: a leading `
 
 ## Fields
 
-| Field     | Meaning                                                                                       |
-| --------- | --------------------------------------------------------------------------------------------- |
-| `name`    | Rule id, reported on a violation. Required.                                                   |
-| `message` | Why. Required.                                                                                |
-| `module`  | Globs matched against the module's **resolved** path. Required.                               |
-| `symbols` | Exact exported names. Omit to mean any import of the selected `kinds` from that module.       |
-| `kinds`   | Binding forms the rule applies to: `named`, `default`, `namespace`. Default `["named"]`.      |
-| `except`  | Importers the rule doesn't apply to.                                                          |
-| `fix`     | `"subpath-namespace-import"` offers an autofix (see below).                                   |
-| `probe`   | `{ source, symbol }`, an import the rule must cover. See [Authored probes](#authored-probes). |
+| Field     | Meaning                                                                                              |
+| --------- | ---------------------------------------------------------------------------------------------------- |
+| `name`    | Rule id, reported on a violation. Required.                                                          |
+| `message` | Why. Required.                                                                                       |
+| `module`  | Globs matched against the module's **resolved** path. Required.                                      |
+| `symbols` | Exact exported names. Omit to mean any import of the selected `kinds` from that module.              |
+| `kinds`   | Binding forms the rule applies to: `named`, `default`, `namespace`. Default `["named"]`.             |
+| `except`  | Importers the rule doesn't apply to.                                                                 |
+| `fix`     | `"subpath-namespace-import"` offers an autofix (see below).                                          |
+| `probe`   | `{ source, symbol, from? }`, an import the rule must cover. See [Authored probes](#authored-probes). |
 
 Names are matched as the source module exports them, so aliasing doesn't escape a rule:
 `import { makeCommandBus as make }` is still `makeCommandBus`.
@@ -84,6 +84,15 @@ for those forms), or the policy fails to load.
 probe:
   source: 'import { makeCommandBus } from "@org/cqrs";'
   symbol: makeCommandBus
+```
+
+In a manifest over several languages, `source` is read in the language of `module`. A package, or
+Rust's `std`, has no file that tells the language: name one with `from`, whose scope then decides. In
+Rust, a snippet that names one of your own crates needs it too: a file of a crate that depends on
+that one.
+
+```yaml
+probe: { source: "use std::fs;", symbol: fs, from: crates/app/src/main.rs }
 ```
 
 See [Probes](/goodbones/architecture-rules/enforcement/probes/).

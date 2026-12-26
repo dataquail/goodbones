@@ -662,6 +662,29 @@ fn publishes_what_check_reports_over_every_family() {
 }
 
 #[test]
+fn a_name_on_a_file_key_is_published_as_check_reports_it() {
+    let dir = fixture();
+    let root = root_of(&dir);
+    write(
+        &root,
+        "architecture.yaml",
+        "resolve: { scopes: [{ files: \"\", language: typescript, options: { tsconfig: tsconfig.json } }], unresolved: off }\n\
+         tree:\n  src/ports/:\n    layout: open\n    name: { regex: \"^[a-z.]+$\", whole: true }\n    children:\n      \"*.repository.ts\": { name: PascalCase }\n      \"stray.ts\": { name: off }\n",
+    );
+    let expected = expected(&root, &owned(&ROOTS));
+    assert_eq!(expected.len(), 1, "{expected:?}");
+    serve(&root, &ROOTS, |client| {
+        assert_eq!(client.published(), expected);
+        let shown = client.at(&root, "src/ports/thing.repository.ts");
+        assert!(
+            shown[0]
+                .message
+                .starts_with("[src-ports/*.repository.ts/naming]")
+        );
+    });
+}
+
+#[test]
 fn an_edit_moves_the_diagnostics_without_touching_the_disk() {
     let dir = fixture();
     let root = root_of(&dir);

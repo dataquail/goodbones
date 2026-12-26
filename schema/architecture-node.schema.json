@@ -27,6 +27,7 @@
       ]
     },
     "name": {
+      "description": "The shape of a name. On a folder: its own segment where the key captures it, and every file directly in it; what is beneath inherits it. On a file key: the files it selects, in place of the folder's. `off` ends an inherited one.",
       "anyOf": [
         {
           "type": "string",
@@ -34,7 +35,8 @@
             "kebab-case",
             "camelCase",
             "PascalCase",
-            "snake_case"
+            "snake_case",
+            "off"
           ]
         },
         {
@@ -53,6 +55,10 @@
                 },
                 "message": {
                   "type": "string"
+                },
+                "whole": {
+                  "description": "Judge a file's name up to its last dot. Left out, up to its first.",
+                  "type": "boolean"
                 }
               },
               "required": [
@@ -931,6 +937,7 @@
               ]
             },
             "name": {
+              "description": "The shape of a name. On a folder: its own segment where the key captures it, and every file directly in it; what is beneath inherits it. On a file key: the files it selects, in place of the folder's. `off` ends an inherited one.",
               "anyOf": [
                 {
                   "type": "string",
@@ -938,7 +945,8 @@
                     "kebab-case",
                     "camelCase",
                     "PascalCase",
-                    "snake_case"
+                    "snake_case",
+                    "off"
                   ]
                 },
                 {
@@ -957,6 +965,10 @@
                         },
                         "message": {
                           "type": "string"
+                        },
+                        "whole": {
+                          "description": "Judge a file's name up to its last dot. Left out, up to its first.",
+                          "type": "boolean"
                         }
                       },
                       "required": [

@@ -179,9 +179,14 @@ pub fn glob_to_regex_source(
             Token::Literal(one) => escape_literal(one, &mut out),
         }
     }
-    // `a/**` should match `a` itself, not just its descendants.
+    // `a/**` should match `a` itself, not just its descendants. In a tree key the group captures
+    // nothing: it would take the number of the next capture beneath it.
     if let Some(stem) = out.strip_suffix("/.*") {
-        out = format!("{stem}(/.*)?");
+        out = if options.declaring {
+            format!("{stem}(?:/.*)?")
+        } else {
+            format!("{stem}(/.*)?")
+        };
     }
     Ok(GlobCompilation {
         source: out,
@@ -210,7 +215,7 @@ mod tests {
 
     #[test]
     fn translates_as_the_typescript_engine_does() {
-        assert_eq!(source("src/**"), "src(/.*)?");
+        assert_eq!(source("src/**"), "src(?:/.*)?");
         assert_eq!(source("*.ts"), "[^/]*\\.ts");
         assert_eq!(source("{module}/[A-Z]*.x?"), "([^/]+)/[A-Z][^/]*\\.x[^/]");
         assert_eq!(source("a[b"), "a\\[b");

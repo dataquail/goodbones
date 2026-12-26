@@ -652,6 +652,17 @@ fn named_with_parser(name: &str, has_source: bool, from: &str, routes: &[Route<'
     format!("{name}{parsed_by}")
 }
 
+/// An `exports` rule whose probe failed: one with a source says where else it may be read from.
+fn export_rule_named(rule: &CompiledExportRule, routes: &[Route<'_>]) -> String {
+    let authored = rule.probe.source.is_some();
+    let name = named_with_parser(&rule.name, authored, &rule.probe.from, routes);
+    if authored {
+        format!("{name} (`probe.from` names the file it is read as)")
+    } else {
+        name
+    }
+}
+
 /// A rule that does not report its own probe enforces nothing, and is refused.
 fn every_probe_reported(
     config_path: &str,
@@ -869,7 +880,7 @@ pub fn load_policy<'a>(input: &LoadPolicyInput<'_, 'a>) -> Result<LoadedPolicy<'
     vacuous.extend(
         export_rules_failing_their_probe(&export_rules, &extractor)
             .into_iter()
-            .map(|rule| named(&rule.name, rule.probe.source.is_some(), &rule.probe.from)),
+            .map(|rule| export_rule_named(rule, &routes)),
     );
     vacuous.extend(
         member_rules_failing_their_probe(&member_rules, &extractor)

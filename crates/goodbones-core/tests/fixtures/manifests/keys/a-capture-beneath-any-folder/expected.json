@@ -1,0 +1,112 @@
+{
+  "files": [
+    "architecture.yaml"
+  ],
+  "config": {
+    "resolve": {
+      "scopes": [
+        {
+          "files": "^src/",
+          "language": "typescript"
+        }
+      ]
+    },
+    "tree": {
+      "src/**/": {
+        "layout": "open",
+        "children": {
+          "{x}/": {
+            "layout": "open",
+            "name": "kebab-case"
+          },
+          "lib/**": {
+            "name": "kebab-case"
+          }
+        }
+      }
+    }
+  },
+  "notices": [],
+  "lowered": {
+    "imports": [],
+    "exports": [],
+    "members": [],
+    "surface": [],
+    "graph": {
+      "cycles": [],
+      "orphans": [],
+      "reach": []
+    },
+    "adoption": {
+      "unrestricted": [],
+      "partial": []
+    },
+    "structure": {
+      "roots": [],
+      "folders": [
+        {
+          "name": "src/layout",
+          "message": "This folder does not admit that file.",
+          "probe": {
+            "path": "src/deep/zzprobe-stray.ts"
+          },
+          "folder": "^src(?:/.*)?$",
+          "files": [
+            "^.*$"
+          ]
+        },
+        {
+          "name": "src/{x}/layout",
+          "message": "This folder does not admit that file.",
+          "probe": {
+            "path": "src/deep/alpha/zzprobe-stray.ts"
+          },
+          "folder": "^src(?:/.*)?/([^/]+)$",
+          "files": [
+            "^.*$"
+          ]
+        }
+      ],
+      "parity": [],
+      "naming": [
+        {
+          "name": "src/{x}/naming-folder",
+          "message": "This folder's name is kebab-case here — lowercase words joined by hyphens.",
+          "probe": {
+            "path": "src/deep/zzProbeStray/zzprobe.ts"
+          },
+          "file": [
+            "^src(?:/.*)?/([^/]+)/"
+          ],
+          "subject": 1,
+          "convention": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+        },
+        {
+          "name": "src/{x}/naming",
+          "message": "The concept name in front of the stereotype is kebab-case here — lowercase words joined by hyphens.",
+          "probe": {
+            "path": "src/deep/alpha/zzProbeStray.ts"
+          },
+          "file": [
+            "^src(?:/.*)?/([^/]+)/([^/.]+)[^/]*$"
+          ],
+          "subject": 2,
+          "convention": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+        },
+        {
+          "name": "src/lib/**/naming",
+          "message": "The concept name in front of the stereotype is kebab-case here — lowercase words joined by hyphens.",
+          "probe": {
+            "path": "src/deep/lib/zzProbeStray"
+          },
+          "file": [
+            "^(?=src(?:/.*)?/lib(?:/.*)?$)(?:.*/)?([^/.]+)[^/]*$"
+          ],
+          "subject": 1,
+          "convention": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+        }
+      ]
+    },
+    "refusals": []
+  }
+}

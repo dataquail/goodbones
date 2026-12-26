@@ -298,6 +298,9 @@ pub struct StructureNaming {
     pub convention: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub same_as: Option<usize>,
+    /// The subject is the file's name up to its last dot, and not to its first.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub whole: bool,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]

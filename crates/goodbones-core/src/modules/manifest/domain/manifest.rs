@@ -13,7 +13,9 @@ use crate::kernel::manifest_path::{ManifestLocator, ManifestPath, Segment, rende
 use crate::kernel::paths;
 use crate::kernel::value::{Object, Value, json_quote};
 use crate::modules::manifest::domain::expand::{Substitution, expand_manifest, origin_of};
-use crate::modules::manifest::domain::schema::{Field, Issue, Schema, check, optional, required};
+use crate::modules::manifest::domain::schema::{
+    Field, Issue, Schema, check, described, optional, required,
+};
 use crate::ports::ExportFix;
 #[cfg(doc)]
 use crate::ports::ResolveScope;
@@ -77,15 +79,33 @@ pub struct ImportedBySpec {
     pub match_not: Option<Globs>,
 }
 
-/// What shape the variable part of a name must have.
+/// A node's `name`: a rule, inherited by what is beneath it, or `off`, which ends an inherited one.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum NamingSpec {
+    Off(NamingOff),
+    Rule(NamingRule),
+}
+
+/// The word `off`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum NamingOff {
+    #[serde(rename = "off")]
+    Off,
+}
+
+/// What shape the variable part of a name must have.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum NamingRule {
     Convention(String),
     Regex {
         regex: String,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         message: Option<String>,
+        /// Judge a file's name up to its last dot, and not to its first.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        whole: Option<bool>,
     },
     Like {
         like: String,
@@ -178,6 +198,9 @@ pub struct SurfaceSpec {
 pub struct ExportProbeSpec {
     pub source: String,
     pub symbol: String,
+    /// The file the snippet is read as.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub from: Option<String>,
 }
 
 /// Which importers may name a given exported symbol.
@@ -365,6 +388,16 @@ pub struct Manifest {
 }
 
 pub const CONVENTIONS: &[&str] = &["kebab-case", "camelCase", "PascalCase", "snake_case"];
+/// What a node's `name` may be as a word: a convention, or `off`.
+const NAMINGS: &[&str] = &["kebab-case", "camelCase", "PascalCase", "snake_case", "off"];
+
+const ABOUT_NAME: &str = "The shape of a name. On a folder: its own segment where the key captures \
+it, and every file directly in it; what is beneath inherits it. On a file key: the files it selects, \
+in place of the folder's. `off` ends an inherited one.";
+
+const ABOUT_PROBE_FROM: &str = "The file `source` is read as, whose scope picks the language. Left \
+out, one in the language of `module`.";
+
 pub const DECLARATION_KINDS: &[&str] = &[
     "function",
     "class",
@@ -408,10 +441,17 @@ pub const MANIFEST_NODE: &str = "ManifestNode";
 /// One node of the tree, as the core decodes it: a family's `node_fields` are beside these.
 pub fn node_schema() -> Schema {
     let naming = Schema::Union(vec![
-        Schema::Literals(CONVENTIONS),
+        Schema::Literals(NAMINGS),
         Schema::Struct(vec![
             required("regex", Schema::String),
             optional("message", Schema::String),
+            optional(
+                "whole",
+                described(
+                    "Judge a file's name up to its last dot. Left out, up to its first.",
+                    Schema::Boolean,
+                ),
+            ),
         ]),
         Schema::Struct(vec![
             required("like", Schema::String),
@@ -480,7 +520,7 @@ pub fn node_schema() -> Schema {
         optional("message", Schema::String),
         optional("partial", Schema::Boolean),
         optional("layout", Schema::Literals(&["open"])),
-        optional("name", naming),
+        optional("name", described(ABOUT_NAME, naming)),
         optional("imports", imports),
         optional("importedBy", imported_by),
         optional("members", array(members)),
@@ -545,6 +585,7 @@ pub fn manifest_schema() -> Schema {
             Schema::Struct(vec![
                 required("source", Schema::String),
                 required("symbol", Schema::String),
+                optional("from", described(ABOUT_PROBE_FROM, Schema::String)),
             ]),
         ),
     ]);

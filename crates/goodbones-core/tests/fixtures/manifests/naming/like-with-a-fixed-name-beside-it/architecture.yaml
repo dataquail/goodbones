@@ -1,0 +1,8 @@
+resolve:
+  scopes:
+    - files: "^src/"
+      language: typescript
+tree:
+  "src/{module}/":
+    children:
+      "index.ts | *.root.ts": { name: { like: "{module}" } }

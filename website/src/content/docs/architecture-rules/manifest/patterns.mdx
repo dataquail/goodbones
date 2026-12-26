@@ -38,6 +38,19 @@ captured value:
 Captures are refused in `importedBy.allow`. See
 [Imports](/goodbones/architecture-rules/manifest/imports/#importedby).
 
+## Keys that overlap
+
+A sibling key without wildcards takes its files from one with them. Nothing reports what it took:
+
+```yaml
+"crates/app/": { layout: open }
+"crates/{name}/src/": { imports: { use: library } } # every crate's src/ but crates/app/src/
+```
+
+- To hold `crates/app/src/` as well, state it at `crates/app/`.
+- A key that is only where the other begins takes nothing from it. Beside `crates/`, the key
+  `crates/modules/{module}/` holds every module, and a file there answers to both.
+
 ## Character classes
 
 ```yaml

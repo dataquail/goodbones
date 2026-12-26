@@ -1,0 +1,12 @@
+resolve:
+  scopes:
+    - files: "^src/"
+      language: typescript
+exports:
+  - name: x
+    message: m
+    module: "src/bus.ts"
+    symbols: [make]
+    probe: { source: "s", symbol: make, from: lib/a.ts }
+tree:
+  src/: { layout: open }

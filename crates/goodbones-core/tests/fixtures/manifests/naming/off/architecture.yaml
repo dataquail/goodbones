@@ -1,0 +1,12 @@
+resolve:
+  scopes:
+    - files: "^src/"
+      language: typescript
+tree:
+  src/:
+    name: kebab-case
+    children:
+      "README.ts": { name: off }
+      "*.ts": {}
+      "fixtures/": { layout: open, name: off, children: { "**/": { layout: open } } }
+      "lib/": { layout: open }

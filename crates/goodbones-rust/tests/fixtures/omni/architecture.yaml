@@ -98,9 +98,7 @@ exports:
     except: *outside-modules
 
 tree:
-  # `crat*/` is `crates/`: a key with a capture excludes whatever a literal sibling key covers, so
-  # a literal `crates/` here would take the whole of `crates/modules/{module}/` away.
-  "crat*/":
+  "crates/":
     layout: open
     children:
       "modules/":
@@ -117,6 +115,7 @@ tree:
     message: "[module-root] A module is its seven crates: domain, application, infrastructure, interface, imports, exports and module."
     name:
       regex: "^[a-z][a-z0-9]*(?:_[a-z0-9]+)*$"
+      whole: true
       message: "[snake-case] A module's folders and files are snake_case."
     imports:
       unrestricted: true

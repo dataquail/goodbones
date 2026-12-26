@@ -1,0 +1,4 @@
+{
+  "error": "naming rule \"src/*.ts/naming\" states /./, which admits every name this compiler can think of for its key. A convention nothing can violate is a rule that never reports.",
+  "thrown": "Error"
+}

@@ -121,9 +121,12 @@ pub fn explain_file_use_case(policy: &LoadedPolicy<'_>, file: &str) -> Explanati
             let by = if rule.same_as.is_some() {
                 "its folder's own name".to_owned()
             } else {
-                rule.convention
-                    .as_ref()
-                    .map_or_else(String::new, |one| one.source().to_owned())
+                let shape = rule.convention.as_ref().map_or("", |one| one.source());
+                if rule.whole {
+                    format!("{shape}, up to the last dot")
+                } else {
+                    shape.to_owned()
+                }
             };
             (rule.name.clone(), by)
         })

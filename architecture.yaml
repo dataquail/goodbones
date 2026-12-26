@@ -41,10 +41,8 @@ resolve:
     - files: "^browser/|^crates/[^/]+/src/.*\\.js$"
       language: typescript
       options: { tsconfig: browser/tsconfig.json }
-    # Every Rust file but the fixtures. It would say `^crates/`, but the engine proves a root
-    # `exports` rule at `packages/zzprobe/anywhere`, which that would leave in no scope (#226).
-    # The roots `check` is given hold nothing else, so a new crate is governed the day it is added.
-    - files: "^(?!crates/[^/]+/tests/fixtures/)"
+    # Every Rust file but the fixtures, so a new crate is governed the day it is added.
+    - files: "^crates/(?![^/]+/tests/fixtures/)"
       language: rust
       options: { manifest: Cargo.toml }
   unresolved: error
@@ -111,12 +109,18 @@ exports:
       - "@lsp/ledgers.rs"
       - "@lsp/mount.rs"
       - "@lsp/workspace.rs"
-    probe: { source: 'fn f() { std::fs::read("x"); }', symbol: fs }
+    # `std` is no file, so the probe says which language reads it.
+    probe:
+      {
+        source: 'fn f() { std::fs::read("x"); }',
+        symbol: fs,
+        from: crates/goodbones-core/src/lib.rs,
+      }
   - name: std-is-named
     message: "A glob over `std` brings in `fs` and `process` without naming them."
     module: std
     kinds: [namespace]
-    probe: { source: "use std::*;", symbol: "*" }
+    probe: { source: "use std::*;", symbol: "*", from: crates/goodbones-core/src/lib.rs }
 
 graph:
   cycles:

@@ -418,6 +418,8 @@ fn rule_probes() -> Vec<Case> {
         empty("event-adapter-test", &format!("{m}/interface/src/events/zz_probe/event_adapter.rs")),
         // [[naming]]
         folder("snake-case", &format!("{m}/application/src/commands/createTodo/")),
+        // omni judges a file's name up to its last dot.
+        empty("snake-case", &format!("{m}/domain/src/todo/foo.Bar_test.rs")),
         source("root-named-for-subdomain", &format!("{m}/domain/src/todo/root.rs"), "pub struct Todo;\n"),
         // [[surface]]
         source(

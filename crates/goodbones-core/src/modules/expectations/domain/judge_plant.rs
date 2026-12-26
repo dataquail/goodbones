@@ -14,10 +14,16 @@ use crate::modules::policy::domain::unread::UnreadFolder;
 #[derive(Debug, Clone, Default)]
 pub struct Found {
     pub violations: Vec<Violation>,
+    /// What a rule found again where one of `violations` says it already.
+    pub repeated: Vec<Violation>,
+    /// Once for each place that names it. Of the files that were planted, or are to be, also those
+    /// that `check` does not report.
     pub unresolved: Vec<UnresolvedEdge>,
+    /// Those of the same files that `ignoreUnresolved` names.
+    pub ignored: Vec<UnresolvedEdge>,
     pub unparsed: Vec<String>,
-    /// Of the files that were planted, or are to be.
-    pub limits: BTreeMap<String, Vec<Limit>>,
+    /// Of the same files, each with the one it is in.
+    pub limits: Vec<(String, Limit)>,
 }
 
 /// What a plant brought: found over the planted tree, and not over the tree as it was.
@@ -25,53 +31,82 @@ pub struct Found {
 pub struct Brought {
     pub violations: Vec<Violation>,
     pub unresolved: Vec<UnresolvedEdge>,
+    /// Planted imports that `ignoreUnresolved` names: no rule is asked about one, as in `check`.
+    pub ignored: Vec<UnresolvedEdge>,
     /// The files that do not parse, a planted one also where it did not before.
     pub unparsed: Vec<String>,
     /// What was not read of the planted files.
     pub limits: Vec<(String, Limit)>,
 }
 
+/// The items of `after` beyond as many as `before` has of the same `key`. A plant moves the lines
+/// below it, so what was there is known by what it says and not by where it is.
+fn beyond<T, K: Ord>(before: Vec<K>, after: Vec<T>, key: impl Fn(&T) -> K) -> Vec<T> {
+    let mut held: BTreeMap<K, usize> = BTreeMap::new();
+    for one in before {
+        *held.entry(one).or_default() += 1;
+    }
+    let is_new = |one: &T| match held.get_mut(&key(one)) {
+        Some(left) if *left > 0 => {
+            *left -= 1;
+            false
+        }
+        _ => true,
+    };
+    after.into_iter().filter(is_new).collect()
+}
+
+impl Found {
+    /// How often each fingerprint was found, however many of them a report has.
+    fn counted(&self) -> BTreeMap<String, usize> {
+        let mut out = BTreeMap::new();
+        for one in self.violations.iter().chain(&self.repeated) {
+            *out.entry(one.fingerprint()).or_default() += 1;
+        }
+        out
+    }
+}
+
 impl Brought {
     pub fn of(before: &Found, after: Found, planted: &[String]) -> Self {
-        let held: BTreeSet<String> = before
+        let held = before.counted();
+        let mut more = after.counted();
+        for (fingerprint, count) in &mut more {
+            *count = count.saturating_sub(held.get(fingerprint).copied().unwrap_or(0));
+        }
+        // The last of those that say the same, since a plant is most often at the end.
+        let mut violations: Vec<Violation> = after
             .violations
-            .iter()
-            .map(Violation::fingerprint)
+            .into_iter()
+            .rev()
+            .filter(|one| match more.get_mut(&one.fingerprint()) {
+                Some(left) if *left > 0 => {
+                    *left -= 1;
+                    true
+                }
+                _ => false,
+            })
             .collect();
-        let is_new = |one: &UnresolvedEdge| {
-            let same =
-                |old: &UnresolvedEdge| old.file == one.file && old.specifier == one.specifier;
-            !before.unresolved.iter().any(same)
-        };
-        let limits = after.limits.into_iter().flat_map(|(file, limits)| {
-            // A plant moves the lines below it, so a limit is known by what it says.
-            let mut old: Vec<&String> = before
-                .limits
-                .get(&file)
-                .map_or_default(|all| all.iter().map(|one| &one.reason).collect());
-            let new: Vec<(String, Limit)> = limits
-                .into_iter()
-                .filter(
-                    |one| match old.iter().position(|reason| **reason == one.reason) {
-                        Some(at) => {
-                            old.swap_remove(at);
-                            false
-                        }
-                        None => true,
-                    },
-                )
-                .map(|one| (file.clone(), one))
-                .collect();
-            new
-        });
+        violations.reverse();
+        let edge = |one: &UnresolvedEdge| (one.file.clone(), one.specifier.clone());
+        let limit = |one: &(String, Limit)| (one.0.clone(), one.1.reason.clone());
         Self {
-            limits: limits.collect(),
-            violations: after
-                .violations
-                .into_iter()
-                .filter(|one| !held.contains(&one.fingerprint()))
-                .collect(),
-            unresolved: after.unresolved.into_iter().filter(is_new).collect(),
+            violations,
+            unresolved: beyond(
+                before.unresolved.iter().map(edge).collect(),
+                after.unresolved,
+                edge,
+            ),
+            ignored: beyond(
+                before.ignored.iter().map(edge).collect(),
+                after.ignored,
+                edge,
+            ),
+            limits: beyond(
+                before.limits.iter().map(limit).collect(),
+                after.limits,
+                limit,
+            ),
             unparsed: after
                 .unparsed
                 .into_iter()
@@ -114,6 +149,31 @@ pub struct JudgedPlant {
     pub unread: Vec<UnreadFolder>,
     /// Why no pass could be made over the tree as planted. No rule holds then.
     pub failure: Option<String>,
+}
+
+impl JudgedPlant {
+    /// The planted sources that `check` does not walk to, but for a package's own: planting that is
+    /// how an import of one is resolved.
+    pub fn unseen(&self) -> impl Iterator<Item = &String> {
+        let is_package = |one: &String| one.split('/').any(|name| name == "node_modules");
+        self.unwalked.iter().filter(move |one| !is_package(one))
+    }
+
+    /// What an entry that holds has to say all the same: a part of what is planted was not judged.
+    pub fn note(&self) -> Option<&'static str> {
+        let holds = self.rules.iter().all(|one| one.holds);
+        let is_allowed = self
+            .rules
+            .iter()
+            .any(|one| one.expected == Verdict::Allowed);
+        if !holds || !is_allowed {
+            return None;
+        }
+        let is_unjudged = self.unseen().next().is_some()
+            || !self.brought.limits.is_empty()
+            || !self.brought.ignored.is_empty();
+        is_unjudged.then_some("it holds, but a part of what is planted was not judged")
+    }
 }
 
 /// The rules of an entry that no pass answered for.
@@ -184,7 +244,10 @@ mod tests {
     fn found(violations: Vec<Violation>, limits: Vec<Limit>) -> Found {
         Found {
             violations,
-            limits: BTreeMap::from([("a.rs".to_owned(), limits)]),
+            limits: limits
+                .into_iter()
+                .map(|one| ("a.rs".to_owned(), one))
+                .collect(),
             ..Found::default()
         }
     }
@@ -222,6 +285,31 @@ mod tests {
         assert_eq!(brought.violations, [violation("r", "b.rs")]);
         let lines: Vec<u32> = brought.limits.iter().map(|(_, one)| one.line).collect();
         assert_eq!(lines, [12, 1]);
+    }
+
+    #[test]
+    fn a_finding_that_says_what_one_before_it_did_is_brought_all_the_same() {
+        let one = || violation("r", "a.rs");
+        let edge = || UnresolvedEdge {
+            file: "a.rs".to_owned(),
+            specifier: "gone".to_owned(),
+            detail: String::new(),
+        };
+        let of = |violations: usize, repeated: usize, unresolved: usize| Found {
+            violations: vec![one(); violations],
+            repeated: vec![one(); repeated],
+            unresolved: vec![edge(); unresolved],
+            ..Found::default()
+        };
+        // `check` lists it twice, or lists one finding for the two.
+        for after in [of(2, 0, 1), of(1, 1, 1)] {
+            let brought = Brought::of(&of(1, 0, 1), after, &[]);
+            assert_eq!(brought.violations, [one()]);
+            assert!(brought.unresolved.is_empty());
+        }
+        let brought = Brought::of(&of(1, 1, 1), of(1, 1, 2), &[]);
+        assert!(brought.violations.is_empty());
+        assert_eq!(brought.unresolved, [edge()]);
     }
 
     #[test]

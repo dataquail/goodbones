@@ -70,7 +70,8 @@ pub(crate) fn test_policy_use_case(
         .map(|path| read_expectations_use_case(file_system, path))
         .collect::<Result<Vec<_>, _>>()
         .map_err(failed)?;
-    let walks = |file: &str| workspace.walks(&policy.languages, file);
+    let whole = [".".to_owned()];
+    let walks = |file: &str| workspace.walks(&policy.languages, &whole, file);
     let mut expectations = judge_expectations_use_case(policy, &stated, &walks).map_err(failed)?;
     for one in &mut expectations {
         one.file = shown(&one.file);

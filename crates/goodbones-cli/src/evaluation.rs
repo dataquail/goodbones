@@ -115,7 +115,8 @@ impl<'t, 'h> Tree<'t, 'h> {
         if let Some(cargo) = cargo_of(policy) {
             let found =
                 evaluate_manifests_use_case(cargo, self.cargo, self.file_system).map_err(failed)?;
-            tree.findings.violations.extend(found);
+            tree.findings.violations.extend(found.violations);
+            tree.findings.repeated.extend(found.repeated);
         }
         let files = SeenFiles {
             walked: &tree.files,

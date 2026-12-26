@@ -209,7 +209,7 @@ pub struct SnapshotVacancy {
     pub node: String,
     /// Distinct entries the node wrote, `allow` and `external` together.
     pub allowances: usize,
-    /// The rule of the entry of `requires`, where that is what selects no file.
+    /// The place of the entry of `requires`, where that is what selects no file: two may share a name.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub requires: Option<String>,
 }

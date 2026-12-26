@@ -1,8 +1,8 @@
 # omni-template's own probe of each `[[crate]]`, `[[crate_check]]` and `[[crate_feature]]` rule, and
 # the cases of `xtask/src/probes.rs`'s `table()` that judge them, held to `omni-cargo.yaml` over the
 # fixture workspace in crates/goodbones-rust/tests/fixtures/omni. A dependency on a crate the fixture
-# lacks is planted as omni plants it: a stub under `vendor/`, outside the workspace. cargo-deny's
-# verdicts in that table are its own, and out of scope.
+# lacks is planted as omni plants it: a stub under `vendor/`, outside the workspace. cargo-deny's own
+# verdict on a case is left to it. `omni-cases.yaml` beside this has them all, stated or not.
 roots: [crates, xtask]
 plants:
   - name: "module-domain, its own probe"
@@ -193,7 +193,22 @@ plants:
     refused: ["domain-kernel-without-application"]
 
   # The table.
-  - name: the kernel turns its application half on by default
+  - name: "cargo-deny: tokio-postgres outside omni-postgres"
+    plant:
+      - replace: crates/modules/todos/application/Cargo.toml
+        text: "[dependencies]\n"
+        with: |
+          [dependencies]
+          tokio-postgres = { path = "../../../../vendor/tokio-postgres" }
+    refused: ["crates-modules-module/application/cargo"]
+  # omni plants nothing for the two, and for the third a dependency that the fixture has already.
+  - name: an imports crate takes another module's exports
+    allowed: ["crates-modules-module/imports/cargo"]
+  - name: a domain names the kernel
+    allowed: ["crates-modules-module/domain/cargo", "domain-kernel-without-application"]
+  - name: "cargo-deny: axum in an interface crate"
+    allowed: ["crates-modules-module/interface/cargo"]
+  - name: a domain turns the kernel's application feature on through its defaults
     plant:
       - replace: crates/kernel/Cargo.toml
         text: "[features]\n"
@@ -202,13 +217,13 @@ plants:
           default = ["full"]
           full = ["application"]
     refused: ["domain-kernel-without-application"]
-  - name: an application takes the kernel's application half
+  - name: an application crate turns the kernel's application feature on
     plant:
       - replace: crates/modules/todos/application/Cargo.toml
         text: "kernel = { path = \"../../../../crates/kernel\" }\n"
         with: "kernel = { path = \"../../../../crates/kernel\", features = [\"application\"] }\n"
     allowed: ["domain-kernel-without-application", "crates-modules-module/application/cargo"]
-  - name: infrastructure takes deadpool
+  - name: "cargo-deny: deadpool outside omni-postgres"
     plant:
       - replace: crates/modules/todos/infrastructure/Cargo.toml
         text: "[dependencies]\n"
@@ -216,7 +231,7 @@ plants:
           [dependencies]
           deadpool = { path = "../../../../vendor/deadpool" }
     refused: ["crates-modules-module/infrastructure/cargo"]
-  - name: domain takes axum
+  - name: "cargo-deny: axum in a domain crate"
     plant:
       - replace: crates/modules/todos/domain/Cargo.toml
         text: "[dependencies]\n"
@@ -224,7 +239,7 @@ plants:
           [dependencies]
           axum = { path = "../../../../vendor/axum" }
     refused: ["crates-modules-module/domain/cargo"]
-  - name: application takes reqwest
+  - name: "cargo-deny: reqwest in an application crate"
     plant:
       - replace: crates/modules/todos/application/Cargo.toml
         text: "[dependencies]\n"
@@ -232,7 +247,7 @@ plants:
           [dependencies]
           reqwest = { path = "../../../../vendor/reqwest" }
     refused: ["crates-modules-module/application/cargo"]
-  - name: infrastructure takes reqwest
+  - name: "cargo-deny: reqwest in an infrastructure crate (outbound HTTP is the HttpClient port)"
     plant:
       - replace: crates/modules/todos/infrastructure/Cargo.toml
         text: "[dependencies]\n"
@@ -240,7 +255,7 @@ plants:
           [dependencies]
           reqwest = { path = "../../../../vendor/reqwest" }
     refused: ["crates-modules-module/infrastructure/cargo"]
-  - name: platform-infra takes openssl
+  - name: "cargo-deny: openssl anywhere"
     plant:
       - write: vendor/openssl/Cargo.toml
         text: |
@@ -258,7 +273,7 @@ plants:
           [dependencies]
           openssl = { path = "../../vendor/openssl" }
     refused: ["crates-platform-infra/cargo"]
-  - name: application takes user-exports
+  - name: "cargo-deny: an exports crate taken by a non-imports crate"
     plant:
       - replace: crates/modules/todos/application/Cargo.toml
         text: "[dependencies]\n"
@@ -266,7 +281,7 @@ plants:
           [dependencies]
           user-exports = { path = "../../../../crates/modules/user/exports" }
     refused: ["crates-modules-module/application/cargo"]
-  - name: domain takes omni-unit-of-work
+  - name: a domain takes omni-unit-of-work
     plant:
       - replace: crates/modules/todos/domain/Cargo.toml
         text: "[dependencies]\n"
@@ -274,7 +289,7 @@ plants:
           [dependencies]
           omni-unit-of-work = { path = "../../../../vendor/omni-unit-of-work" }
     refused: ["crates-modules-module/domain/cargo"]
-  - name: infrastructure takes platform-infra
+  - name: an infrastructure crate takes platform-infra for its persistence helpers
     plant:
       - replace: crates/modules/todos/infrastructure/Cargo.toml
         text: "[dependencies]\n"

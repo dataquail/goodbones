@@ -33,8 +33,14 @@ impl Planting<'_> {
         }
     }
 
-    /// Why a file cannot stand at a path: it is beneath a link or a file, or is a folder.
+    /// Why a file cannot stand at a path: it is a link or beneath one, beneath a file, or a folder.
     fn unplaced(&self, path: &str) -> Option<String> {
+        if self.tree.is_link(path) {
+            return Some(format!(
+                "{} is a symbolic link. Plant in the file it names",
+                json_quote(path)
+            ));
+        }
         for folder in folders_of(path) {
             if self.tree.is_link(folder) {
                 return Some(format!(
@@ -85,12 +91,16 @@ impl Planting<'_> {
                 None
             }
         };
+        if after.is_some() && after == self.text_of(path) {
+            return Err((word, format!("it leaves {} as it was", json_quote(path))));
+        }
         self.files.insert(path.to_owned(), after);
         Ok(())
     }
 }
 
-/// What the operations leave, applied in order over `tree`.
+/// What the operations leave, applied in order over `tree`: the files that differ from it, of which
+/// there is one at least where there is an operation.
 pub fn plant_files(tree: &dyn FileSystem, plant: &[Operation]) -> Result<PlantedFiles, Refused> {
     let mut planting = Planting {
         tree,
@@ -101,7 +111,13 @@ pub fn plant_files(tree: &dyn FileSystem, plant: &[Operation]) -> Result<Planted
             .apply(one)
             .map_err(|(key, detail)| (vec![Segment::from(index), Segment::from(key)], detail))?;
     }
-    Ok(planting.files)
+    let mut files = planting.files;
+    files.retain(|path, text| *text != tree.read_text(path).ok());
+    if files.is_empty() && !plant.is_empty() {
+        let detail = "together they leave the tree as it was, so there is nothing to judge";
+        return Err((Vec::new(), detail.to_owned()));
+    }
+    Ok(files)
 }
 
 #[cfg(test)]
@@ -168,6 +184,22 @@ mod tests {
             (
                 serde_json::json!([{ "replace": "src/a.ts", "text": "one", "with": "" }]),
                 "[0].text: src/a.ts holds it 2 times",
+            ),
+            (
+                serde_json::json!([{ "append": "src/a.ts", "text": "" }]),
+                "[0].append: it leaves \"src/a.ts\" as it was",
+            ),
+            (
+                serde_json::json!([{ "replace": "src/a.ts", "text": "two", "with": "two" }]),
+                "[0].replace: it leaves",
+            ),
+            (
+                serde_json::json!([{ "write": "src/b.ts", "text": "b" }]),
+                "[0].write: it leaves",
+            ),
+            (
+                serde_json::json!([{ "write": "c.ts", "text": "" }, { "remove": "c.ts" }]),
+                "together they leave the tree as it was",
             ),
             (
                 serde_json::json!([{ "write": "src", "text": "" }]),

@@ -54,6 +54,7 @@ fn verdicts_over(manifest: &str, workspace: CargoWorkspace, fs: &FileSystemFake)
         let policy = cargo_of(loaded.unwrap()).unwrap();
         evaluate_manifests_use_case(policy, &CargoWorkspaceFake(Some(workspace)), fs)
             .unwrap()
+            .violations
             .into_iter()
             .map(|one| {
                 format!(
@@ -209,6 +210,7 @@ tree:
                 &FileSystemFake::default(),
             )
             .unwrap()
+            .violations
         },
     );
     assert_eq!(messages.len(), 1);
@@ -406,6 +408,7 @@ fn a_grant_nobody_uses_is_named_with_where_it_was_written() {
                 &FileSystemFake::default(),
             )
             .unwrap()
+            .violations
             .into_iter()
             .map(|one| {
                 assert_eq!(one.file, "architecture.yaml");
@@ -555,7 +558,7 @@ fn a_workspace_that_cannot_be_read_whole_is_not_judged() {
         let policy = cargo_of(loaded.unwrap()).unwrap();
         let none = CargoWorkspaceFake(None);
         let found = evaluate_manifests_use_case(policy, &none, &FileSystemFake::default());
-        assert_eq!(found, Ok(Vec::new()));
+        assert_eq!(found.unwrap().violations, Vec::new());
     });
 }
 

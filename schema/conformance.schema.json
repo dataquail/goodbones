@@ -318,7 +318,7 @@
             "type": "number"
           },
           "requires": {
-            "description": "The rule of an entry of `requires`, where that is what selects no file and not the node's allowlist.",
+            "description": "The place of an entry of `requires`, `<node>/requires-<index>`, where that is what selects no file and not the node's allowlist.",
             "type": "string"
           }
         },

@@ -69,10 +69,17 @@ impl Planted {
 
     /// What is planted at a path, also at one that goes there through a link on the disk.
     fn at(&self, path: &Path) -> Option<At<'_>> {
-        if !path
+        if self.0.files.is_empty() {
+            return None;
+        }
+        let is_named = path
             .file_name()
-            .is_some_and(|name| self.0.names.contains(name))
-        {
+            .is_some_and(|name| self.0.names.contains(name));
+        let is_link = || {
+            !self.0.alone
+                && FileSystemOs::symlink_metadata(path).is_ok_and(FileMetadata::is_symlink)
+        };
+        if !is_named && !is_link() {
             return None;
         }
         self.known(path).or_else(|| {
@@ -87,7 +94,7 @@ impl Planted {
         if self.0.alone {
             return Some(path.to_owned());
         }
-        path.ancestors().skip(1).find_map(|folder| {
+        path.ancestors().find_map(|folder| {
             let real = FileSystemOs::canonicalize(folder).ok()?;
             Some(real.join(path.strip_prefix(folder).ok()?))
         })

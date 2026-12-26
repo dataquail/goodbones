@@ -43,6 +43,8 @@ pub struct UnresolvedPolicy<'a> {
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct FileFindings {
     pub violations: Vec<Violation>,
+    /// What an import that is written more than once breaks each further time.
+    pub repeated: Vec<Violation>,
     pub unresolved: Vec<UnresolvedEdge>,
     pub edges: Vec<ObservedEdge>,
 }
@@ -110,9 +112,11 @@ where
                     continue;
                 }
                 Ok(target) => {
-                    findings
-                        .violations
-                        .extend(evaluate_resolved_edge(&imports, file, &target));
+                    let broken = evaluate_resolved_edge(&imports, file, &target);
+                    for _ in 1..facts.times(specifier) {
+                        findings.repeated.extend(broken.iter().cloned());
+                    }
+                    findings.violations.extend(broken);
                     findings.edges.push(ObservedEdge {
                         importer: file.to_owned(),
                         target,

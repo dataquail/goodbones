@@ -441,18 +441,19 @@ impl<'a> LoadedPolicy<'a> {
         }
     }
 
-    /// The place of the entry a violation came of, by the name lowering builds there. The rule's
-    /// own name is that already, where it has no `id`.
-    pub fn place_of(&self, violation: &Violation) -> Option<&str> {
+    /// The places of the entries a violation came of, by the names lowering builds there. The
+    /// rule's own name is that already, where it has no `id`: then there are none here.
+    pub fn places_of(&self, violation: &Violation) -> Vec<&str> {
+        if !self.ids.contains(&violation.rule_name) {
+            return Vec::new();
+        }
         let rules = IdentifiedRules {
             imports: &self.import_rules,
             members: &self.member_rules,
             surface: &self.surface_rules,
             structure: &self.structure,
         };
-        self.ids
-            .contains(&violation.rule_name)
-            .then(|| rules.place_of(violation))?
+        rules.places_of(violation)
     }
 
     /// Whether some pack is to read the file: one that no scope covers has no facts, whatever is in

@@ -457,8 +457,9 @@ impl<'a> Workspace<'a> {
     /// Where the manifest states the entry a violation came of: more than one may share an `id`.
     fn violation_site(&self, violation: &ReportedViolation) -> Option<ManifestSite> {
         let whole = whole_of(violation);
-        let place = self.policy().and_then(|policy| policy.place_of(&whole));
-        self.rule_site(place.unwrap_or(&violation.rule_name))
+        let places = self.policy().map(|policy| policy.places_of(&whole));
+        let first = places.and_then(|all| all.first().copied());
+        self.rule_site(first.unwrap_or(&violation.rule_name))
     }
 
     /// Where each fact of a file was written.
@@ -1327,7 +1328,7 @@ impl<'a> Workspace<'a> {
         let mut unjudged = Vec::new();
         if let Some(cargo) = cargo_of(policy) {
             match evaluate_manifests_use_case(cargo, self.composition.rust, file_system) {
-                Ok(found) => evaluated.findings.violations.extend(found),
+                Ok(found) => evaluated.findings.violations.extend(found.violations),
                 Err(error) => {
                     let site = self.manifest_site(&[Segment::from("cargo")]);
                     let finding = Finding {

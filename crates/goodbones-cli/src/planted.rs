@@ -7,10 +7,13 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::thread;
 
-use goodbones_cargo::{CargoCrate, CargoWorkspaceClient, ask_rules_use_case, cargo_of};
+use goodbones_cargo::{
+    CargoCrate, CargoWorkspace, CargoWorkspaceClient, ask_rules_use_case, cargo_of,
+};
 use goodbones_core::infrastructure::{FileSystemEmpty, FileSystemLive, FileSystemPlanted};
 use goodbones_core::kernel::ordering::{Collation, compare_utf16};
-use goodbones_core::kernel::paths::resolve;
+use goodbones_core::kernel::paths::{normalize, resolve};
+use goodbones_core::kernel::walked::Link;
 use goodbones_core::modules::expectations::domain::asked::{CoreRules, Touched, is_under};
 use goodbones_core::modules::expectations::domain::expectations::Expectations;
 use goodbones_core::modules::expectations::domain::judge_plant::{
@@ -21,11 +24,13 @@ use goodbones_core::modules::expectations::domain::plants::{Over, PlantedIn};
 use goodbones_core::modules::expectations::use_cases::prepare_plants::{
     Nameable, PreparedPlant, prepare_plants_use_case,
 };
+use goodbones_core::modules::policy::domain::edges::UnresolvedEdge;
 use goodbones_core::modules::policy::domain::unread::UnreadFolder;
 use goodbones_core::modules::policy::load::{LoadedPolicy, Reading};
 use goodbones_core::modules::policy::use_cases::collect_findings::CollectOptions;
+use goodbones_core::modules::policy::use_cases::evaluate_tree::FactsCache;
 use goodbones_core::modules::policy::use_cases::load_policy_file::PolicyFile;
-use goodbones_core::ports::FileSystem;
+use goodbones_core::ports::{FileSystem, ModuleResolver};
 use goodbones_typescript::Planted;
 
 use crate::composition::{HeldManifest, load_held_policy, packs_over, without_campaigns};
@@ -84,16 +89,20 @@ fn core_rules<'p>(policy: &'p LoadedPolicy<'_>) -> CoreRules<'p> {
 struct Pass<'p> {
     place: &'p PlantedIn,
     files: &'p PlantedFiles,
-    /// The files whose limits are wanted.
+    /// The files whose imports and limits are wanted.
     watched: BTreeSet<&'p str>,
-    /// The walk of the tree without the plant, when it was made before.
-    walked: Option<&'p [String]>,
+    /// The tree without the plant, when there is one that was judged before.
+    before: Option<&'p Passed>,
 }
 
 struct Passed {
     found: Found,
     /// The files on the disk that `check` walks.
     walked: Vec<String>,
+    /// The links it goes through to them.
+    links: Vec<Link>,
+    /// The crates, where the policy has a rule about them.
+    crates: CargoWorkspace,
     /// The rules with a say in what was planted.
     asked: BTreeSet<String>,
     unwalked: Vec<String>,
@@ -101,34 +110,173 @@ struct Passed {
     unread: Vec<UnreadFolder>,
 }
 
-/// What of the tree the core's rules are asked about for a plant, and all of it for none.
-fn touched_by(
-    policy: &LoadedPolicy<'_>,
-    files: &PlantedFiles,
-    walked: &[String],
-    before: &[String],
-) -> Touched {
-    let walked = policy.evaluated(walked);
-    let written: Vec<String> = if files.is_empty() {
-        walked.clone()
-    } else {
-        let is_planted = |one: &&String| files.get(*one).is_some_and(Option::is_some);
-        walked.iter().filter(is_planted).cloned().collect()
-    };
-    let is_removed = |one: &&String| files.get(*one).is_some_and(Option::is_none);
-    Touched {
-        read: written
-            .iter()
-            .filter(|one| matches!(policy.reading_of(one), Reading::By(_)))
-            .cloned()
-            .collect(),
-        written,
-        removed: before.iter().filter(is_removed).cloned().collect(),
-        walked,
-    }
+/// Every path that leads to a file: its own, and one for each link to it or to a folder it is in.
+fn paths_to<'l>(links: &'l [Link], file: &'l str) -> impl Iterator<Item = String> + 'l {
+    let through = links.iter().filter_map(move |(link, to)| {
+        let rest = file.strip_prefix(to.as_str())?;
+        (rest.is_empty() || rest.starts_with('/')).then(|| format!("{link}{rest}"))
+    });
+    std::iter::once(file.to_owned()).chain(through)
+}
+
+/// What `check` walks once the files are planted.
+struct Walked {
+    files: Vec<String>,
+    /// Every path of the walk that leads to a planted file.
+    written: BTreeSet<String>,
+    /// Those that led to one that is taken away.
+    removed: Vec<String>,
+    unwalked: Vec<String>,
+}
+
+fn absent(root: &str, path: &str) -> String {
+    format!(
+        "ENOENT: no such file or directory, stat '{}'",
+        resolve(root, path)
+    )
 }
 
 impl Pass<'_> {
+    /// The walk of the tree without the plant, and the links in it.
+    fn walked_before(
+        &self,
+        policy: &LoadedPolicy<'_>,
+        workspace: &dyn Workspace,
+    ) -> Result<(Vec<String>, Vec<Link>), String> {
+        match (self.before, &self.place.over) {
+            (Some(before), _) => Ok((before.walked.clone(), before.links.clone())),
+            (None, Over::Nothing) => Ok((Vec::new(), Vec::new())),
+            (None, Over::Folder(_)) => {
+                let roots = &self.place.roots;
+                let files = workspace.source_files(&policy.languages, roots);
+                let files = files.map_err(|error| error.to_string())?;
+                let links = workspace.links(roots).map_err(|error| error.to_string())?;
+                Ok((files, links))
+            }
+        }
+    }
+
+    /// The walk of the planted tree, from the one before it: a file that is planted is walked, as on
+    /// the disk, by each path that leads to it.
+    fn walked_after(
+        &self,
+        policy: &LoadedPolicy<'_>,
+        workspace: &dyn Workspace,
+        before: &[String],
+        links: &[Link],
+    ) -> Walked {
+        let roots = &self.place.roots;
+        let mut files: BTreeSet<String> = before.iter().cloned().collect();
+        let mut written = BTreeSet::new();
+        let mut removed = Vec::new();
+        let mut unwalked = Vec::new();
+        for (file, text) in self.files {
+            let mut is_walked = false;
+            for path in paths_to(links, file) {
+                if text.is_none() {
+                    if files.remove(&path) {
+                        removed.push(path);
+                    }
+                } else if files.contains(&path) || workspace.walks(&policy.languages, roots, &path)
+                {
+                    is_walked = true;
+                    files.insert(path.clone());
+                    written.insert(path);
+                }
+            }
+            let is_source = || !policy.evaluated(std::slice::from_ref(file)).is_empty();
+            if text.is_some() && !is_walked && is_source() {
+                unwalked.push(file.clone());
+            }
+        }
+        let mut files: Vec<String> = files.into_iter().collect();
+        files.sort_by(|left, right| compare_utf16(left, right));
+        Walked {
+            files,
+            written,
+            removed,
+            unwalked,
+        }
+    }
+
+    /// What a walk of the planted tree would end at: a root that is not there, or a link to a file
+    /// that is taken away.
+    fn unwalkable(
+        &self,
+        root: &str,
+        file_system: &dyn FileSystem,
+        links: &[Link],
+    ) -> Option<String> {
+        let mut roots = self.place.roots.iter();
+        let gone = roots.find(|one| normalize(one) != "." && !file_system.exists(one));
+        let is_removed = |file: &str| self.files.get(file).is_some_and(Option::is_none);
+        let dangling = || links.iter().find(|(_, to)| is_removed(to));
+        gone.or_else(|| dangling().map(|(link, _)| link))
+            .map(|path| absent(root, path))
+    }
+
+    /// What of the tree the core's rules are asked about: all of it when nothing is planted.
+    fn touched(&self, policy: &LoadedPolicy<'_>, walked: &Walked) -> Touched {
+        let files = policy.evaluated(&walked.files);
+        let is_written = |one: &&String| self.files.is_empty() || walked.written.contains(*one);
+        let written: Vec<String> = files.iter().filter(is_written).cloned().collect();
+        let is_read = |one: &&String| matches!(policy.reading_of(one), Reading::By(_));
+        Touched {
+            read: written.iter().filter(is_read).cloned().collect(),
+            written,
+            removed: walked.removed.clone(),
+            walked: files,
+        }
+    }
+
+    /// The imports of a watched file that resolve to nothing, each time one is written, whatever
+    /// `check` says of them: no rule was asked about one. Those that `ignoreUnresolved` names are
+    /// apart, since one may be a module that no file can be planted for.
+    fn lost_imports(
+        policy: &LoadedPolicy<'_>,
+        cache: &FactsCache<'_, '_>,
+        file: &str,
+    ) -> (Vec<UnresolvedEdge>, Vec<UnresolvedEdge>) {
+        let facts = cache.facts_of(file);
+        let (mut lost, mut ignored) = (Vec::new(), Vec::new());
+        for specifier in &facts.specifiers {
+            if let Err(failure) = policy.resolver.resolve(file, specifier) {
+                let edge = UnresolvedEdge {
+                    file: file.to_owned(),
+                    specifier: specifier.clone(),
+                    detail: failure.detail,
+                };
+                let mut patterns = policy.ignore_unresolved.iter();
+                let is_ignored = patterns.any(|pattern| pattern.test(specifier));
+                let out = if is_ignored { &mut ignored } else { &mut lost };
+                out.extend(std::iter::repeat_n(edge, facts.times(specifier)));
+            }
+        }
+        (lost, ignored)
+    }
+
+    fn asked(&self, policy: &LoadedPolicy<'_>, walked: &Walked, now: &Passed) -> BTreeSet<String> {
+        let touched = self.touched(policy, walked);
+        let core = core_rules(policy);
+        let core = core.asked(&touched);
+        let mut asked: BTreeSet<String> = core.into_iter().map(ToOwned::to_owned).collect();
+        if let Some(family) = cargo_of(policy).filter(|one| !one.is_empty()) {
+            // With nothing planted, each crate is one that was not there before.
+            let nothing = CargoWorkspace::default();
+            let before = self.before.map_or(&nothing, |one| &one.crates);
+            let there = self.files.iter().filter(|(_, text)| text.is_some());
+            let mut planted: BTreeSet<String> = there
+                .flat_map(|(file, _)| paths_to(&now.links, file))
+                .collect();
+            if self.files.is_empty() {
+                planted.extend(now.crates.crates.iter().map(CargoCrate::manifest));
+                planted.insert(family.manifest.clone());
+            }
+            asked.extend(ask_rules_use_case(family, before, &now.crates, &planted));
+        }
+        asked
+    }
+
     fn run(&self, ground: &Ground) -> Result<Passed, String> {
         let over = &self.place.over;
         let root = ground.root_of(over);
@@ -143,91 +291,76 @@ impl Pass<'_> {
         let policy = load_held_policy(&ground.held, &root, &file_system, &languages)
             .map_err(|error| CliFailure::of_load(&error).message)?;
 
-        let roots = &self.place.roots;
-        let before = match (self.walked, over) {
-            (Some(walked), _) => walked.to_vec(),
-            (None, Over::Nothing) => Vec::new(),
-            (None, Over::Folder(_)) => workspace
-                .source_files(&policy.languages, roots)
-                .map_err(|error| error.to_string())?,
-        };
-        let is_walked =
-            |file: &str| is_under(roots, file) && workspace.walks(&policy.languages, file);
-        let mut walked: BTreeSet<String> = before.iter().cloned().collect();
-        let mut unwalked = Vec::new();
-        for (file, text) in self.files {
-            if text.is_none() {
-                walked.remove(file);
-            } else if is_walked(file) {
-                walked.insert(file.clone());
-            } else if !walked.contains(file)
-                && !policy.evaluated(std::slice::from_ref(file)).is_empty()
-            {
-                unwalked.push(file.clone());
-            }
+        let (before, links) = self.walked_before(&policy, &workspace)?;
+        if let Some(why) = self.unwalkable(&root, &file_system, &links) {
+            return Err(why);
         }
-        let mut walked: Vec<String> = walked.into_iter().collect();
-        walked.sort_by(|left, right| compare_utf16(left, right));
-
+        let walked = self.walked_after(&policy, &workspace, &before, &links);
         let tree = Tree {
             policy: &policy,
             file_system: &file_system,
             workspace: &workspace,
             cargo: &cargo,
             collation: &collation,
-            roots,
+            roots: &self.place.roots,
         };
         let cache = tree.facts();
         let options = CollectOptions::default();
+        let config_path = &ground.held.config_path;
         let found = tree
-            .findings_over(walked.clone(), &ground.held.config_path, &cache, options)
+            .findings_over(walked.files.clone(), config_path, &cache, options)
             .map_err(|failure| failure.message)?
             .tree
             .findings;
-        let read = walked
-            .iter()
-            .filter(|one| self.watched.contains(one.as_str()) && policy.reads(one));
-        let limits: BTreeMap<_, _> = read
-            .map(|file| (file.clone(), cache.facts_of(file).limits.clone()))
-            .collect();
 
-        let planted = self.files.iter().filter(|(file, text)| {
-            text.is_some() && is_under(roots, file) && !unwalked.contains(file)
-        });
-        let unread = policy.unread_among(planted.map(|(file, _)| file), &found.unparsed);
-        let touched = touched_by(&policy, self.files, &walked, &before);
-        let core = core_rules(&policy);
-        let mut asked: BTreeSet<String> = core
-            .asked(&touched)
-            .into_iter()
-            .map(ToOwned::to_owned)
+        let watched: BTreeSet<String> = self
+            .watched
+            .iter()
+            .flat_map(|file| paths_to(&links, file))
             .collect();
-        if let Some(family) = cargo_of(&policy).filter(|one| !one.is_empty()) {
-            let workspace = cargo
-                .workspace(&family.manifest)
-                .map_err(|error| error.to_string())?;
-            let written: Vec<String> = if self.files.is_empty() {
-                workspace.crates.iter().map(CargoCrate::manifest).collect()
-            } else {
-                let there = self.files.iter().filter(|(_, text)| text.is_some());
-                there.map(|(file, _)| file.clone()).collect()
-            };
-            let gone = self.files.iter().filter(|(_, text)| text.is_none());
-            let removed: Vec<String> = gone.map(|(file, _)| file.clone()).collect();
-            asked.extend(ask_rules_use_case(family, &workspace, &written, &removed));
+        let mut unresolved = found.unresolved;
+        unresolved.retain(|one| !watched.contains(&one.file));
+        let (mut ignored, mut limits) = (Vec::new(), Vec::new());
+        let read = walked.files.iter();
+        for file in read.filter(|one| watched.contains(*one) && policy.reads(one)) {
+            let (lost, left) = Self::lost_imports(&policy, &cache, file);
+            unresolved.extend(lost);
+            ignored.extend(left);
+            let all = cache.facts_of(file);
+            limits.extend(all.limits.iter().map(|one| (file.clone(), one.clone())));
         }
-        Ok(Passed {
+
+        let there = self.files.iter().filter(|(_, text)| text.is_some());
+        let planted: BTreeSet<String> = there
+            .filter(|(file, _)| !walked.unwalked.contains(file))
+            .flat_map(|(file, _)| paths_to(&links, file))
+            .filter(|path| is_under(&self.place.roots, path))
+            .collect();
+        let unread = policy.unread_among(planted.iter(), &found.unparsed);
+        let crates = match cargo_of(&policy).filter(|one| !one.is_empty()) {
+            Some(family) => cargo
+                .workspace(&family.manifest)
+                .map_err(|error| error.to_string())?,
+            None => CargoWorkspace::default(),
+        };
+        let mut passed = Passed {
             found: Found {
                 violations: found.violations,
-                unresolved: found.unresolved,
+                repeated: found.repeated,
+                unresolved,
+                ignored,
                 unparsed: found.unparsed,
                 limits,
             },
             walked: before,
-            asked,
-            unwalked,
+            links,
+            crates,
+            asked: BTreeSet::new(),
+            unwalked: walked.unwalked.clone(),
             unread,
-        })
+        };
+        passed.asked = self.asked(&policy, &walked, &passed);
+        Ok(passed)
     }
 }
 
@@ -272,93 +405,120 @@ fn shared<T: Sync, R: Send>(
     Ok(done.into_iter().map(|(_, one)| one).collect())
 }
 
-/// Each tree without its plants, judged once however many entries are over it.
+/// The tree of each place without what is planted there, or why it cannot be judged.
+type Unplanted<'p> = BTreeMap<&'p PlantedIn, Result<Passed, String>>;
+
+/// Each tree without its plants, judged once however many entries are over it. A root that is not
+/// there is left out: a plant may be what makes it, and one that does not fails for the lack of it.
 fn unplanted<'p>(
     ground: &Ground,
     plants: &'p [PreparedPlant],
-) -> Result<BTreeMap<&'p PlantedIn, Passed>, CliFailure> {
+) -> Result<Unplanted<'p>, CliFailure> {
     let none = PlantedFiles::new();
-    let mut places: BTreeMap<&PlantedIn, BTreeSet<&str>> = BTreeMap::new();
+    let mut watched: BTreeMap<&PlantedIn, BTreeSet<&str>> = BTreeMap::new();
     for one in plants.iter().filter(|one| !one.files.is_empty()) {
         // An empty tree has nothing to find, and a manifest it lacks is no fault of it.
         if matches!(one.place.over, Over::Folder(_)) {
-            let watched = places.entry(&one.place).or_default();
-            watched.extend(one.files.keys().map(String::as_str));
+            let files = watched.entry(&one.place).or_default();
+            files.extend(one.files.keys().map(String::as_str));
         }
     }
+    let places: Vec<PlantedIn> = watched
+        .keys()
+        .map(|place| {
+            let disk = FileSystemLive::new(ground.root_of(&place.over));
+            let mut there = (*place).clone();
+            there.roots.retain(|root| disk.exists(root));
+            there
+        })
+        .collect();
     let passes: Vec<Pass<'_>> = places
         .iter()
+        .zip(watched.values())
         .map(|(place, watched)| Pass {
             place,
             files: &none,
             watched: watched.clone(),
-            walked: None,
+            before: None,
         })
         .collect();
     let passed = shared(&passes, |one| one.run(ground))?;
-    places
-        .into_keys()
-        .zip(passed)
-        .map(|(place, passed)| {
-            let passed = passed.map_err(|why| {
-                let folder = match &place.over {
-                    Over::Folder(folder) => folder.as_str(),
-                    Over::Nothing => NOWHERE,
-                };
-                CliFailure::new(format!(
-                    "the tree at {folder}, which expectations are planted over, cannot be judged as it is: {why}"
-                ))
-            })?;
-            Ok((place, passed))
-        })
-        .collect()
+    Ok(watched.into_keys().zip(passed).collect())
 }
 
-fn judged(ground: &Ground, one: &PreparedPlant, before: Option<&Passed>) -> JudgedPlant {
-    let nothing = Found::default();
-    let planted: Vec<String> = one.files.keys().cloned().collect();
+/// What a pass over the planted tree brought, and the rules that had a say in it.
+fn brought_by(
+    ground: &Ground,
+    one: &PreparedPlant,
+    before: Option<&Result<Passed, String>>,
+) -> Result<(Brought, Passed), String> {
+    let before = match before {
+        Some(Err(why)) => {
+            return Err(format!(
+                "without the plant, it could not be judged either: {why}"
+            ));
+        }
+        Some(Ok(passed)) => Some(passed),
+        None => None,
+    };
     let pass = Pass {
         place: &one.place,
         files: &one.files,
-        watched: planted.iter().map(String::as_str).collect(),
-        walked: before.map(|passed| passed.walked.as_slice()),
+        watched: one.files.keys().map(String::as_str).collect(),
+        before,
     };
-    let (rules, brought, unwalked, unread, failure) = match pass.run(ground) {
-        Ok(passed) => {
-            let before = before.map_or(&nothing, |one| &one.found);
-            let mut brought = Brought::of(before, passed.found, &planted);
-            if one.files.is_empty() {
-                // What else is amiss in the tree is `check`'s to say.
-                let expectation = &one.expectation;
-                let is_asked = |rule: &String| {
-                    expectation.refused.contains(rule) || expectation.allowed.contains(rule)
-                };
-                brought
-                    .violations
-                    .retain(|found| is_asked(&found.rule_name));
-                brought.unresolved.clear();
-            }
-            let rules = judge_rules(&one.expectation, &brought, &passed.asked);
-            (rules, brought, passed.unwalked, passed.unread, None)
-        }
-        Err(why) => (
-            unanswered(&one.expectation),
-            Brought::default(),
-            Vec::new(),
-            Vec::new(),
-            Some(why),
-        ),
-    };
-    JudgedPlant {
+    let mut passed = pass.run(ground)?;
+    let planted: Vec<String> = one
+        .files
+        .keys()
+        .flat_map(|file| paths_to(&passed.links, file))
+        .collect();
+    let nothing = Found::default();
+    let found = std::mem::take(&mut passed.found);
+    let mut brought = Brought::of(before.map_or(&nothing, |one| &one.found), found, &planted);
+    if one.files.is_empty() {
+        // What else is amiss in the tree is `check`'s to say.
+        let expectation = &one.expectation;
+        let is_asked = |rule: &String| {
+            expectation.refused.contains(rule) || expectation.allowed.contains(rule)
+        };
+        brought
+            .violations
+            .retain(|found| is_asked(&found.rule_name));
+        brought.unresolved.clear();
+        brought.ignored.clear();
+    }
+    Ok((brought, passed))
+}
+
+fn judged(
+    ground: &Ground,
+    one: &PreparedPlant,
+    before: Option<&Result<Passed, String>>,
+) -> JudgedPlant {
+    let judged = JudgedPlant {
         file: one.file.clone(),
         line: one.line,
         name: one.expectation.name.clone(),
         is_planted: !one.files.is_empty(),
-        rules,
-        brought,
-        unwalked,
-        unread,
-        failure,
+        rules: unanswered(&one.expectation),
+        brought: Brought::default(),
+        unwalked: Vec::new(),
+        unread: Vec::new(),
+        failure: None,
+    };
+    match brought_by(ground, one, before) {
+        Ok((brought, passed)) => JudgedPlant {
+            rules: judge_rules(&one.expectation, &brought, &passed.asked),
+            brought,
+            unwalked: passed.unwalked,
+            unread: passed.unread,
+            ..judged
+        },
+        Err(why) => JudgedPlant {
+            failure: Some(why),
+            ..judged
+        },
     }
 }
 

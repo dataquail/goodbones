@@ -15,7 +15,8 @@
 # - A folder is seen through the files in it, so one that plants an empty folder plants a `mod.rs`
 #   there. A stray folder is reported with its top-level node's message, the module's.
 #
-# A rule with no `id` is named by its place. `tests/omni.rs` lists the rules this cannot say.
+# A rule with no `id` is named by its place. Which of omni's are stated and which are not is in
+# `goodbones-cli/tests/fixtures/omni-cases.yaml`.
 roots: [crates, xtask, vendor]
 plants:
   - name: "modules-root, its own probe"
@@ -574,7 +575,7 @@ plants:
       - "crates-modules-module/application/src/queries/deny-2"
       - "crates-modules-module/application/src/queries/deny-3"
       - "crates-modules-module/application/src/queries/deny-4"
-  - name: "a query calls root ops by a fully qualified path, no use"
+  - name: "a query calls root ops by a fully qualified path, no use (cargo-pup misses this)"
     plant:
       - write: crates/modules/todos/application/src/queries/find_todo/handler.rs
         text: "pub fn find_todo_handler() { todos_domain::todo::root_ops::create(); }\n"
@@ -699,9 +700,9 @@ plants:
         text: "use platform_infra::database::criteria_to_where;\n"
     allowed: ["lives-only-at-composition-roots"]
 
-  # Where the weaker form in the manifest allows what omni refuses. `tests/omni.rs` says what would
-  # close each: one that is closed fails here, and moves up as `refused`.
-  - name: a login endpoint unit token without the coverage header
+  # Where the weaker form in the manifest allows what omni refuses. `weaker` in that list says what
+  # would close each: one that is closed fails here, and moves up as `refused`, under omni's name.
+  - name: allowed here - a login endpoint unit token without the coverage header
     plant:
       - write: crates/modules/todos/interface/src/http/login/endpoint.rs
         text: "pub fn login() {}\n"
@@ -710,7 +711,7 @@ plants:
           #[test]
           fn x() {}
     allowed: ["crates-modules-module/interface/src/http/login/endpoint.rs/requires"]
-  - name: a repository names a platform-infra Live by its re-exported name
+  - name: allowed here - a repository names a platform-infra Live by its re-exported name
     plant:
       - { append: crates/platform-infra/src/lib.rs, text: "pub mod database;\n" }
       - write: crates/platform-infra/src/database/mod.rs
@@ -728,11 +729,11 @@ plants:
       - write: crates/modules/todos/infrastructure/src/repositories/todo/repository_live.rs
         text: "use platform_infra::database::TransactionDriverLive;\n"
     allowed: ["lives-only-at-composition-roots"]
-  - name: root.rs declares a root not named for its subdomain
+  - name: allowed here - root.rs declares a root not named for its subdomain
     plant:
       - { write: crates/modules/todos/domain/src/todo/root.rs, text: "pub struct TagRoot;\n" }
     allowed: ["root-named-for-subdomain"]
-  - name: a handler exports one function not named for its concept
+  - name: allowed here - a handler exports one function not named for its concept
     plant:
       - write: crates/modules/todos/application/src/commands/create_todo/handler.rs
         text: "pub fn other_handler() {}\n"

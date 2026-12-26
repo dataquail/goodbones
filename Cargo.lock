@@ -556,6 +556,7 @@ version = "0.4.0"
 dependencies = [
  "icu_collator",
  "icu_locale_core",
+ "icu_normalizer",
  "ignore",
  "indexmap",
  "jsonschema",

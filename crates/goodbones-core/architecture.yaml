@@ -9,6 +9,7 @@ cargo:
   external:
     - icu_collator
     - icu_locale_core
+    - icu_normalizer
     - ignore
     - indexmap
     - regress
@@ -54,7 +55,7 @@ children:
         imports:
           message: "An adapter names its port and the kernel."
           allow: ["@core/kernel/**", "@core/ports/**", "@core/infrastructure/**"]
-          external: [ignore, indexmap, serde_json]
+          external: [icu_normalizer, ignore, indexmap, serde_json]
         children: { "*.rs": {} }
       "testing/":
         message: "A fake per port, and what a corpus is rewritten with, which tests of every crate drive."

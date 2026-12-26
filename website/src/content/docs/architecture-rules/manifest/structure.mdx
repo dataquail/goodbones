@@ -160,8 +160,12 @@ rule of its own, with its own message, and may have an
 - **`files` declares captures,** and `paths` and `except` refer to them. One that the node declares has to
   have the same value again: below `{module}/`, `"{module}_*.ts"` is about `todo/todo_a.ts` and not
   `todo/user_a.ts`.
-- **In `files`, `**/`may be no folder at all.**`"\*\*/{subject}\_test.ts"`is also about a test directly in
-the node. In`except` it needs one, as [everywhere else](/goodbones/architecture-rules/manifest/patterns/).
+- A leading `**/` in `files` may be no folder at all: `"**/{subject}_test.ts"` is also about a test directly
+  in the node. In `except` it needs one, as
+  [everywhere else](/goodbones/architecture-rules/manifest/patterns/).
+- **`except` is held to the whole path.** `"src/a.ts"` leaves out that file and not `src/a.tsx`. An `except`
+  elsewhere in the manifest matches by how a path begins, so there it leaves out both
+  ([#351](https://github.com/dataquail/goodbones/issues/351)).
 - **The first glob of the list that matches gives the captures,** so write the longer ending first. Over
   `a_live_test.ts`, `["{x}_live_test.ts", "{x}_test.ts"]` gives `a`, and the other order `a_live`. Every
   glob has to declare each capture that `paths` names.

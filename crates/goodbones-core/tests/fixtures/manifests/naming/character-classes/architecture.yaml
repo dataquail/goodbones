@@ -1,0 +1,14 @@
+resolve:
+  scopes:
+    - files: ""
+      language: typescript
+tree:
+  "src/":
+    layout: open
+    children:
+      "[Uu]se*.ts": { name: camelCase }
+      "[B-Z]*.ts": { name: kebab-case }
+  "lib/[a-z]*/":
+    layout: open
+    children:
+      "*.ts": { name: kebab-case }

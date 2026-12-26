@@ -89,7 +89,7 @@
           "fileNot": [
             "^src/(?!(?:index\\.ts)(?:/|$))[^/]*\\.view\\.ts$",
             "^src/(?!(?:index\\.ts)(?:/|$))use-[^/]*\\.ts$",
-            "^src/(?:[A-Z][^/]*\\.model\\.ts|index\\.ts)$"
+            "^src/(?!(?:index\\.ts)(?:/|$))[A-Z][^/]*\\.model\\.ts$"
           ],
           "subject": 1,
           "convention": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
@@ -125,7 +125,7 @@
             "path": "src/Azz-probe-stray.model.ts"
           },
           "file": [
-            "^(?=src/(?:[A-Z][^/]*\\.model\\.ts|index\\.ts)$)(?:.*/)?([^/.]+)[^/]*$"
+            "^(?=src/(?!(?:index\\.ts)(?:/|$))[A-Z][^/]*\\.model\\.ts$)(?:.*/)?([^/.]+)[^/]*$"
           ],
           "subject": 1,
           "convention": "^[A-Z][a-zA-Z0-9]*$"

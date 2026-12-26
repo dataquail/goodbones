@@ -383,35 +383,97 @@ fn convention_source_of(naming: &NamingRule) -> Option<String> {
     }
 }
 
-/// One path a file key selects: its folders filled in as a probe's are, and each wildcard of its
-/// last segment replaced by `stem`.
-fn file_named(path_glob: &str, stem: &str) -> Result<String, Thrown> {
-    let (folder, last) = path_glob
-        .rsplit_once('/')
-        .map_or((None, path_glob), |(folder, last)| (Some(folder), last));
-    let mut name = String::new();
-    let mut rest = last;
+/// The characters a class of a glob is filled with, the likeliest first, and then every one a name
+/// can be written in.
+fn class_members() -> impl Iterator<Item = char> {
+    ['a', 'A', '0', '_', '-']
+        .into_iter()
+        .chain((' '..='~').filter(|one| *one != '/'))
+}
+
+/// A glob with each class replaced by the `nth` character that it takes, the last where it takes
+/// fewer; `None` where one takes none, or where none takes as many.
+fn classes_filled(glob: &str, nth: usize) -> Result<Option<String>, Thrown> {
+    let mut out = String::new();
+    let mut rest = glob;
+    let mut reached = nth == 0;
     while let Some(one) = rest.chars().next() {
-        if let Some((class, after)) = rest
+        let class = rest
             .strip_prefix('[')
             .and_then(|inner| inner.split_once(']'))
-            .filter(|(class, _)| !class.is_empty())
-        {
+            .filter(|(class, _)| !class.is_empty() && *class != "^");
+        if let Some((class, after)) = class {
             let class = js_regex(&format!("^[{class}]$"))?;
-            let picked = ["a", "A", "0", "_", "-"]
-                .into_iter()
-                .find(|one| class.test(one));
-            name.push_str(picked.unwrap_or("a"));
+            let taken: Vec<char> = class_members()
+                .filter(|one| class.test(&one.to_string()))
+                .collect();
+            reached |= nth < taken.len();
+            let Some(picked) = taken.get(nth).or(taken.last()) else {
+                return Ok(None);
+            };
+            out.push(*picked);
             rest = after;
-            continue;
+        } else {
+            out.push(one);
+            rest = rest.get(one.len_utf8()..).unwrap_or("");
         }
-        name.push(if one == '?' { 'z' } else { one });
-        rest = rest.get(one.len_utf8()..).unwrap_or("");
     }
-    Ok(probe_path_of(
-        folder.unwrap_or(""),
-        &replace_wildcards(&name, stem),
-    ))
+    Ok(reached.then_some(out))
+}
+
+/// One path a file key selects: its folders filled in as a probe's are, and each wildcard of its
+/// last segment replaced by `stem`. The classes are filled already.
+fn file_named(path_glob: &str, stem: &str) -> String {
+    let (folder, last) = path_glob.rsplit_once('/').unwrap_or(("", path_glob));
+    probe_path_of(folder, &replace_wildcards(&last.replace('?', "z"), stem))
+}
+
+/// Names of many shapes, to find one that a convention refuses and that a key takes, or leaves.
+fn names_of_every_shape() -> Vec<String> {
+    let mut out: Vec<String> = VIOLATING_CANDIDATES.map(ToOwned::to_owned).to_vec();
+    for lead in ["z", "Z", "b", "B", "0", "_", "-", "$", " "] {
+        for rest in [
+            "", "z", "zProbe", "z-probe", "z_probe", "Z_PROBE", "z probe", "z.z",
+        ] {
+            out.push(format!("{lead}{rest}"));
+        }
+    }
+    out
+}
+
+/// What a rule judges of the file at `path`, where it selects it: the group that holds the name.
+fn judged_name(selecting: &JsRegex, subject: usize, path: &str) -> Option<String> {
+    selecting
+        .exec(path)
+        .and_then(|found| found.get(subject).cloned().flatten())
+}
+
+/// Whether the judged part of a name varies over the files that an alternative of a key selects.
+fn varies(alternative: &str, whole: bool) -> bool {
+    let last = alternative.rsplit('/').next().unwrap_or(alternative);
+    let wild = |one: &str| one.contains(['*', '{', '[', '?']);
+    if !whole {
+        return wild(last.split('.').next().unwrap_or(last));
+    }
+    // A `*` after the last dot written takes dots too: `root.*` selects `root.x.ts`.
+    last.rsplit_once('.').map_or(wild(last), |(stem, ending)| {
+        wild(stem) || ending.contains(['*', '{'])
+    })
+}
+
+/// The part of a key whose names vary, as a key: `*.view.ts` of `index.ts|*.view.ts`.
+fn varying_part_of(key: &str, whole: bool, aliases: &IndexMap<String, String>) -> Option<String> {
+    let all = alternatives_of(key);
+    let varying: Vec<String> = all
+        .iter()
+        .filter(|one| varies(&expand_aliases(one, aliases), whole))
+        .cloned()
+        .collect();
+    match varying.len() {
+        0 => None,
+        some if some == all.len() => Some(key.to_owned()),
+        _ => Some(varying.join("|")),
+    }
 }
 
 /// The JavaScript `<` on strings: by UTF-16 code unit.
@@ -470,10 +532,20 @@ impl Placement {
     }
 }
 
+/// Whether a key with a capture begins with a literal one, as `crates/modules/{module}` does with
+/// `crates`.
+pub fn is_captured_below(key: &str, literal: &str) -> bool {
+    key.contains('{')
+        && key
+            .strip_prefix(literal)
+            .is_some_and(|rest| rest.starts_with('/'))
+}
+
 /// A node's path under its parent's: its key's alternatives joined to the parent's path, a
 /// capturing or wildcard key excluding what a literal sibling covers. A literal that is a leading
-/// part of the key itself (`crates/` beside `crates/modules/{module}/`) excludes nothing from it: it
-/// would take the whole key away, and the two hold together instead.
+/// part of a key with a capture (`crates/` beside `crates/modules/{module}/`) excludes nothing from
+/// it: it would take the whole key away, and the two hold together instead. A key of wildcards alone
+/// (`domain/**/` beside `domain/`) is still the literal's.
 fn place_key<'k>(
     key: &str,
     siblings: impl Iterator<Item = &'k String>,
@@ -485,10 +557,9 @@ fn place_key<'k>(
         .map(|one| expand_aliases(one, aliases))
         .collect();
     let leads_the_key = |literal: &str| {
-        alternatives.iter().any(|one| {
-            one.strip_prefix(literal)
-                .is_some_and(|rest| rest.starts_with('/'))
-        })
+        alternatives
+            .iter()
+            .any(|one| is_captured_below(one, literal))
     };
     let literal_siblings: Vec<String> = siblings
         .filter(|sibling| sibling.as_str() != key)
@@ -803,6 +874,21 @@ impl Lowering<'_> {
             folder.as_deref().unwrap_or(""),
             &replace_wildcards(&last, stem),
         )
+    }
+
+    /// The probe of a root's taxonomy, one folder deeper where a sibling key with a capture may
+    /// govern the first: beside `src/{m}/`, that of `src/` is about what is beneath an `{m}`.
+    fn taxonomy_probe(&self, root: &str, keys: &IndexMap<String, ManifestNode>) -> String {
+        let beside_a_capture = keys
+            .keys()
+            .flat_map(|one| alternatives_of(one))
+            .any(|one| is_captured_below(&expand_aliases(&one, self.aliases), root));
+        let below = if beside_a_capture {
+            "zzprobe/zzprobe"
+        } else {
+            "zzprobe"
+        };
+        self.probe_in(&format!("{root}/{below}"), "stray")
     }
 
     /// The manifest's `exports` restrictions, each probed from outside the module it guards.
@@ -1138,81 +1224,142 @@ impl Lowering<'_> {
         Ok(out)
     }
 
-    /// A path the folder's own naming rule judges: directly in it, and of no key that states a name
-    /// of its own. `None` where such keys take every file.
-    fn probe_judged_by_the_folder(
-        &self,
-        folder_glob: &str,
-        elsewhere: &[String],
-    ) -> Result<Option<String>, Thrown> {
-        let elsewhere = elsewhere
-            .iter()
-            .map(|one| js_regex(one))
-            .collect::<Result<Vec<_>, _>>()?;
-        let candidates = [
-            self.probe_in(folder_glob, "zzprobe"),
-            self.probe_in(folder_glob, "zzprobe.zz"),
-            probe_path_of(folder_glob, "zzprobe"),
-        ];
-        Ok(candidates
-            .into_iter()
-            .find(|path| !elsewhere.iter().any(|one| one.test(path))))
-    }
-
-    /// The convention a file key states itself, over the files it selects.
-    fn lower_file_name(
+    /// The rule a folder's name is for the files directly in it. A key that states a name of its own
+    /// takes its files out of it, and the probe is a file of none of those.
+    fn lower_folder_name(
         &mut self,
         name: &str,
-        alternatives: &[String],
-        parent_glob: &str,
-        path_source: &str,
-        subject: usize,
+        node: &ManifestNode,
+        placed: &Placement,
         naming: &NamingRule,
     ) -> Result<(), Thrown> {
         let whole = is_whole(naming);
-        // The key says which files, and what follows it finds the name in each.
-        let pattern = anchored(&format!(
-            "(?={path_source}$)(?:.*/)?{}",
-            judged_basename(whole)
-        ));
-        let varies = |one: &String| {
-            let last = one.rsplit('/').next().unwrap_or(one);
-            let judged = if whole {
-                last.rsplit_once('.').map_or(last, |(stem, _)| stem)
-            } else {
-                last.split('.').next().unwrap_or(last)
-            };
-            judged.contains(['*', '{', '[', '?'])
+        let rule_name = format!("{name}/naming");
+        let elsewhere = named_by_their_own_key(node, placed, self.aliases)?;
+        let pattern = anchored(&format!("{}/{}", placed.source, judged_basename(whole)));
+        let shape = js_regex(&convention_source_of(naming).unwrap_or_default())?;
+        // `new RegExp(pattern, "d")`: the flag is in the error a bad pattern throws.
+        let selecting = JsRegex::with_flags(&pattern, "d")?;
+        let excluded = elsewhere
+            .iter()
+            .map(|one| js_regex(one))
+            .collect::<Result<Vec<_>, _>>()?;
+        let judged = |path: &String| {
+            !excluded.iter().any(|one| one.test(path))
+                && judged_name(&selecting, placed.next_group, path)
+                    .is_some_and(|judged| !shape.test(&judged))
         };
-        if !alternatives.iter().any(varies) {
+
+        let extension = self.extension_for(&probe_path_of(&placed.glob, ""));
+        let mut stems = vec![violating_sample_for(Naming::from(naming), &rule_name)?];
+        stems.extend(names_of_every_shape());
+        let strays = stems.iter().flat_map(|stem| {
+            [extension.as_str(), ".zz", ""].map(|ending| format!("{stem}{ending}"))
+        });
+        // What a key names by a literal, a `*` beside it leaves to the folder.
+        let files = || {
+            node.children
+                .iter()
+                .flatten()
+                .filter(|(key, child)| !is_folder_key(key) && child.children.is_none())
+        };
+        let named = files().flat_map(|(key, _)| alternatives_of(key));
+        let probe = strays
+            .chain(named)
+            .map(|leaf| probe_path_of(&placed.glob, &leaf))
+            .find(judged);
+        let Some(path) = probe else {
+            // A key that takes any name leaves the folder's no file that breaks it. It is still
+            // what the folders beneath inherit.
+            let takes_any = files().any(|(key, child)| {
+                has_a_name_of_its_own(child)
+                    && alternatives_of(key)
+                        .iter()
+                        .any(|one| one.chars().all(|one| one == '*'))
+            });
+            let is_inherited = node
+                .children
+                .iter()
+                .flatten()
+                .any(|(key, child)| is_folder_key(key) || child.children.is_some());
+            if !takes_any {
+                self.rules.refusals.push(format!(
+                    "naming rule \"{rule_name}\" is left no file that this compiler can find a bad name for: each it tried belongs to a key of \"{name}\" that states a `name` of its own. A rule that nothing proves is not known to report. Narrow one of those keys, or leave the folder's name out."
+                ));
+            } else if node.name.is_some() && !is_inherited {
+                self.rules.refusals.push(format!(
+                    "\"{name}\" states a `name` that judges nothing: its `*` states one of its own for every file in it. Leave one of the two out."
+                ));
+            }
+            return Ok(());
+        };
+        self.rules.structure.naming.push(StructureNaming {
+            name: rule_name,
+            message: naming_message_of(naming, if whole { Judging::Whole } else { Judging::File }),
+            probe: PathProbe { path },
+            file: many(vec![pattern]),
+            file_not: non_empty(elsewhere),
+            subject: placed.next_group,
+            convention: convention_source_of(naming),
+            same_as: None,
+            whole,
+        });
+        Ok(())
+    }
+
+    /// The convention a file key states itself, over the files it selects by a name that varies.
+    fn lower_file_name(
+        &mut self,
+        name: &str,
+        key: &str,
+        siblings: &IndexMap<String, ManifestNode>,
+        parent: &Placement,
+        naming: &NamingRule,
+    ) -> Result<(), Thrown> {
+        let whole = is_whole(naming);
+        let Some(varying) = varying_part_of(key, whole, self.aliases) else {
             self.rules.refusals.push(fixed_name_sentence(name));
             return Ok(());
-        }
+        };
+        let placed = place_key(&varying, siblings.keys(), parent, self.aliases)?;
+        // The key says which files, and what follows it finds the name in each.
+        let pattern = anchored(&format!(
+            "(?={}$)(?:.*/)?{}",
+            placed.source,
+            judged_basename(whole)
+        ));
+        let subject = placed.next_group;
         let rule_name = format!("{name}/naming");
         let convention = convention_source_of(naming).unwrap_or_default();
         let shape = js_regex(&convention)?;
         let selecting = js_regex(&pattern)?;
-        let mut probe = None;
-        for one in alternatives.iter().filter(|one| varies(one)) {
-            let glob = if parent_glob.is_empty() {
-                one.clone()
+        let mut globs = Vec::new();
+        for one in alternatives_of(&varying) {
+            let one = expand_aliases(&one, self.aliases);
+            let glob = if parent.glob.is_empty() {
+                one
             } else {
-                format!("{parent_glob}/{one}")
+                format!("{}/{one}", parent.glob)
             };
-            for stem in VIOLATING_CANDIDATES {
-                let path = file_named(&glob, stem)?;
-                let judged = selecting
-                    .exec(&path)
-                    .and_then(|found| found.get(subject).cloned().flatten());
-                if probe.is_none() && judged.is_some_and(|judged| !shape.test(&judged)) {
-                    probe = Some(path);
-                }
+            for nth in 0.. {
+                let Some(filled) = classes_filled(&glob, nth)? else {
+                    break;
+                };
+                globs.push(filled);
             }
         }
+        let stems = names_of_every_shape();
+        let probe = globs
+            .iter()
+            .flat_map(|glob| stems.iter().map(|stem| file_named(glob, stem)))
+            .find(|path| {
+                judged_name(&selecting, subject, path).is_some_and(|judged| !shape.test(&judged))
+            });
         let Some(path) = probe else {
-            return Err(Thrown(format!(
-                "naming rule \"{rule_name}\" states /{convention}/, which admits every name this compiler can think of for its key. A convention nothing can violate is a rule that never reports."
-            )));
+            self.rules.refusals.push(format!(
+                "naming rule \"{rule_name}\" states /{convention}/, and this compiler finds no name that its key selects and that breaks it. A rule that nothing proves is not known to report. Widen the key, or leave its name out."
+            ));
+            return Ok(());
         };
         self.rules.structure.naming.push(StructureNaming {
             name: rule_name,
@@ -1249,22 +1396,18 @@ impl Lowering<'_> {
         if node.partial == Some(true) {
             self.rules.adoption.partial.push(name.to_owned());
         }
+        let above = Placement {
+            glob: parent.path_glob.clone(),
+            source: parent.path_source.clone(),
+            captures: parent.captures.clone(),
+            next_group: parent.next_group,
+        };
         let Placement {
             glob: joined_glob,
             source: path_source,
             captures: compiled_captures,
             next_group,
-        } = place_key(
-            key,
-            sibling_nodes.keys(),
-            &Placement {
-                glob: parent.path_glob.clone(),
-                source: parent.path_source.clone(),
-                captures: parent.captures.clone(),
-                next_group: parent.next_group,
-            },
-            self.aliases,
-        )?;
+        } = place_key(key, sibling_nodes.keys(), &above, self.aliases)?;
 
         let substitutions = self.substitutions;
         let provenance = |field: &str| -> Option<String> {
@@ -1364,40 +1507,17 @@ impl Lowering<'_> {
                         Judging::Folder,
                     )?;
                 }
-                let whole = is_whole(&naming);
                 let placed = Placement {
                     glob: joined_glob.clone(),
                     source: path_source.clone(),
                     captures: compiled_captures.clone(),
                     next_group,
                 };
-                let elsewhere = named_by_their_own_key(node, &placed, self.aliases)?;
-                if let Some(probe) = self.probe_judged_by_the_folder(&joined_glob, &elsewhere)? {
-                    emit(
-                        &mut self.rules,
-                        format!("{name}/naming"),
-                        vec![anchored(&format!(
-                            "{path_source}/{}",
-                            judged_basename(whole)
-                        ))],
-                        elsewhere,
-                        next_group,
-                        probe,
-                        None,
-                        if whole { Judging::Whole } else { Judging::File },
-                    )?;
-                }
+                self.lower_folder_name(name, node, &placed, &naming)?;
             }
 
             if !is_folder && !is_like && node.name.is_some() {
-                self.lower_file_name(
-                    name,
-                    &alternatives,
-                    &parent.path_glob,
-                    &path_source,
-                    next_group,
-                    &naming,
-                )?;
+                self.lower_file_name(name, key, sibling_nodes, &above, &naming)?;
             }
 
             if !is_folder && is_like {
@@ -1931,8 +2051,21 @@ impl Lowering<'_> {
     }
 }
 
-/// The files directly under a folder that a key of it names by a rule of its own, or by none
-/// (`off`): the folder's rule leaves them to it. A `like` holds beside the folder's.
+/// Whether a node states a convention of its own, or none (`off`). A `like` holds beside the
+/// folder's.
+fn has_a_name_of_its_own(node: &ManifestNode) -> bool {
+    match &node.name {
+        Some(NamingSpec::Rule(NamingRule::Like { .. })) | None => false,
+        Some(
+            NamingSpec::Off(_)
+            | NamingSpec::Rule(NamingRule::Convention(_) | NamingRule::Regex { .. }),
+        ) => true,
+    }
+}
+
+/// The files that the keys of a folder name themselves, or leave to no rule (`off`): the folder's
+/// rule leaves them out. A convention judges only the names that vary, so `index.ts` in
+/// `index.ts|*.view.ts` stays the folder's.
 fn named_by_their_own_key(
     node: &ManifestNode,
     placed: &Placement,
@@ -1940,13 +2073,16 @@ fn named_by_their_own_key(
 ) -> Result<Vec<String>, Thrown> {
     let mut out = Vec::new();
     for (key, child) in node.children.iter().flatten() {
-        let own = match &child.name {
-            Some(NamingSpec::Rule(NamingRule::Like { .. })) | None => false,
-            Some(NamingSpec::Off(_) | NamingSpec::Rule(_)) => true,
+        if !has_a_name_of_its_own(child) || is_folder_key(key) || child.children.is_some() {
+            continue;
+        }
+        let part = match &child.name {
+            Some(NamingSpec::Rule(rule)) => varying_part_of(key, is_whole(rule), aliases),
+            Some(NamingSpec::Off(_)) | None => Some(key.clone()),
         };
-        if own && !is_folder_key(key) && child.children.is_none() {
-            let keys = node.children.iter().flat_map(IndexMap::keys);
-            out.push(anchored(&place_key(key, keys, placed, aliases)?.source));
+        let keys = node.children.iter().flat_map(IndexMap::keys);
+        if let Some(part) = part {
+            out.push(anchored(&place_key(&part, keys, placed, aliases)?.source));
         }
     }
     Ok(out)
@@ -2053,7 +2189,7 @@ pub fn lower_manifest(
             let expanded = expand_aliases(strip_slash(key), aliases);
             let path =
                 glob_to_regex_source(&expanded, &CaptureIndex::new(), GlobOptions::declaring(1))?;
-            let probe = lowering.probe_in(&format!("{expanded}/zzprobe"), "stray");
+            let probe = lowering.taxonomy_probe(&expanded, &manifest.tree);
             lowering.rules.structure.roots.push(StructureRoot {
                 name: format!("{}/taxonomy", strip_slash(key)),
                 message: node.message.clone().unwrap_or_else(|| {
@@ -2114,7 +2250,8 @@ fn replace_wildcards(last: &str, stem: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::{
-        alternatives_of, file_named, place_tree, probe_member_name, probe_path_of, root_name_of,
+        alternatives_of, classes_filled, file_named, place_tree, probe_member_name, probe_path_of,
+        root_name_of,
     };
     use crate::modules::manifest::domain::manifest::{Globs, Manifest};
 
@@ -2182,6 +2319,12 @@ mod tests {
             "crates/modules/([^/]+)"
         );
         assert_eq!(source("packages/", "~/{name}/"), "packages/([^/]+)");
+        // A key of wildcards alone stays the literal's.
+        assert_eq!(
+            source("domain/", "domain/**/"),
+            "(?!(?:domain)(?:/|$))domain(?:/.*)?"
+        );
+        assert_eq!(source("src/", "src/*/"), "(?!(?:src)(?:/|$))src/[^/]*");
         // One value of the capture is still the literal's.
         assert_eq!(
             source("crates/app/", "crates/{name}/src/"),
@@ -2196,10 +2339,16 @@ mod tests {
 
     #[test]
     fn fills_the_wildcards_of_a_file_name_for_a_probe() {
-        let named = |glob: &str| file_named(glob, "BAD").unwrap();
+        let named = |glob: &str| file_named(&classes_filled(glob, 0).unwrap().unwrap(), "BAD");
         assert_eq!(named("src/{a}/use-*.ts"), "src/alpha/use-BAD.ts");
         assert_eq!(named("[A-Z]*.{x}.t?"), "ABAD.BAD.tz");
         assert_eq!(named("**/[^a]b.ts"), "deep/Ab.ts");
+        assert_eq!(named("src/[B-Z]*/x[(]*.ts"), "src/Bzz/x(BAD.ts");
+        let nth = |glob: &str, nth: usize| classes_filled(glob, nth).unwrap();
+        assert_eq!(nth("[Uu][x]", 1), Some("ux".to_owned()));
+        assert_eq!(nth("[Uu][x]", 2), None);
+        assert_eq!(nth("*.ts", 1), None);
+        assert_eq!(nth("[é]*", 0), None);
     }
 
     #[test]

@@ -393,10 +393,12 @@ const NAMINGS: &[&str] = &["kebab-case", "camelCase", "PascalCase", "snake_case"
 
 const ABOUT_NAME: &str = "The shape of a name. On a folder: its own segment where the key captures \
 it, and every file directly in it; what is beneath inherits it. On a file key: the files it selects, \
-in place of the folder's. `off` ends an inherited one.";
+and the folder's rule leaves those out. `off` ends the folder's rule and states none; what another key \
+says of the same file still holds.";
 
 const ABOUT_PROBE_FROM: &str = "The file `source` is read as, whose scope picks the language. Left \
-out, one in the language of `module`.";
+out, one in the language of `module`, where its path is in a scope. State it where the scopes are \
+written by ending, or where `module` is a package.";
 
 pub const DECLARATION_KINDS: &[&str] = &[
     "function",

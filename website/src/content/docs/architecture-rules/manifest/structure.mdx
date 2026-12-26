@@ -64,8 +64,8 @@ A file's **concept name** is its basename up to the first dot: in `todos.reposit
 it's `todos`. With `whole: true` beside a `regex`, the rule judges up to the **last** dot:
 `todos.repository-live`.
 
-On a file key, `name` is about the files the key selects, and takes the place of the folder's for
-them. `off` leaves them to no rule:
+On a file key, `name` is about the files the key selects, and the folder's rule leaves those out. `off`
+leaves them out too, and states no rule in its place:
 
 ```yaml
 "~/web/src/":
@@ -89,6 +89,10 @@ Use `like` on a file node to require a file be named after its folder:
 
 So `todo/` must hold `todo.root.ts`. A `like` naming a capture no ancestor declares fails to
 load.
+
+Only the folder's own rule steps aside. Where two file keys select one file, the `name` of each holds:
+`"*.ts": { name: kebab-case }` still refuses `BadName.gen.ts` beside `"*.gen.ts": { name: off }`. A key
+with a `/` (`"gen/*.ts"`) ends no rule of the folder `gen/`: state it there.
 
 A `like` holds beside the folder's convention and does not replace it.
 

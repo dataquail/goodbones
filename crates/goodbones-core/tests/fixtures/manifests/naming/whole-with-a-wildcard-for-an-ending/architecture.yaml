@@ -1,0 +1,9 @@
+resolve:
+  scopes:
+    - files: ""
+      language: typescript
+tree:
+  "src/":
+    layout: open
+    children:
+      "root.*": { name: { regex: "^root$", whole: true } }

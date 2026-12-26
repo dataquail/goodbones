@@ -129,12 +129,20 @@ tree:
             - *test-files
           message: "[root-ops-only-from-command-handlers] Root ops change an aggregate; only a command handler (and the repository fake) calls them."
         - match:
+            # `/**/` needs a folder between, so a file directly in `src/` has a pattern of its own (#299).
+            - "crates/modules/{module}/domain/src/*_entity_ops.rs"
             - "crates/modules/{module}/domain/src/**/*_entity_ops.rs"
+            - "crates/modules/{module}/domain/src/*_aggregate_ops.rs"
             - "crates/modules/{module}/domain/src/**/*_aggregate_ops.rs"
+            - "crates/modules/{module}/domain/src/*_value_object_ops.rs"
             - "crates/modules/{module}/domain/src/**/*_value_object_ops.rs"
           except: ["crates/modules/*/domain/src/**", *test-files]
           message: "[constituent-ops-are-domain-private] A constituent's ops are the domain's own; outside it, go through the root."
-        - match: ["crates/platform-infra/src/**/*_live.rs", "crates/platform-infra/src/**/*_live/**"]
+        - match:
+            - "crates/platform-infra/src/*_live.rs"
+            - "crates/platform-infra/src/**/*_live.rs"
+            - "crates/platform-infra/src/*_live/**"
+            - "crates/platform-infra/src/**/*_live/**"
           except: [*test-files]
           message: "[lives-only-at-composition-roots] A live adapter of platform-infra is built at a composition root."
         - match: "crates/modules/*/module/src/platform.rs"
@@ -537,7 +545,10 @@ tree:
                   except: ["crates/modules/*/interface/src/events/**", *test-files]
                   message: "[interface-imports-only-in-events] Only an event adapter names the imports crate."
                 - match: [base64, "vendor/base64/**"]
-                  except: ["crates/modules/*/interface/src/**/*_util.rs", *test-files]
+                  except:
+                    - "crates/modules/*/interface/src/*_util.rs"
+                    - "crates/modules/*/interface/src/**/*_util.rs"
+                    - *test-files
                   message: "[interface-encodes-in-utils] Encoding lives in a `*_util.rs` helper."
             children:
               "lib.rs": { use: module-code }

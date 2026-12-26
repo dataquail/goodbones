@@ -1,4 +1,6 @@
 {
-  "error": "naming rule \"src/*.ts/naming\" states /./, which admits every name this compiler can think of for its key. A convention nothing can violate is a rule that never reports.",
-  "thrown": "Error"
+  "error": "architecture.yaml: naming rule \"src/*.ts/naming\" states /./, and this compiler finds no name that its key selects and that breaks it. A rule that nothing proves is not known to report. Widen the key, or leave its name out.",
+  "files": [
+    "architecture.yaml"
+  ]
 }

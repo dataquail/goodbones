@@ -1,0 +1,9 @@
+resolve:
+  scopes:
+    - files: ""
+      language: typescript
+tree:
+  "src/":
+    children:
+      "domain/": { name: PascalCase, children: { "*.model.ts": {} } }
+      "domain/**/": { layout: open }

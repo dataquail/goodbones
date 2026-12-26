@@ -1055,6 +1055,7 @@ mod tests {
                     language: some(filled, text()),
                     files: vec![text()],
                     stated: Vec::new(),
+                    read: Vec::new(),
                 },
             )
             .into_iter()

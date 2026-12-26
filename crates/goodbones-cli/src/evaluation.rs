@@ -109,7 +109,7 @@ impl<'t, 'h> Tree<'t, 'h> {
             [] => Vec::new(),
             languages => self
                 .workspace
-                .source_files(languages, self.roots)
+                .unreached_files(languages, self.roots)
                 .map_err(failed)?,
         };
         tree.findings.unread =

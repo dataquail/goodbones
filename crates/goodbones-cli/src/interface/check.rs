@@ -164,7 +164,12 @@ pub(crate) fn render_text(checked: &Checked) -> String {
             "goodbones could not parse {}, so no rule saw what is there, and an import that leads through it may be resolved wrongly. Fix what does not parse. A source, not a manifest, can be left out of `resolve.scopes` instead, and out of the rules of the nodes over it:",
             count_s(report.unparsed.len(), "file")
         ));
-        out.extend(report.unparsed.iter().map(|file| format!("  {file}")));
+        out.extend(report.unparsed.iter().map(|file| {
+            checked.handed_wrong.get(file).map_or_else(
+                || format!("  {file}"),
+                |why| format!("  {file}: {why}. Put a scope of its language before that one"),
+            )
+        }));
     }
     if !report.unread.is_empty() {
         let files: BTreeSet<&String> = report.unread.iter().flat_map(|one| &one.files).collect();

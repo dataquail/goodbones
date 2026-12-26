@@ -23,6 +23,8 @@ goodbones infer --write    # save it as architecture.yaml
   (`src/platform/**`), builtins by name (`node:fs`), packages under `external`.
 - **`unrestricted: true` on every node**, marking it as not yet reviewed. Its allowlist is still
   enforced. `limits.unrestricted` caps how many remain, so lower it as you review.
+  Where such a node also holds files of another language, a key beneath it, such as `"*.rs|**/*.rs"`,
+  takes them out, since [no pack reads them](/goodbones/architecture-rules/enforcement/cli/#files-no-pack-reads).
 - **`limits.coverage`** set to what the manifest covers today.
 - **A no-cycles `graph` rule**, only if the repository has no import cycle today.
 

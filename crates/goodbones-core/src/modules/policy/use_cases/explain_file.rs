@@ -8,8 +8,7 @@ use crate::modules::policy::domain::exports::export_rules_selecting;
 use crate::modules::policy::domain::imports::rules_selecting;
 use crate::modules::policy::domain::members::member_rules_selecting;
 use crate::modules::policy::domain::surface::surface_rules_selecting;
-use crate::modules::policy::domain::unread::why_unread;
-use crate::modules::policy::load::{LoadedPolicy, Reading};
+use crate::modules::policy::load::LoadedPolicy;
 
 /// A rule as `explain` names it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -166,12 +165,7 @@ pub fn explain_file_use_case(policy: &LoadedPolicy<'_>, file: &str) -> Explanati
         }
     }
 
-    let unread = match policy.reading_of(&relative) {
-        _ if !policy.is_source(&relative) => None,
-        Reading::By(_) => None,
-        Reading::Uncovered => Some(why_unread(None)),
-        Reading::HandedTo(language) => Some(why_unread(Some(language.id()))),
-    };
+    let unread = policy.why_unread(&relative);
 
     Explanation {
         file: relative,

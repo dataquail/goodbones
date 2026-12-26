@@ -41,7 +41,9 @@ use crate::modules::policy::domain::structure::{
 use crate::modules::policy::domain::surface::{
     CompiledSurfaceRule, compile_surface_rules, surface_rules_failing_their_probe,
 };
-use crate::modules::policy::domain::unread::{UnreadFolder, states_a_rule, unread_folders_of};
+use crate::modules::policy::domain::unread::{
+    UnreadFolder, note_what_is_read, states_a_rule, unread_folders_of, why_unread,
+};
 use crate::ports::{
     Extraction, FactExtractor, FileSystem, Language, ModuleReader, ModuleResolver, ResolveScope,
     ResolvedTarget, StatedTarget,
@@ -466,7 +468,8 @@ impl<'a> LoadedPolicy<'a> {
         files: impl IntoIterator<Item = &'f String>,
         unparsed: &[String],
     ) -> Vec<UnreadFolder> {
-        let unread = files.into_iter().filter_map(|file| {
+        let files: Vec<&String> = files.into_iter().collect();
+        let unread = files.iter().filter_map(|file| {
             if !self.is_source(file) || unparsed.contains(file) {
                 return None;
             }
@@ -476,7 +479,24 @@ impl<'a> LoadedPolicy<'a> {
                 Reading::HandedTo(language) => Some((file.as_str(), Some(language.id()))),
             }
         });
-        unread_folders_of(self.per_file_rules(), unread)
+        let rules = self.per_file_rules();
+        let mut found = unread_folders_of(rules, unread);
+        let is_read = |file: &&&String| matches!(self.reading_of(file), Reading::By(_));
+        let read = files.iter().filter(is_read).map(|file| file.as_str());
+        note_what_is_read(rules, &mut found, read);
+        found
+    }
+
+    /// Why no pack reads a source file, or `None` where one does.
+    pub fn why_unread(&self, file: &str) -> Option<String> {
+        if !self.is_source(file) {
+            return None;
+        }
+        match self.reading_of(file) {
+            Reading::By(_) => None,
+            Reading::Uncovered => Some(why_unread(None)),
+            Reading::HandedTo(language) => Some(why_unread(Some(language.id()))),
+        }
     }
 
     /// The walked files of a loaded language's extensions (`collectFindings`'s `known` filter): a

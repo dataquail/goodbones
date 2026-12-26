@@ -167,6 +167,116 @@ describe("the ways out", () => {
   });
 });
 
+// The message is taken at its word, over a tree whose violations are at every depth.
+describe("what the message says to do", () => {
+  const fs = 'import "node:fs";\n';
+  const imports = { message: "Only src.", allow: ["src/**"], external: [] };
+  const deep = { layout: "open", children: {} };
+
+  const at = (node: unknown): Readonly<Record<string, unknown>> => ({
+    resolve: { scopes: [typescript.scope], unresolved: "error" },
+    tree: { "src/": node },
+  });
+
+  const violating = (json: ReturnType<typeof check>["json"]): ReadonlyArray<string> =>
+    json.violations.map((one) => one.file).sort();
+
+  const keyAfter = (stdout: string, lead: string): string => {
+    const key = stdout.split(lead)[1]?.split('"')[1];
+
+    if (key === undefined) throw new Error(`no key after "${lead}" in:\n${stdout}`);
+
+    return key;
+  };
+
+  const all = ["src/a.ts", "src/deep/b.ts", "src/pure/c.ts"];
+
+  const start = (): string => {
+    repo = createRepo({
+      files: {
+        ...Object.fromEntries(all.map((file) => [file, fs])),
+        "src/n.rs": "pub fn n() {}\n",
+        "src/deep/n.rs": "pub fn n() {}\n",
+      },
+      manifest: at({ layout: "open", imports, children: { "pure/": deep } }),
+    });
+    const { json } = check(repo, ["src"]);
+    expect(violating(json)).toEqual(all);
+    expect(json.unread).toHaveLength(2);
+
+    return cli(repo, ["check", "src"]).stdout;
+  };
+
+  it("takes the files out of the allowlist, and nothing else", () => {
+    const key = keyAfter(start(), "`imports: { unrestricted: true }`: ");
+    expect(key).toBe("*.rs|**/*.rs");
+    const children = { "pure/": deep, [key]: { imports: { unrestricted: true } } };
+    repo?.writeManifest(at({ layout: "open", imports, children }));
+    const { json } = check(repo as Repo, ["src"]);
+    expect(json.unread).toEqual([]);
+    expect(violating(json)).toEqual(all);
+  });
+
+  it("states the rule at the files it is meant for, and at the keys beside them", () => {
+    const said = start();
+    const key = keyAfter(said, "it is meant for, ");
+    expect(key).toBe("*.ts|**/*.ts");
+    expect(said).toContain("at each key beside that one too");
+    const children = { "pure/": { ...deep, imports }, [key]: { imports } };
+    repo?.writeManifest(at({ layout: "open", children }));
+    const { json } = check(repo as Repo, ["src"]);
+    expect(json.unread).toEqual([]);
+    expect(violating(json)).toEqual(all);
+  });
+
+  it("puts a scope before the one that covers them", () => {
+    repo = createRepo({
+      files: { "Cargo.toml": '[package]\nname = "a"\n', "src/n.rs": "pub fn n() {}\n" },
+      manifest: at({ layout: "open", imports, children: {} }),
+    });
+    const own = { ...rust.scope, files: "^src/.*[.]rs$" };
+    const lead = "before the scope that covers them now";
+    expect(cli(repo, ["check", "src"]).stdout).toContain(lead);
+
+    const scoped = (scopes: ReadonlyArray<unknown>): Readonly<Record<string, unknown>> => ({
+      ...at({ layout: "open", imports, children: {} }),
+      resolve: { scopes, unresolved: "error" },
+    });
+
+    repo.writeManifest(scoped([typescript.scope, own]));
+    const after = cli(repo, ["check", "src"]);
+    expect(after.code).toBe(1);
+    expect(after.stdout).toContain(
+      "src/n.rs: the resolve scope that covers it is for typescript, and another pack reads its ending. Put a scope of its language before that one",
+    );
+    expect(check(repo, ["src"]).json).toMatchObject({ unparsed: ["src/n.rs"], unread: [] });
+
+    repo.writeManifest(scoped([own, typescript.scope]));
+    succeeds(check(repo, ["src"]));
+  });
+});
+
+describe("a file git ignores", () => {
+  it("is not named where the manifest reaches no pack for it", () => {
+    repo = createRepo({
+      files: {
+        "Cargo.toml": '[package]\nname = "a"\n',
+        "src/lib.rs": "pub fn f() {}\n",
+        "src/bindings/T.ts": "export type T = 1;\n",
+      },
+      manifest: {
+        resolve: { scopes: [rust.scope], unresolved: "off" },
+        tree: {
+          "src/": { layout: "open", imports: { message: "m", allow: ["src/**"] }, children: {} },
+        },
+      },
+    });
+    expect(check(repo, ["src"]).json.unread).toMatchObject([{ files: ["src/bindings/T.ts"] }]);
+    repo.write(".gitignore", "src/bindings/\n");
+    succeeds(check(repo, ["src"]));
+  });
+});
+
 describe("a baseline", () => {
   it("keeps the entries of a file that is no longer read", () => {
     const rest = { baseline: ".baseline.json" };
@@ -184,19 +294,40 @@ describe("a baseline", () => {
   });
 });
 
-describe("infer", () => {
-  it("writes a manifest that passes over a tree with another language's files", () => {
-    repo = createRepo({
-      files: {
-        "src/a/x.ts": 'import { y } from "../b/y.js";\nexport const x = y;\n',
-        "src/b/y.ts": "export const y = 1;\n",
-        "src/b/native.rs": "pub fn native() {}\n",
-        "src/native/lib.rs": "pub fn native() {}\n",
-      },
-    });
-    succeeds(cli(repo, ["infer", "src", "--write"]));
-    const { json, ...result } = check(repo, ["src"]);
+describe("a manifest goodbones writes", () => {
+  const passes = (roots: ReadonlyArray<string>): void => {
+    const { json, ...result } = check(repo as Repo, roots);
     succeeds(result);
     expect(json.unread).toEqual([]);
+  };
+
+  it("passes over a node that imports and holds another language's files, by `infer`", () => {
+    repo = createRepo({
+      files: {
+        "packages/a/package.json": '{ "name": "a", "type": "module" }\n',
+        "packages/a/src/x/i.ts": 'import { i } from "../y/i.js";\nexport const x = i;\n',
+        "packages/a/src/x/n.rs": "pub fn n() {}\n",
+        "packages/a/src/x/deep/n.rs": "pub fn n() {}\n",
+        "packages/a/src/y/i.ts": "export const i = 1;\n",
+      },
+    });
+    succeeds(cli(repo, ["infer", "packages", "--write"]));
+    passes(["packages"]);
+    // What it says of the files that are read stands, and the ceiling is the count still.
+    const written = repo.read("architecture.yaml");
+    expect(written).toContain("- packages/a/src/y/**");
+    expect(written).toContain('"*.rs|**/*.rs":');
+    const { json } = check(repo, ["packages"]);
+    expect(written).toContain(`unrestricted: ${String(json.adoption.unrestricted.length)}`);
+  });
+
+  it("passes over a `src/` that holds another language's file, by `init`", () => {
+    repo = createRepo({
+      files: { "src/a.ts": "export const a = 1;\n", "src/deep/n.rs": "pub fn n() {}\n" },
+    });
+    succeeds(cli(repo, ["init"]));
+    passes(["src"]);
+    repo.write("src/deep/b.ts", 'import "left-pad";\n');
+    expect(check(repo, ["src"]).code).toBe(1);
   });
 });

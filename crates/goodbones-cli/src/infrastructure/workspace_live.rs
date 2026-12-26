@@ -11,7 +11,8 @@ use std::path::{Path, PathBuf};
 
 use goodbones_core::infrastructure::walk::list_workspace_projects;
 use goodbones_core::infrastructure::{
-    gitignores_above, list_package_roots, list_source_files, walks_source_file,
+    gitignores_above, list_package_roots, list_source_files, list_unreached_files,
+    walks_source_file,
 };
 use goodbones_core::kernel::ordering::Collation;
 use goodbones_core::kernel::paths;
@@ -64,6 +65,18 @@ impl Workspace for WorkspaceLive<'_> {
             roots,
             languages,
             &[],
+        ))
+    }
+
+    fn unreached_files(
+        &self,
+        languages: &[&dyn Language],
+        roots: &[String],
+    ) -> Result<Vec<String>, WalkError> {
+        self.noted(list_unreached_files(
+            Path::new(&self.repo_root),
+            roots,
+            languages,
         ))
     }
 

@@ -3,7 +3,7 @@
 //! parses and resolves every file, asks the questions only a human can answer, proves the result
 //! loads, and writes the YAML.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use goodbones_core::kernel::errors::LoadError;
 use goodbones_core::kernel::paths;
@@ -18,6 +18,7 @@ use goodbones_core::modules::manifest::infrastructure::yaml_format::format_manif
 use goodbones_core::modules::policy::domain::coverage::{Coverage, coverage_of, fraction_of};
 use goodbones_core::modules::policy::domain::coverage_family::{COVERAGE_FAMILIES, CoverageFamily};
 use goodbones_core::modules::policy::domain::graph::{build_graph, cycles_in};
+use goodbones_core::modules::policy::domain::unread::{UnreadFolder, key_of_endings};
 use goodbones_core::modules::policy::load::{LoadedPolicy, reached_languages};
 use goodbones_core::ports::{DependencyKind, Language, ModuleResolver};
 
@@ -583,12 +584,15 @@ pub(crate) fn infer_use_case<'h>(
 
     // The proof: what was written loads, every probe passes, and the floors are the numbers it
     // reaches today.
-    let loaded = (loads.from_manifest)(&inferred.manifest).map_err(|error| {
-        CliFailure::new(format!(
-            "infer wrote a manifest that does not load — this is a bug: {}",
-            CliFailure::of_load(&error).message
-        ))
-    })?;
+    let mut manifest = inferred.manifest;
+    let loaded = proven(
+        host,
+        loads,
+        &mut manifest,
+        &setting.roots,
+        &files,
+        &unparsed,
+    )?;
     let found = coverage_of(loaded.report_policy().rules, &files);
     let mut coverage = Object::new();
     for family in COVERAGE_FAMILIES {
@@ -600,7 +604,6 @@ pub(crate) fn infer_use_case<'h>(
             );
         }
     }
-    let mut manifest = inferred.manifest;
     if let Value::Object(object) = &mut manifest {
         let mut limits = match object.get("limits") {
             Some(Value::Object(limits)) => limits.clone(),
@@ -628,6 +631,102 @@ pub(crate) fn infer_use_case<'h>(
         has_cycles,
         written: flags.write,
     })
+}
+
+/// The policy `manifest` states, which holds no rule over a file that no pack reads: an allowlist
+/// says nothing of one, and `check` fails on it.
+fn proven<'h>(
+    host: &Host<'h>,
+    loads: &PolicyLoads<'_, 'h>,
+    manifest: &mut Value,
+    roots: &[String],
+    files: &[String],
+    unparsed: &[String],
+) -> Result<LoadedPolicy<'h>, CliFailure> {
+    let load = |manifest: &Value| {
+        (loads.from_manifest)(manifest).map_err(|error| {
+            CliFailure::new(format!(
+                "infer wrote a manifest that does not load — this is a bug: {}",
+                CliFailure::of_load(&error).message
+            ))
+        })
+    };
+    let loaded = load(manifest)?;
+    let unreached = host
+        .workspace
+        .unreached_files(loaded.walked_for_unread(), roots)
+        .map_err(|error| CliFailure::new(error.to_string()))?;
+    let unread = loaded.unread_among(files.iter().chain(&unreached), unparsed);
+    if unread.is_empty() {
+        return Ok(loaded);
+    }
+    leave_out(manifest, &unread);
+    load(manifest)
+}
+
+/// Gives each node with a rule over `unread` a key that takes those files out of its allowlist, and
+/// counts the keys in `limits.unrestricted`.
+fn leave_out(manifest: &mut Value, unread: &[UnreadFolder]) {
+    let mut endings: BTreeMap<&str, BTreeSet<String>> = BTreeMap::new();
+    for one in unread {
+        let of_node = endings.entry(one.node.as_str()).or_default();
+        of_node.extend(one.files.iter().map(|file| paths::extname(file)));
+    }
+    let Value::Object(object) = manifest else {
+        return;
+    };
+    let mut added = 0.0;
+    if let Some(Value::Object(tree)) = object.get("tree") {
+        let tree = with_keys(tree, "", &endings, &mut added);
+        object.insert("tree", Value::Object(tree));
+    }
+    if let Some(Value::Object(limits)) = object.get("limits") {
+        let mut limits = limits.clone();
+        if let Some(Value::Number(stated)) = limits.get("unrestricted") {
+            let raised = stated + added;
+            limits.insert("unrestricted", Value::Number(raised));
+        }
+        object.insert("limits", Value::Object(limits));
+    }
+}
+
+/// `nodes`, by their keys, with a key more in each that `endings` names. A rule goes by the keys
+/// that lead to its node.
+fn with_keys(
+    nodes: &Object,
+    above: &str,
+    endings: &BTreeMap<&str, BTreeSet<String>>,
+    added: &mut f64,
+) -> Object {
+    let mut out = Object::new();
+    for (key, node) in nodes.iter() {
+        let Value::Object(node) = node else {
+            out.insert(key.clone(), node.clone());
+            continue;
+        };
+        let name = format!("{above}{}", key.trim_end_matches('/'));
+        let mut children = match node.get("children") {
+            Some(Value::Object(children)) => {
+                with_keys(children, &format!("{name}/"), endings, added)
+            }
+            _ => Object::new(),
+        };
+        if let Some(of_node) = endings.get(name.as_str()) {
+            let mut imports = Object::new();
+            imports.insert("unrestricted", Value::Bool(true));
+            let mut child = Object::new();
+            child.insert("imports", Value::Object(imports));
+            children.insert(
+                key_of_endings(of_node.iter().map(String::as_str)),
+                Value::Object(child),
+            );
+            *added += 1.0;
+        }
+        let mut node = node.clone();
+        node.insert("children", Value::Object(children));
+        out.insert(key.clone(), Value::Object(node));
+    }
+    out
 }
 
 #[cfg(test)]

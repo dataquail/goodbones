@@ -28,7 +28,8 @@ use goodbones_campaigns::presentation::campaign_explanation::render_campaign_exp
 use goodbones_cargo::{CargoExtension, cargo_of, evaluate_manifests_use_case};
 use goodbones_core::infrastructure::walk::list_workspace_projects;
 use goodbones_core::infrastructure::{
-    FileSystemLive, is_never_walked, list_readable_source_files, walks_source_file,
+    FileSystemLive, is_never_walked, list_readable_source_files, list_readable_unreached_files,
+    walks_source_file, walks_unreached_file,
 };
 use goodbones_core::kernel::errors::LoadError;
 use goodbones_core::kernel::facts::{Binding, BindingKind, SourceFacts};
@@ -911,7 +912,7 @@ impl<'a> Workspace<'a> {
         self.unreached = if unreached.is_empty() {
             Vec::new()
         } else {
-            list_readable_source_files(root, &self.settings.roots, unreached, &[]).files
+            list_readable_unreached_files(root, &self.settings.roots, unreached).files
         };
         let walked = list_readable_source_files(root, &self.settings.roots, languages, &[]);
         let widened: Vec<String> = campaigns
@@ -938,11 +939,10 @@ impl<'a> Workspace<'a> {
             .map_or(&[][..], LoadedPolicy::walked_for_unread);
         self.unreached.iter().any(|one| is_or_holds(relative, one))
             || (!languages.is_empty()
-                && walks_source_file(
+                && walks_unreached_file(
                     Path::new(&self.repo_root),
                     &self.settings.roots,
                     languages,
-                    &[],
                     relative,
                 ))
     }
@@ -1333,7 +1333,7 @@ impl<'a> Workspace<'a> {
             }
         }
         // One that is handed to a pack that cannot parse it is among them. `check` calls it
-        // unparsed, which has no diagnostic here.
+        // unparsed, for the same reason, which has no diagnostic here.
         evaluated.findings.unread =
             policy.unread_among(evaluated.files.iter().chain(&self.unreached), &[]);
         let findings = &evaluated.findings;

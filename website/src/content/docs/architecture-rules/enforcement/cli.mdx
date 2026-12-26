@@ -174,7 +174,8 @@ For Rust that is every module and every target of the workspace, so a bench in t
 `check` over `src`. Give the scope `files: "^src/"` to leave the rest out.
 
 A file can also be handed to the wrong language: `files: ""` for Rust takes in a `.js` file as well, and
-the Rust pack cannot parse it. Put a scope for its own language before that one.
+the Rust pack cannot parse it. `check` says so beside the file. Put a scope for its own language before
+that one.
 
 In a Svelte component, this is so for the scripts it begins with; comments and `<svelte:options>` may
 stand before them. One behind markup, `<style>` or text may be data and not code, so `check` doesn't
@@ -202,21 +203,36 @@ tree:
 ```
 3 files, 0 violations
 
-no pack reads 2 files that a node states a rule over, so the rule judged nothing there. Cover them with a `resolve.scopes` entry of their language, or state the rule at the key of the files it is meant for (`"*.ts"`) and not at the folder's. An allowlist also ends at a key that says `imports: { unrestricted: true }`.
+no pack reads 2 files that a node states a rule over, so the rule judged nothing there. Cover them with a `resolve.scopes` entry of their language. Or take them out of an allowlist with a key beneath the node that says `imports: { unrestricted: true }`: `"*.ts|**/*.ts"` at scripts. Or state the rule at a key of the files it is meant for, and at each key beside that one too: it does not reach the files those keys take.
   scripts/ (2 files, such as scripts/t.ts): under scripts/imports, and no resolve scope covers them
 ```
 
 This is so for every ending goodbones can read, also one of a language the manifest has no scope for: a
-`.rs` file under the TypeScript rules of a folder is named, though it is not counted in `files`. Root
-`deny` and `exports` are about every file, and name none.
+`.rs` file under the TypeScript rules of a folder is named, though it is not counted in `files`. One of
+such a language that `.gitignore` names is taken for generated and left out, also where git tracks it
+([#335](https://github.com/dataquail/goodbones/issues/335)). Root `deny` and `exports` are about every
+file, and name none. `limits.outside` does not excuse a file from this: it is about coverage.
 
 Until it is settled, no baseline entry is stale and [`baseline`](#baseline) writes nothing. To settle it:
 
-- give the files a scope of their language; or
-- state the rule at the key of the files it is meant for, such as `"*.ts"`, and not at the folder that
-  also holds others; or
-- end an allowlist at a key that says `imports: { unrestricted: true }`; or
-- leave them out with the `except` of an `imports.deny` or `surface` entry.
+- **Give the files a scope of their language.** The first scope that covers a file has it, so put it before
+  one that covers them now, such as `files: ""`.
+- **Take them out of an allowlist** with a key beneath the node. The rule stays where it is for every other
+  file. The key counts in `limits.unrestricted`:
+
+  ```yaml
+  "src/":
+    layout: open
+    imports: { message: Only src., allow: ["src/**"] }
+    children:
+      "*.rs|**/*.rs": { imports: { unrestricted: true } }
+  ```
+
+- **Leave them out with `except`**, in an entry of `imports.deny` or `surface`.
+- **State the rule at a key of the files it is meant for,** and not at the folder that also holds others. A
+  folder's rule reaches every depth, and `"*.ts"` one level, so write `"*.ts|**/*.ts"`, with each ending the
+  rule is for. That key does not reach the files another key beside it takes, such as `"pure/"`: state the
+  rule there too, or it is lost for them.
 
 ## `test`
 

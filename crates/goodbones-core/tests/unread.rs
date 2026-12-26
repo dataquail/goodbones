@@ -185,6 +185,8 @@ fn names_only_the_ways_out_that_work_for_the_rules_at_hand() {
     let allowlist = ways(IMPORTS);
     assert!(allowlist.contains("unrestricted: true"), "{allowlist}");
     assert!(!allowlist.contains("except"), "{allowlist}");
+    // No pack reads a file under the rule, so there is no key to name for those it is meant for.
+    assert!(allowlist.contains("it is meant for, and at"), "{allowlist}");
     let members = ways(r#"members: [{ message: m, subject: calls, match: ["f*"] }]"#);
     assert!(!members.contains("unrestricted"), "{members}");
     assert!(!members.contains("except"), "{members}");
@@ -192,6 +194,44 @@ fn names_only_the_ways_out_that_work_for_the_rules_at_hand() {
     assert!(
         surface.contains("`surface` can leave them out with `except`"),
         "{surface}"
+    );
+}
+
+#[test]
+fn a_way_out_names_the_endings_that_are_read_and_those_that_are_not() {
+    let scopes = r#"[{ files: "", language: go }]"#;
+    let files = ["scripts/a.go", "scripts/gen/b.ts"];
+    let ways = ways_out(&unread(scopes, "", IMPORTS, &files));
+    assert!(
+        ways.contains("before the scope that covers them now"),
+        "{ways}"
+    );
+    assert!(
+        ways.contains(r#"`imports: { unrestricted: true }`: `"*.ts|**/*.ts"` at scripts."#),
+        "{ways}"
+    );
+    assert!(
+        ways.contains(r#"it is meant for, `"*.go|**/*.go"` at scripts, and at each key"#),
+        "{ways}"
+    );
+    // Where no scope covers them there is none to come before.
+    let uncovered = ways_out(&unread(GO, "", IMPORTS, &["scripts/a.ts"]));
+    assert!(!uncovered.contains("before the scope"), "{uncovered}");
+}
+
+#[test]
+fn a_way_out_names_a_few_nodes_and_counts_the_rest() {
+    let nodes: Vec<String> = ["a", "b", "c", "d", "e"]
+        .iter()
+        .map(|one| format!("\"{one}/\": {{ layout: open, {IMPORTS} }}"))
+        .collect();
+    let below = format!("children: {{ {} }}", nodes.join(", "));
+    let files = ["a", "b", "c", "d", "e"].map(|one| format!("scripts/{one}/x.ts"));
+    let files: Vec<&str> = files.iter().map(String::as_str).collect();
+    let ways = ways_out(&unread(GO, "", &below, &files));
+    assert!(
+        ways.contains("at scripts/a, scripts/b, scripts/c and 2 more."),
+        "{ways}"
     );
 }
 
@@ -208,7 +248,7 @@ fn explain_says_that_nobody_reads_the_file() {
         assert!(
             unread("svc/a.ts")
                 .unwrap()
-                .contains("is for go, whose pack")
+                .contains("is for go, and another pack reads its ending")
         );
     });
 }

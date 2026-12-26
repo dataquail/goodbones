@@ -29,7 +29,7 @@ use goodbones_campaigns::modules::ledgers::use_cases::report_campaigns::{
     ReportedCampaigns, report_campaigns_use_case,
 };
 use goodbones_cargo::{CargoExtension, cargo_of, evaluate_manifests_use_case};
-use goodbones_core::infrastructure::{FileSystemLive, list_source_files};
+use goodbones_core::infrastructure::{FileSystemLive, list_source_files, list_unreached_files};
 use goodbones_core::kernel::ordering::Collation;
 use goodbones_core::kernel::paths;
 use goodbones_core::kernel::value::Value as ManifestValue;
@@ -233,7 +233,7 @@ pub(crate) fn expected(root: &Path, roots: &[String]) -> BTreeSet<(String, Strin
         CollectOptions::default(),
     )
     .unwrap();
-    let unreached = list_source_files(root, roots, policy.walked_for_unread(), &[]).unwrap();
+    let unreached = list_unreached_files(root, roots, policy.walked_for_unread()).unwrap();
     evaluated.findings.unread = policy.unread_among(
         evaluated.files.iter().chain(&unreached),
         &evaluated.findings.unparsed,
@@ -1364,6 +1364,13 @@ fn a_file_no_pack_reads_is_shown_on_the_rule_stated_over_it() {
         watched(client, &root, file, FileChangeType::CREATED);
         client.sync();
         assert_eq!(unread(client).len(), 1);
+        assert_eq!(client.published(), expected(&root, &owned(&ROOTS)));
+
+        // Generated, as far as this manifest can tell.
+        write(&root, ".gitignore", "*.rs\n");
+        watched(client, &root, ".gitignore", FileChangeType::CHANGED);
+        client.sync();
+        assert!(unread(client).is_empty());
         assert_eq!(client.published(), expected(&root, &owned(&ROOTS)));
     });
 }

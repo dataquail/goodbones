@@ -1,0 +1,11 @@
+resolve:
+  scopes:
+    - files: ""
+      language: typescript
+tree:
+  "src/":
+    layout: open
+    name: kebab-case
+    children:
+      "{stem}": { name: snake_case }
+      "sub/": { layout: open }

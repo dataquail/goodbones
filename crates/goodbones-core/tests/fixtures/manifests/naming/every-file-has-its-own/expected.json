@@ -2,5 +2,5 @@
   "files": [
     "architecture.yaml"
   ],
-  "error": "architecture.yaml: \"src\" states a `name` that judges nothing: its `*` states one of its own for every file in it. Leave one of the two out."
+  "error": "architecture.yaml: \"src\" states a `name` that judges nothing: a key beneath it takes every file and states one of its own. Leave one of the two out."
 }

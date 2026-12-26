@@ -4,7 +4,11 @@
 //! The `[[crate]]`, `[[crate_check]]` and `[[crate_feature]]` rules are in
 //! `tests/fixtures/omni-cargo.yaml`, and the other families' beside the workspace itself.
 
+use std::collections::BTreeSet;
 use std::path::Path;
+
+use goodbones_core::modules::manifest::infrastructure::yaml::parse_yaml;
+use serde_json::Value;
 
 use crate::tests::{invoke, write};
 
@@ -14,9 +18,15 @@ const FIXTURE: &str = concat!(
 );
 const POLICY: &str = include_str!("../tests/fixtures/omni-cargo.yaml");
 const CARGO_CASES: &str = include_str!("../tests/fixtures/omni-cargo.test.yaml");
+/// Every rule and case of omni's, stated or with the issue that owns it.
+const CASES: &str = include_str!("../tests/fixtures/omni-cases.yaml");
+const OTHER_CASES: &str =
+    include_str!("../../goodbones-rust/tests/fixtures/omni/architecture.test.yaml");
+const OTHER_POLICY: &str =
+    include_str!("../../goodbones-rust/tests/fixtures/omni/architecture.yaml");
 
 /// So that a case dropped from a file is seen.
-const CARGO_VERDICTS: u64 = 38;
+const CARGO_VERDICTS: u64 = 43;
 const OTHER_VERDICTS: u64 = 153;
 
 fn copy_dir(from: &Path, to: &Path) {
@@ -71,7 +81,7 @@ impl Fixture {
             true,
         );
         let printed = terminal.stdout.borrow().clone();
-        let report: serde_json::Value =
+        let report: Value =
             serde_json::from_str(&printed).unwrap_or_else(|_| panic!("{result:?}\n{printed}"));
         let messages: Vec<String> = report["violations"]
             .as_array()
@@ -96,7 +106,7 @@ fn the_fixture_as_it_stands_is_allowed() {
 fn holds(root: &Path) -> u64 {
     let (result, terminal, _) = invoke(root, &["test", "--json"], &[], true);
     let printed = terminal.stdout.take();
-    let read: serde_json::Value =
+    let read: Value =
         serde_json::from_str(&printed).unwrap_or_else(|_| panic!("{result:?}\n{printed}"));
     let rows = read["expectations"].as_array().unwrap().iter();
     let wrong: Vec<_> = rows.filter(|one| one["holds"] == false).collect();
@@ -149,4 +159,128 @@ fn the_slack_check_refuses_an_unused_grant() {
             "[allowlist-slack] Delete the entry. (crates-database: external \"time\", which no crate uses)"
         ]
     );
+}
+
+fn yaml(text: &str) -> Value {
+    parse_yaml(text).unwrap().value.to_serde()
+}
+
+/// A list of `omni-cases.yaml`: each name, and what is said of its verdicts.
+fn listed(cases: &Value, list: &str) -> Vec<(String, Vec<String>)> {
+    let said = |one: &Value| one.as_str().unwrap().to_owned();
+    let all = cases[list].as_object().unwrap().iter();
+    all.map(|(name, state)| match state.as_object() {
+        Some(verdicts) => (name.clone(), verdicts.values().map(said).collect()),
+        None => (name.clone(), vec![said(state)]),
+    })
+    .collect()
+}
+
+/// `#353: what it brings`, or `#361` alone.
+fn has_an_owner(said: &str) -> bool {
+    let number = said.strip_prefix('#').and_then(|one| one.split(':').next());
+    number.is_some_and(|one| !one.is_empty() && one.bytes().all(|one| one.is_ascii_digit()))
+}
+
+/// The names the two expectations files state.
+fn stated() -> BTreeSet<String> {
+    [CARGO_CASES, OTHER_CASES]
+        .iter()
+        .flat_map(|text| yaml(text)["plants"].as_array().unwrap().clone())
+        .map(|one| one["name"].as_str().unwrap().to_owned())
+        .collect()
+}
+
+/// What is wrong with the list, a line for each name.
+fn unaccounted(cases: &Value, stated: &BTreeSet<String>) -> Vec<String> {
+    let probe = |rule: &str| format!("{rule}, its own probe");
+    let mut known: BTreeSet<String> = BTreeSet::new();
+    let mut out = Vec::new();
+    for list in ["rules", "cases", "real"] {
+        for (name, said) in listed(cases, list) {
+            let entry = if list == "rules" { probe(&name) } else { name };
+            let is_stated = stated.contains(&entry);
+            if let Some(odd) = said
+                .iter()
+                .find(|one| *one != "stated" && !has_an_owner(one))
+            {
+                out.push(format!("{entry}: neither stated nor owned, but \"{odd}\""));
+            }
+            if said.iter().any(|one| one == "stated") {
+                if !is_stated {
+                    out.push(format!("{entry}: no expectation states it"));
+                }
+            } else if is_stated {
+                out.push(format!("{entry}: stated, and still with its owner"));
+            }
+            known.insert(entry);
+        }
+    }
+    let extra = stated.iter().filter(|one| {
+        // A second probe of one rule, what goodbones allows where omni does not, and a case that omni
+        // has not.
+        let first = one.strip_suffix(" (2)").unwrap_or(one);
+        !known.contains(first)
+            && !["allowed here - ", "not omni's - "]
+                .iter()
+                .any(|own| one.starts_with(own))
+    });
+    out.extend(extra.map(|one| format!("{one}: a name that the list does not have")));
+    out
+}
+
+#[test]
+fn every_case_of_omnis_is_stated_or_has_an_owner() {
+    let cases = yaml(CASES);
+    assert_eq!(unaccounted(&cases, &stated()), Vec::<String>::new());
+    let counted = ["rules", "cases", "real"].map(|list| listed(&cases, list).len());
+    assert_eq!(counted, [138, 41, 42]);
+    let rules: BTreeSet<String> = listed(&cases, "rules")
+        .into_iter()
+        .map(|(name, _)| name)
+        .collect();
+    for (rule, said) in listed(&cases, "weaker") {
+        assert!(
+            rules.contains(&rule) && said.iter().all(|one| has_an_owner(one)),
+            "{rule}"
+        );
+        assert_eq!(cases["rules"][&rule], "stated", "{rule}");
+    }
+}
+
+#[test]
+fn a_case_in_neither_state_and_one_in_both_are_seen() {
+    let list = |rule: &str, case: &str| serde_json::json!({ "rules": { "r": rule }, "cases": { "c": case }, "real": {} });
+    let stated: BTreeSet<String> = ["r, its own probe", "r, its own probe (2)"]
+        .map(ToOwned::to_owned)
+        .into();
+    let of = |rule: &str, case: &str| unaccounted(&list(rule, case), &stated);
+    assert_eq!(of("stated", "#1: x"), Vec::<String>::new());
+    assert_eq!(
+        of("#1", "#1"),
+        ["r, its own probe: stated, and still with its owner"]
+    );
+    assert_eq!(of("stated", "stated"), ["c: no expectation states it"]);
+    assert_eq!(
+        of("stated", "later"),
+        ["c: neither stated nor owned, but \"later\""]
+    );
+    let other = ["r, its own probe", "d"].map(ToOwned::to_owned).into();
+    assert_eq!(
+        unaccounted(&list("stated", "#1"), &other),
+        ["d: a name that the list does not have"]
+    );
+}
+
+#[test]
+fn the_manifests_claim_no_rule_that_is_not_stated() {
+    for (rule, said) in listed(&yaml(CASES), "rules") {
+        let is_claimed = [POLICY, OTHER_POLICY].iter().any(|manifest| {
+            manifest.contains(&format!("[{rule}]")) || manifest.contains(&format!("id: {rule}\n"))
+        });
+        assert!(
+            said == ["stated"] || !is_claimed,
+            "no probe of `{rule}` is stated, but a manifest has a rule claiming it"
+        );
+    }
 }

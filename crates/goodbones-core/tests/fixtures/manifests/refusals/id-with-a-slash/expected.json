@@ -2,5 +2,5 @@
   "files": [
     "architecture.yaml"
   ],
-  "error": "architecture.yaml: the manifest does not decode:\n  architecture.yaml:10:11  tree[\"src/\"].members[0].id: Expected a string matching the RegExp ^[^/]+$, got \"a/b\""
+  "error": "architecture.yaml: the manifest does not decode:\n  architecture.yaml:10:11  tree[\"src/\"].members[0].id: Expected a string matching the RegExp ^[^/\\s]([^/\\n\\r]*[^/\\s])?$, got \"a/b\""
 }

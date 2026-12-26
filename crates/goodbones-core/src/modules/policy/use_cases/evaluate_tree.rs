@@ -209,7 +209,9 @@ pub fn evaluate_tree_through(
         |file| facts.facts_of(file),
         options,
     );
-    findings.violations = once_for_each_id(&policy.ids, findings.violations);
+    let (once, again) = once_for_each_id(&policy.ids, findings.violations);
+    findings.violations = once;
+    findings.repeated.extend(again);
     findings.unparsed = policy.unparsed_among(&files, |file| facts.is_unparsed(file));
     if let Some(failure) = facts.failure() {
         return Err(EvaluateError::Read(failure));

@@ -561,18 +561,30 @@ plants:
 - **The operations are `write`, `append`, `replace` and `remove`.** `replace` wants its `text`
   exactly once. A dependency added, renamed or dropped and a dropped `[lints]` are a `replace`, and a new
   crate is two `write`s, so the core learns no word of Cargo.
+  One that leaves the tree as it was is refused.
+- **An `allowed` that holds means that the rule looked at what was planted and found nothing.** The points
+  below follow from it.
 - **`refused` lists rules that must each report something that the unplanted tree does not. `allowed` lists
   rules that must report nothing new.** One of the two is stated, and a name that no rule has is refused.
+  What a rule reports is counted before findings are merged, so one more of a fingerprint that is there
+  already, or in the baseline, is new.
 - **`allowed` is `vacuous`, and fails, unless the rule has a say in what was planted:** it selects a planted
-  file, or exempts one through `except`. A rule of cargo's features reads every manifest of the workspace, so
-  any planted `Cargo.toml` counts for it. Without a plant, the rule must select something, and the slack of
-  the workspace always does. All of the oracle's own `Allows` cases pass this wording, read one by one.
+  file, or exempts one through `except`. Of the rules over the layout, only the one that would report the
+  file does. A rule of cargo has a say in the members of the workspace alone, and a rule of its features in a
+  planted manifest where it selects that package, or where the manifest names the crate the rule is about.
+  Without a plant, the rule must select something, and the slack of the workspace always does. All of the
+  oracle's own `Allows` cases pass this wording, read one by one.
+- **`allowed` fails where a planted import resolves to nothing,** whatever `resolve.unresolved`,
+  `ignoreUnresolved` or the rule that covers the file says: no rule was asked about it.
+- **An entry that passes says what it did not prove:** a planted file that is not walked, or a planted macro
+  body that is not read. It holds all the same, since the xtask does not read such a body either.
 - An empty folder cannot be planted, since it is never a finding. The xtask's probes for `module-root`,
   `module-crate` and `snake-case` plant one, and here they plant a file in it.
 - A planted file that does not parse fails its expectation. A failure prints the planted files' `limits`,
   which is where an import that was not read shows.
 - It is the pass `check` makes, cargo included, over a layer in memory on the `FileSystem` port. Nothing is
-  written.
+  written. `check` over the same files on the disk is the measure: links are followed as there, and a root is
+  what `check` would be given. One entry that cannot be judged fails alone.
 - **Campaigns are the exception.** One compares a tree with a ledger and not with a rule, and its own probes
   prove its detectors. An expectation that names a campaign is refused, and not passed.
 
@@ -583,9 +595,10 @@ passes and not on reuse inside one:
 - each unplanted tree is judged once for each `over`;
 - the musl build allocates with `mimalloc`.
 
-While #349 was planned, 221 cases took 6.6 s so on 4 threads in an arm64 container, and 110 s with musl's own
-allocator. A GitHub runner is not measured yet, and the PR of #349 does that. **Facts are not kept from one
-case to the next by the hash of a text:** for Rust that is unsafe, for the reason in section 2.
+While #349 was planned, 221 passes, 42 of them repeats, took 6.6 s so on 4 threads in an arm64 container,
+and 110 s with musl's own allocator. A GitHub runner is not measured yet, and the PR of #349 does that. **Facts are
+not kept from one case to the next by the hash of a text:** for Rust that is unsafe, for the reason in
+section 2.
 
 ### 12. What can fail a repository that passes on 0.4.0
 

@@ -507,6 +507,18 @@ fn what_cannot_be_planted_is_refused_before_any_pass() {
             json!({ "name": "n", "refused": ["no-eval"], "plant": [{ "write": "node_modules/lib/src/a.ts", "text": "" }] }),
             "\"node_modules/lib\" is a symbolic link",
         ),
+        (
+            json!({ "name": "n", "refused": ["no-eval"], "plant": [{ "write": "node_modules/lib", "text": "" }] }),
+            "is a symbolic link. Plant in the file it names",
+        ),
+        (
+            json!({ "name": "n", "allowed": ["no-eval"], "plant": [{ "append": "packages/app/src/a.ts", "text": "" }] }),
+            "it leaves \"packages/app/src/a.ts\" as it was",
+        ),
+        (
+            json!({ "name": "n", "allowed": ["no-eval"], "plant": [{ "write": "packages/zz.ts", "text": "1" }, { "remove": "packages/zz.ts" }] }),
+            "plants[0].plant: together they leave the tree as it was",
+        ),
     ] {
         let refused = with(&entry);
         assert!(refused.contains(said), "{said}\n---\n{refused}");
@@ -564,4 +576,277 @@ fn a_rule_has_no_say_in_a_planted_file_that_no_pack_reads() {
         "{said}"
     );
     assert!(said.contains("no resolve scope covers it"), "{said}");
+}
+
+/// The verdict `holds` of each entry that plants in a tree and names one rule.
+fn holds(root: &Path, plants: &[(Value, &str, &str)]) -> Vec<bool> {
+    let entries: Vec<Value> = plants
+        .iter()
+        .map(|(plant, expected, rule)| json!({ "name": "n", "plant": plant, "roots": ["packages"], (*expected): [rule] }))
+        .collect();
+    let read = rows(root, &json!({ "plants": entries }));
+    verdicts(&read)
+        .into_iter()
+        .map(|(holds, _)| holds)
+        .collect()
+}
+
+#[test]
+fn a_rule_that_is_broken_once_more_has_reported() {
+    let dir = typescript_repository();
+    let root = dir.path();
+    let a = "packages/app/src/a.ts";
+    let old = "eval(\"1\");\nimport \"gone\";\nimport { z } from \"../other/z.js\";\nz;\n";
+    write(root, "packages/app/other/z.ts", "export const z = 1;\n");
+    write(root, a, old);
+    let more = json!([{ "append": a, "text": "eval(\"2\");\n" }]);
+    let import =
+        json!([{ "append": a, "text": "import { z as y } from \"../other/z.js\";\ny;\n" }]);
+    let lost = json!([{ "append": a, "text": "import { g } from \"gone\";\ng;\n" }]);
+    let comment = json!([{ "append": a, "text": "// nothing\n" }]);
+    let imports = "packages-name-src/imports";
+    let plants = [
+        (more.clone(), "allowed", "no-eval"),
+        (more, "refused", "no-eval"),
+        (import.clone(), "allowed", imports),
+        (import, "refused", imports),
+        (lost, "allowed", "no-eval"),
+        (comment.clone(), "allowed", "no-eval"),
+        (comment, "refused", "no-eval"),
+    ];
+    let expected = [false, true, false, true, false, true, false];
+    assert_eq!(holds(root, &plants), expected);
+    // A rule with no `id`, which `check` lists twice, and one whose old finding is in the baseline.
+    let policy = TYPESCRIPT.replace("id: no-eval, ", "");
+    write(root, "architecture.yaml", &policy);
+    let more = |expected| {
+        let plant = json!([{ "append": a, "text": "eval(\"2\");\n" }]);
+        (plant, expected, "packages-name-src/members-0")
+    };
+    let both = [more("allowed"), more("refused")];
+    assert_eq!(holds(root, &both), [false, true]);
+    write(
+        root,
+        "architecture.yaml",
+        &format!("baseline: b.json\n{policy}"),
+    );
+    let (_, said) = printed(root, &["baseline", "packages"]);
+    assert!(root.join("b.json").exists(), "{said}");
+    assert_eq!(holds(root, &both), [false, true]);
+}
+
+#[test]
+fn an_import_that_resolves_to_nothing_holds_no_allowed_whatever_check_says_of_it() {
+    let a = "packages/app/src/a.ts";
+    let typo = "import { x } from \"../lib/typo\";\nx;\n";
+    for resolve in ["unresolved: off", "ignoreUnresolved: [\"typo$\"]"] {
+        let dir = typescript_repository();
+        let policy = TYPESCRIPT.replacen("resolve:\n", &format!("resolve:\n  {resolve}\n"), 1);
+        write(dir.path(), "architecture.yaml", &policy);
+        let plant = json!([{ "append": a, "text": typo }]);
+        let both = [
+            (plant.clone(), "allowed", "no-eval"),
+            (plant, "allowed", "packages-name-src/imports"),
+        ];
+        assert_eq!(holds(dir.path(), &both), [false, false], "{resolve}");
+    }
+    // A file that no rule of the imports is over.
+    let dir = typescript_repository();
+    let plant = json!([{ "write": "packages/app/tools/t.ts", "text": typo }]);
+    let one = json!({ "plants": [{ "name": "n", "plant": plant, "allowed": ["no-secret"] }] });
+    let read = rows(dir.path(), &one);
+    assert_eq!(verdicts(&read), [(false, false)]);
+    assert_eq!(
+        read[0]["planted"]["unresolved"][0]["specifier"],
+        "../lib/typo"
+    );
+}
+
+#[test]
+fn a_cargo_rule_has_a_say_only_in_a_member_it_is_about() {
+    let dir = rust_repository();
+    let root = dir.path();
+    let policy = format!(
+        "{RUST}  \"tools/{{name}}/\":\n    layout: open\n    cargo: {{ message: Its list., features: [{{ id: no-tls, message: No TLS., dependency: reqwest, forbid: [tls] }}] }}\n"
+    );
+    write(root, "architecture.yaml", &policy);
+    let read = std::fs::read_to_string(root.join("Cargo.toml")).unwrap();
+    let with = read.replacen(
+        "members = [\"crates/*\"]",
+        "members = [\"crates/*\"]\nexclude = [\"crates/out\"]",
+        1,
+    );
+    write(root, "Cargo.toml", &with);
+    let out = json!([{ "write": "crates/out/Cargo.toml", "text": "[package]\nname = \"out\"\nversion = \"0.0.0\"\nedition = \"2024\"\n\n[dependencies]\ntokio = \"1\"\nreqwest = { version = \"1\", features = [\"tls\"] }\n" }]);
+    let app = |line: &str| json!([{ "replace": "crates/app/Cargo.toml", "text": "serde = \"1\"\n", "with": format!("serde = \"1\"\n{line}\n") }]);
+    let free = app("reqwest = { version = \"1\", features = [\"tls\"] }");
+    let other = app("# nothing");
+    let inherited =
+        json!([{ "append": "Cargo.toml", "text": "\n[workspace.dependencies]\nx = \"1\"\n" }]);
+    let entry = |plant: &Value, allowed: &[&str]| json!({ "name": "n", "plant": plant, "allowed": allowed });
+    let read = rows(
+        root,
+        &json!({ "plants": [
+            entry(&out, &["crates-name/cargo", "cargo/lints", "cargo/slack", "no-tls"]),
+            // A crate outside of the rule that takes what the rule is about, and one that does not.
+            entry(&free, &["no-tls"]),
+            entry(&other, &["no-tls", "cargo/lints"]),
+            // A root manifest that no member reads otherwise for.
+            entry(&inherited, &["crates-name/cargo"]),
+        ] }),
+    );
+    let (yes, vacuous) = ((true, false), (false, true));
+    assert_eq!(
+        verdicts(&read),
+        [
+            vacuous, vacuous, vacuous, vacuous, yes, vacuous, yes, vacuous
+        ]
+    );
+}
+
+#[test]
+fn an_entry_that_holds_says_what_of_its_plant_was_not_judged() {
+    let dir = rust_repository();
+    let lib = "crates/app/src/lib.rs";
+    let entry = |plant: Value| json!({ "name": "n", "plant": plant, "allowed": ["no-panics"] });
+    let entries = json!({ "plants": [
+        entry(json!([{ "append": lib, "text": "foo! { use base::f as _; }\n" }])),
+        entry(json!([
+            { "append": lib, "text": "// nothing\n" },
+            { "write": "crates/app/dist/x.rs", "text": "fn g() { x.unwrap(); }\n" }
+        ])),
+        entry(json!([{ "append": lib, "text": "// nothing\n" }])),
+    ] });
+    let read = rows(dir.path(), &entries);
+    let notes: Vec<&Value> = read.iter().map(|one| &one["planted"]["note"]).collect();
+    assert_eq!(
+        notes,
+        [
+            &json!("it holds, but not all that is planted was read"),
+            &json!("it holds, but not all that is planted was walked"),
+            &Value::Null
+        ]
+    );
+    let (is_ok, said) = printed(dir.path(), &["test"]);
+    assert!(is_ok);
+    for one in [
+        "was read:\n      not read: crates/app/src/lib.rs:2:1  the body of `foo!`",
+        "was walked:\n      crates/app/dist/x.rs is asked about by no rule",
+        "3 expectations, 0 failed",
+    ] {
+        assert!(said.contains(one), "{one}\n---\n{said}");
+    }
+    // Planting a package is how an import of it is resolved, and no news.
+    let dir = typescript_repository();
+    let package = json!([
+        { "write": "node_modules/lodash/package.json", "text": "{ \"name\": \"lodash\", \"main\": \"m.js\" }" },
+        { "write": "node_modules/lodash/m.js", "text": "" },
+        { "append": "packages/app/src/a.ts", "text": "import \"lodash\";\n" }
+    ]);
+    let read = rows(
+        dir.path(),
+        &json!({ "plants": [{ "name": "n", "plant": package, "allowed": ["no-eval"] }] }),
+    );
+    assert_eq!(verdicts(&read), [(true, false)]);
+    assert_eq!(read[0]["planted"]["note"], Value::Null);
+}
+
+/// [`typescript_repository`], where a file and a folder of `lib` are also at a path of `app`.
+#[cfg(unix)]
+fn linked_repository() -> tempfile::TempDir {
+    use std::os::unix::fs::symlink;
+
+    let dir = typescript_repository();
+    let root = dir.path();
+    write(root, "packages/lib/deep/d.ts", "export const d = 1;\n");
+    write(root, "packages/lib/deep/e.ts", "export const e = 1;\n");
+    symlink("../../lib/deep/d.ts", root.join("packages/app/src/ln.ts")).unwrap();
+    symlink("../../lib/deep", root.join("packages/app/src/linked")).unwrap();
+    dir
+}
+
+#[cfg(unix)]
+#[test]
+fn a_plant_behind_a_link_is_judged_as_the_same_files_on_disk_are() {
+    agrees(
+        linked_repository,
+        "no-eval",
+        &[
+            (
+                json!([{ "append": "packages/lib/deep/d.ts", "text": "eval(\"1\");\n" }]),
+                &["no-eval"],
+            ),
+            (
+                json!([{ "write": "packages/lib/deep/new/f.ts", "text": "eval(\"1\");\n" }]),
+                &["no-eval", "no-orphans"],
+            ),
+            (json!([{ "remove": "packages/lib/deep/e.ts" }]), &[]),
+        ],
+    );
+    let dir = linked_repository();
+    let entries = json!({ "plants": [
+        { "name": "seen twice", "plant": [{ "append": "packages/lib/deep/d.ts", "text": "eval(\"1\");\n" }], "refused": ["no-eval"] },
+        { "name": "a link to nothing", "plant": [{ "remove": "packages/lib/deep/d.ts" }], "allowed": ["no-eval"] },
+    ] });
+    let read = rows(dir.path(), &entries);
+    let files: BTreeSet<&str> = read[0]["refusedBy"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|one| one["file"].as_str().unwrap())
+        .collect();
+    let expected = ["packages/app/src/linked/d.ts", "packages/app/src/ln.ts"];
+    assert_eq!(files, BTreeSet::from(expected));
+    let failure = read[1]["planted"]["failure"].as_str().unwrap();
+    assert!(failure.starts_with("ENOENT"), "{failure}");
+    assert!(failure.contains("packages/app/src/ln.ts"), "{failure}");
+    std::fs::remove_file(dir.path().join("packages/lib/deep/d.ts")).unwrap();
+    let (is_ok, said) = printed(dir.path(), &["check", "."]);
+    assert!(!is_ok && said.contains("ENOENT"), "{said}");
+}
+
+#[test]
+fn a_root_is_what_check_would_be_given_and_an_entry_fails_alone() {
+    let text = "eval(\"1\");\n";
+    let dir = typescript_repository();
+    let plant = |file: &str| json!([{ "write": file, "text": text }]);
+    let entry = |root: &str, file: &str| json!({ "name": "n", "roots": [root], "plant": plant(file), "refused": ["no-eval"] });
+    let cases = [
+        // A folder no walk enters from above, and one that is not there.
+        ("packages/app/src/dist", "packages/app/src/dist/x.ts"),
+        ("packages/app/src/fresh", "packages/app/src/fresh/x.ts"),
+        ("packages/app/src/one.ts", "packages/app/src/one.ts"),
+    ];
+    std::fs::create_dir_all(dir.path().join("packages/app/src/dist")).unwrap();
+    let mut entries: Vec<Value> = cases.iter().map(|(root, file)| entry(root, file)).collect();
+    entries.push(entry("packages/gone", "packages/app/src/x.ts"));
+    let read = rows(dir.path(), &json!({ "plants": entries }));
+    let (yes, no) = ((true, false), (false, false));
+    assert_eq!(verdicts(&read), [yes, yes, yes, no], "{read:#?}");
+    let failure = read[3]["planted"]["failure"].as_str().unwrap();
+    assert!(failure.contains("ENOENT") && failure.contains("packages/gone"));
+    for (root, file) in cases {
+        let written = typescript_repository();
+        write(written.path(), file, text);
+        let (_, said) = printed(written.path(), &["check", root, "--json"]);
+        let report: Value = serde_json::from_str(&said).unwrap();
+        assert_eq!(report["violations"][0]["ruleName"], "no-eval", "{root}");
+    }
+}
+
+#[test]
+fn a_tree_that_cannot_be_judged_fails_the_entries_over_it_and_no_others() {
+    let dir = rust_repository();
+    write(dir.path(), "broken/Cargo.toml", "[workspace");
+    let panics = json!([{ "append": "crates/app/src/lib.rs", "text": "fn g() { x.unwrap(); }\n" }]);
+    let read = rows(
+        dir.path(),
+        &json!({ "plants": [
+            { "name": "a", "over": "broken", "plant": [{ "write": "crates/a/src/lib.rs", "text": "" }], "allowed": ["no-panics"] },
+            { "name": "b", "plant": panics, "refused": ["no-panics"] },
+        ] }),
+    );
+    assert_eq!(verdicts(&read), [(false, false), (true, false)]);
+    let failure = read[0]["planted"]["failure"].as_str().unwrap();
+    assert!(failure.starts_with("without the plant, it could not be judged either"));
 }

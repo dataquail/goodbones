@@ -1,0 +1,249 @@
+# omni-template's 221 cases (`crates/architecture.toml` and `xtask/src/probes.rs`), each under omni's
+# own name: the probe of each of its 138 rules, and the 83 cases that have a name. One is either
+#
+# - `stated`, in `omni-cargo.test.yaml` beside this or in the `architecture.test.yaml` of the
+#   fixture workspace (crates/goodbones-rust/tests/fixtures/omni), where `test` holds it; or
+# - with the issue that owns it, and what that brings.
+#
+# `goodbones-cli/src/omni_tests.rs` holds the list to those files. A change that states a case makes
+# its line `stated`.
+rules:
+  module-domain: stated
+  module-application: stated
+  module-infrastructure: stated
+  module-interface: stated
+  module-imports: stated
+  module-exports: stated
+  module-module: stated
+  kernel: stated
+  database: stated
+  contracts: stated
+  platform-infra: stated
+  app: stated
+  platform-worker: stated
+  platform-native: stated
+  client: stated
+  cli: stated
+  mcp: stated
+  test-support: stated
+  jobs: stated
+  xtask: stated
+  workspace-forbids-unsafe: stated
+  crate-kind-declared: stated
+  workspace-member: stated
+  no-renamed-workspace-deps: stated
+  lints-workspace: stated
+  forbid-unsafe-code: stated
+  domain-kernel-without-application: stated
+  modules-root: stated
+  modules-keep: stated
+  module-root: stated
+  module-crate: stated
+  domain-src: stated
+  domain-subdomain: stated
+  domain-value-objects: stated
+  domain-ports: stated
+  domain-ports-repositories: stated
+  domain-ports-clients: stated
+  domain-ports-acl: stated
+  domain-services: stated
+  domain-service: stated
+  application-src: stated
+  application-commands: stated
+  application-command: stated
+  application-queries: stated
+  application-query: stated
+  application-event-handlers: stated
+  application-event-handler: stated
+  application-event-triggers: stated
+  application-sagas: stated
+  application-saga: stated
+  application-policies: stated
+  infrastructure-src: stated
+  infrastructure-repositories: stated
+  infrastructure-repository: stated
+  infrastructure-clients: stated
+  infrastructure-client: stated
+  infrastructure-acls: stated
+  infrastructure-acl: stated
+  interface-src: stated
+  interface-protocol: stated
+  interface-endpoint: stated
+  interface-events: stated
+  interface-event-adapter: stated
+  imports-src: stated
+  exports-src: stated
+  module-src: stated
+  declared-modules: "#358: a file that no `mod` declares"
+  test-modules-are-cfg-test: "#358: a test module without its `#[cfg(test)]`"
+  root-ops-test: stated
+  events-test: stated
+  specification-test: stated
+  constituent-ops-test: stated
+  domain-service-test: stated
+  command-handler-test: stated
+  event-handler-test: stated
+  query-handler-integration-test: stated
+  saga-test: stated
+  endpoint-integration-test: stated
+  login-logout-endpoint-unit-token: stated
+  util-test: stated
+  event-adapter-test: stated
+  repository-port-adapters: stated
+  client-port-adapters: stated
+  acl-port-adapters: stated
+  test-has-subject: stated
+  integration-test-has-subject: stated
+  snake-case: stated
+  root-named-for-subdomain: stated
+  one-handler-per-file: stated
+  exports-declare-grants-only: stated
+  ports-declare-types-only: stated
+  repository-vocabulary: stated
+  platform-reexports-only: stated
+  no-unsafe-code: "#353: a fact for `unsafe`"
+  target-cfg-only-in-runtime: "#354: a fact for a `cfg` predicate, and Cargo's target tables"
+  domain-no-panics: stated
+  module-code-no-panics: stated
+  domain-is-synchronous: "#353: a fact for `async`"
+  handler-size-ceiling: "#356: a ceiling on the lines of one file"
+  handler-attributes: "#353: a fact for an attribute by name"
+  handler-imports: stated
+  query-handler-imports: stated
+  queries-read-models-only: stated
+  commands-no-database: stated
+  event-handlers-like-commands: stated
+  sagas-bus-only: stated
+  policies-read-models-only: stated
+  infrastructure-imports-only-in-acl: stated
+  repositories-dumb-persistence: stated
+  interface-imports-only-in-events: stated
+  endpoints-reach-use-cases: stated
+  event-adapters-translate: stated
+  subdomain-isolation: stated
+  domain-no-ambient-io: "#355: a target below a builtin crate"
+  root-ops-only-from-command-handlers: stated
+  bus-factories-at-composition-roots: stated
+  no-whole-library-imports: stated
+  lives-only-at-composition-roots: stated
+  endpoint-groups-wire-client-ports: stated
+  interface-utils-are-leaves: stated
+  constituent-ops-are-domain-private: stated
+  acl-adapters-translate-only: stated
+  clients-no-persistence: stated
+  infrastructure-platform-infra-helpers: stated
+  platform-surface-only-at-roots: stated
+  platform-reexports-no-adapters: stated
+  application-no-ambient-io: "#355: a target below a builtin crate"
+  kernel-ddd-is-domain-safe: stated
+  kernel-ids-are-leaves: stated
+  platform-config-is-a-leaf: stated
+  platform-seams-name-no-persistence: stated
+  mail-cap-wraps-any-transport: stated
+  sdks-only-in-clients: stated
+  domain-digests-only-in-domain-services: stated
+  base64-only-where-secrets-are-minted: stated
+  interface-encodes-in-utils: stated
+  no-cross-schema-sql: "#360: a rule over string literals"
+  messages-belong-to-a-group: "#359: a name that has to be listed in another file"
+
+# The cases of `table()`, over the fixture workspace. One that expects several verdicts says each on its
+# own where they differ, by omni's rule.
+cases:
+  "a query names its own branded id": stated
+  "a query names its own ACL port": stated
+  "a query calls root ops by a fully qualified path, no use (cargo-pup misses this)": stated
+  "a query reaches root ops through a crate alias": stated
+  "a query glob-imports a subdomain": stated
+  "a query names a repository inside a macro body": stated
+  "a query test seeds through the repository fake": stated
+  "an ACL adapter names the imports crate": stated
+  "an event adapter names the imports crate": stated
+  "SQL inside format! addressing another module's schema": "#360: a rule over string literals"
+  "the role module addresses platform.roles": "#360: a rule over string literals"
+  "the role module addresses a role schema it does not own": "#360: a rule over string literals"
+  "SQL in a test file is not checked": "#360: a rule over string literals"
+  "a login endpoint carries a unit token with a coverage header": stated
+  "a login endpoint unit token without the coverage header": "#356: what a required sibling must say"
+  "an endpoint names a client port its module provides as an http dep": stated
+  "endpoint_groups wires a client port its module provides as an http dep": stated
+  "an endpoint names a repository port": stated
+  "an endpoint names an infrastructure client_live": stated
+  "an endpoint names a self-contained infrastructure client": stated
+  "a subdomain names another subdomain": stated
+  "a repository port names its own root": stated
+  "domain test code may unwrap": "#353: an `except`, by which the rule has a say in what it leaves out"
+  "cargo-deny: omni-postgres wraps tokio-postgres for database": "#361: it expects a verdict of cargo-deny's and none of a rule"
+  "an infrastructure crate takes platform-infra for its persistence helpers": stated
+  "a repository names a platform-infra Live": stated
+  "a repository names a platform-infra Live by its re-exported name": "#355: a glob of symbols"
+  "a repository names platform-infra's spec compiler": stated
+  "cargo-deny: tokio-postgres outside omni-postgres": stated
+  "cargo-deny: deadpool outside omni-postgres": stated
+  "cargo-deny: axum in a domain crate": stated
+  "cargo-deny: axum in an interface crate": stated
+  "cargo-deny: reqwest in an application crate": stated
+  "cargo-deny: reqwest in an infrastructure crate (outbound HTTP is the HttpClient port)": stated
+  "cargo-deny: openssl anywhere": stated
+  "cargo-deny: an exports crate taken by a non-imports crate": stated
+  "an imports crate takes another module's exports": stated
+  "a domain names the kernel": stated
+  "a domain takes omni-unit-of-work": stated
+  "a domain turns the kernel's application feature on through its defaults": stated
+  "an application crate turns the kernel's application feature on": stated
+
+# The cases of `real_table()`, over omni's own tree: 45 verdicts. #361 runs them.
+real:
+  "real: todos-domain takes database": "#361"
+  "real: todos-domain takes the omni-cqrs runtime": "#361"
+  "real: todos-domain turns the kernel's application feature on": "#361"
+  "real: todos-application takes organization-exports": "#361"
+  "real: todos-imports takes organization-exports": "#361"
+  "real: todos-application takes axum": "#361"
+  "real: todos-infrastructure takes reqwest (billing's SDK)": "#361"
+  "real: platform-infra takes a module": "#361"
+  "real: app takes the Worker entrypoint": "#361"
+  "real: app takes the workers-rs runtime": "#361"
+  "real: organization's ACL adapter names its imports gateway": "#361"
+  "real: organization's ACL adapter reads the database": "#361"
+  "real: todos' repository names the imports gateway": "#361"
+  "real: wallet's event adapter names its imports gateway": "#361"
+  "real: a todos endpoint names the imports gateway": "#361"
+  "real: a query names the todos repository": "#361"
+  "real: a query names a branded id": "#361"
+  "real: a query loads the aggregate root": "#361"
+  "real: a command reads the database": "#361"
+  "real: a command handler serializes with serde_json": "#361"
+  "real: a command handler derives a type": "#361: after #353"
+  "real: a command handler grows past the ceiling": "#361: after #356"
+  "real: a query handler opens a unit of work": "#361"
+  "real: a query handler reads through database": "#361"
+  "real: a command handler calls root ops": "#361"
+  "real: an endpoint calls root ops": "#361"
+  "real: an endpoint reaches the persistence helpers": "#361"
+  "real: a policy names the todos repository": "#361"
+  "real: the repository dispatches on the bus": "#361: after #355"
+  "real: the repository addresses another module's schema": "#361: after #360"
+  "real: todos' module.rs provides role through role's platform surface": "#361"
+  "real: todos' module.rs provides role through role's wiring surface": "#361"
+  "real: unsafe in the Worker crate": "#361: after #353"
+  "real: unsafe in the xtask": "#361: after #353"
+  "real: unsafe in a test": "#361: after #353"
+  "real: a target_arch cfg in platform-infra": "#361: after #354"
+  "real: a cfg! on target_family in a module test": "#361: after #354"
+  "real: a target-specific dependency table in database's Cargo.toml": "#361: after #354"
+  "real: the Worker may name a target": "#361: after #354"
+  "real: a comment or string naming target_arch is not a cfg": "#361: after #354"
+  "real: database stops taking time, leaving its grant unused": "#361"
+  "real: the stock workspace has no slack": "#361"
+
+# Rules that are stated, and weaker than omni's: a case that would show it, where there is one, is in
+# the expectations under "allowed here".
+weaker:
+  infrastructure-platform-infra-helpers: "#355: an allowlist of symbols. It is held at module grain, admitting all of `database` and `runtime`"
+  interface-utils-are-leaves: "#355: a deny of one symbol, `platform_infra::auth::Authenticator`"
+  lives-only-at-composition-roots: "#355: a glob of symbols, `*Live`"
+  login-logout-endpoint-unit-token: "#356: what a required sibling must say"
+  root-named-for-subdomain: "#351: a capture in a surface `match`, with its case converted"
+  one-handler-per-file: "#351: a capture in a surface `match`; and #352, items by their visibility"
+  domain-no-panics: "#353: an `except`, by which the rule has a say in what it leaves out"

@@ -72,6 +72,7 @@ where
             || facts_of(file),
         );
         findings.violations.extend(one.violations);
+        findings.repeated.extend(one.repeated);
         findings.unresolved.extend(one.unresolved);
         findings.edges.extend(one.edges);
     }

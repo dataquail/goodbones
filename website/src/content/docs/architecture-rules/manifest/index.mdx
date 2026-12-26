@@ -147,7 +147,7 @@ members:
 Entries of `members`, `surface`, `requires`, `imports.deny`, the top-level `deny` and `cargo.features` take one,
 and so does a `name` written as `{ regex, message }` or `{ like, message }`.
 
-- **It holds no `/`.** An `id` that is the name of a rule under `graph` or `exports` is refused.
+- **It is one line, with no `/` in it and no space around it.** An `id` that is the name of a rule under `graph` or `exports` is refused.
 - **Entries that share one are one rule.** They must have the same `message`, to the byte, or the
   manifest does not load. A file breaking two of them on one subject is one finding.
 - **Giving an entry an `id` renames it.** Its entries in a baseline go stale and come back under the new

@@ -11,12 +11,12 @@ use std::path::{Path, PathBuf};
 
 use goodbones_core::infrastructure::walk::list_workspace_projects;
 use goodbones_core::infrastructure::{
-    gitignores_above, list_package_roots, list_source_files, list_unreached_files,
+    gitignores_above, list_links, list_package_roots, list_source_files, list_unreached_files,
     walks_source_file,
 };
 use goodbones_core::kernel::ordering::Collation;
 use goodbones_core::kernel::paths;
-use goodbones_core::kernel::walked::{PackageRoot, WalkError, WorkspaceProject};
+use goodbones_core::kernel::walked::{Link, PackageRoot, WalkError, WorkspaceProject};
 use goodbones_core::modules::policy::domain::report::{ManifestIdentity, manifest_identity};
 use goodbones_core::ports::Language;
 
@@ -94,9 +94,12 @@ impl Workspace for WorkspaceLive<'_> {
         ))
     }
 
-    fn walks(&self, languages: &[&dyn Language], file: &str) -> bool {
-        let whole = [".".to_owned()];
-        walks_source_file(Path::new(&self.repo_root), &whole, languages, &[], file)
+    fn walks(&self, languages: &[&dyn Language], roots: &[String], file: &str) -> bool {
+        walks_source_file(Path::new(&self.repo_root), roots, languages, &[], file)
+    }
+
+    fn links(&self, roots: &[String]) -> Result<Vec<Link>, WalkError> {
+        self.noted(list_links(Path::new(&self.repo_root), roots))
     }
 
     fn gitignores_above(&self, roots: &[String]) -> Vec<String> {

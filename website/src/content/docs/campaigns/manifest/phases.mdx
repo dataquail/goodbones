@@ -151,3 +151,6 @@ endState:
 - `{ sector, via }` allows imports from another sector (`*` for any) through its `via` folder.
 - An end state needs sectors with one root: use a `glob`, `file` or `nx` perimeter. The loader
   refuses one over a `marker` perimeter, whose sectors may have several roots.
+- In the `paths` of a [`requires`](/goodbones/architecture-rules/manifest/structure/#as-an-entry) entry,
+  `~/` is the sector's path as it is on the disk. A sector whose folder has a name in braces, such as
+  `src/{id}/`, is refused there, since `{id}` reads as a capture.

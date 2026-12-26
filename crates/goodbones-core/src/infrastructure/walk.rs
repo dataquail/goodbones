@@ -10,7 +10,7 @@ use indexmap::IndexMap;
 use crate::infrastructure::git_ignores::GitIgnores;
 use crate::kernel::ordering::{Collation, compare_utf16};
 use crate::kernel::paths;
-use crate::kernel::walked::{PackageRoot, WalkError, WorkspaceProject, is_never_walked};
+use crate::kernel::walked::{Link, PackageRoot, WalkError, WorkspaceProject, is_never_walked};
 use crate::ports::Language;
 
 /// `path.extname`: from the last dot of the name, unless that dot leads it. Case kept.
@@ -147,6 +147,47 @@ pub fn list_unreached_files(
     languages: &[&dyn Language],
 ) -> Result<Vec<String>, WalkError> {
     list_taken(repo_root, roots, &SourceFilter::unreached(languages))
+}
+
+/// The links [`list_source_files`] goes through under `roots`, and each root that is reached
+/// through one, but for those that lead out of the repository.
+pub fn list_links(repo_root: &Path, roots: &[String]) -> Result<Vec<Link>, WalkError> {
+    let top = root_of(repo_root);
+    let real_top = std::fs::canonicalize(repo_root).unwrap_or_else(|_| repo_root.to_path_buf());
+    let mut out = Vec::new();
+    let mut note = |absolute: &str| {
+        let real = std::fs::canonicalize(absolute).ok();
+        let inside = real.and_then(|one| one.strip_prefix(&real_top).ok().map(Path::to_path_buf));
+        let at = paths::relative(&top, absolute);
+        if let Some(real) = inside.map(|one| one.to_string_lossy().into_owned())
+            && real != at
+        {
+            out.push((at, real));
+        }
+    };
+    for root in roots {
+        let absolute = paths::resolve(&top, root);
+        note(&absolute);
+        let mut pending = Vec::new();
+        if is_directory(&absolute)? {
+            pending.push(absolute);
+        }
+        while let Some(folder) = pending.pop() {
+            for entry in entries(&folder)? {
+                if is_never_walked(&entry) {
+                    continue;
+                }
+                let child = join(&folder, &entry);
+                if std::fs::symlink_metadata(&child).is_ok_and(|one| one.is_symlink()) {
+                    note(&child);
+                }
+                if is_directory(&child)? {
+                    pending.push(child);
+                }
+            }
+        }
+    }
+    Ok(out)
 }
 
 fn list_taken(

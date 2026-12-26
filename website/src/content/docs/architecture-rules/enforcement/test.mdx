@@ -77,6 +77,8 @@ files it imports. `files` lists files that are in the graph whether or not an ed
 ## Planting source
 
 An entry of `plants` changes the tree in memory, and says which rules must report something new.
+Findings are counted: a second `eval` in a file that has one already is new, also where the rule has an
+`id` that makes one finding of the two, or where the first is in the baseline.
 Every family is judged this way, `cargo` and `structure` included, by the same pass as `check`.
 Nothing is written to the disk.
 
@@ -113,6 +115,9 @@ A rule is named by the `ruleName` that `check --json` prints. An
 [`id`](/goodbones/architecture-rules/manifest/#id) keeps that name when the manifest is edited. A
 campaign's rules cannot be named here.
 
+A folder in `roots` may be one that a walk from above skips, such as `dist`, or one that only the plant
+creates, as with `check`.
+
 `plant` takes four operations. A path is from the root of the tree:
 
 - `{ write: <file>, text }` writes a file whole, there already or not.
@@ -120,15 +125,26 @@ campaign's rules cannot be named here.
 - `{ replace: <file>, text, with }` changes a part, which the file holds exactly once.
 - `{ remove: <file> }` takes a file away.
 
+An operation that leaves its file as it was is refused, and so is an entry whose operations together
+leave the tree as it was.
+
 An `allowed` rule fails, too, where it proves nothing:
 
 - **The rule has no say in what is planted.** It selects no planted file and makes no exception of one,
-  as when a path is misspelled. In a file under `cargo`, plant a `Cargo.toml`.
-- **An import that is planted resolves to nothing**, so no rule was asked about it. Plant what it names,
-  a package's `node_modules/<name>/package.json` or a crate's dependency included.
+  as when a path is misspelled. Of `structure`, that is only the rule that would report the file.
+- **It is a rule under `cargo`, and no member of the workspace that it selects is planted** or reads
+  otherwise for the plant. A rule of `features` also has a say in a member that names its crate.
+- **An import that is planted resolves to nothing**, so no rule was asked about it. That is so whatever
+  `resolve.unresolved` and `ignoreUnresolved` say. Plant what it names, a package's
+  `node_modules/<name>/package.json` or a crate's dependency included.
 
-A planted file that does not parse fails its entry. A `.gitignore` cannot be planted, nor can a path
-that leads through a symbolic link.
+An entry that holds an `allowed` can still leave something unproved: a planted file that `check` would not
+walk, or a Rust macro body whose paths are not read. It passes and says so, in the text and as
+`planted.note` in `--json`.
+
+A planted file that does not parse fails its entry, and so does a tree that cannot be judged; the other
+entries are judged all the same. A `.gitignore` cannot be planted, nor can a path that leads through a
+symbolic link. A file that a link leads to can, and the plant is seen through the link too.
 
 Each entry is a pass over its whole tree, and they run on every core. Over a large repository, set
 `roots`, or keep a small fixture and plant `over` it.
@@ -143,7 +159,8 @@ Each entry is a pass over its whole tree, and they run on every core. Over a lar
 The exit code is `1`. With `--json` the report is one object: `files`, `total`, `failed`, and an
 entry for each expectation with `expected`, `actual`, `holds`, `refusedBy`, `selectedBy` and
 `vacuous`. An entry of `plants` has one for each rule it names, under `rule`, and `planted` holds what
-else the plant brought: other rules' findings, imports that did not resolve, and what could not be read.
+else the plant brought: other rules' findings, imports that did not resolve, and what was not walked or
+could not be read.
 
 An `allowed` fails too, and is marked `vacuous`, where no rule has a say but those over every file: a
 misspelled `from` would otherwise pass.

@@ -132,6 +132,7 @@ export const atlas = (): Atlas => ({
       fingerprint: "import|svc/adapters/imports|svc/adapters/pg.go|svc/main.go",
       kind: "import",
       rule: "svc/adapters/imports",
+      nodes: ["svc/adapters"],
       file: "svc/adapters/pg.go",
       subject: "svc/main.go",
       message: "[svc/adapters/imports] no",

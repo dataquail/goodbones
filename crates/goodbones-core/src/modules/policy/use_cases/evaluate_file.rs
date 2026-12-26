@@ -188,6 +188,7 @@ mod tests {
                 reexport: false,
             }],
             limits: Vec::new(),
+            ..SourceFacts::default()
         }
     }
 

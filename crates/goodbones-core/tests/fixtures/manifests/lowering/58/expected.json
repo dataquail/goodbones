@@ -1,0 +1,447 @@
+{
+  "files": [
+    "architecture.yaml"
+  ],
+  "config": {
+    "resolve": {
+      "scopes": [
+        {
+          "files": "^src/",
+          "language": "typescript"
+        }
+      ]
+    },
+    "deny": [
+      {
+        "match": "lib/**",
+        "except": [
+          "@/main.ts",
+          "src/gen/",
+          "src/old/**"
+        ],
+        "message": "a file and not what begins as it"
+      }
+    ],
+    "exports": [
+      {
+        "name": "named",
+        "message": "m",
+        "module": "lib/**",
+        "symbols": [
+          "x"
+        ],
+        "except": "src/main.ts"
+      }
+    ],
+    "aliases": {
+      "@": "src"
+    },
+    "filters": {
+      "owner": {
+        "role": "platform",
+        "a,b": "x=y"
+      }
+    },
+    "tree": {
+      "src/": {
+        "layout": "open",
+        "children": {
+          "{module}/": {
+            "layout": "open",
+            "imports": {
+              "deny": [
+                {
+                  "match": "schemas/{module|owner}/{module|kebab}/**",
+                  "matchNot": "schemas/{module|upper}/**",
+                  "except": "src/{module}/{module|pascal}.ts",
+                  "message": "The owner's alone."
+                }
+              ],
+              "unrestricted": true
+            },
+            "importedBy": {
+              "message": "Take the barrel.",
+              "allow": "src/main.ts",
+              "matchNot": [
+                "{module}.ts",
+                "index.ts"
+              ]
+            },
+            "members": [
+              {
+                "message": "exact",
+                "subject": "calls",
+                "match": "{module|camel}Reset"
+              },
+              {
+                "message": "in a holder",
+                "subject": "members",
+                "in": "{module|pascal}Port",
+                "match": "find*",
+                "matchNot": "find{module|pascal}",
+                "allow": "find_{module|snake}"
+              }
+            ],
+            "children": {
+              "{part}/": {
+                "layout": "open",
+                "surface": [
+                  {
+                    "message": "a root",
+                    "match": "{part|pascal}Root",
+                    "count": {
+                      "min": 1
+                    }
+                  },
+                  {
+                    "message": "one at most",
+                    "match": "*_{part}",
+                    "count": {
+                      "max": 1
+                    }
+                  },
+                  {
+                    "message": "named for its part",
+                    "match": "*_handler",
+                    "allow": "{part}_handler"
+                  },
+                  {
+                    "message": "a grant",
+                    "convention": {
+                      "regex": "^{module}(_[a-z]{2,3})*_{part|lower}[{x}]?\\{y\\}$"
+                    },
+                    "except": [
+                      "src/{module}/{part}/{part}_*.ts",
+                      "src/legacy"
+                    ]
+                  }
+                ],
+                "requires": [
+                  {
+                    "message": "in any order",
+                    "files": [
+                      "{a}_{b}.ts",
+                      "{b}-{a}.ts"
+                    ],
+                    "except": "src/{module}/{part}/{b|snake}_{a}.ts",
+                    "paths": [
+                      "docs/{module|owner}/{a|kebab}.md"
+                    ]
+                  }
+                ],
+                "children": {
+                  "index.ts": {
+                    "requires": [
+                      "{part|pascal}.md"
+                    ],
+                    "requiresNot": [
+                      "{part}.ts"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "notices": [],
+  "lowered": {
+    "imports": [
+      {
+        "name": "repo/deny-0",
+        "message": "a file and not what begins as it",
+        "probe": {
+          "from": "packages/zzprobe/anywhere",
+          "to": "lib/deep"
+        },
+        "from": "",
+        "fromNot": [
+          "^src/main\\.ts(?:/.*)?$",
+          "^src/gen(?:/.*)?$",
+          "^src/old(/.*)?$"
+        ],
+        "to": "^lib(/.*)?"
+      },
+      {
+        "name": "src/{module}/deny-0",
+        "message": "The owner's alone.",
+        "probe": {
+          "from": "src/alpha/zzprobe.ts",
+          "to": "schemas/alpha/alpha/deep"
+        },
+        "from": "^src/([^/]+)/",
+        "fromNot": [
+          "^src/$1/${1|pascal}\\.ts(?:/.*)?$"
+        ],
+        "to": "^schemas/${1|role=platform,a%2cb=x%3dy}/${1|kebab}(/.*)?",
+        "toNot": [
+          "^schemas/${1|upper}(/.*)?"
+        ]
+      },
+      {
+        "name": "src/{module}/imported-by",
+        "message": "Take the barrel.",
+        "probe": {
+          "from": "packages/zzprobe/outsider.ts",
+          "to": "src/alpha/zzprobe.ts"
+        },
+        "from": "",
+        "fromNot": [
+          "^src/main\\.ts"
+        ],
+        "to": "^src/([^/]+)/",
+        "toNot": [
+          "^src/([^/]+)/(?:\\1)\\.ts$",
+          "^src/([^/]+)/index\\.ts$"
+        ]
+      }
+    ],
+    "exports": [
+      {
+        "name": "named",
+        "message": "m",
+        "probe": {
+          "from": "src/zzprobe.ts",
+          "to": "lib/deep",
+          "symbol": "x",
+          "kind": "named"
+        },
+        "from": "",
+        "fromNot": [
+          "^src/main\\.ts(?:/.*)?$"
+        ],
+        "to": [
+          "^lib(/.*)?"
+        ],
+        "symbols": [
+          "x"
+        ]
+      }
+    ],
+    "members": [
+      {
+        "name": "src/{module}/members-0",
+        "message": "exact",
+        "probe": {
+          "from": "src/alpha/zzprobe.ts",
+          "name": "alphaReset"
+        },
+        "from": "^src/([^/]+)/",
+        "subject": "calls",
+        "match": [
+          "^${1|camel}Reset$"
+        ]
+      },
+      {
+        "name": "src/{module}/members-1",
+        "message": "in a holder",
+        "probe": {
+          "from": "src/alpha/zzprobe.ts",
+          "name": "findZzProbe",
+          "in": "AlphaPort"
+        },
+        "from": "^src/([^/]+)/",
+        "subject": "members",
+        "in": [
+          "^${1|pascal}Port$"
+        ],
+        "match": [
+          "^find[^/]*$"
+        ],
+        "matchNot": [
+          "^find${1|pascal}$"
+        ],
+        "allow": [
+          "^find_${1|snake}$"
+        ]
+      }
+    ],
+    "surface": [
+      {
+        "name": "src/{module}/{part}/surface-0",
+        "message": "a root",
+        "probe": {
+          "from": "src/alpha/beta/zzprobe.ts",
+          "sites": []
+        },
+        "from": "^src/([^/]+)/([^/]+)/",
+        "match": [
+          "^${2|pascal}Root$"
+        ],
+        "count": {
+          "min": 1
+        }
+      },
+      {
+        "name": "src/{module}/{part}/surface-1",
+        "message": "one at most",
+        "probe": {
+          "from": "src/alpha/beta/zzprobe.ts",
+          "sites": [
+            {
+              "name": "zz_beta",
+              "kind": "named"
+            },
+            {
+              "name": "zz_beta",
+              "kind": "named"
+            }
+          ]
+        },
+        "from": "^src/([^/]+)/([^/]+)/",
+        "match": [
+          "^[^/]*_$2$"
+        ],
+        "count": {
+          "max": 1
+        }
+      },
+      {
+        "name": "src/{module}/{part}/surface-2",
+        "message": "named for its part",
+        "probe": {
+          "from": "src/alpha/beta/zzprobe.ts",
+          "sites": [
+            {
+              "name": "zz_handler",
+              "kind": "named"
+            }
+          ]
+        },
+        "from": "^src/([^/]+)/([^/]+)/",
+        "match": [
+          "^[^/]*_handler$"
+        ],
+        "allow": [
+          "^$2_handler$"
+        ]
+      },
+      {
+        "name": "src/{module}/{part}/surface-3",
+        "message": "a grant",
+        "probe": {
+          "from": "src/alpha/beta/zzprobe.ts",
+          "sites": [
+            {
+              "name": "zzProbeStray",
+              "kind": "named"
+            }
+          ]
+        },
+        "from": "^src/([^/]+)/([^/]+)/",
+        "fromNot": [
+          "^src/$1/$2/$2_[^/]*\\.ts(?:/.*)?$",
+          "^src/legacy(?:/.*)?$"
+        ],
+        "convention": "^(?:$1)(_[a-z]{2,3})*_(?:${2|lower})[{x}]?\\{y\\}$"
+      }
+    ],
+    "graph": {
+      "cycles": [],
+      "orphans": [],
+      "reach": []
+    },
+    "adoption": {
+      "unrestricted": [
+        "src/{module}"
+      ],
+      "partial": []
+    },
+    "structure": {
+      "roots": [],
+      "folders": [
+        {
+          "name": "src/layout",
+          "message": "This folder does not admit that file.",
+          "probe": {
+            "path": "src/zzprobe-stray.ts"
+          },
+          "folder": "^src$",
+          "files": [
+            "^.*$"
+          ]
+        },
+        {
+          "name": "src/{module}/layout",
+          "message": "This folder does not admit that file.",
+          "probe": {
+            "path": "src/alpha/zzprobe-stray.ts"
+          },
+          "folder": "^src/([^/]+)$",
+          "files": [
+            "^.*$"
+          ]
+        },
+        {
+          "name": "src/{module}/{part}/layout",
+          "message": "This folder does not admit that file.",
+          "probe": {
+            "path": "src/alpha/beta/zzprobe-stray.ts"
+          },
+          "folder": "^src/([^/]+)/([^/]+)$",
+          "files": [
+            "^.*$"
+          ]
+        }
+      ],
+      "parity": [
+        {
+          "name": "src/{module}/{part}/index.ts/requires",
+          "message": "This file needs its sibling.",
+          "probe": {
+            "path": "src/alpha/beta/index.ts"
+          },
+          "file": "^src/([^/]+)/([^/]+)/index\\.ts$",
+          "fileNot": [
+            "^(?:.*/)?$2\\.ts$"
+          ],
+          "requires": [
+            "{part|pascal}.md"
+          ],
+          "captures": [
+            {
+              "module": 1,
+              "part": 2
+            }
+          ]
+        },
+        {
+          "name": "src/{module}/{part}/requires-0",
+          "message": "in any order",
+          "probe": {
+            "path": "src/alpha/beta/gamma_delta.ts"
+          },
+          "file": [
+            "^src/([^/]+)/([^/]+)/([^/]+)_([^/]+)\\.ts$",
+            "^src/([^/]+)/([^/]+)/([^/]+)-([^/]+)\\.ts$"
+          ],
+          "fileNot": [
+            "^src/$1/$2/${4|snake}_$3\\.ts(?:/.*)?$"
+          ],
+          "requires": [
+            "docs/{module|role=platform,a%2cb=x%3dy}/{a|kebab}.md"
+          ],
+          "captures": [
+            {
+              "module": 1,
+              "part": 2,
+              "a": 3,
+              "b": 4
+            },
+            {
+              "module": 1,
+              "part": 2,
+              "b": 3,
+              "a": 4
+            }
+          ],
+          "fromRoot": true
+        }
+      ],
+      "naming": []
+    },
+    "refusals": []
+  }
+}

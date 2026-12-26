@@ -312,7 +312,7 @@ plants:
         text: |
           pub fn create_todo_handler() {}
           pub fn other_handler() {}
-    refused: ["crates-modules-module/application/src/commands/{concept}/handler.rs/surface-0"]
+    refused: ["one-handler-per-file"]
   - name: "exports-declare-grants-only, its own probe"
     plant:
       - write: crates/modules/user/exports/src/lib.rs
@@ -792,11 +792,23 @@ plants:
   - name: root.rs declares a root not named for its subdomain
     plant:
       - { write: crates/modules/todos/domain/src/todo/root.rs, text: "pub struct TagRoot;\n" }
-    allowed: ["root-named-for-subdomain"]
+    refused: ["root-named-for-subdomain"]
   - name: a handler exports one function not named for its concept
     plant:
       - write: crates/modules/todos/application/src/commands/create_todo/handler.rs
         text: "pub fn other_handler() {}\n"
-    allowed:
-      - "crates-modules-module/application/src/commands/{concept}/handler.rs/surface-0"
-      - "crates-modules-module/application/src/commands/{concept}/handler.rs/surface-1"
+    refused: ["one-handler-per-file"]
+  - name: a handler exports what it shares beside its handler
+    plant:
+      - write: crates/modules/todos/application/src/commands/create_todo/handler.rs
+        text: |
+          pub fn create_todo_handler() {}
+          pub fn mint_api_token_core() {}
+    allowed: ["one-handler-per-file"]
+  - name: an exports crate declares the grant of another module
+    plant:
+      - write: crates/modules/user/exports/src/lib.rs
+        text: |
+          #![forbid(unsafe_code)]
+          pub mod wallet_access_queries {}
+    refused: ["crates-modules-module/exports/src/lib.rs/surface-1"]

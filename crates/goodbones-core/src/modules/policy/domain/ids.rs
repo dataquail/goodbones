@@ -10,8 +10,10 @@ use crate::kernel::violation::{Violation, ViolationKind};
 use crate::modules::manifest::domain::rules::StatedId;
 use crate::modules::policy::domain::imports::{CompiledImportRule, reports};
 use crate::modules::policy::domain::members::CompiledMemberRule;
-use crate::modules::policy::domain::patterns::{any_matches, first_from_match};
-use crate::modules::policy::domain::structure::{CompiledStructure, required_siblings_of};
+use crate::modules::policy::domain::patterns::{
+    Captures, any_matches, first_from_match, matches_any,
+};
+use crate::modules::policy::domain::structure::{CompiledStructure, owes, required_siblings_of};
 use crate::modules::policy::domain::surface::CompiledSurfaceRule;
 use crate::ports::{DependencyKind, ResolvedTarget};
 
@@ -85,9 +87,10 @@ impl<'p> IdentifiedRules<'p> {
         let file = violation.file.as_str();
         let subject = violation.subject.as_deref();
         let is_it = |name: &str| name == violation.rule_name;
-        let named = |matching: &[_], not: &[_]| {
+        let named = |matching: &[_], not: &[_], captures: Captures| {
             subject.is_none_or(|one| {
-                (matching.is_empty() || any_matches(matching, one)) && !any_matches(not, one)
+                (matching.is_empty() || matches_any(matching, &captures, one))
+                    && !matches_any(not, &captures, one)
             })
         };
         let place = match violation.kind {
@@ -111,8 +114,8 @@ impl<'p> IdentifiedRules<'p> {
                 .iter()
                 .filter(|rule| is_it(&rule.name))
                 .find(|rule| {
-                    first_from_match(&rule.from, &rule.from_not, file).is_some()
-                        && named(&rule.match_, &rule.match_not)
+                    first_from_match(&rule.from, &rule.from_not, file)
+                        .is_some_and(|captures| named(&rule.match_, &rule.match_not, captures))
                 })
                 .map(|rule| &rule.place),
             ViolationKind::Surface => self
@@ -120,8 +123,8 @@ impl<'p> IdentifiedRules<'p> {
                 .iter()
                 .filter(|rule| is_it(&rule.name))
                 .find(|rule| {
-                    first_from_match(&rule.from, &rule.from_not, file).is_some()
-                        && named(&rule.match_, &rule.match_not)
+                    first_from_match(&rule.from, &rule.from_not, file)
+                        .is_some_and(|captures| named(&rule.match_, &rule.match_not, captures))
                 })
                 .map(|rule| &rule.place),
             ViolationKind::Structure => {
@@ -136,7 +139,7 @@ impl<'p> IdentifiedRules<'p> {
                         parity
                             .find(|rule| {
                                 is_it(&rule.name)
-                                    && selects(&rule.file, &rule.file_not)
+                                    && owes(rule, file)
                                     && subject.is_none_or(|owed| {
                                         required_siblings_of(rule, file)
                                             .iter()

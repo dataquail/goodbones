@@ -1,0 +1,252 @@
+//! The names a rule is proved with: one that its `match` selects, and one its convention refuses.
+
+use indexmap::IndexMap;
+
+use crate::kernel::js_regex::JsRegex;
+use crate::modules::manifest::domain::filters::{Filters, apply};
+use crate::modules::manifest::domain::glob::{
+    CaptureIndex, GlobError, anchored, captures_in, referring_source,
+};
+use crate::modules::manifest::domain::manifest::{Globs, NamingRule, SurfaceConvention};
+use crate::modules::manifest::domain::pattern::{Captures, substitute};
+use crate::modules::manifest::domain::probe::path_selected;
+use crate::modules::manifest::domain::requires::fill;
+
+/// A name after a glob: a character class stands for its first character, and `*`s go.
+fn name_built_on(glob: &str) -> String {
+    let chars: Vec<char> = glob.chars().collect();
+    let mut out = String::new();
+    let mut at = 0;
+    while let Some(&one) = chars.get(at) {
+        if one == '[' {
+            // `\[\^?([^\]])[^\]]*\]`
+            let start = if chars.get(at + 1) == Some(&'^')
+                && chars.get(at + 2).is_some_and(|c| *c != ']')
+            {
+                at + 2
+            } else {
+                at + 1
+            };
+            if let Some(&picked) = chars.get(start).filter(|c| **c != ']') {
+                let mut end = start + 1;
+                while chars.get(end).is_some_and(|c| *c != ']') {
+                    end += 1;
+                }
+                if chars.get(end) == Some(&']') {
+                    out.push(picked);
+                    at = end + 1;
+                    continue;
+                }
+            }
+        }
+        out.push(one);
+        at += 1;
+    }
+    format!("{}ZzProbe", out.replace('*', ""))
+}
+
+/// What the captures of a node hold in the path of its probe.
+pub struct ProbeValues<'f> {
+    found: Captures,
+    values: IndexMap<String, String>,
+    filters: Filters<'f>,
+}
+
+impl<'f> ProbeValues<'f> {
+    /// Read off `probe` by the pattern that declares the captures. One that does not compile holds
+    /// nothing, and is refused where its rule is compiled.
+    pub fn read(source: &str, captures: &CaptureIndex, probe: &str, filters: Filters<'f>) -> Self {
+        let read = JsRegex::new(source).ok().and_then(|one| one.exec(probe));
+        let found = read.unwrap_or_default();
+        let values = captures.iter().filter_map(|(name, group)| {
+            let value = found.get(*group).cloned().flatten()?;
+            Some((name.clone(), value))
+        });
+        let values = values.collect();
+        Self {
+            found,
+            values,
+            filters,
+        }
+    }
+
+    /// A glob with each capture's value in its place.
+    pub fn fill(&self, glob: &str) -> String {
+        fill(glob, &|written| {
+            let (name, filter) = match written.split_once('|') {
+                Some((name, filter)) => (name, Some(filter)),
+                None => (written, None),
+            };
+            let value = self.values.get(name)?;
+            match filter {
+                Some(filter) => Some(apply(&self.filters.lowered(filter).ok()?, value)),
+                None => Some(value.clone()),
+            }
+        })
+    }
+
+    /// A name that the first of the globs selects: one built on it, or the glob itself where
+    /// nothing may be added to it.
+    pub fn name_for(&self, globs: Option<&Globs>, otherwise: &str) -> Result<String, GlobError> {
+        let Some(first) = globs.and_then(|one| one.list().into_iter().next()) else {
+            return Ok(otherwise.to_owned());
+        };
+        let glob = self.fill(&first);
+        let built = name_built_on(&glob);
+        if self.selects(&glob, &built)? {
+            return Ok(built);
+        }
+        // A class that does not compile fills nothing, and is refused where its rule is compiled.
+        let filled = path_selected(&glob, 0, None).ok().flatten();
+        Ok(filled.unwrap_or(built))
+    }
+
+    /// The type that a member is probed in: any, or one that the first of the globs selects.
+    pub fn holder_for(&self, globs: &Globs) -> Result<String, GlobError> {
+        const ANY: &str = "ZzProbeRepositoryShape";
+        if self.is_selected(Some(globs), ANY)? {
+            return Ok(ANY.to_owned());
+        }
+        self.name_for(Some(globs), ANY)
+    }
+
+    /// A lowered regex with what its groups hold in the path of the probe.
+    pub fn regex(&self, lowered: &str) -> String {
+        substitute(lowered, &self.found)
+    }
+
+    /// Whether the first of the globs, if there are any, selects a name.
+    pub fn is_selected(&self, globs: Option<&Globs>, name: &str) -> Result<bool, GlobError> {
+        match globs.and_then(|one| one.list().into_iter().next()) {
+            Some(first) => self.selects(&self.fill(&first), name),
+            None => Ok(true),
+        }
+    }
+
+    fn selects(&self, glob: &str, name: &str) -> Result<bool, GlobError> {
+        if !captures_in(glob).is_empty() {
+            return Ok(false);
+        }
+        let source = referring_source(glob, &CaptureIndex::new(), self.filters)?;
+        Ok(JsRegex::new(&anchored(&source)).is_ok_and(|one| one.test(name)))
+    }
+}
+
+/// A naming convention: the shape a name must have, a name that does not have it, and how the
+/// message describes the shape.
+pub(crate) struct Convention {
+    pub(crate) source: &'static str,
+    pub(crate) violating: &'static str,
+    pub(crate) shape: &'static str,
+}
+
+pub(crate) fn convention(name: &str) -> Option<Convention> {
+    match name {
+        "kebab-case" => Some(Convention {
+            source: "^[a-z0-9]+(?:-[a-z0-9]+)*$",
+            violating: "zzProbeStray",
+            shape: "lowercase words joined by hyphens",
+        }),
+        "camelCase" => Some(Convention {
+            source: "^[a-z][a-zA-Z0-9]*$",
+            violating: "zz-probe-stray",
+            shape: "a lowercase first word, then capitalised ones, with no separators",
+        }),
+        "PascalCase" => Some(Convention {
+            source: "^[A-Z][a-zA-Z0-9]*$",
+            violating: "zz-probe-stray",
+            shape: "capitalised words with no separators",
+        }),
+        "snake_case" => Some(Convention {
+            source: "^[a-z0-9]+(?:_[a-z0-9]+)*$",
+            violating: "zzProbeStray",
+            shape: "lowercase words joined by underscores",
+        }),
+        _ => None,
+    }
+}
+
+/// The pattern a named convention stands for (`CONVENTIONS[name].source`).
+pub fn convention_source(name: &str) -> Option<&'static str> {
+    convention(name).map(|one| one.source)
+}
+
+/// The three naming forms, as the `name` of a node and the `convention` of a surface rule share
+/// them.
+#[derive(Clone, Copy)]
+pub(crate) enum Naming<'a> {
+    Named(&'a str),
+    Regex(&'a str),
+    Like,
+}
+
+impl<'a> From<&'a NamingRule> for Naming<'a> {
+    fn from(spec: &'a NamingRule) -> Self {
+        match spec {
+            NamingRule::Convention(name) => Naming::Named(name),
+            NamingRule::Regex { regex, .. } => Naming::Regex(regex),
+            NamingRule::Like { .. } => Naming::Like,
+        }
+    }
+}
+
+impl<'a> From<&'a SurfaceConvention> for Naming<'a> {
+    fn from(spec: &'a SurfaceConvention) -> Self {
+        match spec {
+            SurfaceConvention::Named(name) => Naming::Named(name),
+            SurfaceConvention::Regex { regex } => Naming::Regex(regex),
+        }
+    }
+}
+
+pub(crate) const VIOLATING_CANDIDATES: [&str; 4] = [
+    "zzProbeStray",
+    "zz-probe-stray",
+    "ZZ_PROBE_STRAY",
+    "zz probe.stray",
+];
+
+pub(crate) fn violating_sample_for(spec: Naming<'_>, rule_name: &str) -> Result<String, GlobError> {
+    match spec {
+        Naming::Named(name) => convention(name)
+            .map(|one| one.violating.to_owned())
+            .ok_or_else(|| GlobError(format!("unknown naming convention \"{name}\""))),
+        Naming::Like => Ok("zzprobestray".to_owned()),
+        Naming::Regex(regex) => {
+            let matcher = JsRegex::new(regex)?;
+            VIOLATING_CANDIDATES
+                .iter()
+                .find(|candidate| !matcher.test(candidate))
+                .map(|found| (*found).to_owned())
+                .ok_or_else(|| {
+                    GlobError(format!(
+                        "naming rule \"{rule_name}\" states /{regex}/, which admits every name this compiler can think of. A convention nothing can violate is a rule that never reports."
+                    ))
+                })
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn name_for(glob: &str) -> String {
+        let captures: CaptureIndex = [("m".to_owned(), 1), ("s".to_owned(), 2)].into();
+        let values = ProbeValues::read("^(.*)/(.*)$", &captures, "alpha/be_ta", Filters::default());
+        values
+            .name_for(Some(&Globs::One(glob.to_owned())), "")
+            .unwrap()
+    }
+
+    #[test]
+    fn a_name_is_built_on_the_match_or_is_the_match() {
+        assert_eq!(name_for("find*"), "findZzProbe");
+        assert_eq!(name_for("use[A-Z]*"), "useAZzProbe");
+        assert_eq!(name_for("unwrap"), "unwrap");
+        assert_eq!(name_for("*_handler"), "zz_handler");
+        assert_eq!(name_for("{s}_*"), "be_ta_ZzProbe");
+        assert_eq!(name_for("{s|pascal}Root"), "BeTaRoot");
+        assert_eq!(name_for("{m}2"), "alpha2");
+    }
+}

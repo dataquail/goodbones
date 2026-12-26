@@ -40,10 +40,10 @@ fn stated_over<'r>(rules: PerFileRules<'r>, file: &str) -> Vec<(&'r str, &'r str
     for (rule, _) in rules_selecting(rules.imports, file) {
         found.push((rule.node.as_deref(), rule.name.as_str(), rule.to.is_empty()));
     }
-    for rule in member_rules_selecting(rules.members, file) {
+    for (rule, _) in member_rules_selecting(rules.members, file) {
         found.push((rule.node.as_deref(), rule.name.as_str(), false));
     }
-    for rule in surface_rules_selecting(rules.surface, file) {
+    for (rule, _) in surface_rules_selecting(rules.surface, file) {
         found.push((rule.node.as_deref(), rule.name.as_str(), false));
     }
     found

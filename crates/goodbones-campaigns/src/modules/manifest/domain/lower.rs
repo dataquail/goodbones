@@ -7,6 +7,7 @@ use goodbones_core::kernel::facts::{BindingKind, DeclarationKind};
 use goodbones_core::kernel::js_regex::JsRegex;
 use goodbones_core::kernel::ordering::compare_utf16;
 use goodbones_core::kernel::value::{Object, Value};
+use goodbones_core::modules::manifest::domain::filters::FilterTables;
 use goodbones_core::modules::manifest::domain::glob::{
     CaptureIndex, GlobOptions, anchored, glob_to_regex_source, literal_glob, prefixed,
 };
@@ -47,6 +48,7 @@ pub fn end_state_objective_id(family: &str) -> String {
 /// What the lowering is handed of the rest of the manifest and the host.
 pub struct LowerContext<'c> {
     pub aliases: &'c IndexMap<String, String>,
+    pub filters: Option<&'c FilterTables>,
     pub resolve: &'c ResolveConfig,
     pub scopes: &'c [ResolveScope],
     pub languages: &'c [ProbeLanguage],
@@ -94,6 +96,7 @@ pub fn lower_end_state(
         graph: None,
         limits: None,
         aliases: Some(aliases.clone()),
+        filters: context.filters.cloned(),
         tree: decoded,
     };
     lower_manifest(&manifest, context.scopes, context.languages, &[])

@@ -1,0 +1,9 @@
+resolve:
+  scopes:
+    - files: "^src/"
+      language: typescript
+
+tree:
+  src/{module}/:
+    layout: open
+    requires: [{ message: m, paths: ["{base|pascal}.md"] }]

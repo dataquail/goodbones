@@ -69,7 +69,7 @@ pub const GAPS: [(&str, &str); 9] = [
 
 /// Where the weaker form in the manifest answers otherwise than omni does: the case, omni's
 /// verdict on it, and what would close the gap.
-pub const DIVERGENCES: [(&str, &str); 4] = [
+pub const DIVERGENCES: [(&str, &str); 2] = [
     (
         "a login endpoint unit token without the coverage header",
         "login-logout-endpoint-unit-token: `header_mentions` needs a content predicate on a required sibling",
@@ -77,14 +77,6 @@ pub const DIVERGENCES: [(&str, &str); 4] = [
     (
         "a repository names a platform-infra Live by its re-exported name",
         "lives-only-at-composition-roots: `*Live` needs a glob in an `exports` rule's `symbols`",
-    ),
-    (
-        "root.rs declares a root not named for its subdomain",
-        "root-named-for-subdomain: `{subdomain|pascal}Root` needs a capture, case-converted, in a surface `match`",
-    ),
-    (
-        "a handler exports one function not named for its concept",
-        "one-handler-per-file: `{concept}_handler` needs a capture back-referenced in a surface `match`",
     ),
 ];
 

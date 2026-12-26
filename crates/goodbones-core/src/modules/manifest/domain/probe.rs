@@ -84,7 +84,7 @@ pub fn path_selected(
             Token::Question => out.push('z'),
             Token::DoubleStar => out.push_str(stem.unwrap_or("deep")),
             Token::Star => out.push_str(stem.unwrap_or("zz")),
-            Token::Capture(_) => {
+            Token::Capture(..) => {
                 let filled = PROBE_WORDS
                     .get(word % PROBE_WORDS.len())
                     .unwrap_or(&"alpha");

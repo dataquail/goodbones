@@ -48,6 +48,81 @@ captures in its `files` too.
 Captures are refused in `importedBy.allow`. See
 [Imports](/goodbones/architecture-rules/manifest/imports/#importedby).
 
+A capture may also stand in the names of a rule: `match`, `matchNot` and `allow` of
+[`surface`](/goodbones/architecture-rules/manifest/surface/) and
+[`members`](/goodbones/architecture-rules/manifest/members/), and the `regex` of a `convention`.
+
+## Filters
+
+`{name|filter}` is the captured value put through a filter. Below `src/{module}/`, for the folder
+`src/todo_item/`:
+
+```yaml
+surface:
+  - message: "A root is named for its module."
+    match: "*Root"
+    allow: "{module|pascal}Root" # TodoItemRoot
+```
+
+| Filter   | `todo_item` | `todo-item2` | `TodoItem`  | `HTTPServer`  |
+| -------- | ----------- | ------------ | ----------- | ------------- |
+| `pascal` | `TodoItem`  | `TodoItem2`  | `TodoItem`  | `HTTPServer`  |
+| `camel`  | `todoItem`  | `todoItem2`  | `todoItem`  | `httpServer`  |
+| `snake`  | `todo_item` | `todo_item2` | `todo_item` | `http_server` |
+| `kebab`  | `todo-item` | `todo-item2` | `todo-item` | `http-server` |
+| `lower`  | `todo_item` | `todo-item2` | `todoitem`  | `httpserver`  |
+| `upper`  | `TODO_ITEM` | `TODO-ITEM2` | `TODOITEM`  | `HTTPSERVER`  |
+
+- **`pascal` and `camel` part a name at `_` and `-`,** and keep the
+  other letters as they are written. `camel` lowers the first word, all of it where it is a run of capitals.
+- **`snake` and `kebab` also part it at a capital.** A run of capitals is one word.
+- **A digit begins no word:** `item2` stays `item2`.
+- A name that is in the case already does not change.
+
+### Tables
+
+What no case gives, a table does. `filters` is a top-level key, and a table's name is used as a case is:
+
+```yaml
+filters:
+  owner: { role: platform, permission: platform }
+tree:
+  "src/{module}/":
+    imports:
+      unrestricted: true
+      deny:
+        - message: "A schema is its owner's."
+          match: "schemas/**"
+          matchNot: "schemas/{module|owner}/**" # schemas/platform/** below src/role/
+```
+
+- **A value that the table does not name passes unchanged.**
+- Several values may stand for the same one.
+- An empty value is refused, and so is a table with the name of a case.
+
+### Where a filter is refused
+
+A filter works on a value that is captured already. It is refused where a pattern reads the name:
+
+- a key of the tree, and `files` in an entry of `requires`;
+- `importedBy.matchNot`;
+- the patterns of `graph`, which take no captures either.
+
+`{a|b}` is no choice between two names. Write a list of patterns.
+
+## What `except` leaves out
+
+`except` means the same wherever it is written: in `imports.deny`, the top-level `deny`, `exports`,
+`surface` and an entry of `requires`. It is held to the whole path of the file, or to a folder above it:
+
+| `except`                              | Leaves out                                        | And not            |
+| ------------------------------------- | ------------------------------------------------- | ------------------ |
+| `src/a.ts`                            | `src/a.ts`                                        | `src/a.tsx`        |
+| `src/gen`, `src/gen/` or `src/gen/**` | everything beneath `src/gen/`                     | `src/generated.ts` |
+| `src/gen*`                            | `src/generated.ts`, everything beneath `src/gen/` | `src/a/gen.ts`     |
+
+Below a key with a capture, it may refer to it: `src/{module}/{module|pascal}.ts`.
+
 ## Keys that overlap
 
 A sibling key without wildcards takes its files from one with them. Nothing reports what it took:

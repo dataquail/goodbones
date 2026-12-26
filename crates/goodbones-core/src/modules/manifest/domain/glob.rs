@@ -7,10 +7,15 @@
 //!   /**        "…or nothing": `a/**` matches `a` itself as well as `a/b/c`
 //!   {name}     a named capture of one segment where it appears in a tree key; elsewhere a
 //!              back-reference to the ancestor that declared it
+//!   {name|f}   such a back-reference, through a filter
 //!   [A-Z]      a character class, passed through as written
 //! ```
 
 use indexmap::IndexMap;
+
+use crate::kernel::js_regex::JsRegexError;
+use crate::modules::manifest::domain::filters::Filters;
+use crate::modules::manifest::domain::pattern::group_reference;
 
 /// Capture names to their group numbers, in the order declared.
 pub type CaptureIndex = IndexMap<String, usize>;
@@ -20,6 +25,12 @@ pub type CaptureIndex = IndexMap<String, usize>;
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 #[error("{0}")]
 pub struct GlobError(pub String);
+
+impl From<JsRegexError> for GlobError {
+    fn from(error: JsRegexError) -> Self {
+        Self(error.to_string())
+    }
+}
 
 /// What one glob compiled to.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -95,7 +106,8 @@ impl GlobOptions {
 pub(crate) enum Token {
     Literal(char),
     Class(String),
-    Capture(String),
+    /// The name, and the filter it goes through.
+    Capture(String, Option<String>),
     DoubleStar,
     Star,
     Question,
@@ -121,15 +133,32 @@ fn class_at(chars: &[char], at: usize) -> Option<usize> {
     close(at + 1)
 }
 
-fn capture_at(chars: &[char], at: usize) -> Option<usize> {
-    if chars.get(at) != Some(&'{') || !chars.get(at + 1).is_some_and(char::is_ascii_alphabetic) {
+/// The end of a word at `at`: a letter, then letters and digits.
+fn word_at(chars: &[char], at: usize) -> Option<usize> {
+    if !chars.get(at).is_some_and(char::is_ascii_alphabetic) {
         return None;
     }
-    let mut end = at + 2;
+    let mut end = at + 1;
     while chars.get(end).is_some_and(char::is_ascii_alphanumeric) {
         end += 1;
     }
-    (chars.get(end) == Some(&'}')).then_some(end + 1)
+    Some(end)
+}
+
+/// The ends of the name, and of the filter, of a capture written at `at`.
+fn capture_at(chars: &[char], at: usize) -> Option<(usize, Option<usize>)> {
+    if chars.get(at) != Some(&'{') {
+        return None;
+    }
+    let name = word_at(chars, at + 1)?;
+    match chars.get(name) {
+        Some('}') => Some((name, None)),
+        Some('|') => {
+            let filter = word_at(chars, name + 1)?;
+            (chars.get(filter) == Some(&'}')).then_some((name, Some(filter)))
+        }
+        _ => None,
+    }
 }
 
 pub(crate) fn tokens(glob: &str) -> Vec<Token> {
@@ -145,9 +174,12 @@ pub(crate) fn tokens(glob: &str) -> Vec<Token> {
         if let Some(end) = class_at(&chars, at) {
             out.push(Token::Class(text(at, end)));
             at = end;
-        } else if let Some(end) = capture_at(&chars, at) {
-            out.push(Token::Capture(text(at + 1, end - 1)));
-            at = end;
+        } else if let Some((name, filter)) = capture_at(&chars, at) {
+            out.push(Token::Capture(
+                text(at + 1, name),
+                filter.map(|end| text(name + 1, end)),
+            ));
+            at = filter.unwrap_or(name) + 1;
         } else if one == '*' && chars.get(at + 1) == Some(&'*') {
             out.push(Token::DoubleStar);
             at += 2;
@@ -170,7 +202,7 @@ pub fn captures_in(glob: &str) -> Vec<String> {
     tokens(glob)
         .into_iter()
         .filter_map(|token| match token {
-            Token::Capture(name) => Some(name),
+            Token::Capture(name, _) => Some(name),
             Token::Literal(_)
             | Token::Class(_)
             | Token::DoubleStar
@@ -178,6 +210,20 @@ pub fn captures_in(glob: &str) -> Vec<String> {
             | Token::Question => None,
         })
         .collect()
+}
+
+/// Whether a glob puts a capture through a filter.
+pub fn names_a_filter(glob: &str) -> bool {
+    tokens(glob)
+        .iter()
+        .any(|token| matches!(token, Token::Capture(_, Some(_))))
+}
+
+/// The sentence for a filter where a pattern reads a name, and does not write one.
+pub fn no_filter_here(glob: &str) -> String {
+    format!(
+        "\"{glob}\" puts a capture through a filter, and it reads the name: a pattern cannot undo a filter. Capture the name as it is, and filter it where a rule refers to it."
+    )
 }
 
 /// A path as a glob that matches it and nothing else: each character a glob gives a meaning stands
@@ -206,12 +252,53 @@ fn escape_literal(one: char, out: &mut String) {
     out.push(one);
 }
 
-/// Compiles one glob to a JavaScript regex source. A `{name}` the glob refers to that no
-/// ancestor declared is a sentence the TypeScript engine throws.
+/// What an `except` leaves out: the path it names, or the folder and what is beneath it, and never
+/// what only begins as it does.
+pub fn excepting(
+    glob: &str,
+    captures: &CaptureIndex,
+    filters: Filters<'_>,
+) -> Result<String, GlobError> {
+    let path = glob.strip_suffix('/').unwrap_or(glob);
+    if path.is_empty() {
+        return Err(GlobError(
+            "an `except` names no path. Leave it out, or name what the rule is not about."
+                .to_owned(),
+        ));
+    }
+    let source = referring_source(path, captures, filters)?;
+    Ok(if source.ends_with("/.*)?") {
+        anchored(&source)
+    } else {
+        anchored(&format!("{source}(?:/.*)?"))
+    })
+}
+
+/// A glob that refers to captures, through the filters it may name.
+pub fn referring_source(
+    glob: &str,
+    captures: &CaptureIndex,
+    filters: Filters<'_>,
+) -> Result<String, GlobError> {
+    let options = GlobOptions::referring(1);
+    Ok(compile_glob(glob, captures, options, Some(filters))?.source)
+}
+
+/// Compiles one glob that takes no filter to a JavaScript regex source. A `{name}` the glob refers
+/// to that no ancestor declared is a sentence the TypeScript engine throws.
 pub fn glob_to_regex_source(
     glob: &str,
     captures: &CaptureIndex,
     options: GlobOptions,
+) -> Result<GlobCompilation, GlobError> {
+    compile_glob(glob, captures, options, None)
+}
+
+fn compile_glob(
+    glob: &str,
+    captures: &CaptureIndex,
+    options: GlobOptions,
+    filters: Option<Filters<'_>>,
 ) -> Result<GlobCompilation, GlobError> {
     let mut declared = captures.clone();
     let mut wildcards = Vec::new();
@@ -239,25 +326,48 @@ pub fn glob_to_regex_source(
             Token::Star => out.push_str("[^/]*"),
             Token::Question => out.push_str("[^/]"),
             Token::Class(class) => out.push_str(&class),
-            Token::Capture(name) => {
+            Token::Capture(_, Some(_)) if options.declaring => {
+                return Err(GlobError(no_filter_here(glob)));
+            }
+            Token::Capture(name, filter) => {
                 if options.declaring && !declared.contains_key(&name) {
                     declared.insert(name, group);
                     out.push_str("([^/]+)");
                     group += 1;
                 } else {
                     let Some(index) = declared.get(&name) else {
+                        let hint = if filter.is_some() {
+                            ". For one of several names, write a list of patterns"
+                        } else {
+                            ""
+                        };
                         return Err(GlobError(format!(
-                            "pattern \"{glob}\" references {{{name}}}, which no ancestor path declares"
+                            "pattern \"{glob}\" references {{{name}}}, which no ancestor path declares{hint}"
                         )));
                     };
+                    let filter = match (&filter, filters) {
+                        (None, _) => None,
+                        (Some(filter), Some(filters)) => Some(
+                            filters
+                                .lowered(filter)
+                                .map_err(|why| GlobError(format!("pattern \"{glob}\": {why}.")))?,
+                        ),
+                        (Some(filter), None) => {
+                            return Err(GlobError(format!(
+                                "pattern \"{glob}\" puts {{{name}}} through `{filter}`, and no filter can stand there."
+                            )));
+                        }
+                    };
                     match options.back_reference {
-                        BackReference::Filled => out.push('$'),
+                        BackReference::Filled => {
+                            out.push_str(&group_reference(*index, filter.as_deref()));
+                        }
                         // In a group, so that a digit after it is not read as part of the number.
-                        BackReference::Matched => out.push_str("(?:\\"),
-                    }
-                    out.push_str(&index.to_string());
-                    if options.back_reference == BackReference::Matched {
-                        out.push(')');
+                        BackReference::Matched => {
+                            out.push_str("(?:\\");
+                            out.push_str(&index.to_string());
+                            out.push(')');
+                        }
                     }
                 }
             }

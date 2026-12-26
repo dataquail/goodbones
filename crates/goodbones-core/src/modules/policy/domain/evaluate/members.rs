@@ -4,13 +4,17 @@
 use crate::kernel::facts::MemberSite;
 use crate::kernel::violation::{Violation, ViolationKind};
 use crate::modules::policy::domain::members::{CompiledMemberRule, reports_site};
+use crate::modules::policy::domain::patterns::Captures;
 
 /// The violations of one site, against the rules already selected for its file, in rule order.
-pub fn evaluate_member_site(selected: &[&CompiledMemberRule], site: &MemberSite) -> Vec<Violation> {
+pub fn evaluate_member_site(
+    selected: &[(&CompiledMemberRule, Captures)],
+    site: &MemberSite,
+) -> Vec<Violation> {
     selected
         .iter()
-        .filter(|rule| reports_site(rule, site))
-        .map(|rule| Violation {
+        .filter(|(rule, captures)| reports_site(rule, captures, site))
+        .map(|(rule, _)| Violation {
             kind: ViolationKind::Member,
             rule_name: rule.name.clone(),
             message: rule.message.clone(),

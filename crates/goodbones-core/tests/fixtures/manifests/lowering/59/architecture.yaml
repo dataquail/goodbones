@@ -1,0 +1,12 @@
+resolve:
+  scopes:
+    - files: "^src/"
+      language: typescript
+
+tree:
+  "src/{a}-{b}-{c}-{d}-{e}/":
+    layout: open
+    children:
+      "{f}-{g}-{h}-{i}-{j}/":
+        layout: open
+        surface: [{ message: the tenth, match: "{j}0", allow: "{a}0{j|upper}" }]

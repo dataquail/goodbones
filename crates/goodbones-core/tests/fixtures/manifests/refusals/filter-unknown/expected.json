@@ -1,0 +1,4 @@
+{
+  "error": "pattern \"{module|title}Root\": `title` is no filter: there are pascal, camel, snake, kebab, lower, upper, and the tables under `filters`. For one of several names, write a list of patterns.",
+  "thrown": "Error"
+}

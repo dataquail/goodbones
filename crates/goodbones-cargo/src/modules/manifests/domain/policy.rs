@@ -7,7 +7,7 @@ use goodbones_core::kernel::manifest_path::ManifestPath;
 use goodbones_core::modules::manifest::domain::glob::CaptureIndex;
 use goodbones_core::modules::manifest::domain::rules::StatedId;
 use goodbones_core::modules::policy::domain::patterns::{
-    any_matches, first_from_match, matches_any,
+    Pattern, any_matches, first_from_match, matches_source,
 };
 use indexmap::IndexMap;
 
@@ -64,7 +64,7 @@ impl CargoPolicy {
 pub struct Selector {
     pub from: JsRegex,
     /// The nodes beneath it that state their own.
-    pub from_not: Vec<JsRegex>,
+    pub from_not: Vec<Pattern>,
     pub captures: CaptureIndex,
     /// A folder the node selects, its wildcards filled in: where its probe's crate sits.
     pub probe: String,
@@ -103,7 +103,7 @@ pub struct NamePattern {
 
 impl NamePattern {
     pub fn matches(&self, captures: &Captures, name: &str) -> bool {
-        matches_any(std::slice::from_ref(&self.source), captures, name)
+        matches_source(&self.source, captures, name)
     }
 
     pub fn is_glob(&self) -> bool {

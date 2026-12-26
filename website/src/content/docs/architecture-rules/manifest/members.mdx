@@ -39,6 +39,10 @@ type UserRepositoryShape = {
 | `allow`    | Names that are fine. Anything matched and not allowed is a violation.                             |
 | `probe`    | `{ source, name }`. Required for some values of `match`. See [Authored probes](#authored-probes). |
 
+`in`, `match`, `matchNot` and `allow` may use the
+[captures](/goodbones/architecture-rules/manifest/patterns/#captures) of the node's path:
+`in: "{module|pascal}Repository"`.
+
 Written on a folder, a rule covers the subtree. `declares: [class]` reaches an adapter
 class rather than the port type it implements.
 
@@ -86,9 +90,9 @@ and `impl` items as its members.
 
 ## Authored probes
 
-A rule whose `match` lists whole names (`[readFile]`), or starts with a suffix pattern (`"*File"`),
-needs one: the [generated probe](/goodbones/architecture-rules/enforcement/probes/#what-a-probe-cant-check)
-is a name made from the first pattern, and only a pattern ending in `*` matches it.
+The [generated probe](/goodbones/architecture-rules/enforcement/probes/#what-a-probe-cant-check) is a name
+that the first pattern of `match` selects. A rule that lets that name through, by `matchNot` or `allow`,
+needs an authored one.
 
 An authored `probe` proves the rule reads your code's shape: `source` is parsed at load and
 the rule must report `name`, or the policy fails to load.

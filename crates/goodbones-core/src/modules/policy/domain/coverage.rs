@@ -15,7 +15,7 @@ use crate::modules::policy::domain::coverage_family::CoverageFamily;
 use crate::modules::policy::domain::graph::CompiledGraph;
 use crate::modules::policy::domain::imports::CompiledImportRule;
 use crate::modules::policy::domain::members::CompiledMemberRule;
-use crate::modules::policy::domain::patterns::{any_matches, first_from_match};
+use crate::modules::policy::domain::patterns::{Pattern, any_matches, first_from_match};
 use crate::modules::policy::domain::report::{Residue, SnapshotVacancy};
 use crate::modules::policy::domain::structure::CompiledStructure;
 use crate::modules::policy::domain::surface::CompiledSurfaceRule;
@@ -100,7 +100,7 @@ fn dirname_of(file: &str) -> &str {
     file.rfind('/').and_then(|at| file.get(..at)).unwrap_or("")
 }
 
-fn selects(from: &[JsRegex], from_not: &[JsRegex], file: &str) -> bool {
+fn selects(from: &[JsRegex], from_not: &[Pattern], file: &str) -> bool {
     first_from_match(from, from_not, file).is_some()
 }
 

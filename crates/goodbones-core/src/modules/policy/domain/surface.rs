@@ -4,15 +4,17 @@ use crate::kernel::errors::PatternInvalid;
 use crate::kernel::facts::{BindingKind, DeclarationKind, ExportSite};
 use crate::kernel::js_regex::JsRegex;
 use crate::modules::manifest::domain::rules::{PatternList, SurfaceProbe, SurfaceRule};
-use crate::modules::policy::domain::patterns::{any_matches, compile_patterns, first_from_match};
+use crate::modules::policy::domain::patterns::{
+    Captures, Pattern, compile_filled, compile_patterns, first_from_match, matches_any,
+};
 use crate::ports::FactExtractor;
 
 /// The one demand a rule makes of the sites it governs.
 #[derive(Debug, Clone)]
 pub enum Demand {
     Forbid,
-    Allow(Vec<JsRegex>),
-    Convention(JsRegex),
+    Allow(Vec<Pattern>),
+    Convention(Pattern),
     Count { min: f64, max: f64 },
 }
 
@@ -25,26 +27,26 @@ pub struct CompiledSurfaceRule {
     pub node: Option<String>,
     pub message: String,
     pub from: Vec<JsRegex>,
-    pub from_not: Vec<JsRegex>,
+    pub from_not: Vec<Pattern>,
     pub kinds: Option<Vec<BindingKind>>,
     pub declares: Option<Vec<DeclarationKind>>,
     pub reexport: Option<bool>,
-    pub match_: Vec<JsRegex>,
-    pub match_not: Vec<JsRegex>,
+    pub match_: Vec<Pattern>,
+    pub match_not: Vec<Pattern>,
     pub demand: Demand,
     pub probe: SurfaceProbe,
 }
 
 fn demand_of(rule: &SurfaceRule) -> Result<Demand, PatternInvalid> {
     if let Some(allow) = &rule.allow {
-        return Ok(Demand::Allow(compile_patterns(
+        return Ok(Demand::Allow(compile_filled(
             &rule.name,
             "allow",
             Some(allow),
         )?));
     }
     if let Some(convention) = &rule.convention {
-        let compiled = compile_patterns(
+        let compiled = compile_filled(
             &rule.name,
             "convention",
             Some(&PatternList::One(convention.clone())),
@@ -65,9 +67,9 @@ fn demand_of(rule: &SurfaceRule) -> Result<Demand, PatternInvalid> {
 
 pub fn compile_surface_rule(rule: &SurfaceRule) -> Result<CompiledSurfaceRule, PatternInvalid> {
     let from = compile_patterns(&rule.name, "from", Some(&rule.from))?;
-    let from_not = compile_patterns(&rule.name, "fromNot", rule.from_not.as_ref())?;
-    let match_ = compile_patterns(&rule.name, "match", rule.match_.as_ref())?;
-    let match_not = compile_patterns(&rule.name, "matchNot", rule.match_not.as_ref())?;
+    let from_not = compile_filled(&rule.name, "fromNot", rule.from_not.as_ref())?;
+    let match_ = compile_filled(&rule.name, "match", rule.match_.as_ref())?;
+    let match_not = compile_filled(&rule.name, "matchNot", rule.match_not.as_ref())?;
     Ok(CompiledSurfaceRule {
         name: rule.name.clone(),
         place: rule.place.clone().unwrap_or_else(|| rule.name.clone()),
@@ -91,7 +93,8 @@ pub fn compile_surface_rules(
     rules.iter().map(compile_surface_rule).collect()
 }
 
-pub fn governs(rule: &CompiledSurfaceRule, site: &ExportSite) -> bool {
+/// Whether the rule speaks of this site, in a file it selects by these captures.
+pub fn governs(rule: &CompiledSurfaceRule, captures: &[Option<String>], site: &ExportSite) -> bool {
     if rule
         .kinds
         .as_ref()
@@ -112,19 +115,30 @@ pub fn governs(rule: &CompiledSurfaceRule, site: &ExportSite) -> bool {
     {
         return false;
     }
-    if !rule.match_.is_empty() && !any_matches(&rule.match_, &site.name) {
+    if !rule.match_.is_empty() && !matches_any(&rule.match_, captures, &site.name) {
         return false;
     }
-    rule.match_not.is_empty() || !any_matches(&rule.match_not, &site.name)
+    rule.match_not.is_empty() || !matches_any(&rule.match_not, captures, &site.name)
 }
 
 /// Whether the rule reports anything over one file's sites.
-pub fn reports_sites(rule: &CompiledSurfaceRule, sites: &[ExportSite]) -> bool {
-    let spoken: Vec<&ExportSite> = sites.iter().filter(|site| governs(rule, site)).collect();
+pub fn reports_sites(
+    rule: &CompiledSurfaceRule,
+    captures: &[Option<String>],
+    sites: &[ExportSite],
+) -> bool {
+    let spoken: Vec<&ExportSite> = sites
+        .iter()
+        .filter(|site| governs(rule, captures, site))
+        .collect();
     match &rule.demand {
         Demand::Forbid => !spoken.is_empty(),
-        Demand::Allow(allow) => spoken.iter().any(|site| !any_matches(allow, &site.name)),
-        Demand::Convention(convention) => spoken.iter().any(|site| !convention.test(&site.name)),
+        Demand::Allow(allow) => spoken
+            .iter()
+            .any(|site| !matches_any(allow, captures, &site.name)),
+        Demand::Convention(convention) => spoken
+            .iter()
+            .any(|site| !convention.matches(captures, &site.name)),
         Demand::Count { min, max } => {
             let count = spoken.len() as f64;
             count < *min || count > *max
@@ -139,9 +153,10 @@ pub fn surface_rules_failing_their_probe<'r>(
     rules
         .iter()
         .filter(|rule| {
-            if first_from_match(&rule.from, &rule.from_not, &rule.probe.from).is_none() {
+            let Some(captures) = first_from_match(&rule.from, &rule.from_not, &rule.probe.from)
+            else {
                 return true;
-            }
+            };
             let sites: Vec<ExportSite> = match &rule.probe.source {
                 None => rule
                     .probe
@@ -158,7 +173,7 @@ pub fn surface_rules_failing_their_probe<'r>(
                     .collect(),
                 Some(source) => extractor.facts_of(&rule.probe.from, source).export_sites,
             };
-            !reports_sites(rule, &sites)
+            !reports_sites(rule, &captures, &sites)
         })
         .collect()
 }
@@ -166,9 +181,11 @@ pub fn surface_rules_failing_their_probe<'r>(
 pub fn surface_rules_selecting<'r>(
     rules: &'r [CompiledSurfaceRule],
     file: &str,
-) -> Vec<&'r CompiledSurfaceRule> {
+) -> Vec<(&'r CompiledSurfaceRule, Captures)> {
     rules
         .iter()
-        .filter(|rule| first_from_match(&rule.from, &rule.from_not, file).is_some())
+        .filter_map(|rule| {
+            first_from_match(&rule.from, &rule.from_not, file).map(|captures| (rule, captures))
+        })
         .collect()
 }

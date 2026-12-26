@@ -1,0 +1,50 @@
+resolve:
+  scopes:
+    - files: "^src/"
+      language: typescript
+
+aliases: { "@": src }
+filters: { owner: { role: platform, "a,b": "x=y" } }
+deny:
+  - { message: a file and not what begins as it, match: "lib/**", except: ["@/main.ts", "src/gen/", "src/old/**"] }
+exports:
+  - { name: named, message: m, module: "lib/**", symbols: [x], except: "src/main.ts" }
+tree:
+  src/:
+    layout: open
+    children:
+      "{module}/":
+        layout: open
+        imports:
+          unrestricted: true
+          deny:
+            - message: The owner's alone.
+              match: "schemas/{module|owner}/{module|kebab}/**"
+              matchNot: "schemas/{module|upper}/**"
+              except: "src/{module}/{module|pascal}.ts"
+        importedBy: { message: Take the barrel., allow: "src/main.ts", matchNot: ["{module}.ts", "index.ts"] }
+        members:
+          - { message: exact, subject: calls, match: "{module|camel}Reset" }
+          - message: in a holder
+            subject: members
+            in: "{module|pascal}Port"
+            match: "find*"
+            matchNot: "find{module|pascal}"
+            allow: "find_{module|snake}"
+        children:
+          "{part}/":
+            layout: open
+            surface:
+              - { message: a root, match: "{part|pascal}Root", count: { min: 1 } }
+              - { message: one at most, match: "*_{part}", count: { max: 1 } }
+              - { message: named for its part, match: "*_handler", allow: "{part}_handler" }
+              - message: a grant
+                convention: { regex: '^{module}(_[a-z]{2,3})*_{part|lower}[{x}]?\{y\}$' }
+                except: ["src/{module}/{part}/{part}_*.ts", "src/legacy"]
+            requires:
+              - message: in any order
+                files: ["{a}_{b}.ts", "{b}-{a}.ts"]
+                except: "src/{module}/{part}/{b|snake}_{a}.ts"
+                paths: ["docs/{module|owner}/{a|kebab}.md"]
+            children:
+              "index.ts": { requires: ["{part|pascal}.md"], requiresNot: ["{part}.ts"] }

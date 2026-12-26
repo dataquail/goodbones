@@ -1,0 +1,244 @@
+//! A lowered pattern that may name what another pattern captured: `$n` is group `n`, up to 9, and
+//! `${n}` any group, which `${n|filter}` puts through a filter. An escaped `$`, and one in a class,
+//! is a character.
+
+use std::cell::RefCell;
+use std::collections::HashMap;
+
+use crate::kernel::js_regex::{JsRegex, JsRegexError};
+use crate::modules::manifest::domain::filters::apply;
+
+/// What a pattern captured: group 0 is all of it.
+pub type Captures = Vec<Option<String>>;
+
+/// Group `n` as a lowered pattern writes it.
+pub fn group_reference(group: usize, filter: Option<&str>) -> String {
+    match filter {
+        Some(filter) => format!("${{{group}|{filter}}}"),
+        None if group > 9 => format!("${{{group}}}"),
+        None => format!("${group}"),
+    }
+}
+
+/// One piece of a pattern.
+enum Piece<'p> {
+    Text(&'p str),
+    Group {
+        written: &'p str,
+        group: usize,
+        filter: Option<&'p str>,
+    },
+}
+
+/// The length of a class that opens at the start of `text`, or of all of it where none closes.
+pub fn class_length(text: &str) -> usize {
+    let mut is_escaped = false;
+    for (at, one) in text.char_indices().skip(1) {
+        match one {
+            _ if is_escaped => is_escaped = false,
+            '\\' => is_escaped = true,
+            ']' => return at + 1,
+            _ => {}
+        }
+    }
+    text.len()
+}
+
+/// The group that `text`, which begins with a `$`, refers to, and how long that is.
+fn reference_at(text: &str) -> Option<(usize, usize, Option<&str>)> {
+    let rest = text.strip_prefix('$')?;
+    if let Some(digit) = rest.chars().next().and_then(|one| one.to_digit(10)) {
+        return (digit > 0).then_some((2, digit as usize, None));
+    }
+    let (inside, _) = rest.strip_prefix('{')?.split_once('}')?;
+    let (group, filter) = match inside.split_once('|') {
+        Some((group, filter)) => (group, Some(filter)),
+        None => (inside, None),
+    };
+    Some((inside.len() + 3, group.parse().ok()?, filter))
+}
+
+fn pieces(source: &str) -> Vec<Piece<'_>> {
+    let mut out = Vec::new();
+    let mut from = 0;
+    let mut at = 0;
+    while let Some(rest) = source.get(at..).filter(|rest| !rest.is_empty()) {
+        let first = rest.chars().next().unwrap_or_default();
+        let taken = match first {
+            '\\' => 1 + rest.chars().nth(1).map_or(0, char::len_utf8),
+            '[' => class_length(rest),
+            '$' => {
+                if let Some((length, group, filter)) = reference_at(rest) {
+                    out.push(Piece::Text(source.get(from..at).unwrap_or_default()));
+                    out.push(Piece::Group {
+                        written: rest.get(..length).unwrap_or_default(),
+                        group,
+                        filter,
+                    });
+                    from = at + length;
+                    length
+                } else {
+                    1
+                }
+            }
+            _ => first.len_utf8(),
+        };
+        at += taken;
+    }
+    out.push(Piece::Text(source.get(from..).unwrap_or_default()));
+    out
+}
+
+/// A capture is data, not pattern syntax: every metacharacter in it is escaped.
+fn escape_capture(capture: &str, out: &mut String) {
+    for one in capture.chars() {
+        if ".*+?^${}()|[]\\".contains(one) {
+            out.push('\\');
+        }
+        out.push(one);
+    }
+}
+
+fn filled(source: &str, value: &dyn Fn(usize) -> Option<String>) -> String {
+    let mut out = String::new();
+    for piece in pieces(source) {
+        match piece {
+            Piece::Text(text) => out.push_str(text),
+            Piece::Group {
+                written,
+                group,
+                filter,
+            } => match value(group) {
+                Some(value) => {
+                    let value = filter.map_or_else(|| value.clone(), |one| apply(one, &value));
+                    escape_capture(&value, &mut out);
+                }
+                None => out.push_str(written),
+            },
+        }
+    }
+    out
+}
+
+/// The pattern with what was captured in it. A group that holds nothing stays as it is written.
+pub fn substitute(source: &str, captures: &[Option<String>]) -> String {
+    filled(source, &|group| captures.get(group).cloned().flatten())
+}
+
+/// The pattern with a letter for each group, which compiles where the pattern will.
+pub fn placeholder(source: &str) -> String {
+    filled(source, &|_| Some("x".to_owned()))
+}
+
+thread_local! {
+    /// Filled patterns, compiled once for each source. One that does not compile is `None`.
+    static FILLED: RefCell<HashMap<String, Option<JsRegex>>> = RefCell::new(HashMap::new());
+}
+
+/// Whether a pattern, filled, matches `value`. The cache is skipped, never panicked on, if it is
+/// somehow already borrowed.
+pub fn matches_source(source: &str, captures: &[Option<String>], value: &str) -> bool {
+    let source = substitute(source, captures);
+    FILLED.with(|cache| match cache.try_borrow_mut() {
+        Ok(mut cache) => cache
+            .entry(source)
+            .or_insert_with_key(|key| JsRegex::new(key).ok())
+            .as_ref()
+            .is_some_and(|compiled| compiled.test(value)),
+        Err(_) => JsRegex::new(&source).is_ok_and(|compiled| compiled.test(value)),
+    })
+}
+
+/// A lowered pattern: compiled at load where it names no group, and for each value of its groups
+/// where it does.
+#[derive(Debug, Clone)]
+pub struct Pattern {
+    source: String,
+    compiled: Option<JsRegex>,
+}
+
+impl Pattern {
+    pub fn new(source: &str) -> Result<Self, JsRegexError> {
+        let names_a_group = pieces(source)
+            .iter()
+            .any(|one| matches!(one, Piece::Group { .. }));
+        let compiled = if names_a_group {
+            JsRegex::new(&placeholder(source))?;
+            None
+        } else {
+            Some(JsRegex::new(source)?)
+        };
+        Ok(Self {
+            source: source.to_owned(),
+            compiled,
+        })
+    }
+
+    pub fn source(&self) -> &str {
+        &self.source
+    }
+
+    pub fn matches(&self, captures: &[Option<String>], value: &str) -> bool {
+        match &self.compiled {
+            Some(compiled) => compiled.test(value),
+            None => matches_source(&self.source, captures, value),
+        }
+    }
+}
+
+impl From<JsRegex> for Pattern {
+    fn from(compiled: JsRegex) -> Self {
+        Self {
+            source: compiled.source().to_owned(),
+            compiled: Some(compiled),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn held(values: &[&str]) -> Captures {
+        std::iter::once("")
+            .chain(values.iter().copied())
+            .map(|one| Some(one.to_owned()))
+            .collect()
+    }
+
+    #[test]
+    fn fills_groups_and_leaves_the_rest() {
+        let captures = held(&["a.b", "todo_item"]);
+        for (source, expected) in [
+            ("^$1/x$", "^a\\.b/x$"),
+            ("$12", "a\\.b2"),
+            ("${2|pascal}Root$", "TodoItemRoot$"),
+            ("${2|todo_item=x}", "x"),
+            ("$3|$0|$", "$3|$0|$"),
+            ("\\$1[$1][^\\]$1]", "\\$1[$1][^\\]$1]"),
+            ("\\\\$1", "\\\\a\\.b"),
+            ("[$1", "[$1"),
+            ("é$1é", "éa\\.bé"),
+        ] {
+            assert_eq!(substitute(source, &captures), expected, "{source}");
+        }
+    }
+
+    #[test]
+    fn a_group_past_the_ninth() {
+        let captures = held(&["a", "b", "c", "d", "e", "f", "g", "h", "i", "j"]);
+        assert_eq!(group_reference(10, None), "${10}");
+        assert_eq!(substitute("${10}$10", &captures), "ja0");
+    }
+
+    #[test]
+    fn is_compiled_at_load_or_filled() {
+        let fixed = Pattern::new("^\\$1$").unwrap();
+        assert!(fixed.compiled.is_some() && fixed.matches(&[], "$1"));
+        let filled = Pattern::new("^${1|upper}$").unwrap();
+        assert!(filled.matches(&held(&["ab"]), "AB"));
+        assert!(!filled.matches(&held(&["ab"]), "ab"));
+        assert!(Pattern::new("($1").is_err());
+        assert!(Pattern::new("(").is_err());
+    }
+}

@@ -229,8 +229,8 @@ tree:
                     surface:
                       - id: root-named-for-subdomain
                         message: "root.rs declares the subdomain's root, `<Subdomain>Root`."
-                        declares: [class]
-                        match: "*Root"
+                        declares: [class, enum, type]
+                        match: "{subdomain|pascal}Root"
                         count: { min: 1 }
                   "root_ops.rs":
                     use: domain-code
@@ -357,12 +357,16 @@ tree:
                         requires: ["{base}_test.rs"]
                         imports: { use: handler-imports }
                         surface: &one-handler
-                          - message: "[one-handler-per-file] A handler file exports one function, `<concept>_handler`."
+                          - id: one-handler-per-file
+                            message: &one-handler-says "A handler file exports one handler, `<concept>_handler`."
                             declares: [function]
+                            match: "*_handler"
                             count: { min: 1, max: 1 }
-                          - message: "[one-handler-per-file] A handler file exports one function, `<concept>_handler`: `{name}` is not."
+                          - id: one-handler-per-file
+                            message: *one-handler-says
                             declares: [function]
-                            matchNot: "*_handler"
+                            match: "*_handler"
+                            allow: "{concept}_handler"
                       "handler_test.rs": {}
               "queries/":
                 message: "[application-queries] queries/ is one folder per query."
@@ -754,11 +758,8 @@ tree:
                     declares: [function, class, variable, type, interface, enum]
                   - message: "[exports-declare-grants-only] An exports crate declares only grant modules, `<module>[_<peer>]_access_(queries|commands|domain_events|errors)`: `{name}` is not one."
                     declares: [other]
-                    matchNot:
-                      - "*_access_queries"
-                      - "*_access_commands"
-                      - "*_access_domain_events"
-                      - "*_access_errors"
+                    convention:
+                      regex: "^{module}(_[a-z]+)*_access_(queries|commands|domain_events|errors)$"
 
       "module/":
         message: *module-crate

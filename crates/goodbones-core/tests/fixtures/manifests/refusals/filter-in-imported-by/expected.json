@@ -1,0 +1,4 @@
+{
+  "error": "pattern \"{module|pascal}.ts\" puts {module} through `pascal`, and no filter can stand there.",
+  "thrown": "Error"
+}

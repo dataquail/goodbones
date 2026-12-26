@@ -37,7 +37,7 @@ use crate::modules::policy::domain::imports::{
 use crate::modules::policy::domain::members::{
     CompiledMemberRule, compile_member_rules, member_rules_failing_their_probe,
 };
-use crate::modules::policy::domain::patterns::{any_matches, compile_patterns};
+use crate::modules::policy::domain::patterns::{Pattern, compile_patterns, first_from_match};
 use crate::modules::policy::domain::structure::{
     CompiledStructure, compile_structure, structure_rules_failing_their_probe,
 };
@@ -593,10 +593,10 @@ impl<'a> LoadedPolicy<'a> {
     pub fn kind_refusals_over(&self, files: &[String]) -> Vec<KindRefusal> {
         let capabilities = self.capabilities();
         let mut refusals = Vec::new();
-        let selected = |from: &[JsRegex], from_not: &[JsRegex]| -> Vec<&String> {
+        let selected = |from: &[JsRegex], from_not: &[Pattern]| -> Vec<&String> {
             files
                 .iter()
-                .filter(|file| any_matches(from, file) && !any_matches(from_not, file))
+                .filter(|file| first_from_match(from, from_not, file).is_some())
                 .collect()
         };
         for (rule, compiled) in self.lowered.exports.iter().zip(&self.export_rules) {

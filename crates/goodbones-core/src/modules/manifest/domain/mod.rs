@@ -2,12 +2,15 @@
 
 pub mod expand;
 pub mod file_names;
+pub mod filters;
 pub mod glob;
 pub mod infer;
 pub mod json_schema;
 pub mod lower;
 pub mod manifest;
+pub mod pattern;
 pub mod probe;
+pub mod probe_names;
 pub mod requires;
 pub mod rules;
 pub mod schema;

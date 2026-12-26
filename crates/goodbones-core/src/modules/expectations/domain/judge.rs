@@ -17,7 +17,7 @@ use crate::modules::policy::domain::graph::{
     CompiledGraph, evaluate_cycles, evaluate_orphans, evaluate_reach, graph_of,
 };
 use crate::modules::policy::domain::imports::{CompiledImportRule, reports, rules_selecting};
-use crate::modules::policy::domain::patterns::any_matches;
+use crate::modules::policy::domain::patterns::{Pattern, any_matches, is_excepted, matches_any};
 use crate::ports::{ModuleResolver, ResolvedTarget};
 
 /// What the rules said.
@@ -56,7 +56,7 @@ impl Judgement {
 fn has_a_say(rule: &CompiledImportRule, file: &str, target: &ResolvedTarget) -> bool {
     match rule.from.iter().find_map(|one| one.exec(file)) {
         Some(captures) if rule.from.iter().any(|one| selects_every_file(one.source())) => {
-            any_matches(&rule.from_not, file) && reports(rule, &captures, target)
+            matches_any(&rule.from_not, &captures, file) && reports(rule, &captures, target)
         }
         found => found.is_some(),
     }
@@ -64,9 +64,9 @@ fn has_a_say(rule: &CompiledImportRule, file: &str, target: &ResolvedTarget) -> 
 
 /// Whether an export rule names a file: it is among those the rule is about, and they are not all
 /// files, or it is one of the exceptions to a rule about all of them.
-fn names(from: &[JsRegex], from_not: &[JsRegex], file: &str) -> bool {
+fn names(from: &[JsRegex], from_not: &[Pattern], file: &str) -> bool {
     if from.iter().any(|one| selects_every_file(one.source())) {
-        any_matches(from_not, file)
+        is_excepted(from, from_not, file)
     } else {
         any_matches(from, file)
     }

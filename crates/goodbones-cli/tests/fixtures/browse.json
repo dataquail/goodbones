@@ -10077,7 +10077,7 @@
     "unread": [
      {
       "folder": "src",
-      "node": "src",
+      "node": "src/",
       "rules": [
        "src/imports"
       ],
@@ -10088,7 +10088,7 @@
      },
      {
       "folder": "tools",
-      "node": "tools",
+      "node": "tools/",
       "rules": [
        "tools/imports"
       ],

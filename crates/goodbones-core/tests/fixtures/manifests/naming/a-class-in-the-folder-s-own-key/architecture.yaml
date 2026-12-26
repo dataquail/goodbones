@@ -1,0 +1,11 @@
+resolve:
+  scopes:
+    - files: ""
+      language: typescript
+tree:
+  "src/[a-z]*/": { layout: open, name: kebab-case }
+  "lib/":
+    layout: open
+    name: PascalCase
+    children:
+      "[A-Z]{m}/": { layout: open }

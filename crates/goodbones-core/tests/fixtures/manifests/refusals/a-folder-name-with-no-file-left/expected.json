@@ -2,5 +2,5 @@
   "files": [
     "architecture.yaml"
   ],
-  "error": "architecture.yaml: naming rule \"src/naming\" is left no file that this compiler can find a bad name for: each it tried belongs to a key of \"src\" that states a `name` of its own. A rule that nothing proves is not known to report. Narrow one of those keys, or leave the folder's name out."
+  "error": "architecture.yaml: naming rule \"src/naming\" has no probe: each file this compiler tried is well named, or belongs to a key of \"src\" that states a `name` of its own. A rule that nothing proves is not known to report. Change the folder's name, or narrow the keys beneath it."
 }

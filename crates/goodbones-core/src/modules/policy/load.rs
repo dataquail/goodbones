@@ -3,7 +3,7 @@
 //! once, with whatever languages the host hands in; this module never names one.
 
 use std::any::Any;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use crate::kernel::errors::{ConfigInvalid, ImportUnresolved, LoadError};
 use crate::kernel::facts::{BindingKind, DeclarationKind};
@@ -14,7 +14,7 @@ use crate::kernel::value::{Value, js_number, json_quote};
 use crate::kernel::violation::Violation;
 use crate::modules::manifest::domain::expand::Substitution;
 use crate::modules::manifest::domain::lower::{
-    PlacedNode, ProbeLanguage, lower_manifest, place_claimed_nodes,
+    PlacedNode, ProbeLanguage, lower_manifest, nodes_as_written, place_claimed_nodes,
 };
 use crate::modules::manifest::domain::manifest::{
     ClaimedNode, DecodeOptions, Describe, Manifest, ManifestExtension, ResolveScopeSpec,
@@ -44,7 +44,9 @@ use crate::modules::policy::domain::structure::{
 use crate::modules::policy::domain::surface::{
     CompiledSurfaceRule, compile_surface_rules, surface_rules_failing_their_probe,
 };
-use crate::modules::policy::domain::unread::{UnreadFolder, states_a_rule, unread_folders_of};
+use crate::modules::policy::domain::unread::{
+    StatingNode, UnreadFolder, settle, states_a_rule, unread_folders_of, why_unread,
+};
 use crate::ports::{
     Extraction, FactExtractor, FileSystem, Language, ModuleReader, ModuleResolver, ResolveScope,
     ResolvedTarget, StatedTarget,
@@ -129,6 +131,23 @@ fn others_than<'a>(
 ) -> Vec<&'a dyn Language> {
     let is_other = |one: &&dyn Language| reached.iter().all(|known| known.id() != one.id());
     languages.iter().copied().filter(is_other).collect()
+}
+
+/// Each node by the name its rules go by, less a name that two of them have.
+fn stating_nodes_of(config: &Manifest) -> BTreeMap<String, StatingNode> {
+    let placed = nodes_as_written(config).unwrap_or_default();
+    let mut nodes = BTreeMap::new();
+    let mut shared = BTreeSet::new();
+    for (name, written, folder) in placed {
+        if nodes
+            .insert(name.clone(), StatingNode { written, folder })
+            .is_some()
+        {
+            shared.insert(name);
+        }
+    }
+    nodes.retain(|name, _| !shared.contains(name));
+    nodes
 }
 
 /// Who reads a file.
@@ -497,7 +516,29 @@ impl<'a> LoadedPolicy<'a> {
                 Reading::HandedTo(language) => Some((file.as_str(), Some(language.id()))),
             }
         });
-        unread_folders_of(self.per_file_rules(), unread)
+        let rules = self.per_file_rules();
+        let mut found = unread_folders_of(rules, unread);
+        if !found.is_empty() {
+            let packs = &self.languages;
+            settle(&mut found, &stating_nodes_of(&self.config), |ending| {
+                packs
+                    .iter()
+                    .any(|one| one.extensions().iter().any(|known| known == ending))
+            });
+        }
+        found
+    }
+
+    /// Why no pack reads a source file, or `None` where one does.
+    pub fn why_unread(&self, file: &str) -> Option<String> {
+        if !self.is_source(file) {
+            return None;
+        }
+        match self.reading_of(file) {
+            Reading::By(_) => None,
+            Reading::Uncovered => Some(why_unread(None)),
+            Reading::HandedTo(language) => Some(why_unread(Some(language.id()))),
+        }
     }
 
     /// The walked files of a loaded language's extensions (`collectFindings`'s `known` filter): a

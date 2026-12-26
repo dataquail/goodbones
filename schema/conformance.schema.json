@@ -448,7 +448,7 @@
             "type": "string"
           },
           "node": {
-            "description": "The node that states the rules.",
+            "description": "The node that states the rules, by the keys that lead to it as the manifest writes them.",
             "type": "string"
           },
           "rules": {

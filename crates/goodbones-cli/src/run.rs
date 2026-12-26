@@ -147,7 +147,7 @@ pub(crate) fn run(host: &Host<'_>, argv: &[String]) -> Result<(), CliFailure> {
     // The three commands that write a manifest rather than read one.
     match verb {
         Verb::Init => {
-            use_cases::init_use_case(&host.repo_root, host.workspace, host.writer)?;
+            use_cases::init_use_case(&host.repo_root, host.languages, host.workspace, host.writer)?;
             host.terminal.out(&interface::init::render());
             return Ok(());
         }

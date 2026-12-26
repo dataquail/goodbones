@@ -1,0 +1,100 @@
+{
+  "files": [
+    "architecture.yaml"
+  ],
+  "config": {
+    "resolve": {
+      "scopes": [
+        {
+          "files": "",
+          "language": "typescript"
+        }
+      ]
+    },
+    "tree": {
+      "src/": {
+        "layout": "open",
+        "name": "kebab-case",
+        "children": {
+          "{stem}": {
+            "name": "snake_case"
+          },
+          "sub/": {
+            "layout": "open"
+          }
+        }
+      }
+    }
+  },
+  "notices": [],
+  "lowered": {
+    "imports": [],
+    "exports": [],
+    "members": [],
+    "surface": [],
+    "graph": {
+      "cycles": [],
+      "orphans": [],
+      "reach": []
+    },
+    "adoption": {
+      "unrestricted": [],
+      "partial": []
+    },
+    "structure": {
+      "roots": [],
+      "folders": [
+        {
+          "name": "src/layout",
+          "message": "This folder does not admit that file.",
+          "probe": {
+            "path": "src/zzprobe-stray.ts"
+          },
+          "folder": "^src$",
+          "files": [
+            "^.*$"
+          ]
+        },
+        {
+          "name": "src/sub/layout",
+          "message": "This folder does not admit that file.",
+          "probe": {
+            "path": "src/sub/zzprobe-stray.ts"
+          },
+          "folder": "^src/sub$",
+          "files": [
+            "^.*$"
+          ]
+        }
+      ],
+      "parity": [],
+      "naming": [
+        {
+          "name": "src/{stem}/naming",
+          "message": "The concept name in front of the stereotype is snake_case here — lowercase words joined by underscores.",
+          "probe": {
+            "path": "src/zzProbeStray"
+          },
+          "file": [
+            "^(?=src/(?!(?:sub)(?:/|$))([^/]+)$)(?:.*/)?([^/.]+)[^/]*$"
+          ],
+          "subject": 2,
+          "convention": "^[a-z0-9]+(?:_[a-z0-9]+)*$"
+        },
+        {
+          "name": "src/sub/naming",
+          "message": "The concept name in front of the stereotype is kebab-case here — lowercase words joined by hyphens.",
+          "probe": {
+            "path": "src/sub/zzProbeStray.ts"
+          },
+          "file": [
+            "^src/sub/([^/.]+)[^/]*$"
+          ],
+          "subject": 1,
+          "convention": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+        }
+      ]
+    },
+    "refusals": []
+  }
+}

@@ -1,6 +1,8 @@
 //! `goodbones check`: every finding, held to the baseline, the ledgers, the floors and the
 //! ceilings.
 
+use std::collections::BTreeMap;
+
 use goodbones_campaigns::modules::ledgers::domain::services::campaign_report::CampaignReport;
 use goodbones_core::modules::baseline::domain::ports::BaselineRepository;
 use goodbones_core::modules::policy::domain::check::{CheckOutcome, ReportInput};
@@ -16,6 +18,9 @@ pub(crate) struct Checked {
     pub campaigns: Vec<CampaignReport>,
     /// Why the campaigns fail, in the order `check` explains them.
     pub campaign_failures: Vec<String>,
+    /// Of the files that did not parse, those whose scope is for another language than theirs, with
+    /// what is said of that.
+    pub handed_wrong: BTreeMap<String, String>,
 }
 
 pub(crate) fn check_use_case(
@@ -38,7 +43,12 @@ pub(crate) fn check_use_case(
         },
     )
     .map_err(|error| CliFailure::new(error.to_string()))?;
+    let unparsed = outcome.report.unparsed.iter();
+    let handed_wrong = unparsed
+        .filter_map(|file| Some((file.clone(), tree.policy.why_unread(file)?)))
+        .collect();
     Ok(Checked {
+        handed_wrong,
         outcome,
         campaigns: said.reports,
         campaign_failures: said.failures,

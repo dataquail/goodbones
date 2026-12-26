@@ -119,7 +119,9 @@ walk. All that is new above is the Rust pack's.
 derive is no `implementations`. What a foreign glob import brings in is no edge.
 
 **The language server** pays one pass over macro tokens beside the one parse there is, and holds the
-facts by the text's hash as now. It evaluates the whole tree from held facts at each change, so no rule
+facts as now: by the text's hash, and for Rust by the workspace index too. Rust's facts are read over that
+index, so another file can change them, and the server drops those of every Rust file when an edit moves the
+index. The text alone would not do. It evaluates the whole tree from held facts at each change, so no rule
 needs an invalidation of its own, only its files held and watched. These look past one file: `requires`
 with `content`, `listedIn`, `graph.orphans` and `layout: strict`. A file that only one of them reads is
 held and joins `matters()`, and `watched_by` in the browser.
@@ -520,6 +522,7 @@ A third list in `architecture.test.yaml` (#349). `imports` and `graph` are what 
 
 ```yaml
 over: xtask/fixtures/workspace # a folder taken as the root; `.`, the default; or `nothing`. Also on one entry
+roots: [crates, xtask] # what `check` would be given; `.`, the default. Also on one entry
 plants:
   - name: an endpoint calls root ops
     plant:
@@ -557,19 +560,16 @@ plants:
 - **Campaigns are the exception.** One compares a tree with a ledger and not with a rule, and its own probes
   prove its detectors. An expectation that names a campaign is refused, and not passed.
 
-**The budget: all of omni-template's cases within 60 s on a CI runner with 4 cores.** Today a pass of
-`check` takes 0.6 s over its real tree (1,142 files) and 0.05 s over its fixture (115), nearly all of it on one
-core of the maintainer's machine. 42 cases over the first and about 200 over the second would then be some
-36 s of one core. That is arithmetic and not a measurement, a runner's core is slower, and planting is not
-in it. So #349 measures it on the runner, and reuses, in this order until it fits:
+**The budget: all of omni-template's cases within 60 s on a CI runner with 4 cores.** It rests on whole
+passes and not on reuse inside one:
 
-1. the judged unplanted tree, once for each `over`;
-2. facts, by the text's hash;
-3. the lowered policy, one for each thread, since it is `Rc` all through, with the cases shared out;
-4. the Rust index, rebuilt only where a plant changes a `mod`, a `Cargo.toml` or the set of files, and
-   then from the scan of each unchanged file;
-5. the per-file verdicts of files whose facts and resolved targets did not change, so that only the rules
-   that look past one file run again.
+- the cases are shared out over threads, each with its own lowered policy, since that is `Rc` all through;
+- each unplanted tree is judged once for each `over`;
+- the musl build allocates with `mimalloc`.
+
+While #349 was planned, 221 cases took 6.6 s so on 4 threads in an arm64 container, and 110 s with musl's own
+allocator. A GitHub runner is not measured yet, and the PR of #349 does that. **Facts are not kept from one
+case to the next by the hash of a text:** for Rust that is unsafe, for the reason in section 2.
 
 ### 12. What can fail a repository that passes on 0.4.0
 

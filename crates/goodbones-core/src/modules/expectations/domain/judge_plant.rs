@@ -19,6 +19,8 @@ pub struct Found {
     /// Once for each place that names it. Of the files that were planted, or are to be, also those
     /// that `check` does not report.
     pub unresolved: Vec<UnresolvedEdge>,
+    /// Those of the same files that `ignoreUnresolved` names.
+    pub ignored: Vec<UnresolvedEdge>,
     pub unparsed: Vec<String>,
     /// Of the same files, each with the one it is in.
     pub limits: Vec<(String, Limit)>,
@@ -29,6 +31,8 @@ pub struct Found {
 pub struct Brought {
     pub violations: Vec<Violation>,
     pub unresolved: Vec<UnresolvedEdge>,
+    /// Planted imports that `ignoreUnresolved` names: no rule is asked about one, as in `check`.
+    pub ignored: Vec<UnresolvedEdge>,
     /// The files that do not parse, a planted one also where it did not before.
     pub unparsed: Vec<String>,
     /// What was not read of the planted files.
@@ -91,6 +95,11 @@ impl Brought {
             unresolved: beyond(
                 before.unresolved.iter().map(edge).collect(),
                 after.unresolved,
+                edge,
+            ),
+            ignored: beyond(
+                before.ignored.iter().map(edge).collect(),
+                after.ignored,
                 edge,
             ),
             limits: beyond(
@@ -160,15 +169,10 @@ impl JudgedPlant {
         if !holds || !is_allowed {
             return None;
         }
-        let is_unwalked = self.unseen().next().is_some();
-        match (is_unwalked, self.brought.limits.is_empty()) {
-            (true, false) => {
-                Some("it holds, but not all that is planted was walked, and not all was read")
-            }
-            (true, true) => Some("it holds, but not all that is planted was walked"),
-            (false, false) => Some("it holds, but not all that is planted was read"),
-            (false, true) => None,
-        }
+        let is_unjudged = self.unseen().next().is_some()
+            || !self.brought.limits.is_empty()
+            || !self.brought.ignored.is_empty();
+        is_unjudged.then_some("it holds, but a part of what is planted was not judged")
     }
 }
 

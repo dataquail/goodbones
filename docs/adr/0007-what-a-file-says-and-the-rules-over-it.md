@@ -571,13 +571,16 @@ plants:
 - **`allowed` is `vacuous`, and fails, unless the rule has a say in what was planted:** it selects a planted
   file, or exempts one through `except`. Of the rules over the layout, only the one that would report the
   file does. A rule of cargo has a say in the members of the workspace alone, and a rule of its features in a
-  planted manifest where it selects that package, or where the manifest names the crate the rule is about.
+  planted manifest where it selects that package, or where the manifest names the crate the rule is about,
+  read with what the rule captures from the crates it selects.
   Without a plant, the rule must select something, and the slack of the workspace always does. All of the
   oracle's own `Allows` cases pass this wording, read one by one.
-- **`allowed` fails where a planted import resolves to nothing,** whatever `resolve.unresolved`,
-  `ignoreUnresolved` or the rule that covers the file says: no rule was asked about it.
-- **An entry that passes says what it did not prove:** a planted file that is not walked, or a planted macro
-  body that is not read. It holds all the same, since the xtask does not read such a body either.
+- **`allowed` fails where a planted import resolves to nothing,** whatever `resolve.unresolved` or the rule
+  that covers the file says: no rule was asked about it. One that `ignoreUnresolved` names holds, with a
+  note, since a virtual module has no file to plant.
+- **An entry that passes says what it did not prove:** a planted file that is not walked, an import that
+  `ignoreUnresolved` names, or a planted macro body that is not read. The xtask does not read such a body
+  either, and #372 would.
 - An empty folder cannot be planted, since it is never a finding. The xtask's probes for `module-root`,
   `module-crate` and `snake-case` plant one, and here they plant a file in it.
 - A planted file that does not parse fails its expectation. A failure prints the planted files' `limits`,

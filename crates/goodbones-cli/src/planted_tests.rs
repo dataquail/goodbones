@@ -636,19 +636,37 @@ fn a_rule_that_is_broken_once_more_has_reported() {
 }
 
 #[test]
-fn an_import_that_resolves_to_nothing_holds_no_allowed_whatever_check_says_of_it() {
+fn an_import_that_resolves_to_nothing_holds_no_allowed_unless_the_policy_names_it() {
     let a = "packages/app/src/a.ts";
     let typo = "import { x } from \"../lib/typo\";\nx;\n";
-    for resolve in ["unresolved: off", "ignoreUnresolved: [\"typo$\"]"] {
+    for (resolve, is_held) in [
+        ("unresolved: off", false),
+        ("ignoreUnresolved: [\"typo$\"]", true),
+        ("unresolved: off\n  ignoreUnresolved: [\"typo$\"]", true),
+    ] {
         let dir = typescript_repository();
         let policy = TYPESCRIPT.replacen("resolve:\n", &format!("resolve:\n  {resolve}\n"), 1);
         write(dir.path(), "architecture.yaml", &policy);
         let plant = json!([{ "append": a, "text": typo }]);
+        let entry = json!({ "plants": [{ "name": "n", "plant": plant, "allowed": ["no-eval"] }] });
         let both = [
             (plant.clone(), "allowed", "no-eval"),
             (plant, "allowed", "packages-name-src/imports"),
         ];
-        assert_eq!(holds(dir.path(), &both), [false, false], "{resolve}");
+        assert_eq!(holds(dir.path(), &both), [is_held, is_held], "{resolve}");
+        let read = rows(dir.path(), &entry);
+        let planted = &read[0]["planted"];
+        assert_eq!(planted["note"].is_string(), is_held, "{resolve}");
+        assert_eq!(
+            planted["ignored"].as_array().unwrap().len(),
+            usize::from(is_held)
+        );
+        let (_, said) = printed(dir.path(), &["test"]);
+        assert_eq!(
+            said.contains("which `ignoreUnresolved` names"),
+            is_held,
+            "{said}"
+        );
     }
     // A file that no rule of the imports is over.
     let dir = typescript_repository();
@@ -722,16 +740,16 @@ fn an_entry_that_holds_says_what_of_its_plant_was_not_judged() {
     assert_eq!(
         notes,
         [
-            &json!("it holds, but not all that is planted was read"),
-            &json!("it holds, but not all that is planted was walked"),
+            &json!("it holds, but a part of what is planted was not judged"),
+            &json!("it holds, but a part of what is planted was not judged"),
             &Value::Null
         ]
     );
     let (is_ok, said) = printed(dir.path(), &["test"]);
     assert!(is_ok);
     for one in [
-        "was read:\n      not read: crates/app/src/lib.rs:2:1  the body of `foo!`",
-        "was walked:\n      crates/app/dist/x.rs is asked about by no rule",
+        "was not judged:\n      not read: crates/app/src/lib.rs:2:1  the body of `foo!`",
+        "was not judged:\n      crates/app/dist/x.rs is asked about by no rule",
         "3 expectations, 0 failed",
     ] {
         assert!(said.contains(one), "{one}\n---\n{said}");
@@ -849,4 +867,41 @@ fn a_tree_that_cannot_be_judged_fails_the_entries_over_it_and_no_others() {
     assert_eq!(verdicts(&read), [(false, false), (true, false)]);
     let failure = read[0]["planted"]["failure"].as_str().unwrap();
     assert!(failure.starts_with("without the plant, it could not be judged either"));
+}
+
+/// What a feature rule is about may be named with what it captures from the crate it selects.
+#[test]
+fn a_feature_rule_has_a_say_in_the_crate_its_capture_names() {
+    let dir = rust_repository();
+    let root = dir.path();
+    let policy = format!(
+        "{RUST}  \"mods/{{m}}/app/\":\n    layout: open\n    cargo: {{ message: Its list., features: [{{ id: feat, message: No wild., dependency: \"{{m}}-dom\", forbid: [wild] }}] }}\n"
+    );
+    write(root, "architecture.yaml", &policy);
+    let read = std::fs::read_to_string(root.join("Cargo.toml")).unwrap();
+    let with = read.replacen("\"crates/*\"", "\"crates/*\", \"mods/*/*\"", 1);
+    write(root, "Cargo.toml", &with);
+    let krate = |name: &str, rest: &str| {
+        format!("[package]\nname = \"{name}\"\nversion = \"0.0.0\"\nedition = \"2024\"\n\n{rest}")
+    };
+    let app = krate("t-app", "[dependencies]\nt-dom = { path = \"../dom\" }\n");
+    write(root, "mods/t/app/Cargo.toml", &app);
+    write(root, "mods/t/app/src/lib.rs", "");
+    write(root, "mods/t/dom/Cargo.toml", &krate("t-dom", ""));
+    write(root, "mods/t/dom/src/lib.rs", "");
+    let features = |file: &str, text: &str| json!([{ "append": file, "text": text }]);
+    let dom = "mods/t/dom/Cargo.toml";
+    let on = features(dom, "[features]\ndefault = [\"wild\"]\nwild = []\n");
+    let free = features(dom, "[features]\nwild = []\n");
+    let other = features("crates/app/Cargo.toml", "\n# nothing\n");
+    let read = rows(
+        root,
+        &json!({ "plants": [
+            { "name": "on", "plant": on, "refused": ["feat"] },
+            { "name": "free", "plant": free, "allowed": ["feat"] },
+            { "name": "other", "plant": other, "allowed": ["feat"] },
+        ] }),
+    );
+    let (yes, vacuous) = ((true, false), (false, true));
+    assert_eq!(verdicts(&read), [yes, yes, vacuous], "{read:#?}");
 }

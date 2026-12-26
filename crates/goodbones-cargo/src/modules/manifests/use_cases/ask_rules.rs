@@ -17,10 +17,18 @@ fn crate_folder(file: &str) -> Option<&str> {
 
 impl FeatureRule {
     /// Whether the rule selects the crate, or is about it or about one that it takes. Such a crate
-    /// is one the rule leaves free to turn the feature on.
-    fn has_a_say_in(&self, krate: &CargoCrate) -> bool {
-        let none = Captures::new();
-        let is_about = |package: &str| self.dependency.matches(&none, package);
+    /// is one the rule leaves free to turn the feature on. What the rule is about is read with what
+    /// it captures from each crate it selects, as where it is judged.
+    fn has_a_say_in(&self, krate: &CargoCrate, workspace: &CargoWorkspace) -> bool {
+        let members = workspace.crates.iter().filter(|one| one.member);
+        let mut captured: Vec<Captures> = members
+            .filter_map(|one| self.selector.select(&one.dir))
+            .collect();
+        captured.push(Captures::new());
+        let is_about = |package: &str| {
+            let mut all = captured.iter();
+            all.any(|one| self.dependency.matches(one, package))
+        };
         self.selector.select(&krate.dir).is_some()
             || is_about(&krate.package)
             || krate.dependencies.iter().any(|one| is_about(&one.package))
@@ -55,7 +63,7 @@ pub fn ask_rules_use_case(
     });
     out.extend(allowlists.map(|rule| rule.name.clone()));
     let features = policy.features.iter();
-    let features = features.filter(|rule| touched.iter().any(|one| rule.has_a_say_in(one)));
+    let features = features.filter(|rule| touched.iter().any(|one| rule.has_a_say_in(one, after)));
     out.extend(features.map(|rule| rule.name.clone()));
     // A grant may be used no longer where a crate is gone.
     if is_any || lost {

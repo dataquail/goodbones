@@ -233,6 +233,11 @@ pub(crate) fn expected(root: &Path, roots: &[String]) -> BTreeSet<(String, Strin
         CollectOptions::default(),
     )
     .unwrap();
+    let unreached = list_source_files(root, roots, policy.walked_for_unread(), &[]).unwrap();
+    evaluated.findings.unread = policy.unread_among(
+        evaluated.files.iter().chain(&unreached),
+        &evaluated.findings.unparsed,
+    );
     if let Some(cargo) = cargo_of(&policy) {
         let found = evaluate_manifests_use_case(cargo, &rust, &file_system).unwrap();
         evaluated.findings.violations.extend(found);
@@ -322,6 +327,7 @@ fn keyed_as_diagnostics(
     assert_eq!(
         ratchets.len(),
         outcome.report.stale.len()
+            + outcome.report.unread.len()
             + outcome.shortfalls.len()
             + outcome.overruns.len()
             + outcome.excesses.len()
@@ -330,7 +336,7 @@ fn keyed_as_diagnostics(
     out.extend(ratchets.into_iter().map(|one| {
         let file = match one.place {
             Place::Baseline(_) => baseline.clone().unwrap(),
-            Place::Manifest(_) => config_path.to_owned(),
+            Place::Manifest(_) | Place::Rule(_) => config_path.to_owned(),
         };
         (file, one.key)
     }));
@@ -1353,6 +1359,44 @@ fn a_stray_javascript_file_is_judged_until_git_leaves_it_out() {
             assert_eq!(is_judged(client), expects, "{ignored}");
             assert_eq!(client.published(), expected(&root, &owned(&ROOTS)));
         }
+    });
+}
+
+#[test]
+fn a_file_no_pack_reads_is_shown_on_the_rule_stated_over_it() {
+    let dir = fixture();
+    let root = root_of(&dir);
+    let file = "src/pure/native.rs";
+    write(&root, file, "pub fn native() {}\n");
+    serve(&root, &ROOTS, |client| {
+        let unread = |client: &Client| -> Vec<Diagnostic> {
+            let all = client.at(&root, "architecture.yaml").iter();
+            all.filter(|one| one.message.contains(file))
+                .cloned()
+                .collect()
+        };
+        let shown = unread(client);
+        assert_eq!(shown.len(), 1, "{shown:?}");
+        assert!(shown[0].message.contains("under src/imports"));
+        let line = MANIFEST
+            .lines()
+            .position(|one| one == "      message: src/ may reach only itself.")
+            .unwrap();
+        // The rule is the node's, and its `imports` begins the line above.
+        assert!(shown[0].range.start.line as usize <= line);
+        assert!(shown[0].range.start.line > 0);
+        assert_eq!(client.published(), expected(&root, &owned(&ROOTS)));
+
+        std::fs::remove_file(root.join(file)).unwrap();
+        watched(client, &root, file, FileChangeType::DELETED);
+        client.sync();
+        assert!(unread(client).is_empty());
+
+        write(&root, file, "pub fn native() {}\n");
+        watched(client, &root, file, FileChangeType::CREATED);
+        client.sync();
+        assert_eq!(unread(client).len(), 1);
+        assert_eq!(client.published(), expected(&root, &owned(&ROOTS)));
     });
 }
 

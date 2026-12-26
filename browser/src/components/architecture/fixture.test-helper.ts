@@ -140,5 +140,6 @@ export const atlas = (): Atlas => ({
   ],
   unresolved: [],
   unparsed: [],
+  unread: [],
   cycles: 0,
 });

@@ -48,8 +48,10 @@ A sibling key without wildcards takes its files from one with them. Nothing repo
 ```
 
 - To hold `crates/app/src/` as well, state it at `crates/app/`.
-- A key that is only where the other begins takes nothing from it. Beside `crates/`, the key
-  `crates/modules/{module}/` holds every module, and a file there answers to both.
+- A key that is only where a key with a capture begins takes nothing from it. Beside `crates/`, the key
+  `crates/modules/{module}/` holds every module, and its files answer to the imports of both.
+- Layouts add up: where two keys name one folder, a file that either admits passes.
+- Without a capture (`crates/**/` beside `crates/`), the key without wildcards still takes everything.
 
 ## Character classes
 

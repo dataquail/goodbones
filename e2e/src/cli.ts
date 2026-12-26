@@ -93,6 +93,14 @@ export type CheckJson = {
   }>;
   // The files no pack could parse.
   readonly unparsed: ReadonlyArray<string>;
+  // The files a node states a rule over and no pack reads, by folder and node.
+  readonly unread: ReadonlyArray<{
+    readonly folder: string;
+    readonly node: string;
+    readonly rules: ReadonlyArray<string>;
+    readonly language?: string;
+    readonly files: ReadonlyArray<string>;
+  }>;
   readonly stale: ReadonlyArray<string>;
   readonly coverage: Readonly<
     Record<

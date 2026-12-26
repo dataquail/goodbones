@@ -17,6 +17,7 @@ use crate::kernel::violation::{Violation, ViolationKind};
 use crate::modules::manifest::domain::rules::{Adoption, AllowanceKind};
 use crate::modules::policy::domain::coverage_family::CoverageFamily;
 use crate::modules::policy::domain::edges::UnresolvedEdge;
+use crate::modules::policy::domain::unread::UnreadFolder;
 
 /// `SNAPSHOT_VERSION`.
 pub const SNAPSHOT_VERSION: u32 = 2;
@@ -186,6 +187,8 @@ pub struct CheckReport {
     pub unresolved: Vec<UnresolvedEdge>,
     /// The files a pack was to read and could not parse. `stale` names nothing while there is one.
     pub unparsed: Vec<String>,
+    /// The files a node states a rule over and no pack reads. `stale` names nothing then either.
+    pub unread: Vec<UnreadFolder>,
     pub stale: Vec<String>,
     pub coverage: CoverageReport,
     pub conformance: ConformanceReport,
@@ -368,6 +371,8 @@ pub struct Snapshot {
     /// As `check` names them.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub unparsed: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub unread: Vec<UnreadFolder>,
     pub stale: Vec<String>,
     pub baseline: SnapshotBaseline,
     pub cycles: usize,

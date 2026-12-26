@@ -1,0 +1,10 @@
+resolve:
+  scopes:
+    - files: ""
+      language: typescript
+tree:
+  "src/":
+    layout: open
+    name: PascalCase
+    children:
+      "*-*.ts": { name: kebab-case }

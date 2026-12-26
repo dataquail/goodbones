@@ -6,6 +6,7 @@ use goodbones_core::modules::expectations::domain::judge_plant::{JudgedPlant, Ju
 use goodbones_core::modules::expectations::use_cases::judge_expectations::{
     ExpectationFamily, JudgedExpectation,
 };
+use goodbones_core::modules::policy::domain::unread::{UnreadFolder, unread_line};
 use serde::Serialize;
 
 use crate::domain::CliFailure;
@@ -52,6 +53,8 @@ struct Beside<'t> {
     unparsed: &'t [String],
     /// Planted sources that `check` does not walk to.
     unwalked: &'t [String],
+    /// Planted sources under a rule that no pack reads, as `check --json` has them.
+    unread: &'t [UnreadFolder],
     /// Why the planted tree could not be judged at all.
     failure: Option<&'t str>,
 }
@@ -135,6 +138,7 @@ fn beside<'t>(one: &'t JudgedPlant, rule: &JudgedRule) -> Beside<'t> {
             .collect(),
         unparsed: &brought.unparsed,
         unwalked: &one.unwalked,
+        unread: &one.unread,
         failure: one.failure.as_deref(),
     }
 }
@@ -298,6 +302,9 @@ fn plant_failure(one: &JudgedPlant) -> Vec<String> {
             "      not read: {file}:{}:{}  {}",
             limit.line, limit.column, limit.reason
         ));
+    }
+    for folder in &one.unread {
+        out.push(format!("      no pack reads {}", unread_line(folder)));
     }
     for file in &one.unwalked {
         out.push(format!(

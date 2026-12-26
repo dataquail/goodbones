@@ -1,0 +1,89 @@
+{
+  "files": [
+    "architecture.yaml"
+  ],
+  "config": {
+    "resolve": {
+      "scopes": [
+        {
+          "files": "",
+          "language": "typescript"
+        }
+      ]
+    },
+    "tree": {
+      "src/": {
+        "layout": "open",
+        "name": "kebab-case",
+        "children": {
+          "Index.ts|*.view.ts": {
+            "name": "PascalCase"
+          }
+        }
+      }
+    }
+  },
+  "notices": [],
+  "lowered": {
+    "imports": [],
+    "exports": [],
+    "members": [],
+    "surface": [],
+    "graph": {
+      "cycles": [],
+      "orphans": [],
+      "reach": []
+    },
+    "adoption": {
+      "unrestricted": [],
+      "partial": []
+    },
+    "structure": {
+      "roots": [],
+      "folders": [
+        {
+          "name": "src/layout",
+          "message": "This folder does not admit that file.",
+          "probe": {
+            "path": "src/zzprobe-stray.ts"
+          },
+          "folder": "^src$",
+          "files": [
+            "^.*$"
+          ]
+        }
+      ],
+      "parity": [],
+      "naming": [
+        {
+          "name": "src/naming",
+          "message": "The concept name in front of the stereotype is kebab-case here — lowercase words joined by hyphens.",
+          "probe": {
+            "path": "src/zzProbeStray.ts"
+          },
+          "file": [
+            "^src/([^/.]+)[^/]*$"
+          ],
+          "fileNot": [
+            "^src/(?!(?:Index\\.ts)(?:/|$))[^/]*\\.view\\.ts$"
+          ],
+          "subject": 1,
+          "convention": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+        },
+        {
+          "name": "src/Index.ts/naming",
+          "message": "The concept name in front of the stereotype is PascalCase here — capitalised words with no separators.",
+          "probe": {
+            "path": "src/zzProbeStray.view.ts"
+          },
+          "file": [
+            "^(?=src/(?!(?:Index\\.ts)(?:/|$))[^/]*\\.view\\.ts$)(?:.*/)?([^/.]+)[^/]*$"
+          ],
+          "subject": 1,
+          "convention": "^[A-Z][a-zA-Z0-9]*$"
+        }
+      ]
+    },
+    "refusals": []
+  }
+}

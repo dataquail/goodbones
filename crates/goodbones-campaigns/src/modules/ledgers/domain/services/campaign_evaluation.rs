@@ -117,6 +117,9 @@ pub(crate) fn end_state_violations(
     };
     let lowered = lower_end_state(tree, &first_root(sector), &roots, &context, aliases)
         .map_err(|cause| SectorError::Thrown(cause.0))?;
+    if !lowered.refusals.is_empty() {
+        return Err(SectorError::Thrown(lowered.refusals.join("\n")));
+    }
     let imports = compile_import_rules(&lowered.imports).map_err(thrown)?;
     let exports = compile_export_rules(&lowered.exports).map_err(thrown)?;
     let members = compile_member_rules(&lowered.members).map_err(thrown)?;

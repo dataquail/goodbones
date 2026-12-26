@@ -68,6 +68,10 @@ pub struct ImportRule {
     /// The name built from the rule's place in the tree, where `name` is an entry's `id`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub place: Option<String>,
+    /// The tree node that states it over its own files; none for a rule of the root or one that
+    /// judges what others import. Not part of the rules as they are written out.
+    #[serde(skip)]
+    pub node: Option<String>,
     pub message: String,
     pub probe: ImportProbe,
     pub from: PatternList,
@@ -137,6 +141,10 @@ pub struct MemberRule {
     /// The name built from the rule's place in the tree, where `name` is an entry's `id`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub place: Option<String>,
+    /// The tree node that states it over its own files; none for a rule of the root or one that
+    /// judges what others import. Not part of the rules as they are written out.
+    #[serde(skip)]
+    pub node: Option<String>,
     pub message: String,
     pub probe: MemberProbe,
     pub from: PatternList,
@@ -181,6 +189,10 @@ pub struct SurfaceRule {
     /// The name built from the rule's place in the tree, where `name` is an entry's `id`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub place: Option<String>,
+    /// The tree node that states it over its own files; none for a rule of the root or one that
+    /// judges what others import. Not part of the rules as they are written out.
+    #[serde(skip)]
+    pub node: Option<String>,
     pub message: String,
     pub probe: SurfaceProbe,
     pub from: PatternList,

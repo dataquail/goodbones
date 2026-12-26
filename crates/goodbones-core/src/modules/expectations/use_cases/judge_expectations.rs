@@ -12,7 +12,7 @@ use crate::modules::expectations::domain::expectations::{
 };
 use crate::modules::expectations::domain::judge::{Judgement, judge_graph, judge_import};
 use crate::modules::manifest::domain::lower::expand_aliases;
-use crate::modules::policy::load::{LoadedPolicy, route_for};
+use crate::modules::policy::load::{LoadedPolicy, Reading};
 use crate::ports::{Language, ModuleResolver};
 
 /// Which rules an expectation asks.
@@ -91,18 +91,20 @@ impl<'a> Judge<'_, 'a> {
                 "{file} is in a folder the walk never enters: `check` judges it only when the root it is given is that folder or one inside it"
             ));
         }
-        let Some(route) = route_for(&self.policy.routes, file) else {
-            return Err(format!(
-                "no resolve scope of the manifest covers {file}, so no rule is ever asked about it"
-            ));
+        let language = match self.policy.reading_of(file) {
+            Reading::By(language) => language,
+            Reading::Uncovered => {
+                return Err(format!(
+                    "no resolve scope of the manifest covers {file}, so no rule is ever asked about it"
+                ));
+            }
+            Reading::HandedTo(language) => {
+                return Err(format!(
+                    "{file} is no source file of the {} pack, so no rule is ever asked about it",
+                    language.id()
+                ));
+            }
         };
-        let language = route.language;
-        if !language.extensions().contains(&paths::extname(file)) {
-            return Err(format!(
-                "{file} is no source file of the {} pack, so no rule is ever asked about it",
-                language.id()
-            ));
-        }
         if !(self.walks)(file) {
             return Err(format!(
                 "a `.gitignore` leaves {file} out, so `check` judges it only when the root it is given is an ignored folder that holds it"

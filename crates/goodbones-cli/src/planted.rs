@@ -21,7 +21,8 @@ use goodbones_core::modules::expectations::domain::plants::{Over, PlantedIn};
 use goodbones_core::modules::expectations::use_cases::prepare_plants::{
     Nameable, PreparedPlant, prepare_plants_use_case,
 };
-use goodbones_core::modules::policy::load::LoadedPolicy;
+use goodbones_core::modules::policy::domain::unread::UnreadFolder;
+use goodbones_core::modules::policy::load::{LoadedPolicy, Reading};
 use goodbones_core::modules::policy::use_cases::collect_findings::CollectOptions;
 use goodbones_core::modules::policy::use_cases::load_policy_file::PolicyFile;
 use goodbones_core::ports::FileSystem;
@@ -96,6 +97,8 @@ struct Passed {
     /// The rules with a say in what was planted.
     asked: BTreeSet<String>,
     unwalked: Vec<String>,
+    /// The planted files under a rule that no pack reads, which `check` fails on.
+    unread: Vec<UnreadFolder>,
 }
 
 /// What of the tree the core's rules are asked about for a plant, and all of it for none.
@@ -116,7 +119,7 @@ fn touched_by(
     Touched {
         read: written
             .iter()
-            .filter(|one| policy.reads(one))
+            .filter(|one| matches!(policy.reading_of(one), Reading::By(_)))
             .cloned()
             .collect(),
         written,
@@ -188,6 +191,10 @@ impl Pass<'_> {
             .map(|file| (file.clone(), cache.facts_of(file).limits.clone()))
             .collect();
 
+        let planted = self.files.iter().filter(|(file, text)| {
+            text.is_some() && is_under(roots, file) && !unwalked.contains(file)
+        });
+        let unread = policy.unread_among(planted.map(|(file, _)| file), &found.unparsed);
         let touched = touched_by(&policy, self.files, &walked, &before);
         let core = core_rules(&policy);
         let mut asked: BTreeSet<String> = core
@@ -219,6 +226,7 @@ impl Pass<'_> {
             walked: before,
             asked,
             unwalked,
+            unread,
         })
     }
 }
@@ -315,7 +323,7 @@ fn judged(ground: &Ground, one: &PreparedPlant, before: Option<&Passed>) -> Judg
         watched: planted.iter().map(String::as_str).collect(),
         walked: before.map(|passed| passed.walked.as_slice()),
     };
-    let (rules, brought, unwalked, failure) = match pass.run(ground) {
+    let (rules, brought, unwalked, unread, failure) = match pass.run(ground) {
         Ok(passed) => {
             let before = before.map_or(&nothing, |one| &one.found);
             let mut brought = Brought::of(before, passed.found, &planted);
@@ -331,11 +339,12 @@ fn judged(ground: &Ground, one: &PreparedPlant, before: Option<&Passed>) -> Judg
                 brought.unresolved.clear();
             }
             let rules = judge_rules(&one.expectation, &brought, &passed.asked);
-            (rules, brought, passed.unwalked, None)
+            (rules, brought, passed.unwalked, passed.unread, None)
         }
         Err(why) => (
             unanswered(&one.expectation),
             Brought::default(),
+            Vec::new(),
             Vec::new(),
             Some(why),
         ),
@@ -348,6 +357,7 @@ fn judged(ground: &Ground, one: &PreparedPlant, before: Option<&Passed>) -> Judg
         rules,
         brought,
         unwalked,
+        unread,
         failure,
     }
 }

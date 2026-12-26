@@ -88,6 +88,7 @@ children:
             - "@core/kernel/**"
             - "@core/ports/**"
             - "@core/modules/expectations/**"
+            - "@core/modules/policy/domain/unread.rs"
             - "@core/modules/policy/load.rs"
             - "@core/modules/policy/use_cases/**"
             - "@cargo/lib.rs"

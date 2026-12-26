@@ -1,10 +1,12 @@
 //! The manifest's nodes, and which of them govern a path.
 
-use std::collections::{BTreeMap, HashSet};
+use std::collections::HashSet;
 
 use goodbones_core::kernel::js_regex::JsRegex;
 use goodbones_core::modules::manifest::domain::glob::{anchored, prefixed};
-use goodbones_core::modules::manifest::domain::lower::{TreeNode, expand_aliases, place_tree};
+use goodbones_core::modules::manifest::domain::lower::{
+    TreeNode, expand_aliases, is_captured_below, place_tree,
+};
 use goodbones_core::modules::manifest::domain::manifest::{Globs, ImportsSpec, Manifest};
 use goodbones_core::modules::manifest::domain::rules::{Allowance, AllowanceKind};
 use goodbones_core::modules::policy::domain::imports::CompiledImportRule;
@@ -31,6 +33,8 @@ pub struct PlacedNode {
     this: JsRegex,
     under: JsRegex,
     wildcards: usize,
+    /// The key as a pattern (`crates/modules/{module}`).
+    pattern: String,
 }
 
 impl PlacedNode {
@@ -40,6 +44,13 @@ impl PlacedNode {
         } else {
             self.this.test(file)
         }
+    }
+
+    /// Whether it is drawn over a sibling that governs the same file: by the fewer wildcards, but
+    /// for a captured key that begins with a literal one, since both hold and it says more.
+    fn is_drawn_over(&self, held: &Self) -> bool {
+        is_captured_below(&self.pattern, &held.pattern)
+            || (self.wildcards < held.wildcards && !is_captured_below(&held.pattern, &self.pattern))
     }
 
     /// Whether the node's own path is exactly this folder.
@@ -243,30 +254,31 @@ pub fn nodes_of(
             this: regex(&anchored(&one.source))?,
             under: regex(&prefixed(&format!("{}/", one.source)))?,
             wildcards: one.pattern.matches(['*', '{']).count(),
+            pattern: one.pattern.clone(),
         });
     }
     Ok(out)
 }
 
-/// The nodes governing a file, root first, as indices. Ties at a depth go to the key with fewer
-/// wildcards: `src/` over `**/`. A node governs only through its ancestors, so one whose parent
-/// is not the previous link is dropped.
+/// The nodes governing a file, root first, as indices: one of the tree's roots, then one child of the
+/// last at each depth. Ties go to the key with fewer wildcards, `src/` over `**/`, and to
+/// `crates/modules/{module}/` over the `crates/` it begins with.
 pub fn chain_of(nodes: &[PlacedNode], file: &str) -> Vec<usize> {
-    let mut by_depth: BTreeMap<usize, (usize, &PlacedNode)> = BTreeMap::new();
-    for (index, one) in nodes.iter().enumerate() {
-        if !one.governs(file) {
-            continue;
-        }
-        let held = by_depth.entry(one.node.depth).or_insert((index, one));
-        if one.wildcards < held.1.wildcards {
-            *held = (index, one);
-        }
-    }
     let mut chain: Vec<usize> = Vec::new();
-    for (index, one) in by_depth.into_values() {
-        if one.parent == chain.last().copied() {
-            chain.push(index);
+    loop {
+        let parent = chain.last().copied();
+        let mut held: Option<(usize, &PlacedNode)> = None;
+        for (index, one) in nodes.iter().enumerate() {
+            if one.parent == parent
+                && one.governs(file)
+                && held.is_none_or(|(_, held)| one.is_drawn_over(held))
+            {
+                held = Some((index, one));
+            }
         }
+        let Some((index, _)) = held else {
+            return chain;
+        };
+        chain.push(index);
     }
-    chain
 }

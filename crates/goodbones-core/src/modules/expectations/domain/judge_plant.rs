@@ -8,6 +8,7 @@ use crate::kernel::violation::Violation;
 use crate::modules::expectations::domain::expectations::Verdict;
 use crate::modules::expectations::domain::plants::PlantExpectation;
 use crate::modules::policy::domain::edges::UnresolvedEdge;
+use crate::modules::policy::domain::unread::UnreadFolder;
 
 /// What a pass over one tree found.
 #[derive(Debug, Clone, Default)]
@@ -109,6 +110,8 @@ pub struct JudgedPlant {
     pub brought: Brought,
     /// The planted sources that no rule was asked about, since `check` does not walk to them.
     pub unwalked: Vec<String>,
+    /// The planted sources under a rule that no pack reads, so that it judged nothing there.
+    pub unread: Vec<UnreadFolder>,
     /// Why no pass could be made over the tree as planted. No rule holds then.
     pub failure: Option<String>,
 }

@@ -30,7 +30,8 @@ the Rust pack refused 9, 4 of them valid only in an edition before 2021.
    `true` only for source it was sure to have in front of it.
 2. **`check` names every such file and fails,** in the text and in `unparsed` of `--json`. There is no
    key to allow it. The way out is the one there is for a file goodbones is not to read: a
-   `resolve.scopes` pattern that does not cover it. The message says that goodbones could not parse
+   `resolve.scopes` pattern that does not cover it, and, since [ADR 7](0007-what-a-file-says-and-the-rules-over-it.md),
+   no node's `imports`, `members` or `surface` over it. The message says that goodbones could not parse
    the file, not that the file is wrong: some are valid in a dialect no pack reads. A manifest has no
    such way out, since no scope pattern is about one: it has to be mended.
 3. **Where facts are read, what the pack says is believed,** whatever the file's ending. The files read
@@ -105,7 +106,7 @@ the Rust pack refused 9, 4 of them valid only in an edition before 2021.
   outside the roots, such as a bench. A scope that names only the sources, such as `^src/`, leaves
   the others out.
 - `<script lang="coffee">`, Flow that neither parse accepts, and Rust that only an edition before
-  2021 accepts are reported, and are left out by a scope. A file left out has its imports unread, in silence
-  ([#338](https://github.com/dataquail/goodbones/issues/338)).
+  2021 accepts are reported, and are left out by a scope. A file left out has its imports unread, and `check` fails where a node states a rule
+  over it ([#338](https://github.com/dataquail/goodbones/issues/338)).
 - An error a parser goes on after, such as a name declared twice, leaves the facts whole, and is for the
   compiler to report.

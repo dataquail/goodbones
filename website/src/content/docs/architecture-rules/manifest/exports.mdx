@@ -86,8 +86,9 @@ probe:
   symbol: makeCommandBus
 ```
 
-In a manifest over several languages, `source` is read in the language of `module`. A package, or
-Rust's `std`, has no file that tells the language: name one with `from`, whose scope then decides. In
+In a manifest over several languages, `source` is read in the language of the scope that covers
+`module`. Some modules do not tell it: a package, Rust's `std`, and a folder where the scopes are
+written by ending (`"\\.rs$"`). Name a file with `from`, whose scope then decides. In
 Rust, a snippet that names one of your own crates needs it too: a file of a crate that depends on
 that one.
 

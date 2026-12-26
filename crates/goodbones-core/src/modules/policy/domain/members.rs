@@ -12,6 +12,8 @@ pub struct CompiledMemberRule {
     pub name: String,
     /// The name built from the rule's place, which its `name` is unless it has an `id`.
     pub place: String,
+    /// The tree node that states it over its own files.
+    pub node: Option<String>,
     pub message: String,
     pub from: Vec<JsRegex>,
     pub from_not: Vec<JsRegex>,
@@ -28,6 +30,7 @@ pub fn compile_member_rule(rule: &MemberRule) -> Result<CompiledMemberRule, Patt
     Ok(CompiledMemberRule {
         name: rule.name.clone(),
         place: rule.place.clone().unwrap_or_else(|| rule.name.clone()),
+        node: rule.node.clone(),
         message: rule.message.clone(),
         from: compile_patterns(&rule.name, "from", Some(&rule.from))?,
         from_not: compile_patterns(&rule.name, "fromNot", rule.from_not.as_ref())?,

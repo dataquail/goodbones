@@ -53,6 +53,39 @@ describe("a literal key beside one with a capture", () => {
     ]);
   });
 
+  it("admits a file that either layout does", () => {
+    repo = repoOf({
+      "crates/": {
+        layout: "open",
+        children: { "modules/": { layout: "open", children: { "todos/": { layout: "open" } } } },
+      },
+      "crates/modules/{module}/": { children: { "Cargo.toml": {}, "src/": { layout: "open" } } },
+    });
+    repo.write("crates/modules/todos/stray.rs", "");
+    repo.write("crates/modules/user/stray.rs", "");
+
+    expect(fingerprintsOf(check(repo, ["crates"]).json)).toEqual([
+      "structure|crates-modules-module/layout|crates/modules/user/stray.rs|stray.rs",
+    ]);
+  });
+
+  it("takes nothing from a closed folder for a key of wildcards alone", () => {
+    repo = repoOf({
+      "crates/": {
+        layout: "open",
+        children: {
+          "app/": { name: "PascalCase", children: { "Cargo.toml": {} } },
+          "app/**/": { layout: "open" },
+        },
+      },
+    });
+    repo.write("crates/app/Stray.rs", "");
+
+    expect(fingerprintsOf(check(repo, ["crates"]).json)).toContain(
+      "structure|crates/app/layout|crates/app/Stray.rs|Stray.rs",
+    );
+  });
+
   it("leaves the literal what the capture would take too", () => {
     repo = repoOf({
       "crates/app/": { layout: "open" },
@@ -159,6 +192,22 @@ describe("a name on a file key", () => {
     ]);
     const explained = cli(repo as Repo, ["explain", "src/a/foo.Bar_test.ts", "src"]);
     expect(explained.stdout).toContain("up to the last dot");
+  });
+
+  it("leaves the folder's rule to what the key does not select", () => {
+    // The file key takes the name that the folder's rule is proved by first.
+    expect(named("kebab-case", { "[a-z]*": { name: "snake_case" } })).toEqual([
+      "src-a/[a-z]*/naming|src/a/other-thing.view.ts|other-thing",
+      "src-a/naming|src/a/BadName.ts|BadName",
+      "src-a/naming|src/a/README.ts|README",
+      "src-a/naming|src/a/Thing.view.ts|Thing",
+    ]);
+  });
+
+  it("ends the folder's rule and not another key's", () => {
+    expect(
+      named("PascalCase", { "*.ts": { name: "PascalCase" }, "*.view.ts": { name: "off" } }),
+    ).toContain("src-a/*.ts/naming|src/a/other-thing.view.ts|other-thing");
   });
 
   it("is refused on a key that names one file", () => {

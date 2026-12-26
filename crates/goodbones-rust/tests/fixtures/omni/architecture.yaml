@@ -132,13 +132,21 @@ tree:
           id: root-ops-only-from-command-handlers
           message: "Root ops change an aggregate; only a command handler (and the repository fake) calls them."
         - match:
+            # `/**/` needs a folder between, so a file directly in `src/` has a pattern of its own (#299).
+            - "crates/modules/{module}/domain/src/*_entity_ops.rs"
             - "crates/modules/{module}/domain/src/**/*_entity_ops.rs"
+            - "crates/modules/{module}/domain/src/*_aggregate_ops.rs"
             - "crates/modules/{module}/domain/src/**/*_aggregate_ops.rs"
+            - "crates/modules/{module}/domain/src/*_value_object_ops.rs"
             - "crates/modules/{module}/domain/src/**/*_value_object_ops.rs"
           except: ["crates/modules/*/domain/src/**", *test-files]
           id: constituent-ops-are-domain-private
           message: "A constituent's ops are the domain's own; outside it, go through the root."
-        - match: ["crates/platform-infra/src/**/*_live.rs", "crates/platform-infra/src/**/*_live/**"]
+        - match:
+            - "crates/platform-infra/src/*_live.rs"
+            - "crates/platform-infra/src/**/*_live.rs"
+            - "crates/platform-infra/src/*_live/**"
+            - "crates/platform-infra/src/**/*_live/**"
           except: [*test-files]
           id: lives-only-at-composition-roots
           message: "A live adapter of platform-infra is built at a composition root."
@@ -559,7 +567,10 @@ tree:
                   id: interface-imports-only-in-events
                   message: "Only an event adapter names the imports crate."
                 - match: [base64, "vendor/base64/**"]
-                  except: ["crates/modules/*/interface/src/**/*_util.rs", *test-files]
+                  except:
+                    - "crates/modules/*/interface/src/*_util.rs"
+                    - "crates/modules/*/interface/src/**/*_util.rs"
+                    - *test-files
                   id: interface-encodes-in-utils
                   message: "Encoding lives in a `*_util.rs` helper."
             children:

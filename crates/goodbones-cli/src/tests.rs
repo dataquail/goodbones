@@ -352,6 +352,31 @@ fn a_typescript_manifest_never_walks_the_rust_packs_files() {
 }
 
 #[test]
+fn a_typescript_manifest_names_the_rust_files_its_rules_are_stated_over() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    write(root, "tsconfig.json", "{}");
+    write(root, "src/index.ts", "export const a = 1;\n");
+    write(root, "src/native.rs", "pub fn a() {}\n");
+    write(
+        root,
+        "architecture.yaml",
+        "resolve: { scopes: [{ files: \"\", language: typescript, options: { tsconfig: tsconfig.json } }] }\ntree: { src/: { layout: open, imports: { message: m, allow: [\"src/**\"] }, children: {} } }\n",
+    );
+    let (result, terminal, _) = invoke(root, &["check", "src"], &[], false);
+    let failure = result.unwrap_err().message;
+    assert_eq!(failure, "files under a rule that no pack reads");
+    let said = terminal.stdout.borrow();
+    assert!(said.contains("\n1 files, 0 violations\n"), "{said}");
+    assert!(
+        said.contains(
+            "  src/native.rs: under src/imports, and the resolve scope that covers it is for typescript"
+        ),
+        "{said}"
+    );
+}
+
+#[test]
 fn a_rust_manifest_walks_the_rust_packs_files_alone() {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();

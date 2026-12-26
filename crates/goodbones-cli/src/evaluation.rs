@@ -68,10 +68,24 @@ impl<'t, 'h> Tree<'t, 'h> {
         cache: &FactsCache<'_, '_>,
         options: CollectOptions,
     ) -> Result<TreeFindings<'t>, CliFailure> {
-        self.findings_over(self.walked()?, config_path, cache, options)
+        let policy = self.policy;
+        let mut found = self.findings_over(self.walked()?, config_path, cache, options)?;
+        let unreached = match policy.walked_for_unread() {
+            [] => Vec::new(),
+            languages => self
+                .workspace
+                .source_files(languages, self.roots)
+                .map_err(failed)?,
+        };
+        found.tree.findings.unread = policy.unread_among(
+            found.tree.files.iter().chain(&unreached),
+            &found.tree.findings.unparsed,
+        );
+        Ok(found)
     }
 
-    /// [`Tree::findings`], over the files a host walked itself.
+    /// [`Tree::findings`], over the files a host walked itself, but for what no pack reads: that
+    /// takes a walk of its own.
     pub(crate) fn findings_over(
         &self,
         walked: Vec<String>,

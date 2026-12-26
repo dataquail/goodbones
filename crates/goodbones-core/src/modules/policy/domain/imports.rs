@@ -17,6 +17,8 @@ pub struct CompiledImportRule {
     pub name: String,
     /// The name built from the rule's place, which its `name` is unless it has an `id`.
     pub place: String,
+    /// The tree node that states it over its own files.
+    pub node: Option<String>,
     pub message: String,
     pub from: Vec<JsRegex>,
     pub from_not: Vec<JsRegex>,
@@ -39,6 +41,7 @@ pub fn compile_import_rule(rule: &ImportRule) -> Result<CompiledImportRule, Patt
     Ok(CompiledImportRule {
         name: rule.name.clone(),
         place: rule.place.clone().unwrap_or_else(|| rule.name.clone()),
+        node: rule.node.clone(),
         message: rule.message.clone(),
         from,
         from_not,

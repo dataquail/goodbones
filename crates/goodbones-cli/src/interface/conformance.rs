@@ -8,6 +8,7 @@ use goodbones_core::modules::policy::domain::coverage::fraction_of;
 use goodbones_core::modules::policy::domain::coverage_family::{COVERAGE_FAMILIES, CoverageFamily};
 use goodbones_core::modules::policy::domain::report::Snapshot;
 use goodbones_core::modules::policy::domain::slack::is_concentrated;
+use goodbones_core::modules::policy::domain::unread::unread_line;
 
 use crate::domain::text::{
     count, count_s, describe, floor_mark, number, outside_note, pad_end, pad_start, percent,
@@ -211,6 +212,21 @@ fn unparsed_section(snapshot: &Snapshot, out: &mut Vec<String>) {
     }
 }
 
+/// The files under a rule of a node that no pack reads.
+fn unread_section(snapshot: &Snapshot, out: &mut Vec<String>) {
+    if !snapshot.unread.is_empty() {
+        section(
+            out,
+            "unread: files a node states a rule over, and no pack reads".to_owned(),
+            snapshot
+                .unread
+                .iter()
+                .map(|one| format!("  {}", unread_line(one)))
+                .collect(),
+        );
+    }
+}
+
 /// The allowances nothing imports through.
 fn slack_section(snapshot: &Snapshot, out: &mut Vec<String>) {
     section(
@@ -322,6 +338,7 @@ pub(crate) fn render_text(snapshot: &Snapshot) -> String {
     violations_section(snapshot, &mut out);
     unresolved_section(snapshot, &mut out);
     unparsed_section(snapshot, &mut out);
+    unread_section(snapshot, &mut out);
     slack_section(snapshot, &mut out);
     concentration_section(snapshot, &mut out);
     campaigns_section(snapshot, &mut out);

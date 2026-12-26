@@ -208,6 +208,17 @@ fn end_state_failures(
                     ),
                 )
             })?;
+            if !lowered_end.refusals.is_empty() {
+                return Err(refused(
+                    config_path,
+                    format!(
+                        "campaign \"{}\" phase \"{}\": its endState does not lower: {}",
+                        rule.id,
+                        phase.id,
+                        lowered_end.refusals.join("\n")
+                    ),
+                ));
+            }
             let imports = compile_import_rules(&lowered_end.imports)?;
             let exports = compile_export_rules(&lowered_end.exports)?;
             let members = compile_member_rules(&lowered_end.members)?;

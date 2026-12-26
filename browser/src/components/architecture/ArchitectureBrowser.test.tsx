@@ -74,6 +74,33 @@ describe("ArchitectureBrowser", { concurrent: false }, () => {
     expect(container.textContent).not.toContain(said);
   });
 
+  it("lists the files no pack reads, and says so at the file", () => {
+    const file = "svc/domain/repo.go";
+
+    const one = {
+      folder: "svc/domain",
+      node: "svc/domain",
+      rules: ["svc/domain/imports"],
+      files: [file],
+    };
+
+    const unread = { ...atlas(), unread: [one] };
+    const said = "No pack reads this file";
+
+    const { container, rerender } = render(
+      <ArchitectureBrowser atlas={unread} selection={null} onSelect={() => undefined} />,
+    );
+
+    expect(within(container).getByText("Unread")).toBeTruthy();
+    expect(container.textContent).toContain("no scope covers them");
+
+    rerender(<ArchitectureBrowser atlas={unread} selection={file} onSelect={() => undefined} />);
+    expect(container.textContent).toContain(said);
+
+    rerender(<ArchitectureBrowser atlas={atlas()} selection={file} onSelect={() => undefined} />);
+    expect(container.textContent).not.toContain(said);
+  });
+
   it("brings a later selection on screen without opening it", () => {
     const deep = {
       ...atlas(),

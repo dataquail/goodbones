@@ -1,0 +1,5 @@
+{
+  "load": {
+    "error": "<root>/architecture.json: campaign \"bad\" phase \"end\": its endState does not lower: \"/index.ts\" states a `name`, and its key leaves nothing of a file's name to judge. State it on the folder, or on a key with a wildcard in the name; `name: off` here leaves the file out of the folder's."
+  }
+}

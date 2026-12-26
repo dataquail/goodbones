@@ -8,9 +8,9 @@ cargo:
   workspace: [goodbones-core]
   external: [indexmap, proc-macro2, semver, serde_json, syn, thiserror, toml]
   devExternal: [tempfile]
-imports: { message: "Not on this tier's allowlist.", allow: [std] }
 children:
   "src/":
+    imports: { message: "Not on this tier's allowlist.", allow: [std] }
     members: [{ use: no-talking }]
     children:
       "lib.rs":
@@ -119,12 +119,14 @@ children:
                   "*.rs": { surface: [{ use: one-use-case }] }
   "tests/":
     message: "The pack rule by rule, against `cargo metadata`, and over a whole workspace."
-    imports:
-      message: "A test names what it drives."
-      allow: ["@core/**", "@rust/**"]
-      external: [serde_json, tempfile]
     children:
-      "*.rs": {}
+      # Here and not at the folder: no pack reads the fixtures beside them, and a rule over what
+      # nobody reads fails `check` (ADR 7).
+      "*.rs":
+        imports:
+          message: "A test names what it drives."
+          allow: [std, "@core/**", "@rust/**"]
+          external: [serde_json, tempfile]
       "fixtures/":
         message: "Other repositories' files."
         layout: open

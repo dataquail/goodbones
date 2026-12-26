@@ -392,6 +392,28 @@ plants:
       - write: crates/modules/todos/module/src/module.rs
         text: "use platform_infra::database::transaction_driver_live::TransactionDriverLive;\n"
     refused: ["lives-only-at-composition-roots"]
+  # Directly in `src/`, which a `/**/` alone does not reach (#299).
+  - name: "lives-only-at-composition-roots, its own probe (2)"
+    plant:
+      - { append: crates/platform-infra/src/lib.rs, text: "pub mod zz_live;\n" }
+      - { write: crates/platform-infra/src/zz_live.rs, text: "pub struct Zz;\n" }
+      - replace: crates/modules/todos/module/Cargo.toml
+        text: "[dependencies]\n"
+        with: |
+          [dependencies]
+          platform-infra = { path = "../../../platform-infra" }
+      - write: crates/modules/todos/module/src/module.rs
+        text: "use platform_infra::zz_live::Zz;\n"
+    refused: ["lives-only-at-composition-roots"]
+  - name: "constituent-ops-are-domain-private, its own probe (2)"
+    plant:
+      - append: crates/modules/todos/domain/src/lib.rs
+        text: "pub mod zz_value_object_ops;\n"
+      - write: crates/modules/todos/domain/src/zz_value_object_ops.rs
+        text: "pub fn raise() {}\n"
+      - write: crates/modules/todos/infrastructure/src/repositories/todo/repository_live.rs
+        text: "use todos_domain::zz_value_object_ops::raise;\n"
+    refused: ["constituent-ops-are-domain-private"]
   - name: "endpoint-groups-wire-client-ports, its own probe"
     plant:
       - write: crates/modules/todos/interface/src/http/endpoint_groups.rs

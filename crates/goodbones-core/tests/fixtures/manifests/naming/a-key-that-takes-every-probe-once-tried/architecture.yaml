@@ -1,0 +1,15 @@
+resolve:
+  scopes:
+    - files: ""
+      language: typescript
+tree:
+  "src/":
+    layout: open
+    name: kebab-case
+    children:
+      "[a-z]*": { name: snake_case }
+  "lib/":
+    layout: open
+    name: kebab-case
+    children:
+      "z*": { name: off }

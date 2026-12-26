@@ -538,3 +538,30 @@ fn an_entry_that_plants_nothing_asks_what_the_tree_says_as_it_is() {
         "  architecture.test.yaml:1  n\n      expected cargo/lints to refuse; it reports nothing of the tree as it is\n\n1 expectation, 1 failed\n"
     );
 }
+
+#[test]
+fn a_rule_has_no_say_in_a_planted_file_that_no_pack_reads() {
+    let dir = rust_repository();
+    let policy = RUST.replace(
+        "[{ files: \"\", language: rust }]",
+        "[{ files: \"^crates/(alpha|base)/\", language: rust }]",
+    );
+    write(dir.path(), "architecture.yaml", &policy);
+    let plants = json!({ "plants": [{
+        "name": "n",
+        "plant": [{ "append": "crates/app/src/lib.rs", "text": "fn g() { x.unwrap(); }\n" }],
+        "allowed": ["no-panics"],
+    }] });
+    let read = rows(dir.path(), &plants);
+    assert_eq!(verdicts(&read), [(false, true)]);
+    assert_eq!(
+        read[0]["planted"]["unread"][0]["files"],
+        json!(["crates/app/src/lib.rs"])
+    );
+    let (_, said) = printed(dir.path(), &["test"]);
+    assert!(
+        said.contains("no pack reads crates/app/src/lib.rs: under"),
+        "{said}"
+    );
+    assert!(said.contains("no resolve scope covers it"), "{said}");
+}

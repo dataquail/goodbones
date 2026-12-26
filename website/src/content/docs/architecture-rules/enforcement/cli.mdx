@@ -85,8 +85,8 @@ goodbones check [--json] [roots…]
 | -------- | ------------------------------------------------------------------------- |
 | `--json` | Print one JSON object on stdout. The failure reason still goes to stderr. |
 
-Exits `1` on any unbaselined violation, unresolved import, file it could not parse, stale baseline
-entry, coverage below a floor, more files unreached than a ceiling allows, conformance measure above a ceiling, or failing
+Exits `1` on any unbaselined violation, unresolved import, file it could not parse, file
+[under a rule that no pack reads](#files-no-pack-reads), stale baseline entry, coverage below a floor, more files unreached than a ceiling allows, conformance measure above a ceiling, or failing
 campaign. Each finding names its rule by its
 node path in the manifest.
 
@@ -124,6 +124,7 @@ In scripts, assert on `--json` output, not the text:
   ],
   "unresolved": [{ "file": "…", "specifier": "…", "detail": "…" }],
   "unparsed": [],
+  "unread": [],
   "stale": ["<fingerprint>"],
   "coverage": { "imports": { "covered": 90, "total": 90, "floor": 1 } },
   "conformance": { "slack": { "count": 4, "ceiling": 5 } },
@@ -131,17 +132,18 @@ In scripts, assert on `--json` output, not the text:
 }
 ```
 
-| Field         | Meaning                                                                                                                           |
-| ------------- | --------------------------------------------------------------------------------------------------------------------------------- |
-| `ok`          | `true` only when nothing would fail the run.                                                                                      |
-| `manifest`    | The manifest path and a hash of it (the root file only, when split with `include`).                                               |
-| `violations`  | Every finding, baselined included. `fingerprint` is the baseline key, and `ledgered` marks a campaign holdout its ledger carries. |
-| `unparsed`    | Files goodbones could not parse. A campaign that one holds has an `unparsed` of its own.                                          |
-| `stale`       | Baseline entries the code no longer produces. Empty while a file is unparsed.                                                     |
-| `coverage`    | Per family, as [`coverage`](#coverage) prints, with `floor` and `ceiling` when set.                                               |
-| `outside`     | Walked files under `limits.outside`, which `coverage` and the residue leave out.                                                  |
-| `conformance` | Per measure, with `ceiling` when `limits.conformance` sets one.                                                                   |
-| `version`     | The shape's version.                                                                                                              |
+| Field         | Meaning                                                                                                                                                                   |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ok`          | `true` only when nothing would fail the run.                                                                                                                              |
+| `manifest`    | The manifest path and a hash of it (the root file only, when split with `include`).                                                                                       |
+| `violations`  | Every finding, baselined included. `fingerprint` is the baseline key, and `ledgered` marks a campaign holdout its ledger carries.                                         |
+| `unparsed`    | Files goodbones could not parse. A campaign that one holds has an `unparsed` of its own.                                                                                  |
+| `unread`      | Files [a node states a rule over and no pack reads](#files-no-pack-reads): `folder`, `node`, `rules`, `files`, and `language` where a scope hands them to the wrong pack. |
+| `stale`       | Baseline entries the code no longer produces. Empty while a file is unparsed or unread.                                                                                   |
+| `coverage`    | Per family, as [`coverage`](#coverage) prints, with `floor` and `ceiling` when set.                                                                                       |
+| `outside`     | Walked files under `limits.outside`, which `coverage` and the residue leave out.                                                                                          |
+| `conformance` | Per measure, with `ceiling` when `limits.conformance` sets one.                                                                                                           |
+| `version`     | The shape's version.                                                                                                                                                      |
 
 ### Files that do not parse
 
@@ -149,7 +151,7 @@ A file goodbones cannot parse says nothing about what it imports, declares, call
 rule can judge that. `check` names the file and fails:
 
 ```
-goodbones could not parse 1 file, so no rule saw what is there, and an import that leads through it may be resolved wrongly. Fix what does not parse. A source, not a manifest, can be left out of `resolve.scopes` instead:
+goodbones could not parse 1 file, so no rule saw what is there, and an import that leads through it may be resolved wrongly. Fix what does not parse. A source, not a manifest, can be left out of `resolve.scopes` instead, and out of the rules of the nodes over it:
   src/billing/invoice.ts
 ```
 
@@ -164,7 +166,8 @@ it has to be mended. An empty `package.json` counts too, since no import that le
 
 The file may be valid code in a dialect goodbones does not read: Flow with JSX, a
 `<script lang="coffee">`, or Rust that only an edition before 2021 accepts. Leave such a file out of every
-[`resolve.scopes`](/goodbones/architecture-rules/enforcement/resolution/) pattern. Only its place and
+[`resolve.scopes`](/goodbones/architecture-rules/enforcement/resolution/) pattern, and out of the
+`imports`, `members` and `surface` of the nodes over it, as [below](#files-no-pack-reads). Only its place and
 its name are judged then, and an import that leads through it may resolve elsewhere without a word.
 
 For Rust that is every module and every target of the workspace, so a bench in the 2018 edition can fail a
@@ -177,6 +180,43 @@ In a Svelte component, this is so for the scripts it begins with; comments and `
 stand before them. One behind markup, `<style>` or text may be data and not code, so `check` doesn't
 report it. Nothing is lost for that: if a baseline or ledger entry of the component can't be found,
 `baseline` and the campaign [stop and name it](/goodbones/campaigns/running/ledger/#a-svelte-script-that-may-be-data).
+
+### Files no pack reads
+
+A file that no [scope](/goodbones/architecture-rules/enforcement/resolution/) covers has its imports
+unread, and so has one whose scope is for another language. That is fine for a file you say nothing about.
+Where a node's own `imports`, `members` or `surface` selects it, the rule would judge nothing, so `check`
+names the files and the rules, and fails:
+
+```yaml
+resolve:
+  scopes:
+    - { files: "^web/", language: typescript, options: { tsconfig: tsconfig.json } }
+tree:
+  "scripts/":
+    layout: open
+    imports: { message: Only scripts., allow: ["scripts/**"] }
+    children: {}
+```
+
+```
+3 files, 0 violations
+
+no pack reads 2 files that a node states a rule over, so the rule judged nothing there. Cover them with a `resolve.scopes` entry of their language, or state the rule at the key of the files it is meant for (`"*.ts"`) and not at the folder's. An allowlist also ends at a key that says `imports: { unrestricted: true }`.
+  scripts/ (2 files, such as scripts/t.ts): under scripts/imports, and no resolve scope covers them
+```
+
+This is so for every ending goodbones can read, also one of a language the manifest has no scope for: a
+`.rs` file under the TypeScript rules of a folder is named, though it is not counted in `files`. Root
+`deny` and `exports` are about every file, and name none.
+
+Until it is settled, no baseline entry is stale and [`baseline`](#baseline) writes nothing. To settle it:
+
+- give the files a scope of their language; or
+- state the rule at the key of the files it is meant for, such as `"*.ts"`, and not at the folder that
+  also holds others; or
+- end an allowlist at a key that says `imports: { unrestricted: true }`; or
+- leave them out with the `except` of an `imports.deny` or `surface` entry.
 
 ## `test`
 
@@ -209,7 +249,7 @@ goodbones baseline [roots…]
 ```
 
 Rewrites the file named by the manifest's `baseline` key from every current violation. Exits `1` if
-the manifest declares no `baseline`, or if a file [does not parse](#files-that-do-not-parse), since
+the manifest declares no `baseline`, or if a file [does not parse](#files-that-do-not-parse) or [is not read](#files-no-pack-reads), since
 entries would be dropped. See [Adoption](/goodbones/architecture-rules/enforcement/adoption/).
 
 ## `coverage`

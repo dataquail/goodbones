@@ -47,6 +47,11 @@ use crate::host::Host;
 use crate::infrastructure::{FileWriterLive, OpenerLive, TerminalLive, WorkspaceLive};
 use crate::ports::Terminal;
 
+/// musl's own allocator takes one lock for every thread, which `planted.rs` has many of.
+#[cfg(target_env = "musl")]
+#[global_allocator]
+static ALLOCATOR: mimalloc::MiMalloc = mimalloc::MiMalloc;
+
 fn env(name: &str) -> Option<String> {
     std::env::var_os(name).map(|value| value.to_string_lossy().into_owned())
 }

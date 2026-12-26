@@ -13,7 +13,8 @@ cargo:
     - goodbones-cargo
     - goodbones-typescript
     - goodbones-rust
-  external: [serde, serde_json, thiserror]
+  # `mimalloc` is the musl build's allocator, and no other's.
+  external: [mimalloc, serde, serde_json, thiserror]
   devExternal: [jsonschema, tempfile]
 imports: { message: "Not on this tier's allowlist.", allow: [std] }
 children:
@@ -29,6 +30,7 @@ children:
             - "@camp/modules/ledgers/infrastructure/clients/**"
             - "@browse/modules/site/infrastructure/**"
             - "@cli/**"
+          external: [mimalloc]
       "run.rs":
         members: [{ use: no-talking }]
         message: "Argv to a verb."

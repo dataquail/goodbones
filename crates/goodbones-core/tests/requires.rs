@@ -141,6 +141,19 @@ fn a_capture_of_the_node_is_held_to_its_value() {
 }
 
 #[test]
+fn except_names_a_whole_path() {
+    let tree = r#"
+  "src/{m}/":
+    layout: open
+    requires:
+      - { id: a, message: m, files: "{x}.*", except: "src/*/z.ts", paths: ["{x}.md"] }
+      - { id: b, message: m, files: "{x}.*", except: "src/{m}/z.ts", paths: ["{x}.md"] }
+"#;
+    assert!(owed(tree, "src/a/z.ts").is_empty());
+    assert_eq!(owed(tree, "src/a/z.tsx"), ["a z.md", "b z.md"]);
+}
+
+#[test]
 fn an_entry_without_files_is_about_the_whole_node() {
     let tree = r#"
   src/:

@@ -6,7 +6,7 @@ use indexmap::IndexMap;
 use crate::kernel::js_regex::JsRegex;
 use crate::modules::manifest::domain::glob::{
     CaptureIndex, GlobError, GlobOptions, anchored, captures_in, expand_aliases,
-    glob_to_regex_source, prefixed,
+    glob_to_regex_source,
 };
 use crate::modules::manifest::domain::manifest::{
     Globs, ManifestNode, RequiresEntry, RequiresSpec,
@@ -191,12 +191,12 @@ impl RequiringNode<'_> {
             let glob = expand_aliases(&glob, self.aliases);
             let names = captures_in(&glob);
             if names.is_empty() {
-                file_not.push(prefixed(&self.referring(&glob)?));
+                file_not.push(anchored(&self.referring(&glob)?));
                 continue;
             }
             for (source, captures) in selected.sources.iter().zip(&selected.captures) {
                 let except = self.matching(&glob, captures)?;
-                file_not.push(format!("{}{except}", behind(source)));
+                file_not.push(format!("{}{except}$", behind(source)));
             }
         }
         let paths: Vec<String> = entry

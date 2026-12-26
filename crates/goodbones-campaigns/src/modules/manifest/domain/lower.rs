@@ -80,7 +80,7 @@ pub fn lower_end_state(
         .iter()
         .map(|(name, root)| (name.clone(), literal_glob(root)))
         .collect();
-    let rebased = rebase_end_state(tree, &literal_glob(root), &sectors);
+    let rebased = rebase_end_state(tree, root, &sectors);
     let decoded = decode_manifest_tree(&rebased).map_err(|failure| {
         Thrown(format!(
             "the endState does not decode as a tree:\n{failure}"
@@ -109,8 +109,13 @@ fn rebase_glob(glob: &str, root: &str) -> String {
     }
 }
 
-fn rebase_end_state(tree: &Value, root: &str, sectors: &[(String, String)]) -> Value {
-    fn walk(value: &Value, key: &str, root: &str, sectors: &[(String, String)]) -> Value {
+fn rebase_end_state(tree: &Value, path: &str, sectors: &[(String, String)]) -> Value {
+    fn walk(
+        value: &Value,
+        key: &str,
+        (path, root): (&str, &str),
+        sectors: &[(String, String)],
+    ) -> Value {
         match value {
             Value::Array(items) => {
                 let mut out = Vec::new();
@@ -136,7 +141,7 @@ fn rebase_end_state(tree: &Value, root: &str, sectors: &[(String, String)]) -> V
                         }
                         continue;
                     }
-                    out.push(walk(item, key, root, sectors));
+                    out.push(walk(item, key, (path, root), sectors));
                 }
                 Value::Array(out)
             }
@@ -148,15 +153,17 @@ fn rebase_end_state(tree: &Value, root: &str, sectors: &[(String, String)]) -> V
                     } else {
                         child_key.clone()
                     };
-                    out.insert(renamed, walk(child, child_key, root, sectors));
+                    out.insert(renamed, walk(child, child_key, (path, root), sectors));
                 }
                 Value::Object(out)
             }
+            // What an entry of `requires` asks for is a path and no glob.
+            Value::String(text) if key == "paths" => Value::String(rebase_glob(text, path)),
             Value::String(text) => Value::String(rebase_glob(text, root)),
             other @ (Value::Null | Value::Bool(_) | Value::Number(_)) => other.clone(),
         }
     }
-    walk(tree, "", root, sectors)
+    walk(tree, "", (path, &literal_glob(path)), sectors)
 }
 
 fn end_state_families_of(

@@ -342,7 +342,7 @@ pub fn vacant_entries_of(structure: &CompiledStructure, files: &[String]) -> Vec
                 .map_or(rule.place.as_str(), |(node, _)| node)
                 .to_owned(),
             allowances: 0,
-            requires: Some(rule.name.clone()),
+            requires: Some(rule.place.clone()),
         })
         .collect()
 }

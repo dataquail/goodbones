@@ -127,6 +127,7 @@ fn vacant_section(snapshot: &Snapshot, out: &mut Vec<String>) {
     let vacant_width = snapshot
         .vacant
         .iter()
+        .filter(|one| one.requires.is_none())
         .map(|one| one.node.encode_utf16().count())
         .max()
         .unwrap_or(0);
@@ -145,15 +146,13 @@ fn vacant_section(snapshot: &Snapshot, out: &mut Vec<String>) {
         snapshot
             .vacant
             .iter()
-            .map(|one| {
-                format!(
+            .map(|one| match &one.requires {
+                Some(place) => format!("  {place}"),
+                None => format!(
                     "  {}  {}",
                     pad_end(&one.node, vacant_width),
-                    one.requires.as_ref().map_or_else(
-                        || count_s(one.allowances, "allowance"),
-                        |rule| format!("requires {rule}")
-                    )
-                )
+                    count_s(one.allowances, "allowance")
+                ),
             })
             .collect(),
     );

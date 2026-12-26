@@ -212,7 +212,7 @@ fn vacancy() -> Schema {
         optional(
             "requires",
             described(
-                "The rule of an entry of `requires`, where that is what selects no file and not the node's allowlist.",
+                "The place of an entry of `requires`, `<node>/requires-<index>`, where that is what selects no file and not the node's allowlist.",
                 Schema::String,
             ),
         ),

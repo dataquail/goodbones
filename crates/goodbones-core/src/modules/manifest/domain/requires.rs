@@ -312,9 +312,15 @@ impl RequiringNode<'_> {
             let rest = full.strip_prefix(one.as_str());
             rest.is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
         };
-        if self.globs.iter().any(repeats) {
+        if let Some(own) = self.globs.iter().find(|one| repeats(one)) {
+            // A key that repeats a capture of the keys above it selects nothing (#368).
+            let way = if captures_in(own).is_empty() {
+                " For a folder of that name inside it, state the entry on a node for that folder."
+            } else {
+                ""
+            };
             return Some(format!(
-                "is about \"{glob}\", which begins with the path of its own node. `files` is below the node: leave that part out."
+                "is about \"{glob}\", which begins with the path of its own node. `files` is below the node: leave that part out.{way}"
             ));
         }
         if glob.split('/').any(|one| matches!(one, "" | "." | "..")) {
@@ -420,16 +426,22 @@ impl RequiringNode<'_> {
     }
 
     /// The globs that a file of the entry is made of: the node's path by each alternative, and what
-    /// is below it.
+    /// is below it. Without `files` that is a file of any ending that is judged, at any depth.
     fn probing(&self, glob: Option<&str>) -> Vec<String> {
         let below = match glob {
-            Some(glob) => format!("/{glob}"),
-            None if self.is_folder => format!("/{}", basename(self.probe)),
-            None => String::new(),
+            Some(glob) => vec![format!("/{glob}")],
+            None if self.is_folder => {
+                let deep = self.endings.iter().map(|one| format!("/**/*{one}"));
+                std::iter::once(format!("/{}", basename(self.probe)))
+                    .chain(deep)
+                    .collect()
+            }
+            None => vec![String::new()],
         };
+        let below = &below;
         self.globs
             .iter()
-            .map(|one| format!("{one}{below}"))
+            .flat_map(|one| below.iter().map(move |rest| format!("{one}{rest}")))
             .collect()
     }
 

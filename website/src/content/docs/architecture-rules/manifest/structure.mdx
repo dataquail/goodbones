@@ -177,6 +177,9 @@ rule of its own, with its own message, and may have an
 - **`files` is below the folder,** so it repeats none of the folder's path, and each of its globs has to have
   a file that `except` leaves in. An entry about no file of the repository counts as
   [vacant](/goodbones/architecture-rules/enforcement/conformance/).
+- An entry is refused where no file is found that it could report. An `except` that leaves only unusual
+  names in, such as `"src/[^_]*.ts"`, can be refused so: say those names in `files` instead,
+  `files: "_{x}.ts"`.
 - In `paths`, only `{…}` has a meaning: `"app/[{x}]/page.ts"` is a folder in brackets.
 - **Only source files are judged.** An entry about an ending that no language of the manifest reads, such
   as `*.sql`, is refused. The files in `paths` may be of any kind.

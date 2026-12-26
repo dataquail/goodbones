@@ -317,8 +317,70 @@ fn an_entry_about_no_file_is_vacant() {
     let found = vacant(&["src/ports/a_repository.ts"]);
     assert_eq!(found.len(), 1);
     assert_eq!(found[0].node, "src");
-    assert_eq!(found[0].requires.as_deref(), Some("e"));
+    // By its place, since another entry may share its `id`.
+    assert_eq!(found[0].requires.as_deref(), Some("src/requires-0"));
     assert!(vacant(&["src/ports/a_repositry.ts"]).is_empty());
+}
+
+#[test]
+fn an_entry_without_files_is_about_every_file_beneath() {
+    for (stated, file, asked) in [
+        (
+            r#"except: "src/*.ts", paths: ["{dir}/{base}.md"]"#,
+            "src/a/b.ts",
+            "src/a/b.md",
+        ),
+        (
+            r#"except: "**/*.ts", paths: ["{dir}/{base}.md"]"#,
+            "src/b.tsx",
+            "src/b.md",
+        ),
+        (r#"paths: ["{dir}/{base}.ts"]"#, "src/a/b.tsx", "src/a/b.ts"),
+    ] {
+        assert_eq!(
+            owed(&entry(stated), file),
+            [format!("e {asked}")],
+            "{stated}"
+        );
+        let there = ["src/b.ts"];
+        assert!(
+            owed_beside(&entry(stated), &there, "src/b.ts").is_empty(),
+            "{stated}"
+        );
+    }
+}
+
+#[test]
+fn a_folder_named_as_its_node_has_a_node_of_its_own() {
+    let refusal = refused(&entry(r#"files: "src/**/{x}.ts", paths: ["docs/{x}.md"]"#));
+    assert!(refusal.contains("a node for that folder"), "{refusal}");
+    let within = r#"
+  src/:
+    layout: open
+    children:
+      src/:
+        layout: open
+        requires: [{ id: e, message: m, files: "{x}.ts", paths: ["docs/{x}.md"] }]
+"#;
+    assert_eq!(owed(within, "src/src/a.ts"), ["e docs/a.md"]);
+    assert!(owed(within, "src/a.ts").is_empty());
+    // Not where it does not work.
+    let refusal = refused(
+        "  \"{m}/\":\n    layout: open\n    requires: [{ message: m, files: \"{m}/{x}.ts\", paths: [\"docs/{x}.md\"] }]\n",
+    );
+    assert!(refusal.contains("leave that part out"), "{refusal}");
+    assert!(!refusal.contains("a node for that folder"), "{refusal}");
+}
+
+#[test]
+fn an_except_that_no_word_of_a_probe_passes_is_said_in_files() {
+    let paths = r#"paths: ["docs/{x}.md"]"#;
+    let refusal = refused(&entry(&format!(
+        r#"files: "{{x}}.ts", except: "src/[^_]*.ts", {paths}"#
+    )));
+    assert!(refusal.contains("could not be shown"), "{refusal}");
+    let tree = entry(&format!(r#"files: "_{{x}}.ts", {paths}"#));
+    assert_eq!(owed(&tree, "src/_a.ts"), ["e docs/a.md"]);
 }
 
 #[test]

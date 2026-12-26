@@ -11,7 +11,7 @@ use crate::modules::policy::domain::imports::CompiledImportRule;
 use crate::modules::policy::domain::members::CompiledMemberRule;
 use crate::modules::policy::domain::patterns::{any_matches, first_from_match};
 use crate::modules::policy::domain::structure::{
-    CompiledStructure, first_naming_match, siblings_of,
+    CompiledStructure, dirname_of, first_naming_match, siblings_of,
 };
 use crate::modules::policy::domain::surface::CompiledSurfaceRule;
 
@@ -88,15 +88,10 @@ impl CoreRules<'_> {
         for rule in self.surface {
             take(&rule.name, read(&rule.from));
         }
-        for rule in &self.structure.roots {
-            take(&rule.name, written(&rule.path));
-        }
-        for rule in &self.structure.folders {
-            let mut folders = touched.written.iter().map(|one| folder_of(one));
-            take(
-                &rule.name,
-                folders.any(|one| any_matches(&rule.folder, one)),
-            );
+        for file in &touched.written {
+            if let Some(name) = layout_rule_over(self.structure, file) {
+                take(name, true);
+            }
         }
         for rule in &self.structure.parity {
             let mut judged = touched
@@ -131,9 +126,18 @@ impl CoreRules<'_> {
     }
 }
 
-/// The folder a structure rule matches, `""` at the root.
-fn folder_of(file: &str) -> &str {
-    file.rsplit_once('/').map_or("", |(folder, _)| folder)
+/// The one rule that would report a file its folder does not admit: the first over the folder, and
+/// where there is none the first of the taxonomy.
+fn layout_rule_over<'s>(structure: &'s CompiledStructure, file: &str) -> Option<&'s String> {
+    let folder = dirname_of(file);
+    let mut folders = structure.folders.iter();
+    let governing = folders.find(|rule| any_matches(&rule.folder, folder));
+    governing.map(|rule| &rule.name).or_else(|| {
+        let mut roots = structure.roots.iter();
+        roots
+            .find(|rule| any_matches(&rule.path, file))
+            .map(|rule| &rule.name)
+    })
 }
 
 /// Whether a file is under one of the roots `check` would be given.
@@ -146,4 +150,37 @@ pub fn is_under(roots: &[String], file: &str) -> bool {
                 .strip_prefix(&root)
                 .is_some_and(|rest| rest.starts_with('/'))
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{CompiledStructure, layout_rule_over};
+    use crate::modules::manifest::domain::rules::StructureConfig;
+    use crate::modules::policy::domain::structure::compile_structure;
+
+    fn structure() -> CompiledStructure {
+        let folder = |name: &str, at: &str| {
+            serde_json::json!({
+                "name": name, "message": "m", "probe": { "path": "src/a/zz.ts" },
+                "folder": at, "files": ["\\.ts$"],
+            })
+        };
+        let config: StructureConfig = serde_json::from_value(serde_json::json!({
+            "roots": [{ "name": "src/taxonomy", "message": "m", "probe": { "path": "src/z/zz.ts" }, "path": "^src/" }],
+            "folders": [folder("src/layout", "^src$"), folder("src/other", "^src$")],
+            "parity": [],
+            "naming": [],
+        }))
+        .unwrap();
+        compile_structure(&config).unwrap()
+    }
+
+    #[test]
+    fn the_one_layout_rule_that_would_report_a_file_has_a_say_in_it() {
+        let structure = structure();
+        let over = |file: &str| layout_rule_over(&structure, file).map(String::as_str);
+        assert_eq!(over("src/z.ts"), Some("src/layout"));
+        assert_eq!(over("src/deep/z.ts"), Some("src/taxonomy"));
+        assert_eq!(over("lib/z.ts"), None);
+    }
 }

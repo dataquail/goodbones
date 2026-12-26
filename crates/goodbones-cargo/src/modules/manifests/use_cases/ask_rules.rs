@@ -2,56 +2,81 @@
 
 use std::collections::BTreeSet;
 
-use crate::modules::manifests::domain::policy::{CargoPolicy, CheckKind, SLACK};
-use crate::modules::manifests::domain::workspace::CargoWorkspace;
-
-const MANIFEST: &str = "Cargo.toml";
+use crate::modules::manifests::domain::policy::{
+    Captures, CargoPolicy, CheckKind, FeatureRule, SLACK,
+};
+use crate::modules::manifests::domain::workspace::{CargoCrate, CargoWorkspace};
 
 /// The folder of a `Cargo.toml`, `""` at the root.
 fn crate_folder(file: &str) -> Option<&str> {
-    match file.strip_suffix(MANIFEST)? {
+    match file.strip_suffix("Cargo.toml")? {
         "" => Some(""),
         folder => folder.strip_suffix('/'),
     }
 }
 
-/// The names of the rules that `written` or `removed`, files of the tree, could make report. An
-/// allowlist is about the crates of its node, and a rule of the features, a check of the whole
-/// workspace and the slack about every `Cargo.toml`.
+impl FeatureRule {
+    /// Whether the rule selects the crate, or is about it or about one that it takes. Such a crate
+    /// is one the rule leaves free to turn the feature on.
+    fn has_a_say_in(&self, krate: &CargoCrate) -> bool {
+        let none = Captures::new();
+        let is_about = |package: &str| self.dependency.matches(&none, package);
+        self.selector.select(&krate.dir).is_some()
+            || is_about(&krate.package)
+            || krate.dependencies.iter().any(|one| is_about(&one.package))
+    }
+}
+
+/// The names of the rules that looked at what was planted: `planted` holds the files that are there
+/// now, repo-relative, and `before` is the workspace without them. A rule judges a member and
+/// nothing else, so one has a say through a member whose own manifest was planted, or that reads
+/// otherwise than it did, as each does that inherits from a root manifest that was.
 pub fn ask_rules_use_case(
     policy: &CargoPolicy,
-    workspace: &CargoWorkspace,
-    written: &[String],
-    removed: &[String],
+    before: &CargoWorkspace,
+    after: &CargoWorkspace,
+    planted: &BTreeSet<String>,
 ) -> BTreeSet<String> {
-    let folders: Vec<&str> = written.iter().filter_map(|one| crate_folder(one)).collect();
-    let is_any = !folders.is_empty() || removed.iter().any(|one| crate_folder(one).is_some());
-    let roots = || workspace.crates.iter().flat_map(|one| &one.roots);
-    let is_root = || roots().any(|root| written.contains(&root.file));
+    let was = |dir: &str| before.crates.iter().find(|one| one.dir == dir);
+    let members = after.crates.iter().filter(|one| one.member);
+    let touched: Vec<&CargoCrate> = members
+        .filter(|one| planted.contains(&one.manifest()) || was(&one.dir) != Some(*one))
+        .collect();
+    let is_there = |dir: &str| after.crates.iter().any(|one| one.member && one.dir == dir);
+    let lost = before
+        .crates
+        .iter()
+        .any(|one| one.member && !is_there(&one.dir));
+    let is_any = !touched.is_empty();
     let mut out = BTreeSet::new();
     let allowlists = policy.allowlists.iter().filter(|rule| {
-        folders
-            .iter()
-            .any(|dir| rule.selector.select(dir).is_some())
+        let mut dirs = touched.iter().map(|one| &one.dir);
+        dirs.any(|dir| rule.selector.select(dir).is_some())
     });
     out.extend(allowlists.map(|rule| rule.name.clone()));
-    if is_any {
-        out.extend(policy.features.iter().map(|rule| rule.name.clone()));
+    let features = policy.features.iter();
+    let features = features.filter(|rule| touched.iter().any(|one| rule.has_a_say_in(one)));
+    out.extend(features.map(|rule| rule.name.clone()));
+    // A grant may be used no longer where a crate is gone.
+    if is_any || lost {
         out.extend(policy.slack.iter().map(|_| SLACK.to_owned()));
     }
-    out.extend(
-        policy
-            .checks
-            .iter()
-            .filter(|check| match check.kind {
-                CheckKind::ForbidUnsafe => is_any || is_root(),
-                CheckKind::Declared(_)
-                | CheckKind::Members(_)
-                | CheckKind::NoRenames
-                | CheckKind::Lints
-                | CheckKind::WorkspaceForbidsUnsafe => is_any,
-            })
-            .map(|check| check.name.clone()),
-    );
+    let checks = policy.checks.iter().filter(|check| match &check.kind {
+        CheckKind::Declared(within) => touched.iter().any(|one| within.holds(&one.dir)),
+        // It is about the manifests that no member has, too.
+        CheckKind::Members(within) => {
+            let mut dirs = planted.iter().filter_map(|one| crate_folder(one));
+            lost || dirs.any(|dir| within.holds(dir) && within.walks_to(dir, &policy.output()))
+        }
+        CheckKind::NoRenames | CheckKind::Lints => is_any,
+        CheckKind::ForbidUnsafe => {
+            let mut roots = after.crates.iter().filter(|one| one.member);
+            is_any || roots.any(|one| one.roots.iter().any(|root| planted.contains(&root.file)))
+        }
+        CheckKind::WorkspaceForbidsUnsafe => {
+            planted.contains(&policy.manifest) || before.unsafe_code != after.unsafe_code
+        }
+    });
+    out.extend(checks.map(|check| check.name.clone()));
     out
 }

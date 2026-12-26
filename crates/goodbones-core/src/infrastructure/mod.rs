@@ -12,6 +12,7 @@ pub use file_system_live::FileSystemLive;
 pub use file_system_planted::{FileSystemEmpty, FileSystemPlanted};
 pub use git_ignores::gitignores_above;
 pub use walk::{
-    ReadableFiles, list_package_roots, list_readable_source_files, list_readable_unreached_files,
-    list_source_files, list_unreached_files, walks_source_file, walks_unreached_file,
+    ReadableFiles, list_links, list_package_roots, list_readable_source_files,
+    list_readable_unreached_files, list_source_files, list_unreached_files, walks_source_file,
+    walks_unreached_file,
 };

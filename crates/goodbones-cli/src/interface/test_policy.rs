@@ -55,6 +55,8 @@ struct Beside<'t> {
     unwalked: &'t [String],
     /// Planted sources under a rule that no pack reads, as `check --json` has them.
     unread: &'t [UnreadFolder],
+    /// What to know of an entry that holds, when a part of what it plants was not judged.
+    note: Option<&'t str>,
     /// Why the planted tree could not be judged at all.
     failure: Option<&'t str>,
 }
@@ -139,6 +141,7 @@ fn beside<'t>(one: &'t JudgedPlant, rule: &JudgedRule) -> Beside<'t> {
         unparsed: &brought.unparsed,
         unwalked: &one.unwalked,
         unread: &one.unread,
+        note: one.note(),
         failure: one.failure.as_deref(),
     }
 }
@@ -297,20 +300,37 @@ fn plant_failure(one: &JudgedPlant) -> Vec<String> {
             edge.file, edge.specifier, edge.detail
         ));
     }
-    for (file, limit) in &brought.limits {
-        out.push(format!(
-            "      not read: {file}:{}:{}  {}",
-            limit.line, limit.column, limit.reason
-        ));
-    }
+    out.extend(unread_lines(one));
     for folder in &one.unread {
         out.push(format!("      no pack reads {}", unread_line(folder)));
     }
-    for file in &one.unwalked {
-        out.push(format!(
-            "      {file} is asked about by no rule: it is outside of `roots`, in a folder the walk never enters, or left out by a `.gitignore`"
-        ));
-    }
+    out.extend(one.unwalked.iter().map(|file| unwalked_line(file)));
+    out
+}
+
+fn unread_lines(one: &JudgedPlant) -> impl Iterator<Item = String> {
+    one.brought.limits.iter().map(|(file, limit)| {
+        format!(
+            "      not read: {file}:{}:{}  {}",
+            limit.line, limit.column, limit.reason
+        )
+    })
+}
+
+fn unwalked_line(file: &str) -> String {
+    format!(
+        "      {file} is asked about by no rule: it is outside of `roots`, in a folder the walk never enters, or left out by a `.gitignore`"
+    )
+}
+
+/// An entry that holds, and what of its plant proves nothing.
+fn plant_note(one: &JudgedPlant, note: &str) -> Vec<String> {
+    let mut out = vec![
+        heading(&one.file, one.line, &one.name),
+        format!("      {note}:"),
+    ];
+    out.extend(unread_lines(one));
+    out.extend(one.unseen().map(|file| unwalked_line(file)));
     out
 }
 
@@ -385,6 +405,8 @@ fn text(tested: &Tested, failed: usize) -> String {
     for one in &tested.plants {
         if one.rules.iter().any(|rule| !rule.holds) {
             out.extend(plant_failure(one));
+        } else if let Some(note) = one.note() {
+            out.extend(plant_note(one, note));
         }
     }
     if !out.is_empty() {

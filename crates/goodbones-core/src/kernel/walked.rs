@@ -19,6 +19,9 @@ pub fn is_never_walked(path: &str) -> bool {
     path.split('/').any(|one| SKIPPED.contains(&one))
 }
 
+/// A symbolic link a walk goes through, and where it leads, both repo-relative.
+pub type Link = (String, String);
+
 /// A folder the walk could not read, in the words Node's `fs` throws with, since that is what
 /// the TypeScript bin prints.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]

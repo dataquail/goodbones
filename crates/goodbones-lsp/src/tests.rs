@@ -240,7 +240,7 @@ pub(crate) fn expected(root: &Path, roots: &[String]) -> BTreeSet<(String, Strin
     );
     if let Some(cargo) = cargo_of(&policy) {
         let found = evaluate_manifests_use_case(cargo, &rust, &file_system).unwrap();
-        evaluated.findings.violations.extend(found);
+        evaluated.findings.violations.extend(found.violations);
     }
 
     let family = policy

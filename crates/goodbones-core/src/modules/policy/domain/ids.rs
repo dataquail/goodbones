@@ -11,7 +11,9 @@ use crate::modules::manifest::domain::rules::StatedId;
 use crate::modules::policy::domain::imports::{CompiledImportRule, reports};
 use crate::modules::policy::domain::members::CompiledMemberRule;
 use crate::modules::policy::domain::patterns::{any_matches, first_from_match};
-use crate::modules::policy::domain::structure::CompiledStructure;
+use crate::modules::policy::domain::structure::{
+    CompiledStructure, first_naming_match, naming_satisfied,
+};
 use crate::modules::policy::domain::surface::CompiledSurfaceRule;
 use crate::ports::{DependencyKind, ResolvedTarget};
 
@@ -57,16 +59,15 @@ pub fn id_refusals(
 }
 
 /// The findings, but one for each kind, file and subject of a rule that has an `id`, whichever of
-/// its entries made it, and however often.
-pub fn once_for_each_id(ids: &BTreeSet<String>, violations: Vec<Violation>) -> Vec<Violation> {
-    if ids.is_empty() {
-        return violations;
-    }
+/// its entries made it, and however often; and beside them the ones they stand for.
+pub fn once_for_each_id(
+    ids: &BTreeSet<String>,
+    violations: Vec<Violation>,
+) -> (Vec<Violation>, Vec<Violation>) {
     let mut seen = BTreeSet::new();
     violations
         .into_iter()
-        .filter(|one| !ids.contains(&one.rule_name) || seen.insert(one.fingerprint()))
-        .collect()
+        .partition(|one| !ids.contains(&one.rule_name) || seen.insert(one.fingerprint()))
 }
 
 /// The rules of the tree that can have an `id`.
@@ -79,9 +80,9 @@ pub struct IdentifiedRules<'p> {
 }
 
 impl<'p> IdentifiedRules<'p> {
-    /// The place of the first entry of the violation's rule that selects its file, and that names
-    /// its subject where the entry tells. `None` for a rule of another family.
-    pub fn place_of(&self, violation: &Violation) -> Option<&'p str> {
+    /// The places of the entries of the violation's rule that select its file, and that name its
+    /// subject where the entry tells. None for a rule of another family.
+    pub fn places_of(&self, violation: &Violation) -> Vec<&'p str> {
         let file = violation.file.as_str();
         let subject = violation.subject.as_deref();
         let is_it = |name: &str| name == violation.rule_name;
@@ -90,7 +91,7 @@ impl<'p> IdentifiedRules<'p> {
                 (matching.is_empty() || any_matches(matching, one)) && !any_matches(not, one)
             })
         };
-        let place = match violation.kind {
+        let places: Vec<&String> = match violation.kind {
             ViolationKind::Import => {
                 let target = ResolvedTarget {
                     path: subject.unwrap_or_default().to_owned(),
@@ -100,43 +101,51 @@ impl<'p> IdentifiedRules<'p> {
                 self.imports
                     .iter()
                     .filter(|rule| is_it(&rule.name))
-                    .find(|rule| {
+                    .filter(|rule| {
                         first_from_match(&rule.from, &rule.from_not, file)
                             .is_some_and(|captures| reports(rule, &captures, &target))
                     })
                     .map(|rule| &rule.place)
+                    .collect()
             }
             ViolationKind::Member => self
                 .members
                 .iter()
                 .filter(|rule| is_it(&rule.name))
-                .find(|rule| {
+                .filter(|rule| {
                     first_from_match(&rule.from, &rule.from_not, file).is_some()
                         && named(&rule.match_, &rule.match_not)
                 })
-                .map(|rule| &rule.place),
+                .map(|rule| &rule.place)
+                .collect(),
             ViolationKind::Surface => self
                 .surface
                 .iter()
                 .filter(|rule| is_it(&rule.name))
-                .find(|rule| {
+                .filter(|rule| {
                     first_from_match(&rule.from, &rule.from_not, file).is_some()
                         && named(&rule.match_, &rule.match_not)
                 })
-                .map(|rule| &rule.place),
+                .map(|rule| &rule.place)
+                .collect(),
             ViolationKind::Structure => self
                 .structure
                 .naming
                 .iter()
                 .filter(|rule| is_it(&rule.name))
-                .find(|rule| any_matches(&rule.file, file) && !any_matches(&rule.file_not, file))
-                .map(|rule| &rule.place),
+                .filter(|rule| {
+                    !any_matches(&rule.file_not, file)
+                        && first_naming_match(rule, file)
+                            .is_some_and(|named| !naming_satisfied(rule, &named))
+                })
+                .map(|rule| &rule.place)
+                .collect(),
             ViolationKind::Export
             | ViolationKind::Graph
             | ViolationKind::Cargo
-            | ViolationKind::Campaign => None,
+            | ViolationKind::Campaign => Vec::new(),
         };
-        place.map(String::as_str)
+        places.into_iter().map(String::as_str).collect()
     }
 }
 
@@ -195,11 +204,10 @@ mod tests {
             violation("a", ViolationKind::Surface),
             violation("n/members-0", ViolationKind::Member),
         ];
-        let kept = once_for_each_id(&std::iter::once("a".to_owned()).collect(), all.clone());
-        assert_eq!(kept.len(), 4);
-        assert_eq!(
-            once_for_each_id(&std::collections::BTreeSet::new(), all).len(),
-            5
-        );
+        let (kept, again) =
+            once_for_each_id(&std::iter::once("a".to_owned()).collect(), all.clone());
+        assert_eq!((kept.len(), again.len()), (4, 1));
+        let (kept, again) = once_for_each_id(&std::collections::BTreeSet::new(), all);
+        assert_eq!((kept.len(), again.len()), (5, 0));
     }
 }

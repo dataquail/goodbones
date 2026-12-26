@@ -48,14 +48,7 @@ pub struct ReadFacts {
 pub fn source_facts_of(read: &ReadFacts) -> SourceFacts {
     let mut facts = SourceFacts::default();
     for edge in &read.edges {
-        let found = facts
-            .bindings
-            .entry(edge.specifier.clone())
-            .or_insert_with(|| {
-                facts.specifiers.push(edge.specifier.clone());
-                Vec::new()
-            });
-        found.extend(edge.binding.clone());
+        facts.add_edge(&edge.specifier, edge.binding.clone());
     }
     facts.member_sites = read
         .member_sites

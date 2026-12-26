@@ -407,8 +407,9 @@ and the folder's rule leaves those out. `off` ends the folder's rule and states 
 says of the same file still holds.";
 
 const ABOUT_ID: &str = "The rule's name, in place of the one built from its place: what `check` \
-prints, a baseline keeps and an expectation names. It holds no `/`. Entries may share one only where \
-they have the same `message`, to the byte, and are then one rule: one finding for each file and subject. \
+prints, a baseline keeps and an expectation names. It is one line with no `/`, and no space around it. \
+Entries may share one only where they have the same `message`, to the byte, and are then one rule: one \
+finding for each file and subject. \
 Giving a rule an `id` renames it, so its entries in a baseline go stale.";
 
 const ABOUT_PROBE_FROM: &str = "The file `source` is read as, whose scope picks the language. Left \
@@ -443,13 +444,16 @@ fn array(item: Schema) -> Schema {
     Schema::Array(Box::new(item))
 }
 
+/// One line, with no space around it and no `/` in it.
+const ID: &str = r"^[^/\s]([^/\n\r]*[^/\s])?$";
+
 /// An entry's `id`. A generated name always holds a `/`, so the two never meet.
 pub fn id_field() -> Field {
     optional(
         "id",
         described(
             ABOUT_ID,
-            Schema::Refine(Box::new(Schema::String), Refinement::Pattern("^[^/]+$")),
+            Schema::Refine(Box::new(Schema::String), Refinement::Pattern(ID)),
         ),
     )
 }

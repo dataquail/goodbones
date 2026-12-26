@@ -595,9 +595,10 @@ passes and not on reuse inside one:
 - each unplanted tree is judged once for each `over`;
 - the musl build allocates with `mimalloc`.
 
-While #349 was planned, 221 cases took 6.6 s so on 4 threads in an arm64 container, and 110 s with musl's own
-allocator. A GitHub runner is not measured yet, and the PR of #349 does that. **Facts are not kept from one
-case to the next by the hash of a text:** for Rust that is unsafe, for the reason in section 2.
+While #349 was planned, 221 passes, 42 of them repeats, took 6.6 s so on 4 threads in an arm64 container,
+and 110 s with musl's own allocator. A GitHub runner is not measured yet, and the PR of #349 does that. **Facts are
+not kept from one case to the next by the hash of a text:** for Rust that is unsafe, for the reason in
+section 2.
 
 ### 12. What can fail a repository that passes on 0.4.0
 

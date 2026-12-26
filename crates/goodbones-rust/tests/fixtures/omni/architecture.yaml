@@ -4,7 +4,8 @@
 # A rule has the omni rule's id as its `id`. Where its key takes none, or one omni rule is two
 # messages here, the message begins with the id in brackets. `architecture.test.yaml` plants each
 # omni rule's own probe and the fixture cases of omni's `xtask/src/probes.rs`. The rules goodbones
-# cannot say, and the words each would need, are listed in `tests/omni.rs` (`GAPS`).
+# cannot say, and the words each would need, are in
+# `goodbones-cli/tests/fixtures/omni-cases.yaml`.
 #
 # omni writes a `[[uses]]` target as a Rust path (`todos_domain::todo::**`); the pack resolves a
 # path to the file of the deepest module it names, so each becomes a glob over files

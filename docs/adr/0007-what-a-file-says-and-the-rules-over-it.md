@@ -28,7 +28,7 @@ its own codec, coverage and `explain`. These keys are then shared:
 | Key      | On an entry of                                                                                          | Says                                                                                                                                        |
 | -------- | ------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
 | `id`     | `members`, `surface`, `requires`, `lines`, `imports.deny`, `cargo.features`, `cargo.cfg`; and on `name` | the rule's name (section 10)                                                                                                                |
-| `files`  | the same but `name` and cargo's                                                                         | a glob below the node, which may declare captures. `**/` is any number of folders, none included                                            |
+| `files`  | the same but `name` and cargo's                                                                         | one or more globs below the node, which may declare captures. `**/` is any number of folders, none included                                 |
 | `except` | the same as `files`, and `cargo.cfg`                                                                    | what the entry is not about: a glob from the repository's root, as `surface` and `deny` have it today, and not below the node as `files` is |
 | `tests`  | `members`, and `surface` with `items`                                                                   | `true`: also what is under `#[cfg(test)]`. Left out: not, as today                                                                          |
 
@@ -37,7 +37,7 @@ its own codec, coverage and `explain`. These keys are then shared:
 ```rust
 pub struct Binding {
     // symbol, kind, local, and:
-    pub path: Option<String>, // below the target's module, inline or not: `time::SystemTime::now`. None when it is `symbol`
+    pub path: Option<String>, // below the module of the target's file: `time::SystemTime::now`, `zz::HttpClient`. None when it is `symbol`
     pub glob: bool,           // `use a::b::*`
 }
 pub struct MemberSite { /* file, subject, name, in, declares, and: */ pub kind: Option<SiteKind> }
@@ -52,6 +52,10 @@ pub struct Site {
 pub struct ItemSite { pub name: String, pub item: ItemKind, pub visibility: ItemVisibility, pub test: bool }
 pub struct SourceFacts { /* as it is, and: */ pub sites: Vec<Site>, pub items: Vec<ItemSite> }
 ```
+
+**`path` starts at the module of the target's file.** `use platform_infra::runtime::zz::HttpClient;`, with `zz`
+inline in `runtime/mod.rs`, has the path `zz::HttpClient`. `symbol` stays what it is there, `HttpClient`, so no
+fingerprint moves, and what `facts` printed is still there beside the new key.
 
 - `ItemKind`: function, struct, union, enum, trait, type, constant, static, module, use, impl, macro (a
   call), macroDefinition, externCrate, externBlock, other. Every top-level item is one.
@@ -119,7 +123,9 @@ walk. All that is new above is the Rust pack's.
 derive is no `implementations`. What a foreign glob import brings in is no edge.
 
 **The language server** pays one pass over macro tokens beside the one parse there is, and holds the
-facts by the text's hash as now. It evaluates the whole tree from held facts at each change, so no rule
+facts as now: by the text's hash, and for Rust by the workspace index too. Rust's facts are read over that
+index, so another file can change them, and the server drops those of every Rust file when an edit moves the
+index. The text alone would not do. It evaluates the whole tree from held facts at each change, so no rule
 needs an invalidation of its own, only its files held and watched. These look past one file: `requires`
 with `content`, `listedIn`, `graph.orphans` and `layout: strict`. A file that only one of them reads is
 held and joins `matters()`, and `watched_by` in the browser.
@@ -127,7 +133,7 @@ held and joins `matters()`, and `watched_by` in the browser.
 ### 3. `members` and `surface`
 
 ```yaml
-"crates/":
+"crates/ | xtask/src/": # the xtask holds both
   members:
     - { id: no-unsafe-code, message: No unsafe., subject: keywords, match: unsafe, tests: true }
     - id: target-cfg-only-in-runtime
@@ -156,8 +162,8 @@ held and joins `matters()`, and `watched_by` in the browser.
       }
 ```
 
-**A rule that denies files does not see an inline module,** since its path is that of the file around it, and the
-names of an edge into one start below it.
+**A rule that denies files does not see an inline module,** since the path a `match`
+judges is that of the file around it.
 `pub mod root_ops { .. }` in a `mod.rs` would be a way round. So a module may not write a tier inline, and a
 handler no module at all:
 
@@ -184,15 +190,21 @@ handler no module at all:
         - ports
         - repositories
         - clients
+        - client_live
+        - client_fake
         - acl
         - id
         - errors
         - events
+        - endpoint_groups
         - platform
 ```
 
-The kernel and platform-infra take the same entry with the names their own rules stand on (`ports`, `testing`,
-`database`, `events`, `email`, `auth`, `config`, `*_live`). The real tree has no inline module of these names.
+The kernel takes the same entry with `ddd`, `ids`, `ports` and `testing`, and platform-infra with `auth`,
+`config`, `cqrs_runtime`, `daily_capped_mailer`, `database`, `email`, `events` and `runtime`. A script took these
+lists from every module that a `deny` or an `allow` of the xtask's `uses` rules names, and the acceptance test
+of #361 makes the same check. The `*_live` modules need no entry, since `symbols` sees them in the path. The
+real tree has no inline module of any of these names.
 Other inline modules, such as its `mod samples`, are not refused.
 
 `kinds` narrows any subject. On `calls` it tells `x.expect()` from a free `expect()`. Without `tests`, an
@@ -275,7 +287,7 @@ imports:
     - {
         id: no-whole-library-imports,
         message: Name it.,
-        external: [omni-cqrs],
+        external: [omni-cqrs, omni-unit-of-work, omni-authz],
         symbols: ['**::\*'],
       }
     - id: helpers-only
@@ -296,12 +308,16 @@ imports:
 - A denial states one of `match`, `external` and `builtin`. The last two are exact names, as
   `imports.external` is.
 - With `symbols` or `symbolsNot` it judges names, one finding for each. The subject is the target, `#`, and the
-  whole path, as `std#fs::read`.
-- **`symbolsNot` refuses every edge that is not wholly one of its names:** a namespace, a glob, and an edge that
-  names nothing, as `use platform_infra::runtime;` and `use platform_infra::runtime as _;` are.
-- **`symbols` judges the paths used.** In Rust a bare `use a::b;` passes, since each use of `b` below it is read
-  as its whole path. Where a pack cannot say which names of a whole-module import are used, as with
-  TypeScript's `import * as fs`, the import is refused.
+  whole path, as `std#fs::read`. The target's own namespace is `*`, as `exports` writes it, and a glob of it `\*`.
+  An inline module is its path, `zz`. An edge without a binding, as `include!` and TypeScript's `import "x"` make,
+  ends at the `#`, which no other can.
+- **`symbolsNot` refuses every edge that is not wholly one of its names:** the target's namespace, which
+  `use platform_infra::runtime;` binds and the same `as _` too, a glob, an edge without a binding, and
+  `zz::HttpClient` where it lists `HttpClient`.
+- **`symbols` judges each path by its patterns,** and `use std::fs;` is the path `fs`, which `fs::**` refuses. Only an
+  edge with the target's own namespace, or without a binding, passes, since each use below it is read as its
+  own path. A rule on a module that is a file states its `match` besides. Where a pack cannot say which names
+  of such an import are used, as with TypeScript's `import * as fs`, the import is refused.
 - A pattern is a glob over `::` segments. `**` is none or more, and `\*` is a glob import. `symbols`
   refuses a path when it matches the path or a leading part of it; `symbolsNot` lets go only what it
   matches whole. Both err towards refusing.
@@ -322,7 +338,10 @@ requires:
   - id: repository-port-adapters
     message: A port owes its adapters.
     files: "domain/src/ports/repositories/{port}_repository.rs"
-    paths: ["crates/modules/{module}/infrastructure/src/repositories/{port}/repository_live.rs"]
+    paths:
+      - "crates/modules/{module}/infrastructure/src/repositories/{port}/repository_live.rs"
+      - "crates/modules/{module}/infrastructure/src/repositories/{port}/repository_fake.rs"
+      - "crates/modules/{module}/infrastructure/src/repositories/{port}/repository_live_integration_test.rs"
   - id: test-has-subject
     message: A test sits beside its subject.
     files: "**/{subject}_test.rs"
@@ -330,7 +349,7 @@ requires:
     paths: ["{dir}/{subject}.rs"]
   - id: login-logout-endpoint-unit-token
     message: The unit test says why it is one.
-    files: "interface/src/*/login/endpoint.rs"
+    files: ["interface/src/*/login/endpoint.rs", "interface/src/*/logout/endpoint.rs"]
     paths: ["{dir}/endpoint_test.rs"]
     content: { regex: '^\s*//[^\n]*coverage', flags: i }
 ```
@@ -352,7 +371,7 @@ requires:
   adds to it. On a key that names one
   exact file it is refused, `like` included; an inherited `like` stays as it is. `name: off` switches an
   inherited one off.
-- **`name: { regex, message?, whole? }`**: `whole: true` changes what is judged of a file, and the schema's
+- **`name: { regex, message?, id?, whole? }`**: `whole: true` changes what is judged of a file, and the schema's
   text says it so. Without it, that is the name up to its first dot (`foo` of `foo.Bar_test.rs`, which
   passes for snake case); with it, up to its last (`foo.Bar_test`). A folder is judged by its whole name
   either way. Beside `like` it is refused. #348 builds it with #304.
@@ -390,7 +409,7 @@ and a file no tree reaches has no such edge into it. **`#[path]` stays unsupport
 which is the xtask's verdict too. So is a file that only an `include!` names. #358 holds each of these with a
 test, because a change to one would break this rule in silence.
 
-`cargo: { cfg: [{ id: target-cfg-only-in-runtime, forbid: [target_arch], message: .., except: "crates/platform-worker" }] }`
+`cargo: { cfg: [{ id: target-cfg-only-in-runtime, forbid: [target_arch, target_family, target_os, target_env], message: .., except: "crates/platform-worker" }] }`
 says which predicates a node's `[target.'cfg(…)']` tables may not name. It makes no allowlist by itself.
 
 ### 8. The two rules that look like a domain's
@@ -520,6 +539,7 @@ A third list in `architecture.test.yaml` (#349). `imports` and `graph` are what 
 
 ```yaml
 over: xtask/fixtures/workspace # a folder taken as the root; `.`, the default; or `nothing`. Also on one entry
+roots: [crates, xtask] # what `check` would be given; `.`, the default. Also on one entry
 plants:
   - name: an endpoint calls root ops
     plant:
@@ -557,19 +577,16 @@ plants:
 - **Campaigns are the exception.** One compares a tree with a ledger and not with a rule, and its own probes
   prove its detectors. An expectation that names a campaign is refused, and not passed.
 
-**The budget: all of omni-template's cases within 60 s on a CI runner with 4 cores.** Today a pass of
-`check` takes 0.6 s over its real tree (1,142 files) and 0.05 s over its fixture (115), nearly all of it on one
-core of the maintainer's machine. 42 cases over the first and about 200 over the second would then be some
-36 s of one core. That is arithmetic and not a measurement, a runner's core is slower, and planting is not
-in it. So #349 measures it on the runner, and reuses, in this order until it fits:
+**The budget: all of omni-template's cases within 60 s on a CI runner with 4 cores.** It rests on whole
+passes and not on reuse inside one:
 
-1. the judged unplanted tree, once for each `over`;
-2. facts, by the text's hash;
-3. the lowered policy, one for each thread, since it is `Rc` all through, with the cases shared out;
-4. the Rust index, rebuilt only where a plant changes a `mod`, a `Cargo.toml` or the set of files, and
-   then from the scan of each unchanged file;
-5. the per-file verdicts of files whose facts and resolved targets did not change, so that only the rules
-   that look past one file run again.
+- the cases are shared out over threads, each with its own lowered policy, since that is `Rc` all through;
+- each unplanted tree is judged once for each `over`;
+- the musl build allocates with `mimalloc`.
+
+While #349 was planned, 221 cases took 6.6 s so on 4 threads in an arm64 container, and 110 s with musl's own
+allocator. A GitHub runner is not measured yet, and the PR of #349 does that. **Facts are not kept from one
+case to the next by the hash of a text:** for Rust that is unsafe, for the reason in section 2.
 
 ### 12. What can fail a repository that passes on 0.4.0
 
@@ -640,8 +657,10 @@ decision,** as those from 11 on do. Of these goodbones refuses less in 14 and in
 14. _Not decided yet._ **`pub(in crate::x)`** is no edge, so `mail-cap-wraps-any-transport` and
     `interface-utils-are-leaves` pass it. A visibility names an ancestor and depends on nothing, and an edge
     would close new cycles in repositories that pass.
-15. _Not decided yet._ **An inline module named for a tier, or in a handler,** is refused though nothing uses it
-    (section 3). The xtask refuses the path that goes through one.
+15. _Not decided yet._ **An inline module named for a tier, or in a handler,** is refused (section 3), though
+    nothing uses it. The xtask refuses only a path that goes through one, and not every such path: for `errors`,
+    `id`, `events`, `command` and `ports::acl` its rules often allow it. So code that the xtask passes, use and
+    all, is refused.
 16. _Not decided yet._ **The walk's never-entered folders** (`build`, `dist`, `coverage`) are not judged outside a
     strict folder, where the xtask reads them. omni's `.gitignore` names these three, so it takes a file tracked
     all the same. In a strict folder one that git does not ignore is a stray, so a command cannot be named
@@ -773,7 +792,7 @@ repository is joined by `a-tier-is-a-file` (section 3).
 | `root-ops-only-from-command-handlers`    | now, but for its `id`: `imports.deny`                                                                             | `root-ops-only-from-command-handlers`                                                                                                                                                     |
 | `bus-factories-at-composition-roots`     | `imports.deny`, `external`, `symbols`                                                                             | `bus-factories-at-composition-roots`                                                                                                                                                      |
 | `no-whole-library-imports`               | `imports.deny`, `external`, `symbols` with `\*`                                                                   | `no-whole-library-imports`                                                                                                                                                                |
-| `lives-only-at-composition-roots`        | `imports.deny`, `match`, `symbols`                                                                                | `lives-only-at-composition-roots`                                                                                                                                                         |
+| `lives-only-at-composition-roots`        | `imports.deny`: `match` for the `*_live` files, and `match` with `symbols` for `*Live` and an inline `*_live`     | `lives-only-at-composition-roots`                                                                                                                                                         |
 | `endpoint-groups-wire-client-ports`      | now, but for its `id`: `imports.deny`                                                                             | `endpoint-groups-wire-client-ports`                                                                                                                                                       |
 | `interface-utils-are-leaves`             | `imports.deny`, `match`; and `match` with `symbols`                                                               | `interface-utils-are-leaves`                                                                                                                                                              |
 | `constituent-ops-are-domain-private`     | now, but for its `id`: `imports.deny`                                                                             | `constituent-ops-are-domain-private`                                                                                                                                                      |

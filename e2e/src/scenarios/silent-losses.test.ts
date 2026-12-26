@@ -277,6 +277,22 @@ describe("the end state of a sector whose folder is written like a glob", () => 
     expect(stdout).toMatch(/end-state-structure: 2 sectors entered .*; 1 holdout left/u);
   });
 
+  it("refuses a folder in braces, which an entry of requires would read as a capture", () => {
+    repo = repoOf({
+      "~/": {
+        layout: "open",
+        requires: [{ message: "A page.", files: "{x}.ts", paths: ["~/{x}.md"] }],
+      },
+    });
+    // Another sector has the page that `src/{x}/x.ts` lacks.
+    repo.write("src/{x}/x.ts", "export const c = 1;\n");
+    repo.write("src/x/x.md", "");
+    const { code, stderr } = cli(repo, ["check", "src"]);
+
+    expect(code).not.toBe(0);
+    expect(stderr).toContain('"src/{x}" has a brace');
+  });
+
   it("names the campaign and the sector where it does not lower", () => {
     // The alias is read in a sector and not where the campaign is loaded.
     repo = repoOf(

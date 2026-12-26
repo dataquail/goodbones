@@ -7,6 +7,7 @@ use goodbones_core::modules::policy::domain::edges::UnresolvedEdge;
 use goodbones_core::modules::policy::domain::evaluate::imports::{
     SelectedImportRule, evaluate_resolved_edge,
 };
+use goodbones_core::modules::policy::domain::evaluate::structure::is_there;
 use goodbones_core::modules::policy::domain::imports::rules_selecting;
 use goodbones_core::modules::policy::domain::patterns::{any_matches, matches_any};
 use goodbones_core::modules::policy::domain::structure::required_siblings_of;
@@ -73,7 +74,7 @@ fn requirements_of(
             required_siblings_of(rule, file)
                 .into_iter()
                 .map(|sibling| AtlasRequirement {
-                    present: file_system.exists(&sibling),
+                    present: is_there(rule, file_system, &sibling),
                     sibling,
                     rule: rule.name.clone(),
                 })

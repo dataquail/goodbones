@@ -42,6 +42,10 @@ impl FileSystem for FileSystemFake {
         self.paths.contains(path)
     }
 
+    fn is_file(&self, path: &str) -> bool {
+        self.paths.contains(path)
+    }
+
     fn read_text(&self, path: &str) -> Result<String, ReadError> {
         if let Some(text) = self.contents.get(path) {
             return Ok(text.clone());

@@ -78,7 +78,10 @@ files it imports. `files` lists files that are in the graph whether or not an ed
 
 An entry of `plants` changes the tree in memory, and says which rules must report something new.
 Findings are counted: a second `eval` in a file that has one already is new, also where the rule has an
-`id` that makes one finding of the two, or where the first is in the baseline.
+`id` that makes one finding of the two, or where the first is in the baseline. So is a refused import that
+the plant splits over two lines, though `check` prints one finding for both. A `reach` rule reports two
+files once, however many routes lead from one to the other: where one route is there already, a second
+that is planted is not new.
 Every family is judged this way, `cargo` and `structure` included, by the same pass as `check`.
 Nothing is written to the disk.
 
@@ -134,12 +137,14 @@ An `allowed` rule fails, too, where it proves nothing:
   as when a path is misspelled. Of `structure`, that is only the rule that would report the file.
 - **It is a rule under `cargo`, and no member of the workspace that it selects is planted** or reads
   otherwise for the plant. A rule of `features` also has a say in a member that names its crate.
-- **An import that is planted resolves to nothing**, so no rule was asked about it. That is so whatever
-  `resolve.unresolved` and `ignoreUnresolved` say. Plant what it names, a package's
-  `node_modules/<name>/package.json` or a crate's dependency included.
+- **An import that is planted resolves to nothing**, so no rule was asked about it. That is so with
+  `resolve.unresolved: off` too. Plant what it names, a package's `node_modules/<name>/package.json` or a
+  crate's dependency included. One that `resolve.ignoreUnresolved` names, such as a virtual module, holds
+  with a note.
 
 An entry that holds an `allowed` can still leave something unproved: a planted file that `check` would not
-walk, or a Rust macro body whose paths are not read. It passes and says so, in the text and as
+walk, an import that `ignoreUnresolved` names, or a Rust macro body whose paths are not read
+([#372](https://github.com/dataquail/goodbones/issues/372)). It passes and says so, in the text and as
 `planted.note` in `--json`.
 
 A planted file that does not parse fails its entry, and so does a tree that cannot be judged; the other

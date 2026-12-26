@@ -6,6 +6,7 @@ use goodbones_core::modules::expectations::domain::judge_plant::{JudgedPlant, Ju
 use goodbones_core::modules::expectations::use_cases::judge_expectations::{
     ExpectationFamily, JudgedExpectation,
 };
+use goodbones_core::modules::policy::domain::edges::UnresolvedEdge;
 use goodbones_core::modules::policy::domain::unread::{UnreadFolder, unread_line};
 use serde::Serialize;
 
@@ -49,6 +50,8 @@ struct Beside<'t> {
     /// The other rules that reported something new.
     also_refused_by: Vec<Refusal<'t>>,
     unresolved: Vec<Unresolved<'t>>,
+    /// Planted imports that resolve to nothing and that `ignoreUnresolved` names.
+    ignored: Vec<Unresolved<'t>>,
     limits: Vec<Unread<'t>>,
     unparsed: &'t [String],
     /// Planted sources that `check` does not walk to.
@@ -110,6 +113,14 @@ fn refusal_at(violation: &Violation) -> Refusal<'_> {
     }
 }
 
+fn unresolved(edge: &UnresolvedEdge) -> Unresolved<'_> {
+    Unresolved {
+        file: &edge.file,
+        specifier: &edge.specifier,
+        detail: &edge.detail,
+    }
+}
+
 fn beside<'t>(one: &'t JudgedPlant, rule: &JudgedRule) -> Beside<'t> {
     let brought = &one.brought;
     Beside {
@@ -119,15 +130,8 @@ fn beside<'t>(one: &'t JudgedPlant, rule: &JudgedRule) -> Beside<'t> {
             .filter(|other| other.rule_name != rule.rule)
             .map(refusal_at)
             .collect(),
-        unresolved: brought
-            .unresolved
-            .iter()
-            .map(|edge| Unresolved {
-                file: &edge.file,
-                specifier: &edge.specifier,
-                detail: &edge.detail,
-            })
-            .collect(),
+        unresolved: brought.unresolved.iter().map(unresolved).collect(),
+        ignored: brought.ignored.iter().map(unresolved).collect(),
         limits: brought
             .limits
             .iter()
@@ -329,6 +333,12 @@ fn plant_note(one: &JudgedPlant, note: &str) -> Vec<String> {
         heading(&one.file, one.line, &one.name),
         format!("      {note}:"),
     ];
+    out.extend(one.brought.ignored.iter().map(|edge| {
+        format!(
+            "      {} imports {:?}, which resolves to nothing and which `ignoreUnresolved` names, so no rule was asked about it",
+            edge.file, edge.specifier
+        )
+    }));
     out.extend(unread_lines(one));
     out.extend(one.unseen().map(|file| unwalked_line(file)));
     out

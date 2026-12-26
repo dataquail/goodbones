@@ -1,12 +1,15 @@
 # omni-template's 221 cases (`crates/architecture.toml` and `xtask/src/probes.rs`), each under omni's
 # own name: the probe of each of its 138 rules, and the 83 cases that have a name. One is either
 #
-# - `stated`, in `omni-cargo.test.yaml` beside this or in the `architecture.test.yaml` of the
+# - stated, in `omni-cargo.test.yaml` beside this or in the `architecture.test.yaml` of the
 #   fixture workspace (crates/goodbones-rust/tests/fixtures/omni), where `test` holds it; or
 # - with the issue that owns it, and what that brings.
 #
-# `goodbones-cli/src/omni_tests.rs` holds the list to those files. A change that states a case makes
-# its line `stated`.
+# A rule's probe is `stated` where the rule refuses it. A case has the rules that omni says refuse it
+# and allow it, and is stated where it has no `owner`, which can also be of one rule alone.
+#
+# `goodbones-cli/src/omni_tests.rs` holds the list to those files. A change that states a
+# case takes its owner away.
 rules:
   module-domain: stated
   module-application: stated
@@ -147,99 +150,231 @@ rules:
   no-cross-schema-sql: "#360: a rule over string literals"
   messages-belong-to-a-group: "#359: a name that has to be listed in another file"
 
-# The cases of `table()`, over the fixture workspace. One that expects several verdicts says each on its
-# own where they differ, by omni's rule.
+# The cases of `table()`, over the fixture workspace.
 cases:
-  "a query names its own branded id": stated
-  "a query names its own ACL port": stated
-  "a query calls root ops by a fully qualified path, no use (cargo-pup misses this)": stated
-  "a query reaches root ops through a crate alias": stated
-  "a query glob-imports a subdomain": stated
-  "a query names a repository inside a macro body": stated
-  "a query test seeds through the repository fake": stated
-  "an ACL adapter names the imports crate": stated
-  "an event adapter names the imports crate": stated
-  "SQL inside format! addressing another module's schema": "#360: a rule over string literals"
-  "the role module addresses platform.roles": "#360: a rule over string literals"
-  "the role module addresses a role schema it does not own": "#360: a rule over string literals"
-  "SQL in a test file is not checked": "#360: a rule over string literals"
-  "a login endpoint carries a unit token with a coverage header": stated
-  "a login endpoint unit token without the coverage header": "#356: what a required sibling must say"
-  "an endpoint names a client port its module provides as an http dep": stated
-  "endpoint_groups wires a client port its module provides as an http dep": stated
-  "an endpoint names a repository port": stated
-  "an endpoint names an infrastructure client_live": stated
-  "an endpoint names a self-contained infrastructure client": stated
-  "a subdomain names another subdomain": stated
-  "a repository port names its own root": stated
-  "domain test code may unwrap": "#353: an `except`, by which the rule has a say in what it leaves out"
-  "cargo-deny: omni-postgres wraps tokio-postgres for database": "#361: it expects a verdict of cargo-deny's and none of a rule"
-  "an infrastructure crate takes platform-infra for its persistence helpers": stated
-  "a repository names a platform-infra Live": stated
-  "a repository names a platform-infra Live by its re-exported name": "#355: a glob of symbols"
-  "a repository names platform-infra's spec compiler": stated
-  "cargo-deny: tokio-postgres outside omni-postgres": stated
-  "cargo-deny: deadpool outside omni-postgres": stated
-  "cargo-deny: axum in a domain crate": stated
-  "cargo-deny: axum in an interface crate": stated
-  "cargo-deny: reqwest in an application crate": stated
-  "cargo-deny: reqwest in an infrastructure crate (outbound HTTP is the HttpClient port)": stated
-  "cargo-deny: openssl anywhere": stated
-  "cargo-deny: an exports crate taken by a non-imports crate": stated
-  "an imports crate takes another module's exports": stated
-  "a domain names the kernel": stated
-  "a domain takes omni-unit-of-work": stated
-  "a domain turns the kernel's application feature on through its defaults": stated
-  "an application crate turns the kernel's application feature on": stated
+  "a query names its own branded id":
+    allowed: [queries-read-models-only]
+  "a query names its own ACL port":
+    allowed: [queries-read-models-only]
+  "a query calls root ops by a fully qualified path, no use (cargo-pup misses this)":
+    refused: [queries-read-models-only]
+  "a query reaches root ops through a crate alias":
+    refused: [queries-read-models-only]
+  "a query glob-imports a subdomain":
+    refused: [queries-read-models-only]
+  "a query names a repository inside a macro body":
+    refused: [queries-read-models-only]
+  "a query test seeds through the repository fake":
+    allowed: [queries-read-models-only]
+  "an ACL adapter names the imports crate":
+    allowed: [infrastructure-imports-only-in-acl]
+  "an event adapter names the imports crate":
+    allowed: [interface-imports-only-in-events]
+  "SQL inside format! addressing another module's schema":
+    refused: [no-cross-schema-sql]
+    owner: "#360: a rule over string literals"
+  "the role module addresses platform.roles":
+    allowed: [no-cross-schema-sql]
+    owner: "#360: a rule over string literals"
+  "the role module addresses a role schema it does not own":
+    refused: [no-cross-schema-sql]
+    owner: "#360: a rule over string literals"
+  "SQL in a test file is not checked":
+    allowed: [no-cross-schema-sql]
+    owner: "#360: a rule over string literals"
+  "a login endpoint carries a unit token with a coverage header":
+    allowed: [endpoint-integration-test, login-logout-endpoint-unit-token]
+  "a login endpoint unit token without the coverage header":
+    refused: [login-logout-endpoint-unit-token]
+    owner: "#356: what a required sibling must say"
+  "an endpoint names a client port its module provides as an http dep":
+    refused: [endpoints-reach-use-cases]
+  "endpoint_groups wires a client port its module provides as an http dep":
+    allowed: [endpoint-groups-wire-client-ports, endpoints-reach-use-cases]
+  "an endpoint names a repository port":
+    refused: [endpoints-reach-use-cases]
+  "an endpoint names an infrastructure client_live":
+    refused: [endpoints-reach-use-cases]
+  "an endpoint names a self-contained infrastructure client":
+    refused: [endpoints-reach-use-cases]
+  "a subdomain names another subdomain":
+    refused: [subdomain-isolation]
+  "a repository port names its own root":
+    allowed: [repository-vocabulary, ports-declare-types-only]
+  "domain test code may unwrap":
+    allowed: [domain-no-panics]
+    owner: "#353: an `except`, by which the rule has a say in what it leaves out"
+  "cargo-deny: omni-postgres wraps tokio-postgres for database":
+    owner: "#361: it expects a verdict of cargo-deny's and none of a rule"
+  "an infrastructure crate takes platform-infra for its persistence helpers":
+    allowed: [module-infrastructure]
+  "a repository names a platform-infra Live":
+    refused: [lives-only-at-composition-roots]
+  "a repository names a platform-infra Live by its re-exported name":
+    refused: [lives-only-at-composition-roots]
+    owner: "#355: a glob of symbols"
+  "a repository names platform-infra's spec compiler":
+    allowed: [lives-only-at-composition-roots]
+  "cargo-deny: tokio-postgres outside omni-postgres":
+    refused: [module-application]
+  "cargo-deny: deadpool outside omni-postgres":
+    refused: [module-infrastructure]
+  "cargo-deny: axum in a domain crate":
+    refused: [module-domain]
+  "cargo-deny: axum in an interface crate":
+    allowed: [module-interface]
+  "cargo-deny: reqwest in an application crate":
+    refused: [module-application]
+  "cargo-deny: reqwest in an infrastructure crate (outbound HTTP is the HttpClient port)":
+    refused: [module-infrastructure]
+  "cargo-deny: openssl anywhere":
+    refused: [platform-infra]
+  "cargo-deny: an exports crate taken by a non-imports crate":
+    refused: [module-application]
+  "an imports crate takes another module's exports":
+    allowed: [module-imports]
+  "a domain names the kernel":
+    allowed: [module-domain, domain-kernel-without-application]
+  "a domain takes omni-unit-of-work":
+    refused: [module-domain]
+  "a domain turns the kernel's application feature on through its defaults":
+    refused: [domain-kernel-without-application]
+  "an application crate turns the kernel's application feature on":
+    allowed: [domain-kernel-without-application, module-application]
 
 # The cases of `real_table()`, over omni's own tree: 45 verdicts. #361 runs them.
 real:
-  "real: todos-domain takes database": "#361"
-  "real: todos-domain takes the omni-cqrs runtime": "#361"
-  "real: todos-domain turns the kernel's application feature on": "#361"
-  "real: todos-application takes organization-exports": "#361"
-  "real: todos-imports takes organization-exports": "#361"
-  "real: todos-application takes axum": "#361"
-  "real: todos-infrastructure takes reqwest (billing's SDK)": "#361"
-  "real: platform-infra takes a module": "#361"
-  "real: app takes the Worker entrypoint": "#361"
-  "real: app takes the workers-rs runtime": "#361"
-  "real: organization's ACL adapter names its imports gateway": "#361"
-  "real: organization's ACL adapter reads the database": "#361"
-  "real: todos' repository names the imports gateway": "#361"
-  "real: wallet's event adapter names its imports gateway": "#361"
-  "real: a todos endpoint names the imports gateway": "#361"
-  "real: a query names the todos repository": "#361"
-  "real: a query names a branded id": "#361"
-  "real: a query loads the aggregate root": "#361"
-  "real: a command reads the database": "#361"
-  "real: a command handler serializes with serde_json": "#361"
-  "real: a command handler derives a type": "#361: after #353"
-  "real: a command handler grows past the ceiling": "#361: after #356"
-  "real: a query handler opens a unit of work": "#361"
-  "real: a query handler reads through database": "#361"
-  "real: a command handler calls root ops": "#361"
-  "real: an endpoint calls root ops": "#361"
-  "real: an endpoint reaches the persistence helpers": "#361"
-  "real: a policy names the todos repository": "#361"
-  "real: the repository dispatches on the bus": "#361: after #355"
-  "real: the repository addresses another module's schema": "#361: after #360"
-  "real: todos' module.rs provides role through role's platform surface": "#361"
-  "real: todos' module.rs provides role through role's wiring surface": "#361"
-  "real: unsafe in the Worker crate": "#361: after #353"
-  "real: unsafe in the xtask": "#361: after #353"
-  "real: unsafe in a test": "#361: after #353"
-  "real: a target_arch cfg in platform-infra": "#361: after #354"
-  "real: a cfg! on target_family in a module test": "#361: after #354"
-  "real: a target-specific dependency table in database's Cargo.toml": "#361: after #354"
-  "real: the Worker may name a target": "#361: after #354"
-  "real: a comment or string naming target_arch is not a cfg": "#361: after #354"
-  "real: database stops taking time, leaving its grant unused": "#361"
-  "real: the stock workspace has no slack": "#361"
+  "real: todos-domain takes database":
+    refused: [module-domain]
+    owner: "#361"
+  "real: todos-domain takes the omni-cqrs runtime":
+    refused: [module-domain]
+    owner: "#361"
+  "real: todos-domain turns the kernel's application feature on":
+    refused: [domain-kernel-without-application]
+    owner: "#361"
+  "real: todos-application takes organization-exports":
+    refused: [module-application]
+    owner: "#361"
+  "real: todos-imports takes organization-exports":
+    allowed: [module-imports]
+    owner: "#361"
+  "real: todos-application takes axum":
+    refused: [module-application]
+    owner: "#361"
+  "real: todos-infrastructure takes reqwest (billing's SDK)":
+    refused: [module-infrastructure]
+    owner: "#361"
+  "real: platform-infra takes a module":
+    refused: [platform-infra]
+    owner: "#361"
+  "real: app takes the Worker entrypoint":
+    refused: [app]
+    owner: "#361"
+  "real: app takes the workers-rs runtime":
+    refused: [app]
+    owner: "#361"
+  "real: organization's ACL adapter names its imports gateway":
+    allowed: [infrastructure-imports-only-in-acl, acl-adapters-translate-only]
+    owner: "#361"
+  "real: organization's ACL adapter reads the database":
+    refused: [acl-adapters-translate-only]
+    owner: "#361"
+  "real: todos' repository names the imports gateway":
+    refused: [infrastructure-imports-only-in-acl]
+    owner: "#361"
+  "real: wallet's event adapter names its imports gateway":
+    allowed: [interface-imports-only-in-events, event-adapters-translate]
+    owner: "#361"
+  "real: a todos endpoint names the imports gateway":
+    refused: [interface-imports-only-in-events]
+    owner: "#361"
+  "real: a query names the todos repository":
+    refused: [queries-read-models-only]
+    owner: "#361"
+  "real: a query names a branded id":
+    allowed: [queries-read-models-only]
+    owner: "#361"
+  "real: a query loads the aggregate root":
+    refused: [queries-read-models-only]
+    owner: "#361"
+  "real: a command reads the database":
+    refused: [commands-no-database]
+    owner: "#361"
+  "real: a command handler serializes with serde_json":
+    refused: [handler-imports]
+    owner: "#361"
+  "real: a command handler derives a type":
+    refused: [handler-attributes]
+    owner: "#361: after #353"
+  "real: a command handler grows past the ceiling":
+    refused: [handler-size-ceiling]
+    owner: "#361: after #356"
+  "real: a query handler opens a unit of work":
+    refused: [query-handler-imports]
+    owner: "#361"
+  "real: a query handler reads through database":
+    allowed: [query-handler-imports]
+    owner: "#361"
+  "real: a command handler calls root ops":
+    allowed: [root-ops-only-from-command-handlers]
+    owner: "#361"
+  "real: an endpoint calls root ops":
+    refused: [root-ops-only-from-command-handlers, endpoints-reach-use-cases]
+    owner: "#361"
+  "real: an endpoint reaches the persistence helpers":
+    refused: [endpoints-reach-use-cases]
+    owner: "#361"
+  "real: a policy names the todos repository":
+    refused: [policies-read-models-only]
+    owner: "#361"
+  "real: the repository dispatches on the bus":
+    refused: [repositories-dumb-persistence]
+    owner: "#361: after #355"
+  "real: the repository addresses another module's schema":
+    refused: [no-cross-schema-sql]
+    owner: "#361: after #360"
+  "real: todos' module.rs provides role through role's platform surface":
+    refused: [platform-surface-only-at-roots]
+    owner: "#361"
+  "real: todos' module.rs provides role through role's wiring surface":
+    allowed: [platform-surface-only-at-roots]
+    owner: "#361"
+  "real: unsafe in the Worker crate":
+    refused: [no-unsafe-code]
+    owner: "#361: after #353"
+  "real: unsafe in the xtask":
+    refused: [no-unsafe-code]
+    owner: "#361: after #353"
+  "real: unsafe in a test":
+    refused: [no-unsafe-code]
+    owner: "#361: after #353"
+  "real: a target_arch cfg in platform-infra":
+    refused: [target-cfg-only-in-runtime]
+    owner: "#361: after #354"
+  "real: a cfg! on target_family in a module test":
+    refused: [target-cfg-only-in-runtime]
+    owner: "#361: after #354"
+  "real: a target-specific dependency table in database's Cargo.toml":
+    refused: [target-cfg-only-in-runtime]
+    owner: "#361: after #354"
+  "real: the Worker may name a target":
+    allowed: [target-cfg-only-in-runtime]
+    owner: "#361: after #354"
+  "real: a comment or string naming target_arch is not a cfg":
+    allowed: [target-cfg-only-in-runtime]
+    owner: "#361: after #354"
+  "real: database stops taking time, leaving its grant unused":
+    refused: [allowlist-slack]
+    owner: "#361"
+  "real: the stock workspace has no slack":
+    allowed: [allowlist-slack]
+    owner: "#361"
 
 # Rules that are stated, and weaker than omni's: a case that would show it, where there is one, is in
 # the expectations under "allowed here".
 weaker:
+  module-crate: "#357: a closed folder judges every file in it. The probe of omni's, `domain/tests/`, is refused under the module's taxonomy, and here the crate's rule has a stray source of its own"
   infrastructure-platform-infra-helpers: "#355: an allowlist of symbols. It is held at module grain, admitting all of `database` and `runtime`"
   interface-utils-are-leaves: "#355: a deny of one symbol, `platform_infra::auth::Authenticator`"
   lives-only-at-composition-roots: "#355: a glob of symbols, `*Live`"

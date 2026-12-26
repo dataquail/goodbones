@@ -230,14 +230,15 @@ impl Pass<'_> {
     }
 
     /// The imports of a watched file that resolve to nothing, each time one is written, whatever
-    /// `check` says of them: no rule was asked about one.
+    /// `check` says of them: no rule was asked about one. Those that `ignoreUnresolved` names are
+    /// apart, since one may be a module that no file can be planted for.
     fn lost_imports(
         policy: &LoadedPolicy<'_>,
         cache: &FactsCache<'_, '_>,
         file: &str,
-    ) -> Vec<UnresolvedEdge> {
+    ) -> (Vec<UnresolvedEdge>, Vec<UnresolvedEdge>) {
         let facts = cache.facts_of(file);
-        let mut out = Vec::new();
+        let (mut lost, mut ignored) = (Vec::new(), Vec::new());
         for specifier in &facts.specifiers {
             if let Err(failure) = policy.resolver.resolve(file, specifier) {
                 let edge = UnresolvedEdge {
@@ -245,10 +246,13 @@ impl Pass<'_> {
                     specifier: specifier.clone(),
                     detail: failure.detail,
                 };
+                let mut patterns = policy.ignore_unresolved.iter();
+                let is_ignored = patterns.any(|pattern| pattern.test(specifier));
+                let out = if is_ignored { &mut ignored } else { &mut lost };
                 out.extend(std::iter::repeat_n(edge, facts.times(specifier)));
             }
         }
-        out
+        (lost, ignored)
     }
 
     fn asked(&self, policy: &LoadedPolicy<'_>, walked: &Walked, now: &Passed) -> BTreeSet<String> {
@@ -316,10 +320,12 @@ impl Pass<'_> {
             .collect();
         let mut unresolved = found.unresolved;
         unresolved.retain(|one| !watched.contains(&one.file));
-        let mut limits = Vec::new();
+        let (mut ignored, mut limits) = (Vec::new(), Vec::new());
         let read = walked.files.iter();
         for file in read.filter(|one| watched.contains(*one) && policy.reads(one)) {
-            unresolved.extend(Self::lost_imports(&policy, &cache, file));
+            let (lost, left) = Self::lost_imports(&policy, &cache, file);
+            unresolved.extend(lost);
+            ignored.extend(left);
             let all = cache.facts_of(file);
             limits.extend(all.limits.iter().map(|one| (file.clone(), one.clone())));
         }
@@ -342,6 +348,7 @@ impl Pass<'_> {
                 violations: found.violations,
                 repeated: found.repeated,
                 unresolved,
+                ignored,
                 unparsed: found.unparsed,
                 limits,
             },
@@ -479,6 +486,7 @@ fn brought_by(
             .violations
             .retain(|found| is_asked(&found.rule_name));
         brought.unresolved.clear();
+        brought.ignored.clear();
     }
     Ok((brought, passed))
 }

@@ -1104,3 +1104,31 @@ fn the_workspaces_own_output_is_skipped_by_name() {
             .contains("cargo/members")
     );
 }
+
+#[test]
+fn entries_that_share_an_id_are_one_rule_with_one_message() {
+    let policy = |second: &str| {
+        format!(
+            r#"
+tree:
+  "crates/":
+    layout: open
+    cargo:
+      external: ["*"]
+      features:
+        - {{ id: no-tls, message: No TLS., dependency: reqwest, forbid: [default] }}
+        - {{ id: no-tls, message: {second}, dependency: reqwest, forbid: [default, rustls] }}
+"#
+        )
+    };
+    let taking = || vec![krate("crates/a", "a", vec![external("reqwest")])];
+    assert_eq!(
+        verdicts(&policy("No TLS."), taking()),
+        ["no-tls crates/a/Cargo.toml reqwest/default"]
+    );
+    let said = refusal(&policy("Nor this."));
+    assert!(
+        said.contains("cargo.features[1]: the other") && said.contains("cargo.features[0]: the id"),
+        "{said}"
+    );
+}

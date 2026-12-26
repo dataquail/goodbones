@@ -14,7 +14,7 @@ use crate::kernel::paths;
 use crate::kernel::value::{Object, Value, json_quote};
 use crate::modules::manifest::domain::expand::{Substitution, expand_manifest, origin_of};
 use crate::modules::manifest::domain::schema::{
-    Field, Issue, Schema, check, described, optional, required,
+    Field, Issue, Refinement, Schema, check, described, optional, required,
 };
 use crate::ports::ExportFix;
 #[cfg(doc)]
@@ -43,6 +43,8 @@ impl Globs {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Denial {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub id: Option<String>,
     #[serde(rename = "match")]
     pub match_: Globs,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -100,6 +102,8 @@ pub enum NamingOff {
 pub enum NamingRule {
     Convention(String),
     Regex {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        id: Option<String>,
         regex: String,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         message: Option<String>,
@@ -108,6 +112,8 @@ pub enum NamingRule {
         whole: Option<bool>,
     },
     Like {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        id: Option<String>,
         like: String,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         message: Option<String>,
@@ -125,6 +131,8 @@ pub struct MembersProbeSpec {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct MembersSpec {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub id: Option<String>,
     pub message: String,
     pub subject: MemberSubject,
     #[serde(default, rename = "in", skip_serializing_if = "Option::is_none")]
@@ -168,6 +176,8 @@ pub struct SourceProbeSpec {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SurfaceSpec {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub id: Option<String>,
     pub message: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kinds: Option<Vec<BindingKind>>,
@@ -395,6 +405,11 @@ const ABOUT_NAME: &str = "The shape of a name. On a folder: its own segment wher
 it, and every file directly in it; what is beneath inherits it. On a file key: the files it selects, \
 in place of the folder's. `off` ends an inherited one.";
 
+const ABOUT_ID: &str = "The rule's name, in place of the one built from its place: what `check` \
+prints, a baseline keeps and an expectation names. It holds no `/`. Entries may share one only where \
+they have the same `message`, to the byte, and are then one rule: one finding for each file and subject. \
+Giving a rule an `id` renames it, so its entries in a baseline go stale.";
+
 const ABOUT_PROBE_FROM: &str = "The file `source` is read as, whose scope picks the language. Left \
 out, one in the language of `module`.";
 
@@ -426,8 +441,20 @@ fn array(item: Schema) -> Schema {
     Schema::Array(Box::new(item))
 }
 
+/// An entry's `id`. A generated name always holds a `/`, so the two never meet.
+pub fn id_field() -> Field {
+    optional(
+        "id",
+        described(
+            ABOUT_ID,
+            Schema::Refine(Box::new(Schema::String), Refinement::Pattern("^[^/]+$")),
+        ),
+    )
+}
+
 fn denial() -> Schema {
     Schema::Struct(vec![
+        id_field(),
         required("match", globs()),
         optional("matchNot", globs()),
         optional("except", globs()),
@@ -443,6 +470,7 @@ pub fn node_schema() -> Schema {
     let naming = Schema::Union(vec![
         Schema::Literals(NAMINGS),
         Schema::Struct(vec![
+            id_field(),
             required("regex", Schema::String),
             optional("message", Schema::String),
             optional(
@@ -454,6 +482,7 @@ pub fn node_schema() -> Schema {
             ),
         ]),
         Schema::Struct(vec![
+            id_field(),
             required("like", Schema::String),
             optional("message", Schema::String),
         ]),
@@ -472,6 +501,7 @@ pub fn node_schema() -> Schema {
         optional("matchNot", globs()),
     ]);
     let members = Schema::Struct(vec![
+        id_field(),
         required("message", Schema::String),
         required("subject", Schema::Literals(&["members", "calls"])),
         optional("in", globs()),
@@ -488,6 +518,7 @@ pub fn node_schema() -> Schema {
         ),
     ]);
     let surface = Schema::Struct(vec![
+        id_field(),
         required("message", Schema::String),
         optional("kinds", array(Schema::Literals(BINDING_KINDS))),
         optional("declares", array(Schema::Literals(DECLARATION_KINDS))),

@@ -19,6 +19,8 @@ pub enum Demand {
 #[derive(Debug, Clone)]
 pub struct CompiledSurfaceRule {
     pub name: String,
+    /// The name built from the rule's place, which its `name` is unless it has an `id`.
+    pub place: String,
     pub message: String,
     pub from: Vec<JsRegex>,
     pub from_not: Vec<JsRegex>,
@@ -66,6 +68,7 @@ pub fn compile_surface_rule(rule: &SurfaceRule) -> Result<CompiledSurfaceRule, P
     let match_not = compile_patterns(&rule.name, "matchNot", rule.match_not.as_ref())?;
     Ok(CompiledSurfaceRule {
         name: rule.name.clone(),
+        place: rule.place.clone().unwrap_or_else(|| rule.name.clone()),
         message: rule.message.clone(),
         from,
         from_not,

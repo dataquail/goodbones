@@ -1152,6 +1152,38 @@ fn the_same_finding_twice_in_a_file_is_shown_at_each_site() {
     });
 }
 
+#[test]
+fn entries_that_share_an_id_are_one_finding_shown_at_each_site_with_the_entry_that_made_it() {
+    let dir = fixture();
+    let root = root_of(&dir);
+    write(
+        &root,
+        "architecture.yaml",
+        "resolve: { scopes: [{ files: \"\", language: typescript, options: { tsconfig: tsconfig.json } }], unresolved: off }\n\
+         tree:\n  src/:\n    layout: open\n    members:\n\
+         \x20     - { id: no-hooks, message: No hooks., subject: calls, match: \"zz*\" }\n\
+         \x20     - { id: no-hooks, message: No hooks., subject: calls, match: \"use*\" }\n",
+    );
+    write(
+        &root,
+        "src/thing.view.ts",
+        "import { useState } from \"./pure/react.ts\";\nexport const V = () => useState();\n\nexport const W = () => useState();\n",
+    );
+    let expected = expected(&root, &owned(&ROOTS));
+    assert_eq!(expected.len(), 1, "{expected:?}");
+    serve(&root, &ROOTS, |client| {
+        assert_eq!(client.published(), expected);
+        let shown = client.at(&root, "src/thing.view.ts");
+        let mut lines: Vec<u32> = shown.iter().map(|one| one.range.start.line).collect();
+        lines.sort_unstable();
+        assert_eq!(lines, [1, 3]);
+        for one in shown {
+            let stated = &one.related_information.as_ref().unwrap()[0].location;
+            assert_eq!(stated.range.start.line, 6, "the entry that matches");
+        }
+    });
+}
+
 pub(crate) fn errors_at(client: &Client, root: &Path, file: &str) -> Vec<Diagnostic> {
     client
         .at(root, file)

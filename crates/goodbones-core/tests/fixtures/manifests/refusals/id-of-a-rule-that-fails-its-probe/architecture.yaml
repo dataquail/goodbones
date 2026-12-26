@@ -1,0 +1,11 @@
+resolve:
+  scopes:
+    - files: "^src/"
+      language: typescript
+
+tree:
+  src/:
+    layout: open
+    members:
+      - { id: a, message: One., subject: calls, match: "eval*" }
+      - { id: a, message: One., subject: calls, match: "eval*", allow: "eval*" }

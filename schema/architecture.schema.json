@@ -111,6 +111,11 @@
               {
                 "type": "object",
                 "properties": {
+                  "id": {
+                    "description": "The rule's name, in place of the one built from its place: what `check` prints, a baseline keeps and an expectation names. It holds no `/`. Entries may share one only where they have the same `message`, to the byte, and are then one rule: one finding for each file and subject. Giving a rule an `id` renames it, so its entries in a baseline go stale.",
+                    "type": "string",
+                    "pattern": "^[^/]+$"
+                  },
                   "match": {
                     "anyOf": [
                       {
@@ -3053,6 +3058,11 @@
                     {
                       "type": "object",
                       "properties": {
+                        "id": {
+                          "description": "The rule's name, in place of the one built from its place: what `check` prints, a baseline keeps and an expectation names. It holds no `/`. Entries may share one only where they have the same `message`, to the byte, and are then one rule: one finding for each file and subject. Giving a rule an `id` renames it, so its entries in a baseline go stale.",
+                          "type": "string",
+                          "pattern": "^[^/]+$"
+                        },
                         "regex": {
                           "type": "string"
                         },
@@ -3082,6 +3092,11 @@
                     {
                       "type": "object",
                       "properties": {
+                        "id": {
+                          "description": "The rule's name, in place of the one built from its place: what `check` prints, a baseline keeps and an expectation names. It holds no `/`. Entries may share one only where they have the same `message`, to the byte, and are then one rule: one finding for each file and subject. Giving a rule an `id` renames it, so its entries in a baseline go stale.",
+                          "type": "string",
+                          "pattern": "^[^/]+$"
+                        },
                         "like": {
                           "type": "string"
                         },
@@ -3163,6 +3178,11 @@
                               {
                                 "type": "object",
                                 "properties": {
+                                  "id": {
+                                    "description": "The rule's name, in place of the one built from its place: what `check` prints, a baseline keeps and an expectation names. It holds no `/`. Entries may share one only where they have the same `message`, to the byte, and are then one rule: one finding for each file and subject. Giving a rule an `id` renames it, so its entries in a baseline go stale.",
+                                    "type": "string",
+                                    "pattern": "^[^/]+$"
+                                  },
                                   "match": {
                                     "anyOf": [
                                       {
@@ -3330,6 +3350,11 @@
                       {
                         "type": "object",
                         "properties": {
+                          "id": {
+                            "description": "The rule's name, in place of the one built from its place: what `check` prints, a baseline keeps and an expectation names. It holds no `/`. Entries may share one only where they have the same `message`, to the byte, and are then one rule: one finding for each file and subject. Giving a rule an `id` renames it, so its entries in a baseline go stale.",
+                            "type": "string",
+                            "pattern": "^[^/]+$"
+                          },
                           "message": {
                             "type": "string"
                           },
@@ -3499,6 +3524,11 @@
                       {
                         "type": "object",
                         "properties": {
+                          "id": {
+                            "description": "The rule's name, in place of the one built from its place: what `check` prints, a baseline keeps and an expectation names. It holds no `/`. Entries may share one only where they have the same `message`, to the byte, and are then one rule: one finding for each file and subject. Giving a rule an `id` renames it, so its entries in a baseline go stale.",
+                            "type": "string",
+                            "pattern": "^[^/]+$"
+                          },
                           "message": {
                             "type": "string"
                           },
@@ -3874,6 +3904,11 @@
                               {
                                 "type": "object",
                                 "properties": {
+                                  "id": {
+                                    "description": "The rule's name, in place of the one built from its place: what `check` prints, a baseline keeps and an expectation names. It holds no `/`. Entries may share one only where they have the same `message`, to the byte, and are then one rule: one finding for each file and subject. Giving a rule an `id` renames it, so its entries in a baseline go stale.",
+                                    "type": "string",
+                                    "pattern": "^[^/]+$"
+                                  },
                                   "dependency": {
                                     "type": "string"
                                   },

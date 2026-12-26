@@ -109,31 +109,40 @@ fn imports_of(
     }
 }
 
-/// The name of every rule lowered from the tree.
-fn rule_names<'p>(policy: &'p LoadedPolicy<'_>) -> Vec<&'p str> {
+/// Every rule lowered from the tree: its place there, and its name.
+fn rule_names<'p>(policy: &'p LoadedPolicy<'_>) -> Vec<(&'p str, &'p str)> {
+    fn same(name: &str) -> (&str, &str) {
+        (name, name)
+    }
     let structure = &policy.structure;
-    let imports = policy.import_rules.iter().map(|rule| &rule.name);
+    let imports = policy.import_rules.iter();
+    let members = policy.member_rules.iter();
+    let surface = policy.surface_rules.iter();
+    let naming = structure.naming.iter();
     imports
-        .chain(policy.member_rules.iter().map(|rule| &rule.name))
-        .chain(policy.surface_rules.iter().map(|rule| &rule.name))
-        .chain(structure.roots.iter().map(|rule| &rule.name))
-        .chain(structure.folders.iter().map(|rule| &rule.name))
-        .chain(structure.parity.iter().map(|rule| &rule.name))
-        .chain(structure.naming.iter().map(|rule| &rule.name))
-        .map(String::as_str)
+        .map(|rule| (rule.place.as_str(), rule.name.as_str()))
+        .chain(members.map(|rule| (rule.place.as_str(), rule.name.as_str())))
+        .chain(surface.map(|rule| (rule.place.as_str(), rule.name.as_str())))
+        .chain(structure.roots.iter().map(|rule| same(&rule.name)))
+        .chain(structure.folders.iter().map(|rule| same(&rule.name)))
+        .chain(structure.parity.iter().map(|rule| same(&rule.name)))
+        .chain(naming.map(|rule| (rule.place.as_str(), rule.name.as_str())))
         .collect()
 }
 
-fn rules_of(id: &str, names: &[&str]) -> Vec<String> {
-    names
-        .iter()
-        .filter(|name| {
-            name.strip_prefix(id)
-                .and_then(|rest| rest.strip_prefix('/'))
-                .is_some_and(|rest| !rest.contains('/'))
-        })
-        .map(|name| (*name).to_owned())
-        .collect()
+/// The names of the rules placed at a node, one that entries share once.
+fn rules_of(id: &str, names: &[(&str, &str)]) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for (place, name) in names {
+        let here = place
+            .strip_prefix(id)
+            .and_then(|rest| rest.strip_prefix('/'))
+            .is_some_and(|rest| !rest.contains('/'));
+        if here && !out.iter().any(|one| one == name) {
+            out.push((*name).to_owned());
+        }
+    }
+    out
 }
 
 /// Everything the drawing of one node reads beside it.
@@ -141,7 +150,7 @@ struct Drawing<'d> {
     manifest: WrittenManifest<'d>,
     aliases: &'d IndexMap<String, String>,
     allowlists: &'d [CompiledImportRule],
-    names: Vec<&'d str>,
+    names: Vec<(&'d str, &'d str)>,
     unused: Unused<'d>,
 }
 

@@ -1,7 +1,7 @@
 //! The family's keys as the manifest writes them: a top-level `cargo`, about the whole
 //! workspace, and a `cargo` on a tree node, about the crates beneath it.
 
-use goodbones_core::modules::manifest::domain::manifest::Globs;
+use goodbones_core::modules::manifest::domain::manifest::{Globs, id_field};
 use goodbones_core::modules::manifest::domain::schema::{Schema, described, optional, required};
 use indexmap::IndexMap;
 use serde::Deserialize;
@@ -81,6 +81,7 @@ impl NodeSpec {
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 pub struct FeatureSpec {
+    pub id: Option<String>,
     pub dependency: String,
     pub forbid: Vec<String>,
     pub message: Option<String>,
@@ -149,6 +150,7 @@ pub fn cargo_node_schema() -> Schema {
         optional(
             "features",
             Schema::Array(Box::new(Schema::Struct(vec![
+                id_field(),
                 required("dependency", Schema::String),
                 required("forbid", strings()),
                 optional("message", Schema::String),

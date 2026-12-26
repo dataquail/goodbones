@@ -3,6 +3,7 @@
 use goodbones_core::kernel::js_regex::JsRegex;
 use goodbones_core::kernel::manifest_path::ManifestPath;
 use goodbones_core::modules::manifest::domain::glob::CaptureIndex;
+use goodbones_core::modules::manifest::domain::rules::StatedId;
 use goodbones_core::modules::policy::domain::patterns::{
     any_matches, first_from_match, matches_any,
 };
@@ -21,6 +22,8 @@ pub struct CargoPolicy {
     pub features: Vec<FeatureRule>,
     pub checks: Vec<Check>,
     pub slack: Option<Slack>,
+    /// The ids its `features` entries state.
+    pub ids: Vec<StatedId>,
 }
 
 impl CargoPolicy {
@@ -216,6 +219,8 @@ impl Allowlist {
 #[derive(Debug, Clone)]
 pub struct FeatureRule {
     pub name: String,
+    /// The name built from the rule's place, which its `name` is unless it has an `id`.
+    pub place: String,
     pub message: String,
     pub selector: Selector,
     pub dependency: NamePattern,

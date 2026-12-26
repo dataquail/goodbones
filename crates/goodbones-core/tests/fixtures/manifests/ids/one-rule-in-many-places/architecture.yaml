@@ -1,0 +1,26 @@
+resolve:
+  scopes:
+    - files: "^src/"
+      language: typescript
+
+exports:
+  - { name: flat, message: m, module: "src/a/index.ts", symbols: [make] }
+deny:
+  - { id: no-lodash, message: No lodash., match: ["**/lodash/**", "**/lodash-es/**"] }
+tree:
+  src/:
+    name: { id: kebab, message: Kebab case., regex: "^[a-z-]+$" }
+    layout: open
+    children:
+      "{part}/":
+        layout: open
+        imports:
+          unrestricted: true
+          deny:
+            - { id: no-lodash, message: No lodash., match: "**/underscore/**" }
+        members:
+          - { id: no-eval, message: No eval., subject: calls, match: "eval*" }
+          - { id: no-eval, message: No eval., subject: calls, match: "Function*" }
+          - { message: No alert., subject: calls, match: "alert*" }
+        surface:
+          - { id: one, message: One., count: { max: 1 } }

@@ -9,6 +9,7 @@ use goodbones_core::modules::manifest::domain::glob::{
 };
 use goodbones_core::modules::manifest::domain::lower::{PlacedNode, expand_aliases, probe_path_of};
 use goodbones_core::modules::manifest::domain::manifest::Globs;
+use goodbones_core::modules::manifest::domain::rules::StatedId;
 use indexmap::IndexMap;
 
 use crate::modules::manifests::domain::policy::{
@@ -424,9 +425,17 @@ pub fn compile(input: &CompileInput<'_>) -> Result<CargoPolicy, Refusal> {
                 &placed.path,
                 &["cargo".into(), "features".into(), index.into()],
             );
+            let place = format!("{}/cargo-features-{index}", name_of(placed));
+            let message = feature.message.as_ref().unwrap_or(&message);
+            policy.ids.extend(feature.id.iter().map(|id| StatedId {
+                id: id.clone(),
+                message: Some(message.clone()),
+                path: at.clone(),
+            }));
             policy.features.push(FeatureRule {
-                name: format!("{}/cargo-features-{index}", name_of(placed)),
-                message: feature.message.clone().unwrap_or_else(|| message.clone()),
+                name: feature.id.clone().unwrap_or_else(|| place.clone()),
+                place,
+                message: message.clone(),
                 selector: selector_of(placed, Vec::new())?,
                 dependency: name_pattern(
                     &feature.dependency,

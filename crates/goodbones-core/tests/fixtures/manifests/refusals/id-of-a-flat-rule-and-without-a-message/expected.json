@@ -1,0 +1,6 @@
+{
+  "files": [
+    "architecture.yaml"
+  ],
+  "error": "architecture.yaml: these ids cannot stand:\n  architecture.yaml:11:5  tree[\"src/\"].name: the id \"b\" needs a `message` beside it: a file and a folder have each a default one of their own, and one rule has one message\n  architecture.yaml:13:9  tree[\"src/\"].members[0]: the id \"a\" is the name of a rule under `graph` or `exports`"
+}

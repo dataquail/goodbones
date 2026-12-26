@@ -130,6 +130,29 @@ written. An `imports` rule at `"@/modules/{module}/"` → `"domain/{subdomain}/"
 
 Top-level `deny` entries are named `repo/deny-0`, `repo/deny-1`, … in order.
 
+### `id`
+
+A name such as `src/members-0` moves when an entry is added above it. Give an entry an `id`, and that
+is its name in `check`, in a baseline and in an
+[expectation](/goodbones/architecture-rules/enforcement/test/):
+
+```yaml
+members:
+  - id: no-eval
+    message: Nothing runs text as code.
+    subject: calls
+    match: "eval*"
+```
+
+Entries of `members`, `surface`, `imports.deny`, the top-level `deny` and `cargo.features` take one,
+and so does a `name` written as `{ regex, message }` or `{ like, message }`.
+
+- **It holds no `/`.** An `id` that is the name of a rule under `graph` or `exports` is refused.
+- **Entries that share one are one rule.** They must have the same `message`, to the byte, or the
+  manifest does not load. A file breaking two of them on one subject is one finding.
+- **Giving an entry an `id` renames it.** Its entries in a baseline go stale and come back under the new
+  name, so write the baseline again.
+
 :::caution
 Two nodes can end up with one name, and nothing refuses it
 ([#298](https://github.com/dataquail/goodbones/issues/298)): an alias and a folder of the same name,

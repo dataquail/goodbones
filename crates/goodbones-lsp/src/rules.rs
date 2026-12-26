@@ -25,7 +25,8 @@ pub(crate) struct ManifestSite {
 pub(crate) struct RuleIndex {
     /// A tree node's slug, to its path.
     nodes: HashMap<String, ManifestPath>,
-    /// A rule named outright (`exports`, `graph`, the repository's `deny`, a root's taxonomy).
+    /// A rule named outright (`exports`, `graph`, the repository's `deny`, a root's taxonomy), or by
+    /// an entry's `id`: the first that has it.
     named: HashMap<String, ManifestPath>,
 }
 
@@ -131,14 +132,7 @@ impl RuleIndex {
                 index.walk(&root_name_of(root), node, path);
             }
         }
-        if let Some(denials) = field(manifest, "deny").and_then(Value::as_array) {
-            for at in 0..denials.len() {
-                index.named.insert(
-                    format!("repo/deny-{at}"),
-                    vec![key("deny"), Segment::from(at)],
-                );
-            }
-        }
+        index.denials("repo", field(manifest, "deny"), &[key("deny")]);
         index.flat(field(manifest, "exports"), &[key("exports")]);
         if let Some(graph) = field(manifest, "graph") {
             for kind in ["cycles", "orphans", "reach"] {
@@ -192,7 +186,54 @@ impl RuleIndex {
                 );
             }
         }
+        let at = |keys: &[&str]| -> ManifestPath {
+            let mut path = path.clone();
+            path.extend(keys.iter().map(|one| key(one)));
+            path
+        };
+        if let Some(name) = field(node, "name") {
+            self.identified(name, at(&["name"]));
+        }
+        let deny = field(node, "imports").and_then(|one| field(one, "deny"));
+        self.denials(slug, deny, &at(&["imports", "deny"]));
+        let features = field(node, "cargo").and_then(|one| field(one, "features"));
+        for (list, keys) in [
+            (field(node, "members"), &["members"][..]),
+            (field(node, "surface"), &["surface"][..]),
+            (features, &["cargo", "features"][..]),
+        ] {
+            let entries = list.and_then(Value::as_array).into_iter().flatten();
+            for (index, entry) in entries.enumerate() {
+                let mut path = at(keys);
+                path.push(Segment::from(index));
+                self.identified(entry, path);
+            }
+        }
         self.nodes.insert(slug.to_owned(), path);
+    }
+
+    /// An entry by its `id`, if it has one.
+    fn identified(&mut self, entry: &Value, path: ManifestPath) {
+        if let Some(id) = field(entry, "id").and_then(Value::as_str) {
+            self.named.entry(id.to_owned()).or_insert(path);
+        }
+    }
+
+    /// A list of denials. Lowering makes a rule of each `match` of one, and counts them through.
+    fn denials(&mut self, slug: &str, list: Option<&Value>, at: &[Segment]) {
+        let mut rule = 0;
+        let entries = list.and_then(Value::as_array).into_iter().flatten();
+        for (index, entry) in entries.enumerate() {
+            let mut path = at.to_vec();
+            path.push(Segment::from(index));
+            self.identified(entry, path.clone());
+            let globs = field(entry, "match").and_then(Value::as_array);
+            for _ in 0..globs.map_or(1, Vec::len) {
+                self.named
+                    .insert(format!("{slug}/deny-{rule}"), path.clone());
+                rule += 1;
+            }
+        }
     }
 
     fn flat(&mut self, list: Option<&Value>, at: &[Segment]) {

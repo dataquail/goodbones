@@ -356,6 +356,7 @@ impl PolicyExtension for CampaignsExtension {
         .map_err(|detail| refused(config_path, detail))?;
 
         Ok(LoadedExtension {
+            ids: Vec::new(),
             value: Box::new(CampaignPolicy {
                 lowered,
                 campaign_rules,

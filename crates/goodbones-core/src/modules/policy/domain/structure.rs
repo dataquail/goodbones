@@ -5,7 +5,7 @@ use crate::kernel::errors::PatternInvalid;
 use crate::kernel::js_regex::JsRegex;
 use crate::modules::manifest::domain::glob::CaptureIndex;
 use crate::modules::manifest::domain::lower::ANY_FILE;
-use crate::modules::manifest::domain::requires::{BASE, DIR, by_the_first, fill_filtered};
+use crate::modules::manifest::domain::requires::{BASE, DIR, by_the_first, fill_filtered, stem_of};
 use crate::modules::manifest::domain::rules::{PatternList, StructureConfig};
 use crate::modules::policy::domain::patterns::{
     Captures, Pattern, any_matches, compile_filled, compile_patterns, matches_any,
@@ -152,13 +152,6 @@ pub fn basename_of(file: &str) -> &str {
         .unwrap_or(file)
 }
 
-fn base_of(basename: &str) -> &str {
-    match basename.rfind('.') {
-        Some(cut) if cut > 0 => basename.get(..cut).unwrap_or(basename),
-        _ => basename,
-    }
-}
-
 fn resolve_sibling(folder: &str, relative: &str) -> String {
     let mut segments: Vec<&str> = if folder.is_empty() {
         Vec::new()
@@ -177,7 +170,7 @@ fn resolve_sibling(folder: &str, relative: &str) -> String {
 
 /// `siblingsOf`: each template, `{base}` filled, resolved against the file's folder.
 pub fn siblings_of(templates: &[String], file: &str) -> Vec<String> {
-    let base = base_of(basename_of(file));
+    let base = stem_of(file);
     let folder = dirname_of(file);
     templates
         .iter()
@@ -201,7 +194,7 @@ pub fn owes(rule: &CompiledStructureParity, file: &str) -> bool {
 
 /// The paths a rule says a file owes, by the captures of the first pattern that matches it.
 pub fn required_siblings_of(rule: &CompiledStructureParity, file: &str) -> Vec<String> {
-    let base = base_of(basename_of(file));
+    let base = stem_of(file);
     let folder = dirname_of(file);
     let read = read_off(rule, file).and_then(|(at, found)| Some((found, rule.captures.get(at)?)));
     let value = |name: &str| match name {

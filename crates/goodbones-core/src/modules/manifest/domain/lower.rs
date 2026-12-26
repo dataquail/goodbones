@@ -1925,13 +1925,19 @@ impl Lowering<'_> {
             self.rules.surface.push(rule);
         }
 
-        if node.requires.as_ref().is_some_and(|list| !list.is_empty()) {
+        let states = |list: Option<usize>| list.is_some_and(|one| one > 0);
+        if states(node.requires.as_ref().map(Vec::len))
+            || states(node.requires_not.as_ref().map(Vec::len))
+        {
             let lowered = lower_requires(
                 node,
                 &RequiringNode {
                     name,
                     is_folder,
-                    glob: &joined_glob,
+                    globs: alternatives
+                        .iter()
+                        .map(|one| joined(&parent.path_glob, one))
+                        .collect(),
                     source: &path_source,
                     captures: &compiled_captures,
                     next_group,
@@ -1993,6 +1999,15 @@ fn regex_with_captures(
         js_regex(&plain)?;
     }
     Ok(out)
+}
+
+/// A glob below a folder's, which is `""` at the root.
+fn joined(folder: &str, glob: &str) -> String {
+    if folder.is_empty() {
+        glob.to_owned()
+    } else {
+        format!("{folder}/{glob}")
+    }
 }
 
 /// How a closed folder reads the key of a file: one may declare a capture of its own.

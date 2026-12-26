@@ -15,6 +15,10 @@ impl FileSystem for FileSystemEmpty {
         false
     }
 
+    fn is_file(&self, _: &str) -> bool {
+        false
+    }
+
     fn read_text(&self, _: &str) -> Result<String, ReadError> {
         Err(ReadError::NotFound)
     }
@@ -104,6 +108,13 @@ impl FileSystem for FileSystemPlanted<'_> {
         }
     }
 
+    fn is_file(&self, path: &str) -> bool {
+        match self.planted_at(path) {
+            Some(at) => self.files.get(&at).is_some_and(Option::is_some),
+            None => self.tree.is_file(path),
+        }
+    }
+
     fn read_text(&self, path: &str) -> Result<String, ReadError> {
         match self.planted_at(path) {
             Some(at) => match self.files.get(&at) {
@@ -189,6 +200,17 @@ mod tests {
         assert_eq!(fs.read_text("new/one"), Err(ReadError::IsADirectory));
         assert!(fs.exists("new") && fs.exists("new/one/d.ts") && fs.exists("src"));
         assert!(!fs.exists("src/b.ts") && !fs.exists("new/two"));
+        assert!(fs.is_file("new/one/d.ts") && fs.is_file("src/a.ts"));
+        for one in [
+            "new",
+            "new/one",
+            "src/deep",
+            "src/b.ts",
+            "new/one/D.ts",
+            "src/A.ts",
+        ] {
+            assert!(!fs.is_file(one), "{one}");
+        }
         assert_eq!(fs.list(""), ["new", "src"]);
         assert_eq!(fs.list("src"), ["a.ts", "deep"]);
         assert_eq!(fs.list("new/one"), ["d.ts"]);

@@ -55,6 +55,10 @@ impl FileSystem for ProbeFileSystem {
         self.files.contains(path)
     }
 
+    fn is_file(&self, path: &str) -> bool {
+        self.files.contains(path)
+    }
+
     fn read_text(&self, _path: &str) -> Result<String, ReadError> {
         Err(ReadError::NotFound)
     }

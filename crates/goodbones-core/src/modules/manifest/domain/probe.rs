@@ -111,3 +111,84 @@ pub fn paths_selected(glob: &str, stem: Option<&str>) -> Result<Vec<String>, JsR
     }
     Ok(out)
 }
+
+/// Words for the names of a glob, for its `*` and for its `**`: one set for each try, unlike the
+/// last in every way that a pattern may turn on.
+const TRIES: [([&str; 4], &str, &str); 4] = [
+    (PROBE_WORDS, "zz", "deep"),
+    (["one", "two", "three", "four"], "yy", "far"),
+    (["Qa", "Qb", "Qc", "Qd"], "Qz", "Qf"),
+    (["n7", "n8", "n9", "n0"], "5", "n5/n6"),
+];
+
+/// Paths that a glob selects, the likeliest first, until `takes` has one. A name is one word wherever
+/// it is written, and `**/` is some folders or none.
+pub fn path_taken(
+    glob: &str,
+    takes: &dyn Fn(&str) -> bool,
+) -> Result<Option<String>, JsRegexError> {
+    for (words, star, deep) in TRIES {
+        for deep in [Some(deep), None] {
+            for path in paths_selected(&with_names_filled(glob, words, star, deep), None)? {
+                if takes(&path) {
+                    return Ok(Some(path));
+                }
+            }
+        }
+    }
+    Ok(None)
+}
+
+fn with_names_filled(glob: &str, words: [&str; 4], star: &str, deep: Option<&str>) -> String {
+    let mut names: Vec<String> = Vec::new();
+    let mut out = String::new();
+    let mut all = tokens(glob).into_iter().peekable();
+    while let Some(token) = all.next() {
+        match token {
+            Token::Capture(name, _) => {
+                let known = names.iter().position(|one| *one == name);
+                let at = known.unwrap_or(names.len());
+                if known.is_none() {
+                    names.push(name);
+                }
+                out.push_str(words.get(at % words.len()).unwrap_or(&star));
+                if at >= words.len() {
+                    out.push_str(&at.to_string());
+                }
+            }
+            Token::Star => out.push_str(star),
+            Token::DoubleStar => match deep {
+                Some(deep) => out.push_str(deep),
+                None if all.next_if_eq(&Token::Literal('/')).is_some() => {}
+                None => out.push_str(star),
+            },
+            Token::Question => out.push('?'),
+            Token::Class(text) => out.push_str(&text),
+            Token::Literal(one) => out.push(one),
+        }
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::path_taken;
+
+    #[test]
+    fn tries_other_words_until_one_is_taken() {
+        let taken = |glob: &str, takes: &dyn Fn(&str) -> bool| path_taken(glob, takes).unwrap();
+        assert_eq!(
+            taken("{m}/{x}/{m}_*.rs", &|_| true).as_deref(),
+            Some("alpha/beta/alpha_zz.rs")
+        );
+        assert_eq!(
+            taken("**/{x}.rs", &|one| !one.contains('/')).as_deref(),
+            Some("alpha.rs")
+        );
+        assert_eq!(
+            taken("{x}/[A-Z]*.rs", &|one| !one.starts_with("alpha/")).as_deref(),
+            Some("one/Ayy.rs")
+        );
+        assert_eq!(taken("a.rs", &|one| one != "a.rs"), None);
+    }
+}

@@ -4,7 +4,9 @@
 
 use crate::modules::manifest::domain::manifest::{ConformanceCeilings, LimitsSpec};
 use crate::modules::policy::domain::bound::Bound;
-use crate::modules::policy::domain::coverage::{CoverageInputs, residue_of, vacancy_of};
+use crate::modules::policy::domain::coverage::{
+    CoverageInputs, residue_of, vacancy_of, vacant_entries_of,
+};
 use crate::modules::policy::domain::edges::ObservedEdge;
 use crate::modules::policy::domain::report::{
     ConformanceReport, MeasureCount, Residue, SnapshotConcentration, SnapshotSlack, SnapshotVacancy,
@@ -46,9 +48,11 @@ pub fn measures_of(
     counted: &[String],
 ) -> Measures {
     let slack = slack_of(rules.imports, edges, files);
+    let mut vacant = vacancy_of(rules.imports, files);
+    vacant.extend(vacant_entries_of(rules.structure, files));
     Measures {
         residue: residue_of(rules, counted),
-        vacant: vacancy_of(rules.imports, files),
+        vacant,
         slack: slack.slack,
         concentration: slack.concentration,
     }

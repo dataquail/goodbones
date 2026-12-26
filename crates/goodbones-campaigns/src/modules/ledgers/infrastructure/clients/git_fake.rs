@@ -16,6 +16,10 @@ impl FileSystem for Files<'_> {
         self.0.contains_key(path)
     }
 
+    fn is_file(&self, path: &str) -> bool {
+        self.0.contains_key(path)
+    }
+
     fn read_text(&self, path: &str) -> Result<String, ReadError> {
         self.0.get(path).cloned().ok_or(ReadError::NotFound)
     }

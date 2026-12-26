@@ -5,8 +5,8 @@
 use crate::kernel::violation::{Violation, ViolationKind};
 use crate::modules::policy::domain::patterns::any_matches;
 use crate::modules::policy::domain::structure::{
-    CompiledStructure, basename_of, dirname_of, first_naming_match, naming_satisfied, owes,
-    required_siblings_of,
+    CompiledStructure, CompiledStructureParity, basename_of, dirname_of, first_naming_match,
+    naming_satisfied, owes, required_siblings_of,
 };
 use crate::ports::FileSystem;
 
@@ -17,6 +17,16 @@ fn violation(rule_name: &str, message: &str, file: &str, subject: &str) -> Viola
         message: message.to_owned(),
         file: file.to_owned(),
         subject: Some(subject.to_owned()),
+    }
+}
+
+/// Whether what a rule asks for is there. An entry asks for a file, by its own name; a string is
+/// answered by whatever the disk has there.
+pub fn is_there(rule: &CompiledStructureParity, file_system: &dyn FileSystem, path: &str) -> bool {
+    if rule.from_root {
+        file_system.is_file(path)
+    } else {
+        file_system.exists(path)
     }
 }
 
@@ -37,7 +47,7 @@ pub fn evaluate_structure(
             continue;
         }
         for sibling in required_siblings_of(rule, file) {
-            if !file_system.exists(&sibling) {
+            if !is_there(rule, file_system, &sibling) {
                 violations.push(violation(&rule.name, &rule.message, file, &sibling));
             }
         }
@@ -88,7 +98,7 @@ mod tests {
     use crate::kernel::js_regex::JsRegex;
     use crate::modules::manifest::domain::rules::StructureConfig;
     use crate::modules::policy::domain::structure::{
-        CompiledStructureParity, compile_structure, structure_rules_failing_their_probe,
+        compile_structure, structure_rules_failing_their_probe,
     };
     use crate::testing::FileSystemFake;
 
@@ -99,6 +109,9 @@ mod tests {
 
     impl FileSystem for AllPresent {
         fn exists(&self, _: &str) -> bool {
+            true
+        }
+        fn is_file(&self, _: &str) -> bool {
             true
         }
         fn read_text(&self, _: &str) -> Result<String, crate::ports::ReadError> {

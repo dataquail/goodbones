@@ -173,6 +173,9 @@ impl FileSystem for CaseFileSystem {
     fn exists(&self, path: &str) -> bool {
         self.baseline.as_ref().is_some_and(|(at, _)| at == path) || self.manifest.exists(path)
     }
+    fn is_file(&self, path: &str) -> bool {
+        self.baseline.as_ref().is_some_and(|(at, _)| at == path) || self.manifest.is_file(path)
+    }
     fn read_text(&self, path: &str) -> Result<String, ReadError> {
         match &self.baseline {
             Some((at, text)) if at == path => Ok(text.clone()),

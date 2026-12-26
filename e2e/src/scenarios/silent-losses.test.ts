@@ -262,6 +262,21 @@ describe("the end state of a sector whose folder is written like a glob", () => 
     expect(check(repo, ["src"]).code).toBe(0);
   });
 
+  it("finds the file that an entry of requires asks for in it", () => {
+    repo = repoOf({
+      "~/": {
+        layout: "open",
+        requires: [{ message: "A page.", files: "{x}.ts", paths: ["~/{x}.md"] }],
+      },
+    });
+    repo.write("src/[slug]/Bad.md", "");
+    const { code, stdout } = cli(repo, ["objectives", "clear", "names", "src"]);
+
+    expect(code).toBe(0);
+    // `src/s/good.ts` has no page.
+    expect(stdout).toMatch(/end-state-structure: 2 sectors entered .*; 1 holdout left/u);
+  });
+
   it("names the campaign and the sector where it does not lower", () => {
     // The alias is read in a sector and not where the campaign is loaded.
     repo = repoOf(

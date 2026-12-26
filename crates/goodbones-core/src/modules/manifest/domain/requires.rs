@@ -1,9 +1,12 @@
 //! What a file owes, lowered: a node's strings as one rule, and each entry as a rule of its own.
 //! Also the templates both are written in, which are filled for a file when it is judged.
 
+use std::cell::RefCell;
+
 use indexmap::IndexMap;
 
 use crate::kernel::js_regex::JsRegex;
+use crate::kernel::paths::{basename, normalize};
 use crate::modules::manifest::domain::filters::{Filters, apply};
 use crate::modules::manifest::domain::glob::{
     CaptureIndex, GlobError, GlobOptions, anchored, captures_in, excepting, expand_aliases,
@@ -13,7 +16,7 @@ use crate::modules::manifest::domain::manifest::{
     Globs, ManifestNode, RequiresEntry, RequiresSpec,
 };
 use crate::modules::manifest::domain::pattern::{Captures, Pattern};
-use crate::modules::manifest::domain::probe::{path_selected, probe_path_of};
+use crate::modules::manifest::domain::probe::path_taken;
 use crate::modules::manifest::domain::rules::{PathProbe, PatternList, StructureParity, named};
 
 /// The file's name without its last ending, in a template.
@@ -40,6 +43,17 @@ pub fn fill(template: &str, value: &dyn Fn(&str) -> Option<String>) -> String {
     }
     out.push_str(rest);
     out
+}
+
+/// The names written in a template. It is a path and no glob, so that `[{x}]` is a folder in brackets.
+fn names_in(template: &str) -> Vec<String> {
+    let names = RefCell::new(Vec::new());
+    fill(template, &|written| {
+        let name = captures_in(&format!("{{{written}}}")).pop()?;
+        names.borrow_mut().push(name);
+        Some(String::new())
+    });
+    names.into_inner()
 }
 
 /// A lowered template with each `{name}` that `value` answers filled in, through the filter it has.
@@ -74,7 +88,8 @@ pub fn by_the_first(captures: &[CaptureIndex], at: usize, found: Captures) -> Ca
 pub struct RequiringNode<'n> {
     pub name: &'n str,
     pub is_folder: bool,
-    pub glob: &'n str,
+    /// Its path by each alternative of its key.
+    pub globs: Vec<String>,
     pub source: &'n str,
     pub captures: &'n CaptureIndex,
     pub next_group: usize,
@@ -92,9 +107,11 @@ pub struct LoweredRequires {
     pub refusals: Vec<String>,
 }
 
-/// The files an entry is about: a pattern for each glob, with the captures of each.
+/// The files an entry is about.
 struct Selected {
-    globs: Vec<String>,
+    /// The globs of `files`, or `None` where it states none.
+    globs: Vec<Option<String>>,
+    /// A pattern for each, with the captures of each.
     sources: Vec<String>,
     captures: Vec<CaptureIndex>,
 }
@@ -154,7 +171,7 @@ impl RequiringNode<'_> {
             if let Some(own) = filtered_placeholder(sibling) {
                 return Some(format!("\"{}\" {own}", self.name));
             }
-            let unknown = captures_in(sibling)
+            let unknown = names_in(sibling)
                 .into_iter()
                 .find(|one| one != BASE && !self.captures.contains_key(one))?;
             let hint = if unknown == DIR {
@@ -183,15 +200,21 @@ impl RequiringNode<'_> {
         let mut file_not = Vec::new();
         for basename in exempt {
             file_not.push(if captures_in(basename).is_empty() {
-                format!("/{}$", self.referring(basename, self.captures)?)
+                format!("/{}$", self.referring(basename)?)
             } else {
-                format!("^(?:.*/)?{}$", self.referring(basename, self.captures)?)
+                format!("^(?:.*/)?{}$", self.referring(basename)?)
             });
         }
         let names_a_capture = siblings
             .iter()
-            .flat_map(|one| captures_in(one))
+            .flat_map(|one| names_in(one))
             .any(|one| one != BASE);
+        let selecting = compiled(&anchored(self.source))?;
+        let excepted = patterns(&file_not)?;
+        let probe = path_among(&self.globs, &|path| {
+            let found = selecting.exec(path);
+            found.is_some_and(|found| !excepted.iter().any(|one| one.matches(&found, path)))
+        })?;
         Ok(Ok(StructureParity {
             name: format!("{}/requires", self.name),
             place: None,
@@ -200,7 +223,7 @@ impl RequiringNode<'_> {
                 .clone()
                 .unwrap_or_else(|| "This file needs its sibling.".to_owned()),
             probe: PathProbe {
-                path: self.probe.to_owned(),
+                path: probe.unwrap_or_else(|| self.probe.to_owned()),
             },
             file: PatternList::One(anchored(self.source)),
             file_not: (!file_not.is_empty()).then_some(PatternList::Many(file_not)),
@@ -223,9 +246,18 @@ impl RequiringNode<'_> {
             Ok(selected) => selected,
             Err(refusal) => return Ok(Err(refusal)),
         };
-        if let Some(refusal) = paths_refused(&entry.paths, &selected) {
+        let paths: Vec<String> = entry
+            .paths
+            .iter()
+            .map(|one| expand_aliases(one, self.aliases))
+            .collect();
+        if let Some(refusal) = self.paths_refused(&paths, &selected) {
             return Ok(Err(refusal));
         }
+        let paths = match self.lowered_templates(&paths) {
+            Ok(paths) => paths,
+            Err(refusal) => return Ok(Err(refusal)),
+        };
         let mut file_not = Vec::new();
         let mut names_a_capture = false;
         for glob in entry.except.as_ref().map_or_default(Globs::list) {
@@ -239,19 +271,13 @@ impl RequiringNode<'_> {
                 .collect::<Result<Vec<_>, _>>()?;
             file_not.extend(sources.into_iter().next());
         }
-        let paths: Vec<String> = entry
-            .paths
-            .iter()
-            .map(|one| expand_aliases(one, self.aliases))
-            .collect();
-        let paths = match self.lowered_templates(&paths) {
-            Ok(paths) => paths,
+        let probe = match self.probe_of_entry(&selected, &paths, &file_not)? {
+            Ok(probe) => probe,
             Err(refusal) => return Ok(Err(refusal)),
         };
-        let probe = self.probe_of(&selected, &file_not)?;
         names_a_capture |= paths
             .iter()
-            .flat_map(|one| captures_in(one))
+            .flat_map(|one| names_in(one))
             .any(|one| one != BASE && one != DIR);
         let (name, place) = named(entry.id.as_ref(), place.to_owned());
         Ok(Ok(StructureParity {
@@ -273,67 +299,81 @@ impl RequiringNode<'_> {
 
     /// The files of the entry, or why it may not say them so.
     fn select(&self, files: Option<&Globs>) -> Result<Result<Selected, String>, GlobError> {
-        let Some(files) = files else {
-            if !self.is_folder && !may_be_judged(self.glob, self.endings) {
-                return Ok(Err(self.unjudged(self.glob)));
+        let globs: Vec<Option<String>> = match files {
+            None if !self.is_folder
+                && !self
+                    .globs
+                    .iter()
+                    .any(|one| may_be_judged(one, self.endings)) =>
+            {
+                return Ok(Err(self.unjudged(&self.globs.join(" | "))));
             }
-            let source = if self.is_folder {
-                format!("{}/.*", self.source)
-            } else {
-                self.source.to_owned()
-            };
-            return Ok(Ok(Selected {
-                globs: Vec::new(),
-                sources: vec![source],
-                captures: vec![self.captures.clone()],
-            }));
+            None => vec![None],
+            Some(_) if !self.is_folder => {
+                return Ok(Err(
+                    "states `files`, which are below a folder, and its key names files already. Leave `files` out, or move the entry to the folder.".to_owned(),
+                ));
+            }
+            Some(files) => files.list().into_iter().map(Some).collect(),
         };
-        if !self.is_folder {
+        if globs.is_empty() {
             return Ok(Err(
-                "states `files`, which are below a folder, and its key names files already. Leave `files` out, or move the entry to the folder.".to_owned(),
+                "has an empty `files`, so it is about no file. Leave `files` out for every file beneath the folder.".to_owned(),
             ));
+        }
+        if let Some(refusal) = globs
+            .iter()
+            .flatten()
+            .find_map(|one| self.glob_refused(one))
+        {
+            return Ok(Err(refusal));
         }
         let mut selected = Selected {
             globs: Vec::new(),
             sources: Vec::new(),
             captures: Vec::new(),
         };
-        for glob in files.list() {
-            if names_a_filter(&glob) {
-                return Ok(Err(format!("is refused: {}", no_filter_here(&glob))));
-            }
-            if let Some(brace) = stray_brace(&glob) {
-                return Ok(Err(brace));
-            }
-            if let Some(kept) = captures_in(&glob)
-                .into_iter()
-                .find(|one| one == BASE || one == DIR)
-            {
-                return Ok(Err(format!(
-                    "declares {{{kept}}} in `files`, and `paths` has that name for the file's own {}. Give the capture another name.",
-                    if kept == BASE { "stem" } else { "folder" }
-                )));
-            }
-            if !may_be_judged(&glob, self.endings) {
-                return Ok(Err(self.unjudged(&glob)));
-            }
-            let compiled = glob_to_regex_source(
-                &glob,
-                self.captures,
-                GlobOptions::selecting(self.next_group),
-            )?;
-            selected
-                .sources
-                .push(format!("{}/{}", self.source, compiled.source));
-            selected.captures.push(compiled.captures);
-            selected.globs.push(format!("{}/{glob}", self.glob));
-        }
-        if selected.sources.is_empty() {
-            return Ok(Err(
-                "has an empty `files`, so it is about no file. Leave `files` out for every file beneath the folder.".to_owned(),
-            ));
+        for glob in globs {
+            let (source, captures) = self.selecting(glob.as_deref())?;
+            selected.sources.push(source);
+            selected.captures.push(captures);
+            selected.globs.push(glob);
         }
         Ok(Ok(selected))
+    }
+
+    fn glob_refused(&self, glob: &str) -> Option<String> {
+        if names_a_filter(glob) {
+            return Some(format!("is refused: {}", no_filter_here(glob)));
+        }
+        if let Some(brace) = stray_brace(glob) {
+            return Some(brace);
+        }
+        let kept = captures_in(glob)
+            .into_iter()
+            .find(|one| one == BASE || one == DIR);
+        if let Some(kept) = kept {
+            return Some(format!(
+                "declares {{{kept}}} in `files`, and `paths` has that name for the file's own {}. Give the capture another name.",
+                if kept == BASE { "stem" } else { "folder" }
+            ));
+        }
+        let full = expand_aliases(glob, self.aliases);
+        let repeats = |one: &String| {
+            let rest = full.strip_prefix(one.as_str());
+            rest.is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
+        };
+        if self.globs.iter().any(repeats) {
+            return Some(format!(
+                "is about \"{glob}\", which begins with the path of its own node. `files` is below the node: leave that part out."
+            ));
+        }
+        if glob.split('/').any(|one| matches!(one, "" | "." | "..")) {
+            return Some(format!(
+                "is about \"{glob}\", which no path below the node is written as. `files` is below the node, with no `/` before it and no `.` or `..` in it."
+            ));
+        }
+        (!may_be_judged(glob, self.endings)).then(|| self.unjudged(glob))
     }
 
     fn unjudged(&self, glob: &str) -> String {
@@ -341,6 +381,20 @@ impl RequiringNode<'_> {
             "is about \"{glob}\", and no file of that ending is judged, so it would report nothing: only source files are, which end here in {}.",
             self.endings.join(", ")
         )
+    }
+
+    /// The pattern of one glob of `files`, and its captures.
+    fn selecting(&self, glob: Option<&str>) -> Result<(String, CaptureIndex), GlobError> {
+        let Some(glob) = glob else {
+            let beneath = if self.is_folder { "/.*" } else { "" };
+            return Ok((format!("{}{beneath}", self.source), self.captures.clone()));
+        };
+        let options = GlobOptions::selecting(self.next_group);
+        let compiled = glob_to_regex_source(glob, self.captures, options)?;
+        Ok((
+            format!("{}/{}", self.source, compiled.source),
+            compiled.captures,
+        ))
     }
 
     /// Templates with their filters as a lowered rule holds them, or what is wrong with one.
@@ -365,35 +419,117 @@ impl RequiringNode<'_> {
         Ok(out)
     }
 
-    /// A file that the entry is about, and that its `except` leaves in.
-    fn probe_of(&self, selected: &Selected, file_not: &[String]) -> Result<String, GlobError> {
-        let excepted = file_not
+    /// A file that the entry reports, once every glob of it is shown to select one, or why none is.
+    fn probe_of_entry(
+        &self,
+        selected: &Selected,
+        paths: &[String],
+        file_not: &[String],
+    ) -> Result<Result<String, String>, GlobError> {
+        let selecting = selected
+            .sources
             .iter()
-            .map(|one| Pattern::new(one))
+            .map(|one| compiled(&anchored(one)))
             .collect::<Result<Vec<_>, _>>()?;
-        let mut first = None;
-        for (at, (glob, source)) in selected.globs.iter().zip(&selected.sources).enumerate() {
-            let selecting = JsRegex::new(&anchored(source))?;
-            let glob = with_each_name_filled_once(glob);
-            for nth in 0.. {
-                let Some(path) = path_selected(&glob, nth, None)? else {
-                    break;
-                };
-                if let Some(found) = selecting.exec(&path) {
-                    let found = by_the_first(&selected.captures, at, found);
-                    if !excepted.iter().any(|one| one.matches(&found, &path)) {
-                        return Ok(path);
-                    }
+        let excepted = patterns(file_not)?;
+        // As a file is judged: by the captures of the first glob that matches it.
+        let read = |file: &str| {
+            let mut all = selecting.iter().enumerate();
+            all.find_map(|(at, one)| Some((at, one.exec(file)?)))
+        };
+        let is_left_in = |file: &str| {
+            read(file).is_some_and(|(at, found)| {
+                let found = by_the_first(&selected.captures, at, found);
+                !excepted.iter().any(|one| one.matches(&found, file))
+            })
+        };
+        // A file that asks for itself alone is always answered.
+        let owes = |file: &str| {
+            let read = read(file);
+            let value = |name: &str| match name {
+                BASE => Some(stem_of(file).to_owned()),
+                DIR => Some(file.rsplit_once('/').map_or("", |(dir, _)| dir).to_owned()),
+                _ => {
+                    let (at, found) = read.as_ref()?;
+                    let captures = selected.captures.get(*at)?;
+                    found.get(*captures.get(name)?).cloned().flatten()
                 }
-                first.get_or_insert(path);
+            };
+            paths
+                .iter()
+                .any(|one| normalize(&fill_filtered(one, &value)) != file)
+        };
+        let mut probe = None;
+        for (glob, own) in selected.globs.iter().zip(&selecting) {
+            let globs = self.probing(glob.as_deref());
+            let is_about = |file: &str| own.test(file) && is_left_in(file);
+            if path_among(&globs, &is_about)?.is_none() {
+                return Ok(Err(unproved(glob.as_deref(), false)));
+            }
+            if probe.is_none() {
+                probe = path_among(&globs, &|file| is_about(file) && owes(file))?;
             }
         }
-        // One that is not selected fails its own probe, which the loader says.
-        Ok(first.unwrap_or_else(|| self.probe.to_owned()))
+        Ok(probe.ok_or_else(|| unproved(None, true)))
     }
 
-    fn referring(&self, glob: &str, captures: &CaptureIndex) -> Result<String, GlobError> {
-        referring_source(glob, captures, self.filters)
+    /// The globs that a file of the entry is made of: the node's path by each alternative, and what
+    /// is below it.
+    fn probing(&self, glob: Option<&str>) -> Vec<String> {
+        let below = match glob {
+            Some(glob) => format!("/{glob}"),
+            None if self.is_folder => format!("/{}", basename(self.probe)),
+            None => String::new(),
+        };
+        self.globs
+            .iter()
+            .map(|one| format!("{one}{below}"))
+            .collect()
+    }
+
+    fn paths_refused(&self, paths: &[String], selected: &Selected) -> Option<String> {
+        if paths.is_empty() {
+            return Some("has no `paths`, so it asks for nothing.".to_owned());
+        }
+        paths.iter().find_map(|path| {
+            if let Some(brace) = stray_brace(path) {
+                return Some(brace);
+            }
+            if let Some(own) = filtered_placeholder(path) {
+                return Some(own);
+            }
+            if path.contains(['*', '?']) {
+                return Some(format!(
+                    "asks for \"{path}\", which is a pattern. Each of `paths` is one path."
+                ));
+            }
+            if self.can_only_be_a_folder(path, selected) {
+                return Some(format!(
+                    "asks for \"{path}\", which is a folder, and each of `paths` is a file. Name the file in it."
+                ));
+            }
+            names_in(path)
+                .into_iter()
+                .find_map(|name| name_refused(path, &name, selected))
+        })
+    }
+
+    /// Whether a path ends as a folder does, or is one that holds a file of the entry.
+    fn can_only_be_a_folder(&self, path: &str, selected: &Selected) -> bool {
+        let last = path.rsplit('/').next().unwrap_or(path);
+        let asked = normalize(path);
+        let above = format!("{asked}/");
+        matches!(last, "" | "." | "..")
+            || asked == format!("{{{DIR}}}")
+            || selected
+                .globs
+                .iter()
+                .flat_map(|one| self.probing(one.as_deref()))
+                .any(|one| one.starts_with(&above))
+    }
+
+    fn referring(&self, glob: &str) -> Result<String, GlobError> {
+        referring_source(glob, self.captures, self.filters)
     }
 }
 
@@ -407,6 +543,49 @@ fn filters_in(template: &str) -> Vec<String> {
         .collect()
 }
 
+/// A filter over what is no capture: the file's own stem or folder.
+fn filtered_placeholder(path: &str) -> Option<String> {
+    [BASE, DIR].into_iter().find_map(|name| {
+        path.contains(&format!("{{{name}|")).then(|| {
+            format!("asks for \"{path}\", and a filter is for a capture, which {{{name}}} is not. Capture the part it is about.")
+        })
+    })
+}
+
+fn patterns(sources: &[String]) -> Result<Vec<Pattern>, GlobError> {
+    let all = sources.iter().map(|one| Pattern::new(one));
+    Ok(all.collect::<Result<Vec<_>, _>>()?)
+}
+
+fn compiled(source: &str) -> Result<JsRegex, GlobError> {
+    JsRegex::new(source).map_err(|error| GlobError(error.to_string()))
+}
+
+fn unproved(glob: Option<&str>, live: bool) -> String {
+    let files = glob.map_or_else(
+        || "its files".to_owned(),
+        |one| format!("the files of \"{one}\""),
+    );
+    let why = if live {
+        "that owes a file other than itself, which is always there"
+    } else {
+        "that `except` leaves in"
+    };
+    format!(
+        "could not be shown to report: among {files}, no name was found {why}. Change `files`, `except` or `paths`."
+    )
+}
+
+/// A file of one of the globs that `takes` takes.
+fn path_among(globs: &[String], takes: &dyn Fn(&str) -> bool) -> Result<Option<String>, GlobError> {
+    for glob in globs {
+        if let Some(path) = path_taken(glob, takes)? {
+            return Ok(Some(path));
+        }
+    }
+    Ok(None)
+}
+
 /// A brace that is no `{capture}`: a name that a capture cannot have, or half a pair.
 fn stray_brace(glob: &str) -> Option<String> {
     let rest = fill(glob, &|name| {
@@ -418,48 +597,21 @@ fn stray_brace(glob: &str) -> Option<String> {
     })
 }
 
-/// A filter over what is no capture: the file's own stem or folder.
-fn filtered_placeholder(path: &str) -> Option<String> {
-    [BASE, DIR].into_iter().find_map(|name| {
-        path.contains(&format!("{{{name}|")).then(|| {
-            format!("asks for \"{path}\", and a filter is for a capture, which {{{name}}} is not. Capture the part it is about.")
-        })
-    })
-}
-
-fn paths_refused(paths: &[String], selected: &Selected) -> Option<String> {
-    if paths.is_empty() {
-        return Some("has no `paths`, so it asks for nothing.".to_owned());
+fn name_refused(path: &str, name: &str, selected: &Selected) -> Option<String> {
+    let mut declaring = selected.captures.iter().map(|one| one.contains_key(name));
+    if name == BASE || name == DIR {
+        return declaring.any(|one| one).then(|| {
+            format!("asks for \"{path}\", where {{{name}}} is the file's own {}, and a key of the tree declares a capture of that name. Give the capture another.", if name == BASE { "stem" } else { "folder" })
+        });
     }
-    paths.iter().find_map(|path| {
-        if let Some(brace) = stray_brace(path) {
-            return Some(brace);
-        }
-        if let Some(own) = filtered_placeholder(path) {
-            return Some(own);
-        }
-        if path.contains(['*', '?']) {
-            return Some(format!(
-                "asks for \"{path}\", which is a pattern. Each of `paths` is one path."
-            ));
-        }
-        captures_in(path).into_iter().find_map(|name| {
-            let mut declaring = selected.captures.iter().map(|one| one.contains_key(&name));
-            if name == BASE || name == DIR {
-                return declaring.any(|one| one).then(|| {
-                    format!("asks for \"{path}\", where {{{name}}} is the file's own {}, and a key of the tree declares a capture of that name. Give the capture another.", if name == BASE { "stem" } else { "folder" })
-                });
-            }
-            let missing = declaring.position(|one| !one)?;
-            Some(match selected.globs.get(missing) {
-                Some(glob) if selected.globs.len() > 1 => format!(
-                    "asks for \"{path}\", and \"{glob}\" declares no {{{name}}}. Each glob of `files` has to."
-                ),
-                _ => format!(
-                    "asks for \"{path}\", which names {{{name}}}, and neither `files` nor the node's path declares that."
-                ),
-            })
-        })
+    let missing = declaring.position(|one| !one)?;
+    Some(match selected.globs.get(missing) {
+        Some(Some(glob)) if selected.globs.len() > 1 => format!(
+            "asks for \"{path}\", and \"{glob}\" declares no {{{name}}}. Each glob of `files` has to."
+        ),
+        _ => format!(
+            "asks for \"{path}\", which names {{{name}}}, and neither `files` nor the node's path declares that."
+        ),
     })
 }
 
@@ -475,30 +627,18 @@ fn may_be_judged(glob: &str, endings: &[&str]) -> bool {
     }
 }
 
-/// The glob with each name replaced by one word, the same wherever it is written.
-fn with_each_name_filled_once(glob: &str) -> String {
-    let mut names = captures_in(glob);
-    let mut seen = Vec::new();
-    names.retain(|one| {
-        let is_new = !seen.contains(one);
-        if is_new {
-            seen.push(one.clone());
-        }
-        is_new
-    });
-    let all: Vec<String> = names.iter().map(|one| format!("{{{one}}}")).collect();
-    let words = probe_path_of(&all.join("/"), "");
-    let words: IndexMap<&str, &str> = names
-        .iter()
-        .map(String::as_str)
-        .zip(words.split('/'))
-        .collect();
-    fill(glob, &|name| words.get(name).map(|one| (*one).to_owned()))
+/// The file's name without its last ending.
+pub fn stem_of(file: &str) -> &str {
+    let name = file.rsplit('/').next().unwrap_or(file);
+    match name.rsplit_once('.') {
+        Some((stem, _)) if !stem.is_empty() => stem,
+        _ => name,
+    }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{fill, may_be_judged, stray_brace, with_each_name_filled_once};
+    use super::{fill, may_be_judged, names_in, stray_brace};
 
     #[test]
     fn fills_what_it_knows_and_leaves_the_rest() {
@@ -508,11 +648,8 @@ mod tests {
     }
 
     #[test]
-    fn a_name_in_a_probe_is_one_word() {
-        assert_eq!(
-            with_each_name_filled_once("{m}/{x}/{m}_*.rs"),
-            "alpha/beta/alpha_*.rs"
-        );
+    fn a_template_has_names_in_brackets_too() {
+        assert_eq!(names_in("app/[{x}]/{y|pascal}/{a b}/{z"), ["x", "y"]);
     }
 
     #[test]

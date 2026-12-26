@@ -331,6 +331,14 @@ describe.each([typescript, rust])("captures in a file name under a $language sco
     expect(judged.stdout).toContain('"failed": 0');
     expect(judged.code).toBe(0);
 
+    // Neither a folder nor a name in other capitals is the file, whatever the disk takes for one.
+    repo.write(`${live}/in.txt`, "");
+    expect(check().found).toEqual([`port-adapters ${port} ${live}`]);
+    repo.remove(live);
+    repo.write(at("src/adapters/todo/Live"), text);
+    expect(check().found).toEqual([`port-adapters ${port} ${live}`]);
+    repo.remove(at("src/adapters/todo/Live"));
+
     repo.write(live, text);
     expect(check()).toEqual({ code: 0, found: [] });
   });

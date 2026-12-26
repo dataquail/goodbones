@@ -316,6 +316,10 @@
           "allowances": {
             "description": "Distinct entries the node wrote, `allow` and `external` together.",
             "type": "number"
+          },
+          "requires": {
+            "description": "The rule of an entry of `requires`, where that is what selects no file and not the node's allowlist.",
+            "type": "string"
           }
         },
         "required": [

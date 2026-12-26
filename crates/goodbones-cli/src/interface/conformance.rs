@@ -106,7 +106,23 @@ fn residue_section(snapshot: &Snapshot, out: &mut Vec<String>) {
     );
 }
 
-/// The nodes that select no file.
+fn counted_vacancies(snapshot: &Snapshot) -> String {
+    let all = snapshot.vacant.iter();
+    let entries = all.filter(|one| one.requires.is_some()).count();
+    let nodes = snapshot.vacant.len() - entries;
+    let entries = match entries {
+        0 => return count_s(nodes, "node"),
+        1 => "1 requires entry".to_owned(),
+        _ => format!("{entries} requires entries"),
+    };
+    if nodes == 0 {
+        entries
+    } else {
+        format!("{} and {entries}", count_s(nodes, "node"))
+    }
+}
+
+/// The nodes that select no file, and the entries of `requires` that do not.
 fn vacant_section(snapshot: &Snapshot, out: &mut Vec<String>) {
     let vacant_width = snapshot
         .vacant
@@ -118,7 +134,7 @@ fn vacant_section(snapshot: &Snapshot, out: &mut Vec<String>) {
         out,
         format!(
             "vacant: {} {} no file{}",
-            count_s(snapshot.vacant.len(), "node"),
+            counted_vacancies(snapshot),
             if snapshot.vacant.len() == 1 {
                 "selects"
             } else {
@@ -133,7 +149,10 @@ fn vacant_section(snapshot: &Snapshot, out: &mut Vec<String>) {
                 format!(
                     "  {}  {}",
                     pad_end(&one.node, vacant_width),
-                    count_s(one.allowances, "allowance")
+                    one.requires.as_ref().map_or_else(
+                        || count_s(one.allowances, "allowance"),
+                        |rule| format!("requires {rule}")
+                    )
                 )
             })
             .collect(),

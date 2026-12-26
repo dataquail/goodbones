@@ -240,6 +240,102 @@ describe.each([typescript, rust])("expectations under a $language scope", (profi
   });
 });
 
+// What a file owes, named by a part of its own name: `check`, `explain` and
+// `test` say the same of it.
+describe.each([typescript, rust])("captures in a file name under a $language scope", (profile) => {
+  const at = (file: string): string => `${file}${profile.extension}`;
+  const port = at("src/ports/todo_repository");
+  const live = at("src/adapters/todo/live");
+  const unit = at("src/ports/todo_repository_test");
+  const integration = at("src/ports/todo_repository_integration_test");
+  const text = exports("todo");
+
+  const repo = createRepo({
+    profile,
+    files: { [port]: text, [unit]: text, [integration]: text },
+    manifest: {
+      resolve: { scopes: [profile.scope], unresolved: "off" },
+      tree: {
+        "src/": {
+          layout: "open",
+          requires: [
+            {
+              id: "port-adapters",
+              message: "A port owes its adapter.",
+              files: at("ports/{port}_repository"),
+              paths: [at("src/adapters/{port}/live")],
+            },
+            {
+              id: "test-has-subject",
+              message: "A test sits beside its subject.",
+              files: at("**/{subject}_test"),
+              except: at("**/*_integration_test"),
+              paths: [at("{dir}/{subject}")],
+            },
+            {
+              id: "integration-test-has-subject",
+              message: "An integration test sits beside its subject.",
+              files: at("**/{subject}_integration_test"),
+              paths: [at("{dir}/{subject}")],
+            },
+          ],
+        },
+      },
+    },
+  });
+
+  afterAll(repo.dispose);
+
+  const check = (): { readonly code: number; readonly found: ReadonlyArray<string> } => {
+    const { code, stdout } = cli(repo, ["check", "src", "--json"]);
+
+    const { violations } = JSON.parse(stdout) as {
+      readonly violations: ReadonlyArray<{
+        readonly ruleName: string;
+        readonly file: string;
+        readonly subject: string;
+      }>;
+    };
+
+    return { code, found: violations.map((one) => `${one.ruleName} ${one.file} ${one.subject}`) };
+  };
+
+  it("reports the adapter a port lacks, and passes once it is there", () => {
+    expect(check()).toEqual({ code: 1, found: [`port-adapters ${port} ${live}`] });
+    expect(cli(repo, ["explain", port, "src"]).stdout).toContain(`${live}  [port-adapters]`);
+
+    repo.write(
+      FILE,
+      toYaml({
+        roots: ["src"],
+        plants: [
+          {
+            name: "the adapter",
+            plant: [
+              { write: live, text: "" },
+              { write: port, text: "" },
+            ],
+            allowed: ["port-adapters"],
+          },
+          {
+            name: "a test of nothing",
+            plant: [{ write: at("src/ports/gone_integration_test"), text: "" }],
+            refused: ["integration-test-has-subject"],
+            allowed: ["test-has-subject"],
+          },
+        ],
+      }),
+    );
+    const judged = cli(repo, ["test", "--json"]);
+
+    expect(judged.stdout).toContain('"failed": 0');
+    expect(judged.code).toBe(0);
+
+    repo.write(live, text);
+    expect(check()).toEqual({ code: 0, found: [] });
+  });
+});
+
 // Each plant is judged twice: in memory by `test`, and by `check` once the same
 // text is on the disk.
 describe.each([typescript, rust])("planted source under a $language scope", (profile) => {

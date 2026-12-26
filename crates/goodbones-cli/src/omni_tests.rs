@@ -17,7 +17,7 @@ const CARGO_CASES: &str = include_str!("../tests/fixtures/omni-cargo.test.yaml")
 
 /// So that a case dropped from a file is seen.
 const CARGO_VERDICTS: u64 = 38;
-const OTHER_VERDICTS: u64 = 137;
+const OTHER_VERDICTS: u64 = 153;
 
 fn copy_dir(from: &Path, to: &Path) {
     std::fs::create_dir_all(to).unwrap();

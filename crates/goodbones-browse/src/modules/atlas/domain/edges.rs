@@ -7,9 +7,9 @@ use goodbones_core::modules::policy::domain::edges::UnresolvedEdge;
 use goodbones_core::modules::policy::domain::evaluate::imports::{
     SelectedImportRule, evaluate_resolved_edge,
 };
-use goodbones_core::modules::policy::domain::evaluate::structure::required_siblings_of;
 use goodbones_core::modules::policy::domain::imports::rules_selecting;
 use goodbones_core::modules::policy::domain::patterns::{any_matches, matches_any};
+use goodbones_core::modules::policy::domain::structure::required_siblings_of;
 use goodbones_core::modules::policy::load::LoadedPolicy;
 use goodbones_core::ports::{DependencyKind, FileSystem, ModuleResolver, ResolvedTarget};
 use indexmap::IndexMap;

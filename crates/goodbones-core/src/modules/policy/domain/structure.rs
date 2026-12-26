@@ -3,7 +3,9 @@
 
 use crate::kernel::errors::PatternInvalid;
 use crate::kernel::js_regex::JsRegex;
+use crate::modules::manifest::domain::glob::CaptureIndex;
 use crate::modules::manifest::domain::lower::ANY_FILE;
+use crate::modules::manifest::domain::requires::{BASE, DIR, fill};
 use crate::modules::manifest::domain::rules::{PatternList, StructureConfig};
 use crate::modules::policy::domain::patterns::{any_matches, compile_patterns};
 
@@ -27,10 +29,16 @@ pub struct CompiledStructureFolder {
 #[derive(Debug, Clone)]
 pub struct CompiledStructureParity {
     pub name: String,
+    /// The name built from the rule's place, which its `name` is unless it has an `id`.
+    pub place: String,
     pub message: String,
     pub file: Vec<JsRegex>,
     pub file_not: Vec<JsRegex>,
     pub requires: Vec<String>,
+    /// The group that holds each capture `requires` names, for each pattern of `file`.
+    pub captures: Vec<CaptureIndex>,
+    /// `requires` starts at the repository's root, as an entry's `paths` do.
+    pub from_root: bool,
     pub probe: String,
 }
 
@@ -90,10 +98,13 @@ pub fn compile_structure(config: &StructureConfig) -> Result<CompiledStructure, 
         .map(|rule| {
             Ok(CompiledStructureParity {
                 name: rule.name.clone(),
+                place: rule.place.clone().unwrap_or_else(|| rule.name.clone()),
                 message: rule.message.clone(),
                 file: compile_patterns(&rule.name, "file", Some(&rule.file))?,
                 file_not: compile_patterns(&rule.name, "fileNot", rule.file_not.as_ref())?,
                 requires: rule.requires.clone(),
+                captures: rule.captures.clone(),
+                from_root: rule.from_root,
                 probe: rule.probe.path.clone(),
             })
         })
@@ -169,6 +180,27 @@ pub fn siblings_of(templates: &[String], file: &str) -> Vec<String> {
     templates
         .iter()
         .map(|template| resolve_sibling(folder, &template.replace("{base}", base)))
+        .collect()
+}
+
+/// The paths a rule says a file owes, by the captures of the first pattern that matches it.
+pub fn required_siblings_of(rule: &CompiledStructureParity, file: &str) -> Vec<String> {
+    let base = base_of(basename_of(file));
+    let folder = dirname_of(file);
+    let mut patterns = rule.file.iter().zip(&rule.captures);
+    let read = patterns.find_map(|(pattern, captures)| Some((pattern.exec(file)?, captures)));
+    let value = |name: &str| match name {
+        BASE => Some(base.to_owned()),
+        DIR if rule.from_root => Some(folder.to_owned()),
+        _ => {
+            let (found, captures) = read.as_ref()?;
+            found.get(*captures.get(name)?).cloned().flatten()
+        }
+    };
+    let from = if rule.from_root { "" } else { folder };
+    rule.requires
+        .iter()
+        .map(|template| resolve_sibling(from, &fill(template, &value)))
         .collect()
 }
 
@@ -261,11 +293,12 @@ pub fn structure_rules_failing_their_probe(structure: &CompiledStructure) -> Vec
     for rule in &structure.parity {
         let selects =
             any_matches(&rule.file, &rule.probe) && !any_matches(&rule.file_not, &rule.probe);
-        let demands = siblings_of(&rule.requires, &rule.probe)
+        // A path of an entry may lead back to the file, which is always there.
+        let demands = required_siblings_of(rule, &rule.probe)
             .iter()
-            .any(|one| !one.is_empty());
+            .any(|one| !one.is_empty() && (!rule.from_root || *one != rule.probe));
         if !selects || !demands {
-            failing.push(rule.name.clone());
+            failing.push(rule.place.clone());
         }
     }
     // As the TypeScript check does: a folder rule's probe passes when anything but parity

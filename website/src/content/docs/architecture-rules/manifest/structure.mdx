@@ -23,8 +23,8 @@ exist beside it. Use them to stop stray files like `session-utils.ts` drifting i
 | `children`    | Folder only. The filenames and subfolders it admits. Anything else is a violation.    |
 | `layout`      | `open`: the folder admits any filename. Only its subfolders are checked.              |
 | `name`        | Naming convention for concept names. Inherited by the subtree. See [Naming](#naming). |
-| `requires`    | Files that must exist beside this one. See [Required siblings](#required-siblings).   |
-| `requiresNot` | Filenames `requires` skips.                                                           |
+| `requires`    | Files that must exist for this one. See [Required siblings](#required-siblings).      |
+| `requiresNot` | Filenames the strings of `requires` skip.                                             |
 | `message`     | Reported when a file is refused.                                                      |
 
 ## Allowed files: `children`
@@ -103,21 +103,72 @@ never fire.
 
 ## Required siblings
 
-Each missing file is reported separately.
+`requires` lists the files that a file owes. Each missing one is reported by itself.
+
+### On a file key
+
+A string is about the files of its key, and is a path from the file's own folder:
 
 ```yaml
-"*.repository.ts":
+"{port}.repository.ts":
   message: "A repository port needs a live adapter and a fake."
   requires:
-    - "../../infrastructure/repositories/{base}-live.ts"
-    - "../../infrastructure/repositories/{base}-fake.ts"
+    - "../../infrastructure/repositories/{port}-live.ts"
+    - "../../infrastructure/repositories/{port}-fake.ts"
   requiresNot: ["*.read-only.repository.ts"]
 ```
 
+- `{port}` is a [capture](/goodbones/architecture-rules/manifest/patterns/#captures) of the key, or of a
+  folder above it. One that no part of the path declares is refused.
 - `{base}` is the filename minus its **final** extension: `create-todo.handler.ts` gives
   `create-todo.handler`, so `"{base}.test.ts"` is `create-todo.handler.test.ts`.
 - `../` resolves against the file's own folder.
-- `requiresNot` lists filenames the rule skips.
+- `requiresNot` lists filenames the strings skip.
+
+A string on a folder is about no file, and is refused. Write an entry there.
+
+### As an entry
+
+An entry says itself which files it is about, so one place holds a rule over many folders. Each is a
+rule of its own, with its own message, and may have an
+[`id`](/goodbones/architecture-rules/manifest/#id):
+
+```yaml
+"src/modules/{module}/":
+  requires:
+    - id: port-adapters
+      message: A port owes its adapters.
+      files: "domain/ports/{port}_repository.ts"
+      paths:
+        - "src/modules/{module}/infrastructure/{port}/live.ts"
+        - "src/modules/{module}/infrastructure/{port}/fake.ts"
+    - id: test-has-subject
+      message: A test sits beside its subject.
+      files: "**/{subject}_test.ts"
+      except: "**/*_integration_test.ts"
+      paths: ["{dir}/{subject}.ts"]
+```
+
+| Field     | Meaning                                                                                     |
+| --------- | ------------------------------------------------------------------------------------------- |
+| `message` | Reported for each missing file. Required.                                                   |
+| `paths`   | What each file owes, from the repository's root. Required.                                  |
+| `files`   | One or more globs below the folder. Left out, every file beneath it. A file key takes none. |
+| `except`  | Globs from the repository's root: the files the entry is not about.                         |
+| `id`      | The rule's name. Without one it is `<node>/requires-0`, by the entry's place in the list.   |
+
+- **`files` declares captures,** and `paths` and `except` refer to them. One that the node declares has to
+  have the same value again: below `{module}/`, `"{module}_*.ts"` is about `todo/todo_a.ts` and not
+  `todo/user_a.ts`.
+- **In `files`, `**/`may be no folder at all.**`"\*\*/{subject}\_test.ts"`is also about a test directly in
+the node. In`except` it needs one, as [everywhere else](/goodbones/architecture-rules/manifest/patterns/).
+- **The first glob of the list that matches gives the captures,** so write the longer ending first. Over
+  `a_live_test.ts`, `["{x}_live_test.ts", "{x}_test.ts"]` gives `a`, and the other order `a_live`. Every
+  glob has to declare each capture that `paths` names.
+- **`{dir}` in `paths` is the file's folder and `{base}` its name minus the final extension.** Neither can
+  be the name of a capture there.
+- **Only source files are judged.** An entry about an ending that no language of the manifest reads, such
+  as `*.sql`, is refused. The files in `paths` may be of any kind.
 
 ## Stray folders
 

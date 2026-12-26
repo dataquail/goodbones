@@ -243,11 +243,7 @@ impl Lowering<'_, '_> {
         } else {
             glob.to_owned()
         };
-        let options = GlobOptions {
-            declaring: false,
-            next_group: 1,
-            capturing: false,
-        };
+        let options = GlobOptions::referring(1);
         Ok(glob_to_regex_source(&expanded, &CaptureIndex::new(), options)?.source)
     }
 

@@ -28,7 +28,7 @@ const ROOTS: [&str; 3] = ["crates", "xtask", "vendor"];
 /// vocabulary each would need. The other families (`[[crate]]`, `[[crate_check]]`,
 /// `[[crate_feature]]`, `[[mod_tree]]`, `[[sql]]`, `[[grouped]]`, `[slack]` and cargo-deny) are
 /// outside #170's scope.
-pub const GAPS: [(&str, &str); 14] = [
+pub const GAPS: [(&str, &str); 9] = [
     (
         "no-unsafe-code",
         "a fact for an `unsafe` block, fn or impl (a `members` subject over keywords, or a syntax term)",
@@ -56,26 +56,6 @@ pub const GAPS: [(&str, &str); 14] = [
     (
         "application-no-ambient-io",
         "a target below a builtin crate (`std::fs` against `std::time`): a builtin resolves to its crate",
-    ),
-    (
-        "repository-port-adapters",
-        "a capture inside a file name (`{base}_repository.rs` gives `{base}`): `{base}` is the whole stem",
-    ),
-    (
-        "client-port-adapters",
-        "a capture inside a file name (`{base}_client.rs` gives `{base}`): `{base}` is the whole stem",
-    ),
-    (
-        "acl-port-adapters",
-        "a capture inside a file name (`{base}_acl.rs` gives `{base}`): `{base}` is the whole stem",
-    ),
-    (
-        "test-has-subject",
-        "a capture inside a file name (`{base}_test.rs` requires `{base}.rs`): `{base}` is the whole stem",
-    ),
-    (
-        "integration-test-has-subject",
-        "a capture inside a file name (`{base}_integration_test.rs` requires `{base}.rs`)",
     ),
     (
         "infrastructure-platform-infra-helpers",

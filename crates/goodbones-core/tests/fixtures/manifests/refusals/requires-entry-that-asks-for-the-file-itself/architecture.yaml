@@ -1,0 +1,9 @@
+resolve:
+  scopes:
+    - files: "^src/"
+      language: typescript
+
+tree:
+  src/:
+    layout: open
+    requires: [{ message: m, files: "{a}.ts", paths: ["{dir}/{a}.ts"] }]

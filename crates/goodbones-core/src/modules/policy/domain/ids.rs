@@ -11,7 +11,7 @@ use crate::modules::manifest::domain::rules::StatedId;
 use crate::modules::policy::domain::imports::{CompiledImportRule, reports};
 use crate::modules::policy::domain::members::CompiledMemberRule;
 use crate::modules::policy::domain::patterns::{any_matches, first_from_match};
-use crate::modules::policy::domain::structure::CompiledStructure;
+use crate::modules::policy::domain::structure::{CompiledStructure, required_siblings_of};
 use crate::modules::policy::domain::surface::CompiledSurfaceRule;
 use crate::ports::{DependencyKind, ResolvedTarget};
 
@@ -124,13 +124,28 @@ impl<'p> IdentifiedRules<'p> {
                         && named(&rule.match_, &rule.match_not)
                 })
                 .map(|rule| &rule.place),
-            ViolationKind::Structure => self
-                .structure
-                .naming
-                .iter()
-                .filter(|rule| is_it(&rule.name))
-                .find(|rule| any_matches(&rule.file, file) && !any_matches(&rule.file_not, file))
-                .map(|rule| &rule.place),
+            ViolationKind::Structure => {
+                let selects =
+                    |yes: &[_], no: &[_]| any_matches(yes, file) && !any_matches(no, file);
+                let mut naming = self.structure.naming.iter();
+                let mut parity = self.structure.parity.iter();
+                naming
+                    .find(|rule| is_it(&rule.name) && selects(&rule.file, &rule.file_not))
+                    .map(|rule| &rule.place)
+                    .or_else(|| {
+                        parity
+                            .find(|rule| {
+                                is_it(&rule.name)
+                                    && selects(&rule.file, &rule.file_not)
+                                    && subject.is_none_or(|owed| {
+                                        required_siblings_of(rule, file)
+                                            .iter()
+                                            .any(|one| one == owed)
+                                    })
+                            })
+                            .map(|rule| &rule.place)
+                    })
+            }
             ViolationKind::Export
             | ViolationKind::Graph
             | ViolationKind::Cargo

@@ -6,14 +6,14 @@ description: The glob syntax used in every manifest key and pattern field.
 Every pattern in a manifest is a glob over a repository-relative path. Anything not in this
 table is literal, including dots.
 
-| Token    | Matches                                                          |
-| -------- | ---------------------------------------------------------------- |
-| `*`      | part of one path segment                                         |
-| `**`     | any number of segments                                           |
-| `?`      | one character other than `/`                                     |
-| `{name}` | one segment: a capture in a tree key, a back-reference elsewhere |
-| `[A-Z]`  | a character class, passed through as written                     |
-| `a \| b` | several patterns sharing one node (tree keys only)               |
+| Token    | Matches                                                                                                     |
+| -------- | ----------------------------------------------------------------------------------------------------------- |
+| `*`      | part of one path segment                                                                                    |
+| `**`     | any number of segments                                                                                      |
+| `?`      | one character other than `/`                                                                                |
+| `{name}` | one segment, or part of one: a [capture](#captures) in a tree key or in `files`, a back-reference elsewhere |
+| `[A-Z]`  | a character class, passed through as written                                                                |
+| `a \| b` | several patterns sharing one node (tree keys only)                                                          |
 
 A trailing `/**` also matches the folder itself: `@/domain/**` matches `@/domain`.
 
@@ -34,6 +34,16 @@ captured value:
   imports:
     allow: ["@/modules/{module}/domain/**"] # the same module's domain only
 ```
+
+A capture may be a part of a name, beside literal text: `{port}_repository.ts` over
+`todo_repository.ts` captures `todo`, and `mod_{name}/` over `mod_user/` captures `user`.
+
+- A capture is never empty, and never crosses a `/`.
+- **The first capture takes the most.** `{a}_{b}.ts` over `x_y_z.ts` gives `x_y` and `z`.
+- A name is letters and digits, and begins with a letter.
+
+An entry of [`requires`](/goodbones/architecture-rules/manifest/structure/#required-siblings) declares
+captures in its `files` too.
 
 Captures are refused in `importedBy.allow`. See
 [Imports](/goodbones/architecture-rules/manifest/imports/#importedby).
@@ -108,4 +118,5 @@ probe:
 - `{name}` in a `members` message is the offending name.
 - `{base}` in a `requires` entry is the file's name minus its final extension:
   `"{base}.test.ts"` beside `user.root.ts` means `user.root.test.ts`.
-- `requires` entries resolve `../` against the node's folder.
+- A string in `requires` resolves `../` against the file's own folder.
+- `{dir}` in the `paths` of an entry is the file's folder.

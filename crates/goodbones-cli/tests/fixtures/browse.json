@@ -10114,5 +10114,257 @@
     "live": false
    }
   }
+ },
+ {
+  "name": "a file that owes others, by a string and by an entry",
+  "now": "2026-09-01T00:00:00.000Z",
+  "roots": [
+   "src"
+  ],
+  "files": {
+   "architecture.yaml": "resolve:\n  scopes: [{ files: \"^src/\", language: typescript, options: { tsconfig: tsconfig.json } }]\ntree:\n  \"src/\":\n    layout: open\n    requires:\n      - id: port-adapters\n        message: A port owes its adapters.\n        files: \"ports/{port}_repository.ts\"\n        except: \"src/ports/old_*\"\n        paths: [\"src/adapters/{port}/live.ts\", \"src/adapters/{port}/fake.ts\"]\n    children:\n      \"{name}.view.ts\": { message: A view owes its story., requires: [\"{name}.stories.ts\"] }\n",
+   "src/a.view.ts": "export const a = 1;\n",
+   "src/adapters/todo/live.ts": "export const live = 1;\n",
+   "src/ports/todo_repository.ts": "export const todo = 1;\n",
+   "tsconfig.json": "{}\n"
+  },
+  "status": 0,
+  "stdout": "wrote site: 3 files, 0 campaigns. Serve it from the root of a host.\n",
+  "stderr": "",
+  "documents": {
+   "atlas": {
+    "version": 1,
+    "name": "repo",
+    "generatedAt": "2026-09-01T00:00:00.000Z",
+    "roots": [
+     "src"
+    ],
+    "manifest": {
+     "path": "architecture.yaml",
+     "files": [
+      {
+       "path": "architecture.yaml",
+       "text": "resolve:\n  scopes: [{ files: \"^src/\", language: typescript, options: { tsconfig: tsconfig.json } }]\ntree:\n  \"src/\":\n    layout: open\n    requires:\n      - id: port-adapters\n        message: A port owes its adapters.\n        files: \"ports/{port}_repository.ts\"\n        except: \"src/ports/old_*\"\n        paths: [\"src/adapters/{port}/live.ts\", \"src/adapters/{port}/fake.ts\"]\n    children:\n      \"{name}.view.ts\": { message: A view owes its story., requires: [\"{name}.stories.ts\"] }\n"
+      }
+     ],
+     "aliases": {},
+     "nodes": [
+      {
+       "id": "src",
+       "key": "src/",
+       "path": "src/",
+       "parent": null,
+       "depth": 0,
+       "folder": true,
+       "message": null,
+       "layout": "open",
+       "partial": false,
+       "position": {
+        "file": "architecture.yaml",
+        "line": 4,
+        "column": 3
+       },
+       "imports": null,
+       "importedBy": null,
+       "members": [],
+       "surface": [],
+       "requires": [],
+       "requiresEntries": [
+        {
+         "message": "A port owes its adapters.",
+         "files": [
+          "ports/{port}_repository.ts"
+         ],
+         "except": [
+          "src/ports/old_*"
+         ],
+         "paths": [
+          "src/adapters/{port}/live.ts",
+          "src/adapters/{port}/fake.ts"
+         ]
+        }
+       ],
+       "children": [
+        "src/{name}.view.ts"
+       ],
+       "rules": [
+        "src/layout",
+        "port-adapters"
+       ],
+       "files": 2
+      },
+      {
+       "id": "src/{name}.view.ts",
+       "key": "{name}.view.ts",
+       "path": "src/{name}.view.ts",
+       "parent": "src",
+       "depth": 1,
+       "folder": false,
+       "message": "A view owes its story.",
+       "layout": "enumerated",
+       "partial": false,
+       "position": {
+        "file": "architecture.yaml",
+        "line": 13,
+        "column": 7
+       },
+       "imports": null,
+       "importedBy": null,
+       "members": [],
+       "surface": [],
+       "requires": [
+        "{name}.stories.ts"
+       ],
+       "children": [],
+       "rules": [
+        "src/{name}.view.ts/requires"
+       ],
+       "files": 1
+      }
+     ],
+     "rules": []
+    },
+    "files": [
+     {
+      "path": "src/a.view.ts",
+      "name": "a.view.ts",
+      "folder": "src",
+      "walked": true,
+      "node": "src/{name}.view.ts",
+      "chain": [
+       "src",
+       "src/{name}.view.ts"
+      ],
+      "importRules": [],
+      "requires": [
+       {
+        "sibling": "src/a.stories.ts",
+        "present": false,
+        "rule": "src/{name}.view.ts/requires"
+       }
+      ],
+      "externals": [],
+      "builtins": [],
+      "violations": 1
+     },
+     {
+      "path": "src/adapters/todo/live.ts",
+      "name": "live.ts",
+      "folder": "src/adapters/todo",
+      "walked": true,
+      "node": "src",
+      "chain": [
+       "src"
+      ],
+      "importRules": [],
+      "requires": [],
+      "externals": [],
+      "builtins": [],
+      "violations": 0
+     },
+     {
+      "path": "src/ports/todo_repository.ts",
+      "name": "todo_repository.ts",
+      "folder": "src/ports",
+      "walked": true,
+      "node": "src",
+      "chain": [
+       "src"
+      ],
+      "importRules": [],
+      "requires": [
+       {
+        "sibling": "src/adapters/todo/live.ts",
+        "present": true,
+        "rule": "port-adapters"
+       },
+       {
+        "sibling": "src/adapters/todo/fake.ts",
+        "present": false,
+        "rule": "port-adapters"
+       }
+      ],
+      "externals": [],
+      "builtins": [],
+      "violations": 1
+     }
+    ],
+    "folders": [
+     {
+      "path": "src",
+      "name": "src",
+      "parent": null,
+      "depth": 0,
+      "node": "src",
+      "declares": [
+       "src"
+      ]
+     },
+     {
+      "path": "src/adapters",
+      "name": "adapters",
+      "parent": "src",
+      "depth": 1,
+      "node": "src",
+      "declares": []
+     },
+     {
+      "path": "src/adapters/todo",
+      "name": "todo",
+      "parent": "src/adapters",
+      "depth": 2,
+      "node": "src",
+      "declares": []
+     },
+     {
+      "path": "src/ports",
+      "name": "ports",
+      "parent": "src",
+      "depth": 1,
+      "node": "src",
+      "declares": []
+     }
+    ],
+    "edges": [],
+    "violations": [
+     {
+      "fingerprint": "structure|port-adapters|src/ports/todo_repository.ts|src/adapters/todo/fake.ts",
+      "kind": "structure",
+      "rule": "port-adapters",
+      "file": "src/ports/todo_repository.ts",
+      "subject": "src/adapters/todo/fake.ts",
+      "message": "[port-adapters] A port owes its adapters.",
+      "baselined": false
+     },
+     {
+      "fingerprint": "structure|src/{name}.view.ts/requires|src/a.view.ts|src/a.stories.ts",
+      "kind": "structure",
+      "rule": "src/{name}.view.ts/requires",
+      "file": "src/a.view.ts",
+      "subject": "src/a.stories.ts",
+      "message": "[src/{name}.view.ts/requires] A view owes its story.",
+      "baselined": false
+     }
+    ],
+    "unresolved": [],
+    "unparsed": [],
+    "unread": [],
+    "cycles": 0
+   },
+   "campaigns": {
+    "version": 1,
+    "name": "repo",
+    "generatedAt": "2026-09-01T00:00:00.000Z",
+    "installed": true,
+    "ledgerDir": ".architecture-campaigns",
+    "campaigns": [],
+    "nudge": null
+   },
+   "status": {
+    "name": "repo",
+    "generatedAt": "2026-09-01T00:00:00.000Z",
+    "live": false
+   }
+  }
  }
 ]

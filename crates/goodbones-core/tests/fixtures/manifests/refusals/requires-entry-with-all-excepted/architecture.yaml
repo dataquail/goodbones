@@ -1,0 +1,9 @@
+resolve:
+  scopes:
+    - files: "^src/"
+      language: typescript
+
+tree:
+  src/:
+    layout: open
+    requires: [{ id: all, message: m, files: "{a}.ts", except: "src/**", paths: ["a.md"] }]

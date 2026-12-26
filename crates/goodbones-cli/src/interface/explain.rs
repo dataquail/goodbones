@@ -106,7 +106,15 @@ pub(crate) fn render(explanation: &Explanation, campaigns: &[CampaignHere<'_>]) 
     }
     if !explanation.owes.is_empty() {
         out.push("  owes:".to_owned());
-        out.extend(explanation.owes.iter().map(|one| format!("    {one}")));
+        out.extend(explanation.owes.iter().map(|one| match &one.entry {
+            None => format!("    {}", one.path),
+            Some(entry) => format!(
+                "    {}  [{}] {}",
+                one.path,
+                entry.name,
+                first_sentence(&entry.message)
+            ),
+        }));
     }
     section(
         &mut out,

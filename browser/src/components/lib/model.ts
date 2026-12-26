@@ -69,6 +69,13 @@ export type AtlasNode = {
   readonly members: ReadonlyArray<{ readonly subject: string; readonly message: string }>;
   readonly surface: ReadonlyArray<{ readonly message: string }>;
   readonly requires: ReadonlyArray<string>;
+  // The entries of `requires`, left out where there are none.
+  readonly requiresEntries?: ReadonlyArray<{
+    readonly message: string;
+    readonly files: ReadonlyArray<string>;
+    readonly except: ReadonlyArray<string>;
+    readonly paths: ReadonlyArray<string>;
+  }>;
   readonly children: ReadonlyArray<string>;
   // The compiled rules lowered from this node, by name.
   readonly rules: ReadonlyArray<string>;

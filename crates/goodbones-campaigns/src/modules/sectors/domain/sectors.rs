@@ -426,11 +426,7 @@ fn glob_sector_name(pattern: &JsRegex, file: &str) -> Option<String> {
 
 /// `globToRegExp`: a repo-relative glob a marker's `owns` lists, compiled as the manifest's own.
 pub fn glob_to_regexp(glob: &str) -> Result<JsRegex, String> {
-    let options = GlobOptions {
-        declaring: false,
-        next_group: 1,
-        capturing: false,
-    };
+    let options = GlobOptions::referring(1);
     let compiled =
         glob_to_regex_source(glob, &CaptureIndex::new(), options).map_err(|error| error.0)?;
     JsRegex::new(&prefixed(&compiled.source)).map_err(|error| format!("SyntaxError: {error}"))

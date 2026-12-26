@@ -5,15 +5,10 @@
 use crate::kernel::violation::{Violation, ViolationKind};
 use crate::modules::policy::domain::patterns::any_matches;
 use crate::modules::policy::domain::structure::{
-    CompiledStructure, CompiledStructureParity, basename_of, dirname_of, first_naming_match,
-    naming_satisfied, siblings_of,
+    CompiledStructure, basename_of, dirname_of, first_naming_match, naming_satisfied,
+    required_siblings_of,
 };
 use crate::ports::FileSystem;
-
-/// The paths a parity rule demands beside a file.
-pub fn required_siblings_of(rule: &CompiledStructureParity, file: &str) -> Vec<String> {
-    siblings_of(&rule.requires, file)
-}
 
 fn violation(rule_name: &str, message: &str, file: &str, subject: &str) -> Violation {
     Violation {
@@ -93,7 +88,7 @@ mod tests {
     use crate::kernel::js_regex::JsRegex;
     use crate::modules::manifest::domain::rules::StructureConfig;
     use crate::modules::policy::domain::structure::{
-        compile_structure, structure_rules_failing_their_probe,
+        CompiledStructureParity, compile_structure, structure_rules_failing_their_probe,
     };
     use crate::testing::FileSystemFake;
 
@@ -292,10 +287,13 @@ mod tests {
     fn parity_rule(requires: &[&str]) -> CompiledStructureParity {
         CompiledStructureParity {
             name: "x".to_owned(),
+            place: "x".to_owned(),
             message: "x".to_owned(),
             file: vec![JsRegex::new(".*").unwrap()],
             file_not: Vec::new(),
             requires: requires.iter().map(|one| (*one).to_owned()).collect(),
+            captures: Vec::new(),
+            from_root: false,
             probe: "x".to_owned(),
         }
     }

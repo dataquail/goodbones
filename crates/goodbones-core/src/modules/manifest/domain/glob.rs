@@ -30,6 +30,15 @@ pub struct GlobCompilation {
     pub wildcards: Vec<usize>,
 }
 
+/// What a `{name}` that is declared already compiles to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BackReference {
+    /// `$n`, for a pattern that is compiled once the capture is known.
+    Filled,
+    /// `\n`, for a pattern that holds the group itself.
+    Matched,
+}
+
 /// How to compile one glob.
 #[derive(Debug, Clone, Copy)]
 pub struct GlobOptions {
@@ -38,6 +47,9 @@ pub struct GlobOptions {
     pub next_group: usize,
     /// Compile `*` to a capture rather than to `[^/]*`.
     pub capturing: bool,
+    pub back_reference: BackReference,
+    /// `**/` may be no folder at all, rather than one at the least.
+    pub no_folder: bool,
 }
 
 impl GlobOptions {
@@ -46,6 +58,8 @@ impl GlobOptions {
             declaring: true,
             next_group,
             capturing: false,
+            back_reference: BackReference::Filled,
+            no_folder: false,
         }
     }
 
@@ -54,6 +68,25 @@ impl GlobOptions {
             declaring: false,
             next_group,
             capturing: false,
+            back_reference: BackReference::Filled,
+            no_folder: false,
+        }
+    }
+
+    /// An entry's `files`: it declares captures, and matches again one that the node declared.
+    pub fn selecting(next_group: usize) -> Self {
+        Self {
+            back_reference: BackReference::Matched,
+            no_folder: true,
+            ..Self::declaring(next_group)
+        }
+    }
+
+    /// A pattern behind one that holds the groups it refers to.
+    pub fn matching(next_group: usize) -> Self {
+        Self {
+            back_reference: BackReference::Matched,
+            ..Self::referring(next_group)
         }
     }
 }
@@ -132,6 +165,21 @@ fn tokens(glob: &str) -> Vec<Token> {
     out
 }
 
+/// The names of the `{capture}`s written in a glob, in order.
+pub fn captures_in(glob: &str) -> Vec<String> {
+    tokens(glob)
+        .into_iter()
+        .filter_map(|token| match token {
+            Token::Capture(name) => Some(name),
+            Token::Literal(_)
+            | Token::Class(_)
+            | Token::DoubleStar
+            | Token::Star
+            | Token::Question => None,
+        })
+        .collect()
+}
+
 fn escape_literal(one: char, out: &mut String) {
     if ".+^$()|[]\\".contains(one) {
         out.push('\\');
@@ -150,8 +198,19 @@ pub fn glob_to_regex_source(
     let mut wildcards = Vec::new();
     let mut group = options.next_group;
     let mut out = String::new();
-    for token in tokens(glob) {
+    let mut tokens = tokens(glob).into_iter().peekable();
+    let mut starts_a_segment = true;
+    while let Some(token) = tokens.next() {
+        let is_first = std::mem::replace(&mut starts_a_segment, token == Token::Literal('/'));
         match token {
+            Token::DoubleStar
+                if options.no_folder
+                    && is_first
+                    && tokens.next_if_eq(&Token::Literal('/')).is_some() =>
+            {
+                out.push_str("(?:.*/)?");
+                starts_a_segment = true;
+            }
             Token::DoubleStar => out.push_str(".*"),
             Token::Star if options.capturing => {
                 wildcards.push(group);
@@ -172,8 +231,15 @@ pub fn glob_to_regex_source(
                             "pattern \"{glob}\" references {{{name}}}, which no ancestor path declares"
                         )));
                     };
-                    out.push('$');
+                    match options.back_reference {
+                        BackReference::Filled => out.push('$'),
+                        // In a group, so that a digit after it is not read as part of the number.
+                        BackReference::Matched => out.push_str("(?:\\"),
+                    }
                     out.push_str(&index.to_string());
+                    if options.back_reference == BackReference::Matched {
+                        out.push(')');
+                    }
                 }
             }
             Token::Literal(one) => escape_literal(one, &mut out),
@@ -195,6 +261,21 @@ pub fn glob_to_regex_source(
     })
 }
 
+/// Expands the first alias the glob is, or starts with.
+pub fn expand_aliases(glob: &str, aliases: &IndexMap<String, String>) -> String {
+    for (alias, target) in aliases {
+        if glob == alias {
+            return target.clone();
+        }
+        if let Some(rest) = glob.strip_prefix(alias.as_str())
+            && rest.starts_with('/')
+        {
+            return format!("{target}{rest}");
+        }
+    }
+    glob.to_owned()
+}
+
 pub fn anchored(source: &str) -> String {
     format!("^{source}$")
 }
@@ -211,6 +292,24 @@ mod tests {
         glob_to_regex_source(glob, &CaptureIndex::new(), GlobOptions::declaring(1))
             .unwrap()
             .source
+    }
+
+    #[test]
+    fn a_selector_matches_a_declared_capture_again_and_no_folder() {
+        let declared: CaptureIndex = std::iter::once(("m".to_owned(), 1)).collect();
+        let source = |glob: &str, options| {
+            glob_to_regex_source(glob, &declared, options)
+                .unwrap()
+                .source
+        };
+        let selecting = GlobOptions::selecting(2);
+        assert_eq!(
+            source("**/{x}_{m}2.rs", selecting),
+            "(?:.*/)?([^/]+)_(?:\\1)2\\.rs"
+        );
+        assert_eq!(source("a/**/**/b", selecting), "a/(?:.*/)?(?:.*/)?b");
+        assert_eq!(source("a**/b/**", selecting), "a.*/b(?:/.*)?");
+        assert_eq!(source("**/{m}", GlobOptions::matching(2)), ".*/(?:\\1)");
     }
 
     #[test]

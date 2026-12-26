@@ -1159,6 +1159,65 @@ fn the_same_finding_twice_in_a_file_is_shown_at_each_site() {
 }
 
 #[test]
+fn a_file_that_owes_another_is_shown_with_the_entry_that_asks_for_it() {
+    let dir = fixture();
+    let root = root_of(&dir);
+    write(
+        &root,
+        "architecture.yaml",
+        "resolve: { scopes: [{ files: \"\", language: typescript, options: { tsconfig: tsconfig.json } }], unresolved: off }\n\
+         tree:\n  src/:\n    layout: open\n    requires:\n\
+         \x20     - { message: A port owes a page., files: \"ports/{port}.repository.ts\", paths: [\"docs/{port}.md\"] }\n\
+         \x20     - { id: adapter, message: A port owes its adapter., files: \"ports/{port}.repository.ts\", paths: [\"{dir}/{port}-live.ts\"] }\n",
+    );
+    let expected = expected(&root, &owned(&ROOTS));
+    assert_eq!(expected.len(), 2, "{expected:?}");
+    serve(&root, &ROOTS, |client| {
+        assert_eq!(client.published(), expected);
+        let port = "src/ports/thing.repository.ts";
+        let mut stated: Vec<(String, u32)> = client
+            .at(&root, port)
+            .iter()
+            .map(|one| {
+                let entry = &one.related_information.as_ref().unwrap()[0].location;
+                (one.message.clone(), entry.range.start.line)
+            })
+            .collect();
+        stated.sort();
+        assert!(stated[0].0.starts_with("[adapter]"), "{stated:?}");
+        assert!(stated[1].0.starts_with("[src/requires-0]"), "{stated:?}");
+        assert_eq!((stated[0].1, stated[1].1), (6, 5));
+
+        let hover = client.request(
+            "textDocument/hover",
+            json!({ "textDocument": { "uri": Client::uri(&root, port) }, "position": { "line": 0, "character": 25 } }),
+        );
+        let hover: Hover = serde_json::from_value(hover.response_result.unwrap()).unwrap();
+        let HoverContents::Markup(markup) = hover.contents else {
+            panic!("markdown")
+        };
+        assert!(
+            markup
+                .value
+                .contains("- `src/ports/thing-live.ts`, by `adapter`: A port owes its adapter."),
+            "{}",
+            markup.value
+        );
+
+        // The adapter appears, and the finding goes.
+        write(&root, "src/ports/thing-live.ts", "export {};\n");
+        watched(
+            client,
+            &root,
+            "src/ports/thing-live.ts",
+            FileChangeType::CREATED,
+        );
+        client.sync();
+        assert_eq!(client.at(&root, port).len(), 1);
+    });
+}
+
+#[test]
 fn entries_that_share_an_id_are_one_finding_shown_at_each_site_with_the_entry_that_made_it() {
     let dir = fixture();
     let root = root_of(&dir);

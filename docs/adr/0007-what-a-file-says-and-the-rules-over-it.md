@@ -401,8 +401,10 @@ which are short, but `extract` and `content` read text of any length. So these t
 `regex` crate. One search takes time linear in the text, and finding every match is quadratic at worst.
 Look-around and back-references are refused at load, and so is a pattern that compiles past the crate's
 size limit. The syntax is that crate's, and the schema says so; `flags` are `i`, `m` and `s`. The bin
-links the crate already, through ast-grep, and the core comes to name it. The patterns that `JsRegex` has
-stay with it, as ADR 3 decides, and are not bounded by this.
+links the crate already, through ast-grep, and the core comes to name it, pinned by the change that first
+uses it. The patterns that `JsRegex` has
+stay with it, as ADR 3 decides, and are not bounded by this
+([#364](https://github.com/dataquail/goodbones/issues/364)).
 
 **What proves `extract`:** #360 runs the port against the xtask's own code over every string literal of
 the oracle's real tree, and not only over its six unit tests. A sketch of it did so for this ADR: 7,808
@@ -464,7 +466,8 @@ plants:
   which is where an import that was not read shows.
 - It is the pass `check` makes, cargo included, over a layer in memory on the `FileSystem` port. Nothing is
   written.
-- **Campaigns are not judged.** Their verdict compares a tree with a ledger, not with a rule.
+- **Campaigns are the exception.** One compares a tree with a ledger and not with a rule, and its own probes
+  prove its detectors. An expectation that names a campaign is refused, and not passed.
 
 **The budget: all of omni-template's cases within 60 s on a CI runner with 4 cores.** Today a pass of
 `check` takes 0.6 s over its real tree (1,142 files) and 0.05 s over its fixture (115), nearly all of it on one

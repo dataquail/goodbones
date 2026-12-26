@@ -1,6 +1,7 @@
 //! The paths a rule is proved with: a glob with its captures, wildcards and classes filled in.
 
 use crate::kernel::js_regex::{JsRegex, JsRegexError};
+use crate::modules::manifest::domain::glob::{Token, tokens};
 
 const PROBE_WORDS: [&str; 4] = ["alpha", "beta", "gamma", "delta"];
 
@@ -49,32 +50,64 @@ fn class_members() -> impl Iterator<Item = char> {
         .chain((' '..='~').filter(|one| *one != '/'))
 }
 
-/// A glob with each class replaced by the `nth` character that it takes, the last where it takes
-/// fewer; `None` where one takes none, or where none takes as many.
-pub fn classes_filled(glob: &str, nth: usize) -> Result<Option<String>, JsRegexError> {
+/// The `nth` character that a class of a glob takes, the last where it takes fewer, and whether it
+/// takes as many.
+fn member_of_class(class: &str, nth: usize) -> Result<Option<(char, bool)>, JsRegexError> {
+    let class = JsRegex::new(&format!("^{class}$"))?;
+    let taken: Vec<char> = class_members()
+        .filter(|one| class.test(&one.to_string()))
+        .collect();
+    let picked = taken.get(nth).or(taken.last());
+    Ok(picked.map(|one| (*one, nth < taken.len())))
+}
+
+/// One path a glob selects. Its wildcards are filled as a probe's are, those of the last segment by
+/// `stem` where one is given, and its classes by the `nth` character each takes. `None` where a class
+/// takes none, or where none takes as many.
+pub fn path_selected(
+    glob: &str,
+    nth: usize,
+    stem: Option<&str>,
+) -> Result<Option<String>, JsRegexError> {
+    let all = tokens(glob);
+    let last = all
+        .iter()
+        .rposition(|one| *one == Token::Literal('/'))
+        .map_or(0, |at| at + 1);
     let mut out = String::new();
-    let mut rest = glob;
+    let mut word = 0usize;
     let mut reached = nth == 0;
-    while let Some(one) = rest.chars().next() {
-        let class = rest
-            .strip_prefix('[')
-            .and_then(|inner| inner.split_once(']'))
-            .filter(|(class, _)| !class.is_empty() && *class != "^");
-        if let Some((class, after)) = class {
-            let class = JsRegex::new(&format!("^[{class}]$"))?;
-            let taken: Vec<char> = class_members()
-                .filter(|one| class.test(&one.to_string()))
-                .collect();
-            reached |= nth < taken.len();
-            let Some(picked) = taken.get(nth).or(taken.last()) else {
-                return Ok(None);
-            };
-            out.push(*picked);
-            rest = after;
-        } else {
-            out.push(one);
-            rest = rest.get(one.len_utf8()..).unwrap_or("");
+    for (at, token) in all.iter().enumerate() {
+        let stem = stem.filter(|_| at >= last);
+        match token {
+            Token::Literal(one) => out.push(*one),
+            Token::Question => out.push('z'),
+            Token::DoubleStar => out.push_str(stem.unwrap_or("deep")),
+            Token::Star => out.push_str(stem.unwrap_or("zz")),
+            Token::Capture(_) => {
+                let filled = PROBE_WORDS
+                    .get(word % PROBE_WORDS.len())
+                    .unwrap_or(&"alpha");
+                out.push_str(stem.unwrap_or(filled));
+                word += 1;
+            }
+            Token::Class(class) => {
+                let Some((picked, as_many)) = member_of_class(class, nth)? else {
+                    return Ok(None);
+                };
+                out.push(picked);
+                reached |= as_many;
+            }
         }
     }
     Ok(reached.then_some(out))
+}
+
+/// Every path of a glob that [`path_selected`] fills, one for each character its classes take.
+pub fn paths_selected(glob: &str, stem: Option<&str>) -> Result<Vec<String>, JsRegexError> {
+    let mut out = Vec::new();
+    while let Some(path) = path_selected(glob, out.len(), stem)? {
+        out.push(path);
+    }
+    Ok(out)
 }

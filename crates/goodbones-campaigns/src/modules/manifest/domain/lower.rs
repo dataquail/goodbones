@@ -8,7 +8,7 @@ use goodbones_core::kernel::js_regex::JsRegex;
 use goodbones_core::kernel::ordering::compare_utf16;
 use goodbones_core::kernel::value::{Object, Value};
 use goodbones_core::modules::manifest::domain::glob::{
-    CaptureIndex, GlobOptions, anchored, glob_to_regex_source, prefixed,
+    CaptureIndex, GlobOptions, anchored, glob_to_regex_source, literal_glob, prefixed,
 };
 use goodbones_core::modules::manifest::domain::lower::{
     ProbeLanguage, Thrown, convention_source, expand_aliases, lower_manifest,
@@ -66,7 +66,8 @@ fn spec_leaf_terms(detector: &Value) -> Vec<String> {
         .map_or_default(|one| one.keys().cloned().collect())
 }
 
-/// A sector-relative tree lowered for one sector: every `~/` becomes the sector's root, and an
+/// A sector-relative tree lowered for one sector: every `~/` becomes the sector's root, which is a
+/// path and no glob, so that the `[slug]` in it is that folder and not a class. An
 /// allow entry `{ sector, via }` becomes that sector's `via` path for each sector it selects.
 pub fn lower_end_state(
     tree: &Value,
@@ -75,7 +76,11 @@ pub fn lower_end_state(
     context: &LowerContext<'_>,
     aliases: &IndexMap<String, String>,
 ) -> Result<LoweredRules, Thrown> {
-    let rebased = rebase_end_state(tree, root, sectors);
+    let sectors: Vec<(String, String)> = sectors
+        .iter()
+        .map(|(name, root)| (name.clone(), literal_glob(root)))
+        .collect();
+    let rebased = rebase_end_state(tree, &literal_glob(root), &sectors);
     let decoded = decode_manifest_tree(&rebased).map_err(|failure| {
         Thrown(format!(
             "the endState does not decode as a tree:\n{failure}"

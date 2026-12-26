@@ -101,7 +101,9 @@ pub fn evaluate_campaigns_use_case<'r>(
             let found = if let Some(found) = known {
                 found
             } else {
-                let found = Rc::new(end_state_violations(policy, readers, index, sector, phase)?);
+                let found = Rc::new(end_state_violations(
+                    policy, readers, index, &rule.id, sector, phase,
+                )?);
                 end_states.borrow_mut().insert(key, Rc::clone(&found));
                 found
             };

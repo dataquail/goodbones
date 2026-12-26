@@ -92,7 +92,7 @@ impl GlobOptions {
 }
 
 #[derive(Debug, PartialEq, Eq)]
-enum Token {
+pub(crate) enum Token {
     Literal(char),
     Class(String),
     Capture(String),
@@ -132,7 +132,7 @@ fn capture_at(chars: &[char], at: usize) -> Option<usize> {
     (chars.get(end) == Some(&'}')).then_some(end + 1)
 }
 
-fn tokens(glob: &str) -> Vec<Token> {
+pub(crate) fn tokens(glob: &str) -> Vec<Token> {
     let chars: Vec<char> = glob.chars().collect();
     let mut out = Vec::new();
     let mut at = 0;
@@ -178,6 +178,25 @@ pub fn captures_in(glob: &str) -> Vec<String> {
             | Token::Question => None,
         })
         .collect()
+}
+
+/// A path as a glob that matches it and nothing else: each character a glob gives a meaning stands
+/// in a class of its own, as `[` does in the folder `[slug]`. A `|` parts a key before its classes are
+/// read, so it becomes a `?`.
+pub fn literal_glob(path: &str) -> String {
+    let mut out = String::new();
+    for one in path.chars() {
+        match one {
+            '[' | '{' | '*' | '?' => {
+                out.push('[');
+                out.push(one);
+                out.push(']');
+            }
+            '|' => out.push('?'),
+            other => out.push(other),
+        }
+    }
+    out
 }
 
 fn escape_literal(one: char, out: &mut String) {
@@ -286,7 +305,8 @@ pub fn prefixed(source: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{CaptureIndex, GlobOptions, glob_to_regex_source};
+    use super::{CaptureIndex, GlobOptions, glob_to_regex_source, literal_glob};
+    use crate::kernel::js_regex::JsRegex;
 
     fn source(glob: &str) -> String {
         glob_to_regex_source(glob, &CaptureIndex::new(), GlobOptions::declaring(1))
@@ -310,6 +330,22 @@ mod tests {
         assert_eq!(source("a/**/**/b", selecting), "a/(?:.*/)?(?:.*/)?b");
         assert_eq!(source("a**/b/**", selecting), "a.*/b(?:/.*)?");
         assert_eq!(source("**/{m}", GlobOptions::matching(2)), ".*/(?:\\1)");
+    }
+
+    #[test]
+    fn a_path_as_a_glob_matches_itself_alone() {
+        for path in [
+            "src/[slug]",
+            "src/{id}",
+            "src/a*b?",
+            "src/(x)+[...all]",
+            "src/a|b",
+        ] {
+            let pattern = JsRegex::new(&format!("^{}$", source(&literal_glob(path)))).unwrap();
+            assert!(pattern.test(path), "{path}");
+        }
+        let slug = JsRegex::new(&format!("^{}$", source(&literal_glob("src/[slug]")))).unwrap();
+        assert!(!slug.test("src/s"));
     }
 
     #[test]

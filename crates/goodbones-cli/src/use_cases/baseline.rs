@@ -60,9 +60,14 @@ pub(crate) fn write_baseline_use_case(
     // The entries of a file that was not parsed do not fire, and would be dropped as fixed.
     let unparsed = &found.tree.findings.unparsed;
     if !unparsed.is_empty() {
+        let named = |file: &String| {
+            policy
+                .why_unread(file)
+                .map_or_else(|| file.clone(), |why| format!("{file} ({why})"))
+        };
         return Err(CliFailure::new(format!(
             "the baseline was not written: goodbones could not parse {}, so what fires there is not known. Fix what does not parse. A source, not a manifest, can be left out of `resolve.scopes` instead, and out of the rules of the nodes over it.",
-            unparsed.join(", ")
+            unparsed.iter().map(named).collect::<Vec<_>>().join(", ")
         )));
     }
     let unread = &found.tree.findings.unread;

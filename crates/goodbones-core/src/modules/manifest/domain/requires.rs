@@ -11,7 +11,7 @@ use crate::modules::manifest::domain::glob::{
 use crate::modules::manifest::domain::manifest::{
     Globs, ManifestNode, RequiresEntry, RequiresSpec,
 };
-use crate::modules::manifest::domain::probe::{classes_filled, probe_path_of};
+use crate::modules::manifest::domain::probe::{path_selected, probe_path_of};
 use crate::modules::manifest::domain::rules::{PathProbe, PatternList, StructureParity, named};
 
 /// The file's name without its last ending, in a template.
@@ -309,12 +309,11 @@ impl RequiringNode<'_> {
             let selecting = regex(&anchored(source))?;
             let glob = with_each_name_filled_once(glob);
             for nth in 0.. {
-                let filled =
-                    classes_filled(&glob, nth).map_err(|error| GlobError(error.to_string()))?;
-                let Some(filled) = filled else {
+                let filled = path_selected(&glob, nth, None)
+                    .map_err(|error| GlobError(error.to_string()))?;
+                let Some(path) = filled else {
                     break;
                 };
-                let path = probe_path_of(&filled, "");
                 if selecting.test(&path) && !excepted.iter().any(|one| one.test(&path)) {
                     return Ok(path);
                 }

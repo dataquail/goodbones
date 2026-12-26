@@ -65,7 +65,10 @@ fn unread_files() -> Field {
         ),
         required(
             "node",
-            described("The node that states the rules.", Schema::String),
+            described(
+                "The node that states the rules, by the keys that lead to it as the manifest writes them.",
+                Schema::String,
+            ),
         ),
         required(
             "rules",
@@ -1054,7 +1057,8 @@ mod tests {
                     rules: vec![text()],
                     language: some(filled, text()),
                     files: vec![text()],
-                    stated: Vec::new(),
+                    allowlist_alone: true,
+                    exempt: Vec::new(),
                 },
             )
             .into_iter()

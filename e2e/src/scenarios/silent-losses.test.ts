@@ -224,3 +224,54 @@ describe("a name on a file key", () => {
     expect(stderr).toContain("src-a/README.ts");
   });
 });
+
+describe("the end state of a sector whose folder is written like a glob", () => {
+  const repoOf = (endState: Record<string, unknown>, aliases: Record<string, string> = {}): Repo =>
+    createRepo({
+      files: {
+        "src/[slug]/Bad.ts": "export const a = 1;\n",
+        "src/s/good.ts": "export const b = 1;\n",
+      },
+      manifest: {
+        aliases,
+        resolve: { scopes: [typescript.scope] },
+        campaigns: {
+          names: {
+            scope: "src/**",
+            perimeter: { glob: "src/*/" },
+            endState,
+            objectives: {
+              none: {
+                holdout: "file",
+                match: { content: { regex: "readFileSync" } },
+                probes: { fires: [{ path: "src/a/x.ts", source: "readFileSync" }] },
+              },
+            },
+          },
+        },
+        tree: { "src/": { layout: "open" } },
+      },
+    });
+
+  it("holds that folder, by its brackets", () => {
+    repo = repoOf({ "~/": { layout: "open", name: "kebab-case" } });
+    const { code, stdout } = cli(repo, ["objectives", "clear", "names", "src"]);
+
+    expect(code).toBe(0);
+    expect(stdout).toMatch(/end-state-structure: 2 sectors entered .*; 1 holdout left/u);
+    expect(check(repo, ["src"]).code).toBe(0);
+  });
+
+  it("names the campaign and the sector where it does not lower", () => {
+    // The alias is read in a sector and not where the campaign is loaded.
+    repo = repoOf(
+      { "~/": { layout: "open", children: { "@/*.ts": { name: "kebab-case" } } } },
+      { "@": "x[z-a]" },
+    );
+    const { code, stderr } = cli(repo, ["check", "src"]);
+
+    expect(code).not.toBe(0);
+    expect(stderr).toContain('campaign "names"');
+    expect(stderr).toContain('sector "src/[slug]"');
+  });
+});

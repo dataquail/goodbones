@@ -201,10 +201,10 @@ tree:
 ```
 
 ```
-3 files, 0 violations
+1 files, 0 violations
 
-no pack reads 2 files that a node states a rule over, so the rule judged nothing there. Cover them with a `resolve.scopes` entry of their language. Or take them out of an allowlist with a key beneath the node that says `imports: { unrestricted: true }`: `"*.ts|**/*.ts"` at scripts. Or state the rule at a key of the files it is meant for, and at each key beside that one too: it does not reach the files those keys take.
-  scripts/ (2 files, such as scripts/t.ts): under scripts/imports, and no resolve scope covers them
+no pack reads 2 files that a node states a rule over, so the rule judged nothing there. Cover them with a `resolve.scopes` entry of their language. Or, since no scope is for their language, put `"*.rs|**/*.rs": { imports: { unrestricted: true } }` beneath `scripts/`, which `limits.unrestricted` counts. Other ways, and what each can lose: https://dataquail.github.io/goodbones/architecture-rules/enforcement/cli/#files-no-pack-reads
+  scripts/ (2 files, such as scripts/t.rs): under scripts/imports, and no resolve scope covers them
 ```
 
 This is so for every ending goodbones can read, also one of a language the manifest has no scope for: a
@@ -213,12 +213,14 @@ such a language that `.gitignore` names is taken for generated and left out, als
 ([#335](https://github.com/dataquail/goodbones/issues/335)). Root `deny` and `exports` are about every
 file, and name none. `limits.outside` does not excuse a file from this: it is about coverage.
 
-Until it is settled, no baseline entry is stale and [`baseline`](#baseline) writes nothing. To settle it:
+Until it is settled, no baseline entry is stale and [`baseline`](#baseline) writes nothing.
+
+`check` names the ways to settle it that lose nothing, whatever else is in the tree:
 
 - **Give the files a scope of their language.** The first scope that covers a file has it, so put it before
   one that covers them now, such as `files: ""`.
-- **Take them out of an allowlist** with a key beneath the node. The rule stays where it is for every other
-  file. The key counts in `limits.unrestricted`:
+- **Take their ending out of a folder's allowlist,** with a key beneath the folder. The rule stays where it
+  is for every other file, and the key counts in `limits.unrestricted`:
 
   ```yaml
   "src/":
@@ -228,11 +230,22 @@ Until it is settled, no baseline entry is stale and [`baseline`](#baseline) writ
       "*.rs|**/*.rs": { imports: { unrestricted: true } }
   ```
 
-- **Leave them out with `except`**, in an entry of `imports.deny` or `surface`.
-- **State the rule at a key of the files it is meant for,** and not at the folder that also holds others. A
-  folder's rule reaches every depth, and `"*.ts"` one level, so write `"*.ts|**/*.ts"`, with each ending the
-  rule is for. That key does not reach the files another key beside it takes, such as `"pure/"`: state the
-  rule there too, or it is lost for them.
+  `check` offers this only where the allowlist is all that is stated over the files, and no scope is for a
+  language of that ending. With one, the key would also take out files that are read.
+
+There are others, for you to judge:
+
+- **A key for the exact file or folder,** such as `"native.rs"` or `"bindings/"`, that says
+  `imports: { unrestricted: true }`. It loses what the allowlist says of anything in it that is read, today
+  or later. In a closed folder, it also admits the file or folder to the layout.
+- **A key beside a file key.** A file key such as `"*"` has nothing beneath it: with `children`, it is a
+  folder, and its rule reaches no file. Put `"*.rs": { imports: { unrestricted: true } }` beside it. In a
+  closed folder that admits every such file.
+- **`except`,** in an entry of `imports.deny` or `surface`. The entry then judges no file it names.
+- **The rule at a key of the files it is meant for,** and not at the folder. A folder's rule reaches every
+  depth, and `"*.ts"` one level, so write `"*.ts|**/*.ts"`, with each ending the rule is for. It is lost for
+  the files that another key beside it takes, such as `"pure/"`, unless it is stated there too. In a closed
+  folder, the key admits every such file.
 
 ## `test`
 

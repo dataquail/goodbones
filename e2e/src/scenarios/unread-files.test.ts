@@ -54,7 +54,7 @@ describe("a file no pack reads, under a rule of a node", () => {
       unread: [
         {
           folder: "scripts",
-          node: "scripts",
+          node: "scripts/",
           rules: ["scripts/imports"],
           files: ["scripts/t.ts"],
         },
@@ -167,92 +167,229 @@ describe("the ways out", () => {
   });
 });
 
-// The message is taken at its word, over a tree whose violations are at every depth.
-describe("what the message says to do", () => {
-  const fs = 'import "node:fs";\n';
-  const imports = { message: "Only src.", allow: ["src/**"], external: [] };
-  const deep = { layout: "open", children: {} };
+// What the message says to do is done to the letter, over trees whose violations are of every kind.
+// None may go by it, and the file must be read, or be under no rule, afterwards.
+type Tree = Readonly<Record<string, unknown>>;
 
-  const at = (node: unknown): Readonly<Record<string, unknown>> => ({
-    resolve: { scopes: [typescript.scope], unresolved: "error" },
-    tree: { "src/": node },
-  });
+type Advised = {
+  readonly name: string;
+  // Beside `src/a.ts` and `src/n.rs`, which every one of them has.
+  readonly files?: Readonly<Record<string, string>>;
+  readonly scopes?: ReadonlyArray<unknown>;
+  readonly tree: Tree;
+  // The nodes the message names a key beneath. None: it names no key.
+  readonly beneath: ReadonlyArray<string>;
+  // What the keys leave to a scope: files of a node that no key is named beneath.
+  readonly left?: ReadonlyArray<string>;
+};
 
-  const violating = (json: ReturnType<typeof check>["json"]): ReadonlyArray<string> =>
-    json.violations.map((one) => one.file).sort();
+const fs = 'import "node:fs";\n';
+const only = { message: "Only src.", allow: ["src/**"], external: [] };
+const open = { layout: "open", children: {} };
+const ruled = { layout: "open", imports: only };
+const fn = "pub fn n() {}\n";
 
-  const keyAfter = (stdout: string, lead: string): string => {
-    const key = stdout.split(lead)[1]?.split('"')[1];
-
-    if (key === undefined) throw new Error(`no key after "${lead}" in:\n${stdout}`);
-
-    return key;
-  };
-
-  const all = ["src/a.ts", "src/deep/b.ts", "src/pure/c.ts"];
-
-  const start = (): string => {
-    repo = createRepo({
-      files: {
-        ...Object.fromEntries(all.map((file) => [file, fs])),
-        "src/n.rs": "pub fn n() {}\n",
-        "src/deep/n.rs": "pub fn n() {}\n",
+const ADVISED: ReadonlyArray<Advised> = [
+  {
+    name: "an open folder",
+    files: { "src/deep/b.ts": fs, "src/deep/n.rs": fn },
+    tree: { "src/": { ...ruled, children: {} } },
+    beneath: ["src/"],
+  },
+  {
+    name: "keys beside the files",
+    files: { "src/pure/b.ts": fs, "src/pure/n.rs": fn },
+    tree: { "src/": { ...ruled, children: { "pure/": open, "a.ts": { message: "a" } } } },
+    beneath: ["src/"],
+  },
+  {
+    name: "a closed folder, whose layout never judged them",
+    files: { "src/stray.ts": fs, "src/deep/b.ts": fs, "src/deep/n.rs": fn },
+    tree: { "src/": { imports: only, children: { "a.ts": {} } } },
+    beneath: ["src/"],
+  },
+  {
+    name: "nodes within a node, each with its own allowlist",
+    files: { "src/deep/b.ts": fs, "src/deep/n.rs": fn },
+    tree: { "src/": { ...ruled, children: { "deep/": { ...ruled, children: {} } } } },
+    beneath: ["src/", "src/deep/"],
+  },
+  {
+    name: "a captured folder",
+    files: { "src/x/b.ts": fs, "src/x/n.rs": fn, "src/y/n.rs": fn },
+    tree: { "src/": { ...ruled, children: { "{m}/": { ...ruled, children: {} } } } },
+    beneath: ["src/", "src/{m}/"],
+  },
+  {
+    name: "a scope that covers some files of an ending and not others",
+    files: { "src/lib/b.ts": fs, "src/c.ts": fs },
+    scopes: [{ ...typescript.scope, files: "^src/(lib/|a[.]ts)" }],
+    tree: { "src/": { ...ruled, children: {} } },
+    beneath: [],
+  },
+  {
+    name: "an ending that a scope reads elsewhere, in a closed folder",
+    scopes: [
+      { ...rust.scope, files: "^crates/" },
+      { ...typescript.scope, files: "[.]ts$" },
+    ],
+    tree: { "src/": { imports: only, children: { "a.ts": {} } } },
+    beneath: [],
+  },
+  {
+    name: "a file key",
+    tree: { "src/": { layout: "open", children: { "*": { imports: only } } } },
+    beneath: [],
+  },
+  {
+    name: "a file key of two endings",
+    tree: { "src/": { layout: "open", children: { "*.ts|*.rs": { imports: only } } } },
+    beneath: [],
+  },
+  {
+    name: "a file key beside a folder's rule",
+    files: { "src/b.test.ts": fs, "src/n.test.rs": fn },
+    tree: { "src/": { ...ruled, children: { "*.test.*": { imports: only } } } },
+    beneath: ["src/"],
+    left: ["src/n.test.rs"],
+  },
+  {
+    name: "a rule beside the allowlist, which a key does not end",
+    files: { "src/b.ts": "export const b = 1;\n" },
+    tree: {
+      "src/": { ...ruled, surface: [{ message: "m", forbid: true }], children: {} },
+    },
+    beneath: [],
+  },
+  {
+    name: "a denial of the node's own",
+    tree: {
+      "src/": {
+        layout: "open",
+        imports: { ...only, deny: [{ message: "m", match: "legacy/**" }] },
+        children: {},
       },
-      manifest: at({ layout: "open", imports, children: { "pure/": deep } }),
-    });
-    const { json } = check(repo, ["src"]);
-    expect(violating(json)).toEqual(all);
-    expect(json.unread).toHaveLength(2);
+    },
+    beneath: [],
+  },
+];
 
-    return cli(repo, ["check", "src"]).stdout;
+// The tree with `child` beneath the node that the keys of `written` lead to.
+const withKey = (tree: Tree, written: string, key: string, child: unknown): Tree => {
+  const at = Object.keys(tree).find((one) => written.startsWith(one));
+
+  if (at === undefined) throw new Error(`no node "${written}"`);
+  const node = tree[at] as { readonly children: Tree };
+  const rest = written.slice(at.length);
+
+  const children =
+    rest === "" ? { ...node.children, [key]: child } : withKey(node.children, rest, key, child);
+
+  return { ...tree, [at]: { ...node, children } };
+};
+
+describe("what the message says to do", () => {
+  const start = (one: Advised): ((scopes: ReadonlyArray<unknown>, tree: Tree) => Repo) => {
+    const write = (scopes: ReadonlyArray<unknown>, tree: Tree) => ({
+      resolve: { scopes, unresolved: "error" },
+      tree,
+    });
+
+    const made = createRepo({
+      files: {
+        "Cargo.toml": '[package]\nname = "a"\n',
+        "src/a.ts": fs,
+        "src/n.rs": fn,
+        ...one.files,
+      },
+      manifest: write(scopesOf(one), one.tree),
+    });
+
+    repo = made;
+
+    return (scopes, tree) => {
+      made.writeManifest(write(scopes, tree));
+
+      return made;
+    };
   };
 
-  it("takes the files out of the allowlist, and nothing else", () => {
-    const key = keyAfter(start(), "`imports: { unrestricted: true }`: ");
-    expect(key).toBe("*.rs|**/*.rs");
-    const children = { "pure/": deep, [key]: { imports: { unrestricted: true } } };
-    repo?.writeManifest(at({ layout: "open", imports, children }));
-    const { json } = check(repo as Repo, ["src"]);
-    expect(json.unread).toEqual([]);
-    expect(violating(json)).toEqual(all);
+  const scopesOf = (one: Advised): ReadonlyArray<unknown> => one.scopes ?? [typescript.scope];
+
+  const found = (
+    at: Repo,
+  ): { violations: ReadonlyArray<string>; unread: ReadonlyArray<string> } => {
+    const { json } = check(at, ["src"]);
+
+    return {
+      violations: json.violations.map((one) => one.fingerprint),
+      unread: json.unread.flatMap((one) => one.files),
+    };
+  };
+
+  it.each(ADVISED)("loses no violation by a key: $name", (one) => {
+    const rewrite = start(one);
+    const before = found(repo as Repo);
+    expect(before.violations.length).toBeGreaterThan(0);
+    expect(before.unread.length).toBeGreaterThan(0);
+
+    const said = cli(repo as Repo, ["check", "src"]).stdout;
+
+    const advice = [
+      ...said.matchAll(/put `"([^"]+)": \{[^}]+\} \}` beneath ([^,]+(?:, `[^,]+)*)/gu),
+    ];
+
+    const named = advice.flatMap(([, key = "", nodes = ""]) =>
+      [...nodes.matchAll(/`([^`]+)`/gu)].map(([, node = ""]) => ({ key, node })),
+    );
+
+    expect(named.map(({ node }) => node)).toEqual(one.beneath);
+
+    if (named.length === 0) return;
+    const child = { imports: { unrestricted: true } };
+    const tree = named.reduce((all, { key, node }) => withKey(all, node, key, child), one.tree);
+    const after = found(rewrite(scopesOf(one), tree));
+    expect(after.unread).toEqual(one.left ?? []);
+    expect(after.violations).toEqual(expect.arrayContaining([...before.violations]));
   });
 
-  it("states the rule at the files it is meant for, and at the keys beside them", () => {
-    const said = start();
-    const key = keyAfter(said, "it is meant for, ");
-    expect(key).toBe("*.ts|**/*.ts");
-    expect(said).toContain("at each key beside that one too");
-    const children = { "pure/": { ...deep, imports }, [key]: { imports } };
-    repo?.writeManifest(at({ layout: "open", children }));
-    const { json } = check(repo as Repo, ["src"]);
-    expect(json.unread).toEqual([]);
-    expect(violating(json)).toEqual(all);
-  });
+  it.each(ADVISED)("loses no violation by a scope: $name", (one) => {
+    const rewrite = start(one);
+    const before = found(repo as Repo);
+    expect(cli(repo as Repo, ["check", "src"]).stdout).toContain("`resolve.scopes` entry");
 
-  it("puts a scope before the one that covers them", () => {
-    repo = createRepo({
-      files: { "Cargo.toml": '[package]\nname = "a"\n', "src/n.rs": "pub fn n() {}\n" },
-      manifest: at({ layout: "open", imports, children: {} }),
+    const own = [rust, typescript].flatMap((profile) => {
+      const files = before.unread.filter((file) => file.endsWith(profile === rust ? ".rs" : ".ts"));
+
+      return files.length === 0
+        ? []
+        : [{ ...profile.scope, files: `^(${files.join("|").replaceAll(".", "[.]")})$` }];
     });
+
+    const after = found(rewrite([...own, ...scopesOf(one)], one.tree));
+    expect(after.unread).toEqual([]);
+    expect(after.violations).toEqual(expect.arrayContaining([...before.violations]));
+  });
+
+  it("names a file whose scope comes too late, and passes once it comes first", () => {
     const own = { ...rust.scope, files: "^src/.*[.]rs$" };
-    const lead = "before the scope that covers them now";
-    expect(cli(repo, ["check", "src"]).stdout).toContain(lead);
 
-    const scoped = (scopes: ReadonlyArray<unknown>): Readonly<Record<string, unknown>> => ({
-      ...at({ layout: "open", imports, children: {} }),
-      resolve: { scopes, unresolved: "error" },
+    const rewrite = start({
+      name: "",
+      tree: { "src/": { ...ruled, children: {} } },
+      files: { "src/a.ts": "export const a = 1;\n" },
+      beneath: [],
     });
 
-    repo.writeManifest(scoped([typescript.scope, own]));
-    const after = cli(repo, ["check", "src"]);
+    const tree = { "src/": { ...ruled, children: {} } };
+    const late = rewrite([typescript.scope, own], tree);
+    const after = cli(late, ["check", "src"]);
     expect(after.code).toBe(1);
     expect(after.stdout).toContain(
       "src/n.rs: the resolve scope that covers it is for typescript, and another pack reads its ending. Put a scope of its language before that one",
     );
-    expect(check(repo, ["src"]).json).toMatchObject({ unparsed: ["src/n.rs"], unread: [] });
-
-    repo.writeManifest(scoped([own, typescript.scope]));
-    succeeds(check(repo, ["src"]));
+    expect(check(late, ["src"]).json).toMatchObject({ unparsed: ["src/n.rs"], unread: [] });
+    succeeds(check(rewrite([own, typescript.scope], tree), ["src"]));
   });
 });
 
@@ -319,6 +456,54 @@ describe("a manifest goodbones writes", () => {
     expect(written).toContain('"*.rs|**/*.rs":');
     const { json } = check(repo, ["packages"]);
     expect(written).toContain(`unrestricted: ${String(json.adoption.unrestricted.length)}`);
+  });
+
+  const partly = (files: Readonly<Record<string, string>>, covered: string): string => {
+    repo = createRepo({
+      files: {
+        "packages/a/package.json": '{ "name": "a", "type": "module" }\n',
+        "packages/a/src/x/i.ts": 'import { i } from "../y/i.js";\nexport const x = i;\n',
+        "packages/a/src/y/i.ts": "export const i = 1;\n",
+        ...files,
+      },
+      manifest: {
+        resolve: { scopes: [{ ...typescript.scope, files: covered }], unresolved: "error" },
+        tree: { "packages/": { layout: "open", children: {} } },
+      },
+    });
+    const inferred = cli(repo, ["infer", "packages", "--exhaustive"]);
+    succeeds(inferred);
+    repo.write("architecture.yaml", inferred.stdout);
+    passes(["packages"]);
+
+    return inferred.stderr;
+  };
+
+  const breaksAt = (file: string): number => {
+    (repo as Repo).write(file, 'import "node:fs";\nexport const x = 1;\n');
+
+    return check(repo as Repo, ["packages"]).json.violations.length;
+  };
+
+  it("names the file, and not its ending, where a scope reads that one", () => {
+    const said = partly(
+      { "packages/a/src/x/other.ts": "export const o = 1;\n" },
+      "^packages/a/src/(x|y)/i[.]ts$",
+    );
+
+    expect(said).not.toContain("no allowlist, since");
+    expect((repo as Repo).read("architecture.yaml")).toContain("other.ts:");
+    expect(breaksAt("packages/a/src/x/i.ts")).toBe(1);
+  });
+
+  it("leaves out an allowlist it cannot hold, and says so", () => {
+    const said = partly(
+      { "packages/a/src/x/[id].ts": "export const o = 1;\n" },
+      "^packages/a/src/(x|y)/i[.]ts$",
+    );
+
+    expect(said).toContain("1 node states no allowlist");
+    expect(said).toContain("  packages/a/src/x/");
   });
 
   it("passes over a `src/` that holds another language's file, by `init`", () => {

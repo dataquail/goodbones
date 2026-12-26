@@ -11,21 +11,12 @@ use crate::modules::policy::domain::imports::rules_selecting;
 use crate::modules::policy::domain::members::member_rules_selecting;
 use crate::modules::policy::domain::surface::surface_rules_selecting;
 
-/// What a node states over a file, as far as it decides how the file is taken out of it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Stated {
-    Allowlist,
-    Denial,
-    Members,
-    Surface,
-}
-
 /// The files of one folder that one node states a rule over and no pack reads.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct UnreadFolder {
     /// The folder that holds the files; `.` is the policy's root.
     pub folder: String,
-    /// The node, by the name its rules go by.
+    /// The node, by the keys that lead to it as the manifest writes them.
     pub node: String,
     pub rules: Vec<String>,
     /// The pack a scope hands the files to, which reads none of their ending. Absent where no
@@ -33,33 +24,31 @@ pub struct UnreadFolder {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub language: Option<String>,
     pub files: Vec<String>,
+    /// Whether an allowlist is all that the node states over the files.
     #[serde(skip)]
-    pub stated: Vec<Stated>,
-    /// The endings of the files under the node's rules that a pack does read, sorted.
+    pub allowlist_alone: bool,
+    /// The endings a key beneath the node can take out of its allowlist, and lose nothing: see
+    /// [`settle`].
     #[serde(skip)]
-    pub read: Vec<String>,
+    pub exempt: Vec<String>,
 }
 
-/// The rules that nodes state over a file: each with its node, its name and what it is.
-fn stated_over<'r>(rules: PerFileRules<'r>, file: &str) -> Vec<(&'r str, &'r str, Stated)> {
+/// The rules that nodes state over a file: each with its node, its name and whether it is an
+/// allowlist.
+fn stated_over<'r>(rules: PerFileRules<'r>, file: &str) -> Vec<(&'r str, &'r str, bool)> {
     let mut found = Vec::new();
     for (rule, _) in rules_selecting(rules.imports, file) {
-        let stated = if rule.to.is_empty() {
-            Stated::Allowlist
-        } else {
-            Stated::Denial
-        };
-        found.push((rule.node.as_deref(), rule.name.as_str(), stated));
+        found.push((rule.node.as_deref(), rule.name.as_str(), rule.to.is_empty()));
     }
     for rule in member_rules_selecting(rules.members, file) {
-        found.push((rule.node.as_deref(), rule.name.as_str(), Stated::Members));
+        found.push((rule.node.as_deref(), rule.name.as_str(), false));
     }
     for rule in surface_rules_selecting(rules.surface, file) {
-        found.push((rule.node.as_deref(), rule.name.as_str(), Stated::Surface));
+        found.push((rule.node.as_deref(), rule.name.as_str(), false));
     }
     found
         .into_iter()
-        .filter_map(|(node, rule, stated)| Some((node?, rule, stated)))
+        .filter_map(|(node, rule, is_allowlist)| Some((node?, rule, is_allowlist)))
         .collect()
 }
 
@@ -79,7 +68,7 @@ pub fn unread_folders_of<'f>(
     let mut found: BTreeMap<(String, String, Option<&str>), UnreadFolder> = BTreeMap::new();
     for (file, language) in unread {
         let folder = dirname(file);
-        for (node, rule, stated) in stated_over(rules, file) {
+        for (node, rule, is_allowlist) in stated_over(rules, file) {
             let one = found
                 .entry((folder.clone(), node.to_owned(), language))
                 .or_insert_with(|| UnreadFolder {
@@ -88,15 +77,13 @@ pub fn unread_folders_of<'f>(
                     rules: Vec::new(),
                     language: language.map(ToOwned::to_owned),
                     files: Vec::new(),
-                    stated: Vec::new(),
-                    read: Vec::new(),
+                    allowlist_alone: true,
+                    exempt: Vec::new(),
                 });
             if !one.rules.iter().any(|known| known == rule) {
                 one.rules.push(rule.to_owned());
             }
-            if !one.stated.contains(&stated) {
-                one.stated.push(stated);
-            }
+            one.allowlist_alone &= is_allowlist;
             if one.files.last().is_none_or(|last| last != file) {
                 one.files.push(file.to_owned());
             }
@@ -112,26 +99,52 @@ pub fn unread_folders_of<'f>(
         .collect()
 }
 
-/// Gives each of `unread` the endings that a pack reads under the rules of its node, by `read`:
-/// the files those rules do judge.
-pub fn note_what_is_read<'f>(
-    rules: PerFileRules<'_>,
+/// A node that states a rule, as the manifest writes it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StatingNode {
+    /// The keys that lead to it.
+    pub written: String,
+    pub folder: bool,
+}
+
+/// Names the node of each of `unread` as the manifest writes it, and finds the endings that a key
+/// beneath it can take out of its allowlist. The manifest alone decides that, and not the files of
+/// one run: the node is a folder's, and `is_read` is true of no such ending, since then no scope's
+/// pack reads a file the key could take. A file that some other rule keeps unread gets no key: it
+/// would settle nothing.
+pub fn settle(
     unread: &mut [UnreadFolder],
-    read: impl Iterator<Item = &'f str>,
+    nodes: &BTreeMap<String, StatingNode>,
+    is_read: impl Fn(&str) -> bool,
 ) {
-    if unread.is_empty() {
-        return;
-    }
-    let mut endings: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
-    for file in read {
-        for (node, _, _) in stated_over(rules, file) {
-            let of_node = endings.entry(node.to_owned()).or_default();
-            of_node.insert(extname(file));
+    for one in unread.iter_mut() {
+        let node = nodes.get(&one.node);
+        let endings: BTreeSet<String> = one.files.iter().map(|file| extname(file)).collect();
+        if one.allowlist_alone
+            && node.is_some_and(|node| node.folder)
+            && !endings.iter().any(|ending| is_read(ending))
+        {
+            one.exempt = endings.into_iter().collect();
+        }
+        if let Some(node) = node {
+            one.node.clone_from(&node.written);
         }
     }
-    for one in unread {
-        if let Some(found) = endings.get(&one.node) {
-            one.read = found.iter().cloned().collect();
+    loop {
+        let kept: BTreeSet<String> = unread
+            .iter()
+            .filter(|one| one.exempt.is_empty())
+            .flat_map(|one| one.files.iter().cloned())
+            .collect();
+        let mut moved = false;
+        for one in unread.iter_mut() {
+            if !one.exempt.is_empty() && one.files.iter().any(|file| kept.contains(file)) {
+                one.exempt.clear();
+                moved = true;
+            }
+        }
+        if !moved {
+            return;
         }
     }
 }
@@ -146,27 +159,8 @@ pub fn key_of_endings<'e>(endings: impl Iterator<Item = &'e str> + Clone) -> Str
 /// How many nodes a way out names for one key.
 const NAMED_NODES: usize = 3;
 
-/// Each key, as it is written, with the nodes it is for.
-fn keys_at(nodes: &BTreeMap<&str, BTreeSet<String>>) -> Vec<String> {
-    let mut by_key: BTreeMap<String, Vec<&str>> = BTreeMap::new();
-    for (node, endings) in nodes {
-        let key = key_of_endings(endings.iter().map(String::as_str));
-        by_key.entry(key).or_default().push(node);
-    }
-    by_key
-        .into_iter()
-        .map(|(key, nodes)| {
-            let named: Vec<&str> = nodes.iter().copied().take(NAMED_NODES).collect();
-            let more = nodes.len() - named.len();
-            let more = if more > 0 {
-                format!(" and {more} more")
-            } else {
-                String::new()
-            };
-            format!("`\"{key}\"` at {}{more}", named.join(", "))
-        })
-        .collect()
-}
+const PAGE: &str =
+    "https://dataquail.github.io/goodbones/architecture-rules/enforcement/cli/#files-no-pack-reads";
 
 fn reason(language: Option<&str>, files: usize) -> String {
     let (them, its) = if files == 1 {
@@ -203,24 +197,22 @@ pub fn unread_line(one: &UnreadFolder) -> String {
     )
 }
 
-/// What takes the files out of the rules stated over them. It names what works for those rules
-/// alone: a `members` entry has no `except`. None of it lets a file go that the rules do judge.
+/// The ways to settle it that lose nothing, whatever else is in the tree: a scope, and a key where
+/// [`settle`] found one. The page has the others, with what each can lose.
 pub fn ways_out<'u>(unread: impl IntoIterator<Item = &'u UnreadFolder>) -> String {
-    let mut stated: Vec<Stated> = Vec::new();
     let mut is_handed = false;
-    let mut out_of_allowlists: BTreeMap<&str, BTreeSet<String>> = BTreeMap::new();
-    let mut meant_for: BTreeMap<&str, BTreeSet<String>> = BTreeMap::new();
+    let mut exempt: BTreeMap<&str, BTreeSet<&str>> = BTreeMap::new();
     for one in unread {
-        stated.extend(&one.stated);
         is_handed |= one.language.is_some();
-        if one.stated.contains(&Stated::Allowlist) {
-            let endings = out_of_allowlists.entry(one.node.as_str()).or_default();
-            endings.extend(one.files.iter().map(|file| extname(file)));
+        if !one.exempt.is_empty() {
+            let endings = exempt.entry(one.node.as_str()).or_default();
+            endings.extend(one.exempt.iter().map(String::as_str));
         }
-        if !one.read.is_empty() {
-            let endings = meant_for.entry(one.node.as_str()).or_default();
-            endings.extend(one.read.iter().cloned());
-        }
+    }
+    let mut by_key: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    for (node, endings) in exempt {
+        let key = key_of_endings(endings.iter().copied());
+        by_key.entry(key).or_default().push(format!("`{node}`"));
     }
 
     let mut out = "Cover them with a `resolve.scopes` entry of their language".to_owned();
@@ -228,33 +220,20 @@ pub fn ways_out<'u>(unread: impl IntoIterator<Item = &'u UnreadFolder>) -> Strin
         out.push_str(", before the scope that covers them now");
     }
     out.push('.');
-    if !out_of_allowlists.is_empty() {
-        out.push_str(
-            " Or take them out of an allowlist with a key beneath the node that says `imports: { unrestricted: true }`: ",
-        );
-        out.push_str(&keys_at(&out_of_allowlists).join("; "));
-        out.push('.');
+    for (key, nodes) in by_key {
+        let named: Vec<&str> = nodes.iter().map(String::as_str).take(NAMED_NODES).collect();
+        out.push_str(" Or, since no scope is for their language, put `\"");
+        out.push_str(&key);
+        out.push_str("\": { imports: { unrestricted: true } }` beneath ");
+        out.push_str(&named.join(", "));
+        if nodes.len() > named.len() {
+            out.push_str(" and ");
+            out.push_str(&(nodes.len() - named.len()).to_string());
+            out.push_str(" more");
+        }
+        out.push_str(", which `limits.unrestricted` counts.");
     }
-    let excepted: Vec<&str> = [
-        (Stated::Denial, "`imports.deny`"),
-        (Stated::Surface, "`surface`"),
-    ]
-    .into_iter()
-    .filter(|(one, _)| stated.contains(one))
-    .map(|(_, key)| key)
-    .collect();
-    if !excepted.is_empty() {
-        out.push_str(" An entry of ");
-        out.push_str(&excepted.join(" or "));
-        out.push_str(" can leave them out with `except`.");
-    }
-    out.push_str(" Or state the rule at a key of the files it is meant for");
-    if !meant_for.is_empty() {
-        out.push_str(", ");
-        out.push_str(&keys_at(&meant_for).join("; "));
-    }
-    out.push_str(
-        ", and at each key beside that one too: it does not reach the files those keys take.",
-    );
+    out.push_str(" Other ways, and what each can lose: ");
+    out.push_str(PAGE);
     out
 }

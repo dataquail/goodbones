@@ -50,6 +50,16 @@ pub(crate) fn render(outcome: &InferOutcome, terminal: &dyn Terminal) {
             terminal.err(&format!("  {one}"));
         }
     }
+    if !outcome.unstated.is_empty() {
+        terminal.err("");
+        terminal.err(&format!(
+            "{} no allowlist, since no pack reads some of the files there. Cover them with a `resolve.scopes` entry, and infer again:",
+            if outcome.unstated.len() == 1 { "1 node states" } else { "these nodes state" }
+        ));
+        for one in &outcome.unstated {
+            terminal.err(&format!("  {one}"));
+        }
+    }
     if outcome.written {
         terminal.err("");
         terminal.err("  goodbones check       # should be clean: the manifest describes today");

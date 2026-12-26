@@ -442,6 +442,8 @@ pub(crate) struct InferOutcome {
     pub unresolved: Vec<String>,
     /// The files that could not be parsed, whose imports are in no allowlist.
     pub unparsed: Vec<String>,
+    /// The nodes that state no allowlist, since no pack reads some of the files there.
+    pub unstated: Vec<String>,
     pub generalized: usize,
     pub has_cycles: bool,
     /// Whether it was written to `architecture.yaml` rather than left to print.
@@ -585,7 +587,7 @@ pub(crate) fn infer_use_case<'h>(
     // The proof: what was written loads, every probe passes, and the floors are the numbers it
     // reaches today.
     let mut manifest = inferred.manifest;
-    let loaded = proven(
+    let (loaded, unstated) = proven(
         host,
         loads,
         &mut manifest,
@@ -627,14 +629,20 @@ pub(crate) fn infer_use_case<'h>(
         nodes: inferred.nodes,
         unresolved,
         unparsed,
+        unstated,
         generalized: generalized.len(),
         has_cycles,
         written: flags.write,
     })
 }
 
+/// The policy an inferred manifest states, and the nodes whose allowlist was left out of it.
+type Proven<'h> = (LoadedPolicy<'h>, Vec<String>);
+
 /// The policy `manifest` states, which holds no rule over a file that no pack reads: an allowlist
-/// says nothing of one, and `check` fails on it.
+/// says nothing of one, and `check` fails on it. Such files are taken out of it, by ending where no
+/// scope's pack reads that one and else each by its name. What that leaves unread costs its node the
+/// allowlist, which is said.
 fn proven<'h>(
     host: &Host<'h>,
     loads: &PolicyLoads<'_, 'h>,
@@ -642,7 +650,7 @@ fn proven<'h>(
     roots: &[String],
     files: &[String],
     unparsed: &[String],
-) -> Result<LoadedPolicy<'h>, CliFailure> {
+) -> Result<Proven<'h>, CliFailure> {
     let load = |manifest: &Value| {
         (loads.from_manifest)(manifest).map_err(|error| {
             CliFailure::new(format!(
@@ -656,28 +664,78 @@ fn proven<'h>(
         .workspace
         .unreached_files(loaded.walked_for_unread(), roots)
         .map_err(|error| CliFailure::new(error.to_string()))?;
-    let unread = loaded.unread_among(files.iter().chain(&unreached), unparsed);
+    let unread_in =
+        |policy: &LoadedPolicy<'h>| policy.unread_among(files.iter().chain(&unreached), unparsed);
+    let unread = unread_in(&loaded);
     if unread.is_empty() {
-        return Ok(loaded);
+        return Ok((loaded, Vec::new()));
     }
-    leave_out(manifest, &unread);
-    load(manifest)
+    settle_in(manifest, &exemptions_of(&unread));
+    let loaded = load(manifest)?;
+    let left: BTreeSet<String> = unread_in(&loaded).into_iter().map(|one| one.node).collect();
+    if left.is_empty() {
+        return Ok((loaded, Vec::new()));
+    }
+    let unstated = left
+        .iter()
+        .map(|node| (node.clone(), Settling::Unstated))
+        .collect();
+    settle_in(manifest, &unstated);
+    Ok((load(manifest)?, left.into_iter().collect()))
 }
 
-/// Gives each node with a rule over `unread` a key that takes those files out of its allowlist, and
-/// counts the keys in `limits.unrestricted`.
-fn leave_out(manifest: &mut Value, unread: &[UnreadFolder]) {
-    let mut endings: BTreeMap<&str, BTreeSet<String>> = BTreeMap::new();
+/// What is done to a node over files that no pack reads.
+enum Settling {
+    /// A key beneath it takes them out of its allowlist.
+    Exempt(String),
+    /// It states no allowlist.
+    Unstated,
+}
+
+/// The key each node needs, by the keys that lead to the node. None where a file's name does not
+/// say it exactly: beneath a captured folder, or where it has a character that a glob reads.
+fn exemptions_of(unread: &[UnreadFolder]) -> BTreeMap<String, Settling> {
+    let mut endings: BTreeMap<&str, BTreeSet<&str>> = BTreeMap::new();
+    let mut keys: BTreeMap<&str, BTreeSet<String>> = BTreeMap::new();
     for one in unread {
-        let of_node = endings.entry(one.node.as_str()).or_default();
-        of_node.extend(one.files.iter().map(|file| paths::extname(file)));
+        if one.exempt.is_empty() {
+            let exact = one
+                .files
+                .iter()
+                .filter_map(|file| file.strip_prefix(&one.node))
+                .filter(|name| !name.contains(is_of_a_glob))
+                .map(str::to_owned);
+            keys.entry(&one.node).or_default().extend(exact);
+        } else {
+            let of_node = endings.entry(&one.node).or_default();
+            of_node.extend(one.exempt.iter().map(String::as_str));
+        }
     }
+    for (node, endings) in endings {
+        let of_node = keys.entry(node).or_default();
+        of_node.insert(key_of_endings(endings.iter().copied()));
+    }
+    keys.into_iter()
+        .filter(|(_, of_node)| !of_node.is_empty())
+        .map(|(node, of_node)| {
+            let key = of_node.into_iter().collect::<Vec<_>>().join("|");
+            (node.to_owned(), Settling::Exempt(key))
+        })
+        .collect()
+}
+
+fn is_of_a_glob(one: char) -> bool {
+    "*?[](){}|!+@\\".contains(one)
+}
+
+/// Does to each node what `settlings` says, and counts the keys it adds in `limits.unrestricted`.
+fn settle_in(manifest: &mut Value, settlings: &BTreeMap<String, Settling>) {
     let Value::Object(object) = manifest else {
         return;
     };
     let mut added = 0.0;
     if let Some(Value::Object(tree)) = object.get("tree") {
-        let tree = with_keys(tree, "", &endings, &mut added);
+        let tree = settled(tree, "", settlings, &mut added);
         object.insert("tree", Value::Object(tree));
     }
     if let Some(Value::Object(limits)) = object.get("limits") {
@@ -690,12 +748,10 @@ fn leave_out(manifest: &mut Value, unread: &[UnreadFolder]) {
     }
 }
 
-/// `nodes`, by their keys, with a key more in each that `endings` names. A rule goes by the keys
-/// that lead to its node.
-fn with_keys(
+fn settled(
     nodes: &Object,
     above: &str,
-    endings: &BTreeMap<&str, BTreeSet<String>>,
+    settlings: &BTreeMap<String, Settling>,
     added: &mut f64,
 ) -> Object {
     let mut out = Object::new();
@@ -704,25 +760,32 @@ fn with_keys(
             out.insert(key.clone(), node.clone());
             continue;
         };
-        let name = format!("{above}{}", key.trim_end_matches('/'));
+        let mut node = node.clone();
+        let written = format!("{above}{key}");
+        let beneath = format!("{}/", written.trim_end_matches('/'));
         let mut children = match node.get("children") {
-            Some(Value::Object(children)) => {
-                with_keys(children, &format!("{name}/"), endings, added)
-            }
+            Some(Value::Object(children)) => settled(children, &beneath, settlings, added),
             _ => Object::new(),
         };
-        if let Some(of_node) = endings.get(name.as_str()) {
-            let mut imports = Object::new();
-            imports.insert("unrestricted", Value::Bool(true));
-            let mut child = Object::new();
-            child.insert("imports", Value::Object(imports));
-            children.insert(
-                key_of_endings(of_node.iter().map(String::as_str)),
-                Value::Object(child),
-            );
-            *added += 1.0;
+        match settlings.get(&written) {
+            Some(Settling::Exempt(key)) => {
+                let mut imports = Object::new();
+                imports.insert("unrestricted", Value::Bool(true));
+                let mut child = Object::new();
+                child.insert("imports", Value::Object(imports));
+                children.insert(key.clone(), Value::Object(child));
+                *added += 1.0;
+            }
+            Some(Settling::Unstated) => {
+                if let Some(Value::Object(imports)) = node.get("imports") {
+                    let mut imports = imports.clone();
+                    imports.remove("allow");
+                    imports.remove("external");
+                    node.insert("imports", Value::Object(imports));
+                }
+            }
+            None => {}
         }
-        let mut node = node.clone();
         node.insert("children", Value::Object(children));
         out.insert(key.clone(), Value::Object(node));
     }

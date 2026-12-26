@@ -805,6 +805,21 @@ pub fn place_tree(manifest: &Manifest) -> Result<Vec<TreeNode<'_>>, Thrown> {
     Ok(out)
 }
 
+/// Every node: the name its rules go by, the keys that lead to it as written, and whether it is a
+/// folder.
+pub fn nodes_as_written(manifest: &Manifest) -> Result<Vec<(String, String, bool)>, Thrown> {
+    let mut out: Vec<(String, String, bool)> = Vec::new();
+    for one in place_tree(manifest)? {
+        let above = one.parent.and_then(|index| out.get(index));
+        let written = above.map_or_else(
+            || one.key.to_owned(),
+            |(_, above, _)| format!("{}/{}", strip_slash(above), one.key),
+        );
+        out.push((one.name, written, one.folder));
+    }
+    Ok(out)
+}
+
 /// Each folder that has a layout, by the keys that lead to it as written, with the pattern of its
 /// path.
 fn folders_as_written(manifest: &Manifest) -> Result<Vec<(String, JsRegex)>, Thrown> {

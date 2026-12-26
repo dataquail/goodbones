@@ -88,7 +88,7 @@ fn said(found: &[UnreadFolder]) -> Vec<String> {
 fn names_a_file_no_scope_covers_and_one_handed_to_the_wrong_pack() {
     assert_eq!(
         said(&unread(GO, "", IMPORTS, &["scripts/a.go", "svc/b.go"])),
-        ["scripts [scripts/imports] scripts/a.go -"]
+        ["scripts/ [scripts/imports] scripts/a.go -"]
     );
     let everything = r#"[{ files: "", language: go }]"#;
     assert_eq!(
@@ -98,12 +98,12 @@ fn names_a_file_no_scope_covers_and_one_handed_to_the_wrong_pack() {
             IMPORTS,
             &["scripts/a.go", "scripts/b.ts"]
         )),
-        ["scripts [scripts/imports] scripts/b.ts go"]
+        ["scripts/ [scripts/imports] scripts/b.ts go"]
     );
     // No scope at all is no reader for anything.
     assert_eq!(
         said(&unread("[]", "", IMPORTS, &["scripts/a.go"])),
-        ["scripts [scripts/imports] scripts/a.go -"]
+        ["scripts/ [scripts/imports] scripts/a.go -"]
     );
 }
 
@@ -146,7 +146,7 @@ fn members_surface_and_a_denial_count_as_an_allowlist_does() {
     let found = unread(GO, "", all, &["scripts/a.go"]);
     assert_eq!(
         said(&found),
-        ["scripts [scripts/deny-0 scripts/members-0 scripts/surface-0] scripts/a.go -"]
+        ["scripts/ [scripts/deny-0 scripts/members-0 scripts/surface-0] scripts/a.go -"]
     );
 }
 
@@ -158,7 +158,7 @@ fn a_key_below_takes_its_files_out() {
     );
     assert_eq!(
         said(&unread(GO, "", &below, &files)),
-        ["scripts [scripts/imports] scripts/a.ts -"]
+        ["scripts/ [scripts/imports] scripts/a.ts -"]
     );
     // Stated at the key of the sources, the rule is over no other file.
     let at_the_files = format!(r#"children: {{ "*.go": {{ {IMPORTS} }} }}"#);
@@ -179,44 +179,68 @@ fn says_it_once_for_each_folder() {
     );
 }
 
+/// The endings that a key beneath each node may take out, as `settle` finds.
+fn exempt(scopes: &str, scripts: &str, files: &[&str]) -> Vec<(String, Vec<String>)> {
+    let found = unread(scopes, "", scripts, files).into_iter();
+    found.map(|one| (one.node, one.exempt)).collect()
+}
+
 #[test]
-fn names_only_the_ways_out_that_work_for_the_rules_at_hand() {
-    let ways = |scripts: &str| ways_out(&unread(GO, "", scripts, &["scripts/a.ts"]));
-    let allowlist = ways(IMPORTS);
-    assert!(allowlist.contains("unrestricted: true"), "{allowlist}");
-    assert!(!allowlist.contains("except"), "{allowlist}");
-    // No pack reads a file under the rule, so there is no key to name for those it is meant for.
-    assert!(allowlist.contains("it is meant for, and at"), "{allowlist}");
-    let members = ways(r#"members: [{ message: m, subject: calls, match: ["f*"] }]"#);
-    assert!(!members.contains("unrestricted"), "{members}");
-    assert!(!members.contains("except"), "{members}");
-    let surface = ways("surface: [{ message: m, forbid: true }]");
+fn a_key_is_named_only_where_the_manifest_makes_it_safe() {
+    let ts = || vec![".ts".to_owned()];
+    let none = Vec::<String>::new;
+    let scripts = || "scripts/".to_owned();
+    let of_ts = &["scripts/a.ts"];
+    assert_eq!(exempt(GO, IMPORTS, of_ts), [(scripts(), ts())]);
+    // Some scope is for the pack that reads the ending, whatever this run walked.
+    let both = r#"[{ files: "^svc/", language: go }, { files: "^web/", language: ts }]"#;
+    assert_eq!(exempt(both, IMPORTS, of_ts), [(scripts(), none())]);
+    // A file key has nothing beneath it, and goes by itself as it is written.
+    let at_a_file = format!(r#"children: {{ "*.ts|*.go": {{ {IMPORTS} }} }}"#);
+    assert_eq!(
+        exempt(GO, &at_a_file, of_ts),
+        [("scripts/*.ts|*.go".to_owned(), none())]
+    );
+    // The key would end the allowlist alone.
+    let more = format!("{IMPORTS}, surface: [{{ message: m, forbid: true }}]");
+    assert_eq!(exempt(GO, &more, of_ts), [(scripts(), none())]);
+}
+
+#[test]
+fn a_way_out_that_settles_half_is_none() {
+    // `a.ts` is under both nodes' rules, and the inner one's no key takes it out of.
+    let inner =
+        r#"children: { "gen/": { layout: open, surface: [{ message: m, forbid: true }] } }"#;
+    let found = exempt(GO, &format!("{IMPORTS}, {inner}"), &["scripts/gen/a.ts"]);
+    assert_eq!(found.len(), 2);
     assert!(
-        surface.contains("`surface` can leave them out with `except`"),
-        "{surface}"
+        found.iter().all(|(_, endings)| endings.is_empty()),
+        "{found:?}"
     );
 }
 
 #[test]
-fn a_way_out_names_the_endings_that_are_read_and_those_that_are_not() {
-    let scopes = r#"[{ files: "", language: go }]"#;
-    let files = ["scripts/a.go", "scripts/gen/b.ts"];
-    let ways = ways_out(&unread(scopes, "", IMPORTS, &files));
+fn the_message_gives_a_scope_and_the_page_and_a_key_where_there_is_one() {
+    let everything = r#"[{ files: "", language: go }]"#;
+    let page = "https://dataquail.github.io/goodbones/architecture-rules/enforcement/cli/#files-no-pack-reads";
+    let keyed = ways_out(&unread(everything, "", IMPORTS, &["scripts/a.ts"]));
     assert!(
-        ways.contains("before the scope that covers them now"),
-        "{ways}"
+        keyed.contains("before the scope that covers them now."),
+        "{keyed}"
     );
     assert!(
-        ways.contains(r#"`imports: { unrestricted: true }`: `"*.ts|**/*.ts"` at scripts."#),
-        "{ways}"
+        keyed.contains(
+            r#"put `"*.ts|**/*.ts": { imports: { unrestricted: true } }` beneath `scripts/`,"#
+        ),
+        "{keyed}"
     );
-    assert!(
-        ways.contains(r#"it is meant for, `"*.go|**/*.go"` at scripts, and at each key"#),
-        "{ways}"
-    );
-    // Where no scope covers them there is none to come before.
-    let uncovered = ways_out(&unread(GO, "", IMPORTS, &["scripts/a.ts"]));
-    assert!(!uncovered.contains("before the scope"), "{uncovered}");
+    assert!(keyed.ends_with(page), "{keyed}");
+
+    let surface = "surface: [{ message: m, forbid: true }]";
+    let unkeyed = ways_out(&unread(GO, "", surface, &["scripts/a.ts"]));
+    assert!(!unkeyed.contains("beneath"), "{unkeyed}");
+    assert!(!unkeyed.contains("before the scope"), "{unkeyed}");
+    assert!(unkeyed.ends_with(page), "{unkeyed}");
 }
 
 #[test]
@@ -230,7 +254,7 @@ fn a_way_out_names_a_few_nodes_and_counts_the_rest() {
     let files: Vec<&str> = files.iter().map(String::as_str).collect();
     let ways = ways_out(&unread(GO, "", &below, &files));
     assert!(
-        ways.contains("at scripts/a, scripts/b, scripts/c and 2 more."),
+        ways.contains("beneath `scripts/a/`, `scripts/b/`, `scripts/c/` and 2 more,"),
         "{ways}"
     );
 }

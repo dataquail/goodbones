@@ -40,6 +40,10 @@ resolve:
     - { files: "^web/", language: typescript, options: { tsconfig: web/tsconfig.json } }
 ```
 
+A file that no scope covers, or that a scope hands to a pack of another language, is read by nobody.
+`check` [fails](/goodbones/architecture-rules/enforcement/cli/#files-no-pack-reads) where a node states
+`imports`, `members` or `surface` over one.
+
 For Rust's one option, see [Rust](/goodbones/architecture-rules/languages/rust/).
 
 :::note[Deprecated shape]

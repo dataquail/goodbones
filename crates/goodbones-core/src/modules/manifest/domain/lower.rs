@@ -1798,6 +1798,7 @@ impl Lowering<'_> {
             step_aside.extend(narrower_siblings);
             self.rules.imports.push(ImportRule {
                 name: format!("{name}/imports"),
+                node: Some(name.to_owned()),
                 message: frame.imports_message.clone(),
                 probe: ImportProbe {
                     from: scope_probe.clone(),
@@ -1816,6 +1817,7 @@ impl Lowering<'_> {
         for (index, denial) in own_denials.into_iter().enumerate() {
             self.rules.imports.push(ImportRule {
                 name: format!("{name}/deny-{index}"),
+                node: Some(name.to_owned()),
                 message: denial.message,
                 probe: ImportProbe {
                     from: scope_probe.clone(),
@@ -1873,6 +1875,7 @@ impl Lowering<'_> {
                 .collect::<Result<Vec<_>, _>>()?;
             self.rules.imports.push(ImportRule {
                 name: format!("{name}/imported-by"),
+                node: None,
                 message: imported_by.message.clone(),
                 probe: ImportProbe {
                     from: self.probe_outside("outsider", &own_folder),
@@ -1934,6 +1937,7 @@ impl Lowering<'_> {
             };
             let rule = MemberRule {
                 name: format!("{name}/members-{index}"),
+                node: Some(name.to_owned()),
                 message: spec.message.clone(),
                 probe,
                 from: PatternList::One(scope.clone()),
@@ -2051,6 +2055,7 @@ impl Lowering<'_> {
             };
             let rule = SurfaceRule {
                 name: rule_name,
+                node: Some(name.to_owned()),
                 message: spec.message.clone(),
                 probe,
                 from: PatternList::One(scope.clone()),
@@ -2215,6 +2220,7 @@ pub fn lower_manifest(
         let from = lowering.probe_outside("anywhere", "packages/zzprobe");
         lowering.rules.imports.push(ImportRule {
             name: format!("repo/deny-{index}"),
+            node: None,
             message: denial.message,
             probe: ImportProbe {
                 from,

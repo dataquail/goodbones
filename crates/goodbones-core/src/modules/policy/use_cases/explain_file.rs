@@ -8,7 +8,8 @@ use crate::modules::policy::domain::exports::export_rules_selecting;
 use crate::modules::policy::domain::imports::rules_selecting;
 use crate::modules::policy::domain::members::member_rules_selecting;
 use crate::modules::policy::domain::surface::surface_rules_selecting;
-use crate::modules::policy::load::LoadedPolicy;
+use crate::modules::policy::domain::unread::why_unread;
+use crate::modules::policy::load::{LoadedPolicy, Reading};
 
 /// A rule as `explain` names it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -30,6 +31,8 @@ pub struct Allowlist {
 pub struct Explanation {
     /// The file, repo-relative.
     pub file: String,
+    /// Why no pack reads it, for a source file: the rules below on what it says judge nothing.
+    pub unread: Option<String>,
     pub allowlists: Vec<Allowlist>,
     pub prohibitions: Vec<Named>,
     /// The folder rules governing the file's folder, by name.
@@ -163,8 +166,16 @@ pub fn explain_file_use_case(policy: &LoadedPolicy<'_>, file: &str) -> Explanati
         }
     }
 
+    let unread = match policy.reading_of(&relative) {
+        _ if !policy.is_source(&relative) => None,
+        Reading::By(_) => None,
+        Reading::Uncovered => Some(why_unread(None)),
+        Reading::HandedTo(language) => Some(why_unread(Some(language.id()))),
+    };
+
     Explanation {
         file: relative,
+        unread,
         allowlists,
         prohibitions,
         lives_in,

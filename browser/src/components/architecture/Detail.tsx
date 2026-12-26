@@ -87,6 +87,10 @@ const Overview = ({
         <dd className={atlas.unresolved.length > 0 ? "bad" : "good"}>{atlas.unresolved.length}</dd>
         <dt>unparsed</dt>
         <dd className={atlas.unparsed.length > 0 ? "bad" : "good"}>{atlas.unparsed.length}</dd>
+        <dt>unread</dt>
+        <dd className={atlas.unread.length > 0 ? "bad" : "good"}>
+          {new Set(atlas.unread.flatMap((one) => one.files)).size}
+        </dd>
         <dt>cycles</dt>
         <dd className={atlas.cycles > 0 ? "bad" : "good"}>{atlas.cycles}</dd>
       </dl>
@@ -118,6 +122,28 @@ const Overview = ({
             </li>
           ))}
       </ul>
+      {atlas.unread.length > 0 ? (
+        <>
+          <h3>Unread</h3>
+          <p className="muted small">
+            A node states a rule over these files, and no pack reads them, so it judged nothing.
+          </p>
+          <ul className="list">
+            {atlas.unread.map((one) => (
+              <li key={`${one.folder} ${one.node} ${one.language ?? ""}`}>
+                <span className="mono">{one.files.join(", ")}</span>
+                <span className="muted">
+                  {" "}
+                  {one.rules.join(", ")}
+                  {one.language === undefined
+                    ? ": no scope covers them"
+                    : `: handed to the ${one.language} pack`}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </>
+      ) : null}
       {atlas.unparsed.length > 0 ? (
         <>
           <h3>Unparsed</h3>
@@ -241,6 +267,9 @@ const NodeCrumbs = ({
 const UNPARSED_FILE =
   "goodbones could not parse this file, so no rule saw what it imports, declares, calls or exports.";
 
+const UNREAD_FILE =
+  "No pack reads this file, so the rules stated over what it imports, declares, calls or exports judged nothing.";
+
 const FileDetail = ({
   atlas,
   onSelect,
@@ -271,6 +300,9 @@ const FileDetail = ({
         <p className="muted">Outside the walk: reached from it, governed by nothing.</p>
       ) : null}
       {atlas.unparsed.includes(path) ? <p className="bad">{UNPARSED_FILE}</p> : null}
+      {atlas.unread.some((one) => one.files.includes(path)) ? (
+        <p className="bad">{UNREAD_FILE}</p>
+      ) : null}
       <NodeCrumbs atlas={atlas} chain={file.chain} onSelect={onSelect} />
       {node?.message !== null && node?.message !== undefined ? (
         <p className="message">{node.message}</p>

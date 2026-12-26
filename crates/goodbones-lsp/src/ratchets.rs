@@ -1,5 +1,5 @@
 //! What fails `check` besides a violation or an unresolved edge: a baseline entry that no longer
-//! fires, and the floors and ceilings the policy's `limits` state for itself. The sentences are
+//! fires, the files a rule is stated over and no pack reads, and the floors and ceilings the policy's `limits` state for itself. The sentences are
 //! the ones `check` prints for each (`crates/goodbones-cli/src/interface/check.rs`), one
 //! diagnostic per line of its list.
 
@@ -7,6 +7,7 @@ use goodbones_core::kernel::value::js_number;
 use goodbones_core::modules::policy::domain::check::CheckOutcome;
 use goodbones_core::modules::policy::domain::conformance::ConformanceMeasure;
 use goodbones_core::modules::policy::domain::coverage_family::CoverageFamily;
+use goodbones_core::modules::policy::domain::unread::{unread_line, ways_out};
 
 /// Where a ratchet is shown.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -15,14 +16,17 @@ pub(crate) enum Place {
     Baseline(String),
     /// On the manifest, at the `limits` key that states the floor or ceiling.
     Manifest(Vec<String>),
+    /// On the node that states this rule.
+    Rule(String),
 }
 
 /// One reason `check` fails that is no violation.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Ratchet {
-    /// What the diagnostic is keyed by: `baseline:<entry>` or `limits.<kind>.<name>`.
+    /// What the diagnostic is keyed by: `baseline:<entry>`, `limits.<kind>.<name>` or
+    /// `unread:<node>:<folder>`.
     pub key: String,
-    /// The diagnostic's code: `baseline` or `limits`.
+    /// The diagnostic's code: `baseline`, `limits` or `unread`.
     pub code: &'static str,
     pub place: Place,
     pub message: String,
@@ -94,6 +98,21 @@ pub(crate) fn ratchets_of(outcome: &CheckOutcome) -> Vec<Ratchet> {
             ),
         })
         .collect();
+    out.extend(outcome.report.unread.iter().map(|one| Ratchet {
+        key: format!(
+            "unread:{}:{}{}",
+            one.node,
+            one.folder,
+            one.language.as_ref().map_or_default(|it| format!(":{it}"))
+        ),
+        code: "unread",
+        place: Place::Rule(one.rules.first().cloned().unwrap_or_default()),
+        message: format!(
+            "No pack reads what this rule is stated over, so it judged nothing there. {}. {}",
+            unread_line(one),
+            ways_out([one])
+        ),
+    }));
     out.extend(outcome.shortfalls.iter().map(|one| {
         let name = family_name(one.family);
         limit(

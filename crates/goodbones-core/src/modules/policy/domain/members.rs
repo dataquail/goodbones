@@ -10,6 +10,8 @@ use crate::ports::FactExtractor;
 #[derive(Debug, Clone)]
 pub struct CompiledMemberRule {
     pub name: String,
+    /// The tree node that states it over its own files.
+    pub node: Option<String>,
     pub message: String,
     pub from: Vec<JsRegex>,
     pub from_not: Vec<JsRegex>,
@@ -25,6 +27,7 @@ pub struct CompiledMemberRule {
 pub fn compile_member_rule(rule: &MemberRule) -> Result<CompiledMemberRule, PatternInvalid> {
     Ok(CompiledMemberRule {
         name: rule.name.clone(),
+        node: rule.node.clone(),
         message: rule.message.clone(),
         from: compile_patterns(&rule.name, "from", Some(&rule.from))?,
         from_not: compile_patterns(&rule.name, "fromNot", rule.from_not.as_ref())?,

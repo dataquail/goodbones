@@ -775,6 +775,25 @@ pub fn place_tree(manifest: &Manifest) -> Result<Vec<TreeNode<'_>>, Thrown> {
     Ok(out)
 }
 
+/// Each folder that has a layout, by the keys that lead to it as written, with the pattern of its
+/// path.
+fn folders_as_written(manifest: &Manifest) -> Result<Vec<(String, JsRegex)>, Thrown> {
+    let mut written: Vec<String> = Vec::new();
+    let mut out = Vec::new();
+    for one in place_tree(manifest)? {
+        let above = one.parent.and_then(|index| written.get(index));
+        let path = above.map_or_else(
+            || one.key.to_owned(),
+            |above| format!("{}/{}", strip_slash(above), one.key),
+        );
+        if one.folder && one.node.partial != Some(true) {
+            out.push((path.clone(), js_regex(&anchored(&one.source))?));
+        }
+        written.push(path);
+    }
+    Ok(out)
+}
+
 /// A child's name: its parent's, and its key's first alternative.
 fn child_name_of(parent: &str, key: &str) -> String {
     format!(
@@ -876,19 +895,46 @@ impl Lowering<'_> {
         )
     }
 
-    /// The probe of a root's taxonomy, one folder deeper where a sibling key with a capture may
-    /// govern the first: beside `src/{m}/`, that of `src/` is about what is beneath an `{m}`.
-    fn taxonomy_probe(&self, root: &str, keys: &IndexMap<String, ManifestNode>) -> String {
-        let beside_a_capture = keys
+    /// The probe of a root's taxonomy: a file in a folder that no key takes. A sibling key with a
+    /// capture may take the first, as `src/{m}/` does beside `src/`, so there it goes as deep as the
+    /// tree does. Where a key takes them all the taxonomy has nothing to report, and it is named.
+    fn taxonomy_probe(
+        &mut self,
+        key: &str,
+        root: &str,
+        manifest: &Manifest,
+    ) -> Result<String, Thrown> {
+        let beside_a_capture = manifest
+            .tree
             .keys()
             .flat_map(|one| alternatives_of(one))
             .any(|one| is_captured_below(&expand_aliases(&one, self.aliases), root));
-        let below = if beside_a_capture {
-            "zzprobe/zzprobe"
-        } else {
-            "zzprobe"
-        };
-        self.probe_in(&format!("{root}/{below}"), "stray")
+        if !beside_a_capture {
+            return Ok(self.probe_in(&format!("{root}/zzprobe"), "stray"));
+        }
+        let folders = folders_as_written(manifest)?;
+        let deepest = folders
+            .iter()
+            .map(|(written, _)| written.matches('/').count())
+            .max()
+            .unwrap_or(0);
+        let mut folder = root.to_owned();
+        let mut taker = None;
+        for _ in 0..=deepest {
+            folder.push_str("/zzprobe");
+            let path = probe_path_of(&folder, "");
+            taker = folders.iter().find(|(_, pattern)| pattern.test(&path));
+            if taker.is_none() {
+                break;
+            }
+        }
+        if let Some((taker, _)) = taker {
+            self.rules.refusals.push(format!(
+                "\"{key}\" is closed, and \"{taker}\" takes every folder beneath it, so \"{}/taxonomy\" can never report. Say `layout: open` on \"{key}\", or narrow \"{taker}\".",
+                strip_slash(key)
+            ));
+        }
+        Ok(self.probe_in(&folder, "stray"))
     }
 
     /// The manifest's `exports` restrictions, each probed from outside the module it guards.
@@ -2189,7 +2235,7 @@ pub fn lower_manifest(
             let expanded = expand_aliases(strip_slash(key), aliases);
             let path =
                 glob_to_regex_source(&expanded, &CaptureIndex::new(), GlobOptions::declaring(1))?;
-            let probe = lowering.taxonomy_probe(&expanded, &manifest.tree);
+            let probe = lowering.taxonomy_probe(key, &expanded, manifest)?;
             lowering.rules.structure.roots.push(StructureRoot {
                 name: format!("{}/taxonomy", strip_slash(key)),
                 message: node.message.clone().unwrap_or_else(|| {

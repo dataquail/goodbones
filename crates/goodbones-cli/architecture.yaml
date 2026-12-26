@@ -48,6 +48,7 @@ children:
             - "@cli/composition.rs"
             - "@cli/evaluation.rs"
             - "@cli/host.rs"
+            - "@cli/planted.rs"
             - "@cli/domain/**"
             - "@cli/interface/**"
             - "@cli/use_cases/**"
@@ -60,6 +61,7 @@ children:
             - "@core/infrastructure/**"
             - "@core/kernel/**"
             - "@core/ports/**"
+            - "@core/modules/manifest/domain/manifest.rs"
             - "@core/modules/policy/load.rs"
             - "@core/modules/policy/use_cases/**"
             - "@js/lib.rs"
@@ -74,6 +76,26 @@ children:
             - "@cli/host.rs"
             - "@cli/domain/**"
             - "@cli/infrastructure/**"
+      "planted.rs":
+        members: [{ use: no-talking }]
+        message: "The passes `test` makes over planted source, each with packs and a policy of its own."
+        imports:
+          message: "It composes a tree for each pass, and hands what was found to the expectations' judge."
+          allow:
+            - "@core/infrastructure/**"
+            - "@core/kernel/**"
+            - "@core/ports/**"
+            - "@core/modules/expectations/**"
+            - "@core/modules/policy/load.rs"
+            - "@core/modules/policy/use_cases/**"
+            - "@cargo/lib.rs"
+            - "@ts/lib.rs"
+            - "@cli/composition.rs"
+            - "@cli/evaluation.rs"
+            - "@cli/host.rs"
+            - "@cli/domain/**"
+            - "@cli/infrastructure/**"
+            - "@cli/ports/**"
       "host.rs":
         members: [{ use: no-talking }]
         message: "The ports a command is handed."

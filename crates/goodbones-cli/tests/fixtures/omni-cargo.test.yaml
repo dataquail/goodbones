@@ -1,0 +1,284 @@
+# omni-template's own probe of each `[[crate]]`, `[[crate_check]]` and `[[crate_feature]]` rule, and
+# the cases of `xtask/src/probes.rs`'s `table()` that judge them, held to `omni-cargo.yaml` over the
+# fixture workspace in crates/goodbones-rust/tests/fixtures/omni. A dependency on a crate the fixture
+# lacks is planted as omni plants it: a stub under `vendor/`, outside the workspace. cargo-deny's
+# verdicts in that table are its own, and out of scope.
+roots: [crates, xtask]
+plants:
+  - name: "module-domain, its own probe"
+    plant:
+      - replace: crates/modules/todos/domain/Cargo.toml
+        text: "[dependencies]\n"
+        with: |
+          [dependencies]
+          omni-cqrs = { path = "../../../../vendor/omni-cqrs" }
+    refused: ["crates-modules-module/domain/cargo"]
+  - name: "module-application, its own probe"
+    plant:
+      - replace: crates/modules/todos/application/Cargo.toml
+        text: "[dependencies]\n"
+        with: |
+          [dependencies]
+          tokio-postgres = { path = "../../../../vendor/tokio-postgres" }
+    refused: ["crates-modules-module/application/cargo"]
+  - name: "module-infrastructure, its own probe"
+    plant:
+      - replace: crates/modules/todos/infrastructure/Cargo.toml
+        text: "[dependencies]\n"
+        with: |
+          [dependencies]
+          todos-interface = { path = "../../../../crates/modules/todos/interface" }
+    refused: ["crates-modules-module/infrastructure/cargo"]
+  - name: "module-interface, its own probe"
+    plant:
+      - replace: crates/modules/todos/interface/Cargo.toml
+        text: "[dependencies]\n"
+        with: |
+          [dependencies]
+          database = { path = "../../../../crates/database" }
+    refused: ["crates-modules-module/interface/cargo"]
+  - name: "module-imports, its own probe"
+    plant:
+      - write: vendor/user-application/Cargo.toml
+        text: |
+          [package]
+          name = "user-application"
+          version = "0.0.0"
+          edition = "2024"
+
+          [lints]
+          workspace = true
+      - { write: vendor/user-application/src/lib.rs, text: "#![forbid(unsafe_code)]\n" }
+      - replace: crates/modules/todos/imports/Cargo.toml
+        text: "[dependencies]\n"
+        with: |
+          [dependencies]
+          user-application = { path = "../../../../vendor/user-application" }
+    refused: ["crates-modules-module/imports/cargo"]
+  - name: "module-exports, its own probe"
+    plant:
+      - append: crates/modules/user/exports/Cargo.toml
+        text: "\n[dependencies]\ndatabase = { path = \"../../../../crates/database\" }\n"
+    refused: ["crates-modules-module/exports/cargo"]
+  - name: "module-module, its own probe"
+    plant:
+      - replace: crates/modules/todos/module/Cargo.toml
+        text: "[dependencies]\n"
+        with: |
+          [dependencies]
+          axum = { path = "../../../../vendor/axum" }
+    refused: ["crates-modules-module/module/cargo"]
+  - name: "kernel, its own probe"
+    plant:
+      - append: crates/kernel/Cargo.toml
+        text: "\n[dependencies]\ndatabase = { path = \"../../crates/database\" }\n"
+    refused: ["crates-kernel/cargo"]
+  - name: "database, its own probe"
+    plant:
+      - replace: crates/database/Cargo.toml
+        text: "[dependencies]\n"
+        with: |
+          [dependencies]
+          axum = { path = "../../vendor/axum" }
+    refused: ["crates-database/cargo"]
+  - name: "contracts, its own probe"
+    plant:
+      - append: crates/contracts/Cargo.toml
+        text: "\n[dependencies]\ndatabase = { path = \"../../crates/database\" }\n"
+    refused: ["crates-contracts/cargo"]
+  - name: "platform-infra, its own probe"
+    plant:
+      - replace: crates/platform-infra/Cargo.toml
+        text: "[dependencies]\n"
+        with: |
+          [dependencies]
+          todos-domain = { path = "../../crates/modules/todos/domain" }
+    refused: ["crates-platform-infra/cargo"]
+  - name: "app, its own probe"
+    plant:
+      - append: crates/app/Cargo.toml
+        text: "\n[dependencies]\ntodos-application = { path = \"../../crates/modules/todos/application\" }\n"
+    refused: ["crates-app/cargo"]
+  - name: "platform-worker, its own probe"
+    plant:
+      - append: crates/platform-worker/Cargo.toml
+        text: "\n[dependencies]\ntodos-module = { path = \"../../crates/modules/todos/module\" }\n"
+    refused: ["crates-platform-worker/cargo"]
+  - name: "platform-native, its own probe"
+    plant:
+      - append: crates/platform-native/Cargo.toml
+        text: "\n[dependencies]\ntodos-module = { path = \"../../crates/modules/todos/module\" }\n"
+    refused: ["crates-platform-native/cargo"]
+  - name: "client, its own probe"
+    plant:
+      - append: crates/client/Cargo.toml
+        text: "\n[dependencies]\napp = { path = \"../../crates/app\" }\n"
+    refused: ["crates-client/cargo"]
+  - name: "cli, its own probe"
+    plant:
+      - append: crates/cli/Cargo.toml
+        text: "\n[dependencies]\napp = { path = \"../../crates/app\" }\n"
+    refused: ["crates-cli/cargo"]
+  - name: "mcp, its own probe"
+    plant:
+      - append: crates/mcp/Cargo.toml
+        text: "\n[dependencies]\napp = { path = \"../../crates/app\" }\n"
+    refused: ["crates-mcp/cargo"]
+  - name: "test-support, its own probe"
+    plant:
+      - append: crates/test-support/Cargo.toml
+        text: "\n[dependencies]\ntodos-domain = { path = \"../../crates/modules/todos/domain\" }\n"
+    refused: ["crates-test-support/cargo"]
+  - name: "jobs, its own probe"
+    plant:
+      - append: crates/jobs/Cargo.toml
+        text: "\n[dependencies]\naxum = { path = \"../../vendor/axum\" }\n"
+    refused: ["crates-jobs/cargo"]
+  - name: "xtask, its own probe"
+    plant:
+      - append: xtask/Cargo.toml
+        text: "\n[dependencies]\nkernel = { path = \"../crates/kernel\" }\n"
+    refused: ["xtask/cargo"]
+  - name: "workspace-forbids-unsafe, its own probe"
+    plant:
+      - { write: Cargo.toml, text: "[workspace]\nresolver = \"3\"\nmembers = [\"xtask\"]\n" }
+    refused: ["cargo/workspaceForbidsUnsafe"]
+  - name: "crate-kind-declared, its own probe"
+    plant:
+      - write: crates/modules/todos/zz_extra/Cargo.toml
+        text: |
+          [package]
+          name = "zz-probe"
+          version = "0.0.0"
+          edition = "2024"
+
+          [lints]
+          workspace = true
+      - { write: crates/modules/todos/zz_extra/src/lib.rs, text: "#![forbid(unsafe_code)]\n" }
+    refused: ["cargo/declared"]
+  - name: "workspace-member, its own probe"
+    plant:
+      - write: crates/zz_stray/Cargo.toml
+        text: |
+          [package]
+          name = "zz-probe"
+          version = "0.0.0"
+          edition = "2024"
+
+          [lints]
+          workspace = true
+      - { write: crates/zz_stray/src/lib.rs, text: "#![forbid(unsafe_code)]\n" }
+    refused: ["cargo/members"]
+  - name: "no-renamed-workspace-deps, its own probe"
+    plant:
+      - replace: crates/modules/todos/application/Cargo.toml
+        text: "[dependencies]\n"
+        with: |
+          [dependencies]
+          todos_domain_alias = { path = "../../../../crates/modules/todos/domain", package = "todos-domain" }
+    refused: ["cargo/noRenames"]
+  - name: "lints-workspace, its own probe"
+    plant:
+      - { replace: crates/kernel/Cargo.toml, text: "[lints]\nworkspace = true\n", with: "" }
+    refused: ["cargo/lints"]
+  - name: "forbid-unsafe-code, its own probe"
+    plant:
+      - { write: crates/kernel/src/lib.rs, text: "pub fn probe() {}\n" }
+    refused: ["cargo/forbidUnsafe"]
+  - name: "domain-kernel-without-application, its own probe"
+    plant:
+      - replace: crates/modules/todos/domain/Cargo.toml
+        text: "kernel = { path = \"../../../../crates/kernel\" }\n"
+        with: "kernel = { path = \"../../../../crates/kernel\", features = [\"application\"] }\n"
+    refused: ["domain-kernel-without-application"]
+
+  # The table.
+  - name: the kernel turns its application half on by default
+    plant:
+      - replace: crates/kernel/Cargo.toml
+        text: "[features]\n"
+        with: |
+          [features]
+          default = ["full"]
+          full = ["application"]
+    refused: ["domain-kernel-without-application"]
+  - name: an application takes the kernel's application half
+    plant:
+      - replace: crates/modules/todos/application/Cargo.toml
+        text: "kernel = { path = \"../../../../crates/kernel\" }\n"
+        with: "kernel = { path = \"../../../../crates/kernel\", features = [\"application\"] }\n"
+    allowed: ["domain-kernel-without-application", "crates-modules-module/application/cargo"]
+  - name: infrastructure takes deadpool
+    plant:
+      - replace: crates/modules/todos/infrastructure/Cargo.toml
+        text: "[dependencies]\n"
+        with: |
+          [dependencies]
+          deadpool = { path = "../../../../vendor/deadpool" }
+    refused: ["crates-modules-module/infrastructure/cargo"]
+  - name: domain takes axum
+    plant:
+      - replace: crates/modules/todos/domain/Cargo.toml
+        text: "[dependencies]\n"
+        with: |
+          [dependencies]
+          axum = { path = "../../../../vendor/axum" }
+    refused: ["crates-modules-module/domain/cargo"]
+  - name: application takes reqwest
+    plant:
+      - replace: crates/modules/todos/application/Cargo.toml
+        text: "[dependencies]\n"
+        with: |
+          [dependencies]
+          reqwest = { path = "../../../../vendor/reqwest" }
+    refused: ["crates-modules-module/application/cargo"]
+  - name: infrastructure takes reqwest
+    plant:
+      - replace: crates/modules/todos/infrastructure/Cargo.toml
+        text: "[dependencies]\n"
+        with: |
+          [dependencies]
+          reqwest = { path = "../../../../vendor/reqwest" }
+    refused: ["crates-modules-module/infrastructure/cargo"]
+  - name: platform-infra takes openssl
+    plant:
+      - write: vendor/openssl/Cargo.toml
+        text: |
+          [package]
+          name = "openssl"
+          version = "0.0.0"
+          edition = "2024"
+
+          [lints]
+          workspace = true
+      - { write: vendor/openssl/src/lib.rs, text: "#![forbid(unsafe_code)]\n" }
+      - replace: crates/platform-infra/Cargo.toml
+        text: "[dependencies]\n"
+        with: |
+          [dependencies]
+          openssl = { path = "../../vendor/openssl" }
+    refused: ["crates-platform-infra/cargo"]
+  - name: application takes user-exports
+    plant:
+      - replace: crates/modules/todos/application/Cargo.toml
+        text: "[dependencies]\n"
+        with: |
+          [dependencies]
+          user-exports = { path = "../../../../crates/modules/user/exports" }
+    refused: ["crates-modules-module/application/cargo"]
+  - name: domain takes omni-unit-of-work
+    plant:
+      - replace: crates/modules/todos/domain/Cargo.toml
+        text: "[dependencies]\n"
+        with: |
+          [dependencies]
+          omni-unit-of-work = { path = "../../../../vendor/omni-unit-of-work" }
+    refused: ["crates-modules-module/domain/cargo"]
+  - name: infrastructure takes platform-infra
+    plant:
+      - replace: crates/modules/todos/infrastructure/Cargo.toml
+        text: "[dependencies]\n"
+        with: |
+          [dependencies]
+          platform-infra = { path = "../../../../crates/platform-infra" }
+    allowed: ["crates-modules-module/infrastructure/cargo"]

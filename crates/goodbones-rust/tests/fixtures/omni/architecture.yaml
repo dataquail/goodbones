@@ -1,10 +1,10 @@
 # omni-template's `crates/architecture.toml`, its `[[folder]]`, `[[requires]]`, `[[naming]]`,
 # `[[uses]]`, `[[surface]]` and `[[members]]` rules, in goodbones' vocabulary over the Rust pack.
 #
-# Every message begins with the omni rule's id in brackets: `tests/omni.rs` plants each omni
-# rule's own probe and the fixture cases of omni's `xtask/src/probes.rs`, and reads a verdict as
-# "a violation whose message begins `[<id>]`". The rules goodbones cannot say, and the words each
-# would need, are listed in `tests/omni.rs` (`GAPS`), beside the probes that pin them.
+# A rule has the omni rule's id as its `id`. Where its key takes none, or one omni rule is two
+# messages here, the message begins with the id in brackets. `architecture.test.yaml` plants each
+# omni rule's own probe and the fixture cases of omni's `xtask/src/probes.rs`. The rules goodbones
+# cannot say, and the words each would need, are listed in `tests/omni.rs` (`GAPS`).
 #
 # omni writes a `[[uses]]` target as a Rust path (`todos_domain::todo::**`); the pack resolves a
 # path to the file of the deepest module it names, so each becomes a glob over files
@@ -35,13 +35,15 @@ defs:
     - "dbg!"
 
   domain-no-panics:
-    message: "[domain-no-panics] `{name}` panics. Domain code returns its errors as values."
+    id: domain-no-panics
+    message: "`{name}` panics. Domain code returns its errors as values."
     subject: calls
     match: *panic-calls
     probe: { source: "fn f(x: Option<u8>) -> u8 { x.unwrap() }", name: unwrap }
 
   module-code-no-panics:
-    message: "[module-code-no-panics] `{name}` panics. Module code returns its errors as values."
+    id: module-code-no-panics
+    message: "`{name}` panics. Module code returns its errors as values."
     subject: calls
     match: *panic-calls
     probe: { source: "fn f(x: Option<u8>) -> u8 { x.expect(\"present\") }", name: expect }
@@ -127,20 +129,24 @@ tree:
             - "crates/modules/*/application/src/commands/*/handler.rs"
             - "crates/modules/*/infrastructure/src/repositories/*/repository_fake.rs"
             - *test-files
-          message: "[root-ops-only-from-command-handlers] Root ops change an aggregate; only a command handler (and the repository fake) calls them."
+          id: root-ops-only-from-command-handlers
+          message: "Root ops change an aggregate; only a command handler (and the repository fake) calls them."
         - match:
             - "crates/modules/{module}/domain/src/**/*_entity_ops.rs"
             - "crates/modules/{module}/domain/src/**/*_aggregate_ops.rs"
             - "crates/modules/{module}/domain/src/**/*_value_object_ops.rs"
           except: ["crates/modules/*/domain/src/**", *test-files]
-          message: "[constituent-ops-are-domain-private] A constituent's ops are the domain's own; outside it, go through the root."
+          id: constituent-ops-are-domain-private
+          message: "A constituent's ops are the domain's own; outside it, go through the root."
         - match: ["crates/platform-infra/src/**/*_live.rs", "crates/platform-infra/src/**/*_live/**"]
           except: [*test-files]
-          message: "[lives-only-at-composition-roots] A live adapter of platform-infra is built at a composition root."
+          id: lives-only-at-composition-roots
+          message: "A live adapter of platform-infra is built at a composition root."
         - match: "crates/modules/*/module/src/platform.rs"
           matchNot: "crates/modules/{module}/module/src/platform.rs"
           except: [*test-files]
-          message: "[platform-surface-only-at-roots] Another module's platform surface is for composition roots."
+          id: platform-surface-only-at-roots
+          message: "Another module's platform surface is for composition roots."
     children:
 
       "domain/":
@@ -154,7 +160,8 @@ tree:
               deny:
                 - match: [sha2, "vendor/sha2/**"]
                   except: ["crates/modules/*/domain/src/domain_services/**", *test-files]
-                  message: "[domain-digests-only-in-domain-services] A digest is computed in a domain service."
+                  id: domain-digests-only-in-domain-services
+                  message: "A digest is computed in a domain service."
             children:
               "lib.rs": { use: domain-code }
               "{subdomain}/":
@@ -166,13 +173,15 @@ tree:
                     - match: "crates/modules/{module}/domain/src/**"
                       matchNot: "crates/modules/{module}/domain/src/{subdomain}/**"
                       except: [*test-files]
-                      message: "[subdomain-isolation] A subdomain names only itself; what two share is a port or a domain service."
+                      id: subdomain-isolation
+                      message: "A subdomain names only itself; what two share is a port or a domain service."
                 children:
                   "mod.rs | id.rs | errors.rs | *_aggregate.rs | *_entity.rs | *_value_object.rs": { use: domain-code }
                   "root.rs":
                     use: domain-code
                     surface:
-                      - message: "[root-named-for-subdomain] root.rs declares the subdomain's root, `<Subdomain>Root`."
+                      - id: root-named-for-subdomain
+                        message: "root.rs declares the subdomain's root, `<Subdomain>Root`."
                         declares: [class]
                         match: "*Root"
                         count: { min: 1 }
@@ -209,7 +218,8 @@ tree:
               "ports/":
                 message: "[domain-ports] ports/ is repositories/, clients/ and acl/."
                 surface:
-                  - message: "[ports-declare-types-only] A port declares types and traits; behaviour lives in an adapter."
+                  - id: ports-declare-types-only
+                    message: "A port declares types and traits; behaviour lives in an adapter."
                     declares: [function, variable]
                 children:
                   "mod.rs": { use: domain-code }
@@ -220,7 +230,8 @@ tree:
                       "*_repository.rs":
                         use: domain-code
                         members:
-                          - message: "[repository-vocabulary] `{name}` is not a repository verb: find, insert, update, delete or upsert, one or many."
+                          - id: repository-vocabulary
+                            message: "`{name}` is not a repository verb: find, insert, update, delete or upsert, one or many."
                             subject: members
                             declares: [interface]
                             allow:
@@ -267,7 +278,8 @@ tree:
               deny:
                 - match: [base64, "vendor/base64/**"]
                   except: ["crates/modules/*/application/src/commands/**", *test-files]
-                  message: "[base64-only-where-secrets-are-minted] base64 encodes a secret a command mints."
+                  id: base64-only-where-secrets-are-minted
+                  message: "base64 encodes a secret a command mints."
             children:
               "lib.rs": { use: module-code }
               "commands/":
@@ -284,7 +296,8 @@ tree:
                         - "crates/modules/{module}/application/src/sagas/**"
                         - "crates/modules/{module}/application/src/policies/**"
                       except: [*test-files]
-                      message: "[commands-no-database] A command writes through its repository port, never the database or a read side."
+                      id: commands-no-database
+                      message: "A command writes through its repository port, never the database or a read side."
                 children:
                   "mod.rs": { use: module-code }
                   "{concept}/":
@@ -361,7 +374,8 @@ tree:
                         - "crates/modules/{module}/application/src/commands/**"
                       matchNot: "crates/modules/{module}/application/src/commands/*/command.rs"
                       except: [*test-files]
-                      message: "[event-handlers-like-commands] An event handler writes as a command does, and dispatches commands by their message."
+                      id: event-handlers-like-commands
+                      message: "An event handler writes as a command does, and dispatches commands by their message."
                 children:
                   "mod.rs": { use: module-code }
                   "triggers/":
@@ -399,7 +413,8 @@ tree:
                         - "crates/modules/{module}/application/src/commands/*/command.rs"
                         - "crates/modules/{module}/application/src/sagas/**"
                       except: [*test-files]
-                      message: "[sagas-bus-only] A saga reacts to events and dispatches commands on the bus; it names nothing else."
+                      id: sagas-bus-only
+                      message: "A saga reacts to events and dispatches commands on the bus; it names nothing else."
                 children:
                   "mod.rs": { use: module-code }
                   "{concept}/":
@@ -445,7 +460,8 @@ tree:
               deny:
                 - match: ["crates/modules/{module}/imports/**", "crates/modules/{module}/application/**"]
                   except: ["crates/modules/*/infrastructure/src/acl/**", *test-files]
-                  message: "[infrastructure-imports-only-in-acl] Only an ACL adapter names the imports crate; nothing in infrastructure names the application."
+                  id: infrastructure-imports-only-in-acl
+                  message: "Only an ACL adapter names the imports crate; nothing in infrastructure names the application."
                 - match: "crates/platform-infra/**"
                   matchNot:
                     - "crates/platform-infra/src/database.rs"
@@ -453,10 +469,12 @@ tree:
                     - "crates/platform-infra/src/runtime.rs"
                     - "crates/platform-infra/src/runtime/**"
                   except: [*test-files]
-                  message: "[infrastructure-platform-infra-helpers] Of platform-infra, infrastructure names only the persistence helpers and the HTTP client port."
+                  id: infrastructure-platform-infra-helpers
+                  message: "Of platform-infra, infrastructure names only the persistence helpers and the HTTP client port."
                 - match: [reqwest, http, hmac, subtle, sha2, base64, url, "vendor/reqwest/**"]
                   except: ["crates/modules/*/infrastructure/src/clients/**", *test-files]
-                  message: "[sdks-only-in-clients] An SDK is wrapped by a client adapter."
+                  id: sdks-only-in-clients
+                  message: "An SDK is wrapped by a client adapter."
             children:
               "lib.rs": { use: module-code }
               "repositories/":
@@ -471,7 +489,8 @@ tree:
                         - "crates/modules/{module}/infrastructure/src/clients/**"
                         - "crates/modules/{module}/infrastructure/src/acl/**"
                       except: [*test-files]
-                      message: "[repositories-dumb-persistence] A repository persists; it dispatches nothing and calls no other adapter."
+                      id: repositories-dumb-persistence
+                      message: "A repository persists; it dispatches nothing and calls no other adapter."
                 children:
                   "mod.rs": { use: module-code }
                   "{concept}/":
@@ -493,7 +512,8 @@ tree:
                         - "crates/modules/{module}/infrastructure/src/repositories/**"
                         - "crates/modules/{module}/infrastructure/src/acl/**"
                       except: [*test-files]
-                      message: "[clients-no-persistence] A client talks to a third party; it persists nothing."
+                      id: clients-no-persistence
+                      message: "A client talks to a third party; it persists nothing."
                 children:
                   "mod.rs": { use: module-code }
                   "{concept}/":
@@ -515,7 +535,8 @@ tree:
                         - "crates/modules/{module}/infrastructure/src/clients/**"
                       matchNot: "crates/modules/{module}/domain/src/ports/acl/**"
                       except: [*test-files]
-                      message: "[acl-adapters-translate-only] An ACL adapter translates another module's grant into this module's ACL port."
+                      id: acl-adapters-translate-only
+                      message: "An ACL adapter translates another module's grant into this module's ACL port."
                 children:
                   "mod.rs": { use: module-code }
                   "{concept}/":
@@ -535,10 +556,12 @@ tree:
               deny:
                 - match: "crates/modules/{module}/imports/**"
                   except: ["crates/modules/*/interface/src/events/**", *test-files]
-                  message: "[interface-imports-only-in-events] Only an event adapter names the imports crate."
+                  id: interface-imports-only-in-events
+                  message: "Only an event adapter names the imports crate."
                 - match: [base64, "vendor/base64/**"]
                   except: ["crates/modules/*/interface/src/**/*_util.rs", *test-files]
-                  message: "[interface-encodes-in-utils] Encoding lives in a `*_util.rs` helper."
+                  id: interface-encodes-in-utils
+                  message: "Encoding lives in a `*_util.rs` helper."
             children:
               "lib.rs": { use: module-code }
               "http/ | cli/":
@@ -565,7 +588,8 @@ tree:
                         - "crates/modules/{module}/domain/src/*/errors.rs"
                         - "crates/modules/{module}/domain/src/*/errors/**"
                       except: ["crates/modules/*/interface/src/*/endpoint_groups.rs", *test-files]
-                      message: "[endpoints-reach-use-cases] An endpoint reaches a use-case through the bus; of the domain it names ids and errors."
+                      id: endpoints-reach-use-cases
+                      message: "An endpoint reaches a use-case through the bus; of the domain it names ids and errors."
                 children:
                   "mod.rs": { use: module-code }
                   "endpoint_groups.rs":
@@ -585,7 +609,8 @@ tree:
                             - "crates/modules/{module}/domain/src/*/errors.rs"
                             - "crates/modules/{module}/domain/src/ports/clients/**"
                           except: [*test-files]
-                          message: "[endpoint-groups-wire-client-ports] endpoint_groups.rs wires the client ports its endpoints are given; no adapter."
+                          id: endpoint-groups-wire-client-ports
+                          message: "endpoint_groups.rs wires the client ports its endpoints are given; no adapter."
                   "*_util.rs":
                     use: module-code
                     message: "[util-test] A `*_util.rs` helper owes its test."
@@ -609,7 +634,8 @@ tree:
                             - "crates/modules/{module}/domain/src/*/id.rs"
                             - "crates/modules/{module}/domain/src/*/errors.rs"
                           except: [*test-files]
-                          message: "[interface-utils-are-leaves] A util is a leaf: it names ids and errors, and nothing that does work."
+                          id: interface-utils-are-leaves
+                          message: "A util is a leaf: it names ids and errors, and nothing that does work."
                   "*_util_test.rs": {}
                   "login/ | logout/":
                     message: "[interface-endpoint] An endpoint is endpoint.rs and its integration test (a unit token for login and logout)."
@@ -645,7 +671,8 @@ tree:
                         - "crates/modules/{module}/domain/src/*/id.rs"
                         - "crates/modules/{module}/application/src/commands/*/command.rs"
                       except: [*test-files]
-                      message: "[event-adapters-translate] An event adapter translates another module's event into this module's command."
+                      id: event-adapters-translate
+                      message: "An event adapter translates another module's event into this module's command."
                 children:
                   "mod.rs": { use: module-code }
                   "{publisher}/":
@@ -694,7 +721,8 @@ tree:
               "lib.rs | module.rs | command_handlers.rs | query_handlers.rs | event_span_attributes.rs | *_test.rs": {}
               "platform.rs":
                 surface:
-                  - message: "[platform-reexports-only] platform.rs re-exports; `{name}` is declared here."
+                  - id: platform-reexports-only
+                    message: "platform.rs re-exports; `{name}` is declared here."
                     reexport: false
                 imports:
                   unrestricted: true
@@ -705,7 +733,8 @@ tree:
                         - "crates/modules/{module}/infrastructure/src/clients/*/client_live.rs"
                         - "crates/modules/{module}/infrastructure/src/clients/*/client_fake.rs"
                         - "crates/modules/{module}/interface/src/*/endpoint_groups.rs"
-                      message: "[platform-reexports-no-adapters] platform.rs re-exports the module's wiring surface, not its adapters."
+                      id: platform-reexports-no-adapters
+                      message: "platform.rs re-exports the module's wiring surface, not its adapters."
 
   "crates/kernel/":
     layout: open
@@ -728,7 +757,8 @@ tree:
                     - "vendor/omni-authz/**"
                     - "vendor/omni-unit-of-work/**"
                   except: [*test-files]
-                  message: "[kernel-ddd-is-domain-safe] The kernel's ddd/ is what a domain may name: no port, no test support, no application runtime."
+                  id: kernel-ddd-is-domain-safe
+                  message: "The kernel's ddd/ is what a domain may name: no port, no test support, no application runtime."
             children:
               "ids.rs":
                 imports:
@@ -738,7 +768,8 @@ tree:
                     - match: "crates/kernel/src/**"
                       matchNot: ["crates/kernel/src/ddd/ids.rs", "crates/kernel/src/ddd/ids/**"]
                       except: [*test-files]
-                      message: "[kernel-ids-are-leaves] Ids are leaves: ids.rs names nothing else of the kernel."
+                      id: kernel-ids-are-leaves
+                      message: "Ids are leaves: ids.rs names nothing else of the kernel."
 
   "crates/platform-infra/":
     layout: open
@@ -762,7 +793,8 @@ tree:
                     - "vendor/omni-authz/**"
                   matchNot: "crates/platform-infra/src/config/**"
                   except: [*test-files]
-                  message: "[platform-config-is-a-leaf] Configuration is a leaf: it names nothing it configures."
+                  id: platform-config-is-a-leaf
+                  message: "Configuration is a leaf: it names nothing it configures."
           "runtime/ | observability/ | auth/ | http/":
             layout: open
             imports:
@@ -780,7 +812,8 @@ tree:
                     - "crates/platform-infra/src/email/daily_capped_mailer.rs"
                     - "crates/platform-infra/src/email/mailer_live.rs"
                     - *test-files
-                  message: "[platform-seams-name-no-persistence] A platform seam names no persistence; the database and the event store are adapters behind it."
+                  id: platform-seams-name-no-persistence
+                  message: "A platform seam names no persistence; the database and the event store are adapters behind it."
           "email/":
             layout: open
             imports:
@@ -796,4 +829,5 @@ tree:
                     - match: "crates/platform-infra/src/email/**"
                       matchNot: "crates/platform-infra/src/email/daily_capped_mailer.rs"
                       except: [*test-files]
-                      message: "[mail-cap-wraps-any-transport] The daily cap wraps any transport, so it names none."
+                      id: mail-cap-wraps-any-transport
+                      message: "The daily cap wraps any transport, so it names none."

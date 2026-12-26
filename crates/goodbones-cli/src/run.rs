@@ -27,6 +27,7 @@ use crate::domain::verb::Verb;
 use crate::evaluation::{Tree, family_of};
 use crate::host::Host;
 use crate::interface;
+use crate::planted::judge_plants;
 use crate::use_cases::campaign_verbs::CampaignVerbs;
 use crate::use_cases::{
     self,
@@ -100,7 +101,8 @@ fn browse(host: &Host<'_>, rest: &[String]) -> Result<(), CliFailure> {
     }
 }
 
-/// `test`: the policy held to its author's expectations. It walks nothing and reads no source.
+/// `test`: the policy held to its author's expectations. It walks and reads a tree only for those
+/// that plant source in one.
 fn test(host: &Host<'_>, rest: &[String]) -> Result<(), CliFailure> {
     let (flags, files): (Vec<String>, Vec<String>) =
         rest.iter().cloned().partition(|one| one.starts_with('-'));
@@ -119,6 +121,7 @@ fn test(host: &Host<'_>, rest: &[String]) -> Result<(), CliFailure> {
         host.workspace,
         &read.config_path,
         &files,
+        &|stated| judge_plants(host, &read, stated),
     )?;
     let (printed, failure) = interface::test_policy::render(&tested, !flags.is_empty());
     host.terminal.out(&printed);

@@ -128,6 +128,10 @@ pub struct Limit {
     pub reason: String,
     pub line: u32,
     pub column: u32,
+    /// Whether what was lost is a path: the pack could name no file and no package for it, so an
+    /// import went by unjudged. For the engine alone: no reader of the facts is shown it.
+    #[serde(skip)]
+    pub lost_path: bool,
 }
 
 /// Everything a pack read out of one file.

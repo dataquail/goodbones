@@ -68,8 +68,18 @@ impl<'t, 'h> Tree<'t, 'h> {
         cache: &FactsCache<'_, '_>,
         options: CollectOptions,
     ) -> Result<TreeFindings<'t>, CliFailure> {
+        self.findings_over(self.walked()?, config_path, cache, options)
+    }
+
+    /// [`Tree::findings`], over the files a host walked itself.
+    pub(crate) fn findings_over(
+        &self,
+        walked: Vec<String>,
+        config_path: &str,
+        cache: &FactsCache<'_, '_>,
+        options: CollectOptions,
+    ) -> Result<TreeFindings<'t>, CliFailure> {
         let policy = self.policy;
-        let walked = self.walked()?;
         let family = family_of(policy).filter(|one| !one.campaign_rules.is_empty());
         let seen = match family {
             Some(family) => self.files_of(family)?,

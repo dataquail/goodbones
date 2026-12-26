@@ -135,6 +135,12 @@ children:
                       allow:
                         - "@core/modules/manifest/domain/lower.rs"
                         - "@core/modules/policy/load.rs"
+                  "prepare_plants.rs":
+                    surface: [{ use: one-use-case }]
+                    imports:
+                      message: "It names the operations' files, by the manifest's aliases."
+                      allow: ["@core/modules/manifest/domain/lower.rs"]
+                      external: [indexmap]
                   # It reads through the `FileSystem` port, so no file system is reached.
                   "read_expectations.rs":
                     surface: [{ use: one-use-case }]

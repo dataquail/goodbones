@@ -24,6 +24,9 @@ mod infrastructure;
 mod interface;
 #[cfg(test)]
 mod omni_tests;
+mod planted;
+#[cfg(test)]
+mod planted_tests;
 mod ports;
 mod run;
 #[cfg(test)]

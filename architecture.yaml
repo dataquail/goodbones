@@ -97,6 +97,7 @@ exports:
       - "@cli/cargo_tests.rs"
       - "@cli/families_tests.rs"
       - "@cli/omni_tests.rs"
+      - "@cli/planted_tests.rs"
       - "@cli/schema_tests.rs"
       - "@lsp/tests.rs"
       - "@lsp/families_tests.rs"
@@ -232,6 +233,7 @@ defs:
     match: [fetch]
     probe: { source: 'fetch("x");', name: fetch }
   no-talking:
+    id: no-talking
     message: "`{name}` prints, or ends the process. Return a value: the host says what a reader sees."
     subject: calls
     match: ["println!", "eprintln!", "print!", "eprint!", "dbg!", exit, abort]
@@ -246,6 +248,7 @@ defs:
     declares: [function, variable]
     probe: { source: "pub fn f() {}" }
   one-use-case:
+    id: one-use-case
     message: "A use-case file exports one `<verb_noun>_use_case`."
     declares: [function]
     match: "*_use_case"

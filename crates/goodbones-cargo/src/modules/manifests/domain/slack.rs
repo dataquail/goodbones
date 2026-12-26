@@ -7,7 +7,9 @@ use indexmap::{IndexMap, IndexSet};
 
 use crate::modules::manifests::domain::allowlist::may_admit;
 use crate::modules::manifests::domain::finding::Finding;
-use crate::modules::manifests::domain::policy::{Allowlist, Captures, CargoPolicy, Grant, Written};
+use crate::modules::manifests::domain::policy::{
+    Allowlist, Captures, CargoPolicy, Grant, SLACK, Written,
+};
 use crate::modules::manifests::domain::workspace::{CargoCrate, CargoWorkspace};
 
 #[derive(Clone, PartialEq, Eq, Hash)]
@@ -159,7 +161,7 @@ pub fn slack_findings(policy: &CargoPolicy, workspace: &CargoWorkspace) -> Vec<F
                 }
             };
             Finding {
-                rule: "cargo/slack".to_owned(),
+                rule: SLACK.to_owned(),
                 message: slack.message.clone(),
                 detail,
                 file: policy.policy_file.clone(),

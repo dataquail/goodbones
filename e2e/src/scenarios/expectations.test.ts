@@ -2,7 +2,7 @@ import { afterAll, describe, expect, it } from "vitest";
 import { stringify as toYaml } from "yaml";
 
 import { cli } from "../cli.js";
-import { type Profile, rust, typescript } from "../profile.js";
+import { declares, exports, imports, type Profile, rust, typescript } from "../profile.js";
 import { createRepo } from "../repo.js";
 
 // `goodbones test`: what a policy's author expects of it, judged by its own
@@ -16,10 +16,11 @@ type TestJson = {
   readonly expectations: ReadonlyArray<{
     readonly file: string;
     readonly line: number;
-    readonly family: "imports" | "graph";
+    readonly family: "imports" | "graph" | "plants";
     readonly name: string;
     readonly expected: "allowed" | "refused";
     readonly by: string | null;
+    readonly rule?: string;
     readonly actual: "allowed" | "refused";
     readonly holds: boolean;
     readonly refusedBy: ReadonlyArray<{ readonly ruleName: string }>;
@@ -236,5 +237,94 @@ describe.each([typescript, rust])("expectations under a $language scope", (profi
 
     expect(refused.code).toBe(1);
     expect(refused.stderr).toContain(`${FILE}:3:5`);
+  });
+});
+
+// Each plant is judged twice: in memory by `test`, and by `check` once the same
+// text is on the disk.
+describe.each([typescript, rust])("planted source under a $language scope", (profile) => {
+  const at = (file: string): string => `${file}${profile.extension}`;
+  const model = at("src/domain/model");
+  const store = at("src/infra/store");
+
+  const repo = createRepo({
+    profile,
+    files: { [model]: exports("model"), [store]: exports("make") },
+    manifest: {
+      resolve: { scopes: [profile.scope] },
+      tree: {
+        "src/domain/": {
+          layout: "open",
+          imports: { message: "The domain names itself.", allow: ["src/domain/**"] },
+          members: [
+            {
+              id: "no-shouting",
+              message: "The domain is quiet.",
+              subject: "calls",
+              match: "shout",
+              probe: { source: profile.render(declares({ calls: "shout" })), name: "shout" },
+            },
+          ],
+        },
+      },
+    },
+  });
+
+  afterAll(repo.dispose);
+
+  const run = (
+    plants: ReadonlyArray<unknown>,
+  ): { readonly code: number; readonly json: TestJson } => {
+    repo.write(FILE, toYaml({ roots: ["src"], plants }));
+    const { code, stdout } = cli(repo, ["test", "--json"]);
+
+    return { code, json: JSON.parse(stdout) as TestJson };
+  };
+
+  it.each([
+    [
+      "src-domain/imports",
+      profile.render(imports({ from: profile.specifier(model, store), names: ["make"] })),
+    ],
+    ["no-shouting", profile.render(declares({ calls: "shout" }))],
+  ])("refuses by %s what check refuses on the disk", (rule, text) => {
+    const before = repo.read(model);
+    const { code, json } = run([{ name: "n", plant: [{ append: model, text }], refused: [rule] }]);
+
+    expect(json.expectations).toMatchObject([
+      { family: "plants", rule, actual: "refused", holds: true, refusedBy: [{ ruleName: rule }] },
+    ]);
+    expect(code).toBe(0);
+    expect(repo.read(model)).toBe(before);
+    expect(cli(repo, ["check", "src"]).code).toBe(0);
+
+    repo.write(model, `${before}${text}`);
+    const checked = cli(repo, ["check", "src", "--json"]);
+    repo.write(model, before);
+
+    const { violations } = JSON.parse(checked.stdout) as {
+      violations: ReadonlyArray<{ ruleName: string }>;
+    };
+
+    expect(violations.map((one) => one.ruleName)).toEqual([rule]);
+  });
+
+  it("fails an allowed that proves nothing", () => {
+    const quiet = profile.render(declares({ calls: "whisper" }));
+    const lost = profile.render(imports({ from: profile.external("gone"), names: ["gone"] }));
+    const allowed = ["no-shouting"];
+
+    const { code, json } = run([
+      { name: "selected", plant: [{ append: model, text: quiet }], allowed },
+      { name: "elsewhere", plant: [{ append: store, text: quiet }], allowed },
+      { name: "an import that is lost", plant: [{ append: model, text: lost }], allowed },
+    ]);
+
+    expect(code).toBe(1);
+    expect(json.expectations).toMatchObject([
+      { name: "selected", holds: true, vacuous: false },
+      { name: "elsewhere", holds: false, vacuous: true },
+      { name: "an import that is lost", actual: "allowed", holds: false, vacuous: false },
+    ]);
   });
 });

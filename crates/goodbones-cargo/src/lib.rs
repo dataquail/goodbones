@@ -19,6 +19,7 @@ pub use modules::manifests::domain::ports::{CargoWorkspaceClient, WorkspaceUnrea
 pub use modules::manifests::domain::workspace::{
     CargoCrate, CargoDependency, CargoDependencyKind, CargoWorkspace, CrateRoot,
 };
+pub use modules::manifests::use_cases::ask_rules::ask_rules_use_case;
 pub use modules::manifests::use_cases::evaluate_manifests::{
     CargoError, evaluate_manifests_use_case,
 };

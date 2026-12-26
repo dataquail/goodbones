@@ -1,5 +1,7 @@
 //! The family's compiled rules.
 
+use std::collections::BTreeSet;
+
 use goodbones_core::kernel::js_regex::JsRegex;
 use goodbones_core::kernel::manifest_path::ManifestPath;
 use goodbones_core::modules::manifest::domain::glob::CaptureIndex;
@@ -8,6 +10,9 @@ use goodbones_core::modules::policy::domain::patterns::{
     any_matches, first_from_match, matches_any,
 };
 use indexmap::IndexMap;
+
+/// The rule that reports what no crate uses.
+pub const SLACK: &str = "cargo/slack";
 
 /// The groups a crate's folder gave the node that governs it.
 pub type Captures = Vec<Option<String>>;
@@ -33,6 +38,16 @@ impl CargoPolicy {
             && self.features.is_empty()
             && self.checks.is_empty()
             && self.slack.is_none()
+    }
+
+    /// Every rule, by the name its violations have.
+    pub fn rule_names(&self) -> BTreeSet<&str> {
+        let slack = self.slack.iter().map(|_| SLACK);
+        slack
+            .chain(self.allowlists.iter().map(|one| one.name.as_str()))
+            .chain(self.features.iter().map(|one| one.name.as_str()))
+            .chain(self.checks.iter().map(|one| one.name.as_str()))
+            .collect()
     }
 
     /// The `target` folder beside the workspace's root manifest, which a build fills.

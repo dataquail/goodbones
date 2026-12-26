@@ -29,6 +29,8 @@ pub struct ReadExportSite {
 pub struct ReadLimit {
     pub reason: String,
     pub position: Position,
+    /// A path that no file and no package could be named for.
+    pub lost_path: bool,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -73,6 +75,7 @@ pub fn source_facts_of(read: &ReadFacts) -> SourceFacts {
             reason: one.reason.clone(),
             line: one.position.line,
             column: one.position.column,
+            lost_path: one.lost_path,
         })
         .collect();
     facts

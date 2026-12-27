@@ -25,7 +25,7 @@ const OTHER_POLICY: &str =
 
 /// So that a case dropped from a file is seen.
 const CARGO_VERDICTS: usize = 50;
-const OTHER_VERDICTS: usize = 332;
+const OTHER_VERDICTS: usize = 349;
 
 fn copy_dir(from: &Path, to: &Path) {
     std::fs::create_dir_all(to).unwrap();

@@ -31,6 +31,7 @@ use goodbones_core::modules::baseline::domain::baseline::Baseline;
 use goodbones_core::modules::manifest::infrastructure::manifest_file::{
     ManifestFile, read_manifest_file,
 };
+use goodbones_core::modules::policy::domain::evaluate::structure::{Read, Texts};
 use goodbones_core::modules::policy::load::{LoadPolicyInput, LoadedPolicy, load_policy};
 use goodbones_core::modules::policy::use_cases::collect_findings::{
     CollectOptions, collect_findings_use_case,
@@ -161,7 +162,7 @@ impl Repo {
             &self.policy,
             &self.file_system,
             &self.files,
-            &|_| Rc::default(),
+            &Texts::new(&|_| Rc::default(), &|_| Read::default()),
             facts_of,
             CollectOptions { graph: true },
         );

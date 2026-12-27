@@ -1,11 +1,13 @@
 ---
 title: Members
-description: Restrict the names a file declares or calls, its keywords, its attributes and its modules.
+description: Restrict the names a file declares or calls, its keywords, attributes, modules and trait implementations, or hold them to a list in another file.
 ---
 
 `members` restricts the names a file declares on a type, interface or class, or the names it
 calls. Use it for rules like "a repository port has no `find*` queries". In Rust, it also restricts the
-[keywords and attributes](#keywords-and-attributes) of a file, and the [modules](#modules) it declares.
+[keywords and attributes](#keywords-and-attributes) of a file, the [modules](#modules) it declares and the
+types it [implements a trait for](#implementations). With [`listedIn`](#names-that-another-file-lists), a
+name has to be in a list that another file keeps.
 
 ```yaml
 "*.repository.ts":
@@ -29,20 +31,21 @@ type UserRepositoryShape = {
 
 `members` is a list. Each entry is its own rule, so a violation names the one that fired.
 
-| Field      | Meaning                                                                                                           |
-| ---------- | ----------------------------------------------------------------------------------------------------------------- |
-| `message`  | Why. `{name}` is replaced with the offending name. Required.                                                      |
-| `subject`  | `members` (declared names), `calls` (called names), `keywords`, `attributes`, `cfg` or `modules`. Required.       |
-| `files`    | Which files below the folder the entry is about. See [Files](#files). Omit for all of the node.                   |
-| `except`   | [Files or folders](/goodbones/architecture-rules/manifest/patterns/#what-except-leaves-out) that the entry skips. |
-| `kinds`    | What the name is. See [Kinds](#kinds). Omit for all.                                                              |
-| `tests`    | `true`: also names under `#[cfg(test)]`. Omit to pass over them. No effect in TypeScript, which has no such code. |
-| `declares` | `members` only: declaration kinds to read, `type`, `interface`, `class`. Omit for all.                            |
-| `in`       | `members` only: globs against the declaration's own name.                                                         |
-| `match`    | Names the rule is about. Omit for every name.                                                                     |
-| `matchNot` | Names removed from `match`.                                                                                       |
-| `allow`    | Names that are fine. Anything matched and not allowed is a violation.                                             |
-| `probe`    | `{ source, name }`. Required for some values of `match`. See [Authored probes](#authored-probes).                 |
+| Field      | Meaning                                                                                                                                      |
+| ---------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| `message`  | Why. `{name}` is replaced with the offending name. Required.                                                                                 |
+| `subject`  | `members` (declared names), `calls` (called names), `keywords`, `attributes`, `cfg`, `modules`, `implementations` or `macroNames`. Required. |
+| `files`    | Which files below the folder the entry is about. See [Files](#files). Omit for all of the node.                                              |
+| `except`   | [Files or folders](/goodbones/architecture-rules/manifest/patterns/#what-except-leaves-out) that the entry skips.                            |
+| `kinds`    | What the name is. See [Kinds](#kinds). Omit for all.                                                                                         |
+| `tests`    | `true`: also names under `#[cfg(test)]`. Omit to pass over them. No effect in TypeScript, which has no such code.                            |
+| `declares` | `members` only: declaration kinds to read, `type`, `interface`, `class`. Omit for all.                                                       |
+| `in`       | Globs against what holds the name: the declaration of a member, the trait of an implementation, the macro of a macro name.                   |
+| `match`    | Names the rule is about. Omit for every name.                                                                                                |
+| `matchNot` | Names removed from `match`.                                                                                                                  |
+| `allow`    | Names that are fine. Anything matched and not allowed is a violation.                                                                        |
+| `listedIn` | In the place of `allow`: the file that has to list each name. See [below](#names-that-another-file-lists).                                   |
+| `probe`    | `{ source, name }`. Required for some values of `match`. See [Authored probes](#authored-probes).                                            |
 
 `in`, `match`, `matchNot` and `allow` may use the
 [captures](/goodbones/architecture-rules/manifest/patterns/#captures) of the node's path:
@@ -181,6 +184,70 @@ a function. Only Rust has it.
 A `mod x;` or `mod x { … }` among the tokens of a macro is read too, in a call or in the body of a
 `macro_rules!`. One in the pattern of a macro is not, nor is a name that the macro builds, as in `mod $name`. To hold that every file has a `mod`, see
 [`orphans`](/goodbones/architecture-rules/manifest/graph/#orphans).
+
+## Implementations
+
+`subject: implementations` is about each type that a file implements a trait for, by the type's own name.
+`in` is the trait's. Only Rust has it.
+
+```yaml
+"crates/domain/":
+  members:
+    - message: "`{name}` is written to the wire here. Do that in the interface."
+      subject: implementations
+      in: [Serialize, Deserialize]
+```
+
+- **Both go by their last name, as written.** `impl serde::Serialize for todo::Todo<T>` is `Todo` in
+  `Serialize`. A trait that a `use` renames has the name that the `impl` gives it.
+- **`&Todo` and `(Todo)` are `Todo`.** A type that has no name, such as a tuple or a `dyn Trait`, is `_`.
+- **Only an `impl` counts.** A `derive` is an [attribute](#keywords-and-attributes), and what a macro writes is
+  not read. `impl !Send for X` counts, since it names the trait.
+
+## Names that another file lists
+
+Some code works only when it is registered somewhere else. `listedIn` holds each name an entry is about to
+a list in another file:
+
+```yaml
+"crates/modules/{module}/":
+  members:
+    - message: "`{name}` is in no group, so no bus routes it."
+      subject: implementations
+      files: "src/{side}/**"
+      in: Message
+      listedIn:
+        file: "crates/modules/{module}/src/{side}/mod.rs"
+        subject: macroNames
+        in: "*_group"
+```
+
+```rust
+// crates/modules/todos/src/commands/create.rs
+impl cqrs::Message for CreateTodo {}
+
+// crates/modules/todos/src/commands/mod.rs
+cqrs::command_group! { create: create::CreateTodo }
+```
+
+Without `CreateTodo` in that macro, `create.rs` has a violation, which ends in
+`(crates/modules/todos/src/commands/mod.rs does not list it)`.
+
+| Field     | Meaning                                                                                                                                                                                         |
+| --------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `file`    | One path from the root of the repository, with the captures of the node and of `files`, each through a [filter](/goodbones/architecture-rules/manifest/patterns/#captures) or not. No wildcard. |
+| `subject` | Which names of that file are the list: any subject an entry may have.                                                                                                                           |
+| `in`      | What holds those names, as `in` of an entry. Omit for all.                                                                                                                                      |
+
+- **`subject: macroNames`** is each name in a macro called at the top level of a file, `in` the macro. The
+  macro goes by its last name without the `!`: `command_group`. A name in a string or a comment is none, and
+  neither is one in a `macro_rules!`. Only Rust has it.
+- **A file that is not there lists nothing,** so every name is reported, and the message says that the file is
+  missing. So does one that does not parse. It need not be under a root you check.
+- **A list under `#[cfg(test)]`** lists only for names that are themselves under it.
+- **It takes the place of `allow`,** and an entry with both is refused. Put a name that needs no listing in
+  `matchNot`.
+- Names are compared as written. A list that names a type by an alias does not have the type.
 
 ## Files
 

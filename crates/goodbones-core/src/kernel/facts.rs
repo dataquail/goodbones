@@ -89,6 +89,11 @@ pub enum MemberSubject {
     Cfg,
     /// A module that a file declares, by its name.
     Modules,
+    /// A type that something is implemented for, held by the name of what is.
+    Implementations,
+    /// A name that a macro is handed at the top level of a file, held by the name of the macro.
+    #[serde(rename = "macroNames")]
+    MacroNames,
 }
 
 impl MemberSubject {
@@ -101,6 +106,8 @@ impl MemberSubject {
             Self::Attributes => "attributes",
             Self::Cfg => "cfg",
             Self::Modules => "modules",
+            Self::Implementations => "implementations",
+            Self::MacroNames => "macroNames",
         }
     }
 }
@@ -281,7 +288,7 @@ pub struct MemberSite {
 }
 
 /// One name of a file that `member_sites` leaves out, since what counts those would count it: one
-/// in test code, and every keyword, attribute and predicate.
+/// in test code, and every one of a subject that is not `members` or `calls`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Site {
     pub subject: MemberSubject,

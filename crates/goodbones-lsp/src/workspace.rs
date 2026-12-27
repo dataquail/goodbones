@@ -162,10 +162,10 @@ struct Held<'c, 'a>(&'c Workspace<'a>);
 
 impl FactsSource for Held<'_, '_> {
     fn facts_of(&self, file: &str) -> Rc<SourceFacts> {
-        self.0.cache.get(file).map_or_else(
-            || Rc::new(SourceFacts::default()),
-            |one| Rc::clone(&one.facts),
-        )
+        match self.0.cache.get(file) {
+            Some(one) => Rc::clone(&one.facts),
+            None => self.0.typed(file).facts,
+        }
     }
 
     fn text_of(&self, file: &str) -> Rc<str> {
@@ -173,7 +173,10 @@ impl FactsSource for Held<'_, '_> {
     }
 
     fn is_unparsed(&self, file: &str) -> bool {
-        self.0.cache.get(file).is_some_and(|one| one.unparsed)
+        match self.0.cache.get(file) {
+            Some(one) => one.unparsed,
+            None => self.0.typed(file).unparsed,
+        }
     }
 
     fn is_unsure(&self, file: &str) -> bool {
@@ -261,6 +264,13 @@ const AWAITED: &str = "This campaign is judged once";
 /// Why nothing more is run.
 const CROWDED: &str = "as many functions as may be ran out of time and cannot be interrupted, and no other is started until one ends.";
 
+/// Which text of a file that the walk does not take in.
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+enum Beyond {
+    Typed,
+    Saved,
+}
+
 /// One file as a campaign reads it.
 #[derive(Clone, Default)]
 struct Reading {
@@ -323,6 +333,8 @@ pub(crate) struct Workspace<'a> {
     /// The files whose text some rule has read and that the walk does not take in. One stays, since a
     /// campaign that is not judged again asks for nothing: it costs an evaluation where it changes.
     texts_beyond: RefCell<BTreeSet<String>>,
+    /// Those of them that a pack reads, as typed and as saved: a rule may ask for the names in one.
+    read_beyond: RefCell<HashMap<(String, Beyond), Reading>>,
     /// An import by a bare name resolves to nothing: a build could be what is missing.
     bare_unresolved: bool,
     manifest: ManifestState,
@@ -377,6 +389,7 @@ impl<'a> Workspace<'a> {
             beyond: HashSet::new(),
             owed: HashSet::new(),
             texts_beyond: RefCell::default(),
+            read_beyond: RefCell::default(),
             bare_unresolved: false,
             manifest: ManifestState::default(),
             loaded: None,
@@ -754,6 +767,9 @@ impl<'a> Workspace<'a> {
 
     /// Forgets the facts of some files, and keeps what each open one last said.
     fn forget(&mut self, which: impl Fn(&str) -> bool) {
+        self.read_beyond
+            .borrow_mut()
+            .retain(|(file, _), _| !which(file));
         let open = &self.open;
         let last_texts = &mut self.last_texts;
         self.cache.retain(|file, cached| {
@@ -1674,7 +1690,10 @@ impl<'a> Workspace<'a> {
         match (self.cache.get(file), self.open.get(file)) {
             (Some(held), Some(text)) if held.kept => text.as_str().into(),
             (Some(held), _) => Rc::clone(&held.text),
-            (None, _) => self.beyond_the_walk(file, self.text_of(file)).text,
+            (None, _) => {
+                let one = self.beyond_the_walk(file, Beyond::Typed);
+                one.as_is.unwrap_or(one.text)
+            }
         }
     }
 
@@ -1690,25 +1709,69 @@ impl<'a> Workspace<'a> {
                 unsure: one.unsure,
             };
         }
-        self.beyond_the_walk(file, self.text_of(file))
+        self.beyond_the_walk(file, Beyond::Typed)
     }
 
-    /// A file that a rule asks for by its path, and that no pack need read.
-    fn beyond_the_walk(&self, file: &str, text: Option<String>) -> Reading {
+    /// A file that a rule asks for by its path. One that a pack reads is parsed when its text moves,
+    /// and keeps the facts it last had while it is typed in and does not parse, as a walked one does.
+    fn beyond_the_walk(&self, file: &str, which: Beyond) -> Reading {
+        let text = match which {
+            Beyond::Typed => self.text_of(file),
+            Beyond::Saved => self.disk_text(file),
+        };
+        let text: Rc<str> = text.unwrap_or_default().into();
         let mut texts = self.texts_beyond.borrow_mut();
         if !texts.contains(file) {
             texts.insert(file.to_owned());
         }
-        Reading {
-            text: text.unwrap_or_default().into(),
-            ..Reading::default()
+        drop(texts);
+        // A scope may take in every file, of whatever ending.
+        let is_source = |policy: &&LoadedPolicy<'_>| {
+            let language = policy.capabilities().language_of(file);
+            language.is_some_and(|one| one.extensions().contains(&paths::extname(file)))
+        };
+        let Some(policy) = self.policy().filter(is_source) else {
+            return Reading {
+                text,
+                ..Reading::default()
+            };
+        };
+        let key = (file.to_owned(), which);
+        let last = self.read_beyond.borrow().get(&key).cloned();
+        if let Some(last) = &last
+            && *last.as_is.as_ref().unwrap_or(&last.text) == text
+        {
+            return last.clone();
         }
+        let read = policy.extractor().read(file, &text);
+        let is_typed = which == Beyond::Typed && self.open.contains_key(file);
+        let kept = if read.unparsed && is_typed {
+            let last = last.filter(|one| !one.unparsed);
+            last.or_else(|| Some(self.beyond_the_walk(file, Beyond::Saved)))
+        } else {
+            None
+        };
+        let reading = match kept.filter(|one| !one.unparsed) {
+            Some(last) => Reading {
+                as_is: Some(text),
+                ..last
+            },
+            None => Reading {
+                text,
+                as_is: None,
+                facts: Rc::new(read.facts),
+                unparsed: read.unparsed,
+                unsure: read.unsure,
+            },
+        };
+        self.read_beyond.borrow_mut().insert(key, reading.clone());
+        reading
     }
 
     /// A file as it was last saved.
     fn as_saved(&self, policy: &LoadedPolicy<'_>, file: &str) -> Reading {
         if !self.cache.contains_key(file) {
-            return self.beyond_the_walk(file, self.disk_text(file));
+            return self.beyond_the_walk(file, Beyond::Saved);
         }
         if self.open.contains_key(file) {
             let text = self.disk_text(file).unwrap_or_default();

@@ -194,6 +194,26 @@ pub fn no_module(glob: &str, is_letter: fn(char) -> bool) -> Option<String> {
     ))
 }
 
+/// Why a glob over what goes by one identifier, a `what`, is about none, with the form to write.
+pub fn no_identifier(glob: &str, what: &str, is_letter: fn(char) -> bool) -> Option<String> {
+    let misread = misread_class(glob, what);
+    if misread.is_some() || !glob.is_empty() && may_be_a_name(glob, is_letter) {
+        return misread;
+    }
+    let end = glob.find(['<', '(', '!', ' ']);
+    let path = end.and_then(|end| glob.get(..end)).unwrap_or(glob);
+    let name = path.rsplit("::").next().unwrap_or(path);
+    let name = name.strip_prefix("r#").unwrap_or(name);
+    let write = if !name.is_empty() && may_be_a_name(name, is_letter) {
+        format!(" Write `{name}`.")
+    } else {
+        String::new()
+    };
+    Some(format!(
+        "which no {what} is: one goes by its last name alone, of letters, digits and `_`, without its path, its arguments or a `!`.{write}"
+    ))
+}
+
 /// One path a glob selects. Its wildcards are filled as a probe's are, those of the last segment by
 /// `stem` where one is given, and its classes by the `nth` character each takes. `None` where a class
 /// takes none, or where none takes as many.

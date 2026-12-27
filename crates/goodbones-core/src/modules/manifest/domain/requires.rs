@@ -8,7 +8,7 @@ use crate::kernel::text_regex::{TextRegex, TextRegexError};
 use crate::modules::manifest::domain::entry_files::{
     EntryNode, Selected, compiled, path_among, patterns, stray_brace,
 };
-use crate::modules::manifest::domain::filters::apply;
+use crate::modules::manifest::domain::filters::{Filters, apply};
 use crate::modules::manifest::domain::glob::{
     CaptureIndex, GlobError, anchored, capture_named, captures_in, excepting, expand_aliases, fill,
     referring_source,
@@ -25,7 +25,7 @@ pub const BASE: &str = "base";
 pub const DIR: &str = "dir";
 
 /// The names written in a template. It is a path and no glob, so that `[{x}]` is a folder in brackets.
-fn names_in(template: &str) -> Vec<String> {
+pub fn names_in(template: &str) -> Vec<String> {
     let names = RefCell::new(Vec::new());
     fill(template, &|written| {
         let name = capture_named(written)?;
@@ -33,6 +33,18 @@ fn names_in(template: &str) -> Vec<String> {
         Some(String::new())
     });
     names.into_inner()
+}
+
+/// A template with its filters as a lowered rule holds them, or what is wrong with one.
+pub fn lowered_template(template: &str, by: Filters<'_>) -> Result<String, String> {
+    for filter in filters_in(template) {
+        by.lowered(&filter)?;
+    }
+    Ok(fill(template, &|written| {
+        let (name, filter) = written.split_once('|')?;
+        let filter = by.lowered(filter).ok()?;
+        Some(format!("{{{name}|{filter}}}"))
+    }))
 }
 
 /// A lowered template with each `{name}` that `value` answers filled in, through the filter it has.
@@ -271,24 +283,11 @@ impl RequiringNode<'_> {
 
     /// Templates with their filters as a lowered rule holds them, or what is wrong with one.
     fn lowered_templates(&self, templates: &[String]) -> Result<Vec<String>, String> {
-        let mut out = Vec::new();
-        for template in templates {
-            let mut why = None;
-            for filter in filters_in(template) {
-                if let Err(refusal) = self.files.filters.lowered(&filter) {
-                    why = Some(refusal);
-                }
-            }
-            if let Some(why) = why {
-                return Err(format!("asks for \"{template}\": {why}."));
-            }
-            out.push(fill(template, &|written| {
-                let (name, filter) = written.split_once('|')?;
-                let filter = self.files.filters.lowered(filter).ok()?;
-                Some(format!("{{{name}|{filter}}}"))
-            }));
-        }
-        Ok(out)
+        let lowered = templates.iter().map(|template| {
+            lowered_template(template, self.files.filters)
+                .map_err(|why| format!("asks for \"{template}\": {why}."))
+        });
+        lowered.collect()
     }
 
     /// A file that the entry reports, once every glob of it is shown to select one, or why none is.

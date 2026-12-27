@@ -19,6 +19,14 @@ fn named(rule: &Named) -> String {
     format!("    {} — {}", rule.name, first_sentence(&rule.message))
 }
 
+/// A `members` rule, with the file that has to list its names.
+fn vocabulary((rule, list): &(Named, Option<String>)) -> String {
+    match list {
+        Some(list) => format!("{} (listed in {list})", named(rule)),
+        None => named(rule),
+    }
+}
+
 fn section(out: &mut Vec<String>, title: &str, body: Vec<String>) {
     if body.is_empty() {
         return;
@@ -169,7 +177,7 @@ pub(crate) fn render(explanation: &Explanation, campaigns: &[CampaignHere<'_>]) 
     section(
         &mut out,
         "  vocabulary (members):",
-        explanation.members.iter().map(named).collect(),
+        explanation.members.iter().map(vocabulary).collect(),
     );
     section(
         &mut out,

@@ -1,7 +1,6 @@
 //! The whole tree under a loaded policy, for a host that holds the facts (`domain::collect`).
 
 use std::borrow::Borrow;
-use std::rc::Rc;
 
 use crate::kernel::facts::SourceFacts;
 pub use crate::modules::policy::domain::collect::CollectOptions;
@@ -29,7 +28,7 @@ pub fn collect_findings_use_case<F, S>(
     policy: &LoadedPolicy<'_>,
     file_system: &dyn FileSystem,
     files: &[String],
-    text_of: &dyn Fn(&str) -> Rc<str>,
+    texts: &Texts<'_>,
     facts_of: F,
     options: CollectOptions,
 ) -> Findings
@@ -38,20 +37,14 @@ where
     S: Borrow<SourceFacts>,
 {
     let rules = TreeRules::of(policy);
-    collect_findings(
-        rules,
-        file_system,
-        files,
-        &Texts::new(text_of),
-        facts_of,
-        options,
-    )
+    collect_findings(rules, file_system, files, texts, facts_of, options)
 }
 
 #[cfg(test)]
 mod tests {
     use super::{CollectOptions, collect_findings_use_case};
     use crate::kernel::violation::ViolationKind;
+    use crate::modules::policy::domain::evaluate::structure::{Read, Texts};
     use crate::modules::policy::use_cases::fixture;
     use crate::testing::FileSystemFake;
 
@@ -63,7 +56,7 @@ mod tests {
             &policy,
             &FileSystemFake::default(),
             &files,
-            &|_| std::rc::Rc::default(),
+            &Texts::new(&|_| std::rc::Rc::default(), &|_| Read::default()),
             fixture::facts_of,
             CollectOptions::default(),
         );

@@ -130,6 +130,15 @@ pub struct MembersProbeSpec {
     pub name: String,
 }
 
+/// Another file that has to list what an entry of `members` is about.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ListingSpec {
+    pub file: String,
+    pub subject: MemberSubject,
+    #[serde(default, rename = "in", skip_serializing_if = "Option::is_none")]
+    pub in_: Option<Globs>,
+}
+
 /// Which names a file may declare or call.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -156,6 +165,8 @@ pub struct MembersSpec {
     pub match_not: Option<Globs>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub allow: Option<Globs>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub listed_in: Option<ListingSpec>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub probe: Option<MembersProbeSpec>,
 }
@@ -514,8 +525,8 @@ entry says itself which files it is about, and may be on a folder. Both take a `
 
 const ABOUT_FILES: &str = "On a folder: which files below it the entry is about, as globs from the \
 folder. Left out, every file beneath it. A `{capture}` may be a part of a name, as in \
-`{port}_repository.rs`, and never crosses a `/`. `**/` is any number of folders, none included. The \
-first glob of the list that matches gives the captures. Only source files are judged.";
+`{port}_repository.rs`, and never crosses a `/`. `**/` is any number of folders, none included. `db/**` \
+is what is beneath `db/`, and not `db.rs`. The first glob of the list that matches gives the captures. Only source files are judged.";
 
 const ABOUT_EXCEPT: &str = "The files the rule is not about, as globs from the repository's root: a \
 whole path, or a folder and what is beneath it. `src/a.ts` leaves out that file and not `src/a.tsx`. A \
@@ -601,13 +612,29 @@ const SUBJECTS: &[&str] = &[
     "attributes",
     "cfg",
     "modules",
+    "implementations",
+    "macroNames",
 ];
 
 const ABOUT_SUBJECT: &str = "What the rule judges the names of. `members`: what a type declares. `calls`: \
 what is called. `keywords`: `unsafe` and `async`, where they are written. `attributes`: each attribute by \
 its path, such as `tracing::instrument`, and a doc comment as `doc`. `cfg`: each predicate that a `cfg` \
 names, such as `target_os` or `feature`, through `not`, `all` and `any`. `modules`: each \
-module that a file declares. Refused for a language that does not have it: Rust alone has the last four.";
+module that a file declares. `implementations`: each type that a trait is implemented for, `in` the trait. \
+`macroNames`: each name in a macro called at the top level of the file, `in` the macro. Refused for a \
+language that does not have it: Rust alone has the last six.";
+
+const ABOUT_IN: &str = "What holds the name, by its own name: the declaration of a member, the trait of one \
+of the `implementations`, or the macro of one of the `macroNames`.";
+
+const ABOUT_LISTED_IN: &str = "Another file that has to list each name the rule is about: one it does not \
+list is a violation, in the file that has the name. In the place of `allow`.";
+
+const ABOUT_LISTING_FILE: &str = "The path of that file from the root of the repository, with the captures \
+of the node and of `files`, and no wildcard. One that is not there, or that does not parse, lists nothing.";
+
+const ABOUT_LISTING_SUBJECT: &str =
+    "Which names of that file are the list, as the `subject` of an entry.";
 
 /// Every [`ItemKind`].
 const ITEM_KINDS: &[&str] = &[
@@ -710,6 +737,17 @@ fn denial() -> Schema {
     ])
 }
 
+fn listing() -> Schema {
+    Schema::Struct(vec![
+        required("file", described(ABOUT_LISTING_FILE, Schema::String)),
+        required(
+            "subject",
+            described(ABOUT_LISTING_SUBJECT, Schema::Literals(SUBJECTS)),
+        ),
+        optional("in", described(ABOUT_IN, globs())),
+    ])
+}
+
 /// A flag of [`TextRegex`](crate::kernel::text_regex::TextRegex), or some of them.
 const FLAGS: &str = "^[ims]+$";
 
@@ -807,11 +845,12 @@ pub fn node_schema() -> Schema {
         ),
         optional("kinds", described(ABOUT_KINDS, some_of(SITE_KINDS))),
         optional("tests", described(ABOUT_TESTS, Schema::Boolean)),
-        optional("in", globs()),
+        optional("in", described(ABOUT_IN, globs())),
         optional("declares", array(Schema::Literals(DECLARATION_KINDS))),
         optional("match", described(ABOUT_MATCH_NAMES, globs())),
         optional("matchNot", globs()),
         optional("allow", described(ABOUT_ALLOW_NAMES, globs())),
+        optional("listedIn", described(ABOUT_LISTED_IN, listing())),
         optional(
             "probe",
             Schema::Struct(vec![

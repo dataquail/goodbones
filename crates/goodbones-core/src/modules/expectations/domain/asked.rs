@@ -9,7 +9,7 @@ use crate::kernel::walked::Entry;
 use crate::modules::policy::domain::exports::CompiledExportRule;
 use crate::modules::policy::domain::graph::CompiledGraph;
 use crate::modules::policy::domain::imports::CompiledImportRule;
-use crate::modules::policy::domain::members::CompiledMemberRule;
+use crate::modules::policy::domain::members::{CompiledMemberRule, lists_of};
 use crate::modules::policy::domain::patterns::{any_matches, first_from_match};
 use crate::modules::policy::domain::structure::{
     CompiledStructure, FileKind, first_naming_match, required_siblings_of,
@@ -89,7 +89,14 @@ impl CoreRules<'_> {
             take(&rule.name, read(&rule.from));
         }
         for rule in self.members {
-            take(&rule.name, read(&rule.from));
+            // A list that is planted or taken away is judged by each file whose names it has to list.
+            let is_list =
+                |list: &String| touched.planted.contains(list) || touched.removed.contains(list);
+            let one = std::slice::from_ref(rule);
+            let mut walked = touched.walked.iter();
+            let listed = rule.listed_in.is_some()
+                && walked.any(|file| lists_of(one, file).iter().any(is_list));
+            take(&rule.name, read(&rule.from) || listed);
         }
         for rule in self.surface {
             take(&rule.name, read(&rule.from));

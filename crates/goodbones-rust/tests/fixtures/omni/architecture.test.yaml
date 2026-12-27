@@ -1810,3 +1810,83 @@ plants:
     plant:
       - { append: crates/modules/todos/domain/src/todo/mod.rs, text: "macro_rules! m { () => { pub mod zz_entity_ops {} }; }\n" }
     refused: ["a-tier-is-a-file"]
+  # A message is listed in a group of its side.
+  - name: "messages-belong-to-a-group, its own probe"
+    plant:
+      - { write: "crates/modules/todos/application/src/commands/zz_probe/command.rs", text: "pub struct ZzProbeCommand;\nimpl omni_cqrs::Message for ZzProbeCommand {}\n" }
+    refused: ["messages-belong-to-a-group"]
+  # Each of these is as in omni's checker, but where it is said not to be.
+  - name: "not omni's - a message that its group lists"
+    plant:
+      - { write: "crates/modules/todos/application/src/commands/zz_probe/command.rs", text: "pub struct ZzProbeCommand;\nimpl Message for ZzProbeCommand {}\n" }
+      - { append: "crates/modules/todos/application/src/commands/mod.rs", text: "command_group! { pub struct Zz { zz: zz_probe::ZzProbeCommand } }\n" }
+    allowed: ["messages-belong-to-a-group"]
+  - name: "not omni's - a message in the group of the other side"
+    plant:
+      - { write: "crates/modules/todos/application/src/commands/zz_probe/command.rs", text: "pub struct ZzProbeCommand;\nimpl omni_cqrs::Message for ZzProbeCommand {}\n" }
+      - { append: "crates/modules/todos/application/src/queries/mod.rs", text: "cqrs::command_group! { pub struct Zz { zz: zz_probe::ZzProbeCommand } }\n" }
+    refused: ["messages-belong-to-a-group"]
+  - name: "not omni's - a message in a macro that is no group"
+    plant:
+      - { write: "crates/modules/todos/application/src/commands/zz_probe/command.rs", text: "pub struct ZzProbeCommand;\nimpl omni_cqrs::Message for ZzProbeCommand {}\n" }
+      - { append: "crates/modules/todos/application/src/commands/mod.rs", text: "cqrs::command_bus! { pub struct Zz { zz: zz_probe::ZzProbeCommand } }\n" }
+    refused: ["messages-belong-to-a-group"]
+  - name: "not omni's - a message in a group of an inline module"
+    plant:
+      - { write: "crates/modules/todos/application/src/commands/zz_probe/command.rs", text: "pub struct ZzProbeCommand;\nimpl omni_cqrs::Message for ZzProbeCommand {}\n" }
+      - { append: "crates/modules/todos/application/src/commands/mod.rs", text: "mod zz { cqrs::command_group! { ZzProbeCommand } }\n" }
+    refused: ["messages-belong-to-a-group"]
+  - name: "not omni's - a message in a comment and a string of its group"
+    plant:
+      - { write: "crates/modules/todos/application/src/commands/zz_probe/command.rs", text: "pub struct ZzProbeCommand;\nimpl omni_cqrs::Message for ZzProbeCommand {}\n" }
+      - { append: "crates/modules/todos/application/src/commands/mod.rs", text: "cqrs::command_group! { /* ZzProbeCommand */ \"ZzProbeCommand\" }\n" }
+    refused: ["messages-belong-to-a-group"]
+  - name: "not omni's - a message of a side without a mod.rs"
+    plant:
+      - { write: "crates/modules/todos/application/src/zz_side/zz.rs", text: "pub struct ZzProbeCommand;\nimpl omni_cqrs::Message for ZzProbeCommand {}\n" }
+    refused: ["messages-belong-to-a-group"]
+  - name: "not omni's - a message in lib.rs, which is of no side"
+    plant:
+      - { append: "crates/modules/todos/application/src/lib.rs", text: "pub struct ZzProbeCommand;\nimpl omni_cqrs::Message for ZzProbeCommand {}\n" }
+    refused: ["messages-belong-to-a-group"]
+  - name: "not omni's - a message of a test"
+    plant:
+      - { write: "crates/modules/todos/application/src/commands/zz_probe/zz_test.rs", text: "pub struct ZzProbeCommand;\nimpl Message for ZzProbeCommand {}\n" }
+    allowed: ["messages-belong-to-a-group"]
+  - name: "not omni's - an impl of another trait"
+    plant:
+      - { write: "crates/modules/todos/application/src/commands/zz_probe/command.rs", text: "pub struct ZzProbeCommand;\nimpl Clone for ZzProbeCommand {}\n" }
+    allowed: ["messages-belong-to-a-group"]
+  # omni's checker takes `impl !Message` for a message too, by the trait it names.
+  - name: "not omni's - a message by a negative impl"
+    plant:
+      - { write: "crates/modules/todos/application/src/commands/zz_probe/command.rs", text: "pub struct ZzProbeCommand;\nimpl !cqrs::Message for ZzProbeCommand {}\n" }
+    refused: ["messages-belong-to-a-group"]
+  - name: "not omni's - a message in a macro_rules"
+    plant:
+      - { write: "crates/modules/todos/application/src/commands/zz_probe/command.rs", text: "pub struct ZzProbeCommand;\nimpl omni_cqrs::Message for ZzProbeCommand {}\n" }
+      - { append: "crates/modules/todos/application/src/commands/mod.rs", text: "macro_rules! zz_group { () => { ZzProbeCommand } }\n" }
+    refused: ["messages-belong-to-a-group"]
+  # omni's checker allows the next three: it reads the top of a file, and a type by a path alone.
+  - name: "not omni's - a message in the body of a function"
+    plant:
+      - { write: "crates/modules/todos/application/src/commands/zz_probe/command.rs", text: "pub struct ZzProbeCommand;\nfn f() { impl cqrs::Message for ZzProbeCommand {} }\n" }
+    refused: ["messages-belong-to-a-group"]
+  - name: "not omni's - a message by a reference"
+    plant:
+      - { write: "crates/modules/todos/application/src/commands/zz_probe/command.rs", text: "pub struct ZzProbeCommand;\nimpl cqrs::Message for &ZzProbeCommand {}\n" }
+    refused: ["messages-belong-to-a-group"]
+  - name: "not omni's - a message by a tuple"
+    plant:
+      - { write: "crates/modules/todos/application/src/commands/zz_probe/command.rs", text: "pub struct ZzProbeCommand;\nimpl cqrs::Message for (ZzProbeCommand,) {}\n" }
+    refused: ["messages-belong-to-a-group"]
+  # It allows a group that only a test build has, and refuses a message that only one has.
+  - name: "not omni's - a message in a group of tests"
+    plant:
+      - { write: "crates/modules/todos/application/src/commands/zz_probe/command.rs", text: "pub struct ZzProbeCommand;\nimpl omni_cqrs::Message for ZzProbeCommand {}\n" }
+      - { append: "crates/modules/todos/application/src/commands/mod.rs", text: "#[cfg(test)]\ncqrs::command_group! { pub struct Zz { zz: zz_probe::ZzProbeCommand } }\n" }
+    refused: ["messages-belong-to-a-group"]
+  - name: "not omni's - a message by an impl of tests"
+    plant:
+      - { write: "crates/modules/todos/application/src/commands/zz_probe/command.rs", text: "pub struct ZzProbeCommand;\n#[cfg(test)]\nimpl omni_cqrs::Message for ZzProbeCommand {}\n" }
+    allowed: ["messages-belong-to-a-group"]

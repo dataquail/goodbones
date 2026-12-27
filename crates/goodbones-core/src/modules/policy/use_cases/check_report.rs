@@ -31,6 +31,7 @@ pub fn check_report_use_case(
 mod tests {
     use super::check_report_use_case;
     use crate::modules::policy::domain::check::{CampaignsInput, ReportInput};
+    use crate::modules::policy::domain::evaluate::structure::{Read, Texts};
     use crate::modules::policy::domain::report::manifest_identity;
     use crate::modules::policy::use_cases::collect_findings::{
         CollectOptions, collect_findings_use_case,
@@ -46,7 +47,7 @@ mod tests {
             &policy,
             &FileSystemFake::default(),
             &files,
-            &|_| std::rc::Rc::default(),
+            &Texts::new(&|_| std::rc::Rc::default(), &|_| Read::default()),
             fixture::facts_of,
             CollectOptions::default(),
         );

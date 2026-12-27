@@ -34,6 +34,7 @@ use goodbones_core::modules::manifest::domain::schema::{Field, Schema, optional}
 use goodbones_core::modules::manifest::infrastructure::manifest_file::{
     find_manifest_file, read_manifest_file,
 };
+use goodbones_core::modules::policy::domain::evaluate::structure::{Read, Texts};
 use goodbones_core::modules::policy::domain::graph::{cycles_in, height_of};
 use goodbones_core::modules::policy::domain::report::manifest_identity;
 use goodbones_core::modules::policy::load::{
@@ -314,7 +315,7 @@ fn run(dir: &Path, expected: &Value) -> (Value, String) {
         &policy,
         &structure,
         &walked,
-        &|_| std::rc::Rc::default(),
+        &Texts::new(&|_| std::rc::Rc::default(), &|_| Read::default()),
         facts_of,
         CollectOptions::default(),
     );
@@ -325,7 +326,7 @@ fn run(dir: &Path, expected: &Value) -> (Value, String) {
         &policy,
         &structure,
         &walked,
-        &|_| std::rc::Rc::default(),
+        &Texts::new(&|_| std::rc::Rc::default(), &|_| Read::default()),
         facts_of,
         CollectOptions { graph: true },
     );

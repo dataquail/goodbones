@@ -355,7 +355,7 @@
                     "type": "string"
                   },
                   "files": {
-                    "description": "On a folder: which files below it the entry is about, as globs from the folder. Left out, every file beneath it. A `{capture}` may be a part of a name, as in `{port}_repository.rs`, and never crosses a `/`. `**/` is any number of folders, none included. The first glob of the list that matches gives the captures. Only source files are judged.",
+                    "description": "On a folder: which files below it the entry is about, as globs from the folder. Left out, every file beneath it. A `{capture}` may be a part of a name, as in `{port}_repository.rs`, and never crosses a `/`. `**/` is any number of folders, none included. `db/**` is what is beneath `db/`, and not `db.rs`. The first glob of the list that matches gives the captures. Only source files are judged.",
                     "anyOf": [
                       {
                         "type": "string"
@@ -397,7 +397,7 @@
                     ]
                   },
                   "subject": {
-                    "description": "What the rule judges the names of. `members`: what a type declares. `calls`: what is called. `keywords`: `unsafe` and `async`, where they are written. `attributes`: each attribute by its path, such as `tracing::instrument`, and a doc comment as `doc`. `cfg`: each predicate that a `cfg` names, such as `target_os` or `feature`, through `not`, `all` and `any`. `modules`: each module that a file declares. Refused for a language that does not have it: Rust alone has the last four.",
+                    "description": "What the rule judges the names of. `members`: what a type declares. `calls`: what is called. `keywords`: `unsafe` and `async`, where they are written. `attributes`: each attribute by its path, such as `tracing::instrument`, and a doc comment as `doc`. `cfg`: each predicate that a `cfg` names, such as `target_os` or `feature`, through `not`, `all` and `any`. `modules`: each module that a file declares. `implementations`: each type that a trait is implemented for, `in` the trait. `macroNames`: each name in a macro called at the top level of the file, `in` the macro. Refused for a language that does not have it: Rust alone has the last six.",
                     "type": "string",
                     "enum": [
                       "members",
@@ -405,7 +405,9 @@
                       "keywords",
                       "attributes",
                       "cfg",
-                      "modules"
+                      "modules",
+                      "implementations",
+                      "macroNames"
                     ]
                   },
                   "kinds": {
@@ -448,6 +450,7 @@
                     "type": "boolean"
                   },
                   "in": {
+                    "description": "What holds the name, by its own name: the declaration of a member, the trait of one of the `implementations`, or the macro of one of the `macroNames`.",
                     "anyOf": [
                       {
                         "type": "string"
@@ -552,6 +555,66 @@
                       }
                     ]
                   },
+                  "listedIn": {
+                    "description": "Another file that has to list each name the rule is about: one it does not list is a violation, in the file that has the name. In the place of `allow`.",
+                    "anyOf": [
+                      {
+                        "$ref": "#/$defs/Use"
+                      },
+                      {
+                        "$ref": "#/$defs/Include"
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "file": {
+                            "description": "The path of that file from the root of the repository, with the captures of the node and of `files`, and no wildcard. One that is not there, or that does not parse, lists nothing.",
+                            "type": "string"
+                          },
+                          "subject": {
+                            "description": "Which names of that file are the list, as the `subject` of an entry.",
+                            "type": "string",
+                            "enum": [
+                              "members",
+                              "calls",
+                              "keywords",
+                              "attributes",
+                              "cfg",
+                              "modules",
+                              "implementations",
+                              "macroNames"
+                            ]
+                          },
+                          "in": {
+                            "description": "What holds the name, by its own name: the declaration of a member, the trait of one of the `implementations`, or the macro of one of the `macroNames`.",
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "anyOf": [
+                                  {
+                                    "$ref": "#/$defs/Include"
+                                  },
+                                  {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string"
+                                    }
+                                  }
+                                ]
+                              }
+                            ]
+                          }
+                        },
+                        "required": [
+                          "file",
+                          "subject"
+                        ],
+                        "additionalProperties": false
+                      }
+                    ]
+                  },
                   "probe": {
                     "anyOf": [
                       {
@@ -617,7 +680,7 @@
                     "type": "string"
                   },
                   "files": {
-                    "description": "On a folder: which files below it the entry is about, as globs from the folder. Left out, every file beneath it. A `{capture}` may be a part of a name, as in `{port}_repository.rs`, and never crosses a `/`. `**/` is any number of folders, none included. The first glob of the list that matches gives the captures. Only source files are judged.",
+                    "description": "On a folder: which files below it the entry is about, as globs from the folder. Left out, every file beneath it. A `{capture}` may be a part of a name, as in `{port}_repository.rs`, and never crosses a `/`. `**/` is any number of folders, none included. `db/**` is what is beneath `db/`, and not `db.rs`. The first glob of the list that matches gives the captures. Only source files are judged.",
                     "anyOf": [
                       {
                         "type": "string"
@@ -976,7 +1039,7 @@
                     "type": "string"
                   },
                   "files": {
-                    "description": "On a folder: which files below it the entry is about, as globs from the folder. Left out, every file beneath it. A `{capture}` may be a part of a name, as in `{port}_repository.rs`, and never crosses a `/`. `**/` is any number of folders, none included. The first glob of the list that matches gives the captures. Only source files are judged.",
+                    "description": "On a folder: which files below it the entry is about, as globs from the folder. Left out, every file beneath it. A `{capture}` may be a part of a name, as in `{port}_repository.rs`, and never crosses a `/`. `**/` is any number of folders, none included. `db/**` is what is beneath `db/`, and not `db.rs`. The first glob of the list that matches gives the captures. Only source files are judged.",
                     "anyOf": [
                       {
                         "type": "string"
@@ -1069,7 +1132,7 @@
                         "type": "string"
                       },
                       "files": {
-                        "description": "On a folder: which files below it the entry is about, as globs from the folder. Left out, every file beneath it. A `{capture}` may be a part of a name, as in `{port}_repository.rs`, and never crosses a `/`. `**/` is any number of folders, none included. The first glob of the list that matches gives the captures. Only source files are judged.",
+                        "description": "On a folder: which files below it the entry is about, as globs from the folder. Left out, every file beneath it. A `{capture}` may be a part of a name, as in `{port}_repository.rs`, and never crosses a `/`. `**/` is any number of folders, none included. `db/**` is what is beneath `db/`, and not `db.rs`. The first glob of the list that matches gives the captures. Only source files are judged.",
                         "anyOf": [
                           {
                             "type": "string"
@@ -1782,7 +1845,7 @@
                             "type": "string"
                           },
                           "files": {
-                            "description": "On a folder: which files below it the entry is about, as globs from the folder. Left out, every file beneath it. A `{capture}` may be a part of a name, as in `{port}_repository.rs`, and never crosses a `/`. `**/` is any number of folders, none included. The first glob of the list that matches gives the captures. Only source files are judged.",
+                            "description": "On a folder: which files below it the entry is about, as globs from the folder. Left out, every file beneath it. A `{capture}` may be a part of a name, as in `{port}_repository.rs`, and never crosses a `/`. `**/` is any number of folders, none included. `db/**` is what is beneath `db/`, and not `db.rs`. The first glob of the list that matches gives the captures. Only source files are judged.",
                             "anyOf": [
                               {
                                 "type": "string"
@@ -1824,7 +1887,7 @@
                             ]
                           },
                           "subject": {
-                            "description": "What the rule judges the names of. `members`: what a type declares. `calls`: what is called. `keywords`: `unsafe` and `async`, where they are written. `attributes`: each attribute by its path, such as `tracing::instrument`, and a doc comment as `doc`. `cfg`: each predicate that a `cfg` names, such as `target_os` or `feature`, through `not`, `all` and `any`. `modules`: each module that a file declares. Refused for a language that does not have it: Rust alone has the last four.",
+                            "description": "What the rule judges the names of. `members`: what a type declares. `calls`: what is called. `keywords`: `unsafe` and `async`, where they are written. `attributes`: each attribute by its path, such as `tracing::instrument`, and a doc comment as `doc`. `cfg`: each predicate that a `cfg` names, such as `target_os` or `feature`, through `not`, `all` and `any`. `modules`: each module that a file declares. `implementations`: each type that a trait is implemented for, `in` the trait. `macroNames`: each name in a macro called at the top level of the file, `in` the macro. Refused for a language that does not have it: Rust alone has the last six.",
                             "type": "string",
                             "enum": [
                               "members",
@@ -1832,7 +1895,9 @@
                               "keywords",
                               "attributes",
                               "cfg",
-                              "modules"
+                              "modules",
+                              "implementations",
+                              "macroNames"
                             ]
                           },
                           "kinds": {
@@ -1875,6 +1940,7 @@
                             "type": "boolean"
                           },
                           "in": {
+                            "description": "What holds the name, by its own name: the declaration of a member, the trait of one of the `implementations`, or the macro of one of the `macroNames`.",
                             "anyOf": [
                               {
                                 "type": "string"
@@ -1979,6 +2045,66 @@
                               }
                             ]
                           },
+                          "listedIn": {
+                            "description": "Another file that has to list each name the rule is about: one it does not list is a violation, in the file that has the name. In the place of `allow`.",
+                            "anyOf": [
+                              {
+                                "$ref": "#/$defs/Use"
+                              },
+                              {
+                                "$ref": "#/$defs/Include"
+                              },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "file": {
+                                    "description": "The path of that file from the root of the repository, with the captures of the node and of `files`, and no wildcard. One that is not there, or that does not parse, lists nothing.",
+                                    "type": "string"
+                                  },
+                                  "subject": {
+                                    "description": "Which names of that file are the list, as the `subject` of an entry.",
+                                    "type": "string",
+                                    "enum": [
+                                      "members",
+                                      "calls",
+                                      "keywords",
+                                      "attributes",
+                                      "cfg",
+                                      "modules",
+                                      "implementations",
+                                      "macroNames"
+                                    ]
+                                  },
+                                  "in": {
+                                    "description": "What holds the name, by its own name: the declaration of a member, the trait of one of the `implementations`, or the macro of one of the `macroNames`.",
+                                    "anyOf": [
+                                      {
+                                        "type": "string"
+                                      },
+                                      {
+                                        "anyOf": [
+                                          {
+                                            "$ref": "#/$defs/Include"
+                                          },
+                                          {
+                                            "type": "array",
+                                            "items": {
+                                              "type": "string"
+                                            }
+                                          }
+                                        ]
+                                      }
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "file",
+                                  "subject"
+                                ],
+                                "additionalProperties": false
+                              }
+                            ]
+                          },
                           "probe": {
                             "anyOf": [
                               {
@@ -2044,7 +2170,7 @@
                             "type": "string"
                           },
                           "files": {
-                            "description": "On a folder: which files below it the entry is about, as globs from the folder. Left out, every file beneath it. A `{capture}` may be a part of a name, as in `{port}_repository.rs`, and never crosses a `/`. `**/` is any number of folders, none included. The first glob of the list that matches gives the captures. Only source files are judged.",
+                            "description": "On a folder: which files below it the entry is about, as globs from the folder. Left out, every file beneath it. A `{capture}` may be a part of a name, as in `{port}_repository.rs`, and never crosses a `/`. `**/` is any number of folders, none included. `db/**` is what is beneath `db/`, and not `db.rs`. The first glob of the list that matches gives the captures. Only source files are judged.",
                             "anyOf": [
                               {
                                 "type": "string"
@@ -2403,7 +2529,7 @@
                             "type": "string"
                           },
                           "files": {
-                            "description": "On a folder: which files below it the entry is about, as globs from the folder. Left out, every file beneath it. A `{capture}` may be a part of a name, as in `{port}_repository.rs`, and never crosses a `/`. `**/` is any number of folders, none included. The first glob of the list that matches gives the captures. Only source files are judged.",
+                            "description": "On a folder: which files below it the entry is about, as globs from the folder. Left out, every file beneath it. A `{capture}` may be a part of a name, as in `{port}_repository.rs`, and never crosses a `/`. `**/` is any number of folders, none included. `db/**` is what is beneath `db/`, and not `db.rs`. The first glob of the list that matches gives the captures. Only source files are judged.",
                             "anyOf": [
                               {
                                 "type": "string"
@@ -2496,7 +2622,7 @@
                                 "type": "string"
                               },
                               "files": {
-                                "description": "On a folder: which files below it the entry is about, as globs from the folder. Left out, every file beneath it. A `{capture}` may be a part of a name, as in `{port}_repository.rs`, and never crosses a `/`. `**/` is any number of folders, none included. The first glob of the list that matches gives the captures. Only source files are judged.",
+                                "description": "On a folder: which files below it the entry is about, as globs from the folder. Left out, every file beneath it. A `{capture}` may be a part of a name, as in `{port}_repository.rs`, and never crosses a `/`. `**/` is any number of folders, none included. `db/**` is what is beneath `db/`, and not `db.rs`. The first glob of the list that matches gives the captures. Only source files are judged.",
                                 "anyOf": [
                                   {
                                     "type": "string"

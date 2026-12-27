@@ -25,6 +25,7 @@ use goodbones_core::kernel::violation::Violation;
 use goodbones_core::modules::manifest::domain::rules::{
     ExportRule, ImportRule, MemberRule, StructureConfig, SurfaceRule,
 };
+use goodbones_core::modules::policy::domain::evaluate::structure::{Read, Texts};
 use goodbones_core::modules::policy::domain::exports::{
     CompiledExportRule, compile_export_rules, export_rules_failing_their_probe,
 };
@@ -226,7 +227,7 @@ fn evaluate_case(dir: &Path) -> Value {
             &file_system,
             &resolver,
             file,
-            &|_| std::rc::Rc::default(),
+            &Texts::new(&|_| std::rc::Rc::default(), &|_| Read::default()),
             || facts_of(file, facts),
         );
         violations.extend(findings.violations);

@@ -15,7 +15,7 @@ use goodbones_core::kernel::text_regex::TextRegex;
 use goodbones_core::kernel::violation::Violation;
 use goodbones_core::modules::manifest::infrastructure::yaml::parse_yaml;
 use goodbones_core::modules::policy::domain::coverage::vacant_entries_of;
-use goodbones_core::modules::policy::domain::evaluate::structure::Texts;
+use goodbones_core::modules::policy::domain::evaluate::structure::{Read, Texts};
 use goodbones_core::modules::policy::load::{LoadPolicyInput, LoadedPolicy, load_policy};
 use goodbones_core::modules::policy::use_cases::collect_findings::CollectOptions;
 use goodbones_core::modules::policy::use_cases::evaluate_tree::evaluate_tree_use_case;
@@ -288,7 +288,7 @@ fn a_text_that_many_files_ask_for_is_searched_once() {
         reads.set(reads.get() + 1);
         "because".into()
     };
-    let texts = Texts::new(&text_of);
+    let texts = Texts::new(&text_of, &|_| Read::default());
     let one = TextRegex::new("because", "").unwrap();
     let other = TextRegex::new("Because", "").unwrap();
     for _ in 0..3 {

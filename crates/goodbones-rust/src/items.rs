@@ -1,8 +1,11 @@
 //! Every top-level item of a file, whoever may name it (ADR 7). What a file exports is some of them.
 
-use goodbones_core::kernel::facts::{ItemKind, ItemSite, ItemVisibility};
+use std::collections::HashSet;
+
+use goodbones_core::kernel::facts::{ItemKind, ItemSite, ItemVisibility, MemberSubject, Site};
+use proc_macro2::{Span, TokenStream, TokenTree};
 use syn::spanned::Spanned;
-use syn::{Item, Type, Visibility};
+use syn::{Item, ItemImpl, Type, Visibility};
 
 use crate::kernel::{LineTable, Position};
 use crate::scope::use_leaves;
@@ -61,6 +64,66 @@ fn type_name(of: &Type) -> Option<String> {
         Type::Group(one) => type_name(&one.elem),
         _ => None,
     }
+}
+
+/// What an `impl` of a trait says: the type, held by the name of the trait. A type that has no name,
+/// a tuple for one, goes by `_`, or an `impl` for it would pass unseen. `impl !Trait for X` is one too.
+pub(crate) fn implementation_of(item: &ItemImpl, test: bool) -> Option<(Site, Span)> {
+    let (_, path, _) = item.trait_.as_ref()?;
+    let site = Site {
+        subject: MemberSubject::Implementations,
+        name: type_name(&item.self_ty).unwrap_or_else(|| NAMELESS.to_owned()),
+        in_: path.segments.last().map(|one| name_of(&one.ident)),
+        declares: None,
+        kind: None,
+        test,
+    };
+    Some((site, item.impl_token.span))
+}
+
+/// Each identifier among tokens, however deep, once, in source order.
+fn names_among(tokens: TokenStream, seen: &mut HashSet<String>, out: &mut Vec<(String, Span)>) {
+    for token in tokens {
+        match token {
+            TokenTree::Group(group) => names_among(group.stream(), seen, out),
+            TokenTree::Ident(ident) => {
+                let name = name_of(&ident);
+                if seen.insert(name.clone()) {
+                    out.push((name, ident.span()));
+                }
+            }
+            TokenTree::Punct(_) | TokenTree::Literal(_) => {}
+        }
+    }
+}
+
+/// The names that each macro called at the top level of a file is handed, held by the name of the
+/// macro. A `macro_rules!` is handed a pattern and calls nothing.
+pub(crate) fn macro_names(items: &[Item]) -> Vec<(Site, Span)> {
+    let mut out = Vec::new();
+    for item in items {
+        let Item::Macro(called) = item else { continue };
+        if called.ident.is_some() {
+            continue;
+        }
+        let holder = called.mac.path.segments.last();
+        let holder = holder.map(|one| name_of(&one.ident));
+        let test = is_cfg_test(&called.attrs);
+        let mut names = Vec::new();
+        names_among(called.mac.tokens.clone(), &mut HashSet::new(), &mut names);
+        out.extend(names.into_iter().map(|(name, span)| {
+            let site = Site {
+                subject: MemberSubject::MacroNames,
+                name,
+                in_: holder.clone(),
+                declares: None,
+                kind: None,
+                test,
+            };
+            (site, span)
+        }));
+    }
+    out
 }
 
 /// The items one statement makes: one, but a `use` is one for each name it binds.

@@ -609,6 +609,47 @@ fn a_required_file_that_changes_redraws() {
     );
 }
 
+/// The list is outside the roots: only a rule reads it.
+#[test]
+fn a_list_that_changes_redraws() {
+    let tree = json!({ "src/": {
+        "layout": "open",
+        "members": [{
+            "message": "Lost.", "files": "used.ts", "subject": "members",
+            "listedIn": { "file": "lists/names.ts", "subject": "members" },
+        }],
+    } });
+    let dir = repository(&manifest(&json!({
+        "tree": tree,
+        "resolve": {
+            "scopes": [{ "files": "", "language": "typescript", "options": { "tsconfig": "tsconfig.json" } }],
+            "unresolved": "off",
+        },
+    })));
+    write(
+        dir.path(),
+        "src/used.ts",
+        "export type A = { save(): void };\n",
+    );
+    write(
+        dir.path(),
+        "lists/names.ts",
+        "export type B = { save(): void };\n",
+    );
+    let serving = Serving::over(dir, &["--no-nudge"]);
+    let is_lost = || {
+        serving
+            .document("atlas")
+            .to_string()
+            .contains("does not list it")
+    };
+    assert!(!is_lost());
+    let mut feed = serving.feed();
+    serving.write("lists/names.ts", "export type B = { load(): void };\n");
+    feed.hears("lists/names.ts");
+    assert!(is_lost());
+}
+
 #[test]
 fn a_crate_outside_the_roots_redraws() {
     let dir = tempfile::tempdir().unwrap();

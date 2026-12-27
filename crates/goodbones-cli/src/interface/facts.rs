@@ -72,12 +72,25 @@ fn items_and_tests(items: &[ItemSite], sites: &[Site]) -> Vec<String> {
     ] {
         out.extend(list(subject.as_str(), &|one| one.subject == subject, &word));
     }
+    let of_holder = |one: &Site| {
+        let holder = one.in_.as_deref().unwrap_or("nothing");
+        format!("    {}  (in {holder}{})", one.name, in_test(one.test))
+    };
+    for subject in [MemberSubject::Implementations, MemberSubject::MacroNames] {
+        out.extend(list(
+            subject.as_str(),
+            &|one| one.subject == subject,
+            &of_holder,
+        ));
+    }
     let is_name = |one: &&Site| match one.subject {
         MemberSubject::Members | MemberSubject::Calls => true,
         MemberSubject::Keywords
         | MemberSubject::Attributes
         | MemberSubject::Cfg
-        | MemberSubject::Modules => false,
+        | MemberSubject::Modules
+        | MemberSubject::Implementations
+        | MemberSubject::MacroNames => false,
     };
     out.extend(list("in test code", &is_name, &|one| {
         let holder = one

@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::rc::Rc;
 
 use goodbones_core::kernel::violation::Violation;
-use goodbones_core::modules::policy::domain::evaluate::structure::Texts;
+use goodbones_core::modules::policy::domain::evaluate::structure::{Read, Texts};
 use goodbones_core::modules::policy::load::LoadedPolicy;
 
 use crate::kernel::stamps::sorted_unique;
@@ -65,7 +65,11 @@ pub fn evaluate_campaigns_use_case<'r>(
     let no_reports = NoReports;
     let reports: &dyn ReportSource = family.reports.as_deref().unwrap_or(&no_reports);
 
-    let texts = Texts::new(readers.as_is_of);
+    let list = |file: &str| Read {
+        facts: (readers.facts_of)(file),
+        unparsed: (readers.is_unparsed)(file),
+    };
+    let texts = Texts::new(readers.as_is_of, &list);
     let mut out = Vec::new();
     for rule in &family.campaign_rules {
         let parses = needs_syntax(&rule.detectors());
@@ -147,7 +151,7 @@ pub fn evaluate_campaigns_use_case<'r>(
         evaluation.required = required.into_inner();
         out.push(evaluation);
     }
-    hold(policy, family, files, readers, &mut out);
+    hold(policy, family, files, (readers, &texts), &mut out);
     Ok(out)
 }
 
@@ -156,12 +160,12 @@ pub fn evaluate_campaigns_use_case<'r>(
 ///
 /// Every file of the policy's walk that is unparsed holds every campaign that needs a parse, in its
 /// scope or not. What an import leads to may be decided in another file, and which one is the
-/// pack's to know.
+/// pack's to know. So does a file that has to list the names of a sector, which no walk need take in.
 fn hold(
     policy: &LoadedPolicy<'_>,
     family: &CampaignPolicy,
     files: SeenFiles<'_>,
-    readers: &Readers<'_>,
+    (readers, texts): (&Readers<'_>, &Texts<'_>),
     evaluations: &mut [CampaignEvaluation<'_>],
 ) {
     if !evaluations.iter().any(|one| one.rule.reads_a_parse()) {
@@ -180,9 +184,12 @@ fn hold(
             .collect();
         let missed = missed_of(&family.ledgers, policy.now, evaluation, &unsure);
         let own = seen.iter().filter(|file| (readers.is_unparsed)(file));
+        let asked = evaluation.required.keys();
+        let lists = asked.filter(|file| texts.is_unparsed_list(file));
         let unparsed = walked
             .iter()
             .chain(own)
+            .chain(lists)
             .chain(missed.iter().map(|one| &one.file));
         evaluation.unparsed = sorted_unique(unparsed.cloned());
         evaluation.missed = missed;

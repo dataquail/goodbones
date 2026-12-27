@@ -9,7 +9,7 @@ use crate::kernel::errors::ConfigInvalid;
 use crate::kernel::facts::SourceFacts;
 use crate::kernel::paths;
 use crate::modules::policy::domain::collect::{CollectOptions, TreeRules, collect_findings};
-use crate::modules::policy::domain::evaluate::structure::Texts;
+use crate::modules::policy::domain::evaluate::structure::{Read, Texts};
 use crate::modules::policy::domain::findings::Findings;
 use crate::modules::policy::domain::ids::once_for_each_id;
 use crate::modules::policy::load::{KindRefusal, LoadedPolicy, kind_refusal_sentence};
@@ -213,7 +213,10 @@ pub fn evaluate_tree_through(
         TreeRules::of(policy),
         file_system,
         &files,
-        &Texts::new(&|file| facts.text_of(file)),
+        &Texts::new(&|file| facts.text_of(file), &|file| Read {
+            facts: facts.facts_of(file),
+            unparsed: facts.is_unparsed(file),
+        }),
         |file| facts.facts_of(file),
         options,
     );

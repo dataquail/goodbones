@@ -92,6 +92,8 @@ These files are reported although a target may compile them:
   is followed;
 - one that a file declares which is a module and the root of a target too: it has two folders for its children, and
   only one is followed;
+- the root of a target that has a `name` and no `path`, in a package of edition 2015, where Cargo finds it in one of
+  the places that only that edition has, such as `src/z.rs` ([#393](https://github.com/dataquail/goodbones/issues/393)). Write its `path`;
 - one whose declaring file is not under the roots you check.
 
 No other language has build targets. A rule with `buildTargets` is refused where no scope is of one that does, and

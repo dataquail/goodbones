@@ -41,7 +41,7 @@ use crate::syntax::{
     name_of,
 };
 use crate::words::{
-    Applies, MatchesBody, async_among, attributes_among, expansions, modules_among, unsafe_among,
+    Applies, MatchesBody, Modules, async_among, attributes_among, expansions, unsafe_among,
 };
 
 /// A crate-absolute path: the crate it starts at and the segments after the crate root.
@@ -1409,14 +1409,22 @@ impl Reader<'_, '_> {
 
     /// Each attribute and each `mod` among tokens that are no syntax tree. Their `unsafe`s are among the tokens' own.
     fn written_tokens(&mut self, tokens: &proc_macro2::TokenStream) {
+        self.written_attributes(tokens);
+        let mut modules = Modules::default();
+        modules.among(tokens, false);
+        self.modules(modules);
+    }
+
+    fn written_attributes(&mut self, tokens: &proc_macro2::TokenStream) {
         let mut found = Vec::new();
         attributes_among(tokens, &mut found);
         for (kind, applies) in found {
             self.applied_names(&applies, kind);
         }
-        let mut modules = Vec::new();
-        modules_among(tokens, false, &mut modules);
-        for one in modules {
+    }
+
+    fn modules(&mut self, modules: Modules) {
+        for one in modules.found {
             let subject = MemberSubject::Modules;
             self.word(
                 subject,
@@ -2180,7 +2188,14 @@ impl<'ast> Visit<'ast> for Reader<'_, '_> {
                 self.visit_expr(guard);
             }
         } else {
-            self.written_tokens(&mac.tokens);
+            if name == "cfg_select" && is_of_std {
+                self.written_attributes(&mac.tokens);
+                let mut modules = Modules::default();
+                modules.selected(&mac.tokens, false);
+                self.modules(modules);
+            } else {
+                self.written_tokens(&mac.tokens);
+            }
             self.limit(
                 format!(
                     "the body of `{name}!` does not parse as comma-separated expressions, so the paths in it are not read"

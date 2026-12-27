@@ -234,13 +234,19 @@ tree:
               message: "[uses] A module's source may name what its tier's rules allow."
               deny:
                 - match: "crates/modules/{module}/domain/src/*/root_ops.rs"
-                  except:
+                  except: &may-change-a-root
                     - "crates/modules/*/domain/src/**"
                     - "crates/modules/*/application/src/commands/*/handler.rs"
                     - "crates/modules/*/infrastructure/src/repositories/*/repository_fake.rs"
                     - *test-files
                   id: root-ops-only-from-command-handlers
-                  message: "Root ops change an aggregate; only a command handler (and the repository fake) calls them."
+                  message: &root-ops "Root ops change an aggregate; only a command handler (and the repository fake) calls them."
+                # By its name too, which a `pub use inner as root_ops;` gives to what is in another file.
+                - match: "crates/modules/{module}/domain/src/**"
+                  symbols: ["**::root_ops"]
+                  except: *may-change-a-root
+                  id: root-ops-only-from-command-handlers
+                  message: *root-ops
                 - match:
                     # `/**/` needs a folder between, so a file directly in `src/` has a pattern of its own (#299).
                     - "crates/modules/{module}/domain/src/*_entity_ops.rs"
@@ -251,7 +257,12 @@ tree:
                     - "crates/modules/{module}/domain/src/**/*_value_object_ops.rs"
                   except: ["crates/modules/*/domain/src/**", *test-files]
                   id: constituent-ops-are-domain-private
-                  message: "A constituent's ops are the domain's own; outside it, go through the root."
+                  message: &constituent-ops "A constituent's ops are the domain's own; outside it, go through the root."
+                - match: "crates/modules/{module}/domain/src/**"
+                  symbols: ["**::*_entity_ops", "**::*_aggregate_ops", "**::*_value_object_ops"]
+                  except: ["crates/modules/*/domain/src/**", *test-files]
+                  id: constituent-ops-are-domain-private
+                  message: *constituent-ops
                 - match:
                     - "crates/platform-infra/src/*_live.rs"
                     - "crates/platform-infra/src/**/*_live.rs"

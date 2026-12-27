@@ -819,6 +819,33 @@ const MODULES: &[(&str, &[&str])] = &[
     ("macro_rules! m { (mod b;) => { mod a {} } }", &["a inline"]),
     ("macro_rules! m { ($a:ident) => { mod $a {} } }", &[]),
     (
+        "macro_rules! m { ($b:tt) => { #[cfg(test)] mod a $b mod c $b } }",
+        &["a inline test", "c inline"],
+    ),
+    ("m! { #[b(mod a {})] struct S; }", &[]),
+    // One that a macro of its own takes for an arm says nothing of test.
+    ("m! { test => { mod a {} } }", &["a inline"]),
+    (
+        "m! { cfg_select! { test => { mod a; } } mod b; }",
+        &["a file test", "b file"],
+    ),
+    (
+        "cfg_select! { not(test) => {} _ => { mod a; } }",
+        &["a file test"],
+    ),
+    (
+        "cfg_select! { not(any(test, unix)) => {} _ => { mod a; } }",
+        &["a file"],
+    ),
+    (
+        "cfg_select! { unix => f(1, 2), test => { mod a; } }",
+        &["a file test"],
+    ),
+    (
+        "m! { mod a { #![b] #![cfg(test)] mod c; } mod d { mod e; #[cfg(test)] fn f() {} } }",
+        &["a inline test", "c file test", "d inline", "e file"],
+    ),
+    (
         "m! { mod a; pub mod r#type { mod b {} } }",
         &["a file", "type inline", "b inline"],
     ),

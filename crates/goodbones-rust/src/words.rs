@@ -6,7 +6,10 @@ use proc_macro2::{Delimiter, LineColumn, Span, TokenStream, TokenTree};
 use syn::parse::{Parse, ParseStream};
 use syn::{Expr, Meta, Pat, Token};
 
-use crate::syntax::{Again, Predicate, arguments, gates_to_test, name_of, needs_test, never_holds};
+use crate::syntax::{
+    Again, Predicate, arguments, gates_to_test, holds_without_test, name_of, needs_test,
+    never_holds,
+};
 
 /// Where each `unsafe` stands among tokens. `r#unsafe` is a name.
 pub(crate) fn unsafe_among(tokens: &TokenStream, out: &mut Vec<Span>) {
@@ -271,23 +274,14 @@ pub(crate) fn attributes_among(tokens: &TokenStream, out: &mut Vec<(SiteKind, Ap
             rest = beyond;
             continue;
         }
+        if let Some((kind, written, beyond)) = attribute(token, after) {
+            let mut applies = Applies::default();
+            applies.tokens(&written, false);
+            out.push((kind, applies));
+            rest = beyond;
+            continue;
+        }
         match token {
-            TokenTree::Punct(one) if one.as_char() == '#' => {
-                let (kind, held) = match after.split_first() {
-                    Some((TokenTree::Punct(one), held)) if one.as_char() == '!' => {
-                        (SiteKind::Inner, held)
-                    }
-                    _ => (SiteKind::Outer, after),
-                };
-                if let Some((TokenTree::Group(group), beyond)) = held.split_first()
-                    && group.delimiter() == Delimiter::Bracket
-                {
-                    let mut applies = Applies::default();
-                    applies.tokens(&group.stream(), false);
-                    out.push((kind, applies));
-                    rest = beyond;
-                }
-            }
             TokenTree::Group(group) => attributes_among(&group.stream(), out),
             TokenTree::Ident(_) | TokenTree::Punct(_) | TokenTree::Literal(_) => {}
         }
@@ -303,86 +297,183 @@ pub(crate) struct Module {
     pub test: bool,
 }
 
-/// Each `mod x;` and `mod x { … }` among tokens, but in the pattern of a macro. One is under test by a
-/// `#[cfg(test)]` before it or around it, or in the arm of a `cfg_select!` that asks for test.
-pub(crate) fn modules_among(tokens: &TokenStream, test: bool, out: &mut Vec<Module>) {
-    let tokens: Vec<TokenTree> = tokens.clone().into_iter().collect();
-    let mut rest = tokens.as_slice();
-    // What stands since the last item or arm ended, and whether an attribute there asks for test.
-    let mut before: Vec<TokenTree> = Vec::new();
-    let mut gated = false;
-    while let Some((token, after)) = rest.split_first() {
-        rest = after;
-        if let Some((bodies, beyond)) = definition(token, after) {
-            for body in bodies {
-                modules_among(&body, test || gated, out);
-            }
-            (rest, gated) = (beyond, false);
-            before.clear();
-            continue;
+/// What reads each `mod x;` and `mod x { … }` among tokens, but in the pattern of a macro. One is under
+/// test by a `#[cfg(test)]` before it or around it, or by the arm of a `cfg_select!` that it is in.
+#[derive(Default)]
+pub(crate) struct Modules {
+    pub found: Vec<Module>,
+    /// How many tokens were looked at, each as often as it was.
+    #[cfg(test)]
+    looked_at: usize,
+}
+
+impl Modules {
+    pub(crate) fn among(&mut self, tokens: &TokenStream, test: bool) {
+        let tokens: Vec<TokenTree> = tokens.clone().into_iter().collect();
+        self.among_all(&tokens, test);
+    }
+
+    fn among_all(&mut self, tokens: &[TokenTree], test: bool) {
+        #[cfg(test)]
+        {
+            self.looked_at += tokens.len();
         }
-        match token {
-            TokenTree::Punct(one) if one.as_char() == '#' => {
-                if let Some(TokenTree::Group(group)) = after.first()
-                    && group.delimiter() == Delimiter::Bracket
-                {
-                    gated |=
-                        syn::parse2::<Meta>(group.stream()).is_ok_and(|one| gates_to_test(&one));
+        let mut rest = tokens;
+        // Whether an attribute since the last item ended asks for test.
+        let mut gated = false;
+        while let Some((token, after)) = rest.split_first() {
+            rest = after;
+            if let Some((bodies, beyond)) = definition(token, after) {
+                for body in bodies {
+                    self.among(&body, test || gated);
                 }
-            }
-            TokenTree::Punct(one) if one.as_char() == ';' => {
-                gated = false;
-                before.clear();
+                (rest, gated) = (beyond, false);
                 continue;
             }
-            TokenTree::Ident(word) if word == "mod" => {
-                if let [TokenTree::Ident(name), held, ..] = after
-                    && let Some(kind) = module_kind(held)
-                {
-                    out.push(Module {
-                        name: name_of(name),
-                        kind,
-                        span: name.span(),
-                        test: test || gated,
-                    });
-                }
+            if let Some((_, meta, beyond)) = attribute(token, after) {
+                gated |= asks_test(&meta);
+                rest = beyond;
+                continue;
             }
-            TokenTree::Group(group) => {
-                let in_test = test || gated || arm_asks_test(&before);
-                modules_among(&group.stream(), in_test, out);
-                if group.delimiter() == Delimiter::Brace {
-                    gated = false;
-                    before.clear();
-                    continue;
+            match token {
+                TokenTree::Punct(one) if one.as_char() == ';' => gated = false,
+                TokenTree::Ident(word) if word == "mod" => {
+                    if let [TokenTree::Ident(name), held, ..] = after
+                        && let Some(kind) = module_kind(held)
+                    {
+                        if let TokenTree::Group(body) = held {
+                            let body: Vec<TokenTree> = body.stream().into_iter().collect();
+                            #[cfg(test)]
+                            {
+                                self.looked_at += body.len();
+                            }
+                            gated |= opens_under_test(&body);
+                        }
+                        self.found.push(Module {
+                            name: name_of(name),
+                            kind,
+                            span: name.span(),
+                            test: test || gated,
+                        });
+                        // What follows a `$body` is another item.
+                        gated &= !is_dollar(held);
+                    }
                 }
+                TokenTree::Ident(word) if word == "cfg_select" => {
+                    if let [TokenTree::Punct(one), TokenTree::Group(arms), beyond @ ..] = after
+                        && one.as_char() == '!'
+                    {
+                        self.selected(&arms.stream(), test || gated);
+                        gated &= arms.delimiter() != Delimiter::Brace;
+                        rest = beyond;
+                    }
+                }
+                TokenTree::Group(group) => {
+                    self.among(&group.stream(), test || gated);
+                    gated &= group.delimiter() != Delimiter::Brace;
+                }
+                TokenTree::Ident(_) | TokenTree::Punct(_) | TokenTree::Literal(_) => {}
             }
-            TokenTree::Ident(_) | TokenTree::Punct(_) | TokenTree::Literal(_) => {}
         }
-        before.push(token.clone());
+    }
+
+    /// The arms of a `cfg_select!`. Only a `{ … }` holds items: what is in another arm is read as code.
+    pub(crate) fn selected(&mut self, arms: &TokenStream, test: bool) {
+        let arms: Vec<TokenTree> = arms.clone().into_iter().collect();
+        #[cfg(test)]
+        {
+            self.looked_at += arms.len();
+        }
+        let is_comma =
+            |one: &TokenTree| matches!(one, TokenTree::Punct(one) if one.as_char() == ',');
+        // An arm is met where none before it holds, so after `not(test)` each is under test.
+        let mut after_not_test = test;
+        let mut rest = arms.as_slice();
+        while !rest.is_empty() {
+            let arrow = rest.windows(2).position(|two| {
+                matches!(two, [TokenTree::Punct(one), TokenTree::Punct(two)]
+                    if one.as_char() == '=' && two.as_char() == '>')
+            });
+            let Some(arrow) = arrow else {
+                self.among_all(rest, test);
+                return;
+            };
+            let (asked, selected) = rest.split_at(arrow);
+            #[cfg(test)]
+            {
+                self.looked_at += asked.len();
+            }
+            let selected = selected.get(2..).unwrap_or_default();
+            if let Some((TokenTree::Group(items), beyond)) = selected.split_first()
+                && items.delimiter() == Delimiter::Brace
+            {
+                let asked: TokenStream = asked.iter().cloned().collect();
+                self.among(&items.stream(), after_not_test || needs_test(&asked));
+                after_not_test |= holds_without_test(&asked);
+                let is_parted = beyond.first().is_some_and(is_comma);
+                rest = beyond.get(usize::from(is_parted)..).unwrap_or_default();
+            } else {
+                let end = selected.iter().position(is_comma);
+                let (arm, beyond) = selected.split_at(end.unwrap_or(selected.len()));
+                self.among_all(arm, test);
+                rest = beyond.get(1..).unwrap_or_default();
+            }
+        }
     }
 }
 
+fn is_dollar(token: &TokenTree) -> bool {
+    matches!(token, TokenTree::Punct(one) if one.as_char() == '$')
+}
+
+/// The attribute that a token begins: its kind, what is between its brackets, and what follows it.
+fn attribute<'t>(
+    token: &TokenTree,
+    after: &'t [TokenTree],
+) -> Option<(SiteKind, TokenStream, &'t [TokenTree])> {
+    if !matches!(token, TokenTree::Punct(one) if one.as_char() == '#') {
+        return None;
+    }
+    let (kind, held) = match after.split_first() {
+        Some((TokenTree::Punct(one), held)) if one.as_char() == '!' => (SiteKind::Inner, held),
+        _ => (SiteKind::Outer, after),
+    };
+    match held.split_first() {
+        Some((TokenTree::Group(group), beyond)) if group.delimiter() == Delimiter::Bracket => {
+            Some((kind, group.stream(), beyond))
+        }
+        _ => None,
+    }
+}
+
+/// Whether the body of a module begins with a `#![cfg(test)]`, after other such attributes or none.
+fn opens_under_test(body: &[TokenTree]) -> bool {
+    let mut rest = body;
+    while let Some((token, after)) = rest.split_first()
+        && let Some((SiteKind::Inner, meta, beyond)) = attribute(token, after)
+    {
+        if asks_test(&meta) {
+            return true;
+        }
+        rest = beyond;
+    }
+    false
+}
+
+fn asks_test(attribute: &TokenStream) -> bool {
+    syn::parse2::<Meta>(attribute.clone()).is_ok_and(|one| gates_to_test(&one))
+}
+
+/// The kind of a module by what follows its name. A `$body` that a macro is handed is its braces.
 fn module_kind(held: &TokenTree) -> Option<SiteKind> {
     match held {
         TokenTree::Punct(one) if one.as_char() == ';' => Some(SiteKind::File),
+        TokenTree::Punct(one) if one.as_char() == '$' => Some(SiteKind::Inline),
         TokenTree::Group(group) if group.delimiter() == Delimiter::Brace => Some(SiteKind::Inline),
         TokenTree::Punct(_) | TokenTree::Group(_) | TokenTree::Ident(_) | TokenTree::Literal(_) => {
             None
         }
     }
-}
-
-/// Whether the tokens are `test =>`, or another predicate that holds only when `test` does.
-fn arm_asks_test(before: &[TokenTree]) -> bool {
-    let [asked @ .., TokenTree::Punct(one), TokenTree::Punct(two)] = before else {
-        return false;
-    };
-    let is_arrow = one.as_char() == '=' && two.as_char() == '>';
-    let asked = match asked {
-        [TokenTree::Punct(one), asked @ ..] if one.as_char() == ',' => asked,
-        asked => asked,
-    };
-    is_arrow && needs_test(&asked.iter().cloned().collect())
 }
 
 /// The arguments of `matches!`: a value, a pattern and what else has to hold.
@@ -427,5 +518,35 @@ mod tests {
             }
         }
         assert_eq!(found, [(3, 4), (4, 14)]);
+    }
+
+    /// Counted, not timed: each token is looked at as often however many there are.
+    #[test]
+    fn the_modules_among_tokens_cost_what_the_tokens_do() {
+        for (one, is_of_cfg_select) in [
+            ("\"k\" => (\"a\", \"b\"), ", false),
+            ("\"k\" => [1, 2], ", false),
+            ("k: (1, 2), ", false),
+            ("a ", false),
+            ("mod a { mod b; } ", false),
+            ("mod a $b ", false),
+            ("#[cfg(test)] #[b] mod a; ", false),
+            ("cfg_select! { test => { mod a; } _ => (1), } ", false),
+            ("test => { mod a; } ", true),
+            ("test => (1, 2), ", true),
+            ("not(test) => a b, ", true),
+        ] {
+            let work = |count: usize| {
+                let tokens: TokenStream = one.repeat(count).parse().unwrap();
+                let mut modules = Modules::default();
+                if is_of_cfg_select {
+                    modules.selected(&tokens, false);
+                } else {
+                    modules.among(&tokens, false);
+                }
+                modules.looked_at
+            };
+            assert_eq!(work(1000), 100 * work(10), "{one}");
+        }
     }
 }

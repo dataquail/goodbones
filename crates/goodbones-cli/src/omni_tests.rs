@@ -24,8 +24,8 @@ const OTHER_POLICY: &str =
     include_str!("../../goodbones-rust/tests/fixtures/omni/architecture.yaml");
 
 /// So that a case dropped from a file is seen.
-const CARGO_VERDICTS: usize = 43;
-const OTHER_VERDICTS: usize = 247;
+const CARGO_VERDICTS: usize = 50;
+const OTHER_VERDICTS: usize = 261;
 
 fn copy_dir(from: &Path, to: &Path) {
     std::fs::create_dir_all(to).unwrap();

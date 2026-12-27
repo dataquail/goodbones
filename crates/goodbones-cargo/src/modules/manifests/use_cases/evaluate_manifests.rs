@@ -5,7 +5,7 @@ use std::collections::BTreeSet;
 
 use goodbones_core::ports::FileSystem;
 
-use crate::modules::manifests::domain::allowlist::allowlist_findings;
+use crate::modules::manifests::domain::allowlist::{allowlist_findings, cfg_findings};
 use crate::modules::manifests::domain::checks::check_findings;
 use crate::modules::manifests::domain::finding::{ManifestFindings, violations_of};
 use crate::modules::manifests::domain::policy::{CargoPolicy, CheckKind, is_skipped};
@@ -85,6 +85,7 @@ pub fn evaluate_manifests_use_case(
         &policy.features,
         &workspace,
     ));
+    findings.extend(cfg_findings(&policy.cfgs, &workspace));
     findings.extend(slack_findings(policy, &workspace));
     Ok(violations_of(findings))
 }

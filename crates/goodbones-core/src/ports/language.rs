@@ -45,6 +45,8 @@ pub struct Vocabulary {
     pub subjects: &'static [(MemberSubject, &'static [SiteKind])],
     /// Each keyword the pack looks for, with the kinds one may have.
     pub keywords: &'static [(&'static str, &'static [SiteKind])],
+    /// The names of `cfg` that the pack takes for one wherever a macro is handed them.
+    pub handed_to_macros: &'static [&'static str],
     /// Each kind of top-level item, and the visibilities one may have: none for one that has no
     /// visibility at all.
     pub items: &'static [(ItemKind, &'static [ItemVisibility])],
@@ -58,6 +60,7 @@ impl Default for Vocabulary {
         Self {
             subjects: &[(MemberSubject::Members, &[]), (MemberSubject::Calls, &[])],
             keywords: &[],
+            handed_to_macros: &[],
             items: &[],
             paths: false,
         }

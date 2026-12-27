@@ -1479,6 +1479,44 @@ fn a_denied_name_is_shown_where_it_is_written() {
 }
 
 #[test]
+fn a_predicate_is_shown_in_the_source_and_in_the_manifest() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = root_of(&dir);
+    write(
+        &root,
+        "architecture.yaml",
+        "resolve: { scopes: [{ files: \"\", language: rust }], unresolved: off }\n\
+         tree:\n  \"app/\":\n    layout: open\n\
+         \x20   members: [{ id: one-host, message: No., subject: cfg, match: target_os }]\n\
+         \x20   cargo: { cfg: [{ id: one-host, message: No., forbid: [target_os] }] }\n",
+    );
+    write(&root, "Cargo.toml", "[workspace]\nmembers = [\"app\"]\n");
+    write(
+        &root,
+        "app/Cargo.toml",
+        "[package]\nname = \"a\"\n\n[target.'cfg(target_os = \"x\")'.dependencies]\n",
+    );
+    write(
+        &root,
+        "app/src/lib.rs",
+        "#[cfg(not(target_os = \"x\"))]\nfn f() {}\n",
+    );
+    let expected = expected(&root, &owned(&["app"]));
+    assert_eq!(expected.len(), 2, "{expected:?}");
+    serve(&root, &["app"], |client| {
+        assert_eq!(client.published(), expected);
+        for (file, start) in [("app/src/lib.rs", (0, 10)), ("app/Cargo.toml", (3, 0))] {
+            let shown = client.at(&root, file);
+            let starts: Vec<(u32, u32)> = shown
+                .iter()
+                .map(|one| (one.range.start.line, one.range.start.character))
+                .collect();
+            assert_eq!(starts, [start], "{file}");
+        }
+    });
+}
+
+#[test]
 fn a_document_that_does_not_parse_keeps_its_last_facts_while_it_is_open() {
     let dir = fixture();
     let root = root_of(&dir);

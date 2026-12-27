@@ -2064,12 +2064,13 @@ impl<'m> Lowering<'m> {
     }
 }
 
-/// What a keyword or an attribute has none of, and an entry about them states.
+/// What a keyword, an attribute or a predicate has none of, and an entry about them states.
 fn stated_of_no_declaration(spec: &MembersSpec) -> Option<String> {
     let what = match spec.subject {
         MemberSubject::Members | MemberSubject::Calls => return None,
         MemberSubject::Keywords => "keywords",
         MemberSubject::Attributes => "attributes",
+        MemberSubject::Cfg => "cfg",
     };
     let stated = [
         ("in", spec.in_.is_some()),

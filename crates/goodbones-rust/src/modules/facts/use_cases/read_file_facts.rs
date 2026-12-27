@@ -20,6 +20,7 @@ use syn::punctuated::Punctuated;
 use syn::visit::{self, Visit};
 use syn::{Attribute, Expr, Fields, Generics, Item, LitStr, Meta, Path, Token, Type, Visibility};
 
+use crate::cfgs::{self, Predicate};
 use crate::items::item_sites;
 use crate::kernel::{LineTable, Position};
 use crate::modules::facts::domain::prelude::{
@@ -842,6 +843,18 @@ impl Reader<'_, '_> {
         }
     }
 
+    /// Each predicate of a `cfg`. In a macro's arguments they are read as tokens, once, whether or not they
+    /// parse.
+    fn predicates(&mut self, found: Vec<Predicate>) {
+        if self.in_macro {
+            return;
+        }
+        for one in found {
+            let subject = MemberSubject::Cfg;
+            self.word(subject, &one.name, Some(one.kind), one.test, one.span);
+        }
+    }
+
     /// An attribute as names and words: the paths in it are edges, which `visit_attribute` reads.
     fn attribute(&mut self, attr: &Attribute) {
         let kind = match attr.style {
@@ -857,6 +870,7 @@ impl Reader<'_, '_> {
         for span in unsafe_in_attribute(attr) {
             self.keyword("unsafe", Some(SiteKind::Attribute), Some(span));
         }
+        self.predicates(cfgs::in_attribute(&attr.meta));
     }
 
     /// The keyword and the attributes of a `mod`.
@@ -867,12 +881,12 @@ impl Reader<'_, '_> {
         self.keyword("unsafe", None, module.unsafety.map(|one| one.span));
     }
 
-    /// A name in test code is kept apart, and so is a keyword or an attribute, so that what counts
+    /// A name in test code is kept apart, and so is a keyword, an attribute or a predicate, so that what counts
     /// `member_sites` counts as it did.
     fn site(&mut self, site: Site, span: proc_macro2::Span) {
         let position = self.position_of(span);
         let is_a_word = match site.subject {
-            MemberSubject::Keywords | MemberSubject::Attributes => true,
+            MemberSubject::Keywords | MemberSubject::Attributes | MemberSubject::Cfg => true,
             MemberSubject::Members | MemberSubject::Calls => false,
         };
         if site.test || is_a_word {
@@ -1123,6 +1137,7 @@ impl<'ast> Visit<'ast> for Reader<'_, '_> {
                 self.attribute(attr);
             }
             self.unsafe_tokens(&item.mac.tokens, Some(SiteKind::Macro));
+            self.predicates(cfgs::among(&item.mac.tokens, true));
             let position = self.position_of(syn::spanned::Spanned::span(&item.mac.path));
             self.limit(
                 format!(
@@ -1440,6 +1455,7 @@ impl<'ast> Visit<'ast> for Reader<'_, '_> {
     /// Syntax that syn keeps as it is written, such as an `unsafe static` in an `extern` block.
     fn visit_token_stream(&mut self, tokens: &'ast proc_macro2::TokenStream) {
         self.unsafe_tokens(tokens, None);
+        self.predicates(cfgs::among(tokens, false));
     }
 
     // `pub(in crate::a)` names where a name is visible, not something it uses.
@@ -1498,6 +1514,7 @@ impl<'ast> Visit<'ast> for Reader<'_, '_> {
     fn visit_macro(&mut self, mac: &'ast syn::Macro) {
         self.read_path(&mac.path);
         self.unsafe_tokens(&mac.tokens, Some(SiteKind::Macro));
+        self.predicates(cfgs::in_call(mac));
         let names = segments_of(&mac.path);
         let Some(last) = mac.path.segments.last() else {
             return;

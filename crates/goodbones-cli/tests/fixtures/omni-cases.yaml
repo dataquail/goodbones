@@ -105,7 +105,7 @@ rules:
   repository-vocabulary: stated
   platform-reexports-only: stated
   no-unsafe-code: stated
-  target-cfg-only-in-runtime: "#354: a fact for a `cfg` predicate, and Cargo's target tables"
+  target-cfg-only-in-runtime: stated
   domain-no-panics: stated
   module-code-no-panics: stated
   domain-is-synchronous: stated
@@ -349,19 +349,14 @@ real:
     owner: "#361"
   "real: a target_arch cfg in platform-infra":
     refused: [target-cfg-only-in-runtime]
-    owner: "#361: after #354"
   "real: a cfg! on target_family in a module test":
     refused: [target-cfg-only-in-runtime]
-    owner: "#361: after #354"
   "real: a target-specific dependency table in database's Cargo.toml":
     refused: [target-cfg-only-in-runtime]
-    owner: "#361: after #354"
   "real: the Worker may name a target":
     allowed: [target-cfg-only-in-runtime]
-    owner: "#361: after #354"
   "real: a comment or string naming target_arch is not a cfg":
     allowed: [target-cfg-only-in-runtime]
-    owner: "#361: after #354"
   "real: database stops taking time, leaving its grant unused":
     refused: [allowlist-slack]
     owner: "#361"

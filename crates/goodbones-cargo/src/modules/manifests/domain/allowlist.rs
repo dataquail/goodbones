@@ -1,10 +1,10 @@
 //! What each member takes, held to its node: the allowlists, deny by default, and the features
-//! a node forbids.
+//! or the platforms a node forbids.
 
 use indexmap::IndexMap;
 
 use crate::modules::manifests::domain::finding::Finding;
-use crate::modules::manifests::domain::policy::{Allowlist, Captures, FeatureRule, List};
+use crate::modules::manifests::domain::policy::{Allowlist, Captures, CfgRule, FeatureRule, List};
 use crate::modules::manifests::domain::workspace::{
     CargoCrate, CargoDependency, CargoDependencyKind, CargoWorkspace,
 };
@@ -250,6 +250,38 @@ impl FeatureRule {
             }
         }
     }
+}
+
+impl CfgRule {
+    fn check(&self, krate: &CargoCrate, captures: &Captures, out: &mut Vec<Finding>) {
+        let is_forbidden =
+            |name: &&String| self.forbid.iter().any(|one| one.matches(captures, name));
+        for name in krate.target_predicates.iter().filter(is_forbidden) {
+            out.push(Finding {
+                rule: self.name.clone(),
+                message: self.message.clone(),
+                detail: format!(
+                    "`{}` has a `[target.'cfg(…)']` table that asks for `{name}`",
+                    krate.package
+                ),
+                file: krate.manifest(),
+                // Not the name alone: `windows` is a crate too.
+                subject: Some(format!("cfg({name})")),
+            });
+        }
+    }
+}
+
+pub fn cfg_findings(cfgs: &[CfgRule], workspace: &CargoWorkspace) -> Vec<Finding> {
+    let mut out = Vec::new();
+    for krate in workspace.crates.iter().filter(|one| one.member) {
+        for rule in cfgs {
+            if let Some(captures) = rule.select(&krate.dir) {
+                rule.check(krate, &captures, &mut out);
+            }
+        }
+    }
+    out
 }
 
 pub fn allowlist_findings(

@@ -297,3 +297,38 @@ plants:
           [dependencies]
           platform-infra = { path = "../../../../crates/platform-infra" }
     allowed: ["crates-modules-module/infrastructure/cargo"]
+  - name: "real: a target-specific dependency table in database's Cargo.toml"
+    plant:
+      - append: crates/database/Cargo.toml
+        text: "\n[target.'cfg(target_arch = \"wasm32\")'.dependencies]\n"
+    refused: ["target-cfg-only-in-runtime"]
+  - name: "not omni's - a table of the Worker's"
+    plant:
+      - append: crates/platform-worker/Cargo.toml
+        text: "\n[target.'cfg(target_arch = \"wasm32\")'.dependencies]\n"
+    allowed: ["target-cfg-only-in-runtime"]
+  - name: "not omni's - a table for unix"
+    plant:
+      - append: crates/database/Cargo.toml
+        text: "\n[target.'cfg(unix)'.dependencies]\n"
+    allowed: ["target-cfg-only-in-runtime"]
+  - name: "not omni's - a table for a triple"
+    plant:
+      - append: crates/database/Cargo.toml
+        text: "\n[target.wasm32-unknown-unknown.dependencies]\n"
+    allowed: ["target-cfg-only-in-runtime"]
+  - name: "not omni's - a table that a comment has"
+    plant:
+      - append: crates/database/Cargo.toml
+        text: "\n# [target.'cfg(target_arch = \"wasm32\")'.dependencies]\n"
+    allowed: ["target-cfg-only-in-runtime"]
+  - name: "allowed here - a string that says cfg(target_arch)"
+    plant:
+      - append: crates/database/Cargo.toml
+        text: "\n[package.metadata.zz]\ncheck-cfg = ['cfg(target_arch)']\n"
+    allowed: ["target-cfg-only-in-runtime"]
+  - name: "allowed here - a feature named target_os"
+    plant:
+      - append: crates/database/Cargo.toml
+        text: "\n[target.'cfg(feature = \"target_os\")'.dependencies]\n"
+    allowed: ["target-cfg-only-in-runtime"]

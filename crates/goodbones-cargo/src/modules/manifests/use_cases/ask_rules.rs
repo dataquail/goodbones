@@ -65,6 +65,12 @@ pub fn ask_rules_use_case(
     let features = policy.features.iter();
     let features = features.filter(|rule| touched.iter().any(|one| rule.has_a_say_in(one, after)));
     out.extend(features.map(|rule| rule.name.clone()));
+    // A crate that `except` names has its say, as an excepted file has.
+    let cfgs = policy.cfgs.iter().filter(|rule| {
+        let mut dirs = touched.iter().map(|one| &one.dir);
+        dirs.any(|dir| rule.selector.select(dir).is_some())
+    });
+    out.extend(cfgs.map(|rule| rule.name.clone()));
     // A grant may be used no longer where a crate is gone.
     if is_any || lost {
         out.extend(policy.slack.iter().map(|_| SLACK.to_owned()));

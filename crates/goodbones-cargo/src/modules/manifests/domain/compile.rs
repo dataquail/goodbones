@@ -4,8 +4,9 @@ use goodbones_core::kernel::js_regex::JsRegex;
 use goodbones_core::kernel::manifest_path::{ManifestPath, Segment};
 use goodbones_core::kernel::paths;
 use goodbones_core::modules::manifest::domain::expand::{Substitution, fragment_of};
+use goodbones_core::modules::manifest::domain::filters::Filters;
 use goodbones_core::modules::manifest::domain::glob::{
-    CaptureIndex, GlobOptions, anchored, glob_to_regex_source,
+    CaptureIndex, GlobOptions, anchored, excepting, glob_to_regex_source,
 };
 use goodbones_core::modules::manifest::domain::lower::{PlacedNode, expand_aliases, probe_path_of};
 use goodbones_core::modules::manifest::domain::manifest::Globs;
@@ -14,8 +15,8 @@ use goodbones_core::modules::manifest::domain::rules::StatedId;
 use indexmap::IndexMap;
 
 use crate::modules::manifests::domain::policy::{
-    Allowlist, CargoPolicy, Check, CheckKind, FeatureRule, Grant, List, NamePattern, OnlyRule,
-    OptionalRule, Selector, Slack, Within, Written,
+    Allowlist, CargoPolicy, CfgRule, Check, CheckKind, FeatureRule, Grant, List, NamePattern,
+    OnlyRule, OptionalRule, Selector, Slack, Within, Written,
 };
 use crate::modules::manifests::domain::spec::{CargoSpec, CheckSpec, NodeSpec, ScopedCheckSpec};
 
@@ -38,6 +39,7 @@ pub struct CompileInput<'i> {
     pub spec: &'i CargoSpec,
     pub nodes: &'i [StatedNode<'i>],
     pub aliases: &'i IndexMap<String, String>,
+    pub filters: Filters<'i>,
     pub substitutions: &'i [Substitution],
     pub policy_file: String,
 }
@@ -376,6 +378,62 @@ fn checks_of(spec: &CargoSpec, aliases: &IndexMap<String, String>) -> Result<Vec
     Ok(out)
 }
 
+/// The `cfg` entries of a node.
+fn add_cfgs(
+    input: &CompileInput<'_>,
+    stated: &StatedNode<'_>,
+    policy: &mut CargoPolicy,
+) -> Result<(), Refusal> {
+    let StatedNode { placed, spec } = stated;
+    for (index, entry) in spec.cfg.iter().flatten().enumerate() {
+        let at = under(&placed.path, &["cargo".into(), "cfg".into(), index.into()]);
+        let place = format!("{}/cargo-cfg-{index}", name_of(placed));
+        policy.ids.extend(entry.id.iter().map(|id| StatedId {
+            id: id.clone(),
+            message: Some(entry.message.clone()),
+            path: at.clone(),
+        }));
+        let excepted = entry.except.as_ref().map_or_default(Globs::list);
+        let except = excepted
+            .iter()
+            .map(|glob| {
+                let refused = |detail: String| Refusal {
+                    path: under(&at, &["except".into()]),
+                    detail,
+                };
+                let glob = expand_aliases(glob, input.aliases);
+                if paths::basename(&glob) == "Cargo.toml" {
+                    return Err(refused(format!(
+                        "`{glob}` names a file, and this names the folders crates are in. Leave `Cargo.toml` off"
+                    )));
+                }
+                // Each is a folder, with the `/` that says so or without.
+                let glob = glob.trim_end_matches('/');
+                let source = excepting(glob, &placed.captures, input.filters)
+                    .map_err(|error| refused(error.0))?;
+                Pattern::new(&source).map_err(|error| refused(error.to_string()))
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+        policy.cfgs.push(CfgRule {
+            name: entry.id.clone().unwrap_or_else(|| place.clone()),
+            place,
+            message: entry.message.clone(),
+            selector: selector_of(placed, Vec::new())?,
+            except,
+            forbid: entry
+                .forbid
+                .iter()
+                .enumerate()
+                .map(|(index, one)| {
+                    let path = under(&at, &["forbid".into(), index.into()]);
+                    name_pattern(one, placed, &path)
+                })
+                .collect::<Result<_, _>>()?,
+        });
+    }
+    Ok(())
+}
+
 pub fn compile(input: &CompileInput<'_>) -> Result<CargoPolicy, Refusal> {
     let compiler = Compiler {
         substitutions: input.substitutions,
@@ -451,6 +509,7 @@ pub fn compile(input: &CompileInput<'_>) -> Result<CargoPolicy, Refusal> {
                     .collect::<Result<_, _>>()?,
             });
         }
+        add_cfgs(input, stated, &mut policy)?;
         if !spec.states_allowlist() {
             continue;
         }

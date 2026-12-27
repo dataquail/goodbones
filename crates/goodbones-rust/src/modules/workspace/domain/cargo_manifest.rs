@@ -10,6 +10,8 @@
 use indexmap::IndexMap;
 use toml::{Table, Value};
 
+use crate::modules::workspace::domain::platform::predicates_of;
+
 /// The tables a dependency is declared in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum DependencyKind {
@@ -100,6 +102,8 @@ pub struct PackageSection {
     pub benches: Vec<TargetSpec>,
     /// Every table's entries, `[target.'…'.*]` included, in the order written.
     pub dependencies: Vec<DependencySpec>,
+    /// Each predicate that a `[target.'cfg(…)']` key names, once, an empty table's too.
+    pub target_predicates: Vec<String>,
     /// `[features]`: each feature and what it turns on.
     pub features: IndexMap<String, Vec<String>>,
     /// `[lints] workspace = true`.
@@ -274,6 +278,7 @@ fn package_of(root: &Table, package: &Table, limits: &mut Vec<String>) -> Option
         examples: targets_of(root, "example"),
         benches: targets_of(root, "bench"),
         dependencies,
+        target_predicates: Vec::new(),
         features: root
             .get("features")
             .and_then(Value::as_table)
@@ -360,9 +365,25 @@ fn patches_of(root: &Table, limits: &mut Vec<String>) -> Vec<PatchSpec> {
     patches
 }
 
-/// Reads one manifest's text, or says why it does not parse.
+/// The predicates that the `[target.….*]` keys name.
+fn target_predicates_of(root: &Table) -> Result<Vec<String>, String> {
+    let targets = root.get("target").and_then(Value::as_table);
+    let mut out: Vec<String> = Vec::new();
+    for key in targets.into_iter().flat_map(Table::keys) {
+        for name in predicates_of(key)? {
+            if !out.contains(&name) {
+                out.push(name);
+            }
+        }
+    }
+    Ok(out)
+}
+
+/// Reads one manifest's text, or says why it does not parse: as TOML, or by the key of a `target` table,
+/// which Cargo refuses the whole manifest for.
 pub fn read_cargo_manifest(text: &str) -> Result<CargoManifest, String> {
     let root: Table = toml::from_str(text).map_err(|error| error.message().to_owned())?;
+    let target_predicates = target_predicates_of(&root)?;
     let mut limits = Vec::new();
     let workspace = root
         .get("workspace")
@@ -372,7 +393,11 @@ pub fn read_cargo_manifest(text: &str) -> Result<CargoManifest, String> {
         .get("package")
         .or_else(|| root.get("project"))
         .and_then(Value::as_table)
-        .and_then(|package| package_of(&root, package, &mut limits));
+        .and_then(|package| package_of(&root, package, &mut limits))
+        .map(|package| PackageSection {
+            target_predicates,
+            ..package
+        });
     let patches = patches_of(&root, &mut limits);
     Ok(CargoManifest {
         workspace,
@@ -469,5 +494,38 @@ cc = "1"
                 .unwrap();
         assert_eq!(manifest.limits.len(), 2);
         assert!(read_cargo_manifest("[package").is_err());
+    }
+
+    #[test]
+    fn it_names_the_predicates_of_every_target_table() {
+        let named = |tables: &str| {
+            let text = format!("[package]\nname = \"a\"\n{tables}\n");
+            read_cargo_manifest(&text).map(|one| one.package.unwrap().target_predicates)
+        };
+        for (tables, names) in [
+            ("[target.'cfg(unix)'.dependencies]", vec!["unix"]),
+            (
+                "[target.\"cfg(target_os = \\\"x\\\")\".dependencies]",
+                vec!["target_os"],
+            ),
+            ("[target.'cfg(unix)']", vec!["unix"]),
+            (
+                "[target]\n'cfg(unix)' = { dependencies = {} }",
+                vec!["unix"],
+            ),
+            (
+                "[target.'cfg(unix)'.dependencies]\n[target.'cfg(not(unix))'.dev-dependencies]\n[target.'cfg(windows)'.build-dependencies]",
+                vec!["unix", "windows"],
+            ),
+            ("[target.wasm32-unknown-unknown.dependencies]", vec![]),
+            ("# [target.'cfg(unix)'.dependencies]", vec![]),
+            ("[package.metadata.a]\ncheck-cfg = ['cfg(unix)']", vec![]),
+        ] {
+            assert_eq!(named(tables).unwrap(), names, "{tables}");
+        }
+        assert_eq!(
+            named("[target.'cfg(unix windows)'.dependencies]").unwrap_err(),
+            "`[target.'cfg(unix windows)']` is no `cfg` that Cargo reads"
+        );
     }
 }

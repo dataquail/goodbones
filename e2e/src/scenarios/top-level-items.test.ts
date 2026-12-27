@@ -124,6 +124,7 @@ describe("top-level items under a rust scope", () => {
       memberSites: [],
       sites: [
         { kind: "outer", name: "cfg", subject: "attributes", test: true },
+        { kind: "predicate", name: "test", subject: "cfg", test: true },
         { kind: "function", name: "g", subject: "calls", test: true },
       ],
     });

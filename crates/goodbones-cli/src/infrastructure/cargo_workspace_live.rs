@@ -52,6 +52,7 @@ fn crate_of(index: &WorkspaceIndex, one: &Crate) -> CargoCrate {
         package: one.package.clone(),
         member: one.workspace_member,
         lints_workspace: one.lints_workspace,
+        target_predicates: one.target_predicates.clone(),
         features: one.features.clone(),
         roots: one
             .targets

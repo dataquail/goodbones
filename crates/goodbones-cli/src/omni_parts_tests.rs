@@ -1,7 +1,11 @@
 //! That each part of omni-template's policy does something (#361). `parts.test.yaml`, beside the
 //! policy, plants what a part alone refuses and names the part by `holds`. Here every part that the
-//! manifest has must be one of those, and with the parts of an entry taken out none of its verdicts
+//! manifest has must be one of those, and with the parts of a plant taken out none of its verdicts
 //! may hold.
+//!
+//! A part is of one entry of a rule: two entries with the same list have it twice. An entry, an
+//! allowlist and a list of what a file owes are parts too, `the whole`. One with a smaller part that is
+//! held is held by it, since what the part alone refuses is not refused without the entry either.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
@@ -16,7 +20,7 @@ use crate::tests::{invoke_by, write};
 const PLANTS: &str = include_str!("../../goodbones-rust/tests/fixtures/omni/parts.test.yaml");
 
 /// The parts that can go and leave every answer as it is, each with the reason.
-const IDLE: [(&str, &str); 8] = [
+const IDLE: [(&str, &str); 10] = [
     (
         "endpoint-integration-test: except crates/modules/*/interface/src/*/login/endpoint.rs",
         "wider, it excepts all of login/, and the rule reads files named endpoint.rs alone",
@@ -38,16 +42,24 @@ const IDLE: [(&str, &str); 8] = [
         "wider, it leaves out all of module/src/, and `match` has platform.rs alone",
     ),
     (
-        "a-tier-has-one-name: match *_live",
+        "a-tier-has-one-name: match *_live, entry 1",
         "it is in the list that a-tier-is-a-file shares, and `matchNot` takes it out",
     ),
     (
-        "platform-seams-name-no-persistence: except crates/platform-infra/src/email/daily_capped_mailer.rs at crates/platform-infra/src/runtime/ | observability/ | auth/ | http",
+        "a-tier-has-one-name: match *_live, entry 2",
+        "it is in the list that a-tier-is-a-file shares, and `matchNot` takes it out",
+    ),
+    (
+        "platform-seams-name-no-persistence: except crates/platform-infra/src/email/daily_capped_mailer.rs at crates/platform-infra/src/runtime",
         "the entry is shared with email/, and the file is there",
     ),
     (
-        "platform-seams-name-no-persistence: except crates/platform-infra/src/email/mailer_live.rs at crates/platform-infra/src/runtime/ | observability/ | auth/ | http",
+        "platform-seams-name-no-persistence: except crates/platform-infra/src/email/mailer_live.rs at crates/platform-infra/src/runtime",
         "the entry is shared with email/, and the file is there",
+    ),
+    (
+        "target-cfg-only-in-runtime: except crates/platform-worker/ at xtask/src",
+        "the entry is shared with crates/, and nothing under xtask/ is there",
     ),
 ];
 
@@ -75,10 +87,12 @@ const UNREAD: [&str; 7] = [
     "message", "probe", "resolve", "aliases", "filters", "limits", "defs",
 ];
 
+const WHOLE: &str = "the whole";
+
 /// How a part is taken out of the manifest.
 #[derive(Debug, Clone)]
 enum Cut {
-    /// The key itself.
+    /// The key itself, or the entry of a list.
     Key(Vec<String>),
     /// One text of the list there.
     Item(Vec<String>, String),
@@ -86,15 +100,22 @@ enum Cut {
     Widen(Vec<String>, usize, String),
 }
 
-/// A part's rule, what it is, and the node it is at.
-type Named = (String, String, String);
+/// A part of the manifest: the rule, what of it, the node, and the path of the entry around it.
+struct Part {
+    rule: String,
+    what: String,
+    node: String,
+    entry: Vec<String>,
+    cut: Cut,
+}
 
-/// Where the walk is: the path in the manifest, and the node, the rule and the family there.
+/// Where the walk is: the path in the manifest, and the node, the rule, its entry and the family there.
 #[derive(Clone, Default)]
 struct At {
     path: Vec<String>,
     node: String,
     rule: String,
+    entry: Vec<String>,
     family: String,
 }
 
@@ -109,10 +130,23 @@ impl At {
     }
 }
 
-struct Parts<'m> {
-    manifest: &'m Value,
-    found: BTreeMap<Named, Vec<Cut>>,
+/// The manifest with each `use` as what it names, so that a part is cut where it is used alone.
+fn expanded(value: &Value, defs: &Value) -> Value {
+    match value {
+        Value::Array(all) => all.iter().map(|one| expanded(one, defs)).collect(),
+        Value::Object(fields) => match (fields.len(), fields.get("use")) {
+            (1, Some(Value::String(name))) => expanded(&defs[name], defs),
+            _ => fields
+                .iter()
+                .map(|(key, one)| (key.clone(), expanded(one, defs)))
+                .collect(),
+        },
+        Value::Null | Value::Bool(_) | Value::Number(_) | Value::String(_) => value.clone(),
+    }
 }
+
+#[derive(Default)]
+struct Parts(Vec<Part>);
 
 /// A glob over all that is in the folder of what `glob` is over.
 fn wider(glob: &str) -> Option<String> {
@@ -136,10 +170,21 @@ fn texts(value: &Value) -> Vec<String> {
         .collect()
 }
 
-impl Parts<'_> {
+impl Parts {
     fn put(&mut self, at: &At, what: String, cut: Cut) {
-        let named = (at.rule.clone(), what, at.node.clone());
-        self.found.entry(named).or_default().push(cut);
+        self.0.push(Part {
+            rule: at.rule.clone(),
+            what,
+            node: at.node.clone(),
+            entry: at.entry.clone(),
+            cut,
+        });
+    }
+
+    /// What is at `at` is an entry, and a part.
+    fn whole(&mut self, at: &mut At) {
+        at.entry.clone_from(&at.path);
+        self.put(at, WHOLE.to_owned(), Cut::Key(at.path.clone()));
     }
 
     fn walk(&mut self, value: &Value, at: &At) {
@@ -153,16 +198,11 @@ impl Parts<'_> {
             Value::Object(fields) => fields,
             Value::Null | Value::Bool(_) | Value::Number(_) | Value::String(_) => return,
         };
-        if let (1, Some(Value::String(name))) = (fields.len(), fields.get("use")) {
-            let path = vec!["defs".to_owned(), name.clone()];
-            let shared = &self.manifest["defs"][name];
-            return self.walk(shared, &At { path, ..at.clone() });
-        }
         let mut at = at.clone();
-        if let Some(id) = value["id"].as_str() {
-            id.clone_into(&mut at.rule);
-        } else if let (Some(name), "graph") = (value["name"].as_str(), at.family.as_str()) {
+        let name = if at.family == "graph" { "name" } else { "id" };
+        if let Some(name) = value[name].as_str() {
             name.clone_into(&mut at.rule);
+            self.whole(&mut at);
         }
         let bounded = fields.contains_key("min") && fields.contains_key("max");
         for (key, one) in fields {
@@ -177,7 +217,8 @@ impl Parts<'_> {
         match key {
             "tree" | "children" => {
                 for (name, child) in one.as_object().into_iter().flatten() {
-                    let name_of = name.trim_end_matches('/');
+                    // A rule of a node with several names has one name for each: the first will do.
+                    let name_of = name.split(" | ").next().unwrap().trim_end_matches('/');
                     let node = if at.node.is_empty() {
                         name_of.to_owned()
                     } else {
@@ -197,6 +238,7 @@ impl Parts<'_> {
                 for (check, body) in one.as_object().into_iter().flatten() {
                     let mut at = at.below(check);
                     at.rule = format!("cargo/{check}");
+                    self.whole(&mut at);
                     self.walk(body, &at);
                 }
                 return;
@@ -220,8 +262,13 @@ impl Parts<'_> {
             }
             _ => {}
         }
+        let owed = key == "requires" && one[0].is_string();
         if key == "cargo" {
             at.rule = format!("{}/cargo", at.node);
+            at.entry.clone_from(&at.path);
+        } else if key == "imports" || owed {
+            at.rule = format!("{}/{key}", at.node);
+            self.whole(&mut at);
         }
         // Outside a `deny` it is a list of grants, and an unused one is slack.
         let grants = key == "external"
@@ -252,28 +299,45 @@ impl Parts<'_> {
     }
 }
 
-/// Every part of the manifest by the name a plant gives it, `<rule>: <key> <text>`, with its node
-/// after it where the rule has the same at another.
-fn parts_of(manifest: &Value) -> BTreeMap<String, Vec<Cut>> {
-    let mut parts = Parts {
-        manifest,
-        found: BTreeMap::new(),
-    };
+/// How many of `all` there are.
+fn distinct<T: Ord>(all: impl Iterator<Item = T>) -> usize {
+    all.collect::<BTreeSet<_>>().len()
+}
+
+/// Every part of the manifest by the name a plant gives it, `<rule>: <key> <text>`: with its node after
+/// it where the rule has the same at another, and with which of its entries where the node has it twice.
+fn parts_of(manifest: &Value) -> BTreeMap<String, Part> {
+    let mut parts = Parts::default();
     parts.walk(manifest, &At::default());
-    let mut times: BTreeMap<(String, String), usize> = BTreeMap::new();
-    for (rule, what, _) in parts.found.keys() {
-        *times.entry((rule.clone(), what.clone())).or_default() += 1;
-    }
-    let mut out = BTreeMap::new();
-    for ((rule, what, node), cuts) in parts.found {
-        let alone = times[&(rule.clone(), what.clone())] == 1;
-        let place = if alone {
-            String::new()
-        } else {
-            format!(" at {node}")
-        };
-        out.insert(format!("{rule}: {what}{place}"), cuts);
-    }
+    let parts = parts.0;
+    let names: Vec<String> = parts
+        .iter()
+        .map(|part| {
+            let same = || {
+                parts
+                    .iter()
+                    .filter(|one| one.rule == part.rule && one.what == part.what)
+            };
+            let mut name = format!("{}: {}", part.rule, part.what);
+            if distinct(same().map(|one| &one.node)) > 1 {
+                name = format!("{name} at {}", part.node);
+            }
+            if same().filter(|one| one.node == part.node).count() > 1 {
+                let mut entries: Vec<_> = parts
+                    .iter()
+                    .filter(|one| one.rule == part.rule && one.node == part.node)
+                    .map(|one| &one.entry)
+                    .collect();
+                entries.dedup();
+                let place = entries.iter().position(|one| **one == part.entry).unwrap();
+                name = format!("{name}, entry {}", place + 1);
+            }
+            name
+        })
+        .collect();
+    let count = names.len();
+    let out: BTreeMap<_, _> = names.into_iter().zip(parts).collect();
+    assert_eq!(out.len(), count, "two parts have one name");
     out
 }
 
@@ -288,13 +352,42 @@ fn at<'v>(value: &'v mut Value, path: &[String]) -> &'v mut Value {
     })
 }
 
+/// Takes out the entries that were set to nothing, and a list that has none left.
+fn prune(value: &mut Value) {
+    match value {
+        Value::Array(all) => {
+            all.retain(|one| !one.is_null());
+            all.iter_mut().for_each(prune);
+        }
+        Value::Object(fields) => {
+            let emptied = |one: &Value| {
+                let all = one.as_array().map_or(&[][..], Vec::as_slice);
+                !all.is_empty() && all.iter().all(Value::is_null)
+            };
+            fields.retain(|_, one| !emptied(one));
+            fields.values_mut().for_each(prune);
+        }
+        Value::Null | Value::Bool(_) | Value::Number(_) | Value::String(_) => {}
+    }
+}
+
 fn without(manifest: &Value, cuts: &[&Cut]) -> Value {
     let mut out = manifest.clone();
     for cut in cuts {
         match cut {
             Cut::Key(path) => {
                 let (key, above) = path.split_last().unwrap();
-                at(&mut out, above).as_object_mut().unwrap().remove(key);
+                match at(&mut out, above) {
+                    // The others keep their places until all are cut.
+                    Value::Array(all) => all[key.parse::<usize>().unwrap()] = Value::Null,
+                    one @ (Value::Object(_)
+                    | Value::Null
+                    | Value::Bool(_)
+                    | Value::Number(_)
+                    | Value::String(_)) => {
+                        one.as_object_mut().unwrap().remove(key);
+                    }
+                }
             }
             Cut::Item(path, text) => {
                 let list = at(&mut out, path).as_array_mut().unwrap();
@@ -310,6 +403,7 @@ fn without(manifest: &Value, cuts: &[&Cut]) -> Value {
             },
         }
     }
+    prune(&mut out);
     out
 }
 
@@ -331,7 +425,8 @@ fn held_by(entry: &Value) -> Vec<String> {
     out
 }
 
-/// The rows of `test` for an entry under a manifest, or none where that manifest is refused.
+/// The rows of `test` for an entry under a manifest, or none where that manifest is refused, or has no
+/// rule left by the name that a verdict gives.
 fn verdicts(folder: &Path, manifest: &Value, entry: &Value) -> Option<Vec<Value>> {
     let stated = json!({ "roots": ["crates", "xtask"], "plants": [entry] });
     write(folder, "architecture.json", &manifest.to_string());
@@ -343,7 +438,8 @@ fn verdicts(folder: &Path, manifest: &Value, entry: &Value) -> Option<Vec<Value>
     let printed = terminal.stdout.take();
     if printed.is_empty() {
         let why = result.unwrap_err().to_string();
-        assert!(why.contains("architecture.json"), "{why}");
+        let known = ["architecture.json", "the policy has no rule named"];
+        assert!(known.iter().any(|one| why.contains(one)), "{why}");
         return None;
     }
     let read: Value = serde_json::from_str(&printed).unwrap();
@@ -355,11 +451,11 @@ fn verdicts(folder: &Path, manifest: &Value, entry: &Value) -> Option<Vec<Value>
 fn idle(
     folder: &Path,
     manifest: &Value,
-    parts: &BTreeMap<String, Vec<Cut>>,
+    parts: &BTreeMap<String, Part>,
     entry: &Value,
     held: &[String],
 ) -> Vec<String> {
-    let cuts: Vec<&Cut> = held.iter().flat_map(|one| &parts[one]).collect();
+    let cuts: Vec<&Cut> = held.iter().map(|one| &parts[one].cut).collect();
     let Some(rows) = verdicts(folder, &without(manifest, &cuts), entry) else {
         if held.len() < 2 {
             return Vec::new();
@@ -406,9 +502,14 @@ fn over_all(entries: &[Value], run: impl Fn(&Path, &Value) -> Vec<String> + Sync
     })
 }
 
+fn whole_policy() -> Value {
+    let policy = yaml(POLICY);
+    expanded(&policy, &policy["defs"])
+}
+
 #[test]
 fn every_part_of_the_policy_is_held() {
-    let policy = yaml(POLICY);
+    let policy = whole_policy();
     let parts = parts_of(&policy);
     let entries = yaml(PLANTS)["plants"].as_array().unwrap().clone();
     let named: Vec<String> = entries.iter().flat_map(held_by).collect();
@@ -425,15 +526,30 @@ fn every_part_of_the_policy_is_held() {
         "the policy has no such part: {unknown:#?}"
     );
 
+    // An entry is held by a part in it that something is refused for.
+    let refused: Vec<&Part> = entries
+        .iter()
+        .flat_map(|entry| {
+            let rules = entry["refused"].as_array().cloned().unwrap_or_default();
+            let mut held = held_by(entry);
+            held.retain(|one| rules.iter().any(|rule| *rule == parts[one].rule));
+            held
+        })
+        .map(|one| &parts[&one])
+        .collect();
+    let by_a_part = |part: &Part| {
+        let inside = |one: &&Part| one.what != WHOLE && one.entry.starts_with(&part.entry);
+        part.what == WHOLE && refused.iter().any(inside)
+    };
     // What nothing is planted for: either the policy is refused without it, or it is idle.
     let entry = json!({ "name": "none", "plant": [], "allowed": ["domain-no-panics"] });
     let folder = tempfile::tempdir().unwrap();
     let bare: Vec<&str> = parts
         .iter()
-        .filter(|(name, _)| !once.contains(name))
-        .filter(|(_, cuts)| {
-            let cuts: Vec<&Cut> = cuts.iter().collect();
-            verdicts(folder.path(), &without(&policy, &cuts), &entry).is_some()
+        .filter(|(name, part)| !once.contains(name) && !by_a_part(part))
+        .filter(|(_, part)| {
+            let left = without(&policy, &[&part.cut]);
+            verdicts(folder.path(), &left, &entry).is_some()
         })
         .map(|(name, _)| name.as_str())
         .collect();
@@ -442,10 +558,12 @@ fn every_part_of_the_policy_is_held() {
     assert_eq!(bare, known);
 
     // With a wider exception a rule may have nothing left to show that it reports, and the policy is
-    // refused: those go one at a time, so that the others of an entry can go at once.
-    let widens = |part: &String| matches!(parts[part][0], Cut::Widen(..));
+    // refused, as is a verdict on a rule whose one entry is gone: those go one at a time, so that the
+    // others of a plant can go at once.
+    let lonely =
+        |part: &String| parts[part].what == WHOLE || matches!(parts[part].cut, Cut::Widen(..));
     let idle = over_all(&entries, |folder, entry| {
-        let (alone, together): (Vec<_>, Vec<_>) = held_by(entry).into_iter().partition(widens);
+        let (alone, together): (Vec<_>, Vec<_>) = held_by(entry).into_iter().partition(lonely);
         let sets = alone.chunks(1).chain([together.as_slice()]);
         sets.filter(|held| !held.is_empty())
             .flat_map(|held| idle(folder, &policy, &parts, entry, held))
@@ -460,7 +578,7 @@ fn every_part_of_the_policy_is_held() {
 
 #[test]
 fn a_part_that_another_plant_covers_is_seen() {
-    let policy = yaml(POLICY);
+    let policy = whole_policy();
     let parts = parts_of(&policy);
     let part = "domain-no-panics: match todo!".to_owned();
     let of = |text: &str| {

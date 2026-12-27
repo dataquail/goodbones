@@ -2,6 +2,8 @@
 # narrows, and the reach of an exception. A plant says by `holds` which part it is there for, and
 # what it plants is refused by nothing else of that rule, so without the part its verdict is
 # another. That is how a part is seen to do something: `goodbones test` here fails when one is lost.
+# Where a rule has more entries than one at a node, the part is of the one that is named, and an
+# entry or an allowlist with nothing smaller in it is itself a part, `the whole`.
 #
 # An entry has one part of a rule at most, and as many rules as do not disturb each other.
 #
@@ -51,7 +53,7 @@ plants:
               unsafe fn f() {}
           }
       - append: crates/modules/todos/application/src/commands/create_todo/handler.rs
-        text: "// holds handler-size-ceiling: files application/src/commands/{concept}/handler.rs\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n// holds handler-attributes: files application/src/commands/{concept}/handler.rs\n#[derive(Debug)]\nstruct ZzAttribute;\n// holds application-no-ambient-io: symbols fs::**\nconst ZZ_FS: () = { std::fs::read; };\n// holds commands-no-database: match crates/database/**\nuse database::Zz as _;\n"
+        text: "// holds handler-size-ceiling: files application/src/commands/{concept}/handler.rs\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n// holds handler-attributes: files application/src/commands/{concept}/handler.rs\n#[derive(Debug)]\nstruct ZzAttribute;\n// holds application-no-ambient-io: symbols fs::**\nconst ZZ_FS: () = { std::fs::read; };\n// holds commands-no-database: match crates/database/**\nuse database::Zz as _;\n// holds crates/modules/{module}/application/src/commands/{concept}/handler.rs/imports: the whole\nuse serde::Serialize as _;\n"
       - { write: crates/modules/todos/domain/src/ports/repositories/zz0_repository.rs, text: "" }
       - write: crates/modules/todos/infrastructure/src/repositories/zz0/repository_fake.rs
         text: ""
@@ -99,12 +101,15 @@ plants:
           mod root_ops {}
       - append: crates/modules/todos/application/src/commands/mod.rs
         text: |
-          // holds a-tier-has-one-name: match root_ops
+          // holds a-tier-has-one-name: match root_ops, entry 1
           use zz_probe as root_ops;
       - append: crates/modules/todos/application/src/commands/create_todo/command.rs
         text: |
           // holds root-ops-only-from-command-handlers: except crates/modules/*/application/src/commands/*/handler.rs
           use todos_domain::todo::root_ops as _;
+          // holds messages-belong-to-a-group: the whole
+          struct ZzMessage;
+          impl omni_cqrs::Message for ZzMessage {}
       - append: crates/modules/todos/domain/src/lib.rs
         text: |
           pub mod zz_entity_ops;
@@ -118,6 +123,8 @@ plants:
           use platform_infra::zz_live::Zz as _;
           // holds no-whole-library-imports: external omni-cqrs
           use omni_cqrs::*;
+          // holds platform-surface-only-at-roots: the whole
+          use role_module::platform::Zz as _;
       - replace: crates/modules/todos/application/Cargo.toml
         text: |
           [package]
@@ -145,6 +152,8 @@ plants:
         text: |
           // holds queries-read-models-only: matchNot crates/modules/{module}/domain/src/*/id/**
           use todos_domain::todo::root::TodoRoot as _;
+          // holds crates/modules/{module}/application/src/queries/{concept}/handler.rs/imports: the whole
+          use serde::Serialize as _;
       - write: crates/modules/todos/application/src/event_handlers/zz_probe/handler.rs
         text: "pub fn zz_probe_handler() {}\n"
       - append: crates/modules/todos/application/src/event_handlers/zz_probe/handler.rs
@@ -191,7 +200,7 @@ plants:
           use todos_domain::todo::root::TodoRoot as _;
       - append: crates/modules/user/exports/src/lib.rs
         text: |
-          // holds exports-declare-grants-only: tests
+          // holds exports-declare-grants-only: tests, entry 1
           #[cfg(test)]
           fn zz() {}
       - append: crates/modules/todos/module/src/platform.rs
@@ -215,12 +224,85 @@ plants:
           use crate::events::Zz as _;
       - append: crates/platform-infra/src/runtime/mod.rs
         text: |
-          // holds platform-seams-name-no-persistence: match crates/database/** at crates/platform-infra/src/runtime/ | observability/ | auth/ | http
+          // holds platform-seams-name-no-persistence: match crates/database/** at crates/platform-infra/src/runtime
           use database::Zz as _;
       - append: crates/platform-infra/src/email/daily_capped_mailer.rs
         text: |
           // holds mail-cap-wraps-any-transport: matchNot crates/platform-infra/src/email/daily_capped_mailer.rs
           use crate::email::log_mailer::Zz as _;
+      - write: crates/modules/todos/zz_undeclared/Cargo.toml
+        text: |
+          [package]
+          name = "zz-undeclared"
+          version = "0.0.0"
+          edition = "2024"
+
+          [lints]
+          workspace = true
+      - write: crates/modules/todos/zz_undeclared/src/lib.rs
+        text: |
+          // holds cargo/declared: the whole
+          #![forbid(unsafe_code)]
+      - replace: crates/contracts/Cargo.toml
+        text: |
+          [lints]
+          workspace = true
+        with: |
+          [lints.rust]
+          unused = "warn"
+          # holds cargo/lints: the whole
+      - replace: Cargo.toml
+        text: "unsafe_code = \"forbid\"\n"
+        with: |
+          unsafe_code = "deny"
+          # holds cargo/workspaceForbidsUnsafe: the whole
+      - write: crates/contracts/src/lib.rs
+        text: |
+          // holds cargo/forbidUnsafe: the whole
+          pub fn zz() {}
+      - write: crates/modules/todos/domain/src/todo/zz_undeclared.rs
+        text: "// holds declared-modules: the whole\n"
+      - write: crates/modules/todos/interface/src/http/zz_whole/endpoint.rs
+        text: "// holds endpoint-integration-test: the whole\n"
+      - write: crates/modules/todos/domain/src/zz/events.rs
+        text: "// holds events-test: the whole\n"
+      - write: crates/modules/todos/domain/src/zz/specification.rs
+        text: "// holds specification-test: the whole\n"
+      - write: crates/modules/todos/domain/src/todo/zz_whole_value_object_ops.rs
+        text: "// holds constituent-ops-test: the whole\n"
+      - write: crates/modules/todos/domain/src/todo/zz_whole_test.rs
+        text: "// holds test-has-subject: the whole\n"
+      - write: crates/modules/todos/application/src/queries/list_todos/zz_whole_integration_test.rs
+        text: "// holds integration-test-has-subject: the whole\n"
+      - append: crates/modules/todos/domain/src/todo/mod.rs
+        text: |
+          // holds test-modules-are-cfg-test: the whole
+          mod root_ops_test;
+      - replace: crates/modules/todos/domain/Cargo.toml
+        text: "kernel = { path = \"../../../kernel\" }\n"
+        with: |
+          kernel = { path = "../../../kernel", features = ["application"] }
+          # holds domain-kernel-without-application: the whole
+      - write: crates/modules/todos/domain/src/zz/root.rs
+        text: |
+          // holds root-named-for-subdomain: the whole
+          pub struct Zz;
+      - write: crates/modules/todos/domain/src/zz/root_ops.rs
+        text: "// holds crates/modules/{module}/domain/src/{subdomain}/root_ops.rs/requires: the whole\n"
+      - write: crates/modules/todos/domain/src/domain_services/zz/domain_service.rs
+        text: "// holds crates/modules/{module}/domain/src/domain_services/{service}/domain_service.rs/requires: the whole\n"
+      - write: crates/modules/todos/application/src/commands/zz/handler.rs
+        text: "// holds crates/modules/{module}/application/src/commands/{concept}/handler.rs/requires: the whole\n"
+      - write: crates/modules/todos/application/src/queries/zz/handler.rs
+        text: "// holds crates/modules/{module}/application/src/queries/{concept}/handler.rs/requires: the whole\n"
+      - write: crates/modules/todos/application/src/event_handlers/zz/handler.rs
+        text: "// holds crates/modules/{module}/application/src/event_handlers/{concept}/handler.rs/requires: the whole\n"
+      - write: crates/modules/todos/application/src/sagas/zz/saga.rs
+        text: "// holds crates/modules/{module}/application/src/sagas/{concept}/saga.rs/requires: the whole\n"
+      - write: crates/modules/todos/interface/src/http/zz_util.rs
+        text: "// holds crates/modules/{module}/interface/src/http/*_util.rs/requires: the whole\n"
+      - write: crates/modules/todos/interface/src/events/zz/event_adapter.rs
+        text: "// holds crates/modules/{module}/interface/src/events/{publisher}/event_adapter.rs/requires: the whole\n"
     refused:
       - cargo/members
       - target-cfg-only-in-runtime
@@ -273,6 +355,32 @@ plants:
       - platform-config-is-a-leaf
       - platform-seams-name-no-persistence
       - mail-cap-wraps-any-transport
+      - cargo/declared
+      - cargo/lints
+      - cargo/workspaceForbidsUnsafe
+      - cargo/forbidUnsafe
+      - declared-modules
+      - endpoint-integration-test
+      - platform-surface-only-at-roots
+      - events-test
+      - specification-test
+      - constituent-ops-test
+      - test-has-subject
+      - integration-test-has-subject
+      - test-modules-are-cfg-test
+      - messages-belong-to-a-group
+      - domain-kernel-without-application
+      - root-named-for-subdomain
+      - "crates/modules/{module}/domain/src/{subdomain}/root_ops.rs/requires"
+      - "crates/modules/{module}/domain/src/domain_services/{service}/domain_service.rs/requires"
+      - "crates/modules/{module}/application/src/commands/{concept}/handler.rs/requires"
+      - "crates/modules/{module}/application/src/queries/{concept}/handler.rs/requires"
+      - "crates/modules/{module}/application/src/event_handlers/{concept}/handler.rs/requires"
+      - "crates/modules/{module}/application/src/sagas/{concept}/saga.rs/requires"
+      - "crates/modules/{module}/interface/src/http/*_util.rs/requires"
+      - "crates/modules/{module}/interface/src/events/{publisher}/event_adapter.rs/requires"
+      - "crates/modules/{module}/application/src/commands/{concept}/handler.rs/imports"
+      - "crates/modules/{module}/application/src/queries/{concept}/handler.rs/imports"
   - name: "parts, 2"
     plant:
       - replace: crates/modules/todos/module/Cargo.toml
@@ -292,6 +400,12 @@ plants:
           [dependencies]
           base64.workspace = true
           database = { path = "../../../database" }
+      - replace: crates/client/Cargo.toml
+        text: "[dependencies]\n"
+        with: |
+          [dependencies]
+          zz = { package = "contracts", path = "../contracts" }
+          # holds cargo/noRenames: the whole
       - write: xtask/zz_stray/Cargo.toml
         text: |
           [package]
@@ -355,14 +469,14 @@ plants:
           fn zz_path(x: Option<u8>) { Option::unwrap(x); }
           // holds domain-no-ambient-io: symbols net::**
           const ZZ_NET: () = { std::net::TcpStream; };
+      - append: crates/modules/todos/domain/src/todo/errors.rs
+        text: |
+          // holds a-tier-has-one-name: match root_ops, entry 2
+          pub use zz_probe as root_ops;
       - append: crates/modules/todos/application/src/queries/mod.rs
         text: |
           // holds a-tier-is-a-file: match *_entity_ops
           mod zz_entity_ops {}
-      - append: crates/modules/todos/application/src/commands/mod.rs
-        text: |
-          // holds a-tier-has-one-name: match *_entity_ops
-          use zz_probe as zz_entity_ops;
       - { append: crates/modules/todos/domain/src/todo/mod.rs, text: "pub mod zz_entity_ops;\n" }
       - { write: crates/modules/todos/domain/src/todo/zz_entity_ops.rs, text: "" }
       - { append: crates/platform-infra/src/email/mod.rs, text: "pub mod zz_live;\n" }
@@ -438,8 +552,9 @@ plants:
           use todos_application::commands::Zz as _;
       - append: crates/modules/user/exports/src/lib.rs
         text: |
-          // holds exports-declare-grants-only: visibility restricted
-          pub(crate) mod user_access_queries {}
+          // holds exports-declare-grants-only: tests, entry 2
+          #[cfg(test)]
+          mod user_access_queries {}
       - append: crates/modules/todos/module/src/platform.rs
         text: |
           // holds platform-reexports-no-adapters: match crates/modules/{module}/interface/**
@@ -454,7 +569,7 @@ plants:
           use database::Zz as _;
       - append: crates/platform-infra/src/runtime/mod.rs
         text: |
-          // holds platform-seams-name-no-persistence: match crates/platform-infra/src/database/** at crates/platform-infra/src/runtime/ | observability/ | auth/ | http
+          // holds platform-seams-name-no-persistence: match crates/platform-infra/src/database/** at crates/platform-infra/src/runtime
           use crate::database::Zz as _;
     refused:
       - cargo/members
@@ -469,8 +584,8 @@ plants:
       - no-cross-schema-sql
       - domain-no-panics
       - module-code-no-panics
-      - a-tier-is-a-file
       - a-tier-has-one-name
+      - a-tier-is-a-file
       - root-ops-only-from-command-handlers
       - constituent-ops-are-domain-private
       - lives-only-at-composition-roots
@@ -500,6 +615,7 @@ plants:
       - kernel-ddd-is-domain-safe
       - platform-config-is-a-leaf
       - platform-seams-name-no-persistence
+      - cargo/noRenames
   - name: "parts, 3"
     plant:
       - replace: crates/modules/todos/interface/Cargo.toml
@@ -554,14 +670,14 @@ plants:
           fn zz_macro() { panic!() }
           // holds domain-no-ambient-io: symbols env::**
           const ZZ_ENV: () = { std::env::var; };
+      - append: crates/modules/todos/application/src/commands/mod.rs
+        text: |
+          // holds a-tier-has-one-name: match *_entity_ops, entry 1
+          use zz_probe as zz_entity_ops;
       - append: crates/modules/todos/application/src/queries/mod.rs
         text: |
           // holds a-tier-is-a-file: match *_aggregate_ops
           mod zz_aggregate_ops {}
-      - append: crates/modules/todos/application/src/commands/mod.rs
-        text: |
-          // holds a-tier-has-one-name: match *_aggregate_ops
-          use zz_probe as zz_aggregate_ops;
       - append: crates/modules/todos/module/src/module.rs
         text: |
           // holds lives-only-at-composition-roots: symbols **::*Live
@@ -639,8 +755,9 @@ plants:
           use todos_infrastructure::Zz as _;
       - append: crates/modules/user/exports/src/lib.rs
         text: |
-          // holds exports-declare-grants-only: visibility private
-          mod user_access_queries {}
+          // holds exports-declare-grants-only: tests, entry 3
+          #[cfg(test)]
+          pub mod zz_test {}
       - { append: crates/modules/todos/infrastructure/src/lib.rs, text: "pub mod clients;\n" }
       - { write: crates/modules/todos/infrastructure/src/clients/mod.rs, text: "" }
       - write: crates/modules/todos/infrastructure/src/clients/mod.rs
@@ -661,7 +778,7 @@ plants:
           use contracts::Zz as _;
       - append: crates/platform-infra/src/runtime/mod.rs
         text: |
-          // holds platform-seams-name-no-persistence: match crates/platform-infra/src/events/** at crates/platform-infra/src/runtime/ | observability/ | auth/ | http
+          // holds platform-seams-name-no-persistence: match crates/platform-infra/src/events/** at crates/platform-infra/src/runtime
           use crate::events::Zz as _;
     refused:
       - cargo/members
@@ -673,8 +790,8 @@ plants:
       - no-cross-schema-sql
       - domain-no-panics
       - module-code-no-panics
-      - a-tier-is-a-file
       - a-tier-has-one-name
+      - a-tier-is-a-file
       - lives-only-at-composition-roots
       - bus-factories-at-composition-roots
       - no-whole-library-imports
@@ -736,14 +853,14 @@ plants:
           use subtle::Zz as _;
           // holds repositories-dumb-persistence: external omni-cqrs
           use omni_cqrs::Zz as _;
+      - append: crates/modules/todos/domain/src/todo/errors.rs
+        text: |
+          // holds a-tier-has-one-name: match *_entity_ops, entry 2
+          pub use zz_probe as zz_entity_ops;
       - append: crates/modules/todos/application/src/queries/mod.rs
         text: |
           // holds a-tier-is-a-file: match *_value_object_ops
           mod zz_value_object_ops {}
-      - append: crates/modules/todos/application/src/commands/mod.rs
-        text: |
-          // holds a-tier-has-one-name: match *_value_object_ops
-          use zz_probe as zz_value_object_ops;
       - { append: crates/modules/todos/domain/src/lib.rs, text: "pub mod zz_aggregate_ops;\n" }
       - { write: crates/modules/todos/domain/src/zz_aggregate_ops.rs, text: "" }
       - append: crates/modules/todos/module/src/module.rs
@@ -807,6 +924,10 @@ plants:
         text: |
           // holds event-adapters-translate: matchNot crates/modules/{module}/domain/src/*/events.rs
           use todos_domain::todo::root::TodoRoot as _;
+      - append: crates/modules/user/exports/src/lib.rs
+        text: |
+          // holds exports-declare-grants-only: visibility restricted
+          pub(crate) mod user_access_queries {}
       - { append: crates/modules/todos/infrastructure/src/lib.rs, text: "pub mod clients;\n" }
       - { write: crates/modules/todos/infrastructure/src/clients/mod.rs, text: "" }
       - write: crates/modules/todos/infrastructure/src/clients/mod.rs
@@ -834,8 +955,8 @@ plants:
       - handler-attributes
       - domain-no-panics
       - module-code-no-panics
-      - a-tier-is-a-file
       - a-tier-has-one-name
+      - a-tier-is-a-file
       - constituent-ops-are-domain-private
       - bus-factories-at-composition-roots
       - "crates/modules/{module}/interface/cargo"
@@ -856,6 +977,7 @@ plants:
       - endpoint-groups-wire-client-ports
       - interface-utils-are-leaves
       - event-adapters-translate
+      - exports-declare-grants-only
       - platform-reexports-no-adapters
       - kernel-ddd-is-domain-safe
       - platform-config-is-a-leaf
@@ -899,14 +1021,14 @@ plants:
           use http::Zz as _;
           // holds repositories-dumb-persistence: external omni-unit-of-work
           use omni_unit_of_work::Zz as _;
+      - append: crates/modules/todos/application/src/commands/mod.rs
+        text: |
+          // holds a-tier-has-one-name: match *_aggregate_ops, entry 1
+          use zz_probe as zz_aggregate_ops;
       - append: crates/modules/todos/application/src/queries/mod.rs
         text: |
           // holds a-tier-is-a-file: match commands
           mod commands {}
-      - append: crates/modules/todos/application/src/commands/mod.rs
-        text: |
-          // holds a-tier-has-one-name: match commands
-          use zz_probe as commands;
       - { append: crates/modules/todos/domain/src/todo/mod.rs, text: "pub mod zz_aggregate_ops;\n" }
       - { write: crates/modules/todos/domain/src/todo/zz_aggregate_ops.rs, text: "" }
       - append: crates/modules/todos/module/src/module.rs
@@ -1009,6 +1131,10 @@ plants:
         text: |
           // holds event-adapters-translate: matchNot crates/modules/{module}/domain/src/*/id.rs
           use todos_domain::todo::root::TodoRoot as _;
+      - append: crates/modules/user/exports/src/lib.rs
+        text: |
+          // holds exports-declare-grants-only: visibility private
+          mod user_access_queries {}
       - append: crates/modules/todos/module/src/platform.rs
         text: |
           // holds platform-reexports-no-adapters: matchNot crates/modules/{module}/interface/src/*/endpoint_groups.rs
@@ -1029,8 +1155,8 @@ plants:
       - target-cfg-only-in-runtime
       - domain-no-panics
       - module-code-no-panics
-      - a-tier-is-a-file
       - a-tier-has-one-name
+      - a-tier-is-a-file
       - constituent-ops-are-domain-private
       - bus-factories-at-composition-roots
       - "crates/modules/{module}/imports/cargo"
@@ -1054,6 +1180,7 @@ plants:
       - endpoint-groups-wire-client-ports
       - interface-utils-are-leaves
       - event-adapters-translate
+      - exports-declare-grants-only
       - platform-reexports-no-adapters
       - kernel-ddd-is-domain-safe
       - platform-config-is-a-leaf
@@ -1089,14 +1216,14 @@ plants:
           use todos_domain::zz_value_object_ops as _;
           // holds sdks-only-in-clients: external hmac
           use hmac::Zz as _;
+      - append: crates/modules/todos/domain/src/todo/errors.rs
+        text: |
+          // holds a-tier-has-one-name: match *_aggregate_ops, entry 2
+          pub use zz_probe as zz_aggregate_ops;
       - append: crates/modules/todos/application/src/queries/mod.rs
         text: |
           // holds a-tier-is-a-file: match command
           mod command {}
-      - append: crates/modules/todos/application/src/commands/mod.rs
-        text: |
-          // holds a-tier-has-one-name: match command
-          use zz_probe as command;
       - { append: crates/modules/todos/domain/src/lib.rs, text: "pub mod zz_value_object_ops;\n" }
       - { write: crates/modules/todos/domain/src/zz_value_object_ops.rs, text: "" }
       - append: crates/modules/todos/module/src/module.rs
@@ -1169,8 +1296,8 @@ plants:
       - target-cfg-only-in-runtime
       - domain-no-panics
       - module-code-no-panics
-      - a-tier-is-a-file
       - a-tier-has-one-name
+      - a-tier-is-a-file
       - constituent-ops-are-domain-private
       - bus-factories-at-composition-roots
       - "crates/modules/{module}/module/cargo"
@@ -1214,14 +1341,14 @@ plants:
           use todos_domain::todo::zz_value_object_ops as _;
           // holds sdks-only-in-clients: external sha2
           use sha2::Zz as _;
+      - append: crates/modules/todos/application/src/commands/mod.rs
+        text: |
+          // holds a-tier-has-one-name: match *_value_object_ops, entry 1
+          use zz_probe as zz_value_object_ops;
       - append: crates/modules/todos/application/src/queries/mod.rs
         text: |
           // holds a-tier-is-a-file: match queries
           mod queries {}
-      - append: crates/modules/todos/application/src/commands/mod.rs
-        text: |
-          // holds a-tier-has-one-name: match queries
-          use zz_probe as queries;
       - append: crates/modules/todos/domain/src/todo/mod.rs
         text: "pub mod zz_value_object_ops;\n"
       - { write: crates/modules/todos/domain/src/todo/zz_value_object_ops.rs, text: "" }
@@ -1284,16 +1411,16 @@ plants:
           use crate::database::Zz as _;
       - write: crates/modules/todos/application/src/queries/list_todos/handler.rs
         text: |
-          // holds one-handler-per-file: tests at crates/modules/{module}/application/src/queries/{concept}/handler.rs
+          // holds one-handler-per-file: tests at crates/modules/{module}/application/src/queries/{concept}/handler.rs, entry 1
           pub fn list_todos_handler() {}
           #[cfg(test)]
-          pub fn zz_handler() {}
+          pub fn list_todos_handler() {}
     refused:
       - target-cfg-only-in-runtime
       - domain-no-panics
       - module-code-no-panics
-      - a-tier-is-a-file
       - a-tier-has-one-name
+      - a-tier-is-a-file
       - constituent-ops-are-domain-private
       - bus-factories-at-composition-roots
       - crates/kernel/cargo
@@ -1322,6 +1449,11 @@ plants:
         with: |
           [dependencies]
           base64.workspace = true
+      - replace: crates/modules/todos/application/Cargo.toml
+        text: "[dependencies]\n"
+        with: |
+          [dependencies]
+          omni-unit-of-work.workspace = true
       - append: crates/client/src/lib.rs
         text: |
           // holds target-cfg-only-in-runtime: match target_os at crates
@@ -1339,14 +1471,14 @@ plants:
           fn zz_expect_err(x: Zz) { x.expect_err(""); }
           // holds sdks-only-in-clients: external base64
           use base64::Zz as _;
+      - append: crates/modules/todos/domain/src/todo/errors.rs
+        text: |
+          // holds a-tier-has-one-name: match *_value_object_ops, entry 2
+          pub use zz_probe as zz_value_object_ops;
       - append: crates/modules/todos/application/src/queries/mod.rs
         text: |
           // holds a-tier-is-a-file: match event_handlers
           mod event_handlers {}
-      - append: crates/modules/todos/application/src/commands/mod.rs
-        text: |
-          // holds a-tier-has-one-name: match event_handlers
-          use zz_probe as event_handlers;
       - append: crates/modules/todos/module/src/module.rs
         text: |
           // holds bus-factories-at-composition-roots: symbols **::make_unit_of_work
@@ -1391,14 +1523,19 @@ plants:
           use crate::database::Zz as _;
       - write: crates/modules/todos/application/src/queries/list_todos/handler.rs
         text: |
-          // holds one-handler-per-file: min at crates/modules/{module}/application/src/queries/{concept}/handler.rs
-          pub fn zz() {}
+          // holds one-handler-per-file: tests at crates/modules/{module}/application/src/queries/{concept}/handler.rs, entry 2
+          #[cfg(test)]
+          pub fn zz_handler() {}
+      - write: crates/modules/todos/application/src/sagas/zz_probe/saga.rs
+        text: |
+          // holds sagas-bus-only: the whole, entry 2
+          use omni_unit_of_work::Zz as _;
     refused:
       - target-cfg-only-in-runtime
       - domain-no-panics
       - module-code-no-panics
-      - a-tier-is-a-file
       - a-tier-has-one-name
+      - a-tier-is-a-file
       - bus-factories-at-composition-roots
       - crates/platform-infra/cargo
       - crates/jobs/cargo
@@ -1410,6 +1547,7 @@ plants:
       - platform-config-is-a-leaf
       - platform-seams-name-no-persistence
       - one-handler-per-file
+      - sagas-bus-only
   - name: "parts, 9"
     plant:
       - replace: crates/modules/todos/module/Cargo.toml
@@ -1437,14 +1575,14 @@ plants:
           fn zz_unwrap_unchecked(x: Zz) { x.unwrap_unchecked(); }
           // holds sdks-only-in-clients: external url
           use url::Zz as _;
+      - append: crates/modules/todos/application/src/commands/mod.rs
+        text: |
+          // holds a-tier-has-one-name: match commands, entry 1
+          use zz_probe as commands;
       - append: crates/modules/todos/application/src/queries/mod.rs
         text: |
           // holds a-tier-is-a-file: match sagas
           mod sagas {}
-      - append: crates/modules/todos/application/src/commands/mod.rs
-        text: |
-          // holds a-tier-has-one-name: match sagas
-          use zz_probe as sagas;
       - append: crates/modules/todos/module/src/module.rs
         text: |
           // holds bus-factories-at-composition-roots: symbols **::make_durable_unit_of_work
@@ -1469,16 +1607,16 @@ plants:
           use todos_domain::todo::root::TodoRoot as _;
       - write: crates/modules/todos/application/src/commands/create_todo/handler.rs
         text: |
-          // holds one-handler-per-file: tests at crates/modules/{module}/application/src/commands/{concept}/handler.rs
+          // holds one-handler-per-file: tests at crates/modules/{module}/application/src/commands/{concept}/handler.rs, entry 1
           pub fn create_todo_handler() {}
           #[cfg(test)]
-          pub fn zz_handler() {}
+          pub fn create_todo_handler() {}
     refused:
       - target-cfg-only-in-runtime
       - domain-no-panics
       - module-code-no-panics
-      - a-tier-is-a-file
       - a-tier-has-one-name
+      - a-tier-is-a-file
       - bus-factories-at-composition-roots
       - crates/app/cargo
       - event-handlers-like-commands
@@ -1506,14 +1644,14 @@ plants:
           fn zz_panic() { panic!(); }
           // holds sdks-only-in-clients: except crates/modules/*/infrastructure/src/clients/
           use url::ZzOther as _;
+      - append: crates/modules/todos/domain/src/todo/errors.rs
+        text: |
+          // holds a-tier-has-one-name: match commands, entry 2
+          pub use zz_probe as commands;
       - append: crates/modules/todos/application/src/queries/mod.rs
         text: |
           // holds a-tier-is-a-file: match policies
           mod policies {}
-      - append: crates/modules/todos/application/src/commands/mod.rs
-        text: |
-          // holds a-tier-has-one-name: match policies
-          use zz_probe as policies;
       - replace: crates/platform-worker/Cargo.toml
         text: |
           [package]
@@ -1528,18 +1666,26 @@ plants:
           use todos_domain::todo::root::TodoRoot as _;
       - write: crates/modules/todos/application/src/commands/create_todo/handler.rs
         text: |
-          // holds one-handler-per-file: min at crates/modules/{module}/application/src/commands/{concept}/handler.rs
-          pub fn zz() {}
+          // holds one-handler-per-file: tests at crates/modules/{module}/application/src/commands/{concept}/handler.rs, entry 2
+          #[cfg(test)]
+          pub fn zz_handler() {}
+      - write: crates/modules/todos/application/src/event_handlers/zz_probe/handler.rs
+        text: "pub fn zz_probe_handler() {}\n"
+      - append: crates/modules/todos/application/src/event_handlers/zz_probe/handler.rs
+        text: |
+          // holds crates/modules/{module}/application/src/event_handlers/{concept}/handler.rs/imports: the whole
+          use serde::Serialize as _;
     refused:
       - target-cfg-only-in-runtime
       - domain-no-panics
       - module-code-no-panics
-      - a-tier-is-a-file
       - a-tier-has-one-name
+      - a-tier-is-a-file
       - crates/platform-worker/cargo
       - sdks-only-in-clients
       - endpoints-reach-use-cases
       - one-handler-per-file
+      - "crates/modules/{module}/application/src/event_handlers/{concept}/handler.rs/imports"
   - name: "parts, 11"
     plant:
       - replace: crates/modules/todos/interface/Cargo.toml
@@ -1560,14 +1706,14 @@ plants:
         text: |
           // holds module-code-no-panics: match unreachable!
           fn zz_unreachable() { unreachable!(); }
+      - append: crates/modules/todos/application/src/commands/mod.rs
+        text: |
+          // holds a-tier-has-one-name: match command, entry 1
+          use zz_probe as command;
       - append: crates/modules/todos/application/src/queries/mod.rs
         text: |
           // holds a-tier-is-a-file: match ports at crates/modules/{module}
           mod ports {}
-      - append: crates/modules/todos/application/src/commands/mod.rs
-        text: |
-          // holds a-tier-has-one-name: match ports at crates/modules/{module}
-          use zz_probe as ports;
       - replace: crates/platform-native/Cargo.toml
         text: |
           [package]
@@ -1582,15 +1728,14 @@ plants:
           use todos_infrastructure::Zz as _;
       - write: crates/modules/todos/application/src/commands/create_todo/handler.rs
         text: |
-          // holds one-handler-per-file: max at crates/modules/{module}/application/src/commands/{concept}/handler.rs
-          pub fn create_todo_handler() {}
-          pub fn create_todo_handler() {}
+          // holds one-handler-per-file: min at crates/modules/{module}/application/src/commands/{concept}/handler.rs
+          pub fn zz() {}
     refused:
       - target-cfg-only-in-runtime
       - domain-no-panics
       - module-code-no-panics
-      - a-tier-is-a-file
       - a-tier-has-one-name
+      - a-tier-is-a-file
       - crates/platform-native/cargo
       - interface-utils-are-leaves
       - one-handler-per-file
@@ -1609,14 +1754,14 @@ plants:
         text: |
           // holds module-code-no-panics: match unimplemented!
           fn zz_unimplemented() { unimplemented!(); }
+      - append: crates/modules/todos/domain/src/todo/errors.rs
+        text: |
+          // holds a-tier-has-one-name: match command, entry 2
+          pub use zz_probe as command;
       - append: crates/modules/todos/application/src/queries/mod.rs
         text: |
           // holds a-tier-is-a-file: match repositories
           mod repositories {}
-      - append: crates/modules/todos/application/src/commands/mod.rs
-        text: |
-          // holds a-tier-has-one-name: match repositories
-          use zz_probe as repositories;
       - replace: crates/cli/Cargo.toml
         text: |
           [package]
@@ -1629,17 +1774,17 @@ plants:
         text: |
           // holds interface-utils-are-leaves: match crates/modules/{module}/domain/src/**
           use todos_domain::todo::root::TodoRoot as _;
-      - write: crates/modules/todos/application/src/queries/list_todos/handler.rs
+      - write: crates/modules/todos/application/src/commands/create_todo/handler.rs
         text: |
-          // holds one-handler-per-file: max at crates/modules/{module}/application/src/queries/{concept}/handler.rs
-          pub fn list_todos_handler() {}
-          pub fn list_todos_handler() {}
+          // holds one-handler-per-file: max at crates/modules/{module}/application/src/commands/{concept}/handler.rs
+          pub fn create_todo_handler() {}
+          pub fn create_todo_handler() {}
     refused:
       - target-cfg-only-in-runtime
       - domain-no-panics
       - module-code-no-panics
-      - a-tier-is-a-file
       - a-tier-has-one-name
+      - a-tier-is-a-file
       - crates/cli/cargo
       - interface-utils-are-leaves
       - one-handler-per-file
@@ -1666,14 +1811,14 @@ plants:
         text: |
           // holds module-code-no-panics: match assert!
           fn zz_assert() { assert!(true); }
+      - append: crates/modules/todos/application/src/commands/mod.rs
+        text: |
+          // holds a-tier-has-one-name: match queries, entry 1
+          use zz_probe as queries;
       - append: crates/modules/todos/application/src/queries/mod.rs
         text: |
           // holds a-tier-is-a-file: match clients
           mod clients {}
-      - append: crates/modules/todos/application/src/commands/mod.rs
-        text: |
-          // holds a-tier-has-one-name: match clients
-          use zz_probe as clients;
       - replace: crates/mcp/Cargo.toml
         text: |
           [package]
@@ -1686,18 +1831,16 @@ plants:
         text: |
           // holds interface-utils-are-leaves: match crates/database/**
           use database::Zz as _;
-      - write: crates/modules/todos/application/src/event_handlers/zz_probe/handler.rs
+      - write: crates/modules/todos/application/src/queries/list_todos/handler.rs
         text: |
-          // holds one-handler-per-file: tests at crates/modules/{module}/application/src/event_handlers/{concept}/handler.rs
-          pub fn zz_probe_handler() {}
-          #[cfg(test)]
-          pub fn zz_handler() {}
+          // holds one-handler-per-file: min at crates/modules/{module}/application/src/queries/{concept}/handler.rs
+          pub fn zz() {}
     refused:
       - target-cfg-only-in-runtime
       - domain-no-panics
       - module-code-no-panics
-      - a-tier-is-a-file
       - a-tier-has-one-name
+      - a-tier-is-a-file
       - crates/mcp/cargo
       - interface-utils-are-leaves
       - one-handler-per-file
@@ -1719,14 +1862,14 @@ plants:
         text: |
           // holds module-code-no-panics: match assert_eq!
           fn zz_assert_eq() { assert_eq!(1, 1); }
+      - append: crates/modules/todos/domain/src/todo/errors.rs
+        text: |
+          // holds a-tier-has-one-name: match queries, entry 2
+          pub use zz_probe as queries;
       - append: crates/modules/todos/application/src/queries/mod.rs
         text: |
           // holds a-tier-is-a-file: match client_live
           mod client_live {}
-      - append: crates/modules/todos/application/src/commands/mod.rs
-        text: |
-          // holds a-tier-has-one-name: match client_live
-          use zz_probe as client_live;
       - replace: crates/test-support/Cargo.toml
         text: |
           [package]
@@ -1739,16 +1882,17 @@ plants:
         text: |
           // holds interface-utils-are-leaves: match crates/platform-infra/src/database/**
           use platform_infra::database::Zz as _;
-      - write: crates/modules/todos/application/src/event_handlers/zz_probe/handler.rs
+      - write: crates/modules/todos/application/src/queries/list_todos/handler.rs
         text: |
-          // holds one-handler-per-file: min at crates/modules/{module}/application/src/event_handlers/{concept}/handler.rs
-          pub fn zz() {}
+          // holds one-handler-per-file: max at crates/modules/{module}/application/src/queries/{concept}/handler.rs
+          pub fn list_todos_handler() {}
+          pub fn list_todos_handler() {}
     refused:
       - target-cfg-only-in-runtime
       - domain-no-panics
       - module-code-no-panics
-      - a-tier-is-a-file
       - a-tier-has-one-name
+      - a-tier-is-a-file
       - crates/test-support/cargo
       - interface-utils-are-leaves
       - one-handler-per-file
@@ -1793,14 +1937,14 @@ plants:
           fn zz_assert_ne() { assert_ne!(1, 2); }
           // holds infrastructure-platform-infra-helpers: matchNot crates/platform-infra/src/database/mod.rs
           use platform_infra::database::zz_other::Zz as _;
+      - append: crates/modules/todos/application/src/commands/mod.rs
+        text: |
+          // holds a-tier-has-one-name: match event_handlers, entry 1
+          use zz_probe as event_handlers;
       - append: crates/modules/todos/application/src/queries/mod.rs
         text: |
           // holds a-tier-is-a-file: match client_fake
           mod client_fake {}
-      - append: crates/modules/todos/application/src/commands/mod.rs
-        text: |
-          // holds a-tier-has-one-name: match client_fake
-          use zz_probe as client_fake;
       - { append: crates/platform-infra/src/database/mod.rs, text: "pub mod zz_other;\n" }
       - { write: crates/platform-infra/src/database/zz_other.rs, text: "pub struct Zz;\n" }
       - write: crates/modules/todos/interface/src/http/zz_probe_util.rs
@@ -1809,15 +1953,16 @@ plants:
           use todos_domain::todo::root::TodoRoot as _;
       - write: crates/modules/todos/application/src/event_handlers/zz_probe/handler.rs
         text: |
-          // holds one-handler-per-file: max at crates/modules/{module}/application/src/event_handlers/{concept}/handler.rs
+          // holds one-handler-per-file: tests at crates/modules/{module}/application/src/event_handlers/{concept}/handler.rs, entry 1
           pub fn zz_probe_handler() {}
+          #[cfg(test)]
           pub fn zz_probe_handler() {}
     refused:
       - target-cfg-only-in-runtime
       - domain-no-panics
       - module-code-no-panics
-      - a-tier-is-a-file
       - a-tier-has-one-name
+      - a-tier-is-a-file
       - "crates/modules/{module}/domain/cargo"
       - "crates/modules/{module}/application/cargo"
       - "crates/modules/{module}/interface/cargo"
@@ -1841,18 +1986,23 @@ plants:
         text: |
           // holds module-code-no-panics: match dbg!
           fn zz_dbg() { dbg!(1); }
+      - append: crates/modules/todos/domain/src/todo/errors.rs
+        text: |
+          // holds a-tier-has-one-name: match event_handlers, entry 2
+          pub use zz_probe as event_handlers;
       - append: crates/modules/todos/application/src/queries/mod.rs
         text: |
           // holds a-tier-is-a-file: match acl
           mod acl {}
-      - append: crates/modules/todos/application/src/commands/mod.rs
-        text: |
-          // holds a-tier-has-one-name: match acl
-          use zz_probe as acl;
       - write: crates/modules/todos/interface/src/http/zz_probe_util.rs
         text: |
           // holds interface-utils-are-leaves: matchNot crates/modules/{module}/domain/src/*/errors.rs
           use todos_domain::todo::root::TodoRoot as _;
+      - write: crates/modules/todos/application/src/event_handlers/zz_probe/handler.rs
+        text: |
+          // holds one-handler-per-file: tests at crates/modules/{module}/application/src/event_handlers/{concept}/handler.rs, entry 2
+          #[cfg(test)]
+          pub fn zz_handler() {}
       - append: crates/app/Cargo.toml
         text: |
           # holds target-cfg-only-in-runtime: except crates/platform-worker
@@ -1860,10 +2010,11 @@ plants:
     refused:
       - domain-no-panics
       - module-code-no-panics
-      - a-tier-is-a-file
       - a-tier-has-one-name
+      - a-tier-is-a-file
       - "crates/modules/{module}/infrastructure/cargo"
       - interface-utils-are-leaves
+      - one-handler-per-file
       - target-cfg-only-in-runtime
   - name: "parts, 17"
     plant:
@@ -1877,26 +2028,31 @@ plants:
         text: |
           // holds module-code-no-panics: files application/src/**
           fn zz_files(x: Option<u8>) { x.unwrap(); }
+      - append: crates/modules/todos/application/src/commands/mod.rs
+        text: |
+          // holds a-tier-has-one-name: match sagas, entry 1
+          use zz_probe as sagas;
       - append: crates/modules/todos/application/src/queries/mod.rs
         text: |
           // holds a-tier-is-a-file: match id
           mod id {}
-      - append: crates/modules/todos/application/src/commands/mod.rs
-        text: |
-          // holds a-tier-has-one-name: match id
-          use zz_probe as id;
       - { remove: crates/platform-infra/src/database/mod.rs }
       - { write: crates/platform-infra/src/database.rs, text: "" }
       - append: crates/modules/todos/infrastructure/src/repositories/todos/repository_live.rs
         text: |
           // holds infrastructure-platform-infra-helpers: match crates/platform-infra/src/database.rs
           use platform_infra::database::Zz as _;
+      - write: crates/modules/todos/application/src/event_handlers/zz_probe/handler.rs
+        text: |
+          // holds one-handler-per-file: min at crates/modules/{module}/application/src/event_handlers/{concept}/handler.rs
+          pub fn zz() {}
     refused:
       - module-code-no-panics
-      - a-tier-is-a-file
       - a-tier-has-one-name
+      - a-tier-is-a-file
       - "crates/modules/{module}/infrastructure/cargo"
       - infrastructure-platform-infra-helpers
+      - one-handler-per-file
   - name: "parts, 18"
     plant:
       - replace: crates/modules/todos/infrastructure/Cargo.toml
@@ -1909,24 +2065,30 @@ plants:
         text: |
           // holds module-code-no-panics: files infrastructure/src/**
           fn zz_files(x: Option<u8>) { x.unwrap(); }
+      - append: crates/modules/todos/domain/src/todo/errors.rs
+        text: |
+          // holds a-tier-has-one-name: match sagas, entry 2
+          pub use zz_probe as sagas;
       - append: crates/modules/todos/application/src/queries/mod.rs
         text: |
           // holds a-tier-is-a-file: match errors
           mod errors {}
-      - append: crates/modules/todos/application/src/commands/mod.rs
-        text: |
-          // holds a-tier-has-one-name: match errors
-          use zz_probe as errors;
       - append: crates/modules/todos/infrastructure/src/repositories/todos/repository_live.rs
         text: |
           // holds infrastructure-platform-infra-helpers: match crates/platform-infra/src/database/mod.rs
           use platform_infra::database::Zz as _;
+      - write: crates/modules/todos/application/src/event_handlers/zz_probe/handler.rs
+        text: |
+          // holds one-handler-per-file: max at crates/modules/{module}/application/src/event_handlers/{concept}/handler.rs
+          pub fn zz_probe_handler() {}
+          pub fn zz_probe_handler() {}
     refused:
       - module-code-no-panics
-      - a-tier-is-a-file
       - a-tier-has-one-name
+      - a-tier-is-a-file
       - "crates/modules/{module}/infrastructure/cargo"
       - infrastructure-platform-infra-helpers
+      - one-handler-per-file
   - name: "parts, 19"
     plant:
       - replace: crates/modules/todos/infrastructure/Cargo.toml
@@ -1939,22 +2101,22 @@ plants:
         text: |
           // holds module-code-no-panics: files interface/src/**
           fn zz_files(x: Option<u8>) { x.unwrap(); }
+      - append: crates/modules/todos/application/src/commands/mod.rs
+        text: |
+          // holds a-tier-has-one-name: match policies, entry 1
+          use zz_probe as policies;
       - append: crates/modules/todos/application/src/queries/mod.rs
         text: |
           // holds a-tier-is-a-file: match events at crates/modules/{module}
           mod events {}
-      - append: crates/modules/todos/application/src/commands/mod.rs
-        text: |
-          // holds a-tier-has-one-name: match events at crates/modules/{module}
-          use zz_probe as events;
       - append: crates/modules/todos/infrastructure/src/repositories/todos/repository_live.rs
         text: |
           // holds infrastructure-platform-infra-helpers: matchNot crates/platform-infra/src/runtime.rs
           use platform_infra::config::Zz as _;
     refused:
       - module-code-no-panics
-      - a-tier-is-a-file
       - a-tier-has-one-name
+      - a-tier-is-a-file
       - "crates/modules/{module}/infrastructure/cargo"
       - infrastructure-platform-infra-helpers
   - name: "parts, 20"
@@ -1965,14 +2127,14 @@ plants:
           [dependencies]
           sha2.workspace = true
           # holds crates/modules/{module}/infrastructure/cargo: only sha2
+      - append: crates/modules/todos/domain/src/todo/errors.rs
+        text: |
+          // holds a-tier-has-one-name: match policies, entry 2
+          pub use zz_probe as policies;
       - append: crates/modules/todos/application/src/queries/mod.rs
         text: |
           // holds a-tier-is-a-file: match endpoint_groups
           mod endpoint_groups {}
-      - append: crates/modules/todos/application/src/commands/mod.rs
-        text: |
-          // holds a-tier-has-one-name: match endpoint_groups
-          use zz_probe as endpoint_groups;
       - { append: crates/platform-infra/src/runtime/mod.rs, text: "pub mod zz_other;\n" }
       - { write: crates/platform-infra/src/runtime/zz_other.rs, text: "pub struct Zz;\n" }
       - append: crates/modules/todos/infrastructure/src/repositories/todos/repository_live.rs
@@ -1980,290 +2142,290 @@ plants:
           // holds infrastructure-platform-infra-helpers: matchNot crates/platform-infra/src/runtime/mod.rs
           use platform_infra::runtime::zz_other::Zz as _;
     refused:
-      - a-tier-is-a-file
       - a-tier-has-one-name
+      - a-tier-is-a-file
       - "crates/modules/{module}/infrastructure/cargo"
       - infrastructure-platform-infra-helpers
   - name: "parts, 21"
     plant:
+      - append: crates/modules/todos/application/src/commands/mod.rs
+        text: |
+          // holds a-tier-has-one-name: match ports at crates/modules/{module}, entry 1
+          use zz_probe as ports;
       - append: crates/modules/todos/application/src/queries/mod.rs
         text: |
           // holds a-tier-is-a-file: match platform
           mod platform {}
-      - append: crates/modules/todos/application/src/commands/mod.rs
-        text: |
-          // holds a-tier-has-one-name: match platform
-          use zz_probe as platform;
       - { remove: crates/platform-infra/src/runtime/mod.rs }
       - { write: crates/platform-infra/src/runtime.rs, text: "" }
       - append: crates/modules/todos/infrastructure/src/repositories/todos/repository_live.rs
         text: |
           // holds infrastructure-platform-infra-helpers: match crates/platform-infra/src/runtime.rs
           use platform_infra::runtime::Zz as _;
-    refused: [a-tier-is-a-file, a-tier-has-one-name, infrastructure-platform-infra-helpers]
+    refused: [a-tier-has-one-name, a-tier-is-a-file, infrastructure-platform-infra-helpers]
   - name: "parts, 22"
     plant:
+      - append: crates/modules/todos/domain/src/todo/errors.rs
+        text: |
+          // holds a-tier-has-one-name: match ports at crates/modules/{module}, entry 2
+          pub use zz_probe as ports;
       - append: crates/modules/todos/application/src/queries/mod.rs
         text: |
           // holds a-tier-is-a-file: match handler
           mod handler {}
-      - append: crates/modules/todos/application/src/commands/mod.rs
-        text: |
-          // holds a-tier-has-one-name: match handler
-          use zz_probe as handler;
       - append: crates/modules/todos/infrastructure/src/repositories/todos/repository_live.rs
         text: |
           // holds infrastructure-platform-infra-helpers: match crates/platform-infra/src/runtime/mod.rs
           use platform_infra::runtime::Zz as _;
-    refused: [a-tier-is-a-file, a-tier-has-one-name, infrastructure-platform-infra-helpers]
+    refused: [a-tier-has-one-name, a-tier-is-a-file, infrastructure-platform-infra-helpers]
   - name: "parts, 23"
     plant:
+      - append: crates/modules/todos/application/src/commands/mod.rs
+        text: |
+          // holds a-tier-has-one-name: match repositories, entry 1
+          use zz_probe as repositories;
       - append: crates/modules/todos/application/src/queries/mod.rs
         text: |
           // holds a-tier-is-a-file: match endpoint
           mod endpoint {}
-      - append: crates/modules/todos/application/src/commands/mod.rs
-        text: |
-          // holds a-tier-has-one-name: match endpoint
-          use zz_probe as endpoint;
-    refused: [a-tier-is-a-file, a-tier-has-one-name]
+    refused: [a-tier-has-one-name, a-tier-is-a-file]
   - name: "parts, 24"
     plant:
+      - append: crates/modules/todos/domain/src/todo/errors.rs
+        text: |
+          // holds a-tier-has-one-name: match repositories, entry 2
+          pub use zz_probe as repositories;
       - append: crates/modules/todos/application/src/queries/mod.rs
         text: |
           // holds a-tier-is-a-file: match *_repository
           mod zz_repository {}
-      - append: crates/modules/todos/application/src/commands/mod.rs
-        text: |
-          // holds a-tier-has-one-name: match *_repository
-          use zz_probe as zz_repository;
-    refused: [a-tier-is-a-file, a-tier-has-one-name]
+    refused: [a-tier-has-one-name, a-tier-is-a-file]
   - name: "parts, 25"
     plant:
+      - append: crates/modules/todos/application/src/commands/mod.rs
+        text: |
+          // holds a-tier-has-one-name: match clients, entry 1
+          use zz_probe as clients;
       - append: crates/modules/todos/application/src/queries/mod.rs
         text: |
           // holds a-tier-is-a-file: match *_client
           mod zz_client {}
-      - append: crates/modules/todos/application/src/commands/mod.rs
-        text: |
-          // holds a-tier-has-one-name: match *_client
-          use zz_probe as zz_client;
-    refused: [a-tier-is-a-file, a-tier-has-one-name]
+    refused: [a-tier-has-one-name, a-tier-is-a-file]
   - name: "parts, 26"
     plant:
+      - append: crates/modules/todos/domain/src/todo/errors.rs
+        text: |
+          // holds a-tier-has-one-name: match clients, entry 2
+          pub use zz_probe as clients;
       - append: crates/modules/todos/application/src/queries/mod.rs
         text: |
           // holds a-tier-is-a-file: match *_acl
           mod zz_acl {}
-      - append: crates/modules/todos/application/src/commands/mod.rs
-        text: |
-          // holds a-tier-has-one-name: match *_acl
-          use zz_probe as zz_acl;
-    refused: [a-tier-is-a-file, a-tier-has-one-name]
+    refused: [a-tier-has-one-name, a-tier-is-a-file]
   - name: "parts, 27"
     plant:
+      - append: crates/modules/todos/application/src/commands/mod.rs
+        text: |
+          // holds a-tier-has-one-name: match client_live, entry 1
+          use zz_probe as client_live;
       - append: crates/modules/todos/application/src/queries/mod.rs
         text: |
           // holds a-tier-is-a-file: match *_util
           mod zz_util {}
-      - append: crates/modules/todos/application/src/commands/mod.rs
-        text: |
-          // holds a-tier-has-one-name: match *_util
-          use zz_probe as zz_util;
-    refused: [a-tier-is-a-file, a-tier-has-one-name]
+    refused: [a-tier-has-one-name, a-tier-is-a-file]
   - name: "parts, 28"
     plant:
+      - append: crates/modules/todos/domain/src/todo/errors.rs
+        text: |
+          // holds a-tier-has-one-name: match client_live, entry 2
+          pub use zz_probe as client_live;
       - append: crates/modules/todos/application/src/queries/mod.rs
         text: |
           // holds a-tier-is-a-file: match http at crates/modules/{module}
           mod http {}
-      - append: crates/modules/todos/application/src/commands/mod.rs
-        text: |
-          // holds a-tier-has-one-name: match http at crates/modules/{module}
-          use zz_probe as http;
-    refused: [a-tier-is-a-file, a-tier-has-one-name]
+    refused: [a-tier-has-one-name, a-tier-is-a-file]
   - name: "parts, 29"
     plant:
+      - append: crates/modules/todos/application/src/commands/mod.rs
+        text: |
+          // holds a-tier-has-one-name: match client_fake, entry 1
+          use zz_probe as client_fake;
       - append: crates/modules/todos/application/src/queries/mod.rs
         text: |
           // holds a-tier-is-a-file: match cli
           mod cli {}
-      - append: crates/modules/todos/application/src/commands/mod.rs
-        text: |
-          // holds a-tier-has-one-name: match cli
-          use zz_probe as cli;
-    refused: [a-tier-is-a-file, a-tier-has-one-name]
+    refused: [a-tier-has-one-name, a-tier-is-a-file]
   - name: "parts, 30"
     plant:
+      - append: crates/modules/todos/domain/src/todo/errors.rs
+        text: |
+          // holds a-tier-has-one-name: match client_fake, entry 2
+          pub use zz_probe as client_fake;
       - append: crates/kernel/src/ports/mod.rs
         text: |
           // holds a-tier-is-a-file: match ddd
           mod ddd {}
-      - append: crates/kernel/src/ddd/mod.rs
-        text: |
-          // holds a-tier-has-one-name: match ddd
-          use zz_probe as ddd;
-    refused: [a-tier-is-a-file, a-tier-has-one-name]
+    refused: [a-tier-has-one-name, a-tier-is-a-file]
   - name: "parts, 31"
     plant:
+      - append: crates/modules/todos/application/src/commands/mod.rs
+        text: |
+          // holds a-tier-has-one-name: match acl, entry 1
+          use zz_probe as acl;
       - append: crates/kernel/src/ports/mod.rs
         text: |
           // holds a-tier-is-a-file: match ids
           mod ids {}
-      - append: crates/kernel/src/ddd/mod.rs
-        text: |
-          // holds a-tier-has-one-name: match ids
-          use zz_probe as ids;
-    refused: [a-tier-is-a-file, a-tier-has-one-name]
+    refused: [a-tier-has-one-name, a-tier-is-a-file]
   - name: "parts, 32"
     plant:
+      - append: crates/modules/todos/domain/src/todo/errors.rs
+        text: |
+          // holds a-tier-has-one-name: match acl, entry 2
+          pub use zz_probe as acl;
       - append: crates/kernel/src/ports/mod.rs
         text: |
           // holds a-tier-is-a-file: match ports at crates/kernel
           mod ports {}
-      - append: crates/kernel/src/ddd/mod.rs
-        text: |
-          // holds a-tier-has-one-name: match ports at crates/kernel
-          use zz_probe as ports;
-    refused: [a-tier-is-a-file, a-tier-has-one-name]
+    refused: [a-tier-has-one-name, a-tier-is-a-file]
   - name: "parts, 33"
     plant:
+      - append: crates/modules/todos/application/src/commands/mod.rs
+        text: |
+          // holds a-tier-has-one-name: match id, entry 1
+          use zz_probe as id;
       - append: crates/kernel/src/ports/mod.rs
         text: |
           // holds a-tier-is-a-file: match testing
           mod testing {}
-      - append: crates/kernel/src/ddd/mod.rs
-        text: |
-          // holds a-tier-has-one-name: match testing
-          use zz_probe as testing;
-    refused: [a-tier-is-a-file, a-tier-has-one-name]
+    refused: [a-tier-has-one-name, a-tier-is-a-file]
   - name: "parts, 34"
     plant:
+      - append: crates/modules/todos/domain/src/todo/errors.rs
+        text: |
+          // holds a-tier-has-one-name: match id, entry 2
+          pub use zz_probe as id;
       - append: crates/platform-infra/src/http/mod.rs
         text: |
           // holds a-tier-is-a-file: match auth
           mod auth {}
-      - append: crates/platform-infra/src/runtime/mod.rs
-        text: |
-          // holds a-tier-has-one-name: match auth
-          use zz_probe as auth;
-    refused: [a-tier-is-a-file, a-tier-has-one-name]
+    refused: [a-tier-has-one-name, a-tier-is-a-file]
   - name: "parts, 35"
     plant:
+      - append: crates/modules/todos/application/src/commands/mod.rs
+        text: |
+          // holds a-tier-has-one-name: match errors, entry 1
+          use zz_probe as errors;
       - append: crates/platform-infra/src/http/mod.rs
         text: |
           // holds a-tier-is-a-file: match config
           mod config {}
-      - append: crates/platform-infra/src/runtime/mod.rs
-        text: |
-          // holds a-tier-has-one-name: match config
-          use zz_probe as config;
-    refused: [a-tier-is-a-file, a-tier-has-one-name]
+    refused: [a-tier-has-one-name, a-tier-is-a-file]
   - name: "parts, 36"
     plant:
+      - append: crates/modules/todos/domain/src/todo/errors.rs
+        text: |
+          // holds a-tier-has-one-name: match errors, entry 2
+          pub use zz_probe as errors;
       - append: crates/platform-infra/src/http/mod.rs
         text: |
           // holds a-tier-is-a-file: match cqrs_runtime
           mod cqrs_runtime {}
-      - append: crates/platform-infra/src/runtime/mod.rs
-        text: |
-          // holds a-tier-has-one-name: match cqrs_runtime
-          use zz_probe as cqrs_runtime;
-    refused: [a-tier-is-a-file, a-tier-has-one-name]
+    refused: [a-tier-has-one-name, a-tier-is-a-file]
   - name: "parts, 37"
     plant:
+      - append: crates/modules/todos/application/src/commands/mod.rs
+        text: |
+          // holds a-tier-has-one-name: match events at crates/modules/{module}, entry 1
+          use zz_probe as events;
       - append: crates/platform-infra/src/http/mod.rs
         text: |
           // holds a-tier-is-a-file: match daily_capped_mailer
           mod daily_capped_mailer {}
-      - append: crates/platform-infra/src/runtime/mod.rs
-        text: |
-          // holds a-tier-has-one-name: match daily_capped_mailer
-          use zz_probe as daily_capped_mailer;
-    refused: [a-tier-is-a-file, a-tier-has-one-name]
+    refused: [a-tier-has-one-name, a-tier-is-a-file]
   - name: "parts, 38"
     plant:
+      - append: crates/modules/todos/domain/src/todo/errors.rs
+        text: |
+          // holds a-tier-has-one-name: match events at crates/modules/{module}, entry 2
+          pub use zz_probe as events;
       - append: crates/platform-infra/src/http/mod.rs
         text: |
           // holds a-tier-is-a-file: match database
           mod database {}
-      - append: crates/platform-infra/src/runtime/mod.rs
-        text: |
-          // holds a-tier-has-one-name: match database
-          use zz_probe as database;
-    refused: [a-tier-is-a-file, a-tier-has-one-name]
+    refused: [a-tier-has-one-name, a-tier-is-a-file]
   - name: "parts, 39"
     plant:
+      - append: crates/modules/todos/application/src/commands/mod.rs
+        text: |
+          // holds a-tier-has-one-name: match endpoint_groups, entry 1
+          use zz_probe as endpoint_groups;
       - append: crates/platform-infra/src/http/mod.rs
         text: |
           // holds a-tier-is-a-file: match email
           mod email {}
-      - append: crates/platform-infra/src/runtime/mod.rs
-        text: |
-          // holds a-tier-has-one-name: match email
-          use zz_probe as email;
-    refused: [a-tier-is-a-file, a-tier-has-one-name]
+    refused: [a-tier-has-one-name, a-tier-is-a-file]
   - name: "parts, 40"
     plant:
+      - append: crates/modules/todos/domain/src/todo/errors.rs
+        text: |
+          // holds a-tier-has-one-name: match endpoint_groups, entry 2
+          pub use zz_probe as endpoint_groups;
       - append: crates/platform-infra/src/http/mod.rs
         text: |
           // holds a-tier-is-a-file: match events at crates/platform-infra
           mod events {}
-      - append: crates/platform-infra/src/runtime/mod.rs
-        text: |
-          // holds a-tier-has-one-name: match events at crates/platform-infra
-          use zz_probe as events;
-    refused: [a-tier-is-a-file, a-tier-has-one-name]
+    refused: [a-tier-has-one-name, a-tier-is-a-file]
   - name: "parts, 41"
     plant:
+      - append: crates/modules/todos/application/src/commands/mod.rs
+        text: |
+          // holds a-tier-has-one-name: match platform, entry 1
+          use zz_probe as platform;
       - append: crates/platform-infra/src/http/mod.rs
         text: |
           // holds a-tier-is-a-file: match http at crates/platform-infra
           mod http {}
-      - append: crates/platform-infra/src/runtime/mod.rs
-        text: |
-          // holds a-tier-has-one-name: match http at crates/platform-infra
-          use zz_probe as http;
-    refused: [a-tier-is-a-file, a-tier-has-one-name]
+    refused: [a-tier-has-one-name, a-tier-is-a-file]
   - name: "parts, 42"
     plant:
+      - append: crates/modules/todos/domain/src/todo/errors.rs
+        text: |
+          // holds a-tier-has-one-name: match platform, entry 2
+          pub use zz_probe as platform;
       - append: crates/platform-infra/src/http/mod.rs
         text: |
           // holds a-tier-is-a-file: match observability
           mod observability {}
-      - append: crates/platform-infra/src/runtime/mod.rs
-        text: |
-          // holds a-tier-has-one-name: match observability
-          use zz_probe as observability;
-    refused: [a-tier-is-a-file, a-tier-has-one-name]
+    refused: [a-tier-has-one-name, a-tier-is-a-file]
   - name: "parts, 43"
     plant:
+      - append: crates/modules/todos/application/src/commands/mod.rs
+        text: |
+          // holds a-tier-has-one-name: match handler, entry 1
+          use zz_probe as handler;
       - append: crates/platform-infra/src/http/mod.rs
         text: |
           // holds a-tier-is-a-file: match runtime
           mod runtime {}
-      - append: crates/platform-infra/src/runtime/mod.rs
-        text: |
-          // holds a-tier-has-one-name: match runtime
-          use zz_probe as runtime;
-    refused: [a-tier-is-a-file, a-tier-has-one-name]
+    refused: [a-tier-has-one-name, a-tier-is-a-file]
   - name: "parts, 44"
     plant:
+      - append: crates/modules/todos/domain/src/todo/errors.rs
+        text: |
+          // holds a-tier-has-one-name: match handler, entry 2
+          pub use zz_probe as handler;
       - append: crates/platform-infra/src/http/mod.rs
         text: |
           // holds a-tier-is-a-file: match *_live
           mod zz_live {}
-      - append: crates/modules/todos/domain/src/lib.rs
-        text: |
-          // holds a-tier-has-one-name: files */src/lib.rs
-          use zz_in_lib as commands;
-    refused: [a-tier-is-a-file, a-tier-has-one-name]
+    refused: [a-tier-has-one-name, a-tier-is-a-file]
   - name: "parts, 45"
     plant:
-      - append: crates/modules/todos/domain/src/todo/mod.rs
+      - append: crates/modules/todos/application/src/commands/mod.rs
         text: |
-          // holds a-tier-has-one-name: files */src/**/mod.rs
-          use zz_in_mod as commands;
+          // holds a-tier-has-one-name: match endpoint, entry 1
+          use zz_probe as endpoint;
       - { append: crates/platform-infra/src/http/mod.rs, text: "pub mod zz_live {}\n" }
       - append: crates/modules/todos/module/src/module.rs
         text: |
@@ -2272,138 +2434,485 @@ plants:
     refused: [a-tier-has-one-name, lives-only-at-composition-roots]
   - name: "parts, 46"
     plant:
-      - append: crates/modules/todos/domain/src/todo/mod.rs
+      - append: crates/modules/todos/domain/src/todo/errors.rs
         text: |
-          // holds a-tier-has-one-name: items use at crates/modules/{module}
-          pub use zz_use as commands;
-    refused: [a-tier-has-one-name]
+          // holds a-tier-has-one-name: match endpoint, entry 2
+          pub use zz_probe as endpoint;
+      - append: crates/modules/todos/application/src/commands/create_todo/handler.rs
+        text: |
+          // holds a-tier-is-a-file: the whole at crates/modules/{module}, entry 2
+          mod zz_inline {}
+    refused: [a-tier-has-one-name, a-tier-is-a-file]
   - name: "parts, 47"
+    plant:
+      - append: crates/modules/todos/application/src/commands/mod.rs
+        text: |
+          // holds a-tier-has-one-name: match *_repository, entry 1
+          use zz_probe as zz_repository;
+    refused: [a-tier-has-one-name]
+  - name: "parts, 48"
+    plant:
+      - append: crates/modules/todos/domain/src/todo/errors.rs
+        text: |
+          // holds a-tier-has-one-name: match *_repository, entry 2
+          pub use zz_probe as zz_repository;
+    refused: [a-tier-has-one-name]
+  - name: "parts, 49"
+    plant:
+      - append: crates/modules/todos/application/src/commands/mod.rs
+        text: |
+          // holds a-tier-has-one-name: match *_client, entry 1
+          use zz_probe as zz_client;
+    refused: [a-tier-has-one-name]
+  - name: "parts, 50"
+    plant:
+      - append: crates/modules/todos/domain/src/todo/errors.rs
+        text: |
+          // holds a-tier-has-one-name: match *_client, entry 2
+          pub use zz_probe as zz_client;
+    refused: [a-tier-has-one-name]
+  - name: "parts, 51"
+    plant:
+      - append: crates/modules/todos/application/src/commands/mod.rs
+        text: |
+          // holds a-tier-has-one-name: match *_acl, entry 1
+          use zz_probe as zz_acl;
+    refused: [a-tier-has-one-name]
+  - name: "parts, 52"
+    plant:
+      - append: crates/modules/todos/domain/src/todo/errors.rs
+        text: |
+          // holds a-tier-has-one-name: match *_acl, entry 2
+          pub use zz_probe as zz_acl;
+    refused: [a-tier-has-one-name]
+  - name: "parts, 53"
+    plant:
+      - append: crates/modules/todos/application/src/commands/mod.rs
+        text: |
+          // holds a-tier-has-one-name: match *_util, entry 1
+          use zz_probe as zz_util;
+    refused: [a-tier-has-one-name]
+  - name: "parts, 54"
+    plant:
+      - append: crates/modules/todos/domain/src/todo/errors.rs
+        text: |
+          // holds a-tier-has-one-name: match *_util, entry 2
+          pub use zz_probe as zz_util;
+    refused: [a-tier-has-one-name]
+  - name: "parts, 55"
+    plant:
+      - append: crates/modules/todos/application/src/commands/mod.rs
+        text: |
+          // holds a-tier-has-one-name: match http at crates/modules/{module}, entry 1
+          use zz_probe as http;
+    refused: [a-tier-has-one-name]
+  - name: "parts, 56"
+    plant:
+      - append: crates/modules/todos/domain/src/todo/errors.rs
+        text: |
+          // holds a-tier-has-one-name: match http at crates/modules/{module}, entry 2
+          pub use zz_probe as http;
+    refused: [a-tier-has-one-name]
+  - name: "parts, 57"
+    plant:
+      - append: crates/modules/todos/application/src/commands/mod.rs
+        text: |
+          // holds a-tier-has-one-name: match cli, entry 1
+          use zz_probe as cli;
+    refused: [a-tier-has-one-name]
+  - name: "parts, 58"
+    plant:
+      - append: crates/modules/todos/domain/src/todo/errors.rs
+        text: |
+          // holds a-tier-has-one-name: match cli, entry 2
+          pub use zz_probe as cli;
+    refused: [a-tier-has-one-name]
+  - name: "parts, 59"
+    plant:
+      - append: crates/kernel/src/ddd/mod.rs
+        text: |
+          // holds a-tier-has-one-name: match ddd, entry 1
+          use zz_probe as ddd;
+    refused: [a-tier-has-one-name]
+  - name: "parts, 60"
+    plant:
+      - append: crates/kernel/src/ddd/ids.rs
+        text: |
+          // holds a-tier-has-one-name: match ddd, entry 2
+          pub use zz_probe as ddd;
+    refused: [a-tier-has-one-name]
+  - name: "parts, 61"
+    plant:
+      - append: crates/kernel/src/ddd/mod.rs
+        text: |
+          // holds a-tier-has-one-name: match ids, entry 1
+          use zz_probe as ids;
+    refused: [a-tier-has-one-name]
+  - name: "parts, 62"
+    plant:
+      - append: crates/kernel/src/ddd/ids.rs
+        text: |
+          // holds a-tier-has-one-name: match ids, entry 2
+          pub use zz_probe as ids;
+    refused: [a-tier-has-one-name]
+  - name: "parts, 63"
+    plant:
+      - append: crates/kernel/src/ddd/mod.rs
+        text: |
+          // holds a-tier-has-one-name: match ports at crates/kernel, entry 1
+          use zz_probe as ports;
+    refused: [a-tier-has-one-name]
+  - name: "parts, 64"
+    plant:
+      - append: crates/kernel/src/ddd/ids.rs
+        text: |
+          // holds a-tier-has-one-name: match ports at crates/kernel, entry 2
+          pub use zz_probe as ports;
+    refused: [a-tier-has-one-name]
+  - name: "parts, 65"
+    plant:
+      - append: crates/kernel/src/ddd/mod.rs
+        text: |
+          // holds a-tier-has-one-name: match testing, entry 1
+          use zz_probe as testing;
+    refused: [a-tier-has-one-name]
+  - name: "parts, 66"
+    plant:
+      - append: crates/kernel/src/ddd/ids.rs
+        text: |
+          // holds a-tier-has-one-name: match testing, entry 2
+          pub use zz_probe as testing;
+    refused: [a-tier-has-one-name]
+  - name: "parts, 67"
+    plant:
+      - append: crates/platform-infra/src/runtime/mod.rs
+        text: |
+          // holds a-tier-has-one-name: match auth, entry 1
+          use zz_probe as auth;
+    refused: [a-tier-has-one-name]
+  - name: "parts, 68"
+    plant:
+      - append: crates/platform-infra/src/cqrs_runtime.rs
+        text: |
+          // holds a-tier-has-one-name: match auth, entry 2
+          pub use zz_probe as auth;
+    refused: [a-tier-has-one-name]
+  - name: "parts, 69"
+    plant:
+      - append: crates/platform-infra/src/runtime/mod.rs
+        text: |
+          // holds a-tier-has-one-name: match config, entry 1
+          use zz_probe as config;
+    refused: [a-tier-has-one-name]
+  - name: "parts, 70"
+    plant:
+      - append: crates/platform-infra/src/cqrs_runtime.rs
+        text: |
+          // holds a-tier-has-one-name: match config, entry 2
+          pub use zz_probe as config;
+    refused: [a-tier-has-one-name]
+  - name: "parts, 71"
+    plant:
+      - append: crates/platform-infra/src/runtime/mod.rs
+        text: |
+          // holds a-tier-has-one-name: match cqrs_runtime, entry 1
+          use zz_probe as cqrs_runtime;
+    refused: [a-tier-has-one-name]
+  - name: "parts, 72"
+    plant:
+      - append: crates/platform-infra/src/cqrs_runtime.rs
+        text: |
+          // holds a-tier-has-one-name: match cqrs_runtime, entry 2
+          pub use zz_probe as cqrs_runtime;
+    refused: [a-tier-has-one-name]
+  - name: "parts, 73"
+    plant:
+      - append: crates/platform-infra/src/runtime/mod.rs
+        text: |
+          // holds a-tier-has-one-name: match daily_capped_mailer, entry 1
+          use zz_probe as daily_capped_mailer;
+    refused: [a-tier-has-one-name]
+  - name: "parts, 74"
+    plant:
+      - append: crates/platform-infra/src/cqrs_runtime.rs
+        text: |
+          // holds a-tier-has-one-name: match daily_capped_mailer, entry 2
+          pub use zz_probe as daily_capped_mailer;
+    refused: [a-tier-has-one-name]
+  - name: "parts, 75"
+    plant:
+      - append: crates/platform-infra/src/runtime/mod.rs
+        text: |
+          // holds a-tier-has-one-name: match database, entry 1
+          use zz_probe as database;
+    refused: [a-tier-has-one-name]
+  - name: "parts, 76"
+    plant:
+      - append: crates/platform-infra/src/cqrs_runtime.rs
+        text: |
+          // holds a-tier-has-one-name: match database, entry 2
+          pub use zz_probe as database;
+    refused: [a-tier-has-one-name]
+  - name: "parts, 77"
+    plant:
+      - append: crates/platform-infra/src/runtime/mod.rs
+        text: |
+          // holds a-tier-has-one-name: match email, entry 1
+          use zz_probe as email;
+    refused: [a-tier-has-one-name]
+  - name: "parts, 78"
+    plant:
+      - append: crates/platform-infra/src/cqrs_runtime.rs
+        text: |
+          // holds a-tier-has-one-name: match email, entry 2
+          pub use zz_probe as email;
+    refused: [a-tier-has-one-name]
+  - name: "parts, 79"
+    plant:
+      - append: crates/platform-infra/src/runtime/mod.rs
+        text: |
+          // holds a-tier-has-one-name: match events at crates/platform-infra, entry 1
+          use zz_probe as events;
+    refused: [a-tier-has-one-name]
+  - name: "parts, 80"
+    plant:
+      - append: crates/platform-infra/src/cqrs_runtime.rs
+        text: |
+          // holds a-tier-has-one-name: match events at crates/platform-infra, entry 2
+          pub use zz_probe as events;
+    refused: [a-tier-has-one-name]
+  - name: "parts, 81"
+    plant:
+      - append: crates/platform-infra/src/runtime/mod.rs
+        text: |
+          // holds a-tier-has-one-name: match http at crates/platform-infra, entry 1
+          use zz_probe as http;
+    refused: [a-tier-has-one-name]
+  - name: "parts, 82"
+    plant:
+      - append: crates/platform-infra/src/cqrs_runtime.rs
+        text: |
+          // holds a-tier-has-one-name: match http at crates/platform-infra, entry 2
+          pub use zz_probe as http;
+    refused: [a-tier-has-one-name]
+  - name: "parts, 83"
+    plant:
+      - append: crates/platform-infra/src/runtime/mod.rs
+        text: |
+          // holds a-tier-has-one-name: match observability, entry 1
+          use zz_probe as observability;
+    refused: [a-tier-has-one-name]
+  - name: "parts, 84"
+    plant:
+      - append: crates/platform-infra/src/cqrs_runtime.rs
+        text: |
+          // holds a-tier-has-one-name: match observability, entry 2
+          pub use zz_probe as observability;
+    refused: [a-tier-has-one-name]
+  - name: "parts, 85"
+    plant:
+      - append: crates/platform-infra/src/runtime/mod.rs
+        text: |
+          // holds a-tier-has-one-name: match runtime, entry 1
+          use zz_probe as runtime;
+    refused: [a-tier-has-one-name]
+  - name: "parts, 86"
+    plant:
+      - append: crates/platform-infra/src/cqrs_runtime.rs
+        text: |
+          // holds a-tier-has-one-name: match runtime, entry 2
+          pub use zz_probe as runtime;
+    refused: [a-tier-has-one-name]
+  - name: "parts, 87"
+    plant:
+      - append: crates/modules/todos/domain/src/lib.rs
+        text: |
+          // holds a-tier-has-one-name: files */src/lib.rs
+          use zz_in_lib as commands;
+    refused: [a-tier-has-one-name]
+  - name: "parts, 88"
     plant:
       - append: crates/modules/todos/domain/src/todo/mod.rs
         text: |
-          // holds a-tier-has-one-name: items externCrate at crates/modules/{module}
+          // holds a-tier-has-one-name: files */src/**/mod.rs
+          use zz_in_mod as commands;
+    refused: [a-tier-has-one-name]
+  - name: "parts, 89"
+    plant:
+      - append: crates/modules/todos/domain/src/todo/mod.rs
+        text: |
+          // holds a-tier-has-one-name: items use at crates/modules/{module}, entry 1
+          use zz_use as commands;
+    refused: [a-tier-has-one-name]
+  - name: "parts, 90"
+    plant:
+      - append: crates/modules/todos/domain/src/todo/mod.rs
+        text: |
+          // holds a-tier-has-one-name: items externCrate at crates/modules/{module}, entry 1
           extern crate zz as commands;
     refused: [a-tier-has-one-name]
-  - name: "parts, 48"
+  - name: "parts, 91"
+    plant:
+      - append: crates/modules/todos/domain/src/todo/errors.rs
+        text: |
+          // holds a-tier-has-one-name: items use at crates/modules/{module}, entry 2
+          pub use zz_use as commands;
+    refused: [a-tier-has-one-name]
+  - name: "parts, 92"
+    plant:
+      - append: crates/modules/todos/domain/src/todo/errors.rs
+        text: |
+          // holds a-tier-has-one-name: items externCrate at crates/modules/{module}, entry 2
+          pub extern crate zz as commands;
+    refused: [a-tier-has-one-name]
+  - name: "parts, 93"
     plant:
       - append: crates/modules/todos/domain/src/todo/errors.rs
         text: |
           // holds a-tier-has-one-name: visibility public at crates/modules/{module}
           pub use zz_public as commands;
     refused: [a-tier-has-one-name]
-  - name: "parts, 49"
+  - name: "parts, 94"
     plant:
       - append: crates/modules/todos/domain/src/todo/errors.rs
         text: |
           // holds a-tier-has-one-name: visibility restricted at crates/modules/{module}
           pub(crate) use zz_restricted as commands;
     refused: [a-tier-has-one-name]
-  - name: "parts, 50"
+  - name: "parts, 95"
     plant:
       - append: crates/kernel/src/lib.rs
         text: |
           // holds a-tier-has-one-name: files src/lib.rs at crates/kernel
           use zz_in_lib as testing;
     refused: [a-tier-has-one-name]
-  - name: "parts, 51"
+  - name: "parts, 96"
     plant:
       - append: crates/kernel/src/ports/mod.rs
         text: |
           // holds a-tier-has-one-name: files src/**/mod.rs at crates/kernel
           use zz_in_mod as testing;
     refused: [a-tier-has-one-name]
-  - name: "parts, 52"
+  - name: "parts, 97"
     plant:
       - append: crates/kernel/src/ports/mod.rs
         text: |
-          // holds a-tier-has-one-name: items use at crates/kernel
-          pub use zz_use as testing;
+          // holds a-tier-has-one-name: items use at crates/kernel, entry 1
+          use zz_use as testing;
     refused: [a-tier-has-one-name]
-  - name: "parts, 53"
+  - name: "parts, 98"
     plant:
       - append: crates/kernel/src/ports/mod.rs
         text: |
-          // holds a-tier-has-one-name: items externCrate at crates/kernel
+          // holds a-tier-has-one-name: items externCrate at crates/kernel, entry 1
           extern crate zz as testing;
     refused: [a-tier-has-one-name]
-  - name: "parts, 54"
+  - name: "parts, 99"
+    plant:
+      - append: crates/kernel/src/ddd/ids.rs
+        text: |
+          // holds a-tier-has-one-name: items use at crates/kernel, entry 2
+          pub use zz_use as testing;
+    refused: [a-tier-has-one-name]
+  - name: "parts, 100"
+    plant:
+      - append: crates/kernel/src/ddd/ids.rs
+        text: |
+          // holds a-tier-has-one-name: items externCrate at crates/kernel, entry 2
+          pub extern crate zz as testing;
+    refused: [a-tier-has-one-name]
+  - name: "parts, 101"
     plant:
       - append: crates/kernel/src/ddd/ids.rs
         text: |
           // holds a-tier-has-one-name: visibility public at crates/kernel
           pub use zz_public as testing;
     refused: [a-tier-has-one-name]
-  - name: "parts, 55"
+  - name: "parts, 102"
     plant:
       - append: crates/kernel/src/ddd/ids.rs
         text: |
           // holds a-tier-has-one-name: visibility restricted at crates/kernel
           pub(crate) use zz_restricted as testing;
     refused: [a-tier-has-one-name]
-  - name: "parts, 56"
+  - name: "parts, 103"
     plant:
       - append: crates/platform-infra/src/lib.rs
         text: |
           // holds a-tier-has-one-name: files src/lib.rs at crates/platform-infra
           use zz_in_lib as config;
     refused: [a-tier-has-one-name]
-  - name: "parts, 57"
+  - name: "parts, 104"
     plant:
       - append: crates/platform-infra/src/auth/mod.rs
         text: |
           // holds a-tier-has-one-name: files src/**/mod.rs at crates/platform-infra
           use zz_in_mod as config;
     refused: [a-tier-has-one-name]
-  - name: "parts, 58"
+  - name: "parts, 105"
     plant:
       - append: crates/platform-infra/src/auth/mod.rs
         text: |
-          // holds a-tier-has-one-name: items use at crates/platform-infra
-          pub use zz_use as config;
+          // holds a-tier-has-one-name: items use at crates/platform-infra, entry 1
+          use zz_use as config;
     refused: [a-tier-has-one-name]
-  - name: "parts, 59"
+  - name: "parts, 106"
     plant:
       - append: crates/platform-infra/src/auth/mod.rs
         text: |
-          // holds a-tier-has-one-name: items externCrate at crates/platform-infra
+          // holds a-tier-has-one-name: items externCrate at crates/platform-infra, entry 1
           extern crate zz as config;
     refused: [a-tier-has-one-name]
-  - name: "parts, 60"
+  - name: "parts, 107"
+    plant:
+      - append: crates/platform-infra/src/cqrs_runtime.rs
+        text: |
+          // holds a-tier-has-one-name: items use at crates/platform-infra, entry 2
+          pub use zz_use as config;
+    refused: [a-tier-has-one-name]
+  - name: "parts, 108"
+    plant:
+      - append: crates/platform-infra/src/cqrs_runtime.rs
+        text: |
+          // holds a-tier-has-one-name: items externCrate at crates/platform-infra, entry 2
+          pub extern crate zz as config;
+    refused: [a-tier-has-one-name]
+  - name: "parts, 109"
     plant:
       - append: crates/platform-infra/src/cqrs_runtime.rs
         text: |
           // holds a-tier-has-one-name: visibility public at crates/platform-infra
           pub use zz_public as config;
     refused: [a-tier-has-one-name]
-  - name: "parts, 61"
+  - name: "parts, 110"
     plant:
       - append: crates/platform-infra/src/cqrs_runtime.rs
         text: |
           // holds a-tier-has-one-name: visibility restricted at crates/platform-infra
           pub(crate) use zz_restricted as config;
     refused: [a-tier-has-one-name]
-  - name: "parts, 62"
+  - name: "parts, 111"
     plant:
       - write: crates/modules/todos/domain/src/zz/root.rs
         text: |
           // holds root-named-for-subdomain: items struct
           pub struct ZzRoot;
     allowed: [root-named-for-subdomain]
-  - name: "parts, 63"
+  - name: "parts, 112"
     plant:
       - write: crates/modules/todos/domain/src/zz/root.rs
         text: |
           // holds root-named-for-subdomain: items enum
           pub enum ZzRoot {}
     allowed: [root-named-for-subdomain]
-  - name: "parts, 64"
+  - name: "parts, 113"
     plant:
       - write: crates/modules/todos/domain/src/zz/root.rs
         text: |
           // holds root-named-for-subdomain: items type
           pub type ZzRoot = u8;
     allowed: [root-named-for-subdomain]
-  - name: "parts, 65"
+  - name: "parts, 114"
     plant:
       - write: crates/modules/todos/domain/src/zz/root.rs
         text: |

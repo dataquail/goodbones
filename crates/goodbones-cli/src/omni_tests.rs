@@ -20,7 +20,7 @@ pub(crate) const POLICY: &str =
 const CASES: &str = include_str!("../tests/fixtures/omni-cases.yaml");
 
 /// So that a case dropped from one of the files that are not omni's is seen.
-const DIFFERENCES: usize = 46;
+const DIFFERENCES: usize = 52;
 const ENGINE: usize = 296;
 
 pub(crate) fn yaml(text: &str) -> Value {

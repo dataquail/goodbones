@@ -437,9 +437,10 @@ tree:
               # In a lib.rs or a mod.rs a private `use` counts too: every module below sees it.
               - id: a-tier-has-one-name
                 message: &a-tier-has-one-name >-
-                  `{name}` is the name of a tier, and this gives it to something else: the rules on a
-                  tier read the path of its file, so what goes by another name gets past them. Import
-                  it from where it is, or call this something else.
+                  This imports something under `{name}`, the name of a tier, and any import by that
+                  name counts here, whatever it leads to: the rules on a tier read the path of its
+                  file, so another module by the name would get past them. Import the item itself
+                  and not its module, or give the module another name with `as`.
                 files: ["*/src/lib.rs", "*/src/**/mod.rs"]
                 items: [use, externCrate]
                 match: *tiers

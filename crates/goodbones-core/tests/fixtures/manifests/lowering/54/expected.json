@@ -48,8 +48,8 @@
         },
         "from": "^pkg/src/a/",
         "toNot": [
-          "^pkg/src/a(/.*)?",
-          "^pkg/src/lib(/.*)?"
+          "^pkg/src/a(/.*)?$",
+          "^pkg/src/lib(/.*)?$"
         ],
         "externals": [
           "effect"
@@ -59,13 +59,13 @@
             "node": "a",
             "kind": "allow",
             "entry": "pkg/src/a/**",
-            "pattern": "^pkg/src/a(/.*)?"
+            "pattern": "^pkg/src/a(/.*)?$"
           },
           {
             "node": "a",
             "kind": "allow",
             "entry": "pkg/src/lib/**",
-            "pattern": "^pkg/src/lib(/.*)?"
+            "pattern": "^pkg/src/lib(/.*)?$"
           },
           {
             "node": "a",

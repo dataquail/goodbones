@@ -310,7 +310,7 @@
         "type": "object",
         "properties": {
           "node": {
-            "description": "The manifest node.",
+            "description": "The manifest node, or the key of a `graph` rule.",
             "type": "string"
           },
           "allowances": {
@@ -319,6 +319,10 @@
           },
           "requires": {
             "description": "The place of an entry of `requires`, `<node>/requires-<index>`, where that is what selects no file and not the node's allowlist.",
+            "type": "string"
+          },
+          "graph": {
+            "description": "The rule of `graph`, where that is what selects no file: `node` is then its key.",
             "type": "string"
           }
         },

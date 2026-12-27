@@ -1,0 +1,35 @@
+{
+  "version": 2,
+  "campaign": "move",
+  "objective": "off",
+  "created": "2026-09-01T00:00:00.000Z",
+  "sectors": {
+    "src/a": {
+      "entered": "2026-09-01T00:00:00.000Z",
+      "initial": 1,
+      "cleared": 0,
+      "closed": 0,
+      "lastCleared": "2026-09-01T00:00:00.000Z",
+      "holdouts": [
+        "x.ts"
+      ]
+    },
+    "src/abc.ts": {
+      "entered": "2026-09-01T00:00:00.000Z",
+      "initial": 0,
+      "cleared": 0,
+      "closed": 0,
+      "lastCleared": "2026-09-01T00:00:00.000Z",
+      "holdouts": []
+    },
+    "src/b": {
+      "entered": "2026-09-01T00:00:00.000Z",
+      "initial": 0,
+      "cleared": 0,
+      "closed": 0,
+      "lastCleared": "2026-09-01T00:00:00.000Z",
+      "holdouts": []
+    }
+  },
+  "concessions": []
+}

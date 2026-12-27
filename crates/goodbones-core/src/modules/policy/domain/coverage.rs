@@ -323,6 +323,7 @@ pub fn vacancy_of(rules: &[CompiledImportRule], files: &[String]) -> Vec<Snapsho
             node: node.to_owned(),
             allowances: written.len(),
             requires: None,
+            graph: None,
         })
         .collect()
 }
@@ -340,6 +341,56 @@ pub fn vacant_entries_of(structure: &CompiledStructure, files: &[String]) -> Vec
                 .to_owned(),
             allowances: 0,
             requires: Some(rule.place.clone()),
+            graph: None,
+        })
+        .collect()
+}
+
+/// Every rule of `graph` that can report nothing over the walked files, by the key that selects none of
+/// them. Its probe does not show that: it is a graph made of the rule's own patterns.
+pub fn vacant_graph_rules_of(graph: &CompiledGraph, files: &[String]) -> Vec<SnapshotVacancy> {
+    let selects = |of: &[JsRegex], not: &[JsRegex]| {
+        files
+            .iter()
+            .any(|file| any_matches(of, file) && !any_matches(not, file))
+    };
+    let cycles = graph.cycles.iter().map(|rule| {
+        (
+            "graph.cycles.within",
+            &rule.name,
+            selects(&rule.within, &rule.within_not),
+        )
+    });
+    let orphans = graph.orphans.iter().map(|rule| {
+        (
+            "graph.orphans.within",
+            &rule.name,
+            selects(&rule.within, &rule.within_not),
+        )
+    });
+    let reach = graph.reach.iter().flat_map(|rule| {
+        [
+            (
+                "graph.reach.from",
+                &rule.name,
+                selects(&rule.from, &rule.from_not),
+            ),
+            (
+                "graph.reach.to",
+                &rule.name,
+                selects(&rule.to, &rule.to_not),
+            ),
+        ]
+    });
+    cycles
+        .chain(orphans)
+        .chain(reach)
+        .filter(|(_, _, selects)| !selects)
+        .map(|(key, name, _)| SnapshotVacancy {
+            node: key.to_owned(),
+            allowances: 0,
+            requires: None,
+            graph: Some(name.clone()),
         })
         .collect()
 }

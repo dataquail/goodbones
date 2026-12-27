@@ -216,7 +216,7 @@
             "hits": [],
             "explain": [
               {
-                "term": "imports /^src\\/db(\\/.*)?/",
+                "term": "imports /^src\\/db(\\/.*)?$/",
                 "answer": false
               }
             ]
@@ -230,7 +230,7 @@
             ],
             "explain": [
               {
-                "term": "imports /^src\\/db(\\/.*)?/",
+                "term": "imports /^src\\/db(\\/.*)?$/",
                 "answer": true
               }
             ]
@@ -239,7 +239,7 @@
             "hits": [],
             "explain": [
               {
-                "term": "imports /^src\\/db(\\/.*)?/",
+                "term": "imports /^src\\/db(\\/.*)?$/",
                 "answer": false
               }
             ]
@@ -248,7 +248,7 @@
             "hits": [],
             "explain": [
               {
-                "term": "imports /^src\\/db(\\/.*)?/",
+                "term": "imports /^src\\/db(\\/.*)?$/",
                 "answer": false
               }
             ]
@@ -257,7 +257,7 @@
             "hits": [],
             "explain": [
               {
-                "term": "imports /^src\\/db(\\/.*)?/",
+                "term": "imports /^src\\/db(\\/.*)?$/",
                 "answer": false
               }
             ]

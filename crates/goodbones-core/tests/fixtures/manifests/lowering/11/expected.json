@@ -55,7 +55,7 @@
         },
         "from": "",
         "fromNot": [
-          "^pkg/src/modules(/.*)?"
+          "^pkg/src/modules(/.*)?$"
         ],
         "to": "^pkg/src/modules/([^/]+)/",
         "toNot": [

@@ -162,7 +162,7 @@
           "^src/gen/.*$",
           "^src/old(/.*)?$"
         ],
-        "to": "^lib(/.*)?"
+        "to": "^lib(/.*)?$"
       },
       {
         "name": "src/{module}/deny-0",
@@ -175,9 +175,9 @@
         "fromNot": [
           "^src/$1/${1|pascal}\\.ts(?:/.*)?$"
         ],
-        "to": "^schemas/${1|role=platform,a%2cb=x%3dy}/${1|kebab}(/.*)?",
+        "to": "^schemas/${1|role=platform,a%2cb=x%3dy}/${1|kebab}(/.*)?$",
         "toNot": [
-          "^schemas/${1|upper}(/.*)?"
+          "^schemas/${1|upper}(/.*)?$"
         ]
       },
       {
@@ -189,7 +189,7 @@
         },
         "from": "",
         "fromNot": [
-          "^src/main\\.ts"
+          "^src/main\\.ts(?:/.*)?$"
         ],
         "to": "^src/([^/]+)/",
         "toNot": [
@@ -213,7 +213,7 @@
           "^src/main\\.ts(?:/.*)?$"
         ],
         "to": [
-          "^lib(/.*)?"
+          "^lib(/.*)?$"
         ],
         "symbols": [
           "x"

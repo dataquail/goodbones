@@ -2,6 +2,6 @@
   "files": [
     "architecture.yaml"
   ],
-  "error": "rule \"broken\" has an uncompilable within pattern \"^src/[z-a](/.*)?\": SyntaxError: Invalid regular expression: /^src/[z-a](/.*)?/: Range out of order in character class",
+  "error": "rule \"broken\" has an uncompilable within pattern \"^src/[z-a](/.*)?$\": SyntaxError: Invalid regular expression: /^src/[z-a](/.*)?$/: Range out of order in character class",
   "probeFacts": []
 }

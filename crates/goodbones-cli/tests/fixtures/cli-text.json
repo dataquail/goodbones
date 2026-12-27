@@ -101,7 +101,7 @@
           "etc"
         ],
         "status": 0,
-        "stdout": "src/thing.repository.ts\n\n  may import:\n    — src/imports\n        ^src(/.*)?\n\n  may not import:\n    (nothing beyond the allowlist above)\n\n  lives in: src/layout\n  owes:\n    src/thing.repository-live.ts\n\n  may not name (exports):\n    no-factories — A factory is built at a composition root.\n\n  vocabulary (members):\n    src/*.repository.ts/members-0 — Port method \"{name}\" is not in the vocabulary.\n",
+        "stdout": "src/thing.repository.ts\n\n  may import:\n    — src/imports\n        ^src(/.*)?$\n\n  may not import:\n    (nothing beyond the allowlist above)\n\n  lives in: src/layout\n  owes:\n    src/thing.repository-live.ts\n\n  may not name (exports):\n    no-factories — A factory is built at a composition root.\n\n  vocabulary (members):\n    src/*.repository.ts/members-0 — Port method \"{name}\" is not in the vocabulary.\n",
         "stderr": "",
         "wrote": {}
       },
@@ -126,7 +126,7 @@
           "etc"
         ],
         "status": 0,
-        "stdout": "src/thing.view.tsx\n\n  may import:\n    — src/imports\n        ^src(/.*)?\n\n  may not import:\n    (nothing beyond the allowlist above)\n\n  lives in: src/layout\n\n  may not name (exports):\n    no-factories — A factory is built at a composition root.\n\n  vocabulary (members):\n    src/*.view.tsx/members-0 — `{name}` puts state in the View.\n\n  may export or declare (surface):\n    src/*.view.tsx/surface-0 — A view exports nothing named.\n",
+        "stdout": "src/thing.view.tsx\n\n  may import:\n    — src/imports\n        ^src(/.*)?$\n\n  may not import:\n    (nothing beyond the allowlist above)\n\n  lives in: src/layout\n\n  may not name (exports):\n    no-factories — A factory is built at a composition root.\n\n  vocabulary (members):\n    src/*.view.tsx/members-0 — `{name}` puts state in the View.\n\n  may export or declare (surface):\n    src/*.view.tsx/surface-0 — A view exports nothing named.\n",
         "stderr": "",
         "wrote": {}
       },
@@ -276,7 +276,7 @@
           "etc"
         ],
         "status": 0,
-        "stdout": "src/ghost/a.ts\n\n  may import:\n    — src/ghost/imports\n        ^src(/.*)?\n        ^lib(/.*)?\n\n  may not import:\n    (nothing beyond the allowlist above)\n\n  lives in: src/ghost/layout\n\n  may not name (exports):\n    no-factories — A factory is built at a composition root.\n",
+        "stdout": "src/ghost/a.ts\n\n  may import:\n    — src/ghost/imports\n        ^src(/.*)?$\n        ^lib(/.*)?$\n\n  may not import:\n    (nothing beyond the allowlist above)\n\n  lives in: src/ghost/layout\n\n  may not name (exports):\n    no-factories — A factory is built at a composition root.\n",
         "stderr": "",
         "wrote": {}
       },
@@ -290,7 +290,7 @@
           "etc"
         ],
         "status": 0,
-        "stdout": "src/new.ts\n\n  may import:\n    — src/imports\n        ^src(/.*)?\n\n  may not import:\n    (nothing beyond the allowlist above)\n\n  lives in: src/layout\n\n  may not name (exports):\n    no-factories — A factory is built at a composition root.\n",
+        "stdout": "src/new.ts\n\n  may import:\n    — src/imports\n        ^src(/.*)?$\n\n  may not import:\n    (nothing beyond the allowlist above)\n\n  lives in: src/layout\n\n  may not name (exports):\n    no-factories — A factory is built at a composition root.\n",
         "stderr": "",
         "wrote": {}
       },
@@ -643,7 +643,7 @@
           "src"
         ],
         "status": 1,
-        "stdout": "{\n  \"version\": 1,\n  \"files\": 1,\n  \"outside\": 0,\n  \"roots\": [\n    \"src\"\n  ],\n  \"ok\": false,\n  \"manifest\": {\n    \"path\": \"architecture.yaml\",\n    \"sha256\": \"5bda21434566be5e7054d7943aa035139f188a519309e119fbb11d2a1dfc8de1\"\n  },\n  \"violations\": [\n    {\n      \"kind\": \"structure\",\n      \"ruleName\": \"src/layout\",\n      \"message\": \"src/ admits a port and a view.\",\n      \"file\": \"src/a.ts\",\n      \"subject\": \"a.ts\",\n      \"fingerprint\": \"structure|src/layout|src/a.ts|a.ts\",\n      \"baselined\": false,\n      \"ledgered\": false\n    }\n  ],\n  \"unresolved\": [\n    {\n      \"file\": \"src/a.ts\",\n      \"specifier\": \"./gone.ts\",\n      \"detail\": \"Cannot find module './gone.ts'\"\n    },\n    {\n      \"file\": \"src/a.ts\",\n      \"specifier\": \"nowhere\",\n      \"detail\": \"Cannot find module 'nowhere'\"\n    }\n  ],\n  \"unparsed\": [],\n  \"unread\": [],\n  \"stale\": [],\n  \"coverage\": {\n    \"imports\": {\n      \"covered\": 1,\n      \"total\": 1\n    },\n    \"structure\": {\n      \"covered\": 1,\n      \"total\": 1\n    },\n    \"members\": {\n      \"covered\": 0,\n      \"total\": 1\n    },\n    \"surface\": {\n      \"covered\": 0,\n      \"total\": 1\n    },\n    \"graph\": {\n      \"covered\": 0,\n      \"total\": 1\n    }\n  },\n  \"conformance\": {\n    \"residue\": {\n      \"count\": 0\n    },\n    \"vacant\": {\n      \"count\": 1\n    },\n    \"slack\": {\n      \"count\": 1\n    },\n    \"concentration\": {\n      \"count\": 0\n    }\n  },\n  \"adoption\": {\n    \"unrestricted\": [],\n    \"partial\": []\n  },\n  \"campaigns\": []\n}\n",
+        "stdout": "{\n  \"version\": 1,\n  \"files\": 1,\n  \"outside\": 0,\n  \"roots\": [\n    \"src\"\n  ],\n  \"ok\": false,\n  \"manifest\": {\n    \"path\": \"architecture.yaml\",\n    \"sha256\": \"5bda21434566be5e7054d7943aa035139f188a519309e119fbb11d2a1dfc8de1\"\n  },\n  \"violations\": [\n    {\n      \"kind\": \"structure\",\n      \"ruleName\": \"src/layout\",\n      \"message\": \"src/ admits a port and a view.\",\n      \"file\": \"src/a.ts\",\n      \"subject\": \"a.ts\",\n      \"fingerprint\": \"structure|src/layout|src/a.ts|a.ts\",\n      \"baselined\": false,\n      \"ledgered\": false\n    }\n  ],\n  \"unresolved\": [\n    {\n      \"file\": \"src/a.ts\",\n      \"specifier\": \"./gone.ts\",\n      \"detail\": \"Cannot find module './gone.ts'\"\n    },\n    {\n      \"file\": \"src/a.ts\",\n      \"specifier\": \"nowhere\",\n      \"detail\": \"Cannot find module 'nowhere'\"\n    }\n  ],\n  \"unparsed\": [],\n  \"unread\": [],\n  \"stale\": [],\n  \"coverage\": {\n    \"imports\": {\n      \"covered\": 1,\n      \"total\": 1\n    },\n    \"structure\": {\n      \"covered\": 1,\n      \"total\": 1\n    },\n    \"members\": {\n      \"covered\": 0,\n      \"total\": 1\n    },\n    \"surface\": {\n      \"covered\": 0,\n      \"total\": 1\n    },\n    \"graph\": {\n      \"covered\": 0,\n      \"total\": 1\n    }\n  },\n  \"conformance\": {\n    \"residue\": {\n      \"count\": 0\n    },\n    \"vacant\": {\n      \"count\": 2\n    },\n    \"slack\": {\n      \"count\": 1\n    },\n    \"concentration\": {\n      \"count\": 0\n    }\n  },\n  \"adoption\": {\n    \"unrestricted\": [],\n    \"partial\": []\n  },\n  \"campaigns\": []\n}\n",
         "stderr": "\narchitecture violations\n",
         "wrote": {}
       },
@@ -655,7 +655,7 @@
           "src"
         ],
         "status": 0,
-        "stdout": "src/a.ts\n\n  may import:\n    — src/imports\n        ^src(/.*)?\n\n  may not import:\n    (nothing beyond the allowlist above)\n\n  lives in: src/layout\n\n  may not name (exports):\n    no-factories — A factory is built at a composition root.\n",
+        "stdout": "src/a.ts\n\n  may import:\n    — src/imports\n        ^src(/.*)?$\n\n  may not import:\n    (nothing beyond the allowlist above)\n\n  lives in: src/layout\n\n  may not name (exports):\n    no-factories — A factory is built at a composition root.\n",
         "stderr": "",
         "wrote": {}
       }

@@ -147,7 +147,7 @@ rules:
   domain-digests-only-in-domain-services: stated
   base64-only-where-secrets-are-minted: stated
   interface-encodes-in-utils: stated
-  no-cross-schema-sql: "#360: a rule over string literals"
+  no-cross-schema-sql: stated
   messages-belong-to-a-group: stated
 
 # The cases of `table()`, over the fixture workspace.
@@ -172,16 +172,12 @@ cases:
     allowed: [interface-imports-only-in-events]
   "SQL inside format! addressing another module's schema":
     refused: [no-cross-schema-sql]
-    owner: "#360: a rule over string literals"
   "the role module addresses platform.roles":
     allowed: [no-cross-schema-sql]
-    owner: "#360: a rule over string literals"
   "the role module addresses a role schema it does not own":
     refused: [no-cross-schema-sql]
-    owner: "#360: a rule over string literals"
   "SQL in a test file is not checked":
     allowed: [no-cross-schema-sql]
-    owner: "#360: a rule over string literals"
   "a login endpoint carries a unit token with a coverage header":
     allowed: [endpoint-integration-test, login-logout-endpoint-unit-token]
   "a login endpoint unit token without the coverage header":
@@ -331,7 +327,7 @@ real:
     owner: "#361: after #355"
   "real: the repository addresses another module's schema":
     refused: [no-cross-schema-sql]
-    owner: "#361: after #360"
+    owner: "#361"
   "real: todos' module.rs provides role through role's platform surface":
     refused: [platform-surface-only-at-roots]
     owner: "#361"

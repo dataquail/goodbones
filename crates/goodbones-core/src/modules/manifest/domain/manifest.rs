@@ -168,7 +168,33 @@ pub struct MembersSpec {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub listed_in: Option<ListingSpec>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub extract: Option<ExtractSpec>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub probe: Option<MembersProbeSpec>,
+}
+
+/// How a text becomes the names that an entry judges.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ExtractSpec {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub when: Option<ContentSpec>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub drop: Option<Vec<ContentSpec>>,
+    pub find: FindSpec,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub known: Option<FindSpec>,
+}
+
+/// A regex whose every match gives a name, written `as` its groups say.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FindSpec {
+    #[serde(flatten)]
+    pub regex: ContentSpec,
+    /// Of `find` alone.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unless: Option<Vec<String>>,
+    #[serde(rename = "as")]
+    pub as_: String,
 }
 
 /// A `surface` rule's naming demand.
@@ -602,6 +628,10 @@ const SITE_KINDS: &[&str] = &[
     "predicate",
     "file",
     "inline",
+    "code",
+    "doc",
+    "nameValue",
+    "list",
 ];
 
 /// Every [`MemberSubject`].
@@ -614,6 +644,7 @@ const SUBJECTS: &[&str] = &[
     "modules",
     "implementations",
     "macroNames",
+    "literals",
 ];
 
 const ABOUT_SUBJECT: &str = "What the rule judges the names of. `members`: what a type declares. `calls`: \
@@ -621,11 +652,13 @@ what is called. `keywords`: `unsafe` and `async`, where they are written. `attri
 its path, such as `tracing::instrument`, and a doc comment as `doc`. `cfg`: each predicate that a `cfg` \
 names, such as `target_os` or `feature`, through `not`, `all` and `any`. `modules`: each \
 module that a file declares. `implementations`: each type that a trait is implemented for, `in` the trait. \
-`macroNames`: each name in a macro called at the top level of the file, `in` the macro. Refused for a \
-language that does not have it: Rust alone has the last six.";
+`macroNames`: each name in a macro called at the top level of the file, `in` the macro. `literals`: \
+each string, whose names `extract` finds. Refused for a language that does not have it: Rust alone has \
+the last seven.";
 
 const ABOUT_IN: &str = "What holds the name, by its own name: the declaration of a member, the trait of one \
-of the `implementations`, or the macro of one of the `macroNames`.";
+of the `implementations`, the macro of one of the `macroNames`, \
+or the attribute that a string is in.";
 
 const ABOUT_LISTED_IN: &str = "Another file that has to list each name the rule is about: one it does not \
 list is a violation, in the file that has the name. In the place of `allow`.";
@@ -665,8 +698,30 @@ const ABOUT_KINDS: &str = "Which of its subject's names the rule speaks of. `mem
 `macro`, and an `unsafe` that is none of these has no kind: a rule against every `unsafe` states no \
 `kinds`. `attributes` has `inner` (`#![…]`) and `outer`. `cfg` has `predicate`, and `macro` for a \
 `target_…` name that a macro is handed outside a `cfg`: a rule against a predicate states no `kinds`. \
-`modules` has `file` (`mod x;`) and `inline` (`mod x { … }`). Refused for a language that does not tell \
-them apart.";
+`modules` has `file` (`mod x;`) and `inline` (`mod x { … }`). `literals` has `code`, `doc` (a doc \
+comment), `nameValue` (`#[name = \"…\"]`) and `list` (`#[name(\"…\")]`). Refused for a language that does \
+not tell them apart.";
+
+const ABOUT_EXTRACT: &str = "How the text of a string becomes the names that `match`, `matchNot` and `allow` \
+judge. An entry over `literals` states it, and a `probe` with it. Each regex is of Rust's `regex` crate, \
+whose search takes time linear in the text: no look-around, no back-reference. A `{capture}` of the path \
+does not stand in one.";
+
+const ABOUT_WHEN: &str = "Which texts are read. Left out, every one.";
+
+const ABOUT_DROP: &str = "What is cut from the text before a name is looked for: each match, one regex \
+after the other.";
+
+const ABOUT_FIND: &str = "Where the names are: each match gives one. A name counts once a file.";
+
+const ABOUT_KNOWN: &str = "What the same text declares by itself: a name found that is one of these is \
+passed over.";
+
+const ABOUT_AS: &str = "The name a match gives: `{group}` is what a named group `(?<group>…)` took, or \
+nothing where it took no part, and it may go through a filter, as `{group|lower}`.";
+
+const ABOUT_UNLESS: &str =
+    "Groups of the regex. A match in which every one of them took part gives no name.";
 
 const ABOUT_ENTRY: &str = "The files that nothing has to import. An orphans rule states this, \
 `buildTargets`, or both.";
@@ -764,6 +819,31 @@ fn content() -> Schema {
     ])
 }
 
+/// The fields of a regex as [`content`] has them, before those of `then`.
+fn regex_and(then: Vec<Field>) -> Schema {
+    let Schema::Struct(mut fields) = content() else {
+        return Schema::Struct(then);
+    };
+    fields.extend(then);
+    Schema::Struct(fields)
+}
+
+fn extract() -> Schema {
+    let as_field = || required("as", described(ABOUT_AS, Schema::String));
+    let unless = Schema::Refine(Box::new(strings()), Refinement::MinLength(1));
+    let unless = optional("unless", described(ABOUT_UNLESS, unless));
+    let drop = Schema::Refine(Box::new(array(content())), Refinement::MinLength(1));
+    Schema::Struct(vec![
+        optional("when", described(ABOUT_WHEN, content())),
+        optional("drop", described(ABOUT_DROP, drop)),
+        required(
+            "find",
+            described(ABOUT_FIND, regex_and(vec![unless, as_field()])),
+        ),
+        optional("known", described(ABOUT_KNOWN, regex_and(vec![as_field()]))),
+    ])
+}
+
 fn lines() -> Schema {
     let whole = Schema::Refine(Box::new(Schema::Finite), Refinement::Whole);
     let count = Schema::Refine(Box::new(whole), Refinement::GreaterThanOrEqualTo(0.0));
@@ -851,6 +931,7 @@ pub fn node_schema() -> Schema {
         optional("matchNot", globs()),
         optional("allow", described(ABOUT_ALLOW_NAMES, globs())),
         optional("listedIn", described(ABOUT_LISTED_IN, listing())),
+        optional("extract", described(ABOUT_EXTRACT, extract())),
         optional(
             "probe",
             Schema::Struct(vec![

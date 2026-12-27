@@ -6,7 +6,7 @@ use std::any::Any;
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::kernel::errors::{ConfigInvalid, ImportUnresolved, LoadError};
-use crate::kernel::facts::{BindingKind, DeclarationKind};
+use crate::kernel::facts::{BindingKind, DeclarationKind, MemberSubject};
 use crate::kernel::js_regex::JsRegex;
 use crate::kernel::manifest_path::ManifestLocator;
 use crate::kernel::paths::extname;
@@ -169,13 +169,35 @@ pub enum Reading<'a> {
 /// which a campaign's scope brought in: its facts are used where it parses.
 pub struct RoutingExtractor<'r, 'a> {
     routes: &'r [Route<'a>],
+    /// A rule asks for the strings of a file, so that every reading has them.
+    literals: bool,
+}
+
+impl<'r, 'a> RoutingExtractor<'r, 'a> {
+    /// A probe is small, and whether an end state asks for strings is known only once it is lowered.
+    fn of_probes(routes: &'r [Route<'a>]) -> Self {
+        Self {
+            routes,
+            literals: true,
+        }
+    }
 }
 
 impl FactExtractor for RoutingExtractor<'_, '_> {
     fn read(&self, file: &str, text: &str) -> Extraction {
+        if self.literals {
+            return self.read_with_literals(file, text);
+        }
         route_for(self.routes, file).map_or_default(|route| {
             let extractor = route.language.extractor();
             extractor.read(file, text)
+        })
+    }
+
+    fn read_with_literals(&self, file: &str, text: &str) -> Extraction {
+        route_for(self.routes, file).map_or_default(|route| {
+            let extractor = route.language.extractor();
+            extractor.read_with_literals(file, text)
         })
     }
 }
@@ -342,6 +364,9 @@ pub struct LoadedExtension {
     pub refusals: Vec<KindRefusal>,
     /// The ids its entries state, held to the core's and to each other.
     pub ids: Vec<StatedId>,
+    /// One of its rules is about the strings of a file: every facts the policy's extractor reads then
+    /// have them.
+    pub reads_literals: bool,
 }
 
 /// A family the core does not own: its decode half, and its load.
@@ -401,6 +426,9 @@ pub struct LoadedPolicy<'a> {
     pub export_rules: Vec<CompiledExportRule>,
     pub member_rules: Vec<CompiledMemberRule>,
     pub surface_rules: Vec<CompiledSurfaceRule>,
+    /// Some rule, of `tree` or of a family that the core does not own, is about the strings of a
+    /// file. Facts read for a policy without one do not have them.
+    pub reads_literals: bool,
     pub graph: CompiledGraph,
     pub adoption: Adoption,
     pub structure: CompiledStructure,
@@ -422,6 +450,7 @@ impl<'a> LoadedPolicy<'a> {
     pub fn extractor(&self) -> RoutingExtractor<'_, 'a> {
         RoutingExtractor {
             routes: &self.routes,
+            literals: self.reads_literals,
         }
     }
 
@@ -1113,6 +1142,14 @@ fn rules_reading_nothing(
     vacuous
 }
 
+/// Whether one of these rules is about the strings of a file, or has them for its list.
+pub fn reads_literals(rules: &[CompiledMemberRule]) -> bool {
+    rules.iter().any(|rule| {
+        let listed = rule.listed_in.as_ref().map(|one| one.subject);
+        [Some(rule.subject), listed].contains(&Some(MemberSubject::Literals))
+    })
+}
+
 /// Anything wrong with the policy — a bad shape, an uncompilable pattern, a rule that cannot
 /// report its own probe, a kind its language cannot produce — is refused.
 pub fn load_policy<'a>(input: &LoadPolicyInput<'_, 'a>) -> Result<LoadedPolicy<'a>, LoadError> {
@@ -1155,7 +1192,7 @@ pub fn load_policy<'a>(input: &LoadPolicyInput<'_, 'a>) -> Result<LoadedPolicy<'
     let graph = graph_rules(config_path, &rules, &routes)?;
     let structure = compile_structure(&rules.structure)?;
 
-    let extractor = RoutingExtractor { routes: &routes };
+    let extractor = RoutingExtractor::of_probes(&routes);
     let capabilities = Capabilities { routes: &routes };
 
     let mut kind_refusals = capabilities.refusals_of(
@@ -1194,6 +1231,7 @@ pub fn load_policy<'a>(input: &LoadPolicyInput<'_, 'a>) -> Result<LoadedPolicy<'
     let mut loaded_extensions = Vec::new();
     let mut extension_vacuous = Vec::new();
     let mut ids = rules.ids.clone();
+    let mut reads_literals = reads_literals(&member_rules);
     for (id, loaded) in load_extensions(
         input.extensions,
         &shared,
@@ -1204,6 +1242,7 @@ pub fn load_policy<'a>(input: &LoadPolicyInput<'_, 'a>) -> Result<LoadedPolicy<'
         extension_vacuous.extend(loaded.vacuous);
         kind_refusals.extend(loaded.refusals);
         ids.extend(loaded.ids);
+        reads_literals |= loaded.reads_literals;
     }
 
     if !kind_refusals.is_empty() {
@@ -1224,11 +1263,10 @@ pub fn load_policy<'a>(input: &LoadPolicyInput<'_, 'a>) -> Result<LoadedPolicy<'
 
     every_probe_reported(config_path, input.repo_root, &vacuous, &routes)?;
 
-    let resolver = resolver_of(config_path, input.repo_root, &routes)?;
-    let ignore_unresolved = ignore_unresolved_of(&config)?;
-
     Ok(LoadedPolicy {
         repo_root: input.repo_root.to_owned(),
+        resolver: resolver_of(config_path, input.repo_root, &routes)?,
+        ignore_unresolved: ignore_unresolved_of(&config)?,
         config,
         import_rules,
         unrestricted: unrestricted_of(&rules)?,
@@ -1238,6 +1276,7 @@ pub fn load_policy<'a>(input: &LoadPolicyInput<'_, 'a>) -> Result<LoadedPolicy<'
         export_rules,
         member_rules,
         surface_rules,
+        reads_literals,
         graph,
         structure,
         extensions: loaded_extensions,
@@ -1245,8 +1284,6 @@ pub fn load_policy<'a>(input: &LoadPolicyInput<'_, 'a>) -> Result<LoadedPolicy<'
         unreached: others_than(&languages, input.languages),
         languages,
         routes,
-        resolver,
-        ignore_unresolved,
         notices: decoded.notices,
     })
 }

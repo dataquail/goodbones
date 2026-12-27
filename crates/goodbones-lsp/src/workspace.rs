@@ -7,7 +7,7 @@
 //! through its repository at each evaluation, so a baseline written since is seen.
 
 use std::borrow::Cow;
-use std::cell::RefCell;
+use std::cell::{OnceCell, RefCell};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::Path;
 use std::rc::Rc;
@@ -33,7 +33,7 @@ use goodbones_core::infrastructure::{
     list_readable_unreached_files, standing_of, walks_source_file, walks_unreached_file,
 };
 use goodbones_core::kernel::errors::LoadError;
-use goodbones_core::kernel::facts::{Binding, BindingKind, SourceFacts};
+use goodbones_core::kernel::facts::{Binding, BindingKind, MemberSubject, SourceFacts};
 use goodbones_core::kernel::js_text::decode_text;
 use goodbones_core::kernel::manifest_path::{ManifestLocator, Segment};
 use goodbones_core::kernel::paths;
@@ -45,9 +45,10 @@ use goodbones_core::modules::manifest::domain::file_names::MANIFEST_FILENAMES;
 use goodbones_core::modules::policy::domain::check::{CampaignsInput, CheckOutcome, ReportInput};
 use goodbones_core::modules::policy::domain::edges::UnresolvedEdge;
 use goodbones_core::modules::policy::domain::exports::covers;
+use goodbones_core::modules::policy::domain::extract::shown;
 use goodbones_core::modules::policy::domain::findings::Findings;
 use goodbones_core::modules::policy::domain::members::{
-    Said, member_rules_selecting, reports_site,
+    Said, member_rules_selecting, reported_names, reports_site,
 };
 use goodbones_core::modules::policy::domain::report::{ReportedViolation, manifest_identity};
 use goodbones_core::modules::policy::domain::surface::{
@@ -147,6 +148,9 @@ struct Cached {
     facts: Rc<SourceFacts>,
     /// That text, which a campaign reads beside the facts.
     text: Rc<str>,
+    /// The facts have the strings of the file: those of a policy that asks for them are of no use to
+    /// one that does not, nor the other way round.
+    with_literals: bool,
     /// The open document does not parse as it stands, and these are the last facts that did.
     kept: bool,
     /// The pack could not parse it, and there were no earlier facts to keep.
@@ -333,8 +337,9 @@ pub(crate) struct Workspace<'a> {
     /// The files whose text some rule has read and that the walk does not take in. One stays, since a
     /// campaign that is not judged again asks for nothing: it costs an evaluation where it changes.
     texts_beyond: RefCell<BTreeSet<String>>,
-    /// Those of them that a pack reads, as typed and as saved: a rule may ask for the names in one.
-    read_beyond: RefCell<HashMap<(String, Beyond), Reading>>,
+    /// Those of them that a pack reads, as typed and as saved, and with their strings or without: a rule
+    /// may ask for the names in one.
+    read_beyond: RefCell<HashMap<(String, Beyond, bool), Reading>>,
     /// An import by a bare name resolves to nothing: a build could be what is missing.
     bare_unresolved: bool,
     manifest: ManifestState,
@@ -769,7 +774,7 @@ impl<'a> Workspace<'a> {
     fn forget(&mut self, which: impl Fn(&str) -> bool) {
         self.read_beyond
             .borrow_mut()
-            .retain(|(file, _), _| !which(file));
+            .retain(|(file, ..), _| !which(file));
         let open = &self.open;
         let last_texts = &mut self.last_texts;
         self.cache.retain(|file, cached| {
@@ -1207,8 +1212,12 @@ impl<'a> Workspace<'a> {
             return;
         };
         let extractor = loaded.policy.extractor();
+        let with_literals = loaded.policy.reads_literals;
         for file in &self.seen {
-            if self.cache.contains_key(file) && !self.stale.contains(file) {
+            let held = self.cache.get(file);
+            if held.is_some_and(|one| one.with_literals == with_literals)
+                && !self.stale.contains(file)
+            {
                 continue;
             }
             let open = self.open.get(file);
@@ -1220,13 +1229,14 @@ impl<'a> Workspace<'a> {
             let digest = digest_of(&text);
             if let Some(cached) = self.cache.get_mut(file)
                 && cached.digest == digest
+                && cached.with_literals == with_literals
             {
                 cached.kept = false;
                 continue;
             }
             if open.is_some()
                 && !parses(self.composition.site_readers, file, &text)
-                && let Some(last) = self.last_parsed(file, &extractor)
+                && let Some(last) = self.last_parsed(file, &extractor, with_literals)
             {
                 self.cache.insert(file.clone(), last);
                 continue;
@@ -1238,6 +1248,7 @@ impl<'a> Workspace<'a> {
                     digest,
                     facts: Rc::new(read.facts),
                     text: text.into(),
+                    with_literals,
                     kept: false,
                     unparsed: read.unparsed,
                     unsure: read.unsure,
@@ -1259,19 +1270,27 @@ impl<'a> Workspace<'a> {
 
     /// The last facts an open file had, with the text they were read from: what it keeps while
     /// it is typed in and does not parse, so that the files it imports are not orphans meanwhile.
-    fn last_parsed(&self, file: &str, extractor: &dyn FactExtractor) -> Option<Cached> {
+    fn last_parsed(
+        &self,
+        file: &str,
+        extractor: &dyn FactExtractor,
+        with_literals: bool,
+    ) -> Option<Cached> {
         let readers = self.composition.site_readers;
-        if let Some(cached) = self.cache.get(file) {
+        let held = self.cache.get(file);
+        if let Some(cached) = held.filter(|one| one.with_literals == with_literals) {
             return parses(readers, file, &cached.text).then(|| Cached {
                 digest: cached.digest.clone(),
                 facts: Rc::clone(&cached.facts),
                 text: Rc::clone(&cached.text),
+                with_literals,
                 kept: true,
                 unparsed: false,
                 unsure: cached.unsure,
             });
         }
-        let text = match self.last_texts.get(file) {
+        let last = held.map(|one| &one.text);
+        let text = match last.or_else(|| self.last_texts.get(file)) {
             Some(last) if parses(readers, file, last) => last.to_string(),
             _ => self.disk_text(file)?,
         };
@@ -1281,6 +1300,7 @@ impl<'a> Workspace<'a> {
                 digest: digest_of(&text),
                 facts: Rc::new(read.facts),
                 text: text.into(),
+                with_literals,
                 kept: true,
                 unparsed: false,
                 unsure: read.unsure,
@@ -1383,12 +1403,14 @@ impl<'a> Workspace<'a> {
             .unwrap_or_default();
             let lines = LineIndex::new(&text);
             let sites = self.sites(file, &text);
+            let in_texts = OnceCell::new();
             let place = Placer {
                 policy,
                 file,
                 sites: &sites,
                 text: &text,
                 lines: &lines,
+                in_texts: &in_texts,
             };
             // A finding on the file itself is of the text as it stands.
             let as_it_stands = match (kept, self.open.get(file)) {
@@ -1736,7 +1758,7 @@ impl<'a> Workspace<'a> {
                 ..Reading::default()
             };
         };
-        let key = (file.to_owned(), which);
+        let key = (file.to_owned(), which, policy.reads_literals);
         let last = self.read_beyond.borrow().get(&key).cloned();
         if let Some(last) = &last
             && *last.as_is.as_ref().unwrap_or(&last.text) == text
@@ -2301,7 +2323,11 @@ struct Placer<'p, 'a> {
     sites: &'p Sites,
     text: &'p str,
     lines: &'p LineIndex<'p>,
+    in_texts: &'p OnceCell<InTexts>,
 }
+
+/// Every string that has a reported name, by the rule and the subject of the finding.
+type InTexts = HashMap<(String, String), Vec<Span>>;
 
 type Spot = (Range, Option<TextEdit>);
 
@@ -2325,6 +2351,28 @@ impl Placer<'_, '_> {
             .filter(|specifier| seen.insert(specifier))
             .filter(|specifier| self.target_of(specifier).as_deref() == Some(target))
             .collect()
+    }
+
+    /// Read once a file, since a string may hold a name for each of many findings.
+    fn in_texts(&self) -> &InTexts {
+        self.in_texts.get_or_init(|| {
+            let mut out = InTexts::new();
+            let rules = member_rules_selecting(&self.policy.member_rules, self.file);
+            for one in &self.sites.sites {
+                for (rule, captures) in &rules {
+                    if rule.extract.is_none() {
+                        continue;
+                    }
+                    for name in reported_names(rule, captures, Said::from(&one.site)) {
+                        let spans = out.entry((rule.name.clone(), shown(&name))).or_default();
+                        if spans.last() != Some(&one.span) {
+                            spans.push(one.span);
+                        }
+                    }
+                }
+            }
+            out
+        })
     }
 
     /// Every statement naming a specifier.
@@ -2366,18 +2414,24 @@ impl Placer<'_, '_> {
             ViolationKind::Member => {
                 let written = self.sites.member_sites.iter();
                 let of_tests = self.sites.sites.iter();
+                let key = (rule.to_owned(), subject.to_owned());
+                // One finding is of every string that has the name.
+                let texts = (nth == 0).then(|| self.in_texts().get(&key)).flatten();
                 written
                     .map(|one| (Said::from(&one.site), one.span))
                     .chain(of_tests.map(|one| (Said::from(&one.site), one.span)))
                     .filter(|(site, _)| {
-                        site.name == subject
+                        site.subject != MemberSubject::Literals
+                            && site.name == subject
                             && members
                                 .iter()
                                 .any(|(one, held)| reports_site(one, held, *site))
                     })
                     .enumerate()
                     .filter(|(at, _)| shown(*at))
-                    .map(|(_, (_, span))| (self.range(span), None))
+                    .map(|(_, (_, span))| span)
+                    .chain(texts.into_iter().flatten().copied())
+                    .map(|span| (self.range(span), None))
                     .collect()
             }
             ViolationKind::Surface => {

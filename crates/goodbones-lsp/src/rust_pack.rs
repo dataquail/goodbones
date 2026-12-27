@@ -15,7 +15,7 @@ use goodbones_core::ports::{
     Vocabulary,
 };
 use goodbones_rust::{
-    DEFAULT_MANIFEST, IndexUnreadable, Position, ReadFacts, RustLanguage, WorkspaceIndex,
+    DEFAULT_MANIFEST, IndexUnreadable, Literals, Position, ReadFacts, RustLanguage, WorkspaceIndex,
     decode_rust_scope_options, parses, rust_language,
 };
 
@@ -168,16 +168,25 @@ impl<'fs> RustPack<'fs> {
             })
     }
 
-    fn read_facts(&self, file: &str, text: &str) -> ReadFacts {
+    fn read_facts(&self, file: &str, text: &str, literals: Literals) -> ReadFacts {
         // A file no other index places is read over the default one.
         let _ = self.index(DEFAULT_MANIFEST);
-        self.held().rust_extractor().read_facts(file, text)
+        let held = self.held();
+        let extractor = held.rust_extractor();
+        match literals {
+            Literals::Left => extractor.read_facts(file, text),
+            Literals::Read => extractor.read_facts_with_literals(file, text),
+        }
     }
 }
 
 impl FactExtractor for RustPack<'_> {
     fn read(&self, file: &str, text: &str) -> Extraction {
-        goodbones_rust::extraction_of(&self.read_facts(file, text))
+        goodbones_rust::extraction_of(&self.read_facts(file, text, Literals::Left))
+    }
+
+    fn read_with_literals(&self, file: &str, text: &str) -> Extraction {
+        goodbones_rust::extraction_of(&self.read_facts(file, text, Literals::Read))
     }
 }
 
@@ -252,8 +261,8 @@ impl<'t> Written<'t> {
         Self { text, starts }
     }
 
-    /// From a position (1-based, its column in UTF-16 units) to the end of the path there.
-    fn span(&self, position: Position) -> Span {
+    /// The byte that a position is at: 1-based, its column in UTF-16 units.
+    fn at(&self, position: Position) -> usize {
         let line = usize::try_from(position.line).unwrap_or(1).max(1) - 1;
         let start = self.starts.get(line).copied().unwrap_or(0);
         let mut units = usize::try_from(position.column).unwrap_or(1).max(1) - 1;
@@ -266,6 +275,12 @@ impl<'t> Written<'t> {
             units = units.saturating_sub(one.len_utf16());
             at += one.len_utf8();
         }
+        at
+    }
+
+    /// From a position to the end of the path there.
+    fn span(&self, position: Position) -> Span {
+        let at = self.at(position);
         let path = self.text.get(at..).unwrap_or("");
         let length = path
             .find(|one: char| !(one.is_alphanumeric() || one == '_' || one == ':'))
@@ -285,7 +300,7 @@ impl SiteReader for RustPack<'_> {
         if !is_rust(file) {
             return None;
         }
-        let read = self.read_facts(file, text);
+        let read = self.read_facts(file, text, Literals::Read);
         let written = Written::new(text);
         Some(Sites {
             edges: read
@@ -330,7 +345,13 @@ impl SiteReader for RustPack<'_> {
                 .sites
                 .into_iter()
                 .map(|one| Placed {
-                    span: written.span(one.position),
+                    span: match one.end {
+                        None => written.span(one.position),
+                        Some(end) => Span {
+                            start: written.at(one.position),
+                            end: written.at(end),
+                        },
+                    },
                     site: one.site,
                 })
                 .collect(),
@@ -354,6 +375,8 @@ impl SiteReader for RustPack<'_> {
 mod tests {
     use goodbones_core::kernel::js_regex::JsRegex;
     use goodbones_core::ports::{Language, ResolveScope};
+
+    use goodbones_rust::Literals;
 
     use super::RustPack;
     use crate::overlay::Overlay;
@@ -390,7 +413,7 @@ mod tests {
         load(&["alt/Cargo.toml"]);
         assert!(pack.holds_only(None));
         // A file no scope's index places asks for the default one.
-        let _ = pack.read_facts("a.rs", "");
+        let _ = pack.read_facts("a.rs", "", Literals::Left);
         load(&["alt/Cargo.toml"]);
         assert!(pack.holds_only(None));
         assert_eq!(asked(), ["alt/Cargo.toml", "Cargo.toml"]);

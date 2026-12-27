@@ -17,6 +17,7 @@ fn holder_of(subject: MemberSubject) -> Option<&'static str> {
         MemberSubject::Members => Some("declaration"),
         MemberSubject::Implementations => Some("trait"),
         MemberSubject::MacroNames => Some("macro"),
+        MemberSubject::Literals => Some("attribute"),
         MemberSubject::Calls
         | MemberSubject::Keywords
         | MemberSubject::Attributes
@@ -39,7 +40,8 @@ pub fn holder_refused(
         | MemberSubject::Keywords
         | MemberSubject::Attributes
         | MemberSubject::Cfg
-        | MemberSubject::Modules => return None,
+        | MemberSubject::Modules
+        | MemberSubject::Literals => return None,
     };
     globs?.list().into_iter().find_map(|glob| {
         let refusal = no_identifier(&glob, what, is_letter)?;

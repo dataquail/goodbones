@@ -104,6 +104,10 @@ exports:
     kinds: [namespace]
     except: *outside-modules
 
+# A module whose schema has another name than its own.
+filters:
+  schema: { role: platform }
+
 graph:
   orphans:
     - name: declared-modules
@@ -184,6 +188,34 @@ tree:
                 files: "**/{subject}_integration_test.rs"
                 paths: ["{dir}/{subject}.rs"]
             members:
+              - id: no-cross-schema-sql
+                message: "`{name}` is not in the Postgres schema this module owns, by its schema and its table. Cross-module data comes from an interface/events adapter or a ports::acl port, never a cross-schema query."
+                subject: literals
+                # Not `list`: `#[error("Update failed")]` is prose, and omni's checker does not read it.
+                kinds: [code, doc, nameValue]
+                except: *test-files
+                extract:
+                  when: { regex: '^\s*(?:SELECT|INSERT|UPDATE|DELETE|WITH)\s', flags: i }
+                  drop: [{ regex: "--.*$", flags: m }, { regex: '/\*[\s\S]*?\*/' }]
+                  find:
+                    regex: '\b(?:(?<reads>FROM|JOIN)|INSERT\s+INTO|UPDATE|DELETE\s+FROM)\s+(?:"?(?<schema>[a-z_][a-z0-9_]*)"?\s*\.\s*)?"?(?<table>[a-z_][a-z0-9_]*)"?(?<call>\s*\()?'
+                    flags: i
+                    unless: [reads, call]
+                    as: "{schema|lower}.{table|lower}"
+                  known:
+                    regex: '\b(?:WITH(?:\s+RECURSIVE)?|,)\s+(?<table>[a-z_][a-z0-9_]*)\s+AS\s*\('
+                    flags: i
+                    as: ".{table|lower}"
+                allow:
+                  - "{module|schema}.*"
+                  - "excluded.*"
+                  - .unnest
+                  - .values
+                  - .generate_series
+                  - .jsonb_to_recordset
+                  - .set
+                  - .lateral
+                probe: { source: 'const Q: &str = "SELECT * FROM other.t";', name: other.t }
               - id: domain-no-panics
                 message: "`{name}` panics. Domain code returns its errors as values."
                 files: "domain/src/**"

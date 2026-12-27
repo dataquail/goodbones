@@ -20,6 +20,7 @@
 mod cfgs;
 mod items;
 mod kernel;
+mod literals;
 pub mod modules;
 pub mod scope;
 mod syntax;
@@ -40,8 +41,8 @@ use serde_json::Value;
 pub use kernel::Position;
 use kernel::inside;
 pub use modules::facts::domain::read_facts::{
-    ReadEdge, ReadExportSite, ReadFacts, ReadItemSite, ReadLimit, ReadMemberSite, ReadSite,
-    source_facts_of,
+    Literals, ReadEdge, ReadExportSite, ReadFacts, ReadItemSite, ReadLimit, ReadMemberSite,
+    ReadSite, source_facts_of,
 };
 pub use modules::facts::use_cases::read_file_facts::read_file_facts_use_case;
 pub use modules::resolve::RustModuleResolver;
@@ -139,7 +140,12 @@ impl RustFactExtractor<'_> {
 
     /// The facts with the position each came from.
     pub fn read_facts(&self, file: &str, text: &str) -> ReadFacts {
-        read_file_facts_use_case(&self.index_for(file), file, text)
+        read_file_facts_use_case(&self.index_for(file), file, text, Literals::Left)
+    }
+
+    /// Those facts, and every string of the file.
+    pub fn read_facts_with_literals(&self, file: &str, text: &str) -> ReadFacts {
+        read_file_facts_use_case(&self.index_for(file), file, text, Literals::Read)
     }
 }
 
@@ -155,6 +161,10 @@ pub fn extraction_of(read: &ReadFacts) -> Extraction {
 impl FactExtractor for RustFactExtractor<'_> {
     fn read(&self, file: &str, text: &str) -> Extraction {
         extraction_of(&self.read_facts(file, text))
+    }
+
+    fn read_with_literals(&self, file: &str, text: &str) -> Extraction {
+        extraction_of(&self.read_facts_with_literals(file, text))
     }
 }
 
@@ -263,6 +273,15 @@ const VOCABULARY: Vocabulary = Vocabulary {
         (MemberSubject::Modules, &[SiteKind::File, SiteKind::Inline]),
         (MemberSubject::Implementations, &[]),
         (MemberSubject::MacroNames, &[]),
+        (
+            MemberSubject::Literals,
+            &[
+                SiteKind::Code,
+                SiteKind::Doc,
+                SiteKind::NameValue,
+                SiteKind::List,
+            ],
+        ),
     ],
     keywords: &[("unsafe", UNSAFE), ("async", ASYNC)],
     handed_to_macros: cfgs::TARGETS,

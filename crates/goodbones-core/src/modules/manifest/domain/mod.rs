@@ -2,6 +2,7 @@
 
 pub mod entry_files;
 pub mod expand;
+pub mod extract;
 pub mod file_names;
 pub mod filters;
 pub mod glob;

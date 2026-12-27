@@ -397,7 +397,7 @@
                     ]
                   },
                   "subject": {
-                    "description": "What the rule judges the names of. `members`: what a type declares. `calls`: what is called. `keywords`: `unsafe` and `async`, where they are written. `attributes`: each attribute by its path, such as `tracing::instrument`, and a doc comment as `doc`. `cfg`: each predicate that a `cfg` names, such as `target_os` or `feature`, through `not`, `all` and `any`. `modules`: each module that a file declares. `implementations`: each type that a trait is implemented for, `in` the trait. `macroNames`: each name in a macro called at the top level of the file, `in` the macro. Refused for a language that does not have it: Rust alone has the last six.",
+                    "description": "What the rule judges the names of. `members`: what a type declares. `calls`: what is called. `keywords`: `unsafe` and `async`, where they are written. `attributes`: each attribute by its path, such as `tracing::instrument`, and a doc comment as `doc`. `cfg`: each predicate that a `cfg` names, such as `target_os` or `feature`, through `not`, `all` and `any`. `modules`: each module that a file declares. `implementations`: each type that a trait is implemented for, `in` the trait. `macroNames`: each name in a macro called at the top level of the file, `in` the macro. `literals`: each string, whose names `extract` finds. Refused for a language that does not have it: Rust alone has the last seven.",
                     "type": "string",
                     "enum": [
                       "members",
@@ -407,11 +407,12 @@
                       "cfg",
                       "modules",
                       "implementations",
-                      "macroNames"
+                      "macroNames",
+                      "literals"
                     ]
                   },
                   "kinds": {
-                    "description": "Which of its subject's names the rule speaks of. `members` has `function`, `field`, `type` and `constant`. `calls` has `function` (`f()`), `method` (`x.f()`), `path` (`a::f()`) and `macro`. `keywords` has `function`, `block`, `closure`, `impl`, `trait`, `extern`, `type`, `attribute` and `macro`, and an `unsafe` that is none of these has no kind: a rule against every `unsafe` states no `kinds`. `attributes` has `inner` (`#![…]`) and `outer`. `cfg` has `predicate`, and `macro` for a `target_…` name that a macro is handed outside a `cfg`: a rule against a predicate states no `kinds`. `modules` has `file` (`mod x;`) and `inline` (`mod x { … }`). Refused for a language that does not tell them apart.",
+                    "description": "Which of its subject's names the rule speaks of. `members` has `function`, `field`, `type` and `constant`. `calls` has `function` (`f()`), `method` (`x.f()`), `path` (`a::f()`) and `macro`. `keywords` has `function`, `block`, `closure`, `impl`, `trait`, `extern`, `type`, `attribute` and `macro`, and an `unsafe` that is none of these has no kind: a rule against every `unsafe` states no `kinds`. `attributes` has `inner` (`#![…]`) and `outer`. `cfg` has `predicate`, and `macro` for a `target_…` name that a macro is handed outside a `cfg`: a rule against a predicate states no `kinds`. `modules` has `file` (`mod x;`) and `inline` (`mod x { … }`). `literals` has `code`, `doc` (a doc comment), `nameValue` (`#[name = \"…\"]`) and `list` (`#[name(\"…\")]`). Refused for a language that does not tell them apart.",
                     "anyOf": [
                       {
                         "$ref": "#/$defs/Include"
@@ -438,7 +439,11 @@
                             "outer",
                             "predicate",
                             "file",
-                            "inline"
+                            "inline",
+                            "code",
+                            "doc",
+                            "nameValue",
+                            "list"
                           ]
                         },
                         "minItems": 1
@@ -450,7 +455,7 @@
                     "type": "boolean"
                   },
                   "in": {
-                    "description": "What holds the name, by its own name: the declaration of a member, the trait of one of the `implementations`, or the macro of one of the `macroNames`.",
+                    "description": "What holds the name, by its own name: the declaration of a member, the trait of one of the `implementations`, the macro of one of the `macroNames`, or the attribute that a string is in.",
                     "anyOf": [
                       {
                         "type": "string"
@@ -582,11 +587,12 @@
                               "cfg",
                               "modules",
                               "implementations",
-                              "macroNames"
+                              "macroNames",
+                              "literals"
                             ]
                           },
                           "in": {
-                            "description": "What holds the name, by its own name: the declaration of a member, the trait of one of the `implementations`, or the macro of one of the `macroNames`.",
+                            "description": "What holds the name, by its own name: the declaration of a member, the trait of one of the `implementations`, the macro of one of the `macroNames`, or the attribute that a string is in.",
                             "anyOf": [
                               {
                                 "type": "string"
@@ -610,6 +616,178 @@
                         "required": [
                           "file",
                           "subject"
+                        ],
+                        "additionalProperties": false
+                      }
+                    ]
+                  },
+                  "extract": {
+                    "description": "How the text of a string becomes the names that `match`, `matchNot` and `allow` judge. An entry over `literals` states it, and a `probe` with it. Each regex is of Rust's `regex` crate, whose search takes time linear in the text: no look-around, no back-reference. A `{capture}` of the path does not stand in one.",
+                    "anyOf": [
+                      {
+                        "$ref": "#/$defs/Use"
+                      },
+                      {
+                        "$ref": "#/$defs/Include"
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "when": {
+                            "description": "Which texts are read. Left out, every one.",
+                            "anyOf": [
+                              {
+                                "$ref": "#/$defs/Use"
+                              },
+                              {
+                                "$ref": "#/$defs/Include"
+                              },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "regex": {
+                                    "description": "Searched for in the whole text, where `^` is its start. The syntax is that of Rust's `regex` crate, whose search never takes more than time linear in the text: it has no look-around and no back-reference.",
+                                    "type": "string"
+                                  },
+                                  "flags": {
+                                    "description": "`i`: in either case. `m`: `^` and `$` are at each line. `s`: `.` is a line end too.",
+                                    "type": "string",
+                                    "pattern": "^[ims]+$"
+                                  }
+                                },
+                                "required": [
+                                  "regex"
+                                ],
+                                "additionalProperties": false
+                              }
+                            ]
+                          },
+                          "drop": {
+                            "description": "What is cut from the text before a name is looked for: each match, one regex after the other.",
+                            "anyOf": [
+                              {
+                                "$ref": "#/$defs/Include"
+                              },
+                              {
+                                "type": "array",
+                                "items": {
+                                  "anyOf": [
+                                    {
+                                      "$ref": "#/$defs/Use"
+                                    },
+                                    {
+                                      "$ref": "#/$defs/Include"
+                                    },
+                                    {
+                                      "type": "object",
+                                      "properties": {
+                                        "regex": {
+                                          "description": "Searched for in the whole text, where `^` is its start. The syntax is that of Rust's `regex` crate, whose search never takes more than time linear in the text: it has no look-around and no back-reference.",
+                                          "type": "string"
+                                        },
+                                        "flags": {
+                                          "description": "`i`: in either case. `m`: `^` and `$` are at each line. `s`: `.` is a line end too.",
+                                          "type": "string",
+                                          "pattern": "^[ims]+$"
+                                        }
+                                      },
+                                      "required": [
+                                        "regex"
+                                      ],
+                                      "additionalProperties": false
+                                    }
+                                  ]
+                                },
+                                "minItems": 1
+                              }
+                            ]
+                          },
+                          "find": {
+                            "description": "Where the names are: each match gives one. A name counts once a file.",
+                            "anyOf": [
+                              {
+                                "$ref": "#/$defs/Use"
+                              },
+                              {
+                                "$ref": "#/$defs/Include"
+                              },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "regex": {
+                                    "description": "Searched for in the whole text, where `^` is its start. The syntax is that of Rust's `regex` crate, whose search never takes more than time linear in the text: it has no look-around and no back-reference.",
+                                    "type": "string"
+                                  },
+                                  "flags": {
+                                    "description": "`i`: in either case. `m`: `^` and `$` are at each line. `s`: `.` is a line end too.",
+                                    "type": "string",
+                                    "pattern": "^[ims]+$"
+                                  },
+                                  "unless": {
+                                    "description": "Groups of the regex. A match in which every one of them took part gives no name.",
+                                    "anyOf": [
+                                      {
+                                        "$ref": "#/$defs/Include"
+                                      },
+                                      {
+                                        "type": "array",
+                                        "items": {
+                                          "type": "string"
+                                        },
+                                        "minItems": 1
+                                      }
+                                    ]
+                                  },
+                                  "as": {
+                                    "description": "The name a match gives: `{group}` is what a named group `(?<group>…)` took, or nothing where it took no part, and it may go through a filter, as `{group|lower}`.",
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "regex",
+                                  "as"
+                                ],
+                                "additionalProperties": false
+                              }
+                            ]
+                          },
+                          "known": {
+                            "description": "What the same text declares by itself: a name found that is one of these is passed over.",
+                            "anyOf": [
+                              {
+                                "$ref": "#/$defs/Use"
+                              },
+                              {
+                                "$ref": "#/$defs/Include"
+                              },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "regex": {
+                                    "description": "Searched for in the whole text, where `^` is its start. The syntax is that of Rust's `regex` crate, whose search never takes more than time linear in the text: it has no look-around and no back-reference.",
+                                    "type": "string"
+                                  },
+                                  "flags": {
+                                    "description": "`i`: in either case. `m`: `^` and `$` are at each line. `s`: `.` is a line end too.",
+                                    "type": "string",
+                                    "pattern": "^[ims]+$"
+                                  },
+                                  "as": {
+                                    "description": "The name a match gives: `{group}` is what a named group `(?<group>…)` took, or nothing where it took no part, and it may go through a filter, as `{group|lower}`.",
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "regex",
+                                  "as"
+                                ],
+                                "additionalProperties": false
+                              }
+                            ]
+                          }
+                        },
+                        "required": [
+                          "find"
                         ],
                         "additionalProperties": false
                       }
@@ -1887,7 +2065,7 @@
                             ]
                           },
                           "subject": {
-                            "description": "What the rule judges the names of. `members`: what a type declares. `calls`: what is called. `keywords`: `unsafe` and `async`, where they are written. `attributes`: each attribute by its path, such as `tracing::instrument`, and a doc comment as `doc`. `cfg`: each predicate that a `cfg` names, such as `target_os` or `feature`, through `not`, `all` and `any`. `modules`: each module that a file declares. `implementations`: each type that a trait is implemented for, `in` the trait. `macroNames`: each name in a macro called at the top level of the file, `in` the macro. Refused for a language that does not have it: Rust alone has the last six.",
+                            "description": "What the rule judges the names of. `members`: what a type declares. `calls`: what is called. `keywords`: `unsafe` and `async`, where they are written. `attributes`: each attribute by its path, such as `tracing::instrument`, and a doc comment as `doc`. `cfg`: each predicate that a `cfg` names, such as `target_os` or `feature`, through `not`, `all` and `any`. `modules`: each module that a file declares. `implementations`: each type that a trait is implemented for, `in` the trait. `macroNames`: each name in a macro called at the top level of the file, `in` the macro. `literals`: each string, whose names `extract` finds. Refused for a language that does not have it: Rust alone has the last seven.",
                             "type": "string",
                             "enum": [
                               "members",
@@ -1897,11 +2075,12 @@
                               "cfg",
                               "modules",
                               "implementations",
-                              "macroNames"
+                              "macroNames",
+                              "literals"
                             ]
                           },
                           "kinds": {
-                            "description": "Which of its subject's names the rule speaks of. `members` has `function`, `field`, `type` and `constant`. `calls` has `function` (`f()`), `method` (`x.f()`), `path` (`a::f()`) and `macro`. `keywords` has `function`, `block`, `closure`, `impl`, `trait`, `extern`, `type`, `attribute` and `macro`, and an `unsafe` that is none of these has no kind: a rule against every `unsafe` states no `kinds`. `attributes` has `inner` (`#![…]`) and `outer`. `cfg` has `predicate`, and `macro` for a `target_…` name that a macro is handed outside a `cfg`: a rule against a predicate states no `kinds`. `modules` has `file` (`mod x;`) and `inline` (`mod x { … }`). Refused for a language that does not tell them apart.",
+                            "description": "Which of its subject's names the rule speaks of. `members` has `function`, `field`, `type` and `constant`. `calls` has `function` (`f()`), `method` (`x.f()`), `path` (`a::f()`) and `macro`. `keywords` has `function`, `block`, `closure`, `impl`, `trait`, `extern`, `type`, `attribute` and `macro`, and an `unsafe` that is none of these has no kind: a rule against every `unsafe` states no `kinds`. `attributes` has `inner` (`#![…]`) and `outer`. `cfg` has `predicate`, and `macro` for a `target_…` name that a macro is handed outside a `cfg`: a rule against a predicate states no `kinds`. `modules` has `file` (`mod x;`) and `inline` (`mod x { … }`). `literals` has `code`, `doc` (a doc comment), `nameValue` (`#[name = \"…\"]`) and `list` (`#[name(\"…\")]`). Refused for a language that does not tell them apart.",
                             "anyOf": [
                               {
                                 "$ref": "#/$defs/Include"
@@ -1928,7 +2107,11 @@
                                     "outer",
                                     "predicate",
                                     "file",
-                                    "inline"
+                                    "inline",
+                                    "code",
+                                    "doc",
+                                    "nameValue",
+                                    "list"
                                   ]
                                 },
                                 "minItems": 1
@@ -1940,7 +2123,7 @@
                             "type": "boolean"
                           },
                           "in": {
-                            "description": "What holds the name, by its own name: the declaration of a member, the trait of one of the `implementations`, or the macro of one of the `macroNames`.",
+                            "description": "What holds the name, by its own name: the declaration of a member, the trait of one of the `implementations`, the macro of one of the `macroNames`, or the attribute that a string is in.",
                             "anyOf": [
                               {
                                 "type": "string"
@@ -2072,11 +2255,12 @@
                                       "cfg",
                                       "modules",
                                       "implementations",
-                                      "macroNames"
+                                      "macroNames",
+                                      "literals"
                                     ]
                                   },
                                   "in": {
-                                    "description": "What holds the name, by its own name: the declaration of a member, the trait of one of the `implementations`, or the macro of one of the `macroNames`.",
+                                    "description": "What holds the name, by its own name: the declaration of a member, the trait of one of the `implementations`, the macro of one of the `macroNames`, or the attribute that a string is in.",
                                     "anyOf": [
                                       {
                                         "type": "string"
@@ -2100,6 +2284,178 @@
                                 "required": [
                                   "file",
                                   "subject"
+                                ],
+                                "additionalProperties": false
+                              }
+                            ]
+                          },
+                          "extract": {
+                            "description": "How the text of a string becomes the names that `match`, `matchNot` and `allow` judge. An entry over `literals` states it, and a `probe` with it. Each regex is of Rust's `regex` crate, whose search takes time linear in the text: no look-around, no back-reference. A `{capture}` of the path does not stand in one.",
+                            "anyOf": [
+                              {
+                                "$ref": "#/$defs/Use"
+                              },
+                              {
+                                "$ref": "#/$defs/Include"
+                              },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "when": {
+                                    "description": "Which texts are read. Left out, every one.",
+                                    "anyOf": [
+                                      {
+                                        "$ref": "#/$defs/Use"
+                                      },
+                                      {
+                                        "$ref": "#/$defs/Include"
+                                      },
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "regex": {
+                                            "description": "Searched for in the whole text, where `^` is its start. The syntax is that of Rust's `regex` crate, whose search never takes more than time linear in the text: it has no look-around and no back-reference.",
+                                            "type": "string"
+                                          },
+                                          "flags": {
+                                            "description": "`i`: in either case. `m`: `^` and `$` are at each line. `s`: `.` is a line end too.",
+                                            "type": "string",
+                                            "pattern": "^[ims]+$"
+                                          }
+                                        },
+                                        "required": [
+                                          "regex"
+                                        ],
+                                        "additionalProperties": false
+                                      }
+                                    ]
+                                  },
+                                  "drop": {
+                                    "description": "What is cut from the text before a name is looked for: each match, one regex after the other.",
+                                    "anyOf": [
+                                      {
+                                        "$ref": "#/$defs/Include"
+                                      },
+                                      {
+                                        "type": "array",
+                                        "items": {
+                                          "anyOf": [
+                                            {
+                                              "$ref": "#/$defs/Use"
+                                            },
+                                            {
+                                              "$ref": "#/$defs/Include"
+                                            },
+                                            {
+                                              "type": "object",
+                                              "properties": {
+                                                "regex": {
+                                                  "description": "Searched for in the whole text, where `^` is its start. The syntax is that of Rust's `regex` crate, whose search never takes more than time linear in the text: it has no look-around and no back-reference.",
+                                                  "type": "string"
+                                                },
+                                                "flags": {
+                                                  "description": "`i`: in either case. `m`: `^` and `$` are at each line. `s`: `.` is a line end too.",
+                                                  "type": "string",
+                                                  "pattern": "^[ims]+$"
+                                                }
+                                              },
+                                              "required": [
+                                                "regex"
+                                              ],
+                                              "additionalProperties": false
+                                            }
+                                          ]
+                                        },
+                                        "minItems": 1
+                                      }
+                                    ]
+                                  },
+                                  "find": {
+                                    "description": "Where the names are: each match gives one. A name counts once a file.",
+                                    "anyOf": [
+                                      {
+                                        "$ref": "#/$defs/Use"
+                                      },
+                                      {
+                                        "$ref": "#/$defs/Include"
+                                      },
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "regex": {
+                                            "description": "Searched for in the whole text, where `^` is its start. The syntax is that of Rust's `regex` crate, whose search never takes more than time linear in the text: it has no look-around and no back-reference.",
+                                            "type": "string"
+                                          },
+                                          "flags": {
+                                            "description": "`i`: in either case. `m`: `^` and `$` are at each line. `s`: `.` is a line end too.",
+                                            "type": "string",
+                                            "pattern": "^[ims]+$"
+                                          },
+                                          "unless": {
+                                            "description": "Groups of the regex. A match in which every one of them took part gives no name.",
+                                            "anyOf": [
+                                              {
+                                                "$ref": "#/$defs/Include"
+                                              },
+                                              {
+                                                "type": "array",
+                                                "items": {
+                                                  "type": "string"
+                                                },
+                                                "minItems": 1
+                                              }
+                                            ]
+                                          },
+                                          "as": {
+                                            "description": "The name a match gives: `{group}` is what a named group `(?<group>…)` took, or nothing where it took no part, and it may go through a filter, as `{group|lower}`.",
+                                            "type": "string"
+                                          }
+                                        },
+                                        "required": [
+                                          "regex",
+                                          "as"
+                                        ],
+                                        "additionalProperties": false
+                                      }
+                                    ]
+                                  },
+                                  "known": {
+                                    "description": "What the same text declares by itself: a name found that is one of these is passed over.",
+                                    "anyOf": [
+                                      {
+                                        "$ref": "#/$defs/Use"
+                                      },
+                                      {
+                                        "$ref": "#/$defs/Include"
+                                      },
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "regex": {
+                                            "description": "Searched for in the whole text, where `^` is its start. The syntax is that of Rust's `regex` crate, whose search never takes more than time linear in the text: it has no look-around and no back-reference.",
+                                            "type": "string"
+                                          },
+                                          "flags": {
+                                            "description": "`i`: in either case. `m`: `^` and `$` are at each line. `s`: `.` is a line end too.",
+                                            "type": "string",
+                                            "pattern": "^[ims]+$"
+                                          },
+                                          "as": {
+                                            "description": "The name a match gives: `{group}` is what a named group `(?<group>…)` took, or nothing where it took no part, and it may go through a filter, as `{group|lower}`.",
+                                            "type": "string"
+                                          }
+                                        },
+                                        "required": [
+                                          "regex",
+                                          "as"
+                                        ],
+                                        "additionalProperties": false
+                                      }
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "find"
                                 ],
                                 "additionalProperties": false
                               }

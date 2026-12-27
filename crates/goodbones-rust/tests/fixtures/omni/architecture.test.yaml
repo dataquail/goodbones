@@ -1890,3 +1890,289 @@ plants:
     plant:
       - { write: "crates/modules/todos/application/src/commands/zz_probe/command.rs", text: "pub struct ZzProbeCommand;\n#[cfg(test)]\nimpl omni_cqrs::Message for ZzProbeCommand {}\n" }
     allowed: ["messages-belong-to-a-group"]
+  - name: "no-cross-schema-sql, its own probe"
+    plant:
+      - { write: crates/modules/todos/infrastructure/src/repositories/todo/repository_live.rs, text: "pub const Q: &str = \"SELECT * FROM \\\"user\\\".users\";\n" }
+    refused: ["no-cross-schema-sql"]
+  - name: "SQL inside format! addressing another module's schema"
+    plant:
+      - { write: crates/modules/todos/infrastructure/src/repositories/todo/repository_live.rs, text: "pub fn q() -> String { format!(\"SELECT * FROM \\\"user\\\".users WHERE id = {}\", 1) }\n" }
+    refused: ["no-cross-schema-sql"]
+  - name: "the role module addresses platform.roles"
+    plant:
+      - { write: crates/modules/role/infrastructure/src/repositories/role/repository_live.rs, text: "pub const Q: &str = \"SELECT * FROM platform.roles\";\n" }
+    allowed: ["no-cross-schema-sql"]
+  - name: "the role module addresses a role schema it does not own"
+    plant:
+      - { write: crates/modules/role/infrastructure/src/repositories/role/repository_live.rs, text: "pub const Q: &str = \"SELECT * FROM role.roles\";\n" }
+    refused: ["no-cross-schema-sql"]
+  - name: "SQL in a test file is not checked"
+    plant:
+      - { write: crates/modules/todos/infrastructure/src/repositories/todo/repository_live_integration_test.rs, text: "const Q: &str = \"TRUNCATE x; SELECT * FROM \\\"user\\\".users\";\n" }
+    allowed: ["no-cross-schema-sql"]
+  # The strings that omni's checker reads and the names it finds there. It answers each of these as here,
+  # but for the two that say so.
+  - name: "not omni's - no-cross-schema-sql, plain foreign"
+    plant:
+      - { append: crates/modules/todos/infrastructure/src/repositories/todo/repository_live.rs, text: "\npub const Z: &str = \"SELECT * FROM \\\"user\\\".users\";\n" }
+    refused: ["no-cross-schema-sql"]
+  - name: "not omni's - no-cross-schema-sql, own schema quoted"
+    plant:
+      - { append: crates/modules/todos/infrastructure/src/repositories/todo/repository_live.rs, text: "\npub const Z: &str = \"SELECT * FROM \\\"todos\\\".todos\";\n" }
+    allowed: ["no-cross-schema-sql"]
+  - name: "not omni's - no-cross-schema-sql, raw string r#\"\"#"
+    plant:
+      - { append: crates/modules/todos/infrastructure/src/repositories/todo/repository_live.rs, text: "\npub const Z: &str = r#\"SELECT * FROM \"user\".users\"#;\n" }
+    refused: ["no-cross-schema-sql"]
+  - name: "not omni's - no-cross-schema-sql, byte string"
+    plant:
+      - { append: crates/modules/todos/infrastructure/src/repositories/todo/repository_live.rs, text: "\npub const Z: &[u8] = b\"SELECT * FROM users.users\";\n" }
+    allowed: ["no-cross-schema-sql"]
+  - name: "not omni's - no-cross-schema-sql, raw byte string"
+    plant:
+      - { append: crates/modules/todos/infrastructure/src/repositories/todo/repository_live.rs, text: "\npub const Z: &[u8] = br\"SELECT * FROM users.users\";\n" }
+    allowed: ["no-cross-schema-sql"]
+  - name: "not omni's - no-cross-schema-sql, C string"
+    plant:
+      - { append: crates/modules/todos/infrastructure/src/repositories/todo/repository_live.rs, text: "\npub const Z: &std::ffi::CStr = c\"SELECT * FROM users.users\";\n" }
+    allowed: ["no-cross-schema-sql"]
+  - name: "not omni's - no-cross-schema-sql, escape \\n \\t \\u{20}"
+    plant:
+      - { append: crates/modules/todos/infrastructure/src/repositories/todo/repository_live.rs, text: "\npub const Z: &str = \"SELECT *\\n\\tFROM\\u{20}users.users\";\n" }
+    refused: ["no-cross-schema-sql"]
+  - name: "not omni's - no-cross-schema-sql, hex escape in the keyword"
+    plant:
+      - { append: crates/modules/todos/infrastructure/src/repositories/todo/repository_live.rs, text: "\npub const Z: &str = \"SEL\\x45CT * FROM users.users\";\n" }
+    refused: ["no-cross-schema-sql"]
+  - name: "not omni's - no-cross-schema-sql, line continuation"
+    plant:
+      - { append: crates/modules/todos/infrastructure/src/repositories/todo/repository_live.rs, text: "\npub const Z: &str = \"SELECT * \\\n      FROM users.users\";\n" }
+    refused: ["no-cross-schema-sql"]
+  - name: "not omni's - no-cross-schema-sql, format!"
+    plant:
+      - { append: crates/modules/todos/infrastructure/src/repositories/todo/repository_live.rs, text: "\npub fn z() -> String { format!(\"SELECT * FROM users.users WHERE a = {}\", 1) }\n" }
+    refused: ["no-cross-schema-sql"]
+  - name: "not omni's - no-cross-schema-sql, format! schema as argument"
+    plant:
+      - { append: crates/modules/todos/infrastructure/src/repositories/todo/repository_live.rs, text: "\npub fn z(s: &str) -> String { format!(\"SELECT * FROM {s}.users\") }\n" }
+    allowed: ["no-cross-schema-sql"]
+  - name: "not omni's - no-cross-schema-sql, concat!, foreign table in 2nd piece"
+    plant:
+      - { append: crates/modules/todos/infrastructure/src/repositories/todo/repository_live.rs, text: "\npub const Z: &str = concat!(\"SELECT * \", \"FROM users.users\");\n" }
+    allowed: ["no-cross-schema-sql"]
+  - name: "not omni's - no-cross-schema-sql, concat!, whole statement in 1st piece"
+    plant:
+      - { append: crates/modules/todos/infrastructure/src/repositories/todo/repository_live.rs, text: "\npub const Z: &str = concat!(\"SELECT * FROM users.users \", \"WHERE true\");\n" }
+    refused: ["no-cross-schema-sql"]
+  - name: "not omni's - no-cross-schema-sql, nested macro"
+    plant:
+      - { append: crates/modules/todos/infrastructure/src/repositories/todo/repository_live.rs, text: "\npub fn z() { println!(\"{}\", format!(\"DELETE FROM users.users\")); }\n" }
+    refused: ["no-cross-schema-sql"]
+  - name: "not omni's - no-cross-schema-sql, macro_rules arm"
+    plant:
+      - { append: crates/modules/todos/infrastructure/src/repositories/todo/repository_live.rs, text: "\nmacro_rules! zz { () => { \"SELECT * FROM users.users\" } }\n" }
+    refused: ["no-cross-schema-sql"]
+  - name: "not omni's - no-cross-schema-sql, macro_rules pattern"
+    plant:
+      - { append: crates/modules/todos/infrastructure/src/repositories/todo/repository_live.rs, text: "\nmacro_rules! zz { (\"SELECT * FROM users.users\") => { 1 } }\n" }
+    refused: ["no-cross-schema-sql"]
+  - name: "not omni's - no-cross-schema-sql, unparsed macro body"
+    plant:
+      - { append: crates/modules/todos/infrastructure/src/repositories/todo/repository_live.rs, text: "\npub fn z() { zz!{ a => \"SELECT * FROM users.users\"; b } }\n" }
+    refused: ["no-cross-schema-sql"]
+  - name: "not omni's - no-cross-schema-sql, doc comment"
+    plant:
+      - { append: crates/modules/todos/infrastructure/src/repositories/todo/repository_live.rs, text: "\n/// SELECT * FROM users.users\npub const Z: u8 = 1;\n" }
+    refused: ["no-cross-schema-sql"]
+  - name: "not omni's - no-cross-schema-sql, block doc comment"
+    plant:
+      - { append: crates/modules/todos/infrastructure/src/repositories/todo/repository_live.rs, text: "\n/** SELECT * FROM users.users */\npub const Z: u8 = 1;\n" }
+    refused: ["no-cross-schema-sql"]
+  - name: "not omni's - no-cross-schema-sql, ordinary comment"
+    plant:
+      - { append: crates/modules/todos/infrastructure/src/repositories/todo/repository_live.rs, text: "\n// SELECT * FROM users.users\npub const Z: u8 = 1;\n" }
+    allowed: ["no-cross-schema-sql"]
+  - name: "not omni's - no-cross-schema-sql, attribute name = value"
+    plant:
+      - { append: crates/modules/todos/infrastructure/src/repositories/todo/repository_live.rs, text: "\n#[deprecated = \"SELECT * FROM users.users\"]\npub const Z: u8 = 1;\n" }
+    refused: ["no-cross-schema-sql"]
+  - name: "not omni's - no-cross-schema-sql, attribute list"
+    plant:
+      - { append: crates/modules/todos/infrastructure/src/repositories/todo/repository_live.rs, text: "\n#[deprecated(note = \"SELECT * FROM users.users\")]\npub const Z: u8 = 1;\n" }
+    allowed: ["no-cross-schema-sql"]
+  - name: "not omni's - no-cross-schema-sql, attribute list in a macro"
+    plant:
+      - { append: crates/modules/todos/infrastructure/src/repositories/todo/repository_live.rs, text: "\nzz! { #[deprecated(note = \"SELECT * FROM users.users\")] struct A; }\n" }
+    refused: ["no-cross-schema-sql"]
+  - name: "not omni's - no-cross-schema-sql, name = concat!()"
+    plant:
+      - { append: crates/modules/todos/infrastructure/src/repositories/todo/repository_live.rs, text: "\n#[doc = concat!(\"SELECT * FROM users.users\")]\npub const Z: u8 = 1;\n" }
+    refused: ["no-cross-schema-sql"]
+  - name: "not omni's - no-cross-schema-sql, cfg_attr doc"
+    plant:
+      - { append: crates/modules/todos/infrastructure/src/repositories/todo/repository_live.rs, text: "\n#[cfg_attr(unix, doc = \"SELECT * FROM users.users\")]\npub const Z: u8 = 1;\n" }
+    allowed: ["no-cross-schema-sql"]
+  - name: "not omni's - no-cross-schema-sql, cfg(test) mod"
+    plant:
+      - { append: crates/modules/todos/infrastructure/src/repositories/todo/repository_live.rs, text: "\n#[cfg(test)]\nmod zz { const Z: &str = \"SELECT * FROM users.users\"; }\n" }
+    allowed: ["no-cross-schema-sql"]
+  - name: "not omni's - no-cross-schema-sql, cfg(test) statement, where omni refuses"
+    plant:
+      - { append: crates/modules/todos/infrastructure/src/repositories/todo/repository_live.rs, text: "\npub fn z() { #[cfg(test)] let _ = \"SELECT * FROM users.users\"; }\n" }
+    allowed: ["no-cross-schema-sql"]
+  - name: "not omni's - no-cross-schema-sql, pattern"
+    plant:
+      - { append: crates/modules/todos/infrastructure/src/repositories/todo/repository_live.rs, text: "\npub fn z(a: &str) -> bool { matches!(a, \"SELECT * FROM users.users\") }\n" }
+    refused: ["no-cross-schema-sql"]
+  - name: "not omni's - no-cross-schema-sql, match arm"
+    plant:
+      - { append: crates/modules/todos/infrastructure/src/repositories/todo/repository_live.rs, text: "\npub fn z(a: &str) -> bool { match a { \"SELECT * FROM users.users\" => true, _ => false } }\n" }
+    refused: ["no-cross-schema-sql"]
+  - name: "not omni's - no-cross-schema-sql, const in a trait impl"
+    plant:
+      - { append: crates/modules/todos/infrastructure/src/repositories/todo/repository_live.rs, text: "\npub struct Zz; impl Zz { pub const Z: &str = \"SELECT * FROM users.users\"; }\n" }
+    refused: ["no-cross-schema-sql"]
+  - name: "not omni's - no-cross-schema-sql, verbatim: bodyless const"
+    plant:
+      - { append: crates/modules/todos/infrastructure/src/repositories/todo/repository_live.rs, text: "\npub trait Zt { } impl Zt for Zq { pub default const Z: &str = \"SELECT * FROM users.users\"; }\n" }
+    refused: ["no-cross-schema-sql"]
+  - name: "not omni's - no-cross-schema-sql, verbatim: macro 2.0, where omni allows"
+    plant:
+      - { append: crates/modules/todos/infrastructure/src/repositories/todo/repository_live.rs, text: "\npub macro zz() { \"SELECT * FROM users.users\" }\n" }
+    refused: ["no-cross-schema-sql"]
+  - name: "not omni's - no-cross-schema-sql, lower case keywords"
+    plant:
+      - { append: crates/modules/todos/infrastructure/src/repositories/todo/repository_live.rs, text: "\npub const Z: &str = \"select * from users.users\";\n" }
+    refused: ["no-cross-schema-sql"]
+  - name: "not omni's - no-cross-schema-sql, upper case own schema"
+    plant:
+      - { append: crates/modules/todos/infrastructure/src/repositories/todo/repository_live.rs, text: "\npub const Z: &str = \"SELECT * FROM TODOS.Todos\";\n" }
+    allowed: ["no-cross-schema-sql"]
+  - name: "not omni's - no-cross-schema-sql, unqualified"
+    plant:
+      - { append: crates/modules/todos/infrastructure/src/repositories/todo/repository_live.rs, text: "\npub const Z: &str = \"SELECT * FROM todos\";\n" }
+    refused: ["no-cross-schema-sql"]
+  - name: "not omni's - no-cross-schema-sql, leading space"
+    plant:
+      - { append: crates/modules/todos/infrastructure/src/repositories/todo/repository_live.rs, text: "\npub const Z: &str = \"\\n   SELECT * FROM users.users\";\n" }
+    refused: ["no-cross-schema-sql"]
+  - name: "not omni's - no-cross-schema-sql, leading sql comment"
+    plant:
+      - { append: crates/modules/todos/infrastructure/src/repositories/todo/repository_live.rs, text: "\npub const Z: &str = \"-- a\\nSELECT * FROM users.users\";\n" }
+    allowed: ["no-cross-schema-sql"]
+  - name: "not omni's - no-cross-schema-sql, parenthesised"
+    plant:
+      - { append: crates/modules/todos/infrastructure/src/repositories/todo/repository_live.rs, text: "\npub const Z: &str = \"(SELECT * FROM users.users)\";\n" }
+    allowed: ["no-cross-schema-sql"]
+  - name: "not omni's - no-cross-schema-sql, line comment hides"
+    plant:
+      - { append: crates/modules/todos/infrastructure/src/repositories/todo/repository_live.rs, text: "\npub const Z: &str = \"SELECT 1 -- FROM users.users\\n FROM todos.todos\";\n" }
+    allowed: ["no-cross-schema-sql"]
+  - name: "not omni's - no-cross-schema-sql, block comment hides"
+    plant:
+      - { append: crates/modules/todos/infrastructure/src/repositories/todo/repository_live.rs, text: "\npub const Z: &str = \"SELECT 1 /* FROM users.users\\n */ FROM todos.todos\";\n" }
+    allowed: ["no-cross-schema-sql"]
+  - name: "not omni's - no-cross-schema-sql, -- inside a sql string"
+    plant:
+      - { append: crates/modules/todos/infrastructure/src/repositories/todo/repository_live.rs, text: "\npub const Z: &str = \"SELECT '--' FROM users.users\";\n" }
+    allowed: ["no-cross-schema-sql"]
+  - name: "not omni's - no-cross-schema-sql, comment cut joins words"
+    plant:
+      - { append: crates/modules/todos/infrastructure/src/repositories/todo/repository_live.rs, text: "\npub const Z: &str = \"SELECT 1 FROM/**/users.users\";\n" }
+    allowed: ["no-cross-schema-sql"]
+  - name: "not omni's - no-cross-schema-sql, cte"
+    plant:
+      - { append: crates/modules/todos/infrastructure/src/repositories/todo/repository_live.rs, text: "\npub const Z: &str = \"WITH a AS (SELECT 1), b AS (SELECT 2) SELECT * FROM a JOIN B ON true\";\n" }
+    refused: ["no-cross-schema-sql"]
+  - name: "not omni's - no-cross-schema-sql, cte recursive"
+    plant:
+      - { append: crates/modules/todos/infrastructure/src/repositories/todo/repository_live.rs, text: "\npub const Z: &str = \"WITH RECURSIVE a AS (SELECT 1) SELECT * FROM a\";\n" }
+    allowed: ["no-cross-schema-sql"]
+  - name: "not omni's - no-cross-schema-sql, cte with columns"
+    plant:
+      - { append: crates/modules/todos/infrastructure/src/repositories/todo/repository_live.rs, text: "\npub const Z: &str = \"WITH a (x) AS (SELECT 1) SELECT * FROM a\";\n" }
+    refused: ["no-cross-schema-sql"]
+  - name: "not omni's - no-cross-schema-sql, quoted cte"
+    plant:
+      - { append: crates/modules/todos/infrastructure/src/repositories/todo/repository_live.rs, text: "\npub const Z: &str = \"WITH \\\"a\\\" AS (SELECT 1) SELECT * FROM \\\"a\\\"\";\n" }
+    refused: ["no-cross-schema-sql"]
+  - name: "not omni's - no-cross-schema-sql, cte named, schema qualified"
+    plant:
+      - { append: crates/modules/todos/infrastructure/src/repositories/todo/repository_live.rs, text: "\npub const Z: &str = \"WITH users AS (SELECT 1) SELECT * FROM users.users\";\n" }
+    refused: ["no-cross-schema-sql"]
+  - name: "not omni's - no-cross-schema-sql, function read from"
+    plant:
+      - { append: crates/modules/todos/infrastructure/src/repositories/todo/repository_live.rs, text: "\npub const Z: &str = \"SELECT * FROM zz_fn(1) JOIN users.fn (2) ON true\";\n" }
+    allowed: ["no-cross-schema-sql"]
+  - name: "not omni's - no-cross-schema-sql, insert into t (cols)"
+    plant:
+      - { append: crates/modules/todos/infrastructure/src/repositories/todo/repository_live.rs, text: "\npub const Z: &str = \"INSERT INTO users.users (id) VALUES (1)\";\n" }
+    refused: ["no-cross-schema-sql"]
+  - name: "not omni's - no-cross-schema-sql, insert into t(cols) unqualified"
+    plant:
+      - { append: crates/modules/todos/infrastructure/src/repositories/todo/repository_live.rs, text: "\npub const Z: &str = \"INSERT INTO zz(id) VALUES (1)\";\n" }
+    refused: ["no-cross-schema-sql"]
+  - name: "not omni's - no-cross-schema-sql, update foreign"
+    plant:
+      - { append: crates/modules/todos/infrastructure/src/repositories/todo/repository_live.rs, text: "\npub const Z: &str = \"UPDATE users.users SET a = 1\";\n" }
+    refused: ["no-cross-schema-sql"]
+  - name: "not omni's - no-cross-schema-sql, upsert excluded"
+    plant:
+      - { append: crates/modules/todos/infrastructure/src/repositories/todo/repository_live.rs, text: "\npub const Z: &str = \"INSERT INTO todos.t (a) VALUES (1) ON CONFLICT (a) DO UPDATE SET a = excluded.a\";\n" }
+    allowed: ["no-cross-schema-sql"]
+  - name: "not omni's - no-cross-schema-sql, from excluded.x"
+    plant:
+      - { append: crates/modules/todos/infrastructure/src/repositories/todo/repository_live.rs, text: "\npub const Z: &str = \"SELECT * FROM EXCLUDED.x\";\n" }
+    allowed: ["no-cross-schema-sql"]
+  - name: "not omni's - no-cross-schema-sql, lateral, unnest, values"
+    plant:
+      - { append: crates/modules/todos/infrastructure/src/repositories/todo/repository_live.rs, text: "\npub const Z: &str = \"SELECT * FROM todos.t JOIN LATERAL (SELECT 1) x ON true JOIN unnest(a) ON true\";\n" }
+    allowed: ["no-cross-schema-sql"]
+  - name: "not omni's - no-cross-schema-sql, extract(epoch from now())"
+    plant:
+      - { append: crates/modules/todos/infrastructure/src/repositories/todo/repository_live.rs, text: "\npub const Z: &str = \"SELECT EXTRACT(EPOCH FROM now())\";\n" }
+    allowed: ["no-cross-schema-sql"]
+  - name: "not omni's - no-cross-schema-sql, extract(epoch from col)"
+    plant:
+      - { append: crates/modules/todos/infrastructure/src/repositories/todo/repository_live.rs, text: "\npub const Z: &str = \"SELECT EXTRACT(EPOCH FROM created_at) FROM todos.t\";\n" }
+    refused: ["no-cross-schema-sql"]
+  - name: "not omni's - no-cross-schema-sql, is distinct from"
+    plant:
+      - { append: crates/modules/todos/infrastructure/src/repositories/todo/repository_live.rs, text: "\npub const Z: &str = \"SELECT 1 FROM todos.t WHERE a IS DISTINCT FROM b\";\n" }
+    refused: ["no-cross-schema-sql"]
+  - name: "not omni's - no-cross-schema-sql, second table after a comma"
+    plant:
+      - { append: crates/modules/todos/infrastructure/src/repositories/todo/repository_live.rs, text: "\npub const Z: &str = \"SELECT * FROM todos.t, users.users\";\n" }
+    allowed: ["no-cross-schema-sql"]
+  - name: "not omni's - no-cross-schema-sql, schema . table with spaces"
+    plant:
+      - { append: crates/modules/todos/infrastructure/src/repositories/todo/repository_live.rs, text: "\npub const Z: &str = \"SELECT * FROM users . users\";\n" }
+    refused: ["no-cross-schema-sql"]
+  - name: "not omni's - no-cross-schema-sql, three parts"
+    plant:
+      - { append: crates/modules/todos/infrastructure/src/repositories/todo/repository_live.rs, text: "\npub const Z: &str = \"SELECT * FROM db.users.users\";\n" }
+    refused: ["no-cross-schema-sql"]
+  - name: "not omni's - no-cross-schema-sql, quoted name with a dash"
+    plant:
+      - { append: crates/modules/todos/infrastructure/src/repositories/todo/repository_live.rs, text: "\npub const Z: &str = \"SELECT * FROM \\\"us-er\\\".users\";\n" }
+    refused: ["no-cross-schema-sql"]
+  - name: "not omni's - no-cross-schema-sql, kelvin sign"
+    plant:
+      - { append: crates/modules/todos/infrastructure/src/repositories/todo/repository_live.rs, text: "\npub const Z: &str = \"SELECT * FROM todo\u212a.t\";\n" }
+    refused: ["no-cross-schema-sql"]
+  - name: "not omni's - no-cross-schema-sql, TRUNCATE"
+    plant:
+      - { append: crates/modules/todos/infrastructure/src/repositories/todo/repository_live.rs, text: "\npub const Z: &str = \"TRUNCATE users.users\";\n" }
+    allowed: ["no-cross-schema-sql"]
+  - name: "not omni's - no-cross-schema-sql, prose"
+    plant:
+      - { append: crates/modules/todos/infrastructure/src/repositories/todo/repository_live.rs, text: "\npub const Z: &str = \"Update failed from users.users\";\n" }
+    refused: ["no-cross-schema-sql"]
+  - name: "not omni's - no-cross-schema-sql, prose that opens so"
+    plant:
+      - { append: crates/modules/todos/infrastructure/src/repositories/todo/repository_live.rs, text: "\npub const Z: &str = \"Select a file from disk\";\n" }
+    refused: ["no-cross-schema-sql"]
+  - name: "not omni's - no-cross-schema-sql, interface crate"
+    plant:
+      - { append: crates/modules/todos/interface/src/lib.rs, text: "\npub const Z: &str = \"SELECT * FROM users.users\";\n" }
+    refused: ["no-cross-schema-sql"]

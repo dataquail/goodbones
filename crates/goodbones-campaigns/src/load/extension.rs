@@ -28,7 +28,9 @@ use goodbones_core::modules::policy::domain::structure::{
 use goodbones_core::modules::policy::domain::surface::{
     compile_surface_rules, surface_rules_failing_their_probe,
 };
-use goodbones_core::modules::policy::load::{ExtensionContext, LoadedExtension, PolicyExtension};
+use goodbones_core::modules::policy::load::{
+    ExtensionContext, LoadedExtension, PolicyExtension, reads_literals,
+};
 use goodbones_core::ports::Language;
 use goodbones_core::ports::syntax_matcher::SyntaxMatcher;
 use indexmap::IndexMap;
@@ -186,8 +188,9 @@ fn end_state_failures(
     campaign_rules: &[CompiledCampaign],
     lower_context: &LowerContext<'_>,
     context: &ExtensionContext<'_, '_, '_>,
-) -> Result<Vec<String>, LoadError> {
+) -> Result<(Vec<String>, bool), LoadError> {
     let mut end_state_failures: Vec<String> = Vec::new();
+    let mut asks_for_literals = false;
     for rule in campaign_rules {
         for phase in &rule.phases {
             let Some(tree) = &phase.end_state else {
@@ -223,6 +226,7 @@ fn end_state_failures(
             let imports = compile_import_rules(&lowered_end.imports)?;
             let exports = compile_export_rules(&lowered_end.exports)?;
             let members = compile_member_rules(&lowered_end.members)?;
+            asks_for_literals |= reads_literals(&members);
             let surface = compile_surface_rules(&lowered_end.surface)?;
             let structure = compile_structure(&lowered_end.structure)?;
             let label = |name: &str| format!("{}/{}/endState {name}", rule.name, phase.id);
@@ -243,7 +247,7 @@ fn end_state_failures(
             }
         }
     }
-    Ok(end_state_failures)
+    Ok((end_state_failures, asks_for_literals))
 }
 
 /// What lowering needs of each language.
@@ -327,7 +331,7 @@ impl PolicyExtension for CampaignsExtension {
 
         self.every_syntax_has_a_grammar(config_path, &campaign_rules, context)?;
 
-        let end_state_failures =
+        let (end_state_failures, asks_for_literals) =
             end_state_failures(config_path, &campaign_rules, &lower_context, context)?;
 
         let capabilities = context.capabilities;
@@ -374,6 +378,7 @@ impl PolicyExtension for CampaignsExtension {
 
         Ok(LoadedExtension {
             ids: Vec::new(),
+            reads_literals: asks_for_literals,
             value: Box::new(CampaignPolicy {
                 lowered,
                 campaign_rules,

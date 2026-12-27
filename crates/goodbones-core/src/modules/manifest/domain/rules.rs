@@ -10,7 +10,7 @@ use crate::kernel::facts::{
 };
 use crate::kernel::manifest_path::ManifestPath;
 use crate::modules::manifest::domain::glob::CaptureIndex;
-use crate::modules::manifest::domain::manifest::{ContentSpec, Count};
+use crate::modules::manifest::domain::manifest::{ContentSpec, Count, ExtractSpec};
 use crate::ports::{DependencyKind, ExportFix};
 
 /// One pattern, or several; a list matches when any member does.
@@ -191,6 +191,9 @@ pub struct MemberRule {
     /// The file that has to list each name, in the place of `allow`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub listed_in: Option<Listing>,
+    /// The names are found in the text of a site. Each `as` holds its filters whole.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub extract: Option<ExtractSpec>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

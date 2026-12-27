@@ -25,12 +25,34 @@ Nearly every gap is "a file says X", which `members` judges already: a site with
 `name`, held by `match`, `matchNot` or `allow`. So each missing fact is a subject, and not a family with
 its own codec, coverage and `explain`. These keys are then shared:
 
-| Key      | On an entry of                                                                                          | Says                                                                                                                                        |
-| -------- | ------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| `id`     | `members`, `surface`, `requires`, `lines`, `imports.deny`, `cargo.features`, `cargo.cfg`; and on `name` | the rule's name (section 10)                                                                                                                |
-| `files`  | the same but `name` and cargo's                                                                         | one or more globs below the node, which may declare captures. `**/` is any number of folders, none included                                 |
-| `except` | the same as `files`, and `cargo.cfg`                                                                    | what the entry is not about: a glob from the repository's root, as `surface` and `deny` have it today, and not below the node as `files` is |
-| `tests`  | `members`, and `surface` with `items`                                                                   | `true`: also what is under `#[cfg(test)]`. Left out: not, as today                                                                          |
+| Key      | On an entry of                                                                                          | Says                                                                                                                               |
+| -------- | ------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| `id`     | `members`, `surface`, `requires`, `lines`, `imports.deny`, `cargo.features`, `cargo.cfg`; and on `name` | the rule's name (section 10)                                                                                                       |
+| `files`  | the same but `name` and cargo's                                                                         | one or more globs below the node, which may declare captures. `**/` is any number of folders, none included                        |
+| `except` | the same as `files`, and `cargo.cfg`                                                                    | what the entry is not about: a path from the repository's root, and not below the node as `files` is. Captures and filters fill it |
+| `tests`  | `members`, and `surface` with `items`                                                                   | `true`: also what is under `#[cfg(test)]`. Left out: not, as today                                                                 |
+
+**What a pattern over paths is about is decided once, for every key that takes one** (#371): the path itself,
+what is beneath it, and a file of that name with any extension, since a module is often a file beside its folder.
+It is never about a name that only begins so.
+
+| Pattern               | Is about                                             | And not                         |
+| --------------------- | ---------------------------------------------------- | ------------------------------- |
+| `src/db`, `src/db/**` | `src/db.rs`, `src/db.test.ts`, all beneath `src/db/` | `src/dbx.rs`, `src/db.old/x.rs` |
+| `src/db/`             | all beneath `src/db/`                                | `src/db.rs`                     |
+| `src/a.ts`            | `src/a.ts`                                           | `src/a.tsx`                     |
+| `src/db*`             | all that begins so                                   | `src/a/db.rs`                   |
+
+- **The keys** are `match`, `matchNot` and `allow` of `imports` and of the root `deny`, `importedBy.allow`, `module` of
+  `exports`, every `except`, every key of `graph`, `limits.outside`, and in a campaign `scope`, `legacy`, `shared`,
+  `oneHost`, a path in an `imports` term, and what a marker `owns`.
+- **A tree key and `files` are no such pattern:** they select whole paths. cargo's `within` and `withinNot` are over
+  the folders of crates.
+- **An exception for a folder ends in `/`** where the file beside it is to be judged: `except: acl/**` leaves out
+  `acl.rs` too.
+- **A `**/` in such a pattern needs a folder,** at its start or inside it, unlike the one in `files`. A rule that is to
+  hold the folder itself states both, `src/*_live.rs` beside `src/**/*_live.rs`
+  ([#299](https://github.com/dataquail/goodbones/issues/299) stays open).
 
 ### 2. The facts
 
@@ -56,6 +78,9 @@ pub struct SourceFacts { /* as it is, and: */ pub sites: Vec<Site>, pub items: V
 **`path` starts at the module of the target's file.** `use platform_infra::runtime::zz::HttpClient;`, with `zz`
 inline in `runtime/mod.rs`, has the path `zz::HttpClient`. `symbol` stays what it is there, `HttpClient`, so no
 fingerprint moves, and what `facts` printed is still there beside the new key.
+
+**A name is without its `r#`,** as rustc reads it: `r#create_todo_handler` is `create_todo_handler`, and
+`r#target_arch` is `target_arch`.
 
 - `ItemKind`: function, struct, union, enum, trait, type, constant, static, module, use, impl, macro (a
   call), macroDefinition, externCrate, externBlock, other. Every top-level item is one.
@@ -141,14 +166,14 @@ held and joins `matters()`, and `watched_by` in the browser.
       subject: cfg
       match: [target_arch, target_family, target_os, target_env]
       tests: true
-      except: "crates/platform-worker/**"
+      except: "crates/platform-worker/"
     - { id: no-allow, message: Expect it instead., subject: attributes, match: allow }
 "crates/modules/{module}/":
   members:
     - id: domain-is-synchronous
       message: The domain awaits nothing.
       files: "domain/src/**"
-      except: ["crates/modules/*/domain/src/ports/**", "crates/modules/**/*_test.rs"]
+      except: ["crates/modules/*/domain/src/ports/", "crates/modules/**/*_test.rs"]
       subject: keywords
       kinds: [function]
       match: async
@@ -356,8 +381,11 @@ requires:
 
 - A string in `requires` stays what it is: relative to the file, with `{base}` its whole stem. It gains
   the captures of the node. The `paths` of an entry are repo-relative, with `{dir}`, and
-  `{base}` stands in them too, as the whole stem. On a folder key only an entry can stand, since a string there
-  judges nothing.
+  `{base}` stands in them too, as the whole stem. On a folder key only an entry can
+  stand, since a string there judges nothing.
+- **An entry asks for a file, by its name in its own case, on every disk.** A folder of that name does not satisfy
+  it. A string keeps what 0.4.0 does.
+- `requiresNot` is about the strings of `requires` alone, and is refused where there is none. An entry says `except`.
 - `content` is searched in each required file. Its `^` is the start of the text, so the one above is "the
   first line that is not blank is a comment with this word". The finding is on the required file.
 - **`lines: [{ id: handler-size-ceiling, max: 120, message: Split it. }]`** counts as `str::lines` does.
@@ -387,8 +415,23 @@ requires:
 filters: { schema: { role: platform } }
 ```
 
-`pascal` capitalises each part between `_` and `-` and keeps the rest of it. A tree key, `files` and `like`
-take no filter, since a pattern cannot undo one: refused, with that sentence.
+`pascal` and `camel` part a name at `_` and `-` and keep the other letters; `camel` lowers its first word. `snake`
+and `kebab` part it at a capital too, and a run of capitals is one word. A digit begins no word. A name that is in
+the case already does not change, and one of `_` and `-` alone stays as it is. A table passes a value that it does
+not name unchanged, and several values may stand for one, since a filter is only applied forwards. An empty value is
+refused at load, since a pattern filled with nothing matches too much; so is a table with the name of a case, or with
+a name no pattern can write. The tables that an end state names are part of its phase's hash.
+
+- **Tree keys, `files`, `like` and `importedBy.matchNot` take no filter:** they read the name, and a pattern cannot
+  undo a filter. Refused, with that sentence. `graph` takes no captures, and so no filter. `{base}` and `{dir}` are not
+  captures, and take none either.
+- **`{name}` in the `regex` of a convention is the text the capture holds,** never a pattern. `\{`, a class and a
+  quantifier (`{2,3}`) are the regex's own.
+- **A capture may be a part of a name,** as `{port}_repository.rs`, in a tree key and in `files`. It is never empty and
+  never crosses a `/`, and the first one takes the most: `{a}_{b}.rs` over `x_y_z.rs` gives `x_y` and `z`.
+- **A name, of a capture or a filter, is letters and digits and begins with a letter.** Any other brace is refused at
+  load in every glob, and in a `regex` where a name follows it. A folder with a brace in its name is written with
+  classes, `src/routes/[{]-$locale[}]/`, and the refusal writes the pattern so.
 
 ### 7. `graph.orphans` and `cargo.cfg`
 
@@ -501,11 +544,12 @@ difference.
 An entry must report its own probe, or the load fails. 0.4.0 builds a name from the first `match` and adds to
 it, so that an exact name such as `match: unwrap` fails. From now on:
 
-- **A name** is built as now, and where that does not match the first pattern it is the pattern itself. That
-  admits what was refused and refuses nothing more. `in` is built the same way. A capture stands for the value
-  it has in the path of the probe, through its filter.
+- **A name** is built on the first `match`, with the captures filled by what they have in the path of the probe,
+  through the filter. Where the pattern does not select a name that goes on, the pattern itself gives the name, with
+  `zz` for a wildcard (`zz_handler` for `*_handler`). `in` is made the same way. That admits what was refused and
+  refuses nothing more. An entry with a `match` and a `convention` still states its own probe.
 - **`kinds`, `items` and `visibility`** give their first word, `itemsNot` the first kind of item it does not list,
-  and `count` one site too many or none. A probe is not under `#[cfg(test)]`.
+  and `count` one site too many or none. A `max` of one or more over a `match` that has no second name, as `useCart`, still needs a stated probe. A probe is not under `#[cfg(test)]`.
 - **`symbols`** gives its first pattern, with `zzprobe` for a wildcard and a glob import for `\*`. `symbolsNot`
   gives `zzprobe`.
 - **`requires`** gives the file without its siblings, and with `content` an empty one beside it. **`listedIn`** gives a
@@ -594,24 +638,54 @@ case to the next by the hash of a text:** for Rust that is unsafe, for the reaso
 All else here is opt-in. #362 gathers these as the upgrade notes of 0.5.0, after a run over the
 maintainer's own repositories.
 
-| Change                                                                                                                                                                                                                  | Why                                                                                                                                                                          | Upgrade note                                                                                                                                                                                    |
-| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| #338: `check` fails on a file that a node's own `imports`, `members` or `surface` selects and no pack reads                                                                                                             | the policy states a rule, and nothing reads the file; `goodbones test` refuses it already                                                                                    | cover the file with a scope of its language, which cannot lose anything; or exempt the file at the node, as the docs of `check` describe, with what each form can lose                          |
-| #304: a convention or regex on a file key is judged, on the names that vary in the key. One that no name can be found to break is refused at load                                                                       | it reads as a rule and judged nothing                                                                                                                                        | rename the file, or `name: off`; narrow a key that is refused                                                                                                                                   |
-| #304: a folder's `name` is refused at load where every file tried belongs to a key with a `name` of its own, and where a `*` states one and no folder lies beneath to inherit the folder's                              | it judges nothing, or nothing proves it                                                                                                                                      | keep one of the two, or narrow the key                                                                                                                                                          |
-| #365: an `endState` is refused for what `tree` is refused for                                                                                                                                                           | it loaded, judged nothing, and could report the campaign complete                                                                                                            | mend it as the error says                                                                                                                                                                       |
-| #365: the root of a campaign's sector is a real path, so a sector whose folder is written like a glob, as `src/[slug]/` with `src/*/` as the perimeter, is judged by its `endState`                                     | it was read as a character class, so no rule of the end state held its files and nothing said so. `src/{id}/` was read as a capture, and could be a holdout for its own name | its holdouts now appear, and `check` can fail on them: mend them, or `objectives concede` them. The one of `src/{id}/` for its own name goes, and `objectives clear` takes it out of the ledger |
-| #304: `name` in any form but `off`, `like` too, on a key that names one exact file is refused at load. An inherited `like` stays                                                                                        | it loads and judges nothing                                                                                                                                                  | delete the key                                                                                                                                                                                  |
-| #365: a tree key that ends in `/**` takes no capture number, so a `name` or a `{capture}` on it or beneath it is read from the right segment. With `name: snake_case` on `p/**` under `src/`, `src/p/Bad.rs` is refused | it was judged on the wrong segment, and passed                                                                                                                               | rename the file, or `name: off`; for a pattern with a capture, mend what it finds                                                                                                               |
-| #355: `*Live` in `exports.symbols` is a glob                                                                                                                                                                            | it passed its own probe and matched no import                                                                                                                                | mend what it finds, or drop it                                                                                                                                                                  |
-| #227: the paths in a `matches!` pattern are edges                                                                                                                                                                       | an import that nothing judged                                                                                                                                                | allow it, or mend it                                                                                                                                                                            |
-| #226: the probe of a root `exports` rule is proved in the guarded module's language, at `packages/zzprobe/` first where that is it, or at `probe.from`                                                                  | it was proved by the wrong pack                                                                                                                                              | state `probe.from`                                                                                                                                                                              |
-| #197: a literal key hides no longer a key with a `{capture}` that begins with it, as `crates/` did `crates/modules/{module}/`                                                                                           | most such manifests were refused at load, and the rest left the captured node silent                                                                                         | read what the captured node says                                                                                                                                                                |
-| #197: where a captured key takes every folder beneath a closed literal, as `src/{m}/**/` with `layout: open` does beside `src/`, the load fails and names it                                                            | `src/taxonomy` can then never report                                                                                                                                         | open the literal, or narrow the key                                                                                                                                                             |
-| #351: a `{name}` in `convention.regex` is a capture                                                                                                                                                                     | it stood for itself, which no name can hold                                                                                                                                  | escape the brace                                                                                                                                                                                |
-| #350, #351: a `{name}` in a pattern of `members`, `surface` or `requires` is a capture                                                                                                                                  | it stood for itself or for a group nothing filled, and matched nothing: `match: ["zz*", "{m}_x"]` begins to report `todo_x`                                                  | mend what it finds                                                                                                                                                                              |
-| #350, #351: such a name that no path declares, as in `requires: ["{nope}.rs"]`, is refused at load                                                                                                                      | it was read as a literal name                                                                                                                                                | declare it, or write the name                                                                                                                                                                   |
-| #350: a string in `requires` on a folder key is refused at load                                                                                                                                                         | it loads and judges nothing                                                                                                                                                  | write an entry with `files` and `paths`, or put it on the file key                                                                                                                              |
+| Change                                                                                                                                                                                                                                                                                                                                                              | On 0.4.0                                                                                                                                                                     | What to do                                                                                                                                                                                                                                              |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| #338: `check` fails on a file that a node's own `imports`, `members` or `surface` selects and no pack reads, also one that was left out of the scopes because it does not parse                                                                                                                                                                                     | the rule judged nothing there, and the run passed, though `goodbones test` refused such a file                                                                               | cover the file with a scope of its language, which cannot lose anything; or exempt the file at the node, as the docs of `check` describe, with what each form can lose                                                                                  |
+| #304: a convention or regex on a file key is judged, on the names that vary in the key, and in place of the folder's                                                                                                                                                                                                                                                | it judged nothing, and the folder's judged the file                                                                                                                          | rename the file, or write `name: off`. A file that only the folder's refused passes                                                                                                                                                                     |
+| #304: a `name` that judges nothing, or that nothing proves, is refused at load: in any form but `off`, `like` too, on a key that names one exact file; on a file key that no name can be found to break; on a folder where every file tried belongs to a key with a `name` of its own, or where a `*` states one and no folder lies beneath to inherit the folder's | it loaded. Beside such a `*` the folder's was the one judged                                                                                                                 | drop the `name` of an exact file, or write `off`; keep one of the two; or narrow the key                                                                                                                                                                |
+| #365: an `endState` is refused for what `tree` is refused for                                                                                                                                                                                                                                                                                                       | it loaded, judged nothing, and could report the campaign complete                                                                                                            | mend it as the error says                                                                                                                                                                                                                               |
+| #365: the root of a campaign's sector is a real path, so a sector whose folder is written like a glob, as `src/[slug]/` with `src/*/` as the perimeter, is judged by its `endState`                                                                                                                                                                                 | it was read as a character class, so no rule of the end state held its files and nothing said so. `src/{id}/` was read as a capture, and could be a holdout for its own name | mend the holdouts that appear, or `objectives concede` them. The one of `src/{id}/` for its own name goes, and `objectives clear` takes it out of the ledger                                                                                            |
+| #365: a tree key that ends in `/**` takes no capture number, so a `name` on it or beneath it, and a `{capture}` in a pattern beneath it, is judged on the right segment. With `name: snake_case` on `p/**` under `src/`, `src/p/Bad.rs` is refused                                                                                                                  | it was judged on the wrong segment, and passed; some patterns with a capture were refused at load                                                                            | rename the file, or write `name: off`; for a pattern with a capture, mend what it finds                                                                                                                                                                 |
+| #197: a literal key hides no longer a key with a `{capture}` that it is a leading part of, as written, as `crates/` did `crates/modules/{module}/`. A key of wildcards alone, as `crates/**/`, stays hidden                                                                                                                                                         | most such manifests were refused at load, and the rest left the captured node silent                                                                                         | read what the captured node says. A file that only a closed literal refused passes where the captured key admits it. Where a captured key takes every folder beneath a closed literal, the load fails and names it: open the literal, or narrow the key |
+| #226: the probe of a root `exports` rule is proved in the guarded module's language, at `packages/zzprobe/` first where that is it, or at `probe.from`. A `kinds` that this language cannot produce is refused at load                                                                                                                                              | it was proved by the wrong pack                                                                                                                                              | state `probe.from`; drop the kind                                                                                                                                                                                                                       |
+| #227: the paths in a `matches!` pattern are edges                                                                                                                                                                                                                                                                                                                   | nothing judged such an import                                                                                                                                                | allow it, or mend it                                                                                                                                                                                                                                    |
+| #355: `*Live` in `exports.symbols` is a glob                                                                                                                                                                                                                                                                                                                        | it passed its own probe and matched no import                                                                                                                                | mend what it finds, or drop it                                                                                                                                                                                                                          |
+| #351: a `{name}` in `match`, `matchNot`, `allow` and `in` of `members` and `surface`, and in `convention.regex`, is a capture                                                                                                                                                                                                                                       | it stood for itself or for a group nothing filled, and matched nothing: `match: ["zz*", "{m}_x"]` begins to report `todo_x`                                                  | mend what it finds                                                                                                                                                                                                                                      |
+| #350: a string of `requires` or `requiresNot` that names a capture its path declares is filled with it. Below `src/{module}/`, `requiresNot: ["{module}.ts"]` exempts `src/a/a.ts`, and `requires: ["{module}.txt"]` asks for `src/a/a.txt`                                                                                                                         | the braces were text: `src/a/a.ts` was reported, and the file asked for was `src/a/{module}.txt`                                                                             | write the baseline again, since the fingerprint of the second moves; drop the `requiresNot` if the file is to be reported                                                                                                                               |
+| #350, #351: a `{name}` that no path declares, as in `requires: ["{nope}.rs"]`, is refused at load                                                                                                                                                                                                                                                                   | it was read as text                                                                                                                                                          | declare it, or write the name                                                                                                                                                                                                                           |
+| #351: a brace that is no `{capture}` is refused at load in every glob, and in `convention.regex` where a name follows it                                                                                                                                                                                                                                            | it was text: `{a\|b}`, `{a,b}` and `{module_name}` matched nothing, and a folder really named so, as `src/routes/{-$locale}/`, did match                                     | write a list of patterns, or the capture's name. For a real brace write the class, `src/routes/[{]-$locale[}]/`, which the refusal gives ready to paste, and in a `regex` write `\{`                                                                    |
+| #351: `importedBy.matchNot` takes captures                                                                                                                                                                                                                                                                                                                          | `{m}.ts` let nothing through                                                                                                                                                 | nothing: it only removes findings                                                                                                                                                                                                                       |
+| #351: a `$1` in `imports.allow` is text                                                                                                                                                                                                                                                                                                                             | it was read as the first capture                                                                                                                                             | write the `{capture}`                                                                                                                                                                                                                                   |
+| #351: `count: { max: n }` with an n of one or more over `kinds: [default]` alone is refused at load. With a `min` it loads                                                                                                                                                                                                                                          | it loaded and could never report, since a file has one default export at most                                                                                                | write `max: 0` to allow none, or `min: 1` to ask for one                                                                                                                                                                                                |
+| #351: `goodbones infer` writes a folder's name as a glob that selects that folder                                                                                                                                                                                                                                                                                   | it wrote `[slug]` as a class, which took other names and not its own                                                                                                         | correct such a key in a manifest that `infer` wrote                                                                                                                                                                                                     |
+| #350: a string in `requires` on a folder key is refused at load                                                                                                                                                                                                                                                                                                     | it loaded and judged nothing                                                                                                                                                 | write an entry with `files` and `paths`, or put it on the file key                                                                                                                                                                                      |
+| #350: `requiresNot` with no string in `requires` is refused at load                                                                                                                                                                                                                                                                                                 | it loaded and exempted nothing                                                                                                                                               | remove it, or say `except` in the entry                                                                                                                                                                                                                 |
+| #371, #351: a pattern over paths takes the path, what is beneath it, and a file of that name with any extension, in every key of section 1 and so in `except`                                                                                                                                                                                                       | it took every path that began with it: `foo/**` held `foobar/`, `a.ts` held `a.tsx`, and `except: src/gen/**` left out `src/generated.ts`                                    | write `foo*` for the old meaning, and `*.ts*` for that of `*.ts`; write `foo/` for the folder without `foo.rs`. Read below in which order                                                                                                               |
+| #371: with a `/` at its end such a pattern is a folder, and takes no file                                                                                                                                                                                                                                                                                           | `src/*/` took what began so, `src/a.ts` too                                                                                                                                  | leave the `/` out                                                                                                                                                                                                                                       |
+| #371: the match of a campaign's `perimeter: { glob }` stops where a name does, at a folder's end or an extension                                                                                                                                                                                                                                                    | `src/billing` took `src/billing-legacy/` into its sector                                                                                                                     | write `src/billing*`; or keep the two sectors, in the order below                                                                                                                                                                                       |
+| #371: an alias for the root is about the paths that begin there                                                                                                                                                                                                                                                                                                     | `~/lib/**` was `/lib/**`, about no file                                                                                                                                      | mend what the rules written so begin to find                                                                                                                                                                                                            |
+| #371: a key `within`, `from` or `to` of `graph` that selects no file is vacant                                                                                                                                                                                                                                                                                      | nothing said so                                                                                                                                                              | correct the pattern, or raise `limits.conformance.vacant`                                                                                                                                                                                               |
+
+**#371 makes findings stop, and nothing says so.** So the upgrade has an order:
+
+1. On the old version, have `check` pass, with the ledgers cleared.
+2. Compare what `check --json` gives on the old and on the new version: the violations, and the sectors of the
+   campaigns with their number of files.
+3. Read the difference, and only then run `objectives clear` or `baseline`, with every root that `check` has: they
+   drop the entries of a root that is left out ([#379](https://github.com/dataquail/goodbones/issues/379)).
+
+- **A baseline's entries that went are stale,** and `check` fails on them as if the code were fixed. A cycle has its
+  members as its fingerprint, so one that lost some is stale and comes back as new.
+- **A sector that parts moves its hits.** `clear` takes them where the ledger does not have the new name yet. Where it
+  does, they are growth, which `clear` does not settle, and so are the hits of a file that `scope`, `legacy`, `shared`
+  or `oneHost` lost. Write the `*`, or `objectives concede` them.
+- **Some findings begin,** since `allow`, `matchNot`, `except`, `entry`, `via` and `oneHost` let `foobar/` through too.
+- **No comparison shows a rule that held `foobar/` and had nothing to report.** Look for names that begin with one
+  that a pattern names.
+
+**These load, and 0.4.0 refused them:** a `match` of whole names or with a leading `*` without a `probe` (#351), where
+a stated one still counts; a key that is part capture in a closed folder, and `requires` on a key with a character
+class (#350).
 
 **Only a key with a `{capture}` is lifted out of the hiding (#197).** A key of wildcards alone, as `crates/**/`, stays
 hidden, and a literal that is one value of the capture still takes its files, so that a carve-out such as
@@ -624,8 +698,8 @@ pack that does not read its ending; and one of an ending that some pack of the b
 manifest's does, which today is not even walked. A `.rs` file under a lone TypeScript scope of `files: ""`
 is the last: 0.4.0 passes it without counting it. `check` names the folder and the node, and `--json` has them
 in `unread`. It is no violation, so no baseline takes it. A file that `unparsed` names already is not named
-twice. Root `deny` and `exports` select every file and do not count. An emitted ending that `.gitignore`
-names is left out, as in ADR 5.
+twice. Root `deny` and `exports` select every file and do not count, and neither do `importedBy`, a layout and
+a rule of `graph`. An emitted ending that `.gitignore` names is left out, as in ADR 5.
 
 **Files of a language the manifest never reaches are looked for in a walk that leaves out all that git ignores,**
 and not only the emitted endings. ADR 5 judges an ignored source file because it always was judged, and that
@@ -638,10 +712,13 @@ held, as ADR 6 has it for a file that the scopes leave out.
 
 ### 13. Where this differs from the xtask
 
-The first ten are **accepted by the maintainer, 2026-12-26**, in
-[the epic](https://github.com/dataquail/goodbones/issues/346#issuecomment-8100821636). goodbones refuses
-less in the first seven. **A difference that is not accepted there goes back to the epic for a
-decision,** as those from 11 on do. Of these goodbones refuses less in 14 and in part of 16.
+**1 to 10 are accepted by the maintainer, 2026-12-26**, in
+[the epic](https://github.com/dataquail/goodbones/issues/346#issuecomment-8100821636), and goodbones refuses
+less in the first seven. **11 to 21 await the maintainer's decision**, in
+[a second list there](https://github.com/dataquail/goodbones/issues/346#issuecomment-8101203958), and the work goes on
+as if they were accepted. Of these goodbones refuses less in 11 to 15 and more in 16 to 21. **A difference that is
+in neither list goes back to the epic for a decision.** One accepted case is not used: a file declared by `#[path]`
+stays refused, as the xtask has it (section 7).
 
 1. **A path into a crate that the package does not depend on** is a limit and no edge. rustc refuses it
    (E0433). An expectation plants the dependency with it.
@@ -661,29 +738,41 @@ decision,** as those from 11 on do. Of these goodbones refuses less in 14 and in
    whatever names `test`.
 9. **`FooLive::new`** is refused where `FooLive` is. The xtask matches whole paths.
 10. **A group macro under `#[cfg(test)]`** lists nothing.
-11. _Not decided yet._ **What is in a folder named `fixtures` or `target`,** and a `.DS_Store` that git does
-    not ignore, is judged. The xtask never enters the first two and passes over the third.
-12. _Not decided yet._ **The traits and the `mod x_test;` of an inline module** are judged. The xtask reads
-    those of the top level only.
-13. _Not decided yet._ **An attribute in a macro's body** is one to `handler-attributes`. The xtask holds it there by
-    `handler-imports` alone, and only where its path has a `::`.
-14. _Not decided yet._ **`pub(in crate::x)`** is no edge, so `mail-cap-wraps-any-transport` and
+11. _Not decided yet._ **`pub(in crate::x)`** is no edge, so `mail-cap-wraps-any-transport` and
     `interface-utils-are-leaves` pass it. A visibility names an ancestor and depends on nothing, and an edge
     would close new cycles in repositories that pass.
-15. _Not decided yet._ **An inline module named for a tier, or in a handler,** is refused (section 3), though
+12. _Not decided yet._ **The walk's never-entered folders** (`build`, `dist`, `coverage`, `node_modules`,
+    `storybook-static`, #330) are not judged outside a strict folder, where the xtask reads them. omni's `.gitignore`
+    names all five, so it takes a file tracked all the same. In a strict folder one that git does not ignore is a stray,
+    so a command cannot be named `build`, which the xtask allows.
+13. _Not decided yet._ **A raw identifier** is the name without its `r#`. The xtask compares the text, and so refuses a
+    handler `r#create_todo_handler` that is named rightly.
+14. _Not decided yet._ **Text in a `Cargo.toml` that says `cfg(target_…)` and asks for no target** is no predicate: a
+    string in `[package.metadata]`, `cfg(feature = "target_os")`, `cfg(my_target_os)`. The xtask searches the lines.
+15. _Not decided yet._ **`target-cfg-only-in-runtime` in a `Cargo.toml` that is no member of the workspace** is reported
+    by `workspace-member` alone, and by the xtask under both rules. Both refuse the file.
+16. _Not decided yet._ **What is in a folder named `fixtures` or `target`,** and a `.DS_Store` that git does
+    not ignore, is judged. The xtask never enters the first two and passes over the third.
+17. _Not decided yet._ **The traits and the `mod x_test;` of an inline module, and a trait in a function's body,** are
+    judged. The xtask reads those of the top level only.
+18. _Not decided yet._ **A path in a `matches!` whose pattern is no expression** (a leading `|`, `a @ path`, an `if`
+    guard) is an edge (#227). The xtask cannot read such a body and passes it.
+19. _Not decided yet._ **`#[cfg(r#target_arch = "…")]`, and a target table whose key has a `#` in a string before the
+    predicate,** are predicates, as rustc and Cargo read them. The xtask's text search misses both.
+20. _Not decided yet._ **An attribute in a macro's body** is one to `handler-attributes`. The xtask holds it there by
+    `handler-imports` alone, and only where its path has a `::`.
+21. _Not decided yet._ **An inline module named for a tier, or in a handler,** is refused (section 3), though
     nothing uses it. The xtask refuses only a path that goes through one, and not every such path: for `errors`,
     `id`, `events`, `command` and `ports::acl` its rules often allow it. So code that the xtask passes, use and
     all, is refused.
-16. _Not decided yet._ **The walk's never-entered folders** (`build`, `dist`, `coverage`) are not judged outside a
-    strict folder, where the xtask reads them. omni's `.gitignore` names these three, so it takes a file tracked
-    all the same. In a strict folder one that git does not ignore is a stray, so a command cannot be named
-    `build`, which the xtask allows.
 
 ### 14. The 138 rules and the slack
 
 "now" is said by the keys of 0.4.0. The last column is what `refused` and `allowed` write. Paths assume the
 nesting `crates/`, `modules/`, `{module}/`, which `layout: strict` allows and #197 no longer stands
-against. `except` leaves `*_test.rs` out wherever the xtask does, and is not repeated. A row that denies files of this
+against. `except` leaves `*_test.rs` out wherever the xtask does, and is not repeated. An `except` for a folder ends in `/`:
+the xtask's `acl/**` is about `acl/` and not about `acl.rs` beside it, and here that takes the `/` (section 1). Where the
+xtask's `/**/` is about the folder itself too, the rule states both patterns. A row that denies files of this
 repository is joined by `a-tier-is-a-file` (section 3).
 
 | omni rule                                | Key                                                                                                                                   | Name in an expectation                                                                                                                                                                    |
@@ -765,7 +854,7 @@ repository is joined by `a-tier-is-a-file` (section 3).
 | `event-handler-test`                     | now, but for its `id`: `requires`                                                                                                     | `event-handler-test`                                                                                                                                                                      |
 | `query-handler-integration-test`         | now, but for its `id`: `requires`                                                                                                     | `query-handler-integration-test`                                                                                                                                                          |
 | `saga-test`                              | now, but for its `id`: `requires`                                                                                                     | `saga-test`                                                                                                                                                                               |
-| `endpoint-integration-test`              | now, but for its `id`: `requires`                                                                                                     | `endpoint-integration-test`                                                                                                                                                               |
+| `endpoint-integration-test`              | `requires` entry, `except` for the login and logout endpoints                                                                         | `endpoint-integration-test`                                                                                                                                                               |
 | `login-logout-endpoint-unit-token`       | `requires` entry, `content`                                                                                                           | `login-logout-endpoint-unit-token`                                                                                                                                                        |
 | `util-test`                              | now, but for its `id`: `requires`                                                                                                     | `util-test`                                                                                                                                                                               |
 | `event-adapter-test`                     | now, but for its `id`: `requires`                                                                                                     | `event-adapter-test`                                                                                                                                                                      |

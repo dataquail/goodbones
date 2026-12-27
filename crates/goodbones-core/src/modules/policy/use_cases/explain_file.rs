@@ -55,7 +55,9 @@ pub enum Strictness {
         rule: Named,
         allowed: bool,
     },
-    /// A `.gitignore` names it, and it is no source, so the rule never judges it.
+    /// The rule would judge it, but it is in `folder`, which no walk enters and no strict rule is about.
+    Unreached { folder: String, rule: Named },
+    /// A `.gitignore` names it, and the walk for source does not take it in: the rule never judges it.
     Ignored(Named),
     /// The folder would be one of its own, and `key` takes it for itself.
     TakenOut { strict: String, key: String },
@@ -172,7 +174,13 @@ fn strictness_of(policy: &LoadedPolicy<'_>, found: &Whereabouts, file: &str) -> 
     } else {
         match &found.standing {
             Standing::Entry(entry) if entry.unentered => {
-                let placed = structure.placed_entry(entry)?;
+                let Some(placed) = structure.placed_entry(entry) else {
+                    let placed = structure.placed(file, FileKind::Other)?;
+                    return Some(Strictness::Unreached {
+                        folder: entry.path.clone(),
+                        rule: named(placed.rule, placed.message),
+                    });
+                };
                 return Some(Strictness::Unentered {
                     folder: entry.path.clone(),
                     rule: named(placed.rule, placed.message),

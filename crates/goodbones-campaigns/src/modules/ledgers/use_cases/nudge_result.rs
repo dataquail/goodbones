@@ -145,6 +145,10 @@ pub struct BeforeAfter {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct NudgeHoldout {
+    /// Its entry in the ledger, where it is on what a required file says: that file may be outside of
+    /// the sector.
+    #[serde(skip)]
+    pub required: Option<String>,
     pub file: String,
     pub subject: Option<String>,
     pub objective: String,

@@ -164,7 +164,6 @@ impl<'t, 'h> Tree<'t, 'h> {
         self.evaluate(family, files, &self.facts())
     }
 
-    /// The files the policy governs.
     /// What a run over `roots` makes of a file.
     pub(crate) fn whereabouts(&self, roots: &[String], file: &str) -> Whereabouts {
         let strict = self.policy.structure.strict_folders();
@@ -175,6 +174,7 @@ impl<'t, 'h> Tree<'t, 'h> {
         }
     }
 
+    /// The files the policy governs.
     pub(crate) fn walked(&self) -> Result<Vec<String>, CliFailure> {
         self.workspace
             .source_files(&self.policy.languages, self.roots)

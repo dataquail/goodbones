@@ -28,11 +28,11 @@ use crate::modules::manifest::domain::kind_names::{
 use crate::modules::manifest::domain::lines::{MeasuredNode, lower_lines};
 use crate::modules::manifest::domain::manifest::{
     ClaimedNode, ExportRestriction, Globs, GraphSpec, ImportsSpec, Manifest, ManifestNode,
-    MembersSpec, NamingRule, NamingSpec, RequiresSpec, SurfaceConvention,
+    MembersSpec, NamingRule, NamingSpec, RequiresSpec, SurfaceConvention, SurfaceSpec,
 };
 use crate::modules::manifest::domain::pattern::class_length;
 pub use crate::modules::manifest::domain::probe::probe_path_of;
-use crate::modules::manifest::domain::probe::{class_takes, no_predicate};
+use crate::modules::manifest::domain::probe::{class_takes, no_folder, no_predicate};
 use crate::modules::manifest::domain::probe::{path_selected, paths_selected};
 pub use crate::modules::manifest::domain::probe_names::convention_source;
 use crate::modules::manifest::domain::probe_names::{
@@ -710,7 +710,7 @@ fn layout_refusal(
     name: &str,
     node: &ManifestNode,
     is_folder: bool,
-    key: &str,
+    unentered: Unentered,
     beneath_strict: bool,
 ) -> Option<String> {
     let stated = node.layout.as_deref();
@@ -724,12 +724,42 @@ fn layout_refusal(
             "\"{name}\" says `partial: true` in a folder that is `layout: strict`, so each of its files would be reported all the same. Name them in `children`, or say `layout: open` in place of `partial`."
         ));
     }
+    if !node.is_strict(beneath_strict) {
+        return None;
+    }
+    if unentered.above {
+        return Some(format!(
+            "\"{name}\" is `layout: strict` in a folder whose name no walk enters, so nothing would say that it is not judged. Say `layout: strict` on that folder, which is then a finding or, named as a root, judged with all in it; or `layout: closed` here."
+        ));
+    }
     // A root is walked whatever its name, so by itself such a folder may be judged.
-    (beneath_strict && node.is_strict(true) && is_never_walked(key)).then(|| {
+    (beneath_strict && unentered.itself).then(|| {
         format!(
             "\"{name}\" is `layout: strict` beneath a folder that is, whose walk enters no folder of this name and reports it whole. Say `layout: closed` or `layout: open` on it, which allows it, or leave the key out."
         )
     })
+}
+
+/// Whether a key leads through a folder that no walk enters for its name, or to one.
+#[derive(Clone, Copy)]
+struct Unentered {
+    above: bool,
+    itself: bool,
+}
+
+impl Unentered {
+    fn of(alternatives: &[String]) -> Self {
+        let mut out = Self {
+            above: false,
+            itself: false,
+        };
+        for one in alternatives {
+            let (above, last) = one.rsplit_once('/').unwrap_or(("", one));
+            out.above |= is_never_walked(above);
+            out.itself |= is_never_walked(last);
+        }
+        out
+    }
 }
 
 /// A child's name: its parent's, and its key's first alternative.
@@ -751,6 +781,8 @@ struct Frame {
     naming: Option<NamingRule>,
     /// Whether the folder is strict, and so those beneath it that state no `layout`.
     strict: bool,
+    /// Whether it is in a folder that no walk enters, and that is not strict, which would be a finding.
+    unentered: bool,
     lead: Lead,
 }
 
@@ -958,11 +990,22 @@ impl<'m> Lowering<'m> {
             }
             let first = rule.kinds.as_ref().and_then(|list| list.first().copied());
             let first = first.unwrap_or(BindingKind::Named);
+            let probed = export_probe_of(rule.kinds.as_ref(), rule.symbols.as_ref(), self.filters)?;
+            let is_of_names = rule
+                .kinds
+                .as_ref()
+                .is_none_or(|list| list.is_empty() || list.contains(&BindingKind::Named));
+            if rule.probe.is_none() && probed.is_none() && !is_of_names {
+                self.rules.refusals.push(format!(
+                    "exports rule \"{}\" could never report: an import of the kind `namespace` has the name `*`, one of the kind `default` has the name `default`, and its `symbols` take neither. Leave `symbols` out, or add `named` to `kinds`.",
+                    rule.name
+                ));
+                continue;
+            }
             let (symbol, kind) = match &rule.probe {
                 Some(probe) => (probe.symbol.clone(), first),
                 // One that reports nothing is refused for its probe.
-                None => export_probe_of(rule.kinds.as_ref(), rule.symbols.as_ref(), self.filters)?
-                    .unwrap_or_else(|| ("zzprobe".to_owned(), first)),
+                None => probed.unwrap_or_else(|| ("zzprobe".to_owned(), first)),
             };
             let to = probe_path_of(
                 &expand_aliases(
@@ -1445,6 +1488,9 @@ impl<'m> Lowering<'m> {
             .map(|one| expand_aliases(one, self.aliases))
             .collect();
 
+        let mut unentered = Unentered::of(&alternatives);
+        unentered.above |= parent.unentered;
+
         if node.partial == Some(true) {
             self.rules.adoption.partial.push(name.to_owned());
         }
@@ -1489,6 +1535,7 @@ impl<'m> Lowering<'m> {
                 Some(NamingSpec::Rule(rule)) => Some(rule.clone()),
             },
             strict: node.is_strict(parent.strict),
+            unentered: unentered.above || (unentered.itself && !node.is_strict(parent.strict)),
             lead: parent.lead.below(&alternatives),
         };
 
@@ -1496,7 +1543,7 @@ impl<'m> Lowering<'m> {
         if is_folder {
             self.folders.push(joined_glob.clone());
         }
-        let refusal = layout_refusal(name, node, is_folder, key, parent.strict);
+        let refusal = layout_refusal(name, node, is_folder, unentered, parent.strict);
         self.rules.refusals.extend(refusal);
         let self_pattern = anchored(&path_source);
         if node.imports.as_ref().and_then(|one| one.unrestricted) == Some(true) {
@@ -1847,6 +1894,7 @@ impl<'m> Lowering<'m> {
                 symbol_globs: Vec::new(),
                 symbols_not: None,
                 symbols_written: Vec::new(),
+                importers: Vec::new(),
                 externals: (!externals.is_empty()).then_some(externals),
                 allowances: Some(frame.allowances.clone()),
                 dependency_kind: None,
@@ -1945,6 +1993,7 @@ impl<'m> Lowering<'m> {
                 symbol_globs: Vec::new(),
                 symbols_not: None,
                 symbols_written: Vec::new(),
+                importers: Vec::new(),
                 externals: None,
                 allowances: None,
                 dependency_kind: None,
@@ -2049,6 +2098,12 @@ impl<'m> Lowering<'m> {
                 )));
             }
             let mut speaks_of = kinds_of_items(&rule_name, spec)?;
+            if let Some(refusal) = speaks_of.as_ref().and_then(|_| names_no_item(spec)) {
+                self.rules
+                    .refusals
+                    .push(format!("surface rule \"{rule_name}\" {refusal}"));
+                continue;
+            }
             let about = match entries.scoped(&scope, spec.files.as_ref(), spec.except.as_ref())? {
                 Ok(about) => about,
                 Err(refusal) => {
@@ -2238,7 +2293,8 @@ fn may_be_in_a_path(one: char) -> bool {
     !['(', ')', '#', '=', '!'].contains(&one) && !one.is_whitespace()
 }
 
-/// A pattern of an entry about attributes or a `cfg` that none goes by, with the form to write.
+/// A pattern of an entry about words, or about names of some `kinds`, that none goes by, with the form
+/// to write. Without `kinds` a member may have any name: TypeScript has `"/users/{id}": User`.
 fn names_nothing(spec: &MembersSpec) -> Option<String> {
     let refused = match spec.subject {
         MemberSubject::Attributes => |glob: &str, has_probe| refused_as_a_path(glob, has_probe),
@@ -2249,23 +2305,48 @@ fn names_nothing(spec: &MembersSpec) -> Option<String> {
             })?;
             Some(format!(", {why}"))
         },
-        MemberSubject::Members | MemberSubject::Calls | MemberSubject::Keywords => return None,
+        MemberSubject::Members | MemberSubject::Calls if spec.kinds.is_none() => return None,
+        MemberSubject::Members | MemberSubject::Calls | MemberSubject::Keywords => {
+            |glob: &str, _| no_folder(glob, |_| true).map(|why| format!(", {why}"))
+        }
     };
     let stated = [
         ("match", &spec.match_),
         ("matchNot", &spec.match_not),
         ("allow", &spec.allow),
     ];
+    first_refused(stated, |glob| refused(glob, spec.probe.is_some()))
+}
+
+/// The same of an entry over items. An export may have any name: `export { a as "b/c" }`.
+fn names_no_item(spec: &SurfaceSpec) -> Option<String> {
+    let stated = [
+        ("match", &spec.match_),
+        ("matchNot", &spec.match_not),
+        ("allow", &spec.allow),
+    ];
+    first_refused(stated, |glob| {
+        no_folder(glob, |_| true).map(|why| format!(", {why}"))
+    })
+}
+
+fn first_refused(
+    stated: [(&str, &Option<Globs>); 3],
+    refused: impl Fn(&str) -> Option<String>,
+) -> Option<String> {
     stated.into_iter().find_map(|(field, globs)| {
         let globs = globs.iter().flat_map(Globs::list);
         globs.into_iter().find_map(|glob| {
-            let refusal = refused(&glob, spec.probe.is_some())?;
+            let refusal = refused(&glob)?;
             Some(format!("states \"{glob}\" in `{field}`{refusal}"))
         })
     })
 }
 
 fn refused_as_a_path(glob: &str, has_probe: bool) -> Option<String> {
+    if let Some(why) = no_folder(glob, |one| refused_as_a_path(one, true).is_none()) {
+        return Some(format!(", {why}"));
+    }
     let of_text = |one: &Token| match one {
         Token::Literal(one) => !may_be_in_a_path(*one),
         Token::Class(_)
@@ -2584,6 +2665,7 @@ pub fn lower_manifest(
         imports_message: DEFAULT_IMPORTS_MESSAGE.to_owned(),
         naming: None,
         strict: false,
+        unentered: false,
         lead: Lead {
             path: String::new(),
             whole: true,

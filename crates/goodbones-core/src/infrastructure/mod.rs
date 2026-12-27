@@ -9,7 +9,7 @@ mod git_ignores;
 pub mod walk;
 
 pub use crate::kernel::walked::is_never_walked;
-pub use entries::{ReadableEntries, list_entries, list_readable_entries, standing_of};
+pub use entries::{ReadableEntries, list_entries, list_readable_entries, standing_of, still_holds};
 pub use file_system_live::FileSystemLive;
 pub use file_system_planted::{FileSystemEmpty, FileSystemPlanted};
 pub use git_ignores::gitignores_above;

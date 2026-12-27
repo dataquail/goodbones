@@ -1319,6 +1319,9 @@ fn a_predicate_that_cargo_has_no_such_name_for_is_refused_with_the_form_to_write
         ("[!a-z]*", "write `[^a-z]*`."),
         ("target-[ao]s", "Write `target_[ao]s`."),
         ("", "around it."),
+        ("**/unix", "Write `unix`."),
+        ("unix/**", "Write `unix`."),
+        ("**/target-os", "none has one."),
     ] {
         let found = refusal(&entry(forbid));
         assert!(
@@ -1334,7 +1337,6 @@ fn a_predicate_that_cargo_has_no_such_name_for_is_refused_with_the_form_to_write
         "[^a-z]*",
         "[.a]x",
         "**",
-        "**/unix",
         "?_x",
         "{m}_x",
         "_",

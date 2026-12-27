@@ -30,7 +30,8 @@ use goodbones_cargo::{CargoExtension, cargo_of, evaluate_manifests_use_case};
 use goodbones_core::infrastructure::walk::list_workspace_projects;
 use goodbones_core::infrastructure::{
     FileSystemLive, is_never_walked, list_readable_entries, list_readable_source_files,
-    list_readable_unreached_files, standing_of, walks_source_file, walks_unreached_file,
+    list_readable_unreached_files, standing_of, still_holds, walks_source_file,
+    walks_unreached_file,
 };
 use goodbones_core::kernel::errors::LoadError;
 use goodbones_core::kernel::facts::{Binding, BindingKind, Pulled, SourceFacts};
@@ -1080,7 +1081,10 @@ impl<'a> Workspace<'a> {
     fn moves_a_store(&self, relative: &str, created: bool) -> bool {
         let is_in = |one: &&Entry| one.unentered && is_or_holds(&one.path, relative);
         match self.held.iter().find(is_in) {
-            Some(known) => !created && !is_folder(&self.absolute(&known.path)),
+            Some(known) => {
+                let root = Path::new(&self.repo_root);
+                !created && !still_holds(root, &self.settings.roots, &known.path)
+            }
             None => created && self.is_held(relative),
         }
     }

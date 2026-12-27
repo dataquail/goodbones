@@ -163,7 +163,7 @@ In TypeScript, `symbols` and `symbolsNot` treat these alike:
 | `import a from`, a package or a builtin                           | refused, see below    |
 | `import type { a } from`, `export { a } from`                     | by the name `a`       |
 
-The default import of a package or a builtin may carry every name of it: after `import fs from "node:fs"`,
+The default import of a package or a builtin may carry every name of it, also where `match` names one: after `import fs from "node:fs"`,
 `fs.readFile` is there. So `symbols` refuses it, and `symbolsNot` does unless a pattern of it matches
 `default`: `symbolsNot: [default, "use*"]` lets `import React, { useState } from "react"` go.
 

@@ -82,6 +82,7 @@ pub fn evaluate_campaigns_use_case<'r>(
             };
             let made = Rc::new(FileReading {
                 facts: (readers.facts_of)(file),
+                as_is: (readers.as_is_of)(file),
                 syntax,
                 text,
             });
@@ -130,7 +131,7 @@ pub fn evaluate_campaigns_use_case<'r>(
             &CampaignEvaluationInput {
                 files: &seen,
                 read: &read,
-                read_text: &|file| Some((readers.text_of)(file).to_string()),
+                read_text: &|file| Some((readers.as_is_of)(file).to_string()),
                 surroundings: Surroundings {
                     resolver: &policy.resolver,
                     file_system: readers.file_system,

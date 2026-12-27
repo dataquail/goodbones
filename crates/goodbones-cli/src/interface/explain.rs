@@ -56,9 +56,13 @@ fn strictness_line(one: &Strictness) -> String {
             rule,
             &format!("no walk enters {folder}, which is one finding if git keeps a file in it"),
         ),
+        Strictness::Unreached { folder, rule } => said(
+            rule,
+            &format!("no walk enters {folder}, so it is judged only where a root leads into that"),
+        ),
         Strictness::Ignored(rule) => said(
             rule,
-            "a .gitignore names it, and it is no source, so it is not judged",
+            "a .gitignore names it, and the walk for source does not take it in, so it is not judged",
         ),
         Strictness::TakenOut { strict, key } => format!(
             "  is judged only as source: \"{key}\" takes the folder out of {strict}, which is strict"
@@ -207,6 +211,14 @@ pub(crate) fn render(explanation: &Explanation, campaigns: &[CampaignHere<'_>]) 
     );
     section(&mut out, "  campaigns:", campaign_lines(campaigns));
     lines(&out)
+}
+
+/// What `explain` leaves out where no root is named: it is in the other files.
+pub(crate) fn render_unasked(file: &str) -> String {
+    lines(&[
+        "  who asks this file for a text is not looked for: no root is named".to_owned(),
+        format!("    goodbones explain {file} <roots...>"),
+    ])
 }
 
 /// What the cargo family says of a `Cargo.toml`, after what the core says of the file.

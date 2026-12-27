@@ -16,7 +16,12 @@ It reads the working-tree diff against `HEAD`, or against `--base <ref>`. See
 
 The manifest doesn't have to be at the top of the git repository. Run from a subfolder, the nudge
 counts only what changes in that folder and names files relative to it. A file moved in from
-elsewhere in the repository counts as added, and one moved out as deleted.
+elsewhere in the repository counts as added, and one moved out as deleted. A renamed file counts under both
+names: the old one as deleted, the new one as touched.
+
+A file that an end state [`requires`](/goodbones/architecture-rules/manifest/structure/#as-an-entry) counts for
+the sector that asks for it, wherever it is. One that git ignores is in no diff, so the nudge doesn't see an
+edit to it, and `check` does.
 
 The nudge sets git's diff options itself, so your own (`diff.noprefix`, `diff.renames`,
 `diff.algorithm`, `core.quotePath` and the like) don't change the answer. If it can't read a file's

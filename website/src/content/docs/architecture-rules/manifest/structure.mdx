@@ -72,11 +72,13 @@ passes. That is `layout: closed`, which is the default and may be left out.
   `storybook-static`) is one finding if git keeps a file in it. A key of its own that is `open` or `closed`
   allows it, and it is not looked in then. Named as a root, as in `goodbones check dist`, it is walked like any
   other, and may be `strict` itself.
+- **Such a folder is a finding only where it is in a strict folder, or has a strict key of its own.** With
+  `"src/{m}/in/"` alone strict, `check src` says nothing of `src/dist/in/`, and `explain` says why.
 - **A nested repository is judged like the rest,** but for its `.git`.
 - **These files join no count:** `check` says how many source files it read, and the `limits` and the
   coverage are of those.
 - `strict` cannot be on a file key, with `partial: true` in it or beneath it, or on a `dist/` beneath another
-  strict folder. In a campaign's `endState` it is refused for now
+  strict folder. Nor on a folder in a `dist/` that is not strict itself, where nothing would say that it is not judged. In a campaign's `endState` it is refused for now
   ([#385](https://github.com/dataquail/goodbones/issues/385)).
 
 `goodbones explain src/notes.md` says whether a strict folder judges a file, and what it makes of it.

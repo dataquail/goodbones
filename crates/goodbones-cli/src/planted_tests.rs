@@ -1260,12 +1260,29 @@ fn what_git_ignores_is_judged_where_it_is_source_and_explain_says_which() {
         ),
         (
             "src/out/y.md",
-            "a .gitignore names it, and it is no source, so it is not judged",
+            "a .gitignore names it, and the walk for source does not take it in, so it is not judged",
         ),
     ] {
         let (_, said) = printed(dir.path(), &["explain", file, "src"]);
         assert!(said.contains(what), "{said}");
     }
+    // The key judges the other folders, so it loads, and `check` has nothing to say of this one.
+    let within = "  \"src/{m}/in/\": { layout: strict, children: { \"k.ts\": {} } }\n";
+    let dir = repository_of(within, "", &["src/dist/in/z.md", "src/todo/in/z.md"]);
+    assert_eq!(
+        reported(dir.path(), &["src"]),
+        pairs(&[("src-m-in/layout", "src/todo/in/z.md")])
+    );
+    let (_, said) = printed(dir.path(), &["explain", "src/dist/in/z.md", "src"]);
+    let what = "no walk enters src/dist, so it is judged only where a root leads into that  [src-m-in/layout]";
+    assert!(said.contains(what), "{said}");
+    // A source all the same, in a folder that no walk enters.
+    let dir = repository_of(tree, "dist/\n", &["src/dist/q.ts"]);
+    let (_, said) = printed(dir.path(), &["explain", "src/dist/q.ts", "src"]);
+    let what =
+        "a .gitignore names it, and the walk for source does not take it in, so it is not judged";
+    assert!(said.contains(what), "{said}");
+    assert!(!said.contains("no source"), "{said}");
     let dir = repository_of(CAPTURED, "", &["src/build/x.ts"]);
     let (_, said) = printed(dir.path(), &["explain", "src/build/x.ts", "src"]);
     let what = "no walk enters src/build, which is one finding if git keeps a file in it";

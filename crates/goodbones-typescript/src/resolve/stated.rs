@@ -117,6 +117,14 @@ fn named_as_a_package(package: &str) -> Result<(), String> {
             "an import of `{package}` resolves to Node's own. Write `{{ builtin: \"node:{name}\" }}`."
         ));
     }
+    if let Some((name, _)) = package
+        .rsplit_once('@')
+        .filter(|(name, _)| !name.is_empty())
+    {
+        return Err(format!(
+            "`{package}` states a version, and an import names none. Write \"{name}\"."
+        ));
+    }
     if npm_package_of(&format!("node_modules/{package}")).as_deref() != Some(package)
         || (package.starts_with('@') && !package.contains('/'))
         || package.starts_with("node:")

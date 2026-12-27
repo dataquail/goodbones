@@ -69,14 +69,14 @@ pub struct UseBinding {
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Scope {
-    /// The module path of a module scope (`crate` left out); `None` for a block.
-    pub module: Option<Vec<String>>,
     /// What each name a `use` binds here may stand for, in the order written: one name can be
     /// bound once in each namespace, and again per `cfg`.
     pub uses: HashMap<String, Vec<UseBinding>>,
     /// Names an item declares here in the type namespace: types, traits and inline modules.
     /// Only these, of the items of a file, can start a path of two segments or more.
     pub types: HashMap<String, Vec<Reach>>,
+    /// Those of [`Self::types`] and [`Self::modules`] that are declared under no `cfg`.
+    pub ungated: HashSet<String>,
     /// Names an item declares here in the value or macro namespace alone: functions, consts,
     /// statics and macros.
     pub values: HashSet<String>,
@@ -89,6 +89,17 @@ pub struct Scope {
     /// The crates each `extern crate` here names, `self` for its own, by the name it binds. At a
     /// crate root, these are in the extern prelude of every module.
     pub extern_crates: HashMap<String, Vec<String>>,
+}
+
+impl Scope {
+    /// What the `use`s of a name may start a longer path by. A module or a type of the name leaves
+    /// a `use` beside it the other namespace, unless a `cfg` picks between the two.
+    pub fn starting(&self, name: &str) -> impl Iterator<Item = &UseBinding> {
+        let is_declared = self.types.contains_key(name) || self.modules.contains_key(name);
+        let is_taken = self.ungated.contains(name);
+        let bindings = self.uses.get(name).into_iter().flatten();
+        bindings.filter(move |one| !is_taken && (one.gated || !is_declared))
+    }
 }
 
 /// One leaf of a `use` tree.
@@ -167,15 +178,8 @@ pub fn use_leaves(tree: &UseTree, prefix: &[String], lines: &LineTable, out: &mu
     clippy::wildcard_enum_match_arm,
     reason = "syn's syntax tree is `#[non_exhaustive]`: only the kinds that carry a fact are named"
 )]
-pub fn scope_of<'i>(
-    items: impl Iterator<Item = &'i Item>,
-    module: Option<Vec<String>>,
-    lines: &LineTable,
-) -> Scope {
-    let mut scope = Scope {
-        module,
-        ..Scope::default()
-    };
+pub fn scope_of<'i>(items: impl Iterator<Item = &'i Item>, lines: &LineTable) -> Scope {
+    let mut scope = Scope::default();
     for item in items {
         let attrs = item_attrs(item);
         let out_of_line_test = matches!(item, Item::Mod(module) if module.content.is_none());
@@ -208,6 +212,9 @@ pub fn scope_of<'i>(
             Item::Union(one) => Some((&one.ident, &one.vis)),
             Item::Mod(one) if one.content.is_some() => Some((&one.ident, &one.vis)),
             Item::Mod(one) => {
+                if !gated {
+                    scope.ungated.insert(name_of(&one.ident));
+                }
                 scope
                     .modules
                     .entry(name_of(&one.ident))
@@ -266,6 +273,9 @@ pub fn scope_of<'i>(
             _ => None,
         };
         if let Some((name, vis)) = name {
+            if !gated {
+                scope.ungated.insert(name_of(name));
+            }
             scope
                 .types
                 .entry(name_of(name))

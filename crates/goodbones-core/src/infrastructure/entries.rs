@@ -168,6 +168,21 @@ pub fn list_readable_entries(
     out
 }
 
+/// Whether git keeps something of a folder that no walk enters (repo-relative). One that cannot be read
+/// may hold anything.
+pub fn still_holds(repo_root: &Path, roots: &[String], folder: &str) -> bool {
+    let top = paths::normalize(&repo_root.to_string_lossy());
+    let absolute = paths::resolve(&top, folder);
+    if !symlink_metadata(&absolute).is_ok_and(|one| one.is_dir()) {
+        return false;
+    }
+    let mut above = named_roots(&top, roots).into_iter();
+    above.any(|root| {
+        absolute.starts_with(&within(&root, ""))
+            && is_kept(&absolute, &GitIgnores::of(&top, &root), &mut Vec::new()).unwrap_or(true)
+    })
+}
+
 /// What the walk makes of a file (repo-relative, or absolute), there or not, by its path alone. One
 /// in a folder that is never entered stands for that folder, unless a root leads into it.
 pub fn standing_of(repo_root: &Path, roots: &[String], strict: &[String], file: &str) -> Standing {

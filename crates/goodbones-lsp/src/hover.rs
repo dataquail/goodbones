@@ -55,9 +55,13 @@ fn strictness(out: &mut String, one: &Strictness) {
             rule,
             format!("no walk enters `{folder}`, which is one finding if git keeps a file in it"),
         ),
+        Strictness::Unreached { folder, rule } => (
+            rule,
+            format!("no walk enters `{folder}`, so it is judged only where a root leads into that"),
+        ),
         Strictness::Ignored(rule) => (
             rule,
-            "a `.gitignore` names it, and it is no source, so it is not judged".to_owned(),
+            "a `.gitignore` names it, and the walk for source does not take it in, so it is not judged".to_owned(),
         ),
         Strictness::TakenOut { strict, key } => {
             let _ = writeln!(

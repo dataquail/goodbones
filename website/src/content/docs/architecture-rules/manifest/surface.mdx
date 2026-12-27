@@ -60,8 +60,8 @@ covered [below](#authored-probes).
 ```
 
 In a `regex`, a capture is the text it holds, never a pattern. A brace of the regex's own (`[a-z]{2,3}`)
-stays as it is. Any other brace is refused at load; for a literal one write `\{` and `\}`, or `\\{` where
-YAML has the regex in double quotes.
+stays as it is, and so does one that no name follows. `{m|snake_case}` and `{module_name}` are refused at
+load; for a literal brace there write `\{`, or `\\{` where YAML has the regex in double quotes.
 
 An entry with a `match` and a `convention` needs an [authored probe](#authored-probes).
 

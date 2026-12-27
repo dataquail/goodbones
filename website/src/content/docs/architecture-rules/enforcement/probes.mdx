@@ -29,7 +29,8 @@ and enforces nothing. For that, write the probe yourself.
 Some rules load only with a probe you write. The generated name is one that the first pattern of `match`
 selects, with the captures of the node's path filled in. A `matchNot` or an `allow` that lets that name
 through, or a `convention` beside a `match`, needs a snippet with a name that breaks the rule. So does a
-`count` with a `max` of one or more over a `match` that is one name.
+`count` with a `max` of one or more over a `match` for which no second name is found, such as `useCart`.
+Over default exports that count is refused with a snippet too, since a file has one at most.
 
 ## Writing the probe yourself
 

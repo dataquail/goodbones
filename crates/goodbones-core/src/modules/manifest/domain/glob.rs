@@ -296,6 +296,35 @@ pub fn capture_named(inside: &str) -> Option<String> {
     }
 }
 
+/// The glob with each brace that is no `{capture}` in a class, where it is a character.
+fn with_stray_braces_escaped(glob: &str) -> String {
+    let mut out = String::new();
+    for token in tokens(glob) {
+        match token {
+            Token::Literal(one @ ('{' | '}')) => {
+                out.push('[');
+                out.push(one);
+                out.push(']');
+            }
+            Token::Literal(one) => out.push(one),
+            Token::Class(class) => out.push_str(&class),
+            Token::Capture(name, filter) => {
+                out.push('{');
+                out.push_str(&name);
+                if let Some(filter) = filter {
+                    out.push('|');
+                    out.push_str(&filter);
+                }
+                out.push('}');
+            }
+            Token::DoubleStar => out.push_str("**"),
+            Token::Star => out.push('*'),
+            Token::Question => out.push('?'),
+        }
+    }
+    out
+}
+
 /// Refuses a glob with a brace that is no `{capture}`.
 pub fn no_stray_brace(glob: &str, filters: Filters<'_>) -> Result<(), GlobError> {
     let is_stray = tokens(glob)
@@ -305,8 +334,9 @@ pub fn no_stray_brace(glob: &str, filters: Filters<'_>) -> Result<(), GlobError>
         return Ok(());
     }
     Err(GlobError(format!(
-        "pattern \"{glob}\" {} For a brace as it is, write `[{{]` and `[}}]`.",
-        brace_refused(glob, filters)
+        "pattern \"{glob}\" {} For a brace of the name itself, write \"{}\".",
+        brace_refused(glob, filters),
+        with_stray_braces_escaped(glob)
     )))
 }
 
@@ -588,6 +618,12 @@ mod tests {
             let error = referring_source(glob, &declared, Filters::default()).unwrap_err();
             assert!(error.0.contains(hint), "{glob}: {error}");
         }
+        let error = referring_source("r/{-$l}/{m|snake}*", &declared, Filters::default());
+        let error = error.unwrap_err().0;
+        assert!(
+            error.ends_with("write \"r/[{]-$l[}]/{m|snake}*\"."),
+            "{error}"
+        );
         assert_eq!(
             referring_source("[{]{m}[}]", &declared, Filters::default()).unwrap(),
             "[{]$1[}]"

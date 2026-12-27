@@ -5,33 +5,28 @@ use crate::modules::manifest::domain::glob::{Token, tokens};
 
 const PROBE_WORDS: [&str; 4] = ["alpha", "beta", "gamma", "delta"];
 
-/// A probe is the node's own path with its wildcards filled in.
+/// A probe is the node's own path with its wildcards and its classes filled in. A class that takes
+/// nothing, or does not compile, stays as it is written, and its rule is refused for it.
 pub fn probe_path_of(path_glob: &str, leaf: &str) -> String {
-    let chars: Vec<char> = path_glob.chars().collect();
     let mut filled = String::new();
     let mut word = 0usize;
-    let mut at = 0;
-    while let Some(&one) = chars.get(at) {
-        if one == '{' && chars.get(at + 1).is_some_and(char::is_ascii_alphabetic) {
-            let mut end = at + 2;
-            while chars.get(end).is_some_and(char::is_ascii_alphanumeric) {
-                end += 1;
-            }
-            if chars.get(end) == Some(&'}') {
-                filled.push_str(
-                    PROBE_WORDS
-                        .get(word % PROBE_WORDS.len())
-                        .unwrap_or(&"alpha"),
-                );
+    for token in tokens(path_glob) {
+        match token {
+            Token::Literal(one) => filled.push(one),
+            Token::Question => filled.push('?'),
+            Token::DoubleStar => filled.push_str("deep"),
+            Token::Star => filled.push_str("zz"),
+            Token::Capture(..) => {
+                let words = PROBE_WORDS.get(word % PROBE_WORDS.len());
+                filled.push_str(words.unwrap_or(&"alpha"));
                 word += 1;
-                at = end + 1;
-                continue;
             }
+            Token::Class(class) => match member_of_class(&class, 0) {
+                Ok(Some((one, _))) => filled.push(one),
+                Ok(None) | Err(_) => filled.push_str(&class),
+            },
         }
-        filled.push(one);
-        at += 1;
     }
-    let filled = filled.replace("**", "deep").replace('*', "zz");
     if leaf.is_empty() {
         return filled;
     }

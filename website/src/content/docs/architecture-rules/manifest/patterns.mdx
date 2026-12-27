@@ -114,7 +114,9 @@ A name, and a filter, is letters and digits and begins with a letter. `{module|s
 and `{a,b}` are none, and are refused at load wherever a glob stands.
 
 - For one of several names, write a list of patterns. `{a|b}` is no choice either.
-- For a brace as it is, write a class: `[{]id[}]` is the folder `{id}`.
+- A folder whose name has a brace is written with classes: `src/routes/[{]-$locale[}]/` is
+  `src/routes/{-$locale}/`. The refusal writes your pattern so, ready to paste.
+- An alias may have a brace in its name.
 - `paths` in `requires` are no globs, and no brace can be written there.
 
 ## What `except` leaves out

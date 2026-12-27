@@ -66,7 +66,7 @@
           "name": "lib-a-z/layout",
           "message": "This folder does not admit that file.",
           "probe": {
-            "path": "lib/[a-z]zz/zzprobe-stray.ts"
+            "path": "lib/azz/zzprobe-stray.ts"
           },
           "folder": "^(?!(?:src)(?:/|$))lib/[a-z][^/]*$",
           "files": [

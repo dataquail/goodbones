@@ -1,0 +1,18 @@
+{
+  "version": 2,
+  "campaign": "pages",
+  "phases": [
+    {
+      "id": "one",
+      "hash": "55fca921",
+      "defined": true,
+      "concessions": 0
+    },
+    {
+      "id": "two",
+      "hash": "d3d84986",
+      "defined": true,
+      "concessions": 0
+    }
+  ]
+}

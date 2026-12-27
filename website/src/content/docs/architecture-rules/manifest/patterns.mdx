@@ -17,21 +17,27 @@ table is literal, including dots.
 
 ## What a pattern over paths is about
 
-A pattern over paths is about a whole path, or a folder and what is beneath it, and never about a name that
-only begins as it does. This is the same for every key that takes one: `allow`, `match`, `matchNot`, `except`,
-`module`, the keys of `graph`, `limits.outside`, and a campaign's `scope`, `legacy`, `shared` and `oneHost`.
+A pattern over paths is about whole names: the path itself, what is beneath it, and a file of that name with
+any extension. It is never about a name that only begins as it does. This is the same for every key that takes
+one: `allow`, `match`, `matchNot`, `except`, `module`, the keys of `graph`, `limits.outside`, and a campaign's
+`scope`, `legacy`, `shared` and `oneHost`.
 
-| Pattern                 | Is about                                              | And not            |
-| ----------------------- | ----------------------------------------------------- | ------------------ |
-| `src/a.ts`              | `src/a.ts`                                            | `src/a.tsx`        |
-| `src/gen`, `src/gen/**` | `src/gen` and everything beneath it                   | `src/generated.ts` |
-| `src/gen/`              | everything beneath `src/gen/`                         | a file `src/gen`   |
-| `src/*/`                | everything beneath a folder of `src/`                 | `src/a.ts`         |
-| `src/gen*`              | `src/generated.ts`, and everything beneath `src/gen/` | `src/a/gen.ts`     |
-| `**/*.test.ts`          | `src/a.test.ts`                                       | `src/a.test.tsx`   |
+| Pattern               | Is about                                                    | And not                         |
+| --------------------- | ----------------------------------------------------------- | ------------------------------- |
+| `src/db`, `src/db/**` | `src/db.ts`, `src/db.test.ts`, everything beneath `src/db/` | `src/dbx.ts`, `src/db.old/x.ts` |
+| `src/db/`             | everything beneath `src/db/`                                | `src/db.ts`                     |
+| `src/a.ts`            | `src/a.ts`                                                  | `src/a.tsx`                     |
+| `src/*/`              | everything beneath a folder of `src/`                       | `src/a.ts`                      |
+| `src/db*`             | `src/dbx.ts`, everything beneath `src/db/` and `src/dbx/`   | `src/a/db.ts`                   |
+| `node:fs`             | `node:fs`, `node:fs/promises`                               | `node:process`                  |
+| `node:`, `node:**`    | every builtin of Node                                       |                                 |
 
-Up to 0.4.0 only `except` in `requires` was read so, and `src/gen/**` was about `src/generated.ts` too. For that
-meaning, write `src/gen*`.
+A module is often a file beside its folder: `db.rs` or `db.ts` beside `db/`. The folder's name is about both.
+To leave the file out, end the pattern with a `/`. So `except: src/gen/**` leaves out `src/gen.ts` too, and
+`except: src/gen/` does not.
+
+Up to 0.4.0 a pattern was about every path that began with it, and `src/gen/**` about `src/generated.ts` too.
+For that meaning, write `src/gen*`.
 
 :::caution[A leading `**/` needs a folder before it]
 `**/node_modules/yaml/**` matches `node_modules/.pnpm/yaml@2.0.0/node_modules/yaml/…`, and not a
@@ -130,14 +136,16 @@ A name, and a filter, is letters and digits and begins with a letter. `{module|s
 and `{a,b}` are none, and are refused at load wherever a glob stands.
 
 - For one of several names, write a list of patterns. `{a|b}` is no choice either.
-- For a brace as it is, write a class: `[{]id[}]` is the folder `{id}`.
+- A folder whose name has a brace is written with classes: `src/routes/[{]-$locale[}]/` is
+  `src/routes/{-$locale}/`. The refusal writes your pattern so, ready to paste.
+- An alias may have a brace in its name.
 - `paths` in `requires` are no globs, and no brace can be written there.
 
 ## What `except` leaves out
 
 `except` means the same wherever it is written: in `imports.deny`, the top-level `deny`, `exports`,
-`surface` and an entry of `requires`. It is held to the whole path of the file, or to a folder above it, as
-[every pattern over paths](#what-a-pattern-over-paths-is-about) is.
+`surface` and an entry of `requires`. It is about whole names, as [every pattern over
+paths](#what-a-pattern-over-paths-is-about) is.
 
 Below a key with a capture, it may refer to it: `src/{module}/{module|pascal}.ts`.
 

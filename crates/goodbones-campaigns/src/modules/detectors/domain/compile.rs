@@ -440,6 +440,17 @@ fn patterns(
     compile_patterns(name, field, sources.map(list).as_ref())
 }
 
+/// A lowered pattern over paths, whose alias for the root left a `/` where it begins, and no path of
+/// the repository has one there. As with the end of a pattern, the rule keeps the form that is hashed.
+fn from_root(pattern: &str) -> String {
+    if let Some(rest) = pattern.strip_prefix("^(/.*)?") {
+        return format!("^.*{rest}");
+    }
+    pattern
+        .strip_prefix("^/")
+        .map_or_else(|| pattern.to_owned(), |rest| format!("^{rest}"))
+}
+
 /// Patterns over paths, each held to a whole path, or to a folder and what is beneath it.
 ///
 /// The lowered rule keeps the open form: a phase's hash is of what it asks as lowered, and the
@@ -449,7 +460,8 @@ fn path_patterns(
     field: &str,
     sources: Option<&[String]>,
 ) -> Result<Vec<JsRegex>, PatternInvalid> {
-    let ended: Option<Vec<String>> = sources.map(|all| all.iter().map(|one| ended(one)).collect());
+    let ended: Option<Vec<String>> =
+        sources.map(|all| all.iter().map(|one| ended(&from_root(one))).collect());
     patterns(name, field, ended.as_deref())
 }
 
@@ -460,7 +472,7 @@ fn target_of(
 ) -> Result<Target, PatternInvalid> {
     match resolves {
         ImportProbeTarget::Local(pattern) => {
-            compile_pattern(name, field, &ended(pattern)).map(Target::Path)
+            compile_pattern(name, field, &ended(&from_root(pattern))).map(Target::Path)
         }
         ImportProbeTarget::External { external } => Ok(Target::External(external.clone())),
         ImportProbeTarget::Builtin { builtin } => Ok(Target::Builtin(builtin.clone())),
@@ -705,13 +717,16 @@ fn compile_perimeter(
         PerimeterRule::File => CompiledPerimeter::File,
         PerimeterRule::Nx => CompiledPerimeter::Nx,
         PerimeterRule::Glob(glob) => {
-            // The text a glob matches is the name of its sector, so it stops at the end of a folder's
-            // name and takes nothing beneath.
-            let parted: Vec<String> = glob.iter().map(|one| parted(one)).collect();
+            // The text a glob matches is the name of its sector, so it stops where a name does, and
+            // takes nothing beneath.
+            let parted: Vec<String> = glob.iter().map(|one| parted(&from_root(one))).collect();
             CompiledPerimeter::Glob(patterns(name, "perimeter.glob", Some(&parted))?)
         }
         PerimeterRule::Marker { marker, probes } => CompiledPerimeter::Marker {
-            marker: patterns(name, "perimeter.marker", Some(marker))?,
+            marker: {
+                let marker: Vec<String> = marker.iter().map(|one| from_root(one)).collect();
+                patterns(name, "perimeter.marker", Some(&marker))?
+            },
             probes: probes.clone(),
         },
         PerimeterRule::Match {

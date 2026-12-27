@@ -45,7 +45,7 @@
         },
         "from": "",
         "fromNot": [
-          "^pkg/src/modules/[^/]*/commands(/.*)?$"
+          "^pkg/src/modules/[^/]*/commands(?:/.*|\\.[^/]*)?$"
         ],
         "to": "^pkg/src/modules/([^/]+)/[^/]*\\.root-ops\\.ts$"
       }

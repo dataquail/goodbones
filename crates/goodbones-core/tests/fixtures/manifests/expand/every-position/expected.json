@@ -102,21 +102,21 @@
         },
         "from": "^src/a/",
         "toNot": [
-          "^src(/.*)?$",
-          "^node:.*(?:/.*)?$"
+          "^src(?:/.*|\\.[^/]*)?$",
+          "^node:.*"
         ],
         "allowances": [
           {
             "node": "src",
             "kind": "allow",
             "entry": "src/**",
-            "pattern": "^src(/.*)?$"
+            "pattern": "^src(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "src/a",
             "kind": "allow",
             "entry": "node:**",
-            "pattern": "^node:.*(?:/.*)?$",
+            "pattern": "^node:.*",
             "fragment": "floor"
           }
         ]
@@ -130,21 +130,21 @@
         },
         "from": "^src/b/",
         "toNot": [
-          "^src(/.*)?$",
-          "^src/b(/.*)?$"
+          "^src(?:/.*|\\.[^/]*)?$",
+          "^src/b(?:/.*|\\.[^/]*)?$"
         ],
         "allowances": [
           {
             "node": "src",
             "kind": "allow",
             "entry": "src/**",
-            "pattern": "^src(/.*)?$"
+            "pattern": "^src(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "src/b",
             "kind": "allow",
             "entry": "src/b/**",
-            "pattern": "^src/b(/.*)?$",
+            "pattern": "^src/b(?:/.*|\\.[^/]*)?$",
             "fragment": "floor"
           }
         ]
@@ -162,14 +162,14 @@
           "^src/b/"
         ],
         "toNot": [
-          "^src(/.*)?$"
+          "^src(?:/.*|\\.[^/]*)?$"
         ],
         "allowances": [
           {
             "node": "src",
             "kind": "allow",
             "entry": "src/**",
-            "pattern": "^src(/.*)?$"
+            "pattern": "^src(?:/.*|\\.[^/]*)?$"
           }
         ]
       },
@@ -181,7 +181,7 @@
           "to": "src/other/deep"
         },
         "from": "^src/",
-        "to": "^src/other(/.*)?$"
+        "to": "^src/other(?:/.*|\\.[^/]*)?$"
       }
     ],
     "exports": [
@@ -196,7 +196,7 @@
         },
         "from": "",
         "to": [
-          "^src/bus(/.*)?$"
+          "^src/bus(?:/.*|\\.[^/]*)?$"
         ],
         "symbols": [
           "makeBus"
@@ -268,7 +268,7 @@
             ]
           },
           "within": [
-            "^src(/.*)?$"
+            "^src(?:/.*|\\.[^/]*)?$"
           ]
         }
       ],

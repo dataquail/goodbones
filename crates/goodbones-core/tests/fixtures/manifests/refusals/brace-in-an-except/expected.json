@@ -1,4 +1,4 @@
 {
-  "error": "pattern \"src/{a,b}/**\" has a brace that is no {capture}. For one of several names, write a list of patterns. For a brace as it is, write `[{]` and `[}]`.",
+  "error": "pattern \"src/{a,b}/**\" has a brace that is no {capture}. For one of several names, write a list of patterns. For a brace of the name itself, write \"src/[{]a,b[}]/**\".",
   "thrown": "Error"
 }

@@ -47,9 +47,9 @@
           "to": "pkg/src/b/deep"
         },
         "from": "^pkg/src/a/",
-        "to": "^pkg/src/b(/.*)?$",
+        "to": "^pkg/src/b(?:/.*|\\.[^/]*)?$",
         "toNot": [
-          "^pkg/src/b/index\\.ts(?:/.*)?$"
+          "^pkg/src/b/index\\.ts(?:/.*|\\.[^/]*)?$"
         ]
       }
     ],

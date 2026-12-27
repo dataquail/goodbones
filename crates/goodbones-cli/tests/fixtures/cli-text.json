@@ -101,7 +101,7 @@
           "etc"
         ],
         "status": 0,
-        "stdout": "src/thing.repository.ts\n\n  may import:\n    — src/imports\n        ^src(/.*)?$\n\n  may not import:\n    (nothing beyond the allowlist above)\n\n  lives in: src/layout\n  owes:\n    src/thing.repository-live.ts\n\n  may not name (exports):\n    no-factories — A factory is built at a composition root.\n\n  vocabulary (members):\n    src/*.repository.ts/members-0 — Port method \"{name}\" is not in the vocabulary.\n",
+        "stdout": "src/thing.repository.ts\n\n  may import:\n    — src/imports\n        ^src(?:/.*|\\.[^/]*)?$\n\n  may not import:\n    (nothing beyond the allowlist above)\n\n  lives in: src/layout\n  owes:\n    src/thing.repository-live.ts\n\n  may not name (exports):\n    no-factories — A factory is built at a composition root.\n\n  vocabulary (members):\n    src/*.repository.ts/members-0 — Port method \"{name}\" is not in the vocabulary.\n",
         "stderr": "",
         "wrote": {}
       },
@@ -126,7 +126,7 @@
           "etc"
         ],
         "status": 0,
-        "stdout": "src/thing.view.tsx\n\n  may import:\n    — src/imports\n        ^src(/.*)?$\n\n  may not import:\n    (nothing beyond the allowlist above)\n\n  lives in: src/layout\n\n  may not name (exports):\n    no-factories — A factory is built at a composition root.\n\n  vocabulary (members):\n    src/*.view.tsx/members-0 — `{name}` puts state in the View.\n\n  may export or declare (surface):\n    src/*.view.tsx/surface-0 — A view exports nothing named.\n",
+        "stdout": "src/thing.view.tsx\n\n  may import:\n    — src/imports\n        ^src(?:/.*|\\.[^/]*)?$\n\n  may not import:\n    (nothing beyond the allowlist above)\n\n  lives in: src/layout\n\n  may not name (exports):\n    no-factories — A factory is built at a composition root.\n\n  vocabulary (members):\n    src/*.view.tsx/members-0 — `{name}` puts state in the View.\n\n  may export or declare (surface):\n    src/*.view.tsx/surface-0 — A view exports nothing named.\n",
         "stderr": "",
         "wrote": {}
       },
@@ -276,7 +276,7 @@
           "etc"
         ],
         "status": 0,
-        "stdout": "src/ghost/a.ts\n\n  may import:\n    — src/ghost/imports\n        ^src(/.*)?$\n        ^lib(/.*)?$\n\n  may not import:\n    (nothing beyond the allowlist above)\n\n  lives in: src/ghost/layout\n\n  may not name (exports):\n    no-factories — A factory is built at a composition root.\n",
+        "stdout": "src/ghost/a.ts\n\n  may import:\n    — src/ghost/imports\n        ^src(?:/.*|\\.[^/]*)?$\n        ^lib(?:/.*|\\.[^/]*)?$\n\n  may not import:\n    (nothing beyond the allowlist above)\n\n  lives in: src/ghost/layout\n\n  may not name (exports):\n    no-factories — A factory is built at a composition root.\n",
         "stderr": "",
         "wrote": {}
       },
@@ -290,7 +290,7 @@
           "etc"
         ],
         "status": 0,
-        "stdout": "src/new.ts\n\n  may import:\n    — src/imports\n        ^src(/.*)?$\n\n  may not import:\n    (nothing beyond the allowlist above)\n\n  lives in: src/layout\n\n  may not name (exports):\n    no-factories — A factory is built at a composition root.\n",
+        "stdout": "src/new.ts\n\n  may import:\n    — src/imports\n        ^src(?:/.*|\\.[^/]*)?$\n\n  may not import:\n    (nothing beyond the allowlist above)\n\n  lives in: src/layout\n\n  may not name (exports):\n    no-factories — A factory is built at a composition root.\n",
         "stderr": "",
         "wrote": {}
       },
@@ -500,7 +500,7 @@
           "etc"
         ],
         "status": 1,
-        "stdout": "  lib/a.ts\n      [no-cycles] These files import each other.\n  src/thing.repository.ts\n      [src/*.repository.ts/requires] A port needs its adapter.\n  src/thing.repository.ts\n      [src/*.repository.ts/members-0] Port method \"findOneById\" is not in the vocabulary.\n  src/thing.repository.ts\n      [src/imports] src/ may reach only itself.\n  src/thing.repository.ts\n      [no-factories] A factory is built at a composition root.\n  src/thing.view.tsx\n      [src/*.view.tsx/surface-0] A view exports nothing named.\n  src/thing.view.tsx\n      [src/*.view.tsx/members-0] `useState` puts state in the View.\n\n7 files, 7 violations\n\nconformance is above the ceiling the policy states for itself:\n  residue: 2 files no family reaches, ceiling 0\n  vacant: 1 node or requires entry that selects no file, ceiling 0\n  slack: 1 allowance nothing imports through, ceiling 0\n\n  goodbones conformance    # which files, nodes and allowances\n",
+        "stdout": "  lib/a.ts\n      [no-cycles] These files import each other.\n  src/thing.repository.ts\n      [src/*.repository.ts/requires] A port needs its adapter.\n  src/thing.repository.ts\n      [src/*.repository.ts/members-0] Port method \"findOneById\" is not in the vocabulary.\n  src/thing.repository.ts\n      [src/imports] src/ may reach only itself.\n  src/thing.repository.ts\n      [no-factories] A factory is built at a composition root.\n  src/thing.view.tsx\n      [src/*.view.tsx/surface-0] A view exports nothing named.\n  src/thing.view.tsx\n      [src/*.view.tsx/members-0] `useState` puts state in the View.\n\n7 files, 7 violations\n\nconformance is above the ceiling the policy states for itself:\n  residue: 2 files no family reaches, ceiling 0\n  vacant: 1 node, requires entry or graph pattern that selects no file, ceiling 0\n  slack: 1 allowance nothing imports through, ceiling 0\n\n  goodbones conformance    # which files, nodes and allowances\n",
         "stderr": "\nconformance above ceiling\n",
         "wrote": {}
       },
@@ -655,7 +655,7 @@
           "src"
         ],
         "status": 0,
-        "stdout": "src/a.ts\n\n  may import:\n    — src/imports\n        ^src(/.*)?$\n\n  may not import:\n    (nothing beyond the allowlist above)\n\n  lives in: src/layout\n\n  may not name (exports):\n    no-factories — A factory is built at a composition root.\n",
+        "stdout": "src/a.ts\n\n  may import:\n    — src/imports\n        ^src(?:/.*|\\.[^/]*)?$\n\n  may not import:\n    (nothing beyond the allowlist above)\n\n  lives in: src/layout\n\n  may not name (exports):\n    no-factories — A factory is built at a composition root.\n",
         "stderr": "",
         "wrote": {}
       }

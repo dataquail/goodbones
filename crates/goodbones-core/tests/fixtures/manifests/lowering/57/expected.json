@@ -201,9 +201,9 @@
             "^src/([^/]+)/ports/([^/]+)-repository\\.ts$"
           ],
           "fileNot": [
-            "^src/legacy(/.*)?$",
-            "^src/$1/ports/$1_repository\\.ts(?:/.*)?$",
-            "^src/[^/]*/ports/$2_x_$2[^/]*(?:/.*)?$"
+            "^src/legacy(?:/.*|\\.[^/]*)?$",
+            "^src/$1/ports/$1_repository\\.ts(?:/.*|\\.[^/]*)?$",
+            "^src/[^/]*/ports/$2_x_$2[^/]*(?:/.*|\\.[^/]*)?$"
           ],
           "requires": [
             "src/adapters/{module}/{port}/live.ts",

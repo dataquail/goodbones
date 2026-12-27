@@ -296,6 +296,35 @@ pub fn capture_named(inside: &str) -> Option<String> {
     }
 }
 
+/// The glob with each brace that is no `{capture}` in a class, where it is a character.
+fn with_stray_braces_escaped(glob: &str) -> String {
+    let mut out = String::new();
+    for token in tokens(glob) {
+        match token {
+            Token::Literal(one @ ('{' | '}')) => {
+                out.push('[');
+                out.push(one);
+                out.push(']');
+            }
+            Token::Literal(one) => out.push(one),
+            Token::Class(class) => out.push_str(&class),
+            Token::Capture(name, filter) => {
+                out.push('{');
+                out.push_str(&name);
+                if let Some(filter) = filter {
+                    out.push('|');
+                    out.push_str(&filter);
+                }
+                out.push('}');
+            }
+            Token::DoubleStar => out.push_str("**"),
+            Token::Star => out.push('*'),
+            Token::Question => out.push('?'),
+        }
+    }
+    out
+}
+
 /// Refuses a glob with a brace that is no `{capture}`.
 pub fn no_stray_brace(glob: &str, filters: Filters<'_>) -> Result<(), GlobError> {
     let is_stray = tokens(glob)
@@ -305,8 +334,9 @@ pub fn no_stray_brace(glob: &str, filters: Filters<'_>) -> Result<(), GlobError>
         return Ok(());
     }
     Err(GlobError(format!(
-        "pattern \"{glob}\" {} For a brace as it is, write `[{{]` and `[}}]`.",
-        brace_refused(glob, filters)
+        "pattern \"{glob}\" {} For a brace of the name itself, write \"{}\".",
+        brace_refused(glob, filters),
+        with_stray_braces_escaped(glob)
     )))
 }
 
@@ -464,46 +494,62 @@ fn compile_glob(
     })
 }
 
-/// Expands the first alias the glob is, or starts with.
+/// Expands the first alias the glob is, or starts with. One that stands for the root leaves no `/`
+/// where the path begins.
 pub fn expand_aliases(glob: &str, aliases: &IndexMap<String, String>) -> String {
-    for (alias, target) in aliases {
-        if glob == alias {
-            return target.clone();
-        }
-        if let Some(rest) = glob.strip_prefix(alias.as_str())
-            && rest.starts_with('/')
-        {
-            return format!("{target}{rest}");
-        }
+    match aliased(glob, aliases) {
+        None => glob.to_owned(),
+        Some(("", rest)) => rest.strip_prefix('/').unwrap_or(rest).to_owned(),
+        Some((target, rest)) => format!("{target}{rest}"),
     }
-    glob.to_owned()
+}
+
+/// The glob with its alias expanded as text, so that one for the root leaves a `/` at its beginning.
+/// The hashes in the ledgers of 0.4.0 are of this form.
+pub fn expand_aliases_as_text(glob: &str, aliases: &IndexMap<String, String>) -> String {
+    aliased(glob, aliases).map_or_else(
+        || glob.to_owned(),
+        |(target, rest)| format!("{target}{rest}"),
+    )
+}
+
+/// What the first alias that the glob is, or starts with, stands for, and what follows it.
+fn aliased<'a>(glob: &'a str, aliases: &'a IndexMap<String, String>) -> Option<(&'a str, &'a str)> {
+    aliases.iter().find_map(|(alias, target)| {
+        let rest = glob.strip_prefix(alias.as_str())?;
+        (rest.is_empty() || rest.starts_with('/')).then_some((target.as_str(), rest))
+    })
 }
 
 pub fn anchored(source: &str) -> String {
     format!("^{source}$")
 }
 
-/// A pattern of how a path begins, held to whole paths: the one it names, or the folder and what is
-/// beneath it. With a `/` at its end it is a folder, and takes only what is beneath. One that is about
-/// every path stays as it is.
+/// A pattern of how a path begins, held to whole names: the path itself, what is beneath it, and a
+/// file of that name with any extension, which is how a module is written beside its folder. With a
+/// `/` at its end it is a folder, and takes only what is beneath. The scheme of a builtin (`node:`)
+/// takes every name in it, and one that ends in `**` takes the rest already.
 pub fn ended(prefix: &str) -> String {
-    if matches!(prefix, "^" | "^.*") {
-        prefix.to_owned()
-    } else if prefix.ends_with('/') {
-        format!("{prefix}.*$")
-    } else if prefix.ends_with("/.*)?") {
-        format!("{prefix}$")
-    } else {
-        format!("{prefix}(?:/.*)?$")
+    if prefix == "^" || prefix.ends_with(".*") {
+        return prefix.to_owned();
     }
+    if prefix.ends_with(['/', ':']) {
+        return format!("{prefix}.*$");
+    }
+    let named = prefix
+        .strip_suffix("(?:/.*)?")
+        .or_else(|| prefix.strip_suffix("(/.*)?"))
+        .unwrap_or(prefix);
+    format!("{named}(?:/.*|\\.[^/]*)?$")
 }
 
-/// A pattern of how a path begins, that stops where the name of a folder or a file does.
+/// A pattern of how a path begins, that stops where a name does: at the end of a folder's, and at an
+/// extension of a file's.
 pub fn parted(prefix: &str) -> String {
     if prefix.ends_with('/') || prefix == "^" {
         prefix.to_owned()
     } else {
-        format!("{prefix}(?=/|$)")
+        format!("{prefix}(?=/|\\.[^/]*$|$)")
     }
 }
 
@@ -519,8 +565,8 @@ pub fn prefixed(source: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::{
-        CaptureIndex, GlobOptions, excepting, fill, glob_to_regex_source, literal_glob,
-        referring_source,
+        CaptureIndex, GlobOptions, excepting, expand_aliases, expand_aliases_as_text, fill,
+        glob_to_regex_source, literal_glob, referring_source,
     };
     use crate::kernel::js_regex::JsRegex;
     use crate::modules::manifest::domain::filters::Filters;
@@ -578,15 +624,35 @@ mod tests {
         for (glob, taken, not) in [
             (
                 "src/gen",
-                vec!["src/gen", "src/gen/a.ts"],
-                vec!["src/gen.ts", "src/generated.ts"],
+                vec!["src/gen", "src/gen/a.ts", "src/gen.ts", "src/gen.test.ts"],
+                vec!["src/generated.ts", "src/gen.old/a.ts", "src/generated/a.ts"],
+            ),
+            ("src/a.ts", vec!["src/a.ts"], vec!["src/a.tsx", "src/a"]),
+            (
+                "node:",
+                vec!["node:fs", "node:fs/promises"],
+                vec!["src/node"],
+            ),
+            (
+                "node:**",
+                vec!["node:fs", "node:fs/promises"],
+                vec!["src/a"],
+            ),
+            (
+                "node:fs",
+                vec!["node:fs", "node:fs/promises"],
+                vec!["node:fsx"],
             ),
             (
                 "src/gen/",
                 vec!["src/gen/a.ts"],
-                vec!["src/gen", "src/generated.ts"],
+                vec!["src/gen", "src/gen.ts", "src/generated.ts"],
             ),
-            ("src/gen/**", vec!["src/gen/a.ts"], vec!["src/generated.ts"]),
+            (
+                "src/gen/**",
+                vec!["src/gen/a.ts", "src/gen.ts"],
+                vec!["src/generated.ts", "src/gen.old/a.ts"],
+            ),
             ("src/*", vec!["src/a.ts", "src/a/b.ts"], vec!["src"]),
             (
                 "src/*/",
@@ -617,6 +683,22 @@ mod tests {
     }
 
     #[test]
+    fn an_alias_for_the_root_leaves_no_slash_where_a_path_begins() {
+        let aliases = [("~", ""), ("@", "src")].map(|(one, to)| (one.to_owned(), to.to_owned()));
+        let aliases = aliases.into_iter().collect();
+        for (glob, expanded, text) in [
+            ("~/**", "**", "/**"),
+            ("~/lib/**", "lib/**", "/lib/**"),
+            ("~", "", ""),
+            ("@/a", "src/a", "src/a"),
+            ("~x/a", "~x/a", "~x/a"),
+        ] {
+            assert_eq!(expand_aliases(glob, &aliases), expanded, "{glob}");
+            assert_eq!(expand_aliases_as_text(glob, &aliases), text, "{glob}");
+        }
+    }
+
+    #[test]
     fn a_brace_that_is_no_capture_is_refused_with_what_was_meant() {
         let declared: CaptureIndex = std::iter::once(("m".to_owned(), 1)).collect();
         for (glob, hint) in [
@@ -634,6 +716,12 @@ mod tests {
             let error = referring_source(glob, &declared, Filters::default()).unwrap_err();
             assert!(error.0.contains(hint), "{glob}: {error}");
         }
+        let error = referring_source("r/{-$l}/{m|snake}*", &declared, Filters::default());
+        let error = error.unwrap_err().0;
+        assert!(
+            error.ends_with("write \"r/[{]-$l[}]/{m|snake}*\"."),
+            "{error}"
+        );
         assert_eq!(
             referring_source("[{]{m}[}]", &declared, Filters::default()).unwrap(),
             "[{]$1[}]"

@@ -20,7 +20,9 @@ use goodbones_core::modules::policy::domain::members::compile_member_rules;
 use goodbones_core::modules::policy::domain::structure::compile_structure;
 use goodbones_core::modules::policy::domain::structure::{owes, required_siblings_of};
 use goodbones_core::modules::policy::domain::surface::compile_surface_rules;
-use goodbones_core::modules::policy::load::{CompiledRules, LoadedPolicy, kind_refusal_sentence};
+use goodbones_core::modules::policy::load::{
+    CompiledRules, LoadedPolicy, RulesOf, kind_refusal_sentence, misnamed_targets,
+};
 use goodbones_core::ports::FileSystem;
 use indexmap::IndexMap;
 
@@ -141,6 +143,10 @@ pub(crate) fn end_state_violations(
     if !lowered.refusals.is_empty() {
         return Err(refused(lowered.refusals.join("\n")));
     }
+    let misnamed = misnamed_targets(&lowered.imports, &policy.resolver);
+    if !misnamed.is_empty() {
+        return Err(refused(misnamed.join("\n")));
+    }
     let imports =
         compile_import_rules(&lowered.imports).map_err(|error| refused(error.to_string()))?;
     let exports =
@@ -160,6 +166,7 @@ pub(crate) fn end_state_violations(
             surface: &surface,
         },
         &sector.files,
+        RulesOf::EndState,
     );
     if !unsaid.is_empty() {
         return Err(refused(kind_refusal_sentence(&unsaid)));

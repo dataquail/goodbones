@@ -16,6 +16,11 @@ pub(crate) struct SiteBinding {
     pub kind: BindingKind,
     /// Empty for a form that binds no name.
     pub local: String,
+    /// As a `Binding` has the two.
+    pub path: Option<String>,
+    pub glob: bool,
+    /// `mod x;`, which takes nothing of the module.
+    pub declares: bool,
     pub span: Span,
 }
 
@@ -48,6 +53,7 @@ pub(crate) struct Sites {
     pub export_sites: Vec<Placed<ExportSite>>,
     pub sites: Vec<Placed<Site>>,
     pub items: Vec<Placed<ItemSite>>,
+    pub reads_paths: bool,
 }
 
 /// What a language pack offers this host: the facts of a file with their positions. A file of a

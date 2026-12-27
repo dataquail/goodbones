@@ -73,6 +73,10 @@ that holds `crate::domain`. It then resolves by its first segment:
 | another crate                                | `external` | its Cargo package name, in `external` |
 | `std`, `core`, `alloc`, `proc_macro`, `test` | `builtin`  | its name, in `allow`: `allow: [std]`  |
 
+To refuse a part of a crate and not all of it, name it below its target:
+`{ builtin: [std], symbols: ["fs::**"] }` in
+[`imports.deny`](/goodbones/architecture-rules/manifest/imports/#names-of-a-target).
+
 ## Declarations
 
 `members` and `surface` rules use the same `declares` words in every language. In Rust they mean:
@@ -124,7 +128,9 @@ reads these:
 - **`async`** is that of a function, a block or a closure, and not one among the tokens of a macro.
 - **An attribute** goes by its path without a leading `::`: `tracing::instrument`, and `doc` for a doc
   comment. `cfg_attr(unix, derive(Debug))` is `cfg_attr` and `derive`, and `unsafe(no_mangle)` is `unsafe`
-  and `no_mangle`. One among the tokens of a macro is read too. A name that a `use` renames is as written.
+  and `no_mangle`. One among the tokens of a macro is read too, but in the
+  pattern of a `macro_rules!`. A macro with a language of its own may write `#[id]` and mean no attribute, and
+  it is read as one. What `cfg_attr(false, …)` holds is not read, since it never applies. A name that a `use` renames is as written.
 
 Those under `#[cfg(test)]`, and what `cfg_attr(test, …)` applies, are for a rule with `tests: true`.
 Among the tokens of a `macro_rules!`, and of a macro whose arguments are no expressions, a `#[cfg(test)]` is
@@ -136,7 +142,9 @@ A `members` rule with [`subject: cfg`](/goodbones/architecture-rules/manifest/me
 reads the predicates of `#[cfg(…)]`, `#[cfg_attr(…)]`, `cfg!(…)` and `cfg_select! { … }`, wherever they are
 written: on any item, statement, field or parameter, in the body of a `macro_rules!`, and in the arguments
 of a macro or an attribute, as in `#[doc(cfg(unix))]`. `r#unix` is `unix`. Among the tokens of a macro,
-`cfg(debug)` outside an attribute is a call of a function, and no predicate.
+`cfg(debug)` outside an attribute is read as a call of a function. So the `unix` of `gate!(cfg(unix))` is not
+seen, even where the macro makes an attribute of it, though a `target_…` name there is. `cfg_attr(…)` is read
+anywhere.
 
 A `target_…` name that rustc has, such as `target_arch`, is looked for in the arguments of a macro or an attribute
 without a `cfg` around it too. Elsewhere it is a name like any other, and in a string or a comment
@@ -161,6 +169,11 @@ rule judges it:
   only an edition before 2021 accepts, such as `Box<Fn()>` without its `dyn`, may be one. The
   modules and targets outside the roots you check are read too, such as `benches/`; a scope of `^src/`
   leaves them out.
+
+The public modules of `std`, `core` and `alloc` are known by a table made from the documentation of Rust
+1.100.1, so after `use std::time;` the path `time::Instant::now` is one of `std`. After a `use` of a module
+that a later Rust adds, a path that begins with it is not read, or is taken for a crate of that name; the
+`use` itself is judged.
 
 A file that no `mod` reaches is listed too, but it is judged, at the module path its place in the
 folders gives it.

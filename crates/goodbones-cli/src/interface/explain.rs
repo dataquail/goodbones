@@ -31,7 +31,7 @@ fn section(out: &mut Vec<String>, title: &str, body: Vec<String>) {
 fn strictness_line(one: &Strictness) -> String {
     let said = |rule: &Named, what: &str| {
         format!(
-            "  is judged whatever its ending, unless a .gitignore names it: {what}  [{}] {}",
+            "  is in a strict folder: {what}  [{}] {}",
             rule.name,
             first_sentence(&rule.message)
         )
@@ -40,6 +40,26 @@ fn strictness_line(one: &Strictness) -> String {
         Strictness::Admitted(rule) => said(rule, "a key names it"),
         Strictness::Refused(rule) => said(rule, "no key names it"),
         Strictness::Stray(rule) => said(rule, "no key names its folder"),
+        Strictness::Unentered {
+            folder,
+            rule,
+            allowed: true,
+        } => said(
+            rule,
+            &format!("no walk enters {folder}, which a key allows"),
+        ),
+        Strictness::Unentered {
+            folder,
+            rule,
+            allowed: false,
+        } => said(
+            rule,
+            &format!("no walk enters {folder}, which is one finding if git keeps a file in it"),
+        ),
+        Strictness::Ignored(rule) => said(
+            rule,
+            "a .gitignore names it, and it is no source, so it is not judged",
+        ),
         Strictness::TakenOut { strict, key } => format!(
             "  is judged only as source: \"{key}\" takes the folder out of {strict}, which is strict"
         ),

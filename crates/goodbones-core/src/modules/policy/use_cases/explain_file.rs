@@ -3,8 +3,11 @@
 
 use crate::kernel::js_regex::JsRegex;
 use crate::kernel::paths;
+use crate::kernel::walked::Standing;
 use crate::modules::policy::domain::exports::export_rules_selecting;
-use crate::modules::policy::domain::imports::{CompiledImportRule, rules_selecting};
+use crate::modules::policy::domain::imports::{
+    CompiledImportRule, is_allowlist, is_prohibition, rules_selecting,
+};
 use crate::modules::policy::domain::members::member_rules_selecting;
 use crate::modules::policy::domain::structure::{
     CompiledStructure, FileKind, keys_of, owes, required_siblings_of,
@@ -46,6 +49,14 @@ pub enum Strictness {
     Refused(Named),
     /// It is the nearest folder above with a rule: no key names the file's own folder.
     Stray(Named),
+    /// It is in `folder`, which no walk enters: one finding of the rule, unless a key allows it.
+    Unentered {
+        folder: String,
+        rule: Named,
+        allowed: bool,
+    },
+    /// A `.gitignore` names it, and it is no source, so the rule never judges it.
+    Ignored(Named),
     /// The folder would be one of its own, and `key` takes it for itself.
     TakenOut { strict: String, key: String },
 }
@@ -145,9 +156,38 @@ fn owed_by(structure: &CompiledStructure, file: &str) -> Vec<Owed> {
     out
 }
 
-fn strictness_of(policy: &LoadedPolicy<'_>, file: &str) -> Option<Strictness> {
+/// What the walks of `check` make of a file.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Whereabouts {
+    /// What the walk for strict folders does.
+    pub standing: Standing,
+    /// Whether the walk for source takes it in, which it does though git ignores it.
+    pub is_source: bool,
+}
+
+fn strictness_of(policy: &LoadedPolicy<'_>, found: &Whereabouts, file: &str) -> Option<Strictness> {
     let structure = &policy.structure;
-    let placed = structure.placed(file, FileKind::Other);
+    let kind = if found.is_source {
+        FileKind::Source
+    } else {
+        match &found.standing {
+            Standing::Entry(entry) if entry.unentered => {
+                let placed = structure.placed_entry(entry)?;
+                return Some(Strictness::Unentered {
+                    folder: entry.path.clone(),
+                    rule: named(placed.rule, placed.message),
+                    allowed: placed.admitted,
+                });
+            }
+            Standing::Entry(_) => FileKind::Other,
+            Standing::Ignored => {
+                let placed = structure.placed(file, FileKind::Other);
+                return placed.map(|one| Strictness::Ignored(named(one.rule, one.message)));
+            }
+            Standing::Outside => return None,
+        }
+    };
+    let placed = structure.placed(file, kind);
     if let Some(placed) = placed.filter(|one| one.strict) {
         let rule = named(placed.rule, placed.message);
         return Some(if placed.stray {
@@ -206,20 +246,19 @@ fn externals_of(policy: &LoadedPolicy<'_>, rule: &CompiledImportRule) -> Vec<Str
     out
 }
 
-/// `walked` are the files that may ask something of this one.
+/// `walked` are the files that may ask something of this one, and `found` is where the walks have it.
 pub fn explain_file_use_case(
     policy: &LoadedPolicy<'_>,
     walked: &[String],
+    found: &Whereabouts,
     file: &str,
 ) -> Explanation {
     let relative = paths::relative(&policy.repo_root, &paths::resolve(&policy.repo_root, file));
     let selected = rules_selecting(&policy.import_rules, &relative);
 
-    // An allowlist names no `to`: it fires when the target matches none of its patterns. A
-    // prohibition names one.
     let allowlists = selected
         .iter()
-        .filter(|(rule, _)| rule.to.is_empty() && !rule.to_not.is_empty())
+        .filter(|(rule, _)| is_allowlist(rule))
         .map(|(rule, _)| Allowlist {
             name: rule.name.clone(),
             patterns: rule
@@ -232,7 +271,7 @@ pub fn explain_file_use_case(
         .collect();
     let prohibitions = selected
         .iter()
-        .filter(|(rule, _)| !rule.to.is_empty())
+        .filter(|(rule, _)| is_prohibition(rule))
         .map(|(rule, _)| named(&rule.name, &rule.message));
 
     let structure = &policy.structure;
@@ -309,7 +348,7 @@ pub fn explain_file_use_case(
     let unread = policy.why_unread(&relative);
 
     Explanation {
-        strictness: strictness_of(policy, &relative),
+        strictness: strictness_of(policy, found, &relative),
         file: relative,
         unread,
         allowlists,

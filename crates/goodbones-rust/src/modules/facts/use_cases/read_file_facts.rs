@@ -38,7 +38,7 @@ use crate::syntax::{
     Verbatim, applied, expr_attrs, has_path_attribute, is_cfg_test, is_macro_exported, item_attrs,
     name_of,
 };
-use crate::words::{Applies, MatchesBody, async_among, attributes_among, unsafe_among};
+use crate::words::{Applies, MatchesBody, async_among, attributes_among, expansions, unsafe_among};
 
 /// A crate-absolute path: the crate it starts at and the segments after the crate root.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -84,8 +84,33 @@ enum Split {
     Missing(String),
     At {
         specifier: String,
+        /// The inline modules at the end of the specifier, which the file it resolves to holds.
+        inline: Vec<String>,
         rest: Vec<String>,
     },
+}
+
+/// What stands before the next path visited, of a path that starts at a type: `<u8>::method`.
+enum Before {
+    Nothing,
+    /// A type that is no path. What follows is a name of it, and no path of its own.
+    Type,
+    /// The path that the type is, which what follows is below.
+    Path(Path),
+}
+
+/// The path that a type is, where it is nothing more.
+#[expect(
+    clippy::wildcard_enum_match_arm,
+    reason = "syn's syntax tree is `#[non_exhaustive]`: only the kinds that carry a fact are named"
+)]
+fn path_of_type(of: &Type) -> Option<&Path> {
+    match of {
+        Type::Path(one) if one.qself.is_none() => Some(&one.path),
+        Type::Paren(one) => path_of_type(&one.elem),
+        Type::Group(one) => path_of_type(&one.elem),
+        _ => None,
+    }
 }
 
 /// How deep alias expansion may go before a name is taken to be unattributable.
@@ -126,9 +151,7 @@ struct Reader<'c, 'i> {
     generics: Vec<Vec<String>>,
     /// What each type this file declares is declared as, for an `impl` block's members.
     declared: HashMap<String, DeclarationKind>,
-    /// The next path visited is what follows a bare `<Type>`, as `::method` in `<u8>::method`: a
-    /// name of the type, not a path of its own.
-    after_bare_type: bool,
+    before: Before,
     /// What is visited is under a `#[cfg(test)]`: only its names are read, into `sites`.
     in_test: bool,
     /// What is visited is in the arguments of a macro, whose `unsafe`s are read as tokens.
@@ -305,6 +328,7 @@ impl Reader<'_, '_> {
         }
         let scopes = (0..=from.min(self.current())).rev();
         let mut opaque = false;
+        let mut doubtful = false;
         for at in scopes.clone() {
             let Some(scope) = self.scopes.get(at) else {
                 continue;
@@ -320,6 +344,16 @@ impl Reader<'_, '_> {
                 }
             }
             if scope.types.contains_key(first) && !scope.modules.contains_key(first) {
+                // What a module written in this file holds may be a `use`.
+                let mut path = self.module_at(at);
+                path.push(first.clone());
+                if !rest.is_empty() && self.is_inline(&path) {
+                    path.extend(rest.iter().cloned());
+                    return vec![Class::Edge(Absolute {
+                        krate: CrateRef::Own,
+                        path,
+                    })];
+                }
                 return vec![Class::Internal];
             }
             // A value is what a path of one segment may name, beside a crate of the same name.
@@ -341,13 +375,20 @@ impl Reader<'_, '_> {
             {
                 return classes;
             }
+            doubtful |= globs == Globs::First && self.is_globbed_here(first, at, excluded);
             if scope.module.is_some() {
                 break;
             }
         }
         let crates = self.cx.prelude(first);
         if !crates.is_empty() {
-            return edges_into(crates, rest);
+            let mut classes = edges_into(crates, rest);
+            if doubtful {
+                classes.push(Class::Limit(format!(
+                    "`{written}` starts with `{first}`, which is either the crate `{first}` or the name that a `use` of this file binds and a glob brings in: the pack cannot see whether the `use` binds a type or module"
+                )));
+            }
+            return classes;
         }
         if globs == Globs::Last {
             for at in scopes {
@@ -394,7 +435,13 @@ impl Reader<'_, '_> {
                     .cx
                     .index
                     .glob_supplies(&viewer, &of.krate, &of.path, first);
-                kind == NameKind::Type || kind == NameKind::Crate && !declared
+                match kind {
+                    NameKind::Type => true,
+                    NameKind::Crate => !declared,
+                    // A `use` of this file binds it, whatever it is.
+                    NameKind::Unknown => !declared && self.binds_here(&viewer, of, first),
+                    NameKind::Absent | NameKind::Value => false,
+                }
             })
         }));
         let modules: Vec<(CrateRef, usize)> = supplying
@@ -406,11 +453,132 @@ impl Reader<'_, '_> {
         for class in &mut classes {
             if let Class::Edge(of) = class
                 && modules.contains(&(of.krate.clone(), self.depth_of(of)))
+                && !self.is_inside(of)
             {
                 *class = Class::Internal;
             }
         }
         (!classes.is_empty()).then_some(classes)
+    }
+
+    fn is_inline(&self, path: &[String]) -> bool {
+        self.cx.tree().is_some_and(|tree| {
+            let (nodes, taken) = tree.variants(path);
+            let mut nodes = nodes.iter().filter_map(|id| tree.node(*id));
+            taken == path.len() && nodes.any(|one| one.kind == ModKind::Inline)
+        })
+    }
+
+    fn is_inside(&self, of: &Absolute) -> bool {
+        matches!(self.split(of), Some(Split::Inside))
+    }
+
+    /// Whether a `use` of this very file binds the name in the module a glob is over.
+    fn binds_here(&self, viewer: &Viewer, of: &Absolute, name: &str) -> bool {
+        let index = self.cx.index;
+        index.binds_in_file(viewer, (&of.krate, &of.path), name, self.cx.file)
+    }
+
+    /// Whether a glob of the scope `at` brings in a name that a `use` of this file binds.
+    fn is_globbed_here(&self, name: &str, at: usize, excluded: &[(usize, String)]) -> bool {
+        let Some(viewer) = self.viewer(at) else {
+            return false;
+        };
+        let globs = self.scopes.get(at).map_or_default(|one| &one.globs[..]);
+        globs.iter().any(|glob| {
+            let over = self.globbed(glob, at, excluded);
+            over.iter().any(|of| self.binds_here(&viewer, of, name))
+        })
+    }
+
+    /// The scopes of the modules of this file that a path into it goes down to, each with how many
+    /// segments that takes: one for each variant that a `cfg` picks between.
+    fn scopes_inside(&self, of: &Absolute) -> Vec<(Scope, usize)> {
+        // A module in a body is in no tree.
+        let open = self.scopes.iter().filter_map(|one| {
+            let module = one.module.as_ref()?;
+            of.path.starts_with(module).then_some((one, module.len()))
+        });
+        let open = open.max_by_key(|(_, taken)| *taken);
+        let (nodes, taken) = self
+            .cx
+            .tree()
+            .map_or_default(|tree| tree.variants(&of.path));
+        if let Some((scope, depth)) = open
+            && (depth >= taken || nodes.is_empty())
+        {
+            return vec![(scope.clone(), depth)];
+        }
+        let nodes = nodes
+            .iter()
+            .filter_map(|node| self.cx.tree()?.node(*node))
+            .filter(|node| node.file == self.cx.file);
+        nodes
+            .map(|node| {
+                let mut scope = Scope::clone(&node.names);
+                scope.module = Some(of.path.get(..taken).unwrap_or_default().to_vec());
+                (scope, taken)
+            })
+            .collect()
+    }
+
+    /// Where a path into this very file leads when a `use` of the file binds the name it lands on:
+    /// what that `use` names is all that a rule can be asked about.
+    fn behind(&mut self, of: &Absolute, steps: usize) -> Vec<Class> {
+        let mut out = Vec::new();
+        for (scope, taken) in self.scopes_inside(of) {
+            let below = of.path.get(taken..).unwrap_or_default();
+            let Some((first, rest)) = below.split_first() else {
+                continue;
+            };
+            let bindings = scope.uses.get(first).cloned();
+            let is_declared = scope.types.contains_key(first)
+                || scope.modules.contains_key(first)
+                || rest.is_empty() && scope.values.contains(first);
+            self.scopes.push(scope);
+            let at = self.current();
+            let classes = match bindings {
+                Some(bindings) => {
+                    let seen = [(at, first.clone())];
+                    // Only a type or a module can start a longer path.
+                    let starting = bindings.iter().filter(|one| {
+                        rest.is_empty()
+                            || self.alias_kind(one, at, &seen, Globs::Last) != NameKind::Value
+                    });
+                    self.expanded(&variants(starting), rest, at, &seen, Globs::Last)
+                }
+                None if is_declared => Vec::new(),
+                None => self.through_globs(below, at, &[]).unwrap_or_default(),
+            };
+            self.scopes.pop();
+            for class in self.followed(classes, steps + 1) {
+                if !out.contains(&class) {
+                    out.push(class);
+                }
+            }
+        }
+        out
+    }
+
+    /// Each path that stays in this file, as what it is through the `use` it lands on.
+    fn followed(&mut self, classes: Vec<Class>, steps: usize) -> Vec<Class> {
+        let mut out = Vec::new();
+        for class in classes {
+            match class {
+                Class::Edge(of) if self.is_inside(&of) => {
+                    if steps > MAX_EXPANSION {
+                        out.push(Class::Limit(format!(
+                            "`{}` is a `use` of this file that leads through too many others",
+                            of.path.join("::")
+                        )));
+                    } else {
+                        out.extend(self.behind(&of, steps));
+                    }
+                }
+                Class::Edge(_) | Class::Internal | Class::Limit(_) => out.push(class),
+            }
+        }
+        out
     }
 
     /// What a glob in the scope `at` is over.
@@ -603,11 +771,18 @@ impl Reader<'_, '_> {
         }
         let module = absolute.path.get(..taken).unwrap_or_default();
         let rest = absolute.path.get(taken..).unwrap_or_default().to_vec();
+        let depth = tree.map_or(0, |tree| tree.inline_depth(node));
+        let inline = module.get(module.len().saturating_sub(depth)..);
+        let inline = inline.unwrap_or_default().to_vec();
         let specifier = std::iter::once(head)
             .chain(module.iter().cloned())
             .collect::<Vec<_>>()
             .join("::");
-        Some(Split::At { specifier, rest })
+        Some(Split::At {
+            specifier,
+            inline,
+            rest,
+        })
     }
 
     /// Records the edge a classified path makes. `bound` is the name a `use` leaf binds, set
@@ -621,7 +796,7 @@ impl Reader<'_, '_> {
         position: Position,
     ) {
         let mut reasons: Vec<String> = Vec::new();
-        for class in classes {
+        for class in self.followed(classes, 0) {
             let absolute = match class {
                 Class::Internal => continue,
                 Class::Limit(reason) => {
@@ -636,7 +811,13 @@ impl Reader<'_, '_> {
                     "`{}` goes through `mod {module};`, which has no file",
                     written.join("::")
                 )),
-                Some(Split::At { specifier, rest }) => {
+                Some(Split::At {
+                    specifier,
+                    inline,
+                    rest,
+                }) => {
+                    let whole: Vec<String> = inline.iter().chain(&rest).cloned().collect();
+                    let path = Some(whole.join("::"));
                     let binding = match rest.first() {
                         None => Binding {
                             symbol: "*".to_owned(),
@@ -646,6 +827,9 @@ impl Reader<'_, '_> {
                             } else {
                                 bound.map(ToOwned::to_owned)
                             },
+                            path: path.filter(|_| !whole.is_empty()),
+                            glob,
+                            declares: false,
                         },
                         Some(symbol) => Binding {
                             symbol: symbol.clone(),
@@ -655,6 +839,9 @@ impl Reader<'_, '_> {
                             } else {
                                 bound.map(ToOwned::to_owned)
                             },
+                            path: path.filter(|_| whole.len() > 1),
+                            glob,
+                            declares: false,
                         },
                     };
                     let edge = ReadEdge {
@@ -971,6 +1158,9 @@ impl Reader<'_, '_> {
                 symbol: "*".to_owned(),
                 kind: BindingKind::Namespace,
                 local: Some(name),
+                path: None,
+                glob: false,
+                declares: true,
             }),
             position,
         });
@@ -1151,8 +1341,10 @@ impl<'ast> Visit<'ast> for Reader<'_, '_> {
                 self.attribute(attr);
             }
             self.unsafe_tokens(&item.mac.tokens, Some(SiteKind::Macro));
-            self.attribute_tokens(&item.mac.tokens);
-            self.predicates(cfgs::among(&item.mac.tokens, true));
+            for body in expansions(&item.mac.tokens) {
+                self.attribute_tokens(&body);
+            }
+            self.predicates(cfgs::in_rules(&item.mac.tokens));
             let position = self.position_of(syn::spanned::Spanned::span(&item.mac.path));
             self.limit(
                 format!(
@@ -1478,7 +1670,7 @@ impl<'ast> Visit<'ast> for Reader<'_, '_> {
         let read = |me: &mut Self| {
             me.unsafe_tokens(tokens, None);
             me.attribute_tokens(tokens);
-            me.predicates(cfgs::among(tokens, false));
+            me.predicates(cfgs::in_code(tokens));
             let mut found = Vec::new();
             async_among(tokens, &mut found);
             for (span, kind) in found {
@@ -1513,12 +1705,20 @@ impl<'ast> Visit<'ast> for Reader<'_, '_> {
     /// starts with the trait or, when there is none, with a name of the type's own.
     fn visit_qself(&mut self, qself: &'ast syn::QSelf) {
         visit::visit_qself(self, qself);
-        self.after_bare_type = qself.position == 0;
+        if qself.position == 0 {
+            self.before =
+                path_of_type(&qself.ty).map_or(Before::Type, |of| Before::Path(of.clone()));
+        }
     }
 
     fn visit_path(&mut self, path: &'ast Path) {
-        if !std::mem::take(&mut self.after_bare_type) {
-            self.read_path(path);
+        match std::mem::replace(&mut self.before, Before::Nothing) {
+            Before::Nothing => self.read_path(path),
+            Before::Type => {}
+            Before::Path(mut whole) => {
+                whole.segments.extend(path.segments.iter().cloned());
+                self.read_path(&whole);
+            }
         }
         visit::visit_path(self, path);
     }
@@ -1777,7 +1977,7 @@ pub fn read_file_facts_use_case(index: &WorkspaceIndex, file: &str, text: &str) 
         scopes: vec![scope_of(parsed.items.iter(), Some(module), &lines)],
         generics: Vec::new(),
         declared,
-        after_bare_type: false,
+        before: Before::Nothing,
         in_test: false,
         in_macro: false,
         out,

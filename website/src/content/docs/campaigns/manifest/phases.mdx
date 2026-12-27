@@ -151,6 +151,10 @@ endState:
 - `{ sector, via }` allows imports from another sector (`*` for any) through its `via` folder.
 - An end state needs sectors with one root: use a `glob`, `file` or `nx` perimeter. The loader
   refuses one over a `marker` perimeter, whose sectors may have several roots.
+- A rule that names a kind its files cannot have is refused, as in `tree`, since it could never report and
+  its phase would read as reached: `kinds: [default]` over Rust, for one. The files are those of the sector
+  that the rule selects, or where there are none, what its folder would be read as. Drop the kind, or narrow
+  the rule to files of a language that has it.
 - `layout: strict` is [refused here](https://github.com/dataquail/goodbones/issues/385): a campaign sees only
   the files of its own walk. `closed`, the default, judges the source.
 - In the `paths` of a [`requires`](/goodbones/architecture-rules/manifest/structure/#as-an-entry) entry,

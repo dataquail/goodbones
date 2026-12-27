@@ -9,7 +9,9 @@ use crate::modules::manifest::domain::glob::{
 };
 use crate::modules::manifest::domain::manifest::{Globs, NamingRule, SurfaceConvention};
 use crate::modules::manifest::domain::pattern::{Captures, substitute};
-use crate::modules::manifest::domain::probe::path_selected;
+use crate::modules::manifest::domain::probe::{name_filled, path_selected};
+
+const ADDED: &str = "ZzProbe";
 
 /// A name after a glob: a character class stands for its first character, and `*`s go.
 fn name_built_on(glob: &str) -> String {
@@ -41,7 +43,7 @@ fn name_built_on(glob: &str) -> String {
         out.push(one);
         at += 1;
     }
-    format!("{}ZzProbe", out.replace('*', ""))
+    format!("{}{ADDED}", out.replace('*', ""))
 }
 
 /// What the captures of a node hold in the path of its probe.
@@ -100,7 +102,27 @@ impl<'f> ProbeValues<'f> {
         }
         // A class that does not compile fills nothing, and is refused where its rule is compiled.
         let filled = path_selected(&glob, 0, None).ok().flatten();
-        Ok(filled.unwrap_or(built))
+        if let Some(filled) = filled {
+            return Ok(filled);
+        }
+        // A class of nothing but what is beyond ASCII, which is tried with none of it.
+        let bare = built.strip_suffix(ADDED).unwrap_or(&built);
+        Ok(if self.selects(&glob, bare)? {
+            bare.to_owned()
+        } else {
+            built
+        })
+    }
+
+    /// A name after a glob, as [`name_filled`] makes one. A class that does not compile fills
+    /// nothing, and is refused where its rule is compiled.
+    pub(crate) fn name_of(&self, glob: &str, may_be: &dyn Fn(char) -> bool) -> (String, bool) {
+        name_filled(&self.fill(glob), may_be).unwrap_or_default()
+    }
+
+    /// Whether a glob names a capture that has no value, which is refused where its rule is compiled.
+    pub(crate) fn is_open(&self, glob: &str) -> bool {
+        !captures_in(&self.fill(glob)).is_empty()
     }
 
     /// `name` with a number, as one of several that the first of the globs selects: at its end, or
@@ -280,5 +302,7 @@ mod tests {
         assert_eq!(name_for("{s}_*"), "be_ta_ZzProbe");
         assert_eq!(name_for("{s|pascal}Root"), "BeTaRoot");
         assert_eq!(name_for("{m}2"), "alpha2");
+        assert_eq!(name_for("[é]"), "é");
+        assert_eq!(name_for("[éa]x"), "ax");
     }
 }

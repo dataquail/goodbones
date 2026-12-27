@@ -8,13 +8,15 @@
 mod support;
 
 use goodbones_core::kernel::violation::Violation;
-use goodbones_core::kernel::walked::Entry;
+use goodbones_core::kernel::walked::{Entry, Standing};
 use goodbones_core::modules::manifest::infrastructure::yaml::parse_yaml;
 use goodbones_core::modules::policy::load::{LoadPolicyInput, LoadedPolicy, load_policy};
 use goodbones_core::modules::policy::use_cases::collect_findings::CollectOptions;
 use goodbones_core::modules::policy::use_cases::evaluate_entries::evaluate_entries_use_case;
 use goodbones_core::modules::policy::use_cases::evaluate_tree::evaluate_tree_use_case;
-use goodbones_core::modules::policy::use_cases::explain_file::{Strictness, explain_file_use_case};
+use goodbones_core::modules::policy::use_cases::explain_file::{
+    Strictness, Whereabouts, explain_file_use_case,
+};
 use goodbones_core::ports::Language;
 use goodbones_core::testing::{FactExtractorFake, FileSystemFake};
 use support::TableLanguage;
@@ -38,6 +40,17 @@ fn with_policy<T>(tree: &str, ask: impl FnOnce(&LoadedPolicy<'_>) -> T) -> Resul
     })
     .map_err(|error| error.to_string())?;
     Ok(ask(&policy))
+}
+
+/// A file that a walk for strict folders finds.
+fn found(file: &str) -> Whereabouts {
+    Whereabouts {
+        standing: Standing::Entry(Entry {
+            path: file.to_owned(),
+            unentered: false,
+        }),
+        is_source: false,
+    }
 }
 
 fn refusal(tree: &str) -> String {
@@ -259,7 +272,7 @@ fn a_literal_key_takes_its_folder_out_and_explain_says_so() {
     );
     let of = |file: &str| {
         with_policy(TAKEN_OUT, |policy| {
-            explain_file_use_case(policy, &[], file).strictness
+            explain_file_use_case(policy, &[], &found(file), file).strictness
         })
         .unwrap()
     };
@@ -303,6 +316,43 @@ fn a_folder_no_walk_enters_is_one_finding_unless_a_key_of_its_own_allows_it() {
 }
 
 #[test]
+fn a_folder_no_walk_enters_is_a_finding_of_its_own_key_where_no_other_is_strict() {
+    let captured = r#"
+  "src/{m}/": { layout: strict, children: { "x.ts": {} } }
+"#;
+    let nested = r#"
+  src/: { layout: open, children: { "{m}/": { layout: strict, children: { "x.ts": {} } } } }
+"#;
+    for (tree, rule) in [(captured, "src-m/layout"), (nested, "src/{m}/layout")] {
+        assert_eq!(
+            said(tree, &["src/dist/", "src/todo/n.md", "src/todo/x.ts"]),
+            [
+                format!("{rule}|src/dist|dist"),
+                format!("{rule}|src/todo/n.md|n.md")
+            ]
+        );
+    }
+}
+
+#[test]
+fn a_strict_folder_of_a_name_no_walk_enters_judges_as_a_root_does() {
+    let tree = r#"
+  dist/: { layout: strict, children: { "a.ts": {}, "gen/": {} } }
+"#;
+    assert_eq!(
+        said(
+            tree,
+            &["dist/a.ts", "dist/c.md", "dist/c.ts", "dist/gen/c.md"]
+        ),
+        [
+            "dist/gen/layout|dist/gen/c.md|c.md",
+            "dist/layout|dist/c.md|c.md",
+            "dist/layout|dist/c.ts|c.ts",
+        ]
+    );
+}
+
+#[test]
 fn a_layout_that_could_never_judge_is_refused_as_the_policy_loads() {
     let file = refusal("  src/: { children: { \"x.ts\": { layout: strict } } }\n");
     assert!(
@@ -319,7 +369,8 @@ fn a_layout_that_could_never_judge_is_refused_as_the_policy_loads() {
     assert!(own.contains("\"src\" says `partial: true`"), "{own}");
     let build = refusal("  src/: { layout: strict, children: { \"build/\": {} } }\n");
     assert!(
-        build.contains("no walk enters a folder of this name"),
+        build.contains("whose walk enters no folder of this name")
+            && build.contains("Say `layout: closed`"),
         "{build}"
     );
     let any = refusal("  src/: { layout: strict, children: { \"*\": {} } }\n");

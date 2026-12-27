@@ -13,7 +13,7 @@
 # - One that names a crate its crate does not depend on adds the dependency, as rustc would require.
 # - One that names a module the fixture lacks plants it.
 # - A folder is seen through the files in it, so one that plants an empty folder plants a `mod.rs`
-#   there. A stray folder is reported with its top-level node's message, the module's.
+#   there. A stray folder is reported by the folder it is in.
 #
 # A rule with no `id` is named by its place. Which of omni's are stated and which are not is in
 # `goodbones-cli/tests/fixtures/omni-cases.yaml`.
@@ -30,14 +30,10 @@ plants:
   - name: "module-root, its own probe"
     plant:
       - { write: crates/modules/todos/helpers/mod.rs, text: "" }
-    refused: ["crates/modules/{module}/taxonomy"]
-  - name: "module-root, its own probe (2)"
-    plant:
-      - { write: crates/modules/todos/domain/tests/mod.rs, text: "" }
-    refused: ["crates/modules/{module}/taxonomy"]
+    refused: ["crates-modules-module/layout"]
   - name: "module-crate, its own probe"
     plant:
-      - { write: crates/modules/todos/domain/stray.rs, text: "" }
+      - { write: crates/modules/todos/domain/tests/mod.rs, text: "" }
     refused: ["crates-modules-module/domain/layout"]
   - name: "domain-src, its own probe"
     plant:
@@ -1522,3 +1518,52 @@ plants:
     plant:
       - { write: crates/modules/todos/interface/src/events/user/event_adapter.rs, text: "use todos_imports::user_access_domain_events;\n" }
     allowed: ["interface-imports-only-in-events"]
+  # What is no source. omni's checker refuses and allows each of these as it is here.
+  - name: "not omni's - a stray text beside the modules"
+    plant:
+      - { write: "crates/modules/notes.md", text: "" }
+    refused: ["crates/modules/layout"]
+  - name: "not omni's - the README of the modules"
+    plant:
+      - { write: "crates/modules/README.md", text: "" }
+    allowed: ["crates/modules/layout"]
+  - name: "not omni's - a stray text in .keep/"
+    plant:
+      - { write: "crates/modules/.keep/notes.md", text: "" }
+    refused: ["crates/modules/.keep/layout"]
+  - name: "not omni's - a stray source in a module"
+    plant:
+      - { write: "crates/modules/todos/stray.rs", text: "" }
+    refused: ["crates-modules-module/layout"]
+  - name: "not omni's - a stray text in a module"
+    plant:
+      - { write: "crates/modules/todos/notes.md", text: "" }
+    refused: ["crates-modules-module/layout"]
+  - name: "not omni's - a README in another case"
+    plant:
+      - { write: "crates/modules/user/readme.md", text: "" }
+    refused: ["crates-modules-module/layout"]
+  - name: "not omni's - a stray folder of no source"
+    plant:
+      - { write: "crates/modules/todos/helpers/notes.md", text: "" }
+    refused: ["crates-modules-module/layout"]
+  - name: "not omni's - a stray source in a crate"
+    plant:
+      - { write: "crates/modules/todos/domain/build.rs", text: "" }
+    refused: ["crates-modules-module/domain/layout"]
+  - name: "not omni's - a second manifest in a crate"
+    plant:
+      - { write: "crates/modules/todos/domain/extra.toml", text: "" }
+    refused: ["crates-modules-module/domain/layout"]
+  - name: "not omni's - a hidden file in a crate"
+    plant:
+      - { write: "crates/modules/todos/domain/.hidden", text: "" }
+    refused: ["crates-modules-module/domain/layout"]
+  - name: "not omni's - the README of a crate"
+    plant:
+      - { write: "crates/modules/todos/domain/README.md", text: "" }
+    allowed: ["crates-modules-module/domain/layout"]
+  - name: "not omni's - a query beside the source"
+    plant:
+      - { write: "crates/modules/todos/domain/src/todo/find.sql", text: "" }
+    refused: ["crates-modules-module/domain/src/{subdomain}/layout"]

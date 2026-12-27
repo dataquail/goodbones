@@ -367,7 +367,6 @@ real:
 # Rules that are stated, and weaker than omni's: a case that would show it, where there is one, is in
 # the expectations under "allowed here".
 weaker:
-  module-crate: "#357: a closed folder judges every file in it. The probe of omni's, `domain/tests/`, is refused under the module's taxonomy, and here the crate's rule has a stray source of its own"
   infrastructure-platform-infra-helpers: "#355: an allowlist of symbols. It is held at module grain, admitting all of `database` and `runtime`"
   interface-utils-are-leaves: "#355: a deny of one symbol, `platform_infra::auth::Authenticator`"
   lives-only-at-composition-roots: "#355: a glob of symbols, `*Live`"

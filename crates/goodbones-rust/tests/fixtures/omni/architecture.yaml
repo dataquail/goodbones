@@ -106,19 +106,20 @@ tree:
     children:
       "modules/":
         message: "[modules-root] crates/modules/ holds one folder per bounded context, and its README."
+        layout: strict
         children:
+          "README.md": {}
           ".keep/":
             message: "[modules-keep] crates/modules/.keep/ holds only its README."
-            children: {}
+            children: { "README.md": {} }
           "{module}/": { layout: open }
 
   "xtask/src/":
     layout: open
     members: [{ use: no-unsafe-code }, { use: target-cfg-only-in-runtime }]
 
-  # A module is a top-level node because the stray-folder check, which is what refuses
-  # `todos/helpers/` and `todos/domain/tests/`, is a top-level node's, and speaks with its message.
   "crates/modules/{module}/":
+    layout: strict
     message: "[module-root] A module is its seven crates: domain, application, infrastructure, interface, imports, exports and module."
     name:
       regex: "^[a-z][a-z0-9]*(?:_[a-z0-9]+)*$"
@@ -245,10 +246,12 @@ tree:
           id: platform-surface-only-at-roots
           message: "Another module's platform surface is for composition roots."
     children:
-
+      "README.md": {}
       "domain/":
         message: &module-crate "[module-crate] A module crate is its Cargo.toml, README and src/."
         children:
+          "Cargo.toml": {}
+          "README.md": {}
           "src/":
             message: "[domain-src] A domain crate is lib.rs and one folder per subdomain, plus ports/ and domain_services/."
             imports:
@@ -364,6 +367,8 @@ tree:
       "application/":
         message: *module-crate
         children:
+          "Cargo.toml": {}
+          "README.md": {}
           "src/":
             message: "[application-src] An application crate is lib.rs, commands/, queries/, event_handlers/, sagas/ and policies/."
             imports:
@@ -550,6 +555,8 @@ tree:
       "infrastructure/":
         message: *module-crate
         children:
+          "Cargo.toml": {}
+          "README.md": {}
           "src/":
             message: "[infrastructure-src] An infrastructure crate is lib.rs, repositories/, clients/ and acl/."
             imports:
@@ -646,6 +653,8 @@ tree:
       "interface/":
         message: *module-crate
         children:
+          "Cargo.toml": {}
+          "README.md": {}
           "src/":
             message: "[interface-src] An interface crate is lib.rs, http/, cli/ and events/."
             imports:
@@ -780,6 +789,8 @@ tree:
       "imports/":
         message: *module-crate
         children:
+          "Cargo.toml": {}
+          "README.md": {}
           "src/":
             message: "[imports-src] An imports crate is its lib.rs."
             children:
@@ -788,6 +799,8 @@ tree:
       "exports/":
         message: *module-crate
         children:
+          "Cargo.toml": {}
+          "README.md": {}
           "src/":
             message: "[exports-src] An exports crate is its lib.rs."
             children:
@@ -813,6 +826,8 @@ tree:
       "module/":
         message: *module-crate
         children:
+          "Cargo.toml": {}
+          "README.md": {}
           "src/":
             message: "[module-src] A module crate is lib.rs, module.rs, its handler tables, platform.rs, its span attributes and tests."
             children:

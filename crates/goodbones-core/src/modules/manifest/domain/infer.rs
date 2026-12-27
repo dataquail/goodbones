@@ -677,9 +677,14 @@ pub fn candidates_of(
             let shared_stereotypes = shared_of(&|profile| &profile.stereotypes);
             let mut capture = singular_of(&node.folder.name);
             let mut n = 2;
-            // Nor the name of a folder there that is written as the capture would be.
-            while taken.contains(&capture) || node.children.contains_key(&format!("{{{capture}}}"))
-            {
+            // Nor a folder's own name in braces, which is no capture that was accepted before.
+            let is_a_folder = |capture: &str| {
+                let name = format!("{{{capture}}}");
+                let path = member_folder(&node.path, &name);
+                node.children.contains_key(&name)
+                    && !generalize.iter().any(|one| captured_path_of(one) == path)
+            };
+            while taken.contains(&capture) || is_a_folder(&capture) {
                 capture = format!("{}{n}", singular_of(&node.folder.name));
                 n += 1;
             }

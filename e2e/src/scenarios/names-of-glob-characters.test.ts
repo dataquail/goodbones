@@ -267,6 +267,31 @@ describe("what infer writes", () => {
   });
 });
 
+describe("a folder that is named as infer would name a capture", () => {
+  const repo = createRepo({
+    files: Object.fromEntries(
+      ["{module}", "auth", "billing"].flatMap((name) => [
+        [`src/modules/${name}/index.ts`, imports("./domain/d.ts")],
+        [`src/modules/${name}/domain/d.ts`, exports("d")],
+        [`src/modules/${name}/commands/c.ts`, exports("c")],
+      ]),
+    ),
+  });
+
+  afterAll(repo.dispose);
+
+  it("is one of the folders that --yes generalizes", () => {
+    const inferred = cli(repo, ["infer", "src", "--yes"]);
+    expect(inferred.code, inferred.stderr).toBe(0);
+    expect(inferred.stdout).toContain('"{module2}/"');
+
+    repo.write("architecture.yaml", inferred.stdout);
+    const { code, stderr, stdout } = cli(repo, ["check", "src"]);
+
+    expect(code, stdout + stderr).toBe(0);
+  });
+});
+
 describe("a surface rule", () => {
   const repo = createRepo({ files: { "src/a.ts": "export const x = 1;\nexport default x;\n" } });
 

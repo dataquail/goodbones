@@ -68,9 +68,9 @@
         },
         "from": "^src/ghost/",
         "toNot": [
-          "^src(/.*)?$",
-          "^node:.*(?:/.*)?$",
-          "^src(/.*)?$"
+          "^src(?:/.*|\\.[^/]*)?$",
+          "^node:.*",
+          "^src(?:/.*|\\.[^/]*)?$"
         ],
         "externals": [
           "effect",
@@ -81,13 +81,13 @@
             "node": "src",
             "kind": "allow",
             "entry": "src/**",
-            "pattern": "^src(/.*)?$"
+            "pattern": "^src(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "src",
             "kind": "allow",
             "entry": "node:**",
-            "pattern": "^node:.*(?:/.*)?$"
+            "pattern": "^node:.*"
           },
           {
             "node": "src",
@@ -98,7 +98,7 @@
             "node": "src/ghost",
             "kind": "allow",
             "entry": "src/**",
-            "pattern": "^src(/.*)?$"
+            "pattern": "^src(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "src/ghost",
@@ -119,8 +119,8 @@
           "^src/ghost/"
         ],
         "toNot": [
-          "^src(/.*)?$",
-          "^node:.*(?:/.*)?$"
+          "^src(?:/.*|\\.[^/]*)?$",
+          "^node:.*"
         ],
         "externals": [
           "effect"
@@ -130,13 +130,13 @@
             "node": "src",
             "kind": "allow",
             "entry": "src/**",
-            "pattern": "^src(/.*)?$"
+            "pattern": "^src(?:/.*|\\.[^/]*)?$"
           },
           {
             "node": "src",
             "kind": "allow",
             "entry": "node:**",
-            "pattern": "^node:.*(?:/.*)?$"
+            "pattern": "^node:.*"
           },
           {
             "node": "src",
@@ -167,7 +167,7 @@
             ]
           },
           "within": [
-            "^src(/.*)?$"
+            "^src(?:/.*|\\.[^/]*)?$"
           ]
         }
       ],

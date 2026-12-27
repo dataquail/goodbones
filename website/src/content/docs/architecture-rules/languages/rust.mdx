@@ -61,6 +61,8 @@ Write the first manifest by hand. `goodbones init` writes a TypeScript scope, so
 - **A `mod x;`** is an import of the file it declares. So `use super::…` in a child module closes a
   cycle with its parent: write [`cycles`](/goodbones/architecture-rules/manifest/graph/) rules with
   that in mind.
+- **A module is `db.rs` or `db/mod.rs`,** and `src/db` or `src/db/**` in a pattern is about both, and about what
+  is beneath `src/db/`. `src/db/` leaves `db.rs` out.
 
 A path is split where the module ends: `crate::domain::Todo` imports the name `Todo` from the file
 that holds `crate::domain`. It then resolves by its first segment:

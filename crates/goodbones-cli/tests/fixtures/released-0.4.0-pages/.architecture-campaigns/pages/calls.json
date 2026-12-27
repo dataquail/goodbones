@@ -1,0 +1,39 @@
+{
+  "version": 2,
+  "campaign": "pages",
+  "objective": "calls",
+  "created": "2026-09-01T00:00:00.000Z",
+  "sectors": {
+    "src/pages/about.page": {
+      "entered": "2026-09-01T00:00:00.000Z",
+      "initial": 0,
+      "cleared": 0,
+      "closed": 0,
+      "lastCleared": "2026-09-01T00:00:00.000Z",
+      "holdouts": []
+    },
+    "src/pages/home.page": {
+      "entered": "2026-09-01T00:00:00.000Z",
+      "initial": 2,
+      "cleared": 0,
+      "closed": 0,
+      "lastCleared": "2026-09-01T00:00:00.000Z",
+      "holdouts": [
+        "src/pages/home.page.css.ts",
+        "src/pages/home.page.ts"
+      ]
+    },
+    "legacy": {
+      "entered": "2026-09-01T00:00:00.000Z",
+      "initial": 2,
+      "cleared": 0,
+      "closed": 0,
+      "lastCleared": "2026-09-01T00:00:00.000Z",
+      "holdouts": [
+        "src/services/money.ts",
+        "src/services/money/a.ts"
+      ]
+    }
+  },
+  "concessions": []
+}

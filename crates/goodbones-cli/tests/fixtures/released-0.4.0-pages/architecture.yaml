@@ -1,0 +1,34 @@
+# What 0.4.0 wrote of this repository is beside it, and frozen: `.architecture-campaigns/` by
+# `goodbones objectives clear src lib`. Its sectors end at an extension, and its aliases have the root.
+aliases: { "~": "" }
+resolve: { scopes: [{ files: "", language: typescript, options: { tsconfig: tsconfig.json } }] }
+tree: {}
+campaigns:
+  pages:
+    title: Pages
+    scope: "~/**"
+    perimeter: { glob: "src/pages/*.page" }
+    phases:
+      - { id: one, intent: First., objectives: [calls] }
+      - { id: two, intent: Then., objectives: [off] }
+    objectives:
+      calls:
+        intent: No calls.
+        holdout: file
+        match: { content: { regex: "legacy\\(" } }
+        probes: { fires: [{ path: src/pages/home.page.ts, source: "legacy();" }] }
+      off:
+        intent: Off the target.
+        holdout: file
+        match: { imports: { resolves: "lib/target" } }
+        probes: { fires: [{ path: src/pages/home.page.ts, source: 'import "x";', edges: { x: lib/target.ts } }] }
+  owners:
+    title: Owners
+    scope: "src/**"
+    perimeter: { marker: "**/context.ts" }
+    objectives:
+      calls:
+        intent: No calls.
+        holdout: file
+        match: { content: { regex: "legacy\\(" } }
+        probes: { fires: [{ path: src/pages/home.page.ts, source: "legacy();" }] }

@@ -307,7 +307,7 @@ $ goodbones explain packages/server/src/modules/todos/commands/create-todo.handl
   may import:
     — modules-module/commands/imports
         ^node:.*
-        ^packages/server/src/modules/$1/domain(/.*)?
+        ^packages/server/src/modules/$1/domain(?:/.*|\.[^/]*)?$
         external: effect
 
   may not import:

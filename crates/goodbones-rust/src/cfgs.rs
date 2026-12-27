@@ -3,9 +3,10 @@
 
 use goodbones_core::kernel::facts::SiteKind;
 use proc_macro2::{Delimiter, Ident, Span, TokenStream, TokenTree};
+use syn::parse::{ParseStream, Parser};
 use syn::{Expr, Macro, Meta};
 
-use crate::syntax::{name_of, test_only};
+use crate::syntax::{arguments, name_of, needs_test};
 
 /// The names rustc itself gives what is compiled for. A macro that is handed one can put it in a `cfg`.
 pub(crate) const TARGETS: &[&str] = &[
@@ -40,18 +41,29 @@ pub(crate) struct Predicate {
     pub test: bool,
 }
 
+/// What an attribute, a macro or tokens name.
+#[derive(Default)]
+pub(crate) struct Named {
+    pub predicates: Vec<Predicate>,
+    /// An arm of `cfg_select!` that is no expression, so that where it ends is a guess.
+    pub unread: Option<Span>,
+}
+
 /// What an attribute names.
-pub(crate) fn in_attribute(meta: &Meta) -> Vec<Predicate> {
+pub(crate) fn in_attribute(meta: &Meta) -> Named {
     let mut reader = Reader::default();
+    let name = meta.path().get_ident().map(name_of);
     match meta {
         Meta::Path(_) => {}
-        Meta::List(list) if list.path.is_ident("cfg") => reader.predicates(&list.tokens),
-        Meta::List(list) if list.path.is_ident("cfg_attr") => reader.applying(&list.tokens),
-        // An attribute that is a macro is handed its arguments as one that is called is.
-        Meta::List(list) => reader.among(&list.tokens, true),
+        Meta::List(list) => match name.as_deref() {
+            Some("cfg") => reader.predicates(&list.tokens),
+            Some("cfg_attr") => reader.applying(&list.tokens),
+            // An attribute that is a macro is handed its arguments as one that is called is.
+            _ => reader.among(&list.tokens, Around::Attribute),
+        },
         Meta::NameValue(named) => {
             if let Expr::Macro(value) = &named.value {
-                reader.among(&value.mac.tokens, true);
+                reader.call(&value.mac);
             }
         }
     }
@@ -59,29 +71,33 @@ pub(crate) fn in_attribute(meta: &Meta) -> Vec<Predicate> {
 }
 
 /// What a call of a macro names.
-pub(crate) fn in_call(mac: &Macro) -> Vec<Predicate> {
+pub(crate) fn in_call(mac: &Macro) -> Named {
     let mut reader = Reader::default();
-    let is_of_std = mac.path.segments.len() == 1
-        || mac
-            .path
-            .segments
-            .first()
-            .is_some_and(|one| one.ident == "std" || one.ident == "core");
-    let last = mac.path.segments.last().map(|one| name_of(&one.ident));
-    match last.as_deref() {
-        Some("cfg") if is_of_std => reader.predicates(&mac.tokens),
-        Some("cfg_select") if is_of_std => reader.arms(&mac.tokens),
-        _ => reader.among(&mac.tokens, true),
-    }
+    reader.call(mac);
     reader.out
 }
 
 /// What tokens name: those of a `macro_rules!` with `in_macro`, or else syntax that syn keeps as it is
 /// written, where a name of [`TARGETS`] outside a `cfg` is only a name.
-pub(crate) fn among(tokens: &TokenStream, in_macro: bool) -> Vec<Predicate> {
+pub(crate) fn among(tokens: &TokenStream, in_macro: bool) -> Named {
     let mut reader = Reader::default();
-    reader.among(tokens, in_macro);
+    let around = if in_macro {
+        Around::Macro
+    } else {
+        Around::Code
+    };
+    reader.among(tokens, around);
     reader.out
+}
+
+/// What tokens stand in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Around {
+    Code,
+    /// The arguments of a macro, or its body.
+    Macro,
+    /// Between the brackets of an attribute, where `cfg(…)` is no call.
+    Attribute,
 }
 
 fn is_punct(token: Option<&TokenTree>, wanted: char) -> bool {
@@ -95,27 +111,104 @@ fn group_of(token: Option<&TokenTree>) -> Option<&proc_macro2::Group> {
     }
 }
 
-/// What stands before the first `,`, and what follows it.
-fn at_comma(tokens: &[TokenTree]) -> (&[TokenTree], &[TokenTree]) {
-    let comma = tokens.iter().position(|one| is_punct(Some(one), ','));
-    let (before, rest) = tokens.split_at(comma.unwrap_or(tokens.len()));
-    (before, rest.get(1..).unwrap_or_default())
+/// Whether the tokens before a name are `$c:`, after which it says what `$c` may be.
+fn is_specifier(before: &[TokenTree]) -> bool {
+    matches!(before, [.., TokenTree::Punct(dollar), TokenTree::Ident(_), TokenTree::Punct(colon)]
+        if dollar.as_char() == '$' && colon.as_char() == ':')
+}
+
+fn arrow_in(tokens: &[TokenTree]) -> Option<usize> {
+    tokens
+        .windows(2)
+        .position(|two| is_punct(two.first(), '=') && is_punct(two.get(1), '>'))
+}
+
+/// Whether an arm that is this expression ends without a `,`, as one of a `match` does.
+fn ends_an_arm(expr: &Expr) -> bool {
+    matches!(
+        expr,
+        Expr::Block(_)
+            | Expr::Const(_)
+            | Expr::ForLoop(_)
+            | Expr::If(_)
+            | Expr::Loop(_)
+            | Expr::Match(_)
+            | Expr::TryBlock(_)
+            | Expr::Unsafe(_)
+            | Expr::While(_)
+    )
+}
+
+/// How many tokens the expression is that they begin with, where an arm ends after it.
+fn expression_length(tokens: &[TokenTree]) -> Option<usize> {
+    let stream: TokenStream = tokens.iter().cloned().collect();
+    let after = |input: ParseStream<'_>| {
+        let expr = input.parse::<Expr>()?;
+        Ok((ends_an_arm(&expr), input.parse::<TokenStream>()?))
+    };
+    let (is_block_like, after) = after.parse2(stream).ok()?;
+    let is_ended = is_block_like
+        || after.is_empty()
+        || is_punct(after.clone().into_iter().next().as_ref(), ',');
+    is_ended.then(|| tokens.len().saturating_sub(after.into_iter().count()))
+}
+
+/// Whether tokens have the shape of one predicate, or are the `_` of a last arm.
+fn is_like_a_predicate(tokens: &[TokenTree]) -> bool {
+    let tokens = match tokens {
+        [TokenTree::Punct(one), rest @ ..] if one.as_char() == '$' => rest,
+        whole => whole,
+    };
+    match tokens {
+        [TokenTree::Ident(_)] => true,
+        [TokenTree::Ident(_), TokenTree::Group(list)] => list.delimiter() == Delimiter::Parenthesis,
+        [TokenTree::Ident(_), TokenTree::Punct(one), ..] => one.as_char() == '=',
+        _ => false,
+    }
+}
+
+/// How many tokens stand before the `,` that an arm follows, where what they are cannot be read.
+fn length_by_shape(tokens: &[TokenTree]) -> usize {
+    let is_before_an_arm = |at: &usize| {
+        let after = tokens.get(at + 1..).unwrap_or_default();
+        is_punct(tokens.get(*at), ',')
+            && arrow_in(after)
+                .and_then(|arrow| after.get(..arrow))
+                .is_some_and(is_like_a_predicate)
+    };
+    (0..tokens.len())
+        .find(is_before_an_arm)
+        .unwrap_or(tokens.len())
 }
 
 #[derive(Default)]
 struct Reader {
-    out: Vec<Predicate>,
+    out: Named,
     test: bool,
 }
 
 impl Reader {
     fn push(&mut self, ident: &Ident, kind: SiteKind) {
-        self.out.push(Predicate {
+        self.out.predicates.push(Predicate {
             name: name_of(ident),
             span: ident.span(),
             kind,
             test: self.test,
         });
+    }
+
+    fn call(&mut self, mac: &Macro) {
+        let segments = &mac.path.segments;
+        let is_of_std = segments.len() == 1
+            || segments
+                .first()
+                .is_some_and(|one| one.ident == "std" || one.ident == "core");
+        let last = segments.last().map(|one| name_of(&one.ident));
+        match last.as_deref() {
+            Some("cfg") if is_of_std => self.predicates(&mac.tokens),
+            Some("cfg_select") if is_of_std => self.arms(&mac.tokens),
+            _ => self.among(&mac.tokens, Around::Macro),
+        }
     }
 
     /// A name that is no predicate where it stands.
@@ -134,17 +227,17 @@ impl Reader {
     fn predicates_of(&mut self, tokens: &[TokenTree]) {
         let mut after_name = false;
         for (at, token) in tokens.iter().enumerate() {
-            let before = at.checked_sub(1).and_then(|one| tokens.get(one));
+            let before = tokens.get(..at).unwrap_or_default();
             let is_name = std::mem::take(&mut after_name);
             match token {
                 TokenTree::Ident(ident) => {
-                    let joins = ["not", "all", "any"].iter().any(|one| ident == one);
+                    let joins = matches!(name_of(ident).as_str(), "not" | "all" | "any");
                     let has_list = group_of(tokens.get(at + 1)).is_some();
-                    if joins && has_list || ident == "_" {
+                    if joins && has_list || ident == "_" || is_specifier(before) {
                         continue;
                     }
                     // `$name` is what a macro was given, and a value is no predicate.
-                    if is_punct(before, '$') || is_punct(before, '=') {
+                    if is_punct(before.last(), '$') || is_punct(before.last(), '=') {
                         self.handed(ident);
                         continue;
                     }
@@ -152,7 +245,7 @@ impl Reader {
                     after_name = true;
                 }
                 // `version("1.90")`, say: what is in it is an argument.
-                TokenTree::Group(group) if is_name => self.among(&group.stream(), true),
+                TokenTree::Group(group) if is_name => self.among(&group.stream(), Around::Macro),
                 TokenTree::Group(group) => self.predicates(&group.stream()),
                 TokenTree::Punct(_) | TokenTree::Literal(_) => {}
             }
@@ -161,14 +254,16 @@ impl Reader {
 
     /// The arguments of `cfg_attr`: a predicate, and the attributes that it applies.
     fn applying(&mut self, tokens: &TokenStream) {
-        let tokens: Vec<TokenTree> = tokens.clone().into_iter().collect();
-        let (predicate, applied) = at_comma(&tokens);
-        self.predicates_of(predicate);
-        let stated: TokenStream = predicate.iter().cloned().collect();
-        let is_test = syn::parse2::<Meta>(stated).is_ok_and(|one| test_only(&one));
+        let arguments = arguments(tokens);
+        let Some((asked, applied)) = arguments.split_first() else {
+            return;
+        };
+        self.predicates(asked);
         let before = self.test;
-        self.test |= is_test;
-        self.among_all(applied, true);
+        self.test |= needs_test(asked);
+        for one in applied {
+            self.among(one, Around::Attribute);
+        }
         self.test = before;
     }
 
@@ -177,54 +272,62 @@ impl Reader {
         let tokens: Vec<TokenTree> = tokens.clone().into_iter().collect();
         let mut rest = tokens.as_slice();
         while !rest.is_empty() {
-            let arrow = rest
-                .windows(2)
-                .position(|two| is_punct(two.first(), '=') && is_punct(two.get(1), '>'));
-            let Some(arrow) = arrow else {
-                self.among_all(rest, true);
+            let Some(arrow) = arrow_in(rest) else {
+                self.among_all(rest, Around::Macro);
                 return;
             };
-            let (predicate, body) = rest.split_at(arrow);
+            let (predicate, selected) = rest.split_at(arrow);
             self.predicates_of(predicate);
-            let body = body.get(2..).unwrap_or_default();
+            let selected = selected.get(2..).unwrap_or_default();
             let is_block =
-                group_of(body.first()).is_some_and(|one| one.delimiter() == Delimiter::Brace);
-            rest = if is_block {
-                let (block, after) = body.split_at(1);
-                self.among_all(block, true);
-                let is_parted = is_punct(after.first(), ',');
-                after.get(usize::from(is_parted)..).unwrap_or_default()
+                group_of(selected.first()).is_some_and(|one| one.delimiter() == Delimiter::Brace);
+            let length = if is_block {
+                1
             } else {
-                let (selected, after) = at_comma(body);
-                self.among_all(selected, true);
-                after
+                expression_length(selected).unwrap_or_else(|| {
+                    let start = selected.first().map(TokenTree::span);
+                    self.out.unread = self.out.unread.or(start);
+                    length_by_shape(selected)
+                })
             };
+            let (arm, after) = selected.split_at(length);
+            self.among_all(arm, Around::Macro);
+            let is_parted = is_punct(after.first(), ',');
+            rest = after.get(usize::from(is_parted)..).unwrap_or_default();
         }
     }
 
-    fn among(&mut self, tokens: &TokenStream, in_macro: bool) {
+    fn among(&mut self, tokens: &TokenStream, around: Around) {
         let tokens: Vec<TokenTree> = tokens.clone().into_iter().collect();
-        self.among_all(&tokens, in_macro);
+        self.among_all(&tokens, around);
     }
 
-    fn among_all(&mut self, tokens: &[TokenTree], in_macro: bool) {
+    fn among_all(&mut self, tokens: &[TokenTree], around: Around) {
         let mut at = 0;
         while let Some(token) = tokens.get(at) {
-            let before = at.checked_sub(1).and_then(|one| tokens.get(one));
+            let before = tokens.get(..at).unwrap_or_default();
             at += 1;
             match token {
                 TokenTree::Ident(ident) => {
-                    at += self.word(
-                        ident,
-                        before,
-                        tokens.get(at..).unwrap_or_default(),
-                        in_macro,
-                    );
+                    let after = tokens.get(at..).unwrap_or_default();
+                    at += self.word(ident, before.last(), after, around);
                 }
-                // The arguments of a macro or of an attribute.
                 TokenTree::Group(group) => {
-                    let is_handed = is_punct(before, '!') || is_punct(before, '#');
-                    self.among(&group.stream(), in_macro || is_handed);
+                    let is_an_attribute = group.delimiter() == Delimiter::Bracket
+                        && match before {
+                            [.., mark, TokenTree::Punct(one)] if one.as_char() == '!' => {
+                                is_punct(Some(mark), '#')
+                            }
+                            _ => is_punct(before.last(), '#'),
+                        };
+                    let around = if is_an_attribute {
+                        Around::Attribute
+                    } else if is_punct(before.last(), '!') {
+                        Around::Macro
+                    } else {
+                        around
+                    };
+                    self.among(&group.stream(), around);
                 }
                 TokenTree::Punct(_) | TokenTree::Literal(_) => {}
             }
@@ -237,31 +340,41 @@ impl Reader {
         ident: &Ident,
         before: Option<&TokenTree>,
         after: &[TokenTree],
-        in_macro: bool,
+        around: Around,
     ) -> usize {
+        let name = name_of(ident);
         let is_called = is_punct(after.first(), '!');
         let given = group_of(after.get(usize::from(is_called)));
         let is_in_parens = given.is_some_and(|one| one.delimiter() == Delimiter::Parenthesis);
-        // `x.cfg(…)` and `fn cfg(…)` are a method and a function of that name.
+        // `cfg(…)` elsewhere, and `x.cfg(…)` and `fn cfg(…)` there too, are a function of that name.
         let is_a_function =
             is_punct(before, '.') || matches!(before, Some(TokenTree::Ident(one)) if one == "fn");
+        let is_applied = is_in_parens && !is_a_function;
         if let Some(given) = given {
-            if ident == "cfg" && (is_called || is_in_parens && !is_a_function) {
-                self.predicates(&given.stream());
-                return 1 + usize::from(is_called);
-            }
-            if ident == "cfg_attr" && !is_called && is_in_parens && !is_a_function {
-                self.applying(&given.stream());
-                return 1;
-            }
-            if ident == "cfg_select" && is_called {
-                self.arms(&given.stream());
-                return 2;
+            match (name.as_str(), is_called) {
+                ("cfg", true) => {
+                    self.predicates(&given.stream());
+                    return 2;
+                }
+                ("cfg_select", true) => {
+                    self.arms(&given.stream());
+                    return 2;
+                }
+                ("cfg", false) if is_applied && around == Around::Attribute => {
+                    self.predicates(&given.stream());
+                    return 1;
+                }
+                // No function bears this name, so a macro is handed an attribute.
+                ("cfg_attr", false) if is_applied => {
+                    self.applying(&given.stream());
+                    return 1;
+                }
+                _ => {}
             }
         }
         // `#[target_feature(enable = "…")]` is an attribute, and no predicate.
-        let is_an_attribute = ident == "target_feature" && is_in_parens;
-        if in_macro && !is_an_attribute {
+        let is_an_attribute = name == "target_feature" && is_in_parens;
+        if around != Around::Code && !is_an_attribute {
             self.handed(ident);
         }
         0

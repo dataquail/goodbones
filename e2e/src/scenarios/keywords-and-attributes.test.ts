@@ -57,6 +57,7 @@ describe("keywords and attributes under a rust scope", () => {
     ["one in a test", LIB, "#[cfg(test)]\nunsafe fn f() {}\n", ["no-unsafe unsafe"]],
     ["a string that says it", LIB, '/// unsafe\nconst S: &str = "unsafe";\n', []],
     ["an async function", LIB, "async fn f() {}\n", ["sync async"]],
+    ["one that a cfg_attr applies in a test", LIB, "#[cfg_attr(test, a)]\nfn f() {}\n", []],
     ["an async block", LIB, "fn f() { async {}; }\n", []],
     ["an async test", LIB, "#[cfg(test)]\nasync fn f() {}\n", []],
     ["a port", "src/ports/p.rs", "trait P { async fn f(); }\n", []],
@@ -136,9 +137,141 @@ describe("an entry that could never report", () => {
     expect(refusal(entry)).toContain(why);
   });
 
+  it.each([
+    ["match", "allow(dead_code)", "allow"],
+    ["match", "::tracing::instrument", "tracing::instrument"],
+    ["match", "#[allow]", "allow"],
+    ["matchNot", "#![cfg_attr(test, allow(x))]", "cfg_attr"],
+    ["allow", 'doc = "x"', "doc"],
+  ])("is refused with the form to write: %s %s", (field, glob, form) => {
+    const said = refusal({ subject: "attributes", [field]: glob });
+    expect(said).toContain("which no attribute is");
+    expect(said).toContain(`Write \`${form}\`.`);
+  });
+
   it("is refused of a language without the subject", () => {
     expect(refusal({ subject: "attributes", match: "a" }, typescript.scope)).toContain(
       "attributes",
     );
+  });
+});
+
+describe("an entry whose `files` select nothing", () => {
+  it("is counted as vacant, by its place, against the ceiling", () => {
+    const none = { message: "m", files: "zz/**" };
+
+    const repo = repoOf({
+      ...manifestOf([]),
+      tree: {
+        "src/": {
+          layout: "open",
+          members: [
+            { ...none, subject: "calls" },
+            { ...none, files: "*.rs", except: "src/lib.rs", subject: "attributes" },
+            { message: "m", subject: "calls", match: "zz", files: "*.rs" },
+          ],
+          surface: [none, { message: "m", match: "zz" }],
+        },
+      },
+      limits: { conformance: { vacant: 0 } },
+    });
+
+    const said = cli(repo, ["conformance", "src"]).stdout;
+
+    const { vacant } = JSON.parse(cli(repo, ["conformance", "--json", "src"]).stdout) as {
+      readonly vacant: unknown;
+    };
+
+    const { code } = cli(repo, ["check", "src"]);
+    repo.dispose();
+
+    expect(said).toContain("vacant: 2 members entries and 1 surface entry select no file");
+    expect(vacant).toEqual([
+      { allowances: 0, members: "src/members-0", node: "src" },
+      { allowances: 0, members: "src/members-1", node: "src" },
+      { allowances: 0, node: "src", surface: "src/surface-0" },
+    ]);
+    expect(code).toBe(1);
+  });
+});
+
+describe("the end state of a campaign", () => {
+  const over = (scope: unknown, file: string, text: string, entry: Record<string, unknown>) => {
+    const repo = createRepo({
+      files: {
+        "Cargo.toml": '[package]\nname = "a"\nversion = "0.0.0"\nedition = "2024"\n',
+        "src/lib.rs": "mod one;\n",
+        [file]: text,
+      },
+      manifest: {
+        resolve: { scopes: [scope], unresolved: "off" },
+        ledger: ".ledgers",
+        tree: { "src/": { layout: "open" } },
+        campaigns: {
+          move: {
+            title: "Move",
+            why: "w",
+            how: "h",
+            owner: "@me",
+            scope: "src/**",
+            perimeter: { glob: "src/*/" },
+            objectives: {},
+            phases: [
+              {
+                id: "end",
+                intent: "Moved.",
+                endState: { "~/": { layout: "open", members: [{ message: "m", ...entry }] } },
+              },
+            ],
+          },
+        },
+      },
+    });
+
+    const { code, stderr, stdout } = cli(repo, ["check", "src", "--json"]);
+    repo.dispose();
+
+    return { code, stderr, stdout };
+  };
+
+  it.each([
+    ["a keyword over TypeScript", typescript.scope, { subject: "keywords", match: "async" }],
+    ["an attribute over TypeScript", typescript.scope, { subject: "attributes" }],
+    ["no keyword of Rust's", rust.scope, { subject: "keywords", match: "await" }],
+    [
+      "a kind the keyword never has",
+      rust.scope,
+      { subject: "keywords", kinds: ["macro"], match: "async" },
+    ],
+    ["a predicate over TypeScript", typescript.scope, { subject: "cfg", match: "unix" }],
+    [
+      "a predicate that no macro is searched for",
+      rust.scope,
+      { subject: "cfg", kinds: ["macro"], match: "unix" },
+    ],
+  ])("is refused for %s, as the tree is", (_, scope, entry) => {
+    const file = scope === rust.scope ? "src/one/mod.rs" : "src/one/a.ts";
+    const { code, stderr } = over(scope, file, "", entry);
+    expect(stderr).toContain("cannot produce");
+    expect(code).not.toBe(0);
+  });
+
+  it("is refused for a pattern that no predicate meets, with the form to write", () => {
+    const entry = { subject: "cfg", match: "target-os" };
+    const { code, stderr } = over(rust.scope, "src/one/mod.rs", "", entry);
+    expect(stderr).toContain("Write `target_os`.");
+    expect(code).not.toBe(0);
+  });
+
+  it("judges a predicate", () => {
+    const entry = { subject: "cfg", match: "unix" };
+    const { stdout } = over(rust.scope, "src/one/mod.rs", "#[cfg(unix)]\nfn f() {}\n", entry);
+    expect(stdout).toContain('"unix"');
+  });
+
+  it("judges a keyword", () => {
+    const entry = { subject: "keywords", match: "async" };
+    const { stdout } = over(rust.scope, "src/one/mod.rs", "async fn f() {}\n", entry);
+    expect(stdout).toContain('"async"');
   });
 });

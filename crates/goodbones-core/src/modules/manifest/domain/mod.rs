@@ -8,6 +8,7 @@ pub mod filters;
 pub mod glob;
 pub mod infer;
 pub mod json_schema;
+pub(crate) mod kind_names;
 pub mod lower;
 pub mod manifest;
 pub mod pattern;

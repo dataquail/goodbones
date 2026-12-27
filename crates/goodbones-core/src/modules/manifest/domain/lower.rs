@@ -6,7 +6,7 @@
 
 use indexmap::IndexMap;
 
-use crate::kernel::facts::{BindingKind, ItemKind, ItemSite, MemberSubject};
+use crate::kernel::facts::{BindingKind, MemberSubject};
 use crate::kernel::js_regex::{JsRegex, JsRegexError};
 use crate::kernel::js_text::is_js_whitespace;
 use crate::kernel::manifest_path::{ManifestPath, Segment};
@@ -19,11 +19,14 @@ pub use crate::modules::manifest::domain::glob::expand_aliases;
 use crate::modules::manifest::domain::glob::{
     CaptureIndex, GlobCompilation, GlobError, GlobOptions, Token, anchored, brace_refused,
     capture_named, captures_in, excepting, fill, glob_to_regex_source, names_a_filter,
-    no_filter_here, no_stray_brace, prefixed, referring_source, tokens, whole,
+    no_filter_here, no_predicate, no_stray_brace, prefixed, referring_source, tokens, whole,
+};
+use crate::modules::manifest::domain::kind_names::{
+    items_named, kinds_of_items, member_named, one_too_many, proving_items,
 };
 use crate::modules::manifest::domain::manifest::{
     ClaimedNode, ExportRestriction, Globs, GraphSpec, ImportsSpec, Manifest, ManifestNode,
-    MembersSpec, NamingRule, NamingSpec, RequiresSpec, SurfaceConvention, SurfaceSpec,
+    MembersSpec, NamingRule, NamingSpec, RequiresSpec, SurfaceConvention,
 };
 use crate::modules::manifest::domain::pattern::class_length;
 pub use crate::modules::manifest::domain::probe::probe_path_of;
@@ -1818,7 +1821,7 @@ impl<'m> Lowering<'m> {
 
         for (index, spec) in node.members.iter().flatten().enumerate() {
             let rule_name = format!("{name}/members-{index}");
-            if let Some(refusal) = stated_of_no_declaration(spec) {
+            if let Some(refusal) = stated_of_no_declaration(spec).or_else(|| names_nothing(spec)) {
                 self.rules
                     .refusals
                     .push(format!("members rule \"{rule_name}\" {refusal}"));
@@ -1843,21 +1846,30 @@ impl<'m> Lowering<'m> {
                 agreed(&about.captures, |captures| names(globs, captures, filters))?
                     .map_err(|refusal| Thrown(format!("members rule \"{rule_name}\" {refusal}")))
             };
+            let globs = spec.match_.as_ref();
+            let kind_and_name = || match &spec.kinds {
+                Some(kinds) => member_named(&rule_name, (spec.subject, kinds), globs, &at_probe)
+                    .map(|(kind, name)| (Some(kind), name)),
+                None => Ok((None, at_probe.name_for(globs, "zzProbeMember")?)),
+            };
             let probe = match &spec.probe {
-                None => MemberProbe {
-                    from: about.probe.clone(),
-                    name: at_probe.name_for(spec.match_.as_ref(), "zzProbeMember")?,
-                    in_: match &spec.in_ {
-                        Some(holders) => Some(at_probe.holder_for(holders)?),
-                        None => None,
-                    },
-                    declares: spec
-                        .declares
-                        .as_ref()
-                        .and_then(|list| list.first().copied()),
-                    kind: spec.kinds.as_ref().and_then(|list| list.first().copied()),
-                    source: None,
-                },
+                None => {
+                    let (kind, name) = kind_and_name()?;
+                    MemberProbe {
+                        from: about.probe.clone(),
+                        name,
+                        in_: match &spec.in_ {
+                            Some(holders) => Some(at_probe.holder_for(holders)?),
+                            None => None,
+                        },
+                        declares: spec
+                            .declares
+                            .as_ref()
+                            .and_then(|list| list.first().copied()),
+                        kind,
+                        source: None,
+                    }
+                }
                 Some(authored) => MemberProbe {
                     from: about.probe.clone(),
                     name: authored.name.clone(),
@@ -1872,6 +1884,7 @@ impl<'m> Lowering<'m> {
                 name: stated,
                 place,
                 node: Some(name.to_owned()),
+                of_files: spec.files.is_some(),
                 message: spec.message.clone(),
                 probe,
                 from: about.from.clone(),
@@ -1903,7 +1916,7 @@ impl<'m> Lowering<'m> {
                     "surface rule \"{rule_name}\" states more than one of allow, convention and count. A rule makes one demand; write one entry per demand."
                 )));
             }
-            let item = item_probed(&rule_name, spec)?;
+            let mut speaks_of = kinds_of_items(&rule_name, spec)?;
             let about = match entries.scoped(&scope, spec.files.as_ref(), spec.except.as_ref())? {
                 Ok(about) => about,
                 Err(refusal) => {
@@ -1975,48 +1988,43 @@ impl<'m> Lowering<'m> {
                     items: None,
                     source: Some(authored.source.clone()),
                 }
-            } else {
-                let sites = match &spec.count {
-                    None => vec![one_site],
-                    Some(count) if count.min.unwrap_or(0.0) > 0.0 => Vec::new(),
-                    Some(count) => {
-                        let Some(max) = count.max else {
-                            return Err(Thrown(format!(
-                                "surface rule \"{rule_name}\" states a count with no minimum and no maximum, which nothing can violate."
-                            )));
-                        };
-                        // `Array.from({ length: max + 1 })`: ToLength truncates.
-                        let length = (max + 1.0).max(0.0).floor();
-                        #[expect(
-                            clippy::cast_possible_truncation,
-                            clippy::cast_sign_loss,
-                            reason = "`ToLength` truncates, and the length is clamped to [0, 1e6] here"
-                        )]
-                        let length = length.min(1_000_000.0) as usize;
-                        let several = kind != BindingKind::Namespace && length > 1;
-                        let mut sites = Vec::new();
-                        for at in 0..length {
-                            let numbered = if kind == BindingKind::Default {
-                                None
-                            } else {
-                                at_probe.numbered(spec.match_.as_ref(), &site_name, at)?
-                            };
-                            if several && numbered.is_none() {
-                                return Err(too_few_names(&rule_name, max, kind));
-                            }
-                            sites.push(SurfaceSite {
-                                name: numbered.unwrap_or_else(|| site_name.clone()),
-                                ..one_site.clone()
-                            });
-                        }
-                        sites
-                    }
-                };
-                let items = item.map(|item| items_named(item, spec, &sites));
+            } else if let Some(kinds) = &speaks_of {
+                let named = items_named(&rule_name, kinds, spec.match_.as_ref(), &at_probe)?;
+                let violating = spec.convention.is_some().then_some(site_name.as_str());
+                let items = proving_items(&rule_name, spec, &named, violating, &at_probe)?;
+                speaks_of = Some(named.into_iter().map(|(kind, _)| kind).collect());
                 SurfaceProbe {
                     from: about.probe.clone(),
-                    sites: items.is_none().then_some(sites),
-                    items,
+                    sites: None,
+                    items: Some(items),
+                    source: None,
+                }
+            } else {
+                let length = match &spec.count {
+                    None => Some(1),
+                    Some(count) => one_too_many(&rule_name, count)?,
+                };
+                let several = kind != BindingKind::Namespace && length > Some(1);
+                let mut sites = Vec::new();
+                for at in 0..length.unwrap_or(0) {
+                    let numbered = if spec.count.is_none() || kind == BindingKind::Default {
+                        None
+                    } else {
+                        at_probe.numbered(spec.match_.as_ref(), &site_name, at)?
+                    };
+                    if several && numbered.is_none() {
+                        let max = spec.count.as_ref().and_then(|one| one.max);
+                        return Err(too_few_names(&rule_name, max.unwrap_or_default(), kind));
+                    }
+                    sites.push(SurfaceSite {
+                        name: numbered.unwrap_or_else(|| site_name.clone()),
+                        ..one_site.clone()
+                    });
+                }
+                SurfaceProbe {
+                    from: about.probe.clone(),
+                    sites: Some(sites),
+                    items: None,
                     source: None,
                 }
             };
@@ -2025,6 +2033,7 @@ impl<'m> Lowering<'m> {
                 name: stated,
                 place,
                 node: Some(name.to_owned()),
+                of_files: spec.files.is_some(),
                 message: spec.message.clone(),
                 probe,
                 from: about.from.clone(),
@@ -2034,6 +2043,7 @@ impl<'m> Lowering<'m> {
                 reexport: spec.reexport,
                 items: spec.items.clone(),
                 items_not: spec.items_not.clone(),
+                about: speaks_of,
                 visibility: spec.visibility.clone(),
                 tests: spec.tests,
                 match_: spec.match_.as_ref().map(&as_regex).transpose()?,
@@ -2080,6 +2090,53 @@ fn stated_of_no_declaration(spec: &MembersSpec) -> Option<String> {
     Some(format!(
         "states `{field}`, which is about the declaration that holds a name, and its subject is `{what}`: none is held by one, so it would report nothing. Leave `{field}` out."
     ))
+}
+
+/// A pattern of an entry about attributes or a `cfg` that none goes by, with the form to write.
+fn names_nothing(spec: &MembersSpec) -> Option<String> {
+    let refused = match spec.subject {
+        MemberSubject::Attributes => no_attribute,
+        // rustc takes a letter of any script in a name.
+        MemberSubject::Cfg => |glob: &str| {
+            no_predicate(glob, |one| {
+                one == '_' || one.is_ascii_alphanumeric() || !one.is_ascii()
+            })
+        },
+        MemberSubject::Members | MemberSubject::Calls | MemberSubject::Keywords => return None,
+    };
+    let stated = [
+        ("match", &spec.match_),
+        ("matchNot", &spec.match_not),
+        ("allow", &spec.allow),
+    ];
+    stated.into_iter().find_map(|(field, globs)| {
+        let globs = globs.iter().flat_map(Globs::list);
+        globs.into_iter().find_map(|glob| {
+            refused(&glob).map(|why| format!("states \"{glob}\" in `{field}`, {why}"))
+        })
+    })
+}
+
+/// Why no attribute goes by a glob, where none does.
+fn no_attribute(glob: &str) -> Option<String> {
+    let is_none = glob.starts_with("::")
+        || glob.contains(['(', ')', '#', '=', '!'])
+        || glob.contains(char::is_whitespace);
+    is_none.then(|| {
+        let inside = glob.trim_start_matches(['#', '!', '[', ' ']);
+        let path = inside.trim_start_matches("::");
+        let path = path.split(['(', ')', '#', '=', '!', ' ']).next().unwrap_or(path);
+        // The class of `#[allow]` is gone with its beginning.
+        let path = if inside.len() == glob.len() { path } else { path.trim_end_matches(']') };
+        let write = if path.is_empty() {
+            String::new()
+        } else {
+            format!(" Write `{path}`.")
+        };
+        format!(
+            "which no attribute is: one goes by its path alone, without a `::` before it, its `#[…]` or its arguments.{write}"
+        )
+    })
 }
 
 /// `2`, `2,` or `2,3`: what a regex has between braces.
@@ -2419,67 +2476,6 @@ fn replace_wildcards(last: &str, stem: &str) -> String {
         at += 1;
     }
     out
-}
-
-/// The kind of item a `surface` entry is probed with: its first word, or the first kind it leaves in.
-/// `None` for one about the exports. What contradicts itself, or could never report, is refused.
-fn item_probed(rule: &str, spec: &SurfaceSpec) -> Result<Option<ItemKind>, Thrown> {
-    let stated: Vec<&str> = [
-        ("items", spec.items.is_some()),
-        ("itemsNot", spec.items_not.is_some()),
-        ("visibility", spec.visibility.is_some()),
-    ]
-    .into_iter()
-    .filter_map(|(key, is_stated)| is_stated.then_some(key))
-    .collect();
-    let Some(first) = stated.first() else {
-        return match spec.tests {
-            None => Ok(None),
-            Some(_) => Err(Thrown(format!(
-                "surface rule \"{rule}\" states `tests` over the exports of a file, which are never in test code. State it beside `items`, `itemsNot` or `visibility`."
-            ))),
-        };
-    };
-    let of_exports = [
-        ("kinds", spec.kinds.is_some()),
-        ("declares", spec.declares.is_some()),
-        ("reexport", spec.reexport.is_some()),
-    ];
-    if let Some((key, _)) = of_exports.iter().find(|(_, is_stated)| *is_stated) {
-        return Err(Thrown(format!(
-            "surface rule \"{rule}\" states `{first}`, which is about every top-level item, and `{key}`, which is about the exports. Write one entry for each."
-        )));
-    }
-    if let Some(items) = &spec.items {
-        if spec.items_not.is_some() {
-            return Err(Thrown(format!(
-                "surface rule \"{rule}\" states both `items` and `itemsNot`. State the kinds it speaks of, or those it does not."
-            )));
-        }
-        return Ok(items.first().copied());
-    }
-    let left_out = spec.items_not.as_deref().unwrap_or_default();
-    let left_in = ItemKind::ALL.iter().find(|one| !left_out.contains(one));
-    left_in.copied().map(Some).ok_or_else(|| {
-        Thrown(format!(
-            "surface rule \"{rule}\" lists every kind of item in `itemsNot`, so it speaks of none."
-        ))
-    })
-}
-
-/// The sites a rule over items is probed with: `item`s by the names of `sites`.
-fn items_named(item: ItemKind, spec: &SurfaceSpec, sites: &[SurfaceSite]) -> Vec<ItemSite> {
-    let visibility = spec.visibility.as_ref();
-    let visibility = visibility.and_then(|list| list.first().copied());
-    sites
-        .iter()
-        .map(|one| ItemSite {
-            name: one.name.clone(),
-            item,
-            visibility,
-            test: false,
-        })
-        .collect()
 }
 
 #[cfg(test)]

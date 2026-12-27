@@ -71,7 +71,8 @@ describe("top-level items under a rust scope", () => {
     ["a re-export", "pub use std::fmt;\n", []],
     ["a private function", "fn zz() {}\n", ["uses zz"]],
     ["a public one, which is an export too", "pub fn zz() {}\n", ["old zz", "uses zz"]],
-    ["an impl and a macro", "impl Zz {}\nzz! {}\n", ["uses Zz", "uses zz!"]],
+    ["an impl and a macro", "impl Zz {}\nzz! {}\n", ["uses impl Zz", "uses macro zz!"]],
+    ["an item the parser keeps as written, in test code", "#[cfg(test)]\npub macro m() {}\n", []],
     ["what is in test code", "#[cfg(test)]\nfn zz() {}\n", []],
     ["a test module", "#[cfg(test)]\nmod tests {}\n", ["no-test-mod tests"]],
     ["two public roots", "pub struct A;\npub struct B;\n", ["root", "uses A", "uses B"]],
@@ -149,6 +150,43 @@ describe("a rule that could never report", () => {
     expect(refusal({ surface: [{ message: "m", ...rule }] })).toContain(why);
   });
 
+  it.each([
+    [
+      { subject: "members", declares: ["interface"], kinds: ["field"] },
+      "`interface` holds function",
+    ],
+    [{ subject: "calls", kinds: ["macro"], match: "panic" }, "Write `panic!`"],
+  ])("is refused in members: %j", (rule, why) => {
+    expect(refusal({ members: [{ message: "m", ...rule }] })).toContain(why);
+  });
+
+  it.each([
+    [{ items: ["macro"], match: "thread_local" }, "Write `thread_local!`"],
+    [{ items: ["other"], match: "foo" }, "that of `other` is `_`"],
+    [
+      { items: ["macro", "struct"], match: "zz!", visibility: ["public"] },
+      "`macro` has no visibility",
+    ],
+  ])("is refused for its match: %j", (rule, why) => {
+    expect(refusal({ surface: [{ message: "m", ...rule }] })).toContain(why);
+  });
+
+  it.each([
+    [{ items: ["impl"], match: "Todo" }, "impl Todo {}\n"],
+    [{ items: ["macro"], match: "thread_local!" }, "thread_local! {}\n"],
+    [{ items: ["constant"], match: "_" }, "const _: () = ();\n"],
+  ])("loads where a name may come twice, and counts it: %j", (rule, item) => {
+    const surface = [{ message: "m", ...rule, count: { max: 1 } }];
+    const repo = repoOf(manifestOf({ surface }), item);
+    const once = cli(repo, ["check", "src"]);
+    repo.write(FILE, item + item);
+    const twice = cli(repo, ["check", "src"]);
+    repo.dispose();
+
+    expect(once.code, once.stderr).toBe(0);
+    expect(twice.code).toBe(1);
+  });
+
   it("loads where one kind of the list has a visibility", () => {
     const rule = { message: "m", items: ["impl", "struct"], visibility: ["public"] };
     const repo = repoOf(manifestOf({ surface: [rule] }), "impl Zz {}\nstruct A;\n");
@@ -171,8 +209,49 @@ describe("a rule that could never report", () => {
   });
 });
 
+describe("a baseline over items without a name of their own", () => {
+  it("does not carry an item of another kind", () => {
+    const surface = [{ id: "bl", message: "m", itemsNot: ["use", "struct"] }];
+
+    const repo = repoOf(
+      { ...manifestOf({ surface }), baseline: ".architecture-baseline.json" },
+      "const _: () = ();\nimpl Todo {}\n",
+    );
+
+    cli(repo, ["baseline", "src"]);
+    const carried = cli(repo, ["check", "src", "--json"]);
+    repo.write(
+      FILE,
+      "const _: () = ();\nimpl Todo {}\nimpl dyn Send {}\nuse a as _;\nfn Todo() {}\n",
+    );
+    const grown = cli(repo, ["check", "src", "--json"]);
+    repo.dispose();
+
+    const news = (out: string): ReadonlyArray<string> =>
+      (
+        JSON.parse(out) as {
+          violations: ReadonlyArray<{ baselined?: boolean; fingerprint: string }>;
+        }
+      ).violations
+        .filter((one) => one.baselined !== true)
+        .map((one) => one.fingerprint)
+        .sort();
+
+    expect(news(carried.stdout)).toEqual([]);
+    expect(news(grown.stdout)).toEqual([
+      "surface|bl|src/lib.rs|Todo",
+      "surface|bl|src/lib.rs|impl _",
+    ]);
+  });
+});
+
 describe("an end state over top-level items", () => {
-  const campaign = (scope: Record<string, unknown>) => ({
+  const campaign = (
+    scope: Record<string, unknown>,
+    endState: Record<string, unknown> = {
+      "~/": { layout: "open", surface: [{ message: "Only uses.", itemsNot: ["use"] }] },
+    },
+  ) => ({
     ...manifestOf({}, scope),
     campaigns: {
       move: {
@@ -184,9 +263,7 @@ describe("an end state over top-level items", () => {
           {
             id: "end",
             intent: "Moved.",
-            endState: {
-              "~/": { layout: "open", surface: [{ message: "Only uses.", itemsNot: ["use"] }] },
-            },
+            endState,
           },
         ],
       },
@@ -220,5 +297,39 @@ describe("an end state over top-level items", () => {
     repo.dispose();
 
     expect(stdout).toContain("zz");
+  });
+
+  it.each([
+    [{ surface: [{ message: "m", items: ["impl"], visibility: ["public"] }] }, "has no visibility"],
+    [{ members: [{ message: "m", subject: "calls", kinds: ["field"] }] }, "`calls` has the kinds"],
+    [{ surface: [{ message: "m", kinds: ["default"] }] }, 'kinds "default"'],
+  ])("is refused as tree is, also where no such file is there: %j", (rules, why) => {
+    const files = {
+      "Cargo.toml": '[package]\nname = "a"\nversion = "0.0.0"\nedition = "2024"\n',
+      "src/lib.rs": "mod one;\n",
+      "src/one/mod.rs": "",
+    };
+
+    const inTree = createRepo({
+      files,
+      manifest: {
+        resolve: { scopes: [rust.scope], unresolved: "off" },
+        tree: { "src/": { layout: "open", children: { "root.rs": rules } } },
+      },
+    });
+
+    const inEndState = createRepo({
+      files,
+      manifest: campaign(rust.scope, { "~/": { layout: "open", children: { "root.rs": rules } } }),
+    });
+
+    const answers = [inTree, inEndState].map((repo) => cli(repo, ["check", "src"]));
+    inTree.dispose();
+    inEndState.dispose();
+
+    for (const { code, stderr } of answers) {
+      expect(stderr).toContain(why);
+      expect(code).not.toBe(0);
+    }
   });
 });

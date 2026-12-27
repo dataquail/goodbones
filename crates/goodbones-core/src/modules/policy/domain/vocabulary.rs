@@ -1,7 +1,7 @@
 //! What a rule names that a language it reaches cannot say (ADR 3, ADR 7). Such a rule would pass
 //! whatever the file holds, so it is refused.
 
-use crate::kernel::facts::{ItemKind, ItemVisibility, MemberSubject, SiteKind};
+use crate::kernel::facts::{DeclarationKind, ItemKind, ItemVisibility, MemberSubject, SiteKind};
 use crate::modules::manifest::domain::rules::{ImportRule, MemberRule, SurfaceRule};
 use crate::modules::manifest::domain::symbols::is_about_paths;
 use crate::modules::policy::domain::members::{CompiledMemberRule, Said, reports_site};
@@ -70,7 +70,7 @@ pub fn symbol_paths_refused(language: &dyn Language, rule: &ImportRule) -> Vec<K
 
 /// The subject of a `members` rule, where this language does not have it, or else the `kinds` that the
 /// subject does not have in it.
-pub fn member_words_refused(language: &dyn Language, rule: &MemberRule) -> Vec<KindRefusal> {
+pub(crate) fn member_words_refused(language: &dyn Language, rule: &MemberRule) -> Vec<KindRefusal> {
     let vocabulary = language.vocabulary();
     let mut subjects = vocabulary.subjects.iter();
     let Some((_, told)) = subjects.find(|(subject, _)| *subject == rule.subject) else {
@@ -83,7 +83,7 @@ pub fn member_words_refused(language: &dyn Language, rule: &MemberRule) -> Vec<K
         }];
     };
     let named = rule.kinds.iter().flatten();
-    named
+    let unknown: Vec<KindRefusal> = named
         .filter(|kind| !told.contains(kind))
         .map(|kind| KindRefusal {
             rule: rule.place.as_ref().unwrap_or(&rule.name).clone(),
@@ -99,11 +99,53 @@ pub fn member_words_refused(language: &dyn Language, rule: &MemberRule) -> Vec<K
                 )
             }),
         })
-        .collect()
+        .collect();
+    if unknown.is_empty() {
+        return pair_refused(language, rule).into_iter().collect();
+    }
+    unknown
+}
+
+/// A rule whose `kinds` nothing that it `declares` can hold, as a field of a trait.
+fn pair_refused(language: &dyn Language, rule: &MemberRule) -> Option<KindRefusal> {
+    let holders = language.vocabulary().holders;
+    let (kinds, declares) = (rule.kinds.as_ref()?, rule.declares.as_ref()?);
+    let held = |one: &DeclarationKind| -> &[SiteKind] {
+        let mut all = holders.iter();
+        all.find(|(holder, _)| holder == one)
+            .map_or(&[], |(_, held)| held)
+    };
+    let is_possible = holders.is_empty()
+        || declares
+            .iter()
+            .any(|one| held(one).iter().any(|kind| kinds.contains(kind)));
+    if is_possible {
+        return None;
+    }
+    let holds: Vec<String> = declares
+        .iter()
+        .map(|one| {
+            let held: Vec<&str> = held(one).iter().map(|kind| kind.as_str()).collect();
+            let held = if held.is_empty() {
+                "nothing".to_owned()
+            } else {
+                held.join(", ")
+            };
+            format!("`{}` holds {held}", one.as_str())
+        })
+        .collect();
+    let kinds: Vec<&str> = kinds.iter().map(|one| one.as_str()).collect();
+    Some(KindRefusal {
+        rule: rule.place.as_ref().unwrap_or(&rule.name).clone(),
+        field: "kinds".to_owned(),
+        kind: kinds.join(", "),
+        language: language.id().to_owned(),
+        because: Some(holds.join(", ")),
+    })
 }
 
 /// A rule about `keywords`, or about what macros are handed, that reports nothing whatever is written there.
-pub fn words_refused(
+pub(crate) fn words_refused(
     language: &dyn Language,
     rule: &CompiledMemberRule,
     file: &str,
@@ -191,7 +233,10 @@ fn handed_refused(
 
 /// The `items`, `itemsNot` and `visibility` of a `surface` rule that this language does not have, or
 /// that no item it speaks of can have.
-pub fn surface_words_refused(language: &dyn Language, rule: &SurfaceRule) -> Vec<KindRefusal> {
+pub(crate) fn surface_words_refused(
+    language: &dyn Language,
+    rule: &SurfaceRule,
+) -> Vec<KindRefusal> {
     let has = language.vocabulary().items;
     let refusal = |field: &str, kind: &str, because: Option<String>| KindRefusal {
         rule: rule.place.as_ref().unwrap_or(&rule.name).clone(),
@@ -214,13 +259,11 @@ pub fn surface_words_refused(language: &dyn Language, rule: &SurfaceRule) -> Vec
     if !out.is_empty() {
         return out;
     }
-    let is_spoken_of = |kind: &ItemKind| match (&rule.items, &rule.items_not) {
-        (Some(items), _) => items.contains(kind),
-        (None, Some(items_not)) => !items_not.contains(kind),
-        (None, None) => true,
-    };
-    let spoken: Vec<&(ItemKind, &[ItemVisibility])> =
-        has.iter().filter(|(kind, _)| is_spoken_of(kind)).collect();
+    let about = rule.about.as_deref().unwrap_or_default();
+    let spoken: Vec<&(ItemKind, &[ItemVisibility])> = has
+        .iter()
+        .filter(|(kind, _)| about.contains(kind))
+        .collect();
     if spoken
         .iter()
         .any(|(_, may)| may.iter().any(|one| wanted.contains(one)))

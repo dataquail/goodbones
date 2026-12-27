@@ -1,0 +1,4 @@
+{
+  "error": "rule \"src/members-0\" could never report: its `match` (panic, todo) takes no name that what it is about can have, for that of `macro` ends in `!`. Write `panic!`.",
+  "thrown": "Error"
+}

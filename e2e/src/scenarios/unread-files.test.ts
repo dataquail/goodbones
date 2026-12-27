@@ -477,6 +477,34 @@ describe("what the message says to do", () => {
     expect(after.violations).toEqual(expect.arrayContaining([...before.violations]));
   });
 
+  it("settles a file at the root by the `except`, done to the letter", () => {
+    const manifest = (except?: ReadonlyArray<string>) => ({
+      resolve: { scopes: [rust.scope], unresolved: "off" },
+      tree: {
+        "*.rs|*.ts": {
+          members: [{ ...noCalls, ...(except === undefined ? {} : { except }) }],
+        },
+      },
+    });
+
+    repo = createRepo({
+      profile: rust,
+      files: {
+        "Cargo.toml": '[package]\nname = "a"\n',
+        "main.rs": "fn main() { zz(); }\n",
+        "a.ts": call,
+      },
+      manifest: manifest(),
+    });
+    const said = cli(repo, ["check", "main.rs", "a.ts"]).stdout;
+    const [, globs = ""] = /add `([^`]+)` to the `except`/u.exec(said) ?? [];
+    expect(globs).toBe('"*.ts", "**/*.ts"');
+    repo.writeManifest(manifest(JSON.parse(`[${globs}]`) as ReadonlyArray<string>));
+    const { json } = check(repo, ["main.rs", "a.ts"]);
+    expect(json.unread).toEqual([]);
+    expect(json.violations.map((one) => one.file)).toEqual(["main.rs"]);
+  });
+
   it("names a file whose scope comes too late, and passes once it comes first", () => {
     const own = { ...rust.scope, files: "^src/.*[.]rs$" };
 

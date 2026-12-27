@@ -230,7 +230,8 @@ Until it is settled, no baseline entry is stale and [`baseline`](#baseline) writ
       "*.rs|**/*.rs": { imports: { unrestricted: true } }
   ```
 
-- **Take their ending out of an entry of `members` or `surface`,** with `except: "**/*.rs"` in the entry.
+- **Take their ending out of an entry of `members` or `surface`,** with `except: ["*.rs", "**/*.rs"]` in
+  the entry.
   It judges every other file as before.
 
   `check` offers these two only where they settle all that is stated over the files, and no scope is for a
@@ -284,6 +285,11 @@ goodbones baseline [roots…]
 Rewrites the file named by the manifest's `baseline` key from every current violation. Exits `1` if
 the manifest declares no `baseline`, or if a file [does not parse](#files-that-do-not-parse) or [is not read](#files-no-pack-reads), since
 entries would be dropped. See [Adoption](/goodbones/architecture-rules/enforcement/adoption/).
+
+:::caution[Name every root that `check` names]
+The file is written from the roots of this run alone. The entries of any other root are dropped, and the next
+`check` over all of them reports those violations as new. Without a root, the run is over `packages/`.
+:::
 
 ## `coverage`
 

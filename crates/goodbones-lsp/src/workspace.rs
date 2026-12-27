@@ -6,6 +6,7 @@
 //! `check_report_use_case`), so the editor and the CLI cannot disagree. The baseline is read
 //! through its repository at each evaluation, so a baseline written since is seen.
 
+use std::borrow::Cow;
 use std::cell::RefCell;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::Path;
@@ -2134,14 +2135,14 @@ impl Placer<'_, '_> {
                         exports: std::slice::from_ref(&one.site),
                         items: &[],
                     };
-                    (one.site.name.as_str(), alone, one.span)
+                    (Cow::Borrowed(one.site.name.as_str()), alone, one.span)
                 });
                 let items = self.sites.items.iter().map(|one| {
                     let alone = TopLevel {
                         exports: &[],
                         items: std::slice::from_ref(&one.site),
                     };
-                    (one.site.name.as_str(), alone, one.span)
+                    (one.site.subject(), alone, one.span)
                 });
                 exports
                     .chain(items)

@@ -38,8 +38,8 @@ fn measure_nouns(measure: ConformanceMeasure) -> (&'static str, &'static str) {
     match measure {
         ConformanceMeasure::Residue => ("file no family reaches", "files no family reaches"),
         ConformanceMeasure::Vacant => (
-            "node, requires entry or graph pattern that selects no file",
-            "nodes, requires entries or graph patterns that select no file",
+            "node, graph pattern or entry of requires, members or surface that selects no file",
+            "nodes, graph patterns or entries of requires, members or surface that select no file",
         ),
         ConformanceMeasure::Slack => (
             "allowance nothing imports through",

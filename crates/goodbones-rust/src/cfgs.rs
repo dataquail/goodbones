@@ -6,7 +6,7 @@ use proc_macro2::{Delimiter, Ident, Span, TokenStream, TokenTree};
 use syn::parse::{ParseStream, Parser};
 use syn::{Expr, Macro, Meta};
 
-use crate::syntax::{arguments, name_of, needs_test};
+use crate::syntax::{arguments, name_of, needs_test, never_holds, tokens_of};
 
 /// The names rustc itself gives what is compiled for. A macro that is handed one can put it in a `cfg`.
 pub(crate) const TARGETS: &[&str] = &[
@@ -64,6 +64,8 @@ pub(crate) fn in_attribute(meta: &Meta) -> Named {
         Meta::NameValue(named) => {
             if let Expr::Macro(value) = &named.value {
                 reader.call(&value.mac);
+            } else if let Some(value) = tokens_of(syn::spanned::Spanned::span(&named.value)) {
+                reader.among(&value, Around::Macro);
             }
         }
     }
@@ -77,16 +79,18 @@ pub(crate) fn in_call(mac: &Macro) -> Named {
     reader.out
 }
 
-/// What tokens name: those of a `macro_rules!` with `in_macro`, or else syntax that syn keeps as it is
-/// written, where a name of [`TARGETS`] outside a `cfg` is only a name.
-pub(crate) fn among(tokens: &TokenStream, in_macro: bool) -> Named {
+/// What the arms of a `macro_rules!` name.
+pub(crate) fn in_rules(arms: &TokenStream) -> Named {
     let mut reader = Reader::default();
-    let around = if in_macro {
-        Around::Macro
-    } else {
-        Around::Code
-    };
-    reader.among(tokens, around);
+    reader.rules(arms);
+    reader.out
+}
+
+/// What syntax names that syn keeps as it is written, where a name of [`TARGETS`] outside a `cfg` is
+/// only a name.
+pub(crate) fn in_code(tokens: &TokenStream) -> Named {
+    let mut reader = Reader::default();
+    reader.among(tokens, Around::Code);
     reader.out
 }
 
@@ -218,6 +222,32 @@ impl Reader {
         }
     }
 
+    /// The names of [`TARGETS`] among tokens that apply no attribute and call no macro.
+    fn all_handed(&mut self, tokens: &TokenStream) {
+        for token in tokens.clone() {
+            match token {
+                TokenTree::Ident(ident) => self.handed(&ident),
+                TokenTree::Group(group) => self.all_handed(&group.stream()),
+                TokenTree::Punct(_) | TokenTree::Literal(_) => {}
+            }
+        }
+    }
+
+    /// The arms of a `macro_rules!`. A pattern is what the macro may be handed, and applies nothing.
+    fn rules(&mut self, arms: &TokenStream) {
+        let arms: Vec<TokenTree> = arms.clone().into_iter().collect();
+        for (at, token) in arms.iter().enumerate() {
+            let Some(group) = group_of(Some(token)) else {
+                continue;
+            };
+            if arrow_in(arms.get(at + 1..).unwrap_or_default()) == Some(0) {
+                self.all_handed(&group.stream());
+            } else {
+                self.among(&group.stream(), Around::Macro);
+            }
+        }
+    }
+
     /// The predicates of a `cfg`, a `,` between them.
     fn predicates(&mut self, tokens: &TokenStream) {
         let tokens: Vec<TokenTree> = tokens.clone().into_iter().collect();
@@ -261,8 +291,13 @@ impl Reader {
         self.predicates(asked);
         let before = self.test;
         self.test |= needs_test(asked);
+        let is_never = never_holds(asked);
         for one in applied {
-            self.among(one, Around::Attribute);
+            if is_never {
+                self.all_handed(one);
+            } else {
+                self.among(one, Around::Attribute);
+            }
         }
         self.test = before;
     }
@@ -344,6 +379,13 @@ impl Reader {
     ) -> usize {
         let name = name_of(ident);
         let is_called = is_punct(after.first(), '!');
+        if let ("macro_rules", [_, TokenTree::Ident(_), TokenTree::Group(arms), ..]) =
+            (name.as_str(), after)
+            && is_called
+        {
+            self.rules(&arms.stream());
+            return 3;
+        }
         let given = group_of(after.get(usize::from(is_called)));
         let is_in_parens = given.is_some_and(|one| one.delimiter() == Delimiter::Parenthesis);
         // `cfg(…)` elsewhere, and `x.cfg(…)` and `fn cfg(…)` there too, are a function of that name.

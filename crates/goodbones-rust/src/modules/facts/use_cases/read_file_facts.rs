@@ -38,7 +38,7 @@ use crate::syntax::{
     Verbatim, applied, expr_attrs, has_path_attribute, is_cfg_test, is_macro_exported, item_attrs,
     name_of,
 };
-use crate::words::{Applies, MatchesBody, async_among, attributes_among, unsafe_among};
+use crate::words::{Applies, MatchesBody, async_among, attributes_among, expansions, unsafe_among};
 
 /// A crate-absolute path: the crate it starts at and the segments after the crate root.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -1341,8 +1341,10 @@ impl<'ast> Visit<'ast> for Reader<'_, '_> {
                 self.attribute(attr);
             }
             self.unsafe_tokens(&item.mac.tokens, Some(SiteKind::Macro));
-            self.attribute_tokens(&item.mac.tokens);
-            self.predicates(cfgs::among(&item.mac.tokens, true));
+            for body in expansions(&item.mac.tokens) {
+                self.attribute_tokens(&body);
+            }
+            self.predicates(cfgs::in_rules(&item.mac.tokens));
             let position = self.position_of(syn::spanned::Spanned::span(&item.mac.path));
             self.limit(
                 format!(
@@ -1668,7 +1670,7 @@ impl<'ast> Visit<'ast> for Reader<'_, '_> {
         let read = |me: &mut Self| {
             me.unsafe_tokens(tokens, None);
             me.attribute_tokens(tokens);
-            me.predicates(cfgs::among(tokens, false));
+            me.predicates(cfgs::in_code(tokens));
             let mut found = Vec::new();
             async_among(tokens, &mut found);
             for (span, kind) in found {

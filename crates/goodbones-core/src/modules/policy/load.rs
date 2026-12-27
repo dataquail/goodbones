@@ -633,6 +633,7 @@ impl<'a> LoadedPolicy<'a> {
                 surface: &self.surface_rules,
             },
             files,
+            RulesOf::Tree,
         )
     }
 }
@@ -646,23 +647,36 @@ pub struct CompiledRules<'r> {
     pub surface: &'r [CompiledSurfaceRule],
 }
 
+/// Whose rules are asked about, which decides what a rule is asked by.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum RulesOf {
+    /// By the path of its probe, whether or not such a file is there, and by each file it selects.
+    Tree,
+    /// By each file of the sector it selects, and by its probe where it selects none: what a sector
+    /// is written in is known, and the probe of a folder may be of another language.
+    EndState,
+}
+
 impl Capabilities<'_, '_> {
-    /// What core rules name that the language of a file they select cannot say, once each: by the
-    /// path of a rule's probe, whether or not such a file is there, and by these files. `tree` and
-    /// the end state of a campaign both ask this, and nothing else does.
+    /// What core rules name that the language of a file they are about cannot say, once each.
+    /// `tree` and the end state of a campaign both ask this, and nothing else does.
     pub fn refusals_of(
         &self,
         rules: &LoweredRules,
         compiled: CompiledRules<'_>,
         files: &[String],
+        whose: RulesOf,
     ) -> Vec<KindRefusal> {
         let paths = |probe: &str, from: &[JsRegex], from_not: &[Pattern]| -> Vec<String> {
-            let selected = files
+            let mut paths: Vec<String> = files
                 .iter()
-                .filter(|file| first_from_match(from, from_not, file).is_some());
-            std::iter::once(probe.to_owned())
-                .chain(selected.cloned())
-                .collect()
+                .filter(|file| first_from_match(from, from_not, file).is_some())
+                .cloned()
+                .collect();
+            if whose == RulesOf::Tree || paths.is_empty() {
+                paths.insert(0, probe.to_owned());
+            }
+            paths
         };
         let mut found = Vec::new();
         for (rule, compiled) in rules.imports.iter().zip(compiled.imports) {
@@ -1066,14 +1080,17 @@ pub fn misnamed_targets(rules: &[ImportRule], resolver: &RoutingResolver) -> Vec
     out
 }
 
-fn every_target_named(
+/// The resolver of the policy, unless a rule is about a target that it gives no import.
+fn resolver_for(
     config_path: &str,
+    repo_root: &str,
+    routes: &[Route<'_>],
     rules: &LoweredRules,
-    resolver: &RoutingResolver,
-) -> Result<(), LoadError> {
-    let misnamed = misnamed_targets(&rules.imports, resolver);
+) -> Result<RoutingResolver, LoadError> {
+    let resolver = resolver_of(config_path, repo_root, routes)?;
+    let misnamed = misnamed_targets(&rules.imports, &resolver);
     if misnamed.is_empty() {
-        return Ok(());
+        return Ok(resolver);
     }
     Err(refused(config_path, misnamed.join("\n")))
 }
@@ -1236,6 +1253,7 @@ pub fn load_policy<'a>(input: &LoadPolicyInput<'_, 'a>) -> Result<LoadedPolicy<'
             surface: &surface_rules,
         },
         &[],
+        RulesOf::Tree,
     );
 
     let shared = ExtensionContext {
@@ -1293,8 +1311,7 @@ pub fn load_policy<'a>(input: &LoadPolicyInput<'_, 'a>) -> Result<LoadedPolicy<'
 
     every_probe_reported(config_path, input.repo_root, &vacuous, &routes)?;
 
-    let resolver = resolver_of(config_path, input.repo_root, &routes)?;
-    every_target_named(config_path, &rules, &resolver)?;
+    let resolver = resolver_for(config_path, input.repo_root, &routes, &rules)?;
     let ignore_unresolved = ignore_unresolved_of(&config)?;
 
     Ok(LoadedPolicy {

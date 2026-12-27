@@ -3,7 +3,7 @@
 
 use std::borrow::Cow;
 
-use proc_macro2::{TokenStream, TokenTree};
+use proc_macro2::{Span, TokenStream, TokenTree};
 use syn::ext::IdentExt;
 use syn::parse::{Parse, ParseStream};
 use syn::punctuated::Punctuated;
@@ -30,6 +30,16 @@ impl Parse for Predicate {
     }
 }
 
+/// The tokens of what syn has parsed, read again from the text at the lines and columns they have there.
+pub(crate) fn tokens_of(span: Span) -> Option<TokenStream> {
+    let start = span.start();
+    let (lines, columns) = (start.line.checked_sub(1)?, start.column);
+    let text = span.source_text()?;
+    format!("{}{}{text}", "\n".repeat(lines), " ".repeat(columns))
+        .parse()
+        .ok()
+}
+
 /// The arguments of a list, by the commas between them: one that cannot be read hides no other.
 pub(crate) fn arguments(tokens: &TokenStream) -> Vec<TokenStream> {
     let mut out: Vec<Vec<TokenTree>> = vec![Vec::new()];
@@ -45,6 +55,38 @@ pub(crate) fn arguments(tokens: &TokenStream) -> Vec<TokenStream> {
         .filter(|one| !one.is_empty())
         .map(|one| one.into_iter().collect())
         .collect()
+}
+
+/// Whether what a `cfg_attr` asks holds nowhere, by a `false` written in it: such a one applies nothing.
+pub(crate) fn never_holds(predicate: &TokenStream) -> bool {
+    syn::parse2(predicate.clone()).is_ok_and(|one| is_always(&one, false))
+}
+
+/// Whether a predicate is `value` whatever the configuration, by the literals in it. An `any()` and an
+/// `all()` of nothing are left alone.
+fn is_always(predicate: &Predicate, value: bool) -> bool {
+    let list = match predicate {
+        Predicate::Literal(literal) => return *literal == value,
+        Predicate::Meta(meta) => match meta.as_ref() {
+            Meta::List(list) => list,
+            Meta::Path(_) | Meta::NameValue(_) => return false,
+        },
+    };
+    let Ok(inner) = list.parse_args_with(Punctuated::<Predicate, Token![,]>::parse_terminated)
+    else {
+        return false;
+    };
+    let one_is = |value: bool| inner.iter().any(|one| is_always(one, value));
+    let all_are = |value: bool| !inner.is_empty() && inner.iter().all(|one| is_always(one, value));
+    if list.path.is_ident("not") {
+        all_are(!value)
+    } else if list.path.is_ident("all") {
+        if value { all_are(true) } else { one_is(false) }
+    } else if list.path.is_ident("any") {
+        if value { one_is(true) } else { all_are(false) }
+    } else {
+        false
+    }
 }
 
 /// Whether what a `cfg_attr` asks holds only when `test` does.
@@ -124,7 +166,11 @@ fn apply(meta: &Meta, out: &mut Applied) {
     };
     let arguments = arguments(&list.tokens);
     let mut arguments = arguments.iter();
-    if arguments.next().is_some_and(needs_test) {
+    let asked = arguments.next();
+    if asked.is_some_and(never_holds) {
+        return;
+    }
+    if asked.is_some_and(needs_test) {
         out.test_only = true;
         return;
     }

@@ -10,7 +10,7 @@ use crate::kernel::js_regex::JsRegex;
 use crate::kernel::paths::normalize;
 use crate::modules::manifest::domain::glob::CaptureIndex;
 use crate::modules::manifest::domain::requires::fill_filtered;
-use crate::modules::manifest::domain::rules::{Listing, MemberProbe, MemberRule};
+use crate::modules::manifest::domain::rules::{Listing, MemberProbe, MemberRule, PatternList};
 use crate::modules::policy::domain::extract::{CompiledExtract, compile_extract};
 use crate::modules::policy::domain::patterns::{
     Captures, Pattern, compile_filled, compile_patterns, first_from_match, matches_any,
@@ -45,6 +45,9 @@ pub struct CompiledMemberRule {
     pub probe: MemberProbe,
 }
 
+/// What a type without a name goes by.
+const NAMELESS: &str = "_";
+
 /// Which file lists the names of a rule, and which of its names are the list.
 #[derive(Debug, Clone)]
 pub struct CompiledListing {
@@ -61,9 +64,20 @@ impl CompiledListing {
         normalize(&fill_filtered(&self.file, &value))
     }
 
-    /// Whether a site of that file is of the list.
+    /// Whether which file it is depends on the one that is judged.
+    pub fn is_by_a_capture(&self) -> bool {
+        !self.captures.is_empty()
+    }
+
+    /// Whether the ending of the file does.
+    pub fn ends_in_a_capture(&self) -> bool {
+        self.file.ends_with('}')
+    }
+
+    /// Whether a site of that file is of the list. A type without a name is none.
     pub fn takes(&self, held: &[Option<String>], site: Said<'_>) -> bool {
         self.subject == site.subject
+            && !site.is_nameless()
             && (self.in_.is_empty()
                 || site
                     .in_
@@ -86,6 +100,19 @@ fn compile_listing(rule: &MemberRule, one: &Listing) -> Result<CompiledListing, 
 }
 
 pub fn compile_member_rule(rule: &MemberRule) -> Result<CompiledMemberRule, PatternInvalid> {
+    // Those of an entry with an `extract` are asked of names that may be long.
+    let over_names = |field: &str, patterns: Option<&PatternList>| {
+        let compiled = compile_filled(&rule.name, field, patterns)?;
+        for one in compiled.iter().filter(|_| rule.extract.is_some()) {
+            one.may_be_over_texts().map_err(|error| PatternInvalid {
+                rule_name: rule.name.clone(),
+                field: field.to_owned(),
+                pattern: one.source().to_owned(),
+                detail: error.to_string(),
+            })?;
+        }
+        Ok(compiled)
+    };
     Ok(CompiledMemberRule {
         name: rule.name.clone(),
         place: rule.place.clone().unwrap_or_else(|| rule.name.clone()),
@@ -99,9 +126,9 @@ pub fn compile_member_rule(rule: &MemberRule) -> Result<CompiledMemberRule, Patt
         tests: rule.tests == Some(true),
         in_: compile_filled(&rule.name, "in", rule.in_.as_ref())?,
         declares: rule.declares.clone(),
-        match_: compile_filled(&rule.name, "match", rule.match_.as_ref())?,
-        match_not: compile_filled(&rule.name, "matchNot", rule.match_not.as_ref())?,
-        allow: compile_filled(&rule.name, "allow", rule.allow.as_ref())?,
+        match_: over_names("match", rule.match_.as_ref())?,
+        match_not: over_names("matchNot", rule.match_not.as_ref())?,
+        allow: over_names("allow", rule.allow.as_ref())?,
         listed_in: rule
             .listed_in
             .as_ref()
@@ -131,6 +158,14 @@ pub struct Said<'f> {
     pub declares: Option<DeclarationKind>,
     pub kind: Option<SiteKind>,
     pub test: bool,
+}
+
+impl Said<'_> {
+    /// Whether it is a type that has no name, as a tuple. The `_` it goes by tells it from no other,
+    /// so no list has it.
+    pub fn is_nameless(&self) -> bool {
+        self.subject == MemberSubject::Implementations && self.name == NAMELESS
+    }
 }
 
 impl<'f> From<&'f MemberSite> for Said<'f> {
@@ -208,9 +243,17 @@ fn is_about(rule: &CompiledMemberRule, captures: &[Option<String>], site: Said<'
 }
 
 fn reports_name(rule: &CompiledMemberRule, captures: &[Option<String>], name: &str) -> bool {
-    (rule.match_.is_empty() || matches_any(&rule.match_, captures, name))
-        && !matches_any(&rule.match_not, captures, name)
-        && !matches_any(&rule.allow, captures, name)
+    let is_of_text = rule.extract.is_some();
+    let any = |patterns: &[Pattern]| {
+        patterns.iter().any(|one| {
+            if is_of_text {
+                one.matches_text(captures, name)
+            } else {
+                one.matches(captures, name)
+            }
+        })
+    };
+    (rule.match_.is_empty() || any(&rule.match_)) && !any(&rule.match_not) && !any(&rule.allow)
 }
 
 /// The names of this site that the rule reports: its own, or those found in its text.
@@ -257,10 +300,11 @@ pub fn member_rules_failing_their_probe<'r>(
             // Its list is empty, unless it is the file of the probe.
             let listing = rule.listed_in.as_ref();
             let listing = listing.filter(|one| one.file(&captures) == rule.probe.from);
-            let is_listed = |name: &str, all: &[Said<'_>]| {
+            let is_listed = |site: Said<'_>, name: &str, all: &[Said<'_>]| {
                 listing.is_some_and(|list| {
                     let mut all = all.iter();
-                    all.any(|one| list.takes(&captures, *one) && one.name == name)
+                    !site.is_nameless()
+                        && all.any(|one| list.takes(&captures, *one) && one.name == name)
                 })
             };
             match &rule.probe.source {
@@ -278,7 +322,7 @@ pub fn member_rules_failing_their_probe<'r>(
                         test: false,
                     };
                     let site = Said::from(&site);
-                    !reports_site(rule, &captures, site) || is_listed(site.name, &[site])
+                    !reports_site(rule, &captures, site) || is_listed(site, site.name, &[site])
                 }
                 Some(source) => {
                     let facts = extractor.facts_of(&rule.probe.from, source);
@@ -286,7 +330,7 @@ pub fn member_rules_failing_their_probe<'r>(
                     !all.iter().any(|site| {
                         let names = reported_names(rule, &captures, *site);
                         names.iter().any(|name| *name == rule.probe.name)
-                            && !is_listed(&rule.probe.name, &all)
+                            && !is_listed(*site, &rule.probe.name, &all)
                     })
                 }
             }

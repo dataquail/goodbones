@@ -46,8 +46,10 @@ pub struct EntryScope {
     pub from_not: Option<PatternList>,
     /// The captures of each pattern of `from`.
     pub captures: Vec<CaptureIndex>,
-    /// A file the entry is about.
+    /// A file the entry is about: the first of [`Self::probes`].
     pub probe: String,
+    /// A file of each glob of the entry.
+    pub probes: Vec<String>,
 }
 
 /// What a glob or a regex of the entry is by the captures of each pattern of its files, where that is
@@ -100,13 +102,16 @@ impl EntryNode<'_> {
                 Err(refusal) => return Ok(Err(refusal)),
             }
         }
-        let probe = if files.is_none() && from_not.is_empty() {
-            self.probe.to_owned()
+        let probes = if files.is_none() && from_not.is_empty() {
+            vec![self.probe.to_owned()]
         } else {
             match self.proved(&selected, &from_not)? {
-                Ok(probe) => probe,
+                Ok(probes) => probes,
                 Err(refusal) => return Ok(Err(refusal)),
             }
+        };
+        let Some(probe) = probes.first().cloned() else {
+            return Ok(Err("is about no file.".to_owned()));
         };
         let from = if files.is_some() {
             PatternList::Many(selected.sources)
@@ -118,22 +123,23 @@ impl EntryNode<'_> {
             from_not: except.is_some().then_some(PatternList::Many(from_not)),
             captures: selected.captures,
             probe,
+            probes,
         }))
     }
 
-    /// A file of the entry, once every glob of `files` is shown to select one that `except` leaves in.
+    /// A file of each glob of `files`, once every one is shown to select one that `except` leaves in.
     fn proved(
         &self,
         selected: &Selected,
         from_not: &[String],
-    ) -> Result<Result<String, String>, GlobError> {
+    ) -> Result<Result<Vec<String>, String>, GlobError> {
         let selecting = selected
             .sources
             .iter()
             .map(|one| compiled(one))
             .collect::<Result<Vec<_>, _>>()?;
         let excepted = patterns(from_not)?;
-        let mut probe = None;
+        let mut probes = Vec::new();
         for (glob, own) in selected.globs.iter().zip(&selecting) {
             let is_about = |file: &str| {
                 let read = selecting.iter().find_map(|one| one.exec(file));
@@ -155,9 +161,9 @@ impl EntryNode<'_> {
                     "could not be shown to report: among {files}, no name was found that `except` leaves in. Change `files` or `except`."
                 )));
             };
-            probe.get_or_insert(found);
+            probes.push(found);
         }
-        Ok(probe.ok_or_else(|| "is about no file.".to_owned()))
+        Ok(Ok(probes))
     }
 
     /// The files of the entry, or why it may not say them so.

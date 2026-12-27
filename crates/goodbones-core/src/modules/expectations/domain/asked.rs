@@ -12,7 +12,7 @@ use crate::modules::policy::domain::imports::CompiledImportRule;
 use crate::modules::policy::domain::members::{CompiledMemberRule, lists_of};
 use crate::modules::policy::domain::patterns::{any_matches, first_from_match};
 use crate::modules::policy::domain::structure::{
-    CompiledStructure, FileKind, first_naming_match, required_siblings_of,
+    CompiledStructure, FileKind, first_naming_match, owes, required_siblings_of,
 };
 use crate::modules::policy::domain::surface::CompiledSurfaceRule;
 
@@ -62,6 +62,20 @@ impl CoreRules<'_> {
             .chain(graph.reach.iter().map(|one| &one.name))
             .map(String::as_str)
             .collect()
+    }
+
+    /// The files that a rule reads for these, whether a walk takes them in or not: those they require,
+    /// and those that have to list their names.
+    pub fn read_for(&self, walked: &[String]) -> BTreeSet<String> {
+        let mut out = BTreeSet::new();
+        for file in walked {
+            let parity = self.structure.parity.iter();
+            for rule in parity.filter(|rule| owes(rule, file)) {
+                out.extend(required_siblings_of(rule, file));
+            }
+            out.extend(lists_of(self.members, file));
+        }
+        out
     }
 
     /// The rules that select a file that was planted, or that make an exception of one. An allowlist

@@ -67,6 +67,15 @@ const CASES: &[(&str, &[&str])] = &[
         "/// a\n/// b\nstruct S;",
         &["doc  a in doc", "doc  b in doc"],
     ),
+    (
+        "#[link_section = \"a\"] #[unsafe(link_section = \"b\")] #[unsafe(c::d(\"e\"))] fn f() {}",
+        &[
+            "nameValue a in link_section",
+            "list b in link_section",
+            "list e in c::d",
+        ],
+    ),
+    ("#[unsafe(= \"a\")] fn f() {}", &["list a in unsafe"]),
     ("//! a\n", &["doc  a in doc"]),
     ("// a\n/* b */\n", &[]),
     (

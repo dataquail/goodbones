@@ -9,18 +9,42 @@ use lsp_types::{Position, Range, Uri};
 pub(crate) struct LineIndex<'t> {
     text: &'t str,
     starts: Vec<usize>,
+    wide: Vec<Wide>,
+}
+
+/// Where a character of more than one byte ends: every other is one byte and one UTF-16 unit, so a
+/// place in a line is found from the last of these before it, and no line is walked again.
+struct Wide {
+    byte: usize,
+    /// From the start of its line.
+    unit: usize,
 }
 
 impl<'t> LineIndex<'t> {
     pub(crate) fn new(text: &'t str) -> Self {
         let mut starts = vec![0];
-        starts.extend(
-            text.bytes()
-                .enumerate()
-                .filter(|(_, byte)| *byte == b'\n')
-                .map(|(at, _)| at + 1),
-        );
-        Self { text, starts }
+        let mut wide = Vec::new();
+        let mut unit = 0;
+        for (at, one) in text.char_indices() {
+            unit += one.len_utf16();
+            let byte = at + one.len_utf8();
+            if one == '\n' {
+                starts.push(byte);
+                unit = 0;
+            } else if one.len_utf8() > 1 {
+                wide.push(Wide { byte, unit });
+            }
+        }
+        Self { text, starts, wide }
+    }
+
+    /// The last wide character of a line, from its start, that `is_before` holds for: where it ends.
+    fn wide_before(&self, start: usize, is_before: impl Fn(&Wide) -> bool) -> (usize, usize) {
+        let first = self.wide.partition_point(|one| one.byte <= start);
+        let of_line = self.wide.get(first..).unwrap_or_default();
+        let before = of_line.partition_point(is_before);
+        let last = before.checked_sub(1).and_then(|at| of_line.get(at));
+        last.map_or((start, 0), |one| (one.byte, one.unit))
     }
 
     /// The position of a byte offset, its column counted in UTF-16 units. An offset past the
@@ -32,14 +56,22 @@ impl<'t> LineIndex<'t> {
         }
         let line = self.starts.partition_point(|start| *start <= offset) - 1;
         let start = self.starts.get(line).copied().unwrap_or(0);
-        let column: usize = self
-            .text
-            .get(start..offset)
-            .unwrap_or("")
-            .chars()
-            .map(char::len_utf16)
-            .sum();
-        Position::new(to_u32(line), to_u32(column))
+        let (byte, unit) = self.wide_before(start, |one| one.byte <= offset);
+        Position::new(to_u32(line), to_u32(unit + offset - byte))
+    }
+
+    /// The byte offset of a column of a line, both from 0, the column in UTF-16 units: at most the
+    /// end of the line, and never inside a character.
+    pub(crate) fn offset(&self, line: usize, column: usize) -> usize {
+        let start = self.starts.get(line).copied().unwrap_or(0);
+        let next = self.starts.get(line + 1);
+        let end = next.map_or(self.text.len(), |next| next - 1);
+        let (byte, unit) = self.wide_before(start, |one| one.byte <= end && one.unit <= column);
+        let mut at = (byte + column - unit).min(end);
+        while !self.text.is_char_boundary(at) {
+            at += 1;
+        }
+        at
     }
 
     /// The range of a byte span.
@@ -62,8 +94,7 @@ impl<'t> LineIndex<'t> {
 
     /// The first line, whole: where a finding about the file as a whole is shown.
     pub(crate) fn first_line(&self) -> Range {
-        let end = self.line_text(0).len();
-        self.range(0, end)
+        self.range(0, self.line_text(0).len())
     }
 
     /// A 1-based line and a 1-based column counted in characters, as the manifest's reader
@@ -210,6 +241,28 @@ mod tests {
     use lsp_types::Position;
 
     use super::{LineIndex, path_of, repair_uris, uri_of};
+
+    #[test]
+    fn a_column_and_its_offset_are_what_walking_the_line_gives() {
+        let text = "a\u{1f600}bé\r\n\né\nabc\u{2028}d\u{1f600}\u{1f600}";
+        let index = LineIndex::new(text);
+        let (mut line, mut unit) = (0, 0);
+        for (at, one) in text.char_indices() {
+            assert_eq!(index.position(at), Position::new(line, unit), "{at}");
+            let (row, column) = (line as usize, unit as usize);
+            assert_eq!(index.offset(row, column), at, "{at}");
+            if one == '\u{1f600}' {
+                assert_eq!(index.offset(row, column + 1), at + 4);
+            }
+            if one == '\n' {
+                assert_eq!(index.offset(row, column + 9), at);
+                (line, unit) = (line + 1, 0);
+            } else {
+                unit += u32::try_from(one.len_utf16()).unwrap();
+            }
+        }
+        assert_eq!(index.offset(3, 99), text.len());
+    }
 
     #[test]
     fn columns_count_utf16_units() {

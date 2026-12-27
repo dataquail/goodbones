@@ -9,13 +9,22 @@
 mod support;
 
 use goodbones_core::kernel::facts::{BindingKind, DeclarationKind};
+use goodbones_core::kernel::walked::Standing;
 use goodbones_core::modules::manifest::infrastructure::yaml::parse_yaml;
 use goodbones_core::modules::policy::domain::unread::{UnreadFolder, unread_line, ways_out};
 use goodbones_core::modules::policy::load::{LoadPolicyInput, LoadedPolicy, load_policy};
-use goodbones_core::modules::policy::use_cases::explain_file::explain_file_use_case;
+use goodbones_core::modules::policy::use_cases::explain_file::{
+    Whereabouts, explain_file_use_case,
+};
 use goodbones_core::ports::Language;
 use goodbones_core::testing::{FactExtractorFake, FileSystemFake};
 use support::TableLanguage;
+
+/// None of these policies has a strict folder, which is all that asks.
+const NOWHERE: Whereabouts = Whereabouts {
+    standing: Standing::Outside,
+    is_source: false,
+};
 
 fn pack(id: &str, extension: &str) -> TableLanguage {
     TableLanguage {
@@ -308,7 +317,7 @@ fn a_way_out_names_a_few_nodes_and_counts_the_rest() {
 #[test]
 fn explain_says_that_nobody_reads_the_file() {
     with_policy(GO, "", IMPORTS, |policy| {
-        let unread = |file: &str| explain_file_use_case(policy, &[], file).unread;
+        let unread = |file: &str| explain_file_use_case(policy, &[], &NOWHERE, file).unread;
         assert_eq!(
             unread("scripts/a.ts").as_deref(),
             Some("no resolve scope covers it")

@@ -11,7 +11,7 @@ use crate::kernel::text_regex::{Found, TextRegex};
 use crate::modules::manifest::domain::manifest::{ContentSpec, ExtractSpec, FindSpec};
 use crate::modules::manifest::domain::requires::{content_regex, fill_filtered};
 
-/// The most characters of a name that a finding writes.
+/// The most characters of a name that a finding writes, as it writes them.
 const SHOWN: usize = 120;
 
 #[derive(Debug, Clone)]
@@ -22,7 +22,7 @@ struct Finding {
 }
 
 impl Finding {
-    /// The name that a match gives, on one line; `None` where it gives none.
+    /// The name that a match gives, as it is; `None` where it gives none.
     fn name(&self, found: &Found<'_>) -> Option<String> {
         let mut unless = self.unless.iter();
         if !self.unless.is_empty() && unless.all(|one| found.group(one).is_some()) {
@@ -31,7 +31,7 @@ impl Finding {
         let name = fill_filtered(&self.as_, &|group| {
             Some(found.group(group).unwrap_or_default().to_owned())
         });
-        (!name.is_empty()).then(|| on_one_line(name))
+        (!name.is_empty()).then_some(name)
     }
 }
 
@@ -113,13 +113,11 @@ fn is_odd(one: char) -> bool {
     one.is_control() || matches!(one, '\u{2028}' | '\u{2029}')
 }
 
-fn on_one_line(name: String) -> String {
-    if !name.contains(is_odd) {
-        return name;
-    }
+/// A `\` is escaped too, or one before an `n` would be read as a line end.
+fn on_one_line(name: &str) -> String {
     let mut out = String::with_capacity(name.len());
     for one in name.chars() {
-        if is_odd(one) {
+        if is_odd(one) || one == '\\' {
             out.extend(one.escape_default());
         } else {
             out.push(one);
@@ -128,13 +126,14 @@ fn on_one_line(name: String) -> String {
     out
 }
 
-/// A name as a finding has it: a long one is cut, and ends in a digest of the whole, so that two of
-/// one beginning stay two findings.
+/// A name as a finding has it, on one line. A long one is cut, and ends in a digest of the whole, so
+/// that two of one beginning stay two findings.
 pub fn shown(name: &str) -> String {
-    let Some((end, _)) = name.char_indices().nth(SHOWN) else {
-        return name.to_owned();
+    let line = on_one_line(name);
+    let Some((end, _)) = line.char_indices().nth(SHOWN) else {
+        return line;
     };
-    let mut out = format!("{}…", name.get(..end).unwrap_or_default());
+    let mut out = format!("{}…", line.get(..end).unwrap_or_default());
     for byte in Sha256::digest(name.as_bytes()).iter().take(4) {
         // Writing to a `String` cannot fail.
         let _ = write!(out, "{byte:02x}");
@@ -205,7 +204,10 @@ mod tests {
     #[test]
     fn a_name_is_one_line_with_a_bound() {
         let all = json!({ "find": { "regex": "(?<a>.+)", "flags": "s", "as": "{a}" } });
-        assert_eq!(names(all, "a\nb\u{2028}c\t"), ["a\\nb\\u{2028}c\\t"]);
+        let raw = "a\nb\u{2028}c\t";
+        assert_eq!(names(all, raw), [raw]);
+        assert_eq!(shown(raw), "a\\nb\\u{2028}c\\t");
+        assert_eq!(shown("a\\nb"), "a\\\\nb");
         assert_eq!(shown(&"é".repeat(SHOWN)), "é".repeat(SHOWN));
         let (one, two) = (shown(&"é".repeat(SHOWN + 1)), shown(&"é".repeat(SHOWN + 2)));
         assert_eq!(one.chars().count(), SHOWN + 9);

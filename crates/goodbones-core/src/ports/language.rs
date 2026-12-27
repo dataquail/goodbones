@@ -55,6 +55,9 @@ pub struct Vocabulary {
     pub items: &'static [(ItemKind, &'static [ItemVisibility])],
     /// Whether its resolver knows the files a build starts at ([`ModuleResolver::is_build_target`]).
     pub build_targets: bool,
+    /// Whether an import names a path below its target, `time::SystemTime::now`, and each use of one
+    /// is read, or one name at the most.
+    pub paths: bool,
 }
 
 impl Default for Vocabulary {
@@ -66,8 +69,19 @@ impl Default for Vocabulary {
             holders: &[],
             items: &[],
             build_targets: false,
+            paths: false,
         }
     }
+}
+
+/// What a name is of.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NameOf {
+    Member,
+    Call,
+    Export,
+    /// The declaration that holds a member.
+    Holder,
 }
 
 /// A language pack. The core and the manifest ask nothing else of one.
@@ -95,6 +109,10 @@ pub trait Language {
     /// What else its extractor can say.
     fn vocabulary(&self) -> Vocabulary {
         Vocabulary::default()
+    }
+    /// Whether its extractor may read such a name. A rule about none that it may could never report.
+    fn may_name(&self, _of: NameOf, _name: &str) -> bool {
+        true
     }
     /// A resolver for the files one scope covers, or the scope refused.
     fn make_resolver(

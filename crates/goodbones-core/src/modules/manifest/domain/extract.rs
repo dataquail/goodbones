@@ -1,6 +1,8 @@
 //! `extract`: how a text becomes the names that an entry judges (ADR 7). What is wrong with one is
 //! said here, for the tree and for an end state alike.
 
+use std::collections::HashSet;
+
 use crate::kernel::facts::{MemberSubject, SiteKind};
 use crate::kernel::text_regex::TextRegex;
 use crate::modules::manifest::domain::filters::Filters;
@@ -161,32 +163,135 @@ fn parts_of(template: &str) -> Result<Vec<Part>, String> {
     Ok(out)
 }
 
-/// Whether a match could give this name, by the text of `as` that stands around its groups.
-fn may_be(name: &[Part], text: &str) -> bool {
-    let mut fixed = name.iter().filter_map(|one| match one {
-        Part::Fixed(text) => Some(text.as_str()),
-        Part::Group(..) => None,
-    });
-    let first = fixed.next().unwrap_or_default();
-    let Some(last) = fixed.next_back() else {
-        return text == first;
-    };
-    let Some(mut rest) = text
-        .strip_prefix(first)
-        .and_then(|rest| rest.strip_suffix(last))
-    else {
-        return false;
-    };
-    for part in fixed {
-        let Some((_, after)) = rest.split_once(part) else {
-            return false;
-        };
-        rest = after;
-    }
-    true
+/// What a glob takes at one place of a name, or what `as` writes there.
+#[derive(Clone, Copy)]
+enum Step<'p> {
+    One(char),
+    /// The `/` beside a `**`, which may be left out with it.
+    Slash,
+    /// One character of several.
+    Any,
+    /// As many characters as there are, none a `/`.
+    Within,
+    Run,
+    /// What a group took, through its filter.
+    Group(Option<&'p str>),
 }
 
-/// A pattern that is one name, and none that a match gives.
+impl Step<'_> {
+    fn may_be_left_out(self) -> bool {
+        match self {
+            Self::One(_) | Self::Any => false,
+            Self::Slash | Self::Within | Self::Run | Self::Group(_) => true,
+        }
+    }
+
+    fn repeats(self) -> bool {
+        match self {
+            Self::One(_) | Self::Slash | Self::Any => false,
+            Self::Within | Self::Run | Self::Group(_) => true,
+        }
+    }
+
+    /// The one character it is.
+    fn fixed(self) -> Option<char> {
+        match self {
+            Self::One(one) => Some(one),
+            Self::Slash => Some('/'),
+            Self::Any | Self::Within | Self::Run | Self::Group(_) => None,
+        }
+    }
+
+    fn takes(self, one: char) -> bool {
+        match self {
+            Self::One(own) => own == one,
+            Self::Slash => one == '/',
+            Self::Within => one != '/',
+            // A filter to small letters leaves no other, and one to capitals no small one.
+            Self::Group(Some("lower" | "snake" | "kebab")) => one.to_lowercase().eq([one]),
+            Self::Group(Some("upper")) => one.to_uppercase().eq([one]),
+            Self::Any | Self::Run | Self::Group(_) => true,
+        }
+    }
+
+    /// Whether some character is one that both take.
+    fn meets(self, other: Self) -> bool {
+        match (self.fixed(), other.fixed()) {
+            (Some(one), _) => other.takes(one),
+            (None, Some(one)) => self.takes(one),
+            (None, None) => true,
+        }
+    }
+}
+
+fn steps_of(glob: &str) -> Vec<Step<'static>> {
+    let all = tokens(glob);
+    let is_run = |at: Option<usize>| at.and_then(|at| all.get(at)) == Some(&Token::DoubleStar);
+    let steps = all.iter().enumerate().map(|(at, one)| match one {
+        Token::Literal('/') if is_run(at.checked_sub(1)) || is_run(Some(at + 1)) => Step::Slash,
+        Token::Literal(one) => Step::One(*one),
+        Token::Class(_) | Token::Question => Step::Any,
+        Token::Star => Step::Within,
+        Token::DoubleStar | Token::Capture(..) => Step::Run,
+    });
+    steps.collect()
+}
+
+/// Whether a match could give a name that this glob takes, by the text of `as` around its groups and
+/// by their filters. One that is let through may take none still: a regex is not asked.
+fn may_be(name: &[Part], glob: &str) -> bool {
+    let mut written = Vec::new();
+    for part in name {
+        match part {
+            Part::Fixed(text) => written.extend(text.chars().map(Step::One)),
+            Part::Group(_, filter) => written.push(Step::Group(filter.as_deref())),
+        }
+    }
+    let taken = steps_of(glob);
+    let mut met = HashSet::new();
+    let mut left = vec![(0, 0)];
+    while let Some((at, of)) = left.pop() {
+        if !met.insert((at, of)) {
+            continue;
+        }
+        let (one, other) = (written.get(at).copied(), taken.get(of).copied());
+        if one.is_none() && other.is_none() {
+            return true;
+        }
+        if one.is_some_and(Step::may_be_left_out) {
+            left.push((at + 1, of));
+        }
+        if other.is_some_and(Step::may_be_left_out) {
+            left.push((at, of + 1));
+        }
+        if let (Some(one), Some(other)) = (one, other)
+            && one.meets(other)
+        {
+            let after = |place: usize, step: Step<'_>| place + usize::from(!step.repeats());
+            left.push((after(at, one), after(of, other)));
+        }
+    }
+    false
+}
+
+/// A class that the two syntaxes of a regex read apart, since a name may be long and its patterns are
+/// then those of the `regex` crate.
+fn odd_class(glob: &str) -> Option<String> {
+    tokens(glob).into_iter().find_map(|one| match one {
+        Token::Class(class) => {
+            let inside = class.get(1..).unwrap_or_default();
+            let odd = ["[", "\\", "&&", "--", "~~"];
+            odd.iter().any(|one| inside.contains(one)).then_some(class)
+        }
+        Token::Literal(_)
+        | Token::Capture(..)
+        | Token::DoubleStar
+        | Token::Star
+        | Token::Question => None,
+    })
+}
+
+/// A pattern that takes no name which a match gives, also beside one that does.
 fn no_such_name(spec: &MembersSpec, template: &str, name: &[Part]) -> Option<String> {
     let stated = [
         ("match", &spec.match_),
@@ -194,21 +299,24 @@ fn no_such_name(spec: &MembersSpec, template: &str, name: &[Part]) -> Option<Str
         ("allow", &spec.allow),
     ];
     stated.into_iter().find_map(|(field, globs)| {
-        let mut globs = globs.iter().flat_map(Globs::list);
-        let glob = globs.find(|glob| {
-            let is_a_name = tokens(glob).iter().all(|one| match one {
-                Token::Literal(_) => true,
-                Token::Class(_)
-                | Token::Capture(..)
-                | Token::DoubleStar
-                | Token::Star
-                | Token::Question => false,
-            });
-            is_a_name && !may_be(name, glob)
-        })?;
-        Some(format!(
-            "states \"{glob}\" in `{field}`, and `extract` gives no such name: each is written as `{template}`."
-        ))
+        globs.iter().flat_map(Globs::list).find_map(|glob| {
+            if let Some(class) = odd_class(&glob) {
+                return Some(format!(
+                    "states \"{glob}\" in `{field}`, and beside an `extract` a class may hold no `[` or `\\`, and none of `&&`, `--` and `~~`: `{class}`. List the characters."
+                ));
+            }
+            if may_be(name, &glob) {
+                return None;
+            }
+            let hint = if glob.contains('*') && template.contains('/') {
+                " A `*` stops at a `/`, and a `**` does not."
+            } else {
+                ""
+            };
+            Some(format!(
+                "states \"{glob}\" in `{field}`, and `extract` gives no such name: each is written as `{template}`.{hint}"
+            ))
+        })
     })
 }
 
@@ -310,6 +418,12 @@ mod tests {
             ),
             (json!({ "allow": ["@A", "B"] }), "\"B\" in `allow`"),
             (json!({ "match": "a@" }), "\"a@\" in `match`"),
+            (
+                json!({ "match": ["@A", "@Secret*"] }),
+                "\"@Secret*\" in `match`",
+            ),
+            (json!({ "matchNot": ["*", "?a"] }), "\"?a\" in `matchNot`"),
+            (json!({ "allow": "@[\\d]" }), "a class may hold no `[`"),
         ] {
             let said = refusal(&patch);
             assert!(said.contains(says), "{patch}: {said}");
@@ -318,14 +432,34 @@ mod tests {
 
     #[test]
     fn a_name_is_held_to_the_text_around_the_groups() {
-        let parts = parts_of("{a}.{b}!").unwrap();
-        for (text, expected) in [("x.y!", true), (".!", true), ("x!", false), ("x.y", false)] {
-            assert_eq!(may_be(&parts, text), expected, "{text}");
+        for (template, glob, expected) in [
+            ("{a}.{b}!", "x.y!", true),
+            ("{a}.{b}!", ".!", true),
+            ("{a}.{b}!", "x!", false),
+            ("{a}.{b}!", "x.y", false),
+            ("x", "x", true),
+            ("x", "xx", false),
+            // The two ends may not share a character.
+            (".{a}.", ".", false),
+            (".{a}.", ".?.", true),
+            ("{a}/{b}", "*", false),
+            ("{a}/{b}", "**", true),
+            ("{a}/{b}", "x/*", true),
+            ("{a}/{b}", "{m}", true),
+            ("x{a}", "x/**", true),
+            ("x", "x/**", true),
+            ("x", "**/x", true),
+            ("x{a|lower}", "xy*", true),
+            ("x{a|lower}", "xY*", false),
+            ("x{a|lower}", "x[A-Z]", true),
+            ("X{a|lower}", "X*", true),
+            ("{a|upper}", "aB", false),
+            ("{a|upper}", "A_1", true),
+            ("{a|pascal}", "aB", true),
+        ] {
+            let parts = parts_of(template).unwrap();
+            assert_eq!(may_be(&parts, glob), expected, "{template} {glob}");
         }
-        assert!(may_be(&parts_of("x").unwrap(), "x"));
-        assert!(!may_be(&parts_of("x").unwrap(), "xx"));
-        // The two ends may not share a character.
-        assert!(!may_be(&parts_of(".{a}.").unwrap(), "."));
         assert!(lowered(&json!({ "allow": ["*", "{x}", "@[AB]"] })).is_ok());
     }
 }

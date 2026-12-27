@@ -89,8 +89,14 @@ impl Workspace for WorkspaceLive<'_> {
         ))
     }
 
-    fn entries(&self, roots: &[String], strict: &[String]) -> Result<Entries, WalkError> {
-        let found = self.noted(list_entries(Path::new(&self.repo_root), roots, strict))?;
+    fn entries(
+        &self,
+        roots: &[String],
+        strict: &[String],
+        is_refused: &dyn Fn(&str) -> bool,
+    ) -> Result<Entries, WalkError> {
+        let root = Path::new(&self.repo_root);
+        let found = self.noted(list_entries(root, roots, strict, is_refused))?;
         self.entered
             .borrow_mut()
             .extend(found.folders.iter().cloned());

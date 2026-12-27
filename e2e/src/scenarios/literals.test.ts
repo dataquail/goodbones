@@ -98,6 +98,8 @@ describe("the example of the docs about SQL", () => {
 });
 
 describe("an entry over strings that could never report", () => {
+  const LOWER = { find: { regex: "@(?<who>[a-z]+)", as: "@{who|lower}" } };
+
   const entry = {
     message: "m",
     subject: "literals",
@@ -120,6 +122,9 @@ describe("an entry over strings that could never report", () => {
     [{ subject: "calls" }, "has names already"],
     [{ declares: ["type"] }, "states `declares`"],
     [{ allow: ["zz"] }, "gives no such name"],
+    [{ match: ["@zz", "@Zz*"], extract: LOWER }, "gives no such name"],
+    [{ in: ["er", "#[error]"] }, "Write `error`"],
+    [{ listedIn: { file: "src/a.rs", subject: "literals", in: "a(b)" } }, "in its `listedIn`"],
     [{ allow: ["@zz"] }, "do not report their own probe"],
     [{ kinds: ["doc"] }, "do not report their own probe"],
     [{ kinds: ["predicate"] }, "`literals` has the kinds code, doc, nameValue, list"],

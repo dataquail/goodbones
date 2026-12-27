@@ -9,12 +9,15 @@ use crate::modules::policy::domain::patterns::Captures;
 use crate::ports::FileSystem;
 
 /// Why the list of a rule does not have a name, or `None` where it does.
-fn unlisted(names: &Names, list: &str, (name, test): (&str, bool)) -> Option<String> {
+fn unlisted(names: &Names, list: &str, (site, name): (Said<'_>, &str)) -> Option<String> {
     match names {
         Names::Missing => Some(format!("there is no {list} to list it")),
         Names::Unparsed => Some(format!("{list} does not parse, so it lists nothing")),
+        Names::Read { .. } if site.is_nameless() => {
+            Some(format!("{list} cannot list a type without a name"))
+        }
         Names::Read { listed, in_tests } => {
-            let is_listed = listed.contains(name) || (test && in_tests.contains(name));
+            let is_listed = listed.contains(name) || (site.test && in_tests.contains(name));
             (!is_listed).then(|| format!("{list} does not list it"))
         }
     }
@@ -39,7 +42,7 @@ pub fn evaluate_member_site(
                 Some(listing) => {
                     let list = listing.file(captures);
                     let names = texts.names(listing, captures, &list, file_system);
-                    let why = unlisted(&names, &list, (&name, site.test))?;
+                    let why = unlisted(&names, &list, (site, &name))?;
                     format!("{} ({why})", rule.message)
                 }
             };

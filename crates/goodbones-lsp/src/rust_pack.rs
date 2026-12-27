@@ -11,8 +11,8 @@ use goodbones_core::kernel::errors::ScopeInvalid;
 use goodbones_core::kernel::facts::{BindingKind, DeclarationKind};
 use goodbones_core::kernel::paths;
 use goodbones_core::ports::{
-    ExportFix, Extraction, FactExtractor, FileSystem, Language, ModuleResolver, ResolveScope,
-    Vocabulary,
+    ExportFix, Extraction, FactExtractor, FileSystem, Language, ModuleResolver, NameOf,
+    ResolveScope, Vocabulary,
 };
 use goodbones_rust::{
     DEFAULT_MANIFEST, IndexUnreadable, Literals, Position, ReadFacts, RustLanguage, WorkspaceIndex,
@@ -20,6 +20,7 @@ use goodbones_rust::{
 };
 
 use crate::sites::{Placed, SiteBinding, SiteEdge, SiteReader, Sites, Span};
+use crate::text::LineIndex;
 use crate::text::is_or_holds;
 
 pub(crate) struct RustPack<'fs> {
@@ -231,6 +232,10 @@ impl Language for RustPack<'_> {
         self.shape.vocabulary()
     }
 
+    fn may_name(&self, of: NameOf, name: &str) -> bool {
+        self.shape.may_name(of, name)
+    }
+
     fn make_resolver(
         &self,
         repo_root: &str,
@@ -250,32 +255,20 @@ impl Language for RustPack<'_> {
 /// The byte offsets a file's positions stand for, and the path written at each.
 struct Written<'t> {
     text: &'t str,
-    starts: Vec<usize>,
+    lines: LineIndex<'t>,
 }
 
 impl<'t> Written<'t> {
     fn new(text: &'t str) -> Self {
-        let starts = std::iter::once(0)
-            .chain(text.match_indices('\n').map(|(at, _)| at + 1))
-            .collect();
-        Self { text, starts }
+        let lines = LineIndex::new(text);
+        Self { text, lines }
     }
 
     /// The byte that a position is at: 1-based, its column in UTF-16 units.
     fn at(&self, position: Position) -> usize {
-        let line = usize::try_from(position.line).unwrap_or(1).max(1) - 1;
-        let start = self.starts.get(line).copied().unwrap_or(0);
-        let mut units = usize::try_from(position.column).unwrap_or(1).max(1) - 1;
-        let rest = self.text.get(start..).unwrap_or("");
-        let mut at = start;
-        for one in rest.chars() {
-            if units == 0 || one == '\n' {
-                break;
-            }
-            units = units.saturating_sub(one.len_utf16());
-            at += one.len_utf8();
-        }
-        at
+        let from_0 = |one: u32| usize::try_from(one).unwrap_or(1).max(1) - 1;
+        self.lines
+            .offset(from_0(position.line), from_0(position.column))
     }
 
     /// From a position to the end of the path there.
@@ -296,11 +289,16 @@ impl<'t> Written<'t> {
 
 /// The Rust pack's positions, for the files it reads.
 impl SiteReader for RustPack<'_> {
-    fn sites_of(&self, file: &str, text: &str) -> Option<Sites> {
+    fn sites_of(&self, file: &str, text: &str, with_literals: bool) -> Option<Sites> {
         if !is_rust(file) {
             return None;
         }
-        let read = self.read_facts(file, text, Literals::Read);
+        let literals = if with_literals {
+            Literals::Read
+        } else {
+            Literals::Left
+        };
+        let read = self.read_facts(file, text, literals);
         let written = Written::new(text);
         Some(Sites {
             edges: read
@@ -319,6 +317,9 @@ impl SiteReader for RustPack<'_> {
                                 symbol: binding.symbol,
                                 kind: binding.kind,
                                 local: binding.local.unwrap_or_default(),
+                                path: binding.path,
+                                glob: binding.glob,
+                                declares: binding.declares,
                                 span,
                             })
                             .collect(),
@@ -363,6 +364,7 @@ impl SiteReader for RustPack<'_> {
                     site: one.site,
                 })
                 .collect(),
+            reads_paths: true,
         })
     }
 
@@ -380,6 +382,7 @@ mod tests {
 
     use super::RustPack;
     use crate::overlay::Overlay;
+    use crate::sites::SiteReader as _;
 
     fn scope(manifest: &str) -> ResolveScope {
         ResolveScope {
@@ -387,6 +390,22 @@ mod tests {
             language: "rust".to_owned(),
             options: Some(serde_json::json!({ "manifest": manifest })),
         }
+    }
+
+    /// They may be very many, and a file that no rule reads them in is to cost what it did.
+    #[test]
+    fn strings_are_placed_only_where_they_are_asked_for() {
+        let dir = tempfile::tempdir().unwrap();
+        let overlay = Overlay::new(&dir.path().to_string_lossy());
+        let pack = RustPack::new(&overlay);
+        let text = "const A: [&str; 2] = [\"é\", \"b\"];";
+        let placed = |with_literals| {
+            let sites = pack.sites_of("a.rs", text, with_literals).unwrap().sites;
+            let spans = sites.iter().map(|one| (one.span.start, one.span.end));
+            spans.collect::<Vec<_>>()
+        };
+        assert_eq!(placed(false), []);
+        assert_eq!(placed(true), [(22, 26), (28, 31)]);
     }
 
     #[test]

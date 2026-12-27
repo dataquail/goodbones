@@ -161,6 +161,9 @@ mod tests {
             symbol: symbol.to_owned(),
             kind: BindingKind::Named,
             local: Some(symbol.to_owned()),
+            path: None,
+            glob: false,
+            declares: false,
         }
     }
 

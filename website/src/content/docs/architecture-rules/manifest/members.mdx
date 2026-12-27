@@ -203,6 +203,7 @@ A `mod x;` or `mod x { … }` among the tokens of a macro is read too, in a call
 - **Both go by their last name, as written.** `impl serde::Serialize for todo::Todo<T>` is `Todo` in
   `Serialize`. A trait that a `use` renames has the name that the `impl` gives it.
 - **`&Todo` and `(Todo)` are `Todo`.** A type that has no name, such as a tuple or a `dyn Trait`, is `_`.
+  No list has such a type, not even one with a `_` in it.
 - **Only an `impl` counts.** A `derive` is an [attribute](#keywords-and-attributes), and what a macro writes is
   not read. `impl !Send for X` counts, since it names the trait.
 
@@ -301,6 +302,10 @@ In `src/modules/orders/`, with the entry above:
   part. It may go through a [filter](/goodbones/architecture-rules/manifest/patterns/#filters). A match whose
   name comes out empty gives none.
 - **A `*` in `allow` stops at a `/`,** as in every glob. Write `**` for a name that may have one.
+- **A pattern that takes no name `as` can give is refused,** also beside one that does: `Secret*` where `as` is
+  `{name|lower}`.
+- **`match`, `matchNot` and `allow` take time linear in the name too.** A class in them, as `[a-z]`, may hold no
+  `[` or `\`, and none of `&&`, `--` and `~~`.
 - **A `{capture}` of the path does not stand in these regexes.** Use it in `match`, `matchNot` and `allow`.
 - **The syntax is that of Rust's `regex` crate:** no look-around, no back-reference. One search takes time
   linear in the text. `flags` are `i`, `m` and `s`.
@@ -310,8 +315,9 @@ In `src/modules/orders/`, with the entry above:
 shows it on each. So once a baseline holds it, another string of that file that has the same name passes too,
 as another call of a name that is held does.
 
-**What a finding prints.** A line end in a name is written as `\n`. A name of more than 120 characters is cut,
-and ends in a short digest of the whole.
+**What a finding prints.** One line: a line end in a name is written as `\n`, and a `\` as `\\`. A name of more
+than 120 characters is cut, and ends in a short digest of the whole. `match`, `matchNot`, `allow`, `listedIn` and
+`probe` are about the name as it is, before any of that.
 
 A rule about SQL is the same four steps. This one holds each module to the schema named after it:
 

@@ -286,6 +286,97 @@ pub struct Binding {
     /// The name the binding is known by in the importing file; absent for a form that binds none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub local: Option<String>,
+    /// All of the path below the file or the package that the target is: `time::SystemTime::now`.
+    /// `symbol` is its first segment, or, where it goes through modules written inside the file, the
+    /// first after those. Absent where the two are the same.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub path: Option<String>,
+    /// Everything below the path is pulled, `use a::b::*`, and none of it is named.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub glob: bool,
+    /// It declares the module, as `mod x;` does, and takes nothing of it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub declares: bool,
+}
+
+/// How a glob import is written where a path is, and in a pattern over one.
+pub const GLOB_IMPORT: &str = "\\*";
+
+impl Binding {
+    /// The binding whose whole path this is.
+    pub fn at(path: &str) -> Self {
+        let (path, glob) = if path == GLOB_IMPORT {
+            ("*", true)
+        } else {
+            match path.strip_suffix(GLOB_IMPORT) {
+                Some(above) => (above.strip_suffix("::").unwrap_or(above), true),
+                None => (path, false),
+            }
+        };
+        let symbol = path.split("::").next().unwrap_or(path);
+        Self {
+            symbol: symbol.to_owned(),
+            kind: if symbol == "*" {
+                BindingKind::Namespace
+            } else {
+                BindingKind::Named
+            },
+            local: None,
+            path: (symbol != path).then(|| path.to_owned()),
+            glob,
+            declares: false,
+        }
+    }
+
+    /// The same, where so many of its first segments are modules that the target's own file holds:
+    /// `symbol` is what comes after them, or their namespace.
+    #[must_use]
+    pub fn below_modules(self, within: usize) -> Self {
+        let whole = self.path.clone().unwrap_or_else(|| self.symbol.clone());
+        if within == 0 {
+            return self;
+        }
+        match whole.split("::").nth(within) {
+            Some(symbol) => Self {
+                symbol: symbol.to_owned(),
+                ..self
+            },
+            None => Self {
+                symbol: "*".to_owned(),
+                kind: BindingKind::Namespace,
+                path: Some(whole),
+                ..self
+            },
+        }
+    }
+
+    /// Whether it pulls the target's own namespace, and names nothing in it.
+    pub fn is_namespace(&self) -> bool {
+        self.kind == BindingKind::Namespace && !self.glob && self.path.is_none()
+    }
+
+    /// The whole path, as a finding names it: a glob import ends in `\*`, and the target's own
+    /// namespace is `*`.
+    pub fn whole_path(&self) -> String {
+        let path = self.path.as_ref().unwrap_or(&self.symbol);
+        match (self.glob, self.kind, &self.path) {
+            (false, _, _) => path.clone(),
+            (true, BindingKind::Namespace, None) => GLOB_IMPORT.to_owned(),
+            (true, _, _) => format!("{path}::{GLOB_IMPORT}"),
+        }
+    }
+}
+
+/// What one specifier of a file pulls across its edge, wherever the file writes it.
+#[derive(Debug, Clone, Copy)]
+pub struct Pulled<'f> {
+    pub bindings: &'f [Binding],
+    /// How many places name the specifier.
+    pub times: usize,
+    /// How many of them pull no name.
+    pub bare: usize,
+    /// [`SourceFacts::reads_paths`].
+    pub reads_paths: bool,
 }
 
 /// One declared or called name.
@@ -400,23 +491,41 @@ pub struct SourceFacts {
     pub limits: Vec<Limit>,
     /// How often each specifier is written that is written more than once.
     pub repeated: BTreeMap<String, usize>,
+    /// How many of the places that write a specifier pull no name, as `import "x"` does.
+    pub bare: BTreeMap<String, usize>,
+    /// Each use below a name the file binds is a binding of its own, by its whole path. Where it is
+    /// not, nothing says which names of an imported namespace the file uses.
+    pub reads_paths: bool,
 }
 
 impl SourceFacts {
     /// One place that names a module, and what it pulls across.
     pub fn add_edge(&mut self, specifier: &str, bindings: impl IntoIterator<Item = Binding>) {
+        let bindings: Vec<Binding> = bindings.into_iter().collect();
+        if bindings.is_empty() {
+            *self.bare.entry(specifier.to_owned()).or_insert(0) += 1;
+        }
         if let Some(found) = self.bindings.get_mut(specifier) {
             found.extend(bindings);
             *self.repeated.entry(specifier.to_owned()).or_insert(1) += 1;
         } else {
             self.specifiers.push(specifier.to_owned());
-            self.bindings
-                .insert(specifier.to_owned(), bindings.into_iter().collect());
+            self.bindings.insert(specifier.to_owned(), bindings);
         }
     }
 
     /// How many places name a specifier the file has.
     pub fn times(&self, specifier: &str) -> usize {
         self.repeated.get(specifier).copied().unwrap_or(1)
+    }
+
+    /// What a specifier the file has pulls.
+    pub fn pulled(&self, specifier: &str) -> Pulled<'_> {
+        Pulled {
+            bindings: self.bindings.get(specifier).map_or(&[], Vec::as_slice),
+            times: self.times(specifier),
+            bare: self.bare.get(specifier).copied().unwrap_or(0),
+            reads_paths: self.reads_paths,
+        }
     }
 }

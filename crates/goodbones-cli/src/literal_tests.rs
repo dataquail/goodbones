@@ -139,6 +139,33 @@ fn strings_are_held_to_a_list_and_are_one() {
     }
 }
 
+/// A name is judged as it is and escaped where it is written, so that a list has it, and so that a line
+/// end and a `\\` before an `n` are two names.
+#[test]
+fn a_name_with_a_line_end_is_judged_as_it_is() {
+    let find = r#"{ regex: "@(?<all>.+)", flags: s, as: "@{all}" }"#;
+    let rule = |says: &str| {
+        format!(
+            r#"{{ src/: {{ layout: open, children: {{ ab/: {{ layout: open, members: [{{ message: "Not {{name}}.", subject: literals, {says}, extract: {{ find: {find} }}, probe: {{ source: "const A: &str = \"@a-b\";", name: "@a-b" }} }}] }} }} }} }}"#
+        )
+    };
+    let source = r#"const A: [&str; 3] = ["@a\nb", "@a\\nb", "@a-b"];"#;
+    for (says, found) in [
+        ("matchNot: \"@no\"", &["@a-b", "@a\\\\nb", "@a\\nb"][..]),
+        ("match: \"@a?b\"", &["@a-b", "@a\\nb"]),
+        (
+            "listedIn: { file: src/list.rs, subject: literals }",
+            &["@a-b", "@a\\\\nb"],
+        ),
+    ] {
+        let dir = repository(&rule(says), "");
+        write(dir.path(), "src/ab/mod.rs", source);
+        write(dir.path(), "src/list.rs", r#"const A: &str = "@a\nb";"#);
+        let (_, report) = answer(dir.path(), &["check", "src", "--json"]);
+        assert_eq!(subjects(&report), found, "{says}");
+    }
+}
+
 #[test]
 fn facts_cuts_a_string_short_and_its_json_does_not() {
     let dir = repository("{ src/: { layout: open } }", "");

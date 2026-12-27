@@ -241,7 +241,10 @@ pub(crate) fn expected(root: &Path, roots: &[String]) -> BTreeSet<(String, Strin
         evaluated.files.iter().chain(&unreached),
         &evaluated.findings.unparsed,
     );
-    let entries = list_entries(root, roots, &policy.structure.strict_folders()).unwrap();
+    let entries = list_entries(root, roots, &policy.structure.strict_folders(), &|folder| {
+        policy.structure.refuses_unentered(folder)
+    })
+    .unwrap();
     let strays = evaluate_entries_use_case(&policy, &entries.found, &evaluated.files);
     evaluated.findings.violations.extend(strays);
     if let Some(cargo) = cargo_of(&policy) {
@@ -1441,6 +1444,51 @@ fn a_keyword_and_an_attribute_are_shown_where_they_are_written() {
 }
 
 #[test]
+fn a_denied_name_is_shown_where_it_is_written() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = root_of(&dir);
+    write(
+        &root,
+        "architecture.yaml",
+        "resolve: { scopes: [{ files: \"\\\\.rs$\", language: rust }, { files: \"\\\\.ts$\", language: typescript, options: { tsconfig: tsconfig.json } }], unresolved: off }\n\
+         tree:\n  \"rs/\":\n    layout: open\n    imports:\n      unrestricted: true\n      deny:\n\
+         \x20       - { id: io, message: No., builtin: [std], symbols: [\"fs::**\", \"time::Instant::now\"] }\n\
+         \x20 \"ts/\":\n    layout: open\n    imports:\n      unrestricted: true\n      deny:\n\
+         \x20       - { id: node, message: No., builtin: [\"node:fs\"], symbols: [readFile] }\n",
+    );
+    write(&root, "tsconfig.json", "{}");
+    write(
+        &root,
+        "Cargo.toml",
+        "[package]\nname = \"a\"\n[lib]\npath = \"rs/lib.rs\"\n",
+    );
+    write(
+        &root,
+        "rs/lib.rs",
+        "use std::{fmt, time};\nfn f() {\n    time::Instant::now();\n    std::fs::read(\"\");\n}\n",
+    );
+    write(
+        &root,
+        "ts/a.ts",
+        "import { writeFile, readFile } from \"node:fs\";\nimport \"node:fs\";\n",
+    );
+    let expected = expected(&root, &owned(&["rs", "ts"]));
+    assert_eq!(expected.len(), 4, "{expected:?}");
+    serve(&root, &["rs", "ts"], |client| {
+        assert_eq!(client.published(), expected);
+        let starts = |file: &str| {
+            let shown = client.at(&root, file);
+            let starts = shown.iter().map(|one| one.range.start);
+            let mut starts: Vec<(u32, u32)> = starts.map(|one| (one.line, one.character)).collect();
+            starts.sort_unstable();
+            starts
+        };
+        assert_eq!(starts("rs/lib.rs"), [(2, 4), (3, 4)]);
+        assert_eq!(starts("ts/a.ts"), [(0, 20), (1, 0)]);
+    });
+}
+
+#[test]
 fn a_predicate_is_shown_in_the_source_and_in_the_manifest() {
     let dir = tempfile::tempdir().unwrap();
     let root = root_of(&dir);
@@ -1927,6 +1975,23 @@ fn a_list_outside_the_walk_is_followed_on_the_disk_and_as_it_is_typed() {
         client.sync();
         assert_eq!(client.at(&root, file).len(), 1);
 
+        // Saved as it does not parse, and closed: it is what the disk says, as `check` reads it.
+        opened(client, &uri, "my_group! { A }\n");
+        client.sync();
+        opened(client, &uri, "my_group! { A\n");
+        client.sync();
+        write(&root, list, "my_group! { A\n");
+        watched(client, &root, list, FileChangeType::CHANGED);
+        client.sync();
+        assert!(client.at(&root, file).is_empty());
+        client.notify(
+            "textDocument/didClose",
+            json!({ "textDocument": { "uri": uri } }),
+        );
+        client.sync();
+        assert!(client.at(&root, file)[0].message.contains("does not parse"));
+        assert_eq!(client.published(), expected(&root, &roots));
+
         std::fs::remove_file(root.join(list)).unwrap();
         watched(client, &root, list, FileChangeType::DELETED);
         client.sync();
@@ -2172,5 +2237,131 @@ fn a_rule_over_strings_that_comes_with_a_reload_is_shown_at_each_string() {
         watched(client, &root, "architecture.yaml", FileChangeType::CHANGED);
         client.sync();
         assert!(client.at(&root, "src/lib.rs").is_empty());
+    });
+}
+
+#[test]
+fn a_folder_no_walk_enters_is_followed_as_it_appears_goes_and_is_ignored() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = root_of(&dir);
+    let manifest = r#"resolve:
+  scopes: [{ files: "", language: typescript, options: { tsconfig: tsconfig.json } }]
+tree: { src/: { layout: strict, message: Not here., children: { a.ts: {} } } }
+"#;
+    write(&root, "architecture.yaml", manifest);
+    write(&root, "tsconfig.json", "{}");
+    write(&root, "src/a.ts", "export const a = 1;\n");
+    write(&root, "src/dist/x.bin", "");
+    serve(&root, &["src"], |client| {
+        let agrees = |client: &mut Client, files: &[&str]| {
+            client.sync();
+            assert_eq!(client.published(), expected(&root, &owned(&["src"])));
+            let shown = files.iter().map(|one| client.at(&root, one).len());
+            assert_eq!(shown.sum::<usize>(), files.len(), "{files:?}");
+            assert_eq!(client.published().len(), files.len());
+        };
+        agrees(client, &["src/dist"]);
+        for (text, shown) in [("*\n", &[][..]), ("no\n", &["src/dist"]), ("*\n", &[])] {
+            write(&root, "src/dist/.gitignore", text);
+            watched(
+                client,
+                &root,
+                "src/dist/.gitignore",
+                FileChangeType::CREATED,
+            );
+            agrees(client, shown);
+        }
+
+        let package = "src/node_modules/p/x.txt";
+        write(&root, package, "");
+        watched(client, &root, package, FileChangeType::CREATED);
+        agrees(client, &["src/node_modules"]);
+        let second = "src/node_modules/q.txt";
+        write(&root, second, "");
+        watched(client, &root, second, FileChangeType::CREATED);
+        std::fs::remove_file(root.join(package)).unwrap();
+        watched(client, &root, package, FileChangeType::DELETED);
+        agrees(client, &["src/node_modules"]);
+        // Emptied, its folders are still there, and git holds none.
+        std::fs::remove_file(root.join(second)).unwrap();
+        watched(client, &root, second, FileChangeType::DELETED);
+        agrees(client, &[]);
+        write(&root, package, "");
+        watched(client, &root, package, FileChangeType::CREATED);
+        agrees(client, &["src/node_modules"]);
+        std::fs::remove_dir_all(root.join("src/node_modules")).unwrap();
+        watched(client, &root, package, FileChangeType::DELETED);
+        agrees(client, &[]);
+    });
+}
+
+/// What an objective says of the text alone, it says of the text as it stands: as `check` does once
+/// that is saved, and as the end state beside it does.
+#[test]
+fn an_objective_on_the_text_alone_reads_it_as_it_stands() {
+    let dir = texts();
+    let root = root_of(&dir);
+    write(
+        &root,
+        "architecture.yaml",
+        r#"
+resolve: { scopes: [{ files: "", language: typescript, options: { tsconfig: tsconfig.json } }] }
+tree: { src/: { layout: open } }
+campaigns:
+  brief:
+    why: w
+    how: h
+    scope: ["src/**"]
+    perimeter: { glob: "src/*/" }
+    objectives:
+      todo:
+        holdout: file
+        match: { content: { regex: TODO } }
+        probes: { fires: [{ path: src/a/x.ts, source: "// TODO" }] }
+      size: { measure: { lines: true }, direction: down }
+"#,
+    );
+    let at = "2026-12-01T00:00:00.000Z";
+    let ledger = |objective: &str, more: Value, sector: Value| {
+        let mut ledger = json!({
+            "version": 2, "campaign": "brief", "objective": objective, "created": at,
+            "sectors": { "src/a": sector }, "concessions": [],
+        });
+        let keys = more.as_object().unwrap().clone();
+        ledger.as_object_mut().unwrap().extend(keys);
+        let file = format!(".architecture-campaigns/brief/{objective}.json");
+        write(&root, &file, &ledger.to_string());
+    };
+    ledger(
+        "todo",
+        json!({}),
+        json!({ "entered": at, "initial": 1, "cleared": 0, "closed": 0, "lastCleared": at, "holdouts": ["index.ts"] }),
+    );
+    ledger(
+        "size",
+        json!({ "kind": "measure", "direction": "down" }),
+        json!({ "entered": at, "initial": 4, "recorded": 4, "improved": 0, "closed": null, "lastImproved": at }),
+    );
+    let file = "src/a/index.ts";
+    write(&root, file, "// TODO\nx();\ny();\nz();\n");
+    serve(&root, &["src"], |client| {
+        let uri = Client::uri(&root, file);
+        let said = |client: &Client| -> BTreeSet<String> {
+            let shown = client.at(&root, "architecture.yaml").iter();
+            shown.map(|one| one.message.clone()).collect()
+        };
+        let before = said(client);
+        opened(client, &uri, "x = [\n1,\n2,\n3,\n4,\n5,\n6,\n7,\n8]\n");
+        client.sync();
+        let parsed = said(client);
+        let says = |what: &str| parsed.iter().any(|one| one.contains(what));
+        assert!(says("measured 9") && says("no longer fire"), "{parsed:?}");
+        opened(client, &uri, "// TODO\nx();\ny();\nz();\n");
+        client.sync();
+        assert_eq!(said(client), before);
+        opened(client, &uri, "x = (\n1\n2\n3\n4\n5\n6\n7\n8\n");
+        client.sync();
+        let unparsed = said(client);
+        assert!(parsed.is_subset(&unparsed), "{unparsed:?}");
     });
 }

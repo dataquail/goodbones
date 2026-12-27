@@ -10,7 +10,7 @@ use crate::kernel::js_regex::JsRegex;
 use crate::kernel::violation::Violation;
 use crate::modules::policy::domain::edges::{ObservedEdge, UnresolvedEdge};
 use crate::modules::policy::domain::evaluate::exports::evaluate_selected_bindings;
-use crate::modules::policy::domain::evaluate::imports::evaluate_resolved_edge;
+use crate::modules::policy::domain::evaluate::imports::counted_of_resolved_edge;
 use crate::modules::policy::domain::evaluate::members::evaluate_member_site;
 use crate::modules::policy::domain::evaluate::structure::{Texts, evaluate_structure};
 use crate::modules::policy::domain::evaluate::surface::evaluate_surface;
@@ -131,11 +131,13 @@ where
                     continue;
                 }
                 Ok(target) => {
-                    let broken = evaluate_resolved_edge(&imports, file, &target);
-                    for _ in 1..facts.times(specifier) {
-                        findings.repeated.extend(broken.iter().cloned());
+                    let pulled = facts.pulled(specifier);
+                    for (broken, times) in counted_of_resolved_edge(&imports, file, &target, pulled)
+                    {
+                        let again = std::iter::repeat_n(&broken, times.saturating_sub(1));
+                        findings.repeated.extend(again.cloned());
+                        findings.violations.push(broken);
                     }
-                    findings.violations.extend(broken);
                     findings.edges.push(ObservedEdge {
                         importer: file.to_owned(),
                         target,

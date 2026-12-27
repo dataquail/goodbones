@@ -124,7 +124,7 @@ rules:
   endpoints-reach-use-cases: stated
   event-adapters-translate: stated
   subdomain-isolation: stated
-  domain-no-ambient-io: "#355: a target below a builtin crate"
+  domain-no-ambient-io: stated
   root-ops-only-from-command-handlers: stated
   bus-factories-at-composition-roots: stated
   no-whole-library-imports: stated
@@ -137,7 +137,7 @@ rules:
   infrastructure-platform-infra-helpers: stated
   platform-surface-only-at-roots: stated
   platform-reexports-no-adapters: stated
-  application-no-ambient-io: "#355: a target below a builtin crate"
+  application-no-ambient-io: stated
   kernel-ddd-is-domain-safe: stated
   kernel-ids-are-leaves: stated
   platform-config-is-a-leaf: stated
@@ -206,7 +206,6 @@ cases:
     refused: [lives-only-at-composition-roots]
   "a repository names a platform-infra Live by its re-exported name":
     refused: [lives-only-at-composition-roots]
-    owner: "#355: a glob of symbols"
   "a repository names platform-infra's spec compiler":
     allowed: [lives-only-at-composition-roots]
   "cargo-deny: tokio-postgres outside omni-postgres":
@@ -324,7 +323,7 @@ real:
     owner: "#361"
   "real: the repository dispatches on the bus":
     refused: [repositories-dumb-persistence]
-    owner: "#361: after #355"
+    owner: "#361"
   "real: the repository addresses another module's schema":
     refused: [no-cross-schema-sql]
     owner: "#361"
@@ -362,7 +361,4 @@ real:
 
 # Rules that are stated, and weaker than omni's: a case that would show it, where there is one, is in
 # the expectations under "allowed here".
-weaker:
-  infrastructure-platform-infra-helpers: "#355: an allowlist of symbols. It is held at module grain, admitting all of `database` and `runtime`"
-  interface-utils-are-leaves: "#355: a deny of one symbol, `platform_infra::auth::Authenticator`"
-  lives-only-at-composition-roots: "#355: a glob of symbols, `*Live`"
+weaker: {}

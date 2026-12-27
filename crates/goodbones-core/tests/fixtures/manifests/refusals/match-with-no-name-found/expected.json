@@ -1,4 +1,4 @@
 {
-  "error": "rule \"src/surface-0\": no name was found that its `match` ([^ -~]*) takes and that what it is about can have, so nothing shows that the rule can report. Prove it with a `probe`.",
+  "error": "rule \"src/surface-0\": no name was found that its `match` ([^ -~é]*) takes and that what it is about can have, so nothing shows that the rule can report. Prove it with a `probe`.",
   "thrown": "Error"
 }

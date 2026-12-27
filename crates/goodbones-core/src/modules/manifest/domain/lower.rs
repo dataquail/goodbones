@@ -12,7 +12,8 @@ use crate::kernel::js_text::is_js_whitespace;
 use crate::kernel::manifest_path::{ManifestPath, Segment};
 use crate::kernel::value::{Object, json_quote};
 use crate::kernel::walked::is_never_walked;
-use crate::modules::manifest::domain::entry_files::{EntryNode, agreed};
+use crate::modules::manifest::domain::denials::{DenyingPlace, lower_denials};
+use crate::modules::manifest::domain::entry_files::{EntryNode, agreed, stray_brace};
 use crate::modules::manifest::domain::expand::{Substitution, fragment_of};
 use crate::modules::manifest::domain::extract::lower_extract;
 use crate::modules::manifest::domain::filters::{Filters, filter_refusals};
@@ -29,12 +30,12 @@ use crate::modules::manifest::domain::lines::{MeasuredNode, lower_lines};
 use crate::modules::manifest::domain::listed::{holder_refused, listing_refused, lower_listing};
 use crate::modules::manifest::domain::manifest::{
     ClaimedNode, ExportRestriction, Globs, GraphSpec, ImportsSpec, Manifest, ManifestNode,
-    MembersSpec, NamingRule, NamingSpec, RequiresSpec, SurfaceConvention,
+    MembersSpec, NamingRule, NamingSpec, RequiresSpec, SurfaceConvention, SurfaceSpec,
 };
 use crate::modules::manifest::domain::pattern::class_length;
 pub use crate::modules::manifest::domain::probe::probe_path_of;
 use crate::modules::manifest::domain::probe::{
-    class_takes, no_identifier, no_module, no_predicate,
+    class_takes, no_folder, no_identifier, no_module, no_predicate,
 };
 use crate::modules::manifest::domain::probe::{path_selected, paths_selected};
 pub use crate::modules::manifest::domain::probe_names::convention_source;
@@ -49,6 +50,7 @@ use crate::modules::manifest::domain::rules::{
     StructureConfig, StructureFolder, StructureNaming, StructureRoot, SurfaceProbe, SurfaceRule,
     SurfaceSite, named,
 };
+use crate::modules::manifest::domain::symbols::{class_refused, is_about_paths};
 use crate::ports::ResolveScope;
 
 /// The marker an open folder's allowlist carries: it admits any name.
@@ -138,12 +140,67 @@ fn too_few_names(rule_name: &str, max: f64, kind: BindingKind) -> Thrown {
     })
 }
 
-fn probe_symbol_of_kind(kind: BindingKind, symbols: Option<&Vec<String>>) -> Option<String> {
-    match kind {
-        BindingKind::Namespace => Some("*".to_owned()),
-        BindingKind::Default => Some("default".to_owned()),
-        BindingKind::Named => symbols.and_then(|list| list.first().cloned()),
+/// A name and the kind it is pulled as, of those an `exports` rule reports: the first there is.
+fn export_probe_of(
+    kinds: Option<&Vec<BindingKind>>,
+    symbols: Option<&Vec<String>>,
+    filters: Filters<'_>,
+) -> Result<Option<(String, BindingKind)>, GlobError> {
+    let none = CaptureIndex::new();
+    let values = ProbeValues::read("", &none, "", filters);
+    let is_reported = |name: &str| -> Result<bool, GlobError> {
+        let Some(symbols) = symbols else {
+            return Ok(true);
+        };
+        for one in symbols {
+            let is_it = if one == "*" {
+                name == "*"
+            } else {
+                values.is_selected(Some(&Globs::One(one.clone())), name)?
+            };
+            if is_it {
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    };
+    for kind in kinds.map_or(&[BindingKind::Named][..], Vec::as_slice) {
+        let mut names = Vec::new();
+        match (kind, symbols) {
+            (BindingKind::Namespace, _) => names.push("*".to_owned()),
+            (BindingKind::Default, _) => names.push("default".to_owned()),
+            (BindingKind::Named, None) => names.push("zzProbeSymbol".to_owned()),
+            (BindingKind::Named, Some(symbols)) => {
+                for one in symbols.iter().filter(|one| *one != "*") {
+                    names.push(one.replace('*', "zzprobe"));
+                    names.push(values.name_for(Some(&Globs::One(one.clone())), "")?);
+                }
+            }
+        }
+        for name in names {
+            if is_reported(&name)? {
+                return Ok(Some((name, *kind)));
+            }
+        }
     }
+    Ok(None)
+}
+
+/// Why a rule of `exports` cannot name such a symbol.
+fn export_symbol_refused(symbol: &str, filters: Filters<'_>) -> Option<String> {
+    if is_about_paths(symbol) {
+        return Some(format!(
+            "names \"{symbol}\", and `exports` judges the first name of a path alone, with no `::` and no `\\*`. Write that name, or say the path in the `symbols` of an `imports.deny`."
+        ));
+    }
+    if let Some(why) = class_refused(symbol) {
+        return Some(format!("writes \"{symbol}\", {why}"));
+    }
+    stray_brace(symbol, filters).or_else(|| {
+        (!captures_in(symbol).is_empty()).then(|| {
+            format!("writes \"{symbol}\", and `exports` is beside the tree, where no path declares a capture.")
+        })
+    })
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -657,7 +714,7 @@ fn layout_refusal(
     name: &str,
     node: &ManifestNode,
     is_folder: bool,
-    path: &str,
+    unentered: Unentered,
     beneath_strict: bool,
 ) -> Option<String> {
     let stated = node.layout.as_deref();
@@ -671,11 +728,42 @@ fn layout_refusal(
             "\"{name}\" says `partial: true` in a folder that is `layout: strict`, so each of its files would be reported all the same. Name them in `children`, or say `layout: open` in place of `partial`."
         ));
     }
-    (node.is_strict(beneath_strict) && is_never_walked(path)).then(|| {
+    if !node.is_strict(beneath_strict) {
+        return None;
+    }
+    if unentered.above {
+        return Some(format!(
+            "\"{name}\" is `layout: strict` in a folder whose name no walk enters, so nothing would say that it is not judged. Say `layout: strict` on that folder, which is then a finding or, named as a root, judged with all in it; or `layout: closed` here."
+        ));
+    }
+    // A root is walked whatever its name, so by itself such a folder may be judged.
+    (beneath_strict && unentered.itself).then(|| {
         format!(
-            "\"{name}\" is `layout: strict`, and no walk enters a folder of this name, so it can never report. Say `layout: open` on it, or leave the key out."
+            "\"{name}\" is `layout: strict` beneath a folder that is, whose walk enters no folder of this name and reports it whole. Say `layout: closed` or `layout: open` on it, which allows it, or leave the key out."
         )
     })
+}
+
+/// Whether a key leads through a folder that no walk enters for its name, or to one.
+#[derive(Clone, Copy)]
+struct Unentered {
+    above: bool,
+    itself: bool,
+}
+
+impl Unentered {
+    fn of(alternatives: &[String]) -> Self {
+        let mut out = Self {
+            above: false,
+            itself: false,
+        };
+        for one in alternatives {
+            let (above, last) = one.rsplit_once('/').unwrap_or(("", one));
+            out.above |= is_never_walked(above);
+            out.itself |= is_never_walked(last);
+        }
+        out
+    }
 }
 
 /// A child's name: its parent's, and its key's first alternative.
@@ -697,6 +785,8 @@ struct Frame {
     naming: Option<NamingRule>,
     /// Whether the folder is strict, and so those beneath it that state no `layout`.
     strict: bool,
+    /// Whether it is in a folder that no walk enters, and that is not strict, which would be a finding.
+    unentered: bool,
     lead: Lead,
 }
 
@@ -729,19 +819,8 @@ impl Lead {
     }
 }
 
-struct Denial {
-    id: Option<String>,
-    match_: String,
-    match_not: Vec<String>,
-    except: Vec<String>,
-    message: String,
-    /// The target, as a glob that the probe is made of.
-    glob: String,
-}
-
 struct Merged {
     allowances: Vec<Allowance>,
-    deny: Vec<Denial>,
     imports_message: String,
 }
 
@@ -891,17 +970,47 @@ impl<'m> Lowering<'m> {
         exports: impl Iterator<Item = &'r ExportRestriction>,
     ) -> Result<(), Thrown> {
         for rule in exports {
-            let kind = rule
+            let mut symbols = rule.symbols.iter().flatten();
+            if let Some(refusal) = symbols.find_map(|one| export_symbol_refused(one, self.filters))
+            {
+                self.rules
+                    .refusals
+                    .push(format!("exports rule \"{}\" {refusal}", rule.name));
+                continue;
+            }
+            let is_of_modules = rule
+                .kinds
+                .iter()
+                .flatten()
+                .any(|one| *one == BindingKind::Namespace);
+            let is_star =
+                |list: &Vec<String>| !list.is_empty() && list.iter().all(|one| one == "*");
+            if !is_of_modules && rule.symbols.as_ref().is_some_and(is_star) {
+                self.rules.refusals.push(format!(
+                    "exports rule \"{}\" names \"*\" alone, which is the whole module of an `import * as`, and its `kinds` have no `namespace`. Add it, or leave `symbols` out for every name.",
+                    rule.name
+                ));
+                continue;
+            }
+            let first = rule.kinds.as_ref().and_then(|list| list.first().copied());
+            let first = first.unwrap_or(BindingKind::Named);
+            let probed = export_probe_of(rule.kinds.as_ref(), rule.symbols.as_ref(), self.filters)?;
+            let is_of_names = rule
                 .kinds
                 .as_ref()
-                .and_then(|list| list.first().copied())
-                .unwrap_or(BindingKind::Named);
-            let symbol = rule
-                .probe
-                .as_ref()
-                .map(|probe| probe.symbol.clone())
-                .or_else(|| probe_symbol_of_kind(kind, rule.symbols.as_ref()))
-                .unwrap_or_else(|| "zzProbeSymbol".to_owned());
+                .is_none_or(|list| list.is_empty() || list.contains(&BindingKind::Named));
+            if rule.probe.is_none() && probed.is_none() && !is_of_names {
+                self.rules.refusals.push(format!(
+                    "exports rule \"{}\" could never report: an import of the kind `namespace` has the name `*`, one of the kind `default` has the name `default`, and its `symbols` take neither. Leave `symbols` out, or add `named` to `kinds`.",
+                    rule.name
+                ));
+                continue;
+            }
+            let (symbol, kind) = match &rule.probe {
+                Some(probe) => (probe.symbol.clone(), first),
+                // One that reports nothing is refused for its probe.
+                None => probed.unwrap_or_else(|| ("zzprobe".to_owned(), first)),
+            };
             let to = probe_path_of(
                 &expand_aliases(
                     &rule.module.list().into_iter().next().unwrap_or_default(),
@@ -1139,7 +1248,6 @@ impl<'m> Lowering<'m> {
         let Some(spec) = spec else {
             return Ok(Merged {
                 allowances: frame.allowances.clone(),
-                deny: Vec::new(),
                 imports_message: frame.imports_message.clone(),
             });
         };
@@ -1169,22 +1277,6 @@ impl<'m> Lowering<'m> {
                 fragment: provenance("external"),
             });
         }
-        let mut deny = Vec::new();
-        for entry in spec.deny.iter().flatten() {
-            for glob in entry.match_.list() {
-                deny.push(Denial {
-                    id: entry.id.clone(),
-                    match_: compile_allow(&glob)?,
-                    match_not: globs_of(entry.match_not.as_ref())
-                        .iter()
-                        .map(|one| compile_allow(one))
-                        .collect::<Result<_, _>>()?,
-                    except: self.except(entry.except.as_ref(), captures)?,
-                    message: entry.message.clone(),
-                    glob: expand_aliases(&glob, self.aliases),
-                });
-            }
-        }
         let dropping = spec.reset == Some(true) || spec.unrestricted == Some(true);
         let allowances = if dropping {
             own
@@ -1195,7 +1287,6 @@ impl<'m> Lowering<'m> {
         };
         Ok(Merged {
             allowances,
-            deny,
             imports_message: spec
                 .message
                 .clone()
@@ -1412,6 +1503,9 @@ impl<'m> Lowering<'m> {
             .map(|one| expand_aliases(one, self.aliases))
             .collect();
 
+        let mut unentered = Unentered::of(&alternatives);
+        unentered.above |= parent.unentered;
+
         if node.partial == Some(true) {
             self.rules.adoption.partial.push(name.to_owned());
         }
@@ -1449,22 +1543,22 @@ impl<'m> Lowering<'m> {
             captures: compiled_captures.clone(),
             next_group,
             allowances: merged.allowances.clone(),
-            imports_message: merged.imports_message.clone(),
+            imports_message: merged.imports_message,
             naming: match &node.name {
                 None => parent.naming.clone(),
                 Some(NamingSpec::Off(_)) => None,
                 Some(NamingSpec::Rule(rule)) => Some(rule.clone()),
             },
             strict: node.is_strict(parent.strict),
+            unentered: unentered.above || (unentered.itself && !node.is_strict(parent.strict)),
             lead: parent.lead.below(&alternatives),
         };
-        let own_denials = merged.deny;
 
         let is_folder = is_folder_key(key) || node.children.is_some();
         if is_folder {
             self.folders.push(joined_glob.clone());
         }
-        let refusal = layout_refusal(name, node, is_folder, &joined_glob, parent.strict);
+        let refusal = layout_refusal(name, node, is_folder, unentered, parent.strict);
         self.rules.refusals.extend(refusal);
         let self_pattern = anchored(&path_source);
         if node.imports.as_ref().and_then(|one| one.unrestricted) == Some(true) {
@@ -1711,7 +1805,6 @@ impl<'m> Lowering<'m> {
         } else {
             probe_path_of(&joined_glob, "")
         };
-        let at_probe = ProbeValues::read(&scope, &compiled_captures, &scope_probe, self.filters);
         let own_folder = if is_folder {
             probe_path_of(&joined_glob, "")
         } else {
@@ -1804,41 +1897,58 @@ impl<'m> Lowering<'m> {
                 probe: ImportProbe {
                     from: scope_probe.clone(),
                     to: ImportProbeTarget::Local(self.probe_outside("nowhere", &own_folder)),
+                    symbol: None,
                 },
                 from: PatternList::One(scope.clone()),
                 from_not: non_empty(step_aside),
                 to: None,
                 to_not: Some(many(allow)),
+                external: None,
+                builtin: None,
+                symbols: None,
+                symbol_globs: Vec::new(),
+                symbols_not: None,
+                symbols_written: Vec::new(),
+                importers: Vec::new(),
                 externals: (!externals.is_empty()).then_some(externals),
                 allowances: Some(frame.allowances.clone()),
                 dependency_kind: None,
             });
         }
 
-        for (index, denial) in own_denials.into_iter().enumerate() {
-            let (stated, place) = named(denial.id.as_ref(), format!("{name}/deny-{index}"));
-            self.rules.imports.push(ImportRule {
-                name: stated,
-                place,
-                node: Some(name.to_owned()),
-                message: denial.message,
-                probe: ImportProbe {
-                    from: scope_probe.clone(),
-                    to: ImportProbeTarget::Local(probe_path_of(&at_probe.fill(&denial.glob), "")),
-                },
-                from: PatternList::One(if is_folder {
-                    prefixed(&format!("{path_source}/"))
-                } else {
-                    self_pattern.clone()
-                }),
-                from_not: non_empty(denial.except),
-                to: Some(PatternList::One(denial.match_)),
-                to_not: non_empty(denial.match_not),
-                externals: None,
-                allowances: None,
-                dependency_kind: None,
-            });
-        }
+        let filters = self.filters;
+        let endings = self.read_endings();
+        let entries = EntryNode {
+            is_folder,
+            globs: alternatives
+                .iter()
+                .map(|one| joined(&parent.path_glob, one))
+                .collect(),
+            source: &path_source,
+            captures: &compiled_captures,
+            next_group,
+            aliases: self.aliases,
+            filters,
+            endings: &endings,
+            probe: &scope_probe,
+        };
+
+        let denied = node.imports.as_ref().and_then(|one| one.deny.as_deref());
+        let denied = lower_denials(
+            denied.unwrap_or_default(),
+            &DenyingPlace {
+                name,
+                node: Some(name),
+                scope: &PatternList::One(scope.clone()),
+                probe: &scope_probe,
+                captures: &compiled_captures,
+                aliases: self.aliases,
+                filters,
+                files: Some(&entries),
+            },
+        )?;
+        self.rules.imports.extend(denied.rules);
+        self.rules.refusals.extend(denied.refusals);
 
         if let Some(imported_by) = &node.imported_by {
             for allowed in imported_by.allow.list() {
@@ -1882,6 +1992,7 @@ impl<'m> Lowering<'m> {
                 probe: ImportProbe {
                     from: self.probe_outside("outsider", &own_folder),
                     to: ImportProbeTarget::Local(scope_probe.clone()),
+                    symbol: None,
                 },
                 from: PatternList::One(EVERY_FILE.to_owned()),
                 from_not: Some(many(from_not)),
@@ -1891,28 +2002,18 @@ impl<'m> Lowering<'m> {
                     self_pattern
                 })),
                 to_not: non_empty(exempt),
+                external: None,
+                builtin: None,
+                symbols: None,
+                symbol_globs: Vec::new(),
+                symbols_not: None,
+                symbols_written: Vec::new(),
+                importers: Vec::new(),
                 externals: None,
                 allowances: None,
                 dependency_kind: None,
             });
         }
-
-        let filters = self.filters;
-        let endings = self.read_endings();
-        let entries = EntryNode {
-            is_folder,
-            globs: alternatives
-                .iter()
-                .map(|one| joined(&parent.path_glob, one))
-                .collect(),
-            source: &path_source,
-            captures: &compiled_captures,
-            next_group,
-            aliases: self.aliases,
-            filters,
-            endings: &endings,
-            probe: &scope_probe,
-        };
 
         for (index, spec) in node.members.iter().flatten().enumerate() {
             let rule_name = format!("{name}/members-{index}");
@@ -2034,6 +2135,12 @@ impl<'m> Lowering<'m> {
                 )));
             }
             let mut speaks_of = kinds_of_items(&rule_name, spec)?;
+            if let Some(refusal) = speaks_of.as_ref().and_then(|_| names_no_item(spec)) {
+                self.rules
+                    .refusals
+                    .push(format!("surface rule \"{rule_name}\" {refusal}"));
+                continue;
+            }
             let about = match entries.scoped(&scope, spec.files.as_ref(), spec.except.as_ref())? {
                 Ok(about) => about,
                 Err(refusal) => {
@@ -2205,6 +2312,7 @@ fn refused_as_written(spec: &MembersSpec) -> Option<String> {
     stated_of_no_declaration(spec)
         .or_else(|| names_nothing(spec))
         .or_else(|| holder_refused(spec.subject, spec.in_.as_ref(), is_letter))
+        .or_else(|| attribute_refused(spec))
         .or_else(|| listing_refused(spec, is_letter))
 }
 
@@ -2248,7 +2356,8 @@ fn may_be_in_a_path(one: char) -> bool {
     !['(', ')', '#', '=', '!'].contains(&one) && !one.is_whitespace()
 }
 
-/// A pattern of an entry about attributes, a `cfg` or modules that none goes by, with the form to write.
+/// A pattern of an entry about words, or about names of some `kinds`, that none goes by, with the form
+/// to write. Without `kinds` a member may have any name: TypeScript has `"/users/{id}": User`.
 fn names_nothing(spec: &MembersSpec) -> Option<String> {
     let refused = match spec.subject {
         MemberSubject::Attributes => |glob: &str, has_probe| refused_as_a_path(glob, has_probe),
@@ -2265,26 +2374,74 @@ fn names_nothing(spec: &MembersSpec) -> Option<String> {
                 no_identifier(glob, "name in a macro", is_letter)?
             ))
         },
-        MemberSubject::Members
-        | MemberSubject::Calls
-        | MemberSubject::Keywords
-        | MemberSubject::Literals => return None,
+        MemberSubject::Members | MemberSubject::Calls if spec.kinds.is_none() => return None,
+        MemberSubject::Members | MemberSubject::Calls | MemberSubject::Keywords => {
+            |glob: &str, _| no_folder(glob, |_| true).map(|why| format!(", {why}"))
+        }
+        MemberSubject::Literals => return None,
     };
     let stated = [
         ("match", &spec.match_),
         ("matchNot", &spec.match_not),
         ("allow", &spec.allow),
     ];
+    first_refused(stated, |glob| refused(glob, spec.probe.is_some()))
+}
+
+/// The same of an entry over items. An export may have any name: `export { a as "b/c" }`.
+fn names_no_item(spec: &SurfaceSpec) -> Option<String> {
+    let stated = [
+        ("match", &spec.match_),
+        ("matchNot", &spec.match_not),
+        ("allow", &spec.allow),
+    ];
+    first_refused(stated, |glob| {
+        no_folder(glob, |_| true).map(|why| format!(", {why}"))
+    })
+}
+
+fn first_refused(
+    stated: [(&str, &Option<Globs>); 3],
+    refused: impl Fn(&str) -> Option<String>,
+) -> Option<String> {
     stated.into_iter().find_map(|(field, globs)| {
         let globs = globs.iter().flat_map(Globs::list);
         globs.into_iter().find_map(|glob| {
-            let refusal = refused(&glob, spec.probe.is_some())?;
+            let refusal = refused(&glob)?;
             Some(format!("states \"{glob}\" in `{field}`{refusal}"))
         })
     })
 }
 
+/// A pattern of `in` over what holds a string that no attribute goes by.
+fn attribute_refused(spec: &MembersSpec) -> Option<String> {
+    let listing = spec.listed_in.as_ref();
+    let stated = [
+        (spec.subject, spec.in_.as_ref(), ""),
+        (
+            listing.map_or(spec.subject, |one| one.subject),
+            listing.and_then(|one| one.in_.as_ref()),
+            " (in its `listedIn`)",
+        ),
+    ];
+    let of_strings = stated
+        .into_iter()
+        .filter(|(subject, ..)| *subject == MemberSubject::Literals);
+    of_strings
+        .flat_map(|(_, globs, place)| {
+            let globs = globs.into_iter().flat_map(Globs::list);
+            globs.map(move |glob| (glob, place))
+        })
+        .find_map(|(glob, place)| {
+            let refusal = refused_as_a_path(&glob, true)?;
+            Some(format!("states \"{glob}\" in `in`{refusal}{place}"))
+        })
+}
+
 fn refused_as_a_path(glob: &str, has_probe: bool) -> Option<String> {
+    if let Some(why) = no_folder(glob, |one| refused_as_a_path(one, true).is_none()) {
+        return Some(format!(", {why}"));
+    }
     let of_text = |one: &Token| match one {
         Token::Literal(one) => !may_be_in_a_path(*one),
         Token::Class(_)
@@ -2603,6 +2760,7 @@ pub fn lower_manifest(
         imports_message: DEFAULT_IMPORTS_MESSAGE.to_owned(),
         naming: None,
         strict: false,
+        unentered: false,
         lead: Lead {
             path: String::new(),
             whole: true,
@@ -2619,39 +2777,21 @@ pub fn lower_manifest(
         &["deny".into()],
     ));
 
-    let repo_deny = ImportsSpec {
-        unrestricted: Some(true),
-        deny: Some(manifest.deny.clone().unwrap_or_default()),
-        ..ImportsSpec::default()
-    };
-    let merged = lowering.merge_imports(
-        &empty_frame,
-        Some(&repo_deny),
-        &CaptureIndex::new(),
-        "repo",
-        &|_| None,
-    )?;
-    for (index, denial) in merged.deny.into_iter().enumerate() {
-        let from = lowering.probe_outside("anywhere", "packages/zzprobe");
-        let (name, place) = named(denial.id.as_ref(), format!("repo/deny-{index}"));
-        lowering.rules.imports.push(ImportRule {
-            name,
-            place,
+    let denied = lower_denials(
+        manifest.deny.as_deref().unwrap_or_default(),
+        &DenyingPlace {
+            name: "repo",
             node: None,
-            message: denial.message,
-            probe: ImportProbe {
-                from,
-                to: ImportProbeTarget::Local(probe_path_of(&denial.glob, "")),
-            },
-            from: PatternList::One(EVERY_FILE.to_owned()),
-            from_not: non_empty(denial.except),
-            to: Some(PatternList::One(denial.match_)),
-            to_not: non_empty(denial.match_not),
-            externals: None,
-            allowances: None,
-            dependency_kind: None,
-        });
-    }
+            scope: &PatternList::One(EVERY_FILE.to_owned()),
+            probe: &lowering.probe_outside("anywhere", "packages/zzprobe"),
+            captures: &CaptureIndex::new(),
+            aliases,
+            filters: lowering.filters,
+            files: None,
+        },
+    )?;
+    lowering.rules.imports.extend(denied.rules);
+    lowering.rules.refusals.extend(denied.refusals);
 
     for (key, node) in &manifest.tree {
         let has_taxonomy = !node.is_open() && !node.is_strict(false);

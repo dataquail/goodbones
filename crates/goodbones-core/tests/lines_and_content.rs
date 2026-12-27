@@ -13,16 +13,25 @@ use std::rc::Rc;
 
 use goodbones_core::kernel::text_regex::TextRegex;
 use goodbones_core::kernel::violation::Violation;
+use goodbones_core::kernel::walked::Standing;
 use goodbones_core::modules::manifest::infrastructure::yaml::parse_yaml;
 use goodbones_core::modules::policy::domain::coverage::vacant_entries_of;
 use goodbones_core::modules::policy::domain::evaluate::structure::{Read, Texts};
 use goodbones_core::modules::policy::load::{LoadPolicyInput, LoadedPolicy, load_policy};
 use goodbones_core::modules::policy::use_cases::collect_findings::CollectOptions;
 use goodbones_core::modules::policy::use_cases::evaluate_tree::evaluate_tree_use_case;
-use goodbones_core::modules::policy::use_cases::explain_file::explain_file_use_case;
+use goodbones_core::modules::policy::use_cases::explain_file::{
+    Whereabouts, explain_file_use_case,
+};
 use goodbones_core::ports::Language;
 use goodbones_core::testing::{FactExtractorFake, FileSystemFake};
 use support::TableLanguage;
+
+/// None of these policies has a strict folder, which is all that asks.
+const NOWHERE: Whereabouts = Whereabouts {
+    standing: Standing::Outside,
+    is_source: false,
+};
 
 fn with_policy<T>(
     tree: &str,
@@ -176,7 +185,7 @@ fn entries_of_one_id_report_a_file_once() {
     with_policy(tree, &[], |policy, _| {
         let violation = found(tree, &[("src/a.ts", text)]).unwrap().remove(0);
         assert_eq!(policy.places_of(&violation), ["src/lines-0", "src/lines-1"]);
-        let explained = explain_file_use_case(policy, &[], "src/a.ts").lines;
+        let explained = explain_file_use_case(policy, &[], &NOWHERE, "src/a.ts").lines;
         let most: Vec<usize> = explained.iter().map(|(_, max)| *max).collect();
         assert_eq!(most, [1, 2]);
     })
@@ -225,7 +234,7 @@ fn a_required_file_is_reported_by_the_one_that_asks() {
     );
     with_policy(&tree, &[], |policy, _| {
         assert_eq!(policy.places_of(&found[0]), ["src/requires-0"]);
-        let owes = explain_file_use_case(policy, &[], "src/a/endpoint.ts").owes;
+        let owes = explain_file_use_case(policy, &[], &NOWHERE, "src/a/endpoint.ts").owes;
         assert_eq!(owes[0].holding.as_deref(), Some(r"/^\s*//[^\n]*coverage/i"));
     })
     .unwrap();
@@ -265,13 +274,13 @@ fn a_required_file_says_who_asks_it_for_what_and_only_what_is_measured_has_a_cei
     );
     with_policy(&tree, &[], |policy, _| {
         let walked = ["src/a/endpoint.ts", "src/a/a_test.ts"].map(ToOwned::to_owned);
-        let asked = explain_file_use_case(policy, &walked, "src/a/a_test.ts").asked;
+        let asked = explain_file_use_case(policy, &walked, &NOWHERE, "src/a/a_test.ts").asked;
         assert_eq!(asked.len(), 1);
         assert_eq!(asked[0].entry.name, "says-why");
         assert_eq!(asked[0].holding, r"/^\s*//[^\n]*coverage/i");
         assert_eq!(asked[0].askers(), "src/a/endpoint.ts");
         let measured = |file: &str| {
-            !explain_file_use_case(policy, &walked, file)
+            !explain_file_use_case(policy, &walked, &NOWHERE, file)
                 .lines
                 .is_empty()
         };

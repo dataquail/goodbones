@@ -42,7 +42,7 @@ impl<'ast> Visit<'ast> for Strings {
 
 /// The strings that an attribute holds.
 pub(crate) struct Held {
-    /// The attribute's path as written, without a `::` before it.
+    /// The attribute's path as written, without a `::` before it: that of the one in an `unsafe(…)`.
     pub attribute: String,
     pub kind: SiteKind,
     pub strings: Vec<LitStr>,
@@ -52,7 +52,17 @@ pub(crate) struct Held {
 
 pub(crate) fn strings_of(meta: &Meta) -> Held {
     let path = meta.path();
-    let names: Vec<String> = path
+    // `unsafe(…)` holds one attribute, which is the one that says something.
+    let within = match meta {
+        Meta::List(list) if path.is_ident("unsafe") => {
+            let first = arguments(&list.tokens).into_iter().next();
+            first.and_then(|one| syn::parse2::<Meta>(one).ok())
+        }
+        Meta::Path(_) | Meta::List(_) | Meta::NameValue(_) => None,
+    };
+    let names: Vec<String> = within
+        .as_ref()
+        .map_or(path, Meta::path)
         .segments
         .iter()
         .map(|one| name_of(&one.ident))

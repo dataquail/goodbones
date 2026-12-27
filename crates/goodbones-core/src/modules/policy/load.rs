@@ -21,7 +21,10 @@ use crate::modules::manifest::domain::manifest::{
     ClaimedNode, DecodeOptions, Describe, Manifest, ManifestExtension, ResolveScopeSpec,
     UninstalledExtension, decode_manifest, describe_issue,
 };
-use crate::modules::manifest::domain::rules::{Adoption, LoweredRules, PatternList, StatedId};
+use crate::modules::manifest::domain::rules::{
+    Adoption, ImportRule, LoweredRules, PatternList, StatedId,
+};
+use crate::modules::manifest::domain::symbols::is_about_paths;
 use crate::modules::policy::domain::check::ReportPolicy;
 use crate::modules::policy::domain::coverage::CoverageInputs;
 use crate::modules::policy::domain::evaluate::file::PerFileRules;
@@ -33,7 +36,7 @@ use crate::modules::policy::domain::graph::{
 };
 use crate::modules::policy::domain::ids::{IdentifiedRules, id_refusals};
 use crate::modules::policy::domain::imports::{
-    CompiledImportRule, compile_import_rules, rules_failing_their_probe,
+    CompiledImportRule, compile_import_rule, compile_import_rules, rules_failing_their_probe,
 };
 use crate::modules::policy::domain::members::{
     CompiledMemberRule, compile_member_rules, member_rules_failing_their_probe,
@@ -50,7 +53,8 @@ use crate::modules::policy::domain::unread::{
 };
 pub use crate::modules::policy::domain::vocabulary::{KindRefusal, kind_refusal_sentence};
 use crate::modules::policy::domain::vocabulary::{
-    member_words_refused, surface_words_refused, words_refused,
+    member_words_refused, names_of_export, names_of_member, names_refused, surface_words_refused,
+    words_refused,
 };
 use crate::ports::{
     Extraction, FactExtractor, FileSystem, Language, ModuleReader, ModuleResolver, ResolveScope,
@@ -212,12 +216,67 @@ struct ScopeResolver {
     language: String,
     /// Of the pack's sources.
     extensions: Vec<String>,
+    /// [`Vocabulary::paths`](crate::ports::Vocabulary::paths).
+    paths: bool,
     resolver: Box<dyn ModuleResolver>,
+}
+
+impl ScopeResolver {
+    /// Why no import that the scope reads names what the pattern is about.
+    fn misnamed_symbol(&self, target: Option<StatedTarget<'_>>, symbol: &str) -> Option<String> {
+        if !self.paths && is_about_paths(symbol) {
+            return Some(format!(
+                "a {} import names one name of its target, and no path below it and no glob.",
+                self.language
+            ));
+        }
+        self.resolver.misnamed_symbol(target, symbol)
+    }
 }
 
 impl RoutingResolver {
     fn scope_for(&self, file: &str) -> Option<&ScopeResolver> {
         self.resolvers.iter().find(|one| one.files.test(file))
+    }
+
+    /// The scopes that a file which `selects` takes can be of, each with such a file, where every one
+    /// of `probes` is such a file or a folder of them. A scope that no path was found for is among them, since it
+    /// cannot be said to hold none.
+    fn scopes_holding(
+        &self,
+        probes: &[String],
+        selects: &dyn Fn(&str) -> bool,
+    ) -> Vec<(&ScopeResolver, String)> {
+        let mut out = Vec::new();
+        for scope in &self.resolvers {
+            let is_of_it = |file: &String| {
+                self.scope_for(file)
+                    .is_some_and(|own| std::ptr::eq(own, scope))
+            };
+            let folder = folder_of(scope.files.source());
+            let mut files = Vec::new();
+            for probe in probes {
+                if scope.extensions.contains(&extname(probe)) {
+                    files.push(probe.clone());
+                }
+                for extension in &scope.extensions {
+                    files.push(format!("{probe}{extension}"));
+                    files.push(format!("{probe}/zzprobe{extension}"));
+                }
+            }
+            for extension in &scope.extensions {
+                files.push(format!("{folder}zzprobe{extension}"));
+                files.push(format!("{folder}zzprobe/zzprobe{extension}"));
+            }
+            files.retain(is_of_it);
+            let held = files.iter().find(|file| selects(file));
+            if files.is_empty() {
+                out.push((scope, probes.first().cloned().unwrap_or_default()));
+            } else if let Some(file) = held {
+                out.push((scope, file.clone()));
+            }
+        }
+        out
     }
 }
 
@@ -251,6 +310,12 @@ impl ModuleResolver for RoutingResolver {
     fn is_build_target(&self, file: &str) -> bool {
         self.scope_for(file)
             .is_some_and(|scope| scope.resolver.is_build_target(file))
+    }
+
+    fn misnamed(&self, from_file: &str, named: StatedTarget<'_>) -> Option<String> {
+        self.scope_for(from_file)?
+            .resolver
+            .misnamed(from_file, named)
     }
 
     /// Every pack's, sorted. A source that the scopes leave out, or give to another pack, is not
@@ -606,6 +671,13 @@ impl<'a> LoadedPolicy<'a> {
         }
     }
 
+    /// [`ModuleResolver::modules_within`], of the pack that reads the importing file.
+    pub fn modules_within(&self, from: &str, target: &ResolvedTarget, path: &[&str]) -> usize {
+        self.resolver
+            .scope_for(from)
+            .map_or(0, |scope| scope.resolver.modules_within(target, path))
+    }
+
     /// The second kind check (ADR 3): once the host has walked the tree, each core rule is
     /// checked against the language of every walked file its `from` and `fromNot` select.
     pub fn kind_refusals_over(&self, files: &[String]) -> Vec<KindRefusal> {
@@ -661,6 +733,22 @@ impl Capabilities<'_, '_> {
             }
             paths
         };
+        // A name may be of any language that the rule reaches.
+        let reached = |from: &[JsRegex], from_not: &[Pattern]| -> Vec<&dyn Language> {
+            let of_files: Vec<&dyn Language> = files
+                .iter()
+                .filter(|file| first_from_match(from, from_not, file).is_some())
+                .filter_map(|file| self.language_of(file).map(|one| one as &dyn Language))
+                .collect();
+            let mut all = if of_files.is_empty() {
+                self.routes.iter().map(|one| one.language).collect()
+            } else {
+                of_files
+            };
+            all.sort_by_key(|one| one.id().to_owned());
+            all.dedup_by_key(|one| one.id().to_owned());
+            all
+        };
         let mut found = Vec::new();
         for (rule, compiled) in rules.exports.iter().zip(compiled.exports) {
             for path in paths(&rule.probe.from, &compiled.from, &compiled.from_not) {
@@ -671,11 +759,17 @@ impl Capabilities<'_, '_> {
             for path in paths(&rule.probe.from, &compiled.from, &compiled.from_not) {
                 found.extend(member_kind_refusals(self, rule, compiled, &path));
             }
+            let place = rule.place.as_ref().unwrap_or(&rule.name);
+            let languages = reached(&compiled.from, &compiled.from_not);
+            found.extend(names_refused(&languages, place, &names_of_member(rule)));
         }
         for (rule, compiled) in rules.surface.iter().zip(compiled.surface) {
             for path in paths(&rule.probe.from, &compiled.from, &compiled.from_not) {
                 found.extend(surface_kind_refusals(self, rule, &path));
             }
+            let place = rule.place.as_ref().unwrap_or(&rule.name);
+            let languages = reached(&compiled.from, &compiled.from_not);
+            found.extend(names_refused(&languages, place, &names_of_export(rule)));
         }
         let mut unique = Vec::new();
         for one in found {
@@ -720,25 +814,49 @@ fn member_kind_refusals(
         out.extend(member_words_refused(language, rule));
         out.extend(words_refused(language, compiled, path));
     }
-    out.extend(listing_kind_refusals(capabilities, place, compiled, path));
+    let is_probe = path == rule.probe.from;
+    out.extend(listing_kind_refusals(
+        capabilities,
+        place,
+        compiled,
+        (path, is_probe),
+    ));
     out
 }
 
 /// The list of a rule, where it is a file that no pack reads, or of a language without its subject:
-/// it would list nothing whatever is in it.
+/// it would list nothing whatever is in it. The path of a probe holds captures that it made up, so of
+/// a list named by one only the ending is known, and a file that is judged tells the rest.
 fn listing_kind_refusals(
     capabilities: &Capabilities<'_, '_>,
     place: &str,
     compiled: &CompiledMemberRule,
-    path: &str,
+    (path, is_probe): (&str, bool),
 ) -> Option<KindRefusal> {
     let listing = compiled.listed_in.as_ref()?;
     let captures = first_from_match(&compiled.from, &compiled.from_not, path)?;
     let list = listing.file(&captures);
     // A scope may take in every file, of whatever ending.
     let ending = extname(&list);
-    let language = capabilities.language_of(&list);
-    let Some(language) = language.filter(|one| one.extensions().contains(&ending)) else {
+    let of_ending = |one: &&dyn Language| one.extensions().contains(&ending);
+    let has_subject = |one: &dyn Language| {
+        let mut subjects = one.vocabulary().subjects.iter();
+        subjects.any(|(subject, _)| *subject == listing.subject)
+    };
+    let is_guessed = is_probe && listing.is_by_a_capture();
+    let language = if is_guessed {
+        if listing.ends_in_a_capture() {
+            return None;
+        }
+        let mut routes = capabilities.routes.iter().map(|one| one.language);
+        let mut readers = routes.clone().filter(of_ending);
+        readers
+            .find(|one| has_subject(*one))
+            .or_else(|| routes.find(of_ending))
+    } else {
+        capabilities.language_of(&list).filter(of_ending)
+    };
+    let Some(language) = language else {
         return Some(KindRefusal {
             rule: place.to_owned(),
             field: "listedIn.file".to_owned(),
@@ -747,9 +865,7 @@ fn listing_kind_refusals(
             because: Some("no pack reads that file, so it would list nothing".to_owned()),
         });
     };
-    let mut subjects = language.vocabulary().subjects.iter();
-    let is_known = subjects.any(|(subject, _)| *subject == listing.subject);
-    (!is_known).then(|| KindRefusal {
+    (!has_subject(language)).then(|| KindRefusal {
         rule: place.to_owned(),
         field: "listedIn.subject".to_owned(),
         kind: listing.subject.as_str().to_owned(),
@@ -1051,10 +1167,102 @@ fn resolver_of(
             files: route.scope.files.clone(),
             language: route.language.id().to_owned(),
             extensions: route.language.extensions().to_vec(),
+            paths: route.language.vocabulary().paths,
             resolver,
         });
     }
     Ok(RoutingResolver { resolvers })
+}
+
+/// The rules about what no import can have, by its spelling: each would pass whatever the files
+/// import. That is so where no scope that the rule's files can be of has an answer: in a repository of
+/// two languages a name need be one in one of them. `tree` and the end state of a campaign both ask
+/// this.
+pub fn misnamed_targets(rules: &[ImportRule], resolver: &RoutingResolver) -> Vec<String> {
+    let mut out = Vec::new();
+    for rule in rules {
+        let named = match (&rule.external, &rule.builtin) {
+            (Some(package), _) => Some(StatedTarget::External {
+                package,
+                path: None,
+            }),
+            (None, Some(name)) => Some(StatedTarget::Builtin(name)),
+            (None, None) => None,
+        };
+        if named.is_none() && rule.symbols_written.is_empty() {
+            continue;
+        }
+        // One that does not compile is refused as that.
+        let Ok(compiled) = compile_import_rule(rule) else {
+            continue;
+        };
+        let scopes = resolver.scopes_holding(&rule.importers, &|file| {
+            first_from_match(&compiled.from, &compiled.from_not, file).is_some()
+        });
+        let place = rule.place.as_ref().unwrap_or(&rule.name);
+        let in_none = |why: &dyn Fn(&(&ScopeResolver, String)) -> Option<String>| {
+            let said: Option<Vec<String>> = scopes.iter().map(why).collect();
+            let mut said = said.filter(|said| !said.is_empty())?;
+            said.dedup();
+            Some(said.join(" "))
+        };
+        if let Some(named) = named
+            && let Some(detail) = in_none(&|(scope, file)| scope.resolver.misnamed(file, named))
+        {
+            out.push(format!(
+                "imports rule \"{place}\" is about a target that no import has: {detail}"
+            ));
+            continue;
+        }
+        for symbol in &rule.symbols_written {
+            // One scope may have the target and another the name, and then no import has both.
+            let why = |(scope, file): &(&ScopeResolver, String)| {
+                named
+                    .and_then(|named| scope.resolver.misnamed(file, named))
+                    .or_else(|| scope.misnamed_symbol(named, symbol))
+            };
+            if let Some(detail) = in_none(&why) {
+                out.push(format!(
+                    "imports rule \"{place}\" is about \"{symbol}\", which no import names: {detail}"
+                ));
+            }
+        }
+    }
+    out
+}
+
+/// The resolver of the policy, unless a rule is about a target that it gives no import.
+fn resolver_for(
+    config_path: &str,
+    repo_root: &str,
+    routes: &[Route<'_>],
+    rules: &LoweredRules,
+) -> Result<RoutingResolver, LoadError> {
+    let resolver = resolver_of(config_path, repo_root, routes)?;
+    let misnamed = misnamed_targets(&rules.imports, &resolver);
+    if misnamed.is_empty() {
+        return Ok(resolver);
+    }
+    Err(refused(config_path, misnamed.join("\n")))
+}
+
+/// The folder that every path of a scope's pattern is in, as far as the pattern begins with one.
+fn folder_of(pattern: &str) -> String {
+    let mut out = String::new();
+    let mut rest = pattern.strip_prefix('^').unwrap_or_default().chars();
+    while let Some(one) = rest.next() {
+        match one {
+            '\\' => match rest.next() {
+                Some(escaped) if !escaped.is_alphanumeric() => out.push(escaped),
+                _ => break,
+            },
+            '(' | ')' | '[' | '.' | '*' | '+' | '?' | '{' | '|' | '$' => break,
+            _ => out.push(one),
+        }
+    }
+    let end = out.rfind('/').map_or(0, |at| at + 1);
+    out.truncate(end);
+    out
 }
 
 /// `resolve.ignoreUnresolved`, compiled.
@@ -1265,7 +1473,7 @@ pub fn load_policy<'a>(input: &LoadPolicyInput<'_, 'a>) -> Result<LoadedPolicy<'
 
     Ok(LoadedPolicy {
         repo_root: input.repo_root.to_owned(),
-        resolver: resolver_of(config_path, input.repo_root, &routes)?,
+        resolver: resolver_for(config_path, input.repo_root, &routes, &rules)?,
         ignore_unresolved: ignore_unresolved_of(&config)?,
         config,
         import_rules,

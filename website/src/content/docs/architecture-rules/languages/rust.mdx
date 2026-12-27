@@ -135,7 +135,8 @@ not looked at: what follows it is read as any other.
 A `members` rule with [`subject: cfg`](/goodbones/architecture-rules/manifest/members/#what-a-cfg-asks)
 reads the predicates of `#[cfg(…)]`, `#[cfg_attr(…)]`, `cfg!(…)` and `cfg_select! { … }`, wherever they are
 written: on any item, statement, field or parameter, in the body of a `macro_rules!`, and in the arguments
-of a macro or an attribute, as in `#[doc(cfg(unix))]`. `r#unix` is `unix`.
+of a macro or an attribute, as in `#[doc(cfg(unix))]`. `r#unix` is `unix`. Among the tokens of a macro,
+`cfg(debug)` outside an attribute is a call of a function, and no predicate.
 
 A `target_…` name that rustc has, such as `target_arch`, is looked for in the arguments of a macro or an attribute
 without a `cfg` around it too. Elsewhere it is a name like any other, and in a string or a comment

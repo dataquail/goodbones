@@ -592,6 +592,54 @@ const PREDICATES: &[(&str, &[&str])] = &[
         "macro_rules! m { ($target_os:tt) => { #[cfg($target_os = \"x\")] fn f() {} } }",
         &["target_os macro", "target_os macro"],
     ),
+    // `cfg` of another name, or in another place.
+    ("#[r#cfg(windows)] fn f() {}", &["windows predicate"]),
+    ("#[cfg(r#not(windows))] fn f() {}", &["windows predicate"]),
+    (
+        "m! { #[r#cfg(windows)] #![cfg(unix)] }",
+        &["windows predicate", "unix predicate"],
+    ),
+    (
+        "#[doc = cfg_select! { windows => \"a\", target_os = \"x\" => \"b\", _ => \"c\" }] fn f() {}",
+        &["windows predicate", "target_os predicate"],
+    ),
+    (
+        "#[doc = concat!(\"a\", target_os)] fn f() {}",
+        &["target_os macro"],
+    ),
+    ("fn f(debug: bool) { assert!(cfg(debug)); }", &[]),
+    ("fn f() { assert!(cfg(target_os)); }", &["target_os macro"]),
+    (
+        "m! { cfg(windows); cfg_attr(windows, unix); m![cfg(unix)] }",
+        &[],
+    ),
+    (
+        "#[only(cfg(windows), a.cfg(unix))] fn f() {}",
+        &["windows predicate"],
+    ),
+    ("fn f() { m!(cfg!(windows)); }", &["windows predicate"]),
+    // The arm of a `cfg_select!` ends where its expression does.
+    (
+        "fn f() { cfg_select! { unix => HashMap::<u8, bool>::new().len(), _ => 1 }; }",
+        &["unix predicate"],
+    ),
+    (
+        "fn f() { cfg_select! { unix => |p, q| p + q, windows => |p, q| p, _ => g(a, b) }; }",
+        &["unix predicate", "windows predicate"],
+    ),
+    (
+        "macro_rules! m { ($a:expr) => { cfg_select! { unix => $a, all(windows, test) => $a, _ => 1 } } }",
+        &["unix predicate", "windows predicate", "test predicate"],
+    ),
+    // The pattern of a `macro_rules!`.
+    (
+        "macro_rules! m { ($(#[cfg($c:meta)])* fn) => { $(#[cfg($c)])* fn f() {} } }",
+        &[],
+    ),
+    (
+        "macro_rules! m { (#[cfg(windows, $($c:tt)*)]) => {} }",
+        &["windows predicate"],
+    ),
     // None of these is one.
     ("fn f(target_os: u8) { target_os; g(target_os); }", &[]),
     ("/// target_os\nconst S: &str = \"target_os\";", &[]),
@@ -635,4 +683,24 @@ fn every_target_among_the_tokens_is_read_once() {
             assert_eq!(read.count(), written, "{text}");
         }
     }
+}
+
+#[test]
+fn an_arm_that_is_no_expression_is_a_limit() {
+    let limits = |text: &str| -> usize {
+        let read = read(text);
+        let of_an_arm = read.limits.iter();
+        of_an_arm
+            .filter(|one| one.reason.contains("an arm of this `cfg_select!`"))
+            .count()
+    };
+    assert_eq!(limits("cfg_select! { unix => a b, windows => 1 }"), 1);
+    assert_eq!(
+        words(
+            "cfg_select! { unix => a b, windows => 1 }",
+            MemberSubject::Cfg
+        ),
+        ["unix predicate", "windows predicate"]
+    );
+    assert_eq!(limits("cfg_select! { unix => |a, b| a, _ => 1 }"), 0);
 }

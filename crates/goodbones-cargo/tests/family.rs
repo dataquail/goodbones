@@ -1239,7 +1239,7 @@ fn a_cfg_entry_that_can_never_report_is_refused() {
         ("{ message: No., forbid: [] }", "crates/cargo-cfg-0"),
         (
             "{ message: No., forbid: [unix, \"a b\"] }",
-            "crates/cargo-cfg-0",
+            "cfg[0].forbid[1]",
         ),
         (
             "{ message: No., forbid: [unix], except: crates }",
@@ -1291,4 +1291,50 @@ fn an_except_is_about_folders_of_crates() {
     assert_eq!(held("crates/a/*"), ["a", "a.old", "ab"]);
     assert_eq!(held("crates/a.old"), ["a", "a/b", "ab"]);
     assert!(held("crates/a*").is_empty());
+}
+
+#[test]
+fn a_predicate_that_cargo_has_no_such_name_for_is_refused_with_the_form_to_write() {
+    let entry = |forbid: &str| {
+        format!(
+            "tree:\n  \"crates/{{m}}/\":\n    layout: open\n    \
+             cargo: {{ cfg: [{{ message: No., forbid: ['{forbid}'] }}] }}\n"
+        )
+    };
+    for (forbid, write) in [
+        ("target-os", "Write `target_os`."),
+        ("target.os", "Write `target_os`."),
+        ("cfg(windows)", "Write `windows`."),
+        ("cfg(not(windows))", "Write `windows`."),
+        ("target_os = \"linux\"", "Write `target_os`."),
+        ("r#unix", "Write `unix`."),
+        ("*-*", "Write `*_*`."),
+        ("9x", "around it."),
+        ("é", "around it."),
+        ("[-.]x", "around it."),
+        ("[0-9]*", "around it."),
+        ("", "around it."),
+    ] {
+        let found = refusal(&entry(forbid));
+        assert!(
+            found.contains("cargo.cfg[0].forbid[0]"),
+            "{forbid}: {found}"
+        );
+        assert!(found.contains(write), "{forbid}: {found}");
+    }
+    for live in [
+        "target[-_]os",
+        "[!a-z]*",
+        "**",
+        "**/unix",
+        "?_x",
+        "{m}_x",
+        "_",
+        "[a-c]b",
+        "true",
+    ] {
+        with_policy(&entry(live), |loaded| {
+            assert!(loaded.is_ok(), "{live}: {:?}", loaded.err());
+        });
+    }
 }

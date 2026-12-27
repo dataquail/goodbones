@@ -20,7 +20,7 @@ use syn::punctuated::Punctuated;
 use syn::visit::{self, Visit};
 use syn::{Attribute, Expr, Fields, Generics, Item, LitStr, Meta, Path, Token, Type, Visibility};
 
-use crate::cfgs::{self, Predicate};
+use crate::cfgs::{self, Named};
 use crate::items::item_sites;
 use crate::kernel::{LineTable, Position};
 use crate::modules::facts::domain::prelude::{
@@ -137,6 +137,8 @@ struct Reader<'c, 'i> {
 
 const UNREAD_ATTRIBUTE: &str =
     "the arguments of this attribute do not parse, so the paths in them are not all read";
+
+const UNREAD_ARM: &str = "an arm of this `cfg_select!` does not parse as an expression, so where the next one begins is a guess";
 
 /// What every item under `#[cfg(test)]` records.
 const TEST_ITEM: &str = "an item under `#[cfg(test)]` is read only by a rule with `tests: true`";
@@ -836,11 +838,15 @@ impl Reader<'_, '_> {
 
     /// Each predicate of a `cfg`. In a macro's arguments they are read as tokens, once, whether or not they
     /// parse.
-    fn predicates(&mut self, found: Vec<Predicate>) {
+    fn predicates(&mut self, found: Named) {
         if self.in_macro {
             return;
         }
-        for one in found {
+        if let Some(span) = found.unread {
+            let position = self.position_of(span);
+            self.limit(UNREAD_ARM.to_owned(), position);
+        }
+        for one in found.predicates {
             let subject = MemberSubject::Cfg;
             self.word(subject, &one.name, Some(one.kind), one.test, one.span);
         }

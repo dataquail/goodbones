@@ -6,7 +6,7 @@ use goodbones_core::kernel::paths;
 use goodbones_core::modules::manifest::domain::expand::{Substitution, fragment_of};
 use goodbones_core::modules::manifest::domain::filters::Filters;
 use goodbones_core::modules::manifest::domain::glob::{
-    CaptureIndex, GlobOptions, anchored, excepting, glob_to_regex_source,
+    CaptureIndex, GlobOptions, anchored, excepting, glob_to_regex_source, no_predicate,
 };
 use goodbones_core::modules::manifest::domain::lower::{PlacedNode, expand_aliases, probe_path_of};
 use goodbones_core::modules::manifest::domain::manifest::Globs;
@@ -426,6 +426,14 @@ fn add_cfgs(
                 .enumerate()
                 .map(|(index, one)| {
                     let path = under(&at, &["forbid".into(), index.into()]);
+                    // Cargo's names are smaller than rustc's.
+                    let is_letter = |one: char| one == '_' || one.is_ascii_alphanumeric();
+                    if let Some(why) = no_predicate(one, is_letter) {
+                        return Err(Refusal {
+                            path,
+                            detail: format!("this is \"{one}\", {why}"),
+                        });
+                    }
                     name_pattern(one, placed, &path)
                 })
                 .collect::<Result<_, _>>()?,

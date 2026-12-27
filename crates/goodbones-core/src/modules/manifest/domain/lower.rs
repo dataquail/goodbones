@@ -18,7 +18,7 @@ pub use crate::modules::manifest::domain::glob::expand_aliases;
 use crate::modules::manifest::domain::glob::{
     CaptureIndex, GlobCompilation, GlobError, GlobOptions, Token, anchored, brace_refused,
     capture_named, captures_in, excepting, fill, glob_to_regex_source, names_a_filter,
-    no_filter_here, no_stray_brace, prefixed, referring_source, tokens, whole,
+    no_filter_here, no_predicate, no_stray_brace, prefixed, referring_source, tokens, whole,
 };
 use crate::modules::manifest::domain::manifest::{
     ClaimedNode, ExportRestriction, Globs, GraphSpec, ImportsSpec, Manifest, ManifestNode,
@@ -1817,9 +1817,7 @@ impl<'m> Lowering<'m> {
 
         for (index, spec) in node.members.iter().flatten().enumerate() {
             let rule_name = format!("{name}/members-{index}");
-            if let Some(refusal) =
-                stated_of_no_declaration(spec).or_else(|| no_attribute_path(spec))
-            {
+            if let Some(refusal) = stated_of_no_declaration(spec).or_else(|| names_nothing(spec)) {
                 self.rules
                     .refusals
                     .push(format!("members rule \"{rule_name}\" {refusal}"));
@@ -2085,15 +2083,18 @@ fn stated_of_no_declaration(spec: &MembersSpec) -> Option<String> {
     ))
 }
 
-/// A pattern of an entry about attributes that no path of one is, with the form to write.
-fn no_attribute_path(spec: &MembersSpec) -> Option<String> {
-    match spec.subject {
-        MemberSubject::Attributes => {}
-        MemberSubject::Members
-        | MemberSubject::Calls
-        | MemberSubject::Keywords
-        | MemberSubject::Cfg => return None,
-    }
+/// A pattern of an entry about attributes or a `cfg` that none goes by, with the form to write.
+fn names_nothing(spec: &MembersSpec) -> Option<String> {
+    let refused = match spec.subject {
+        MemberSubject::Attributes => no_attribute,
+        // rustc takes a letter of any script in a name.
+        MemberSubject::Cfg => |glob: &str| {
+            no_predicate(glob, |one| {
+                one == '_' || one.is_ascii_alphanumeric() || !one.is_ascii()
+            })
+        },
+        MemberSubject::Members | MemberSubject::Calls | MemberSubject::Keywords => return None,
+    };
     let stated = [
         ("match", &spec.match_),
         ("matchNot", &spec.match_not),
@@ -2102,25 +2103,30 @@ fn no_attribute_path(spec: &MembersSpec) -> Option<String> {
     stated.into_iter().find_map(|(field, globs)| {
         let globs = globs.iter().flat_map(Globs::list);
         globs.into_iter().find_map(|glob| {
-            let is_none = glob.starts_with("::")
-                || glob.contains(['(', ')', '#', '=', '!'])
-                || glob.contains(char::is_whitespace);
-            is_none.then(|| {
-                let inside = glob.trim_start_matches(['#', '!', '[', ' ']);
-                let path = inside.trim_start_matches("::");
-                let path = path.split(['(', ')', '#', '=', '!', ' ']).next().unwrap_or(path);
-                // The class of `#[allow]` is gone with its beginning.
-                let path = if inside.len() == glob.len() { path } else { path.trim_end_matches(']') };
-                let write = if path.is_empty() {
-                    String::new()
-                } else {
-                    format!(" Write `{path}`.")
-                };
-                format!(
-                    "states \"{glob}\" in `{field}`, which no attribute is: one goes by its path alone, without a `::` before it, its `#[…]` or its arguments.{write}"
-                )
-            })
+            refused(&glob).map(|why| format!("states \"{glob}\" in `{field}`, {why}"))
         })
+    })
+}
+
+/// Why no attribute goes by a glob, where none does.
+fn no_attribute(glob: &str) -> Option<String> {
+    let is_none = glob.starts_with("::")
+        || glob.contains(['(', ')', '#', '=', '!'])
+        || glob.contains(char::is_whitespace);
+    is_none.then(|| {
+        let inside = glob.trim_start_matches(['#', '!', '[', ' ']);
+        let path = inside.trim_start_matches("::");
+        let path = path.split(['(', ')', '#', '=', '!', ' ']).next().unwrap_or(path);
+        // The class of `#[allow]` is gone with its beginning.
+        let path = if inside.len() == glob.len() { path } else { path.trim_end_matches(']') };
+        let write = if path.is_empty() {
+            String::new()
+        } else {
+            format!(" Write `{path}`.")
+        };
+        format!(
+            "which no attribute is: one goes by its path alone, without a `::` before it, its `#[…]` or its arguments.{write}"
+        )
     })
 }
 

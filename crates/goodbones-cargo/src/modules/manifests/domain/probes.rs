@@ -143,18 +143,17 @@ fn asks_for(rule: &CfgRule, entry: &NamePattern) -> bool {
     };
     let own = &rule.selector.probe;
     let mut dirs = ["", "/zzprobe", "/zzprobe/zzprobe"].iter();
-    is_name(&name)
-        && dirs.any(|below| {
-            let krate = CargoCrate {
-                target_predicates: vec![name.clone()],
-                ..member(format!("{own}{below}").trim_start_matches('/'), Vec::new())
-            };
-            let workspace = CargoWorkspace {
-                crates: vec![krate],
-                ..CargoWorkspace::default()
-            };
-            !cfg_findings(std::slice::from_ref(&alone), &workspace).is_empty()
-        })
+    dirs.any(|below| {
+        let krate = CargoCrate {
+            target_predicates: vec![name.clone()],
+            ..member(format!("{own}{below}").trim_start_matches('/'), Vec::new())
+        };
+        let workspace = CargoWorkspace {
+            crates: vec![krate],
+            ..CargoWorkspace::default()
+        };
+        !cfg_findings(std::slice::from_ref(&alone), &workspace).is_empty()
+    })
 }
 
 /// A member in `dir` that breaks every check there is on one.

@@ -104,13 +104,13 @@ rules:
   ports-declare-types-only: stated
   repository-vocabulary: stated
   platform-reexports-only: stated
-  no-unsafe-code: "#353: a fact for `unsafe`"
+  no-unsafe-code: stated
   target-cfg-only-in-runtime: "#354: a fact for a `cfg` predicate, and Cargo's target tables"
   domain-no-panics: stated
   module-code-no-panics: stated
-  domain-is-synchronous: "#353: a fact for `async`"
+  domain-is-synchronous: stated
   handler-size-ceiling: "#356: a ceiling on the lines of one file"
-  handler-attributes: "#353: a fact for an attribute by name"
+  handler-attributes: stated
   handler-imports: stated
   query-handler-imports: stated
   queries-read-models-only: stated
@@ -203,7 +203,6 @@ cases:
     allowed: [repository-vocabulary, ports-declare-types-only]
   "domain test code may unwrap":
     allowed: [domain-no-panics]
-    owner: "#353: an `except`, by which the rule has a say in what it leaves out"
   "cargo-deny: omni-postgres wraps tokio-postgres for database":
     owner: "#361: it expects a verdict of cargo-deny's and none of a rule"
   "an infrastructure crate takes platform-infra for its persistence helpers":
@@ -306,7 +305,7 @@ real:
     owner: "#361"
   "real: a command handler derives a type":
     refused: [handler-attributes]
-    owner: "#361: after #353"
+    owner: "#361"
   "real: a command handler grows past the ceiling":
     refused: [handler-size-ceiling]
     owner: "#361: after #356"
@@ -342,13 +341,13 @@ real:
     owner: "#361"
   "real: unsafe in the Worker crate":
     refused: [no-unsafe-code]
-    owner: "#361: after #353"
+    owner: "#361"
   "real: unsafe in the xtask":
     refused: [no-unsafe-code]
-    owner: "#361: after #353"
+    owner: "#361"
   "real: unsafe in a test":
     refused: [no-unsafe-code]
-    owner: "#361: after #353"
+    owner: "#361"
   "real: a target_arch cfg in platform-infra":
     refused: [target-cfg-only-in-runtime]
     owner: "#361: after #354"
@@ -379,4 +378,3 @@ weaker:
   interface-utils-are-leaves: "#355: a deny of one symbol, `platform_infra::auth::Authenticator`"
   lives-only-at-composition-roots: "#355: a glob of symbols, `*Live`"
   login-logout-endpoint-unit-token: "#356: what a required sibling must say"
-  domain-no-panics: "#353: an `except`, by which the rule has a say in what it leaves out"

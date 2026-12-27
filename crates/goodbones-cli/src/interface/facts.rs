@@ -23,7 +23,7 @@ struct Document<'f> {
     edges: Vec<Edge<'f>>,
     member_sites: &'f [MemberSite],
     export_sites: &'f [ExportSite],
-    /// Names in test code, and every top-level item (ADR 7): only where a pack reads them.
+    /// Keywords, attributes, names in test code, and every top-level item (ADR 7): only where a pack reads them.
     #[serde(skip_serializing_if = "<[Site]>::is_empty")]
     sites: &'f [Site],
     #[serde(skip_serializing_if = "<[ItemSite]>::is_empty")]
@@ -53,20 +53,35 @@ fn items_and_tests(items: &[ItemSite], sites: &[Site]) -> Vec<String> {
             )
         }));
     }
-    if !sites.is_empty() {
-        out.extend([String::new(), "  in test code:".to_owned()]);
-        out.extend(sites.iter().map(|one| {
-            let holder = one
-                .in_
-                .as_ref()
-                .map_or_else(String::new, |holder| format!("{holder}."));
-            let kind = one.kind.map_or_else(
-                || one.subject.as_str().to_owned(),
-                |kind| format!("{}, {}", one.subject.as_str(), kind.as_str()),
-            );
-            format!("    {holder}{}  ({kind})", one.name)
-        }));
+    let list = |heading: &str, of: &dyn Fn(&&Site) -> bool, line: &dyn Fn(&Site) -> String| {
+        let mut found = sites.iter().filter(of).map(line).peekable();
+        let is_empty = found.peek().is_none();
+        let heading = [String::new(), format!("  {heading}:")];
+        let heading = heading.into_iter().filter(move |_| !is_empty);
+        heading.chain(found).collect::<Vec<_>>()
+    };
+    let word = |one: &Site| {
+        let kind = one.kind.map_or("no kind", |kind| kind.as_str());
+        format!("    {}  ({kind}{})", one.name, in_test(one.test))
+    };
+    for subject in [MemberSubject::Keywords, MemberSubject::Attributes] {
+        out.extend(list(subject.as_str(), &|one| one.subject == subject, &word));
     }
+    let is_name = |one: &&Site| match one.subject {
+        MemberSubject::Members | MemberSubject::Calls => true,
+        MemberSubject::Keywords | MemberSubject::Attributes => false,
+    };
+    out.extend(list("in test code", &is_name, &|one| {
+        let holder = one
+            .in_
+            .as_ref()
+            .map_or_else(String::new, |holder| format!("{holder}."));
+        let kind = one.kind.map_or_else(
+            || one.subject.as_str().to_owned(),
+            |kind| format!("{}, {}", one.subject.as_str(), kind.as_str()),
+        );
+        format!("    {holder}{}  ({kind})", one.name)
+    }));
     out
 }
 

@@ -17,8 +17,8 @@
 #   - that a use-case, an op or a port has a test or a fake beside it: Rust tests are inline, and
 #     `requires` does not see them (#224);
 #   - a tier inside `goodbones-lsp`, whose source is one flat folder (#225);
-#   - a path written in a `matches!` pattern (#227) or in a `macro_rules!` body. The pack lists
-#     both as limits: `goodbones facts <file> --json`;
+#   - a path written in a `macro_rules!` body. The pack lists it as a limit:
+#     `goodbones facts <file> --json`;
 #   - a file named in a tree (`"gone.rs": {}`) after it is deleted, where its node allows nothing;
 #   - an `.astro` file, which no pack reads, so the page's one route is an `entry` below;
 #   - a file of the page that only its own test imports: the test's import counts, so
@@ -265,6 +265,16 @@ defs:
 tree:
   "crates/":
     message: "No node governs this. A new crate takes a `crates/<crate>/architecture.yaml`, included here under its folder's name; a new folder takes a key under its parent in its crate's file."
+    members:
+      # Clippy's `allow_attributes` sees none of the inner ones.
+      - id: expect-never-allow
+        message: 'An exception is `#[expect(lint, reason = "…")]`, at the narrowest site. An `allow` stays after what it excused is gone.'
+        subject: attributes
+        match: allow
+        tests: true
+        files: "**/*.rs"
+        # No pack reads the fixtures.
+        except: "crates/*/tests/fixtures/**"
     children:
       "goodbones-core/": { include: crates/goodbones-core/architecture.yaml }
       "goodbones-js/": { include: crates/goodbones-js/architecture.yaml }

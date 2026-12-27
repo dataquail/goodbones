@@ -338,6 +338,27 @@ pub fn excepting(
     Ok(whole(&referring_source(glob, captures, filters)?))
 }
 
+/// A template with each `{name}` that `value` answers filled in, and any other as it is written.
+pub fn fill(template: &str, value: &dyn Fn(&str) -> Option<String>) -> String {
+    let mut out = String::new();
+    let mut rest = template;
+    while let Some((before, from)) = rest.split_once('{') {
+        out.push_str(before);
+        let filled = from
+            .split_once('}')
+            .and_then(|(name, after)| Some((value(name)?, after)));
+        if let Some((text, after)) = filled {
+            out.push_str(&text);
+            rest = after;
+        } else {
+            out.push('{');
+            rest = from;
+        }
+    }
+    out.push_str(rest);
+    out
+}
+
 /// A glob that refers to captures, through the filters it may name.
 pub fn referring_source(
     glob: &str,
@@ -481,7 +502,8 @@ pub fn prefixed(source: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::{
-        CaptureIndex, GlobOptions, excepting, glob_to_regex_source, literal_glob, referring_source,
+        CaptureIndex, GlobOptions, excepting, fill, glob_to_regex_source, literal_glob,
+        referring_source,
     };
     use crate::kernel::js_regex::JsRegex;
     use crate::modules::manifest::domain::filters::Filters;
@@ -490,6 +512,13 @@ mod tests {
         glob_to_regex_source(glob, &CaptureIndex::new(), GlobOptions::declaring(1))
             .unwrap()
             .source
+    }
+
+    #[test]
+    fn fills_what_it_knows_and_leaves_the_rest() {
+        let value = |name: &str| (name == "a").then(|| "{b}".to_owned());
+        assert_eq!(fill("x/{a}_{b}/{a", &value), "x/{b}_{b}/{a");
+        assert_eq!(fill("{{a}}", &value), "{{b}}");
     }
 
     #[test]

@@ -923,7 +923,7 @@ mod tests {
         SnapshotConcentration, SnapshotMeasure, SnapshotObjective, SnapshotPhase, SnapshotPlan,
         SnapshotRemainder, SnapshotSector, SnapshotSlack, SnapshotVacancy, manifest_identity,
     };
-    use crate::modules::policy::domain::unread::UnreadFolder;
+    use crate::modules::policy::domain::unread::{Stated, UnreadFolder};
 
     fn some<T>(filled: bool, value: T) -> Option<T> {
         filled.then_some(value)
@@ -1065,8 +1065,9 @@ mod tests {
                     rules: vec![text()],
                     language: some(filled, text()),
                     files: vec![text()],
-                    allowlist_alone: true,
+                    stated: Stated::default(),
                     exempt: Vec::new(),
+                    excepted: Vec::new(),
                 },
             )
             .into_iter()

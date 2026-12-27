@@ -5,12 +5,11 @@ use indexmap::IndexMap;
 use crate::kernel::js_regex::JsRegex;
 use crate::modules::manifest::domain::filters::{Filters, apply};
 use crate::modules::manifest::domain::glob::{
-    CaptureIndex, GlobError, anchored, captures_in, no_stray_brace, referring_source,
+    CaptureIndex, GlobError, anchored, captures_in, fill, no_stray_brace, referring_source,
 };
 use crate::modules::manifest::domain::manifest::{Globs, NamingRule, SurfaceConvention};
 use crate::modules::manifest::domain::pattern::{Captures, substitute};
 use crate::modules::manifest::domain::probe::path_selected;
-use crate::modules::manifest::domain::requires::fill;
 
 /// A name after a glob: a character class stands for its first character, and `*`s go.
 fn name_built_on(glob: &str) -> String {

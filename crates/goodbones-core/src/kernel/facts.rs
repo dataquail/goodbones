@@ -80,6 +80,10 @@ impl DeclarationKind {
 pub enum MemberSubject {
     Members,
     Calls,
+    /// A word of the language that a rule may be about, such as `unsafe`.
+    Keywords,
+    /// An attribute, by its path.
+    Attributes,
 }
 
 impl MemberSubject {
@@ -88,6 +92,8 @@ impl MemberSubject {
         match self {
             Self::Members => "members",
             Self::Calls => "calls",
+            Self::Keywords => "keywords",
+            Self::Attributes => "attributes",
         }
     }
 }
@@ -105,7 +111,20 @@ pub enum SiteKind {
     Method,
     /// `a::f()`.
     Path,
+    /// A call of one, or a keyword among the tokens of one.
     Macro,
+    Block,
+    Closure,
+    Impl,
+    Trait,
+    /// An `extern` block.
+    Extern,
+    /// A keyword in the arguments of an attribute.
+    Attribute,
+    /// `#![…]`, about what holds it.
+    Inner,
+    /// `#[…]`, about what follows it.
+    Outer,
 }
 
 impl SiteKind {
@@ -119,6 +138,14 @@ impl SiteKind {
             Self::Method => "method",
             Self::Path => "path",
             Self::Macro => "macro",
+            Self::Block => "block",
+            Self::Closure => "closure",
+            Self::Impl => "impl",
+            Self::Trait => "trait",
+            Self::Extern => "extern",
+            Self::Attribute => "attribute",
+            Self::Inner => "inner",
+            Self::Outer => "outer",
         }
     }
 }
@@ -238,7 +265,7 @@ pub struct MemberSite {
 }
 
 /// One name of a file that `member_sites` leaves out, since what counts those would count it: one
-/// in test code.
+/// in test code, and every keyword and attribute.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Site {
     pub subject: MemberSubject,

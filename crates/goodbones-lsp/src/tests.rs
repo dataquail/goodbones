@@ -1401,6 +1401,39 @@ fn an_item_and_a_name_in_test_code_are_shown_where_they_are_written() {
 }
 
 #[test]
+fn a_keyword_and_an_attribute_are_shown_where_they_are_written() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = root_of(&dir);
+    write(
+        &root,
+        "architecture.yaml",
+        "resolve: { scopes: [{ files: \"\", language: rust }], unresolved: off }\n\
+         tree:\n  \"src/\":\n    layout: open\n    members:\n\
+         \x20     - { id: no-unsafe, message: No., subject: keywords, match: unsafe, tests: true }\n\
+         \x20     - { id: doc-alone, message: No., subject: attributes, allow: doc, files: \"*.rs\", except: src/main.rs }\n",
+    );
+    write(&root, "Cargo.toml", "[package]\nname = \"a\"\n");
+    write(
+        &root,
+        "src/lib.rs",
+        "/// Doc.\n#[a::b]\nfn f() {}\nmacro_rules! m {\n    () => { unsafe {} };\n}\n",
+    );
+    write(&root, "src/main.rs", "#[a]\nfn main() {}\n");
+    let expected = expected(&root, &owned(&["src"]));
+    assert_eq!(expected.len(), 2, "{expected:?}");
+    serve(&root, &["src"], |client| {
+        assert_eq!(client.published(), expected);
+        let shown = client.at(&root, "src/lib.rs");
+        let mut starts: Vec<(u32, u32)> = shown
+            .iter()
+            .map(|one| (one.range.start.line, one.range.start.character))
+            .collect();
+        starts.sort_unstable();
+        assert_eq!(starts, [(1, 2), (4, 12)]);
+    });
+}
+
+#[test]
 fn a_document_that_does_not_parse_keeps_its_last_facts_while_it_is_open() {
     let dir = fixture();
     let root = root_of(&dir);

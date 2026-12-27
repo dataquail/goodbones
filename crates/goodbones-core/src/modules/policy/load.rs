@@ -36,7 +36,7 @@ use crate::modules::policy::domain::imports::{
     CompiledImportRule, compile_import_rules, rules_failing_their_probe,
 };
 use crate::modules::policy::domain::members::{
-    CompiledMemberRule, compile_member_rules, member_rules_failing_their_probe,
+    CompiledMemberRule, compile_member_rule, compile_member_rules, member_rules_failing_their_probe,
 };
 use crate::modules::policy::domain::patterns::{Pattern, compile_patterns, first_from_match};
 use crate::modules::policy::domain::structure::{
@@ -49,7 +49,9 @@ use crate::modules::policy::domain::unread::{
     StatingNode, UnreadFolder, settle, states_a_rule, unread_folders_of, why_unread,
 };
 pub use crate::modules::policy::domain::vocabulary::{KindRefusal, kind_refusal_sentence};
-use crate::modules::policy::domain::vocabulary::{member_words_refused, surface_words_refused};
+use crate::modules::policy::domain::vocabulary::{
+    keywords_refused, member_words_refused, surface_words_refused,
+};
 use crate::ports::{
     Extraction, FactExtractor, FileSystem, Language, ModuleReader, ModuleResolver, ResolveScope,
     ResolvedTarget, StatedTarget,
@@ -586,6 +588,7 @@ impl<'a> LoadedPolicy<'a> {
         for (rule, compiled) in self.lowered.members.iter().zip(&self.member_rules) {
             for file in selected(&compiled.from, &compiled.from_not) {
                 refusals.extend(member_kind_refusals(&capabilities, rule, file));
+                refusals.extend(keyword_refusal(&capabilities, compiled, file));
             }
         }
         for (rule, compiled) in self.lowered.surface.iter().zip(&self.surface_rules) {
@@ -635,6 +638,14 @@ fn member_kind_refusals(
         out.extend(member_words_refused(language, rule));
     }
     out
+}
+
+fn keyword_refusal(
+    capabilities: &Capabilities<'_, '_>,
+    rule: &CompiledMemberRule,
+    path: &str,
+) -> Option<KindRefusal> {
+    keywords_refused(capabilities.language_of(path)?, rule, path)
 }
 
 fn surface_kind_refusals(
@@ -756,6 +767,10 @@ fn core_kind_refusals(
     }
     for rule in &rules.members {
         kind_refusals.extend(member_kind_refusals(capabilities, rule, &rule.probe.from));
+        // One that does not compile is refused as that.
+        if let Ok(compiled) = compile_member_rule(rule) {
+            kind_refusals.extend(keyword_refusal(capabilities, &compiled, &rule.probe.from));
+        }
     }
     for rule in &rules.surface {
         kind_refusals.extend(surface_kind_refusals(capabilities, rule, &rule.probe.from));

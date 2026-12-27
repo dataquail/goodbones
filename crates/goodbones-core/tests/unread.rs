@@ -201,16 +201,16 @@ fn a_key_is_named_only_where_the_manifest_makes_it_safe() {
         exempt(GO, &at_a_file, of_ts),
         [("scripts/*.ts|*.go".to_owned(), none())]
     );
-    // The key would end the allowlist alone.
-    let more = format!("{IMPORTS}, surface: [{{ message: m, forbid: true }}]");
-    assert_eq!(exempt(GO, &more, of_ts), [(scripts(), none())]);
+    // Nothing ends a denial but its own `except`, which is not offered.
+    let more =
+        r#"imports: { message: m, allow: ["scripts/**"], deny: [{ message: m, match: "x/**" }] }"#;
+    assert_eq!(exempt(GO, more, of_ts), [(scripts(), none())]);
 }
 
 #[test]
 fn a_way_out_that_settles_half_is_none() {
-    // `a.ts` is under both nodes' rules, and the inner one's no key takes it out of.
-    let inner =
-        r#"children: { "gen/": { layout: open, surface: [{ message: m, forbid: true }] } }"#;
+    // `a.ts` is under both nodes' rules, and nothing takes it out of the inner one's.
+    let inner = r#"children: { "gen/": { layout: open, surface: [{ message: m, forbid: true, files: ["*.go", "a.*"] }] } }"#;
     let found = exempt(GO, &format!("{IMPORTS}, {inner}"), &["scripts/gen/a.ts"]);
     assert_eq!(found.len(), 2);
     assert!(
@@ -236,11 +236,40 @@ fn the_message_gives_a_scope_and_the_page_and_a_key_where_there_is_one() {
     );
     assert!(keyed.ends_with(page), "{keyed}");
 
-    let surface = "surface: [{ message: m, forbid: true }]";
-    let unkeyed = ways_out(&unread(GO, "", surface, &["scripts/a.ts"]));
+    let deny = r#"imports: { unrestricted: true, deny: [{ message: m, match: "x/**" }] }"#;
+    let unkeyed = ways_out(&unread(GO, "", deny, &["scripts/a.ts"]));
+    assert!(!unkeyed.contains("`except`"), "{unkeyed}");
     assert!(!unkeyed.contains("beneath"), "{unkeyed}");
     assert!(!unkeyed.contains("before the scope"), "{unkeyed}");
     assert!(unkeyed.ends_with(page), "{unkeyed}");
+}
+
+#[test]
+fn an_except_is_offered_for_each_entry_that_still_reports_with_it() {
+    let said = |scopes: &str, stated: &str| {
+        let ways = ways_out(&unread(scopes, "", stated, &["scripts/a.ts"]));
+        ways.split_once(" Or, since no scope is for their language, ")
+            .map(|(_, rest)| rest.split_once(" Other ways").unwrap().0.to_owned())
+    };
+    let calls = r#"members: [{ id: x, message: m, subject: calls, match: "f*" }]"#;
+    let surface = "surface: [{ message: m, forbid: true }]";
+    assert_eq!(
+        said(GO, &format!("{calls}, {surface}")).as_deref(),
+        Some(r#"add `"**/*.ts"` to the `except` of `scripts/members-0`, `scripts/surface-0`."#)
+    );
+    assert_eq!(
+        said(GO, &format!("{IMPORTS}, {surface}")).as_deref(),
+        Some(
+            r#"put `"*.ts|**/*.ts": { imports: { unrestricted: true } }` beneath `scripts/`, which `limits.unrestricted` counts. And add `"**/*.ts"` to the `except` of `scripts/surface-0`."#
+        )
+    );
+    let both = r#"[{ files: "^svc/", language: go }, { files: "^web/", language: ts }]"#;
+    assert_eq!(said(both, surface), None);
+    // Nothing is left of a rule whose files all end so.
+    let of_ts = format!(r#"children: {{ "*.ts": {{ {surface} }} }}"#);
+    assert_eq!(said(GO, &of_ts), None);
+    let files = r#"surface: [{ message: m, forbid: true, files: ["*.go", "a.*"] }]"#;
+    assert_eq!(said(GO, files), None);
 }
 
 #[test]

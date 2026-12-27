@@ -1,8 +1,10 @@
 //! What a rule names that a language it reaches cannot say (ADR 3, ADR 7). Such a rule would pass
 //! whatever the file holds, so it is refused.
 
-use crate::kernel::facts::{ItemKind, ItemVisibility, SiteKind};
+use crate::kernel::facts::{ItemKind, ItemVisibility, MemberSubject, SiteKind};
 use crate::modules::manifest::domain::rules::{MemberRule, SurfaceRule};
+use crate::modules::policy::domain::members::{CompiledMemberRule, Said, reports_site};
+use crate::modules::policy::domain::patterns::first_from_match;
 use crate::ports::Language;
 
 /// A kind a rule names that a language it is routed to cannot produce (ADR 3).
@@ -38,14 +40,20 @@ pub fn kind_refusal_sentence(refusals: &[KindRefusal]) -> String {
     )
 }
 
-/// The `kinds` of a `members` rule that its subject does not have in this language.
+/// The subject of a `members` rule, where this language does not have it, or else the `kinds` that the
+/// subject does not have in it.
 pub fn member_words_refused(language: &dyn Language, rule: &MemberRule) -> Vec<KindRefusal> {
     let vocabulary = language.vocabulary();
-    let told: &[SiteKind] = vocabulary
-        .subjects
-        .iter()
-        .find(|(subject, _)| *subject == rule.subject)
-        .map_or(&[], |(_, kinds)| kinds);
+    let mut subjects = vocabulary.subjects.iter();
+    let Some((_, told)) = subjects.find(|(subject, _)| *subject == rule.subject) else {
+        return vec![KindRefusal {
+            rule: rule.place.as_ref().unwrap_or(&rule.name).clone(),
+            field: "subject".to_owned(),
+            kind: rule.subject.as_str().to_owned(),
+            language: language.id().to_owned(),
+            because: Some("its files have no such subject".to_owned()),
+        }];
+    };
     let named = rule.kinds.iter().flatten();
     named
         .filter(|kind| !told.contains(kind))
@@ -64,6 +72,52 @@ pub fn member_words_refused(language: &dyn Language, rule: &MemberRule) -> Vec<K
             }),
         })
         .collect()
+}
+
+/// A rule about `keywords` that reports none of this language's in a file, whatever is written there.
+pub fn keywords_refused(
+    language: &dyn Language,
+    rule: &CompiledMemberRule,
+    file: &str,
+) -> Option<KindRefusal> {
+    let keywords = language.vocabulary().keywords;
+    if rule.subject != MemberSubject::Keywords || keywords.is_empty() {
+        return None;
+    }
+    let captures = first_from_match(&rule.from, &rule.from_not, file)?;
+    let reports = |name: &str, kind: SiteKind| {
+        let site = Said {
+            subject: rule.subject,
+            name,
+            in_: None,
+            declares: None,
+            kind: Some(kind),
+            test: false,
+        };
+        reports_site(rule, &captures, site)
+    };
+    let is_live = keywords
+        .iter()
+        .any(|(name, kinds)| kinds.iter().any(|kind| reports(name, *kind)));
+    (!is_live).then(|| {
+        let has: Vec<String> = keywords
+            .iter()
+            .map(|(name, kinds)| {
+                let kinds: Vec<&str> = kinds.iter().map(|one| one.as_str()).collect();
+                format!("`{name}` ({})", kinds.join(", "))
+            })
+            .collect();
+        KindRefusal {
+            rule: rule.place.clone(),
+            field: "subject".to_owned(),
+            kind: rule.subject.as_str().to_owned(),
+            language: language.id().to_owned(),
+            because: Some(format!(
+                "with its `match`, `allow` and `kinds` the rule is about no keyword there is, which are {}",
+                has.join(" and ")
+            )),
+        }
+    })
 }
 
 /// The `items`, `itemsNot` and `visibility` of a `surface` rule that this language does not have, or

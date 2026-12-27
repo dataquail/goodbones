@@ -249,6 +249,21 @@ plants:
       - append: crates/goodbones-core/src/kernel/paths.rs
         text: "fn planted() { println!(\"x\"); }\n"
     refused: [no-talking]
+  - name: a lint allowed for a whole file
+    plant:
+      - write: crates/goodbones-core/src/kernel/paths.rs
+        text: "#![ allow (dead_code)]\nfn planted() {}\n"
+    refused: [expect-never-allow]
+  - name: a lint allowed under test, in a test module
+    plant:
+      - append: crates/goodbones-core/src/kernel/paths.rs
+        text: "#[cfg(test)]\nmod planted { #![cfg_attr(test, allow(dead_code))] }\n"
+    refused: [expect-never-allow]
+  - name: a lint expected for a whole file
+    plant:
+      - write: crates/goodbones-core/src/kernel/paths.rs
+        text: "#![expect(dead_code, reason = \"x\")]\n/// No #![allow].\nfn planted() {}\n"
+    allowed: [expect-never-allow]
   - name: a use-case file with a second use-case
     plant:
       - append: crates/goodbones-cli/src/use_cases/check.rs

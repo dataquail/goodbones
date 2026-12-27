@@ -10,8 +10,7 @@
 # omni writes a `[[uses]]` target as a Rust path (`todos_domain::todo::**`); the pack resolves a
 # path to the file of the deepest module it names, so each becomes a glob over files
 # (`crates/modules/todos/domain/src/todo/**`). omni exempts `*_test.rs` files from its source
-# rules; here each `deny` excepts them, and the calls rules sit on the file kinds that are not
-# tests.
+# rules; here each `deny` and each `members` entry excepts them.
 resolve:
   scopes:
     - files: ""
@@ -35,25 +34,12 @@ defs:
     - "assert_ne!"
     - "dbg!"
 
-  domain-no-panics:
-    id: domain-no-panics
-    message: "`{name}` panics. Domain code returns its errors as values."
-    subject: calls
-    match: *panic-calls
-    probe: { source: "fn f(x: Option<u8>) -> u8 { x.unwrap() }", name: unwrap }
-
-  module-code-no-panics:
-    id: module-code-no-panics
-    message: "`{name}` panics. Module code returns its errors as values."
-    subject: calls
-    match: *panic-calls
-    probe: { source: "fn f(x: Option<u8>) -> u8 { x.expect(\"present\") }", name: expect }
-
-  domain-code:
-    members: [{ use: domain-no-panics }]
-
-  module-code:
-    members: [{ use: module-code-no-panics }]
+  no-unsafe-code:
+    id: no-unsafe-code
+    message: "No `unsafe`: not a block, fn, impl, trait or extern, not in a test and not in a macro."
+    subject: keywords
+    match: unsafe
+    tests: true
 
   # omni's `roots-only` for a command or event handler: the crate roots it may name.
   handler-imports:
@@ -103,6 +89,7 @@ exports:
 tree:
   "crates/":
     layout: open
+    members: [{ use: no-unsafe-code }]
     children:
       "modules/":
         message: "[modules-root] crates/modules/ holds one folder per bounded context, and its README."
@@ -111,6 +98,10 @@ tree:
             message: "[modules-keep] crates/modules/.keep/ holds only its README."
             children: {}
           "{module}/": { layout: open }
+
+  "xtask/src/":
+    layout: open
+    members: [{ use: no-unsafe-code }]
 
   # A module is a top-level node because the stray-folder check, which is what refuses
   # `todos/helpers/` and `todos/domain/tests/`, is a top-level node's, and speaks with its message.
@@ -159,6 +150,38 @@ tree:
         message: "An integration test is named for the file it tests, and sits beside it."
         files: "**/{subject}_integration_test.rs"
         paths: ["{dir}/{subject}.rs"]
+    members:
+      - id: domain-no-panics
+        message: "`{name}` panics. Domain code returns its errors as values."
+        files: "domain/src/**"
+        except: [*test-files]
+        subject: calls
+        kinds: [method, path, macro]
+        match: *panic-calls
+        probe: { source: "fn f(x: Option<u8>) -> u8 { x.unwrap() }", name: unwrap }
+      - id: module-code-no-panics
+        message: "`{name}` panics. Module code returns its errors as values."
+        files: ["application/src/**", "infrastructure/src/**", "interface/src/**"]
+        except: [*test-files]
+        subject: calls
+        kinds: [method, path, macro]
+        match: *panic-calls
+        probe: { source: "fn f(x: Option<u8>) -> u8 { x.expect(\"present\") }", name: expect }
+      - id: domain-is-synchronous
+        message: "The functional core does no I/O, so nothing in it is async but a port."
+        files: "domain/src/**"
+        except: ["crates/modules/*/domain/src/ports/**", *test-files]
+        subject: keywords
+        kinds: [function]
+        match: async
+      - id: handler-attributes
+        message: "A handler carries its span and nothing else: `{name}` writes code that no rule sees."
+        files:
+          - "application/src/commands/{concept}/handler.rs"
+          - "application/src/queries/{concept}/handler.rs"
+          - "application/src/event_handlers/{concept}/handler.rs"
+        subject: attributes
+        allow: ["tracing::instrument", doc, cfg, allow, expect]
     imports:
       unrestricted: true
       message: "[uses] A module's source may name what its tier's rules allow."
@@ -211,7 +234,7 @@ tree:
                   id: domain-digests-only-in-domain-services
                   message: "A digest is computed in a domain service."
             children:
-              "lib.rs": { use: domain-code }
+              "lib.rs": {}
               "{subdomain}/":
                 message: "[domain-subdomain] A subdomain holds its root, root ops, id, errors, events, specification, constituents and their ops, and their tests."
                 imports:
@@ -224,9 +247,8 @@ tree:
                       id: subdomain-isolation
                       message: "A subdomain names only itself; what two share is a port or a domain service."
                 children:
-                  "mod.rs | id.rs | errors.rs | *_aggregate.rs | *_entity.rs | *_value_object.rs": { use: domain-code }
+                  "mod.rs | id.rs | errors.rs | *_aggregate.rs | *_entity.rs | *_value_object.rs": {}
                   "root.rs":
-                    use: domain-code
                     surface:
                       - id: root-named-for-subdomain
                         message: "root.rs declares the subdomain's root, `<Subdomain>Root`."
@@ -236,32 +258,26 @@ tree:
                         match: "{subdomain|pascal}Root"
                         count: { min: 1 }
                   "root_ops.rs":
-                    use: domain-code
                     message: "[root-ops-test] root_ops.rs owes root_ops_test.rs."
                     requires: ["{base}_test.rs"]
                   "events.rs":
-                    use: domain-code
                     message: "[events-test] events.rs owes events_test.rs."
                     requires: ["{base}_test.rs"]
                   "specification.rs":
-                    use: domain-code
                     message: "[specification-test] specification.rs owes specification_test.rs."
                     requires: ["{base}_test.rs"]
                   "*_aggregate_ops.rs | *_entity_ops.rs | *_value_object_ops.rs":
-                    use: domain-code
                     message: "[constituent-ops-test] A constituent's ops owe their test."
                     requires: ["{base}_test.rs"]
                   "*_test.rs": {}
                   "value_objects/":
                     message: "[domain-value-objects] value_objects/ holds value objects, their ops, a specification and their tests."
                     children:
-                      "mod.rs | *_value_object.rs": { use: domain-code }
+                      "mod.rs | *_value_object.rs": {}
                       "*_value_object_ops.rs":
-                        use: domain-code
                         message: "[constituent-ops-test] A constituent's ops owe their test."
                         requires: ["{base}_test.rs"]
                       "specification.rs":
-                        use: domain-code
                         message: "[specification-test] specification.rs owes specification_test.rs."
                         requires: ["{base}_test.rs"]
                       "*_test.rs": {}
@@ -274,13 +290,12 @@ tree:
                     tests: true
                     except: *test-files
                 children:
-                  "mod.rs": { use: domain-code }
+                  "mod.rs": {}
                   "repositories/":
                     message: "[domain-ports-repositories] repositories/ holds `*_repository.rs` ports."
                     children:
-                      "mod.rs": { use: domain-code }
+                      "mod.rs": {}
                       "*_repository.rs":
-                        use: domain-code
                         members:
                           - id: repository-vocabulary
                             message: "`{name}` is not a repository verb: find, insert, update, delete or upsert, one or many."
@@ -302,21 +317,20 @@ tree:
                   "clients/":
                     message: "[domain-ports-clients] clients/ holds `*_client.rs` ports."
                     children:
-                      "mod.rs | *_client.rs": { use: domain-code }
+                      "mod.rs | *_client.rs": {}
                   "acl/":
                     message: "[domain-ports-acl] acl/ holds `*_acl.rs` ports."
                     children:
-                      "mod.rs | *_acl.rs": { use: domain-code }
+                      "mod.rs | *_acl.rs": {}
               "domain_services/":
                 message: "[domain-services] domain_services/ is one folder per service."
                 children:
-                  "mod.rs": { use: domain-code }
+                  "mod.rs": {}
                   "{service}/":
                     message: "[domain-service] A domain service is domain_service.rs and its test."
                     children:
-                      "mod.rs": { use: domain-code }
+                      "mod.rs": {}
                       "domain_service.rs":
-                        use: domain-code
                         message: "[domain-service-test] domain_service.rs owes domain_service_test.rs."
                         requires: ["{base}_test.rs"]
                       "domain_service_test.rs": {}
@@ -335,7 +349,7 @@ tree:
                   id: base64-only-where-secrets-are-minted
                   message: "base64 encodes a secret a command mints."
             children:
-              "lib.rs": { use: module-code }
+              "lib.rs": {}
               "commands/":
                 message: "[application-commands] commands/ is one folder per command."
                 imports:
@@ -353,13 +367,12 @@ tree:
                       id: commands-no-database
                       message: "A command writes through its repository port, never the database or a read side."
                 children:
-                  "mod.rs": { use: module-code }
+                  "mod.rs": {}
                   "{concept}/":
                     message: "[application-command] A command is command.rs, handler.rs and handler_test.rs."
                     children:
-                      "mod.rs | command.rs": { use: module-code }
+                      "mod.rs | command.rs": {}
                       "handler.rs":
-                        use: module-code
                         message: "[command-handler-test] handler.rs owes handler_test.rs."
                         requires: ["{base}_test.rs"]
                         imports: { use: handler-imports }
@@ -400,13 +413,12 @@ tree:
                       except: [*test-files]
                       message: "[queries-read-models-only] A query reads a view; it names no write side."
                 children:
-                  "mod.rs": { use: module-code }
+                  "mod.rs": {}
                   "{concept}/":
                     message: "[application-query] A query is query.rs, an optional policy_query.rs, handler.rs and handler_integration_test.rs."
                     children:
-                      "mod.rs | query.rs | policy_query.rs": { use: module-code }
+                      "mod.rs | query.rs | policy_query.rs": {}
                       "handler.rs":
-                        use: module-code
                         message: "[query-handler-integration-test] handler.rs owes handler_integration_test.rs."
                         requires: ["{base}_integration_test.rs"]
                         imports:
@@ -439,18 +451,17 @@ tree:
                       id: event-handlers-like-commands
                       message: "An event handler writes as a command does, and dispatches commands by their message."
                 children:
-                  "mod.rs": { use: module-code }
+                  "mod.rs": {}
                   "triggers/":
                     message: "[application-event-triggers] triggers/ holds `*_triggers.rs` and their tests."
                     children:
-                      "mod.rs | *_triggers.rs": { use: module-code }
+                      "mod.rs | *_triggers.rs": {}
                       "*_triggers_test.rs": {}
                   "{concept}/":
                     message: "[application-event-handler] An event handler is handler.rs and handler_test.rs."
                     children:
-                      "mod.rs": { use: module-code }
+                      "mod.rs": {}
                       "handler.rs":
-                        use: module-code
                         message: "[event-handler-test] handler.rs owes handler_test.rs."
                         requires: ["{base}_test.rs"]
                         imports: { use: handler-imports }
@@ -478,13 +489,12 @@ tree:
                       id: sagas-bus-only
                       message: "A saga reacts to events and dispatches commands on the bus; it names nothing else."
                 children:
-                  "mod.rs": { use: module-code }
+                  "mod.rs": {}
                   "{concept}/":
                     message: "[application-saga] A saga is saga.rs and saga_test.rs."
                     children:
-                      "mod.rs": { use: module-code }
+                      "mod.rs": {}
                       "saga.rs":
-                        use: module-code
                         message: "[saga-test] saga.rs owes saga_test.rs."
                         requires: ["{base}_test.rs"]
                       "saga_test.rs": {}
@@ -508,7 +518,7 @@ tree:
                       except: [*test-files]
                       message: "[policies-read-models-only] A policy reads; it names no write side."
                 children:
-                  "mod.rs | policies.rs | resource_resolver.rs | resource_resolvers.rs | is_*_policy.rs": { use: module-code }
+                  "mod.rs | policies.rs | resource_resolver.rs | resource_resolvers.rs | is_*_policy.rs": {}
                   "*_test.rs": {}
 
       "infrastructure/":
@@ -538,7 +548,7 @@ tree:
                   id: sdks-only-in-clients
                   message: "An SDK is wrapped by a client adapter."
             children:
-              "lib.rs": { use: module-code }
+              "lib.rs": {}
               "repositories/":
                 message: "[infrastructure-repositories] repositories/ is one folder per repository."
                 imports:
@@ -554,11 +564,11 @@ tree:
                       id: repositories-dumb-persistence
                       message: "A repository persists; it dispatches nothing and calls no other adapter."
                 children:
-                  "mod.rs": { use: module-code }
+                  "mod.rs": {}
                   "{concept}/":
                     message: "[infrastructure-repository] A repository is its live adapter, its fake, a mapper and their tests."
                     children:
-                      "mod.rs | repository_live.rs | repository_fake.rs | mapper.rs": { use: module-code }
+                      "mod.rs | repository_live.rs | repository_fake.rs | mapper.rs": {}
                       "repository_live_integration_test.rs | repository_fake_test.rs | mapper_test.rs": {}
               "clients/":
                 message: "[infrastructure-clients] clients/ is one folder per client."
@@ -577,11 +587,11 @@ tree:
                       id: clients-no-persistence
                       message: "A client talks to a third party; it persists nothing."
                 children:
-                  "mod.rs": { use: module-code }
+                  "mod.rs": {}
                   "{concept}/":
                     message: "[infrastructure-client] A client is its live adapter and fake, or a self-contained client.rs, its email templates and their tests."
                     children:
-                      "mod.rs | client.rs | client_live.rs | client_fake.rs | *_email.rs": { use: module-code }
+                      "mod.rs | client.rs | client_live.rs | client_fake.rs | *_email.rs": {}
                       "*_test.rs": {}
               "acl/":
                 message: "[infrastructure-acls] acl/ is one folder per ACL."
@@ -600,11 +610,11 @@ tree:
                       id: acl-adapters-translate-only
                       message: "An ACL adapter translates another module's grant into this module's ACL port."
                 children:
-                  "mod.rs": { use: module-code }
+                  "mod.rs": {}
                   "{concept}/":
                     message: "[infrastructure-acl] An ACL is its live adapter, its fake and the live adapter's test."
                     children:
-                      "mod.rs | acl_live.rs | acl_fake.rs": { use: module-code }
+                      "mod.rs | acl_live.rs | acl_fake.rs": {}
                       "acl_live_test.rs": {}
 
       "interface/":
@@ -628,7 +638,7 @@ tree:
                   id: interface-encodes-in-utils
                   message: "Encoding lives in a `*_util.rs` helper."
             children:
-              "lib.rs": { use: module-code }
+              "lib.rs": {}
               "http/ | cli/":
                 message: "[interface-protocol] A protocol folder is mod.rs, endpoint_groups.rs, `*_util.rs` helpers with their tests, and one folder per endpoint."
                 imports:
@@ -656,9 +666,8 @@ tree:
                       id: endpoints-reach-use-cases
                       message: "An endpoint reaches a use-case through the bus; of the domain it names ids and errors."
                 children:
-                  "mod.rs": { use: module-code }
+                  "mod.rs": {}
                   "endpoint_groups.rs":
-                    use: module-code
                     imports:
                       unrestricted: true
                       message: "[uses] endpoint_groups.rs names what its rules allow."
@@ -677,7 +686,6 @@ tree:
                           id: endpoint-groups-wire-client-ports
                           message: "endpoint_groups.rs wires the client ports its endpoints are given; no adapter."
                   "*_util.rs":
-                    use: module-code
                     message: "[util-test] A `*_util.rs` helper owes its test."
                     requires: ["{base}_test.rs"]
                     imports:
@@ -705,18 +713,16 @@ tree:
                   "login/ | logout/":
                     message: "[interface-endpoint] An endpoint is endpoint.rs and its integration test (a unit token for login and logout)."
                     children:
-                      "mod.rs": { use: module-code }
+                      "mod.rs": {}
                       "endpoint.rs":
-                        use: module-code
                         message: "[login-logout-endpoint-unit-token] login and logout carry endpoint_test.rs, naming where their coverage lives."
                         requires: ["{base}_test.rs"]
                       "endpoint_integration_test.rs | endpoint_test.rs": {}
                   "{concept}/":
                     message: "[interface-endpoint] An endpoint is endpoint.rs and its integration test (a unit token for login and logout)."
                     children:
-                      "mod.rs": { use: module-code }
-                      "endpoint.rs":
-                        use: module-code
+                      "mod.rs": {}
+                      "endpoint.rs": {}
                       "endpoint_integration_test.rs | endpoint_test.rs": {}
               "events/":
                 message: "[interface-events] events/ is one folder per publisher."
@@ -737,13 +743,12 @@ tree:
                       id: event-adapters-translate
                       message: "An event adapter translates another module's event into this module's command."
                 children:
-                  "mod.rs": { use: module-code }
+                  "mod.rs": {}
                   "{publisher}/":
                     message: "[interface-event-adapter] An event adapter is event_adapter.rs and its tests."
                     children:
-                      "mod.rs": { use: module-code }
+                      "mod.rs": {}
                       "event_adapter.rs":
-                        use: module-code
                         message: "[event-adapter-test] event_adapter.rs owes event_adapter_test.rs."
                         requires: ["{base}_test.rs"]
                       "event_adapter_test.rs | event_adapter_integration_test.rs": {}

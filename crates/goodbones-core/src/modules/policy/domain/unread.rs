@@ -24,31 +24,69 @@ pub struct UnreadFolder {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub language: Option<String>,
     pub files: Vec<String>,
-    /// Whether an allowlist is all that the node states over the files.
+    /// What the node states over the files, by how it lets go of them.
     #[serde(skip)]
-    pub allowlist_alone: bool,
+    pub stated: Stated,
     /// The endings a key beneath the node can take out of its allowlist, and lose nothing: see
     /// [`settle`].
     #[serde(skip)]
     pub exempt: Vec<String>,
+    /// The endings that `except` can take out of the entries of `stated`, and lose nothing.
+    #[serde(skip)]
+    pub excepted: Vec<String>,
 }
 
-/// The rules that nodes state over a file: each with its node, its name and whether it is an
-/// allowlist.
-fn stated_over<'r>(rules: PerFileRules<'r>, file: &str) -> Vec<(&'r str, &'r str, bool)> {
+/// What a node states over files, by how it lets go of them.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Stated {
+    pub allowlist: bool,
+    /// The entries of `members` and `surface`, by their place, each with the ending of the file that
+    /// proves it.
+    pub entries: BTreeMap<String, String>,
+    /// Something else, which neither a key nor the `except` of an entry ends.
+    pub other: bool,
+}
+
+enum Way {
+    Key,
+    Except { place: String, proof: String },
+    Neither,
+}
+
+/// An entry with several patterns proves each of them, and only one file of it is known here.
+fn way_of_entry(place: &str, patterns: usize, probe: &str) -> Way {
+    if patterns == 1 {
+        Way::Except {
+            place: place.to_owned(),
+            proof: extname(probe),
+        }
+    } else {
+        Way::Neither
+    }
+}
+
+/// The rules that nodes state over a file: each with its node, its name and what ends it there.
+fn stated_over<'r>(rules: PerFileRules<'r>, file: &str) -> Vec<(&'r str, &'r str, Way)> {
     let mut found = Vec::new();
     for (rule, _) in rules_selecting(rules.imports, file) {
-        found.push((rule.node.as_deref(), rule.name.as_str(), rule.to.is_empty()));
+        let way = if rule.to.is_empty() {
+            Way::Key
+        } else {
+            Way::Neither
+        };
+        found.push((rule.node.as_deref(), rule.name.as_str(), way));
     }
     for (rule, _) in member_rules_selecting(rules.members, file) {
-        found.push((rule.node.as_deref(), rule.name.as_str(), false));
+        let way = way_of_entry(&rule.place, rule.from.len(), &rule.probe.from);
+        found.push((rule.node.as_deref(), rule.name.as_str(), way));
     }
     for (rule, _) in surface_rules_selecting(rules.surface, file) {
-        found.push((rule.node.as_deref(), rule.name.as_str(), false));
+        let way = way_of_entry(&rule.place, rule.from.len(), &rule.probe.from);
+        found.push((rule.node.as_deref(), rule.name.as_str(), way));
     }
     found
         .into_iter()
-        .filter_map(|(node, rule, is_allowlist)| Some((node?, rule, is_allowlist)))
+        .filter_map(|(node, rule, way)| Some((node?, rule, way)))
         .collect()
 }
 
@@ -68,7 +106,7 @@ pub fn unread_folders_of<'f>(
     let mut found: BTreeMap<(String, String, Option<&str>), UnreadFolder> = BTreeMap::new();
     for (file, language) in unread {
         let folder = dirname(file);
-        for (node, rule, is_allowlist) in stated_over(rules, file) {
+        for (node, rule, way) in stated_over(rules, file) {
             let one = found
                 .entry((folder.clone(), node.to_owned(), language))
                 .or_insert_with(|| UnreadFolder {
@@ -77,13 +115,20 @@ pub fn unread_folders_of<'f>(
                     rules: Vec::new(),
                     language: language.map(ToOwned::to_owned),
                     files: Vec::new(),
-                    allowlist_alone: true,
+                    stated: Stated::default(),
                     exempt: Vec::new(),
+                    excepted: Vec::new(),
                 });
             if !one.rules.iter().any(|known| known == rule) {
                 one.rules.push(rule.to_owned());
             }
-            one.allowlist_alone &= is_allowlist;
+            match way {
+                Way::Key => one.stated.allowlist = true,
+                Way::Except { place, proof } => {
+                    one.stated.entries.insert(place, proof);
+                }
+                Way::Neither => one.stated.other = true,
+            }
             if one.files.last().is_none_or(|last| last != file) {
                 one.files.push(file.to_owned());
             }
@@ -107,11 +152,15 @@ pub struct StatingNode {
     pub folder: bool,
 }
 
+fn has_a_way(one: &UnreadFolder) -> bool {
+    !one.exempt.is_empty() || !one.excepted.is_empty()
+}
+
 /// Names the node of each of `unread` as the manifest writes it, and finds the endings that a key
-/// beneath it can take out of its allowlist. The manifest alone decides that, and not the files of
-/// one run: the node is a folder's, and `is_read` is true of no such ending, since then no scope's
-/// pack reads a file the key could take. A file that some other rule keeps unread gets no key: it
-/// would settle nothing.
+/// beneath it can take out of its allowlist, and `except` out of its entries. The manifest alone
+/// decides that, and not the files of one run: `is_read` is true of no such ending, since then no
+/// scope's pack reads a file that is taken. A key needs a folder, and an entry a file that proves it
+/// still. A file that some other rule keeps unread gets neither: it would settle nothing.
 pub fn settle(
     unread: &mut [UnreadFolder],
     nodes: &BTreeMap<String, StatingNode>,
@@ -120,11 +169,20 @@ pub fn settle(
     for one in unread.iter_mut() {
         let node = nodes.get(&one.node);
         let endings: BTreeSet<String> = one.files.iter().map(|file| extname(file)).collect();
-        if one.allowlist_alone
-            && node.is_some_and(|node| node.folder)
-            && !endings.iter().any(|ending| is_read(ending))
-        {
-            one.exempt = endings.into_iter().collect();
+        let stated = &one.stated;
+        let is_settled = !stated.other
+            && (!stated.allowlist || node.is_some_and(|node| node.folder))
+            // One without an ending is of a folder that no scope covers.
+            && stated.entries.values().all(|proof| proof.is_empty() || is_read(proof))
+            && !endings.iter().any(|ending| is_read(ending));
+        if is_settled {
+            let endings: Vec<String> = endings.into_iter().collect();
+            if !stated.entries.is_empty() {
+                one.excepted.clone_from(&endings);
+            }
+            if stated.allowlist {
+                one.exempt = endings;
+            }
         }
         if let Some(node) = node {
             one.node.clone_from(&node.written);
@@ -133,13 +191,14 @@ pub fn settle(
     loop {
         let kept: BTreeSet<String> = unread
             .iter()
-            .filter(|one| one.exempt.is_empty())
+            .filter(|one| !has_a_way(one))
             .flat_map(|one| one.files.iter().cloned())
             .collect();
         let mut moved = false;
         for one in unread.iter_mut() {
-            if !one.exempt.is_empty() && one.files.iter().any(|file| kept.contains(file)) {
+            if has_a_way(one) && one.files.iter().any(|file| kept.contains(file)) {
                 one.exempt.clear();
+                one.excepted.clear();
                 moved = true;
             }
         }
@@ -156,7 +215,7 @@ pub fn key_of_endings<'e>(endings: impl Iterator<Item = &'e str> + Clone) -> Str
     beside.chain(beneath).collect::<Vec<_>>().join("|")
 }
 
-/// How many nodes a way out names for one key.
+/// How many nodes or entries a way out names for one key or one `except`.
 const NAMED_NODES: usize = 3;
 
 const PAGE: &str =
@@ -197,16 +256,35 @@ pub fn unread_line(one: &UnreadFolder) -> String {
     )
 }
 
-/// The ways to settle it that lose nothing, whatever else is in the tree: a scope, and a key where
-/// [`settle`] found one. The page has the others, with what each can lose.
+/// The first few of a list, and how many more there are.
+fn a_few(all: &[String]) -> String {
+    let named: Vec<&str> = all.iter().map(String::as_str).take(NAMED_NODES).collect();
+    let rest = all.len() - named.len();
+    let named = named.join(", ");
+    if rest == 0 {
+        named
+    } else {
+        format!("{named} and {rest} more")
+    }
+}
+
+/// The ways to settle it that lose nothing, whatever else is in the tree: a scope, and a key or an
+/// `except` where [`settle`] found one. The page has the others, with what each can lose.
 pub fn ways_out<'u>(unread: impl IntoIterator<Item = &'u UnreadFolder>) -> String {
     let mut is_handed = false;
     let mut exempt: BTreeMap<&str, BTreeSet<&str>> = BTreeMap::new();
+    let mut excepted: BTreeMap<&str, BTreeSet<&str>> = BTreeMap::new();
     for one in unread {
         is_handed |= one.language.is_some();
         if !one.exempt.is_empty() {
             let endings = exempt.entry(one.node.as_str()).or_default();
             endings.extend(one.exempt.iter().map(String::as_str));
+        }
+        if !one.excepted.is_empty() {
+            for place in one.stated.entries.keys() {
+                let endings = excepted.entry(place).or_default();
+                endings.extend(one.excepted.iter().map(String::as_str));
+            }
         }
     }
     let mut by_key: BTreeMap<String, Vec<String>> = BTreeMap::new();
@@ -214,24 +292,36 @@ pub fn ways_out<'u>(unread: impl IntoIterator<Item = &'u UnreadFolder>) -> Strin
         let key = key_of_endings(endings.iter().copied());
         by_key.entry(key).or_default().push(format!("`{node}`"));
     }
+    let mut by_globs: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    for (place, endings) in excepted {
+        let globs: Vec<String> = endings.iter().map(|one| format!("\"**/*{one}\"")).collect();
+        let entries = by_globs.entry(globs.join(", ")).or_default();
+        entries.push(format!("`{place}`"));
+    }
 
     let mut out = "Cover them with a `resolve.scopes` entry of their language".to_owned();
     if is_handed {
         out.push_str(", before the scope that covers them now");
     }
     out.push('.');
+    let mut lead = " Or, since no scope is for their language,";
     for (key, nodes) in by_key {
-        let named: Vec<&str> = nodes.iter().map(String::as_str).take(NAMED_NODES).collect();
-        out.push_str(" Or, since no scope is for their language, put `\"");
+        out.push_str(lead);
+        out.push_str(" put `\"");
         out.push_str(&key);
         out.push_str("\": { imports: { unrestricted: true } }` beneath ");
-        out.push_str(&named.join(", "));
-        if nodes.len() > named.len() {
-            out.push_str(" and ");
-            out.push_str(&(nodes.len() - named.len()).to_string());
-            out.push_str(" more");
-        }
+        out.push_str(&a_few(&nodes));
         out.push_str(", which `limits.unrestricted` counts.");
+        lead = " And";
+    }
+    for (globs, entries) in by_globs {
+        out.push_str(lead);
+        out.push_str(" add `");
+        out.push_str(&globs);
+        out.push_str("` to the `except` of ");
+        out.push_str(&a_few(&entries));
+        out.push('.');
+        lead = " And";
     }
     out.push_str(" Other ways, and what each can lose: ");
     out.push_str(PAGE);

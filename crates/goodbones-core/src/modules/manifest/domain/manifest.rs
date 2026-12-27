@@ -137,6 +137,10 @@ pub struct MembersSpec {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub id: Option<String>,
     pub message: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub files: Option<Globs>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub except: Option<Globs>,
     pub subject: MemberSubject,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kinds: Option<Vec<SiteKind>>,
@@ -186,6 +190,8 @@ pub struct SurfaceSpec {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub id: Option<String>,
     pub message: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub files: Option<Globs>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kinds: Option<Vec<BindingKind>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -498,8 +504,30 @@ pub const BINDING_KINDS: &[&str] = &["named", "default", "namespace"];
 
 /// Every [`SiteKind`].
 const SITE_KINDS: &[&str] = &[
-    "function", "field", "type", "constant", "method", "path", "macro",
+    "function",
+    "field",
+    "type",
+    "constant",
+    "method",
+    "path",
+    "macro",
+    "block",
+    "closure",
+    "impl",
+    "trait",
+    "extern",
+    "attribute",
+    "inner",
+    "outer",
 ];
+
+/// Every [`MemberSubject`].
+const SUBJECTS: &[&str] = &["members", "calls", "keywords", "attributes"];
+
+const ABOUT_SUBJECT: &str = "What the rule judges the names of. `members`: what a type declares. `calls`: \
+what is called. `keywords`: `unsafe` and `async`, where they are written. `attributes`: each attribute by \
+its path, such as `tracing::instrument`, and a doc comment as `doc`. Refused for a language that does not \
+have it: Rust alone has the last two.";
 
 /// Every [`ItemKind`].
 const ITEM_KINDS: &[&str] = &[
@@ -526,7 +554,10 @@ const VISIBILITIES: &[&str] = &["public", "restricted", "private"];
 
 const ABOUT_KINDS: &str = "Which of its subject's names the rule speaks of. `members` has `function`, \
 `field`, `type` and `constant`. `calls` has `function` (`f()`), `method` (`x.f()`), `path` (`a::f()`) and \
-`macro`. Refused for a language that does not tell them apart.";
+`macro`. `keywords` has `function`, `block`, `closure`, `impl`, `trait`, `extern`, `type`, `attribute` and \
+`macro`, and an `unsafe` that is none of these has no kind: a rule against every `unsafe` states no \
+`kinds`. `attributes` has `inner` (`#![…]`) and `outer`. Refused for a language that does not tell them \
+apart.";
 
 const ABOUT_TESTS: &str = "`true`: also what is under `#[cfg(test)]` in the file. Left out, that is passed \
 over.";
@@ -644,7 +675,12 @@ pub fn node_schema() -> Schema {
     let members = Schema::Struct(vec![
         id_field(),
         required("message", Schema::String),
-        required("subject", Schema::Literals(&["members", "calls"])),
+        optional("files", described(ABOUT_FILES, globs())),
+        optional("except", described(ABOUT_EXCEPT, globs())),
+        required(
+            "subject",
+            described(ABOUT_SUBJECT, Schema::Literals(SUBJECTS)),
+        ),
         optional("kinds", described(ABOUT_KINDS, some_of(SITE_KINDS))),
         optional("tests", described(ABOUT_TESTS, Schema::Boolean)),
         optional("in", globs()),
@@ -663,6 +699,7 @@ pub fn node_schema() -> Schema {
     let surface = Schema::Struct(vec![
         id_field(),
         required("message", Schema::String),
+        optional("files", described(ABOUT_FILES, globs())),
         optional("kinds", array(Schema::Literals(BINDING_KINDS))),
         optional("declares", array(Schema::Literals(DECLARATION_KINDS))),
         optional("reexport", Schema::Boolean),

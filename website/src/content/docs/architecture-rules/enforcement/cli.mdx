@@ -230,8 +230,11 @@ Until it is settled, no baseline entry is stale and [`baseline`](#baseline) writ
       "*.rs|**/*.rs": { imports: { unrestricted: true } }
   ```
 
-  `check` offers this only where the allowlist is all that is stated over the files, and no scope is for a
-  language of that ending. With one, the key would also take out files that are read.
+- **Take their ending out of an entry of `members` or `surface`,** with `except: "**/*.rs"` in the entry.
+  It judges every other file as before.
+
+  `check` offers these two only where they settle all that is stated over the files, and no scope is for a
+  language of that ending. With one, they would also take out files that are read.
 
 There are others, for you to judge:
 
@@ -241,7 +244,8 @@ There are others, for you to judge:
 - **A key beside a file key.** A file key such as `"*"` has nothing beneath it: with `children`, it is a
   folder, and its rule reaches no file. Put `"*.rs": { imports: { unrestricted: true } }` beside it. In a
   closed folder that admits every such file.
-- **`except`,** in an entry of `imports.deny` or `surface`. The entry then judges no file it names.
+- **`except`,** in an entry of `imports.deny`, or for a file or a folder in one of `members` or
+  `surface`. The entry then judges no file it names, read or not.
 - **The rule at a key of the files it is meant for,** and not at the folder. A folder's rule reaches every
   depth, and `"*.ts"` one level, so write `"*.ts|**/*.ts"`, with each ending the rule is for. It is lost for
   the files that another key beside it takes, such as `"pure/"`, unless it is stated there too. In a closed
@@ -359,9 +363,9 @@ $ goodbones facts packages/server/src/modules/todos/commands/create-todo.handler
     named     createTodo  (variable)
 ```
 
-A Rust file has two lists more: `items`, every top-level item with its visibility, and `in test code`, the
-members and calls under `#[cfg(test)]`. `--json` has them as `items` and `sites`, and leaves out an empty
-one.
+A Rust file has more lists: `items`, every top-level item with its visibility, `keywords` and `attributes`,
+and `in test code`, the members and calls under `#[cfg(test)]`. `--json` has them as `items` and `sites`,
+and leaves out an empty one.
 
 If a rule should fire and doesn't: when the site is listed here, the rule's pattern doesn't select
 it (check `explain`); when it isn't, the parser doesn't read that syntax. For a file that does not

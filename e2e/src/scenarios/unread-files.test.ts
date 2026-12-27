@@ -179,6 +179,8 @@ type Advised = {
   readonly tree: Tree;
   // The nodes the message names a key beneath. None: it names no key.
   readonly beneath: ReadonlyArray<string>;
+  // The entries whose `except` it names. None: it names no `except`.
+  readonly excepted?: ReadonlyArray<string>;
   // What the keys leave to a scope: files of a node that no key is named beneath.
   readonly left?: ReadonlyArray<string>;
 };
@@ -188,6 +190,8 @@ const only = { message: "Only src.", allow: ["src/**"], external: [] };
 const open = { layout: "open", children: {} };
 const ruled = { layout: "open", imports: only };
 const fn = "pub fn n() {}\n";
+const call = "zz();\n";
+const noCalls = { message: "No zz.", subject: "calls", match: "zz" };
 
 const ADVISED: ReadonlyArray<Advised> = [
   {
@@ -259,6 +263,63 @@ const ADVISED: ReadonlyArray<Advised> = [
     tree: {
       "src/": { ...ruled, surface: [{ message: "m", forbid: true }], children: {} },
     },
+    beneath: ["src/"],
+    excepted: ["src/surface-0"],
+  },
+  {
+    name: "entries alone, of a folder and of one within it",
+    files: { "src/deep/b.ts": call, "src/deep/n.rs": fn },
+    tree: {
+      "src/": {
+        layout: "open",
+        members: [noCalls],
+        children: { "deep/": { layout: "open", members: [noCalls], children: {} } },
+      },
+    },
+    beneath: [],
+    excepted: ["src/deep/members-0", "src/members-0"],
+  },
+  {
+    name: "an entry that has an `except`, at a captured folder",
+    files: { "src/x/b.ts": call, "src/x/n.rs": fn, "src/y/n.rs": fn },
+    tree: {
+      "src/": {
+        layout: "open",
+        children: {
+          "{m}/": {
+            layout: "open",
+            members: [{ ...noCalls, except: "**/*.test.ts" }],
+            children: {},
+          },
+        },
+      },
+    },
+    beneath: [],
+    excepted: ["src/{m}/members-0"],
+  },
+  {
+    name: "an entry of a file key of two endings",
+    files: { "src/a.ts": call },
+    tree: { "src/": { layout: "open", children: { "*.ts|*.rs": { members: [noCalls] } } } },
+    beneath: [],
+    excepted: ["src/*.ts/members-0"],
+  },
+  {
+    name: "an entry with several globs of files",
+    files: { "src/a.ts": call },
+    tree: {
+      "src/": { layout: "open", members: [{ ...noCalls, files: ["*.ts", "n.*"] }], children: {} },
+    },
+    beneath: [],
+  },
+  {
+    name: "an entry whose ending a scope reads elsewhere",
+    files: { "src/a.ts": call },
+    scopes: [
+      { ...rust.scope, files: "^crates/" },
+      { ...typescript.scope, files: "[.]ts$" },
+    ],
+    tree: { "src/": { layout: "open", members: [noCalls], children: {} } },
     beneath: [],
   },
   {
@@ -287,6 +348,39 @@ const withKey = (tree: Tree, written: string, key: string, child: unknown): Tree
 
   return { ...tree, [at]: { ...node, children } };
 };
+
+// The keys as a rule's place has them: an entry goes by the first name of its key.
+const placeOf = (keys: string): string => keys.replaceAll(/\|[^/]*/gu, "").replace(/\/$/u, "");
+
+// The tree with `globs` in the `except` of the entry at `place`.
+const withExcept = (tree: Tree, place: string, globs: ReadonlyArray<string>, at = ""): Tree =>
+  Object.fromEntries(
+    Object.entries(tree).map(([key, value]) => {
+      const node = value as Tree & { readonly children?: Tree };
+      const name = placeOf(`${at}${key}`);
+
+      const entriesOf = (family: "members" | "surface") => {
+        const entries = node[family] as ReadonlyArray<Tree> | undefined;
+
+        return entries === undefined
+          ? {}
+          : {
+              [family]: entries.map((entry, index) =>
+                `${name}/${family}-${String(index)}` === place
+                  ? { ...entry, except: [entry.except ?? [], globs].flat(2) }
+                  : entry,
+              ),
+            };
+      };
+
+      const children =
+        node.children === undefined
+          ? {}
+          : { children: withExcept(node.children, place, globs, `${at}${key}`) };
+
+      return [key, { ...node, ...entriesOf("members"), ...entriesOf("surface"), ...children }];
+    }),
+  );
 
 describe("what the message says to do", () => {
   const start = (one: Advised): ((scopes: ReadonlyArray<unknown>, tree: Tree) => Repo) => {
@@ -327,7 +421,7 @@ describe("what the message says to do", () => {
     };
   };
 
-  it.each(ADVISED)("loses no violation by a key: $name", (one) => {
+  it.each(ADVISED)("loses no violation by a key or an `except`: $name", (one) => {
     const rewrite = start(one);
     const before = found(repo as Repo);
     expect(before.violations.length).toBeGreaterThan(0);
@@ -345,9 +439,21 @@ describe("what the message says to do", () => {
 
     expect(named.map(({ node }) => node)).toEqual(one.beneath);
 
-    if (named.length === 0) return;
+    const excepts = [
+      ...said.matchAll(/add `("[^`]+)` to the `except` of ((?:`[^`]+`(?:, )?)+)/gu),
+    ].flatMap(([, globs = "", places = ""]) =>
+      [...places.matchAll(/`([^`]+)`/gu)].map(([, place = ""]) => ({
+        globs: JSON.parse(`[${globs}]`) as ReadonlyArray<string>,
+        place,
+      })),
+    );
+
+    expect(excepts.map(({ place }) => place)).toEqual(one.excepted ?? []);
+
+    if (named.length === 0 && excepts.length === 0) return;
     const child = { imports: { unrestricted: true } };
-    const tree = named.reduce((all, { key, node }) => withKey(all, node, key, child), one.tree);
+    const keyed = named.reduce((all, { key, node }) => withKey(all, node, key, child), one.tree);
+    const tree = excepts.reduce((all, { globs, place }) => withExcept(all, place, globs), keyed);
     const after = found(rewrite(scopesOf(one), tree));
     expect(after.unread).toEqual(one.left ?? []);
     expect(after.violations).toEqual(expect.arrayContaining([...before.violations]));

@@ -6,22 +6,23 @@
 
 use indexmap::IndexMap;
 
-use crate::kernel::facts::{BindingKind, ItemKind, ItemSite};
+use crate::kernel::facts::{BindingKind, ItemKind, ItemSite, MemberSubject};
 use crate::kernel::js_regex::{JsRegex, JsRegexError};
 use crate::kernel::js_text::is_js_whitespace;
 use crate::kernel::manifest_path::{ManifestPath, Segment};
 use crate::kernel::value::Object;
+use crate::modules::manifest::domain::entry_files::{EntryNode, agreed};
 use crate::modules::manifest::domain::expand::{Substitution, fragment_of};
 use crate::modules::manifest::domain::filters::{Filters, filter_refusals};
 pub use crate::modules::manifest::domain::glob::expand_aliases;
 use crate::modules::manifest::domain::glob::{
     CaptureIndex, GlobCompilation, GlobError, GlobOptions, Token, anchored, brace_refused,
-    capture_named, captures_in, excepting, glob_to_regex_source, names_a_filter, no_filter_here,
-    no_stray_brace, prefixed, referring_source, tokens,
+    capture_named, captures_in, excepting, fill, glob_to_regex_source, names_a_filter,
+    no_filter_here, no_stray_brace, prefixed, referring_source, tokens,
 };
 use crate::modules::manifest::domain::manifest::{
     ClaimedNode, ExportRestriction, Globs, GraphSpec, ImportsSpec, Manifest, ManifestNode,
-    NamingRule, NamingSpec, RequiresSpec, SurfaceConvention, SurfaceSpec,
+    MembersSpec, NamingRule, NamingSpec, RequiresSpec, SurfaceConvention, SurfaceSpec,
 };
 use crate::modules::manifest::domain::pattern::class_length;
 pub use crate::modules::manifest::domain::probe::probe_path_of;
@@ -30,7 +31,7 @@ pub use crate::modules::manifest::domain::probe_names::convention_source;
 use crate::modules::manifest::domain::probe_names::{
     Naming, ProbeValues, VIOLATING_CANDIDATES, convention, violating_sample_for,
 };
-use crate::modules::manifest::domain::requires::{RequiringNode, fill, lower_requires};
+use crate::modules::manifest::domain::requires::{RequiringNode, lower_requires};
 use crate::modules::manifest::domain::rules::{
     Adoption, Allowance, AllowanceKind, ExportProbe, ExportRule, GraphConfig, GraphCycleRule,
     GraphOrphanRule, GraphProbe, GraphReachRule, ImportProbe, ImportProbeTarget, ImportRule,
@@ -693,7 +694,7 @@ struct Lowering<'m> {
     rules: LoweredRules,
 }
 
-impl Lowering<'_> {
+impl<'m> Lowering<'m> {
     /// Each path of an `except`, by the captures of the node that states it.
     fn except(
         &self,
@@ -973,7 +974,7 @@ impl Lowering<'_> {
     }
 
     /// The endings of the files that are judged: those of the packs that the manifest reaches.
-    fn read_endings(&self) -> Vec<&str> {
+    fn read_endings(&self) -> Vec<&'m str> {
         let reached = self.languages.iter().enumerate().filter(|(index, one)| {
             if self.scopes.is_empty() {
                 *index == 0
@@ -1779,12 +1780,52 @@ impl Lowering<'_> {
         }
 
         let filters = self.filters;
-        let as_regex = |globs: &Globs| names(globs, &compiled_captures, filters);
+        let endings = self.read_endings();
+        let entries = EntryNode {
+            is_folder,
+            globs: alternatives
+                .iter()
+                .map(|one| joined(&parent.path_glob, one))
+                .collect(),
+            source: &path_source,
+            captures: &compiled_captures,
+            next_group,
+            aliases: self.aliases,
+            filters,
+            endings: &endings,
+            probe: &scope_probe,
+        };
 
         for (index, spec) in node.members.iter().flatten().enumerate() {
+            let rule_name = format!("{name}/members-{index}");
+            if let Some(refusal) = stated_of_no_declaration(spec) {
+                self.rules
+                    .refusals
+                    .push(format!("members rule \"{rule_name}\" {refusal}"));
+                continue;
+            }
+            let about = match entries.scoped(&scope, spec.files.as_ref(), spec.except.as_ref())? {
+                Ok(about) => about,
+                Err(refusal) => {
+                    self.rules
+                        .refusals
+                        .push(format!("members rule \"{rule_name}\" {refusal}"));
+                    continue;
+                }
+            };
+            let at_probe = ProbeValues::read(
+                about.from.sources().first().map_or("", String::as_str),
+                about.captures.first().unwrap_or(&compiled_captures),
+                &about.probe,
+                filters,
+            );
+            let as_regex = |globs: &Globs| {
+                agreed(&about.captures, |captures| names(globs, captures, filters))?
+                    .map_err(|refusal| Thrown(format!("members rule \"{rule_name}\" {refusal}")))
+            };
             let probe = match &spec.probe {
                 None => MemberProbe {
-                    from: scope_probe.clone(),
+                    from: about.probe.clone(),
                     name: at_probe.name_for(spec.match_.as_ref(), "zzProbeMember")?,
                     in_: match &spec.in_ {
                         Some(holders) => Some(at_probe.holder_for(holders)?),
@@ -1798,7 +1839,7 @@ impl Lowering<'_> {
                     source: None,
                 },
                 Some(authored) => MemberProbe {
-                    from: scope_probe.clone(),
+                    from: about.probe.clone(),
                     name: authored.name.clone(),
                     in_: None,
                     declares: None,
@@ -1806,15 +1847,15 @@ impl Lowering<'_> {
                     source: Some(authored.source.clone()),
                 },
             };
-            let (stated, place) = named(spec.id.as_ref(), format!("{name}/members-{index}"));
+            let (stated, place) = named(spec.id.as_ref(), rule_name.clone());
             let rule = MemberRule {
                 name: stated,
                 place,
                 node: Some(name.to_owned()),
                 message: spec.message.clone(),
                 probe,
-                from: PatternList::One(scope.clone()),
-                from_not: None,
+                from: about.from.clone(),
+                from_not: about.from_not.clone(),
                 subject: spec.subject,
                 kinds: spec.kinds.clone(),
                 tests: spec.tests,
@@ -1843,6 +1884,25 @@ impl Lowering<'_> {
                 )));
             }
             let item = item_probed(&rule_name, spec)?;
+            let about = match entries.scoped(&scope, spec.files.as_ref(), spec.except.as_ref())? {
+                Ok(about) => about,
+                Err(refusal) => {
+                    self.rules
+                        .refusals
+                        .push(format!("surface rule \"{rule_name}\" {refusal}"));
+                    continue;
+                }
+            };
+            let at_probe = ProbeValues::read(
+                about.from.sources().first().map_or("", String::as_str),
+                about.captures.first().unwrap_or(&compiled_captures),
+                &about.probe,
+                filters,
+            );
+            let as_regex = |globs: &Globs| {
+                agreed(&about.captures, |captures| names(globs, captures, filters))?
+                    .map_err(|refusal| Thrown(format!("surface rule \"{rule_name}\" {refusal}")))
+            };
             let kind = spec
                 .kinds
                 .as_ref()
@@ -1853,11 +1913,12 @@ impl Lowering<'_> {
                 Some(SurfaceConvention::Named(name)) => {
                     convention(name).map(|found| found.source.to_owned())
                 }
-                Some(SurfaceConvention::Regex { regex }) => Some(regex_with_captures(
-                    regex,
-                    &compiled_captures,
-                    self.filters,
-                )?),
+                Some(SurfaceConvention::Regex { regex }) => Some(
+                    agreed(&about.captures, |captures| {
+                        regex_with_captures(regex, captures, filters)
+                    })?
+                    .map_err(|refusal| Thrown(format!("surface rule \"{rule_name}\" {refusal}")))?,
+                ),
             };
             let site_name = match (kind, &spec.convention) {
                 (BindingKind::Default, _) => "default".to_owned(),
@@ -1884,7 +1945,7 @@ impl Lowering<'_> {
             };
             let probe = if let Some(authored) = &spec.probe {
                 SurfaceProbe {
-                    from: scope_probe.clone(),
+                    from: about.probe.clone(),
                     sites: None,
                     items: None,
                     source: Some(authored.source.clone()),
@@ -1927,23 +1988,21 @@ impl Lowering<'_> {
                 };
                 let items = item.map(|item| items_named(item, spec, &sites));
                 SurfaceProbe {
-                    from: scope_probe.clone(),
+                    from: about.probe.clone(),
                     sites: items.is_none().then_some(sites),
                     items,
                     source: None,
                 }
             };
-            let except = self.except(spec.except.as_ref(), &compiled_captures)?;
-            let from_not = spec.except.is_some().then_some(many(except));
-            let (stated, place) = named(spec.id.as_ref(), rule_name);
+            let (stated, place) = named(spec.id.as_ref(), rule_name.clone());
             let rule = SurfaceRule {
                 name: stated,
                 place,
                 node: Some(name.to_owned()),
                 message: spec.message.clone(),
                 probe,
-                from: PatternList::One(scope.clone()),
-                from_not,
+                from: about.from.clone(),
+                from_not: about.from_not.clone(),
                 kinds: spec.kinds.clone(),
                 declares: spec.declares.clone(),
                 reexport: spec.reexport,
@@ -1969,18 +2028,7 @@ impl Lowering<'_> {
                 node,
                 &RequiringNode {
                     name,
-                    is_folder,
-                    globs: alternatives
-                        .iter()
-                        .map(|one| joined(&parent.path_glob, one))
-                        .collect(),
-                    source: &path_source,
-                    captures: &compiled_captures,
-                    next_group,
-                    aliases: self.aliases,
-                    filters: self.filters,
-                    endings: &self.read_endings(),
-                    probe: &scope_probe,
+                    files: entries,
                 },
             )?;
             self.rules.structure.parity.extend(lowered.parity);
@@ -1988,6 +2036,23 @@ impl Lowering<'_> {
         }
         Ok(())
     }
+}
+
+/// What a keyword or an attribute has none of, and an entry about them states.
+fn stated_of_no_declaration(spec: &MembersSpec) -> Option<String> {
+    let what = match spec.subject {
+        MemberSubject::Members | MemberSubject::Calls => return None,
+        MemberSubject::Keywords => "keywords",
+        MemberSubject::Attributes => "attributes",
+    };
+    let stated = [
+        ("in", spec.in_.is_some()),
+        ("declares", spec.declares.is_some()),
+    ];
+    let (field, _) = stated.iter().find(|(_, is_stated)| *is_stated)?;
+    Some(format!(
+        "states `{field}`, which is about the declaration that holds a name, and its subject is `{what}`: none is held by one, so it would report nothing. Leave `{field}` out."
+    ))
 }
 
 /// `2`, `2,` or `2,3`: what a regex has between braces.

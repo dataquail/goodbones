@@ -12,7 +12,7 @@ pub(crate) fn name_of(ident: &Ident) -> String {
 
 /// Whether a `cfg` predicate holds only when `test` does: `test`, an `all(…)` holding such a
 /// predicate, or an `any(…)` of nothing else. `not(test)` is not.
-fn test_only(meta: &Meta) -> bool {
+pub(crate) fn test_only(meta: &Meta) -> bool {
     match meta {
         Meta::Path(path) => path.is_ident("test"),
         Meta::List(list) => {

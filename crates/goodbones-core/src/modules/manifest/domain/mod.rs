@@ -1,5 +1,6 @@
 //! The manifest's pure rules.
 
+pub mod entry_files;
 pub mod expand;
 pub mod file_names;
 pub mod filters;

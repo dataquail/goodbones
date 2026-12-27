@@ -45,7 +45,9 @@ children:
           external: [syn]
       "syntax.rs":
         message: "What both modules ask of a `syn` item."
-        imports: { message: "It names the parser.", external: [proc-macro2, syn] }
+        imports:
+          message: "It names the parser, and the tokens of an item the parser keeps as written."
+          external: [proc-macro2, syn]
       "words.rs":
         message: "What a file says in words: keywords among tokens, and attributes."
         imports:

@@ -229,6 +229,10 @@ pub struct SurfaceRule {
     pub items: Option<Vec<ItemKind>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub items_not: Option<Vec<ItemKind>>,
+    /// The kinds it speaks of that a name `match` takes may be of. Not part of the rules as they are
+    /// written out.
+    #[serde(skip)]
+    pub about: Option<Vec<ItemKind>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub visibility: Option<Vec<ItemVisibility>>,
     /// Items in test code are judged too.

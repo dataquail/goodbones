@@ -64,6 +64,9 @@ goodbones objectives clear [<campaign>[/<objective>]] [roots...]
 goodbones objectives concede <campaign>[/<objective>] --reason "<why>" [roots...]
 ```
 
+Give both the roots that `check` has. `clear` takes a holdout outside the roots it is given for one that is
+gone, and drops its entry.
+
 **`clear`** reconciles the ledger with the code, never adding a holdout:
 
 - Holdouts that no longer fire are removed; `cleared` and `lastCleared` move.

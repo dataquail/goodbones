@@ -1,0 +1,4 @@
+{
+  "error": "rule \"src/surface-0\" could never report: its `match` (thread_local) takes no name that what it is about can have, for that of `macro` ends in `!`. Write `thread_local!`.",
+  "thrown": "Error"
+}

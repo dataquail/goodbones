@@ -1,0 +1,4 @@
+{
+  "error": "rule \"src/surface-0\" could never report: its `match` (foo) takes no name that what it is about can have, for that of `other` is `_`.",
+  "thrown": "Error"
+}

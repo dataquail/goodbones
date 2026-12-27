@@ -35,9 +35,10 @@ use crate::modules::workspace::domain::workspace_index::{
 };
 use crate::scope::{Scope, UseBinding, scope_of, use_leaves};
 use crate::syntax::{
-    applied, expr_attrs, has_path_attribute, is_cfg_test, is_macro_exported, item_attrs, name_of,
+    Verbatim, applied, expr_attrs, has_path_attribute, is_cfg_test, is_macro_exported, item_attrs,
+    name_of,
 };
-use crate::words::{Applies, MatchesBody, attributes_among, unsafe_among};
+use crate::words::{Applies, MatchesBody, async_among, attributes_among, unsafe_among};
 
 /// A crate-absolute path: the crate it starts at and the segments after the crate root.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -139,6 +140,8 @@ const UNREAD_ATTRIBUTE: &str =
     "the arguments of this attribute do not parse, so the paths in them are not all read";
 
 const UNREAD_ARM: &str = "an arm of this `cfg_select!` does not parse as an expression, so where the next one begins is a guess";
+const VERBATIM: &str =
+    "this syntax is newer than the parser, or unstable: the paths and the names in it are not read";
 
 /// What every item under `#[cfg(test)]` records.
 const TEST_ITEM: &str = "an item under `#[cfg(test)]` is read only by a rule with `tests: true`";
@@ -198,9 +201,6 @@ impl Reader<'_, '_> {
     }
 
     fn limit(&mut self, reason: String, position: Position) {
-        if self.in_test {
-            return;
-        }
         self.out.limits.push(ReadLimit {
             reason,
             position,
@@ -1031,7 +1031,7 @@ fn derives_of(meta: &Meta) -> Vec<Path> {
 
 impl<'ast> Visit<'ast> for Reader<'_, '_> {
     fn visit_item(&mut self, item: &'ast Item) {
-        if !self.in_test && is_cfg_test(item_attrs(item)) {
+        if !self.in_test && is_cfg_test(&item_attrs(item)) {
             if let Item::Mod(module) = item
                 && module.content.is_none()
             {
@@ -1047,7 +1047,7 @@ impl<'ast> Visit<'ast> for Reader<'_, '_> {
             self.within_test(|me| visit::visit_item(me, item));
             return;
         }
-        self.procedural_limits(item_attrs(item));
+        self.procedural_limits(&item_attrs(item));
         visit::visit_item(self, item);
     }
 
@@ -1469,8 +1469,27 @@ impl<'ast> Visit<'ast> for Reader<'_, '_> {
 
     /// Syntax that syn keeps as it is written, such as an `unsafe static` in an `extern` block.
     fn visit_token_stream(&mut self, tokens: &'ast proc_macro2::TokenStream) {
-        self.unsafe_tokens(tokens, None);
-        self.predicates(cfgs::among(tokens, false));
+        let Some(first) = tokens.clone().into_iter().next() else {
+            return;
+        };
+        let attrs = syn::parse2::<Verbatim>(tokens.clone()).map_or_default(|one| one.attrs);
+        let position = self.position_of(first.span());
+        self.limit(VERBATIM.to_owned(), position);
+        let read = |me: &mut Self| {
+            me.unsafe_tokens(tokens, None);
+            me.attribute_tokens(tokens);
+            me.predicates(cfgs::among(tokens, false));
+            let mut found = Vec::new();
+            async_among(tokens, &mut found);
+            for (span, kind) in found {
+                me.keyword("async", kind, Some(span));
+            }
+        };
+        if is_cfg_test(&attrs) {
+            self.within_test(read);
+        } else {
+            read(self);
+        }
     }
 
     // `pub(in crate::a)` names where a name is visible, not something it uses.
@@ -1542,11 +1561,10 @@ impl<'ast> Visit<'ast> for Reader<'_, '_> {
                 .first()
                 .is_some_and(|first| first == "std" || first == "core");
         if name == "include" && is_of_std {
-            if self.in_test {
-                self.attribute_tokens(&mac.tokens);
-                return;
-            }
             match mac.parse_body::<LitStr>() {
+                Ok(_) if self.in_test => {
+                    self.limit(format!("`{name}!` in test code is not followed"), position);
+                }
                 Ok(literal) => self.out.edges.push(ReadEdge {
                     specifier: literal.value(),
                     binding: None,
@@ -1606,7 +1624,7 @@ fn export_sites(file: &str, items: &[Item], lines: &LineTable) -> Vec<ReadExport
     };
     let at = |ident: &syn::Ident| lines.position(ident.span().start());
     for item in items {
-        if is_cfg_test(item_attrs(item)) {
+        if is_cfg_test(&item_attrs(item)) {
             continue;
         }
         let (vis, ident, declares) = match item {

@@ -36,7 +36,7 @@ type UserRepositoryShape = {
 | `files`    | Which files below the folder the entry is about. See [Files](#files). Omit for all of the node.                   |
 | `except`   | [Files or folders](/goodbones/architecture-rules/manifest/patterns/#what-except-leaves-out) that the entry skips. |
 | `kinds`    | What the name is. See [Kinds](#kinds). Omit for all.                                                              |
-| `tests`    | `true`: also names under `#[cfg(test)]`. Omit to pass over them.                                                  |
+| `tests`    | `true`: also names under `#[cfg(test)]`. Omit to pass over them. No effect in TypeScript, which has no such code. |
 | `declares` | `members` only: declaration kinds to read, `type`, `interface`, `class`. Omit for all.                            |
 | `in`       | `members` only: globs against the declaration's own name.                                                         |
 | `match`    | Names the rule is about. Omit for every name.                                                                     |
@@ -78,7 +78,8 @@ A constructor is not a call: `new EventSource(url)` is never reported
 ## Kinds
 
 `kinds` narrows any subject, for a language that tells them apart, which today is Rust. A rule that
-asks another for them is refused.
+asks another for them is refused, and so is one that can never report: a trait has no `field`, and a call
+of kind `macro` is named `panic!`, not `panic`.
 
 | `subject`    | `kinds`                                                                                                                                                                   |
 | ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

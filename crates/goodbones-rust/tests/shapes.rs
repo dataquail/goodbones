@@ -924,13 +924,14 @@ fn a_macro_definition_is_a_limit_naming_it_wherever_it_is_written() {
         &[("src/util.rs", "")],
     );
     assert!(seen.edges.is_empty(), "{:?}", seen.edges);
-    // One per definition, not per arm, and a test's own is the test item it is.
+    // One per definition and not per arm, in test code too.
     let named: Vec<&String> = seen
         .limits
         .iter()
         .filter(|one| one.contains("macro_rules!"))
         .collect();
-    assert_eq!(named.len(), 2, "{:?}", seen.limits);
+    assert_eq!(named.len(), 3, "{:?}", seen.limits);
     assert!(named[0].contains("`macro_rules! one`"));
     assert!(named[1].contains("`macro_rules! two`"));
+    assert!(named[2].contains("`macro_rules! three`"));
 }

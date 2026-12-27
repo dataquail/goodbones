@@ -1,0 +1,2413 @@
+# Each part of the rules in architecture.yaml, taken alone: a name in a list, a pattern, a key that
+# narrows, and the reach of an exception. A plant says by `holds` which part it is there for, and
+# what it plants is refused by nothing else of that rule, so without the part its verdict is
+# another. That is how a part is seen to do something: `goodbones test` here fails when one is lost.
+#
+# An entry has one part of a rule at most, and as many rules as do not disturb each other.
+#
+#   ARCHITECTURE_CONFIG=crates/architecture.yaml goodbones test crates/parts.test.yaml
+roots: [crates, xtask]
+plants:
+  - name: "parts, 1"
+    plant:
+      - replace: crates/modules/todos/domain/Cargo.toml
+        text: "[dependencies]\n"
+        with: |
+          [dependencies]
+          sha2.workspace = true
+      - replace: crates/modules/todos/infrastructure/Cargo.toml
+        text: "[dependencies]\n"
+        with: |
+          [dependencies]
+          reqwest.workspace = true
+      - replace: crates/modules/todos/interface/Cargo.toml
+        text: "[dependencies]\n"
+        with: |
+          [dependencies]
+          todos-imports = { path = "../imports" }
+          base64.workspace = true
+      - write: crates/zz_stray/Cargo.toml
+        text: |
+          [package]
+          name = "zz-stray"
+          version = "0.0.0"
+          edition = "2024"
+
+          [lints]
+          workspace = true
+      - write: crates/zz_stray/src/lib.rs
+        text: |
+          // holds cargo/members: within crates/**
+          #![forbid(unsafe_code)]
+      - append: crates/client/Cargo.toml
+        text: |
+          # holds target-cfg-only-in-runtime: forbid target_arch
+          [target.'cfg(target_arch = "wasm32")'.dependencies]
+      - append: crates/client/src/lib.rs
+        text: |
+          // holds no-unsafe-code: tests at crates
+          #[cfg(test)]
+          mod zz_unsafe {
+              unsafe fn f() {}
+          }
+      - append: crates/modules/todos/application/src/commands/create_todo/handler.rs
+        text: "// holds handler-size-ceiling: files application/src/commands/{concept}/handler.rs\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n// holds handler-attributes: files application/src/commands/{concept}/handler.rs\n#[derive(Debug)]\nstruct ZzAttribute;\n// holds application-no-ambient-io: symbols fs::**\nconst ZZ_FS: () = { std::fs::read; };\n// holds commands-no-database: match crates/database/**\nuse database::Zz as _;\n"
+      - { write: crates/modules/todos/domain/src/ports/repositories/zz0_repository.rs, text: "" }
+      - write: crates/modules/todos/infrastructure/src/repositories/zz0/repository_fake.rs
+        text: ""
+      - write: crates/modules/todos/infrastructure/src/repositories/zz0/repository_live_integration_test.rs
+        text: "// holds repository-port-adapters: paths crates/modules/{module}/infrastructure/src/repositories/{port}/repository_live.rs\n"
+      - { write: crates/modules/todos/domain/src/ports/clients/zz0_client.rs, text: "" }
+      - { write: crates/modules/todos/infrastructure/src/clients/zz0/client_fake.rs, text: "" }
+      - write: crates/modules/todos/infrastructure/src/clients/zz0/client_live_test.rs
+        text: "// holds client-port-adapters: paths crates/modules/{module}/infrastructure/src/clients/{port}/client_live.rs\n"
+      - { write: crates/modules/todos/domain/src/ports/acl/zz0_acl.rs, text: "" }
+      - { write: crates/modules/todos/infrastructure/src/acl/zz0/acl_fake.rs, text: "" }
+      - write: crates/modules/todos/infrastructure/src/acl/zz0/acl_live_test.rs
+        text: "// holds acl-port-adapters: paths crates/modules/{module}/infrastructure/src/acl/{port}/acl_live.rs\n"
+      - write: crates/modules/todos/interface/src/cli/login/endpoint.rs
+        text: "// holds login-logout-endpoint-unit-token: files interface/src/*/login/endpoint.rs\n"
+      - append: crates/modules/todos/infrastructure/src/repositories/todos/repository_live.rs
+        text: |
+          // holds no-cross-schema-sql: kinds code
+          const ZZ: &str = "SELECT * FROM other.t";
+          // holds module-code-no-panics: kinds method
+          fn zz_method(x: Option<u8>) { x.unwrap(); }
+          // holds constituent-ops-are-domain-private: match crates/modules/{module}/domain/src/*_entity_ops.rs
+          use todos_domain::zz_entity_ops as _;
+          // holds infrastructure-imports-only-in-acl: match crates/modules/{module}/imports/**
+          use todos_imports::Zz as _;
+          // holds sdks-only-in-clients: external reqwest
+          use reqwest::Zz as _;
+          // holds repositories-dumb-persistence: match crates/modules/{module}/infrastructure/src/clients/**
+          use crate::clients::Zz as _;
+      - append: crates/modules/todos/domain/src/todo/root_ops.rs
+        text: |
+          // holds domain-no-panics: kinds method
+          fn zz_method(x: Option<u8>) { x.unwrap(); }
+          // holds domain-is-synchronous: except crates/modules/*/domain/src/ports/
+          async fn zz_async() {}
+          // holds domain-digests-only-in-domain-services: except crates/modules/*/domain/src/domain_services/
+          use sha2::Sha256 as _;
+          // holds domain-no-ambient-io: symbols fs::**
+          const ZZ_FS: () = { std::fs::read; };
+          // holds subdomain-isolation: matchNot crates/modules/{module}/domain/src/{subdomain}/**
+          use crate::zz_other::Zz as _;
+      - append: crates/modules/todos/application/src/queries/mod.rs
+        text: |
+          // holds a-tier-is-a-file: match root_ops
+          mod root_ops {}
+      - append: crates/modules/todos/application/src/commands/mod.rs
+        text: |
+          // holds a-tier-has-one-name: match root_ops
+          use zz_probe as root_ops;
+      - append: crates/modules/todos/application/src/commands/create_todo/command.rs
+        text: |
+          // holds root-ops-only-from-command-handlers: except crates/modules/*/application/src/commands/*/handler.rs
+          use todos_domain::todo::root_ops as _;
+      - append: crates/modules/todos/domain/src/lib.rs
+        text: |
+          pub mod zz_entity_ops;
+          pub mod zz_other;
+      - { write: crates/modules/todos/domain/src/zz_entity_ops.rs, text: "" }
+      - { append: crates/platform-infra/src/lib.rs, text: "pub mod zz_live;\n" }
+      - { write: crates/platform-infra/src/zz_live.rs, text: "pub struct Zz;\n" }
+      - append: crates/modules/todos/module/src/module.rs
+        text: |
+          // holds lives-only-at-composition-roots: match crates/platform-infra/src/*_live/**
+          use platform_infra::zz_live::Zz as _;
+          // holds no-whole-library-imports: external omni-cqrs
+          use omni_cqrs::*;
+      - replace: crates/modules/todos/application/Cargo.toml
+        text: |
+          [package]
+          name = "todos-application"
+        with: |
+          [package]
+          name = "zz-todos-application"
+          # holds crates/modules/{module}/application/cargo: package
+      - replace: crates/kernel/Cargo.toml
+        text: "omni-cqrs = { workspace = true, optional = true }\n"
+        with: |
+          omni-cqrs = { workspace = true }
+          # holds crates/kernel/cargo: optional omni-cqrs
+      - { write: crates/modules/todos/domain/src/zz_other/mod.rs, text: "pub struct Zz;\n" }
+      - append: crates/modules/todos/domain/src/ports/repositories/todos_repository.rs
+        text: |
+          // holds ports-declare-types-only: items function
+          fn zz_function() {}
+          // holds repository-vocabulary: tests
+          #[cfg(test)]
+          pub trait ZzPort {
+              fn zz(&self);
+          }
+      - append: crates/modules/todos/application/src/queries/list_todos/handler.rs
+        text: |
+          // holds queries-read-models-only: matchNot crates/modules/{module}/domain/src/*/id/**
+          use todos_domain::todo::root::TodoRoot as _;
+      - write: crates/modules/todos/application/src/event_handlers/zz_probe/handler.rs
+        text: "pub fn zz_probe_handler() {}\n"
+      - append: crates/modules/todos/application/src/event_handlers/zz_probe/handler.rs
+        text: |
+          // holds event-handlers-like-commands: match crates/database/**
+          use database::Zz as _;
+      - write: crates/modules/todos/application/src/sagas/zz_probe/saga.rs
+        text: |
+          // holds sagas-bus-only: match crates/database/**
+          use database::Zz as _;
+      - append: crates/modules/todos/application/src/policies/policies.rs
+        text: |
+          // holds policies-read-models-only: matchNot crates/modules/{module}/domain/src/*/id/**
+          use todos_domain::todo::root::TodoRoot as _;
+      - { append: crates/modules/todos/infrastructure/src/lib.rs, text: "pub mod clients;\n" }
+      - { write: crates/modules/todos/infrastructure/src/clients/mod.rs, text: "" }
+      - write: crates/modules/todos/infrastructure/src/clients/zz_probe/client_live.rs
+        text: |
+          // holds clients-no-persistence: match crates/database/**
+          use database::Zz as _;
+      - write: crates/modules/todos/infrastructure/src/acl/zz_probe/acl_live.rs
+        text: |
+          // holds acl-adapters-translate-only: match crates/modules/{module}/domain/src/**
+          use todos_domain::todo::root::TodoRoot as _;
+      - append: crates/modules/todos/interface/src/http/create/endpoint.rs
+        text: |
+          // holds interface-imports-only-in-events: except crates/modules/*/interface/src/events/
+          use todos_imports::Zz as _;
+          // holds interface-encodes-in-utils: except crates/modules/*/interface/src/*_util.rs
+          use base64::Engine as _;
+          // holds endpoints-reach-use-cases: match crates/modules/{module}/domain/src/**
+          use todos_domain::todo::root::TodoRoot as _;
+      - append: crates/modules/todos/interface/src/http/endpoint_groups.rs
+        text: |
+          // holds endpoint-groups-wire-client-ports: match crates/modules/{module}/domain/src/**
+          use todos_domain::todo::root::TodoRoot as _;
+      - write: crates/modules/todos/interface/src/http/zz_probe_util.rs
+        text: |
+          // holds interface-utils-are-leaves: match crates/modules/{module}/interface/src/**
+          use crate::http::Zz as _;
+      - write: crates/modules/todos/interface/src/events/zz_probe/event_adapter.rs
+        text: |
+          // holds event-adapters-translate: match crates/modules/{module}/domain/src/**
+          use todos_domain::todo::root::TodoRoot as _;
+      - append: crates/modules/user/exports/src/lib.rs
+        text: |
+          // holds exports-declare-grants-only: tests
+          #[cfg(test)]
+          fn zz() {}
+      - append: crates/modules/todos/module/src/platform.rs
+        text: |
+          // holds platform-reexports-only: tests
+          #[cfg(test)]
+          fn zz() {}
+          // holds platform-reexports-no-adapters: match crates/modules/{module}/infrastructure/**
+          use todos_infrastructure::Zz as _;
+      - append: crates/kernel/src/ddd/mod.rs
+        text: |
+          // holds kernel-ddd-is-domain-safe: match crates/kernel/src/ports/**
+          use crate::ports::Zz as _;
+      - append: crates/kernel/src/ddd/ids.rs
+        text: |
+          // holds kernel-ids-are-leaves: matchNot crates/kernel/src/ddd/ids/**
+          use crate::ddd::Zz as _;
+      - append: crates/platform-infra/src/config/mod.rs
+        text: |
+          // holds platform-config-is-a-leaf: match crates/platform-infra/src/**
+          use crate::events::Zz as _;
+      - append: crates/platform-infra/src/runtime/mod.rs
+        text: |
+          // holds platform-seams-name-no-persistence: match crates/database/** at crates/platform-infra/src/runtime/ | observability/ | auth/ | http
+          use database::Zz as _;
+      - append: crates/platform-infra/src/email/daily_capped_mailer.rs
+        text: |
+          // holds mail-cap-wraps-any-transport: matchNot crates/platform-infra/src/email/daily_capped_mailer.rs
+          use crate::email::log_mailer::Zz as _;
+    refused:
+      - cargo/members
+      - target-cfg-only-in-runtime
+      - no-unsafe-code
+      - handler-size-ceiling
+      - handler-attributes
+      - repository-port-adapters
+      - client-port-adapters
+      - acl-port-adapters
+      - login-logout-endpoint-unit-token
+      - no-cross-schema-sql
+      - domain-no-panics
+      - module-code-no-panics
+      - domain-is-synchronous
+      - a-tier-is-a-file
+      - a-tier-has-one-name
+      - root-ops-only-from-command-handlers
+      - constituent-ops-are-domain-private
+      - lives-only-at-composition-roots
+      - no-whole-library-imports
+      - "crates/modules/{module}/application/cargo"
+      - crates/kernel/cargo
+      - domain-digests-only-in-domain-services
+      - domain-no-ambient-io
+      - application-no-ambient-io
+      - subdomain-isolation
+      - ports-declare-types-only
+      - repository-vocabulary
+      - commands-no-database
+      - queries-read-models-only
+      - event-handlers-like-commands
+      - sagas-bus-only
+      - policies-read-models-only
+      - infrastructure-imports-only-in-acl
+      - sdks-only-in-clients
+      - repositories-dumb-persistence
+      - clients-no-persistence
+      - acl-adapters-translate-only
+      - interface-imports-only-in-events
+      - interface-encodes-in-utils
+      - endpoints-reach-use-cases
+      - endpoint-groups-wire-client-ports
+      - interface-utils-are-leaves
+      - event-adapters-translate
+      - exports-declare-grants-only
+      - platform-reexports-only
+      - platform-reexports-no-adapters
+      - kernel-ddd-is-domain-safe
+      - kernel-ids-are-leaves
+      - platform-config-is-a-leaf
+      - platform-seams-name-no-persistence
+      - mail-cap-wraps-any-transport
+  - name: "parts, 2"
+    plant:
+      - replace: crates/modules/todos/module/Cargo.toml
+        text: "[dependencies]\n"
+        with: |
+          [dependencies]
+          omni-unit-of-work.workspace = true
+      - replace: crates/modules/todos/application/Cargo.toml
+        text: "[dependencies]\n"
+        with: |
+          [dependencies]
+          base64.workspace = true
+          contracts = { path = "../../../contracts" }
+      - replace: crates/modules/todos/interface/Cargo.toml
+        text: "[dependencies]\n"
+        with: |
+          [dependencies]
+          base64.workspace = true
+          database = { path = "../../../database" }
+      - write: xtask/zz_stray/Cargo.toml
+        text: |
+          [package]
+          name = "zz-stray"
+          version = "0.0.0"
+          edition = "2024"
+
+          [lints]
+          workspace = true
+      - write: xtask/zz_stray/src/lib.rs
+        text: |
+          // holds cargo/members: within xtask/**
+          #![forbid(unsafe_code)]
+      - append: crates/client/src/lib.rs
+        text: |
+          // holds target-cfg-only-in-runtime: match target_arch at crates
+          #[cfg(target_arch = "wasm32")]
+          fn zz_arch() {}
+      - append: xtask/src/main.rs
+        text: |
+          // holds no-unsafe-code: tests at xtask/src
+          #[cfg(test)]
+          mod zz_unsafe {
+              unsafe fn f() {}
+          }
+      - append: crates/modules/todos/application/src/queries/list_todos/handler.rs
+        text: "// holds handler-size-ceiling: files application/src/queries/{concept}/handler.rs\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n// holds handler-attributes: files application/src/queries/{concept}/handler.rs\n#[derive(Debug)]\nstruct ZzAttribute;\n// holds base64-only-where-secrets-are-minted: except crates/modules/*/application/src/commands/\nuse base64::Engine as _;\n// holds queries-read-models-only: matchNot crates/modules/{module}/domain/src/ports/acl/**\nuse todos_domain::ports::repositories::Zz as _;\n"
+      - { write: crates/modules/todos/domain/src/ports/repositories/zz1_repository.rs, text: "" }
+      - write: crates/modules/todos/infrastructure/src/repositories/zz1/repository_live.rs
+        text: ""
+      - write: crates/modules/todos/infrastructure/src/repositories/zz1/repository_live_integration_test.rs
+        text: "// holds repository-port-adapters: paths crates/modules/{module}/infrastructure/src/repositories/{port}/repository_fake.rs\n"
+      - { write: crates/modules/todos/domain/src/ports/clients/zz1_client.rs, text: "" }
+      - { write: crates/modules/todos/infrastructure/src/clients/zz1/client_live.rs, text: "" }
+      - write: crates/modules/todos/infrastructure/src/clients/zz1/client_live_test.rs
+        text: "// holds client-port-adapters: paths crates/modules/{module}/infrastructure/src/clients/{port}/client_fake.rs\n"
+      - { write: crates/modules/todos/domain/src/ports/acl/zz1_acl.rs, text: "" }
+      - { write: crates/modules/todos/infrastructure/src/acl/zz1/acl_live.rs, text: "" }
+      - write: crates/modules/todos/infrastructure/src/acl/zz1/acl_live_test.rs
+        text: "// holds acl-port-adapters: paths crates/modules/{module}/infrastructure/src/acl/{port}/acl_fake.rs\n"
+      - write: crates/modules/todos/interface/src/cli/logout/endpoint.rs
+        text: "// holds login-logout-endpoint-unit-token: files interface/src/*/logout/endpoint.rs\n"
+      - append: crates/modules/todos/infrastructure/src/repositories/todos/repository_live.rs
+        text: |
+          // holds no-cross-schema-sql: kinds doc
+          /// SELECT * FROM other.t
+          fn zz_doc() {}
+          // holds module-code-no-panics: kinds path
+          fn zz_path(x: Option<u8>) { Option::unwrap(x); }
+          // holds root-ops-only-from-command-handlers: except crates/modules/*/infrastructure/src/repositories/*/repository_fake.rs
+          use todos_domain::todo::root_ops as _;
+          // holds constituent-ops-are-domain-private: match crates/modules/{module}/domain/src/**/*_entity_ops.rs
+          use todos_domain::todo::zz_entity_ops as _;
+          // holds infrastructure-imports-only-in-acl: except crates/modules/*/infrastructure/src/acl/
+          use todos_imports::ZzOther as _;
+          // holds repositories-dumb-persistence: match crates/modules/{module}/infrastructure/src/acl/**
+          use crate::acl::Zz as _;
+      - append: crates/modules/todos/domain/src/todo/root_ops.rs
+        text: |
+          // holds domain-no-panics: kinds path
+          fn zz_path(x: Option<u8>) { Option::unwrap(x); }
+          // holds domain-no-ambient-io: symbols net::**
+          const ZZ_NET: () = { std::net::TcpStream; };
+      - append: crates/modules/todos/application/src/queries/mod.rs
+        text: |
+          // holds a-tier-is-a-file: match *_entity_ops
+          mod zz_entity_ops {}
+      - append: crates/modules/todos/application/src/commands/mod.rs
+        text: |
+          // holds a-tier-has-one-name: match *_entity_ops
+          use zz_probe as zz_entity_ops;
+      - { append: crates/modules/todos/domain/src/todo/mod.rs, text: "pub mod zz_entity_ops;\n" }
+      - { write: crates/modules/todos/domain/src/todo/zz_entity_ops.rs, text: "" }
+      - { append: crates/platform-infra/src/email/mod.rs, text: "pub mod zz_live;\n" }
+      - { write: crates/platform-infra/src/email/zz_live.rs, text: "pub struct Zz;\n" }
+      - append: crates/modules/todos/module/src/module.rs
+        text: |
+          // holds lives-only-at-composition-roots: match crates/platform-infra/src/**/*_live/**
+          use platform_infra::email::zz_live::Zz as _;
+          // holds no-whole-library-imports: external omni-unit-of-work
+          use omni_unit_of_work::*;
+      - replace: crates/modules/todos/infrastructure/Cargo.toml
+        text: |
+          [package]
+          name = "todos-infrastructure"
+        with: |
+          [package]
+          name = "zz-todos-infrastructure"
+          # holds crates/modules/{module}/infrastructure/cargo: package
+      - replace: crates/kernel/Cargo.toml
+        text: "omni-authz = { workspace = true, optional = true }\n"
+        with: |
+          omni-authz = { workspace = true }
+          # holds crates/kernel/cargo: optional omni-authz
+      - append: crates/modules/todos/application/src/commands/create_todo/handler.rs
+        text: |
+          // holds application-no-ambient-io: symbols net::**
+          const ZZ_NET: () = { std::net::TcpStream; };
+          // holds commands-no-database: match crates/contracts/**
+          use contracts::Zz as _;
+      - append: crates/modules/todos/domain/src/ports/repositories/todos_repository.rs
+        text: |
+          // holds ports-declare-types-only: items constant
+          const ZZ: u8 = 0;
+      - write: crates/modules/todos/application/src/event_handlers/zz_probe/handler.rs
+        text: "pub fn zz_probe_handler() {}\n"
+      - append: crates/modules/todos/application/src/event_handlers/zz_probe/handler.rs
+        text: |
+          // holds event-handlers-like-commands: match crates/contracts/**
+          use contracts::Zz as _;
+      - write: crates/modules/todos/application/src/sagas/zz_probe/saga.rs
+        text: |
+          // holds sagas-bus-only: match crates/modules/{module}/domain/src/**
+          use todos_domain::todo::root::TodoRoot as _;
+      - append: crates/modules/todos/application/src/policies/policies.rs
+        text: |
+          // holds policies-read-models-only: matchNot crates/modules/{module}/domain/src/ports/acl/**
+          use todos_domain::ports::repositories::Zz as _;
+      - write: crates/modules/todos/infrastructure/src/clients/zz_probe/client_live.rs
+        text: |
+          // holds clients-no-persistence: match crates/platform-infra/src/database/**
+          use platform_infra::database::Zz as _;
+      - write: crates/modules/todos/infrastructure/src/acl/zz_probe/acl_live.rs
+        text: |
+          // holds acl-adapters-translate-only: match crates/database/**
+          use database::Zz as _;
+      - append: crates/modules/todos/interface/src/http/endpoint_groups.rs
+        text: |
+          // holds interface-encodes-in-utils: except crates/modules/*/interface/src/**/*_util.rs
+          use base64::Engine as _;
+          // holds endpoint-groups-wire-client-ports: match crates/database/**
+          use database::Zz as _;
+      - append: crates/modules/todos/interface/src/http/create/endpoint.rs
+        text: |
+          // holds endpoints-reach-use-cases: match crates/database/**
+          use database::Zz as _;
+      - write: crates/modules/todos/interface/src/http/zz_probe_util.rs
+        text: |
+          // holds interface-utils-are-leaves: match crates/modules/*/application/**
+          use todos_application::Zz as _;
+      - write: crates/modules/todos/interface/src/events/zz_probe/event_adapter.rs
+        text: |
+          // holds event-adapters-translate: match crates/modules/{module}/application/**
+          use todos_application::commands::Zz as _;
+      - append: crates/modules/user/exports/src/lib.rs
+        text: |
+          // holds exports-declare-grants-only: visibility restricted
+          pub(crate) mod user_access_queries {}
+      - append: crates/modules/todos/module/src/platform.rs
+        text: |
+          // holds platform-reexports-no-adapters: match crates/modules/{module}/interface/**
+          use todos_interface::http::Zz as _;
+      - append: crates/kernel/src/ddd/mod.rs
+        text: |
+          // holds kernel-ddd-is-domain-safe: match crates/kernel/src/testing/**
+          use crate::testing::Zz as _;
+      - append: crates/platform-infra/src/config/mod.rs
+        text: |
+          // holds platform-config-is-a-leaf: match crates/database/**
+          use database::Zz as _;
+      - append: crates/platform-infra/src/runtime/mod.rs
+        text: |
+          // holds platform-seams-name-no-persistence: match crates/platform-infra/src/database/** at crates/platform-infra/src/runtime/ | observability/ | auth/ | http
+          use crate::database::Zz as _;
+    refused:
+      - cargo/members
+      - target-cfg-only-in-runtime
+      - no-unsafe-code
+      - handler-size-ceiling
+      - handler-attributes
+      - repository-port-adapters
+      - client-port-adapters
+      - acl-port-adapters
+      - login-logout-endpoint-unit-token
+      - no-cross-schema-sql
+      - domain-no-panics
+      - module-code-no-panics
+      - a-tier-is-a-file
+      - a-tier-has-one-name
+      - root-ops-only-from-command-handlers
+      - constituent-ops-are-domain-private
+      - lives-only-at-composition-roots
+      - no-whole-library-imports
+      - "crates/modules/{module}/infrastructure/cargo"
+      - crates/kernel/cargo
+      - base64-only-where-secrets-are-minted
+      - domain-no-ambient-io
+      - application-no-ambient-io
+      - ports-declare-types-only
+      - commands-no-database
+      - queries-read-models-only
+      - event-handlers-like-commands
+      - sagas-bus-only
+      - policies-read-models-only
+      - infrastructure-imports-only-in-acl
+      - repositories-dumb-persistence
+      - clients-no-persistence
+      - acl-adapters-translate-only
+      - interface-encodes-in-utils
+      - endpoints-reach-use-cases
+      - endpoint-groups-wire-client-ports
+      - interface-utils-are-leaves
+      - event-adapters-translate
+      - exports-declare-grants-only
+      - platform-reexports-no-adapters
+      - kernel-ddd-is-domain-safe
+      - platform-config-is-a-leaf
+      - platform-seams-name-no-persistence
+  - name: "parts, 3"
+    plant:
+      - replace: crates/modules/todos/interface/Cargo.toml
+        text: "[dependencies]\n"
+        with: |
+          [dependencies]
+          todos-infrastructure = { path = "../infrastructure" }
+          todos-imports = { path = "../imports" }
+      - write: xtask/zz_other/Cargo.toml
+        text: |
+          [package]
+          name = "zz-other"
+          version = "0.0.0"
+          edition = "2024"
+
+          [lints]
+          workspace = true
+      - write: xtask/zz_other/src/lib.rs
+        text: |
+          // holds cargo/members: withinNot xtask/fixtures/**
+          #![forbid(unsafe_code)]
+      - append: xtask/src/main.rs
+        text: |
+          // holds target-cfg-only-in-runtime: match target_arch at xtask/src
+          #[cfg(target_arch = "wasm32")]
+          fn zz_arch() {}
+      - write: crates/modules/todos/application/src/event_handlers/zz_probe/handler.rs
+        text: "// holds handler-size-ceiling: files application/src/event_handlers/{concept}/handler.rs\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n"
+      - { write: crates/modules/todos/domain/src/ports/repositories/zz2_repository.rs, text: "" }
+      - write: crates/modules/todos/infrastructure/src/repositories/zz2/repository_live.rs
+        text: ""
+      - write: crates/modules/todos/infrastructure/src/repositories/zz2/repository_fake.rs
+        text: "// holds repository-port-adapters: paths crates/modules/{module}/infrastructure/src/repositories/{port}/repository_live_integration_test.rs\n"
+      - { write: crates/modules/todos/domain/src/ports/clients/zz2_client.rs, text: "" }
+      - { write: crates/modules/todos/infrastructure/src/clients/zz2/client_live.rs, text: "" }
+      - write: crates/modules/todos/infrastructure/src/clients/zz2/client_fake.rs
+        text: "// holds client-port-adapters: paths crates/modules/{module}/infrastructure/src/clients/{port}/client_live_test.rs\n"
+      - { write: crates/modules/todos/domain/src/ports/acl/zz2_acl.rs, text: "" }
+      - { write: crates/modules/todos/infrastructure/src/acl/zz2/acl_live.rs, text: "" }
+      - write: crates/modules/todos/infrastructure/src/acl/zz2/acl_fake.rs
+        text: "// holds acl-port-adapters: paths crates/modules/{module}/infrastructure/src/acl/{port}/acl_live_test.rs\n"
+      - append: crates/modules/todos/infrastructure/src/repositories/todos/repository_live.rs
+        text: |
+          // holds no-cross-schema-sql: kinds nameValue
+          #[deprecated = "SELECT * FROM other.t"]
+          fn zz_name_value() {}
+          // holds module-code-no-panics: match todo!
+          fn zz_todo() { todo!(); }
+      - append: crates/modules/todos/domain/src/todo/root_ops.rs
+        text: |
+          // holds domain-no-panics: kinds macro
+          fn zz_macro() { panic!() }
+          // holds domain-no-ambient-io: symbols env::**
+          const ZZ_ENV: () = { std::env::var; };
+      - append: crates/modules/todos/application/src/queries/mod.rs
+        text: |
+          // holds a-tier-is-a-file: match *_aggregate_ops
+          mod zz_aggregate_ops {}
+      - append: crates/modules/todos/application/src/commands/mod.rs
+        text: |
+          // holds a-tier-has-one-name: match *_aggregate_ops
+          use zz_probe as zz_aggregate_ops;
+      - append: crates/modules/todos/module/src/module.rs
+        text: |
+          // holds lives-only-at-composition-roots: symbols **::*Live
+          use platform_infra::email::ZzLive as _;
+          // holds bus-factories-at-composition-roots: symbols **::make_command_bus
+          use omni_cqrs::make_command_bus as _;
+          // holds no-whole-library-imports: external omni-authz
+          use omni_authz::*;
+      - replace: crates/modules/todos/domain/Cargo.toml
+        text: |
+          [package]
+          name = "todos-domain"
+        with: |
+          [package]
+          name = "zz-todos-domain"
+          # holds crates/modules/{module}/domain/cargo: package
+      - replace: crates/client/Cargo.toml
+        text: |
+          [package]
+          name = "client"
+        with: |
+          [package]
+          name = "zz-client"
+          # holds crates/client/cargo: package
+      - replace: crates/kernel/Cargo.toml
+        text: "async-trait = { workspace = true, optional = true }\n"
+        with: |
+          async-trait = { workspace = true }
+          # holds crates/kernel/cargo: optional async-trait
+      - append: crates/modules/todos/application/src/commands/create_todo/handler.rs
+        text: |
+          // holds application-no-ambient-io: symbols env::**
+          const ZZ_ENV: () = { std::env::var; };
+          // holds commands-no-database: match crates/modules/{module}/application/src/queries/**
+          use crate::queries::Zz as _;
+      - append: crates/modules/todos/domain/src/ports/repositories/todos_repository.rs
+        text: |
+          // holds ports-declare-types-only: items static
+          static ZZ_STATIC: u8 = 0;
+      - append: crates/modules/todos/application/src/queries/list_todos/handler.rs
+        text: |
+          // holds queries-read-models-only: match crates/modules/{module}/application/src/commands/**
+          use crate::commands::Zz as _;
+      - write: crates/modules/todos/application/src/sagas/zz_probe/saga.rs
+        text: |
+          // holds sagas-bus-only: match crates/modules/{module}/application/src/**
+          use crate::policies::Zz as _;
+      - append: crates/modules/todos/application/src/policies/policies.rs
+        text: |
+          // holds policies-read-models-only: match crates/modules/{module}/application/src/commands/**
+          use crate::commands::Zz as _;
+      - write: crates/modules/todos/infrastructure/src/clients/zz_probe/client_live.rs
+        text: |
+          // holds clients-no-persistence: match crates/modules/{module}/infrastructure/src/repositories/**
+          use crate::repositories::Zz as _;
+      - write: crates/modules/todos/infrastructure/src/acl/zz_probe/acl_live.rs
+        text: |
+          // holds acl-adapters-translate-only: match crates/platform-infra/**
+          use platform_infra::config::Zz as _;
+      - append: crates/modules/todos/interface/src/http/create/endpoint.rs
+        text: |
+          // holds endpoints-reach-use-cases: match crates/modules/{module}/infrastructure/**
+          use todos_infrastructure::Zz as _;
+      - append: crates/modules/todos/interface/src/http/endpoint_groups.rs
+        text: |
+          // holds endpoint-groups-wire-client-ports: match crates/modules/{module}/infrastructure/**
+          use todos_infrastructure::Zz as _;
+      - write: crates/modules/todos/interface/src/http/zz_probe_util.rs
+        text: |
+          // holds interface-utils-are-leaves: match crates/modules/*/imports/**
+          use todos_imports::Zz as _;
+      - write: crates/modules/todos/interface/src/events/zz_probe/event_adapter.rs
+        text: |
+          // holds event-adapters-translate: match crates/modules/{module}/infrastructure/**
+          use todos_infrastructure::Zz as _;
+      - append: crates/modules/user/exports/src/lib.rs
+        text: |
+          // holds exports-declare-grants-only: visibility private
+          mod user_access_queries {}
+      - { append: crates/modules/todos/infrastructure/src/lib.rs, text: "pub mod clients;\n" }
+      - { write: crates/modules/todos/infrastructure/src/clients/mod.rs, text: "" }
+      - write: crates/modules/todos/infrastructure/src/clients/mod.rs
+        text: "pub mod zz_other;\n"
+      - write: crates/modules/todos/infrastructure/src/clients/zz_other/mod.rs
+        text: "pub struct Zz;\n"
+      - append: crates/modules/todos/module/src/platform.rs
+        text: |
+          // holds platform-reexports-no-adapters: matchNot crates/modules/{module}/infrastructure/src/clients/*/client_live.rs
+          use todos_infrastructure::clients::zz_other::Zz as _;
+      - append: crates/kernel/src/ddd/mod.rs
+        text: |
+          // holds kernel-ddd-is-domain-safe: external omni-cqrs
+          use omni_cqrs::Zz as _;
+      - append: crates/platform-infra/src/config/mod.rs
+        text: |
+          // holds platform-config-is-a-leaf: match crates/contracts/**
+          use contracts::Zz as _;
+      - append: crates/platform-infra/src/runtime/mod.rs
+        text: |
+          // holds platform-seams-name-no-persistence: match crates/platform-infra/src/events/** at crates/platform-infra/src/runtime/ | observability/ | auth/ | http
+          use crate::events::Zz as _;
+    refused:
+      - cargo/members
+      - target-cfg-only-in-runtime
+      - handler-size-ceiling
+      - repository-port-adapters
+      - client-port-adapters
+      - acl-port-adapters
+      - no-cross-schema-sql
+      - domain-no-panics
+      - module-code-no-panics
+      - a-tier-is-a-file
+      - a-tier-has-one-name
+      - lives-only-at-composition-roots
+      - bus-factories-at-composition-roots
+      - no-whole-library-imports
+      - "crates/modules/{module}/domain/cargo"
+      - crates/client/cargo
+      - crates/kernel/cargo
+      - domain-no-ambient-io
+      - application-no-ambient-io
+      - ports-declare-types-only
+      - commands-no-database
+      - queries-read-models-only
+      - sagas-bus-only
+      - policies-read-models-only
+      - clients-no-persistence
+      - acl-adapters-translate-only
+      - endpoints-reach-use-cases
+      - endpoint-groups-wire-client-ports
+      - interface-utils-are-leaves
+      - event-adapters-translate
+      - exports-declare-grants-only
+      - platform-reexports-no-adapters
+      - kernel-ddd-is-domain-safe
+      - platform-config-is-a-leaf
+      - platform-seams-name-no-persistence
+  - name: "parts, 4"
+    plant:
+      - replace: crates/modules/todos/infrastructure/Cargo.toml
+        text: "[dependencies]\n"
+        with: |
+          [dependencies]
+          todos-application = { path = "../application" }
+          subtle.workspace = true
+      - append: crates/client/Cargo.toml
+        text: |
+          # holds target-cfg-only-in-runtime: forbid target_family
+          [target.'cfg(target_family = "unix")'.dependencies]
+      - write: crates/modules/todos/application/src/event_handlers/zz_probe/handler.rs
+        text: |
+          // holds handler-attributes: files application/src/event_handlers/{concept}/handler.rs
+          #[derive(Debug)]
+          struct ZzAttribute;
+      - append: crates/modules/todos/domain/src/todo/root_ops.rs
+        text: |
+          // holds domain-no-panics: match unwrap
+          fn zz_unwrap(x: Zz) { x.unwrap(); }
+          // holds domain-no-ambient-io: symbols process::**
+          const ZZ_PROCESS: () = { std::process::exit; };
+      - append: crates/modules/todos/infrastructure/src/repositories/todos/repository_live.rs
+        text: |
+          // holds module-code-no-panics: kinds macro
+          fn zz_macro() { panic!() }
+          // holds constituent-ops-are-domain-private: match crates/modules/{module}/domain/src/*_aggregate_ops.rs
+          use todos_domain::zz_aggregate_ops as _;
+          // holds infrastructure-imports-only-in-acl: match crates/modules/{module}/application/**
+          use todos_application::Zz as _;
+          // holds infrastructure-platform-infra-helpers: matchNot crates/platform-infra/src/database.rs
+          use platform_infra::events::Zz as _;
+          // holds sdks-only-in-clients: external subtle
+          use subtle::Zz as _;
+          // holds repositories-dumb-persistence: external omni-cqrs
+          use omni_cqrs::Zz as _;
+      - append: crates/modules/todos/application/src/queries/mod.rs
+        text: |
+          // holds a-tier-is-a-file: match *_value_object_ops
+          mod zz_value_object_ops {}
+      - append: crates/modules/todos/application/src/commands/mod.rs
+        text: |
+          // holds a-tier-has-one-name: match *_value_object_ops
+          use zz_probe as zz_value_object_ops;
+      - { append: crates/modules/todos/domain/src/lib.rs, text: "pub mod zz_aggregate_ops;\n" }
+      - { write: crates/modules/todos/domain/src/zz_aggregate_ops.rs, text: "" }
+      - append: crates/modules/todos/module/src/module.rs
+        text: |
+          // holds bus-factories-at-composition-roots: symbols **::make_query_bus
+          use omni_cqrs::make_query_bus as _;
+      - replace: crates/modules/todos/interface/Cargo.toml
+        text: |
+          [package]
+          name = "todos-interface"
+        with: |
+          [package]
+          name = "zz-todos-interface"
+          # holds crates/modules/{module}/interface/cargo: package
+      - append: crates/modules/todos/application/src/commands/create_todo/handler.rs
+        text: |
+          // holds application-no-ambient-io: symbols process::**
+          const ZZ_PROCESS: () = { std::process::exit; };
+          // holds commands-no-database: match crates/modules/{module}/application/src/event_handlers/**
+          use crate::event_handlers::Zz as _;
+      - append: crates/modules/todos/domain/src/ports/repositories/todos_repository.rs
+        text: |
+          // holds ports-declare-types-only: items impl
+          struct Zz;
+          impl Zz {}
+      - { append: crates/modules/todos/application/src/lib.rs, text: "pub mod event_handlers;\n" }
+      - { write: crates/modules/todos/application/src/event_handlers/mod.rs, text: "" }
+      - append: crates/modules/todos/application/src/queries/list_todos/handler.rs
+        text: |
+          // holds queries-read-models-only: match crates/modules/{module}/application/src/event_handlers/**
+          use crate::event_handlers::Zz as _;
+      - write: crates/modules/todos/application/src/sagas/zz_probe/saga.rs
+        text: |
+          // holds sagas-bus-only: matchNot crates/modules/{module}/domain/src/*/events/**
+          use todos_domain::todo::root::TodoRoot as _;
+      - append: crates/modules/todos/application/src/policies/policies.rs
+        text: |
+          // holds policies-read-models-only: match crates/modules/{module}/application/src/event_handlers/**
+          use crate::event_handlers::Zz as _;
+      - write: crates/modules/todos/infrastructure/src/clients/zz_probe/client_live.rs
+        text: |
+          // holds clients-no-persistence: match crates/modules/{module}/domain/src/ports/repositories/**
+          use todos_domain::ports::repositories::Zz as _;
+      - write: crates/modules/todos/infrastructure/src/acl/zz_probe/acl_live.rs
+        text: |
+          // holds acl-adapters-translate-only: match crates/modules/{module}/infrastructure/src/repositories/**
+          use crate::repositories::Zz as _;
+      - append: crates/modules/todos/interface/src/http/create/endpoint.rs
+        text: |
+          // holds endpoints-reach-use-cases: match crates/platform-infra/src/database/**
+          use platform_infra::database::Zz as _;
+      - append: crates/modules/todos/interface/src/http/endpoint_groups.rs
+        text: |
+          // holds endpoint-groups-wire-client-ports: match crates/platform-infra/src/database/**
+          use platform_infra::database::Zz as _;
+      - write: crates/modules/todos/interface/src/http/zz_probe_util.rs
+        text: |
+          // holds interface-utils-are-leaves: external omni-cqrs
+          use omni_cqrs::Zz as _;
+      - write: crates/modules/todos/interface/src/events/zz_probe/event_adapter.rs
+        text: |
+          // holds event-adapters-translate: matchNot crates/modules/{module}/domain/src/*/events.rs
+          use todos_domain::todo::root::TodoRoot as _;
+      - { append: crates/modules/todos/infrastructure/src/lib.rs, text: "pub mod clients;\n" }
+      - { write: crates/modules/todos/infrastructure/src/clients/mod.rs, text: "" }
+      - write: crates/modules/todos/infrastructure/src/clients/mod.rs
+        text: "pub mod zz_other;\n"
+      - write: crates/modules/todos/infrastructure/src/clients/zz_other/mod.rs
+        text: "pub struct Zz;\n"
+      - append: crates/modules/todos/module/src/platform.rs
+        text: |
+          // holds platform-reexports-no-adapters: matchNot crates/modules/{module}/infrastructure/src/clients/*/client_fake.rs
+          use todos_infrastructure::clients::zz_other::Zz as _;
+      - append: crates/kernel/src/ddd/mod.rs
+        text: |
+          // holds kernel-ddd-is-domain-safe: external omni-authz
+          use omni_authz::Zz as _;
+      - append: crates/platform-infra/src/config/mod.rs
+        text: |
+          // holds platform-config-is-a-leaf: match crates/kernel/**
+          use kernel::ddd::Zz as _;
+      - append: crates/platform-infra/src/email/log_mailer.rs
+        text: |
+          // holds platform-seams-name-no-persistence: match crates/database/** at crates/platform-infra/src/email
+          use database::Zz as _;
+    refused:
+      - target-cfg-only-in-runtime
+      - handler-attributes
+      - domain-no-panics
+      - module-code-no-panics
+      - a-tier-is-a-file
+      - a-tier-has-one-name
+      - constituent-ops-are-domain-private
+      - bus-factories-at-composition-roots
+      - "crates/modules/{module}/interface/cargo"
+      - domain-no-ambient-io
+      - application-no-ambient-io
+      - ports-declare-types-only
+      - commands-no-database
+      - queries-read-models-only
+      - sagas-bus-only
+      - policies-read-models-only
+      - infrastructure-imports-only-in-acl
+      - infrastructure-platform-infra-helpers
+      - sdks-only-in-clients
+      - repositories-dumb-persistence
+      - clients-no-persistence
+      - acl-adapters-translate-only
+      - endpoints-reach-use-cases
+      - endpoint-groups-wire-client-ports
+      - interface-utils-are-leaves
+      - event-adapters-translate
+      - platform-reexports-no-adapters
+      - kernel-ddd-is-domain-safe
+      - platform-config-is-a-leaf
+      - platform-seams-name-no-persistence
+  - name: "parts, 5"
+    plant:
+      - replace: crates/modules/todos/infrastructure/Cargo.toml
+        text: "[dependencies]\n"
+        with: |
+          [dependencies]
+          http.workspace = true
+          omni-unit-of-work.workspace = true
+      - replace: crates/modules/todos/interface/Cargo.toml
+        text: "[dependencies]\n"
+        with: |
+          [dependencies]
+          omni-unit-of-work.workspace = true
+      - replace: crates/kernel/Cargo.toml
+        text: "[dependencies]\n"
+        with: |
+          [dependencies]
+          omni-unit-of-work.workspace = true
+      - append: crates/client/src/lib.rs
+        text: |
+          // holds target-cfg-only-in-runtime: match target_family at crates
+          #[cfg(target_family = "unix")]
+          fn zz_family() {}
+      - append: crates/modules/todos/domain/src/todo/root_ops.rs
+        text: |
+          // holds domain-no-panics: match expect
+          fn zz_expect(x: Zz) { x.expect(""); }
+          // holds domain-no-ambient-io: symbols thread::**
+          const ZZ_THREAD: () = { std::thread::spawn; };
+      - append: crates/modules/todos/infrastructure/src/repositories/todos/repository_live.rs
+        text: |
+          // holds module-code-no-panics: match unwrap
+          fn zz_unwrap(x: Zz) { x.unwrap(); }
+          // holds constituent-ops-are-domain-private: match crates/modules/{module}/domain/src/**/*_aggregate_ops.rs
+          use todos_domain::todo::zz_aggregate_ops as _;
+          // holds sdks-only-in-clients: external http
+          use http::Zz as _;
+          // holds repositories-dumb-persistence: external omni-unit-of-work
+          use omni_unit_of_work::Zz as _;
+      - append: crates/modules/todos/application/src/queries/mod.rs
+        text: |
+          // holds a-tier-is-a-file: match commands
+          mod commands {}
+      - append: crates/modules/todos/application/src/commands/mod.rs
+        text: |
+          // holds a-tier-has-one-name: match commands
+          use zz_probe as commands;
+      - { append: crates/modules/todos/domain/src/todo/mod.rs, text: "pub mod zz_aggregate_ops;\n" }
+      - { write: crates/modules/todos/domain/src/todo/zz_aggregate_ops.rs, text: "" }
+      - append: crates/modules/todos/module/src/module.rs
+        text: |
+          // holds bus-factories-at-composition-roots: symbols **::merge_dispatch_tables
+          use omni_cqrs::merge_dispatch_tables as _;
+      - replace: crates/modules/todos/imports/Cargo.toml
+        text: |
+          [package]
+          name = "todos-imports"
+        with: |
+          [package]
+          name = "zz-todos-imports"
+          # holds crates/modules/{module}/imports/cargo: package
+      - replace: crates/modules/user/exports/Cargo.toml
+        text: |
+          [package]
+          name = "user-exports"
+        with: |
+          [package]
+          name = "zz-user-exports"
+          # holds crates/modules/{module}/exports/cargo: package
+      - replace: crates/database/Cargo.toml
+        text: |
+          [package]
+          name = "database"
+        with: |
+          [package]
+          name = "zz-database"
+          # holds crates/database/cargo: package
+      - replace: crates/contracts/Cargo.toml
+        text: |
+          [package]
+          name = "contracts"
+        with: |
+          [package]
+          name = "zz-contracts"
+          # holds crates/contracts/cargo: package
+      - replace: xtask/Cargo.toml
+        text: |
+          [package]
+          name = "xtask"
+        with: |
+          [package]
+          name = "zz-xtask"
+          # holds xtask/cargo: package
+      - append: crates/modules/todos/application/src/commands/create_todo/handler.rs
+        text: |
+          // holds application-no-ambient-io: symbols thread::**
+          const ZZ_THREAD: () = { std::thread::spawn; };
+          // holds commands-no-database: match crates/modules/{module}/application/src/sagas/**
+          use crate::sagas::Zz as _;
+      - append: crates/modules/todos/domain/src/ports/repositories/todos_repository.rs
+        text: |
+          // holds ports-declare-types-only: items macro
+          thread_local! {}
+      - { append: crates/modules/todos/application/src/lib.rs, text: "pub mod sagas;\n" }
+      - { write: crates/modules/todos/application/src/sagas/mod.rs, text: "" }
+      - append: crates/modules/todos/application/src/queries/list_todos/handler.rs
+        text: |
+          // holds queries-read-models-only: match crates/modules/{module}/application/src/sagas/**
+          use crate::sagas::Zz as _;
+      - write: crates/modules/todos/application/src/event_handlers/zz_probe/handler.rs
+        text: "pub fn zz_probe_handler() {}\n"
+      - append: crates/modules/todos/application/src/event_handlers/zz_probe/handler.rs
+        text: |
+          // holds event-handlers-like-commands: match crates/modules/{module}/application/src/queries/**
+          use crate::queries::Zz as _;
+      - write: crates/modules/todos/application/src/sagas/zz_probe/saga.rs
+        text: |
+          // holds sagas-bus-only: matchNot crates/modules/{module}/domain/src/*/id/**
+          use todos_domain::todo::root::TodoRoot as _;
+      - append: crates/modules/todos/application/src/policies/policies.rs
+        text: |
+          // holds policies-read-models-only: match crates/modules/{module}/application/src/sagas/**
+          use crate::sagas::Zz as _;
+      - write: crates/modules/todos/infrastructure/src/clients/zz_probe/client_live.rs
+        text: |
+          // holds clients-no-persistence: match crates/modules/{module}/infrastructure/src/acl/**
+          use crate::acl::Zz as _;
+      - { append: crates/modules/todos/infrastructure/src/lib.rs, text: "pub mod clients;\n" }
+      - { write: crates/modules/todos/infrastructure/src/clients/mod.rs, text: "" }
+      - write: crates/modules/todos/infrastructure/src/acl/zz_probe/acl_live.rs
+        text: |
+          // holds acl-adapters-translate-only: match crates/modules/{module}/infrastructure/src/clients/**
+          use crate::clients::Zz as _;
+      - append: crates/modules/todos/interface/src/http/create/endpoint.rs
+        text: |
+          // holds endpoints-reach-use-cases: match crates/platform-infra/src/events/**
+          use platform_infra::events::Zz as _;
+      - append: crates/modules/todos/interface/src/http/endpoint_groups.rs
+        text: |
+          // holds endpoint-groups-wire-client-ports: matchNot crates/modules/{module}/domain/src/*/id.rs
+          use todos_domain::todo::root::TodoRoot as _;
+      - write: crates/modules/todos/interface/src/http/zz_probe_util.rs
+        text: |
+          // holds interface-utils-are-leaves: external omni-unit-of-work
+          use omni_unit_of_work::Zz as _;
+      - write: crates/modules/todos/interface/src/events/zz_probe/event_adapter.rs
+        text: |
+          // holds event-adapters-translate: matchNot crates/modules/{module}/domain/src/*/id.rs
+          use todos_domain::todo::root::TodoRoot as _;
+      - append: crates/modules/todos/module/src/platform.rs
+        text: |
+          // holds platform-reexports-no-adapters: matchNot crates/modules/{module}/interface/src/*/endpoint_groups.rs
+          use todos_interface::http::Zz as _;
+      - append: crates/kernel/src/ddd/mod.rs
+        text: |
+          // holds kernel-ddd-is-domain-safe: external omni-unit-of-work
+          use omni_unit_of_work::Zz as _;
+      - append: crates/platform-infra/src/config/mod.rs
+        text: |
+          // holds platform-config-is-a-leaf: matchNot crates/platform-infra/src/config/**
+          use crate::runtime::Zz as _;
+      - append: crates/platform-infra/src/email/log_mailer.rs
+        text: |
+          // holds platform-seams-name-no-persistence: match crates/platform-infra/src/events/** at crates/platform-infra/src/email
+          use crate::events::Zz as _;
+    refused:
+      - target-cfg-only-in-runtime
+      - domain-no-panics
+      - module-code-no-panics
+      - a-tier-is-a-file
+      - a-tier-has-one-name
+      - constituent-ops-are-domain-private
+      - bus-factories-at-composition-roots
+      - "crates/modules/{module}/imports/cargo"
+      - "crates/modules/{module}/exports/cargo"
+      - crates/database/cargo
+      - crates/contracts/cargo
+      - xtask/cargo
+      - domain-no-ambient-io
+      - application-no-ambient-io
+      - ports-declare-types-only
+      - commands-no-database
+      - queries-read-models-only
+      - event-handlers-like-commands
+      - sagas-bus-only
+      - policies-read-models-only
+      - sdks-only-in-clients
+      - repositories-dumb-persistence
+      - clients-no-persistence
+      - acl-adapters-translate-only
+      - endpoints-reach-use-cases
+      - endpoint-groups-wire-client-ports
+      - interface-utils-are-leaves
+      - event-adapters-translate
+      - platform-reexports-no-adapters
+      - kernel-ddd-is-domain-safe
+      - platform-config-is-a-leaf
+      - platform-seams-name-no-persistence
+  - name: "parts, 6"
+    plant:
+      - replace: crates/modules/todos/infrastructure/Cargo.toml
+        text: "[dependencies]\n"
+        with: |
+          [dependencies]
+          hmac.workspace = true
+      - replace: crates/modules/todos/interface/Cargo.toml
+        text: "[dependencies]\n"
+        with: |
+          [dependencies]
+          database = { path = "../../../database" }
+      - append: xtask/src/main.rs
+        text: |
+          // holds target-cfg-only-in-runtime: match target_family at xtask/src
+          #[cfg(target_family = "unix")]
+          fn zz_family() {}
+      - append: crates/modules/todos/domain/src/todo/root_ops.rs
+        text: |
+          // holds domain-no-panics: match unwrap_err
+          fn zz_unwrap_err(x: Zz) { x.unwrap_err(); }
+          // holds domain-no-ambient-io: symbols io::stdin
+          const ZZ_IO: () = { std::io::stdin; };
+      - append: crates/modules/todos/infrastructure/src/repositories/todos/repository_live.rs
+        text: |
+          // holds module-code-no-panics: match expect
+          fn zz_expect(x: Zz) { x.expect(""); }
+          // holds constituent-ops-are-domain-private: match crates/modules/{module}/domain/src/*_value_object_ops.rs
+          use todos_domain::zz_value_object_ops as _;
+          // holds sdks-only-in-clients: external hmac
+          use hmac::Zz as _;
+      - append: crates/modules/todos/application/src/queries/mod.rs
+        text: |
+          // holds a-tier-is-a-file: match command
+          mod command {}
+      - append: crates/modules/todos/application/src/commands/mod.rs
+        text: |
+          // holds a-tier-has-one-name: match command
+          use zz_probe as command;
+      - { append: crates/modules/todos/domain/src/lib.rs, text: "pub mod zz_value_object_ops;\n" }
+      - { write: crates/modules/todos/domain/src/zz_value_object_ops.rs, text: "" }
+      - append: crates/modules/todos/module/src/module.rs
+        text: |
+          // holds bus-factories-at-composition-roots: symbols **::EventBusBuilder
+          use omni_cqrs::EventBusBuilder as _;
+      - replace: crates/modules/todos/module/Cargo.toml
+        text: |
+          [package]
+          name = "todos-module"
+        with: |
+          [package]
+          name = "zz-todos-module"
+          # holds crates/modules/{module}/module/cargo: package
+      - append: crates/modules/todos/application/src/commands/create_todo/handler.rs
+        text: |
+          // holds application-no-ambient-io: symbols io::stdin
+          const ZZ_IO: () = { std::io::stdin; };
+          // holds commands-no-database: match crates/modules/{module}/application/src/policies/**
+          use crate::policies::Zz as _;
+      - append: crates/modules/todos/domain/src/ports/repositories/todos_repository.rs
+        text: |
+          // holds ports-declare-types-only: items macroDefinition
+          macro_rules! zz { () => {}; }
+      - append: crates/modules/todos/application/src/queries/list_todos/handler.rs
+        text: |
+          // holds queries-read-models-only: match crates/modules/{module}/application/src/policies/**
+          use crate::policies::Zz as _;
+      - { append: crates/modules/todos/application/src/lib.rs, text: "pub mod sagas;\n" }
+      - { write: crates/modules/todos/application/src/sagas/mod.rs, text: "" }
+      - write: crates/modules/todos/application/src/event_handlers/zz_probe/handler.rs
+        text: "pub fn zz_probe_handler() {}\n"
+      - append: crates/modules/todos/application/src/event_handlers/zz_probe/handler.rs
+        text: |
+          // holds event-handlers-like-commands: match crates/modules/{module}/application/src/sagas/**
+          use crate::sagas::Zz as _;
+      - write: crates/modules/todos/application/src/sagas/zz_probe/saga.rs
+        text: |
+          // holds sagas-bus-only: matchNot crates/modules/{module}/application/src/commands/*/command.rs
+          use crate::commands::create_todo::handler::create_todo_handler as _;
+      - write: crates/modules/todos/infrastructure/src/acl/zz_probe/acl_live.rs
+        text: |
+          // holds acl-adapters-translate-only: matchNot crates/modules/{module}/domain/src/ports/acl/**
+          use todos_domain::ports::repositories::Zz as _;
+      - append: crates/modules/todos/interface/src/http/create/endpoint.rs
+        text: |
+          // holds endpoints-reach-use-cases: match crates/platform-infra/src/email/**
+          use platform_infra::email::Zz as _;
+      - append: crates/modules/todos/interface/src/http/endpoint_groups.rs
+        text: |
+          // holds endpoint-groups-wire-client-ports: matchNot crates/modules/{module}/domain/src/*/errors.rs
+          use todos_domain::todo::root::TodoRoot as _;
+      - write: crates/modules/todos/interface/src/http/zz_probe_util.rs
+        text: |
+          // holds interface-utils-are-leaves: match crates/platform-infra/src/auth/mod.rs
+          use platform_infra::auth::Authenticator as _;
+      - write: crates/modules/todos/interface/src/events/zz_probe/event_adapter.rs
+        text: |
+          // holds event-adapters-translate: match crates/database/**
+          use database::Zz as _;
+      - append: crates/platform-infra/src/config/mod.rs
+        text: |
+          // holds platform-config-is-a-leaf: external omni-cqrs
+          use omni_cqrs::Zz as _;
+      - append: crates/platform-infra/src/email/log_mailer.rs
+        text: |
+          // holds platform-seams-name-no-persistence: match crates/platform-infra/src/database/** at crates/platform-infra/src/email
+          use crate::database::Zz as _;
+    refused:
+      - target-cfg-only-in-runtime
+      - domain-no-panics
+      - module-code-no-panics
+      - a-tier-is-a-file
+      - a-tier-has-one-name
+      - constituent-ops-are-domain-private
+      - bus-factories-at-composition-roots
+      - "crates/modules/{module}/module/cargo"
+      - domain-no-ambient-io
+      - application-no-ambient-io
+      - ports-declare-types-only
+      - commands-no-database
+      - queries-read-models-only
+      - event-handlers-like-commands
+      - sagas-bus-only
+      - sdks-only-in-clients
+      - acl-adapters-translate-only
+      - endpoints-reach-use-cases
+      - endpoint-groups-wire-client-ports
+      - interface-utils-are-leaves
+      - event-adapters-translate
+      - platform-config-is-a-leaf
+      - platform-seams-name-no-persistence
+  - name: "parts, 7"
+    plant:
+      - replace: crates/modules/todos/infrastructure/Cargo.toml
+        text: "[dependencies]\n"
+        with: |
+          [dependencies]
+          sha2.workspace = true
+      - append: crates/client/Cargo.toml
+        text: |
+          # holds target-cfg-only-in-runtime: forbid target_os
+          [target.'cfg(target_os = "linux")'.dependencies]
+      - append: crates/modules/todos/domain/src/todo/root_ops.rs
+        text: |
+          // holds domain-no-panics: match expect_err
+          fn zz_expect_err(x: Zz) { x.expect_err(""); }
+          // holds domain-no-ambient-io: symbols time::SystemTime::now
+          const ZZ_SYSTEMTIME: () = { std::time::SystemTime::now; };
+      - append: crates/modules/todos/infrastructure/src/repositories/todos/repository_live.rs
+        text: |
+          // holds module-code-no-panics: match unwrap_err
+          fn zz_unwrap_err(x: Zz) { x.unwrap_err(); }
+          // holds constituent-ops-are-domain-private: match crates/modules/{module}/domain/src/**/*_value_object_ops.rs
+          use todos_domain::todo::zz_value_object_ops as _;
+          // holds sdks-only-in-clients: external sha2
+          use sha2::Zz as _;
+      - append: crates/modules/todos/application/src/queries/mod.rs
+        text: |
+          // holds a-tier-is-a-file: match queries
+          mod queries {}
+      - append: crates/modules/todos/application/src/commands/mod.rs
+        text: |
+          // holds a-tier-has-one-name: match queries
+          use zz_probe as queries;
+      - append: crates/modules/todos/domain/src/todo/mod.rs
+        text: "pub mod zz_value_object_ops;\n"
+      - { write: crates/modules/todos/domain/src/todo/zz_value_object_ops.rs, text: "" }
+      - append: crates/modules/todos/module/src/module.rs
+        text: |
+          // holds bus-factories-at-composition-roots: symbols **::make_unhandled_failures
+          use omni_cqrs::make_unhandled_failures as _;
+      - replace: crates/kernel/Cargo.toml
+        text: |
+          [package]
+          name = "kernel"
+        with: |
+          [package]
+          name = "zz-kernel"
+          # holds crates/kernel/cargo: package
+      - append: crates/modules/todos/application/src/commands/create_todo/handler.rs
+        text: |
+          // holds application-no-ambient-io: symbols time::SystemTime::now
+          const ZZ_SYSTEMTIME: () = { std::time::SystemTime::now; };
+      - append: crates/modules/todos/domain/src/ports/repositories/todos_repository.rs
+        text: |
+          // holds ports-declare-types-only: tests
+          #[cfg(test)]
+          fn zz_test() {}
+      - write: crates/modules/todos/application/src/event_handlers/zz_probe/handler.rs
+        text: "pub fn zz_probe_handler() {}\n"
+      - append: crates/modules/todos/application/src/event_handlers/zz_probe/handler.rs
+        text: |
+          // holds event-handlers-like-commands: match crates/modules/{module}/application/src/policies/**
+          use crate::policies::Zz as _;
+      - write: crates/modules/todos/application/src/sagas/zz_probe/saga.rs
+        text: |
+          // holds sagas-bus-only: matchNot crates/modules/{module}/application/src/sagas/**
+          use crate::queries::Zz as _;
+      - append: crates/modules/todos/interface/src/http/create/endpoint.rs
+        text: |
+          // holds endpoints-reach-use-cases: match crates/platform-infra/src/cqrs_runtime/**
+          use platform_infra::cqrs_runtime::Zz as _;
+      - append: crates/modules/todos/interface/src/http/endpoint_groups.rs
+        text: |
+          // holds endpoint-groups-wire-client-ports: matchNot crates/modules/{module}/domain/src/ports/clients/**
+          use todos_domain::ports::repositories::Zz as _;
+      - { remove: crates/platform-infra/src/auth/mod.rs }
+      - { write: crates/platform-infra/src/auth.rs, text: "" }
+      - write: crates/modules/todos/interface/src/http/zz_probe_util.rs
+        text: |
+          // holds interface-utils-are-leaves: match crates/platform-infra/src/auth.rs
+          use platform_infra::auth::Authenticator as _;
+      - write: crates/modules/todos/interface/src/events/zz_probe/event_adapter.rs
+        text: |
+          // holds event-adapters-translate: matchNot crates/modules/{module}/application/src/commands/*/command.rs
+          use todos_application::commands::create_todo::handler::create_todo_handler as _;
+      - append: crates/platform-infra/src/config/mod.rs
+        text: |
+          // holds platform-config-is-a-leaf: external omni-unit-of-work
+          use omni_unit_of_work::Zz as _;
+      - append: crates/platform-infra/src/email/log_mailer.rs
+        text: |
+          // holds platform-seams-name-no-persistence: except crates/platform-infra/src/email/daily_capped_mailer.rs at crates/platform-infra/src/email
+          use crate::database::Zz as _;
+      - write: crates/modules/todos/application/src/queries/list_todos/handler.rs
+        text: |
+          // holds one-handler-per-file: tests at crates/modules/{module}/application/src/queries/{concept}/handler.rs
+          pub fn list_todos_handler() {}
+          #[cfg(test)]
+          pub fn zz_handler() {}
+    refused:
+      - target-cfg-only-in-runtime
+      - domain-no-panics
+      - module-code-no-panics
+      - a-tier-is-a-file
+      - a-tier-has-one-name
+      - constituent-ops-are-domain-private
+      - bus-factories-at-composition-roots
+      - crates/kernel/cargo
+      - domain-no-ambient-io
+      - application-no-ambient-io
+      - ports-declare-types-only
+      - event-handlers-like-commands
+      - sagas-bus-only
+      - sdks-only-in-clients
+      - endpoints-reach-use-cases
+      - endpoint-groups-wire-client-ports
+      - interface-utils-are-leaves
+      - event-adapters-translate
+      - platform-config-is-a-leaf
+      - platform-seams-name-no-persistence
+      - one-handler-per-file
+  - name: "parts, 8"
+    plant:
+      - replace: crates/modules/todos/module/Cargo.toml
+        text: "[dependencies]\n"
+        with: |
+          [dependencies]
+          omni-unit-of-work.workspace = true
+      - replace: crates/modules/todos/infrastructure/Cargo.toml
+        text: "[dependencies]\n"
+        with: |
+          [dependencies]
+          base64.workspace = true
+      - append: crates/client/src/lib.rs
+        text: |
+          // holds target-cfg-only-in-runtime: match target_os at crates
+          #[cfg(target_os = "linux")]
+          fn zz_os() {}
+      - append: crates/modules/todos/domain/src/todo/root_ops.rs
+        text: |
+          // holds domain-no-panics: match unwrap_unchecked
+          fn zz_unwrap_unchecked(x: Zz) { x.unwrap_unchecked(); }
+          // holds domain-no-ambient-io: symbols time::Instant::now
+          const ZZ_INSTANT: () = { std::time::Instant::now; };
+      - append: crates/modules/todos/infrastructure/src/repositories/todos/repository_live.rs
+        text: |
+          // holds module-code-no-panics: match expect_err
+          fn zz_expect_err(x: Zz) { x.expect_err(""); }
+          // holds sdks-only-in-clients: external base64
+          use base64::Zz as _;
+      - append: crates/modules/todos/application/src/queries/mod.rs
+        text: |
+          // holds a-tier-is-a-file: match event_handlers
+          mod event_handlers {}
+      - append: crates/modules/todos/application/src/commands/mod.rs
+        text: |
+          // holds a-tier-has-one-name: match event_handlers
+          use zz_probe as event_handlers;
+      - append: crates/modules/todos/module/src/module.rs
+        text: |
+          // holds bus-factories-at-composition-roots: symbols **::make_unit_of_work
+          use omni_unit_of_work::make_unit_of_work as _;
+      - replace: crates/platform-infra/Cargo.toml
+        text: |
+          [package]
+          name = "platform-infra"
+        with: |
+          [package]
+          name = "zz-platform-infra"
+          # holds crates/platform-infra/cargo: package
+      - replace: crates/jobs/Cargo.toml
+        text: |
+          [package]
+          name = "jobs"
+        with: |
+          [package]
+          name = "zz-jobs"
+          # holds crates/jobs/cargo: package
+      - append: crates/modules/todos/application/src/commands/create_todo/handler.rs
+        text: |
+          // holds application-no-ambient-io: symbols time::Instant::now
+          const ZZ_INSTANT: () = { std::time::Instant::now; };
+      - write: crates/modules/todos/application/src/event_handlers/zz_probe/handler.rs
+        text: "pub fn zz_probe_handler() {}\n"
+      - append: crates/modules/todos/application/src/event_handlers/zz_probe/handler.rs
+        text: |
+          // holds event-handlers-like-commands: match crates/modules/{module}/application/src/commands/**
+          use crate::commands::Zz as _;
+      - append: crates/modules/todos/interface/src/http/create/endpoint.rs
+        text: |
+          // holds endpoints-reach-use-cases: matchNot crates/modules/{module}/domain/src/*/id/**
+          use todos_domain::todo::root::TodoRoot as _;
+      - append: crates/platform-infra/src/config/mod.rs
+        text: |
+          // holds platform-config-is-a-leaf: external omni-authz
+          use omni_authz::Zz as _;
+      - append: crates/platform-infra/src/email/log_mailer.rs
+        text: |
+          // holds platform-seams-name-no-persistence: except crates/platform-infra/src/email/mailer_live.rs at crates/platform-infra/src/email
+          use crate::database::Zz as _;
+      - write: crates/modules/todos/application/src/queries/list_todos/handler.rs
+        text: |
+          // holds one-handler-per-file: min at crates/modules/{module}/application/src/queries/{concept}/handler.rs
+          pub fn zz() {}
+    refused:
+      - target-cfg-only-in-runtime
+      - domain-no-panics
+      - module-code-no-panics
+      - a-tier-is-a-file
+      - a-tier-has-one-name
+      - bus-factories-at-composition-roots
+      - crates/platform-infra/cargo
+      - crates/jobs/cargo
+      - domain-no-ambient-io
+      - application-no-ambient-io
+      - event-handlers-like-commands
+      - sdks-only-in-clients
+      - endpoints-reach-use-cases
+      - platform-config-is-a-leaf
+      - platform-seams-name-no-persistence
+      - one-handler-per-file
+  - name: "parts, 9"
+    plant:
+      - replace: crates/modules/todos/module/Cargo.toml
+        text: "[dependencies]\n"
+        with: |
+          [dependencies]
+          omni-unit-of-work.workspace = true
+      - replace: crates/modules/todos/infrastructure/Cargo.toml
+        text: "[dependencies]\n"
+        with: |
+          [dependencies]
+          url.workspace = true
+      - append: xtask/src/main.rs
+        text: |
+          // holds target-cfg-only-in-runtime: match target_os at xtask/src
+          #[cfg(target_os = "linux")]
+          fn zz_os() {}
+      - append: crates/modules/todos/domain/src/todo/root_ops.rs
+        text: |
+          // holds domain-no-panics: match panic!
+          fn zz_panic() { panic!(); }
+      - append: crates/modules/todos/infrastructure/src/repositories/todos/repository_live.rs
+        text: |
+          // holds module-code-no-panics: match unwrap_unchecked
+          fn zz_unwrap_unchecked(x: Zz) { x.unwrap_unchecked(); }
+          // holds sdks-only-in-clients: external url
+          use url::Zz as _;
+      - append: crates/modules/todos/application/src/queries/mod.rs
+        text: |
+          // holds a-tier-is-a-file: match sagas
+          mod sagas {}
+      - append: crates/modules/todos/application/src/commands/mod.rs
+        text: |
+          // holds a-tier-has-one-name: match sagas
+          use zz_probe as sagas;
+      - append: crates/modules/todos/module/src/module.rs
+        text: |
+          // holds bus-factories-at-composition-roots: symbols **::make_durable_unit_of_work
+          use omni_unit_of_work::make_durable_unit_of_work as _;
+      - replace: crates/app/Cargo.toml
+        text: |
+          [package]
+          name = "app"
+        with: |
+          [package]
+          name = "zz-app"
+          # holds crates/app/cargo: package
+      - write: crates/modules/todos/application/src/event_handlers/zz_probe/handler.rs
+        text: "pub fn zz_probe_handler() {}\n"
+      - append: crates/modules/todos/application/src/event_handlers/zz_probe/handler.rs
+        text: |
+          // holds event-handlers-like-commands: matchNot crates/modules/{module}/application/src/commands/*/command.rs
+          use crate::commands::create_todo::handler::create_todo_handler as _;
+      - append: crates/modules/todos/interface/src/http/create/endpoint.rs
+        text: |
+          // holds endpoints-reach-use-cases: matchNot crates/modules/{module}/domain/src/*/errors/**
+          use todos_domain::todo::root::TodoRoot as _;
+      - write: crates/modules/todos/application/src/commands/create_todo/handler.rs
+        text: |
+          // holds one-handler-per-file: tests at crates/modules/{module}/application/src/commands/{concept}/handler.rs
+          pub fn create_todo_handler() {}
+          #[cfg(test)]
+          pub fn zz_handler() {}
+    refused:
+      - target-cfg-only-in-runtime
+      - domain-no-panics
+      - module-code-no-panics
+      - a-tier-is-a-file
+      - a-tier-has-one-name
+      - bus-factories-at-composition-roots
+      - crates/app/cargo
+      - event-handlers-like-commands
+      - sdks-only-in-clients
+      - endpoints-reach-use-cases
+      - one-handler-per-file
+  - name: "parts, 10"
+    plant:
+      - replace: crates/modules/todos/infrastructure/Cargo.toml
+        text: "[dependencies]\n"
+        with: |
+          [dependencies]
+          url.workspace = true
+      - append: crates/client/Cargo.toml
+        text: |
+          # holds target-cfg-only-in-runtime: forbid target_env
+          [target.'cfg(target_env = "gnu")'.dependencies]
+      - append: crates/modules/todos/domain/src/todo/root_ops.rs
+        text: |
+          // holds domain-no-panics: match unreachable!
+          fn zz_unreachable() { unreachable!(); }
+      - append: crates/modules/todos/infrastructure/src/repositories/todos/repository_live.rs
+        text: |
+          // holds module-code-no-panics: match panic!
+          fn zz_panic() { panic!(); }
+          // holds sdks-only-in-clients: except crates/modules/*/infrastructure/src/clients/
+          use url::ZzOther as _;
+      - append: crates/modules/todos/application/src/queries/mod.rs
+        text: |
+          // holds a-tier-is-a-file: match policies
+          mod policies {}
+      - append: crates/modules/todos/application/src/commands/mod.rs
+        text: |
+          // holds a-tier-has-one-name: match policies
+          use zz_probe as policies;
+      - replace: crates/platform-worker/Cargo.toml
+        text: |
+          [package]
+          name = "platform-worker"
+        with: |
+          [package]
+          name = "zz-platform-worker"
+          # holds crates/platform-worker/cargo: package
+      - append: crates/modules/todos/interface/src/http/create/endpoint.rs
+        text: |
+          // holds endpoints-reach-use-cases: except crates/modules/*/interface/src/*/endpoint_groups.rs
+          use todos_domain::todo::root::TodoRoot as _;
+      - write: crates/modules/todos/application/src/commands/create_todo/handler.rs
+        text: |
+          // holds one-handler-per-file: min at crates/modules/{module}/application/src/commands/{concept}/handler.rs
+          pub fn zz() {}
+    refused:
+      - target-cfg-only-in-runtime
+      - domain-no-panics
+      - module-code-no-panics
+      - a-tier-is-a-file
+      - a-tier-has-one-name
+      - crates/platform-worker/cargo
+      - sdks-only-in-clients
+      - endpoints-reach-use-cases
+      - one-handler-per-file
+  - name: "parts, 11"
+    plant:
+      - replace: crates/modules/todos/interface/Cargo.toml
+        text: "[dependencies]\n"
+        with: |
+          [dependencies]
+          todos-infrastructure = { path = "../infrastructure" }
+      - append: crates/client/src/lib.rs
+        text: |
+          // holds target-cfg-only-in-runtime: match target_env at crates
+          #[cfg(target_env = "gnu")]
+          fn zz_env() {}
+      - append: crates/modules/todos/domain/src/todo/root_ops.rs
+        text: |
+          // holds domain-no-panics: match todo!
+          fn zz_todo() { todo!(); }
+      - append: crates/modules/todos/infrastructure/src/repositories/todos/repository_live.rs
+        text: |
+          // holds module-code-no-panics: match unreachable!
+          fn zz_unreachable() { unreachable!(); }
+      - append: crates/modules/todos/application/src/queries/mod.rs
+        text: |
+          // holds a-tier-is-a-file: match ports at crates/modules/{module}
+          mod ports {}
+      - append: crates/modules/todos/application/src/commands/mod.rs
+        text: |
+          // holds a-tier-has-one-name: match ports at crates/modules/{module}
+          use zz_probe as ports;
+      - replace: crates/platform-native/Cargo.toml
+        text: |
+          [package]
+          name = "platform-native"
+        with: |
+          [package]
+          name = "zz-platform-native"
+          # holds crates/platform-native/cargo: package
+      - write: crates/modules/todos/interface/src/http/zz_probe_util.rs
+        text: |
+          // holds interface-utils-are-leaves: match crates/modules/*/infrastructure/**
+          use todos_infrastructure::Zz as _;
+      - write: crates/modules/todos/application/src/commands/create_todo/handler.rs
+        text: |
+          // holds one-handler-per-file: max at crates/modules/{module}/application/src/commands/{concept}/handler.rs
+          pub fn create_todo_handler() {}
+          pub fn create_todo_handler() {}
+    refused:
+      - target-cfg-only-in-runtime
+      - domain-no-panics
+      - module-code-no-panics
+      - a-tier-is-a-file
+      - a-tier-has-one-name
+      - crates/platform-native/cargo
+      - interface-utils-are-leaves
+      - one-handler-per-file
+  - name: "parts, 12"
+    plant:
+      - append: xtask/src/main.rs
+        text: |
+          // holds target-cfg-only-in-runtime: match target_env at xtask/src
+          #[cfg(target_env = "gnu")]
+          fn zz_env() {}
+      - append: crates/modules/todos/domain/src/todo/root_ops.rs
+        text: |
+          // holds domain-no-panics: match unimplemented!
+          fn zz_unimplemented() { unimplemented!(); }
+      - append: crates/modules/todos/infrastructure/src/repositories/todos/repository_live.rs
+        text: |
+          // holds module-code-no-panics: match unimplemented!
+          fn zz_unimplemented() { unimplemented!(); }
+      - append: crates/modules/todos/application/src/queries/mod.rs
+        text: |
+          // holds a-tier-is-a-file: match repositories
+          mod repositories {}
+      - append: crates/modules/todos/application/src/commands/mod.rs
+        text: |
+          // holds a-tier-has-one-name: match repositories
+          use zz_probe as repositories;
+      - replace: crates/cli/Cargo.toml
+        text: |
+          [package]
+          name = "cli"
+        with: |
+          [package]
+          name = "zz-cli"
+          # holds crates/cli/cargo: package
+      - write: crates/modules/todos/interface/src/http/zz_probe_util.rs
+        text: |
+          // holds interface-utils-are-leaves: match crates/modules/{module}/domain/src/**
+          use todos_domain::todo::root::TodoRoot as _;
+      - write: crates/modules/todos/application/src/queries/list_todos/handler.rs
+        text: |
+          // holds one-handler-per-file: max at crates/modules/{module}/application/src/queries/{concept}/handler.rs
+          pub fn list_todos_handler() {}
+          pub fn list_todos_handler() {}
+    refused:
+      - target-cfg-only-in-runtime
+      - domain-no-panics
+      - module-code-no-panics
+      - a-tier-is-a-file
+      - a-tier-has-one-name
+      - crates/cli/cargo
+      - interface-utils-are-leaves
+      - one-handler-per-file
+  - name: "parts, 13"
+    plant:
+      - replace: crates/modules/todos/interface/Cargo.toml
+        text: "[dependencies]\n"
+        with: |
+          [dependencies]
+          database = { path = "../../../database" }
+      - append: crates/client/src/lib.rs
+        text: |
+          // holds target-cfg-only-in-runtime: tests at crates
+          #[cfg(test)]
+          mod zz_cfg {
+              #[cfg(target_os = "linux")]
+              fn f() {}
+          }
+      - append: crates/modules/todos/domain/src/todo/root_ops.rs
+        text: |
+          // holds domain-no-panics: match assert!
+          fn zz_assert() { assert!(true); }
+      - append: crates/modules/todos/infrastructure/src/repositories/todos/repository_live.rs
+        text: |
+          // holds module-code-no-panics: match assert!
+          fn zz_assert() { assert!(true); }
+      - append: crates/modules/todos/application/src/queries/mod.rs
+        text: |
+          // holds a-tier-is-a-file: match clients
+          mod clients {}
+      - append: crates/modules/todos/application/src/commands/mod.rs
+        text: |
+          // holds a-tier-has-one-name: match clients
+          use zz_probe as clients;
+      - replace: crates/mcp/Cargo.toml
+        text: |
+          [package]
+          name = "mcp"
+        with: |
+          [package]
+          name = "zz-mcp"
+          # holds crates/mcp/cargo: package
+      - write: crates/modules/todos/interface/src/http/zz_probe_util.rs
+        text: |
+          // holds interface-utils-are-leaves: match crates/database/**
+          use database::Zz as _;
+      - write: crates/modules/todos/application/src/event_handlers/zz_probe/handler.rs
+        text: |
+          // holds one-handler-per-file: tests at crates/modules/{module}/application/src/event_handlers/{concept}/handler.rs
+          pub fn zz_probe_handler() {}
+          #[cfg(test)]
+          pub fn zz_handler() {}
+    refused:
+      - target-cfg-only-in-runtime
+      - domain-no-panics
+      - module-code-no-panics
+      - a-tier-is-a-file
+      - a-tier-has-one-name
+      - crates/mcp/cargo
+      - interface-utils-are-leaves
+      - one-handler-per-file
+  - name: "parts, 14"
+    plant:
+      - append: xtask/src/main.rs
+        text: |
+          // holds target-cfg-only-in-runtime: tests at xtask/src
+          #[cfg(test)]
+          mod zz_cfg {
+              #[cfg(target_os = "linux")]
+              fn f() {}
+          }
+      - append: crates/modules/todos/domain/src/todo/root_ops.rs
+        text: |
+          // holds domain-no-panics: match assert_eq!
+          fn zz_assert_eq() { assert_eq!(1, 1); }
+      - append: crates/modules/todos/infrastructure/src/repositories/todos/repository_live.rs
+        text: |
+          // holds module-code-no-panics: match assert_eq!
+          fn zz_assert_eq() { assert_eq!(1, 1); }
+      - append: crates/modules/todos/application/src/queries/mod.rs
+        text: |
+          // holds a-tier-is-a-file: match client_live
+          mod client_live {}
+      - append: crates/modules/todos/application/src/commands/mod.rs
+        text: |
+          // holds a-tier-has-one-name: match client_live
+          use zz_probe as client_live;
+      - replace: crates/test-support/Cargo.toml
+        text: |
+          [package]
+          name = "test-support"
+        with: |
+          [package]
+          name = "zz-test-support"
+          # holds crates/test-support/cargo: package
+      - write: crates/modules/todos/interface/src/http/zz_probe_util.rs
+        text: |
+          // holds interface-utils-are-leaves: match crates/platform-infra/src/database/**
+          use platform_infra::database::Zz as _;
+      - write: crates/modules/todos/application/src/event_handlers/zz_probe/handler.rs
+        text: |
+          // holds one-handler-per-file: min at crates/modules/{module}/application/src/event_handlers/{concept}/handler.rs
+          pub fn zz() {}
+    refused:
+      - target-cfg-only-in-runtime
+      - domain-no-panics
+      - module-code-no-panics
+      - a-tier-is-a-file
+      - a-tier-has-one-name
+      - crates/test-support/cargo
+      - interface-utils-are-leaves
+      - one-handler-per-file
+  - name: "parts, 15"
+    plant:
+      - replace: crates/modules/todos/domain/Cargo.toml
+        text: "[dependencies]\n"
+        with: |
+          [dependencies]
+          sha2.workspace = true
+          # holds crates/modules/{module}/domain/cargo: only sha2
+      - replace: crates/modules/todos/application/Cargo.toml
+        text: "[dependencies]\n"
+        with: |
+          [dependencies]
+          base64.workspace = true
+          # holds crates/modules/{module}/application/cargo: only base64
+      - replace: crates/modules/todos/interface/Cargo.toml
+        text: "[dependencies]\n"
+        with: |
+          [dependencies]
+          base64.workspace = true
+          # holds crates/modules/{module}/interface/cargo: only base64
+      - replace: crates/modules/todos/infrastructure/Cargo.toml
+        text: "[dependencies]\n"
+        with: |
+          [dependencies]
+          base64.workspace = true
+          # holds crates/modules/{module}/infrastructure/cargo: only base64
+      - append: crates/app/src/lib.rs
+        text: |
+          // holds target-cfg-only-in-runtime: except crates/platform-worker/ at crates
+          #[cfg(target_os = "linux")]
+          fn zz() {}
+      - append: crates/modules/todos/domain/src/todo/root_ops.rs
+        text: |
+          // holds domain-no-panics: match assert_ne!
+          fn zz_assert_ne() { assert_ne!(1, 2); }
+      - append: crates/modules/todos/infrastructure/src/repositories/todos/repository_live.rs
+        text: |
+          // holds module-code-no-panics: match assert_ne!
+          fn zz_assert_ne() { assert_ne!(1, 2); }
+          // holds infrastructure-platform-infra-helpers: matchNot crates/platform-infra/src/database/mod.rs
+          use platform_infra::database::zz_other::Zz as _;
+      - append: crates/modules/todos/application/src/queries/mod.rs
+        text: |
+          // holds a-tier-is-a-file: match client_fake
+          mod client_fake {}
+      - append: crates/modules/todos/application/src/commands/mod.rs
+        text: |
+          // holds a-tier-has-one-name: match client_fake
+          use zz_probe as client_fake;
+      - { append: crates/platform-infra/src/database/mod.rs, text: "pub mod zz_other;\n" }
+      - { write: crates/platform-infra/src/database/zz_other.rs, text: "pub struct Zz;\n" }
+      - write: crates/modules/todos/interface/src/http/zz_probe_util.rs
+        text: |
+          // holds interface-utils-are-leaves: matchNot crates/modules/{module}/domain/src/*/id.rs
+          use todos_domain::todo::root::TodoRoot as _;
+      - write: crates/modules/todos/application/src/event_handlers/zz_probe/handler.rs
+        text: |
+          // holds one-handler-per-file: max at crates/modules/{module}/application/src/event_handlers/{concept}/handler.rs
+          pub fn zz_probe_handler() {}
+          pub fn zz_probe_handler() {}
+    refused:
+      - target-cfg-only-in-runtime
+      - domain-no-panics
+      - module-code-no-panics
+      - a-tier-is-a-file
+      - a-tier-has-one-name
+      - "crates/modules/{module}/domain/cargo"
+      - "crates/modules/{module}/application/cargo"
+      - "crates/modules/{module}/interface/cargo"
+      - "crates/modules/{module}/infrastructure/cargo"
+      - infrastructure-platform-infra-helpers
+      - interface-utils-are-leaves
+      - one-handler-per-file
+  - name: "parts, 16"
+    plant:
+      - replace: crates/modules/todos/infrastructure/Cargo.toml
+        text: "[dependencies]\n"
+        with: |
+          [dependencies]
+          http.workspace = true
+          # holds crates/modules/{module}/infrastructure/cargo: only http
+      - append: crates/modules/todos/domain/src/todo/root_ops.rs
+        text: |
+          // holds domain-no-panics: match dbg!
+          fn zz_dbg() { dbg!(1); }
+      - append: crates/modules/todos/infrastructure/src/repositories/todos/repository_live.rs
+        text: |
+          // holds module-code-no-panics: match dbg!
+          fn zz_dbg() { dbg!(1); }
+      - append: crates/modules/todos/application/src/queries/mod.rs
+        text: |
+          // holds a-tier-is-a-file: match acl
+          mod acl {}
+      - append: crates/modules/todos/application/src/commands/mod.rs
+        text: |
+          // holds a-tier-has-one-name: match acl
+          use zz_probe as acl;
+      - write: crates/modules/todos/interface/src/http/zz_probe_util.rs
+        text: |
+          // holds interface-utils-are-leaves: matchNot crates/modules/{module}/domain/src/*/errors.rs
+          use todos_domain::todo::root::TodoRoot as _;
+      - append: crates/app/Cargo.toml
+        text: |
+          # holds target-cfg-only-in-runtime: except crates/platform-worker
+          [target.'cfg(target_os = "linux")'.dependencies]
+    refused:
+      - domain-no-panics
+      - module-code-no-panics
+      - a-tier-is-a-file
+      - a-tier-has-one-name
+      - "crates/modules/{module}/infrastructure/cargo"
+      - interface-utils-are-leaves
+      - target-cfg-only-in-runtime
+  - name: "parts, 17"
+    plant:
+      - replace: crates/modules/todos/infrastructure/Cargo.toml
+        text: "[dependencies]\n"
+        with: |
+          [dependencies]
+          url.workspace = true
+          # holds crates/modules/{module}/infrastructure/cargo: only url
+      - append: crates/modules/todos/application/src/commands/create_todo/handler.rs
+        text: |
+          // holds module-code-no-panics: files application/src/**
+          fn zz_files(x: Option<u8>) { x.unwrap(); }
+      - append: crates/modules/todos/application/src/queries/mod.rs
+        text: |
+          // holds a-tier-is-a-file: match id
+          mod id {}
+      - append: crates/modules/todos/application/src/commands/mod.rs
+        text: |
+          // holds a-tier-has-one-name: match id
+          use zz_probe as id;
+      - { remove: crates/platform-infra/src/database/mod.rs }
+      - { write: crates/platform-infra/src/database.rs, text: "" }
+      - append: crates/modules/todos/infrastructure/src/repositories/todos/repository_live.rs
+        text: |
+          // holds infrastructure-platform-infra-helpers: match crates/platform-infra/src/database.rs
+          use platform_infra::database::Zz as _;
+    refused:
+      - module-code-no-panics
+      - a-tier-is-a-file
+      - a-tier-has-one-name
+      - "crates/modules/{module}/infrastructure/cargo"
+      - infrastructure-platform-infra-helpers
+  - name: "parts, 18"
+    plant:
+      - replace: crates/modules/todos/infrastructure/Cargo.toml
+        text: "[dependencies]\n"
+        with: |
+          [dependencies]
+          hmac.workspace = true
+          # holds crates/modules/{module}/infrastructure/cargo: only hmac
+      - append: crates/modules/todos/infrastructure/src/acl/mod.rs
+        text: |
+          // holds module-code-no-panics: files infrastructure/src/**
+          fn zz_files(x: Option<u8>) { x.unwrap(); }
+      - append: crates/modules/todos/application/src/queries/mod.rs
+        text: |
+          // holds a-tier-is-a-file: match errors
+          mod errors {}
+      - append: crates/modules/todos/application/src/commands/mod.rs
+        text: |
+          // holds a-tier-has-one-name: match errors
+          use zz_probe as errors;
+      - append: crates/modules/todos/infrastructure/src/repositories/todos/repository_live.rs
+        text: |
+          // holds infrastructure-platform-infra-helpers: match crates/platform-infra/src/database/mod.rs
+          use platform_infra::database::Zz as _;
+    refused:
+      - module-code-no-panics
+      - a-tier-is-a-file
+      - a-tier-has-one-name
+      - "crates/modules/{module}/infrastructure/cargo"
+      - infrastructure-platform-infra-helpers
+  - name: "parts, 19"
+    plant:
+      - replace: crates/modules/todos/infrastructure/Cargo.toml
+        text: "[dependencies]\n"
+        with: |
+          [dependencies]
+          subtle.workspace = true
+          # holds crates/modules/{module}/infrastructure/cargo: only subtle
+      - append: crates/modules/todos/interface/src/http/create/endpoint.rs
+        text: |
+          // holds module-code-no-panics: files interface/src/**
+          fn zz_files(x: Option<u8>) { x.unwrap(); }
+      - append: crates/modules/todos/application/src/queries/mod.rs
+        text: |
+          // holds a-tier-is-a-file: match events at crates/modules/{module}
+          mod events {}
+      - append: crates/modules/todos/application/src/commands/mod.rs
+        text: |
+          // holds a-tier-has-one-name: match events at crates/modules/{module}
+          use zz_probe as events;
+      - append: crates/modules/todos/infrastructure/src/repositories/todos/repository_live.rs
+        text: |
+          // holds infrastructure-platform-infra-helpers: matchNot crates/platform-infra/src/runtime.rs
+          use platform_infra::config::Zz as _;
+    refused:
+      - module-code-no-panics
+      - a-tier-is-a-file
+      - a-tier-has-one-name
+      - "crates/modules/{module}/infrastructure/cargo"
+      - infrastructure-platform-infra-helpers
+  - name: "parts, 20"
+    plant:
+      - replace: crates/modules/todos/infrastructure/Cargo.toml
+        text: "[dependencies]\n"
+        with: |
+          [dependencies]
+          sha2.workspace = true
+          # holds crates/modules/{module}/infrastructure/cargo: only sha2
+      - append: crates/modules/todos/application/src/queries/mod.rs
+        text: |
+          // holds a-tier-is-a-file: match endpoint_groups
+          mod endpoint_groups {}
+      - append: crates/modules/todos/application/src/commands/mod.rs
+        text: |
+          // holds a-tier-has-one-name: match endpoint_groups
+          use zz_probe as endpoint_groups;
+      - { append: crates/platform-infra/src/runtime/mod.rs, text: "pub mod zz_other;\n" }
+      - { write: crates/platform-infra/src/runtime/zz_other.rs, text: "pub struct Zz;\n" }
+      - append: crates/modules/todos/infrastructure/src/repositories/todos/repository_live.rs
+        text: |
+          // holds infrastructure-platform-infra-helpers: matchNot crates/platform-infra/src/runtime/mod.rs
+          use platform_infra::runtime::zz_other::Zz as _;
+    refused:
+      - a-tier-is-a-file
+      - a-tier-has-one-name
+      - "crates/modules/{module}/infrastructure/cargo"
+      - infrastructure-platform-infra-helpers
+  - name: "parts, 21"
+    plant:
+      - append: crates/modules/todos/application/src/queries/mod.rs
+        text: |
+          // holds a-tier-is-a-file: match platform
+          mod platform {}
+      - append: crates/modules/todos/application/src/commands/mod.rs
+        text: |
+          // holds a-tier-has-one-name: match platform
+          use zz_probe as platform;
+      - { remove: crates/platform-infra/src/runtime/mod.rs }
+      - { write: crates/platform-infra/src/runtime.rs, text: "" }
+      - append: crates/modules/todos/infrastructure/src/repositories/todos/repository_live.rs
+        text: |
+          // holds infrastructure-platform-infra-helpers: match crates/platform-infra/src/runtime.rs
+          use platform_infra::runtime::Zz as _;
+    refused: [a-tier-is-a-file, a-tier-has-one-name, infrastructure-platform-infra-helpers]
+  - name: "parts, 22"
+    plant:
+      - append: crates/modules/todos/application/src/queries/mod.rs
+        text: |
+          // holds a-tier-is-a-file: match handler
+          mod handler {}
+      - append: crates/modules/todos/application/src/commands/mod.rs
+        text: |
+          // holds a-tier-has-one-name: match handler
+          use zz_probe as handler;
+      - append: crates/modules/todos/infrastructure/src/repositories/todos/repository_live.rs
+        text: |
+          // holds infrastructure-platform-infra-helpers: match crates/platform-infra/src/runtime/mod.rs
+          use platform_infra::runtime::Zz as _;
+    refused: [a-tier-is-a-file, a-tier-has-one-name, infrastructure-platform-infra-helpers]
+  - name: "parts, 23"
+    plant:
+      - append: crates/modules/todos/application/src/queries/mod.rs
+        text: |
+          // holds a-tier-is-a-file: match endpoint
+          mod endpoint {}
+      - append: crates/modules/todos/application/src/commands/mod.rs
+        text: |
+          // holds a-tier-has-one-name: match endpoint
+          use zz_probe as endpoint;
+    refused: [a-tier-is-a-file, a-tier-has-one-name]
+  - name: "parts, 24"
+    plant:
+      - append: crates/modules/todos/application/src/queries/mod.rs
+        text: |
+          // holds a-tier-is-a-file: match *_repository
+          mod zz_repository {}
+      - append: crates/modules/todos/application/src/commands/mod.rs
+        text: |
+          // holds a-tier-has-one-name: match *_repository
+          use zz_probe as zz_repository;
+    refused: [a-tier-is-a-file, a-tier-has-one-name]
+  - name: "parts, 25"
+    plant:
+      - append: crates/modules/todos/application/src/queries/mod.rs
+        text: |
+          // holds a-tier-is-a-file: match *_client
+          mod zz_client {}
+      - append: crates/modules/todos/application/src/commands/mod.rs
+        text: |
+          // holds a-tier-has-one-name: match *_client
+          use zz_probe as zz_client;
+    refused: [a-tier-is-a-file, a-tier-has-one-name]
+  - name: "parts, 26"
+    plant:
+      - append: crates/modules/todos/application/src/queries/mod.rs
+        text: |
+          // holds a-tier-is-a-file: match *_acl
+          mod zz_acl {}
+      - append: crates/modules/todos/application/src/commands/mod.rs
+        text: |
+          // holds a-tier-has-one-name: match *_acl
+          use zz_probe as zz_acl;
+    refused: [a-tier-is-a-file, a-tier-has-one-name]
+  - name: "parts, 27"
+    plant:
+      - append: crates/modules/todos/application/src/queries/mod.rs
+        text: |
+          // holds a-tier-is-a-file: match *_util
+          mod zz_util {}
+      - append: crates/modules/todos/application/src/commands/mod.rs
+        text: |
+          // holds a-tier-has-one-name: match *_util
+          use zz_probe as zz_util;
+    refused: [a-tier-is-a-file, a-tier-has-one-name]
+  - name: "parts, 28"
+    plant:
+      - append: crates/modules/todos/application/src/queries/mod.rs
+        text: |
+          // holds a-tier-is-a-file: match http at crates/modules/{module}
+          mod http {}
+      - append: crates/modules/todos/application/src/commands/mod.rs
+        text: |
+          // holds a-tier-has-one-name: match http at crates/modules/{module}
+          use zz_probe as http;
+    refused: [a-tier-is-a-file, a-tier-has-one-name]
+  - name: "parts, 29"
+    plant:
+      - append: crates/modules/todos/application/src/queries/mod.rs
+        text: |
+          // holds a-tier-is-a-file: match cli
+          mod cli {}
+      - append: crates/modules/todos/application/src/commands/mod.rs
+        text: |
+          // holds a-tier-has-one-name: match cli
+          use zz_probe as cli;
+    refused: [a-tier-is-a-file, a-tier-has-one-name]
+  - name: "parts, 30"
+    plant:
+      - append: crates/kernel/src/ports/mod.rs
+        text: |
+          // holds a-tier-is-a-file: match ddd
+          mod ddd {}
+      - append: crates/kernel/src/ddd/mod.rs
+        text: |
+          // holds a-tier-has-one-name: match ddd
+          use zz_probe as ddd;
+    refused: [a-tier-is-a-file, a-tier-has-one-name]
+  - name: "parts, 31"
+    plant:
+      - append: crates/kernel/src/ports/mod.rs
+        text: |
+          // holds a-tier-is-a-file: match ids
+          mod ids {}
+      - append: crates/kernel/src/ddd/mod.rs
+        text: |
+          // holds a-tier-has-one-name: match ids
+          use zz_probe as ids;
+    refused: [a-tier-is-a-file, a-tier-has-one-name]
+  - name: "parts, 32"
+    plant:
+      - append: crates/kernel/src/ports/mod.rs
+        text: |
+          // holds a-tier-is-a-file: match ports at crates/kernel
+          mod ports {}
+      - append: crates/kernel/src/ddd/mod.rs
+        text: |
+          // holds a-tier-has-one-name: match ports at crates/kernel
+          use zz_probe as ports;
+    refused: [a-tier-is-a-file, a-tier-has-one-name]
+  - name: "parts, 33"
+    plant:
+      - append: crates/kernel/src/ports/mod.rs
+        text: |
+          // holds a-tier-is-a-file: match testing
+          mod testing {}
+      - append: crates/kernel/src/ddd/mod.rs
+        text: |
+          // holds a-tier-has-one-name: match testing
+          use zz_probe as testing;
+    refused: [a-tier-is-a-file, a-tier-has-one-name]
+  - name: "parts, 34"
+    plant:
+      - append: crates/platform-infra/src/http/mod.rs
+        text: |
+          // holds a-tier-is-a-file: match auth
+          mod auth {}
+      - append: crates/platform-infra/src/runtime/mod.rs
+        text: |
+          // holds a-tier-has-one-name: match auth
+          use zz_probe as auth;
+    refused: [a-tier-is-a-file, a-tier-has-one-name]
+  - name: "parts, 35"
+    plant:
+      - append: crates/platform-infra/src/http/mod.rs
+        text: |
+          // holds a-tier-is-a-file: match config
+          mod config {}
+      - append: crates/platform-infra/src/runtime/mod.rs
+        text: |
+          // holds a-tier-has-one-name: match config
+          use zz_probe as config;
+    refused: [a-tier-is-a-file, a-tier-has-one-name]
+  - name: "parts, 36"
+    plant:
+      - append: crates/platform-infra/src/http/mod.rs
+        text: |
+          // holds a-tier-is-a-file: match cqrs_runtime
+          mod cqrs_runtime {}
+      - append: crates/platform-infra/src/runtime/mod.rs
+        text: |
+          // holds a-tier-has-one-name: match cqrs_runtime
+          use zz_probe as cqrs_runtime;
+    refused: [a-tier-is-a-file, a-tier-has-one-name]
+  - name: "parts, 37"
+    plant:
+      - append: crates/platform-infra/src/http/mod.rs
+        text: |
+          // holds a-tier-is-a-file: match daily_capped_mailer
+          mod daily_capped_mailer {}
+      - append: crates/platform-infra/src/runtime/mod.rs
+        text: |
+          // holds a-tier-has-one-name: match daily_capped_mailer
+          use zz_probe as daily_capped_mailer;
+    refused: [a-tier-is-a-file, a-tier-has-one-name]
+  - name: "parts, 38"
+    plant:
+      - append: crates/platform-infra/src/http/mod.rs
+        text: |
+          // holds a-tier-is-a-file: match database
+          mod database {}
+      - append: crates/platform-infra/src/runtime/mod.rs
+        text: |
+          // holds a-tier-has-one-name: match database
+          use zz_probe as database;
+    refused: [a-tier-is-a-file, a-tier-has-one-name]
+  - name: "parts, 39"
+    plant:
+      - append: crates/platform-infra/src/http/mod.rs
+        text: |
+          // holds a-tier-is-a-file: match email
+          mod email {}
+      - append: crates/platform-infra/src/runtime/mod.rs
+        text: |
+          // holds a-tier-has-one-name: match email
+          use zz_probe as email;
+    refused: [a-tier-is-a-file, a-tier-has-one-name]
+  - name: "parts, 40"
+    plant:
+      - append: crates/platform-infra/src/http/mod.rs
+        text: |
+          // holds a-tier-is-a-file: match events at crates/platform-infra
+          mod events {}
+      - append: crates/platform-infra/src/runtime/mod.rs
+        text: |
+          // holds a-tier-has-one-name: match events at crates/platform-infra
+          use zz_probe as events;
+    refused: [a-tier-is-a-file, a-tier-has-one-name]
+  - name: "parts, 41"
+    plant:
+      - append: crates/platform-infra/src/http/mod.rs
+        text: |
+          // holds a-tier-is-a-file: match http at crates/platform-infra
+          mod http {}
+      - append: crates/platform-infra/src/runtime/mod.rs
+        text: |
+          // holds a-tier-has-one-name: match http at crates/platform-infra
+          use zz_probe as http;
+    refused: [a-tier-is-a-file, a-tier-has-one-name]
+  - name: "parts, 42"
+    plant:
+      - append: crates/platform-infra/src/http/mod.rs
+        text: |
+          // holds a-tier-is-a-file: match observability
+          mod observability {}
+      - append: crates/platform-infra/src/runtime/mod.rs
+        text: |
+          // holds a-tier-has-one-name: match observability
+          use zz_probe as observability;
+    refused: [a-tier-is-a-file, a-tier-has-one-name]
+  - name: "parts, 43"
+    plant:
+      - append: crates/platform-infra/src/http/mod.rs
+        text: |
+          // holds a-tier-is-a-file: match runtime
+          mod runtime {}
+      - append: crates/platform-infra/src/runtime/mod.rs
+        text: |
+          // holds a-tier-has-one-name: match runtime
+          use zz_probe as runtime;
+    refused: [a-tier-is-a-file, a-tier-has-one-name]
+  - name: "parts, 44"
+    plant:
+      - append: crates/platform-infra/src/http/mod.rs
+        text: |
+          // holds a-tier-is-a-file: match *_live
+          mod zz_live {}
+      - append: crates/modules/todos/domain/src/lib.rs
+        text: |
+          // holds a-tier-has-one-name: files */src/lib.rs
+          use zz_in_lib as commands;
+    refused: [a-tier-is-a-file, a-tier-has-one-name]
+  - name: "parts, 45"
+    plant:
+      - append: crates/modules/todos/domain/src/todo/mod.rs
+        text: |
+          // holds a-tier-has-one-name: files */src/**/mod.rs
+          use zz_in_mod as commands;
+      - { append: crates/platform-infra/src/http/mod.rs, text: "pub mod zz_live {}\n" }
+      - append: crates/modules/todos/module/src/module.rs
+        text: |
+          // holds lives-only-at-composition-roots: symbols **::*_live
+          use platform_infra::http::zz_live as _;
+    refused: [a-tier-has-one-name, lives-only-at-composition-roots]
+  - name: "parts, 46"
+    plant:
+      - append: crates/modules/todos/domain/src/todo/mod.rs
+        text: |
+          // holds a-tier-has-one-name: items use at crates/modules/{module}
+          pub use zz_use as commands;
+    refused: [a-tier-has-one-name]
+  - name: "parts, 47"
+    plant:
+      - append: crates/modules/todos/domain/src/todo/mod.rs
+        text: |
+          // holds a-tier-has-one-name: items externCrate at crates/modules/{module}
+          extern crate zz as commands;
+    refused: [a-tier-has-one-name]
+  - name: "parts, 48"
+    plant:
+      - append: crates/modules/todos/domain/src/todo/errors.rs
+        text: |
+          // holds a-tier-has-one-name: visibility public at crates/modules/{module}
+          pub use zz_public as commands;
+    refused: [a-tier-has-one-name]
+  - name: "parts, 49"
+    plant:
+      - append: crates/modules/todos/domain/src/todo/errors.rs
+        text: |
+          // holds a-tier-has-one-name: visibility restricted at crates/modules/{module}
+          pub(crate) use zz_restricted as commands;
+    refused: [a-tier-has-one-name]
+  - name: "parts, 50"
+    plant:
+      - append: crates/kernel/src/lib.rs
+        text: |
+          // holds a-tier-has-one-name: files src/lib.rs at crates/kernel
+          use zz_in_lib as testing;
+    refused: [a-tier-has-one-name]
+  - name: "parts, 51"
+    plant:
+      - append: crates/kernel/src/ports/mod.rs
+        text: |
+          // holds a-tier-has-one-name: files src/**/mod.rs at crates/kernel
+          use zz_in_mod as testing;
+    refused: [a-tier-has-one-name]
+  - name: "parts, 52"
+    plant:
+      - append: crates/kernel/src/ports/mod.rs
+        text: |
+          // holds a-tier-has-one-name: items use at crates/kernel
+          pub use zz_use as testing;
+    refused: [a-tier-has-one-name]
+  - name: "parts, 53"
+    plant:
+      - append: crates/kernel/src/ports/mod.rs
+        text: |
+          // holds a-tier-has-one-name: items externCrate at crates/kernel
+          extern crate zz as testing;
+    refused: [a-tier-has-one-name]
+  - name: "parts, 54"
+    plant:
+      - append: crates/kernel/src/ddd/ids.rs
+        text: |
+          // holds a-tier-has-one-name: visibility public at crates/kernel
+          pub use zz_public as testing;
+    refused: [a-tier-has-one-name]
+  - name: "parts, 55"
+    plant:
+      - append: crates/kernel/src/ddd/ids.rs
+        text: |
+          // holds a-tier-has-one-name: visibility restricted at crates/kernel
+          pub(crate) use zz_restricted as testing;
+    refused: [a-tier-has-one-name]
+  - name: "parts, 56"
+    plant:
+      - append: crates/platform-infra/src/lib.rs
+        text: |
+          // holds a-tier-has-one-name: files src/lib.rs at crates/platform-infra
+          use zz_in_lib as config;
+    refused: [a-tier-has-one-name]
+  - name: "parts, 57"
+    plant:
+      - append: crates/platform-infra/src/auth/mod.rs
+        text: |
+          // holds a-tier-has-one-name: files src/**/mod.rs at crates/platform-infra
+          use zz_in_mod as config;
+    refused: [a-tier-has-one-name]
+  - name: "parts, 58"
+    plant:
+      - append: crates/platform-infra/src/auth/mod.rs
+        text: |
+          // holds a-tier-has-one-name: items use at crates/platform-infra
+          pub use zz_use as config;
+    refused: [a-tier-has-one-name]
+  - name: "parts, 59"
+    plant:
+      - append: crates/platform-infra/src/auth/mod.rs
+        text: |
+          // holds a-tier-has-one-name: items externCrate at crates/platform-infra
+          extern crate zz as config;
+    refused: [a-tier-has-one-name]
+  - name: "parts, 60"
+    plant:
+      - append: crates/platform-infra/src/cqrs_runtime.rs
+        text: |
+          // holds a-tier-has-one-name: visibility public at crates/platform-infra
+          pub use zz_public as config;
+    refused: [a-tier-has-one-name]
+  - name: "parts, 61"
+    plant:
+      - append: crates/platform-infra/src/cqrs_runtime.rs
+        text: |
+          // holds a-tier-has-one-name: visibility restricted at crates/platform-infra
+          pub(crate) use zz_restricted as config;
+    refused: [a-tier-has-one-name]
+  - name: "parts, 62"
+    plant:
+      - write: crates/modules/todos/domain/src/zz/root.rs
+        text: |
+          // holds root-named-for-subdomain: items struct
+          pub struct ZzRoot;
+    allowed: [root-named-for-subdomain]
+  - name: "parts, 63"
+    plant:
+      - write: crates/modules/todos/domain/src/zz/root.rs
+        text: |
+          // holds root-named-for-subdomain: items enum
+          pub enum ZzRoot {}
+    allowed: [root-named-for-subdomain]
+  - name: "parts, 64"
+    plant:
+      - write: crates/modules/todos/domain/src/zz/root.rs
+        text: |
+          // holds root-named-for-subdomain: items type
+          pub type ZzRoot = u8;
+    allowed: [root-named-for-subdomain]
+  - name: "parts, 65"
+    plant:
+      - write: crates/modules/todos/domain/src/zz/root.rs
+        text: |
+          // holds root-named-for-subdomain: tests
+          #[cfg(test)]
+          pub struct ZzRoot;
+    allowed: [root-named-for-subdomain]

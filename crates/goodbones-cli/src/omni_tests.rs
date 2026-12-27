@@ -10,19 +10,20 @@ use serde_json::Value;
 
 use crate::tests::invoke;
 
-const FIXTURE: &str = concat!(
+pub(crate) const FIXTURE: &str = concat!(
     env!("CARGO_MANIFEST_DIR"),
     "/../goodbones-rust/tests/fixtures/omni"
 );
-const POLICY: &str = include_str!("../../goodbones-rust/tests/fixtures/omni/architecture.yaml");
+pub(crate) const POLICY: &str =
+    include_str!("../../goodbones-rust/tests/fixtures/omni/architecture.yaml");
 /// Every rule of omni's with the one here that states it, and every case.
 const CASES: &str = include_str!("../tests/fixtures/omni-cases.yaml");
 
 /// So that a case dropped from one of the files that are not omni's is seen.
-const DIFFERENCES: usize = 39;
-const ENGINE: usize = 262;
+const DIFFERENCES: usize = 46;
+const ENGINE: usize = 296;
 
-fn yaml(text: &str) -> Value {
+pub(crate) fn yaml(text: &str) -> Value {
     parse_yaml(text).unwrap().value.to_serde()
 }
 
@@ -45,7 +46,7 @@ fn the_workspace_as_it_stands_is_allowed() {
 }
 
 /// The verdicts `test` gives for a file, once every one of them holds.
-fn held(file: &str) -> Vec<Value> {
+pub(crate) fn held(file: &str) -> Vec<Value> {
     let (_, read) = printed(&["test", file, "--json"]);
     let rows = read["expectations"].as_array().unwrap();
     let wrong: Vec<_> = rows.iter().filter(|one| one["holds"] == false).collect();
@@ -143,6 +144,15 @@ fn every_rule_and_case_of_omnis_is_stated() {
         ["rules", "cases", "real"].map(|list| of(list).len()),
         [139, 41, 42]
     );
+    // Their verdicts too: a case may lose one of its rules here and in the file at once.
+    let verdicts = |list: &str| -> usize {
+        let words = |case: &Value| {
+            let of = |word: &str| case[word].as_array().map_or(0, Vec::len);
+            of("refused") + of("allowed")
+        };
+        cases[list].as_object().unwrap().values().map(words).sum()
+    };
+    assert_eq!([verdicts("cases"), verdicts("real")], [45, 45]);
     let elsewhere = of("cases").into_iter().chain(of("real"));
     let elsewhere: Vec<String> = elsewhere
         .filter(|(_, case)| case["elsewhere"].is_string())

@@ -280,8 +280,8 @@ fn odd_class(glob: &str) -> Option<String> {
     tokens(glob).into_iter().find_map(|one| match one {
         Token::Class(class) => {
             let inside = class.get(1..).unwrap_or_default();
-            let odd = ["[", "\\", "&&", "--", "~~"];
-            odd.iter().any(|one| inside.contains(one)).then_some(class)
+            let is_odd = inside == "^]" || inside.contains('\\') || inside.contains("--");
+            is_odd.then_some(class)
         }
         Token::Literal(_)
         | Token::Capture(..)
@@ -302,7 +302,7 @@ fn no_such_name(spec: &MembersSpec, template: &str, name: &[Part]) -> Option<Str
         globs.iter().flat_map(Globs::list).find_map(|glob| {
             if let Some(class) = odd_class(&glob) {
                 return Some(format!(
-                    "states \"{glob}\" in `{field}`, and beside an `extract` a class may hold no `[` or `\\`, and none of `&&`, `--` and `~~`: `{class}`. List the characters."
+                    "states \"{glob}\" in `{field}`, and beside an `extract` a class lists characters and ranges, with no `\\`, no `--`, and more in it than a `^`, which `{class}` is not. Write `?` for a character that it cannot say."
                 ));
             }
             if may_be(name, &glob) {
@@ -423,7 +423,9 @@ mod tests {
                 "\"@Secret*\" in `match`",
             ),
             (json!({ "matchNot": ["*", "?a"] }), "\"?a\" in `matchNot`"),
-            (json!({ "allow": "@[\\d]" }), "a class may hold no `[`"),
+            (json!({ "allow": "@[\\d]" }), "which `[\\d]` is not"),
+            (json!({ "allow": "@[^]0-?" }), "which `[^]` is not"),
+            (json!({ "allow": ["@A", "@[+--]"] }), "which `[+--]` is not"),
         ] {
             let said = refusal(&patch);
             assert!(said.contains(says), "{patch}: {said}");
@@ -460,6 +462,6 @@ mod tests {
             let parts = parts_of(template).unwrap();
             assert_eq!(may_be(&parts, glob), expected, "{template} {glob}");
         }
-        assert!(lowered(&json!({ "allow": ["*", "{x}", "@[AB]"] })).is_ok());
+        assert!(lowered(&json!({ "allow": ["*", "{x}", "@[AB]", "@A[[]*", "@[&&~~]"] })).is_ok());
     }
 }

@@ -1,13 +1,15 @@
-# Where goodbones and omni-template's own `cargo xtask arch` give different answers, held as goodbones
-# answers. `accepted` is what the maintainer accepted on 2026-12-26
-# (https://github.com/dataquail/goodbones/issues/346#issuecomment-8100821636), and `undecided` is what
-# waits for a decision (https://github.com/dataquail/goodbones/issues/346#issuecomment-8101203958).
+# Where goodbones and omni-template's own `cargo xtask arch` give different answers, held as
+# goodbones answers. `accepted` is what the maintainer accepted on 2026-12-26
+# (https://github.com/dataquail/goodbones/issues/346#issuecomment-8100821636), and `undecided` is
+# what waits for a decision
+# (https://github.com/dataquail/goodbones/issues/346#issuecomment-8101203958).
 #
 # Not planted here, for a plant is a text at a path that goodbones reads:
 # - accepted: an empty folder, a file that .gitignore names in a closed folder, and a path to a crate that
 #   is not a dependency, which `test` says proves nothing.
 # - undecided: a file in a folder that goodbones never enters (`build`, `dist`, ..), one that is not
 #   UTF-8, one that does not parse, a submodule's `.git`, and links and sources that cannot be read.
+#   Nor a folder with a bad name and no Rust source in it, of which `test` says that no rule reads it.
 roots: [crates, xtask]
 plants:
   - name: "accepted - target_arch as an ordinary name"
@@ -262,3 +264,52 @@ plants:
       - write: crates/modules/todos/interface/src/http/create_todo/endpoint.rs
         text: "use todos_domain::zz::id::ZzId;\n"
     refused: [endpoints-reach-use-cases]
+  - name: "undecided - a tier by another name that nothing uses"
+    plant:
+      - write: crates/modules/todos/application/src/lib.rs
+        text: |
+          pub mod inner {
+              pub struct Zz;
+              pub fn a() {}
+          }
+          pub use inner as commands;
+    refused: [a-tier-has-one-name]
+  - name: "undecided - a tier re-exported under its own name"
+    plant:
+      - { append: crates/modules/todos/module/src/lib.rs, text: "pub use todos_domain::ports;\n" }
+    refused: [a-tier-has-one-name]
+  - name: "undecided - ops by another name in an inline module"
+    plant:
+      - append: crates/modules/todos/domain/src/todo/id.rs
+        text: |
+          pub mod inner {
+              pub struct Zz;
+              pub fn a() {}
+          }
+          pub mod zz {
+              pub use super::inner as zz_entity_ops;
+          }
+      - append: crates/modules/todos/infrastructure/src/repositories/todos/repository_live.rs
+        text: "use todos_domain::todo::id::zz::zz_entity_ops::a as _;\n"
+    allowed: [constituent-ops-are-domain-private]
+  - name: "undecided - super from an inline module"
+    plant:
+      - append: crates/modules/todos/domain/src/todo/id.rs
+        text: |
+          pub mod zz {
+              use super::super::root_ops as _;
+          }
+    allowed: [subdomain-isolation]
+  - name: "undecided - a workspace that Cargo refuses"
+    plant:
+      - append: crates/modules/todos/domain/Cargo.toml
+        text: "\n[features]\nzz = [\"dep:nope\"]\n"
+    allowed: ["crates/modules/{module}/domain/cargo"]
+  - name: "undecided - a stray util, named by the layout alone"
+    plant:
+      - { write: crates/modules/todos/interface/src/events/zz_util.rs, text: "" }
+    refused: ["crates/modules/{module}/interface/src/events/layout"]
+  - name: "undecided - stray root ops, named by the layout alone"
+    plant:
+      - { write: crates/modules/todos/domain/src/ports/root_ops.rs, text: "" }
+    refused: ["crates/modules/{module}/domain/src/ports/layout"]

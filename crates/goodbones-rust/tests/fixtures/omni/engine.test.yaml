@@ -3,6 +3,417 @@
 # (differences.test.yaml).
 roots: [crates, xtask]
 plants:
+  # A tier by the name of another module, which the rules over its files would not see.
+  - name: "not omni's - commands is another module in application, and used by: query, policy, event handler"
+    plant:
+      - write: crates/modules/todos/application/src/lib.rs
+        text: |
+          pub mod inner {
+              pub struct Zz;
+              pub fn a() {}
+          }
+          pub use inner as commands;
+      - append: crates/modules/todos/application/src/queries/list_todos/handler.rs
+        text: "use crate::commands::Zz as _;\n"
+      - append: crates/modules/todos/application/src/policies/policies.rs
+        text: "use crate::commands::Zz as _;\n"
+      - write: crates/modules/todos/application/src/event_handlers/zz/handler.rs
+        text: "use crate::commands::Zz as _;\n"
+    refused: [a-tier-has-one-name]
+  - name: "not omni's - queries is another module in application, and used by: event handler, command"
+    plant:
+      - write: crates/modules/todos/application/src/lib.rs
+        text: |
+          pub mod inner {
+              pub struct Zz;
+              pub fn a() {}
+          }
+          pub use inner as queries;
+      - write: crates/modules/todos/application/src/event_handlers/zz/handler.rs
+        text: "use crate::queries::Zz as _;\n"
+      - append: crates/modules/todos/application/src/commands/create_todo/handler.rs
+        text: "use crate::queries::Zz as _;\n"
+    refused: [a-tier-has-one-name]
+  - name: "not omni's - event_handlers is another module in application, and used by: query, policy, command"
+    plant:
+      - write: crates/modules/todos/application/src/lib.rs
+        text: |
+          pub mod inner {
+              pub struct Zz;
+              pub fn a() {}
+          }
+          pub use inner as event_handlers;
+      - append: crates/modules/todos/application/src/queries/list_todos/handler.rs
+        text: "use crate::event_handlers::Zz as _;\n"
+      - append: crates/modules/todos/application/src/policies/policies.rs
+        text: "use crate::event_handlers::Zz as _;\n"
+      - append: crates/modules/todos/application/src/commands/create_todo/handler.rs
+        text: "use crate::event_handlers::Zz as _;\n"
+    refused: [a-tier-has-one-name]
+  - name: "not omni's - sagas is another module in application, and used by: query, policy, event handler, command"
+    plant:
+      - write: crates/modules/todos/application/src/lib.rs
+        text: |
+          pub mod inner {
+              pub struct Zz;
+              pub fn a() {}
+          }
+          pub use inner as sagas;
+      - append: crates/modules/todos/application/src/queries/list_todos/handler.rs
+        text: "use crate::sagas::Zz as _;\n"
+      - append: crates/modules/todos/application/src/policies/policies.rs
+        text: "use crate::sagas::Zz as _;\n"
+      - write: crates/modules/todos/application/src/event_handlers/zz/handler.rs
+        text: "use crate::sagas::Zz as _;\n"
+      - append: crates/modules/todos/application/src/commands/create_todo/handler.rs
+        text: "use crate::sagas::Zz as _;\n"
+    refused: [a-tier-has-one-name]
+  - name: "not omni's - policies is another module in application, and used by: query, event handler, command"
+    plant:
+      - write: crates/modules/todos/application/src/lib.rs
+        text: |
+          pub mod inner {
+              pub struct Zz;
+              pub fn a() {}
+          }
+          pub use inner as policies;
+      - append: crates/modules/todos/application/src/queries/list_todos/handler.rs
+        text: "use crate::policies::Zz as _;\n"
+      - write: crates/modules/todos/application/src/event_handlers/zz/handler.rs
+        text: "use crate::policies::Zz as _;\n"
+      - append: crates/modules/todos/application/src/commands/create_todo/handler.rs
+        text: "use crate::policies::Zz as _;\n"
+    refused: [a-tier-has-one-name]
+  - name: "not omni's - repositories is another module in infrastructure, and used by: ACL, client"
+    plant:
+      - write: crates/modules/todos/infrastructure/src/lib.rs
+        text: |
+          pub mod inner {
+              pub struct Zz;
+              pub fn a() {}
+          }
+          pub use inner as repositories;
+      - write: crates/modules/todos/infrastructure/src/acl/zz/acl_live.rs
+        text: "use crate::repositories::Zz as _;\n"
+      - write: crates/modules/todos/infrastructure/src/clients/zz/client_live.rs
+        text: "use crate::repositories::Zz as _;\n"
+    refused: [a-tier-has-one-name]
+  - name: "not omni's - clients is another module in infrastructure, and used by: repository, ACL"
+    plant:
+      - write: crates/modules/todos/infrastructure/src/lib.rs
+        text: |
+          pub mod inner {
+              pub struct Zz;
+              pub fn a() {}
+          }
+          pub use inner as clients;
+      - append: crates/modules/todos/infrastructure/src/repositories/todos/repository_live.rs
+        text: "use crate::clients::Zz as _;\n"
+      - write: crates/modules/todos/infrastructure/src/acl/zz/acl_live.rs
+        text: "use crate::clients::Zz as _;\n"
+    refused: [a-tier-has-one-name]
+  - name: "not omni's - acl is another module in infrastructure, and used by: repository, client"
+    plant:
+      - write: crates/modules/todos/infrastructure/src/lib.rs
+        text: |
+          pub mod inner {
+              pub struct Zz;
+              pub fn a() {}
+          }
+          pub use inner as acl;
+      - append: crates/modules/todos/infrastructure/src/repositories/todos/repository_live.rs
+        text: "use crate::acl::Zz as _;\n"
+      - write: crates/modules/todos/infrastructure/src/clients/zz/client_live.rs
+        text: "use crate::acl::Zz as _;\n"
+    refused: [a-tier-has-one-name]
+  - name: "not omni's - repositories is another module in domain/ports, and used by: client"
+    plant:
+      - write: crates/modules/todos/domain/src/ports/mod.rs
+        text: |
+          pub mod inner {
+              pub struct Zz;
+              pub fn a() {}
+          }
+          pub use inner as repositories;
+      - write: crates/modules/todos/infrastructure/src/clients/zz/client_live.rs
+        text: "use todos_domain::ports::repositories::Zz as _;\n"
+    refused: [a-tier-has-one-name]
+  - name: "not omni's - ports is another module in domain, and used by: client"
+    plant:
+      - write: crates/modules/todos/domain/src/lib.rs
+        text: |
+          pub mod inner {
+              pub struct Zz;
+              pub fn a() {}
+          }
+          pub use inner as ports;
+      - write: crates/modules/todos/infrastructure/src/clients/zz/client_live.rs
+        text: "use todos_domain::ports::repositories::Zz as _;\n"
+    refused: [a-tier-has-one-name]
+  - name: "not omni's - platform is another module in role's module, and used by: module.rs"
+    plant:
+      - write: crates/modules/role/module/src/lib.rs
+        text: |
+          pub mod inner {
+              pub struct Zz;
+              pub fn a() {}
+          }
+          pub use inner as platform;
+      - append: crates/modules/todos/module/src/module.rs
+        text: "use role_module::platform::Zz as _;\n"
+    refused: [a-tier-has-one-name]
+  - name: "not omni's - database is another module in platform-infra, and used by: endpoint, util, endpoint group, client, seam"
+    plant:
+      - write: crates/platform-infra/src/lib.rs
+        text: |
+          pub mod inner {
+              pub struct Zz;
+              pub fn a() {}
+          }
+          pub use inner as database;
+      - append: crates/modules/todos/interface/src/http/create/endpoint.rs
+        text: "use platform_infra::database::Zz as _;\n"
+      - write: crates/modules/todos/interface/src/http/zz_util.rs
+        text: "use platform_infra::database::Zz as _;\n"
+      - append: crates/modules/todos/interface/src/http/endpoint_groups.rs
+        text: "use platform_infra::database::Zz as _;\n"
+      - write: crates/modules/todos/infrastructure/src/clients/zz/client_live.rs
+        text: "use platform_infra::database::Zz as _;\n"
+      - append: crates/platform-infra/src/runtime/mod.rs
+        text: "use crate::database::Zz as _;\n"
+    refused: [a-tier-has-one-name]
+  - name: "not omni's - events is another module in platform-infra, and used by: endpoint, seam"
+    plant:
+      - write: crates/platform-infra/src/lib.rs
+        text: |
+          pub mod inner {
+              pub struct Zz;
+              pub fn a() {}
+          }
+          pub use inner as events;
+      - append: crates/modules/todos/interface/src/http/create/endpoint.rs
+        text: "use platform_infra::events::Zz as _;\n"
+      - { append: crates/platform-infra/src/runtime/mod.rs, text: "use crate::events::Zz as _;\n" }
+    refused: [a-tier-has-one-name]
+  - name: "not omni's - email is another module in platform-infra, and used by: endpoint, mail cap"
+    plant:
+      - write: crates/platform-infra/src/lib.rs
+        text: |
+          pub mod inner {
+              pub struct Zz;
+              pub fn a() {}
+          }
+          pub use inner as email;
+      - append: crates/modules/todos/interface/src/http/create/endpoint.rs
+        text: "use platform_infra::email::Zz as _;\n"
+      - append: crates/platform-infra/src/email/daily_capped_mailer.rs
+        text: "use crate::email::Zz as _;\n"
+    refused: [a-tier-has-one-name]
+  - name: "not omni's - cqrs_runtime is another module in platform-infra, and used by: endpoint"
+    plant:
+      - write: crates/platform-infra/src/lib.rs
+        text: |
+          pub mod inner {
+              pub struct Zz;
+              pub fn a() {}
+          }
+          pub use inner as cqrs_runtime;
+      - append: crates/modules/todos/interface/src/http/create/endpoint.rs
+        text: "use platform_infra::cqrs_runtime::Zz as _;\n"
+    refused: [a-tier-has-one-name]
+  - name: "not omni's - auth is another module in platform-infra, and used by: util"
+    plant:
+      - write: crates/platform-infra/src/lib.rs
+        text: |
+          pub mod inner {
+              pub struct Zz;
+              pub fn a() {}
+          }
+          pub use inner as auth;
+      - write: crates/modules/todos/interface/src/http/zz_util.rs
+        text: "use platform_infra::auth::Authenticator as _;\n"
+    refused: [a-tier-has-one-name]
+  - name: "not omni's - ports is another module in kernel, and used by: ddd"
+    plant:
+      - write: crates/kernel/src/lib.rs
+        text: |
+          pub mod inner {
+              pub struct Zz;
+              pub fn a() {}
+          }
+          pub use inner as ports;
+      - { append: crates/kernel/src/ddd/mod.rs, text: "use crate::ports::Zz as _;\n" }
+    refused: [a-tier-has-one-name]
+  - name: "not omni's - testing is another module in kernel, and used by: ddd"
+    plant:
+      - write: crates/kernel/src/lib.rs
+        text: |
+          pub mod inner {
+              pub struct Zz;
+              pub fn a() {}
+          }
+          pub use inner as testing;
+      - { append: crates/kernel/src/ddd/mod.rs, text: "use crate::testing::Zz as _;\n" }
+    refused: [a-tier-has-one-name]
+  - name: "not omni's - a tier by another name, private"
+    plant:
+      - write: crates/modules/todos/application/src/lib.rs
+        text: |
+          pub mod inner {
+              pub struct Zz;
+              pub fn a() {}
+          }
+          use inner as commands;
+    refused: [a-tier-has-one-name]
+  - name: "not omni's - a tier by another name, in the crate"
+    plant:
+      - write: crates/modules/todos/application/src/lib.rs
+        text: |
+          pub mod inner {
+              pub struct Zz;
+              pub fn a() {}
+          }
+          pub(crate) use inner as commands;
+    refused: [a-tier-has-one-name]
+  - name: "not omni's - a tier by another name, in braces"
+    plant:
+      - write: crates/modules/todos/application/src/lib.rs
+        text: |
+          pub mod inner {
+              pub struct Zz;
+              pub fn a() {}
+          }
+          pub use self::{inner::{self as commands}};
+    refused: [a-tier-has-one-name]
+  - name: "not omni's - a tier by another name, an extern crate"
+    plant:
+      - write: crates/modules/todos/application/src/lib.rs
+        text: |
+          pub mod inner {
+              pub struct Zz;
+              pub fn a() {}
+          }
+          extern crate serde as commands;
+    refused: [a-tier-has-one-name]
+  - name: "not omni's - a tier by another name, a raw identifier"
+    plant:
+      - write: crates/modules/todos/application/src/lib.rs
+        text: |
+          pub mod inner {
+              pub struct Zz;
+              pub fn a() {}
+          }
+          pub use inner as r#commands;
+    refused: [a-tier-has-one-name]
+  - name: "not omni's - a tier by another name, that is no name of a tier"
+    plant:
+      - write: crates/modules/todos/application/src/lib.rs
+        text: |
+          pub mod inner {
+              pub struct Zz;
+              pub fn a() {}
+          }
+          pub use inner as zz_commands;
+    allowed: [a-tier-has-one-name]
+  - name: "not omni's - a tier under its own name in the file that uses it"
+    plant:
+      - append: crates/modules/todos/application/src/commands/create_todo/handler.rs
+        text: "use todos_domain::todo::root_ops;\n"
+    allowed: [a-tier-has-one-name]
+  - name: "not omni's - a tier by another name in a test"
+    plant:
+      - append: crates/modules/todos/domain/src/todo/root_ops_test.rs
+        text: "pub use super::root as root_ops;\n"
+    allowed: [a-tier-has-one-name]
+  - name: "not omni's - zz_entity_ops is another module of id.rs"
+    plant:
+      - append: crates/modules/todos/domain/src/todo/id.rs
+        text: |
+          pub mod inner {
+              pub struct Zz;
+              pub fn a() {}
+          }
+          pub use inner as zz_entity_ops;
+      - append: crates/modules/todos/infrastructure/src/repositories/todos/repository_live.rs
+        text: "use todos_domain::todo::id::zz_entity_ops::a as _;\n"
+    refused: [a-tier-has-one-name]
+  - name: "not omni's - zz_aggregate_ops is another module of id.rs"
+    plant:
+      - append: crates/modules/todos/domain/src/todo/id.rs
+        text: |
+          pub mod inner {
+              pub struct Zz;
+              pub fn a() {}
+          }
+          pub use inner as zz_aggregate_ops;
+      - append: crates/modules/todos/infrastructure/src/repositories/todos/repository_live.rs
+        text: "use todos_domain::todo::id::zz_aggregate_ops::a as _;\n"
+    refused: [a-tier-has-one-name]
+  - name: "not omni's - zz_value_object_ops is another module of id.rs"
+    plant:
+      - append: crates/modules/todos/domain/src/todo/id.rs
+        text: |
+          pub mod inner {
+              pub struct Zz;
+              pub fn a() {}
+          }
+          pub use inner as zz_value_object_ops;
+      - append: crates/modules/todos/infrastructure/src/repositories/todos/repository_live.rs
+        text: "use todos_domain::todo::id::zz_value_object_ops::a as _;\n"
+    refused: [a-tier-has-one-name]
+  - name: "not omni's - root_ops is another module of id.rs"
+    plant:
+      - append: crates/modules/todos/domain/src/todo/id.rs
+        text: |
+          pub mod inner {
+              pub struct Zz;
+              pub fn a() {}
+          }
+          pub use inner as root_ops;
+      - append: crates/modules/todos/infrastructure/src/repositories/todos/repository_live.rs
+        text: "use todos_domain::todo::id::root_ops::a as _;\n"
+    refused: [a-tier-has-one-name]
+  - name: "not omni's - zz_entity_ops is id.rs, by its mod.rs"
+    plant:
+      - append: crates/modules/todos/domain/src/todo/mod.rs
+        text: "pub use id as zz_entity_ops;\n"
+      - append: crates/modules/todos/infrastructure/src/repositories/todos/repository_live.rs
+        text: "use todos_domain::todo::zz_entity_ops::TodoId as _;\n"
+    refused: [a-tier-has-one-name]
+  - name: "not omni's - zz_value_object_ops is another module of id.rs, and is named in an expression"
+    plant:
+      - append: crates/modules/todos/domain/src/todo/id.rs
+        text: |
+          pub mod inner {
+              pub struct Zz;
+              pub fn a() {}
+          }
+          pub use inner as zz_value_object_ops;
+      - append: crates/modules/todos/infrastructure/src/repositories/todos/repository_live.rs
+        text: |
+          pub fn zz() {
+              todos_domain::todo::id::zz_value_object_ops::a();
+          }
+    refused: [a-tier-has-one-name]
+  - name: "not omni's - a module of id.rs by a name that is no constituent's"
+    plant:
+      - append: crates/modules/todos/domain/src/todo/id.rs
+        text: |
+          pub mod inner {
+              pub struct Zz;
+              pub fn a() {}
+          }
+          pub use inner as zz_ids;
+      - append: crates/modules/todos/infrastructure/src/repositories/todos/repository_live.rs
+        text: "use todos_domain::todo::id::zz_ids::a as _;\n"
+    allowed: [constituent-ops-are-domain-private]
+  - name: "not omni's - a glob import of a file that has no ops"
+    plant:
+      - append: crates/modules/todos/infrastructure/src/repositories/todos/repository_live.rs
+        text: "use todos_domain::todo::id::*;\n"
+    allowed: [constituent-ops-are-domain-private]
+
+  # Each rule at its edges.
   - name: "not omni's - a repository port lacks one adapter of its trio"
     plant:
       - { remove: crates/modules/todos/infrastructure/src/repositories/todo/repository_fake.rs }

@@ -142,9 +142,26 @@ thread_local! {
     static OVER_TEXTS: RefCell<HashMap<String, Option<TextRegex>>> = RefCell::new(HashMap::new());
 }
 
-/// A pattern of a glob, for a text of any length, in which a `**` takes a line end as well.
+/// A pattern of a glob, for a text of any length, in which a `**` takes a line end as well. What the
+/// syntax of that engine gives a meaning in a class, and JavaScript's none, is escaped there.
 fn over_texts(source: &str) -> Result<TextRegex, TextRegexError> {
-    TextRegex::new(source, "s")
+    let mut out = String::with_capacity(source.len());
+    // Of the class that is open, how much is left.
+    let mut of_class = 0;
+    let mut is_escaped = false;
+    for (at, one) in source.char_indices() {
+        if of_class > 0 {
+            if "[&~".contains(one) {
+                out.push('\\');
+            }
+            of_class -= one.len_utf8();
+        } else if one == '[' && !is_escaped {
+            of_class = class_length(source.get(at..).unwrap_or_default()) - 1;
+        }
+        is_escaped = one == '\\' && !is_escaped;
+        out.push(one);
+    }
+    TextRegex::new(&out, "s")
 }
 
 /// Whether a pattern, filled, matches `value`. The cache is skipped, never panicked on, if it is
@@ -287,6 +304,9 @@ mod tests {
             "^x(/.*)?$",
             "^[^/]$",
             "^[a-c.$^-][^x]$",
+            "^a[[]b]$",
+            "^[^[]$",
+            "^[[-a&&~~]\\[[^&]*$",
             "^\\.\\+\\(\\)\\|\\[\\]\\\\\\$\\^$",
             "^$1$",
             "^${2|pascal}[^/]*$",
@@ -315,6 +335,13 @@ mod tests {
             "{}*?\"#&~- <>",
             "\n",
             "a\nb",
+            "a[b]",
+            "[",
+            "[[",
+            "&[~",
+            "~[&",
+            "^[x",
+            "`[",
         ];
         for source in sources {
             let pattern = Pattern::new(source).unwrap();

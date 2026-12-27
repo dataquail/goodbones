@@ -845,7 +845,7 @@ fn listing_kind_refusals(
     };
     let is_guessed = is_probe && listing.is_by_a_capture();
     let language = if is_guessed {
-        if listing.ends_in_a_capture() {
+        if listing.ends_by_a_capture() {
             return None;
         }
         let mut routes = capabilities.routes.iter().map(|one| one.language);

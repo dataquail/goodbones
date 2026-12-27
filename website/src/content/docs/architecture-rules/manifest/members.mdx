@@ -184,8 +184,13 @@ a function. Only Rust has it.
   denies `commands.rs` or `commands/` does not see `mod commands { … }`.
 
 A `mod x;` or `mod x { … }` among the tokens of a macro is read too, in a call or in the body of a
-`macro_rules!`. One in the pattern of a macro is not, nor is a name that the macro builds, as in `mod $name`. To hold that every file has a `mod`, see
+`macro_rules!`. One in the pattern of a macro is not, nor is a name that the macro builds, as in `mod $name`. `mod x $body` is `inline`. To hold that every file has a `mod`, see
 [`orphans`](/goodbones/architecture-rules/manifest/graph/#orphans).
+
+In a macro, a `mod` is test code by the `#[cfg(test)]` on it or around it, by a `#![cfg(test)]` that opens the
+module around it, and in `cfg_select!` by its arm: `test => { … }`, or one after `not(test)`. Elsewhere it counts as
+any other: in the `else` of a `cfg_if!`, say, in the arguments of `stringify!`, and in the pattern of
+a `macro_rules! $name` that another macro writes.
 
 ## Implementations
 
@@ -301,11 +306,12 @@ In `src/modules/orders/`, with the entry above:
 - **`as` is a template.** `{owner}` is what the group `(?<owner>…)` took, or nothing where the group took no
   part. It may go through a [filter](/goodbones/architecture-rules/manifest/patterns/#filters). A match whose
   name comes out empty gives none.
-- **A `*` in `allow` stops at a `/`,** as in every glob. Write `**` for a name that may have one.
+- **A `*` in `allow` stops at a `/`,** as in every glob. Write `**` for a name that may have one: here it
+  takes a line end too.
 - **A pattern that takes no name `as` can give is refused,** also beside one that does: `Secret*` where `as` is
-  `{name|lower}`.
-- **`match`, `matchNot` and `allow` take time linear in the name too.** A class in them, as `[a-z]`, may hold no
-  `[` or `\`, and none of `&&`, `--` and `~~`.
+  `{name|lower}`. A class is not held to the filter: `[A-Z]*` loads there, and matches nothing.
+- **`match`, `matchNot` and `allow` take time linear in the name too.** A class in them, as `[a-z]` or `[[]`, may
+  hold no `\` and no `--`, and is not `[^]`: write `?` for such a character.
 - **A `{capture}` of the path does not stand in these regexes.** Use it in `match`, `matchNot` and `allow`.
 - **The syntax is that of Rust's `regex` crate:** no look-around, no back-reference. One search takes time
   linear in the text. `flags` are `i`, `m` and `s`.

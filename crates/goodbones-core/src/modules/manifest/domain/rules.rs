@@ -105,6 +105,9 @@ pub struct ImportRule {
     /// Either of the two as the author wrote it.
     #[serde(skip)]
     pub symbols_written: Vec<String>,
+    /// A file of each glob of the entry's `files`, where it states some.
+    #[serde(skip)]
+    pub importers: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub externals: Option<Vec<String>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

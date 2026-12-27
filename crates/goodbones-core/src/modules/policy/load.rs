@@ -216,12 +216,12 @@ impl RoutingResolver {
         self.resolvers.iter().find(|one| one.files.test(file))
     }
 
-    /// The scopes that a file which `selects` takes can be of, each with such a file, where `probe` is
-    /// one of them or a folder of them. A scope that no path was found for is among them, since it
+    /// The scopes that a file which `selects` takes can be of, each with such a file, where every one
+    /// of `probes` is such a file or a folder of them. A scope that no path was found for is among them, since it
     /// cannot be said to hold none.
     fn scopes_holding(
         &self,
-        probe: &str,
+        probes: &[String],
         selects: &dyn Fn(&str) -> bool,
     ) -> Vec<(&ScopeResolver, String)> {
         let mut out = Vec::new();
@@ -232,19 +232,23 @@ impl RoutingResolver {
             };
             let folder = folder_of(scope.files.source());
             let mut files = Vec::new();
-            if scope.extensions.contains(&extname(probe)) {
-                files.push(probe.to_owned());
+            for probe in probes {
+                if scope.extensions.contains(&extname(probe)) {
+                    files.push(probe.clone());
+                }
+                for extension in &scope.extensions {
+                    files.push(format!("{probe}{extension}"));
+                    files.push(format!("{probe}/zzprobe{extension}"));
+                }
             }
             for extension in &scope.extensions {
-                files.push(format!("{probe}{extension}"));
-                files.push(format!("{probe}/zzprobe{extension}"));
                 files.push(format!("{folder}zzprobe{extension}"));
                 files.push(format!("{folder}zzprobe/zzprobe{extension}"));
             }
             files.retain(is_of_it);
             let held = files.iter().find(|file| selects(file));
             if files.is_empty() {
-                out.push((scope, probe.to_owned()));
+                out.push((scope, probes.first().cloned().unwrap_or_default()));
             } else if let Some(file) = held {
                 out.push((scope, file.clone()));
             }
@@ -1047,7 +1051,7 @@ pub fn misnamed_targets(rules: &[ImportRule], resolver: &RoutingResolver) -> Vec
         let Ok(compiled) = compile_import_rule(rule) else {
             continue;
         };
-        let scopes = resolver.scopes_holding(&rule.probe.from, &|file| {
+        let scopes = resolver.scopes_holding(&rule.importers, &|file| {
             first_from_match(&compiled.from, &compiled.from_not, file).is_some()
         });
         let place = rule.place.as_ref().unwrap_or(&rule.name);

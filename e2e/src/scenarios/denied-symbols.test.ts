@@ -39,6 +39,10 @@ describe("names denied under a typescript scope", () => {
     { id: "react", message: "No.", external: ["react"], symbolsNot: ["default", "use*"] },
     { id: "names", message: "No.", external: ["chalk"], symbolsNot: ["*"] },
     { id: "lower", message: "No.", external: ["zod"], symbolsNot: ["[a-z]*"] },
+    // By `match`, as by its name.
+    { id: "os", message: "No.", match: "node:os", symbols: ["cpus"] },
+    { id: "dep", message: "No.", match: "node_modules/ms/**", symbols: ["parse"] },
+    { id: "let", message: "No.", match: "node:url", symbolsNot: ["default"] },
   ];
 
   const cases: ReadonlyArray<Case> = [
@@ -79,6 +83,10 @@ describe("names denied under a typescript scope", () => {
     ['import * as chalk from "chalk";', ["names chalk#*"]],
     ['import { z } from "zod";', []],
     ['import { ZodError } from "zod";', ["lower zod#ZodError"]],
+    ['import os from "node:os";', ["os node:os#default"]],
+    ['import { arch } from "node:os";', []],
+    ['import ms from "ms";', ["dep node_modules/ms/index.js#default"]],
+    ['import url from "node:url";', []],
   ];
 
   const packages = {
@@ -90,6 +98,7 @@ describe("names denied under a typescript scope", () => {
     react: [],
     chalk: [],
     zod: [],
+    ms: [],
   };
 
   const installed = createRepo({ packages, manifest: manifestOf(typescript, RULES) });
@@ -355,6 +364,10 @@ describe("an entry that could never report", () => {
     [rust, { builtin: ["std"], symbols: ["fs.read"] }, 'Write "fs::read"'],
     [rust, { builtin: ["std"], symbols: ["fs::[!r]*"] }, 'write "fs::[^r]*"'],
     [rust, { builtin: ["std"], symbolsNot: ["[#&]*"] }, "no name has a character"],
+    [rust, { builtin: ["std"], symbols: ["r#fs::**"] }, 'Write "fs::**"'],
+    [rust, { external: ["omni-bus@1"] }, 'Write "omni-bus"'],
+    [typescript, { external: ["lodash@4"] }, 'Write "lodash"'],
+    [typescript, { external: ["@org/kit@4"] }, 'Write "@org/kit"'],
     [typescript, { external: ["lodash/fp"] }, "is not a package's name"],
     [typescript, { external: ["@org/*"] }, "is not a package's name"],
     [typescript, { external: ["fs"] }, 'builtin: "node:fs"'],
@@ -437,6 +450,22 @@ describe("a name in a repository of two languages", () => {
     { builtin: ["node:fs"], symbols: ["readFile"] },
     { external: ["fs"] },
     { match: "src/a/**", symbols: ["self"] },
+    // In whatever order the files are named.
+    ...[
+      ["a/b.ts", "a/mod.rs"] as const,
+      ["**/b.ts", "**/mod.rs"] as const,
+      ["**/*.test.ts", "**/*_test.rs"] as const,
+    ].flatMap(([one, other]) =>
+      [
+        [one, other],
+        [other, one],
+      ].flatMap((files) => [
+        { files, builtin: ["std"], symbols: ["fs::**"] },
+        { files, builtin: ["node:fs"], symbols: ["readFile"] },
+        { files, external: ["omni-bus"], symbols: ["a::b"] },
+        { files, match: "src/a/**", symbols: ["a::b"] },
+      ]),
+    ),
   ])("is legal where one of them has it: %j", (entry) => {
     expect(said(entry)).toBe("");
   });
@@ -510,6 +539,25 @@ describe("a glob in exports.symbols", () => {
       expect(stderr).toContain('exports rule "lives"');
     },
   );
+});
+
+describe("an exports rule about a namespace or a default import", () => {
+  it.each([
+    ["*e*", ["namespace"]],
+    ["*e_*", ["default"]],
+    ["*e_*", ["namespace", "default"]],
+  ])("is refused where %s takes neither: %j", (symbol, kinds) => {
+    const rule = { name: "dead", message: "No.", module: "src/lib/**", symbols: [symbol], kinds };
+
+    const repo = createRepo({
+      files: { [FILE.typescript]: "" },
+      manifest: manifestOf(typescript, [], { exports: [rule] }),
+    });
+
+    const { stderr } = cli(repo, ["check", "src"]);
+    repo.dispose();
+    expect(stderr).toContain("Leave `symbols` out, or add `named` to `kinds`");
+  });
 });
 
 describe("an end state that denies names", () => {

@@ -896,11 +896,22 @@ impl<'m> Lowering<'m> {
             }
             let first = rule.kinds.as_ref().and_then(|list| list.first().copied());
             let first = first.unwrap_or(BindingKind::Named);
+            let probed = export_probe_of(rule.kinds.as_ref(), rule.symbols.as_ref(), self.filters)?;
+            let is_of_names = rule
+                .kinds
+                .as_ref()
+                .is_none_or(|list| list.is_empty() || list.contains(&BindingKind::Named));
+            if rule.probe.is_none() && probed.is_none() && !is_of_names {
+                self.rules.refusals.push(format!(
+                    "exports rule \"{}\" could never report: an import of the kind `namespace` has the name `*`, one of the kind `default` has the name `default`, and its `symbols` take neither. Leave `symbols` out, or add `named` to `kinds`.",
+                    rule.name
+                ));
+                continue;
+            }
             let (symbol, kind) = match &rule.probe {
                 Some(probe) => (probe.symbol.clone(), first),
                 // One that reports nothing is refused for its probe.
-                None => export_probe_of(rule.kinds.as_ref(), rule.symbols.as_ref(), self.filters)?
-                    .unwrap_or_else(|| ("zzprobe".to_owned(), first)),
+                None => probed.unwrap_or_else(|| ("zzprobe".to_owned(), first)),
             };
             let to = probe_path_of(
                 &expand_aliases(
@@ -1766,6 +1777,7 @@ impl<'m> Lowering<'m> {
                 symbol_globs: Vec::new(),
                 symbols_not: None,
                 symbols_written: Vec::new(),
+                importers: Vec::new(),
                 externals: (!externals.is_empty()).then_some(externals),
                 allowances: Some(frame.allowances.clone()),
                 dependency_kind: None,
@@ -1864,6 +1876,7 @@ impl<'m> Lowering<'m> {
                 symbol_globs: Vec::new(),
                 symbols_not: None,
                 symbols_written: Vec::new(),
+                importers: Vec::new(),
                 externals: None,
                 allowances: None,
                 dependency_kind: None,

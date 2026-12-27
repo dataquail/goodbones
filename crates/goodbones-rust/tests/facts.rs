@@ -757,6 +757,20 @@ fn an_item_that_the_parser_keeps_as_written_may_be_in_test_code() {
 
 /// What a file of its own crate pulls and cannot say, where the index has read that very text.
 fn pulled_on_disk(text: &str) -> (Vec<String>, Vec<String>) {
+    pulled_beside(text, text)
+}
+
+/// The same, where the root holds `root` and the text is read as a file that nothing declares.
+fn pulled_undeclared(text: &str) -> (Vec<String>, Vec<String>) {
+    pulled_beside("feat! { mod o; }", text)
+}
+
+fn pulled_beside(root: &str, text: &str) -> (Vec<String>, Vec<String>) {
+    let file = if root == text {
+        "src/lib.rs"
+    } else {
+        "src/o.rs"
+    };
     let fs = FileSystemFake::new(
         Vec::<String>::new(),
         &[
@@ -764,11 +778,12 @@ fn pulled_on_disk(text: &str) -> (Vec<String>, Vec<String>) {
                 "Cargo.toml",
                 "[package]\nname = \"one\"\n[dependencies]\nserde = \"1\"\ntokio = \"1\"\n",
             ),
-            ("src/lib.rs", text),
+            ("src/lib.rs", root),
+            ("src/o.rs", text),
             ("src/zz/child.rs", "pub struct Leaf;\n"),
         ],
     );
-    let facts = facts_of(&fs, "src/lib.rs", text);
+    let facts = facts_of(&fs, file, text);
     let mut out = Vec::new();
     for specifier in &facts.specifiers {
         for binding in facts.pulled(specifier).bindings {
@@ -811,6 +826,111 @@ fn a_path_into_the_file_itself_is_what_the_use_it_lands_on_names() {
         ),
     ] {
         assert_eq!(pulled_on_disk(text).0, expected, "{text}");
+    }
+}
+
+/// A module that a macro may write is in no tree, and the file says all that it says in one.
+#[test]
+fn a_file_that_no_declaration_reaches_is_followed_through_its_own_uses() {
+    for (text, expected) in [
+        (
+            "mod drop;\npub use std::mem::drop;\nfn f() { self::drop::Q::n(); }",
+            vec!["std#mem::drop"],
+        ),
+        (
+            "mod time { pub use std::time::Instant; pub fn time() {} }\npub use self::time::time;\nfn f() { self::time::Instant::now(); }",
+            vec!["std#time::Instant", "std#time::Instant::now"],
+        ),
+        (
+            "pub use std::time as t;\nmod zz { use super::*; fn f() { t::Instant::now(); mod yy { use super::super::*; fn g() { t::a(); } } } }",
+            vec!["std#time", "std#time::Instant::now", "std#time::a"],
+        ),
+    ] {
+        let (edges, limits) = pulled_undeclared(text);
+        assert_eq!(edges, expected, "{text}");
+        let (own, rest): (Vec<_>, Vec<_>) = limits
+            .into_iter()
+            .partition(|one| one.contains("one that a macro writes is not seen"));
+        assert_eq!(own.len(), 1);
+        assert!(
+            rest.iter().all(|one| one.contains("`mod drop;`")),
+            "{rest:?}"
+        );
+    }
+    let (edges, limits) = pulled_undeclared(
+        "mod time;\npub use self::time::time;\nfn f() { time(); time::Q::n(); self::time::Q::n(); }",
+    );
+    assert_eq!(edges, Vec::<String>::new());
+    assert!(
+        !limits.iter().any(|one| one.contains("too many")),
+        "{limits:?}"
+    );
+}
+
+/// A module and a value of one name are two names, unless a `cfg` picks between them.
+#[test]
+fn a_module_leaves_the_use_beside_it_the_name_of_a_value() {
+    for (text, expected) in [
+        (
+            "mod now { pub struct Q; }\npub use std::mem::drop as now;\nfn f() { now::Q::n(); self::now::Q::n(); }",
+            vec!["std#mem::drop"],
+        ),
+        (
+            "#[cfg(a)]\nmod t { pub struct Instant; }\n#[cfg(b)]\nuse std::time as t;\nfn f() { self::t::Instant::now(); }",
+            vec!["std#time", "std#time::Instant::now"],
+        ),
+        (
+            "mod o {\n#[cfg(a)]\npub mod t { pub mod u {} }\n#[cfg(b)]\npub use std::time as t;\n}\nfn f() { o::t::u::now(); }",
+            vec!["std#time", "std#time::u::now"],
+        ),
+    ] {
+        assert_eq!(pulled_on_disk(text).0, expected, "{text}");
+    }
+}
+
+#[test]
+fn a_module_written_in_a_body_is_followed_and_hides_no_other() {
+    let now = "std#time::Instant::now";
+    let whole = "std#time::Instant";
+    for (text, expected) in [
+        (
+            "fn f() { mod m { pub use std::time::Instant as I; } m::I::now(); }",
+            vec![whole, now],
+        ),
+        (
+            "fn f() { mod m { pub use std::time as t; } use m::*; t::Instant::now(); }",
+            vec!["std#time", now],
+        ),
+        (
+            "mod m { pub use std::time::Instant as I; }\nfn f() { mod m { pub struct I; } m::I::now(); }",
+            vec![whole],
+        ),
+        (
+            "mod m { pub use std::time::Instant as I; }\nfn f() { mod m { pub struct I; } self::m::I::now(); }",
+            vec![whole, now],
+        ),
+        (
+            "mod m { pub struct I; }\nfn f() { mod m { pub use std::time::Instant as I; } }\nfn g() { m::I::now(); }",
+            vec![whole],
+        ),
+    ] {
+        assert_eq!(pulled_on_disk(text).0, expected, "{text}");
+    }
+}
+
+#[test]
+fn what_leads_to_one_crate_or_to_no_name_is_no_limit() {
+    for text in [
+        "extern crate alloc;\nmod m { use super::*; fn f() { alloc::vec::Vec::new(); } }",
+        "use serde;\nmod m { use super::*; fn f() { serde::a::b(); } }",
+        "pub use std;\nmod m { use super::*; mod n { use super::*; fn f() { std::time::now(); } } }",
+        "pub use dec::Foo;\nmod dec { use super::*; make_type!(Foo); fn f() { super::Foo::new(); } }",
+        "feat! { mod time; }\npub use self::time::time;\nfn f() { self::time::Q::n(); }",
+    ] {
+        let limits = pulled_on_disk(text).1;
+        let doubts = ["either the crate", "too many"];
+        let is_doubt = |one: &&String| doubts.iter().any(|doubt| one.contains(doubt));
+        assert_eq!(limits.iter().find(is_doubt), None, "{text}");
     }
 }
 

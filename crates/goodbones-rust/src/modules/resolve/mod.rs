@@ -203,6 +203,13 @@ impl ModuleResolver for RustModuleResolver {
     /// As the `Cargo.toml` files of the repository tell, which are there whatever is built.
     fn misnamed(&self, from_file: &str, named: StatedTarget<'_>) -> Option<String> {
         if let StatedTarget::External { package, .. } = named
+            && let Some((name, _)) = package.split_once('@').filter(|(name, _)| !name.is_empty())
+        {
+            return Some(format!(
+                "`{package}` states a version, and an import names none. Write \"{name}\"."
+            ));
+        }
+        if let StatedTarget::External { package, .. } = named
             && !package
                 .chars()
                 .all(|one| one.is_alphanumeric() || matches!(one, '-' | '_'))
@@ -239,6 +246,7 @@ impl ModuleResolver for RustModuleResolver {
             .copied()
             .filter(|one| !is_word(one))
             .skip(usize::from(of_itself.is_some()))
+            .map(|one| one.strip_prefix("r#").unwrap_or(one))
             .collect();
         let write = if kept.is_empty() || kept == ["**"] {
             "To refuse every import of it, leave `symbols` out.".to_owned()
@@ -250,11 +258,13 @@ impl ModuleResolver for RustModuleResolver {
                 "a path is written from below `{name}`, which is said already. {write}"
             ));
         }
-        word.map(|word| {
-            format!(
+        if let Some(word) = word {
+            return Some(format!(
                 "a path is written from below the target, and `{word}` is no name in one. {write}"
-            )
-        })
+            ));
+        }
+        let is_raw = segments.iter().any(|one| one.starts_with("r#"));
+        is_raw.then(|| format!("a name is read without its `r#`. {write}"))
     }
 
     fn modules_within(&self, target: &ResolvedTarget, path: &[&str]) -> usize {

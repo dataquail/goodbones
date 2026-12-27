@@ -236,9 +236,10 @@ impl JudgedSymbols {
 }
 
 /// Whether a binding takes a package or a builtin whole by its default export, which may carry every
-/// name of it, as `fs.readFile` of `import fs from "node:fs"`. One of a file is a name like another.
-fn is_whole_default(rule: &CompiledImportRule, binding: &Binding, reads_paths: bool) -> bool {
-    rule.names.is_some() && !reads_paths && binding.symbol == "default"
+/// name of it, as `fs.readFile` of `import fs from "node:fs"`, however the rule names the target. One
+/// of a file is a name like another.
+fn is_whole_default(target: &ResolvedTarget, binding: &Binding, reads_paths: bool) -> bool {
+    target.kind != DependencyKind::Local && !reads_paths && binding.symbol == "default"
 }
 
 /// The target of an edge as a finding of the rule names it: a package by its name, wherever it is
@@ -283,7 +284,7 @@ pub fn refused_of(
         });
     }
     for binding in pulled.bindings.iter().filter(|one| !one.declares) {
-        let is_whole = is_whole_default(rule, binding, pulled.reads_paths);
+        let is_whole = is_whole_default(target, binding, pulled.reads_paths);
         if !symbols.refuses_binding(captures, binding, pulled.reads_paths, is_whole) {
             continue;
         }

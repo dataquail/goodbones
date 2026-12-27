@@ -50,9 +50,9 @@ walked whatever git says of it.
 - One that goodbones cannot parse fails [`check`](#files-that-do-not-parse), which names it. A
   JavaScript file is read as TypeScript without JSX, which takes in much of what is written in Flow,
   and as JavaScript with JSX where that does not parse.
-- One that no [`resolve` scope](/goodbones/architecture-rules/enforcement/resolution/) covers has its
-  imports unread, and nothing says so
-  ([#338](https://github.com/dataquail/goodbones/issues/338)).
+- One that no [`resolve` scope](/goodbones/architecture-rules/enforcement/resolution/) covers is
+  passed over, and so is one whose scope is for another language. [`check` fails](#files-no-pack-reads)
+  where a node states `imports`, `members` or `surface` over it.
 - `require("x")` is an import of the whole module. `module.exports` is not read as an export, and
   `require.resolve("x")` is no import
   ([#331](https://github.com/dataquail/goodbones/issues/331)).

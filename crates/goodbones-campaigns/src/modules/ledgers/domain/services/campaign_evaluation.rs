@@ -144,7 +144,6 @@ pub(crate) fn end_state_violations(
     let unsaid = policy.capabilities().refusals_of(
         &lowered,
         CompiledRules {
-            imports: &imports,
             exports: &exports,
             members: &members,
             surface: &surface,

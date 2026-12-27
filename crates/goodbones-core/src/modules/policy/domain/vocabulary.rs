@@ -2,8 +2,7 @@
 //! whatever the file holds, so it is refused.
 
 use crate::kernel::facts::{DeclarationKind, ItemKind, ItemVisibility, MemberSubject, SiteKind};
-use crate::modules::manifest::domain::rules::{ImportRule, MemberRule, SurfaceRule};
-use crate::modules::manifest::domain::symbols::is_about_paths;
+use crate::modules::manifest::domain::rules::{MemberRule, SurfaceRule};
 use crate::modules::policy::domain::members::{CompiledMemberRule, Said, reports_site};
 use crate::modules::policy::domain::patterns::first_from_match;
 use crate::ports::Language;
@@ -39,33 +38,6 @@ pub fn kind_refusal_sentence(refusals: &[KindRefusal]) -> String {
         "these rules name a kind a language they reach cannot produce: {}. Drop the kind, or narrow the rule to files of a language that produces it.",
         listed.join(", ")
     )
-}
-
-/// The patterns of an `imports.deny` that are about a path below a name, where this language's imports
-/// name none.
-pub fn symbol_paths_refused(language: &dyn Language, rule: &ImportRule) -> Vec<KindRefusal> {
-    if language.vocabulary().paths {
-        return Vec::new();
-    }
-    let field = if rule.symbols.is_some() {
-        "symbols"
-    } else {
-        "symbolsNot"
-    };
-    let written = rule.symbols_written.iter();
-    written
-        .filter(|one| is_about_paths(one))
-        .map(|one| KindRefusal {
-            rule: rule.place.as_ref().unwrap_or(&rule.name).clone(),
-            field: field.to_owned(),
-            kind: one.clone(),
-            language: language.id().to_owned(),
-            because: Some(
-                "its imports name one name of a module, and no path below it and no glob"
-                    .to_owned(),
-            ),
-        })
-        .collect()
 }
 
 /// The subject of a `members` rule, where this language does not have it, or else the `kinds` that the

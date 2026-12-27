@@ -413,12 +413,21 @@ describe("a name in a repository of two languages", () => {
     [{ builtin: ["fs"], files: "**/*.ts" }, 'Write "node:fs"', undefined],
     [{ builtin: ["std"], files: "**/*.ts" }, "Node has no builtin module `std`", undefined],
     [{ builtin: ["nope"] }, "nope", undefined],
+    // TypeScript has the module, and Rust the path.
+    [{ builtin: ["node:fs"], symbols: ["a::b"] }, "a typescript import names one name", undefined],
+    [{ builtin: ["std"], symbols: ["std::fs"] }, 'Write "fs"', undefined],
+    [
+      { builtin: ["node:fs"], symbols: ["a::b"], files: "**/*.ts" },
+      "a typescript import names one name",
+      undefined,
+    ],
   ])("is refused where no language has it: %j", (entry, why, only) => {
     expect(said(entry, only)).toContain(why);
   });
 
   it.each([
     { builtin: ["std"], symbols: ["fs"] },
+    { builtin: ["std"], symbols: ["fs::**", "time::SystemTime::now"] },
     { builtin: ["node:fs"], symbols: ["readFile"] },
     { external: ["fs"] },
     { match: "src/a/**", symbols: ["self"] },
@@ -542,7 +551,7 @@ describe("an end state that denies names", () => {
   it.each([
     [{ builtin: ["fs"] }, 'Write "node:fs"'],
     [{ builtin: ["node:fs"], symbols: ["fs::"] }, "a segment with no name in it"],
-    [{ builtin: ["node:fs"], symbols: ["fs::read"] }, "cannot produce"],
+    [{ builtin: ["node:fs"], symbols: ["fs::read"] }, "a typescript import names one name"],
   ])("is refused where it could never report: %j", (deny, why) => {
     for (const files of [typescript.scope.files, "\\.ts$"]) {
       const { code, stderr } = checked(deny, files);

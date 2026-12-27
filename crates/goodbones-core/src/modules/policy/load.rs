@@ -53,7 +53,7 @@ use crate::modules::policy::domain::unread::{
 };
 pub use crate::modules::policy::domain::vocabulary::{KindRefusal, kind_refusal_sentence};
 use crate::modules::policy::domain::vocabulary::{
-    member_words_refused, surface_words_refused, symbol_paths_refused, words_refused,
+    member_words_refused, surface_words_refused, words_refused,
 };
 use crate::ports::{
     Extraction, FactExtractor, FileSystem, Language, ModuleReader, ModuleResolver, ResolveScope,
@@ -193,7 +193,22 @@ struct ScopeResolver {
     language: String,
     /// Of the pack's sources.
     extensions: Vec<String>,
+    /// [`Vocabulary::paths`](crate::ports::Vocabulary::paths).
+    paths: bool,
     resolver: Box<dyn ModuleResolver>,
+}
+
+impl ScopeResolver {
+    /// Why no import that the scope reads names what the pattern is about.
+    fn misnamed_symbol(&self, target: Option<StatedTarget<'_>>, symbol: &str) -> Option<String> {
+        if !self.paths && is_about_paths(symbol) {
+            return Some(format!(
+                "a {} import names one name of its target, and no path below it and no glob.",
+                self.language
+            ));
+        }
+        self.resolver.misnamed_symbol(target, symbol)
+    }
 }
 
 impl RoutingResolver {
@@ -627,7 +642,6 @@ impl<'a> LoadedPolicy<'a> {
         self.capabilities().refusals_of(
             &self.lowered,
             CompiledRules {
-                imports: &self.import_rules,
                 exports: &self.export_rules,
                 members: &self.member_rules,
                 surface: &self.surface_rules,
@@ -641,7 +655,6 @@ impl<'a> LoadedPolicy<'a> {
 /// The compiled rules that name kinds, in the order of the rules they are of.
 #[derive(Clone, Copy)]
 pub struct CompiledRules<'r> {
-    pub imports: &'r [CompiledImportRule],
     pub exports: &'r [CompiledExportRule],
     pub members: &'r [CompiledMemberRule],
     pub surface: &'r [CompiledSurfaceRule],
@@ -679,14 +692,6 @@ impl Capabilities<'_, '_> {
             paths
         };
         let mut found = Vec::new();
-        for (rule, compiled) in rules.imports.iter().zip(compiled.imports) {
-            if !rule.symbols_written.iter().any(|one| is_about_paths(one)) {
-                continue;
-            }
-            for path in paths(&rule.probe.from, &compiled.from, &compiled.from_not) {
-                found.extend(import_kind_refusals(self, rule, &path));
-            }
-        }
         for (rule, compiled) in rules.exports.iter().zip(compiled.exports) {
             for path in paths(&rule.probe.from, &compiled.from, &compiled.from_not) {
                 found.extend(export_kind_refusals(self, rule, &path));
@@ -710,16 +715,6 @@ impl Capabilities<'_, '_> {
         }
         unique
     }
-}
-
-fn import_kind_refusals(
-    capabilities: &Capabilities<'_, '_>,
-    rule: &ImportRule,
-    path: &str,
-) -> Vec<KindRefusal> {
-    capabilities
-        .language_of(path)
-        .map_or_default(|language| symbol_paths_refused(language, rule))
 }
 
 fn export_kind_refusals(
@@ -1023,6 +1018,7 @@ fn resolver_of(
             files: route.scope.files.clone(),
             language: route.language.id().to_owned(),
             extensions: route.language.extensions().to_vec(),
+            paths: route.language.vocabulary().paths,
             resolver,
         });
     }
@@ -1057,7 +1053,9 @@ pub fn misnamed_targets(rules: &[ImportRule], resolver: &RoutingResolver) -> Vec
         let place = rule.place.as_ref().unwrap_or(&rule.name);
         let in_none = |why: &dyn Fn(&(&ScopeResolver, String)) -> Option<String>| {
             let said: Option<Vec<String>> = scopes.iter().map(why).collect();
-            said.and_then(|said| said.into_iter().next())
+            let mut said = said.filter(|said| !said.is_empty())?;
+            said.dedup();
+            Some(said.join(" "))
         };
         if let Some(named) = named
             && let Some(detail) = in_none(&|(scope, file)| scope.resolver.misnamed(file, named))
@@ -1068,9 +1066,13 @@ pub fn misnamed_targets(rules: &[ImportRule], resolver: &RoutingResolver) -> Vec
             continue;
         }
         for symbol in &rule.symbols_written {
-            if let Some(detail) =
-                in_none(&|(scope, _)| scope.resolver.misnamed_symbol(named, symbol))
-            {
+            // One scope may have the target and another the name, and then no import has both.
+            let why = |(scope, file): &(&ScopeResolver, String)| {
+                named
+                    .and_then(|named| scope.resolver.misnamed(file, named))
+                    .or_else(|| scope.misnamed_symbol(named, symbol))
+            };
+            if let Some(detail) = in_none(&why) {
                 out.push(format!(
                     "imports rule \"{place}\" is about \"{symbol}\", which no import names: {detail}"
                 ));
@@ -1247,7 +1249,6 @@ pub fn load_policy<'a>(input: &LoadPolicyInput<'_, 'a>) -> Result<LoadedPolicy<'
     let mut kind_refusals = capabilities.refusals_of(
         &rules,
         CompiledRules {
-            imports: &import_rules,
             exports: &export_rules,
             members: &member_rules,
             surface: &surface_rules,

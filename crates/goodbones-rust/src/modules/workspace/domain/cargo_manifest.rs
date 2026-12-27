@@ -81,6 +81,42 @@ pub enum BuildScript {
     Path(String),
 }
 
+/// Whether Cargo looks for the targets of a kind that the manifest does not write.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Discovery {
+    On,
+    Off,
+    /// The manifest writes a target of the kind, and no `auto…` key: edition 2015 then looks for none.
+    ByEdition,
+}
+
+impl Discovery {
+    pub fn is_on(self, edition: Edition) -> bool {
+        match self {
+            Self::On => true,
+            Self::Off => false,
+            Self::ByEdition => edition == Edition::Later,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum Edition {
+    /// What a package has that states none.
+    #[default]
+    Of2015,
+    Later,
+}
+
+impl Edition {
+    fn stated(value: Option<&Value>) -> Self {
+        match value.and_then(Value::as_str) {
+            None | Some("2015") => Self::Of2015,
+            Some(_) => Self::Later,
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PackageSection {
     pub name: String,
@@ -88,12 +124,14 @@ pub struct PackageSection {
     pub workspace: Option<String>,
     /// `package.version`, when it is written here rather than inherited.
     pub version: Option<String>,
+    /// `package.edition`, or `None` where it is the workspace's.
+    pub edition: Option<Edition>,
     pub build: BuildScript,
     pub autolib: bool,
-    pub autobins: bool,
-    pub autotests: bool,
-    pub autoexamples: bool,
-    pub autobenches: bool,
+    pub autobins: Discovery,
+    pub autotests: Discovery,
+    pub autoexamples: Discovery,
+    pub autobenches: Discovery,
     pub lib: Option<TargetSpec>,
     pub proc_macro: bool,
     pub bins: Vec<TargetSpec>,
@@ -116,6 +154,8 @@ pub struct WorkspaceSection {
     pub exclude: Vec<String>,
     /// `[workspace.package] version`.
     pub version: Option<String>,
+    /// `[workspace.package] edition`.
+    pub edition: Edition,
     /// `[workspace.dependencies]`, by key.
     pub dependencies: IndexMap<String, DependencySpec>,
     /// The level `[workspace.lints.rust]` sets `unsafe_code` to.
@@ -231,6 +271,14 @@ fn dependency_tables(table: &Table, out: &mut Vec<DependencySpec>, limits: &mut 
     }
 }
 
+fn discovery_of(root: &Table, package: &Table, key: &str, kind: &str) -> Discovery {
+    match package.get(key).and_then(Value::as_bool) {
+        Some(false) => Discovery::Off,
+        None if root.contains_key(kind) => Discovery::ByEdition,
+        Some(true) | None => Discovery::On,
+    }
+}
+
 fn package_of(root: &Table, package: &Table, limits: &mut Vec<String>) -> Option<PackageSection> {
     let Some(name) = string_of(package.get("name")) else {
         limits.push("`package.name` is not a string".to_owned());
@@ -265,12 +313,16 @@ fn package_of(root: &Table, package: &Table, limits: &mut Vec<String>) -> Option
         name,
         workspace,
         version: string_of(package.get("version")),
+        edition: match package.get("edition") {
+            Some(Value::Table(_)) => None,
+            stated => Some(Edition::stated(stated)),
+        },
         build,
         autolib: flag(package, "autolib", true),
-        autobins: flag(package, "autobins", true),
-        autotests: flag(package, "autotests", true),
-        autoexamples: flag(package, "autoexamples", true),
-        autobenches: flag(package, "autobenches", true),
+        autobins: discovery_of(root, package, "autobins", "bin"),
+        autotests: discovery_of(root, package, "autotests", "test"),
+        autoexamples: discovery_of(root, package, "autoexamples", "example"),
+        autobenches: discovery_of(root, package, "autobenches", "bench"),
         lib,
         proc_macro,
         bins: targets_of(root, "bin"),
@@ -321,6 +373,11 @@ fn workspace_of(workspace: &Table, limits: &mut Vec<String>) -> WorkspaceSection
                 .get("package")
                 .and_then(Value::as_table)
                 .and_then(|package| package.get("version")),
+        ),
+        edition: Edition::stated(
+            workspace
+                .get("package")
+                .and_then(|package| package.get("edition")),
         ),
         dependencies,
         unsafe_code,
@@ -409,7 +466,7 @@ pub fn read_cargo_manifest(text: &str) -> Result<CargoManifest, String> {
 
 #[cfg(test)]
 mod tests {
-    use super::{BuildScript, DependencyKind, read_cargo_manifest};
+    use super::{BuildScript, DependencyKind, Discovery, read_cargo_manifest};
 
     #[test]
     fn it_reads_the_names_targets_and_dependencies() {
@@ -458,7 +515,7 @@ cc = "1"
         let package = manifest.package.unwrap();
         assert_eq!(package.name, "my-app");
         assert_eq!(package.build, BuildScript::Off);
-        assert!(!package.autobins);
+        assert_eq!(package.autobins, Discovery::Off);
         assert!(package.proc_macro);
         assert_eq!(package.lib.unwrap().name.as_deref(), Some("app"));
         assert_eq!(package.bins[0].path.as_deref(), Some("src/tool.rs"));

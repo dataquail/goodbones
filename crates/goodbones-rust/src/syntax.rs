@@ -131,12 +131,18 @@ pub(crate) fn test_only(meta: &Meta) -> bool {
 
 /// Whether the attributes put an item under `#[cfg(test)]`.
 pub(crate) fn is_cfg_test(attrs: &[Attribute]) -> bool {
-    attrs.iter().any(|attr| {
-        attr.path().is_ident("cfg")
-            && attr
-                .parse_args::<Meta>()
-                .is_ok_and(|predicate| test_only(&predicate))
-    })
+    attrs.iter().any(|attr| gates_to_test(&attr.meta))
+}
+
+/// Whether an attribute is a `cfg` that holds only when `test` does.
+pub(crate) fn gates_to_test(meta: &Meta) -> bool {
+    let Meta::List(list) = meta else {
+        return false;
+    };
+    list.path.is_ident("cfg")
+        && list
+            .parse_args::<Meta>()
+            .is_ok_and(|predicate| test_only(&predicate))
 }
 
 /// Whether `#[macro_export]` puts a `macro_rules!` at the root of its crate.

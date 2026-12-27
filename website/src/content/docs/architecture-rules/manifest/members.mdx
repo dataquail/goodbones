@@ -178,7 +178,8 @@ a function. Only Rust has it.
 - **The second** closes a way round. A path into an inline module leads to the file around it, so a rule that
   denies `commands.rs` or `commands/` does not see `mod commands { … }`.
 
-A `mod` among the tokens of a macro is not read. To hold that every file has a `mod`, see
+A `mod x;` or `mod x { … }` among the tokens of a macro is read too, in a call or in the body of a
+`macro_rules!`. One in the pattern of a macro is not, nor is a name that the macro builds, as in `mod $name`. To hold that every file has a `mod`, see
 [`orphans`](/goodbones/architecture-rules/manifest/graph/#orphans).
 
 ## Files

@@ -1,6 +1,8 @@
 //! An orphans rule with `buildTargets: true` over Rust: what counts as declared, and as a target.
 //! The rule rests on which `mod` is an edge, so a change to one of these would break it in silence.
 
+use std::path::Path;
+
 use serde_json::Value;
 
 use crate::tests::{invoke, write};
@@ -31,8 +33,11 @@ fn repository(policy: &str, package: &str, files: &[(&str, &str)]) -> tempfile::
 
 /// The files under `a/` that the rule reports.
 fn orphans(package: &str, files: &[(&str, &str)]) -> Vec<String> {
-    let dir = repository(POLICY, package, files);
-    let (result, terminal, _) = invoke(dir.path(), &["check", "a", "--json"], &[], false);
+    orphans_in(repository(POLICY, package, files).path())
+}
+
+fn orphans_in(root: &Path) -> Vec<String> {
+    let (result, terminal, _) = invoke(root, &["check", "a", "--json"], &[], false);
     let printed = terminal.stdout.take();
     let read: Value =
         serde_json::from_str(&printed).unwrap_or_else(|_| panic!("{result:?}\n{printed}"));
@@ -122,6 +127,19 @@ fn the_root_of_each_target_is_an_entry() {
     }
 }
 
+/// A module and a root at once has two folders for its children, and one is followed.
+#[test]
+fn a_child_of_a_module_that_is_a_root_too_is_looked_for_in_one_folder() {
+    let files = [
+        ("src/lib.rs", "mod live;"),
+        ("src/live.rs", "mod k;"),
+        ("src/live/k.rs", ""),
+        ("src/k.rs", ""),
+    ];
+    let package = "; [[bin]]; name = \"live\"; path = \"src/live.rs\"";
+    assert_eq!(orphans(package, &files), ["src/k.rs"]);
+}
+
 #[test]
 fn a_file_that_is_only_named_as_a_root_is_not_one() {
     for (package, file) in [
@@ -129,12 +147,49 @@ fn a_file_that_is_only_named_as_a_root_is_not_one() {
         ("", "src/x/main.rs"),
         ("", "src/bin/x/helper.rs"),
         ("", "tests/x/helper.rs"),
+        ("", "src/bin/.x.rs"),
+        ("", "tests/.x.rs"),
+        ("", "src/bin/.x/main.rs"),
         ("autobins = false", "src/bin/x.rs"),
         ("build = false", "build.rs"),
     ] {
         let found = orphans(package, &[("src/lib.rs", ""), (file, "")]);
         assert_eq!(found, [file], "{package}");
     }
+}
+
+/// In edition 2015, which a package has that states none, Cargo looks for no target of a kind once the
+/// manifest writes one of it.
+#[test]
+fn a_written_target_ends_the_search_for_others_in_the_edition_2015_alone() {
+    let files = [
+        ("src/lib.rs", ""),
+        ("src/main.rs", ""),
+        ("src/tool.rs", ""),
+        ("src/bin/x.rs", ""),
+        ("tests/t.rs", ""),
+        ("tests/x.rs", ""),
+        ("examples/x.rs", ""),
+    ];
+    let targets = "[[bin]]\nname = \"tool\"\npath = \"src/tool.rs\"\n[[test]]\nname = \"t\"\n";
+    let found = |edition: &str, of_workspace: &str| {
+        let dir = repository(POLICY, "", &files);
+        let root = dir.path();
+        let workspace = "[workspace]\nmembers = [\"a\"]\n[workspace.package]\n";
+        write(root, "Cargo.toml", &format!("{workspace}{of_workspace}\n"));
+        let package = format!("[package]\nname = \"a\"\n{edition}\n{targets}");
+        write(root, "a/Cargo.toml", &package);
+        orphans_in(root)
+    };
+    let dead = ["src/bin/x.rs", "src/main.rs", "tests/x.rs"];
+    assert_eq!(found("", ""), dead);
+    assert_eq!(found("edition = \"2015\"", ""), dead);
+    let inherited = "edition.workspace = true";
+    assert_eq!(found(inherited, "edition = \"2015\""), dead);
+    assert_eq!(found("autobins = true", ""), ["tests/x.rs"]);
+    let none = Vec::<String>::new();
+    assert_eq!(found("edition = \"2018\"", ""), none);
+    assert_eq!(found(inherited, "edition = \"2024\""), none);
 }
 
 #[test]

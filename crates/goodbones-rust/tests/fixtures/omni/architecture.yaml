@@ -55,7 +55,8 @@ defs:
     except: "crates/platform-worker/**"
 
   # A rule that denies files sees the file an inline module is in, and not the module. What a rule names
-  # as a file may therefore not be one: these are the modules that omni's `[[uses]]` rules name.
+  # as a file may therefore not be one: these are the names in each `deny` and each `files`, and of each
+  # node with a `deny` of its own. One that only an `except` names is left out: an inline one is not excepted.
   a-tier-is-a-file: &a-tier-is-a-file "`{name}` is a file of its own, so that the rules on its path hold."
 
   # omni's `roots-only` for a command or event handler: the crate roots it may name.
@@ -242,6 +243,14 @@ tree:
                   - events
                   - endpoint_groups
                   - platform
+                  - handler
+                  - endpoint
+                  - "*_repository"
+                  - "*_client"
+                  - "*_acl"
+                  - "*_util"
+                  - http
+                  - cli
               - id: a-tier-is-a-file
                 message: *a-tier-is-a-file
                 files: "**/handler.rs"
@@ -948,7 +957,18 @@ tree:
         except: *test-files
         subject: modules
         kinds: [inline]
-        match: [auth, config, cqrs_runtime, daily_capped_mailer, database, email, events, runtime]
+        match:
+          - "*_live"
+          - auth
+          - config
+          - cqrs_runtime
+          - daily_capped_mailer
+          - database
+          - email
+          - events
+          - http
+          - observability
+          - runtime
     children:
       "src/":
         layout: open

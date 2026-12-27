@@ -814,9 +814,38 @@ const MODULES: &[(&str, &[&str])] = &[
     ),
     // A whole file under test is told apart by its path, and read as any other.
     ("#![cfg(test)] mod a;", &["a file"]),
-    // What is among the tokens of a macro is no declaration.
-    ("macro_rules! m { () => { mod a; } }", &[]),
-    ("m! { mod a; }", &[]),
+    // So is one among the tokens of a macro, but in what a macro matches.
+    ("macro_rules! m { () => { mod a; } }", &["a file"]),
+    ("macro_rules! m { (mod b;) => { mod a {} } }", &["a inline"]),
+    ("macro_rules! m { ($a:ident) => { mod $a {} } }", &[]),
+    (
+        "m! { mod a; pub mod r#type { mod b {} } }",
+        &["a file", "type inline", "b inline"],
+    ),
+    (
+        "m! { macro_rules! n { (mod b;) => { mod a; } } }",
+        &["a file"],
+    ),
+    ("m! { mod a = 1; r#mod b; }", &[]),
+    ("fn f() { m!({ mod a {} }); }", &["a inline"]),
+    (
+        "m! { #[cfg(test)] mod a; mod b; }",
+        &["a file test", "b file"],
+    ),
+    (
+        "m! { #[cfg(test)] pub(crate) mod a { mod b; } mod c; }",
+        &["a inline test", "b file test", "c file"],
+    ),
+    ("m! { #[cfg(unix)] mod a; }", &["a file"]),
+    (
+        "cfg_if! { if #[cfg(test)] { mod a; } else { mod b; } }",
+        &["a file test", "b file"],
+    ),
+    (
+        "cfg_select! { test => { mod a; } unix => { mod b; }, all(test, unix) => { mod c; } _ => { mod d; } }",
+        &["a file test", "b file", "c file test", "d file"],
+    ),
+    ("#[cfg(test)] m! { mod a; }", &["a file test"]),
 ];
 
 #[test]

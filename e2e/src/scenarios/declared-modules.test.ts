@@ -123,11 +123,22 @@ describe("a rule over modules that could never report", () => {
     ["commands/mod.rs", "commands"],
     ["crate::commands", "commands"],
     ["r#type", "type"],
+    ["live/**", "live"],
+    ["live/", "live"],
   ])("is refused with the form to write: %s", (match, form) => {
     const said = refusal(match);
     expect(said).toContain("which no module is");
     expect(said).toContain(`Write \`${form}\`.`);
   });
+
+  it.each(["_", "self", "Self", "super", "crate"])(
+    "is refused of %s, a word that is no name",
+    (match) => {
+      const said = refusal(match);
+      expect(said).toContain("which no module is");
+      expect(said).not.toContain("Write `");
+    },
+  );
 
   it("is refused of a language without them", () => {
     expect(refusal("a", typescript.scope)).toContain("its files have no such subject");

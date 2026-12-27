@@ -6,7 +6,9 @@ use proc_macro2::{Delimiter, Span, TokenStream, TokenTree};
 use syn::parse::{Parse, ParseStream};
 use syn::{Expr, Meta, Pat, Token};
 
-use crate::syntax::{Predicate, arguments, name_of, needs_test, never_holds, tokens_of};
+use crate::syntax::{
+    Predicate, arguments, gates_to_test, name_of, needs_test, never_holds, tokens_of,
+};
 
 /// Where each `unsafe` stands among tokens. `r#unsafe` is a name.
 pub(crate) fn unsafe_among(tokens: &TokenStream, out: &mut Vec<Span>) {
@@ -285,6 +287,97 @@ pub(crate) fn attributes_among(tokens: &TokenStream, out: &mut Vec<(SiteKind, Ap
             TokenTree::Ident(_) | TokenTree::Punct(_) | TokenTree::Literal(_) => {}
         }
     }
+}
+
+/// A `mod` among tokens.
+pub(crate) struct Module {
+    pub name: String,
+    pub kind: SiteKind,
+    pub span: Span,
+    /// It is there under test alone.
+    pub test: bool,
+}
+
+/// Each `mod x;` and `mod x { … }` among tokens, but in the pattern of a macro. One is under test by a
+/// `#[cfg(test)]` before it or around it, or in the arm of a `cfg_select!` that asks for test.
+pub(crate) fn modules_among(tokens: &TokenStream, test: bool, out: &mut Vec<Module>) {
+    let tokens: Vec<TokenTree> = tokens.clone().into_iter().collect();
+    let mut rest = tokens.as_slice();
+    // What stands since the last item or arm ended, and whether an attribute there asks for test.
+    let mut before: Vec<TokenTree> = Vec::new();
+    let mut gated = false;
+    while let Some((token, after)) = rest.split_first() {
+        rest = after;
+        if let Some((bodies, beyond)) = definition(token, after) {
+            for body in bodies {
+                modules_among(&body, test || gated, out);
+            }
+            (rest, gated) = (beyond, false);
+            before.clear();
+            continue;
+        }
+        match token {
+            TokenTree::Punct(one) if one.as_char() == '#' => {
+                if let Some(TokenTree::Group(group)) = after.first()
+                    && group.delimiter() == Delimiter::Bracket
+                {
+                    gated |=
+                        syn::parse2::<Meta>(group.stream()).is_ok_and(|one| gates_to_test(&one));
+                }
+            }
+            TokenTree::Punct(one) if one.as_char() == ';' => {
+                gated = false;
+                before.clear();
+                continue;
+            }
+            TokenTree::Ident(word) if word == "mod" => {
+                if let [TokenTree::Ident(name), held, ..] = after
+                    && let Some(kind) = module_kind(held)
+                {
+                    out.push(Module {
+                        name: name_of(name),
+                        kind,
+                        span: name.span(),
+                        test: test || gated,
+                    });
+                }
+            }
+            TokenTree::Group(group) => {
+                let in_test = test || gated || arm_asks_test(&before);
+                modules_among(&group.stream(), in_test, out);
+                if group.delimiter() == Delimiter::Brace {
+                    gated = false;
+                    before.clear();
+                    continue;
+                }
+            }
+            TokenTree::Ident(_) | TokenTree::Punct(_) | TokenTree::Literal(_) => {}
+        }
+        before.push(token.clone());
+    }
+}
+
+fn module_kind(held: &TokenTree) -> Option<SiteKind> {
+    match held {
+        TokenTree::Punct(one) if one.as_char() == ';' => Some(SiteKind::File),
+        TokenTree::Group(group) if group.delimiter() == Delimiter::Brace => Some(SiteKind::Inline),
+        TokenTree::Punct(_) | TokenTree::Group(_) | TokenTree::Ident(_) | TokenTree::Literal(_) => {
+            None
+        }
+    }
+}
+
+/// Whether the tokens are `test =>`, or another predicate that holds only when `test` does.
+fn arm_asks_test(before: &[TokenTree]) -> bool {
+    let [asked @ .., TokenTree::Punct(one), TokenTree::Punct(two)] = before else {
+        return false;
+    };
+    let is_arrow = one.as_char() == '=' && two.as_char() == '>';
+    let asked = match asked {
+        [TokenTree::Punct(one), asked @ ..] if one.as_char() == ',' => asked,
+        asked => asked,
+    };
+    is_arrow && needs_test(&asked.iter().cloned().collect())
 }
 
 /// The arguments of `matches!`: a value, a pattern and what else has to hold.

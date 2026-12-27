@@ -166,17 +166,25 @@ pub fn no_predicate(glob: &str, is_letter: fn(char) -> bool) -> Option<String> {
 
 /// Why a glob over the names of modules is about none, with the form to write.
 pub fn no_module(glob: &str, is_letter: fn(char) -> bool) -> Option<String> {
+    // Words that no `r#` makes a name of.
+    let is_reserved = |name: &str| ["_", "self", "Self", "super", "crate"].contains(&name);
+    let may_be = |one: &str| !one.is_empty() && !is_reserved(one) && may_be_a_name(one, is_letter);
     let misread = misread_class(glob, "module");
-    if misread.is_some() || !glob.is_empty() && may_be_a_name(glob, is_letter) {
+    if misread.is_some() || may_be(glob) {
         return misread;
     }
     let end = glob.find([';', '{']);
     let declared = end.and_then(|end| glob.get(..end)).unwrap_or(glob).trim();
     let path = declared.strip_suffix(".rs").unwrap_or(declared);
     let path = path.strip_suffix("/mod").unwrap_or(path);
+    let below = ["/**", "/*", "/", "::**", "::*"];
+    let path = below
+        .iter()
+        .find_map(|end| path.strip_suffix(end))
+        .unwrap_or(path);
     let name = path.rsplit(['/', ':', ' ']).next().unwrap_or(path);
     let name = name.strip_prefix("r#").unwrap_or(name);
-    let write = if !name.is_empty() && may_be_a_name(name, is_letter) {
+    let write = if may_be(name) {
         format!(" Write `{name}`.")
     } else {
         String::new()

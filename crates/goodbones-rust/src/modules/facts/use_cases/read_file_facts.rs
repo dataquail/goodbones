@@ -38,7 +38,9 @@ use crate::syntax::{
     Verbatim, applied, expr_attrs, has_path_attribute, is_cfg_test, is_macro_exported, item_attrs,
     name_of,
 };
-use crate::words::{Applies, MatchesBody, async_among, attributes_among, expansions, unsafe_among};
+use crate::words::{
+    Applies, MatchesBody, async_among, attributes_among, expansions, modules_among, unsafe_among,
+};
 
 /// A crate-absolute path: the crate it starts at and the segments after the crate root.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -880,12 +882,18 @@ impl Reader<'_, '_> {
         }
     }
 
-    /// Each attribute among tokens that are no syntax tree. Their `unsafe`s are among the tokens' own.
-    fn attribute_tokens(&mut self, tokens: &proc_macro2::TokenStream) {
+    /// Each attribute and each `mod` among tokens that are no syntax tree. Their `unsafe`s are among the tokens' own.
+    fn written_tokens(&mut self, tokens: &proc_macro2::TokenStream) {
         let mut found = Vec::new();
         attributes_among(tokens, &mut found);
         for (kind, applies) in found {
             self.applied_names(&applies, kind);
+        }
+        let mut modules = Vec::new();
+        modules_among(tokens, false, &mut modules);
+        for one in modules {
+            let subject = MemberSubject::Modules;
+            self.word(subject, &one.name, Some(one.kind), one.test, one.span);
         }
     }
 
@@ -1161,7 +1169,7 @@ impl<'ast> Visit<'ast> for Reader<'_, '_> {
             }
             self.unsafe_tokens(&item.mac.tokens, Some(SiteKind::Macro));
             for body in expansions(&item.mac.tokens) {
-                self.attribute_tokens(&body);
+                self.written_tokens(&body);
             }
             self.predicates(cfgs::in_rules(&item.mac.tokens));
             let position = self.position_of(syn::spanned::Spanned::span(&item.mac.path));
@@ -1488,7 +1496,7 @@ impl<'ast> Visit<'ast> for Reader<'_, '_> {
         self.limit(VERBATIM.to_owned(), position);
         let read = |me: &mut Self| {
             me.unsafe_tokens(tokens, None);
-            me.attribute_tokens(tokens);
+            me.written_tokens(tokens);
             me.predicates(cfgs::in_code(tokens));
             let mut found = Vec::new();
             async_among(tokens, &mut found);
@@ -1586,7 +1594,7 @@ impl<'ast> Visit<'ast> for Reader<'_, '_> {
                     position,
                 ),
             }
-            self.attribute_tokens(&mac.tokens);
+            self.written_tokens(&mac.tokens);
             return;
         }
         let around = std::mem::replace(&mut self.in_macro, true);
@@ -1604,7 +1612,7 @@ impl<'ast> Visit<'ast> for Reader<'_, '_> {
                 self.visit_expr(guard);
             }
         } else {
-            self.attribute_tokens(&mac.tokens);
+            self.written_tokens(&mac.tokens);
             self.limit(
                 format!(
                     "the body of `{name}!` does not parse as comma-separated expressions, so the paths in it are not read"

@@ -40,7 +40,10 @@ describe("lines and content", () => {
   const found = (): ReadonlyArray<string> => {
     const json = JSON.parse(cli(repo, ["check", "src", "--json"]).stdout) as CheckJson;
 
-    return json.violations.map((one) => `${one.ruleName} ${one.file}`).sort();
+    return json.violations
+      .filter((one) => !one.baselined)
+      .map((one) => `${one.ruleName} ${one.file}`)
+      .sort();
   };
 
   const lengths: ReadonlyArray<readonly [string, string, boolean]> = [
@@ -84,5 +87,6 @@ describe("lines and content", () => {
     expect(found()).toEqual([]);
     repo.write(HANDLER, "//\n".repeat(5));
     expect(found()).toEqual([]);
+    expect(cli(repo, ["check", "src"]).code).toBe(0);
   });
 });

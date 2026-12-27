@@ -104,12 +104,12 @@ of the coverage floors, the unreached ceilings and `residue`.
 **Conformance ceilings** cap the measures
 [`goodbones conformance`](/goodbones/architecture-rules/enforcement/conformance/) reports:
 
-| Measure         | Counts                                                                                                                          |
-| --------------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| `residue`       | files no family reaches                                                                                                         |
-| `vacant`        | nodes that state an import allowlist and select no file, entries of `requires` about none, and keys of `graph` that select none |
-| `slack`         | allowances no import uses                                                                                                       |
-| `concentration` | `defs` entries used at fewer than half the nodes granted them                                                                   |
+| Measure         | Counts                                                                                                                                                                                        |
+| --------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `residue`       | files no family reaches                                                                                                                                                                       |
+| `vacant`        | nodes that state an import allowlist and select no file, entries of `requires` about none, entries of `members` and `surface` whose `files` select none, and keys of `graph` that select none |
+| `slack`         | allowances no import uses                                                                                                                                                                     |
+| `concentration` | `defs` entries used at fewer than half the nodes granted them                                                                                                                                 |
 
 Set each ceiling to today's count and lower it as the count falls. Raise floors as coverage rises.
 A ceiling going up is a signal, not noise: slack that rose because an allowance lost its only

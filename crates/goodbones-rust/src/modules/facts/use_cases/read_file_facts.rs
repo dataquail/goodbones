@@ -37,7 +37,7 @@ use crate::scope::{Scope, UseBinding, scope_of, use_leaves};
 use crate::syntax::{
     applied, expr_attrs, has_path_attribute, is_cfg_test, is_macro_exported, item_attrs, name_of,
 };
-use crate::words::{MatchesBody, applying, unsafe_among, unsafe_in_attribute};
+use crate::words::{Applies, MatchesBody, attributes_among, unsafe_among};
 
 /// A crate-absolute path: the crate it starts at and the segments after the crate root.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -134,6 +134,9 @@ struct Reader<'c, 'i> {
     in_macro: bool,
     out: ReadFacts,
 }
+
+const UNREAD_ATTRIBUTE: &str =
+    "the arguments of this attribute do not parse, so the paths in them are not all read";
 
 /// What every item under `#[cfg(test)]` records.
 const TEST_ITEM: &str = "an item under `#[cfg(test)]` is read only by a rule with `tests: true`";
@@ -701,16 +704,8 @@ impl Reader<'_, '_> {
         let mut metas = Vec::new();
         for attr in attrs {
             let read = applied(attr);
-            let refused = if read.test_only {
-                Some("what `#[cfg_attr(test, …)]` applies is not read")
-            } else if read.unparsed {
-                Some(
-                    "the arguments of `#[cfg_attr(…)]` do not parse, so the paths in them are not read",
-                )
-            } else {
-                None
-            };
-            if let Some(reason) = refused {
+            if read.test_only {
+                let reason = "what `#[cfg_attr(test, …)]` applies is not read";
                 let position = self.position_of(syn::spanned::Spanned::span(attr.path()));
                 self.limit(reason.to_owned(), position);
             }
@@ -857,16 +852,35 @@ impl Reader<'_, '_> {
             syn::AttrStyle::Inner(_) => SiteKind::Inner,
             syn::AttrStyle::Outer => SiteKind::Outer,
         };
-        let mut found = Vec::new();
-        applying(&attr.meta, false, &mut found);
-        for one in found {
+        let applies = Applies::of(&attr.meta);
+        self.applied_names(&applies, kind);
+        if !self.in_macro {
+            for (span, test) in applies.unsafes {
+                let kind = Some(SiteKind::Attribute);
+                self.word(MemberSubject::Keywords, "unsafe", kind, test, span);
+            }
+        }
+        if applies.unread {
+            let position = self.position_of(syn::spanned::Spanned::span(attr.path()));
+            self.limit(UNREAD_ATTRIBUTE.to_owned(), position);
+        }
+        self.predicates(cfgs::in_attribute(&attr.meta));
+    }
+
+    fn applied_names(&mut self, applies: &Applies, kind: SiteKind) {
+        for one in &applies.attributes {
             let subject = MemberSubject::Attributes;
             self.word(subject, &one.name, Some(kind), one.test, one.span);
         }
-        for span in unsafe_in_attribute(attr) {
-            self.keyword("unsafe", Some(SiteKind::Attribute), Some(span));
+    }
+
+    /// Each attribute among tokens that are no syntax tree. Their `unsafe`s are among the tokens' own.
+    fn attribute_tokens(&mut self, tokens: &proc_macro2::TokenStream) {
+        let mut found = Vec::new();
+        attributes_among(tokens, &mut found);
+        for (kind, applies) in found {
+            self.applied_names(&applies, kind);
         }
-        self.predicates(cfgs::in_attribute(&attr.meta));
     }
 
     /// The keyword and the attributes of a `mod`.
@@ -1131,6 +1145,7 @@ impl<'ast> Visit<'ast> for Reader<'_, '_> {
                 self.attribute(attr);
             }
             self.unsafe_tokens(&item.mac.tokens, Some(SiteKind::Macro));
+            self.attribute_tokens(&item.mac.tokens);
             self.predicates(cfgs::among(&item.mac.tokens, true));
             let position = self.position_of(syn::spanned::Spanned::span(&item.mac.path));
             self.limit(
@@ -1522,6 +1537,7 @@ impl<'ast> Visit<'ast> for Reader<'_, '_> {
                 .is_some_and(|first| first == "std" || first == "core");
         if name == "include" && is_of_std {
             if self.in_test {
+                self.attribute_tokens(&mac.tokens);
                 return;
             }
             match mac.parse_body::<LitStr>() {
@@ -1535,6 +1551,7 @@ impl<'ast> Visit<'ast> for Reader<'_, '_> {
                     position,
                 ),
             }
+            self.attribute_tokens(&mac.tokens);
             return;
         }
         let around = std::mem::replace(&mut self.in_macro, true);
@@ -1552,6 +1569,7 @@ impl<'ast> Visit<'ast> for Reader<'_, '_> {
                 self.visit_expr(guard);
             }
         } else {
+            self.attribute_tokens(&mac.tokens);
             self.limit(
                 format!(
                     "the body of `{name}!` does not parse as comma-separated expressions, so the paths in it are not read"

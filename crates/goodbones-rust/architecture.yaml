@@ -45,12 +45,12 @@ children:
           external: [syn]
       "syntax.rs":
         message: "What both modules ask of a `syn` item."
-        imports: { message: "It names the parser.", external: [syn] }
+        imports: { message: "It names the parser.", external: [proc-macro2, syn] }
       "words.rs":
         message: "What a file says in words: keywords among tokens, and attributes."
         imports:
           message: "A word is read off the syntax."
-          allow: ["@rust/syntax.rs"]
+          allow: ["@core/kernel/**", "@rust/syntax.rs"]
           external: [proc-macro2, syn]
       "modules/":
         message: "The workspace, the facts read against it, and the resolution of a path in it."

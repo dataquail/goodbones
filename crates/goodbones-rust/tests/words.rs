@@ -118,6 +118,14 @@ const KEYWORDS: &[(&str, &[&str])] = &[
         "#[cfg(test)] mod t { async fn f() {} }",
         &["async function test"],
     ),
+    (
+        "#[cfg_attr(test, unsafe(no_mangle))] fn f() {}",
+        &["unsafe attribute test"],
+    ),
+    (
+        "#[cfg_attr(unix, cfg_attr(all(test, true), unsafe(no_mangle)), a(unsafe))] fn f() {}",
+        &["unsafe attribute test", "unsafe attribute"],
+    ),
     // omni's own reading of `async` does not enter a macro.
     ("macro_rules! m { () => { async fn f() {} } }", &[]),
     ("fn f() { vec![{ async fn g() {} }]; }", &[]),
@@ -214,6 +222,106 @@ fn an_attribute_goes_by_its_path_wherever_it_is() {
         ),
     ] {
         assert_eq!(words(text, MemberSubject::Attributes), expected, "{text}");
+    }
+}
+
+const AMONG_TOKENS: &[(&str, &[&str])] = &[
+    ("m! { #![allow(x)] fn q() {} }", &["allow inner"]),
+    (
+        "macro_rules! m { () => { mod x { #![allow(x)] #[a::b] fn f() {} } } }",
+        &["allow inner", "a::b outer"],
+    ),
+    (
+        "macro_rules! m { ($(#[$a:meta])*) => { $(#[$a])* #[doc = $b] struct S; } }",
+        &["doc outer"],
+    ),
+    ("fn f() { m!(x => #[a] y); }", &["a outer"]),
+    (
+        "fn f() { m!(#[a] x, n!(#[b] y => z)); }",
+        &["a outer", "b outer"],
+    ),
+    (
+        "#[cfg(test)] m! { #[a] => }",
+        &["cfg outer test", "a outer test"],
+    ),
+    ("fn f() { m!(a # [1], # b); }", &[]),
+];
+
+#[test]
+fn an_attribute_among_tokens_is_read_as_one_in_the_syntax_tree() {
+    for (text, expected) in AMONG_TOKENS {
+        assert_eq!(words(text, MemberSubject::Attributes), *expected, "{text}");
+    }
+}
+
+#[test]
+fn what_a_cfg_attr_applies_is_read_whatever_it_asks() {
+    for (asked, test) in [
+        ("true", ""),
+        ("false", ""),
+        ("any(true, unix)", ""),
+        ("any(test, false)", " test"),
+        ("all(test, true)", " test"),
+        ("a b", ""),
+    ] {
+        for (text, kind) in [
+            (format!("#![cfg_attr({asked}, allow(x))]"), "inner"),
+            (
+                format!("mod q {{ #![cfg_attr({asked}, allow(x))] }}"),
+                "inner",
+            ),
+            (
+                format!("#[cfg_attr({asked}, allow(x))] fn f() {{}}"),
+                "outer",
+            ),
+        ] {
+            let expected = [format!("cfg_attr {kind}"), format!("allow {kind}{test}")];
+            assert_eq!(words(&text, MemberSubject::Attributes), expected, "{text}");
+        }
+    }
+    // One that cannot be read hides no other.
+    assert_eq!(
+        words(
+            "#[cfg_attr(unix, a b, c::d)] fn f() {}",
+            MemberSubject::Attributes
+        ),
+        ["cfg_attr outer", "a outer", "c::d outer"]
+    );
+}
+
+#[test]
+fn what_cannot_be_read_is_a_limit() {
+    let limits = |text: &str| -> Vec<String> {
+        read(text)
+            .limits
+            .into_iter()
+            .map(|one| one.reason)
+            .collect()
+    };
+    for text in [
+        "#[cfg_attr(a b, allow(x))] fn f() {}",
+        "struct S { #[cfg_attr(unix, a b)] c: u8 }",
+        "#[cfg_attr()] fn f() {}",
+    ] {
+        let found = limits(text);
+        assert!(
+            found.iter().any(|one| one.contains("do not parse")),
+            "{text}: {found:?}"
+        );
+    }
+    for text in [
+        "#[cfg_attr(true, allow(x))] fn f() {}",
+        "#[cfg_attr(any(true, unix), allow(x))] fn f() {}",
+    ] {
+        assert_eq!(limits(text), Vec::<String>::new(), "{text}");
+    }
+}
+
+#[test]
+fn the_path_that_a_cfg_attr_applies_is_an_edge_whatever_it_asks() {
+    for asked in ["true", "any(true, unix)", "unix"] {
+        let text = format!("#[cfg_attr({asked}, other::A)] fn f() {{}}");
+        assert_eq!(symbols(&text), ["A"], "{text}");
     }
 }
 

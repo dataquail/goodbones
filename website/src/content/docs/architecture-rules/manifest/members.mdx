@@ -124,7 +124,7 @@ A rule against every `unsafe` states no `kinds`. An `unsafe` in a place that has
 [What each is named](/goodbones/architecture-rules/languages/rust/#keywords-and-attributes), and where it
 is looked for, is on the page of the language. `in` and `declares` are about a declaration that holds the
 name, so an entry about either subject takes neither. One whose `match`, `allow` and `kinds` leave no
-keyword to report is refused too.
+keyword to report is refused too, and so is a pattern that no attribute goes by, such as `allow(dead_code)`.
 
 ## What a `cfg` asks
 
@@ -174,7 +174,9 @@ out, so one place holds a rule over many folders:
 - **`except` is a path from the root of the repository.**
 - **With several globs, a capture has to be the same one in each.** Where they declare it after different
   captures, the entry is refused: write one for each glob, under one `id`.
-- Each glob has to leave a file that `except` does not name, or the entry is refused.
+- Each glob has to be able to select a file that `except` does not name, or the entry is refused. One that
+  selects none today is counted as
+  [vacant](/goodbones/architecture-rules/enforcement/conformance/).
 
 ## Which declarations are read
 

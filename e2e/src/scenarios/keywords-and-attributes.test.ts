@@ -57,6 +57,7 @@ describe("keywords and attributes under a rust scope", () => {
     ["one in a test", LIB, "#[cfg(test)]\nunsafe fn f() {}\n", ["no-unsafe unsafe"]],
     ["a string that says it", LIB, '/// unsafe\nconst S: &str = "unsafe";\n', []],
     ["an async function", LIB, "async fn f() {}\n", ["sync async"]],
+    ["one that a cfg_attr applies in a test", LIB, "#[cfg_attr(test, a)]\nfn f() {}\n", []],
     ["an async block", LIB, "fn f() { async {}; }\n", []],
     ["an async test", LIB, "#[cfg(test)]\nasync fn f() {}\n", []],
     ["a port", "src/ports/p.rs", "trait P { async fn f(); }\n", []],
@@ -136,9 +137,60 @@ describe("an entry that could never report", () => {
     expect(refusal(entry)).toContain(why);
   });
 
+  it.each([
+    ["match", "allow(dead_code)", "allow"],
+    ["match", "::tracing::instrument", "tracing::instrument"],
+    ["match", "#[allow]", "allow"],
+    ["matchNot", "#![cfg_attr(test, allow(x))]", "cfg_attr"],
+    ["allow", 'doc = "x"', "doc"],
+  ])("is refused with the form to write: %s %s", (field, glob, form) => {
+    const said = refusal({ subject: "attributes", [field]: glob });
+    expect(said).toContain("which no attribute is");
+    expect(said).toContain(`Write \`${form}\`.`);
+  });
+
   it("is refused of a language without the subject", () => {
     expect(refusal({ subject: "attributes", match: "a" }, typescript.scope)).toContain(
       "attributes",
     );
+  });
+});
+
+describe("an entry whose `files` select nothing", () => {
+  it("is counted as vacant, by its place, against the ceiling", () => {
+    const none = { message: "m", files: "zz/**" };
+
+    const repo = repoOf({
+      ...manifestOf([]),
+      tree: {
+        "src/": {
+          layout: "open",
+          members: [
+            { ...none, subject: "calls" },
+            { ...none, files: "*.rs", except: "src/lib.rs", subject: "attributes" },
+            { message: "m", subject: "calls", match: "zz", files: "*.rs" },
+          ],
+          surface: [none, { message: "m", match: "zz" }],
+        },
+      },
+      limits: { conformance: { vacant: 0 } },
+    });
+
+    const said = cli(repo, ["conformance", "src"]).stdout;
+
+    const { vacant } = JSON.parse(cli(repo, ["conformance", "--json", "src"]).stdout) as {
+      readonly vacant: unknown;
+    };
+
+    const { code } = cli(repo, ["check", "src"]);
+    repo.dispose();
+
+    expect(said).toContain("vacant: 2 members entries and 1 surface entry select no file");
+    expect(vacant).toEqual([
+      { allowances: 0, members: "src/members-0", node: "src" },
+      { allowances: 0, members: "src/members-1", node: "src" },
+      { allowances: 0, node: "src", surface: "src/surface-0" },
+    ]);
+    expect(code).toBe(1);
   });
 });

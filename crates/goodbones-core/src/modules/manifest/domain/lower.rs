@@ -1817,7 +1817,9 @@ impl<'m> Lowering<'m> {
 
         for (index, spec) in node.members.iter().flatten().enumerate() {
             let rule_name = format!("{name}/members-{index}");
-            if let Some(refusal) = stated_of_no_declaration(spec) {
+            if let Some(refusal) =
+                stated_of_no_declaration(spec).or_else(|| no_attribute_path(spec))
+            {
                 self.rules
                     .refusals
                     .push(format!("members rule \"{rule_name}\" {refusal}"));
@@ -1871,6 +1873,7 @@ impl<'m> Lowering<'m> {
                 name: stated,
                 place,
                 node: Some(name.to_owned()),
+                of_files: spec.files.is_some(),
                 message: spec.message.clone(),
                 probe,
                 from: about.from.clone(),
@@ -2024,6 +2027,7 @@ impl<'m> Lowering<'m> {
                 name: stated,
                 place,
                 node: Some(name.to_owned()),
+                of_files: spec.files.is_some(),
                 message: spec.message.clone(),
                 probe,
                 from: about.from.clone(),
@@ -2079,6 +2083,45 @@ fn stated_of_no_declaration(spec: &MembersSpec) -> Option<String> {
     Some(format!(
         "states `{field}`, which is about the declaration that holds a name, and its subject is `{what}`: none is held by one, so it would report nothing. Leave `{field}` out."
     ))
+}
+
+/// A pattern of an entry about attributes that no path of one is, with the form to write.
+fn no_attribute_path(spec: &MembersSpec) -> Option<String> {
+    match spec.subject {
+        MemberSubject::Attributes => {}
+        MemberSubject::Members
+        | MemberSubject::Calls
+        | MemberSubject::Keywords
+        | MemberSubject::Cfg => return None,
+    }
+    let stated = [
+        ("match", &spec.match_),
+        ("matchNot", &spec.match_not),
+        ("allow", &spec.allow),
+    ];
+    stated.into_iter().find_map(|(field, globs)| {
+        let globs = globs.iter().flat_map(Globs::list);
+        globs.into_iter().find_map(|glob| {
+            let is_none = glob.starts_with("::")
+                || glob.contains(['(', ')', '#', '=', '!'])
+                || glob.contains(char::is_whitespace);
+            is_none.then(|| {
+                let inside = glob.trim_start_matches(['#', '!', '[', ' ']);
+                let path = inside.trim_start_matches("::");
+                let path = path.split(['(', ')', '#', '=', '!', ' ']).next().unwrap_or(path);
+                // The class of `#[allow]` is gone with its beginning.
+                let path = if inside.len() == glob.len() { path } else { path.trim_end_matches(']') };
+                let write = if path.is_empty() {
+                    String::new()
+                } else {
+                    format!(" Write `{path}`.")
+                };
+                format!(
+                    "states \"{glob}\" in `{field}`, which no attribute is: one goes by its path alone, without a `::` before it, its `#[…]` or its arguments.{write}"
+                )
+            })
+        })
+    })
 }
 
 /// `2`, `2,` or `2,3`: what a regex has between braces.

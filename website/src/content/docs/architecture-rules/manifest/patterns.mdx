@@ -144,7 +144,7 @@ and `{a,b}` are none, and are refused at load wherever a glob stands.
 ## What `except` leaves out
 
 `except` means the same wherever it is written: in `imports.deny`, the top-level `deny`, `exports`,
-`surface` and an entry of `requires`. It is about whole names, as [every pattern over
+and an entry of `members`, `surface` or `requires`. It is about whole names, as [every pattern over
 paths](#what-a-pattern-over-paths-is-about) is.
 
 Below a key with a capture, it may refer to it: `src/{module}/{module|pascal}.ts`.

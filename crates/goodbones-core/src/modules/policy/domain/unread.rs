@@ -294,7 +294,11 @@ pub fn ways_out<'u>(unread: impl IntoIterator<Item = &'u UnreadFolder>) -> Strin
     }
     let mut by_globs: BTreeMap<String, Vec<String>> = BTreeMap::new();
     for (place, endings) in excepted {
-        let globs: Vec<String> = endings.iter().map(|one| format!("\"**/*{one}\"")).collect();
+        // A leading `**/` takes no file at the root.
+        let globs: Vec<String> = endings
+            .iter()
+            .flat_map(|one| [format!("\"*{one}\""), format!("\"**/*{one}\"")])
+            .collect();
         let entries = by_globs.entry(globs.join(", ")).or_default();
         entries.push(format!("`{place}`"));
     }

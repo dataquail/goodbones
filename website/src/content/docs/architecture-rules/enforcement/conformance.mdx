@@ -16,13 +16,13 @@ goodbones conformance --against target.yaml [roots…]  # measure against anothe
 
 ## What it measures
 
-| Part              | What it is                                                                                                                       |
-| ----------------- | -------------------------------------------------------------------------------------------------------------------------------- |
-| **Residue**       | Files no family reaches (no allowlist, open folder, no `members`/`surface` rule, no graph scope), and folders made only of them. |
-| **Vacancy**       | Nodes that state an import allowlist but select no file, entries of `requires` about none, and `graph` rules over none.          |
-| **Violations**    | What `check` reports, baselined or not, cheapest to fix first (edges to leaf modules before edges to widely imported ones).      |
-| **Slack**         | Entries in `imports.allow` or `imports.external` that no import uses.                                                            |
-| **Concentration** | Entries from a `defs` fragment used at some of the nodes granted them but not others.                                            |
+| Part              | What it is                                                                                                                                                      |
+| ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Residue**       | Files no family reaches (no allowlist, open folder, no `members`/`surface` rule, no graph scope), and folders made only of them.                                |
+| **Vacancy**       | Nodes that state an import allowlist but select no file, entries of `requires`, or `files` of `members` and `surface`, about none, and `graph` rules over none. |
+| **Violations**    | What `check` reports, baselined or not, cheapest to fix first (edges to leaf modules before edges to widely imported ones).                                     |
+| **Slack**         | Entries in `imports.allow` or `imports.external` that no import uses.                                                                                           |
+| **Concentration** | Entries from a `defs` fragment used at some of the nodes granted them but not others.                                                                           |
 
 **Vacant nodes** are either a tier declared before its first file, or a pattern that no longer
 matches. The report can't tell which, so it names the node and leaves the call to you:
@@ -43,6 +43,9 @@ file is listed with them, by its place, `<node>/requires-<index>`, and counts to
 vacant: 1 requires entry selects no file
   src/requires-0
 ```
+
+An entry of [`members`](/goodbones/architecture-rules/manifest/members/#files) or `surface` that states `files`
+is listed so too, where they select no file that its `except` leaves in.
 
 So is a rule of [`graph`](/goodbones/architecture-rules/manifest/graph/) whose `within`, `from` or `to` selects no
 file, less what its `withinNot`, `fromNot` or `toNot` takes out. It has a line for each such key, since the rule
@@ -126,7 +129,7 @@ measures are then taken without what is in those files. An `unread` list has the
 | --------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `conformance`   | The four measures as counts, each with its `ceiling` when `limits.conformance` sets one.                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | `residue`       | Unreached files, sorted, and the topmost folders made only of them.                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
-| `vacant`        | Vacant nodes with how many entries each wrote, in manifest order. `requires` has the place of the entry where one is vacant, and `graph` the name of the rule, whose key is then `node`.                                                                                                                                                                                                                                                                                                                                                |
+| `vacant`        | Vacant nodes with how many entries each wrote, in manifest order. `requires`, `members` or `surface` has the place of the entry where one is vacant, and `graph` the name of the rule, whose key is then `node`.                                                                                                                                                                                                                                                                                                                        |
 | `violations`    | Every finding, baselined included, cheapest first.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | `baseline.size` | Entries in the baseline file.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | `cycles`        | Every cycle in the walked graph, in a `cycles` rule's scope or not.                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |

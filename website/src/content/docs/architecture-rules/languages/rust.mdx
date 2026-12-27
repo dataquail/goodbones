@@ -124,9 +124,11 @@ reads these:
 - **`async`** is that of a function, a block or a closure, and not one among the tokens of a macro.
 - **An attribute** goes by its path without a leading `::`: `tracing::instrument`, and `doc` for a doc
   comment. `cfg_attr(unix, derive(Debug))` is `cfg_attr` and `derive`, and `unsafe(no_mangle)` is `unsafe`
-  and `no_mangle`. A name that a `use` renames is as written.
+  and `no_mangle`. One among the tokens of a macro is read too. A name that a `use` renames is as written.
 
 Those under `#[cfg(test)]`, and what `cfg_attr(test, …)` applies, are for a rule with `tests: true`.
+Among the tokens of a `macro_rules!`, and of a macro whose arguments are no expressions, a `#[cfg(test)]` is
+not looked at: what follows it is read as any other.
 
 ## Predicates
 

@@ -322,8 +322,7 @@ pub fn vacancy_of(rules: &[CompiledImportRule], files: &[String]) -> Vec<Snapsho
         .map(|(node, written)| SnapshotVacancy {
             node: node.to_owned(),
             allowances: written.len(),
-            requires: None,
-            graph: None,
+            ..SnapshotVacancy::default()
         })
         .collect()
 }
@@ -341,9 +340,36 @@ pub fn vacant_entries_of(structure: &CompiledStructure, files: &[String]) -> Vec
                 .to_owned(),
             allowances: 0,
             requires: Some(rule.place.clone()),
-            graph: None,
+            ..SnapshotVacancy::default()
         })
         .collect()
+}
+
+/// Every entry of `members` and of `surface` whose `files` select no walked file that its `except`
+/// leaves in, in the order the manifest has them. One without `files` is about its node.
+pub fn vacant_files_of(rules: CoverageInputs<'_>, files: &[String]) -> Vec<SnapshotVacancy> {
+    let is_vacant = |of_files: bool, from: &[JsRegex], from_not: &[Pattern]| {
+        of_files && !files.iter().any(|file| selects(from, from_not, file))
+    };
+    let members = rules
+        .members
+        .iter()
+        .filter(|rule| is_vacant(rule.of_files, &rule.from, &rule.from_not))
+        .map(|rule| SnapshotVacancy {
+            node: rule.node.clone().unwrap_or_default(),
+            members: Some(rule.place.clone()),
+            ..SnapshotVacancy::default()
+        });
+    let surface = rules
+        .surface
+        .iter()
+        .filter(|rule| is_vacant(rule.of_files, &rule.from, &rule.from_not))
+        .map(|rule| SnapshotVacancy {
+            node: rule.node.clone().unwrap_or_default(),
+            surface: Some(rule.place.clone()),
+            ..SnapshotVacancy::default()
+        });
+    members.chain(surface).collect()
 }
 
 /// Every rule of `graph` that can report nothing over the walked files, by the key that selects none of
@@ -389,8 +415,8 @@ pub fn vacant_graph_rules_of(graph: &CompiledGraph, files: &[String]) -> Vec<Sna
         .map(|(key, name, _)| SnapshotVacancy {
             node: key.to_owned(),
             allowances: 0,
-            requires: None,
             graph: Some(name.clone()),
+            ..SnapshotVacancy::default()
         })
         .collect()
 }

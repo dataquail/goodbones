@@ -1308,7 +1308,7 @@ impl Reader<'_, '_> {
             kind: Some(kind),
             test: self.in_test || is_cfg_test(attrs),
         };
-        self.site(site, ident.span());
+        self.site(site, ident.span().start());
     }
 
     fn call(&mut self, name: String, kind: SiteKind, span: proc_macro2::Span) {
@@ -1320,7 +1320,7 @@ impl Reader<'_, '_> {
             kind: Some(kind),
             test: self.in_test,
         };
-        self.site(site, span);
+        self.site(site, span.start());
     }
 
     fn word(
@@ -1329,7 +1329,7 @@ impl Reader<'_, '_> {
         name: &str,
         kind: Option<SiteKind>,
         test: bool,
-        span: proc_macro2::Span,
+        start: proc_macro2::LineColumn,
     ) {
         let site = Site {
             subject,
@@ -1339,7 +1339,7 @@ impl Reader<'_, '_> {
             kind,
             test: self.in_test || test,
         };
-        self.site(site, span);
+        self.site(site, start);
     }
 
     /// A keyword of the syntax tree. In a macro's arguments none is read so: `unsafe` is read there as
@@ -1348,7 +1348,7 @@ impl Reader<'_, '_> {
         if let Some(span) = span
             && !self.in_macro
         {
-            self.word(MemberSubject::Keywords, name, kind, false, span);
+            self.word(MemberSubject::Keywords, name, kind, false, span.start());
         }
     }
 
@@ -1367,13 +1367,13 @@ impl Reader<'_, '_> {
         if self.in_macro {
             return;
         }
-        if let Some(span) = found.unread {
-            let position = self.position_of(span);
+        if let Some(start) = found.unread {
+            let position = self.lines.position(start);
             self.limit(UNREAD_ARM.to_owned(), position);
         }
         for one in found.predicates {
             let subject = MemberSubject::Cfg;
-            self.word(subject, &one.name, Some(one.kind), one.test, one.span);
+            self.word(subject, &one.name, Some(one.kind), one.test, one.start);
         }
     }
 
@@ -1386,9 +1386,9 @@ impl Reader<'_, '_> {
         let applies = Applies::of(&attr.meta);
         self.applied_names(&applies, kind);
         if !self.in_macro {
-            for (span, test) in applies.unsafes {
+            for (start, test) in applies.unsafes {
                 let kind = Some(SiteKind::Attribute);
-                self.word(MemberSubject::Keywords, "unsafe", kind, test, span);
+                self.word(MemberSubject::Keywords, "unsafe", kind, test, start);
             }
         }
         if applies.unread {
@@ -1401,7 +1401,7 @@ impl Reader<'_, '_> {
     fn applied_names(&mut self, applies: &Applies, kind: SiteKind) {
         for one in &applies.attributes {
             let subject = MemberSubject::Attributes;
-            self.word(subject, &one.name, Some(kind), one.test, one.span);
+            self.word(subject, &one.name, Some(kind), one.test, one.span.start());
         }
     }
 
@@ -1424,8 +1424,8 @@ impl Reader<'_, '_> {
 
     /// A name in test code is kept apart, and so is a keyword, an attribute or a predicate, so that what counts
     /// `member_sites` counts as it did.
-    fn site(&mut self, site: Site, span: proc_macro2::Span) {
-        let position = self.position_of(span);
+    fn site(&mut self, site: Site, start: proc_macro2::LineColumn) {
+        let position = self.lines.position(start);
         let is_a_word = match site.subject {
             MemberSubject::Keywords | MemberSubject::Attributes | MemberSubject::Cfg => true,
             MemberSubject::Members | MemberSubject::Calls => false,

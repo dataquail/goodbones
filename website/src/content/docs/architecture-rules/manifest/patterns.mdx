@@ -15,6 +15,10 @@ table is literal, including dots.
 | `[A-Z]`  | a character class, passed through as written: `^` negates it, `!` does not                                  |
 | `a \| b` | several patterns sharing one node (tree keys only)                                                          |
 
+A pattern over names is a glob too, and takes a `/` only where a name may have one. A predicate, an attribute,
+a keyword, a top-level item or a name of some `kinds` has none, so `**/unix` is refused there: write `unix`.
+Elsewhere the language says: a call never has one, and a member or an export of TypeScript may.
+
 ## What a pattern over paths is about
 
 A pattern over paths is about whole names: the path itself, what is beneath it, and a file of that name with

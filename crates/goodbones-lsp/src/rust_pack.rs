@@ -11,8 +11,8 @@ use goodbones_core::kernel::errors::ScopeInvalid;
 use goodbones_core::kernel::facts::{BindingKind, DeclarationKind};
 use goodbones_core::kernel::paths;
 use goodbones_core::ports::{
-    ExportFix, Extraction, FactExtractor, FileSystem, Language, ModuleResolver, ResolveScope,
-    Vocabulary,
+    ExportFix, Extraction, FactExtractor, FileSystem, Language, ModuleResolver, NameOf,
+    ResolveScope, Vocabulary,
 };
 use goodbones_rust::{
     DEFAULT_MANIFEST, IndexUnreadable, Position, ReadFacts, RustLanguage, WorkspaceIndex,
@@ -220,6 +220,10 @@ impl Language for RustPack<'_> {
 
     fn vocabulary(&self) -> Vocabulary {
         self.shape.vocabulary()
+    }
+
+    fn may_name(&self, of: NameOf, name: &str) -> bool {
+        self.shape.may_name(of, name)
     }
 
     fn make_resolver(

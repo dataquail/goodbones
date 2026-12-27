@@ -253,3 +253,22 @@ tree: { src/: { layout: open, requires: [{ id: why, message: m, files: "index.ts
     );
     assert!(!text.contains("no root is named"), "{text}");
 }
+
+#[test]
+fn the_nudge_writes_a_required_file_as_the_ledger_does_wherever_it_names_it() {
+    for (path, entry) in [
+        ("docs/WHY.md", "/docs/WHY.md#src/ab/index.ts, by why"),
+        ("~/WHY.md", "WHY.md#src/ab/index.ts, by why"),
+    ] {
+        let dir = asked_by("index.ts", path);
+        let root = dir.path();
+        write(root, &path.replace("~/", "src/ab/"), "no");
+        let (_, text) = passes(root, &["campaigns", "status", "src", "--changed"]);
+        for said in [
+            format!("      {entry}  end-state-structure"),
+            format!("+end-state-structure: {entry}"),
+        ] {
+            assert!(text.contains(&said), "{text}");
+        }
+    }
+}

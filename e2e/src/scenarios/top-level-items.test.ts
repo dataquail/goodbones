@@ -386,3 +386,66 @@ describe("an end state over top-level items", () => {
     }
   });
 });
+
+describe("a pattern that no name of the language meets", () => {
+  const languages = { rust, typescript };
+
+  const cases: ReadonlyArray<
+    readonly [keyof typeof languages, string, Record<string, unknown>, string | null]
+  > = [
+    ["rust", "members", { subject: "calls", match: "**/unix" }, "Write `unix`"],
+    ["typescript", "members", { subject: "calls", match: "**/unix" }, "Write `unix`"],
+    ["rust", "members", { subject: "calls", match: "vec!" }, null],
+    ["typescript", "members", { subject: "calls", match: "vec!" }, "no call has such a name"],
+    ["rust", "members", { subject: "members", match: "a/b" }, "Write `b`"],
+    // `"/users": User`
+    ["typescript", "members", { subject: "members", match: "**/users" }, null],
+    ["typescript", "members", { subject: "members", match: "*", in: "a/B" }, "Write `B`"],
+    ["rust", "surface", { match: "a-b", allow: [] }, "no export has such a name"],
+    // `export { a as "a-b" }`
+    ["typescript", "surface", { match: "a-b", allow: [] }, null],
+    ["rust", "members", { subject: "calls", match: "[^a-zA-Z_]x" }, null],
+    // One that ends openly has always loaded.
+    ["rust", "surface", { match: "a/*", count: { max: 0 } }, null],
+  ];
+
+  it.each(cases)("in %s, %s: %j", (language, family, entry, why) => {
+    const profile = languages[language];
+
+    const repo = createRepo({
+      profile,
+      files: { "Cargo.toml": '[package]\nname = "a"\nversion = "0.0.0"\nedition = "2024"\n' },
+      manifest: manifestOf({ [family]: [{ message: "m", ...entry }] }, profile.scope),
+    });
+
+    const { code, stderr } = cli(repo, ["check", "."]);
+    repo.dispose();
+    expect(stderr).toContain(why ?? "");
+    expect(code !== 0, stderr).toBe(why !== null);
+  });
+
+  it.each([
+    [["src/a.ts", "src/b.rs"], true],
+    [["src/b.rs"], false],
+  ])("goes by every language that the files it is about are in: %j", (files, isLive) => {
+    const scopes = [
+      { files: "\\.ts$", language: "typescript", options: { tsconfig: "tsconfig.json" } },
+      { files: "", language: "rust" },
+    ];
+
+    const members = [{ message: "m", subject: "members", match: "a/b" }];
+
+    const repo = createRepo({
+      files: {
+        "Cargo.toml": '[package]\nname = "a"\nversion = "0.0.0"\nedition = "2024"\n',
+        "tsconfig.json": "{}",
+        ...Object.fromEntries(files.map((file) => [file, ""])),
+      },
+      manifest: { ...manifestOf({ members }), resolve: { scopes, unresolved: "off" } },
+    });
+
+    const { code, stderr } = cli(repo, ["check", "src"]);
+    repo.dispose();
+    expect(code === 0, stderr).toBe(isLive);
+  });
+});

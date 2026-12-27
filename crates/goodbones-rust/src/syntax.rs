@@ -3,7 +3,7 @@
 
 use std::borrow::Cow;
 
-use proc_macro2::{Span, TokenStream, TokenTree};
+use proc_macro2::{LineColumn, Span, TokenStream, TokenTree};
 use syn::ext::IdentExt;
 use syn::parse::{Parse, ParseStream};
 use syn::punctuated::Punctuated;
@@ -30,14 +30,34 @@ impl Parse for Predicate {
     }
 }
 
-/// The tokens of what syn has parsed, read again from the text at the lines and columns they have there.
-pub(crate) fn tokens_of(span: Span) -> Option<TokenStream> {
-    let start = span.start();
-    let (lines, columns) = (start.line.checked_sub(1)?, start.column);
-    let text = span.source_text()?;
-    format!("{}{}{text}", "\n".repeat(lines), " ".repeat(columns))
-        .parse()
-        .ok()
+/// What syn has parsed, as tokens again. Their spans are of a text that holds nothing else, so where
+/// one stands in the file is asked here.
+pub(crate) struct Again {
+    pub tokens: TokenStream,
+    start: LineColumn,
+}
+
+impl Again {
+    /// Reads the text of `span` alone, so that all of a file's values cost no more than the file does.
+    pub(crate) fn of(span: Span) -> Option<Self> {
+        Some(Self {
+            tokens: span.source_text()?.parse().ok()?,
+            start: span.start(),
+        })
+    }
+
+    /// Where a token of it, by its place in the text of its own, stands in the file.
+    pub(crate) fn in_the_file(&self, within: LineColumn) -> LineColumn {
+        let column = if within.line <= 1 {
+            self.start.column + within.column
+        } else {
+            within.column
+        };
+        LineColumn {
+            line: self.start.line + within.line.saturating_sub(1),
+            column,
+        }
+    }
 }
 
 /// The arguments of a list, by the commas between them: one that cannot be read hides no other.

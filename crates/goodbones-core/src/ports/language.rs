@@ -71,6 +71,16 @@ impl Default for Vocabulary {
     }
 }
 
+/// What a name is of.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NameOf {
+    Member,
+    Call,
+    Export,
+    /// The declaration that holds a member.
+    Holder,
+}
+
 /// A language pack. The core and the manifest ask nothing else of one.
 pub trait Language {
     /// The name a `resolve.scopes` entry selects the pack by.
@@ -96,6 +106,10 @@ pub trait Language {
     /// What else its extractor can say.
     fn vocabulary(&self) -> Vocabulary {
         Vocabulary::default()
+    }
+    /// Whether its extractor may read such a name. A rule about none that it may could never report.
+    fn may_name(&self, _of: NameOf, _name: &str) -> bool {
+        true
     }
     /// A resolver for the files one scope covers, or the scope refused.
     fn make_resolver(

@@ -47,6 +47,8 @@ struct Importers {
     from_not: Option<PatternList>,
     captures: Vec<CaptureIndex>,
     probe: String,
+    /// A file of each glob of its `files`.
+    probes: Vec<String>,
 }
 
 /// A target an entry names.
@@ -81,6 +83,7 @@ impl DenyingPlace<'_> {
                 from_not: about.from_not,
                 captures: about.captures,
                 probe: about.probe,
+                probes: about.probes,
             }));
         }
         let except = entry.except.as_ref().map_or_default(Globs::list);
@@ -99,6 +102,7 @@ impl DenyingPlace<'_> {
             from_not: non_empty(from_not),
             captures: vec![self.captures.clone()],
             probe: self.probe.to_owned(),
+            probes: vec![self.probe.to_owned()],
         }))
     }
 
@@ -296,6 +300,7 @@ impl DenyingPlace<'_> {
                 symbol_globs: names.globs.clone(),
                 symbols_not: names.symbols_not.clone(),
                 symbols_written: names.written.clone(),
+                importers: importers.probes.clone(),
                 externals: None,
                 allowances: None,
                 dependency_kind: None,

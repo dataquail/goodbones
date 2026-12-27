@@ -53,7 +53,8 @@ use crate::modules::policy::domain::unread::{
 };
 pub use crate::modules::policy::domain::vocabulary::{KindRefusal, kind_refusal_sentence};
 use crate::modules::policy::domain::vocabulary::{
-    member_words_refused, surface_words_refused, words_refused,
+    member_words_refused, names_of_export, names_of_member, names_refused, surface_words_refused,
+    words_refused,
 };
 use crate::ports::{
     Extraction, FactExtractor, FileSystem, Language, ModuleReader, ModuleResolver, ResolveScope,
@@ -216,12 +217,12 @@ impl RoutingResolver {
         self.resolvers.iter().find(|one| one.files.test(file))
     }
 
-    /// The scopes that a file which `selects` takes can be of, each with such a file, where `probe` is
-    /// one of them or a folder of them. A scope that no path was found for is among them, since it
+    /// The scopes that a file which `selects` takes can be of, each with such a file, where every one
+    /// of `probes` is such a file or a folder of them. A scope that no path was found for is among them, since it
     /// cannot be said to hold none.
     fn scopes_holding(
         &self,
-        probe: &str,
+        probes: &[String],
         selects: &dyn Fn(&str) -> bool,
     ) -> Vec<(&ScopeResolver, String)> {
         let mut out = Vec::new();
@@ -232,19 +233,23 @@ impl RoutingResolver {
             };
             let folder = folder_of(scope.files.source());
             let mut files = Vec::new();
-            if scope.extensions.contains(&extname(probe)) {
-                files.push(probe.to_owned());
+            for probe in probes {
+                if scope.extensions.contains(&extname(probe)) {
+                    files.push(probe.clone());
+                }
+                for extension in &scope.extensions {
+                    files.push(format!("{probe}{extension}"));
+                    files.push(format!("{probe}/zzprobe{extension}"));
+                }
             }
             for extension in &scope.extensions {
-                files.push(format!("{probe}{extension}"));
-                files.push(format!("{probe}/zzprobe{extension}"));
                 files.push(format!("{folder}zzprobe{extension}"));
                 files.push(format!("{folder}zzprobe/zzprobe{extension}"));
             }
             files.retain(is_of_it);
             let held = files.iter().find(|file| selects(file));
             if files.is_empty() {
-                out.push((scope, probe.to_owned()));
+                out.push((scope, probes.first().cloned().unwrap_or_default()));
             } else if let Some(file) = held {
                 out.push((scope, file.clone()));
             }
@@ -694,6 +699,22 @@ impl Capabilities<'_, '_> {
             }
             paths
         };
+        // A name may be of any language that the rule reaches.
+        let reached = |from: &[JsRegex], from_not: &[Pattern]| -> Vec<&dyn Language> {
+            let of_files: Vec<&dyn Language> = files
+                .iter()
+                .filter(|file| first_from_match(from, from_not, file).is_some())
+                .filter_map(|file| self.language_of(file).map(|one| one as &dyn Language))
+                .collect();
+            let mut all = if of_files.is_empty() {
+                self.routes.iter().map(|one| one.language).collect()
+            } else {
+                of_files
+            };
+            all.sort_by_key(|one| one.id().to_owned());
+            all.dedup_by_key(|one| one.id().to_owned());
+            all
+        };
         let mut found = Vec::new();
         for (rule, compiled) in rules.exports.iter().zip(compiled.exports) {
             for path in paths(&rule.probe.from, &compiled.from, &compiled.from_not) {
@@ -704,11 +725,17 @@ impl Capabilities<'_, '_> {
             for path in paths(&rule.probe.from, &compiled.from, &compiled.from_not) {
                 found.extend(member_kind_refusals(self, rule, compiled, &path));
             }
+            let place = rule.place.as_ref().unwrap_or(&rule.name);
+            let languages = reached(&compiled.from, &compiled.from_not);
+            found.extend(names_refused(&languages, place, &names_of_member(rule)));
         }
         for (rule, compiled) in rules.surface.iter().zip(compiled.surface) {
             for path in paths(&rule.probe.from, &compiled.from, &compiled.from_not) {
                 found.extend(surface_kind_refusals(self, rule, &path));
             }
+            let place = rule.place.as_ref().unwrap_or(&rule.name);
+            let languages = reached(&compiled.from, &compiled.from_not);
+            found.extend(names_refused(&languages, place, &names_of_export(rule)));
         }
         let mut unique = Vec::new();
         for one in found {
@@ -1050,7 +1077,7 @@ pub fn misnamed_targets(rules: &[ImportRule], resolver: &RoutingResolver) -> Vec
         let Ok(compiled) = compile_import_rule(rule) else {
             continue;
         };
-        let scopes = resolver.scopes_holding(&rule.probe.from, &|file| {
+        let scopes = resolver.scopes_holding(&rule.importers, &|file| {
             first_from_match(&compiled.from, &compiled.from_not, file).is_some()
         });
         let place = rule.place.as_ref().unwrap_or(&rule.name);

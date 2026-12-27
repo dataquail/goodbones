@@ -5,4 +5,4 @@ resolve:
 tree:
   src/:
     layout: open
-    surface: [{ message: m, items: [function], match: "[^ -~]*" }]
+    surface: [{ message: m, items: [function], match: "[^ -~é]*" }]

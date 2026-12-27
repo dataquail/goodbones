@@ -803,6 +803,7 @@ impl<'n> Campaign<'n> {
                 .iter()
                 .take(HOLDOUT_CAP)
                 .map(|(_, _, hit)| NudgeHoldout {
+                    required: hit.asker.as_ref().map(|_| hit.entry.clone()),
                     file: hit.violation.file.clone(),
                     subject: hit.violation.subject.clone(),
                     objective: hit.objective.clone(),

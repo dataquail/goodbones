@@ -36,7 +36,7 @@ use crate::modules::policy::domain::graph::{
 };
 use crate::modules::policy::domain::ids::{IdentifiedRules, id_refusals};
 use crate::modules::policy::domain::imports::{
-    CompiledImportRule, compile_import_rules, rules_failing_their_probe,
+    CompiledImportRule, compile_import_rule, compile_import_rules, rules_failing_their_probe,
 };
 use crate::modules::policy::domain::members::{
     CompiledMemberRule, compile_member_rules, member_rules_failing_their_probe,
@@ -199,6 +199,42 @@ struct ScopeResolver {
 impl RoutingResolver {
     fn scope_for(&self, file: &str) -> Option<&ScopeResolver> {
         self.resolvers.iter().find(|one| one.files.test(file))
+    }
+
+    /// The scopes that a file which `selects` takes can be of, each with such a file, where `probe` is
+    /// one of them or a folder of them. A scope that no path was found for is among them, since it
+    /// cannot be said to hold none.
+    fn scopes_holding(
+        &self,
+        probe: &str,
+        selects: &dyn Fn(&str) -> bool,
+    ) -> Vec<(&ScopeResolver, String)> {
+        let mut out = Vec::new();
+        for scope in &self.resolvers {
+            let is_of_it = |file: &String| {
+                self.scope_for(file)
+                    .is_some_and(|own| std::ptr::eq(own, scope))
+            };
+            let folder = folder_of(scope.files.source());
+            let mut files = Vec::new();
+            if scope.extensions.contains(&extname(probe)) {
+                files.push(probe.to_owned());
+            }
+            for extension in &scope.extensions {
+                files.push(format!("{probe}{extension}"));
+                files.push(format!("{probe}/zzprobe{extension}"));
+                files.push(format!("{folder}zzprobe{extension}"));
+                files.push(format!("{folder}zzprobe/zzprobe{extension}"));
+            }
+            files.retain(is_of_it);
+            let held = files.iter().find(|file| selects(file));
+            if files.is_empty() {
+                out.push((scope, probe.to_owned()));
+            } else if let Some(file) = held {
+                out.push((scope, file.clone()));
+            }
+        }
+        out
     }
 }
 
@@ -576,6 +612,13 @@ impl<'a> LoadedPolicy<'a> {
         Capabilities {
             routes: &self.routes,
         }
+    }
+
+    /// [`ModuleResolver::modules_within`], of the pack that reads the importing file.
+    pub fn modules_within(&self, from: &str, target: &ResolvedTarget, path: &[&str]) -> usize {
+        self.resolver
+            .scope_for(from)
+            .map_or(0, |scope| scope.resolver.modules_within(target, path))
     }
 
     /// The second kind check (ADR 3): once the host has walked the tree, each core rule is
@@ -972,25 +1015,55 @@ fn resolver_of(
     Ok(RoutingResolver { resolvers })
 }
 
-/// The rules about a package or a builtin that no import can have for its target, by its spelling:
-/// each would pass whatever the files import. `tree` and the end state of a campaign both ask this.
-pub fn misnamed_targets(rules: &[ImportRule], resolver: &dyn ModuleResolver) -> Vec<String> {
-    let why = |rule: &ImportRule| {
+/// The rules about what no import can have, by its spelling: each would pass whatever the files
+/// import. That is so where no scope that the rule's files can be of has an answer: in a repository of
+/// two languages a name need be one in one of them. `tree` and the end state of a campaign both ask
+/// this.
+pub fn misnamed_targets(rules: &[ImportRule], resolver: &RoutingResolver) -> Vec<String> {
+    let mut out = Vec::new();
+    for rule in rules {
         let named = match (&rule.external, &rule.builtin) {
-            (Some(package), _) => StatedTarget::External {
+            (Some(package), _) => Some(StatedTarget::External {
                 package,
                 path: None,
-            },
-            (None, Some(name)) => StatedTarget::Builtin(name),
-            (None, None) => return None,
+            }),
+            (None, Some(name)) => Some(StatedTarget::Builtin(name)),
+            (None, None) => None,
         };
-        let detail = resolver.misnamed(&rule.probe.from, named)?;
+        if named.is_none() && rule.symbols_written.is_empty() {
+            continue;
+        }
+        // One that does not compile is refused as that.
+        let Ok(compiled) = compile_import_rule(rule) else {
+            continue;
+        };
+        let scopes = resolver.scopes_holding(&rule.probe.from, &|file| {
+            first_from_match(&compiled.from, &compiled.from_not, file).is_some()
+        });
         let place = rule.place.as_ref().unwrap_or(&rule.name);
-        Some(format!(
-            "imports rule \"{place}\" is about a target that no import has: {detail}"
-        ))
-    };
-    rules.iter().filter_map(why).collect()
+        let in_none = |why: &dyn Fn(&(&ScopeResolver, String)) -> Option<String>| {
+            let said: Option<Vec<String>> = scopes.iter().map(why).collect();
+            said.and_then(|said| said.into_iter().next())
+        };
+        if let Some(named) = named
+            && let Some(detail) = in_none(&|(scope, file)| scope.resolver.misnamed(file, named))
+        {
+            out.push(format!(
+                "imports rule \"{place}\" is about a target that no import has: {detail}"
+            ));
+            continue;
+        }
+        for symbol in &rule.symbols_written {
+            if let Some(detail) =
+                in_none(&|(scope, _)| scope.resolver.misnamed_symbol(named, symbol))
+            {
+                out.push(format!(
+                    "imports rule \"{place}\" is about \"{symbol}\", which no import names: {detail}"
+                ));
+            }
+        }
+    }
+    out
 }
 
 fn every_target_named(
@@ -1003,6 +1076,25 @@ fn every_target_named(
         return Ok(());
     }
     Err(refused(config_path, misnamed.join("\n")))
+}
+
+/// The folder that every path of a scope's pattern is in, as far as the pattern begins with one.
+fn folder_of(pattern: &str) -> String {
+    let mut out = String::new();
+    let mut rest = pattern.strip_prefix('^').unwrap_or_default().chars();
+    while let Some(one) = rest.next() {
+        match one {
+            '\\' => match rest.next() {
+                Some(escaped) if !escaped.is_alphanumeric() => out.push(escaped),
+                _ => break,
+            },
+            '(' | ')' | '[' | '.' | '*' | '+' | '?' | '{' | '|' | '$' => break,
+            _ => out.push(one),
+        }
+    }
+    let end = out.rfind('/').map_or(0, |at| at + 1);
+    out.truncate(end);
+    out
 }
 
 /// `resolve.ignoreUnresolved`, compiled.

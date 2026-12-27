@@ -46,7 +46,7 @@ fn workspace() -> FileSystemFake {
             ("crates/app/Cargo.toml", APP),
             (
                 "crates/app/src/lib.rs",
-                "pub mod queries;\npub mod util;\n#[path = \"elsewhere.rs\"] mod moved;\n",
+                "pub mod queries;\npub mod util;\npub mod inline { pub struct Thing; }\n#[path = \"elsewhere.rs\"] mod moved;\n",
             ),
             ("crates/app/src/util.rs", "pub struct Ledger;\n"),
             ("crates/app/src/queries.rs", "pub mod list;\n"),
@@ -753,4 +753,92 @@ fn an_item_that_the_parser_keeps_as_written_may_be_in_test_code() {
         .map(|one| (one.item.as_str(), one.test))
         .collect();
     assert_eq!(items, [("other", true), ("other", false)]);
+}
+
+/// What a file of its own crate pulls and cannot say, where the index has read that very text.
+fn pulled_on_disk(text: &str) -> (Vec<String>, Vec<String>) {
+    let fs = FileSystemFake::new(
+        Vec::<String>::new(),
+        &[
+            (
+                "Cargo.toml",
+                "[package]\nname = \"one\"\n[dependencies]\nserde = \"1\"\ntokio = \"1\"\n",
+            ),
+            ("src/lib.rs", text),
+            ("src/zz/child.rs", "pub struct Leaf;\n"),
+        ],
+    );
+    let facts = facts_of(&fs, "src/lib.rs", text);
+    let mut out = Vec::new();
+    for specifier in &facts.specifiers {
+        for binding in facts.pulled(specifier).bindings {
+            out.push(format!("{specifier}#{}", binding.whole_path()));
+        }
+    }
+    (out, reasons(&facts))
+}
+
+#[test]
+fn a_path_into_the_file_itself_is_what_the_use_it_lands_on_names() {
+    for (text, expected) in [
+        (
+            "use serde::de as d;\nmod zz { use super::*; fn a() { d::X::new(); } }",
+            vec!["serde#de", "serde#de::X::new"],
+        ),
+        (
+            "use serde::de as d;\nmod zz { use super::d as e; fn a() { e::X::new(); } }",
+            vec!["serde#de", "serde#de", "serde#de::X::new"],
+        ),
+        // A `use` that is written under a `cfg` is one of several.
+        (
+            "#[cfg(a)]\nuse serde::de as d;\n#[cfg(b)]\nuse tokio::io as d;\nfn a() { self::d::x(); }",
+            vec!["serde#de", "serde#de::x", "tokio#io", "tokio#io::x"],
+        ),
+        // Into the file of a module that is declared in one written here.
+        (
+            "mod zz { pub mod child; }\nfn a() { zz::child::Leaf::new(); }",
+            vec!["crate::zz::child#*", "crate::zz::child#Leaf::new"],
+        ),
+        // What is declared here is of no other file.
+        (
+            "struct T;\nmod zz { use super::*; pub struct U; fn a() { T::new(); super::T::new(); } }\nfn b() { zz::U::new(); }",
+            vec![],
+        ),
+        // Two that name each other name nothing.
+        (
+            "use self::b as a;\nuse self::a as b;\nfn f() { self::a::c(); }",
+            vec![],
+        ),
+    ] {
+        assert_eq!(pulled_on_disk(text).0, expected, "{text}");
+    }
+}
+
+#[test]
+fn a_name_that_a_glob_of_the_file_or_a_crate_may_be_is_a_limit() {
+    let text = "use serde::x as tokio;\nmod zz { use super::*; fn a() { tokio::y::z(); } }";
+    let (edges, limits) = pulled_on_disk(text);
+    assert_eq!(edges, ["serde#x", "tokio#y::z"]);
+    assert_eq!(limits.len(), 1, "{limits:?}");
+    assert!(limits[0].contains("either the crate `tokio` or the name"));
+}
+
+#[test]
+fn a_module_in_a_file_is_part_of_the_path_and_not_of_the_name() {
+    let bindings = |text: &str| {
+        let facts = read(text);
+        let of = facts.bindings.values().flatten().cloned();
+        of.map(|one| (one.symbol.clone(), one.whole_path(), one.declares))
+            .collect::<Vec<_>>()
+    };
+    let said = |symbol: &str, path: &str, declares| (symbol.to_owned(), path.to_owned(), declares);
+    assert_eq!(
+        bindings("use crate::inline::Thing;"),
+        [said("Thing", "inline::Thing", false)]
+    );
+    assert_eq!(bindings("use crate::inline;"), [said("*", "inline", false)]);
+    assert_eq!(
+        bindings("use crate::inline::*;"),
+        [said("*", r"inline::\*", false)]
+    );
 }

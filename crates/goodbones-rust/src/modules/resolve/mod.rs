@@ -222,6 +222,57 @@ impl ModuleResolver for RustModuleResolver {
             .map(|detail| detail.replace("Write `to: ", "Write `match: "))
     }
 
+    /// A path below a target begins there, and a compiler's crate has no module of its own name but
+    /// `alloc`.
+    fn misnamed_symbol(&self, target: Option<StatedTarget<'_>>, symbol: &str) -> Option<String> {
+        let segments: Vec<&str> = symbol.split("::").collect();
+        let is_word = |one: &&str| matches!(*one, "crate" | "self" | "super" | "Self");
+        let of_itself = match target {
+            Some(StatedTarget::Builtin(name)) if name != "alloc" => {
+                segments.first().filter(|first| **first == name)
+            }
+            Some(_) | None => None,
+        };
+        let word = segments.iter().copied().find(|one| is_word(one));
+        let kept: Vec<&str> = segments
+            .iter()
+            .copied()
+            .filter(|one| !is_word(one))
+            .skip(usize::from(of_itself.is_some()))
+            .collect();
+        let write = if kept.is_empty() || kept == ["**"] {
+            "To refuse every import of it, leave `symbols` out.".to_owned()
+        } else {
+            format!("Write \"{}\".", kept.join("::"))
+        };
+        if let Some(name) = of_itself {
+            return Some(format!(
+                "a path is written from below `{name}`, which is said already. {write}"
+            ));
+        }
+        word.map(|word| {
+            format!(
+                "a path is written from below the target, and `{word}` is no name in one. {write}"
+            )
+        })
+    }
+
+    fn modules_within(&self, target: &ResolvedTarget, path: &[&str]) -> usize {
+        if target.kind != DependencyKind::Local {
+            return 0;
+        }
+        let trees = self
+            .index
+            .crates
+            .iter()
+            .flat_map(|krate| &krate.targets)
+            .map(|one| &one.tree);
+        trees
+            .map(|tree| tree.inline_within(&target.path, path))
+            .max()
+            .unwrap_or(0)
+    }
+
     /// A package is its name alone, since a path into another crate stops at the crate.
     fn stated_target(
         &self,

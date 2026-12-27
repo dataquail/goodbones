@@ -19,6 +19,8 @@ pub(crate) struct SiteBinding {
     /// As a `Binding` has the two.
     pub path: Option<String>,
     pub glob: bool,
+    /// `mod x;`, which takes nothing of the module.
+    pub declares: bool,
     pub span: Span,
 }
 

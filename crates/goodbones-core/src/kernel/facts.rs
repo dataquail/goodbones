@@ -254,13 +254,17 @@ pub struct Binding {
     /// The name the binding is known by in the importing file; absent for a form that binds none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub local: Option<String>,
-    /// All of the path below the module that the target is, which `symbol` is the first segment
-    /// of: `time::SystemTime::now`. Absent where the two are the same.
+    /// All of the path below the file or the package that the target is: `time::SystemTime::now`.
+    /// `symbol` is its first segment, or, where it goes through modules written inside the file, the
+    /// first after those. Absent where the two are the same.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub path: Option<String>,
     /// Everything below the path is pulled, `use a::b::*`, and none of it is named.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub glob: bool,
+    /// It declares the module, as `mod x;` does, and takes nothing of it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub declares: bool,
 }
 
 /// How a glob import is written where a path is, and in a pattern over one.
@@ -288,6 +292,29 @@ impl Binding {
             local: None,
             path: (symbol != path).then(|| path.to_owned()),
             glob,
+            declares: false,
+        }
+    }
+
+    /// The same, where so many of its first segments are modules that the target's own file holds:
+    /// `symbol` is what comes after them, or their namespace.
+    #[must_use]
+    pub fn below_modules(self, within: usize) -> Self {
+        let whole = self.path.clone().unwrap_or_else(|| self.symbol.clone());
+        if within == 0 {
+            return self;
+        }
+        match whole.split("::").nth(within) {
+            Some(symbol) => Self {
+                symbol: symbol.to_owned(),
+                ..self
+            },
+            None => Self {
+                symbol: "*".to_owned(),
+                kind: BindingKind::Namespace,
+                path: Some(whole),
+                ..self
+            },
         }
     }
 
@@ -300,10 +327,10 @@ impl Binding {
     /// namespace is `*`.
     pub fn whole_path(&self) -> String {
         let path = self.path.as_ref().unwrap_or(&self.symbol);
-        match (self.glob, self.kind) {
-            (false, _) => path.clone(),
-            (true, BindingKind::Namespace) => GLOB_IMPORT.to_owned(),
-            (true, BindingKind::Named | BindingKind::Default) => format!("{path}::{GLOB_IMPORT}"),
+        match (self.glob, self.kind, &self.path) {
+            (false, _, _) => path.clone(),
+            (true, BindingKind::Namespace, None) => GLOB_IMPORT.to_owned(),
+            (true, _, _) => format!("{path}::{GLOB_IMPORT}"),
         }
     }
 }

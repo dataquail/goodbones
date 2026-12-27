@@ -453,7 +453,59 @@ impl<'i> Search<'i> {
     }
 }
 
+impl Search<'_> {
+    /// Whether a `use` written in `file` binds the name in the module `at`, or in one of the file
+    /// that the module's globs are over, where `viewer` sees it.
+    fn binds(
+        &self,
+        at: Module,
+        name: &str,
+        viewer: &Viewer,
+        file: &str,
+        seen: &mut Vec<Module>,
+    ) -> bool {
+        let Some(node) = self.node(at).filter(|one| one.file == file) else {
+            return false;
+        };
+        if seen.contains(&at) {
+            return false;
+        }
+        seen.push(at);
+        let path = self.path_of(at);
+        let same = at.krate == viewer.krate && at.target == viewer.target;
+        let visible = |one: &&UseBinding| one.reach.covers(&path, same, &viewer.module);
+        let mut bindings = node.names.uses.get(name).into_iter().flatten();
+        if bindings.any(|one| visible(&one)) {
+            return true;
+        }
+        let here = self.viewer(at);
+        node.names.globs.iter().filter(visible).any(|glob| {
+            let over = self.locate(at, &glob.path, glob.absolute, 0, &[], false);
+            over.into_iter().any(|spot| match spot {
+                Spot::Module(module) => self.binds(module, name, &here, file, seen),
+                Spot::Name(..) | Spot::Crate | Spot::Shipped | Spot::Unknown => false,
+            })
+        })
+    }
+}
+
 impl WorkspaceIndex {
+    /// Whether a glob over a module brings in a name that a `use` of `file` binds.
+    pub fn binds_in_file(
+        &self,
+        viewer: &Viewer,
+        (of, path): (&CrateRef, &[String]),
+        name: &str,
+        file: &str,
+    ) -> bool {
+        let search = Search::new(self);
+        let over = search.reach(viewer.krate, viewer.target, of, path, 0, &[]);
+        over.into_iter().any(|spot| match spot {
+            Spot::Module(at) => search.binds(at, name, viewer, file, &mut Vec::new()),
+            Spot::Name(..) | Spot::Crate | Spot::Shipped | Spot::Unknown => false,
+        })
+    }
+
     /// The namespace of the name a crate-absolute path ends at.
     pub fn name_kind(&self, viewer: &Viewer, of: &CrateRef, path: &[String]) -> NameKind {
         let mut search = Search::new(self);

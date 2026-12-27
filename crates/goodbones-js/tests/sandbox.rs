@@ -764,6 +764,7 @@ fn a_function_reads_the_facts_and_the_tree_as_the_typescript_types_say() {
         local: None,
         path: None,
         glob: false,
+        declares: false,
     };
     let facts = SourceFacts {
         specifiers: vec!["./b".to_owned()],
@@ -1089,6 +1090,7 @@ fn a_module_that_replaces_the_builtins_changes_nothing_the_engine_reads() {
         local: None,
         path: None,
         glob: false,
+        declares: false,
     };
     let facts = SourceFacts {
         bindings: IndexMap::from([("./b".to_owned(), vec![binding])]),

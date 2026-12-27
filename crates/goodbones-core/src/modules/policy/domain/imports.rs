@@ -181,7 +181,15 @@ impl JudgedSymbols {
         captures: &[Option<String>],
         binding: &Binding,
         reads_paths: bool,
+        is_whole: bool,
     ) -> bool {
+        if is_whole && !binding.is_namespace() {
+            // One that is listed by its name is let go.
+            return match self {
+                Self::Refused { .. } => true,
+                Self::LetGo(_) => self.refuses(captures, &binding.whole_path()),
+            };
+        }
         if binding.is_namespace() {
             return match self {
                 Self::Refused { .. } => !reads_paths,
@@ -192,8 +200,15 @@ impl JudgedSymbols {
     }
 
     /// Why a refused binding is, where it does not name what the rule is about.
-    fn why(&self, captures: &[Option<String>], binding: &Binding) -> Option<String> {
-        if binding.is_namespace() {
+    fn why(
+        &self,
+        captures: &[Option<String>],
+        binding: &Binding,
+        is_whole: bool,
+    ) -> Option<String> {
+        let is_named = matches!(self, Self::Refused { names, .. }
+            if matches_any(names, captures, &binding.whole_path()));
+        if binding.is_namespace() || is_whole && !is_named {
             return Some(
                 "The import takes the whole module, and does not say which of its names it is for: \
                  import them by name."
@@ -220,6 +235,12 @@ impl JudgedSymbols {
     }
 }
 
+/// Whether a binding takes a package or a builtin whole by its default export, which may carry every
+/// name of it, as `fs.readFile` of `import fs from "node:fs"`. One of a file is a name like another.
+fn is_whole_default(rule: &CompiledImportRule, binding: &Binding, reads_paths: bool) -> bool {
+    rule.names.is_some() && !reads_paths && binding.symbol == "default"
+}
+
 /// The target of an edge as a finding of the rule names it: a package by its name, wherever it is
 /// installed, where the rule is about one.
 fn subject_of(rule: &CompiledImportRule, target: &ResolvedTarget) -> String {
@@ -231,7 +252,8 @@ fn subject_of(rule: &CompiledImportRule, target: &ResolvedTarget) -> String {
 
 /// What the rule refuses of an edge: the edge itself, or each name it refuses of what is pulled
 /// across, once for each, in the order first written. An import that pulls no name at all, as
-/// `import "x"`, is refused by a rule over names, which cannot see what it is for.
+/// `import "x"`, is refused by a rule over names, which cannot see what it is for. A declaration of
+/// a module, `mod x;`, is no import of a name.
 pub fn refused_of(
     rule: &CompiledImportRule,
     captures: &[Option<String>],
@@ -260,8 +282,9 @@ pub fn refused_of(
             times: pulled.bare,
         });
     }
-    for binding in pulled.bindings {
-        if !symbols.refuses_binding(captures, binding, pulled.reads_paths) {
+    for binding in pulled.bindings.iter().filter(|one| !one.declares) {
+        let is_whole = is_whole_default(rule, binding, pulled.reads_paths);
+        if !symbols.refuses_binding(captures, binding, pulled.reads_paths, is_whole) {
             continue;
         }
         let subject = format!("{subject}#{}", binding.whole_path());
@@ -269,7 +292,7 @@ pub fn refused_of(
             Some(found) => found.times += 1,
             None => out.push(Refused {
                 subject,
-                why: symbols.why(captures, binding),
+                why: symbols.why(captures, binding, is_whole),
                 times: 1,
             }),
         }
@@ -297,7 +320,9 @@ pub fn names_subject(
     // No name, and the target's own namespace, are refused by what they are.
     is_target
         && name.is_none_or(|(symbols, name)| {
-            matches!(name, "" | "*") || symbols.refuses(captures, name)
+            matches!(name, "" | "*")
+                || name == "default" && rule.names.is_some()
+                || symbols.refuses(captures, name)
         })
 }
 

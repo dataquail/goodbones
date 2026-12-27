@@ -142,6 +142,7 @@ mod tests {
                 local: None,
                 path: None,
                 glob: false,
+                declares: false,
             })
             .collect()
     }
@@ -286,6 +287,7 @@ mod tests {
             local: None,
             path: None,
             glob: false,
+            declares: false,
         }];
         assert!(violations_of(&[barrel_ban()], HANDLER, "effect", &namespace).is_empty());
     }
@@ -385,6 +387,7 @@ mod tests {
                     local: None,
                     path: None,
                     glob: false,
+                    declares: false,
                 }]),
             );
         let sourced = |source: &str, symbol: &str| {

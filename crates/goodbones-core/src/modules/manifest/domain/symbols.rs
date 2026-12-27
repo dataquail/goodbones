@@ -31,9 +31,34 @@ enum Part<'p> {
     Name(&'p str),
 }
 
+/// The pattern as a path, where it is written as code is: a call, or with dots. What a `[…]` holds is
+/// a class.
+fn as_a_path(pattern: &str) -> Option<String> {
+    let mut depth = 0_usize;
+    let mut out = String::new();
+    for one in pattern.chars() {
+        match one {
+            '[' => depth += 1,
+            ']' => depth = depth.saturating_sub(1),
+            _ => {}
+        }
+        match one {
+            '.' if depth == 0 => out.push_str("::"),
+            '(' | ')' if depth == 0 => {}
+            _ => out.push(one),
+        }
+    }
+    (out != pattern).then_some(out)
+}
+
 /// The segments of a pattern, or why it can be about no path.
 fn parts(pattern: &str) -> Result<Vec<Part<'_>>, String> {
     let refused = |why: &str| Err(format!("writes \"{pattern}\", {why}"));
+    if let Some(path) = as_a_path(pattern) {
+        return refused(&format!(
+            "and no name has a `.` or a `(` in it. Write \"{path}\", or the last name alone where an import names no path."
+        ));
+    }
     let written: Vec<&str> = pattern.split("::").collect();
     let last = written.len() - 1;
     let mut out = Vec::new();

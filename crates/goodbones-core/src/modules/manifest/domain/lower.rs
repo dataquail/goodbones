@@ -132,14 +132,50 @@ fn too_few_names(rule_name: &str, max: f64, kind: BindingKind) -> Thrown {
     })
 }
 
-fn probe_symbol_of_kind(kind: BindingKind, symbols: Option<&Vec<String>>) -> Option<String> {
-    match kind {
-        BindingKind::Namespace => Some("*".to_owned()),
-        BindingKind::Default => Some("default".to_owned()),
-        BindingKind::Named => symbols
-            .and_then(|list| list.first())
-            .map(|one| one.replace('*', "zzprobe")),
+/// A name and the kind it is pulled as, of those an `exports` rule reports: the first there is.
+fn export_probe_of(
+    kinds: Option<&Vec<BindingKind>>,
+    symbols: Option<&Vec<String>>,
+    filters: Filters<'_>,
+) -> Result<Option<(String, BindingKind)>, GlobError> {
+    let none = CaptureIndex::new();
+    let values = ProbeValues::read("", &none, "", filters);
+    let is_reported = |name: &str| -> Result<bool, GlobError> {
+        let Some(symbols) = symbols else {
+            return Ok(true);
+        };
+        for one in symbols {
+            let is_it = if one == "*" {
+                name == "*"
+            } else {
+                values.is_selected(Some(&Globs::One(one.clone())), name)?
+            };
+            if is_it {
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    };
+    for kind in kinds.map_or(&[BindingKind::Named][..], Vec::as_slice) {
+        let mut names = Vec::new();
+        match (kind, symbols) {
+            (BindingKind::Namespace, _) => names.push("*".to_owned()),
+            (BindingKind::Default, _) => names.push("default".to_owned()),
+            (BindingKind::Named, None) => names.push("zzProbeSymbol".to_owned()),
+            (BindingKind::Named, Some(symbols)) => {
+                for one in symbols.iter().filter(|one| *one != "*") {
+                    names.push(one.replace('*', "zzprobe"));
+                    names.push(values.name_for(Some(&Globs::One(one.clone())), "")?);
+                }
+            }
+        }
+        for name in names {
+            if is_reported(&name)? {
+                return Ok(Some((name, *kind)));
+            }
+        }
     }
+    Ok(None)
 }
 
 /// Why a rule of `exports` cannot name such a symbol.
@@ -840,17 +876,28 @@ impl<'m> Lowering<'m> {
                     .push(format!("exports rule \"{}\" {refusal}", rule.name));
                 continue;
             }
-            let kind = rule
+            let is_of_modules = rule
                 .kinds
-                .as_ref()
-                .and_then(|list| list.first().copied())
-                .unwrap_or(BindingKind::Named);
-            let symbol = rule
-                .probe
-                .as_ref()
-                .map(|probe| probe.symbol.clone())
-                .or_else(|| probe_symbol_of_kind(kind, rule.symbols.as_ref()))
-                .unwrap_or_else(|| "zzProbeSymbol".to_owned());
+                .iter()
+                .flatten()
+                .any(|one| *one == BindingKind::Namespace);
+            let is_star =
+                |list: &Vec<String>| !list.is_empty() && list.iter().all(|one| one == "*");
+            if !is_of_modules && rule.symbols.as_ref().is_some_and(is_star) {
+                self.rules.refusals.push(format!(
+                    "exports rule \"{}\" names \"*\" alone, which is the whole module of an `import * as`, and its `kinds` have no `namespace`. Add it, or leave `symbols` out for every name.",
+                    rule.name
+                ));
+                continue;
+            }
+            let first = rule.kinds.as_ref().and_then(|list| list.first().copied());
+            let first = first.unwrap_or(BindingKind::Named);
+            let (symbol, kind) = match &rule.probe {
+                Some(probe) => (probe.symbol.clone(), first),
+                // One that reports nothing is refused for its probe.
+                None => export_probe_of(rule.kinds.as_ref(), rule.symbols.as_ref(), self.filters)?
+                    .unwrap_or_else(|| ("zzprobe".to_owned(), first)),
+            };
             let to = probe_path_of(
                 &expand_aliases(
                     &rule.module.list().into_iter().next().unwrap_or_default(),

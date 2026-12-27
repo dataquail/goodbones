@@ -2338,6 +2338,7 @@ fn fact_of(binding: &SiteBinding) -> Binding {
         local: (!binding.local.is_empty()).then(|| binding.local.clone()),
         path: binding.path.clone(),
         glob: binding.glob,
+        declares: binding.declares,
     }
 }
 

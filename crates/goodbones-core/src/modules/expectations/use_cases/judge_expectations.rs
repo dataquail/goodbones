@@ -155,7 +155,11 @@ impl<'a> Judge<'_, 'a> {
             }),
         }
         .map_or(Ok(()), |detail| Err(at("symbol", detail)))?;
-        let pulled = one.symbol.as_deref().map(Binding::at);
+        let pulled = one.symbol.as_deref().map(|symbol| {
+            let segments: Vec<&str> = symbol.split("::").collect();
+            let within = self.policy.modules_within(&one.from, &target, &segments);
+            Binding::at(symbol).below_modules(within)
+        });
         let kind = one.kind.unwrap_or_else(|| match one.symbol.as_deref() {
             Some(_)
                 if pulled

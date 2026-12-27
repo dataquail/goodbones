@@ -60,6 +60,7 @@ fn sites_of_read(file: &str, read: ReadFacts) -> Sites {
                         local: binding.local,
                         path: None,
                         glob: false,
+                        declares: false,
                     })
                     .collect(),
                 specifier: edge.specifier,

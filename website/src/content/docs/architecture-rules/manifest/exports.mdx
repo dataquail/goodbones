@@ -53,8 +53,8 @@ forbids those forms, for example to stop a barrel re-exporting an internal folde
 ```
 
 :::caution
-A rule with `symbols` whose first kind is `default` or `namespace` fails to load: its symbols
-can never match those forms.
+A rule none of whose `symbols` can be a name of one of its `kinds` fails to load: `[makeCommandBus]` with
+`kinds: [namespace]`, or `["*"]`, the whole module, without `namespace`.
 :::
 
 `exports` ignores side-effect imports (`import "m"`).

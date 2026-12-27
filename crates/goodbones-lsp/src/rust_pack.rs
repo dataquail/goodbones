@@ -306,6 +306,7 @@ impl SiteReader for RustPack<'_> {
                                 local: binding.local.unwrap_or_default(),
                                 path: binding.path,
                                 glob: binding.glob,
+                                declares: binding.declares,
                                 span,
                             })
                             .collect(),

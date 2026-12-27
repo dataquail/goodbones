@@ -185,6 +185,7 @@ pub fn source_facts_of(file: &str, read: &ReadFacts) -> SourceFacts {
     for edge in &read.edges {
         // A form that binds no name carries no `local`.
         let bindings = edge.bindings.iter().map(|binding| Binding {
+            declares: false,
             symbol: binding.symbol.clone(),
             kind: binding.kind,
             local: (!binding.local.is_empty()).then(|| binding.local.clone()),

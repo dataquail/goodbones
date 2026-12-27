@@ -35,6 +35,10 @@ describe("names denied under a typescript scope", () => {
     { id: "pick", message: "No.", external: ["lodash", "@org/kit"], symbolsNot: ["get"] },
     { id: "whole", message: "No.", external: ["moment"] },
     { id: "own", message: "No.", match: "src/lib/**", symbols: ["Secret"] },
+    { id: "path", message: "No.", builtin: ["node:path"], symbols: ["join"] },
+    { id: "react", message: "No.", external: ["react"], symbolsNot: ["default", "use*"] },
+    { id: "names", message: "No.", external: ["chalk"], symbolsNot: ["*"] },
+    { id: "lower", message: "No.", external: ["zod"], symbolsNot: ["[a-z]*"] },
   ];
 
   const cases: ReadonlyArray<Case> = [
@@ -64,6 +68,17 @@ describe("names denied under a typescript scope", () => {
     ['import moment from "moment";', ["whole moment"]],
     ['import { Secret as S } from "../lib/index.js";', ["own src/lib/index.ts#Secret"]],
     ['import { Open } from "../lib/index.js";', []],
+    // A default import may carry every name of a package or a builtin, and none of a file.
+    ['import path from "node:path";', ["path node:path#default"]],
+    ['import { default as path } from "node:path";', ["path node:path#default"]],
+    ['import { sep } from "node:path";', []],
+    ['import own from "../lib/index.js";', []],
+    ['import React, { useState } from "react";', []],
+    ['import { lazy } from "react";', ["react react#lazy"]],
+    ['import { red } from "chalk";', []],
+    ['import * as chalk from "chalk";', ["names chalk#*"]],
+    ['import { z } from "zod";', []],
+    ['import { ZodError } from "zod";', ["lower zod#ZodError"]],
   ];
 
   const packages = {
@@ -72,6 +87,9 @@ describe("names denied under a typescript scope", () => {
     "@org/kit": [],
     "@org/kitten": [],
     moment: [],
+    react: [],
+    chalk: [],
+    zod: [],
   };
 
   const installed = createRepo({ packages, manifest: manifestOf(typescript, RULES) });
@@ -100,6 +118,8 @@ describe("names denied under a typescript scope", () => {
   it("says why it refuses what it cannot see into", () => {
     installed.write(FILE.typescript, 'import * as fs from "node:fs";\n');
     expect(cli(installed, ["check", "src"]).stdout).toContain("takes the whole module");
+    installed.write(FILE.typescript, 'import path from "node:path";\n');
+    expect(cli(installed, ["check", "src"]).stdout).toContain("import them by name");
     installed.write(FILE.typescript, 'import "node:fs";\n');
     expect(cli(installed, ["check", "src"]).stdout).toContain("names nothing it takes");
   });
@@ -145,6 +165,33 @@ describe("names denied under a rust scope", () => {
     ["use omni_bus::a::*;", ["bus omni-bus#a::\\*"]],
     ["use omni_kit::a::*;", ["glob omni-kit#a::\\*"]],
     ["use omni_kit::a;", []],
+    // Through a `use` of the file itself, wherever the path to it starts.
+    ...[
+      "mod zz { use super::*; pub fn a() { Zi::now(); } }",
+      "mod zz { use super::Zi; pub fn a() { Zi::now(); } }",
+      "mod zz { use super::Zi as Q; pub fn a() { Q::now(); } }",
+      "mod zz { pub fn a() { super::Zi::now(); } }",
+      "mod zz { use super::*; mod yy { use super::*; pub fn a() { Zi::now(); } } }",
+      "pub fn a() { self::Zi::now(); }",
+      "pub fn a() { crate::src::a::a::Zi::now(); }",
+      "pub fn a() { mod zz { use super::*; pub fn b() { Zi::now(); } } }",
+      "pub fn a() { <Zi>::now(); }",
+      "mod zz { use super::zt; pub fn a() { zt::SystemTime::now(); } }",
+      "mod zz { use super::*; pub fn a() { zt::SystemTime::now(); } }",
+      "pub fn a() { self::zt::SystemTime::now(); }",
+      "pub mod zz { pub use std::time as q; }\npub fn a() { zz::q::SystemTime::now(); }",
+      "pub mod zz { pub use std::time as q; }\nuse zz::*;\npub fn a() { q::SystemTime::now(); }",
+    ].map((source): Case => [
+      `use std::time as zt;\nuse std::time::SystemTime as Zi;\n${source}`,
+      ["io std#time::SystemTime::now"],
+    ]),
+    ["pub fn a() { <std::time::SystemTime>::now(); }", ["io std#time::SystemTime::now"]],
+    ["mod zz { pub struct Zi; }\npub fn a() { zz::Zi::now(); }", []],
+    // A limit that the docs list.
+    ["type T = std::time::SystemTime;\npub fn a() { T::now(); }", []],
+    ["use crate::src::lib_a::zz::Open;", ["own src/lib_a.rs#zz::Open"]],
+    ["use crate::src::lib_a::zz;", ["own src/lib_a.rs#zz"]],
+    ["use crate::src::lib_a::zz::*;", ["own src/lib_a.rs#zz::\\*"]],
   ];
 
   const repo = createRepo({
@@ -152,9 +199,12 @@ describe("names denied under a rust scope", () => {
     packages: { "omni-bus": [], "omni-kit": [] },
     files: {
       [FILE.rust]: "",
-      "src/lib_a.rs": "pub struct Open;\npub struct Secret;\n",
+      "src/lib_a.rs":
+        "pub struct Open;\npub struct Secret;\npub mod zz { pub struct Open; pub struct Inner; }\n",
     },
-    manifest: manifestOf(rust, RULES),
+    manifest: manifestOf(rust, RULES, {
+      exports: [{ name: "inner", message: "No.", module: "src/lib_a.rs", symbols: ["Inner"] }],
+    }),
   });
 
   afterAll(repo.dispose);
@@ -162,6 +212,11 @@ describe("names denied under a rust scope", () => {
   it.each(cases)("judges %s", (source, expected) => {
     repo.write(FILE.rust, `${source}\n`);
     expect(found(repo)).toEqual(expected);
+  });
+
+  it("judges an inline module as part of the name, where a flat rule judges the name alone", () => {
+    repo.write(FILE.rust, "use crate::src::lib_a::zz::Inner;\n");
+    expect(found(repo)).toEqual(["inner src/lib_a.rs#Inner", "own src/lib_a.rs#zz::Inner"]);
   });
 
   it("fills a capture of its files in the target", () => {
@@ -174,6 +229,37 @@ describe("names denied under a rust scope", () => {
     expect(cli(repo, ["check", "src"]).stdout).toContain(
       "may bring in what `time::SystemTime::now` refuses: import what you use by name",
     );
+  });
+
+  // It can name nothing of the module, so there would be no way to write it that passes.
+  it("does not take the declaration of a module for an import of names", () => {
+    const deny = [
+      { id: "not", message: "No.", match: "src/a/a/zq.rs", symbolsNot: ["Open"] },
+      { id: "some", message: "No.", match: "src/a/a/zq.rs", symbols: ["Secret"] },
+    ];
+
+    const declaring = createRepo({
+      profile: rust,
+      files: {
+        [FILE.rust]: "mod zq;\n",
+        "src/a/a/zq.rs": "pub struct Open;\npub struct Secret;\n",
+      },
+      manifest: manifestOf(rust, deny),
+    });
+
+    // Declared where it is, and not at the root.
+    const root = "pub mod src { pub mod a { pub mod a; } }\n";
+    declaring.write("lib.rs", root);
+    expect(found(declaring)).toEqual([]);
+    declaring.write(FILE.rust, "mod zq;\nfn f() { zq::Secret::new(); }\nuse zq as q;\n");
+    declaring.write("lib.rs", root);
+    const said = found(declaring);
+    declaring.dispose();
+    expect(said).toEqual([
+      "not src/a/a/zq.rs#*",
+      "not src/a/a/zq.rs#Secret::new",
+      "some src/a/a/zq.rs#Secret::new",
+    ]);
   });
 
   it("counts a name once, however often a file writes it", () => {
@@ -211,6 +297,22 @@ describe("names denied under a rust scope", () => {
             symbol: "time::Duration",
             expect: "allowed",
           },
+          {
+            name: "a name in an inline module",
+            from,
+            to: "src/lib_a.rs",
+            symbol: "zz::Open",
+            expect: "refused",
+            by: "own",
+          },
+          {
+            name: "a name that a flat rule is about, in an inline module",
+            from,
+            to: "src/lib_a.rs",
+            symbol: "zz::Inner",
+            expect: "refused",
+            by: "inner",
+          },
         ],
       }),
     );
@@ -241,6 +343,12 @@ describe("an entry that could never report", () => {
     [rust, { builtin: ["std::fs"] }, "std::fs"],
     [rust, { builtin: ["std"], symbols: ["fs::"] }, "a segment with no name in it"],
     [rust, { builtin: ["std"], symbols: ["fs**"] }, "`**` is a segment of its own"],
+    [rust, { builtin: ["std"], symbols: ["std::fs::**"] }, 'Write "fs::**"'],
+    [rust, { builtin: ["std"], symbolsNot: ["std::fs"] }, 'Write "fs"'],
+    [rust, { builtin: ["std"], symbols: ["crate::fs"] }, 'Write "fs"'],
+    [rust, { match: "src/x.rs", symbols: ["self"] }, "leave `symbols` out"],
+    [rust, { builtin: ["std"], symbols: ["fs::read()"] }, 'Write "fs::read"'],
+    [rust, { builtin: ["std"], symbols: ["fs.read"] }, 'Write "fs::read"'],
     [typescript, { external: ["lodash/fp"] }, "is not a package's name"],
     [typescript, { external: ["@org/*"] }, "is not a package's name"],
     [typescript, { external: ["fs"] }, 'builtin: "node:fs"'],
@@ -275,6 +383,68 @@ describe("an entry that could never report", () => {
   });
 });
 
+describe("a name in a repository of two languages", () => {
+  const scopes = [typescript.scope, rust.scope].map((scope, at) => ({
+    ...scope,
+    files: at === 0 ? "\\.ts$" : "\\.rs$",
+  }));
+
+  const said = (entry: Entry, only?: number): string => {
+    const manifest = manifestOf(typescript, [{ message: "m", ...entry }], {
+      resolve: { scopes: only === undefined ? scopes : [scopes[only]], unresolved: "off" },
+    });
+
+    const repo = createRepo({
+      files: { [FILE.typescript]: "", "Cargo.toml": '[package]\nname = "a"\n', "src/lib.rs": "" },
+      manifest,
+    });
+
+    const { stderr } = cli(repo, ["check", "src"]);
+    repo.dispose();
+
+    return stderr;
+  };
+
+  it.each([
+    [{ builtin: ["fs"], symbols: ["readFile"] }, 'Write "node:fs"', 0],
+    [{ external: ["node:fs"] }, 'builtin: "node:fs"', 0],
+    [{ external: ["lodash/fp"] }, "is not a package's name", 0],
+    [{ external: ["lodash/fp"] }, "is not a package's name", undefined],
+    [{ builtin: ["fs"], files: "**/*.ts" }, 'Write "node:fs"', undefined],
+    [{ builtin: ["std"], files: "**/*.ts" }, "Node has no builtin module `std`", undefined],
+    [{ builtin: ["nope"] }, "nope", undefined],
+  ])("is refused where no language has it: %j", (entry, why, only) => {
+    expect(said(entry, only)).toContain(why);
+  });
+
+  it.each([
+    { builtin: ["std"], symbols: ["fs"] },
+    { builtin: ["node:fs"], symbols: ["readFile"] },
+    { external: ["fs"] },
+    { match: "src/a/**", symbols: ["self"] },
+  ])("is legal where one of them has it: %j", (entry) => {
+    expect(said(entry)).toBe("");
+  });
+});
+
+describe("a name under a scope that takes some of a node's files", () => {
+  it.each(["^src/", "^src/a/.*\\.ts$", "^(lib|src)/", "\\.tsx?$", "^src/[^/]+/[^/]+\\.ts$"])(
+    "is refused where no import has it: %s",
+    (files) => {
+      const repo = createRepo({
+        files: { [FILE.typescript]: "" },
+        manifest: manifestOf(typescript, [{ message: "m", builtin: ["fs"] }], {
+          resolve: { scopes: [{ ...typescript.scope, files }], unresolved: "off" },
+        }),
+      });
+
+      const { stderr } = cli(repo, ["check", "src"]);
+      repo.dispose();
+      expect(stderr).toContain('Write "node:fs"');
+    },
+  );
+});
+
 describe("a glob in exports.symbols", () => {
   const manifest = (symbols: ReadonlyArray<string>) =>
     manifestOf(typescript, [], {
@@ -296,7 +466,27 @@ describe("a glob in exports.symbols", () => {
     expect(found(repo)).toEqual(["lives src/lib/index.ts#ALive", "lives src/lib/index.ts#Live"]);
   });
 
-  it.each(["a::b", "\\*", "{a"])("is refused where no name is one: %s", (symbol) => {
+  it.each([
+    [
+      ["*", "Secret"],
+      ["named", "namespace"],
+    ],
+    [["*", "Secret"], undefined],
+    [
+      ["Secret", "*"],
+      ["namespace", "default"],
+    ],
+    [["*"], ["named", "namespace"]],
+    [["[A-Z]*"], undefined],
+    [["Secret"], ["default", "named"]],
+  ])("loads where one of its names can be one: %j as %j", (symbols, kinds) => {
+    const rule = { name: "lives", message: "No.", module: "src/lib/**", symbols, kinds };
+    repo.writeManifest(manifestOf(typescript, [], { exports: [rule] }));
+    expect(cli(repo, ["check", "src", "--json"]).stderr).not.toContain("ConfigInvalid");
+    expect(found(repo)).toBeInstanceOf(Array);
+  });
+
+  it.each(["a::b", "\\*", "{a", "*"])("is refused where no name is one: %s", (symbol) => {
     repo.writeManifest(manifest([symbol]));
     const { code, stderr } = cli(repo, ["check", "src"]);
     expect(code).not.toBe(0);
@@ -329,10 +519,13 @@ describe("an end state that denies names", () => {
     },
   });
 
-  const checked = (deny: Entry) => {
+  const checked = (deny: Entry, files = typescript.scope.files) => {
     const repo = createRepo({
       files: { [FILE.typescript]: 'import { readFile } from "node:fs";\n' },
-      manifest: campaign(deny),
+      manifest: {
+        ...campaign(deny),
+        resolve: { scopes: [{ ...typescript.scope, files }], unresolved: "off" },
+      },
     });
 
     const said = cli(repo, ["check", "src"]);
@@ -349,9 +542,12 @@ describe("an end state that denies names", () => {
   it.each([
     [{ builtin: ["fs"] }, 'Write "node:fs"'],
     [{ builtin: ["node:fs"], symbols: ["fs::"] }, "a segment with no name in it"],
+    [{ builtin: ["node:fs"], symbols: ["fs::read"] }, "cannot produce"],
   ])("is refused where it could never report: %j", (deny, why) => {
-    const { code, stderr } = checked(deny);
-    expect(stderr).toContain(why);
-    expect(code).not.toBe(0);
+    for (const files of [typescript.scope.files, "\\.ts$"]) {
+      const { code, stderr } = checked(deny, files);
+      expect(stderr).toContain(why);
+      expect(code).not.toBe(0);
+    }
   });
 });

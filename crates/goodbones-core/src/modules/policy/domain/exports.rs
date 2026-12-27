@@ -109,6 +109,7 @@ pub fn export_rules_failing_their_probe<'r>(
                         local: None,
                         path: None,
                         glob: false,
+                        declares: false,
                     },
                 ),
                 Some(source) => {

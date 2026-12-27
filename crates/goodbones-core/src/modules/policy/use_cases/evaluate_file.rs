@@ -158,6 +158,7 @@ mod tests {
             local: Some(symbol.to_owned()),
             path: None,
             glob: false,
+            declares: false,
         }
     }
 

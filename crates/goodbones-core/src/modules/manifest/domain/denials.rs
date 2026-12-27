@@ -3,6 +3,7 @@
 
 use indexmap::IndexMap;
 
+use crate::kernel::js_regex::JsRegex;
 use crate::modules::manifest::domain::entry_files::{EntryNode, agreed};
 use crate::modules::manifest::domain::filters::Filters;
 use crate::modules::manifest::domain::glob::{
@@ -227,7 +228,13 @@ impl DenyingPlace<'_> {
                 Ok(sources) => out.symbols_not = Some(sources),
                 Err(refusal) => return Ok(Err(refusal)),
             }
-            out.probe = Some("zzprobe".to_owned());
+            // A module whole is what no pattern lets go.
+            let is_let_go = out.symbols_not.iter().any(|sources| {
+                sources.sources().iter().any(|one| {
+                    JsRegex::new(&at_probe.regex(one)).is_ok_and(|one| one.test("zzprobe"))
+                })
+            });
+            out.probe = Some(if is_let_go { "*" } else { "zzprobe" }.to_owned());
             out.written.clone_from(let_go);
         }
         Ok(Ok(out))

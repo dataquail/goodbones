@@ -1,13 +1,22 @@
 //! The public modules of `std`, `core` and `alloc`, unstable ones too, which no source of the
 //! repository says: without them, a `use` of one is not known to bind a module (ADR 7).
 //!
-//! Made from Rust 1.100.1: the folders that hold an `index.html` below `html/std`, `html/core` and
-//! `html/alloc` in `rust-docs-1.100.1-aarch64-apple-darwin.tar.xz` of static.rust-lang.org, one for
-//! each public module. A name that is not here is one the index cannot follow, as it was before:
+//! Made from Rust 1.100.1, with one row for each folder of the documentation that holds an
+//! `index.html`. To make it again for another version, on any platform, take
+//! `https://static.rust-lang.org/dist/rust-docs-<version>-<platform>.tar.xz` and run
+//!
+//! ```sh
+//! tar -tJf rust-docs-*.tar.xz | grep -E '/html/(std|core|alloc)/.*/index\.html$' |
+//!   sed -E 's|.*/html/||; s|/index\.html$||; s|/|::|g' |
+//!   grep -vE '\.|^core::core_arch(::|$)' | LC_ALL=C sort -u
+//! ```
+//!
+//! A name with a dot in it is a page of rustdoc and no module, and `core::core_arch` is private.
+//! A name that is not here is one the index cannot follow, as it was before:
 //! where a crate has the name too, the path is a limit, and never passed over.
 
 /// Sorted, each from its crate down.
-const MODULES: [&str; 388] = [
+const MODULES: [&str; 306] = [
     "alloc::alloc",
     "alloc::borrow",
     "alloc::boxed",
@@ -36,36 +45,6 @@ const MODULES: [&str; 388] = [
     "core::any",
     "core::arch",
     "core::arch::aarch64",
-    "core::arch::aarch64::fn.svadrd_u32base_s32index.html",
-    "core::arch::aarch64::fn.svadrd_u32base_u32index.html",
-    "core::arch::aarch64::fn.svadrd_u64base_s64index.html",
-    "core::arch::aarch64::fn.svadrd_u64base_u64index.html",
-    "core::arch::aarch64::fn.svadrh_u32base_s32index.html",
-    "core::arch::aarch64::fn.svadrh_u32base_u32index.html",
-    "core::arch::aarch64::fn.svadrh_u64base_s64index.html",
-    "core::arch::aarch64::fn.svadrh_u64base_u64index.html",
-    "core::arch::aarch64::fn.svadrw_u32base_s32index.html",
-    "core::arch::aarch64::fn.svadrw_u32base_u32index.html",
-    "core::arch::aarch64::fn.svadrw_u64base_s64index.html",
-    "core::arch::aarch64::fn.svadrw_u64base_u64index.html",
-    "core::arch::aarch64::fn.svprfd_gather_s32index.html",
-    "core::arch::aarch64::fn.svprfd_gather_s64index.html",
-    "core::arch::aarch64::fn.svprfd_gather_u32base_index.html",
-    "core::arch::aarch64::fn.svprfd_gather_u32index.html",
-    "core::arch::aarch64::fn.svprfd_gather_u64base_index.html",
-    "core::arch::aarch64::fn.svprfd_gather_u64index.html",
-    "core::arch::aarch64::fn.svprfh_gather_s32index.html",
-    "core::arch::aarch64::fn.svprfh_gather_s64index.html",
-    "core::arch::aarch64::fn.svprfh_gather_u32base_index.html",
-    "core::arch::aarch64::fn.svprfh_gather_u32index.html",
-    "core::arch::aarch64::fn.svprfh_gather_u64base_index.html",
-    "core::arch::aarch64::fn.svprfh_gather_u64index.html",
-    "core::arch::aarch64::fn.svprfw_gather_s32index.html",
-    "core::arch::aarch64::fn.svprfw_gather_s64index.html",
-    "core::arch::aarch64::fn.svprfw_gather_u32base_index.html",
-    "core::arch::aarch64::fn.svprfw_gather_u32index.html",
-    "core::arch::aarch64::fn.svprfw_gather_u64base_index.html",
-    "core::arch::aarch64::fn.svprfw_gather_u64index.html",
     "core::arch::amdgpu",
     "core::arch::arm",
     "core::arch::hexagon",
@@ -99,58 +78,6 @@ const MODULES: [&str; 388] = [
     "core::cmp",
     "core::contracts",
     "core::convert",
-    "core::core_arch::aarch64::sve::generated::fn.svadrd_u32base_s32index.html",
-    "core::core_arch::aarch64::sve::generated::fn.svadrd_u32base_u32index.html",
-    "core::core_arch::aarch64::sve::generated::fn.svadrd_u64base_s64index.html",
-    "core::core_arch::aarch64::sve::generated::fn.svadrd_u64base_u64index.html",
-    "core::core_arch::aarch64::sve::generated::fn.svadrh_u32base_s32index.html",
-    "core::core_arch::aarch64::sve::generated::fn.svadrh_u32base_u32index.html",
-    "core::core_arch::aarch64::sve::generated::fn.svadrh_u64base_s64index.html",
-    "core::core_arch::aarch64::sve::generated::fn.svadrh_u64base_u64index.html",
-    "core::core_arch::aarch64::sve::generated::fn.svadrw_u32base_s32index.html",
-    "core::core_arch::aarch64::sve::generated::fn.svadrw_u32base_u32index.html",
-    "core::core_arch::aarch64::sve::generated::fn.svadrw_u64base_s64index.html",
-    "core::core_arch::aarch64::sve::generated::fn.svadrw_u64base_u64index.html",
-    "core::core_arch::aarch64::sve::generated::fn.svprfd_gather_s32index.html",
-    "core::core_arch::aarch64::sve::generated::fn.svprfd_gather_s64index.html",
-    "core::core_arch::aarch64::sve::generated::fn.svprfd_gather_u32base_index.html",
-    "core::core_arch::aarch64::sve::generated::fn.svprfd_gather_u32index.html",
-    "core::core_arch::aarch64::sve::generated::fn.svprfd_gather_u64base_index.html",
-    "core::core_arch::aarch64::sve::generated::fn.svprfd_gather_u64index.html",
-    "core::core_arch::aarch64::sve::generated::fn.svprfh_gather_s32index.html",
-    "core::core_arch::aarch64::sve::generated::fn.svprfh_gather_s64index.html",
-    "core::core_arch::aarch64::sve::generated::fn.svprfh_gather_u32base_index.html",
-    "core::core_arch::aarch64::sve::generated::fn.svprfh_gather_u32index.html",
-    "core::core_arch::aarch64::sve::generated::fn.svprfh_gather_u64base_index.html",
-    "core::core_arch::aarch64::sve::generated::fn.svprfh_gather_u64index.html",
-    "core::core_arch::aarch64::sve::generated::fn.svprfw_gather_s32index.html",
-    "core::core_arch::aarch64::sve::generated::fn.svprfw_gather_s64index.html",
-    "core::core_arch::aarch64::sve::generated::fn.svprfw_gather_u32base_index.html",
-    "core::core_arch::aarch64::sve::generated::fn.svprfw_gather_u32index.html",
-    "core::core_arch::aarch64::sve::generated::fn.svprfw_gather_u64base_index.html",
-    "core::core_arch::aarch64::sve::generated::fn.svprfw_gather_u64index.html",
-    "core::core_arch::arch::aarch64",
-    "core::core_arch::arch::amdgpu",
-    "core::core_arch::arch::arm",
-    "core::core_arch::arch::hexagon",
-    "core::core_arch::arch::loongarch32",
-    "core::core_arch::arch::loongarch64",
-    "core::core_arch::arch::mips",
-    "core::core_arch::arch::mips64",
-    "core::core_arch::arch::nvptx",
-    "core::core_arch::arch::powerpc",
-    "core::core_arch::arch::powerpc64",
-    "core::core_arch::arch::riscv32",
-    "core::core_arch::arch::riscv64",
-    "core::core_arch::arch::s390x",
-    "core::core_arch::arch::wasm",
-    "core::core_arch::arch::wasm32",
-    "core::core_arch::arch::wasm64",
-    "core::core_arch::arch::x86",
-    "core::core_arch::arch::x86_64",
-    "core::core_arch::hexagon::scalar",
-    "core::core_arch::hexagon::v128",
-    "core::core_arch::hexagon::v64",
     "core::core_simd::simd::cmp",
     "core::core_simd::simd::num",
     "core::core_simd::simd::prelude",

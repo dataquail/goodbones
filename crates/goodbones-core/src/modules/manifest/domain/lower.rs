@@ -140,6 +140,15 @@ fn too_few_names(rule_name: &str, max: f64, kind: BindingKind) -> Thrown {
     })
 }
 
+/// The name of a namespace that a `surface` entry is proved with: `*`, or one as `export * as name` has.
+fn namespace_proving(spec: &SurfaceSpec, at: &ProbeValues<'_>) -> Result<String, GlobError> {
+    let any = "*".to_owned();
+    if at.is_wanted(names_of(spec), &any)? {
+        return Ok(any);
+    }
+    at.name_for(names_of(spec), &any)
+}
+
 /// The kind of export that a `surface` entry is proved with: the first whose name the entry is about. A
 /// file has one default export, so a count of more is proved with another kind.
 fn kind_proving(
@@ -152,7 +161,9 @@ fn kind_proving(
     for kind in kinds.iter().filter(is_countable) {
         let is_wanted = match kind {
             BindingKind::Default => at.is_wanted(names_of(spec), "default")?,
-            BindingKind::Namespace => at.is_wanted(names_of(spec), "*")?,
+            BindingKind::Namespace => {
+                at.is_wanted(names_of(spec), &namespace_proving(spec, at)?)?
+            }
             BindingKind::Named => true,
         };
         if is_wanted {
@@ -879,6 +890,8 @@ struct Lowering<'m> {
     scopes: &'m [ResolveScope],
     languages: &'m [ProbeLanguage],
     substitutions: &'m [Substitution],
+    /// As [`EntryNode::is_shown`] has it.
+    is_shown: bool,
     /// The path of each folder walked, as a glob.
     folders: Vec<String>,
     rules: LoweredRules,
@@ -1954,6 +1967,7 @@ impl<'m> Lowering<'m> {
             filters,
             endings: &endings,
             probe: &scope_probe,
+            is_shown: self.is_shown,
         };
 
         let denied = node.imports.as_ref().and_then(|one| one.deny.as_deref());
@@ -2207,7 +2221,7 @@ impl<'m> Lowering<'m> {
             };
             let site_name = match (kind, &spec.convention) {
                 (BindingKind::Default, _) => "default".to_owned(),
-                (BindingKind::Namespace, _) => "*".to_owned(),
+                (BindingKind::Namespace, _) => namespace_proving(spec, &at_probe)?,
                 (BindingKind::Named, Some(SurfaceConvention::Regex { .. })) => {
                     let filled = at_probe.regex(convention_source.as_deref().unwrap_or_default());
                     violating_sample_for(Naming::Regex(&filled), &rule_name)?
@@ -2751,12 +2765,13 @@ fn fixed_name_sentence(name: &str) -> String {
     )
 }
 
-/// Lowers a decoded manifest to flat rules. `Err` is a sentence the TypeScript engine throws.
+/// Lowers a decoded manifest to flat rules, `is_shown` where its entries are known to report. `Err` is a sentence the TypeScript engine throws.
 pub fn lower_manifest(
     manifest: &Manifest,
     scopes: &[ResolveScope],
     languages: &[ProbeLanguage],
     substitutions: &[Substitution],
+    is_shown: bool,
 ) -> Result<LoweredRules, Thrown> {
     let empty_aliases = IndexMap::new();
     let aliases = manifest.aliases.as_ref().unwrap_or(&empty_aliases);
@@ -2766,6 +2781,7 @@ pub fn lower_manifest(
         scopes,
         languages,
         substitutions,
+        is_shown,
         folders: Vec::new(),
         rules: LoweredRules {
             adoption: Adoption::default(),

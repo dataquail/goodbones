@@ -339,12 +339,13 @@ impl RequiringNode<'_> {
         let mut probe = None;
         let mut doubts = Vec::new();
         for (at, (glob, own)) in selected.globs.iter().zip(&selecting).enumerate() {
-            let globs = self.files.probing(glob.as_deref());
             let is_about = |file: &str| own.test(file) && is_left_in(file);
-            if path_among(&globs, &is_about)?.is_none() {
+            if self.files.file_of(glob.as_deref(), &is_about)?.is_none() {
                 doubts.push((Some(at), unproved(glob.as_deref(), false)));
             } else if probe.is_none() {
-                probe = path_among(&globs, &|file| is_about(file) && owes(file))?;
+                probe = self
+                    .files
+                    .file_of(glob.as_deref(), &|file| is_about(file) && owes(file))?;
             }
         }
         let Some(probe) = probe else {

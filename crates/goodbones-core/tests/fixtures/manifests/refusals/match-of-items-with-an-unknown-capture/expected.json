@@ -1,0 +1,4 @@
+{
+  "error": "pattern \"{nope}_*\" references {nope}, which no ancestor path declares",
+  "thrown": "Error"
+}

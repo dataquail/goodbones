@@ -9,7 +9,7 @@ use crate::modules::manifest::domain::glob::{
 };
 use crate::modules::manifest::domain::manifest::{Globs, NamingRule, SurfaceConvention};
 use crate::modules::manifest::domain::pattern::{Captures, substitute};
-use crate::modules::manifest::domain::probe::path_selected;
+use crate::modules::manifest::domain::probe::{name_filled, path_selected};
 use crate::modules::manifest::domain::requires::fill;
 
 /// A name after a glob: a character class stands for its first character, and `*`s go.
@@ -102,6 +102,17 @@ impl<'f> ProbeValues<'f> {
         // A class that does not compile fills nothing, and is refused where its rule is compiled.
         let filled = path_selected(&glob, 0, None).ok().flatten();
         Ok(filled.unwrap_or(built))
+    }
+
+    /// A name after a glob, as [`name_filled`] makes one. A class that does not compile fills
+    /// nothing, and is refused where its rule is compiled.
+    pub(crate) fn name_of(&self, glob: &str, may_be: &dyn Fn(char) -> bool) -> (String, bool) {
+        name_filled(&self.fill(glob), may_be).unwrap_or_default()
+    }
+
+    /// Whether a glob names a capture that has no value, which is refused where its rule is compiled.
+    pub(crate) fn is_open(&self, glob: &str) -> bool {
+        !captures_in(&self.fill(glob)).is_empty()
     }
 
     /// `name` with a number, as one of several that the first of the globs selects: at its end, or

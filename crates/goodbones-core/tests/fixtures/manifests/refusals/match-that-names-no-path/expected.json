@@ -1,0 +1,4 @@
+{
+  "error": "rule \"src/members-0\" could never report: its `match` (Todo::new) takes no name that what it is about can have, for that of `path` is an identifier. Write `new`.",
+  "thrown": "Error"
+}

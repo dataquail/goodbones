@@ -61,7 +61,8 @@ impl Form {
 
     /// Lenient about what an identifier is, which a language says and not the core.
     fn has(self, name: &str) -> bool {
-        let is_word = |one: &str| !one.is_empty() && one != NAMELESS && !one.contains(['!', '*']);
+        let is_word =
+            |one: &str| !one.is_empty() && one != NAMELESS && one.chars().all(may_be_in_a_word);
         match self {
             Self::Word => is_word(name),
             Self::WordOrNone => is_word(name) || name == NAMELESS,
@@ -102,39 +103,89 @@ impl Form {
         let Some(globs) = globs else {
             return Ok(Some(self.given(ANY)));
         };
-        for glob in globs.list() {
-            let glob = Globs::One(glob);
-            let built = at.name_for(Some(&glob), ANY)?;
-            let mut shorter = built.clone();
-            shorter.pop();
-            // A glob may end in what stands for one character.
-            let tries = [
-                format!("{shorter}!"),
-                format!("{built}!"),
-                NAMELESS.to_owned(),
-                "*".to_owned(),
-            ];
-            for name in std::iter::once(built).chain(tries) {
-                if self.has(&name) && at.is_selected(Some(&glob), &name)? {
-                    return Ok(Some(name));
+        for written in globs.list() {
+            if at.is_open(&written) {
+                return Ok(Some(self.given(ANY)));
+            }
+            let (filled, _) = at.name_of(&written, &|one| self.may_hold(one));
+            let glob = Globs::One(written);
+            for built in [at.name_for(Some(&glob), ANY)?, filled] {
+                let mut shorter = built.clone();
+                shorter.pop();
+                // A glob may end in what stands for one character.
+                let tries = [
+                    format!("{shorter}!"),
+                    format!("{built}!"),
+                    NAMELESS.to_owned(),
+                    "*".to_owned(),
+                ];
+                for name in std::iter::once(built).chain(tries) {
+                    if self.has(&name) && at.is_selected(Some(&glob), &name)? {
+                        return Ok(Some(name));
+                    }
                 }
             }
         }
         Ok(None)
     }
+
+    fn may_hold(self, one: char) -> bool {
+        match self {
+            Self::Word | Self::WordOrNone | Self::Bound | Self::Macro => may_be_in_a_word(one),
+            Self::Nameless => one == '_',
+            Self::Text => true,
+        }
+    }
+
+    /// Whether a glob that [`Self::selected`] found no name for has none. A class is tried with the
+    /// characters of ASCII alone, so one that takes none of those a name may have leaves it open.
+    fn is_never(self, glob: &str, at: &ProbeValues<'_>) -> bool {
+        self == Self::Nameless || at.name_of(glob, &|one| self.may_hold(one)).1
+    }
 }
 
-/// `match` takes no name that a thing of these kinds can have.
-fn unnamed(rule: &str, globs: Option<&Globs>, kinds: &[(&str, Form)]) -> GlobError {
+/// Whether an identifier may have a character: never what makes a path, a raw identifier or the name
+/// of a macro.
+fn may_be_in_a_word(one: char) -> bool {
+    !['!', '*', '#', ':'].contains(&one)
+}
+
+/// `written` as the name of a thing is written: the last segment of a path, without its `r#`.
+fn as_a_name(written: &str, form: Form) -> String {
+    let last = written.rsplit("::").next().unwrap_or(written);
+    form.given(last.strip_prefix("r#").unwrap_or(last))
+}
+
+/// `match` takes no name that a thing of these kinds can have, or none was found.
+fn unnamed(
+    rule: &str,
+    globs: Option<&Globs>,
+    kinds: &[(&str, Form)],
+    at: &ProbeValues<'_>,
+) -> GlobError {
     let written = globs.map_or_default(Globs::list);
+    let is_certain = written
+        .iter()
+        .all(|glob| kinds.iter().all(|(_, form)| form.is_never(glob, at)));
+    if !is_certain {
+        return GlobError(format!(
+            "rule \"{rule}\": no name was found that its `match` ({}) takes and that what it is about can have, so nothing shows that the rule can report. Prove it with a `probe`.",
+            written.join(", ")
+        ));
+    }
     let listed: Vec<String> = kinds
         .iter()
         .map(|(kind, form)| format!("that of `{kind}` {}", form.described()))
         .collect();
-    let meant = written
-        .iter()
-        .find(|one| !one.ends_with('!') && kinds.iter().any(|(_, form)| *form == Form::Macro));
-    let hint = meant.map_or_else(String::new, |one| format!(" Write `{one}!`."));
+    let meant = written.iter().find_map(|glob| {
+        kinds.iter().find_map(|(_, form)| {
+            let meant = as_a_name(glob, *form);
+            let one = Globs::One(meant.clone());
+            let is_a_name = matches!(form.selected(Some(&one), at), Ok(Some(_)));
+            (*form != Form::Nameless && is_a_name).then_some(meant)
+        })
+    });
+    let hint = meant.map_or_else(String::new, |one| format!(" Write `{one}`."));
     GlobError(format!(
         "rule \"{rule}\" could never report: its `match` ({}) takes no name that what it is about can have, for {}.{hint}",
         written.join(", "),
@@ -158,7 +209,7 @@ pub(crate) fn member_named(
         .iter()
         .map(|one| (one.as_str(), Form::of_site(*one)))
         .collect();
-    Err(unnamed(rule, globs, &kinds))
+    Err(unnamed(rule, globs, &kinds, at))
 }
 
 /// The kinds a `surface` entry over items speaks of, and none for one over the exports. Refuses the
@@ -230,7 +281,7 @@ pub(crate) fn items_named(
             .iter()
             .map(|one| (one.as_str(), Form::of_item(*one)))
             .collect();
-        return Err(unnamed(rule, globs, &kinds));
+        return Err(unnamed(rule, globs, &kinds, at));
     }
     Ok(out)
 }

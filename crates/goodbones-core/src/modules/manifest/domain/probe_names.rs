@@ -9,9 +9,16 @@ use crate::modules::manifest::domain::glob::{
 };
 use crate::modules::manifest::domain::manifest::{Globs, NamingRule, SurfaceConvention};
 use crate::modules::manifest::domain::pattern::{Captures, substitute};
-use crate::modules::manifest::domain::probe::{name_filled, path_selected};
+use crate::modules::manifest::domain::probe::{name_filled, path_selected, word_selected};
 
 const ADDED: &str = "ZzProbe";
+
+/// Whether a name was built by adding to what the glob says, which a glob with an open end takes. One of
+/// several has a number after it.
+pub(crate) fn is_built(name: &str) -> bool {
+    name.trim_end_matches(|one: char| one.is_ascii_digit())
+        .ends_with(ADDED)
+}
 
 /// A name after a glob: a character class stands for its first character, and `*`s go.
 fn name_built_on(glob: &str) -> String {
@@ -99,6 +106,12 @@ impl<'f> ProbeValues<'f> {
         let built = name_built_on(&glob);
         if self.selects(&glob, &built)? {
             return Ok(built);
+        }
+        // One that a language may have, where there is one.
+        if let Some(word) = word_selected(&glob)
+            && self.selects(&glob, &word)?
+        {
+            return Ok(word);
         }
         // A class that does not compile fills nothing, and is refused where its rule is compiled.
         let filled = path_selected(&glob, 0, None).ok().flatten();

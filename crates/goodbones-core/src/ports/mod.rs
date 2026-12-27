@@ -10,7 +10,7 @@ pub mod syntax_matcher;
 
 pub use fact_extractor::{Extraction, FactExtractor};
 pub use file_system::{FileSystem, ReadError};
-pub use language::{ExportFix, Language, ResolveScope, Vocabulary};
+pub use language::{ExportFix, Language, NameOf, ResolveScope, Vocabulary};
 pub use module_reader::{ModuleManifest, ModuleReader};
 pub use module_resolver::{DependencyKind, ModuleResolver, ResolvedTarget, StatedTarget};
 pub use syntax_matcher::{

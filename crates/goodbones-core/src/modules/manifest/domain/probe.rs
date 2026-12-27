@@ -91,6 +91,31 @@ pub fn name_filled(
     Ok((out, is_allowed))
 }
 
+/// An identifier after a glob, where one is found: a class stands for a letter, a digit or `_`.
+pub(crate) fn word_selected(glob: &str) -> Option<String> {
+    let may_be_at =
+        |at: usize, one: char| one == '_' || one.is_alphabetic() || at > 0 && one.is_ascii_digit();
+    let mut out = String::new();
+    for token in tokens(glob) {
+        match token {
+            Token::Literal(one) => out.push(one),
+            Token::Question => out.push('z'),
+            Token::Star | Token::DoubleStar => out.push_str("zz"),
+            Token::Capture(..) => return None,
+            Token::Class(class) => {
+                let class = JsRegex::new(&format!("^{class}$")).ok()?;
+                let at = out.len();
+                let found = class_members()
+                    .chain(['é'])
+                    .find(|one| may_be_at(at, *one) && class.test(&one.to_string()));
+                out.push(found?);
+            }
+        }
+    }
+    let is_one = !out.is_empty() && out.chars().enumerate().all(|(at, one)| may_be_at(at, one));
+    is_one.then_some(out)
+}
+
 /// Whether some name of the letters `is_letter` can meet a glob, where none begins with a digit. A
 /// class that does not compile is refused as that.
 fn may_be_a_name(glob: &str, is_letter: fn(char) -> bool) -> bool {

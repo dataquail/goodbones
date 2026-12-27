@@ -31,8 +31,8 @@ use std::rc::Rc;
 use goodbones_core::kernel::errors::ScopeInvalid;
 use goodbones_core::kernel::facts::{BindingKind, DeclarationKind, MemberSubject, SiteKind};
 use goodbones_core::ports::{
-    ExportFix, Extraction, FactExtractor, FileSystem, Language, ModuleResolver, ResolveScope,
-    Vocabulary,
+    ExportFix, Extraction, FactExtractor, FileSystem, Language, ModuleResolver, NameOf,
+    ResolveScope, Vocabulary,
 };
 use indexmap::IndexMap;
 use serde_json::Value;
@@ -327,6 +327,19 @@ impl Language for RustLanguage<'_> {
 
     fn vocabulary(&self) -> Vocabulary {
         VOCABULARY
+    }
+
+    fn may_name(&self, of: NameOf, name: &str) -> bool {
+        let name = match of {
+            NameOf::Call => name.strip_suffix('!').unwrap_or(name),
+            // `pub const _`, and the `*` of a glob.
+            NameOf::Export if matches!(name, "_" | "*") => return true,
+            NameOf::Export | NameOf::Member | NameOf::Holder => name,
+        };
+        let is_first = |one: char| one == '_' || one.is_alphabetic();
+        name != "_"
+            && name.starts_with(is_first)
+            && name.chars().all(|one| one == '_' || one.is_alphanumeric())
     }
 
     fn make_resolver(

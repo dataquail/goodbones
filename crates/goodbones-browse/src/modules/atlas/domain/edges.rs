@@ -71,13 +71,19 @@ fn requirements_of(
         .iter()
         .filter(|rule| owes(rule, file))
         .flat_map(|rule| {
-            required_siblings_of(rule, file)
-                .into_iter()
-                .map(|sibling| AtlasRequirement {
-                    present: is_there(rule, file_system, &sibling),
+            required_siblings_of(rule, file).into_iter().map(|sibling| {
+                let present = is_there(rule, file_system, &sibling);
+                let content = rule.content.as_ref().filter(|_| present);
+                AtlasRequirement {
+                    present,
+                    holds: content.map(|regex| {
+                        let text = file_system.read_text(&sibling);
+                        text.is_ok_and(|text| regex.is_match(&text))
+                    }),
                     sibling,
                     rule: rule.name.clone(),
-                })
+                }
+            })
         })
         .collect()
 }

@@ -182,6 +182,8 @@ fn rebase_end_state(tree: &Value, path: &str, sectors: &[(String, String)]) -> V
                 }
                 Value::Object(out)
             }
+            // A regular expression, and its flags, are about a text or a name, and no path.
+            Value::String(text) if key == "regex" || key == "flags" => Value::String(text.clone()),
             // What an entry of `requires` asks for is a path and no glob.
             Value::String(text) if key == "paths" => Value::String(rebase_glob(text, path)),
             Value::String(text) => Value::String(rebase_glob(text, root)),
@@ -200,7 +202,8 @@ fn end_state_families_of(
     let structure = lowered.structure.roots.len()
         + lowered.structure.folders.len()
         + lowered.structure.parity.len()
-        + lowered.structure.naming.len();
+        + lowered.structure.naming.len()
+        + lowered.structure.lines.len();
     Ok(END_STATE_FAMILIES
         .iter()
         .copied()

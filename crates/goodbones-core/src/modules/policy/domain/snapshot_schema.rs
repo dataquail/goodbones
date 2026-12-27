@@ -223,6 +223,13 @@ fn vacancy() -> Schema {
             ),
         ),
         optional(
+            "lines",
+            described(
+                "The place of an entry of `lines`, `<node>/lines-<index>`, where that is what selects no file.",
+                Schema::String,
+            ),
+        ),
+        optional(
             "graph",
             described(
                 "The rule of `graph`, where that is what selects no file: `node` is then its key.",
@@ -1050,6 +1057,7 @@ mod tests {
                 node: text(),
                 allowances: 1,
                 requires: some(filled, text()),
+                lines: some(filled, text()),
                 graph: some(filled, text()),
             }],
             violations: vec![ReportedViolation {

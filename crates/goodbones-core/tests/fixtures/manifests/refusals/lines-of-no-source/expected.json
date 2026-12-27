@@ -1,0 +1,6 @@
+{
+  "files": [
+    "architecture.yaml"
+  ],
+  "error": "architecture.yaml: lines rule \"src/lines-0\" is about \"*.sql\", and no file of that ending is judged, so it would report nothing: only source files are, which end here in .ts, .tsx, .mts, .cts, .js, .jsx, .mjs, .cjs, .svelte."
+}

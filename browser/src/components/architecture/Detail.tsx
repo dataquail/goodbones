@@ -432,15 +432,21 @@ const FileDetail = ({
         <>
           <h3>Owes</h3>
           <ul className="list">
-            {file.requires.map((owed) => (
-              <li key={owed.sibling} className={owed.present ? "" : "bad"}>
-                <span className={`verdict ${owed.present ? "allowed" : "refused"}`}>
-                  {owed.present ? "✓" : "✗"}
-                </span>
-                <span className="mono">{owed.sibling}</span>
-                <span className="muted small"> {owed.rule}</span>
-              </li>
-            ))}
+            {file.requires.map((owed, index) => {
+              const met = owed.present && owed.holds !== false;
+
+              return (
+                <li key={index} className={met ? "" : "bad"}>
+                  <span className={`verdict ${met ? "allowed" : "refused"}`}>{met ? "✓" : "✗"}</span>
+                  <span className="mono">{owed.sibling}</span>
+                  <span className="muted small">
+                    {" "}
+                    {owed.rule}
+                    {owed.holds === false ? ", which its text does not match" : ""}
+                  </span>
+                </li>
+              );
+            })}
           </ul>
         </>
       ) : null}
@@ -682,6 +688,23 @@ const NodeDetail = ({
           </ul>
         </>
       ) : null}
+      {node.lines !== undefined ? (
+        <>
+          <h3>lines</h3>
+          <ul className="list">
+            {node.lines.map((entry, index) => (
+              <li key={index}>
+                <span className="family">at most {entry.max}</span> {entry.message}
+                <span className="muted small">
+                  {" "}
+                  {entry.files.length > 0 ? entry.files.join(" | ") : "every file"}
+                  {entry.except.length > 0 ? `, except ${entry.except.join(" | ")}` : ""}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </>
+      ) : null}
       {node.requires.length > 0 ? (
         <>
           <h3>requires</h3>
@@ -705,6 +728,7 @@ const NodeDetail = ({
                   {" "}
                   {entry.files.length > 0 ? entry.files.join(" | ") : "every file"}
                   {entry.except.length > 0 ? `, except ${entry.except.join(" | ")}` : ""}
+                  {entry.content === undefined ? "" : `, with ${entry.content} in it`}
                 </span>
                 <ul className="chips">
                   {entry.paths.map((path) => (

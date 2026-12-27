@@ -109,11 +109,25 @@ pub(crate) fn render(explanation: &Explanation, campaigns: &[CampaignHere<'_>]) 
         out.extend(explanation.owes.iter().map(|one| match &one.entry {
             None => format!("    {}", one.path),
             Some(entry) => format!(
-                "    {}  [{}] {}",
+                "    {}{}  [{}] {}",
                 one.path,
+                one.holding
+                    .as_ref()
+                    .map_or_default(|regex| format!(", with {regex} in it")),
                 entry.name,
                 first_sentence(&entry.message)
             ),
+        }));
+    }
+    if !explanation.lines.is_empty() {
+        out.push("  has at most:".to_owned());
+        out.extend(explanation.lines.iter().map(|(rule, max)| {
+            format!(
+                "    {max} {}  [{}] {}",
+                if *max == 1 { "line" } else { "lines" },
+                rule.name,
+                first_sentence(&rule.message)
+            )
         }));
     }
     section(

@@ -7,6 +7,7 @@ pub mod filters;
 pub mod glob;
 pub mod infer;
 pub mod json_schema;
+pub mod lines;
 pub mod lower;
 pub mod manifest;
 pub mod pattern;

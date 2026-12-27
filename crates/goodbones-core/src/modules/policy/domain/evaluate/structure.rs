@@ -2,11 +2,13 @@
 //! whether its folder admits it. Ported from `evaluateStructure` in
 //! `packages/core/src/core/structure.ts`.
 
+use std::rc::Rc;
+
 use crate::kernel::violation::{Violation, ViolationKind};
 use crate::modules::policy::domain::patterns::any_matches;
 use crate::modules::policy::domain::structure::{
-    CompiledStructure, CompiledStructureParity, basename_of, dirname_of, first_naming_match,
-    naming_satisfied, owes, required_siblings_of,
+    CompiledStructure, CompiledStructureLines, CompiledStructureParity, basename_of, dirname_of,
+    first_naming_match, naming_satisfied, owes, required_siblings_of,
 };
 use crate::ports::FileSystem;
 
@@ -30,12 +32,36 @@ pub fn is_there(rule: &CompiledStructureParity, file_system: &dyn FileSystem, pa
     }
 }
 
-/// Parity first (one violation per missing sibling), then naming, then layout: the first
+/// The lines of a text: what follows the last line end is one more, if it is anything.
+pub fn lines_of(text: &str) -> usize {
+    text.lines().count()
+}
+
+/// The finding of a file with too many lines. It counts them in its message and not in its subject,
+/// or a baseline would forget the file at each line it grows by.
+fn too_long(rule: &CompiledStructureLines, file: &str, count: usize) -> Violation {
+    Violation {
+        kind: ViolationKind::Structure,
+        rule_name: rule.name.clone(),
+        message: format!(
+            "{} ({count} {}, and the most is {})",
+            rule.message,
+            if count == 1 { "line" } else { "lines" },
+            rule.max
+        ),
+        file: file.to_owned(),
+        subject: None,
+    }
+}
+
+/// Parity first (one violation per missing sibling, or per one that does not hold what its `content`
+/// asks for: that one is of the sibling, by the file that asks), then the lines, then naming, then layout: the first
 /// governing folder rule when none of the governing ones admits the basename, or, when no folder
 /// rule governs the folder at all, the first taxonomy root holding the file.
 pub fn evaluate_structure(
     structure: &CompiledStructure,
     file_system: &dyn FileSystem,
+    text_of: &dyn Fn(&str) -> Rc<str>,
     file: &str,
 ) -> Vec<Violation> {
     let mut violations = Vec::new();
@@ -49,7 +75,19 @@ pub fn evaluate_structure(
         for sibling in required_siblings_of(rule, file) {
             if !is_there(rule, file_system, &sibling) {
                 violations.push(violation(&rule.name, &rule.message, file, &sibling));
+            } else if let Some(content) = &rule.content
+                && !content.is_match(&text_of(&sibling))
+            {
+                let message = format!("{} ({file} asks it for {content})", rule.message);
+                violations.push(violation(&rule.name, &message, &sibling, file));
             }
+        }
+    }
+
+    for rule in structure.lines.iter().filter(|rule| rule.selects(file)) {
+        let count = lines_of(&text_of(file));
+        if count > rule.max {
+            violations.push(too_long(rule, file, count));
         }
     }
 
@@ -104,6 +142,10 @@ mod tests {
 
     const PROBE_AT: &str = "packages/server/src/modules/alpha/domain/thing";
     const MOD: &str = "^packages/server/src/modules/[^/]+";
+
+    fn no_text(_: &str) -> Rc<str> {
+        Rc::default()
+    }
 
     struct AllPresent;
 
@@ -201,10 +243,15 @@ mod tests {
     }
 
     fn names_at(file: &str, file_system: &dyn FileSystem) -> Vec<String> {
-        evaluate_structure(&compile_value(config()).unwrap(), file_system, file)
-            .into_iter()
-            .map(|one| one.rule_name)
-            .collect()
+        evaluate_structure(
+            &compile_value(config()).unwrap(),
+            file_system,
+            &no_text,
+            file,
+        )
+        .into_iter()
+        .map(|one| one.rule_name)
+        .collect()
     }
 
     fn none() -> FileSystemFake {
@@ -255,7 +302,7 @@ mod tests {
     fn layout_subjects_are_the_basename_and_the_folder() {
         let structure = compile_value(config()).unwrap();
         let subject = |file: &str| {
-            evaluate_structure(&structure, &AllPresent, file)[0]
+            evaluate_structure(&structure, &AllPresent, &no_text, file)[0]
                 .subject
                 .clone()
         };
@@ -307,6 +354,7 @@ mod tests {
             requires: requires.iter().map(|one| (*one).to_owned()).collect(),
             captures: Vec::new(),
             from_root: false,
+            content: None,
             probe: "x".to_owned(),
         }
     }
@@ -430,7 +478,7 @@ mod tests {
     }
 
     fn at(structure: &CompiledStructure, file: &str) -> Vec<String> {
-        evaluate_structure(structure, &AllPresent, file)
+        evaluate_structure(structure, &AllPresent, &no_text, file)
             .into_iter()
             .filter_map(|one| one.subject)
             .collect()

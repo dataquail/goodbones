@@ -581,6 +581,34 @@ fn what_a_collection_asked_for_redraws_wherever_it_is() {
     assert_ne!(campaigns(), earlier);
 }
 
+/// The text of a file that no pack walks, which a rule reads.
+#[test]
+fn a_required_file_that_changes_redraws() {
+    let tree = json!({ "src/": {
+        "layout": "open",
+        "requires": [{
+            "message": "Owed.", "files": "old.ts", "paths": ["{dir}/old.md"], "content": { "regex": "^because" },
+        }],
+    } });
+    let dir = repository(&manifest(&json!({ "tree": tree })));
+    write(dir.path(), "src/old.md", "because\n");
+    let serving = Serving::over(dir, &["--no-nudge"]);
+    let owed = || {
+        let atlas = serving.document("atlas");
+        let files = atlas["files"].as_array().unwrap();
+        let old = files.iter().find(|one| one["path"] == "src/old.ts");
+        old.unwrap()["requires"][0].clone()
+    };
+    assert_eq!(owed()["holds"], true);
+    let mut feed = serving.feed();
+    serving.write("src/old.md", "no\n");
+    feed.hears("src/old.md");
+    assert_eq!(
+        (&owed()["present"], &owed()["holds"]),
+        (&json!(true), &json!(false))
+    );
+}
+
 #[test]
 fn a_crate_outside_the_roots_redraws() {
     let dir = tempfile::tempdir().unwrap();

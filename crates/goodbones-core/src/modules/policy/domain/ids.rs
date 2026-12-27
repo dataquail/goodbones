@@ -149,15 +149,26 @@ impl<'p> IdentifiedRules<'p> {
                     .iter()
                     .filter(|rule| is_it(&rule.name))
                     .filter(|rule| {
-                        owes(rule, file)
-                            && subject.is_none_or(|owed| {
-                                required_siblings_of(rule, file)
+                        let asks = |asking: &str, owed: &str| {
+                            owes(rule, asking)
+                                && required_siblings_of(rule, asking)
                                     .iter()
                                     .any(|one| one == owed)
-                            })
+                        };
+                        // What is there and does not hold its `content` is the file, and who asks for
+                        // it the subject.
+                        subject.is_some_and(|one| {
+                            asks(file, one) || (rule.content.is_some() && asks(one, file))
+                        })
                     })
                     .map(|rule| &rule.place);
-                naming.chain(parity).collect()
+                let lines = self
+                    .structure
+                    .lines
+                    .iter()
+                    .filter(|rule| subject.is_none() && is_it(&rule.name) && rule.selects(file))
+                    .map(|rule| &rule.place);
+                naming.chain(parity).chain(lines).collect()
             }
             ViolationKind::Export
             | ViolationKind::Graph

@@ -19,6 +19,9 @@ use crate::ports::{FactExtractor, FileSystem};
 pub trait FactsSource {
     /// A walked file's facts. Asked as often as the passes need them.
     fn facts_of(&self, file: &str) -> Rc<SourceFacts>;
+    /// The text of a file that is there, walked or not: the same as its facts are of. One that cannot
+    /// be read is empty, and fails the pass.
+    fn text_of(&self, file: &str) -> Rc<str>;
     /// Whether the file's pack could not parse it: its facts are not all it says.
     fn is_unparsed(&self, file: &str) -> bool;
     /// Whether a part of the file that may be source, or none at all, was refused.
@@ -73,16 +76,8 @@ impl<'c, 'a> FactsCache<'c, 'a> {
         }
     }
 
-    /// The file's text; empty, and the pass failed, when it cannot be read.
     pub fn text_of(&self, file: &str) -> Rc<str> {
-        if let Some(known) = self.texts.borrow().get(file) {
-            return Rc::clone(known);
-        }
-        let text: Rc<str> = Rc::from(self.read(file).unwrap_or_default());
-        self.texts
-            .borrow_mut()
-            .insert(file.to_owned(), Rc::clone(&text));
-        text
+        FactsSource::text_of(self, file)
     }
 
     fn parsed(&self, file: &str) -> Parsed {
@@ -127,6 +122,17 @@ impl<'c, 'a> FactsCache<'c, 'a> {
 impl FactsSource for FactsCache<'_, '_> {
     fn facts_of(&self, file: &str) -> Rc<SourceFacts> {
         self.parsed(file).facts
+    }
+
+    fn text_of(&self, file: &str) -> Rc<str> {
+        if let Some(known) = self.texts.borrow().get(file) {
+            return Rc::clone(known);
+        }
+        let text: Rc<str> = Rc::from(self.read(file).unwrap_or_default());
+        self.texts
+            .borrow_mut()
+            .insert(file.to_owned(), Rc::clone(&text));
+        text
     }
 
     // A file no pack is to read is not opened for either answer: it may be one that cannot be.
@@ -206,6 +212,7 @@ pub fn evaluate_tree_through(
         TreeRules::of(policy),
         file_system,
         &files,
+        &|file| facts.text_of(file),
         |file| facts.facts_of(file),
         options,
     );
@@ -293,6 +300,10 @@ mod tests {
     impl FactsSource for Held {
         fn facts_of(&self, file: &str) -> Rc<SourceFacts> {
             Rc::new(fixture::facts_of(file))
+        }
+
+        fn text_of(&self, _: &str) -> Rc<str> {
+            Rc::default()
         }
 
         fn is_unparsed(&self, file: &str) -> bool {

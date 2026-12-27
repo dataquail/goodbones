@@ -3,12 +3,17 @@
 
 use crate::kernel::errors::PatternInvalid;
 use crate::kernel::js_regex::JsRegex;
+use crate::kernel::text_regex::TextRegex;
 use crate::modules::manifest::domain::glob::CaptureIndex;
 use crate::modules::manifest::domain::lower::ANY_FILE;
-use crate::modules::manifest::domain::requires::{BASE, DIR, by_the_first, fill_filtered, stem_of};
-use crate::modules::manifest::domain::rules::{PatternList, StructureConfig};
+use crate::modules::manifest::domain::requires::{
+    BASE, DIR, by_the_first, content_regex, fill_filtered, stem_of,
+};
+use crate::modules::manifest::domain::rules::{
+    PatternList, StructureConfig, StructureLines, StructureParity,
+};
 use crate::modules::policy::domain::patterns::{
-    Captures, Pattern, any_matches, compile_filled, compile_patterns, matches_any,
+    Captures, Pattern, any_matches, compile_filled, compile_patterns, first_from_match, matches_any,
 };
 
 #[derive(Debug, Clone)]
@@ -41,7 +46,31 @@ pub struct CompiledStructureParity {
     pub captures: Vec<CaptureIndex>,
     /// `requires` starts at the repository's root, as an entry's `paths` do.
     pub from_root: bool,
+    /// What the text of each file it asks for must hold.
+    pub content: Option<TextRegex>,
     pub probe: String,
+}
+
+/// A ceiling on the lines of a file.
+#[derive(Debug, Clone)]
+pub struct CompiledStructureLines {
+    pub name: String,
+    /// The name built from the rule's place, which its `name` is unless it has an `id`.
+    pub place: String,
+    /// The tree node that states it over its own files.
+    pub node: String,
+    pub message: String,
+    pub file: Vec<JsRegex>,
+    pub file_not: Vec<Pattern>,
+    pub max: usize,
+    pub probe: String,
+}
+
+impl CompiledStructureLines {
+    /// Whether the rule is about a file.
+    pub fn selects(&self, file: &str) -> bool {
+        first_from_match(&self.file, &self.file_not, file).is_some()
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -66,6 +95,30 @@ pub struct CompiledStructure {
     pub folders: Vec<CompiledStructureFolder>,
     pub parity: Vec<CompiledStructureParity>,
     pub naming: Vec<CompiledStructureNaming>,
+    pub lines: Vec<CompiledStructureLines>,
+}
+
+fn compiled_content(rule: &StructureParity) -> Result<Option<TextRegex>, PatternInvalid> {
+    let compiled = rule.content.as_ref().map(content_regex).transpose();
+    compiled.map_err(|error| PatternInvalid {
+        rule_name: rule.name.clone(),
+        field: "content".to_owned(),
+        pattern: error.source_,
+        detail: error.detail,
+    })
+}
+
+fn compile_lines(rule: &StructureLines) -> Result<CompiledStructureLines, PatternInvalid> {
+    Ok(CompiledStructureLines {
+        name: rule.name.clone(),
+        place: rule.place.clone().unwrap_or_else(|| rule.name.clone()),
+        node: rule.node.clone(),
+        message: rule.message.clone(),
+        file: compile_patterns(&rule.name, "file", Some(&rule.file))?,
+        file_not: compile_filled(&rule.name, "fileNot", rule.file_not.as_ref())?,
+        max: rule.max,
+        probe: rule.probe.path.clone(),
+    })
 }
 
 pub fn compile_structure(config: &StructureConfig) -> Result<CompiledStructure, PatternInvalid> {
@@ -107,6 +160,7 @@ pub fn compile_structure(config: &StructureConfig) -> Result<CompiledStructure, 
                 requires: rule.requires.clone(),
                 captures: rule.captures.clone(),
                 from_root: rule.from_root,
+                content: compiled_content(rule)?,
                 probe: rule.probe.path.clone(),
             })
         })
@@ -132,11 +186,17 @@ pub fn compile_structure(config: &StructureConfig) -> Result<CompiledStructure, 
             })
         })
         .collect::<Result<_, PatternInvalid>>()?;
+    let lines = config
+        .lines
+        .iter()
+        .map(compile_lines)
+        .collect::<Result<_, PatternInvalid>>()?;
     Ok(CompiledStructure {
         roots,
         folders,
         parity,
         naming,
+        lines,
     })
 }
 
@@ -300,14 +360,24 @@ pub fn structure_rules_failing_their_probe(structure: &CompiledStructure) -> Vec
     }
     for rule in &structure.parity {
         let selects = owes(rule, &rule.probe);
-        // A path of an entry may lead back to the file, which is always there.
-        let demands = required_siblings_of(rule, &rule.probe)
-            .iter()
-            .any(|one| !one.is_empty() && (!rule.from_root || *one != rule.probe));
+        // A path of an entry may lead back to the file, which is always there, whatever it holds. What
+        // proves a `content` is an empty file at the path.
+        let content = rule.content.as_ref();
+        let demands = content.is_none_or(|one| !one.is_match(""))
+            && required_siblings_of(rule, &rule.probe).iter().any(|one| {
+                !one.is_empty() && (!rule.from_root || content.is_some() || *one != rule.probe)
+            });
         if !selects || !demands {
             failing.push(rule.place.clone());
         }
     }
+    // One line more than the ceiling is over it in any file: what is left to prove is that it has one.
+    let lines = structure.lines.iter();
+    failing.extend(
+        lines
+            .filter(|rule| !rule.selects(&rule.probe))
+            .map(|rule| rule.place.clone()),
+    );
     // As the TypeScript check does: a folder rule's probe passes when anything but parity
     // reports it, a naming rule included.
     for rule in &structure.folders {

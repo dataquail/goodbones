@@ -29,6 +29,8 @@ pub struct Allowlist {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Owed {
     pub path: String,
+    /// The regular expression that its text must match, as it is written.
+    pub holding: Option<String>,
     /// The entry that asks for it; `None` where a string of the file's own key does.
     pub entry: Option<Named>,
 }
@@ -47,6 +49,8 @@ pub struct Explanation {
     /// The naming rules, each with what it names the file by.
     pub named_by: Vec<(String, String)>,
     pub owes: Vec<Owed>,
+    /// The most lines it may have, by each rule that says so.
+    pub lines: Vec<(Named, usize)>,
     pub exports: Vec<Named>,
     pub members: Vec<Named>,
     pub surface: Vec<Named>,
@@ -91,6 +95,7 @@ fn owed_by(structure: &CompiledStructure, file: &str) -> Vec<Owed> {
         for path in required_siblings_of(rule, file) {
             let owed = Owed {
                 path,
+                holding: rule.content.as_ref().map(ToString::to_string),
                 entry: entry.clone(),
             };
             if entry.is_none() || !out.contains(&owed) {
@@ -145,6 +150,13 @@ pub fn explain_file_use_case(policy: &LoadedPolicy<'_>, file: &str) -> Explanati
 
     let structure = &policy.structure;
     let owes = owed_by(structure, &relative);
+    let mut lines: Vec<(Named, usize)> = Vec::new();
+    for rule in structure.lines.iter().filter(|one| one.selects(&relative)) {
+        let one = (named(&rule.name, &rule.message), rule.max);
+        if !lines.contains(&one) {
+            lines.push(one);
+        }
+    }
     let folder = paths::dirname(&relative);
     let lives_in = structure
         .folders
@@ -210,6 +222,7 @@ pub fn explain_file_use_case(policy: &LoadedPolicy<'_>, file: &str) -> Explanati
         lives_in,
         named_by,
         owes,
+        lines,
         exports,
         members: once(members),
         surface: once(surface),

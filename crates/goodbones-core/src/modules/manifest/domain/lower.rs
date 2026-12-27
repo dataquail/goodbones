@@ -20,6 +20,7 @@ use crate::modules::manifest::domain::glob::{
     capture_named, captures_in, excepting, fill, glob_to_regex_source, names_a_filter,
     no_filter_here, no_stray_brace, prefixed, referring_source, tokens, whole,
 };
+use crate::modules::manifest::domain::lines::{MeasuredNode, lower_lines};
 use crate::modules::manifest::domain::manifest::{
     ClaimedNode, ExportRestriction, Globs, GraphSpec, ImportsSpec, Manifest, ManifestNode,
     MembersSpec, NamingRule, NamingSpec, RequiresSpec, SurfaceConvention, SurfaceSpec,
@@ -2045,6 +2046,15 @@ impl<'m> Lowering<'m> {
             self.rules.surface.push(rule);
         }
 
+        let measured = MeasuredNode {
+            name,
+            scope: &scope,
+            files: &entries,
+        };
+        let lowered = lower_lines(node, &measured)?;
+        self.rules.structure.lines.extend(lowered.lines);
+        self.rules.refusals.extend(lowered.refusals);
+
         let states = |list: Option<usize>| list.is_some_and(|one| one > 0);
         if states(node.requires.as_ref().map(Vec::len))
             || states(node.requires_not.as_ref().map(Vec::len))
@@ -2279,6 +2289,11 @@ fn ids_stated_at(node: &ManifestNode, node_path: &ManifestPath) -> Vec<StatedId>
     out.extend(stated_ids(
         surface.map(|one| (&one.id, &one.message)),
         &at(&["surface"]),
+    ));
+    let lines = node.lines.iter().flatten();
+    out.extend(stated_ids(
+        lines.map(|one| (&one.id, &one.message)),
+        &at(&["lines"]),
     ));
     let (none, unsaid) = (None, String::new());
     let requires = node.requires.iter().flatten();

@@ -3,6 +3,7 @@
 //! server and the per-file use-case share, so they share one order of violations.
 
 use std::borrow::Borrow;
+use std::rc::Rc;
 
 use crate::kernel::facts::SourceFacts;
 use crate::kernel::js_regex::JsRegex;
@@ -52,7 +53,8 @@ pub struct FileFindings {
 }
 
 /// Evaluates one file. `facts` is asked at most once, and only when a rule of a family that
-/// reads facts selects the file, so a host's cache decides whether the file is parsed.
+/// reads facts selects the file, so a host's cache decides whether the file is parsed. `text_of` is
+/// asked for a file only where a rule reads its text.
 ///
 /// The order is the oracle's: structure, then the surface, then each member site, then per
 /// specifier the import (resolved only when an import rule selects the file) and the bindings.
@@ -64,6 +66,7 @@ pub fn evaluate_file<F, S>(
     file_system: &dyn FileSystem,
     resolver: &dyn ModuleResolver,
     file: &str,
+    text_of: &dyn Fn(&str) -> Rc<str>,
     facts: F,
 ) -> FileFindings
 where
@@ -71,7 +74,7 @@ where
     S: Borrow<SourceFacts>,
 {
     let mut findings = FileFindings {
-        violations: evaluate_structure(rules.structure, file_system, file),
+        violations: evaluate_structure(rules.structure, file_system, text_of, file),
         ..FileFindings::default()
     };
 

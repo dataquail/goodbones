@@ -1,0 +1,6 @@
+{
+  "files": [
+    "architecture.yaml"
+  ],
+  "error": "architecture.yaml: requires rule \"src/requires-0\" states a `content` that does not compile: /a(?!b)/: look-around, including look-ahead and look-behind, is not supported."
+}

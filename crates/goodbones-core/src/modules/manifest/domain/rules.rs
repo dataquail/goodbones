@@ -10,7 +10,7 @@ use crate::kernel::facts::{
 };
 use crate::kernel::manifest_path::ManifestPath;
 use crate::modules::manifest::domain::glob::CaptureIndex;
-use crate::modules::manifest::domain::manifest::Count;
+use crate::modules::manifest::domain::manifest::{ContentSpec, Count};
 use crate::ports::{DependencyKind, ExportFix};
 
 /// One pattern, or several; a list matches when any member does.
@@ -331,6 +331,9 @@ pub struct StructureParity {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub file_not: Option<PatternList>,
     pub requires: Vec<String>,
+    /// What each file that is asked for must hold.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub content: Option<ContentSpec>,
     /// Where `requires` names a capture: the group that holds each, for each pattern of `file`.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub captures: Vec<CaptureIndex>,
@@ -361,12 +364,32 @@ pub struct StructureNaming {
     pub whole: bool,
 }
 
+/// A ceiling on the lines of a file.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StructureLines {
+    pub name: String,
+    /// The name built from the rule's place in the tree, where `name` is an entry's `id`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub place: Option<String>,
+    /// The tree node that states it over its own files.
+    pub node: String,
+    pub message: String,
+    pub probe: PathProbe,
+    pub file: PatternList,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub file_not: Option<PatternList>,
+    pub max: usize,
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct StructureConfig {
     pub roots: Vec<StructureRoot>,
     pub folders: Vec<StructureFolder>,
     pub parity: Vec<StructureParity>,
     pub naming: Vec<StructureNaming>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub lines: Vec<StructureLines>,
 }
 
 /// The nodes that said "not tightened yet", by name: what `limits` puts a ceiling on.

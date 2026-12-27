@@ -478,7 +478,8 @@ impl Server<'_, '_> {
         }
     }
 
-    /// What the client is to watch for the policy's campaigns alone.
+    /// What the client is to watch for this policy alone: what its campaigns read, and what a file
+    /// owes and is read by no pack.
     fn campaign_patterns(&self) -> Vec<GlobPattern> {
         let reports = self.workspace.report_files().into_iter().map(|file| {
             let named = self.mount.named_of(&file);
@@ -502,11 +503,13 @@ impl Server<'_, '_> {
                 ))
             }
         });
-        let sources = self.workspace.campaign_globs().into_iter();
+        let mut sources = self.workspace.globs_beyond();
+        sources.extend(self.workspace.campaign_globs());
+        let sources = sources.into_iter();
         sources.map(GlobPattern::String).chain(reports).collect()
     }
 
-    /// Asks the client to watch what only the policy's campaigns read, in place of what the last
+    /// Asks the client to watch what only this policy reads, in place of what the last
     /// policy's did.
     fn watch_for_campaigns(&mut self) -> Result<(), ServerError> {
         const ID: &str = "goodbones-campaign-files";
@@ -841,9 +844,10 @@ impl Server<'_, '_> {
                     .matters(&relative, change == FileChangeType::CREATED))
         {
             self.reload = true;
-        } else if self
-            .workspace
-            .campaigns_ask(&relative, change != FileChangeType::CHANGED)
+        } else if self.workspace.is_read_beyond(&relative)
+            || self
+                .workspace
+                .campaigns_ask(&relative, change != FileChangeType::CHANGED)
         {
             self.workspace.disk_moved();
             self.dirty = true;

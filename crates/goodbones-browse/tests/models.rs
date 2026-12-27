@@ -161,6 +161,7 @@ impl Repo {
             &self.policy,
             &self.file_system,
             &self.files,
+            &|_| Rc::default(),
             facts_of,
             CollectOptions { graph: true },
         );

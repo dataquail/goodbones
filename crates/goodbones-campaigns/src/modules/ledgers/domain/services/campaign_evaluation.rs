@@ -170,6 +170,7 @@ pub(crate) fn end_state_violations(
                 readers.file_system,
                 &policy.resolver,
                 file,
+                readers.text_of,
                 || (readers.facts_of)(file),
             )
             .violations,

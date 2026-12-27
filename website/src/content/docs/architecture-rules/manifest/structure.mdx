@@ -1,6 +1,6 @@
 ---
 title: Structure
-description: Which files a folder admits, how they're named, and which siblings they need.
+description: Which files a folder admits, how they're named, how long they may be, and which siblings they need.
 ---
 
 Structure rules check whether a file may exist where it is, and whether the files it needs
@@ -25,6 +25,7 @@ exist beside it. Use them to stop stray files like `session-utils.ts` drifting i
 | `name`        | Naming convention for concept names. Inherited by the subtree. See [Naming](#naming). |
 | `requires`    | Files that must exist for this one. See [Required siblings](#required-siblings).      |
 | `requiresNot` | Filenames the strings of `requires` skip.                                             |
+| `lines`       | The most lines a file may have. See [Length](#length).                                |
 | `message`     | Reported when a file is refused.                                                      |
 
 ## Allowed files: `children`
@@ -149,13 +150,14 @@ rule of its own, with its own message, and may have an
       paths: ["{dir}/{subject}.ts"]
 ```
 
-| Field     | Meaning                                                                                     |
-| --------- | ------------------------------------------------------------------------------------------- |
-| `message` | Reported for each missing file. Required.                                                   |
-| `paths`   | What each file owes, from the repository's root. Required.                                  |
-| `files`   | One or more globs below the folder. Left out, every file beneath it. A file key takes none. |
-| `except`  | Files it is not about, or folders of them, from the repository's root.                      |
-| `id`      | The rule's name. Without one it is `<node>/requires-0`, by the entry's place in the list.   |
+| Field     | Meaning                                                                                          |
+| --------- | ------------------------------------------------------------------------------------------------ |
+| `message` | Reported for each missing file. Required.                                                        |
+| `paths`   | What each file owes, from the repository's root. Required.                                       |
+| `files`   | One or more globs below the folder. Left out, every file beneath it. A file key takes none.      |
+| `except`  | Files it is not about, or folders of them, from the repository's root.                           |
+| `content` | What each file of `paths` must say. See [What a required file says](#what-a-required-file-says). |
+| `id`      | The rule's name. Without one it is `<node>/requires-0`, by the entry's place in the list.        |
 
 - **`files` declares captures,** and `paths` and `except` refer to them. One that the node declares has to
   have the same value again: below `{module}/`, `"{module}_*.ts"` is about `todo/todo_a.ts` and not
@@ -185,6 +187,77 @@ rule of its own, with its own message, and may have an
 - In `paths`, only `{…}` has a meaning: `"app/[{x}]/page.ts"` is a folder in brackets.
 - **Only source files are judged.** An entry about an ending that no language of the manifest reads, such
   as `*.sql`, is refused. The files in `paths` may be of any kind.
+
+### What a required file says
+
+`content` asks for some text in the files of `paths`, as a regular expression:
+
+```yaml
+"src/{feature}/":
+  layout: open
+  requires:
+    - id: feature-says-why
+      message: A feature says why it is there.
+      files: "index.ts"
+      paths: ["{dir}/WHY.md"]
+      content: { regex: "^because", flags: i }
+```
+
+A `WHY.md` that is missing is reported at `index.ts`, as without `content`. One that is there and does not
+match is reported itself, and the message says who asks for it, and for what:
+
+```
+  src/todo/WHY.md
+      [feature-says-why] A feature says why it is there. (src/todo/index.ts asks it for /^because/i)
+```
+
+- **The whole text is searched,** and `^` is its start. To ask it of the first line that is not blank,
+  begin with `^\s*`, which goes over the blank ones: `'^\s*//[^\n]*coverage'` is a comment there with
+  `coverage` in it.
+- **`flags`** are `i` (in either case), `m` (`^` and `$` are at each line) and `s` (`.` is a line end too).
+- **The syntax is that of [Rust's `regex`](https://docs.rs/regex/latest/regex/#syntax),** and not
+  JavaScript's as elsewhere in the manifest. It has no look-around and no back-reference, and its search
+  takes time linear in the text.
+- **An expression that an empty file matches is refused,** since it asks for nothing. So is one that does
+  not compile.
+- **The file may be of any kind,** also one that no pack reads. Bytes that are not UTF-8 are read as `U+FFFD`.
+- **A baseline entry has the file that asks in it.** It goes stale when that file moves, as the entry of a
+  missing file does.
+- With `content`, a file may be asked about itself: `paths: ["{dir}/{base}.ts"]`.
+
+## Length
+
+`lines` is a ceiling on how many lines a file has. Each entry is a rule of its own:
+
+```yaml
+"src/":
+  layout: open
+  lines:
+    - id: handler-size
+      message: A handler this long does more than one thing.
+      files: "**/handler.ts"
+      max: 120
+```
+
+```
+  src/todo/handler.ts
+      [handler-size] A handler this long does more than one thing. (121 lines, and the most is 120)
+```
+
+| Field     | Meaning                                                                                     |
+| --------- | ------------------------------------------------------------------------------------------- |
+| `max`     | The most lines a file may have, a whole number. Required.                                   |
+| `message` | Reported before the count and the ceiling. Required.                                        |
+| `files`   | One or more globs below the folder. Left out, every file beneath it. A file key takes none. |
+| `except`  | Files it is not about, or folders of them, from the repository's root.                      |
+| `id`      | The rule's name. Without one it is `<node>/lines-0`, by the entry's place in the list.      |
+
+- **Every line counts,** blank ones and comments too, as an editor numbers them. The last one counts
+  whether or not a line end follows it. Only `\n` ends a line, with or without `\r` before it.
+- **An empty file has no lines,** so `max: 0` lets only empty files pass.
+- **A baseline entry has no count in it.** A file that is in the baseline may grow and stays there.
+- **Only source files are judged,** as for `requires`. An entry about no file of the repository counts as
+  [vacant](/goodbones/architecture-rules/enforcement/conformance/).
 
 ## Stray folders
 

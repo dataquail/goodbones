@@ -7,6 +7,7 @@
 //! Campaigns are evaluated beside this loop by the family that owns them (#172).
 
 use std::borrow::Borrow;
+use std::rc::Rc;
 
 use crate::kernel::facts::SourceFacts;
 use crate::modules::policy::domain::evaluate::file::{
@@ -39,6 +40,7 @@ pub fn collect_findings<F, S>(
     rules: TreeRules<'_>,
     file_system: &dyn FileSystem,
     files: &[String],
+    text_of: &dyn Fn(&str) -> Rc<str>,
     mut facts_of: F,
     options: CollectOptions,
 ) -> Findings
@@ -69,6 +71,7 @@ where
             file_system,
             rules.resolver,
             file,
+            text_of,
             || facts_of(file),
         );
         findings.violations.extend(one.violations);

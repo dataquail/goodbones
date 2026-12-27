@@ -150,6 +150,21 @@ fn members_surface_and_a_denial_count_as_an_allowlist_does() {
     );
 }
 
+/// `lines` needs no pack, so it is unread only where the file is not judged at all.
+#[test]
+fn a_ceiling_counts_where_the_file_is_not_judged() {
+    let lines = "lines: [{ message: m, max: 1 }]";
+    // Go alone is reached: a TypeScript file is walked for no rule.
+    let beside = ["scripts/a.ts", "scripts/README.md", "scripts/b.sql"];
+    assert_eq!(
+        said(&unread(GO, "", lines, &beside)),
+        ["scripts/ [scripts/lines-0] scripts/a.ts -"]
+    );
+    // A Go file is judged, though no scope covers it here.
+    assert!(unread(GO, "", lines, &["scripts/a.go"]).is_empty());
+    assert_eq!(unread(GO, "", IMPORTS, &["scripts/a.go"]).len(), 1);
+}
+
 #[test]
 fn a_key_below_takes_its_files_out() {
     let files = ["scripts/a.ts", "scripts/gen/b.ts", "scripts/gen/c.ts"];

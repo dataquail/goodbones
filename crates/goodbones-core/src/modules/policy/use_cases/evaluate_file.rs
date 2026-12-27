@@ -2,6 +2,7 @@
 //! about one file at a time: the language server, `explain`.
 
 use std::borrow::Borrow;
+use std::rc::Rc;
 
 use crate::kernel::facts::SourceFacts;
 pub use crate::modules::policy::domain::edges::{ObservedEdge, UnresolvedEdge};
@@ -37,13 +38,22 @@ pub fn evaluate_file_use_case<F, S>(
     file_system: &dyn FileSystem,
     resolver: &dyn ModuleResolver,
     file: &str,
+    text_of: &dyn Fn(&str) -> Rc<str>,
     facts: F,
 ) -> FileFindings
 where
     F: FnOnce() -> S,
     S: Borrow<SourceFacts>,
 {
-    evaluate_file(rules, unresolved, file_system, resolver, file, facts)
+    evaluate_file(
+        rules,
+        unresolved,
+        file_system,
+        resolver,
+        file,
+        text_of,
+        facts,
+    )
 }
 
 #[cfg(test)]
@@ -210,6 +220,7 @@ mod tests {
             &FileSystemFake::new(Vec::<String>::new(), &[]),
             &resolver(),
             FILE,
+            &|_| Rc::default(),
             facts,
         );
         let fingerprints: Vec<String> = findings
@@ -255,6 +266,7 @@ mod tests {
                 &FileSystemFake::new(Vec::<String>::new(), &[]),
                 &resolver(),
                 FILE,
+                &|_| Rc::default(),
                 facts,
             )
             .unresolved
@@ -288,6 +300,7 @@ mod tests {
             &FileSystemFake::new(Vec::<String>::new(), &[]),
             &resolver(),
             "elsewhere/a.ts",
+            &|_| Rc::default(),
             || -> SourceFacts { panic!("facts asked for a file no rule selects") },
         );
         assert_eq!(findings, FileFindings::default());
@@ -306,6 +319,7 @@ mod tests {
             &FileSystemFake::new(["src/domain/a.test.ts"], &[]),
             &resolver(),
             FILE,
+            &|_| Rc::default(),
             facts,
         );
         assert!(findings.unresolved.is_empty());

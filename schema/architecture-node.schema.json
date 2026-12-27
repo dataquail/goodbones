@@ -942,6 +942,93 @@
         }
       ]
     },
+    "lines": {
+      "description": "Ceilings on how many lines a file has. The last line counts whether or not a line end follows it, and an empty file has none.",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Include"
+        },
+        {
+          "type": "array",
+          "items": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/Use"
+              },
+              {
+                "$ref": "#/$defs/Include"
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "description": "The rule's name, in place of the one built from its place: what `check` prints, a baseline keeps and an expectation names. It is one line with no `/`, and no space around it. Entries may share one only where they have the same `message`, to the byte, and are then one rule: one finding for each file and subject. Giving a rule an `id` renames it, so its entries in a baseline go stale.",
+                    "type": "string",
+                    "pattern": "^[^/\\s]([^/\\n\\r]*[^/\\s])?$"
+                  },
+                  "message": {
+                    "type": "string"
+                  },
+                  "files": {
+                    "description": "On a folder: which files below it the entry is about, as globs from the folder. Left out, every file beneath it. A `{capture}` may be a part of a name, as in `{port}_repository.rs`, and never crosses a `/`. `**/` is any number of folders, none included. The first glob of the list that matches gives the captures. Only source files are judged.",
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "anyOf": [
+                          {
+                            "$ref": "#/$defs/Include"
+                          },
+                          {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  "except": {
+                    "description": "The files the rule is not about, as globs from the repository's root: a whole path, or a folder and what is beneath it. `src/a.ts` leaves out that file and not `src/a.tsx`. A `{capture}` of the path stands in it.",
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "anyOf": [
+                          {
+                            "$ref": "#/$defs/Include"
+                          },
+                          {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  "max": {
+                    "description": "The most lines a file may have, a whole number. With `0` only an empty file passes.",
+                    "type": "number",
+                    "multipleOf": 1,
+                    "minimum": 0
+                  }
+                },
+                "required": [
+                  "message",
+                  "max"
+                ],
+                "additionalProperties": false
+              }
+            ]
+          }
+        }
+      ]
+    },
     "requires": {
       "description": "The files that a file owes. A string is about the files of a file key, and is a path from the file's own folder, where `{base}` is the file's name without its last ending. An entry says itself which files it is about, and may be on a folder. Both take a `{capture}` of the path.",
       "anyOf": [
@@ -1027,6 +1114,35 @@
                             "items": {
                               "type": "string"
                             }
+                          }
+                        ]
+                      },
+                      "content": {
+                        "description": "What the text of each file of `paths` must hold. A file that is there and does not hold it is reported itself, by the file that asks for it. One that an empty file has already is refused.",
+                        "anyOf": [
+                          {
+                            "$ref": "#/$defs/Use"
+                          },
+                          {
+                            "$ref": "#/$defs/Include"
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "regex": {
+                                "description": "Searched for in the whole text, where `^` is its start. The syntax is that of Rust's `regex` crate, whose search never takes more than time linear in the text: it has no look-around and no back-reference.",
+                                "type": "string"
+                              },
+                              "flags": {
+                                "description": "`i`: in either case. `m`: `^` and `$` are at each line. `s`: `.` is a line end too.",
+                                "type": "string",
+                                "pattern": "^[ims]+$"
+                              }
+                            },
+                            "required": [
+                              "regex"
+                            ],
+                            "additionalProperties": false
                           }
                         ]
                       }
@@ -2246,6 +2362,93 @@
                 }
               ]
             },
+            "lines": {
+              "description": "Ceilings on how many lines a file has. The last line counts whether or not a line end follows it, and an empty file has none.",
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Include"
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/$defs/Use"
+                      },
+                      {
+                        "$ref": "#/$defs/Include"
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "description": "The rule's name, in place of the one built from its place: what `check` prints, a baseline keeps and an expectation names. It is one line with no `/`, and no space around it. Entries may share one only where they have the same `message`, to the byte, and are then one rule: one finding for each file and subject. Giving a rule an `id` renames it, so its entries in a baseline go stale.",
+                            "type": "string",
+                            "pattern": "^[^/\\s]([^/\\n\\r]*[^/\\s])?$"
+                          },
+                          "message": {
+                            "type": "string"
+                          },
+                          "files": {
+                            "description": "On a folder: which files below it the entry is about, as globs from the folder. Left out, every file beneath it. A `{capture}` may be a part of a name, as in `{port}_repository.rs`, and never crosses a `/`. `**/` is any number of folders, none included. The first glob of the list that matches gives the captures. Only source files are judged.",
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "anyOf": [
+                                  {
+                                    "$ref": "#/$defs/Include"
+                                  },
+                                  {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string"
+                                    }
+                                  }
+                                ]
+                              }
+                            ]
+                          },
+                          "except": {
+                            "description": "The files the rule is not about, as globs from the repository's root: a whole path, or a folder and what is beneath it. `src/a.ts` leaves out that file and not `src/a.tsx`. A `{capture}` of the path stands in it.",
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "anyOf": [
+                                  {
+                                    "$ref": "#/$defs/Include"
+                                  },
+                                  {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string"
+                                    }
+                                  }
+                                ]
+                              }
+                            ]
+                          },
+                          "max": {
+                            "description": "The most lines a file may have, a whole number. With `0` only an empty file passes.",
+                            "type": "number",
+                            "multipleOf": 1,
+                            "minimum": 0
+                          }
+                        },
+                        "required": [
+                          "message",
+                          "max"
+                        ],
+                        "additionalProperties": false
+                      }
+                    ]
+                  }
+                }
+              ]
+            },
             "requires": {
               "description": "The files that a file owes. A string is about the files of a file key, and is a path from the file's own folder, where `{base}` is the file's name without its last ending. An entry says itself which files it is about, and may be on a folder. Both take a `{capture}` of the path.",
               "anyOf": [
@@ -2331,6 +2534,35 @@
                                     "items": {
                                       "type": "string"
                                     }
+                                  }
+                                ]
+                              },
+                              "content": {
+                                "description": "What the text of each file of `paths` must hold. A file that is there and does not hold it is reported itself, by the file that asks for it. One that an empty file has already is refused.",
+                                "anyOf": [
+                                  {
+                                    "$ref": "#/$defs/Use"
+                                  },
+                                  {
+                                    "$ref": "#/$defs/Include"
+                                  },
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "regex": {
+                                        "description": "Searched for in the whole text, where `^` is its start. The syntax is that of Rust's `regex` crate, whose search never takes more than time linear in the text: it has no look-around and no back-reference.",
+                                        "type": "string"
+                                      },
+                                      "flags": {
+                                        "description": "`i`: in either case. `m`: `^` and `$` are at each line. `s`: `.` is a line end too.",
+                                        "type": "string",
+                                        "pattern": "^[ims]+$"
+                                      }
+                                    },
+                                    "required": [
+                                      "regex"
+                                    ],
+                                    "additionalProperties": false
                                   }
                                 ]
                               }

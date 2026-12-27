@@ -120,6 +120,14 @@ tree:
       regex: "^[a-z][a-z0-9]*(?:_[a-z0-9]+)*$"
       whole: true
       message: "[snake-case] A module's folders and files are snake_case."
+    lines:
+      - id: handler-size-ceiling
+        max: 120
+        message: "A handler this long holds more than one step. Move a step to where it belongs."
+        files:
+          - "application/src/commands/{concept}/handler.rs"
+          - "application/src/queries/{concept}/handler.rs"
+          - "application/src/event_handlers/{concept}/handler.rs"
     requires:
       - id: repository-port-adapters
         message: "A repository port owes its infrastructure trio in infrastructure/src/repositories/<port>/."
@@ -149,6 +157,11 @@ tree:
           - "crates/modules/*/interface/src/*/login/endpoint.rs"
           - "crates/modules/*/interface/src/*/logout/endpoint.rs"
         paths: ["{dir}/endpoint_integration_test.rs"]
+      - id: login-logout-endpoint-unit-token
+        message: "login and logout carry endpoint_test.rs, whose first line says where their coverage lives."
+        files: ["interface/src/*/login/endpoint.rs", "interface/src/*/logout/endpoint.rs"]
+        paths: ["{dir}/endpoint_test.rs"]
+        content: { regex: '^\s*//[^\n]*coverage', flags: i }
       # `x_integration_test.rs` ends in `_test.rs` too, and is the next entry's.
       - id: test-has-subject
         message: "A test is named for the file it tests, and sits beside it."
@@ -723,9 +736,7 @@ tree:
                     message: "[interface-endpoint] An endpoint is endpoint.rs and its integration test (a unit token for login and logout)."
                     children:
                       "mod.rs": {}
-                      "endpoint.rs":
-                        message: "[login-logout-endpoint-unit-token] login and logout carry endpoint_test.rs, naming where their coverage lives."
-                        requires: ["{base}_test.rs"]
+                      "endpoint.rs": {}
                       "endpoint_integration_test.rs | endpoint_test.rs": {}
                   "{concept}/":
                     message: "[interface-endpoint] An endpoint is endpoint.rs and its integration test (a unit token for login and logout)."

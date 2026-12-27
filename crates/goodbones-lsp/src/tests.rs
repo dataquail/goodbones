@@ -53,7 +53,7 @@ use goodbones_typescript::typescript_language;
 use lsp_server::{Connection, Message, Notification, Request, RequestId, Response};
 use lsp_types::{
     CodeActionOrCommand, Diagnostic, DiagnosticSeverity, FileChangeType, GotoDefinitionResponse,
-    Hover, HoverContents, PublishDiagnosticsParams,
+    Hover, HoverContents, Position, PublishDiagnosticsParams, Range,
 };
 use serde_json::{Value, json};
 
@@ -1715,5 +1715,129 @@ fn a_uri_with_raw_brackets_names_its_file() {
         opened(client, &raw, "export const named = 1;\n");
         client.sync();
         assert_eq!(client.at(&root, "src/[slug].view.ts").len(), 1);
+    });
+}
+
+/// A ceiling on lines, and a file that no pack walks, which each module owes with some text in it.
+const TEXTS: &str = r#"resolve:
+  scopes: [{ files: "", language: typescript, options: { tsconfig: tsconfig.json } }]
+tree:
+  src/:
+    layout: open
+    lines: [{ id: short, message: Split it., max: 2 }]
+    requires:
+      - { id: says-why, message: Say why., files: "{m}/index.ts", paths: ["{dir}/WHY.md"], content: { regex: "^because", flags: i } }
+"#;
+
+fn texts() -> tempfile::TempDir {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    write(root, "architecture.yaml", TEXTS);
+    write(root, "tsconfig.json", "{}");
+    write(root, "src/a/index.ts", "export const a = 1;\n");
+    write(root, "src/a/WHY.md", "Because.\n");
+    dir
+}
+
+#[test]
+fn a_file_over_its_ceiling_is_shown_on_the_first_line_past_it_as_it_is_typed() {
+    let dir = texts();
+    let root = root_of(&dir);
+    let file = "src/a/index.ts";
+    serve(&root, &["src"], |client| {
+        assert!(client.published().is_empty(), "{:?}", client.published());
+        let uri = Client::uri(&root, file);
+        opened(
+            client,
+            &uri,
+            "const a = 1;\nconst b = 2;\nconst c = 3;\n// d\n",
+        );
+        client.sync();
+        let shown = client.at(&root, file);
+        assert_eq!(shown.len(), 1);
+        assert_eq!(
+            shown[0].range,
+            Range::new(Position::new(2, 0), Position::new(2, 12))
+        );
+        assert!(
+            shown[0]
+                .message
+                .contains("Split it. (4 lines, and the most is 2)"),
+            "{}",
+            shown[0].message
+        );
+        opened(client, &uri, "const a = 1;\nconst b = 2;\n");
+        client.sync();
+        assert!(client.at(&root, file).is_empty());
+    });
+}
+
+#[test]
+fn a_required_file_that_no_pack_walks_is_followed_on_the_disk_and_as_it_is_typed() {
+    let dir = texts();
+    let root = root_of(&dir);
+    let why = "src/a/WHY.md";
+    let index = "src/a/index.ts";
+    serve(&root, &["src"], |client| {
+        // Only its appearing and its going are heard of without this.
+        let patterns = client.registered["goodbones-campaign-files"]["watchers"].to_string();
+        assert!(patterns.contains("**/*.md"), "{patterns}");
+
+        write(&root, why, "No reason.\n");
+        watched(client, &root, why, FileChangeType::CHANGED);
+        client.sync();
+        assert_eq!(client.at(&root, why).len(), 1);
+        assert_eq!(client.published(), expected(&root, &owned(&["src"])));
+
+        let uri = Client::uri(&root, why);
+        opened(client, &uri, "because I say so\n");
+        client.sync();
+        assert!(client.at(&root, why).is_empty());
+        client.notify(
+            "textDocument/didClose",
+            json!({ "textDocument": { "uri": uri } }),
+        );
+        client.sync();
+        assert_eq!(client.at(&root, why).len(), 1);
+
+        std::fs::remove_file(root.join(why)).unwrap();
+        watched(client, &root, why, FileChangeType::DELETED);
+        client.sync();
+        assert!(client.at(&root, why).is_empty());
+        assert_eq!(client.at(&root, index).len(), 1);
+        write(&root, why, "Because.\n");
+        watched(client, &root, why, FileChangeType::CREATED);
+        client.sync();
+        assert!(client.published().is_empty(), "{:?}", client.published());
+    });
+}
+
+#[test]
+fn an_end_state_reads_a_required_file_that_no_pack_walks() {
+    let dir = texts();
+    let root = root_of(&dir);
+    let manifest = r#"resolve:
+  scopes: [{ files: "", language: typescript, options: { tsconfig: tsconfig.json } }]
+tree: { src/: { layout: open } }
+campaigns:
+  explained:
+    why: w
+    how: h
+    scope: ["src/**"]
+    perimeter: { glob: "src/*/" }
+    objectives: {}
+    endState:
+      "~/":
+        layout: open
+        requires: [{ message: Say why., files: index.ts, paths: ["~/WHY.md"], content: { regex: "^because", flags: i } }]
+"#;
+    write(&root, "architecture.yaml", manifest);
+    serve(&root, &["src"], |client| {
+        assert!(client.published().is_empty(), "{:?}", client.published());
+        write(&root, "src/a/WHY.md", "No reason.\n");
+        watched(client, &root, "src/a/WHY.md", FileChangeType::CHANGED);
+        client.sync();
+        assert!(!client.published().is_empty());
+        assert_eq!(client.published(), expected(&root, &owned(&["src"])));
     });
 }

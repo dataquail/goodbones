@@ -25,7 +25,7 @@ use goodbones_core::modules::policy::domain::surface::{
 use goodbones_core::modules::policy::domain::vocabulary::{
     KindRefusal, kind_refusal_sentence, member_words_refused, surface_words_refused,
 };
-use goodbones_core::modules::policy::load::LoadedPolicy;
+use goodbones_core::modules::policy::load::{LoadedPolicy, misnamed_targets};
 use goodbones_core::ports::FileSystem;
 use indexmap::IndexMap;
 
@@ -130,6 +130,10 @@ pub(crate) fn end_state_violations(
         .map_err(|cause| refused(cause.0))?;
     if !lowered.refusals.is_empty() {
         return Err(refused(lowered.refusals.join("\n")));
+    }
+    let misnamed = misnamed_targets(&lowered.imports, &policy.resolver);
+    if !misnamed.is_empty() {
+        return Err(refused(misnamed.join("\n")));
     }
     let imports =
         compile_import_rules(&lowered.imports).map_err(|error| refused(error.to_string()))?;

@@ -973,12 +973,8 @@ fn resolver_of(
 }
 
 /// The rules about a package or a builtin that no import can have for its target, by its spelling:
-/// each would pass whatever the files import.
-fn targets_named(
-    config_path: &str,
-    rules: &[ImportRule],
-    resolver: &dyn ModuleResolver,
-) -> Result<(), LoadError> {
+/// each would pass whatever the files import. `tree` and the end state of a campaign both ask this.
+pub fn misnamed_targets(rules: &[ImportRule], resolver: &dyn ModuleResolver) -> Vec<String> {
     let why = |rule: &ImportRule| {
         let named = match (&rule.external, &rule.builtin) {
             (Some(package), _) => StatedTarget::External {
@@ -994,12 +990,7 @@ fn targets_named(
             "imports rule \"{place}\" is about a target that no import has: {detail}"
         ))
     };
-    let refusals: Vec<String> = rules.iter().filter_map(why).collect();
-    if refusals.is_empty() {
-        Ok(())
-    } else {
-        Err(refused(config_path, refusals.join("\n")))
-    }
+    rules.iter().filter_map(why).collect()
 }
 
 /// `resolve.ignoreUnresolved`, compiled.
@@ -1190,7 +1181,10 @@ pub fn load_policy<'a>(input: &LoadPolicyInput<'_, 'a>) -> Result<LoadedPolicy<'
     every_probe_reported(config_path, input.repo_root, &vacuous, &routes)?;
 
     let resolver = resolver_of(config_path, input.repo_root, &routes)?;
-    targets_named(config_path, &rules.imports, &resolver)?;
+    let misnamed = misnamed_targets(&rules.imports, &resolver);
+    if !misnamed.is_empty() {
+        return Err(refused(config_path, misnamed.join("\n")));
+    }
     let ignore_unresolved = ignore_unresolved_of(&config)?;
 
     Ok(LoadedPolicy {

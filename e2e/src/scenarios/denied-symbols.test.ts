@@ -303,3 +303,55 @@ describe("a glob in exports.symbols", () => {
     expect(stderr).toContain('exports rule "lives"');
   });
 });
+
+describe("an end state that denies names", () => {
+  const campaign = (deny: Entry) => ({
+    ...manifestOf(typescript, []),
+    campaigns: {
+      move: {
+        title: "Move",
+        objectives: {},
+        scope: "src/**",
+        perimeter: { glob: "src/*/" },
+        phases: [
+          {
+            id: "end",
+            intent: "Moved.",
+            endState: {
+              "~/": {
+                layout: "open",
+                imports: { unrestricted: true, deny: [{ message: "No.", ...deny }] },
+              },
+            },
+          },
+        ],
+      },
+    },
+  });
+
+  const checked = (deny: Entry) => {
+    const repo = createRepo({
+      files: { [FILE.typescript]: 'import { readFile } from "node:fs";\n' },
+      manifest: campaign(deny),
+    });
+
+    const said = cli(repo, ["check", "src"]);
+    repo.dispose();
+
+    return said;
+  };
+
+  it("holds the files of a sector to it", () => {
+    const { stdout } = checked({ builtin: ["node:fs"], symbols: ["read*"] });
+    expect(stdout).toContain("end-state-imports · src/a  (1 hit)");
+  });
+
+  it.each([
+    [{ builtin: ["fs"] }, 'Write "node:fs"'],
+    [{ builtin: ["node:fs"], symbols: ["fs::"] }, "a segment with no name in it"],
+  ])("is refused where it could never report: %j", (deny, why) => {
+    const { code, stderr } = checked(deny);
+    expect(stderr).toContain(why);
+    expect(code).not.toBe(0);
+  });
+});

@@ -118,6 +118,10 @@ A rule is named by the `ruleName` that `check --json` prints. An
 [`id`](/goodbones/architecture-rules/manifest/#id) keeps that name when the manifest is edited. A
 campaign's rules cannot be named here.
 
+Beneath a [strict](/goodbones/architecture-rules/manifest/structure/#every-file-layout-strict) folder a
+plant may be a file of any ending. One that a `.gitignore` names fails the expectation, since `check` would
+never see it.
+
 A folder in `roots` may be one that a walk from above skips, such as `dist`, or one that only the plant
 creates, as with `check`.
 

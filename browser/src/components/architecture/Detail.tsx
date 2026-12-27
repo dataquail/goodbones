@@ -1,4 +1,5 @@
 import type { Atlas, AtlasFile, AtlasFolder, AtlasNode, EdgeStatus } from "../lib/model.js";
+import { straysOf } from "./rows.js";
 import type { Selection } from "./selection.js";
 
 // What the manifest says about the thing under the pointer, in the CLI's
@@ -437,7 +438,9 @@ const FileDetail = ({
 
               return (
                 <li key={index} className={met ? "" : "bad"}>
-                  <span className={`verdict ${met ? "allowed" : "refused"}`}>{met ? "✓" : "✗"}</span>
+                  <span className={`verdict ${met ? "allowed" : "refused"}`}>
+                    {met ? "✓" : "✗"}
+                  </span>
                   <span className="mono">{owed.sibling}</span>
                   <span className="muted small">
                     {" "}
@@ -503,6 +506,7 @@ const FolderDetail = ({
     }) ?? (folder.node === null ? [] : [folder.node]);
 
   const violations = atlas.violations.filter((one) => one.file.startsWith(`${path}/`));
+  const strays = straysOf(atlas).filter((one) => folderOf(one.file) === path);
 
   const out = atlas.edges.filter(
     (edge) => edge.from.startsWith(`${path}/`) && !edge.to.startsWith(`${path}/`),
@@ -539,6 +543,19 @@ const FolderDetail = ({
         <dt>violations</dt>
         <dd className={violations.length > 0 ? "bad" : "good"}>{violations.length}</dd>
       </dl>
+      {strays.length === 0 ? null : (
+        <>
+          <h3>Files of no key</h3>
+          <ul className="list">
+            {strays.map((one) => (
+              <li key={one.fingerprint} className={`violation ${one.baselined ? "baselined" : ""}`}>
+                <span className="mono">{one.file.slice(path.length + 1)}</span> {one.message}
+                {one.baselined ? <span className="muted small"> (baselined)</span> : null}
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
       <h3>Reaches</h3>
       <ul className="list">
         {[...new Set(out.map((edge) => folderOf(edge.to)))].sort().map((target) => (

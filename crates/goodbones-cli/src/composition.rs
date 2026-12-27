@@ -333,7 +333,13 @@ impl Reader<'_> {
             sought: sought
                 .filter(|one| !is_installed(one) && is_ours(one))
                 .collect(),
-            listed: self.file_system.listed().iter().map(at).collect(),
+            listed: self
+                .file_system
+                .listed()
+                .iter()
+                .chain(&self.workspace.entered())
+                .map(at)
+                .collect(),
         }
     }
 }

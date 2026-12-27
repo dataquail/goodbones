@@ -197,12 +197,21 @@ pub fn build_atlas_use_case(mut input: AtlasInput<'_>) -> Result<Atlas, Unplaced
             .then_with(|| collation.compare(&a.to, &b.to))
     });
 
+    // A file that is no source has no row: what a strict folder says of it is shown at its folder.
+    let rows: HashSet<&str> = files.iter().map(|one| one.path.as_str()).collect();
+    let structure = input.findings.violations.iter();
+    let structure = structure.filter(|one| one.kind == ViolationKind::Structure);
+    let strays: Vec<&str> = structure
+        .map(|one| one.file.as_str())
+        .filter(|file| !rows.contains(file))
+        .collect();
+
     Ok(Atlas {
         version: 1,
         name: input.name.to_owned(),
         generated_at: iso_instant(policy.now),
         roots: input.roots.to_vec(),
-        folders: folders_of(&files, &nodes),
+        folders: folders_of(&files, &strays, &nodes),
         files,
         edges,
         violations: violations_of(&input),

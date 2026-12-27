@@ -13,7 +13,7 @@ use goodbones_cargo::{
 use goodbones_core::infrastructure::{FileSystemEmpty, FileSystemLive, FileSystemPlanted};
 use goodbones_core::kernel::ordering::{Collation, compare_utf16};
 use goodbones_core::kernel::paths::{normalize, resolve};
-use goodbones_core::kernel::walked::Link;
+use goodbones_core::kernel::walked::{Entry, Link, Standing};
 use goodbones_core::modules::expectations::domain::asked::{CoreRules, Touched, is_under};
 use goodbones_core::modules::expectations::domain::expectations::Expectations;
 use goodbones_core::modules::expectations::domain::judge_plant::{
@@ -35,7 +35,7 @@ use goodbones_typescript::Planted;
 
 use crate::composition::{HeldManifest, load_held_policy, packs_over, without_campaigns};
 use crate::domain::CliFailure;
-use crate::evaluation::Tree;
+use crate::evaluation::{Tree, WalkedFiles};
 use crate::host::Host;
 use crate::infrastructure::WorkspaceLive;
 use crate::ports::Workspace;
@@ -99,6 +99,8 @@ struct Passed {
     found: Found,
     /// The files on the disk that `check` walks.
     walked: Vec<String>,
+    /// What of it the strict folders judge.
+    entries: Vec<Entry>,
     /// The links it goes through to them.
     links: Vec<Link>,
     /// The crates, where the policy has a rule about them.
@@ -127,6 +129,9 @@ struct Walked {
     /// Those that led to one that is taken away.
     removed: Vec<String>,
     unwalked: Vec<String>,
+    entries: BTreeSet<Entry>,
+    /// Those of them that are planted.
+    held: Vec<Entry>,
 }
 
 fn absent(root: &str, path: &str) -> String {
@@ -196,7 +201,65 @@ impl Pass<'_> {
             written,
             removed,
             unwalked,
+            entries: BTreeSet::new(),
+            held: Vec::new(),
         }
+    }
+
+    /// What the strict folders judge of the tree without the plant.
+    fn entries_before(
+        &self,
+        policy: &LoadedPolicy<'_>,
+        workspace: &dyn Workspace,
+    ) -> Result<Vec<Entry>, String> {
+        match (self.before, &self.place.over) {
+            (Some(before), _) => Ok(before.entries.clone()),
+            (None, Over::Nothing) => Ok(Vec::new()),
+            (None, Over::Folder(_)) => {
+                let strict = policy.structure.strict_folders();
+                let found = workspace.entries(&self.place.roots, &strict);
+                Ok(found.map_err(|error| error.to_string())?.found)
+            }
+        }
+    }
+
+    /// The same once the files are planted. A link is an entry of its own, so a planted file is one
+    /// by its own path alone. One that git leaves out is never judged on the disk, and nothing can be
+    /// asked of it here.
+    fn hold(
+        &self,
+        policy: &LoadedPolicy<'_>,
+        workspace: &dyn Workspace,
+        before: &[Entry],
+        walked: &mut Walked,
+    ) -> Result<(), String> {
+        let strict = policy.structure.strict_folders();
+        walked.entries = before.iter().cloned().collect();
+        if self.files.is_empty() {
+            walked.held = before.to_vec();
+        }
+        for (file, text) in self.files {
+            let standing = workspace.standing(&self.place.roots, &strict, file);
+            match (standing, text) {
+                (Standing::Entry(entry), Some(_)) => {
+                    walked.held.push(entry.clone());
+                    walked.entries.insert(entry);
+                }
+                // Whatever else is in a folder that no walk enters is not known here.
+                (Standing::Entry(entry), None) if !entry.unentered => {
+                    walked.entries.remove(&entry);
+                }
+                (Standing::Ignored, Some(_)) if !walked.written.contains(file) => {
+                    if let Some(rule) = policy.structure.strict_over(file) {
+                        return Err(format!(
+                            "a .gitignore names {file}, so {rule} never judges it, and a verdict on it here would prove nothing. Plant a file that git keeps"
+                        ));
+                    }
+                }
+                (Standing::Entry(_) | Standing::Ignored | Standing::Outside, _) => {}
+            }
+        }
+        Ok(())
     }
 
     /// What a walk of the planted tree would end at: a root that is not there, or a link to a file
@@ -227,6 +290,7 @@ impl Pass<'_> {
             written,
             planted: there.flat_map(|(file, _)| paths_to(links, file)).collect(),
             removed: walked.removed.clone(),
+            held: walked.held.clone(),
             walked: files,
         }
     }
@@ -297,7 +361,9 @@ impl Pass<'_> {
         if let Some(why) = self.unwalkable(&root, &file_system, &links) {
             return Err(why);
         }
-        let walked = self.walked_after(&policy, &workspace, &before, &links);
+        let mut walked = self.walked_after(&policy, &workspace, &before, &links);
+        let entries = self.entries_before(&policy, &workspace)?;
+        self.hold(&policy, &workspace, &entries, &mut walked)?;
         let tree = Tree {
             policy: &policy,
             file_system: &file_system,
@@ -309,8 +375,12 @@ impl Pass<'_> {
         let cache = tree.facts();
         let options = CollectOptions::default();
         let config_path = &ground.held.config_path;
+        let whole = WalkedFiles {
+            source: walked.files.clone(),
+            entries: walked.entries.iter().cloned().collect(),
+        };
         let found = tree
-            .findings_over(walked.files.clone(), config_path, &cache, options)
+            .findings_over(whole, config_path, &cache, options)
             .map_err(|failure| failure.message)?
             .tree
             .findings;
@@ -355,6 +425,7 @@ impl Pass<'_> {
                 limits,
             },
             walked: before,
+            entries,
             links,
             crates,
             asked: BTreeSet::new(),

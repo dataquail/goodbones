@@ -6,7 +6,9 @@ use crate::kernel::paths;
 use crate::modules::policy::domain::exports::export_rules_selecting;
 use crate::modules::policy::domain::imports::rules_selecting;
 use crate::modules::policy::domain::members::member_rules_selecting;
-use crate::modules::policy::domain::structure::{CompiledStructure, owes, required_siblings_of};
+use crate::modules::policy::domain::structure::{
+    CompiledStructure, FileKind, keys_of, owes, required_siblings_of,
+};
 use crate::modules::policy::domain::surface::surface_rules_selecting;
 use crate::modules::policy::load::LoadedPolicy;
 
@@ -35,6 +37,19 @@ pub struct Owed {
     pub entry: Option<Named>,
 }
 
+/// What a strict folder has to do with a file, whatever its ending.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Strictness {
+    /// It holds the file, and a key names it.
+    Admitted(Named),
+    /// It holds the file, and no key names it.
+    Refused(Named),
+    /// It is the nearest folder above with a rule: no key names the file's own folder.
+    Stray(Named),
+    /// The folder would be one of its own, and `key` takes it for itself.
+    TakenOut { strict: String, key: String },
+}
+
 /// What governs one file.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Explanation {
@@ -46,6 +61,7 @@ pub struct Explanation {
     pub prohibitions: Vec<Named>,
     /// The folder rules governing the file's folder, by name.
     pub lives_in: Vec<String>,
+    pub strictness: Option<Strictness>,
     /// The naming rules, each with what it names the file by.
     pub named_by: Vec<(String, String)>,
     pub owes: Vec<Owed>,
@@ -104,6 +120,26 @@ fn owed_by(structure: &CompiledStructure, file: &str) -> Vec<Owed> {
         }
     }
     out
+}
+
+fn strictness_of(policy: &LoadedPolicy<'_>, file: &str) -> Option<Strictness> {
+    let structure = &policy.structure;
+    let placed = structure.placed(file, FileKind::Other);
+    if let Some(placed) = placed.filter(|one| one.strict) {
+        let rule = named(placed.rule, placed.message);
+        return Some(if placed.stray {
+            Strictness::Stray(rule)
+        } else if placed.admitted {
+            Strictness::Admitted(rule)
+        } else {
+            Strictness::Refused(rule)
+        });
+    }
+    let (strict, taker) = structure.strict_but_for_a_key(file)?;
+    Some(Strictness::TakenOut {
+        strict: strict.to_owned(),
+        key: keys_of(&policy.config, taker),
+    })
 }
 
 pub fn explain_file_use_case(policy: &LoadedPolicy<'_>, file: &str) -> Explanation {
@@ -215,6 +251,7 @@ pub fn explain_file_use_case(policy: &LoadedPolicy<'_>, file: &str) -> Explanati
     let unread = policy.why_unread(&relative);
 
     Explanation {
+        strictness: strictness_of(policy, &relative),
         file: relative,
         unread,
         allowlists,

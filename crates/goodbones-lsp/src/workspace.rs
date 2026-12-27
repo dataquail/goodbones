@@ -29,8 +29,8 @@ use goodbones_campaigns::presentation::campaign_explanation::render_campaign_exp
 use goodbones_cargo::{CargoExtension, cargo_of, evaluate_manifests_use_case};
 use goodbones_core::infrastructure::walk::list_workspace_projects;
 use goodbones_core::infrastructure::{
-    FileSystemLive, is_never_walked, list_readable_source_files, list_readable_unreached_files,
-    walks_source_file, walks_unreached_file,
+    FileSystemLive, is_never_walked, list_readable_entries, list_readable_source_files,
+    list_readable_unreached_files, standing_of, walks_source_file, walks_unreached_file,
 };
 use goodbones_core::kernel::errors::LoadError;
 use goodbones_core::kernel::facts::{Binding, BindingKind, SourceFacts};
@@ -39,7 +39,7 @@ use goodbones_core::kernel::manifest_path::{ManifestLocator, Segment};
 use goodbones_core::kernel::paths;
 use goodbones_core::kernel::value::Value;
 use goodbones_core::kernel::violation::{Violation, ViolationKind};
-use goodbones_core::kernel::walked::WalkError;
+use goodbones_core::kernel::walked::{Entry, Standing, WalkError};
 use goodbones_core::modules::baseline::infrastructure::baseline_repository_live::BaselineRepositoryLive;
 use goodbones_core::modules::manifest::domain::file_names::MANIFEST_FILENAMES;
 use goodbones_core::modules::policy::domain::check::{CampaignsInput, CheckOutcome, ReportInput};
@@ -58,6 +58,7 @@ use goodbones_core::modules::policy::load::{
 };
 use goodbones_core::modules::policy::use_cases::check_report::check_report_use_case;
 use goodbones_core::modules::policy::use_cases::collect_findings::CollectOptions;
+use goodbones_core::modules::policy::use_cases::evaluate_entries::evaluate_entries_use_case;
 use goodbones_core::modules::policy::use_cases::evaluate_tree::{
     FactsSource, evaluate_tree_through,
 };
@@ -306,6 +307,8 @@ pub(crate) struct Workspace<'a> {
     /// The files under the roots of the packs the policy does not reach, where a node states a rule
     /// that one could be under.
     unreached: Vec<String>,
+    /// What the strict folders judge, a file of any ending.
+    held: Vec<Entry>,
     /// What the last walk could not read.
     walk_errors: Vec<WalkError>,
     /// The name, less what follows its first dot, every import in the tree ends in.
@@ -365,6 +368,7 @@ impl<'a> Workspace<'a> {
             files: Vec::new(),
             seen: Vec::new(),
             unreached: Vec::new(),
+            held: Vec::new(),
             walk_errors: Vec::new(),
             mentioned: HashSet::new(),
             beyond: HashSet::new(),
@@ -458,7 +462,10 @@ impl<'a> Workspace<'a> {
             return false;
         }
         let absolute = self.absolute(relative);
-        if self.is_unreached(relative) || self.owed.iter().any(|one| is_or_holds(relative, one)) {
+        if self.is_unreached(relative)
+            || self.is_held(relative)
+            || self.owed.iter().any(|one| is_or_holds(relative, one))
+        {
             return true;
         }
         if self
@@ -886,6 +893,7 @@ impl<'a> Workspace<'a> {
                 self.walk(
                     &policy.languages,
                     policy.walked_for_unread(),
+                    &policy.structure.strict_folders(),
                     campaigns.as_ref(),
                 );
                 // `check` fails on the first of these; the rest of the tree is evaluated here.
@@ -981,11 +989,13 @@ impl<'a> Workspace<'a> {
 
     /// The source files under the roots, of the languages the policy's scopes reach, as `check`
     /// walks them, less what cannot be read; and those a campaign's scope widens the walk to.
-    /// The files of the packs in `unreached` are kept beside them.
+    /// The files of the packs in `unreached` are kept beside them, and what the folders below `strict`
+    /// hold.
     fn walk(
         &mut self,
         languages: &[&dyn Language],
         unreached: &[&dyn Language],
+        strict: &[String],
         campaigns: Option<&Split>,
     ) {
         let root = Path::new(&self.repo_root);
@@ -1007,6 +1017,13 @@ impl<'a> Workspace<'a> {
         };
         self.files = walked.files;
         self.walk_errors = walked.errors;
+        let held = list_readable_entries(root, &self.settings.roots, strict);
+        self.held = held.entries.found;
+        for error in held.errors {
+            if !self.walk_errors.contains(&error) {
+                self.walk_errors.push(error);
+            }
+        }
         let files: HashSet<&String> = self.seen.iter().collect();
         self.cache.retain(|file, _| files.contains(file));
     }
@@ -1025,6 +1042,20 @@ impl<'a> Workspace<'a> {
                     languages,
                     relative,
                 ))
+    }
+
+    /// Whether a file, or a folder that held some, is what a strict folder judges.
+    fn is_held(&self, relative: &str) -> bool {
+        let strict = self
+            .policy()
+            .map_or_default(|policy| policy.structure.strict_folders());
+        let root = Path::new(&self.repo_root);
+        let mut held = self.held.iter();
+        held.any(|one| is_or_holds(relative, &one.path))
+            || matches!(
+                standing_of(root, &self.settings.roots, &strict, relative),
+                Standing::Entry(_)
+            )
     }
 
     /// Whether the walk enters the folder a repo-relative file is in, or a root is below that one.
@@ -1432,6 +1463,8 @@ impl<'a> Workspace<'a> {
                 );
             }
         };
+        let strays = evaluate_entries_use_case(policy, &self.held, &evaluated.files);
+        evaluated.findings.violations.extend(strays);
         let unjudged = self.judge_manifests(loaded, &mut evaluated.findings);
         // One that is handed to a pack that cannot parse it is among them. `check` calls it
         // unparsed, for the same reason, which has no diagnostic here.

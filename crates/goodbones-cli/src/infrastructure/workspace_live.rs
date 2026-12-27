@@ -11,12 +11,14 @@ use std::path::{Path, PathBuf};
 
 use goodbones_core::infrastructure::walk::list_workspace_projects;
 use goodbones_core::infrastructure::{
-    gitignores_above, list_links, list_package_roots, list_source_files, list_unreached_files,
-    walks_source_file,
+    gitignores_above, list_entries, list_links, list_package_roots, list_source_files,
+    list_unreached_files, standing_of, walks_source_file,
 };
 use goodbones_core::kernel::ordering::Collation;
 use goodbones_core::kernel::paths;
-use goodbones_core::kernel::walked::{Link, PackageRoot, WalkError, WorkspaceProject};
+use goodbones_core::kernel::walked::{
+    Entries, Link, PackageRoot, Standing, WalkError, WorkspaceProject,
+};
 use goodbones_core::modules::policy::domain::report::{ManifestIdentity, manifest_identity};
 use goodbones_core::ports::Language;
 
@@ -26,6 +28,7 @@ pub(crate) struct WorkspaceLive<'w> {
     repo_root: String,
     collation: &'w Collation,
     failed_at: RefCell<BTreeSet<String>>,
+    entered: RefCell<BTreeSet<String>>,
 }
 
 impl<'w> WorkspaceLive<'w> {
@@ -34,12 +37,18 @@ impl<'w> WorkspaceLive<'w> {
             repo_root: repo_root.into(),
             collation,
             failed_at: RefCell::default(),
+            entered: RefCell::default(),
         }
     }
 
     /// The paths a walk ended at, absolute: one that is mended lets it go on.
     pub(crate) fn failed_at(&self) -> BTreeSet<String> {
         self.failed_at.borrow().clone()
+    }
+
+    /// The folders where a name that comes or goes may be a file of a strict one, repo-relative.
+    pub(crate) fn entered(&self) -> BTreeSet<String> {
+        self.entered.borrow().clone()
     }
 
     fn noted<T>(&self, walked: Result<T, WalkError>) -> Result<T, WalkError> {
@@ -78,6 +87,18 @@ impl Workspace for WorkspaceLive<'_> {
             roots,
             languages,
         ))
+    }
+
+    fn entries(&self, roots: &[String], strict: &[String]) -> Result<Entries, WalkError> {
+        let found = self.noted(list_entries(Path::new(&self.repo_root), roots, strict))?;
+        self.entered
+            .borrow_mut()
+            .extend(found.folders.iter().cloned());
+        Ok(found)
+    }
+
+    fn standing(&self, roots: &[String], strict: &[String], file: &str) -> Standing {
+        standing_of(Path::new(&self.repo_root), roots, strict, file)
     }
 
     fn widened_files(

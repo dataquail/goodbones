@@ -21,7 +21,7 @@ exist beside it. Use them to stop stray files like `session-utils.ts` drifting i
 | Field         | Meaning                                                                               |
 | ------------- | ------------------------------------------------------------------------------------- |
 | `children`    | Folder only. The filenames and subfolders it admits. Anything else is a violation.    |
-| `layout`      | `open`: the folder admits any filename. Only its subfolders are checked.              |
+| `layout`      | `open`, `closed` or `strict`. See [Every file](#every-file-layout-strict).            |
 | `name`        | Naming convention for concept names. Inherited by the subtree. See [Naming](#naming). |
 | `requires`    | Files that must exist for this one. See [Required siblings](#required-siblings).      |
 | `requiresNot` | Filenames the strings of `requires` skip.                                             |
@@ -35,6 +35,65 @@ folder's `message`. An empty body (`{}`) just admits the filename.
 
 For a folder with no filename scheme, such as a component library, write `layout: open`. It
 still counts as described, so the [stray-folder check](#stray-folders) skips it.
+
+Only source files are judged, those of an ending that a language of the manifest reads: a `notes.md`
+passes. That is `layout: closed`, which is the default and may be left out.
+
+## Every file: `layout: strict`
+
+`strict` closes a folder to every file, whatever its ending:
+
+```yaml
+"src/":
+  message: "src/ holds modules and a README."
+  layout: strict
+  children:
+    "README.md": {}
+    "modules/{module}/":
+      children:
+        "index.ts": {}
+        "README.md": {}
+    "scratch/": { layout: open }
+```
+
+- **It holds for the folders beneath too,** until one states a `layout`. Here `modules/todo/notes.md` is
+  reported, and `scratch/notes.md` is not. `layout: closed` beneath goes back to source alone.
+- **A folder that no key names is reported by the strict folder it is in,** once for each file in it,
+  whatever the file is. In an `open` or a `closed` folder beneath, only the source of one is.
+- **Hidden files count,** so name a `.gitkeep`. Names are compared as the disk has them, to the letter:
+  `readme.md` is not `README.md`, also on a disk that takes the two for one, and an `é` written as one
+  character is not the `é` written as two.
+- **What `.gitignore` names is left out.** As elsewhere, only the files committed as `.gitignore` are read,
+  and a file that is tracked all the same is left out too. An empty folder is no finding, as git holds none.
+- **A link is one file, by its own name,** and is not followed: name it as you would a file. One that leads
+  to a folder of sources is reported itself, and its sources too, since the walk for source goes through it.
+- **A folder that goodbones never enters** (`build`, `dist`, `coverage`, `.next`, `node_modules`,
+  `storybook-static`) is one finding if git keeps a file in it. A key of its own that is `open` allows it.
+- **A nested repository is judged like the rest,** but for its `.git`.
+- **These files join no count:** `check` says how many source files it read, and the `limits` and the
+  coverage are of those.
+- `strict` cannot be on a file key, or with `partial: true` in it or beneath it. In a campaign's `endState`
+  it is refused for now ([#385](https://github.com/dataquail/goodbones/issues/385)).
+
+`goodbones explain src/notes.md` says whether a strict folder judges a file, and what it makes of it.
+
+### Two keys for one folder
+
+The names that the keys list add up. Beside a `strict` key, an `open` one opens nothing.
+
+:::caution
+Beside a `closed` key it does. With `"src/{m}/"` closed and `"src/*/": { layout: open }`, every file name
+passes in `src/todo/`, and [nothing says so yet](https://github.com/dataquail/goodbones/issues/386).
+:::
+
+A key without a pattern is no second key for the folder: it takes the folder for itself.
+
+```yaml
+"src/modules/{m}/": { layout: strict, children: { "index.ts": {} } }
+"src/modules/legacy/": { layout: open } # out of the strict one
+```
+
+`explain` on a file in `src/modules/legacy/` names the key that took it out.
 
 ## Naming
 
@@ -264,4 +323,5 @@ match is reported itself, and the message says who asks for it, and for what:
 Each top-level tree node that lists its contents also reports folders no rule describes, such
 as a new `modules/user/helpers/`. It reports the folder, not each file. To describe only part
 of a folder, use `partial: true` (see
-[Inheritance](/goodbones/architecture-rules/manifest/inheritance/)).
+[Inheritance](/goodbones/architecture-rules/manifest/inheritance/)). A
+[strict](#every-file-layout-strict) folder reports those below it itself.

@@ -6,7 +6,7 @@ use std::fmt::Write as _;
 use goodbones_cargo::{ManifestExplanation, cargo_of, explain_manifest_use_case};
 use goodbones_core::modules::policy::load::LoadedPolicy;
 use goodbones_core::modules::policy::use_cases::explain_file::{
-    Explanation, Named, explain_file_use_case,
+    Explanation, Named, Strictness, explain_file_use_case,
 };
 use goodbones_core::ports::ModuleResolver;
 use lsp_types::Position;
@@ -32,6 +32,27 @@ fn section(out: &mut String, title: &str, rules: &[Named]) {
     for rule in rules {
         named(out, rule);
     }
+}
+
+fn strictness(out: &mut String, one: &Strictness) {
+    let (rule, what) = match one {
+        Strictness::Admitted(rule) => (rule, "a key names it"),
+        Strictness::Refused(rule) => (rule, "no key names it"),
+        Strictness::Stray(rule) => (rule, "no key names its folder"),
+        Strictness::TakenOut { strict, key } => {
+            let _ = writeln!(
+                out,
+                "\nJudged only as source: `{key}` takes the folder out of `{strict}`, which is strict."
+            );
+            return;
+        }
+    };
+    let _ = writeln!(
+        out,
+        "\nJudged whatever its ending, unless a `.gitignore` names it: {what}, by `{}`: {}",
+        rule.name,
+        first_sentence(&rule.message)
+    );
 }
 
 /// `explain`, as markdown.
@@ -66,6 +87,9 @@ pub(crate) fn explanation_markdown(explanation: &Explanation) -> String {
                 .join(", ")
         }
     );
+    if let Some(one) = &explanation.strictness {
+        strictness(&mut out, one);
+    }
     if !explanation.named_by.is_empty() {
         out.push_str("\n**Named by**\n\n");
         for (name, by) in &explanation.named_by {

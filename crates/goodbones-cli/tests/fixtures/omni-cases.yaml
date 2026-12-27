@@ -77,8 +77,8 @@ rules:
   imports-src: stated
   exports-src: stated
   module-src: stated
-  declared-modules: "#358: a file that no `mod` declares"
-  test-modules-are-cfg-test: "#358: a test module without its `#[cfg(test)]`"
+  declared-modules: stated
+  test-modules-are-cfg-test: stated
   root-ops-test: stated
   events-test: stated
   specification-test: stated

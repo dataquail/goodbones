@@ -9,6 +9,7 @@ use crate::modules::policy::domain::members::member_rules_selecting;
 use crate::modules::policy::domain::structure::{CompiledStructure, owes, required_siblings_of};
 use crate::modules::policy::domain::surface::surface_rules_selecting;
 use crate::modules::policy::load::LoadedPolicy;
+use crate::ports::ModuleResolver;
 
 /// A rule as `explain` names it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -50,7 +51,8 @@ pub struct Explanation {
     pub exports: Vec<Named>,
     pub members: Vec<Named>,
     pub surface: Vec<Named>,
-    /// The graph rules, each with its kind: `cycles`, `orphans` or `reach`.
+    /// The graph rules, each with its kind: `cycles`, `orphans` or `reach`. Of an orphans rule it says
+    /// too that the file is an entry of it as a build target.
     pub graph: Vec<(Named, &'static str)>,
 }
 
@@ -191,7 +193,13 @@ pub fn explain_file_use_case(policy: &LoadedPolicy<'_>, file: &str) -> Explanati
     }
     for rule in &graph_rules.orphans {
         if scoped(&rule.within, &rule.within_not, &relative) {
-            graph.push((named(&rule.name, &rule.message), "orphans"));
+            let is_target = rule.build_targets && policy.resolver.is_build_target(&relative);
+            let kind = if is_target {
+                "orphans, and a build target is an entry"
+            } else {
+                "orphans"
+            };
+            graph.push((named(&rule.name, &rule.message), kind));
         }
     }
     for rule in &graph_rules.reach {

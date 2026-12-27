@@ -37,14 +37,15 @@ graph:
 
 Every rule needs `name` and `message`.
 
-| Rule      | Field                 | Meaning                                                    |
-| --------- | --------------------- | ---------------------------------------------------------- |
-| `cycles`  | `within`, `withinNot` | Files to check. Required: `within`.                        |
-| `orphans` | `within`, `withinNot` | Files to check. Required: `within`.                        |
-| `orphans` | `entry`               | Entry points, which nothing needs to import. Required.     |
-| `reach`   | `from`, `fromNot`     | Origin files. Required: `from`.                            |
-| `reach`   | `to`, `toNot`         | Files they must not reach. Required: `to`.                 |
-| `reach`   | `via`                 | Files a path may pass through. Omit to forbid every route. |
+| Rule      | Field                 | Meaning                                                                                 |
+| --------- | --------------------- | --------------------------------------------------------------------------------------- |
+| `cycles`  | `within`, `withinNot` | Files to check. Required: `within`.                                                     |
+| `orphans` | `within`, `withinNot` | Files to check. Required: `within`.                                                     |
+| `orphans` | `entry`               | Entry points, which nothing needs to import. Required, unless `buildTargets` is `true`. |
+| `orphans` | `buildTargets`        | `true`: a file that a build starts at is an entry too. Rust only.                       |
+| `reach`   | `from`, `fromNot`     | Origin files. Required: `from`.                                                         |
+| `reach`   | `to`, `toNot`         | Files they must not reach. Required: `to`.                                              |
+| `reach`   | `via`                 | Files a path may pass through. Omit to forbid every route.                              |
 
 ## `cycles`
 
@@ -62,6 +63,40 @@ Some files are imported by nothing and are in use all the same. Name each as an 
 - a declaration file that only declares globals, such as `app.d.ts`;
 - a declaration written beside its JavaScript, `x.d.ts` beside `x.js`: the import is one of `x.js`;
 - a config file that a tool loads by its name, such as `postcss.config.mjs`.
+
+### Files that no `mod` declares
+
+In Rust, `mod x;` is an import of the file it declares. So a file that nothing imports is one that no
+target compiles, and its tests never run:
+
+```yaml
+graph:
+  orphans:
+    - name: declared-modules
+      message: "No `mod` declares this file. Declare it, or delete it."
+      within: "crates/*/src/**"
+      buildTargets: true
+```
+
+`buildTargets: true` makes an entry of the root of each target of each package: its library, binaries,
+tests, examples, benches and build script. They are read from `Cargo.toml`, so a `path` there counts, and
+a `lib.rs` or `main.rs` that is no target is reported like any other file. A `mod` counts under any `#[cfg(…)]`, and inside an
+inline module.
+
+These files are reported although a target may compile them:
+
+- one that `#[path = "…"]` or `include!("…")` names, or that a `mod` written in a macro declares,
+  `cfg_select!` included. Name it as an `entry`;
+- one below a module that is declared twice, for two platforms, with its children in two folders: only the first
+  is followed;
+- one whose declaring file is not under the roots you check.
+
+No other language has build targets. A rule with `buildTargets` is refused where no scope is of one that does, and
+is [vacant](/goodbones/architecture-rules/enforcement/conformance/) where it selects files, but none of
+such a language.
+
+To hold each `mod x_test;` to a `#[cfg(test)]`, write a
+[`members` rule over modules](/goodbones/architecture-rules/manifest/members/#modules).
 
 ## `reach`
 

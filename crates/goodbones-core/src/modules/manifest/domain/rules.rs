@@ -281,6 +281,9 @@ pub struct GraphOrphanRule {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub within_not: Option<PatternList>,
     pub entry: PatternList,
+    /// Whether a file that a build starts at is an entry too.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub build_targets: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

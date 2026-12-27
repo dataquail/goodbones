@@ -51,6 +51,12 @@ pub trait ModuleResolver {
         Err("this resolver answers for no target but one an import names".to_owned())
     }
 
+    /// Whether a build starts at the file, as the language's own manifest says it: nothing has to
+    /// import one. The file does not have to exist.
+    fn is_build_target(&self, _file: &str) -> bool {
+        false
+    }
+
     /// The files it has read by itself to resolve with, and could not parse, repo-relative: a module
     /// that declares others, or a manifest that says where a package's files are. What it answered
     /// may be another once they are repaired, so nothing may be concluded from it (ADR 6). Asked once

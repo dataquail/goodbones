@@ -1,0 +1,4 @@
+resolve: { scopes: [{ files: "", language: typescript }] }
+graph:
+  orphans: [{ name: dead, message: m, within: "src/**" }]
+tree: { "src/": { layout: open, children: {} } }

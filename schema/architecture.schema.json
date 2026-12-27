@@ -490,6 +490,7 @@
                             ]
                           },
                           "entry": {
+                            "description": "The files that nothing has to import. An orphans rule states this, `buildTargets`, or both.",
                             "anyOf": [
                               {
                                 "type": "string"
@@ -508,13 +509,16 @@
                                 ]
                               }
                             ]
+                          },
+                          "buildTargets": {
+                            "description": "`true`: a file that a build starts at is an entry, whatever it is called. Under a Rust scope that is the root of each target of a package: its library, binaries, tests, examples, benches and build script, as `Cargo.toml` has them. No other pack knows its targets.",
+                            "type": "boolean"
                           }
                         },
                         "required": [
                           "name",
                           "message",
-                          "within",
-                          "entry"
+                          "within"
                         ],
                         "additionalProperties": false
                       }

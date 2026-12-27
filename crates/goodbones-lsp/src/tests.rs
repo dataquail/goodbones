@@ -1472,6 +1472,49 @@ fn a_predicate_is_shown_in_the_source_and_in_the_manifest() {
 }
 
 #[test]
+fn an_orphan_goes_as_its_mod_is_typed_and_as_a_cargo_toml_makes_it_a_target() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = root_of(&dir);
+    write(
+        &root,
+        "architecture.yaml",
+        "resolve: { scopes: [{ files: \"\", language: rust }], unresolved: off }\n\
+         graph: { orphans: [{ name: declared, message: No., within: \"a/**\", buildTargets: true }] }\n\
+         tree: { \"a/\": { layout: open, children: {} } }\n",
+    );
+    let package = "[package]\nname = \"a\"\nedition = \"2024\"\n";
+    write(&root, "Cargo.toml", "[workspace]\nmembers = [\"a\"]\n");
+    write(&root, "a/Cargo.toml", package);
+    write(&root, "a/src/lib.rs", "");
+    write(&root, "a/src/x.rs", "fn main() {}\n");
+    let roots = owned(&["a"]);
+    assert_eq!(expected(&root, &roots).len(), 1);
+    serve(&root, &["a"], |client| {
+        let orphans = |client: &mut Client| {
+            client.sync();
+            client.at(&root, "a/src/x.rs").len()
+        };
+        assert_eq!(client.published(), expected(&root, &roots));
+        assert_eq!(orphans(client), 1);
+
+        let lib = Client::uri(&root, "a/src/lib.rs");
+        opened(client, &lib, "mod x;\n");
+        assert_eq!(orphans(client), 0);
+        client.notify(
+            "textDocument/didClose",
+            json!({ "textDocument": { "uri": lib } }),
+        );
+        assert_eq!(orphans(client), 1);
+
+        let bin = "[[bin]]\nname = \"x\"\npath = \"src/x.rs\"\n";
+        write(&root, "a/Cargo.toml", &format!("{package}{bin}"));
+        watched(client, &root, "a/Cargo.toml", FileChangeType::CHANGED);
+        assert_eq!(orphans(client), 0);
+        assert_eq!(client.published(), expected(&root, &roots));
+    });
+}
+
+#[test]
 fn a_document_that_does_not_parse_keeps_its_last_facts_while_it_is_open() {
     let dir = fixture();
     let root = root_of(&dir);

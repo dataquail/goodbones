@@ -167,7 +167,8 @@ rule judges it:
   leaves them out.
 
 A file that no `mod` reaches is listed too, but it is judged, at the module path its place in the
-folders gives it.
+folders gives it. To refuse one, write an
+[`orphans` rule with `buildTargets`](/goodbones/architecture-rules/manifest/graph/#files-that-no-mod-declares).
 
 `#[path = "…"] mod x;` and `include!("…")` are unresolved imports instead, so `unresolved: error`
 refuses them.

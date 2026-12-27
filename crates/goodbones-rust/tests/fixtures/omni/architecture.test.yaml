@@ -181,6 +181,14 @@ plants:
     plant:
       - { write: crates/modules/todos/module/src/helpers.rs, text: "" }
     refused: ["crates-modules-module/module/src/layout"]
+  - name: "declared-modules, its own probe"
+    plant:
+      - { write: crates/modules/todos/domain/src/todo/zz_orphan.rs, text: "" }
+    refused: ["declared-modules"]
+  - name: "test-modules-are-cfg-test, its own probe"
+    plant:
+      - { write: crates/modules/todos/domain/src/todo/mod.rs, text: "pub mod root;\nmod root_ops_test;\n" }
+    refused: ["test-modules-are-cfg-test"]
   - name: "root-ops-test, its own probe"
     plant:
       - { write: crates/modules/todos/domain/src/zz_probe/root_ops.rs, text: "" }
@@ -1669,3 +1677,34 @@ plants:
     plant:
       - { append: crates/modules/todos/domain/src/todo/mod.rs, text: "mod samples {}\n" }
     allowed: ["a-tier-is-a-file"]
+  - name: "not omni's - declared-modules, a file that is declared"
+    plant:
+      - { write: crates/modules/todos/domain/src/todo/zz.rs, text: "" }
+      - { append: crates/modules/todos/domain/src/todo/mod.rs, text: "mod zz;\n" }
+    allowed: ["declared-modules"]
+  - name: "not omni's - declared-modules, one that only an orphan declares"
+    plant:
+      - { write: crates/modules/todos/domain/src/todo/zz_a.rs, text: "mod b;\n" }
+      - { write: crates/modules/todos/domain/src/todo/zz_a/b.rs, text: "" }
+    refused: ["declared-modules"]
+  - name: "not omni's - declared-modules, a binary that Cargo.toml names"
+    plant:
+      - { write: crates/modules/todos/domain/src/tool.rs, text: "fn main() {}\n" }
+      - { append: crates/modules/todos/domain/Cargo.toml, text: "\n[[bin]]\nname = \"tool\"\npath = \"src/tool.rs\"\n" }
+    allowed: ["declared-modules"]
+  - name: "not omni's - declared-modules, a lib.rs that is no target"
+    plant:
+      - { write: crates/modules/todos/domain/src/todo/lib.rs, text: "" }
+    refused: ["declared-modules"]
+  - name: "not omni's - test-modules-are-cfg-test, one behind any(test, ..)"
+    plant:
+      - { append: crates/modules/todos/domain/src/todo/mod.rs, text: "#[cfg(any(test, feature = \"x\"))]\nmod zz_probe_test;\n" }
+    refused: ["test-modules-are-cfg-test"]
+  - name: "not omni's - test-modules-are-cfg-test, one behind another predicate"
+    plant:
+      - { append: crates/modules/todos/domain/src/todo/mod.rs, text: "#[cfg(feature = \"x\")]\nmod zz_probe_test;\n" }
+    refused: ["test-modules-are-cfg-test"]
+  - name: "not omni's - test-modules-are-cfg-test, an inline module"
+    plant:
+      - { append: crates/modules/todos/domain/src/todo/mod.rs, text: "mod zz_probe_test {}\n" }
+    allowed: ["test-modules-are-cfg-test"]

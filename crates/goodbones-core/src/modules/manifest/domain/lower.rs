@@ -10,7 +10,7 @@ use crate::kernel::facts::{BindingKind, MemberSubject};
 use crate::kernel::js_regex::{JsRegex, JsRegexError};
 use crate::kernel::js_text::is_js_whitespace;
 use crate::kernel::manifest_path::{ManifestPath, Segment};
-use crate::kernel::value::Object;
+use crate::kernel::value::{Object, json_quote};
 use crate::modules::manifest::domain::entry_files::{EntryNode, agreed};
 use crate::modules::manifest::domain::expand::{Substitution, fragment_of};
 use crate::modules::manifest::domain::filters::{Filters, filter_refusals};
@@ -955,6 +955,13 @@ impl<'m> Lowering<'m> {
             });
         }
         for rule in graph.orphans.iter().flatten() {
+            let build_targets = rule.build_targets == Some(true);
+            if rule.entry.is_none() && !build_targets {
+                self.rules.refusals.push(format!(
+                    "the orphans rule {} names no file that nothing has to import, so it would report whatever starts the program. State `entry`, or `buildTargets: true`.",
+                    json_quote(&rule.name)
+                ));
+            }
             let file = self.probe_file_in(&rule.within, "zz-orphan");
             self.rules.graph.orphans.push(GraphOrphanRule {
                 name: rule.name.clone(),
@@ -965,7 +972,11 @@ impl<'m> Lowering<'m> {
                 },
                 within: many(self.as_patterns(&rule.within)?),
                 within_not: self.optional_patterns(rule.within_not.as_ref())?,
-                entry: many(self.as_patterns(&rule.entry)?),
+                entry: match &rule.entry {
+                    Some(entry) => many(self.as_patterns(entry)?),
+                    None => many(Vec::new()),
+                },
+                build_targets,
             });
         }
         for rule in graph.reach.iter().flatten() {

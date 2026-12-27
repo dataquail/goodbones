@@ -31,6 +31,7 @@ pub struct CompiledGraphOrphanRule {
     pub within: Vec<JsRegex>,
     pub within_not: Vec<JsRegex>,
     pub entry: Vec<JsRegex>,
+    pub build_targets: bool,
     pub probe: GraphProbe,
 }
 
@@ -51,6 +52,15 @@ pub struct CompiledGraph {
     pub cycles: Vec<CompiledGraphCycleRule>,
     pub orphans: Vec<CompiledGraphOrphanRule>,
     pub reach: Vec<CompiledGraphReachRule>,
+    pub target_scopes: Vec<TargetScope>,
+}
+
+/// A resolve scope, and whether its language knows the files a build starts at. The first that
+/// covers a file decides, as it does what reads one.
+#[derive(Debug, Clone)]
+pub struct TargetScope {
+    pub files: JsRegex,
+    pub knows_targets: bool,
 }
 
 pub fn compile_graph_rules(config: &GraphConfig) -> Result<CompiledGraph, PatternInvalid> {
@@ -77,6 +87,7 @@ pub fn compile_graph_rules(config: &GraphConfig) -> Result<CompiledGraph, Patter
                 within: compile_patterns(&rule.name, "within", Some(&rule.within))?,
                 within_not: compile_patterns(&rule.name, "withinNot", rule.within_not.as_ref())?,
                 entry: compile_patterns(&rule.name, "entry", Some(&rule.entry))?,
+                build_targets: rule.build_targets,
                 probe: rule.probe.clone(),
             })
         })
@@ -101,6 +112,7 @@ pub fn compile_graph_rules(config: &GraphConfig) -> Result<CompiledGraph, Patter
         cycles,
         orphans,
         reach,
+        target_scopes: Vec::new(),
     })
 }
 
@@ -109,6 +121,8 @@ pub fn compile_graph_rules(config: &GraphConfig) -> Result<CompiledGraph, Patter
 pub struct Graph {
     pub files: Vec<String>,
     pub edges: BTreeMap<String, Vec<String>>,
+    /// Those of the files that a build starts at.
+    pub build_targets: BTreeSet<String>,
 }
 
 /// `buildGraph`: every walked file, and the walked files each resolves to. An external, a
@@ -138,10 +152,17 @@ pub fn build_graph<S: Borrow<SourceFacts>>(
     Graph {
         files: files.to_vec(),
         edges,
+        build_targets: targets_among(files, resolver),
     }
 }
 
-/// `graphOf`: a probe's synthetic graph.
+/// Those of `files` that a build starts at.
+pub fn targets_among(files: &[String], resolver: &dyn ModuleResolver) -> BTreeSet<String> {
+    let targets = files.iter().filter(|file| resolver.is_build_target(file));
+    targets.cloned().collect()
+}
+
+/// `graphOf`: a probe's synthetic graph, in which no build starts at a file.
 pub fn graph_of(probe: &GraphProbe) -> Graph {
     let mut files: BTreeSet<String> = probe.files.iter().flatten().cloned().collect();
     let mut edges: BTreeMap<String, Vec<String>> = BTreeMap::new();
@@ -153,6 +174,7 @@ pub fn graph_of(probe: &GraphProbe) -> Graph {
     Graph {
         files: files.into_iter().collect(),
         edges,
+        build_targets: BTreeSet::new(),
     }
 }
 
@@ -360,6 +382,11 @@ pub fn evaluate_cycles(rule: &CompiledGraphCycleRule, graph: &Graph) -> Vec<Viol
         .collect()
 }
 
+/// Whether nothing has to import the file.
+fn is_entry(rule: &CompiledGraphOrphanRule, graph: &Graph, file: &str) -> bool {
+    any_matches(&rule.entry, file) || rule.build_targets && graph.build_targets.contains(file)
+}
+
 /// An orphans rule: every file in its scope, not an entry, that nothing imports.
 pub fn evaluate_orphans(rule: &CompiledGraphOrphanRule, graph: &Graph) -> Vec<Violation> {
     let imported: HashSet<&String> = graph.edges.values().flatten().collect();
@@ -369,7 +396,7 @@ pub fn evaluate_orphans(rule: &CompiledGraphOrphanRule, graph: &Graph) -> Vec<Vi
         .filter(|file| {
             any_matches(&rule.within, file)
                 && !any_matches(&rule.within_not, file)
-                && !any_matches(&rule.entry, file)
+                && !is_entry(rule, graph, file)
                 && !imported.contains(file)
         })
         .map(|file| graph_violation(&rule.name, rule.message.clone(), file, None))
@@ -548,6 +575,7 @@ mod tests {
         let chain = Graph {
             files: names,
             edges,
+            build_targets: BTreeSet::new(),
         };
         let cycles = cycles_in(&chain);
         assert_eq!(cycles.len(), 1);
@@ -606,6 +634,7 @@ mod tests {
                 within: patterns("^src/"),
                 within_not: Vec::new(),
                 entry: patterns(entry),
+                build_targets: true,
                 probe: probe(&[], &["src/lone.ts"]),
             }],
             reach: vec![CompiledGraphReachRule {
@@ -618,6 +647,7 @@ mod tests {
                 via: patterns(via),
                 probe: probe(&[("src/domain/a.ts", "src/infrastructure/db.ts")], &[]),
             }],
+            target_scopes: Vec::new(),
         };
         let failing =
             |within, entry, via| graph_rules_failing_their_probe(&rules(within, entry, via));

@@ -5,7 +5,7 @@ import { rust, typescript } from "../profile.js";
 import { createRepo } from "../repo.js";
 
 // What a Rust file declares with `mod`: a rule over the modules by name and
-// kind. Only Rust's pack has them.
+// kind, and an orphans rule over the files that none declares. Only Rust's pack has them.
 
 const LIB = "src/lib.rs";
 const PACKAGE = '[package]\nname = "a"\nversion = "0.0.0"\nedition = "2024"\n';
@@ -53,6 +53,57 @@ describe("a rule over the modules of a file", () => {
     const { stdout } = cli(repo, ["facts", LIB]);
     repo.dispose();
     expect(stdout).toContain("  modules:\n    a  (inline)\n    x_test  (file, in test code)\n");
+  });
+});
+
+describe("an orphans rule with buildTargets", () => {
+  const orphans = { name: "declared", message: "Declare it.", within: "src/**" };
+
+  const checked = (rule: unknown, scope: unknown = rust.scope) => {
+    const repo = createRepo({
+      files: {
+        "Cargo.toml": `${PACKAGE}[[bin]]\nname = "tool"\npath = "src/tool.rs"\n`,
+        [LIB]: "mod a;\n#[cfg(test)]\nmod a_test;\n",
+        "src/a.rs": "mod b;\n",
+        "src/a/b.rs": "",
+        "src/a_test.rs": "",
+        "src/tool.rs": "fn main() {}\n",
+        "src/stray.rs": "mod below;\n",
+        "src/stray/below.rs": "",
+      },
+      manifest: {
+        resolve: { scopes: [scope], unresolved: "off" },
+        graph: { orphans: [rule] },
+        tree: { "src/": { layout: "open" } },
+      },
+    });
+
+    const said = cli(repo, ["check", "src", "--json"]);
+    repo.dispose();
+
+    return said;
+  };
+
+  it("reports the files that no mod declares, and no target", () => {
+    const { code, stdout } = checked({ ...orphans, buildTargets: true });
+    expect(code).toBe(1);
+
+    const { violations } = JSON.parse(stdout) as CheckJson;
+    expect(violations.map((one) => one.file)).toEqual(["src/stray.rs", "src/stray/below.rs"]);
+  });
+
+  it.each([
+    ["without an entry of any kind", orphans, rust.scope, "names no file"],
+    [
+      "over a language without targets",
+      { ...orphans, buildTargets: true },
+      typescript.scope,
+      "no language of `resolve.scopes` knows the files a build starts at",
+    ],
+  ])("is refused %s", (_, rule, scope, said) => {
+    const { code, stderr } = checked(rule, scope);
+    expect(code).not.toBe(0);
+    expect(stderr).toContain(said);
   });
 });
 

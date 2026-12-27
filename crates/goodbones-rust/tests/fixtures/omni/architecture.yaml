@@ -103,6 +103,13 @@ exports:
     kinds: [namespace]
     except: *outside-modules
 
+graph:
+  orphans:
+    - name: declared-modules
+      message: "No `mod` declares this file and no target starts at it, so nothing compiles it."
+      within: "crates/modules/*/*/src/**"
+      buildTargets: true
+
 tree:
   "crates/":
     layout: open
@@ -232,6 +239,12 @@ tree:
         files: "**/handler.rs"
         subject: modules
         kinds: [inline]
+      - id: test-modules-are-cfg-test
+        message: "`mod {name};` is a test module: put `#[cfg(test)]` on it."
+        files: "*/src/**"
+        subject: modules
+        kinds: [file]
+        match: "*_test"
     imports:
       unrestricted: true
       message: "[uses] A module's source may name what its tier's rules allow."

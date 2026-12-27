@@ -317,6 +317,12 @@ impl WorkspaceIndex {
             .and_then(|krate| krate.targets.get(place.target))
     }
 
+    /// Whether the file is the root of a target of some crate, build scripts included.
+    pub fn is_target_root(&self, file: &str) -> bool {
+        let mut targets = self.crates.iter().flat_map(|krate| &krate.targets);
+        targets.any(|target| target.root == file)
+    }
+
     /// Whether some target's tree reaches the file.
     pub fn reaches(&self, file: &str) -> bool {
         self.places.contains_key(file)

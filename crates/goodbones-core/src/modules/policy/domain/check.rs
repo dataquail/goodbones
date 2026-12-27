@@ -4,7 +4,6 @@
 //! of it is `ok`, and, for the snapshot, the violations ordered leaves first.
 
 use std::cmp::Ordering;
-use std::collections::BTreeMap;
 
 use serde_json::Value;
 
@@ -159,7 +158,7 @@ pub fn snapshot_of(
     } else {
         edgeless = Graph {
             files: files.to_vec(),
-            edges: BTreeMap::default(),
+            ..Graph::default()
         };
         &edgeless
     };

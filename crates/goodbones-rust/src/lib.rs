@@ -281,6 +281,7 @@ const VOCABULARY: Vocabulary = Vocabulary {
         (DeclarationKind::Other, HELD),
     ],
     items: items::ITEMS,
+    build_targets: true,
 };
 
 impl RustLanguage<'_> {

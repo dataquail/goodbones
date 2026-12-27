@@ -220,6 +220,9 @@ pub struct AtlasViolation {
     /// is not of the tree has none.
     pub nodes: Vec<String>,
     pub file: String,
+    /// The file that has it in the tree, where `file` has no row there: the one that requires it.
+    #[serde(rename = "shownOn", skip_serializing_if = "Option::is_none")]
+    pub shown_on: Option<String>,
     pub subject: Option<String>,
     pub message: String,
     pub baselined: bool,

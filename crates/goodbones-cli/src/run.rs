@@ -296,12 +296,19 @@ pub(crate) fn run(host: &Host<'_>, argv: &[String]) -> Result<(), CliFailure> {
             let Some(file) = positional.first() else {
                 return Err(CliFailure::new("explain needs a file path"));
             };
-            let explanation = explain_file_use_case(&policy, file);
             let named = positional.get(1..).unwrap_or_default();
             let tree = Tree {
                 roots: if named.is_empty() { &default } else { named },
                 ..tree
             };
+            // Who asks a file for some text is known only by looking.
+            let asks = policy
+                .structure
+                .parity
+                .iter()
+                .any(|one| one.content.is_some());
+            let walked = if asks { tree.walked()? } else { Vec::new() };
+            let explanation = explain_file_use_case(&policy, &walked, file);
             let campaigns =
                 use_cases::campaigns::explain_campaigns_use_case(&tree, &explanation.file)?;
             // As the rules name it, however it was asked for.

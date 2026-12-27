@@ -119,6 +119,18 @@ pub(crate) fn render(explanation: &Explanation, campaigns: &[CampaignHere<'_>]) 
             ),
         }));
     }
+    if !explanation.asked.is_empty() {
+        out.push("  is asked for:".to_owned());
+        out.extend(explanation.asked.iter().map(|one| {
+            format!(
+                "    {}, by {}  [{}] {}",
+                one.holding,
+                one.askers(),
+                one.entry.name,
+                first_sentence(&one.entry.message)
+            )
+        }));
+    }
     if !explanation.lines.is_empty() {
         out.push("  has at most:".to_owned());
         out.extend(explanation.lines.iter().map(|(rule, max)| {

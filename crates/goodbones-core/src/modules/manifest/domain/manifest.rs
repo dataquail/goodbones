@@ -265,8 +265,12 @@ pub struct LinesSpec {
     pub max: f64,
 }
 
+/// The highest ceiling: no pack reads a file of 4 GiB, so none has more lines, and a rule that says so
+/// could never report. Every whole number up to it is exact.
+const MOST_LINES: f64 = 4_294_967_295.0;
+
 impl LinesSpec {
-    /// `max`, of which the codec takes whole numbers alone; one past `usize` is no ceiling at all.
+    /// `max`, of which the codec takes whole numbers alone, up to [`MOST_LINES`].
     pub fn ceiling(&self) -> usize {
         js_number(self.max).parse().unwrap_or(usize::MAX)
     }
@@ -692,6 +696,7 @@ fn content() -> Schema {
 fn lines() -> Schema {
     let whole = Schema::Refine(Box::new(Schema::Finite), Refinement::Whole);
     let count = Schema::Refine(Box::new(whole), Refinement::GreaterThanOrEqualTo(0.0));
+    let count = Schema::Refine(Box::new(count), Refinement::LessThanOrEqualTo(MOST_LINES));
     Schema::Struct(vec![
         id_field(),
         required("message", Schema::String),

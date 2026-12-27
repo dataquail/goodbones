@@ -167,8 +167,8 @@ it has to be mended. An empty `package.json` counts too, since no import that le
 The file may be valid code in a dialect goodbones does not read: Flow with JSX, a
 `<script lang="coffee">`, or Rust that only an edition before 2021 accepts. Leave such a file out of every
 [`resolve.scopes`](/goodbones/architecture-rules/enforcement/resolution/) pattern, and out of the
-`imports`, `members`, `surface` and `lines` of the nodes over it, as [below](#files-no-pack-reads). Only its place and
-its name are judged then, and an import that leads through it may resolve elsewhere without a word.
+`imports`, `members` and `surface` of the nodes over it, as [below](#files-no-pack-reads). Only its place,
+its name, its length and the files it requires are judged then, and an import that leads through it may resolve elsewhere without a word.
 
 For Rust that is every module and every target of the workspace, so a bench in the 2018 edition can fail a
 `check` over `src`. Give the scope `files: "^src/"` to leave the rest out.
@@ -186,8 +186,10 @@ report it. Nothing is lost for that: if a baseline or ledger entry of the compon
 
 A file that no [scope](/goodbones/architecture-rules/enforcement/resolution/) covers has its imports
 unread, and so has one whose scope is for another language. That is fine for a file you say nothing about.
-Where a node's own `imports`, `members`, `surface` or `lines` selects it, the rule would judge nothing, so `check`
-names the files and the rules, and fails:
+Where a node's own `imports`, `members` or `surface` selects it, the rule would judge nothing, so `check`
+names the files and the rules, and fails. `lines` needs no parse, and judges each file whose ending is of a
+language the manifest has a scope for, covered by it or not. One of another ending it does not judge, and that
+is named too:
 
 ```yaml
 resolve:
@@ -307,7 +309,7 @@ goodbones explain <file> [roots…]
 ```
 
 Shows the rules that govern one file: the import allowlist in force after inheritance, every
-prohibition that reaches it, the folder rule that admits it, the siblings it owes, how many lines it may have, and any
+prohibition that reaches it, the folder rule that admits it, the siblings it owes, what other files ask its text for, how many lines it may have, and any
 `exports`, `members`, `surface`, `graph` and campaign rules that select it. Run it first when a rule
 fires too much or not at all.
 

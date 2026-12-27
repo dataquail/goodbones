@@ -529,7 +529,8 @@ impl<'a> LoadedPolicy<'a> {
         judged.cloned().collect()
     }
 
-    fn is_judged(&self, file: &str) -> bool {
+    /// Whether the rules that need no pack judge a file: one of an ending that some pack here has.
+    pub fn is_judged(&self, file: &str) -> bool {
         let extension = extname(file);
         let mut languages = self.languages.iter();
         languages.any(|language| language.extensions().contains(&extension))

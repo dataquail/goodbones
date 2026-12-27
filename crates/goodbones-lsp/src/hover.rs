@@ -79,12 +79,40 @@ pub(crate) fn explanation_markdown(explanation: &Explanation) -> String {
                 None => writeln!(out, "- `{}`", one.path),
                 Some(entry) => writeln!(
                     out,
-                    "- `{}`, by `{}`: {}",
+                    "- `{}`{}, by `{}`: {}",
                     one.path,
+                    one.holding
+                        .as_ref()
+                        .map_or_default(|regex| format!(", with `{regex}` in it")),
                     entry.name,
                     first_sentence(&entry.message)
                 ),
             };
+        }
+    }
+    if !explanation.asked.is_empty() {
+        out.push_str("\n**Is asked for**\n\n");
+        for one in &explanation.asked {
+            let _ = writeln!(
+                out,
+                "- `{}`, by {} in `{}`: {}",
+                one.holding,
+                one.askers(),
+                one.entry.name,
+                first_sentence(&one.entry.message)
+            );
+        }
+    }
+    if !explanation.lines.is_empty() {
+        out.push_str("\n**Has at most**\n\n");
+        for (rule, max) in &explanation.lines {
+            let _ = writeln!(
+                out,
+                "- {max} {}, by `{}`: {}",
+                if *max == 1 { "line" } else { "lines" },
+                rule.name,
+                first_sentence(&rule.message)
+            );
         }
     }
     section(&mut out, "May not name (exports)", &explanation.exports);
@@ -133,7 +161,7 @@ fn cargo_markdown(out: &mut String, explanation: &ManifestExplanation) {
 
 /// What governs a file, every family's word.
 fn governs(workspace: &Workspace<'_>, policy: &LoadedPolicy<'_>, file: &str) -> String {
-    let mut out = explanation_markdown(&explain_file_use_case(policy, file));
+    let mut out = explanation_markdown(&explain_file_use_case(policy, workspace.walked(), file));
     let cargo = cargo_of(policy).and_then(|cargo| explain_manifest_use_case(cargo, file));
     if let Some(cargo) = cargo {
         cargo_markdown(&mut out, &cargo);

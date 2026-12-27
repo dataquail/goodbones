@@ -1015,7 +1015,8 @@
                     "description": "The most lines a file may have, a whole number. With `0` only an empty file passes.",
                     "type": "number",
                     "multipleOf": 1,
-                    "minimum": 0
+                    "minimum": 0,
+                    "maximum": 4294967295
                   }
                 },
                 "required": [
@@ -2435,7 +2436,8 @@
                             "description": "The most lines a file may have, a whole number. With `0` only an empty file passes.",
                             "type": "number",
                             "multipleOf": 1,
-                            "minimum": 0
+                            "minimum": 0,
+                            "maximum": 4294967295
                           }
                         },
                         "required": [

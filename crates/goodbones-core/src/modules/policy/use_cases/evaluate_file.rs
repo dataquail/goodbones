@@ -10,6 +10,7 @@ use crate::modules::policy::domain::evaluate::file::evaluate_file;
 pub use crate::modules::policy::domain::evaluate::file::{
     FileFindings, PerFileRules, UnresolvedPolicy,
 };
+use crate::modules::policy::domain::evaluate::structure::Texts;
 use crate::modules::policy::load::LoadedPolicy;
 use crate::ports::{FileSystem, ModuleResolver};
 
@@ -51,7 +52,7 @@ where
         file_system,
         resolver,
         file,
-        text_of,
+        &Texts::new(text_of),
         facts,
     )
 }

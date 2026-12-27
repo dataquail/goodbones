@@ -168,7 +168,7 @@ impl FactsSource for Held<'_, '_> {
     }
 
     fn text_of(&self, file: &str) -> Rc<str> {
-        self.0.typed(file).text
+        self.0.as_it_stands(file)
     }
 
     fn is_unparsed(&self, file: &str) -> bool {
@@ -263,7 +263,10 @@ const CROWDED: &str = "as many functions as may be ran out of time and cannot be
 /// One file as a campaign reads it.
 #[derive(Clone, Default)]
 struct Reading {
+    /// What the facts are of.
     text: Rc<str>,
+    /// The text as it stands, where the facts are kept from an earlier one.
+    as_is: Option<Rc<str>>,
     facts: Rc<SourceFacts>,
     unparsed: bool,
     unsure: bool,
@@ -1340,13 +1343,33 @@ impl<'a> Workspace<'a> {
                 text: &text,
                 lines: &lines,
             };
+            // A finding on the file itself is of the text as it stands.
+            let as_it_stands = match (kept, self.open.get(file)) {
+                (Some(_), Some(open)) => open.clone(),
+                (_, _) => text.clone(),
+            };
+            let place_as_it_stands = Placer {
+                text: &as_it_stands,
+                lines: &LineIndex::new(&as_it_stands),
+                ..place
+            };
             let absolute = self.absolute(file);
             let mut seen: HashMap<(&str, Option<&str>), usize> = HashMap::new();
             for violation in violations {
                 let nth = seen
                     .entry((&violation.rule_name, violation.subject.as_deref()))
                     .or_default();
-                for mut finding in self.violation_findings(&place, violation, *nth) {
+                let place = match violation.kind {
+                    ViolationKind::Structure => &place_as_it_stands,
+                    ViolationKind::Import
+                    | ViolationKind::Export
+                    | ViolationKind::Member
+                    | ViolationKind::Surface
+                    | ViolationKind::Graph
+                    | ViolationKind::Cargo
+                    | ViolationKind::Campaign => &place,
+                };
+                for mut finding in self.violation_findings(place, violation, *nth) {
                     if kept.is_some() {
                         finding.fix = None;
                     }
@@ -1608,11 +1631,27 @@ impl<'a> Workspace<'a> {
         site_of(self.manifest.locate.as_ref(), config_path, path)
     }
 
-    /// A file as it stands in the editor, with the facts of that same text.
+    /// The files the policy walks.
+    pub(crate) fn walked(&self) -> &[String] {
+        &self.files
+    }
+
+    /// The text of a file as it stands in the editor, whether it parses or not.
+    fn as_it_stands(&self, file: &str) -> Rc<str> {
+        match (self.cache.get(file), self.open.get(file)) {
+            (Some(held), Some(text)) if held.kept => text.as_str().into(),
+            (Some(held), _) => Rc::clone(&held.text),
+            (None, _) => self.beyond_the_walk(file, self.text_of(file)).text,
+        }
+    }
+
+    /// A file as it stands in the editor, with the facts of that same text, or of the last one that
+    /// parsed.
     fn typed(&self, file: &str) -> Reading {
         if let Some(one) = self.cache.get(file) {
             return Reading {
                 text: Rc::clone(&one.text),
+                as_is: one.kept.then(|| self.as_it_stands(file)),
                 facts: Rc::clone(&one.facts),
                 unparsed: one.unparsed,
                 unsure: one.unsure,
@@ -1645,13 +1684,17 @@ impl<'a> Workspace<'a> {
                 let read = policy.extractor().read(file, &text);
                 return Reading {
                     text: text.into(),
+                    as_is: None,
                     facts: Rc::new(read.facts),
                     unparsed: read.unparsed,
                     unsure: read.unsure,
                 };
             }
         }
-        self.typed(file)
+        Reading {
+            as_is: None,
+            ..self.typed(file)
+        }
     }
 
     /// Judges the campaigns that may have to wait for an answer, each on its own. One that asks
@@ -1885,6 +1928,10 @@ impl<'a> Workspace<'a> {
             },
             &Readers {
                 text_of: &|file| read(file).text,
+                as_is_of: &|file| {
+                    let read = read(file);
+                    read.as_is.unwrap_or(read.text)
+                },
                 facts_of: &|file| read(file).facts,
                 is_unparsed: &|file| read(file).unparsed,
                 is_unsure: &|file| read(file).unsure,

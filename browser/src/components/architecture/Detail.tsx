@@ -285,7 +285,7 @@ const FileDetail = ({
   const node = file.node === null ? null : atlas.manifest.nodes.find((one) => one.id === file.node);
   const out = atlas.edges.filter((edge) => edge.from === path);
   const into = atlas.edges.filter((edge) => edge.to === path);
-  const violations = atlas.violations.filter((one) => one.file === path);
+  const violations = atlas.violations.filter((one) => (one.shownOn ?? one.file) === path);
   const unresolved = atlas.unresolved.filter((one) => one.file === path);
 
   // The allowlist in force: every allowance down the chain, nearest last.
@@ -437,7 +437,9 @@ const FileDetail = ({
 
               return (
                 <li key={index} className={met ? "" : "bad"}>
-                  <span className={`verdict ${met ? "allowed" : "refused"}`}>{met ? "✓" : "✗"}</span>
+                  <span className={`verdict ${met ? "allowed" : "refused"}`}>
+                    {met ? "✓" : "✗"}
+                  </span>
                   <span className="mono">{owed.sibling}</span>
                   <span className="muted small">
                     {" "}
@@ -471,7 +473,9 @@ const FileDetail = ({
         <ul className="list">
           {violations.map((one) => (
             <li key={one.fingerprint} className={`violation ${one.baselined ? "baselined" : ""}`}>
-              <span className="family">{one.kind}</span> {one.message}
+              <span className="family">{one.kind}</span>{" "}
+              {one.shownOn === undefined ? null : <span className="mono">{one.file}: </span>}
+              {one.message}
               {one.baselined ? <span className="muted small"> (baselined)</span> : null}
             </li>
           ))}
@@ -502,7 +506,9 @@ const FolderDetail = ({
       return node?.folder === true;
     }) ?? (folder.node === null ? [] : [folder.node]);
 
-  const violations = atlas.violations.filter((one) => one.file.startsWith(`${path}/`));
+  const violations = atlas.violations.filter((one) =>
+    (one.shownOn ?? one.file).startsWith(`${path}/`),
+  );
 
   const out = atlas.edges.filter(
     (edge) => edge.from.startsWith(`${path}/`) && !edge.to.startsWith(`${path}/`),
@@ -762,7 +768,7 @@ const NodeDetail = ({
                 type="button"
                 className="link mono"
                 onClick={() => {
-                  onSelect({ kind: "file", path: one.file });
+                  onSelect({ kind: "file", path: one.shownOn ?? one.file });
                 }}
               >
                 {one.file}

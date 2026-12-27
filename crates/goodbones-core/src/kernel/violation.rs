@@ -63,7 +63,23 @@ pub struct Violation {
     pub subject: Option<String>,
 }
 
+/// The subject of a finding on a required file that is there without its `content`: who asks, and by
+/// which rule. A missing file has the path alone, so the two never share a fingerprint, and a
+/// ledger, which writes no rule, tells one text from another.
+pub fn asked_by(asker: &str, rule_name: &str) -> String {
+    format!("{asker}, by {rule_name}")
+}
+
 impl Violation {
+    /// The file that asks, of a finding whose subject [`asked_by`] made.
+    pub fn asker(&self) -> Option<&str> {
+        let subject = self.subject.as_deref()?;
+        let asker = subject.strip_suffix(self.rule_name.as_str())?;
+        asker
+            .strip_suffix(", by ")
+            .filter(|_| self.kind == ViolationKind::Structure)
+    }
+
     /// `kind|ruleName|file|subject`, the subject empty when there is none. Deliberately free of
     /// line and column, so an entry survives ordinary edits to the file it names. Byte-identical
     /// to the TypeScript engine's `fingerprintOf`, so a baseline written by either is read by the

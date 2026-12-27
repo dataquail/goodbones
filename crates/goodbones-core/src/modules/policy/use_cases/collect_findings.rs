@@ -7,6 +7,7 @@ use crate::kernel::facts::SourceFacts;
 pub use crate::modules::policy::domain::collect::CollectOptions;
 use crate::modules::policy::domain::collect::{TreeRules, collect_findings};
 use crate::modules::policy::domain::evaluate::file::{PerFileRules, UnresolvedPolicy};
+use crate::modules::policy::domain::evaluate::structure::Texts;
 pub use crate::modules::policy::domain::findings::Findings;
 use crate::modules::policy::load::LoadedPolicy;
 use crate::ports::FileSystem;
@@ -37,7 +38,14 @@ where
     S: Borrow<SourceFacts>,
 {
     let rules = TreeRules::of(policy);
-    collect_findings(rules, file_system, files, text_of, facts_of, options)
+    collect_findings(
+        rules,
+        file_system,
+        files,
+        &Texts::new(text_of),
+        facts_of,
+        options,
+    )
 }
 
 #[cfg(test)]

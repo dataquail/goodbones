@@ -154,3 +154,15 @@ describe("a cfg entry that could never report", () => {
     expect(stderr).toContain(why);
   });
 });
+
+describe("a pattern with a class", () => {
+  it.each(["[!0-9]x", "[é]", "é*", "target[-_]os"])("loads in members: %s", (match) => {
+    const repo = repoOf({
+      "crates/": { layout: "open", members: [{ message: "m", subject: "cfg", match }] },
+    });
+
+    const { code, stderr } = cli(repo, ["check", "crates"]);
+    repo.dispose();
+    expect(code, stderr).toBe(0);
+  });
+});

@@ -123,15 +123,33 @@ fn arrow_in(tokens: &[TokenTree]) -> Option<usize> {
         .position(|two| is_punct(two.first(), '=') && is_punct(two.get(1), '>'))
 }
 
-/// How many tokens the expression is that they begin with, up to a `,` or the end.
+/// Whether an arm that is this expression ends without a `,`, as one of a `match` does.
+fn ends_an_arm(expr: &Expr) -> bool {
+    matches!(
+        expr,
+        Expr::Block(_)
+            | Expr::Const(_)
+            | Expr::ForLoop(_)
+            | Expr::If(_)
+            | Expr::Loop(_)
+            | Expr::Match(_)
+            | Expr::TryBlock(_)
+            | Expr::Unsafe(_)
+            | Expr::While(_)
+    )
+}
+
+/// How many tokens the expression is that they begin with, where an arm ends after it.
 fn expression_length(tokens: &[TokenTree]) -> Option<usize> {
     let stream: TokenStream = tokens.iter().cloned().collect();
     let after = |input: ParseStream<'_>| {
-        input.parse::<Expr>()?;
-        input.parse::<TokenStream>()
+        let expr = input.parse::<Expr>()?;
+        Ok((ends_an_arm(&expr), input.parse::<TokenStream>()?))
     };
-    let after = after.parse2(stream).ok()?;
-    let is_ended = after.is_empty() || is_punct(after.clone().into_iter().next().as_ref(), ',');
+    let (is_block_like, after) = after.parse2(stream).ok()?;
+    let is_ended = is_block_like
+        || after.is_empty()
+        || is_punct(after.clone().into_iter().next().as_ref(), ',');
     is_ended.then(|| tokens.len().saturating_sub(after.into_iter().count()))
 }
 
@@ -331,7 +349,7 @@ impl Reader {
         // `cfg(…)` elsewhere, and `x.cfg(…)` and `fn cfg(…)` there too, are a function of that name.
         let is_a_function =
             is_punct(before, '.') || matches!(before, Some(TokenTree::Ident(one)) if one == "fn");
-        let is_applied = around == Around::Attribute && is_in_parens && !is_a_function;
+        let is_applied = is_in_parens && !is_a_function;
         if let Some(given) = given {
             match (name.as_str(), is_called) {
                 ("cfg", true) => {
@@ -342,10 +360,11 @@ impl Reader {
                     self.arms(&given.stream());
                     return 2;
                 }
-                ("cfg", false) if is_applied => {
+                ("cfg", false) if is_applied && around == Around::Attribute => {
                     self.predicates(&given.stream());
                     return 1;
                 }
+                // No function bears this name, so a macro is handed an attribute.
                 ("cfg_attr", false) if is_applied => {
                     self.applying(&given.stream());
                     return 1;

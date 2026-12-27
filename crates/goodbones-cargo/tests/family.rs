@@ -1313,6 +1313,9 @@ fn a_predicate_that_cargo_has_no_such_name_for_is_refused_with_the_form_to_write
         ("é", "around it."),
         ("[-.]x", "around it."),
         ("[0-9]*", "around it."),
+        ("target[-.]os", "around it."),
+        ("[!a-zA-Z_]x", "around it."),
+        ("target-[ao]s", "Write `target_[ao]s`."),
         ("", "around it."),
     ] {
         let found = refusal(&entry(forbid));
@@ -1321,9 +1324,13 @@ fn a_predicate_that_cargo_has_no_such_name_for_is_refused_with_the_form_to_write
             "{forbid}: {found}"
         );
         assert!(found.contains(write), "{forbid}: {found}");
+        assert_eq!(found.contains("Write"), write.contains("Write"), "{found}");
     }
     for live in [
         "target[-_]os",
+        "[!0-9]x",
+        "[^a-z]*",
+        "[.a]x",
         "[!a-z]*",
         "**",
         "**/unix",

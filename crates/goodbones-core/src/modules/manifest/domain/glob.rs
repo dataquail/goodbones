@@ -326,25 +326,31 @@ fn with_stray_braces_escaped(glob: &str) -> String {
 }
 
 /// Whether a character class, brackets included, holds a letter that `is_wanted`. One with an escape is
-/// taken to.
+/// taken to, and one that is negated holds what it does not name.
 fn class_holds(class: &str, is_wanted: impl Fn(char) -> bool) -> bool {
     let inside = class.trim_start_matches('[');
     let inside: Vec<char> = inside.strip_suffix(']').unwrap_or(inside).chars().collect();
     let mut rest = inside.as_slice();
-    if matches!(rest.first(), Some('!' | '^')) || rest.contains(&'\\') {
+    if rest.contains(&'\\') {
         return true;
     }
+    let mut ranges = Vec::new();
+    let is_negated = matches!(rest.first(), Some('!' | '^'));
+    rest = rest.get(usize::from(is_negated)..).unwrap_or_default();
     while let Some((&from, after)) = rest.split_first() {
         let (to, after) = match after {
             ['-', to, after @ ..] => (*to, after),
             _ => (from, after),
         };
-        if (from..=to).any(&is_wanted) {
-            return true;
-        }
+        ranges.push(from..=to);
         rest = after;
     }
-    false
+    if is_negated {
+        // `é` for what is beyond ASCII, of which a class cannot name all.
+        let is_named = |one: char| ranges.iter().any(|range| range.contains(&one));
+        return is_wanted('é') || (' '..='~').any(|one| is_wanted(one) && !is_named(one));
+    }
+    ranges.into_iter().flatten().any(is_wanted)
 }
 
 /// Whether some name of the letters `is_letter` can meet a glob, where none begins with a digit.
@@ -375,7 +381,18 @@ pub fn no_predicate(glob: &str, is_letter: fn(char) -> bool) -> Option<String> {
     let inside = inside.strip_prefix("r#").unwrap_or(inside);
     let end = inside.find([')', '=', ',', '"', ' ']);
     let name = end.and_then(|end| inside.get(..end)).unwrap_or(inside);
-    let name = name.replace(['-', '.'], "_");
+    // A `-` of a class is no part of the name.
+    let mut is_in_class = false;
+    let name: String = name
+        .chars()
+        .map(|one| {
+            is_in_class = one == '[' || is_in_class && one != ']';
+            match one {
+                '-' | '.' if !is_in_class => '_',
+                _ => one,
+            }
+        })
+        .collect();
     let write = if !name.is_empty() && may_be_a_name(&name, is_letter) {
         format!(" Write `{name}`.")
     } else {

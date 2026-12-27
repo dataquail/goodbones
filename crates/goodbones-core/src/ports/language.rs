@@ -43,6 +43,9 @@ pub struct ResolveScope {
 pub struct Vocabulary {
     /// Each subject, and the kinds the pack tells apart in it.
     pub subjects: &'static [(MemberSubject, &'static [SiteKind])],
+    /// What each kind of declaration can hold, as a `members` rule names both. Empty where the pack
+    /// does not tell kinds apart.
+    pub holders: &'static [(DeclarationKind, &'static [SiteKind])],
     /// Each kind of top-level item, and the visibilities one may have: none for one that has no
     /// visibility at all.
     pub items: &'static [(ItemKind, &'static [ItemVisibility])],
@@ -52,6 +55,7 @@ impl Default for Vocabulary {
     fn default() -> Self {
         Self {
             subjects: &[(MemberSubject::Members, &[]), (MemberSubject::Calls, &[])],
+            holders: &[],
             items: &[],
         }
     }

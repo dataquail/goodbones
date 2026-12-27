@@ -4,6 +4,7 @@
 //! serde shapes carry their fields in the order `goodbones facts --json` prints them, with an
 //! absent optional key omitted rather than written as `null`.
 
+use std::borrow::Cow;
 use std::collections::BTreeMap;
 
 use indexmap::IndexMap;
@@ -265,6 +266,33 @@ pub struct ItemSite {
     /// Under a `#[cfg(test)]` in the file itself.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub test: bool,
+}
+
+impl ItemSite {
+    /// What a finding is about. An item without a name of its own, such as an `impl` or a `const _`,
+    /// has its kind before it, so that a baseline tells it from another of the same name.
+    pub fn subject(&self) -> Cow<'_, str> {
+        let has_its_own = match self.item {
+            ItemKind::Impl | ItemKind::Macro | ItemKind::ExternBlock | ItemKind::Other => false,
+            ItemKind::Function
+            | ItemKind::Struct
+            | ItemKind::Union
+            | ItemKind::Enum
+            | ItemKind::Trait
+            | ItemKind::Type
+            | ItemKind::Constant
+            | ItemKind::Static
+            | ItemKind::Module
+            | ItemKind::Use
+            | ItemKind::MacroDefinition
+            | ItemKind::ExternCrate => self.name != "_" && self.name != "*",
+        };
+        if has_its_own {
+            Cow::Borrowed(&self.name)
+        } else {
+            Cow::Owned(format!("{} {}", self.item.as_str(), self.name))
+        }
+    }
 }
 
 /// One name a file offers at its top level.

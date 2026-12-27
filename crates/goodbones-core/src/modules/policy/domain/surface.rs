@@ -1,5 +1,7 @@
 //! The `surface` family, compiled. Evaluation over a walked tree is #166's.
 
+use std::borrow::Cow;
+
 use crate::kernel::errors::PatternInvalid;
 use crate::kernel::facts::{
     BindingKind, DeclarationKind, ExportSite, ItemKind, ItemSite, ItemVisibility, SourceFacts,
@@ -101,7 +103,8 @@ pub struct TopLevel<'f> {
 /// What a rule reports over one file.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Reported<'f> {
-    Names(Vec<&'f str>),
+    /// Each by what a finding says of it.
+    Names(Vec<Cow<'f, str>>),
     /// The file itself, by a rule that counts.
     File,
 }
@@ -177,19 +180,21 @@ pub fn compile_surface_rules(
     rules.iter().map(compile_surface_rule).collect()
 }
 
-/// The names the rule speaks of, in a file it selects by these captures.
+/// The names the rule speaks of, each with what a finding says of it, in a file it selects by these captures.
 fn spoken<'f>(
     rule: &CompiledSurfaceRule,
     captures: &[Option<String>],
     file: TopLevel<'f>,
-) -> Vec<&'f str> {
+) -> Vec<(&'f str, Cow<'f, str>)> {
     let exports = file.exports.iter().filter(|one| rule.about.is_export(one));
     let items = file.items.iter().filter(|one| rule.about.is_item(one));
     exports
-        .map(|one| one.name.as_str())
-        .chain(items.map(|one| one.name.as_str()))
-        .filter(|name| rule.match_.is_empty() || matches_any(&rule.match_, captures, name))
-        .filter(|name| rule.match_not.is_empty() || !matches_any(&rule.match_not, captures, name))
+        .map(|one| (one.name.as_str(), Cow::Borrowed(one.name.as_str())))
+        .chain(items.map(|one| (one.name.as_str(), one.subject())))
+        .filter(|(name, _)| rule.match_.is_empty() || matches_any(&rule.match_, captures, name))
+        .filter(|(name, _)| {
+            rule.match_not.is_empty() || !matches_any(&rule.match_not, captures, name)
+        })
         .collect()
 }
 
@@ -202,8 +207,10 @@ pub fn reported<'f>(
     let mut names = spoken(rule, captures, file);
     match &rule.demand {
         Demand::Forbid => {}
-        Demand::Allow(allow) => names.retain(|name| !matches_any(allow, captures, name)),
-        Demand::Convention(convention) => names.retain(|name| !convention.matches(captures, name)),
+        Demand::Allow(allow) => names.retain(|(name, _)| !matches_any(allow, captures, name)),
+        Demand::Convention(convention) => {
+            names.retain(|(name, _)| !convention.matches(captures, name));
+        }
         Demand::Count { min, max } => {
             // A count of sites is exact in an f64 far past any file's surface.
             let count = names.len() as f64;
@@ -213,7 +220,7 @@ pub fn reported<'f>(
             names.clear();
         }
     }
-    Reported::Names(names)
+    Reported::Names(names.into_iter().map(|(_, subject)| subject).collect())
 }
 
 /// Whether the rule reports anything over one file.

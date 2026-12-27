@@ -189,9 +189,6 @@ impl Reader<'_, '_> {
     }
 
     fn limit(&mut self, reason: String, position: Position) {
-        if self.in_test {
-            return;
-        }
         self.out.limits.push(ReadLimit {
             reason,
             position,
@@ -926,7 +923,7 @@ fn derives_of(meta: &Meta) -> Vec<Path> {
 
 impl<'ast> Visit<'ast> for Reader<'_, '_> {
     fn visit_item(&mut self, item: &'ast Item) {
-        if !self.in_test && is_cfg_test(item_attrs(item)) {
+        if !self.in_test && is_cfg_test(&item_attrs(item)) {
             if let Item::Mod(module) = item
                 && module.content.is_none()
             {
@@ -941,7 +938,7 @@ impl<'ast> Visit<'ast> for Reader<'_, '_> {
             self.within_test(|me| visit::visit_item(me, item));
             return;
         }
-        self.procedural_limits(item_attrs(item));
+        self.procedural_limits(&item_attrs(item));
         visit::visit_item(self, item);
     }
 
@@ -1377,10 +1374,10 @@ impl<'ast> Visit<'ast> for Reader<'_, '_> {
                     .first()
                     .is_some_and(|first| first == "std" || first == "core"));
         if include {
-            if self.in_test {
-                return;
-            }
             match mac.parse_body::<LitStr>() {
+                Ok(_) if self.in_test => {
+                    self.limit(format!("`{name}!` in test code is not followed"), position);
+                }
                 Ok(literal) => self.out.edges.push(ReadEdge {
                     specifier: literal.value(),
                     binding: None,
@@ -1428,7 +1425,7 @@ fn export_sites(file: &str, items: &[Item], lines: &LineTable) -> Vec<ReadExport
     };
     let at = |ident: &syn::Ident| lines.position(ident.span().start());
     for item in items {
-        if is_cfg_test(item_attrs(item)) {
+        if is_cfg_test(&item_attrs(item)) {
             continue;
         }
         let (vis, ident, declares) = match item {

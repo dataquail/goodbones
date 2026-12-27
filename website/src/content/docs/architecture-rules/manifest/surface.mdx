@@ -73,6 +73,11 @@ about exports, so an entry that has them takes none of these.
 
 An `impl`, a call of a macro, an `extern` block and an item of kind `other` have no visibility. In a list
 with other kinds, an entry with `visibility` passes over them; one about nothing else is refused at load.
+So is a `match` that takes no name the listed kinds can have: a call of a macro is `thread_local!`, not
+`thread_local`.
+
+An item without a name of its own is reported, and kept in a baseline, with its kind before its name:
+`{name}` is `impl Todo` or `constant _`. `match` still meets `Todo` and `_`.
 
 Only Rust has these today. A rule that asks another language for them is refused at load, or by `check`
 when it selects such a file. [What each item is

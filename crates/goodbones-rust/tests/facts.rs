@@ -617,3 +617,34 @@ fn test_code_gives_its_names_apart_and_no_edge() {
     );
     assert!(!edges(&facts).contains(&"q.rs".to_owned()));
 }
+
+#[test]
+fn a_macro_in_test_code_that_is_not_read_is_the_limit_it_is_elsewhere() {
+    let body = "fn k() { tokio::select! { x = secret() => {}, } include!(\"q.rs\"); }\nmacro_rules! m { () => { secret() } }\n";
+    let elsewhere = reasons(&read(body));
+    let in_test = reasons(&read(&format!("#[cfg(test)]\nmod tests {{\n{body}}}\n")));
+    assert_eq!(
+        in_test,
+        [
+            "an item under `#[cfg(test)]` is read only by a rule with `tests: true`",
+            "the body of `select!` does not parse as comma-separated expressions, so the paths in it are not read",
+            "`include!` in test code is not followed",
+            "`macro_rules! m` is a pattern: what its arms name is not read",
+        ]
+    );
+    for one in &elsewhere {
+        let is_of_a_path = one.contains("names nothing in scope");
+        assert!(is_of_a_path || in_test.contains(one), "{one}");
+    }
+}
+
+#[test]
+fn an_item_that_the_parser_keeps_as_written_may_be_in_test_code() {
+    let facts = read("#[cfg(test)]\npub macro m() {}\npub macro n() {}\n");
+    let items: Vec<_> = facts
+        .items
+        .iter()
+        .map(|one| (one.item.as_str(), one.test))
+        .collect();
+    assert_eq!(items, [("other", true), ("other", false)]);
+}

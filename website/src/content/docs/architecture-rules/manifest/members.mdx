@@ -28,18 +28,18 @@ type UserRepositoryShape = {
 
 `members` is a list. Each entry is its own rule, so a violation names the one that fired.
 
-| Field      | Meaning                                                                                           |
-| ---------- | ------------------------------------------------------------------------------------------------- |
-| `message`  | Why. `{name}` is replaced with the offending name. Required.                                      |
-| `subject`  | `members` (declared names) or `calls` (called names). Required.                                   |
-| `kinds`    | What the name is. See [Kinds](#kinds). Omit for all.                                              |
-| `tests`    | `true`: also names under `#[cfg(test)]`. Omit to pass over them.                                  |
-| `declares` | `members` only: declaration kinds to read, `type`, `interface`, `class`. Omit for all.            |
-| `in`       | `members` only: globs against the declaration's own name.                                         |
-| `match`    | Names the rule is about. Omit for every name.                                                     |
-| `matchNot` | Names removed from `match`.                                                                       |
-| `allow`    | Names that are fine. Anything matched and not allowed is a violation.                             |
-| `probe`    | `{ source, name }`. Required for some values of `match`. See [Authored probes](#authored-probes). |
+| Field      | Meaning                                                                                                           |
+| ---------- | ----------------------------------------------------------------------------------------------------------------- |
+| `message`  | Why. `{name}` is replaced with the offending name. Required.                                                      |
+| `subject`  | `members` (declared names) or `calls` (called names). Required.                                                   |
+| `kinds`    | What the name is. See [Kinds](#kinds). Omit for all.                                                              |
+| `tests`    | `true`: also names under `#[cfg(test)]`. Omit to pass over them. No effect in TypeScript, which has no such code. |
+| `declares` | `members` only: declaration kinds to read, `type`, `interface`, `class`. Omit for all.                            |
+| `in`       | `members` only: globs against the declaration's own name.                                                         |
+| `match`    | Names the rule is about. Omit for every name.                                                                     |
+| `matchNot` | Names removed from `match`.                                                                                       |
+| `allow`    | Names that are fine. Anything matched and not allowed is a violation.                                             |
+| `probe`    | `{ source, name }`. Required for some values of `match`. See [Authored probes](#authored-probes).                 |
 
 `in`, `match`, `matchNot` and `allow` may use the
 [captures](/goodbones/architecture-rules/manifest/patterns/#captures) of the node's path:
@@ -75,7 +75,8 @@ A constructor is not a call: `new EventSource(url)` is never reported
 ## Kinds
 
 `kinds` narrows either subject, for a language that tells them apart, which today is Rust. A rule that
-asks another for them is refused.
+asks another for them is refused, and so is one that can never report: a trait has no `field`, and a call
+of kind `macro` is named `panic!`, not `panic`.
 
 | `subject` | `kinds`                                                            |
 | --------- | ------------------------------------------------------------------ |

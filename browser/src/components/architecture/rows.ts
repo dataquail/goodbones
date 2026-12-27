@@ -49,7 +49,9 @@ const parentOf = (path: string): string => {
 export const straysOf = (atlas: Atlas): ReadonlyArray<AtlasViolation> => {
   const rows = new Set(atlas.files.map((file) => file.path));
 
-  return atlas.violations.filter((one) => one.kind === "structure" && !rows.has(one.file));
+  return atlas.violations.filter(
+    (one) => one.kind === "structure" && !rows.has(one.shownOn ?? one.file),
+  );
 };
 
 export const treeOf = (atlas: Atlas): Tree => {

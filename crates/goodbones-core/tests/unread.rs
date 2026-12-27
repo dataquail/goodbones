@@ -308,7 +308,7 @@ fn a_way_out_names_a_few_nodes_and_counts_the_rest() {
 #[test]
 fn explain_says_that_nobody_reads_the_file() {
     with_policy(GO, "", IMPORTS, |policy| {
-        let unread = |file: &str| explain_file_use_case(policy, file).unread;
+        let unread = |file: &str| explain_file_use_case(policy, &[], file).unread;
         assert_eq!(
             unread("scripts/a.ts").as_deref(),
             Some("no resolve scope covers it")

@@ -7,12 +7,12 @@
 //! Campaigns are evaluated beside this loop by the family that owns them (#172).
 
 use std::borrow::Borrow;
-use std::rc::Rc;
 
 use crate::kernel::facts::SourceFacts;
 use crate::modules::policy::domain::evaluate::file::{
     PerFileRules, UnresolvedPolicy, evaluate_file,
 };
+use crate::modules::policy::domain::evaluate::structure::Texts;
 use crate::modules::policy::domain::findings::Findings;
 use crate::modules::policy::domain::graph::{
     CompiledGraph, build_graph, evaluate_graph, has_graph_rules,
@@ -40,7 +40,7 @@ pub fn collect_findings<F, S>(
     rules: TreeRules<'_>,
     file_system: &dyn FileSystem,
     files: &[String],
-    text_of: &dyn Fn(&str) -> Rc<str>,
+    texts: &Texts<'_>,
     mut facts_of: F,
     options: CollectOptions,
 ) -> Findings
@@ -71,7 +71,7 @@ where
             file_system,
             rules.resolver,
             file,
-            text_of,
+            texts,
             || facts_of(file),
         );
         findings.violations.extend(one.violations);

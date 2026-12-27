@@ -13,10 +13,12 @@ use goodbones_core::modules::manifest::domain::lower::ProbeLanguage;
 use goodbones_core::modules::policy::domain::evaluate::file::{
     PerFileRules, UnresolvedPolicy, evaluate_file,
 };
+use goodbones_core::modules::policy::domain::evaluate::structure::Texts;
 use goodbones_core::modules::policy::domain::exports::compile_export_rules;
 use goodbones_core::modules::policy::domain::imports::compile_import_rules;
 use goodbones_core::modules::policy::domain::members::compile_member_rules;
 use goodbones_core::modules::policy::domain::structure::compile_structure;
+use goodbones_core::modules::policy::domain::structure::{owes, required_siblings_of};
 use goodbones_core::modules::policy::domain::surface::compile_surface_rules;
 use goodbones_core::modules::policy::load::{CompiledRules, LoadedPolicy, kind_refusal_sentence};
 use goodbones_core::ports::FileSystem;
@@ -29,7 +31,11 @@ use crate::modules::sectors::domain::sectors::{Project, Sector, SectorError, Sec
 
 /// The files as the host reads them, each at most once.
 pub struct Readers<'e> {
+    /// The text that the facts are of.
     pub text_of: &'e dyn Fn(&str) -> Rc<str>,
+    /// The text as it stands, which the facts may be behind where it does not parse: what a rule about
+    /// the text alone reads.
+    pub as_is_of: &'e dyn Fn(&str) -> Rc<str>,
     pub facts_of: &'e dyn Fn(&str) -> Rc<SourceFacts>,
     /// Whether those facts lack what the file says, its pack having failed to parse it.
     pub is_unparsed: &'e dyn Fn(&str) -> bool,
@@ -76,18 +82,29 @@ pub(crate) fn files_for(
         .collect()
 }
 
+/// What an end state finds in one sector.
+pub(crate) struct EndState {
+    pub violations: Vec<Violation>,
+    /// What its files require, there or not.
+    pub required: Vec<String>,
+}
+
 /// The five families of an end state against one sector: the tree lowered with the sector's root,
 /// compiled, and evaluated over the sector's files the way the repository's own tree is.
 pub(crate) fn end_state_violations(
     policy: &LoadedPolicy<'_>,
     readers: &Readers<'_>,
+    texts: &Texts<'_>,
     index: &SectorIndex,
     campaign: &str,
     sector: &Sector,
     phase: &PhaseRule,
-) -> Result<Vec<Violation>, SectorError> {
+) -> Result<EndState, SectorError> {
     let Some(tree) = &phase.end_state else {
-        return Ok(Vec::new());
+        return Ok(EndState {
+            violations: Vec::new(),
+            required: Vec::new(),
+        });
     };
     let first_root = |one: &Sector| one.roots.first().cloned().unwrap_or_default();
     let roots: Vec<(String, String)> = index
@@ -159,7 +176,11 @@ pub(crate) fn end_state_violations(
         ignore: &[],
     };
     let mut found = Vec::new();
+    let mut required = Vec::new();
     for file in &sector.files {
+        for rule in structure.parity.iter().filter(|rule| owes(rule, file)) {
+            required.extend(required_siblings_of(rule, file));
+        }
         found.extend(
             evaluate_file(
                 rules,
@@ -167,17 +188,20 @@ pub(crate) fn end_state_violations(
                 readers.file_system,
                 &policy.resolver,
                 file,
-                readers.text_of,
+                texts,
                 || (readers.facts_of)(file),
             )
             .violations,
         );
     }
-    Ok(found)
+    Ok(EndState {
+        violations: found,
+        required,
+    })
 }
 
 /// Each sector's violations per phase's end state, every family's together.
-pub(crate) type EndStates = HashMap<(String, String), Rc<Vec<Violation>>>;
+pub(crate) type EndStates = HashMap<(String, String), Rc<EndState>>;
 
 /// Which family a violation came from, as an `endState` objective names it.
 pub(crate) fn family_of(kind: ViolationKind) -> &'static str {

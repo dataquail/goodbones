@@ -149,17 +149,16 @@ impl<'p> IdentifiedRules<'p> {
                     .iter()
                     .filter(|rule| is_it(&rule.name))
                     .filter(|rule| {
-                        let asks = |asking: &str, owed: &str| {
-                            owes(rule, asking)
-                                && required_siblings_of(rule, asking)
-                                    .iter()
-                                    .any(|one| one == owed)
-                        };
                         // What is there and does not hold its `content` is the file, and who asks for
                         // it the subject.
-                        subject.is_some_and(|one| {
-                            asks(file, one) || (rule.content.is_some() && asks(one, file))
-                        })
+                        let (asking, owed) = match violation.asker() {
+                            Some(asker) if rule.content.is_some() => (asker, Some(file)),
+                            Some(_) | None => (file, subject),
+                        };
+                        owes(rule, asking)
+                            && required_siblings_of(rule, asking)
+                                .iter()
+                                .any(|one| Some(one.as_str()) == owed)
                     })
                     .map(|rule| &rule.place);
                 let lines = self

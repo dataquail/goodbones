@@ -8,14 +8,14 @@ works. To catch that, every compiled rule carries a **probe**: a synthetic case,
 rule's own pattern, that the rule must reject. If any rule passes its probe, the policy refuses to
 load and `check` fails.
 
-| Family      | The probe                                                                                              |
-| ----------- | ------------------------------------------------------------------------------------------------------ |
-| `imports`   | a file the rule's `from` selects, importing a target it must refuse                                    |
-| `exports`   | an importer outside `except`, naming a restricted symbol                                               |
-| `members`   | a selected file declaring or calling a name the rule must reject                                       |
-| `surface`   | a selected file exporting a site the rule must reject, or (for `count`) a surface of the wrong size    |
-| `structure` | a filename the layout must reject; for parity, a sibling it must demand                                |
-| `graph`     | a small graph the rule must report: two files importing each other, a lone file, an edge outside `via` |
+| Family      | The probe                                                                                                                                                           |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `imports`   | a file the rule's `from` selects, importing a target it must refuse                                                                                                 |
+| `exports`   | an importer outside `except`, naming a restricted symbol                                                                                                            |
+| `members`   | a selected file declaring or calling a name the rule must reject                                                                                                    |
+| `surface`   | a selected file exporting a site the rule must reject, or (for `count`) a surface of the wrong size                                                                 |
+| `structure` | a filename the layout must reject; for `requires`, a sibling it must demand, and an empty one where it states a `content`; for `lines`, a file of one line too many |
+| `graph`     | a small graph the rule must report: two files importing each other, a lone file, an edge outside `via`                                                              |
 
 A rule that admits everything by design, such as the layout of a
 [`layout: open`](/goodbones/architecture-rules/manifest/structure/) folder, has no probe.

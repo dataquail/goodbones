@@ -159,6 +159,8 @@ export type AtlasViolation = {
   // `id`, so the rule alone does not say.
   readonly nodes: ReadonlyArray<string>;
   readonly file: string;
+  // The file whose row counts it, where `file` has none: the one that requires it.
+  readonly shownOn?: string;
   readonly subject: string | null;
   readonly message: string;
   readonly baselined: boolean;

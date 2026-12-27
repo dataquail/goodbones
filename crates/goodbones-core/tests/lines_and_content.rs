@@ -8,9 +8,14 @@
 
 mod support;
 
+use std::cell::Cell;
+use std::rc::Rc;
+
+use goodbones_core::kernel::text_regex::TextRegex;
 use goodbones_core::kernel::violation::Violation;
 use goodbones_core::modules::manifest::infrastructure::yaml::parse_yaml;
 use goodbones_core::modules::policy::domain::coverage::vacant_entries_of;
+use goodbones_core::modules::policy::domain::evaluate::structure::Texts;
 use goodbones_core::modules::policy::load::{LoadPolicyInput, LoadedPolicy, load_policy};
 use goodbones_core::modules::policy::use_cases::collect_findings::CollectOptions;
 use goodbones_core::modules::policy::use_cases::evaluate_tree::evaluate_tree_use_case;
@@ -171,7 +176,7 @@ fn entries_of_one_id_report_a_file_once() {
     with_policy(tree, &[], |policy, _| {
         let violation = found(tree, &[("src/a.ts", text)]).unwrap().remove(0);
         assert_eq!(policy.places_of(&violation), ["src/lines-0", "src/lines-1"]);
-        let explained = explain_file_use_case(policy, "src/a.ts").lines;
+        let explained = explain_file_use_case(policy, &[], "src/a.ts").lines;
         let most: Vec<usize> = explained.iter().map(|(_, max)| *max).collect();
         assert_eq!(most, [1, 2]);
     })
@@ -212,7 +217,7 @@ fn a_required_file_is_reported_by_the_one_that_asks() {
     assert_eq!(found.len(), 1);
     assert_eq!(
         found[0].fingerprint(),
-        "structure|says-why|src/a/a_test.ts|src/a/endpoint.ts"
+        "structure|says-why|src/a/a_test.ts|src/a/endpoint.ts, by says-why"
     );
     assert_eq!(
         found[0].message,
@@ -220,10 +225,78 @@ fn a_required_file_is_reported_by_the_one_that_asks() {
     );
     with_policy(&tree, &[], |policy, _| {
         assert_eq!(policy.places_of(&found[0]), ["src/requires-0"]);
-        let owes = explain_file_use_case(policy, "src/a/endpoint.ts").owes;
+        let owes = explain_file_use_case(policy, &[], "src/a/endpoint.ts").owes;
         assert_eq!(owes[0].holding.as_deref(), Some(r"/^\s*//[^\n]*coverage/i"));
     })
     .unwrap();
+}
+
+/// A baseline that carries the one would else carry the other.
+#[test]
+fn a_wrong_text_and_a_missing_file_are_never_the_same_finding() {
+    let tree = r#"
+  src/:
+    layout: open
+    requires:
+      - id: pair
+        message: m
+        files: ["{m}/{n}.a.ts", "{m}/{n}.b.ts"]
+        paths: ["src/{m}/{n}.a.ts", "src/{m}/{n}.b.ts"]
+        content: { regex: because }
+"#;
+    let missing = said(tree, &[("src/m/x.b.ts", "")]);
+    assert_eq!(
+        missing,
+        [
+            "structure|pair|src/m/x.b.ts|src/m/x.a.ts",
+            "structure|pair|src/m/x.b.ts|src/m/x.b.ts, by pair"
+        ]
+    );
+    let wrong = said(tree, &[("src/m/x.b.ts", ""), ("src/m/x.a.ts", "because")]);
+    assert!(!wrong.contains(&missing[0]), "{wrong:?}");
+    assert!(wrong.contains(&"structure|pair|src/m/x.b.ts|src/m/x.a.ts, by pair".to_owned()));
+}
+
+#[test]
+fn a_required_file_says_who_asks_it_for_what_and_only_what_is_measured_has_a_ceiling() {
+    let tree = format!(
+        "{}    lines: [{{ message: m, max: 2 }}]\n",
+        header(COVERAGE)
+    );
+    with_policy(&tree, &[], |policy, _| {
+        let walked = ["src/a/endpoint.ts", "src/a/a_test.ts"].map(ToOwned::to_owned);
+        let asked = explain_file_use_case(policy, &walked, "src/a/a_test.ts").asked;
+        assert_eq!(asked.len(), 1);
+        assert_eq!(asked[0].entry.name, "says-why");
+        assert_eq!(asked[0].holding, r"/^\s*//[^\n]*coverage/i");
+        assert_eq!(asked[0].askers(), "src/a/endpoint.ts");
+        let measured = |file: &str| {
+            !explain_file_use_case(policy, &walked, file)
+                .lines
+                .is_empty()
+        };
+        assert!(measured("src/a/a_test.ts"));
+        assert!(!measured("src/a/WHY.md"));
+    })
+    .unwrap();
+}
+
+#[test]
+fn a_text_that_many_files_ask_for_is_searched_once() {
+    let reads = Cell::new(0);
+    let text_of = |_: &str| -> Rc<str> {
+        reads.set(reads.get() + 1);
+        "because".into()
+    };
+    let texts = Texts::new(&text_of);
+    let one = TextRegex::new("because", "").unwrap();
+    let other = TextRegex::new("Because", "").unwrap();
+    for _ in 0..3 {
+        assert!(texts.holds(&one, "a"));
+        assert!(!texts.holds(&other, "a"));
+        assert!(texts.holds(&one, "b"));
+    }
+    assert_eq!(reads.get(), 3);
 }
 
 #[test]
@@ -268,7 +341,10 @@ fn a_file_can_owe_itself_some_text() {
 "#;
     // The parentheses are a group.
     let files = [("src/a.ts", "// c\n"), ("src/b.ts", "")];
-    assert_eq!(said(tree, &files), ["structure|licence|src/b.ts|src/b.ts"]);
+    assert_eq!(
+        said(tree, &files),
+        ["structure|licence|src/b.ts|src/b.ts, by licence"]
+    );
 }
 
 #[test]
@@ -306,6 +382,8 @@ fn what_could_judge_nothing_is_refused() {
     for (stated, why) in [
         ("max: -1", "greater than or equal to 0"),
         ("max: 1.5", "a whole number"),
+        ("max: 4294967296", "less than or equal to 4294967295"),
+        ("max: 1e30", "less than or equal to 4294967295"),
         (
             "max: 1, files: \"*.sql\"",
             "no file of that ending is judged",

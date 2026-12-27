@@ -798,7 +798,7 @@ fn a_ledger_repaired_by_its_permissions_alone_redraws() {
     serving.document("atlas");
 }
 
-fn git_in(root: &Path, args: &[&str]) {
+pub(crate) fn git_in(root: &Path, args: &[&str]) {
     let mut command = Command::new("git");
     for (name, _) in std::env::vars_os() {
         if name.to_string_lossy().starts_with("GIT_") {

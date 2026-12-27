@@ -822,6 +822,24 @@ pub fn entry_of(violation: &Violation, root: &str) -> String {
     }
 }
 
+/// The ledger entry of a finding on what a required file says. That file may stand outside of the
+/// sector, and is then written from the repository's root, with a `/` before it: a path of the sector
+/// never begins with one.
+pub fn entry_of_required(violation: &Violation, root: &str) -> String {
+    let file = violation.file.as_str();
+    let below = file
+        .strip_prefix(root)
+        .filter(|_| !root.is_empty())
+        .and_then(|rest| rest.strip_prefix('/'));
+    let named = match below {
+        Some(below) => below.to_owned(),
+        None if root.is_empty() => file.to_owned(),
+        None => format!("/{file}"),
+    };
+    let subject = violation.subject.as_deref().unwrap_or_default();
+    format!("{named}#{subject}")
+}
+
 /// `sectorNamed`: the legacy and the shared files included as synthetic sectors rooted at the
 /// repository.
 pub fn sector_named(index: &SectorIndex, name: &str) -> Option<Sector> {

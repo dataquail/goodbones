@@ -280,8 +280,9 @@ match is reported itself, and the message says who asks for it, and for what:
 - **An expression that an empty file matches is refused,** since it asks for nothing. So is one that does
   not compile.
 - **The file may be of any kind,** also one that no pack reads. Bytes that are not UTF-8 are read as `U+FFFD`.
-- **A baseline entry has the file that asks in it.** It goes stale when that file moves, as the entry of a
-  missing file does.
+- **A baseline entry has the file that asks in it, and the rule:**
+  `structure|feature-says-why|src/todo/WHY.md|src/todo/index.ts, by feature-says-why`. It goes stale when the
+  file that asks moves, as the entry of a missing file does.
 - With `content`, a file may be asked about itself: `paths: ["{dir}/{base}.ts"]`.
 
 ## Length
@@ -305,7 +306,7 @@ match is reported itself, and the message says who asks for it, and for what:
 
 | Field     | Meaning                                                                                     |
 | --------- | ------------------------------------------------------------------------------------------- |
-| `max`     | The most lines a file may have, a whole number. Required.                                   |
+| `max`     | The most lines a file may have, a whole number up to 4294967295. Required.                  |
 | `message` | Reported before the count and the ceiling. Required.                                        |
 | `files`   | One or more globs below the folder. Left out, every file beneath it. A file key takes none. |
 | `except`  | Files it is not about, or folders of them, from the repository's root.                      |
@@ -314,7 +315,10 @@ match is reported itself, and the message says who asks for it, and for what:
 - **Every line counts,** blank ones and comments too, as an editor numbers them. The last one counts
   whether or not a line end follows it. Only `\n` ends a line, with or without `\r` before it.
 - **An empty file has no lines,** so `max: 0` lets only empty files pass.
-- **A baseline entry has no count in it.** A file that is in the baseline may grow and stays there.
+- **A baselined file may grow.** Its [baseline](/goodbones/architecture-rules/enforcement/adoption/) entry
+  has no count in it, so the file is carried however long it gets. To hold a number from growing, use a
+  campaign's [scalar objective](/goodbones/campaigns/manifest/scalars/) with `measure: { lines: true }`. It
+  counts the lines that are not blank, summed over each sector.
 - **Only source files are judged,** as for `requires`. An entry about no file of the repository counts as
   [vacant](/goodbones/architecture-rules/enforcement/conformance/).
 

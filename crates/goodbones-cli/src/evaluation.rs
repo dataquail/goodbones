@@ -163,7 +163,7 @@ impl<'t, 'h> Tree<'t, 'h> {
     }
 
     /// The files the policy governs.
-    fn walked(&self) -> Result<Vec<String>, CliFailure> {
+    pub(crate) fn walked(&self) -> Result<Vec<String>, CliFailure> {
         self.workspace
             .source_files(&self.policy.languages, self.roots)
             .map_err(failed)
@@ -202,6 +202,7 @@ impl<'t, 'h> Tree<'t, 'h> {
             files,
             &Readers {
                 text_of: &|file| cache.text_of(file),
+                as_is_of: &|file| cache.text_of(file),
                 facts_of: &|file| cache.facts_of(file),
                 is_unparsed: &|file| cache.is_unparsed(file),
                 is_unsure: &|file| cache.is_unsure(file),

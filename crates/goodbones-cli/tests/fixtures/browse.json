@@ -10753,7 +10753,7 @@
       ],
       "externals": [],
       "builtins": [],
-      "violations": 1
+      "violations": 2
      },
      {
       "path": "src/b/index.ts",
@@ -10868,16 +10868,17 @@
     "edges": [],
     "violations": [
      {
-      "fingerprint": "structure|says-why|src/a/WHY.md|src/a/index.ts",
+      "fingerprint": "structure|says-why|src/a/WHY.md|src/a/index.ts, by says-why",
       "kind": "structure",
       "rule": "says-why",
       "nodes": [
        "src"
       ],
       "file": "src/a/WHY.md",
-      "subject": "src/a/index.ts",
+      "subject": "src/a/index.ts, by says-why",
       "message": "[says-why] Say why. (src/a/index.ts asks it for /^because/i)",
-      "baselined": false
+      "baselined": false,
+      "shownOn": "src/a/index.ts"
      },
      {
       "fingerprint": "structure|says-why|src/c/index.ts|src/c/WHY.md",
@@ -10916,14 +10917,14 @@
       "baselined": false
      },
      {
-      "fingerprint": "structure|src/requires-1|src/gen/x.ts|src/gen/x.ts",
+      "fingerprint": "structure|src/requires-1|src/gen/x.ts|src/gen/x.ts, by src/requires-1",
       "kind": "structure",
       "rule": "src/requires-1",
       "nodes": [
        "src"
       ],
       "file": "src/gen/x.ts",
-      "subject": "src/gen/x.ts",
+      "subject": "src/gen/x.ts, by src/requires-1",
       "message": "[src/requires-1] Say it is generated. (src/gen/x.ts asks it for /^// generated/)",
       "baselined": false
      }

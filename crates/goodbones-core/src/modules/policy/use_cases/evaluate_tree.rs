@@ -9,6 +9,7 @@ use crate::kernel::errors::ConfigInvalid;
 use crate::kernel::facts::SourceFacts;
 use crate::kernel::paths;
 use crate::modules::policy::domain::collect::{CollectOptions, TreeRules, collect_findings};
+use crate::modules::policy::domain::evaluate::structure::Texts;
 use crate::modules::policy::domain::findings::Findings;
 use crate::modules::policy::domain::ids::once_for_each_id;
 use crate::modules::policy::load::{KindRefusal, LoadedPolicy, kind_refusal_sentence};
@@ -19,8 +20,8 @@ use crate::ports::{FactExtractor, FileSystem};
 pub trait FactsSource {
     /// A walked file's facts. Asked as often as the passes need them.
     fn facts_of(&self, file: &str) -> Rc<SourceFacts>;
-    /// The text of a file that is there, walked or not: the same as its facts are of. One that cannot
-    /// be read is empty, and fails the pass.
+    /// The text of a file that is there, walked or not, as it stands: its facts may be of an earlier
+    /// one, where this one does not parse. One that cannot be read is empty, and fails the pass.
     fn text_of(&self, file: &str) -> Rc<str>;
     /// Whether the file's pack could not parse it: its facts are not all it says.
     fn is_unparsed(&self, file: &str) -> bool;
@@ -212,7 +213,7 @@ pub fn evaluate_tree_through(
         TreeRules::of(policy),
         file_system,
         &files,
-        &|file| facts.text_of(file),
+        &Texts::new(&|file| facts.text_of(file)),
         |file| facts.facts_of(file),
         options,
     );

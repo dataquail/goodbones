@@ -259,7 +259,7 @@ fn a_literal_key_takes_its_folder_out_and_explain_says_so() {
     );
     let of = |file: &str| {
         with_policy(TAKEN_OUT, |policy| {
-            explain_file_use_case(policy, file).strictness
+            explain_file_use_case(policy, &[], file).strictness
         })
         .unwrap()
     };

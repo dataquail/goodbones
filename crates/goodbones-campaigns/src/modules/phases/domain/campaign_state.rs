@@ -3,7 +3,7 @@
 //! sector and keyed relative to the sector's root, and each sector's phase derived from what
 //! fired. The host supplies the file reading; nothing here touches one.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::rc::Rc;
 
 use goodbones_core::kernel::facts::SourceFacts;
@@ -29,7 +29,8 @@ use crate::modules::phases::domain::phases::{
 };
 use crate::modules::sectors::domain::sectors::{
     LEGACY_SECTOR, Project, SECTOR_HOLDOUT, SHARED_SECTOR, Sector, SectorDiscovery, SectorError,
-    SectorIndex, discover_sectors, entry_of, is_shared, root_of, sector_named, under,
+    SectorIndex, discover_sectors, entry_of, entry_of_required, is_shared, root_of, sector_named,
+    under,
 };
 use crate::ports::{CampaignFunctions, ReportSource};
 
@@ -72,6 +73,9 @@ pub struct CampaignEvaluation<'r> {
     /// Every hit, whether or not its objective is in window for its sector.
     pub hits: Vec<ObjectiveHit>,
     pub sectors: IndexMap<String, SectorState>,
+    /// The files that the sectors' end states require, there or not, each with the sectors whose
+    /// files ask for it. One may be outside of the sector, or be no file that a campaign sees.
+    pub required: BTreeMap<String, BTreeSet<String>>,
     /// The files that hold the campaign (ADR 6): it needs what files say, and these were not all
     /// parsed. Not only their own holdouts are in doubt. An import of another file may lead elsewhere
     /// through them, a sector whose holdouts were not seen may stand at a later phase, and one that a
@@ -337,7 +341,11 @@ fn sector_hits(
                 continue;
             };
             for violation in (input.end_state_of)(index, sector, phase, &end_state.family)? {
-                let entry = entry_of(&violation, root);
+                let entry = if violation.asker().is_some() {
+                    entry_of_required(&violation, root)
+                } else {
+                    entry_of(&violation, root)
+                };
                 hits.push(ObjectiveHit {
                     violation: Violation {
                         kind: ViolationKind::Campaign,
@@ -522,6 +530,7 @@ pub fn evaluate_campaign<'r>(
         index,
         hits,
         sectors,
+        required: BTreeMap::new(),
         unparsed: Vec::new(),
         missed: Vec::new(),
     })

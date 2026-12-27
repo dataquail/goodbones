@@ -267,6 +267,7 @@ pub(crate) fn expected(root: &Path, roots: &[String]) -> BTreeSet<(String, Strin
         },
         &Readers {
             text_of: &|file| cache.text_of(file),
+            as_is_of: &|file| cache.text_of(file),
             facts_of: &|file| cache.facts_of(file),
             is_unparsed: &|file| cache.is_unparsed(file),
             is_unsure: &|file| cache.is_unsure(file),
@@ -1897,5 +1898,106 @@ tree: { src/: { layout: strict, message: Not here., children: { a.ts: {}, "part/
         std::fs::remove_file(root.join("src/dist/x.bin")).unwrap();
         watched(client, &root, "src/dist/x.bin", FileChangeType::DELETED);
         agrees(client, &[]);
+    });
+}
+
+#[test]
+fn the_hover_says_what_a_file_owes_with_which_text_and_how_long_it_may_be() {
+    let dir = texts();
+    let root = root_of(&dir);
+    serve(&root, &["src"], |client| {
+        let mut hover = |file: &str| {
+            let uri = Client::uri(&root, file);
+            let answer = client.request(
+                "textDocument/hover",
+                json!({ "textDocument": { "uri": uri }, "position": { "line": 0, "character": 0 } }),
+            );
+            answer.response_result.unwrap().to_string()
+        };
+        let index = hover("src/a/index.ts");
+        for said in [
+            "- `src/a/WHY.md`, with `/^because/i` in it, by `says-why`: Say why.",
+            "**Has at most**\\n\\n- 2 lines, by `short`: Split it.",
+        ] {
+            assert!(index.contains(said), "{index}");
+        }
+    });
+}
+
+/// A file is as long as it stands, whatever its facts are still of.
+#[test]
+fn a_text_that_does_not_parse_is_judged_as_it_stands() {
+    let dir = texts();
+    let root = root_of(&dir);
+    let asked = r#"paths: ["{dir}/WHY.md"]"#;
+    let itself = TEXTS.replace(asked, r#"paths: ["{dir}/{base}.ts"]"#);
+    write(&root, "architecture.yaml", &itself);
+    let file = "src/a/index.ts";
+    write(&root, file, "because = 1;\n");
+    serve(&root, &["src"], |client| {
+        let codes = |client: &Client| {
+            let shown = client.at(&root, file);
+            let mut said: Vec<String> = shown.iter().map(|one| one.message.clone()).collect();
+            said.sort();
+            said
+        };
+        assert_eq!(codes(client), Vec::<String>::new());
+        let uri = Client::uri(&root, file);
+        opened(client, &uri, "because = (\n1\n2\n3\n");
+        client.sync();
+        assert_eq!(
+            codes(client),
+            ["[short] Split it. (4 lines, and the most is 2)"]
+        );
+        let range = client.at(&root, file)[0].range;
+        assert_eq!(range, Range::new(Position::new(2, 0), Position::new(2, 1)));
+        opened(client, &uri, "no = (\n");
+        client.sync();
+        assert_eq!(
+            codes(client),
+            ["[says-why] Say why. (src/a/index.ts asks it for /^because/i)"]
+        );
+        opened(client, &uri, "because = (\n");
+        client.sync();
+        assert_eq!(codes(client), Vec::<String>::new());
+    });
+}
+
+/// The end state of a campaign reads the same text as the tree does.
+#[test]
+fn an_end_state_judges_a_text_that_does_not_parse_as_it_stands() {
+    let dir = texts();
+    let root = root_of(&dir);
+    write(
+        &root,
+        "architecture.yaml",
+        r#"
+resolve: { scopes: [{ files: "", language: typescript, options: { tsconfig: tsconfig.json } }] }
+tree: { src/: { layout: open } }
+campaigns:
+  brief:
+    why: w
+    how: Split it.
+    scope: ["src/**"]
+    perimeter: { glob: "src/*/" }
+    objectives: {}
+    endState: { "~/": { layout: open, lines: [{ id: short, message: m, max: 2 }] } }
+"#,
+    );
+    let file = "src/a/index.ts";
+    write(&root, file, "export {};\n");
+    serve(&root, &["src"], |client| {
+        let uri = Client::uri(&root, file);
+        let is_long = |client: &Client| {
+            let shown = client.at(&root, file);
+            shown.iter().any(|one| one.message.contains("4 lines"))
+        };
+        assert!(!is_long(client));
+        opened(client, &uri, "x = (\n1\n2\n3\n");
+        client.sync();
+        assert!(is_long(client), "{:?}", client.at(&root, file));
+        opened(client, &uri, "x = (\n");
+        client.sync();
+        assert!(!is_long(client));
     });
 }

@@ -1,4 +1,4 @@
 {
-  "error": "pattern \"src/{module_name}/\" has a brace that is no {capture}. A name is letters and digits, and begins with a letter; so is a filter, after a `|`. For a brace as it is, write `[{]` and `[}]`.",
+  "error": "pattern \"src/{module_name}/\" has a brace that is no {capture}. A name is letters and digits, and begins with a letter; so is a filter, after a `|`. For a brace of the name itself, write \"src/[{]module_name[}]/\".",
   "thrown": "Error"
 }

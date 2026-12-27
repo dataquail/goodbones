@@ -61,11 +61,11 @@
         },
         "from": "^pkg/src/modules/([^/]+)/",
         "fromNot": [
-          "^pkg/src/modules/[^/]*/infrastructure/acl(/.*)?$"
+          "^pkg/src/modules/[^/]*/infrastructure/acl(?:/.*|\\.[^/]*)?$"
         ],
-        "to": "^pkg/src/modules/[^/]*/index\\.ts(?:/.*)?$",
+        "to": "^pkg/src/modules/[^/]*/index\\.ts(?:/.*|\\.[^/]*)?$",
         "toNot": [
-          "^pkg/src/modules/$1/index\\.ts(?:/.*)?$"
+          "^pkg/src/modules/$1/index\\.ts(?:/.*|\\.[^/]*)?$"
         ]
       }
     ],

@@ -773,7 +773,7 @@
       "how": "Move the module out of legacy/.",
       "owner": null,
       "scope": [
-       "^src(\\/.*)?$"
+       "^src(?:\\/.*|\\.[^/]*)?$"
       ],
       "perimeter": null,
       "staleAfterDays": 30,
@@ -2379,7 +2379,7 @@
       "how": "Port one file at a time.",
       "owner": null,
       "scope": [
-       "^src(\\/.*)?$"
+       "^src(?:\\/.*|\\.[^/]*)?$"
       ],
       "perimeter": null,
       "staleAfterDays": null,
@@ -6252,7 +6252,7 @@
       "how": "Dig.",
       "owner": "@team/platform",
       "scope": [
-       "^src(\\/.*)?$"
+       "^src(?:\\/.*|\\.[^/]*)?$"
       ],
       "perimeter": null,
       "staleAfterDays": 14,
@@ -6402,7 +6402,7 @@
       "how": "Dig.",
       "owner": null,
       "scope": [
-       "^src(\\/.*)?$"
+       "^src(?:\\/.*|\\.[^/]*)?$"
       ],
       "perimeter": null,
       "staleAfterDays": 14,
@@ -6944,7 +6944,7 @@
       "how": "Dig.",
       "owner": null,
       "scope": [
-       "^src(\\/.*)?$"
+       "^src(?:\\/.*|\\.[^/]*)?$"
       ],
       "perimeter": "marker",
       "staleAfterDays": 14,
@@ -7865,7 +7865,7 @@
       "how": "Dig.",
       "owner": null,
       "scope": [
-       "^src(\\/.*)?$"
+       "^src(?:\\/.*|\\.[^/]*)?$"
       ],
       "perimeter": "glob",
       "staleAfterDays": 14,
@@ -8407,7 +8407,7 @@
       "how": "Dig.",
       "owner": null,
       "scope": [
-       "^src(\\/.*)?$"
+       "^src(?:\\/.*|\\.[^/]*)?$"
       ],
       "perimeter": "marker",
       "staleAfterDays": 14,
@@ -8749,7 +8749,7 @@
       "how": "Dig.",
       "owner": null,
       "scope": [
-       "^src(\\/.*)?$"
+       "^src(?:\\/.*|\\.[^/]*)?$"
       ],
       "perimeter": null,
       "staleAfterDays": 14,
@@ -9008,7 +9008,7 @@
       "how": "Dig.",
       "owner": null,
       "scope": [
-       "^src(\\/.*)?$"
+       "^src(?:\\/.*|\\.[^/]*)?$"
       ],
       "perimeter": null,
       "staleAfterDays": 14,
@@ -9283,7 +9283,7 @@
       "how": "h",
       "owner": null,
       "scope": [
-       "^src(\\/.*)?$"
+       "^src(?:\\/.*|\\.[^/]*)?$"
       ],
       "perimeter": null,
       "staleAfterDays": null,
@@ -9408,7 +9408,7 @@
       "how": "h",
       "owner": null,
       "scope": [
-       "^src(\\/.*)?$"
+       "^src(?:\\/.*|\\.[^/]*)?$"
       ],
       "perimeter": "glob",
       "staleAfterDays": null,
@@ -9570,7 +9570,7 @@
       "how": "h",
       "owner": null,
       "scope": [
-       "^src(\\/.*)?$"
+       "^src(?:\\/.*|\\.[^/]*)?$"
       ],
       "perimeter": null,
       "staleAfterDays": null,

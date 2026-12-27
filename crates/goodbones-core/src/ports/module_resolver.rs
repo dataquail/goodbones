@@ -51,6 +51,13 @@ pub trait ModuleResolver {
         Err("this resolver answers for no target but one an import names".to_owned())
     }
 
+    /// Why no import from `from_file` can ever have this package or builtin for its target, whatever
+    /// is installed: it is spelled as no target is. One that nothing depends on is no such name, since
+    /// a rule may be there to keep it out.
+    fn misnamed(&self, _from_file: &str, _named: StatedTarget<'_>) -> Option<String> {
+        None
+    }
+
     /// The files it has read by itself to resolve with, and could not parse, repo-relative: a module
     /// that declares others, or a manifest that says where a package's files are. What it answered
     /// may be another once they are repaired, so nothing may be concluded from it (ADR 6). Asked once

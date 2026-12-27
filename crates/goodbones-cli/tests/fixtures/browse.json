@@ -10603,5 +10603,231 @@
     "live": false
    }
   }
+ },
+ {
+  "name": "denied names, packages and builtins",
+  "now": "2026-09-01T00:00:00.000Z",
+  "roots": [
+   "src"
+  ],
+  "files": {
+   "architecture.yaml": "resolve:\n  scopes: [{ files: \"\", language: typescript, options: { tsconfig: tsconfig.json } }]\ntree:\n  \"src/\":\n    layout: open\n    imports:\n      unrestricted: true\n      deny:\n        - { message: \"No clock.\", builtin: [\"node:fs\"], symbols: [readFile] }\n        - { message: \"Take get.\", external: [lodash], symbolsNot: [get], files: \"ui/**\" }\n        - { message: \"No.\", match: \"src/ui/**\" }\n",
+   "tsconfig.json": "{}\n",
+   "src/a.ts": "import { readFile } from \"node:fs\";\nimport \"./ui/b.js\";\nexport const a = readFile;\n",
+   "src/ui/b.ts": "export const b = 1;\n"
+  },
+  "status": 0,
+  "stdout": "wrote site: 2 files, 0 campaigns. Serve it from the root of a host.\n",
+  "stderr": "",
+  "documents": {
+   "atlas": {
+    "version": 1,
+    "name": "repo",
+    "generatedAt": "2026-09-01T00:00:00.000Z",
+    "roots": [
+     "src"
+    ],
+    "manifest": {
+     "path": "architecture.yaml",
+     "files": [
+      {
+       "path": "architecture.yaml",
+       "text": "resolve:\n  scopes: [{ files: \"\", language: typescript, options: { tsconfig: tsconfig.json } }]\ntree:\n  \"src/\":\n    layout: open\n    imports:\n      unrestricted: true\n      deny:\n        - { message: \"No clock.\", builtin: [\"node:fs\"], symbols: [readFile] }\n        - { message: \"Take get.\", external: [lodash], symbolsNot: [get], files: \"ui/**\" }\n        - { message: \"No.\", match: \"src/ui/**\" }\n"
+      }
+     ],
+     "aliases": {},
+     "nodes": [
+      {
+       "id": "src",
+       "key": "src/",
+       "path": "src/",
+       "parent": null,
+       "depth": 0,
+       "folder": true,
+       "message": null,
+       "layout": "open",
+       "partial": false,
+       "position": {
+        "file": "architecture.yaml",
+        "line": 4,
+        "column": 3
+       },
+       "imports": {
+        "message": null,
+        "reset": false,
+        "unrestricted": true,
+        "allowances": [],
+        "deny": [
+         {
+          "match": [],
+          "builtin": [
+           "node:fs"
+          ],
+          "symbols": [
+           "readFile"
+          ],
+          "message": "No clock."
+         },
+         {
+          "match": [],
+          "external": [
+           "lodash"
+          ],
+          "symbolsNot": [
+           "get"
+          ],
+          "files": [
+           "ui/**"
+          ],
+          "message": "Take get."
+         },
+         {
+          "match": [
+           "src/ui/**"
+          ],
+          "message": "No."
+         }
+        ]
+       },
+       "importedBy": null,
+       "members": [],
+       "surface": [],
+       "requires": [],
+       "children": [],
+       "rules": [
+        "src/deny-0",
+        "src/deny-1",
+        "src/deny-2",
+        "src/layout"
+       ],
+       "files": 2
+      }
+     ],
+     "rules": []
+    },
+    "files": [
+     {
+      "path": "src/a.ts",
+      "name": "a.ts",
+      "folder": "src",
+      "walked": true,
+      "node": "src",
+      "chain": [
+       "src"
+      ],
+      "importRules": [
+       "src/deny-0",
+       "src/deny-2"
+      ],
+      "requires": [],
+      "externals": [],
+      "builtins": [
+       "node:fs"
+      ],
+      "violations": 2
+     },
+     {
+      "path": "src/ui/b.ts",
+      "name": "b.ts",
+      "folder": "src/ui",
+      "walked": true,
+      "node": "src",
+      "chain": [
+       "src"
+      ],
+      "importRules": [
+       "src/deny-0",
+       "src/deny-1",
+       "src/deny-2"
+      ],
+      "requires": [],
+      "externals": [],
+      "builtins": [],
+      "violations": 0
+     }
+    ],
+    "folders": [
+     {
+      "path": "src",
+      "name": "src",
+      "parent": null,
+      "depth": 0,
+      "node": "src",
+      "declares": [
+       "src"
+      ]
+     },
+     {
+      "path": "src/ui",
+      "name": "ui",
+      "parent": "src",
+      "depth": 1,
+      "node": "src",
+      "declares": []
+     }
+    ],
+    "edges": [
+     {
+      "from": "src/a.ts",
+      "to": "src/ui/b.ts",
+      "specifiers": [
+       "./ui/b.js"
+      ],
+      "status": "refused",
+      "admittedBy": null,
+      "refusedBy": [
+       {
+        "rule": "src/deny-2",
+        "message": "[src/deny-2] No."
+       }
+      ]
+     }
+    ],
+    "violations": [
+     {
+      "fingerprint": "import|src/deny-0|src/a.ts|node:fs#readFile",
+      "kind": "import",
+      "rule": "src/deny-0",
+      "nodes": [
+       "src"
+      ],
+      "file": "src/a.ts",
+      "subject": "node:fs#readFile",
+      "message": "[src/deny-0] No clock.",
+      "baselined": false
+     },
+     {
+      "fingerprint": "import|src/deny-2|src/a.ts|src/ui/b.ts",
+      "kind": "import",
+      "rule": "src/deny-2",
+      "nodes": [
+       "src"
+      ],
+      "file": "src/a.ts",
+      "subject": "src/ui/b.ts",
+      "message": "[src/deny-2] No.",
+      "baselined": false
+     }
+    ],
+    "unresolved": [],
+    "unparsed": [],
+    "unread": [],
+    "cycles": 0
+   },
+   "campaigns": {
+    "version": 1,
+    "name": "repo",
+    "generatedAt": "2026-09-01T00:00:00.000Z",
+    "installed": true,
+    "ledgerDir": ".architecture-campaigns",
+    "campaigns": [],
+    "nudge": null
+   },
+   "status": {
+    "name": "repo",
+    "generatedAt": "2026-09-01T00:00:00.000Z",
+    "live": false
+   }
+  }
  }
 ]

@@ -73,6 +73,10 @@ that holds `crate::domain`. It then resolves by its first segment:
 | another crate                                | `external` | its Cargo package name, in `external` |
 | `std`, `core`, `alloc`, `proc_macro`, `test` | `builtin`  | its name, in `allow`: `allow: [std]`  |
 
+To refuse a part of a crate and not all of it, name it below its target:
+`{ builtin: [std], symbols: ["fs::**"] }` in
+[`imports.deny`](/goodbones/architecture-rules/manifest/imports/#names-of-a-target).
+
 ## Declarations
 
 `members` and `surface` rules use the same `declares` words in every language. In Rust they mean:
@@ -143,6 +147,11 @@ rule judges it:
   only an edition before 2021 accepts, such as `Box<Fn()>` without its `dyn`, may be one. The
   modules and targets outside the roots you check are read too, such as `benches/`; a scope of `^src/`
   leaves them out.
+
+The public modules of `std`, `core` and `alloc` are known by a table made from the documentation of Rust
+1.100.1, so after `use std::time;` the path `time::Instant::now` is one of `std`. After a `use` of a module
+that a later Rust adds, a path that begins with it is not read, or is taken for a crate of that name; the
+`use` itself is judged.
 
 A file that no `mod` reaches is listed too, but it is judged, at the module path its place in the
 folders gives it.

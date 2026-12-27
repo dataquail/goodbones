@@ -13,7 +13,7 @@ use crate::kernel::ordering::compare_utf16;
 use crate::modules::manifest::domain::rules::AllowanceKind;
 use crate::modules::policy::domain::coverage_family::CoverageFamily;
 use crate::modules::policy::domain::graph::CompiledGraph;
-use crate::modules::policy::domain::imports::CompiledImportRule;
+use crate::modules::policy::domain::imports::{CompiledImportRule, is_allowlist};
 use crate::modules::policy::domain::members::CompiledMemberRule;
 use crate::modules::policy::domain::patterns::{Pattern, any_matches, first_from_match};
 use crate::modules::policy::domain::report::{Residue, SnapshotVacancy};
@@ -87,12 +87,6 @@ pub struct Reach {
     pub members: bool,
     pub surface: bool,
     pub graph: bool,
-}
-
-/// An allowlist names no `to`: it fires when the target matches none of its `toNot`. Only an
-/// allowlist bounds a file.
-fn is_allowlist(rule: &CompiledImportRule) -> bool {
-    rule.to.is_empty() && !rule.to_not.is_empty()
 }
 
 /// The folder of a repo-relative file, `""` at the root.

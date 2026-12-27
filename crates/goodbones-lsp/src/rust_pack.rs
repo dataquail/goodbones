@@ -304,6 +304,8 @@ impl SiteReader for RustPack<'_> {
                                 symbol: binding.symbol,
                                 kind: binding.kind,
                                 local: binding.local.unwrap_or_default(),
+                                path: binding.path,
+                                glob: binding.glob,
                                 span,
                             })
                             .collect(),
@@ -342,6 +344,7 @@ impl SiteReader for RustPack<'_> {
                     site: one.site,
                 })
                 .collect(),
+            reads_paths: true,
         })
     }
 

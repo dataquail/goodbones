@@ -136,6 +136,20 @@ fn is_here(package: &str, krate: &Crate) -> String {
 }
 
 impl RustModuleResolver {
+    /// Whether a crate here depends on a package of this name from elsewhere, whatever another calls
+    /// by it.
+    fn is_taken_as(&self, package: &str) -> bool {
+        let mut taken = self
+            .index
+            .crates
+            .iter()
+            .flat_map(|krate| &krate.dependencies);
+        taken.any(|one| match &one.target {
+            DependencyTarget::Foreign(called) => called == package,
+            DependencyTarget::InRepository(_) => false,
+        })
+    }
+
     /// A package as the resolver names it, which is as its `Cargo.toml` does, or why it names no
     /// such package.
     fn stated_package(&self, from_file: &str, package: &str) -> Result<(), String> {
@@ -184,6 +198,28 @@ impl RustModuleResolver {
 impl ModuleResolver for RustModuleResolver {
     fn unparsed(&self) -> Vec<String> {
         self.index.unparsed.clone()
+    }
+
+    /// As the `Cargo.toml` files of the repository tell, which are there whatever is built.
+    fn misnamed(&self, from_file: &str, named: StatedTarget<'_>) -> Option<String> {
+        if let StatedTarget::External { package, .. } = named
+            && !package
+                .chars()
+                .all(|one| one.is_alphanumeric() || matches!(one, '-' | '_'))
+        {
+            return Some(format!(
+                "`{package}` is not a package's name, as its Cargo.toml has it."
+            ));
+        }
+        if let StatedTarget::External { package, .. } = named
+            && self.is_taken_as(package)
+        {
+            return None;
+        }
+        // It is worded for `to`, where one target is stated by its file.
+        self.stated_target(from_file, named)
+            .err()
+            .map(|detail| detail.replace("Write `to: ", "Write `match: "))
     }
 
     /// A package is its name alone, since a path into another crate stops at the crate.

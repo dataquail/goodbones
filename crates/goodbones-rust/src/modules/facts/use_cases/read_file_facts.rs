@@ -640,6 +640,8 @@ impl Reader<'_, '_> {
                             } else {
                                 bound.map(ToOwned::to_owned)
                             },
+                            path: None,
+                            glob,
                         },
                         Some(symbol) => Binding {
                             symbol: symbol.clone(),
@@ -649,6 +651,8 @@ impl Reader<'_, '_> {
                             } else {
                                 bound.map(ToOwned::to_owned)
                             },
+                            path: (rest.len() > 1).then(|| rest.join("::")),
+                            glob,
                         },
                     };
                     let edge = ReadEdge {
@@ -937,6 +941,8 @@ impl Reader<'_, '_> {
                 symbol: "*".to_owned(),
                 kind: BindingKind::Namespace,
                 local: Some(name),
+                path: None,
+                glob: false,
             }),
             position,
         });

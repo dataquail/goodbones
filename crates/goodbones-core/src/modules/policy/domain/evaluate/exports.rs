@@ -140,6 +140,8 @@ mod tests {
                 symbol: (*symbol).to_owned(),
                 kind: BindingKind::Named,
                 local: None,
+                path: None,
+                glob: false,
             })
             .collect()
     }
@@ -282,6 +284,8 @@ mod tests {
             symbol: "*".to_owned(),
             kind: BindingKind::Namespace,
             local: None,
+            path: None,
+            glob: false,
         }];
         assert!(violations_of(&[barrel_ban()], HANDLER, "effect", &namespace).is_empty());
     }
@@ -379,6 +383,8 @@ mod tests {
                     symbol: "default".to_owned(),
                     kind: BindingKind::Default,
                     local: None,
+                    path: None,
+                    glob: false,
                 }]),
             );
         let sourced = |source: &str, symbol: &str| {

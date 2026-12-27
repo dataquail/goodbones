@@ -3,10 +3,10 @@
 #![forbid(unsafe_code)]
 
 use goodbones_core::kernel::facts::{
-    BindingKind, DeclarationKind, MemberSubject, SiteKind, SourceFacts,
+    Binding, BindingKind, DeclarationKind, MemberSubject, SiteKind, SourceFacts,
 };
 use goodbones_core::kernel::js_regex::JsRegex;
-use goodbones_core::ports::{DependencyKind, Language, ResolveScope};
+use goodbones_core::ports::{DependencyKind, Language, ResolveScope, StatedTarget};
 use goodbones_core::testing::FileSystemFake;
 use goodbones_rust::rust_language;
 
@@ -621,4 +621,104 @@ fn test_code_gives_its_names_apart_and_no_edge() {
             .all(|one| !one.contains("todos_domain"))
     );
     assert!(!edges(&facts).contains(&"q.rs".to_owned()));
+}
+
+/// Each name pulled from a foreign crate or a builtin, by its whole path.
+fn pulled(text: &str) -> Vec<String> {
+    let facts = read(text);
+    let named = |specifier: &str| {
+        let pulled = facts.pulled(specifier);
+        let paths = pulled.bindings.iter().map(Binding::whole_path);
+        let paths = paths.map(|path| format!("{specifier}#{path}"));
+        paths.collect::<Vec<_>>()
+    };
+    let mut out: Vec<String> = Vec::new();
+    for specifier in &facts.specifiers {
+        for one in named(specifier) {
+            if !out.contains(&one) {
+                out.push(one);
+            }
+        }
+    }
+    out
+}
+
+#[test]
+fn a_name_from_a_foreign_crate_has_its_whole_path() {
+    for (text, expected) in [
+        ("use std::fs;", vec!["std#fs"]),
+        ("use std::fs::read as r;", vec!["std#fs::read"]),
+        ("use std::io::{self, Read};", vec!["std#io", "std#io::Read"]),
+        ("use std::fs::*;", vec![r"std#fs::\*"]),
+        ("use std::*;", vec![r"std#\*"]),
+        ("use std as s;", vec!["std#*"]),
+        (
+            "use serde::de as d;\nfn f() { d::value::Error::new(); }",
+            vec!["serde#de", "serde#de::value::Error::new"],
+        ),
+    ] {
+        assert_eq!(pulled(text), expected, "{text}");
+    }
+}
+
+/// The modules of `std` are in no file of the repository, and it is known which names are ones.
+#[test]
+fn a_module_of_std_in_scope_is_what_a_path_begins_with() {
+    for (text, expected) in [
+        (
+            "use std::time;\nfn f() { time::Instant::now(); }",
+            vec!["std#time", "std#time::Instant::now"],
+        ),
+        (
+            "use std::os::unix::fs;\nfn f() { fs::symlink(); }",
+            vec!["std#os::unix::fs", "std#os::unix::fs::symlink"],
+        ),
+    ] {
+        assert_eq!(pulled(text), expected, "{text}");
+    }
+}
+
+/// A name is refused for its form alone, or for what the repository's own `Cargo.toml` files say,
+/// and never because nothing depends on the package.
+#[test]
+fn a_package_that_no_import_can_name_is_misnamed() {
+    let fs = FileSystemFake::new(
+        Vec::<String>::new(),
+        &[
+            ("Cargo.toml", ROOT),
+            (
+                "crates/one/Cargo.toml",
+                "[package]\nname = \"one\"\n[dependencies]\nrand = { package = \"rand_core\", version = \"1\" }\nold = { package = \"tokio-util\", version = \"1\" }\n",
+            ),
+            ("crates/one/src/lib.rs", ""),
+            (
+                "crates/two/Cargo.toml",
+                "[package]\nname = \"two\"\n[dependencies]\nrand = \"1\"\n",
+            ),
+            ("crates/two/src/lib.rs", ""),
+        ],
+    );
+    let language = rust_language(&fs);
+    let everywhere = scope(JsRegex::new("").unwrap());
+    let resolver = language.make_resolver("", &everywhere).unwrap();
+    let misnamed = |package| {
+        let named = StatedTarget::External {
+            package,
+            path: None,
+        };
+        resolver.misnamed("crates/one/src/lib.rs", named)
+    };
+    for package in ["rand", "rand_core", "tokio-util", "nothing-takes-it"] {
+        assert_eq!(misnamed(package), None, "{package}");
+    }
+    for (package, why) in [
+        ("tokio_util", "is `tokio-util`"),
+        ("old", "is `tokio-util`"),
+        ("two", "Write `match: crates/two/src/lib.rs`"),
+        ("std", "comes with the compiler"),
+        ("a*", "is not a package's name"),
+    ] {
+        let said = misnamed(package).unwrap_or_default();
+        assert!(said.contains(why), "{package}: {said}");
+    }
 }

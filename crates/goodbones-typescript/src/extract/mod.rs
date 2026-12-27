@@ -188,6 +188,8 @@ pub fn source_facts_of(file: &str, read: &ReadFacts) -> SourceFacts {
             symbol: binding.symbol.clone(),
             kind: binding.kind,
             local: (!binding.local.is_empty()).then(|| binding.local.clone()),
+            path: None,
+            glob: false,
         });
         facts.add_edge(&edge.specifier, bindings);
     }

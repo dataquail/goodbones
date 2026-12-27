@@ -53,39 +53,6 @@ defs:
       - "vendor/omni-cqrs/**"
       - "vendor/omni-unit-of-work/**"
 
-exports:
-  - name: bus-factories-at-composition-roots
-    message: "[bus-factories-at-composition-roots] A bus, the unit of work and their factories are built at a composition root, never in a module."
-    module: ["vendor/omni-cqrs/**", "vendor/omni-unit-of-work/**"]
-    symbols:
-      - make_command_bus
-      - make_query_bus
-      - merge_dispatch_tables
-      - EventBusBuilder
-      - make_unhandled_failures
-      - make_unit_of_work
-      - make_durable_unit_of_work
-    except: &outside-modules
-      - "crates/app/**"
-      - "crates/cli/**"
-      - "crates/client/**"
-      - "crates/contracts/**"
-      - "crates/database/**"
-      - "crates/jobs/**"
-      - "crates/kernel/**"
-      - "crates/mcp/**"
-      - "crates/platform-infra/**"
-      - "crates/platform-native/**"
-      - "crates/platform-worker/**"
-      - "crates/test-support/**"
-      - "xtask/**"
-      - "vendor/**"
-  - name: no-whole-library-imports
-    message: "[no-whole-library-imports] Name what you take from a library; a glob import hides which of its items a module depends on."
-    module: ["vendor/omni-cqrs/**", "vendor/omni-unit-of-work/**", "vendor/omni-authz/**"]
-    kinds: [namespace]
-    except: *outside-modules
-
 tree:
   "crates/":
     layout: open
@@ -212,7 +179,32 @@ tree:
             - "crates/platform-infra/src/**/*_live/**"
           except: [*test-files]
           id: lives-only-at-composition-roots
-          message: "A live adapter of platform-infra is built at a composition root."
+          message: &lives "A live adapter of platform-infra is built at a composition root."
+        - match: "crates/platform-infra/**"
+          symbols: ["**::*Live", "**::*_live"]
+          except: [*test-files]
+          id: lives-only-at-composition-roots
+          message: *lives
+        - match: "vendor/omni-cqrs/**"
+          symbols:
+            - "**::make_command_bus"
+            - "**::make_query_bus"
+            - "**::merge_dispatch_tables"
+            - "**::EventBusBuilder"
+            - "**::make_unhandled_failures"
+          except: [*test-files]
+          id: bus-factories-at-composition-roots
+          message: &factories "A bus, the unit of work and their factories are built at a composition root, never in a module."
+        - match: "vendor/omni-unit-of-work/**"
+          symbols: ["**::make_unit_of_work", "**::make_durable_unit_of_work"]
+          except: [*test-files]
+          id: bus-factories-at-composition-roots
+          message: *factories
+        - match: ["vendor/omni-cqrs/**", "vendor/omni-unit-of-work/**", "vendor/omni-authz/**"]
+          symbols: ['**::\*']
+          except: [*test-files]
+          id: no-whole-library-imports
+          message: "Name what you take from a library; a glob import hides which of its items a module depends on."
         - match: "crates/modules/*/module/src/platform.rs"
           matchNot: "crates/modules/{module}/module/src/platform.rs"
           except: [*test-files]
@@ -233,6 +225,19 @@ tree:
                   except: ["crates/modules/*/domain/src/domain_services/**", *test-files]
                   id: domain-digests-only-in-domain-services
                   message: "A digest is computed in a domain service."
+                - builtin: [std]
+                  symbols: &ambient-io
+                    - "fs::**"
+                    - "net::**"
+                    - "env::**"
+                    - "process::**"
+                    - "thread::**"
+                    - "io::stdin"
+                    - "time::SystemTime::now"
+                    - "time::Instant::now"
+                  except: [*test-files]
+                  id: domain-no-ambient-io
+                  message: "The domain reads no clock, environment, file or socket: they are passed into an op."
             children:
               "lib.rs": {}
               "{subdomain}/":
@@ -348,6 +353,17 @@ tree:
                   except: ["crates/modules/*/application/src/commands/**", *test-files]
                   id: base64-only-where-secrets-are-minted
                   message: "base64 encodes a secret a command mints."
+                - builtin: [std]
+                  symbols: *ambient-io
+                  except: [*test-files]
+                  id: application-no-ambient-io
+                  message: "A use case takes the clock, randomness and the environment from kernel ports."
+                # Not omni's: a crate that is not in the workspace is named as a package.
+                - external: [time]
+                  symbols: ["OffsetDateTime::now_*"]
+                  except: [*test-files]
+                  id: application-no-foreign-clock
+                  message: "The clock is a port of the kernel's, whichever crate reads it."
             children:
               "lib.rs": {}
               "commands/":
@@ -537,12 +553,22 @@ tree:
                 - match: "crates/platform-infra/**"
                   matchNot:
                     - "crates/platform-infra/src/database.rs"
-                    - "crates/platform-infra/src/database/**"
+                    - "crates/platform-infra/src/database/mod.rs"
                     - "crates/platform-infra/src/runtime.rs"
-                    - "crates/platform-infra/src/runtime/**"
+                    - "crates/platform-infra/src/runtime/mod.rs"
                   except: [*test-files]
                   id: infrastructure-platform-infra-helpers
-                  message: "Of platform-infra, infrastructure names only the persistence helpers and the HTTP client port."
+                  message: &helpers "Of platform-infra, infrastructure names only the persistence helpers and the HTTP client port."
+                - match: ["crates/platform-infra/src/database.rs", "crates/platform-infra/src/database/mod.rs"]
+                  symbolsNot: [criteria_to_where, ColumnMap, WhereFragment]
+                  except: [*test-files]
+                  id: infrastructure-platform-infra-helpers
+                  message: *helpers
+                - match: ["crates/platform-infra/src/runtime.rs", "crates/platform-infra/src/runtime/mod.rs"]
+                  symbolsNot: [HttpClient, HttpClientError]
+                  except: [*test-files]
+                  id: infrastructure-platform-infra-helpers
+                  message: *helpers
                 - match: [reqwest, http, hmac, subtle, sha2, base64, url, "vendor/reqwest/**"]
                   except: ["crates/modules/*/infrastructure/src/clients/**", *test-files]
                   id: sdks-only-in-clients
@@ -708,7 +734,12 @@ tree:
                             - "crates/modules/{module}/domain/src/*/errors.rs"
                           except: [*test-files]
                           id: interface-utils-are-leaves
-                          message: "A util is a leaf: it names ids and errors, and nothing that does work."
+                          message: &leaf "A util is a leaf: it names ids and errors, and nothing that does work."
+                        - match: ["crates/platform-infra/src/auth.rs", "crates/platform-infra/src/auth/mod.rs"]
+                          symbols: [Authenticator]
+                          except: [*test-files]
+                          id: interface-utils-are-leaves
+                          message: *leaf
                   "*_util_test.rs": {}
                   "login/ | logout/":
                     message: "[interface-endpoint] An endpoint is endpoint.rs and its integration test (a unit token for login and logout)."

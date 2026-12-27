@@ -1,13 +1,14 @@
 //! The `exports` family, compiled. Evaluation over import edges is #166's.
 
-use std::collections::BTreeSet;
-
 use crate::kernel::errors::PatternInvalid;
 use crate::kernel::facts::{Binding, BindingKind};
 use crate::kernel::js_regex::JsRegex;
+use crate::modules::manifest::domain::filters::Filters;
+use crate::modules::manifest::domain::glob::{CaptureIndex, anchored, referring_source};
 use crate::modules::manifest::domain::rules::{ExportProbe, ExportRule};
 use crate::modules::policy::domain::patterns::{
-    Captures, Pattern, compile_filled, compile_patterns, first_from_match, target_allowed,
+    Captures, Pattern, any_matches, compile_filled, compile_pattern, compile_patterns,
+    first_from_match, target_allowed,
 };
 use crate::ports::{ExportFix, FactExtractor};
 
@@ -19,10 +20,32 @@ pub struct CompiledExportRule {
     pub from_not: Vec<Pattern>,
     pub to: Vec<Pattern>,
     pub to_not: Vec<Pattern>,
-    pub symbols: Option<BTreeSet<String>>,
+    pub symbols: Option<Vec<JsRegex>>,
     pub kinds: Vec<BindingKind>,
     pub fix: Option<ExportFix>,
     pub probe: ExportProbe,
+}
+
+/// Each symbol as a pattern: a glob over one name, but for `*` alone, which is the name that a
+/// namespace import has.
+fn compile_symbols(rule_name: &str, symbols: &[String]) -> Result<Vec<JsRegex>, PatternInvalid> {
+    let source = |one: &String| {
+        if one == "*" {
+            return Ok(anchored(r"\*"));
+        }
+        referring_source(one, &CaptureIndex::new(), Filters::default())
+            .map(|source| anchored(&source))
+            .map_err(|error| PatternInvalid {
+                rule_name: rule_name.to_owned(),
+                field: "symbols".to_owned(),
+                pattern: one.clone(),
+                detail: error.to_string(),
+            })
+    };
+    symbols
+        .iter()
+        .map(|one| compile_pattern(rule_name, "symbols", &source(one)?))
+        .collect()
 }
 
 pub fn compile_export_rule(rule: &ExportRule) -> Result<CompiledExportRule, PatternInvalid> {
@@ -38,7 +61,8 @@ pub fn compile_export_rule(rule: &ExportRule) -> Result<CompiledExportRule, Patt
         symbols: rule
             .symbols
             .as_ref()
-            .map(|list| list.iter().cloned().collect()),
+            .map(|list| compile_symbols(&rule.name, list))
+            .transpose()?,
         kinds: rule
             .kinds
             .clone()
@@ -59,7 +83,7 @@ pub fn covers(rule: &CompiledExportRule, binding: &Binding) -> bool {
         && rule
             .symbols
             .as_ref()
-            .is_none_or(|symbols| symbols.contains(&binding.symbol))
+            .is_none_or(|symbols| any_matches(symbols, &binding.symbol))
 }
 
 pub fn export_rules_failing_their_probe<'r>(
@@ -83,6 +107,8 @@ pub fn export_rules_failing_their_probe<'r>(
                         symbol: rule.probe.symbol.clone(),
                         kind: rule.probe.kind.unwrap_or(BindingKind::Named),
                         local: None,
+                        path: None,
+                        glob: false,
                     },
                 ),
                 Some(source) => {

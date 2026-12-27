@@ -258,6 +258,7 @@ const VOCABULARY: Vocabulary = Vocabulary {
     ],
     keywords: &[("unsafe", UNSAFE), ("async", ASYNC)],
     items: items::ITEMS,
+    paths: true,
 };
 
 impl RustLanguage<'_> {

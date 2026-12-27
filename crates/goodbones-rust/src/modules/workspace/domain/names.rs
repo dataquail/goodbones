@@ -4,6 +4,7 @@
 
 use std::collections::HashSet;
 
+use crate::modules::workspace::domain::std_modules::is_std_module;
 use crate::modules::workspace::domain::workspace_index::{
     CrateId, CrateRef, ModKind, ModNode, ModTree, TargetKind, WorkspaceIndex,
 };
@@ -52,6 +53,8 @@ enum Spot {
     Name(Module, String),
     /// A foreign crate itself.
     Crate,
+    /// A module of a crate the compiler ships.
+    Shipped,
     Unknown,
 }
 
@@ -120,6 +123,7 @@ impl<'i> Search<'i> {
                 }
             }
             CrateRef::Foreign(_) | CrateRef::Builtin(_) if path.is_empty() => vec![Spot::Crate],
+            CrateRef::Builtin(name) if is_std_module(name, path) => vec![Spot::Shipped],
             CrateRef::Foreign(_) | CrateRef::Builtin(_) => vec![Spot::Unknown],
         }
     }
@@ -323,7 +327,7 @@ impl<'i> Search<'i> {
         match spot {
             Spot::Crate => NameKind::Crate,
             Spot::Module(at) if at.node == 0 && at.krate != viewer.krate => NameKind::Crate,
-            Spot::Module(_) => NameKind::Type,
+            Spot::Module(_) | Spot::Shipped => NameKind::Type,
             Spot::Unknown => NameKind::Unknown,
             Spot::Name(at, name) => self.in_module(at, &name, viewer, steps, followed),
         }
@@ -417,7 +421,7 @@ impl<'i> Search<'i> {
     ) -> NameKind {
         match spot {
             Spot::Module(module) => self.in_module(module, name, viewer, steps, followed),
-            Spot::Crate | Spot::Unknown => NameKind::Unknown,
+            Spot::Crate | Spot::Shipped | Spot::Unknown => NameKind::Unknown,
             Spot::Name(at, of) => {
                 let Some(node) = self.node(at) else {
                     return NameKind::Unknown;

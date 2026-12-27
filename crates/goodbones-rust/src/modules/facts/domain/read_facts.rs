@@ -63,7 +63,10 @@ pub struct ReadFacts {
 /// The facts with the positions stripped: one entry per specifier, in the order first written,
 /// carrying every binding pulled across it in source order. Limits are ordered by position.
 pub fn source_facts_of(read: &ReadFacts) -> SourceFacts {
-    let mut facts = SourceFacts::default();
+    let mut facts = SourceFacts {
+        reads_paths: true,
+        ..SourceFacts::default()
+    };
     for edge in &read.edges {
         facts.add_edge(&edge.specifier, edge.binding.clone());
     }

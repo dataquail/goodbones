@@ -11,7 +11,8 @@ use crate::kernel::js_regex::{JsRegex, JsRegexError};
 use crate::kernel::js_text::is_js_whitespace;
 use crate::kernel::manifest_path::{ManifestPath, Segment};
 use crate::kernel::value::Object;
-use crate::modules::manifest::domain::entry_files::{EntryNode, agreed};
+use crate::modules::manifest::domain::denials::{DenyingPlace, lower_denials};
+use crate::modules::manifest::domain::entry_files::{EntryNode, agreed, stray_brace};
 use crate::modules::manifest::domain::expand::{Substitution, fragment_of};
 use crate::modules::manifest::domain::filters::{Filters, filter_refusals};
 pub use crate::modules::manifest::domain::glob::expand_aliases;
@@ -38,6 +39,7 @@ use crate::modules::manifest::domain::rules::{
     LoweredRules, MemberProbe, MemberRule, PathProbe, PatternList, StatedId, StructureConfig,
     StructureFolder, StructureNaming, StructureRoot, SurfaceProbe, SurfaceRule, SurfaceSite, named,
 };
+use crate::modules::manifest::domain::symbols::is_about_paths;
 use crate::ports::ResolveScope;
 
 /// The marker an open folder's allowlist carries: it admits any name.
@@ -131,8 +133,24 @@ fn probe_symbol_of_kind(kind: BindingKind, symbols: Option<&Vec<String>>) -> Opt
     match kind {
         BindingKind::Namespace => Some("*".to_owned()),
         BindingKind::Default => Some("default".to_owned()),
-        BindingKind::Named => symbols.and_then(|list| list.first().cloned()),
+        BindingKind::Named => symbols
+            .and_then(|list| list.first())
+            .map(|one| one.replace('*', "zzprobe")),
     }
+}
+
+/// Why a rule of `exports` cannot name such a symbol.
+fn export_symbol_refused(symbol: &str, filters: Filters<'_>) -> Option<String> {
+    if is_about_paths(symbol) {
+        return Some(format!(
+            "names \"{symbol}\", and `exports` judges the first name of a path alone, with no `::` and no `\\*`. Write that name, or say the path in the `symbols` of an `imports.deny`."
+        ));
+    }
+    stray_brace(symbol, filters).or_else(|| {
+        (!captures_in(symbol).is_empty()).then(|| {
+            format!("writes \"{symbol}\", and `exports` is beside the tree, where no path declares a capture.")
+        })
+    })
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -660,19 +678,8 @@ struct Frame {
     naming: Option<NamingRule>,
 }
 
-struct Denial {
-    id: Option<String>,
-    match_: String,
-    match_not: Vec<String>,
-    except: Vec<String>,
-    message: String,
-    /// The target, as a glob that the probe is made of.
-    glob: String,
-}
-
 struct Merged {
     allowances: Vec<Allowance>,
-    deny: Vec<Denial>,
     imports_message: String,
 }
 
@@ -822,6 +829,14 @@ impl<'m> Lowering<'m> {
         exports: impl Iterator<Item = &'r ExportRestriction>,
     ) -> Result<(), Thrown> {
         for rule in exports {
+            let mut symbols = rule.symbols.iter().flatten();
+            if let Some(refusal) = symbols.find_map(|one| export_symbol_refused(one, self.filters))
+            {
+                self.rules
+                    .refusals
+                    .push(format!("exports rule \"{}\" {refusal}", rule.name));
+                continue;
+            }
             let kind = rule
                 .kinds
                 .as_ref()
@@ -1059,7 +1074,6 @@ impl<'m> Lowering<'m> {
         let Some(spec) = spec else {
             return Ok(Merged {
                 allowances: frame.allowances.clone(),
-                deny: Vec::new(),
                 imports_message: frame.imports_message.clone(),
             });
         };
@@ -1089,22 +1103,6 @@ impl<'m> Lowering<'m> {
                 fragment: provenance("external"),
             });
         }
-        let mut deny = Vec::new();
-        for entry in spec.deny.iter().flatten() {
-            for glob in entry.match_.list() {
-                deny.push(Denial {
-                    id: entry.id.clone(),
-                    match_: compile_allow(&glob)?,
-                    match_not: globs_of(entry.match_not.as_ref())
-                        .iter()
-                        .map(|one| compile_allow(one))
-                        .collect::<Result<_, _>>()?,
-                    except: self.except(entry.except.as_ref(), captures)?,
-                    message: entry.message.clone(),
-                    glob: expand_aliases(&glob, self.aliases),
-                });
-            }
-        }
         let dropping = spec.reset == Some(true) || spec.unrestricted == Some(true);
         let allowances = if dropping {
             own
@@ -1115,7 +1113,6 @@ impl<'m> Lowering<'m> {
         };
         Ok(Merged {
             allowances,
-            deny,
             imports_message: spec
                 .message
                 .clone()
@@ -1369,14 +1366,13 @@ impl<'m> Lowering<'m> {
             captures: compiled_captures.clone(),
             next_group,
             allowances: merged.allowances.clone(),
-            imports_message: merged.imports_message.clone(),
+            imports_message: merged.imports_message,
             naming: match &node.name {
                 None => parent.naming.clone(),
                 Some(NamingSpec::Off(_)) => None,
                 Some(NamingSpec::Rule(rule)) => Some(rule.clone()),
             },
         };
-        let own_denials = merged.deny;
 
         let is_folder = is_folder_key(key) || node.children.is_some();
         if is_folder {
@@ -1612,7 +1608,6 @@ impl<'m> Lowering<'m> {
         } else {
             probe_path_of(&joined_glob, "")
         };
-        let at_probe = ProbeValues::read(&scope, &compiled_captures, &scope_probe, self.filters);
         let own_folder = if is_folder {
             probe_path_of(&joined_glob, "")
         } else {
@@ -1705,41 +1700,57 @@ impl<'m> Lowering<'m> {
                 probe: ImportProbe {
                     from: scope_probe.clone(),
                     to: ImportProbeTarget::Local(self.probe_outside("nowhere", &own_folder)),
+                    symbol: None,
                 },
                 from: PatternList::One(scope.clone()),
                 from_not: non_empty(step_aside),
                 to: None,
                 to_not: Some(many(allow)),
+                external: None,
+                builtin: None,
+                symbols: None,
+                symbol_globs: Vec::new(),
+                symbols_not: None,
+                symbols_written: Vec::new(),
                 externals: (!externals.is_empty()).then_some(externals),
                 allowances: Some(frame.allowances.clone()),
                 dependency_kind: None,
             });
         }
 
-        for (index, denial) in own_denials.into_iter().enumerate() {
-            let (stated, place) = named(denial.id.as_ref(), format!("{name}/deny-{index}"));
-            self.rules.imports.push(ImportRule {
-                name: stated,
-                place,
-                node: Some(name.to_owned()),
-                message: denial.message,
-                probe: ImportProbe {
-                    from: scope_probe.clone(),
-                    to: ImportProbeTarget::Local(probe_path_of(&at_probe.fill(&denial.glob), "")),
-                },
-                from: PatternList::One(if is_folder {
-                    prefixed(&format!("{path_source}/"))
-                } else {
-                    self_pattern.clone()
-                }),
-                from_not: non_empty(denial.except),
-                to: Some(PatternList::One(denial.match_)),
-                to_not: non_empty(denial.match_not),
-                externals: None,
-                allowances: None,
-                dependency_kind: None,
-            });
-        }
+        let filters = self.filters;
+        let endings = self.read_endings();
+        let entries = EntryNode {
+            is_folder,
+            globs: alternatives
+                .iter()
+                .map(|one| joined(&parent.path_glob, one))
+                .collect(),
+            source: &path_source,
+            captures: &compiled_captures,
+            next_group,
+            aliases: self.aliases,
+            filters,
+            endings: &endings,
+            probe: &scope_probe,
+        };
+
+        let denied = node.imports.as_ref().and_then(|one| one.deny.as_deref());
+        let denied = lower_denials(
+            denied.unwrap_or_default(),
+            &DenyingPlace {
+                name,
+                node: Some(name),
+                scope: &PatternList::One(scope.clone()),
+                probe: &scope_probe,
+                captures: &compiled_captures,
+                aliases: self.aliases,
+                filters,
+                files: Some(&entries),
+            },
+        )?;
+        self.rules.imports.extend(denied.rules);
+        self.rules.refusals.extend(denied.refusals);
 
         if let Some(imported_by) = &node.imported_by {
             for allowed in imported_by.allow.list() {
@@ -1783,6 +1794,7 @@ impl<'m> Lowering<'m> {
                 probe: ImportProbe {
                     from: self.probe_outside("outsider", &own_folder),
                     to: ImportProbeTarget::Local(scope_probe.clone()),
+                    symbol: None,
                 },
                 from: PatternList::One(EVERY_FILE.to_owned()),
                 from_not: Some(many(from_not)),
@@ -1792,28 +1804,17 @@ impl<'m> Lowering<'m> {
                     self_pattern
                 })),
                 to_not: non_empty(exempt),
+                external: None,
+                builtin: None,
+                symbols: None,
+                symbol_globs: Vec::new(),
+                symbols_not: None,
+                symbols_written: Vec::new(),
                 externals: None,
                 allowances: None,
                 dependency_kind: None,
             });
         }
-
-        let filters = self.filters;
-        let endings = self.read_endings();
-        let entries = EntryNode {
-            is_folder,
-            globs: alternatives
-                .iter()
-                .map(|one| joined(&parent.path_glob, one))
-                .collect(),
-            source: &path_source,
-            captures: &compiled_captures,
-            next_group,
-            aliases: self.aliases,
-            filters,
-            endings: &endings,
-            probe: &scope_probe,
-        };
 
         for (index, spec) in node.members.iter().flatten().enumerate() {
             let rule_name = format!("{name}/members-{index}");
@@ -2340,39 +2341,21 @@ pub fn lower_manifest(
         &["deny".into()],
     ));
 
-    let repo_deny = ImportsSpec {
-        unrestricted: Some(true),
-        deny: Some(manifest.deny.clone().unwrap_or_default()),
-        ..ImportsSpec::default()
-    };
-    let merged = lowering.merge_imports(
-        &empty_frame,
-        Some(&repo_deny),
-        &CaptureIndex::new(),
-        "repo",
-        &|_| None,
-    )?;
-    for (index, denial) in merged.deny.into_iter().enumerate() {
-        let from = lowering.probe_outside("anywhere", "packages/zzprobe");
-        let (name, place) = named(denial.id.as_ref(), format!("repo/deny-{index}"));
-        lowering.rules.imports.push(ImportRule {
-            name,
-            place,
+    let denied = lower_denials(
+        manifest.deny.as_deref().unwrap_or_default(),
+        &DenyingPlace {
+            name: "repo",
             node: None,
-            message: denial.message,
-            probe: ImportProbe {
-                from,
-                to: ImportProbeTarget::Local(probe_path_of(&denial.glob, "")),
-            },
-            from: PatternList::One(EVERY_FILE.to_owned()),
-            from_not: non_empty(denial.except),
-            to: Some(PatternList::One(denial.match_)),
-            to_not: non_empty(denial.match_not),
-            externals: None,
-            allowances: None,
-            dependency_kind: None,
-        });
-    }
+            scope: &PatternList::One(EVERY_FILE.to_owned()),
+            probe: &lowering.probe_outside("anywhere", "packages/zzprobe"),
+            captures: &CaptureIndex::new(),
+            aliases,
+            filters: lowering.filters,
+            files: None,
+        },
+    )?;
+    lowering.rules.imports.extend(denied.rules);
+    lowering.rules.refusals.extend(denied.refusals);
 
     for (key, node) in &manifest.tree {
         if (is_folder_key(key) || node.children.is_some()) && !node.is_open() {

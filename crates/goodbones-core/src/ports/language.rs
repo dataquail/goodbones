@@ -48,6 +48,9 @@ pub struct Vocabulary {
     /// Each kind of top-level item, and the visibilities one may have: none for one that has no
     /// visibility at all.
     pub items: &'static [(ItemKind, &'static [ItemVisibility])],
+    /// Whether an import names a path below its target, `time::SystemTime::now`, and each use of one
+    /// is read, or one name at the most.
+    pub paths: bool,
 }
 
 impl Default for Vocabulary {
@@ -56,6 +59,7 @@ impl Default for Vocabulary {
             subjects: &[(MemberSubject::Members, &[]), (MemberSubject::Calls, &[])],
             keywords: &[],
             items: &[],
+            paths: false,
         }
     }
 }

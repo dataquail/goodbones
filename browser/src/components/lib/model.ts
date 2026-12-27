@@ -38,6 +38,18 @@ export type AtlasAllowance = {
   readonly used: boolean;
 };
 
+// An entry of `imports.deny`: its targets by one of the first three, and the
+// names it judges of what is imported from there.
+export type AtlasDenial = {
+  readonly match: ReadonlyArray<string>;
+  readonly external?: ReadonlyArray<string>;
+  readonly builtin?: ReadonlyArray<string>;
+  readonly symbols?: ReadonlyArray<string>;
+  readonly symbolsNot?: ReadonlyArray<string>;
+  readonly files?: ReadonlyArray<string>;
+  readonly message: string;
+};
+
 export type AtlasNode = {
   // The slug rule names carry (`core/src/core`): the join key between a node
   // and every compiled rule lowered from it.
@@ -57,10 +69,7 @@ export type AtlasNode = {
     readonly reset: boolean;
     readonly unrestricted: boolean;
     readonly allowances: ReadonlyArray<AtlasAllowance>;
-    readonly deny: ReadonlyArray<{
-      readonly match: ReadonlyArray<string>;
-      readonly message: string;
-    }>;
+    readonly deny: ReadonlyArray<AtlasDenial>;
   } | null;
   readonly importedBy: {
     readonly message: string;

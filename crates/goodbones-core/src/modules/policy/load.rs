@@ -21,7 +21,10 @@ use crate::modules::manifest::domain::manifest::{
     ClaimedNode, DecodeOptions, Describe, Manifest, ManifestExtension, ResolveScopeSpec,
     UninstalledExtension, decode_manifest, describe_issue,
 };
-use crate::modules::manifest::domain::rules::{Adoption, LoweredRules, PatternList, StatedId};
+use crate::modules::manifest::domain::rules::{
+    Adoption, ImportRule, LoweredRules, PatternList, StatedId,
+};
+use crate::modules::manifest::domain::symbols::is_about_paths;
 use crate::modules::policy::domain::check::ReportPolicy;
 use crate::modules::policy::domain::coverage::CoverageInputs;
 use crate::modules::policy::domain::evaluate::file::PerFileRules;
@@ -50,7 +53,7 @@ use crate::modules::policy::domain::unread::{
 };
 pub use crate::modules::policy::domain::vocabulary::{KindRefusal, kind_refusal_sentence};
 use crate::modules::policy::domain::vocabulary::{
-    keywords_refused, member_words_refused, surface_words_refused,
+    keywords_refused, member_words_refused, surface_words_refused, symbol_paths_refused,
 };
 use crate::ports::{
     Extraction, FactExtractor, FileSystem, Language, ModuleReader, ModuleResolver, ResolveScope,
@@ -224,6 +227,12 @@ impl ModuleResolver for RoutingResolver {
             .ok_or_else(|| "no resolve scope of the manifest covers the importing file".to_owned())?
             .resolver
             .stated_target(from_file, stated)
+    }
+
+    fn misnamed(&self, from_file: &str, named: StatedTarget<'_>) -> Option<String> {
+        self.scope_for(from_file)?
+            .resolver
+            .misnamed(from_file, named)
     }
 
     /// Every pack's, sorted. A source that the scopes leave out, or give to another pack, is not
@@ -580,6 +589,14 @@ impl<'a> LoadedPolicy<'a> {
                 .filter(|file| first_from_match(from, from_not, file).is_some())
                 .collect()
         };
+        for (rule, compiled) in self.lowered.imports.iter().zip(&self.import_rules) {
+            if !rule.symbols_written.iter().any(|one| is_about_paths(one)) {
+                continue;
+            }
+            for file in selected(&compiled.from, &compiled.from_not) {
+                refusals.extend(import_kind_refusals(&capabilities, rule, file));
+            }
+        }
         for (rule, compiled) in self.lowered.exports.iter().zip(&self.export_rules) {
             for file in selected(&compiled.from, &compiled.from_not) {
                 refusals.extend(export_kind_refusals(&capabilities, rule, file));
@@ -604,6 +621,16 @@ impl<'a> LoadedPolicy<'a> {
         }
         unique
     }
+}
+
+fn import_kind_refusals(
+    capabilities: &Capabilities<'_, '_>,
+    rule: &ImportRule,
+    path: &str,
+) -> Vec<KindRefusal> {
+    capabilities
+        .language_of(path)
+        .map_or_default(|language| symbol_paths_refused(language, rule))
 }
 
 fn export_kind_refusals(
@@ -762,6 +789,9 @@ fn core_kind_refusals(
     rules: &LoweredRules,
 ) -> Vec<KindRefusal> {
     let mut kind_refusals = Vec::new();
+    for rule in &rules.imports {
+        kind_refusals.extend(import_kind_refusals(capabilities, rule, &rule.probe.from));
+    }
     for rule in &rules.exports {
         kind_refusals.extend(export_kind_refusals(capabilities, rule, &rule.probe.from));
     }
@@ -940,6 +970,36 @@ fn resolver_of(
         });
     }
     Ok(RoutingResolver { resolvers })
+}
+
+/// The rules about a package or a builtin that no import can have for its target, by its spelling:
+/// each would pass whatever the files import.
+fn targets_named(
+    config_path: &str,
+    rules: &[ImportRule],
+    resolver: &dyn ModuleResolver,
+) -> Result<(), LoadError> {
+    let why = |rule: &ImportRule| {
+        let named = match (&rule.external, &rule.builtin) {
+            (Some(package), _) => StatedTarget::External {
+                package,
+                path: None,
+            },
+            (None, Some(name)) => StatedTarget::Builtin(name),
+            (None, None) => return None,
+        };
+        let detail = resolver.misnamed(&rule.probe.from, named)?;
+        let place = rule.place.as_ref().unwrap_or(&rule.name);
+        Some(format!(
+            "imports rule \"{place}\" is about a target that no import has: {detail}"
+        ))
+    };
+    let refusals: Vec<String> = rules.iter().filter_map(why).collect();
+    if refusals.is_empty() {
+        Ok(())
+    } else {
+        Err(refused(config_path, refusals.join("\n")))
+    }
 }
 
 /// `resolve.ignoreUnresolved`, compiled.
@@ -1130,6 +1190,7 @@ pub fn load_policy<'a>(input: &LoadPolicyInput<'_, 'a>) -> Result<LoadedPolicy<'
     every_probe_reported(config_path, input.repo_root, &vacuous, &routes)?;
 
     let resolver = resolver_of(config_path, input.repo_root, &routes)?;
+    targets_named(config_path, &rules.imports, &resolver)?;
     let ignore_unresolved = ignore_unresolved_of(&config)?;
 
     Ok(LoadedPolicy {

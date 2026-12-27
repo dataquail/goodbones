@@ -135,6 +135,7 @@ children:
                       message: "It judges by a loaded policy."
                       allow:
                         - "@core/modules/manifest/domain/lower.rs"
+                        - "@core/modules/manifest/domain/symbols.rs"
                         - "@core/modules/policy/load.rs"
                   "prepare_plants.rs":
                     surface: [{ use: one-use-case }]

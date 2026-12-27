@@ -61,6 +61,8 @@ pub struct GlobOptions {
     pub back_reference: BackReference,
     /// `**/` may be no folder at all, rather than one at the least.
     pub no_folder: bool,
+    /// The one character that `?` stands for, and `*` for any number of: of a name in a path.
+    pub any: &'static str,
 }
 
 impl GlobOptions {
@@ -71,6 +73,7 @@ impl GlobOptions {
             capturing: false,
             back_reference: BackReference::Filled,
             no_folder: false,
+            any: "[^/]",
         }
     }
 
@@ -81,6 +84,7 @@ impl GlobOptions {
             capturing: false,
             back_reference: BackReference::Filled,
             no_folder: false,
+            any: "[^/]",
         }
     }
 
@@ -387,6 +391,20 @@ pub fn referring_source(
     Ok(compile_glob(glob, captures, options, Some(filters))?.source)
 }
 
+/// A glob over a name that is no path, whose wildcards stand for what `any` matches.
+pub fn name_source(
+    glob: &str,
+    any: &'static str,
+    captures: &CaptureIndex,
+    filters: Filters<'_>,
+) -> Result<String, GlobError> {
+    let options = GlobOptions {
+        any,
+        ..GlobOptions::referring(1)
+    };
+    Ok(compile_glob(glob, captures, options, Some(filters))?.source)
+}
+
 /// Compiles one glob that takes no filter to a JavaScript regex source. A `{name}` the glob refers
 /// to that no ancestor declared is a sentence the TypeScript engine throws.
 pub fn glob_to_regex_source(
@@ -424,11 +442,16 @@ fn compile_glob(
             Token::DoubleStar => out.push_str(".*"),
             Token::Star if options.capturing => {
                 wildcards.push(group);
-                out.push_str("([^/]*)");
+                out.push('(');
+                out.push_str(options.any);
+                out.push_str("*)");
                 group += 1;
             }
-            Token::Star => out.push_str("[^/]*"),
-            Token::Question => out.push_str("[^/]"),
+            Token::Star => {
+                out.push_str(options.any);
+                out.push('*');
+            }
+            Token::Question => out.push_str(options.any),
             Token::Class(class) => out.push_str(&class),
             Token::Capture(_, Some(_)) if options.declaring => {
                 return Err(GlobError(no_filter_here(glob)));

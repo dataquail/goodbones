@@ -64,9 +64,11 @@ impl CompiledListing {
         !self.captures.is_empty()
     }
 
-    /// Whether the ending of the file does.
-    pub fn ends_in_a_capture(&self) -> bool {
-        self.file.ends_with('}')
+    /// Whether the ending of the file does, or a part of it. A value may hold a dot, so the ending is
+    /// known only where one is written after the last capture, or that is a folder's.
+    pub fn ends_by_a_capture(&self) -> bool {
+        let after = self.file.rsplit_once('}').map(|(_, after)| after);
+        after.is_some_and(|after| !after.contains(['.', '/']))
     }
 
     /// Whether a site of that file is of the list. A type without a name is none.

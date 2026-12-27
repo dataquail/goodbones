@@ -1992,6 +1992,25 @@ fn a_list_outside_the_walk_is_followed_on_the_disk_and_as_it_is_typed() {
         assert!(client.at(&root, file)[0].message.contains("does not parse"));
         assert_eq!(client.published(), expected(&root, &roots));
 
+        // Nor is what it last listed kept where it is opened again before anything asks for it.
+        opened(client, &uri, "my_group! { A }\n");
+        client.sync();
+        opened(client, &uri, "my_group! { A\n");
+        client.sync();
+        assert!(client.at(&root, file).is_empty());
+        client.notify(
+            "textDocument/didClose",
+            json!({ "textDocument": { "uri": uri } }),
+        );
+        opened(client, &uri, "my_group! { A\n");
+        client.sync();
+        assert!(client.at(&root, file)[0].message.contains("does not parse"));
+        client.notify(
+            "textDocument/didClose",
+            json!({ "textDocument": { "uri": uri } }),
+        );
+        client.sync();
+
         std::fs::remove_file(root.join(list)).unwrap();
         watched(client, &root, list, FileChangeType::DELETED);
         client.sync();

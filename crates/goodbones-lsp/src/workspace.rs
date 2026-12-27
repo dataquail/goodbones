@@ -587,6 +587,10 @@ impl<'a> Workspace<'a> {
         self.open.remove(relative);
         self.last_texts.remove(relative);
         self.composition.overlay.close(relative);
+        // The facts that were kept for it go too, whether anything reads it before it is opened again.
+        self.read_beyond
+            .get_mut()
+            .remove(&(relative.to_owned(), Beyond::Typed));
         self.touched(relative);
     }
 

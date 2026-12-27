@@ -1,0 +1,6 @@
+{
+  "files": [
+    "architecture.yaml"
+  ],
+  "error": "architecture.yaml: members rule \"src/members-0\" states \"a/[/b]new/**\" in `match`, which has a `/`, as a pattern of paths does: what this is about goes by a name, and none has one. Write `[/b]new`."
+}

@@ -2,11 +2,11 @@
 //! path, and the arguments of `matches!`.
 
 use goodbones_core::kernel::facts::SiteKind;
-use proc_macro2::{Delimiter, Span, TokenStream, TokenTree};
+use proc_macro2::{Delimiter, LineColumn, Span, TokenStream, TokenTree};
 use syn::parse::{Parse, ParseStream};
 use syn::{Expr, Meta, Pat, Token};
 
-use crate::syntax::{Predicate, arguments, name_of, needs_test, never_holds, tokens_of};
+use crate::syntax::{Again, Predicate, arguments, name_of, needs_test, never_holds};
 
 /// Where each `unsafe` stands among tokens. `r#unsafe` is a name.
 pub(crate) fn unsafe_among(tokens: &TokenStream, out: &mut Vec<Span>) {
@@ -82,7 +82,7 @@ pub(crate) struct Applies {
     /// The attribute, and each that it applies: a `cfg_attr` some, and `unsafe(…)` the one in it.
     pub attributes: Vec<Applying>,
     /// Each `unsafe` in it, and whether it is there under test alone.
-    pub unsafes: Vec<(Span, bool)>,
+    pub unsafes: Vec<(LineColumn, bool)>,
     /// Some of it is no attribute that can be read.
     pub unread: bool,
 }
@@ -107,7 +107,8 @@ impl Applies {
             test,
         });
         let own = path.segments.iter().filter(|one| one.ident == "unsafe");
-        self.unsafes.extend(own.map(|one| (one.ident.span(), test)));
+        self.unsafes
+            .extend(own.map(|one| (one.ident.span().start(), test)));
         match meta {
             Meta::Path(_) => {}
             Meta::List(list) if path.is_ident("cfg_attr") => {
@@ -147,10 +148,16 @@ impl Applies {
                 if let Expr::Lit(_) = &named.value {
                     return;
                 }
-                match tokens_of(syn::spanned::Spanned::span(&named.value)) {
-                    Some(value) => self.unsafes_among(&value, test),
-                    None => self.unread = true,
-                }
+                let Some(value) = Again::of(syn::spanned::Spanned::span(&named.value)) else {
+                    self.unread = true;
+                    return;
+                };
+                let mut found = Vec::new();
+                unsafe_among(&value.tokens, &mut found);
+                let found = found
+                    .into_iter()
+                    .map(|one| (value.in_the_file(one.start()), test));
+                self.unsafes.extend(found);
             }
         }
     }
@@ -172,7 +179,7 @@ impl Applies {
         let mut found = Vec::new();
         unsafe_among(tokens, &mut found);
         self.unsafes
-            .extend(found.into_iter().map(|one| (one, test)));
+            .extend(found.into_iter().map(|one| (one.start(), test)));
     }
 }
 
@@ -323,8 +330,8 @@ mod tests {
         let mut found = Vec::new();
         for item in &file.items {
             for attr in crate::syntax::item_attrs(item).iter() {
-                for (span, _) in Applies::of(&attr.meta).unsafes {
-                    found.push((span.start().line, span.start().column));
+                for (start, _) in Applies::of(&attr.meta).unsafes {
+                    found.push((start.line, start.column));
                 }
             }
         }

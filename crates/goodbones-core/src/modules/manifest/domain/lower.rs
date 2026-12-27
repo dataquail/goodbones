@@ -25,11 +25,11 @@ use crate::modules::manifest::domain::kind_names::{
 };
 use crate::modules::manifest::domain::manifest::{
     ClaimedNode, ExportRestriction, Globs, GraphSpec, ImportsSpec, Manifest, ManifestNode,
-    MembersSpec, NamingRule, NamingSpec, RequiresSpec, SurfaceConvention,
+    MembersSpec, NamingRule, NamingSpec, RequiresSpec, SurfaceConvention, SurfaceSpec,
 };
 use crate::modules::manifest::domain::pattern::class_length;
 pub use crate::modules::manifest::domain::probe::probe_path_of;
-use crate::modules::manifest::domain::probe::{class_takes, no_predicate};
+use crate::modules::manifest::domain::probe::{class_takes, no_folder, no_predicate};
 use crate::modules::manifest::domain::probe::{path_selected, paths_selected};
 pub use crate::modules::manifest::domain::probe_names::convention_source;
 use crate::modules::manifest::domain::probe_names::{
@@ -1917,6 +1917,12 @@ impl<'m> Lowering<'m> {
                 )));
             }
             let mut speaks_of = kinds_of_items(&rule_name, spec)?;
+            if let Some(refusal) = speaks_of.as_ref().and_then(|_| names_no_item(spec)) {
+                self.rules
+                    .refusals
+                    .push(format!("surface rule \"{rule_name}\" {refusal}"));
+                continue;
+            }
             let about = match entries.scoped(&scope, spec.files.as_ref(), spec.except.as_ref())? {
                 Ok(about) => about,
                 Err(refusal) => {
@@ -2097,7 +2103,8 @@ fn may_be_in_a_path(one: char) -> bool {
     !['(', ')', '#', '=', '!'].contains(&one) && !one.is_whitespace()
 }
 
-/// A pattern of an entry about attributes or a `cfg` that none goes by, with the form to write.
+/// A pattern of an entry about words, or about names of some `kinds`, that none goes by, with the form
+/// to write. Without `kinds` a member may have any name: TypeScript has `"/users/{id}": User`.
 fn names_nothing(spec: &MembersSpec) -> Option<String> {
     let refused = match spec.subject {
         MemberSubject::Attributes => |glob: &str, has_probe| refused_as_a_path(glob, has_probe),
@@ -2108,23 +2115,48 @@ fn names_nothing(spec: &MembersSpec) -> Option<String> {
             })?;
             Some(format!(", {why}"))
         },
-        MemberSubject::Members | MemberSubject::Calls | MemberSubject::Keywords => return None,
+        MemberSubject::Members | MemberSubject::Calls if spec.kinds.is_none() => return None,
+        MemberSubject::Members | MemberSubject::Calls | MemberSubject::Keywords => {
+            |glob: &str, _| no_folder(glob, |_| true).map(|why| format!(", {why}"))
+        }
     };
     let stated = [
         ("match", &spec.match_),
         ("matchNot", &spec.match_not),
         ("allow", &spec.allow),
     ];
+    first_refused(stated, |glob| refused(glob, spec.probe.is_some()))
+}
+
+/// The same of an entry over items. An export may have any name: `export { a as "b/c" }`.
+fn names_no_item(spec: &SurfaceSpec) -> Option<String> {
+    let stated = [
+        ("match", &spec.match_),
+        ("matchNot", &spec.match_not),
+        ("allow", &spec.allow),
+    ];
+    first_refused(stated, |glob| {
+        no_folder(glob, |_| true).map(|why| format!(", {why}"))
+    })
+}
+
+fn first_refused(
+    stated: [(&str, &Option<Globs>); 3],
+    refused: impl Fn(&str) -> Option<String>,
+) -> Option<String> {
     stated.into_iter().find_map(|(field, globs)| {
         let globs = globs.iter().flat_map(Globs::list);
         globs.into_iter().find_map(|glob| {
-            let refusal = refused(&glob, spec.probe.is_some())?;
+            let refusal = refused(&glob)?;
             Some(format!("states \"{glob}\" in `{field}`{refusal}"))
         })
     })
 }
 
 fn refused_as_a_path(glob: &str, has_probe: bool) -> Option<String> {
+    if let Some(why) = no_folder(glob, |one| refused_as_a_path(one, true).is_none()) {
+        return Some(format!(", {why}"));
+    }
     let of_text = |one: &Token| match one {
         Token::Literal(one) => !may_be_in_a_path(*one),
         Token::Class(_)

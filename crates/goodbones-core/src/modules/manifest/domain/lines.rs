@@ -1,9 +1,9 @@
 //! A ceiling on the lines of the files of a node, lowered: each entry of `lines` as a rule of its own.
 
-use crate::modules::manifest::domain::entry_files::EntryNode;
+use crate::modules::manifest::domain::entry_files::{Doubt, EntryNode, unshown};
 use crate::modules::manifest::domain::glob::GlobError;
 use crate::modules::manifest::domain::manifest::{LinesSpec, ManifestNode};
-use crate::modules::manifest::domain::rules::{PathProbe, StructureLines, named};
+use crate::modules::manifest::domain::rules::{PathProbe, StructureLines, Unshown, named};
 
 /// A node that states `lines`, where the walk of the tree placed it.
 pub struct MeasuredNode<'n> {
@@ -17,6 +17,7 @@ pub struct MeasuredNode<'n> {
 pub struct LoweredLines {
     pub lines: Vec<StructureLines>,
     pub refusals: Vec<String>,
+    pub unshown: Vec<Unshown>,
 }
 
 pub fn lower_lines(node: &ManifestNode, at: &MeasuredNode<'_>) -> Result<LoweredLines, GlobError> {
@@ -24,7 +25,10 @@ pub fn lower_lines(node: &ManifestNode, at: &MeasuredNode<'_>) -> Result<Lowered
     for (index, entry) in node.lines.iter().flatten().enumerate() {
         let place = format!("{}/lines-{index}", at.name);
         match at.lower_entry(entry, &place)? {
-            Ok(rule) => out.lines.push(rule),
+            Ok((rule, doubts)) => {
+                out.lines.push(rule);
+                out.unshown.extend(unshown("lines", &place, doubts));
+            }
             Err(refusal) => out
                 .refusals
                 .push(format!("lines rule \"{place}\" {refusal}")),
@@ -38,7 +42,7 @@ impl MeasuredNode<'_> {
         &self,
         entry: &LinesSpec,
         place: &str,
-    ) -> Result<Result<StructureLines, String>, GlobError> {
+    ) -> Result<Result<(StructureLines, Vec<Doubt>), String>, GlobError> {
         // A file key may name a file that is never judged.
         if entry.files.is_none()
             && let Err(refusal) = self.files.select(None)?
@@ -54,7 +58,7 @@ impl MeasuredNode<'_> {
                 Err(refusal) => return Ok(Err(refusal)),
             };
         let (name, place) = named(entry.id.as_ref(), place.to_owned());
-        Ok(Ok(StructureLines {
+        let rule = StructureLines {
             name,
             place,
             node: self.name.to_owned(),
@@ -63,6 +67,7 @@ impl MeasuredNode<'_> {
             file: about.from,
             file_not: about.from_not,
             max: entry.ceiling(),
-        }))
+        };
+        Ok(Ok((rule, about.doubts)))
     }
 }

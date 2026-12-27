@@ -728,7 +728,9 @@ impl Capabilities<'_, '_> {
                 .filter(|file| first_from_match(from, from_not, file).is_some())
                 .cloned()
                 .collect();
-            if whose == RulesOf::Tree || paths.is_empty() {
+            // A sector that its `except` excuses is of no language that matters.
+            let is_about = || first_from_match(from, from_not, probe).is_some();
+            if whose == RulesOf::Tree || paths.is_empty() && is_about() {
                 paths.insert(0, probe.to_owned());
             }
             paths

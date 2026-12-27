@@ -4,7 +4,7 @@
 use indexmap::IndexMap;
 
 use crate::kernel::js_regex::JsRegex;
-use crate::modules::manifest::domain::entry_files::{EntryNode, agreed};
+use crate::modules::manifest::domain::entry_files::{Doubt, EntryNode, agreed, unshown};
 use crate::modules::manifest::domain::filters::Filters;
 use crate::modules::manifest::domain::glob::{
     CaptureIndex, GlobError, excepting, expand_aliases, referring_source, whole,
@@ -13,7 +13,7 @@ use crate::modules::manifest::domain::manifest::{Denial, Globs};
 use crate::modules::manifest::domain::probe::probe_path_of;
 use crate::modules::manifest::domain::probe_names::ProbeValues;
 use crate::modules::manifest::domain::rules::{
-    BringingGlobs, ImportProbe, ImportProbeTarget, ImportRule, PatternList, named,
+    BringingGlobs, ImportProbe, ImportProbeTarget, ImportRule, PatternList, Unshown, named,
 };
 use crate::modules::manifest::domain::symbols::{
     Naming, glob_bringing_source, symbol_selected, symbol_source,
@@ -39,7 +39,11 @@ pub struct DenyingPlace<'n> {
 pub struct LoweredDenials {
     pub rules: Vec<ImportRule>,
     pub refusals: Vec<String>,
+    pub unshown: Vec<Unshown>,
 }
+
+/// The rules of one entry, and what is not shown of its files.
+type Proved = (Vec<ImportRule>, Vec<Doubt>);
 
 /// The importers of one entry.
 struct Importers {
@@ -49,6 +53,7 @@ struct Importers {
     probe: String,
     /// A file of each glob of its `files`.
     probes: Vec<String>,
+    doubts: Vec<Doubt>,
 }
 
 /// A target an entry names.
@@ -84,6 +89,7 @@ impl DenyingPlace<'_> {
                 captures: about.captures,
                 probe: about.probe,
                 probes: about.probes,
+                doubts: about.doubts,
             }));
         }
         let except = entry.except.as_ref().map_or_default(Globs::list);
@@ -103,6 +109,7 @@ impl DenyingPlace<'_> {
             captures: vec![self.captures.clone()],
             probe: self.probe.to_owned(),
             probes: vec![self.probe.to_owned()],
+            doubts: Vec::new(),
         }))
     }
 
@@ -245,11 +252,7 @@ impl DenyingPlace<'_> {
     }
 
     /// The rules of one entry, the first of them the `at`th of the place.
-    fn entry(
-        &self,
-        entry: &Denial,
-        at: usize,
-    ) -> Result<Result<Vec<ImportRule>, String>, GlobError> {
+    fn entry(&self, entry: &Denial, at: usize) -> Result<Result<Proved, String>, GlobError> {
         let importers = match self.importers(entry)? {
             Ok(importers) => importers,
             Err(refusal) => return Ok(Err(refusal)),
@@ -306,7 +309,8 @@ impl DenyingPlace<'_> {
                 dependency_kind: None,
             }
         };
-        Ok(Ok(denied.into_iter().enumerate().map(rule).collect()))
+        let rules = denied.into_iter().enumerate().map(rule).collect();
+        Ok(Ok((rules, importers.doubts.clone())))
     }
 }
 
@@ -320,13 +324,15 @@ pub fn lower_denials(
         let targets = entry.match_.as_ref().map_or_default(Globs::list).len()
             + entry.external.as_ref().map_or(0, Vec::len)
             + entry.builtin.as_ref().map_or(0, Vec::len);
+        let name = format!("{}/deny-{at}", place.name);
         match place.entry(entry, at)? {
-            Ok(rules) => out.rules.extend(rules),
-            Err(refusal) => {
-                let name = format!("{}/deny-{at}", place.name);
-                out.refusals
-                    .push(format!("imports rule \"{name}\" {refusal}"));
+            Ok((rules, doubts)) => {
+                out.rules.extend(rules);
+                out.unshown.extend(unshown("imports", &name, doubts));
             }
+            Err(refusal) => out
+                .refusals
+                .push(format!("imports rule \"{name}\" {refusal}")),
         }
         at += targets;
     }

@@ -13,7 +13,7 @@ use crate::modules::manifest::domain::glob::{
 use crate::modules::manifest::domain::manifest::Globs;
 use crate::modules::manifest::domain::pattern::Pattern;
 use crate::modules::manifest::domain::probe::path_taken;
-use crate::modules::manifest::domain::rules::PatternList;
+use crate::modules::manifest::domain::rules::{PatternList, Unshown};
 
 /// A node that states entries, where the walk of the tree placed it.
 pub struct EntryNode<'n> {
@@ -29,6 +29,22 @@ pub struct EntryNode<'n> {
     pub endings: &'n [&'n str],
     /// A file of the node.
     pub probe: &'n str,
+}
+
+/// [`Unshown`], before the entry has a name.
+pub type Doubt = (Option<usize>, String);
+
+/// The doubts of a rule, said as a refusal of its `family` is.
+pub fn unshown<'d>(
+    family: &'d str,
+    rule: &'d str,
+    doubts: Vec<Doubt>,
+) -> impl Iterator<Item = Unshown> + 'd {
+    doubts.into_iter().map(move |(glob, why)| Unshown {
+        rule: rule.to_owned(),
+        glob,
+        sentence: format!("{family} rule \"{rule}\" {why}"),
+    })
 }
 
 /// The files an entry is about.
@@ -50,6 +66,7 @@ pub struct EntryScope {
     pub probe: String,
     /// A file of each glob of the entry.
     pub probes: Vec<String>,
+    pub doubts: Vec<Doubt>,
 }
 
 /// What a glob or a regex of the entry is by the captures of each pattern of its files, where that is
@@ -102,13 +119,10 @@ impl EntryNode<'_> {
                 Err(refusal) => return Ok(Err(refusal)),
             }
         }
-        let probes = if files.is_none() && from_not.is_empty() {
-            vec![self.probe.to_owned()]
+        let (probes, doubts) = if files.is_none() && from_not.is_empty() {
+            (vec![self.probe.to_owned()], Vec::new())
         } else {
-            match self.proved(&selected, &from_not)? {
-                Ok(probes) => probes,
-                Err(refusal) => return Ok(Err(refusal)),
-            }
+            self.proved(&selected, &from_not)?
         };
         let Some(probe) = probes.first().cloned() else {
             return Ok(Err("is about no file.".to_owned()));
@@ -124,15 +138,17 @@ impl EntryNode<'_> {
             captures: selected.captures,
             probe,
             probes,
+            doubts,
         }))
     }
 
-    /// A file of each glob of `files`, once every one is shown to select one that `except` leaves in.
+    /// A file of each glob of `files`, and the globs that are not shown to select one that `except`
+    /// leaves in: of those it is one that is left out.
     fn proved(
         &self,
         selected: &Selected,
         from_not: &[String],
-    ) -> Result<Result<Vec<String>, String>, GlobError> {
+    ) -> Result<(Vec<String>, Vec<Doubt>), GlobError> {
         let selecting = selected
             .sources
             .iter()
@@ -140,7 +156,8 @@ impl EntryNode<'_> {
             .collect::<Result<Vec<_>, _>>()?;
         let excepted = patterns(from_not)?;
         let mut probes = Vec::new();
-        for (glob, own) in selected.globs.iter().zip(&selecting) {
+        let mut doubts = Vec::new();
+        for (at, (glob, own)) in selected.globs.iter().zip(&selecting).enumerate() {
             let is_about = |file: &str| {
                 let read = selecting.iter().find_map(|one| one.exec(file));
                 own.test(file)
@@ -152,18 +169,24 @@ impl EntryNode<'_> {
             } else {
                 path_among(&self.probing(glob.as_deref()), &is_about)?
             };
-            let Some(found) = found else {
-                let files = glob.as_ref().map_or_else(
-                    || "its files".to_owned(),
-                    |one| format!("the files of \"{one}\""),
-                );
-                return Ok(Err(format!(
+            if let Some(found) = found {
+                probes.push(found);
+                continue;
+            }
+            let files = glob.as_ref().map_or_else(
+                || "its files".to_owned(),
+                |one| format!("the files of \"{one}\""),
+            );
+            doubts.push((
+                Some(at),
+                format!(
                     "could not be shown to report: among {files}, no name was found that `except` leaves in. Change `files` or `except`."
-                )));
-            };
-            probes.push(found);
+                ),
+            ));
+            let left_out = path_among(&self.probing(glob.as_deref()), &|file| own.test(file))?;
+            probes.push(left_out.unwrap_or_else(|| self.probe.to_owned()));
         }
-        Ok(Ok(probes))
+        Ok((probes, doubts))
     }
 
     /// The files of the entry, or why it may not say them so.

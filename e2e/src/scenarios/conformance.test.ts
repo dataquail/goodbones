@@ -144,7 +144,7 @@ describe("conformance", { concurrent: false }, () => {
       "vacant: 1 requires entry selects no file  > 0 ✗\n  src/requires-1\n",
     );
     expect(cli(repo, ["check", "src"]).stdout).toContain(
-      "vacant: 1 node or requires entry that selects no file, ceiling 0",
+      "vacant: 1 node, requires entry or graph pattern that selects no file, ceiling 0",
     );
     repo.writeManifest(policy(repo, ["src/**", "node:**"]));
   });

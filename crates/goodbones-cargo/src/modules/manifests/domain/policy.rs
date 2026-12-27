@@ -262,7 +262,13 @@ impl CfgRule {
     /// What the folder of a crate that the rule is about captures.
     pub fn select(&self, dir: &str) -> Option<Captures> {
         let captures = self.selector.select(dir)?;
-        let is_excepted = self.except.iter().any(|one| one.matches(&captures, dir));
+        // A pattern is also about a file that has the name with an extension, and `dir` is none:
+        // `crates/a` is about what is beneath it, and not about a crate in `crates/a.old`.
+        let beneath = format!("{dir}/");
+        let is_excepted = self
+            .except
+            .iter()
+            .any(|one| one.matches(&captures, dir) && one.matches(&captures, &beneath));
         (!is_excepted).then_some(captures)
     }
 }

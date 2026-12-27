@@ -9,10 +9,11 @@ use goodbones_core::kernel::ordering::compare_utf16;
 use goodbones_core::kernel::value::{Object, Value};
 use goodbones_core::modules::manifest::domain::filters::FilterTables;
 use goodbones_core::modules::manifest::domain::glob::{
-    CaptureIndex, GlobOptions, anchored, glob_to_regex_source, literal_glob, prefixed,
+    CaptureIndex, GlobOptions, anchored, expand_aliases_as_text, glob_to_regex_source,
+    literal_glob, prefixed,
 };
 use goodbones_core::modules::manifest::domain::lower::{
-    ProbeLanguage, Thrown, convention_source, expand_aliases, lower_manifest,
+    ProbeLanguage, Thrown, convention_source, lower_manifest,
 };
 use goodbones_core::modules::manifest::domain::manifest::{
     Manifest, ResolveConfig, decode_manifest_tree,
@@ -275,7 +276,7 @@ impl Lowering<'_, '_> {
 
     fn source(&self, glob: &str, aliased: bool) -> Result<String, Thrown> {
         let expanded = if aliased {
-            expand_aliases(glob, self.context.aliases)
+            expand_aliases_as_text(glob, self.context.aliases)
         } else {
             glob.to_owned()
         };

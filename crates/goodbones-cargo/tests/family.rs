@@ -1268,3 +1268,27 @@ fn a_cfg_entry_that_can_never_report_is_refused() {
     }
     assert!(refusal(TARGETS).contains("brace that is no {capture}"));
 }
+
+#[test]
+fn an_except_is_about_folders_of_crates() {
+    let dirs = ["crates/a", "crates/a/b", "crates/a.old", "crates/ab"];
+    let held = |except: &str| -> Vec<String> {
+        let policy = format!(
+            "tree:\n  \"crates/\":\n    layout: open\n    \
+             cargo: {{ cfg: [{{ message: No., forbid: [unix], except: \"{except}\" }}] }}\n"
+        );
+        let crates = dirs.iter().map(|dir| asking(dir, &["unix"])).collect();
+        let name = |one: &String| one.split('/').skip(2).collect::<Vec<_>>().join("/");
+        verdicts(&policy, crates)
+            .iter()
+            .map(name)
+            .map(|one| one.replace("/Cargo.toml cfg(unix)", ""))
+            .collect()
+    };
+    for except in ["crates/a", "crates/a/", "crates/a/**"] {
+        assert_eq!(held(except), ["a.old", "ab"], "{except}");
+    }
+    assert_eq!(held("crates/a/*"), ["a", "a.old", "ab"]);
+    assert_eq!(held("crates/a.old"), ["a", "a/b", "ab"]);
+    assert!(held("crates/a*").is_empty());
+}

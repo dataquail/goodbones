@@ -115,6 +115,18 @@ fn alternatives_of(key: &str) -> Vec<String> {
         .collect()
 }
 
+/// The refusal of a `count` that no probe was found to exceed.
+fn too_few_names(rule_name: &str, max: f64, kind: BindingKind) -> Thrown {
+    Thrown(match kind {
+        BindingKind::Default => format!(
+            "surface rule \"{rule_name}\" allows {max} default exports, and a file has one at most, so it can never report. Say `max: 0` to allow none, or `min: 1` to ask for one."
+        ),
+        BindingKind::Named | BindingKind::Namespace => format!(
+            "surface rule \"{rule_name}\" allows {max} of what `match` selects, and no second name was found for it, so nothing shows that the rule can report. Say `max: 0`, or prove the rule with a `probe`."
+        ),
+    })
+}
+
 fn probe_symbol_of_kind(kind: BindingKind, symbols: Option<&Vec<String>>) -> Option<String> {
     match kind {
         BindingKind::Namespace => Some("*".to_owned()),
@@ -344,11 +356,18 @@ fn place_key<'k>(
     if names_a_filter(key) {
         return Err(Thrown(no_filter_here(key)));
     }
-    no_stray_brace(key, Filters::default())?;
     let alternatives: Vec<String> = alternatives_of(key)
         .iter()
         .map(|one| expand_aliases(one, aliases))
         .collect();
+    // Asked after the aliases, whose names may have any character, and of the whole key, which the
+    // `|` of a filter would part. Where no alias is in it, it is told as its author wrote it.
+    let expanded = alternatives.join(" | ");
+    let is_as_written = alternatives == alternatives_of(key);
+    no_stray_brace(
+        if is_as_written { key } else { &expanded },
+        Filters::default(),
+    )?;
     let leads_the_key = |literal: &str| {
         alternatives
             .iter()
@@ -751,7 +770,7 @@ impl<'m> Lowering<'m> {
         }
         probe_path_of(
             folder.as_deref().unwrap_or(""),
-            &replace_wildcards(&last, stem),
+            &probe_path_of(&replace_wildcards(&last, stem), ""),
         )
     }
 
@@ -1903,10 +1922,15 @@ impl<'m> Lowering<'m> {
                 agreed(&about.captures, |captures| names(globs, captures, filters))?
                     .map_err(|refusal| Thrown(format!("surface rule \"{rule_name}\" {refusal}")))
             };
-            let kind = spec
-                .kinds
-                .as_ref()
-                .and_then(|list| list.first().copied())
+            let kinds = spec.kinds.as_deref().unwrap_or(&[BindingKind::Named]);
+            // A file has one default export, so a count of more is proved with another kind.
+            let is_countable =
+                |one: &&BindingKind| spec.count.is_none() || **one != BindingKind::Default;
+            let kind = kinds
+                .iter()
+                .find(is_countable)
+                .or(kinds.first())
+                .copied()
                 .unwrap_or(BindingKind::Named);
             let convention_source = match &spec.convention {
                 None => None,
@@ -1968,15 +1992,16 @@ impl<'m> Lowering<'m> {
                             reason = "`ToLength` truncates, and the length is clamped to [0, 1e6] here"
                         )]
                         let length = length.min(1_000_000.0) as usize;
-                        let several = kind == BindingKind::Named && length > 1;
+                        let several = kind != BindingKind::Namespace && length > 1;
                         let mut sites = Vec::new();
                         for at in 0..length {
-                            let numbered =
-                                at_probe.numbered(spec.match_.as_ref(), &site_name, at)?;
+                            let numbered = if kind == BindingKind::Default {
+                                None
+                            } else {
+                                at_probe.numbered(spec.match_.as_ref(), &site_name, at)?
+                            };
                             if several && numbered.is_none() {
-                                return Err(Thrown(format!(
-                                    "surface rule \"{rule_name}\" allows {max} of the one name that `match` selects, and a file seldom exports a name twice, so it would hardly ever report. Leave `count` out and say `forbid`, widen `match`, or prove it with a `probe`."
-                                )));
+                                return Err(too_few_names(&rule_name, max, kind));
                             }
                             sites.push(SurfaceSite {
                                 name: numbered.unwrap_or_else(|| site_name.clone()),
@@ -2094,8 +2119,21 @@ fn regex_with_captures(
         if matches!(first, '{' | '}') {
             let inside = named.map(|(inside, _)| inside);
             let Some(count) = inside.filter(|one| is_a_count(one)) else {
+                // As JavaScript reads one, but where a capture was meant.
+                let begins = rest
+                    .get(1..)
+                    .unwrap_or_default()
+                    .trim_start()
+                    .chars()
+                    .next();
+                let is_meant = begins.is_some_and(|one| one.is_alphabetic() || one == '_');
+                if first == '}' || !is_meant {
+                    out.push(first);
+                    at += 1;
+                    continue;
+                }
                 return Err(Thrown(format!(
-                    "convention /{regex}/ {} For a brace as it is, write `\\{{` and `\\}}`.",
+                    "convention /{regex}/ {} For a brace as it is, write `\\{{`.",
                     brace_refused(regex, filters)
                 )));
             };

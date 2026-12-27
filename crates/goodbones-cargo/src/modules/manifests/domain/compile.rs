@@ -407,7 +407,9 @@ fn add_cfgs(
                         "`{glob}` names a file, and this names the folders crates are in. Leave `Cargo.toml` off"
                     )));
                 }
-                let source = excepting(&glob, &placed.captures, input.filters)
+                // Each is a folder, with the `/` that says so or without.
+                let glob = glob.trim_end_matches('/');
+                let source = excepting(glob, &placed.captures, input.filters)
                     .map_err(|error| refused(error.0))?;
                 Pattern::new(&source).map_err(|error| refused(error.to_string()))
             })

@@ -230,7 +230,8 @@ Until it is settled, no baseline entry is stale and [`baseline`](#baseline) writ
       "*.rs|**/*.rs": { imports: { unrestricted: true } }
   ```
 
-- **Take their ending out of an entry of `members` or `surface`,** with `except: "**/*.rs"` in the entry.
+- **Take their ending out of an entry of `members` or `surface`,** with `except: ["*.rs", "**/*.rs"]` in
+  the entry.
   It judges every other file as before.
 
   `check` offers these two only where they settle all that is stated over the files, and no scope is for a

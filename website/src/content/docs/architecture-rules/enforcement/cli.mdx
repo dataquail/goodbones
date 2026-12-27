@@ -286,6 +286,11 @@ Rewrites the file named by the manifest's `baseline` key from every current viol
 the manifest declares no `baseline`, or if a file [does not parse](#files-that-do-not-parse) or [is not read](#files-no-pack-reads), since
 entries would be dropped. See [Adoption](/goodbones/architecture-rules/enforcement/adoption/).
 
+:::caution[Name every root that `check` names]
+The file is written from the roots of this run alone. The entries of any other root are dropped, and the next
+`check` over all of them reports those violations as new. Without a root, the run is over `packages/`.
+:::
+
 ## `coverage`
 
 ```bash

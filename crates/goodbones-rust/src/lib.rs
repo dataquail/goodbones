@@ -230,6 +230,9 @@ const KEYWORDS: &[SiteKind] = &[
 /// What an `async` may be of.
 const ASYNC: &[SiteKind] = &[SiteKind::Function, SiteKind::Block, SiteKind::Closure];
 
+/// What a trait and an `impl` block hold.
+const HELD: &[SiteKind] = &[SiteKind::Function, SiteKind::Type, SiteKind::Constant];
+
 const VOCABULARY: Vocabulary = Vocabulary {
     subjects: &[
         (
@@ -257,6 +260,22 @@ const VOCABULARY: Vocabulary = Vocabulary {
         ),
     ],
     keywords: &[("unsafe", UNSAFE), ("async", ASYNC)],
+    // An `impl` block's members are of the type it is for, by what this file declares that to be.
+    holders: &[
+        (
+            DeclarationKind::Class,
+            &[
+                SiteKind::Function,
+                SiteKind::Field,
+                SiteKind::Type,
+                SiteKind::Constant,
+            ],
+        ),
+        (DeclarationKind::Interface, HELD),
+        (DeclarationKind::Enum, HELD),
+        (DeclarationKind::Type, HELD),
+        (DeclarationKind::Other, HELD),
+    ],
     items: items::ITEMS,
 };
 

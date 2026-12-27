@@ -97,7 +97,7 @@ that holds `crate::domain`. It then resolves by its first segment:
 
 A `surface` rule with [`items`, `itemsNot` or
 `visibility`](/goodbones/architecture-rules/manifest/surface/#every-top-level-item) sees every top-level
-item, private ones too. `match` and `{name}` meet these names:
+item, private ones too. `match` meets these names:
 
 | Item                  | Its name                                                                             |
 | --------------------- | ------------------------------------------------------------------------------------ |
@@ -137,9 +137,11 @@ rule judges it:
 
 - the output of a procedural macro, the paths in the body of a `macro_rules!`, and those in macro
   arguments that are not expressions. The pattern and the guard of a `matches!` are read;
+- the paths and names in syntax that is unstable or newer than the parser, such as `impl const T for S` or a
+  `safe fn` in an `extern` block. Its keywords and attributes are read;
 - whatever is under `#[cfg(test)]`, so that a tier's rules don't fire on its own tests. A `members` or
   a `surface` rule with `tests: true` does judge the names, keywords and attributes there; its imports stay unread. A test module
-  in a file of its own is read: its path tells it apart;
+  in a file of its own is read: its path tells it apart. A macro in it that cannot be read is a limit too;
 - a file that does not parse, which also
   [fails `check`](/goodbones/architecture-rules/enforcement/cli/#files-that-do-not-parse). Rust that
   only an edition before 2021 accepts, such as `Box<Fn()>` without its `dyn`, may be one. The

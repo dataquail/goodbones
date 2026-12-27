@@ -194,3 +194,65 @@ describe("an entry whose `files` select nothing", () => {
     expect(code).toBe(1);
   });
 });
+
+describe("the end state of a campaign", () => {
+  const over = (scope: unknown, file: string, text: string, entry: Record<string, unknown>) => {
+    const repo = createRepo({
+      files: {
+        "Cargo.toml": '[package]\nname = "a"\nversion = "0.0.0"\nedition = "2024"\n',
+        "src/lib.rs": "mod one;\n",
+        [file]: text,
+      },
+      manifest: {
+        resolve: { scopes: [scope], unresolved: "off" },
+        ledger: ".ledgers",
+        tree: { "src/": { layout: "open" } },
+        campaigns: {
+          move: {
+            title: "Move",
+            why: "w",
+            how: "h",
+            owner: "@me",
+            scope: "src/**",
+            perimeter: { glob: "src/*/" },
+            objectives: {},
+            phases: [
+              {
+                id: "end",
+                intent: "Moved.",
+                endState: { "~/": { layout: "open", members: [{ message: "m", ...entry }] } },
+              },
+            ],
+          },
+        },
+      },
+    });
+
+    const { code, stderr, stdout } = cli(repo, ["check", "src", "--json"]);
+    repo.dispose();
+
+    return { code, stderr, stdout };
+  };
+
+  it.each([
+    ["a keyword over TypeScript", typescript.scope, { subject: "keywords", match: "async" }],
+    ["an attribute over TypeScript", typescript.scope, { subject: "attributes" }],
+    ["no keyword of Rust's", rust.scope, { subject: "keywords", match: "await" }],
+    [
+      "a kind the keyword never has",
+      rust.scope,
+      { subject: "keywords", kinds: ["macro"], match: "async" },
+    ],
+  ])("is refused for %s, as the tree is", (_, scope, entry) => {
+    const file = scope === rust.scope ? "src/one/mod.rs" : "src/one/a.ts";
+    const { code, stderr } = over(scope, file, "", entry);
+    expect(stderr).toContain("cannot produce");
+    expect(code).not.toBe(0);
+  });
+
+  it("judges a keyword", () => {
+    const entry = { subject: "keywords", match: "async" };
+    const { stdout } = over(rust.scope, "src/one/mod.rs", "async fn f() {}\n", entry);
+    expect(stdout).toContain('"async"');
+  });
+});

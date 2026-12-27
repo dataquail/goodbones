@@ -179,7 +179,7 @@ pub fn scope_of<'i>(
     for item in items {
         let attrs = item_attrs(item);
         let out_of_line_test = matches!(item, Item::Mod(module) if module.content.is_none());
-        if is_cfg_test(attrs) && !out_of_line_test {
+        if is_cfg_test(&attrs) && !out_of_line_test {
             continue;
         }
         let value = match item {
@@ -198,7 +198,7 @@ pub fn scope_of<'i>(
                 scope.exported_macros.insert(name_of(name));
             }
         }
-        let gated = is_gated(attrs);
+        let gated = is_gated(&attrs);
         let name = match item {
             Item::Enum(one) => Some((&one.ident, &one.vis)),
             Item::Struct(one) => Some((&one.ident, &one.vis)),

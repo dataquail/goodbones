@@ -122,6 +122,23 @@ const KEYWORDS: &[(&str, &[&str])] = &[
         "#[cfg_attr(unix, cfg_attr(all(test, true), unsafe(no_mangle)), a(unsafe))] fn f() {}",
         &["unsafe attribute test", "unsafe attribute"],
     ),
+    // syn keeps these as they are written.
+    (
+        "impl const T for S { async fn k() {} }",
+        &["async function"],
+    ),
+    (
+        "impl const T for S { async unsafe fn k() {} }",
+        &["unsafe -", "async function"],
+    ),
+    (
+        "impl const T for S { fn k() { async {}; async move |a| a; m!(async {}); } }",
+        &["async block", "async closure"],
+    ),
+    (
+        "unsafe extern \"C\" { #[cfg(test)] unsafe static S: u8; safe fn z(); }",
+        &["unsafe extern", "unsafe - test"],
+    ),
     // omni's own reading of `async` does not enter a macro.
     ("macro_rules! m { () => { async fn f() {} } }", &[]),
     ("fn f() { vec![{ async fn g() {} }]; }", &[]),
@@ -241,6 +258,15 @@ const AMONG_TOKENS: &[(&str, &[&str])] = &[
         &["cfg outer test", "a outer test"],
     ),
     ("fn f() { m!(a # [1], # b); }", &[]),
+    (
+        "unsafe extern \"C\" { #[allow(unused)] pub safe fn z(); }",
+        &["allow outer"],
+    ),
+    (
+        "unsafe extern \"C\" { #[cfg(test)] #[a] pub safe static Z: u8; }",
+        &["cfg outer test", "a outer test"],
+    ),
+    ("impl const T for S { #[a] fn k() {} }", &["a outer"]),
 ];
 
 #[test]
@@ -310,6 +336,18 @@ fn what_cannot_be_read_is_a_limit() {
         "#[cfg_attr(any(true, unix), allow(x))] fn f() {}",
     ] {
         assert_eq!(limits(text), Vec::<String>::new(), "{text}");
+    }
+    for text in [
+        "impl const T for S {}",
+        "unsafe extern \"C\" { safe fn z(); }",
+    ] {
+        let found = limits(text);
+        assert!(
+            found
+                .iter()
+                .any(|one| one.contains("newer than the parser")),
+            "{text}: {found:?}"
+        );
     }
 }
 

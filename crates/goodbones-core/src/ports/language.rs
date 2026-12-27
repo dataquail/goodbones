@@ -45,6 +45,9 @@ pub struct Vocabulary {
     pub subjects: &'static [(MemberSubject, &'static [SiteKind])],
     /// Each keyword the pack looks for, with the kinds one may have.
     pub keywords: &'static [(&'static str, &'static [SiteKind])],
+    /// What each kind of declaration can hold, as a `members` rule names both. Empty where the pack
+    /// does not tell kinds apart.
+    pub holders: &'static [(DeclarationKind, &'static [SiteKind])],
     /// Each kind of top-level item, and the visibilities one may have: none for one that has no
     /// visibility at all.
     pub items: &'static [(ItemKind, &'static [ItemVisibility])],
@@ -55,6 +58,7 @@ impl Default for Vocabulary {
         Self {
             subjects: &[(MemberSubject::Members, &[]), (MemberSubject::Calls, &[])],
             keywords: &[],
+            holders: &[],
             items: &[],
         }
     }

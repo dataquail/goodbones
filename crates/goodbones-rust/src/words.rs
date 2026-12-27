@@ -19,6 +19,54 @@ pub(crate) fn unsafe_among(tokens: &TokenStream, out: &mut Vec<Span>) {
     }
 }
 
+/// Where each `async` stands among tokens, with what it is of. One in the arguments of a macro is
+/// none, as in the arguments of one that is read.
+pub(crate) fn async_among(tokens: &TokenStream, out: &mut Vec<(Span, Option<SiteKind>)>) {
+    let tokens: Vec<TokenTree> = tokens.clone().into_iter().collect();
+    let mut rest = tokens.as_slice();
+    let is_punct = |token: Option<&TokenTree>, of: char| matches!(token, Some(TokenTree::Punct(one)) if one.as_char() == of);
+    while let Some((token, after)) = rest.split_first() {
+        rest = after;
+        match token {
+            TokenTree::Ident(ident) if ident == "async" => {
+                out.push((ident.span(), kind_of_async(after)));
+            }
+            TokenTree::Ident(_) if is_punct(after.first(), '!') => {
+                let arguments = after
+                    .iter()
+                    .skip(1)
+                    .position(|one| !matches!(one, TokenTree::Ident(_)));
+                if let Some(at) = arguments
+                    && matches!(after.get(at + 1), Some(TokenTree::Group(_)))
+                {
+                    rest = after.get(at + 2..).unwrap_or_default();
+                }
+            }
+            TokenTree::Group(group) => async_among(&group.stream(), out),
+            TokenTree::Ident(_) | TokenTree::Punct(_) | TokenTree::Literal(_) => {}
+        }
+    }
+}
+
+fn kind_of_async(after: &[TokenTree]) -> Option<SiteKind> {
+    let is_of_a_fn = |one: &&TokenTree| match one {
+        TokenTree::Ident(ident) => ["unsafe", "safe", "extern"]
+            .iter()
+            .any(|word| ident == word),
+        TokenTree::Literal(_) => true,
+        TokenTree::Group(_) | TokenTree::Punct(_) => false,
+    };
+    let next = after
+        .iter()
+        .find(|one| !is_of_a_fn(one) && !matches!(one, TokenTree::Ident(ident) if ident == "move"));
+    match next {
+        Some(TokenTree::Ident(ident)) if ident == "fn" => Some(SiteKind::Function),
+        Some(TokenTree::Group(_)) => Some(SiteKind::Block),
+        Some(TokenTree::Punct(one)) if one.as_char() == '|' => Some(SiteKind::Closure),
+        Some(TokenTree::Ident(_) | TokenTree::Punct(_) | TokenTree::Literal(_)) | None => None,
+    }
+}
+
 /// An attribute, or one that another applies.
 pub(crate) struct Applying {
     /// Its path as written, without a `::` before it.

@@ -36,7 +36,7 @@ use crate::modules::policy::domain::imports::{
     CompiledImportRule, compile_import_rules, rules_failing_their_probe,
 };
 use crate::modules::policy::domain::members::{
-    CompiledMemberRule, compile_member_rule, compile_member_rules, member_rules_failing_their_probe,
+    CompiledMemberRule, compile_member_rules, member_rules_failing_their_probe,
 };
 use crate::modules::policy::domain::patterns::{Pattern, compile_patterns, first_from_match};
 use crate::modules::policy::domain::structure::{
@@ -572,32 +572,62 @@ impl<'a> LoadedPolicy<'a> {
     /// The second kind check (ADR 3): once the host has walked the tree, each core rule is
     /// checked against the language of every walked file its `from` and `fromNot` select.
     pub fn kind_refusals_over(&self, files: &[String]) -> Vec<KindRefusal> {
-        let capabilities = self.capabilities();
-        let mut refusals = Vec::new();
-        let selected = |from: &[JsRegex], from_not: &[Pattern]| -> Vec<&String> {
-            files
+        self.capabilities().refusals_of(
+            &self.lowered,
+            CompiledRules {
+                exports: &self.export_rules,
+                members: &self.member_rules,
+                surface: &self.surface_rules,
+            },
+            files,
+        )
+    }
+}
+
+/// The compiled rules that name kinds, in the order of the rules they are of.
+#[derive(Clone, Copy)]
+pub struct CompiledRules<'r> {
+    pub exports: &'r [CompiledExportRule],
+    pub members: &'r [CompiledMemberRule],
+    pub surface: &'r [CompiledSurfaceRule],
+}
+
+impl Capabilities<'_, '_> {
+    /// What core rules name that the language of a file they select cannot say, once each: by the
+    /// path of a rule's probe, whether or not such a file is there, and by these files. `tree` and
+    /// the end state of a campaign both ask this, and nothing else does.
+    pub fn refusals_of(
+        &self,
+        rules: &LoweredRules,
+        compiled: CompiledRules<'_>,
+        files: &[String],
+    ) -> Vec<KindRefusal> {
+        let paths = |probe: &str, from: &[JsRegex], from_not: &[Pattern]| -> Vec<String> {
+            let selected = files
                 .iter()
-                .filter(|file| first_from_match(from, from_not, file).is_some())
+                .filter(|file| first_from_match(from, from_not, file).is_some());
+            std::iter::once(probe.to_owned())
+                .chain(selected.cloned())
                 .collect()
         };
-        for (rule, compiled) in self.lowered.exports.iter().zip(&self.export_rules) {
-            for file in selected(&compiled.from, &compiled.from_not) {
-                refusals.extend(export_kind_refusals(&capabilities, rule, file));
+        let mut found = Vec::new();
+        for (rule, compiled) in rules.exports.iter().zip(compiled.exports) {
+            for path in paths(&rule.probe.from, &compiled.from, &compiled.from_not) {
+                found.extend(export_kind_refusals(self, rule, &path));
             }
         }
-        for (rule, compiled) in self.lowered.members.iter().zip(&self.member_rules) {
-            for file in selected(&compiled.from, &compiled.from_not) {
-                refusals.extend(member_kind_refusals(&capabilities, rule, file));
-                refusals.extend(keyword_refusal(&capabilities, compiled, file));
+        for (rule, compiled) in rules.members.iter().zip(compiled.members) {
+            for path in paths(&rule.probe.from, &compiled.from, &compiled.from_not) {
+                found.extend(member_kind_refusals(self, rule, compiled, &path));
             }
         }
-        for (rule, compiled) in self.lowered.surface.iter().zip(&self.surface_rules) {
-            for file in selected(&compiled.from, &compiled.from_not) {
-                refusals.extend(surface_kind_refusals(&capabilities, rule, file));
+        for (rule, compiled) in rules.surface.iter().zip(compiled.surface) {
+            for path in paths(&rule.probe.from, &compiled.from, &compiled.from_not) {
+                found.extend(surface_kind_refusals(self, rule, &path));
             }
         }
         let mut unique = Vec::new();
-        for one in refusals {
+        for one in found {
             if !unique.contains(&one) {
                 unique.push(one);
             }
@@ -624,6 +654,7 @@ fn export_kind_refusals(
 fn member_kind_refusals(
     capabilities: &Capabilities<'_, '_>,
     rule: &crate::modules::manifest::domain::rules::MemberRule,
+    compiled: &CompiledMemberRule,
     path: &str,
 ) -> Vec<KindRefusal> {
     let place = rule.place.as_ref().unwrap_or(&rule.name);
@@ -636,16 +667,9 @@ fn member_kind_refusals(
     }
     if let Some(language) = capabilities.language_of(path) {
         out.extend(member_words_refused(language, rule));
+        out.extend(keywords_refused(language, compiled, path));
     }
     out
-}
-
-fn keyword_refusal(
-    capabilities: &Capabilities<'_, '_>,
-    rule: &CompiledMemberRule,
-    path: &str,
-) -> Option<KindRefusal> {
-    keywords_refused(capabilities.language_of(path)?, rule, path)
 }
 
 fn surface_kind_refusals(
@@ -753,29 +777,6 @@ fn fixes_implemented(
         ));
     }
     Ok(())
-}
-
-/// ADR 3: a core rule is routed to a language by its probe's `from`, and refused a kind that
-/// language cannot produce.
-fn core_kind_refusals(
-    capabilities: &Capabilities<'_, '_>,
-    rules: &LoweredRules,
-) -> Vec<KindRefusal> {
-    let mut kind_refusals = Vec::new();
-    for rule in &rules.exports {
-        kind_refusals.extend(export_kind_refusals(capabilities, rule, &rule.probe.from));
-    }
-    for rule in &rules.members {
-        kind_refusals.extend(member_kind_refusals(capabilities, rule, &rule.probe.from));
-        // One that does not compile is refused as that.
-        if let Ok(compiled) = compile_member_rule(rule) {
-            kind_refusals.extend(keyword_refusal(capabilities, &compiled, &rule.probe.from));
-        }
-    }
-    for rule in &rules.surface {
-        kind_refusals.extend(surface_kind_refusals(capabilities, rule, &rule.probe.from));
-    }
-    kind_refusals
 }
 
 /// A rule whose probe failed, named with the language that parsed its source, if it has one.
@@ -1072,7 +1073,15 @@ pub fn load_policy<'a>(input: &LoadPolicyInput<'_, 'a>) -> Result<LoadedPolicy<'
     let extractor = RoutingExtractor { routes: &routes };
     let capabilities = Capabilities { routes: &routes };
 
-    let mut kind_refusals = core_kind_refusals(&capabilities, &rules);
+    let mut kind_refusals = capabilities.refusals_of(
+        &rules,
+        CompiledRules {
+            exports: &export_rules,
+            members: &member_rules,
+            surface: &surface_rules,
+        },
+        &[],
+    );
 
     let shared = ExtensionContext {
         spec: None,

@@ -1374,3 +1374,75 @@ plants:
         text: |
           macro_rules! zz { () => {} }
     refused: ["platform-reexports-only"]
+  # A folder that a rule leaves out is that folder, and not the file beside it. Each verdict is what
+  # omni's xtask gave with the same text planted in its real tree.
+  - name: "not omni's - domain-digests-only-in-domain-services, the file beside domain_services/"
+    plant:
+      - replace: crates/modules/todos/domain/Cargo.toml
+        text: "[dependencies]\n"
+        with: |
+          [dependencies]
+          sha2 = "0.10"
+      - { write: crates/modules/todos/domain/src/domain_services.rs, text: "use sha2::Sha256;\n" }
+    refused: ["domain-digests-only-in-domain-services"]
+  - name: "not omni's - domain-digests-only-in-domain-services, a file in domain_services/"
+    plant:
+      - replace: crates/modules/todos/domain/Cargo.toml
+        text: "[dependencies]\n"
+        with: |
+          [dependencies]
+          sha2 = "0.10"
+      - { write: crates/modules/todos/domain/src/domain_services/digest/domain_service.rs, text: "use sha2::Sha256;\n" }
+    allowed: ["domain-digests-only-in-domain-services"]
+  - name: "not omni's - base64-only-where-secrets-are-minted, the file beside commands/"
+    plant:
+      - replace: crates/modules/todos/application/Cargo.toml
+        text: "[dependencies]\n"
+        with: |
+          [dependencies]
+          base64 = "0.22"
+      - { write: crates/modules/todos/application/src/commands.rs, text: "use base64::Engine;\n" }
+    refused: ["base64-only-where-secrets-are-minted"]
+  - name: "not omni's - base64-only-where-secrets-are-minted, a file in commands/"
+    plant:
+      - replace: crates/modules/todos/application/Cargo.toml
+        text: "[dependencies]\n"
+        with: |
+          [dependencies]
+          base64 = "0.22"
+      - { write: crates/modules/todos/application/src/commands/create_todo/handler.rs, text: "use base64::Engine;\n" }
+    allowed: ["base64-only-where-secrets-are-minted"]
+  - name: "not omni's - infrastructure-imports-only-in-acl, the file beside acl/"
+    plant:
+      - { write: crates/modules/todos/infrastructure/src/acl.rs, text: "use todos_imports::user_access_queries;\n" }
+    refused: ["infrastructure-imports-only-in-acl"]
+  - name: "not omni's - infrastructure-imports-only-in-acl, a file in acl/"
+    plant:
+      - { write: crates/modules/todos/infrastructure/src/acl/user/acl_live.rs, text: "use todos_imports::user_access_queries;\n" }
+    allowed: ["infrastructure-imports-only-in-acl"]
+  - name: "not omni's - sdks-only-in-clients, the file beside clients/"
+    plant:
+      - replace: crates/modules/todos/infrastructure/Cargo.toml
+        text: "[dependencies]\n"
+        with: |
+          [dependencies]
+          reqwest = "0.12"
+      - { write: crates/modules/todos/infrastructure/src/clients.rs, text: "use reqwest::Client;\n" }
+    refused: ["sdks-only-in-clients"]
+  - name: "not omni's - sdks-only-in-clients, a file in clients/"
+    plant:
+      - replace: crates/modules/todos/infrastructure/Cargo.toml
+        text: "[dependencies]\n"
+        with: |
+          [dependencies]
+          reqwest = "0.12"
+      - { write: crates/modules/todos/infrastructure/src/clients/mail/client_live.rs, text: "use reqwest::Client;\n" }
+    allowed: ["sdks-only-in-clients"]
+  - name: "not omni's - interface-imports-only-in-events, the file beside events/"
+    plant:
+      - { write: crates/modules/todos/interface/src/events.rs, text: "use todos_imports::user_access_domain_events;\n" }
+    refused: ["interface-imports-only-in-events"]
+  - name: "not omni's - interface-imports-only-in-events, a file in events/"
+    plant:
+      - { write: crates/modules/todos/interface/src/events/user/event_adapter.rs, text: "use todos_imports::user_access_domain_events;\n" }
+    allowed: ["interface-imports-only-in-events"]

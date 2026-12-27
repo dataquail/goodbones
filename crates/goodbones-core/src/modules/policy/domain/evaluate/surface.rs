@@ -25,7 +25,7 @@ pub fn evaluate_surface(
         };
         match reported(rule, captures, declared) {
             Reported::File => report(None),
-            Reported::Names(names) => names.into_iter().for_each(|name| report(Some(name))),
+            Reported::Names(names) => names.iter().for_each(|name| report(Some(name))),
         }
     }
     violations

@@ -1,8 +1,7 @@
 # 7. What a file says, and the rules over it
 
 Status: accepted, 2026-12-26. Decides [#347](https://github.com/dataquail/goodbones/issues/347) for
-epic [#346](https://github.com/dataquail/goodbones/issues/346), whose later sub-issues build what is
-written here and do not reopen it. Amends the fact model, the capability check and the regular
+epic [#346](https://github.com/dataquail/goodbones/issues/346), whose later sub-issues build what is written here and do not reopen it. Brought up to what they built, 2026-12-27. Amends the fact model, the capability check and the regular
 expressions of [ADR 3](0003-a-rust-engine.md), what [ADR 5](0005-javascript-and-declaration-files.md)
 walks, and what [ADR 6](0006-a-file-that-does-not-parse.md) lets `check` fail on.
 
@@ -46,8 +45,9 @@ It is never about a name that only begins so.
 - **The keys** are `match`, `matchNot` and `allow` of `imports` and of the root `deny`, `importedBy.allow`, `module` of
   `exports`, every `except`, every key of `graph`, `limits.outside`, and in a campaign `scope`, `legacy`, `shared`,
   `oneHost`, a path in an `imports` term, and what a marker `owns`.
-- **A tree key and `files` are no such pattern:** they select whole paths. cargo's `within` and `withinNot` are over
-  the folders of crates.
+- **`files` is the exception:** a pattern there is the whole path below the node, so `db/**` is what is beneath `db/`
+  and not `db.rs`, and an entry that means both states both. A tree key selects whole paths too. cargo's `within` and
+  `withinNot`, and the `except` of `cargo.cfg`, are about the folders of crates.
 - **An exception for a folder ends in `/`** where the file beside it is to be judged: `except: acl/**` leaves out
   `acl.rs` too.
 - **A `**/` in such a pattern needs a folder,** at its start or inside it, unlike the one in `files`. A rule that is to
@@ -71,7 +71,7 @@ pub struct Site {
     pub kind: Option<SiteKind>,
     pub test: bool,
 }
-pub struct ItemSite { pub name: String, pub item: ItemKind, pub visibility: ItemVisibility, pub test: bool }
+pub struct ItemSite { pub name: String, pub item: ItemKind, pub visibility: Option<ItemVisibility>, pub test: bool }
 pub struct SourceFacts { /* as it is, and: */ pub sites: Vec<Site>, pub items: Vec<ItemSite> }
 ```
 
@@ -84,32 +84,42 @@ fingerprint moves, and what `facts` printed is still there beside the new key.
 
 - `ItemKind`: function, struct, union, enum, trait, type, constant, static, module, use, impl, macro (a
   call), macroDefinition, externCrate, externBlock, other. Every top-level item is one.
-- `ItemVisibility`: public (a plain `pub`), restricted (`pub(..)`), private.
+- `ItemVisibility`: public (a plain `pub`, and a `macro_rules!` with `#[macro_export]`), restricted (`pub(..)`),
+  private. An impl, a macro call, an extern block and an `other` have none.
+- **An item without a name of its own has one all the same.** A `use` is one item for each name it binds, `*` for a
+  glob and `_` for none; an impl has the last segment of its type, or `_`; a macro call is `thread_local!`; an extern
+  block is its ABI. A finding on one has its kind before the name, as `impl Todo`, and `match` meets `Todo`.
 
-| Subject           | `name`                                                                        | `in`                                   | `kind`                                                                                | In macro bodies                                                                             |
-| ----------------- | ----------------------------------------------------------------------------- | -------------------------------------- | ------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
-| `members`, as now | as now                                                                        | as now                                 | function, field, type, constant                                                       | no                                                                                          |
-| `calls`, as now   | as now                                                                        | none                                   | function (`f()`), method (`x.f()`), path (`a::f()`), macro                            | where the body parses, as now                                                               |
-| `keywords`        | `unsafe`, `async`                                                             | none                                   | function, block, closure, impl, trait, extern, type, attribute, macro                 | `unsafe`, as tokens, of kind macro. In the arguments of an attribute too, of kind attribute |
-| `attributes`      | the path as written; `doc` for a doc comment; `cfg_attr`, and each it applies | none                                   | inner, outer                                                                          | where it parses                                                                             |
-| `cfg`             | the name of each predicate, through `not`, `all` and `any`                    | none                                   | predicate, macro                                                                      | see below                                                                                   |
-| `literals`        | the value of a string                                                         | the attribute, for one in an attribute | code, doc (a doc comment), nameValue (`#[name = "…"]`), list (in an attribute's list) | as tokens, each of kind code                                                                |
-| `implementations` | the last segment of the type                                                  | the last segment of the trait          | none                                                                                  | no                                                                                          |
-| `macroNames`      | each identifier in a top-level macro call, once                               | the last segment of the macro          | none                                                                                  | it is one                                                                                   |
-| `modules`         | the name in a `mod`                                                           | none                                   | file (`mod x;`), inline (`mod x { .. }`)                                              | no                                                                                          |
+| Subject           | `name`                                                                                 | `in`                                                                         | `kind`                                                                                                                                                                                    | In macro bodies                                                                             |
+| ----------------- | -------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| `members`, as now | as now                                                                                 | as now                                                                       | function, field, type, constant                                                                                                                                                           | no                                                                                          |
+| `calls`, as now   | as now                                                                                 | none                                                                         | function (`f()`), method (`x.f()`), path (`a::f()`), macro                                                                                                                                | where the body parses, as now                                                               |
+| `keywords`        | `unsafe`, `async`                                                                      | none                                                                         | function, block, closure, impl, trait, extern, type, attribute, macro                                                                                                                     | `unsafe`, as tokens, of kind macro. In the arguments of an attribute too, of kind attribute |
+| `attributes`      | the path as written; `doc` for a doc comment; `cfg_attr`, and each it applies          | none                                                                         | inner, outer                                                                                                                                                                              | as tokens, but not in the pattern of a `macro_rules!`                                       |
+| `cfg`             | the name of each predicate, through `not`, `all` and `any`                             | none                                                                         | predicate, macro                                                                                                                                                                          | see below                                                                                   |
+| `literals`        | the value of a string, raw ones included. A byte string and a C string are none        | the attribute that holds it; for one in an `unsafe(..)` the attribute within | code; doc (a doc comment, and `#[doc = ..]` however it is written); nameValue (`#[name = ..]`, also inside a macro there); list (in an attribute's list, a `cfg_attr` or an `unsafe(..)`) | as tokens, each of kind code                                                                |
+| `implementations` | the last segment of the type. `&X` and `(X)` are `X`, and a type without a name is `_` | the last segment of the trait                                                | none                                                                                                                                                                                      | no. In function bodies and `const` blocks, yes                                              |
+| `macroNames`      | each identifier in a top-level macro call, once                                        | the last segment of the macro                                                | none                                                                                                                                                                                      | it is one                                                                                   |
+| `modules`         | the name in a `mod`                                                                    | none                                                                         | file (`mod x;`), inline (`mod x { .. }`)                                                                                                                                                  | as tokens, but not in what a macro matches                                                  |
 
-**`cfg` in macros.** Tokens after `cfg`, `cfg_attr`, `cfg!` and `cfg_select!` are read as predicates
-anywhere. That misses a predicate handed to a macro, which compiles:
+**Where a `cfg` is read.** Predicates are read in `#[cfg(..)]`, in the arguments of an attribute, in `cfg!(..)` and
+`cfg_select!`, and in `cfg_attr(..)` wherever it stands among tokens. `true` and `false` are two of them, so what
+`cfg_attr(true, ..)` applies is read, what `cfg_attr(false, ..)` holds is not, and an item under
+`cfg(any(test, false))` is test code. That misses a predicate handed to a macro, which compiles:
 
 ```rust
 macro_rules! only { ($($c:tt)*) => { #[cfg($($c)*)] fn f() {} } }
 only!(target_arch = "wasm32");
 ```
 
-So inside a macro's tokens, a call's or a definition's, each of rustc's own `target_*` predicate names is
-a `cfg` fact of kind `macro`, with or without a `cfg` before it. It needs no `=` after it, since
-`only!(target_arch, "wasm32")` can do the same. A variable of that name printed by a macro is therefore
-one too, and `kinds: [predicate]` leaves those out.
+So one of rustc's own `target_*` names is a `cfg` site of kind `macro` wherever else it stands among the tokens of a
+macro or in the arguments of an attribute, with or without an `=` after it, since `only!(target_arch, "wasm32")` can
+do the same. A bare `cfg(..)` among other tokens is a call of a function, and the pattern of a `macro_rules!` applies
+nothing, so there too only a `target_*` name is a site. A variable of that name printed by a macro is one as well,
+and `kinds: [predicate]` leaves those out.
+
+**The pattern and the guard of a `matches!`** are read where its arguments are not comma-separated expressions
+(#227). The paths in them are edges, and the calls and macros in them are sites.
 
 **The module tree is no fact of a file.** The resolver answers `is_build_target(file)`, and the edges
 hold the rest (section 7). Lines are none either: they are counted from the text, for any language.
@@ -139,10 +149,12 @@ TypeScript does not change by a byte:
 `test: true`, so a campaign's `fn` that counts `memberSites` counts as before.
 
 **A pack that cannot say** is found at load. `Language::vocabulary()` lists the subjects, site kinds, item
-kinds and visibilities a pack produces, and whether it has paths below a target and build targets. Its
-default is `members` and `calls` without kinds, which is TypeScript's answer. A rule that names more is
-refused as a declaration kind is now: by its probe's path at load, and by the files it selects after the
-walk. All that is new above is the Rust pack's.
+kinds and visibilities a pack produces, what each kind of declaration can hold, and whether it has paths below a
+target and build targets. Its default is `members` and `calls` without kinds, which is TypeScript's answer.
+`Language::may_name()` says which names it can read. All that is new above is the Rust pack's. What is refused by
+them is in section 9.
+
+**Literals are read only where a rule, a `listedIn` or an end state asks for them,** and by `goodbones facts`.
 
 **Limits.** A trait or a macro taken under another name (`use Message as M`) goes by the name written. A
 derive is no `implementations`. What a foreign glob import brings in is no edge.
@@ -153,7 +165,9 @@ index, so another file can change them, and the server drops those of every Rust
 index. The text alone would not do. It evaluates the whole tree from held facts at each change, so no rule
 needs an invalidation of its own, only its files held and watched. These look past one file: `requires`
 with `content`, `listedIn`, `graph.orphans` and `layout: strict`. A file that only one of them reads is
-held and joins `matters()`, and `watched_by` in the browser.
+held and joins `matters()`, and `watched_by` in the browser, also where no walk takes it in. `lines` and `content`
+judge the text as it stands, parsed or not, and so do a campaign's objectives on `content` and `measure: lines` and
+the text of its markers. Every other rule keeps the last facts that parsed.
 
 ### 3. `members` and `surface`
 
@@ -187,50 +201,41 @@ held and joins `matters()`, and `watched_by` in the browser.
       }
 ```
 
-**A rule that denies files does not see an inline module,** since the path a `match`
-judges is that of the file around it.
-`pub mod root_ops { .. }` in a `mod.rs` would be a way round. So a module may not write a tier inline, and a
+**A rule that denies files does not see an inline module,** since the path a `match` judges is that of the file around
+it. `pub mod root_ops { .. }` in a `mod.rs` would be a way round. So a module may not write a tier inline, and a
 handler no module at all:
 
 ```yaml
 "crates/modules/{module}/":
   members:
     - id: a-tier-is-a-file
-      message: "`{name}` is a file, so that the rules on its path hold."
+      message: &tier "`{name}` is a file, so that the rules on its path hold."
       files: "*/src/**"
-      except: "crates/modules/**/*_test.rs"
+      except: "**/*_test.rs"
       subject: modules
       kinds: [inline]
       match:
-        - root_ops
-        - "*_entity_ops"
-        - "*_aggregate_ops"
-        - "*_value_object_ops"
-        - commands
-        - command
-        - queries
-        - event_handlers
-        - sagas
-        - policies
-        - ports
-        - repositories
-        - clients
-        - client_live
-        - client_fake
-        - acl
-        - id
-        - errors
-        - events
-        - endpoint_groups
-        - platform
+        # prettier-ignore
+        [
+          root_ops, "*_entity_ops", "*_aggregate_ops", "*_value_object_ops", commands, command,
+          queries, event_handlers, sagas, policies, ports, repositories, clients, client_live,
+          client_fake, acl, id, errors, events, endpoint_groups, platform, handler, endpoint,
+          "*_repository", "*_client", "*_acl", "*_util", http, cli
+        ]
+    - {
+        id: a-tier-is-a-file,
+        message: *tier,
+        files: "**/handler.rs",
+        subject: modules,
+        kinds: [inline],
+      }
 ```
 
-The kernel takes the same entry with `ddd`, `ids`, `ports` and `testing`, and platform-infra with `auth`,
-`config`, `cqrs_runtime`, `daily_capped_mailer`, `database`, `email`, `events` and `runtime`. A script took these
-lists from every module that a `deny` or an `allow` of the xtask's `uses` rules names, and the acceptance test
-of #361 makes the same check. The `*_live` modules need no entry, since `symbols` sees them in the path. The
-real tree has no inline module of any of these names.
-Other inline modules, such as its `mod samples`, are not refused.
+The kernel takes the same entry with `ddd`, `ids`, `ports` and `testing`, and platform-infra with `*_live`, `auth`,
+`config`, `cqrs_runtime`, `daily_capped_mailer`, `database`, `email`, `events`, `http`, `observability` and `runtime`.
+These are the names in each `deny` and each `files` of the policy, and of each node with a `deny` of its own. A name
+that only an `except` has is left out, since an inline one is not excepted. The real tree has no inline module of any of
+these names, and others, such as its `mod samples`, are not refused.
 
 `kinds` narrows any subject. On `calls` it tells `x.expect()` from a free `expect()`. Without `tests`, an
 entry sees no gated module, so any `mod x_test;` that the last one sees is the violation.
@@ -286,75 +291,96 @@ what they were.
 ### 4. `imports.deny` and `exports` name symbols
 
 ```yaml
-imports:
-  unrestricted: true
-  deny:
-    - id: domain-no-ambient-io
-      message: "`{name}` is ambient."
-      builtin: [std]
-      symbols:
-        [
-          "fs::**",
-          "net::**",
-          "env::**",
-          "process::**",
-          "thread::**",
-          "io::stdin",
-          "time::SystemTime::now",
-          "time::Instant::now",
-        ]
-    - {
-        id: bus-factories,
-        message: Built at a root.,
-        external: [omni-cqrs],
-        symbols: ["**::make_command_bus"],
-      }
-    - {
-        id: no-whole-library-imports,
-        message: Name it.,
-        external: [omni-cqrs, omni-unit-of-work, omni-authz],
-        symbols: ['**::\*'],
-      }
-    - id: helpers-only
-      message: &helpers Take the helpers and nothing else.
-      match: "crates/platform-infra/src/runtime/mod.rs"
-      symbolsNot: [HttpClient, HttpClientError]
-    - id: helpers-only
-      message: *helpers
-      match: "crates/platform-infra/src/database/mod.rs"
-      symbolsNot: [criteria_to_where, ColumnMap, WhereFragment]
-    - id: helpers-only
-      message: *helpers
-      match: "crates/platform-infra/src/**"
-      matchNot:
-        ["crates/platform-infra/src/runtime/mod.rs", "crates/platform-infra/src/database/mod.rs"]
+"crates/modules/{module}/":
+  imports:
+    unrestricted: true
+    deny:
+      - id: domain-no-ambient-io
+        files: "domain/src/**"
+        message: "`{name}` is ambient."
+        builtin: [std]
+        symbols:
+          [
+            "fs::**",
+            "net::**",
+            "env::**",
+            "process::**",
+            "thread::**",
+            "io::stdin",
+            "time::SystemTime::now",
+            "time::Instant::now",
+          ]
+      - {
+          id: bus-factories,
+          message: Built at a root.,
+          external: [omni-cqrs],
+          symbols: ["**::make_command_bus"],
+        }
+      - {
+          id: no-whole-library-imports,
+          message: Name it.,
+          external: [omni-cqrs, omni-unit-of-work, omni-authz],
+          symbols: ['**::\*'],
+        }
+      - id: helpers-only
+        files: "infrastructure/src/**"
+        message: &helpers Take the helpers and nothing else.
+        match: "crates/platform-infra/src/runtime/mod.rs"
+        symbolsNot: [HttpClient, HttpClientError]
+      - id: helpers-only
+        files: "infrastructure/src/**"
+        message: *helpers
+        match: "crates/platform-infra/src/database/mod.rs"
+        symbolsNot: [criteria_to_where, ColumnMap, WhereFragment]
+      - id: helpers-only
+        files: "infrastructure/src/**"
+        message: *helpers
+        match: "crates/platform-infra/src/**"
+        matchNot:
+          ["crates/platform-infra/src/runtime/mod.rs", "crates/platform-infra/src/database/mod.rs"]
 ```
 
-- A denial states one of `match`, `external` and `builtin`. The last two are exact names, as
-  `imports.external` is.
-- With `symbols` or `symbolsNot` it judges names, one finding for each. The subject is the target, `#`, and the
-  whole path, as `std#fs::read`. The target's own namespace is `*`, as `exports` writes it, and a glob of it `\*`.
-  An inline module is its path, `zz`. An edge without a binding, as `include!` and TypeScript's `import "x"` make,
-  ends at the `#`, which no other can.
-- **`symbolsNot` refuses every edge that is not wholly one of its names:** the target's namespace, which
-  `use platform_infra::runtime;` binds and the same `as _` too, a glob, an edge without a binding, and
-  `zz::HttpClient` where it lists `HttpClient`.
-- **`symbols` judges each path by its patterns,** and `use std::fs;` is the path `fs`, which `fs::**` refuses. Only an
-  edge with the target's own namespace, or without a binding, passes, since each use below it is read as its
-  own path. A rule on a module that is a file states its `match` besides. Where a pack cannot say which names
-  of such an import are used, as with TypeScript's `import * as fs`, the import is refused.
-- A pattern is a glob over `::` segments. `**` is none or more, and `\*` is a glob import. `symbols`
-  refuses a path when it matches the path or a leading part of it; `symbolsNot` lets go only what it
-  matches whole. Both err towards refusing.
-- A path is whole however it is written: after `use std::time::SystemTime;`, `SystemTime::now()` is
-  `time::SystemTime::now`.
-- `exports.symbols` takes a glob over one name, as `*Live`. A bare `*` there stays the namespace. `exports` goes on
-  judging and writing the first segment (`std#time` for `SystemTime::now()`), so no baseline moves, and a
-  pattern with `::` is refused there.
-- For TypeScript `external` and `builtin` are a package and a module, whatever the layout of the install,
-  and `symbols` is on the imported name. A pattern with `::` or `\*` is refused at load.
+**What is denied:**
 
-The paths in a `matches!` pattern are edges too (#227).
+- A denial states one of `match`, `external` and `builtin`. The last two are whole names, as `imports.external` is, and
+  take no captures. The top-level `deny` takes none of the new keys.
+- With `symbols` or `symbolsNot` it judges names, one finding for each. The subject is the target, `#` and the whole
+  path. The target is its name for `external` and `builtin`, as `std#fs::read`, and the path of the file for `match`.
+  The target's own namespace is `*`, as `exports` writes it, and a glob of it `\*`. An inline module is a part of the
+  path, `zz::HttpClient`.
+- A pattern is a glob over `::` segments. `**` is none or more, and `\*` is a glob import. `symbols` refuses a path when
+  it matches the path or a leading part of it; `symbolsNot` lets go only what it matches whole. Both err towards
+  refusing.
+- **A target or a name that no import can have is refused at load,** where no scope that the node can hold has an answer
+  for the two together: `fs` for `node:fs`, or `omni_cqrs` for the dependency `omni-cqrs`. A package that is absent
+  loads.
+
+**What an import takes,** where it does not say so by name:
+
+| Import                                                                         | `symbols`                                                                 | `symbolsNot`                       |
+| ------------------------------------------------------------------------------ | ------------------------------------------------------------------------- | ---------------------------------- |
+| a glob, `use a::time::*`                                                       | refused where a pattern may have a name in it, as `time::SystemTime::now` | refused                            |
+| the target's own namespace in Rust, `use a;`, `use a as _;`, `extern crate a;` | passes, since each path below it is read by itself                        | refused                            |
+| `mod a;`, which declares the module and takes nothing of it, and `use a::{};`  | passes                                                                    | passes                             |
+| TypeScript's `import * as`, `export *`, `require()` and `import()`             | refused                                                                   | refused                            |
+| `import "x"`, which binds nothing                                              | refused                                                                   | refused                            |
+| the default import of a package or a builtin, which is the module whole        | refused                                                                   | refused, unless it lists `default` |
+
+`default` is a name like any other for a file of the repository. The finding says why such an import is refused.
+
+**In Rust a path is whole however it is written:** after `use std::time::SystemTime;`, `SystemTime::now()` is
+`time::SystemTime::now`, also through a `use` of the same file that `super::`, `self::`, `crate::` or a glob leads to. A
+module or a type and a `use` of one name are two names, unless a `cfg` picks between them: then a path is followed
+through both. A re-export counts by the name and the module that the import writes, and not by where it comes from.
+
+**`exports.symbols`** takes a glob over one name, as `*Live`. A bare `*` there stays the namespace, and is refused where
+`kinds` has no `namespace`. `exports` goes on judging and writing the first segment (`std#time` for `SystemTime::now()`),
+so no baseline moves, and a pattern with `::` or `\*` is refused there.
+
+**Limits:** a type alias and a `use` in another file; a macro that `#[macro_use] extern crate` brings in; an `external`
+that names a package of the same npm workspace, which never reports
+([#382](https://github.com/dataquail/goodbones/issues/382)); and a module that `std` got after Rust 1.100.1, whose table
+the pack has.
 
 ### 5. `requires`, `lines`, `layout: strict`, `name`
 
@@ -386,15 +412,31 @@ requires:
 - **An entry asks for a file, by its name in its own case, on every disk.** A folder of that name does not satisfy
   it. A string keeps what 0.4.0 does.
 - `requiresNot` is about the strings of `requires` alone, and is refused where there is none. An entry says `except`.
-- `content` is searched in each required file. Its `^` is the start of the text, so the one above is "the
-  first line that is not blank is a comment with this word". The finding is on the required file.
-- **`lines: [{ id: handler-size-ceiling, max: 120, message: Split it. }]`** counts as `str::lines` does.
-  The finding has no subject, so growing further does not move its fingerprint.
+- **`content` is searched in the whole text of each required file.** Its `^` is the start of the text, so the one above
+  is "the first line that is not blank is a comment with this word". A file that is missing is reported at the one that
+  asks. One that is there and does not match is reported itself, with the subject `<asker>, by <rule>`, so its baseline
+  entry goes stale when the asker moves or the rule is renamed. An expression that an empty file matches is refused.
+- **In a campaign** such a holdout is `<file>#<asker>, by <rule>`, the file relative to the sector, or with its whole path
+  after a `/` where it is outside. `status --changed` counts a file that an end state requires as one of the sector.
+- **`lines: [{ id: handler-size-ceiling, max: 120, message: Split it. }]`** counts every line, the last one with or
+  without a line end, and an empty file has none. The message has the count and the ceiling. The finding has no
+  subject, so a file that is in the baseline may grow.
+- Both are of the `structure` family. A `lines` entry over a file that nothing judges makes it unread (section 12), and
+  an entry about no file is vacant.
 - **`layout: strict`** closes a folder, and those beneath until one states a `layout`, to every file and
   not only to source. `closed` names today's default. A stray folder is reported once for each file in it,
-  by the nearest strict folder above it. Elsewhere the taxonomy reports as now, so no fingerprint moves.
-  What `.gitignore` names is left out, and the walk's never-entered folders (`build`, `dist`) are not
-  entered, but one that git does not ignore is itself a stray (#330). These files join no count.
+  by the nearest strict folder above it, and a strict root as `/layout`. Elsewhere the taxonomy reports as now, so no
+  fingerprint moves. These files join no count.
+  - A file that is no source is left out where a `.gitignore` names it; a source is judged though ignored (ADR 5). A
+    link is one entry and is not followed. Names are compared as the disk lists them.
+  - **A folder no walk enters (`build`, `dist`, #330) is one finding where git keeps a file in it,** by the strict folder
+    it is in, or else by a strict key of its own. A key that is `open` or `closed` allows it, and it is not looked in. As
+    a root it is walked, and may be strict.
+  - **Beside a strict key an `open` one opens nothing,** and the names of both add up. For `closed` the hole of `src/*/`
+    open beside `src/{m}/` stays ([#386](https://github.com/dataquail/goodbones/issues/386)).
+  - It is refused on a file key; with `partial` in it or directly beneath it; on a folder no walk enters that is beneath
+    another strict one; on a key inside such a folder, unless that folder is strict itself or a capture stands above; and
+    in an `endState` ([#385](https://github.com/dataquail/goodbones/issues/385)).
 - **`name`** is judged on a file key, on the stem up to the first dot, as one on a folder is on the files in
   it (#304). A file key's own convention or regex, and `name: off`, end the folder's rule, its own or inherited, for
   the files they select, and no other: another key that selects the file still judges it, and so does a `like`. So a file that
@@ -447,14 +489,16 @@ graph:
 ```
 
 `buildTargets` makes the root of every Cargo target an entry, `src/bin/` and build scripts included, and
-`entry` optional. **The rule relies on what is true today:** a plain `mod x;` is an edge from the
+`entry` optional. It is refused where no scope's language has targets. **The rule relies on what is true today:** a plain `mod x;` is an edge from the
 parent to the child, also under `#[cfg(test)]` and in an inline module, where nothing else of a test is read;
 and a file no tree reaches has no such edge into it. **`#[path]` stays unsupported,** and its file is an orphan,
-which is the xtask's verdict too. So is a file that only an `include!` names. #358 holds each of these with a
+which is the xtask's verdict too. So is a file that only an `include!` or a `mod` in a macro names. #358 holds each of these with a
 test, because a change to one would break this rule in silence.
 
 `cargo: { cfg: [{ id: target-cfg-only-in-runtime, forbid: [target_arch, target_family, target_os, target_env], message: .., except: "crates/platform-worker" }] }`
-says which predicates a node's `[target.'cfg(…)']` tables may not name. It makes no allowlist by itself.
+says which predicates a node's `[target.'cfg(…)']` tables may not name. It makes no allowlist by itself, and its `except` is about folders alone, since a crate is one. The
+finding has the subject `cfg(<name>)`. A target key that Cargo refuses makes the `Cargo.toml` one that does not parse, by
+ADR 6, with a rule on `cfg` or without.
 
 ### 8. The two rules that look like a domain's
 
@@ -495,9 +539,17 @@ rest of the entry judges those:
       probe: { source: 'const Q: &str = "SELECT * FROM other.t";', name: other.t }
 ```
 
-`when` picks the texts. `drop` cuts, in order. `find` gives the names, passing over a match in which every
-group of `unless` took part, here a function that is read from. A group that took no part is empty, so an
-unqualified table is `.t`. `known` is what the same text declares itself. A name is reported once a file.
+- **`extract` and `literals` need each other:** a name is short, and a text is not. `in` is the attribute that holds the
+  string, so `in` beside `kinds: [code]` alone is refused.
+- `when` picks the texts. `drop` cuts, in order. `find` gives the names, passing over a match in which every group of
+  `unless` took part, here a function that is read from. A group that took no part is empty, so an unqualified table is
+  `.t`. `known` is what the same text declares itself. Only `find` is required. The captures of the node are not filled
+  into these expressions, and a match whose name is empty gives none.
+- **A name is one finding a file, with or without an `id`.** `match`, `matchNot`, `allow`, `listedIn` and `probe` are about
+  the name as it is. The subject is one line: a line end in it is `\n` and a `\` is `\\`, and one over 120 characters is cut
+  and ends in a digest of the whole.
+- **Beside an `extract`, `match`, `matchNot` and `allow` run in linear time too,** since a name may be a whole string. A
+  `**` there takes a line end, and a class that the two syntaxes read apart is refused.
 
 **A type is named where its kind is wired** (#359). `listedIn` is a demand in the place of `allow`:
 
@@ -516,7 +568,10 @@ unqualified table is `.t`. `known` is what the same text declares itself. A name
     }
 ```
 
-`file` is one path with its captures filled, and no wildcard. One that is absent lists nothing.
+`file` is one path with its captures filled, through filters too, and no wildcard. A list that is absent or does not parse
+lists nothing, and one that does not parse holds a campaign that reads it. A list under `cfg(test)` lists only for test
+code. A type without a name is in no list. A list of `literals` is each whole string of the file, with no `extract`.
+Refused at load: `listedIn` beside `allow`, and a `file` that no pack reads.
 
 **Why neither is a `fn` module.** JavaScript could say both. It would put QuickJS, its time bounds and the
 server's quarantine into the per-file pass, where only campaigns use them; `explain` could not say what
@@ -526,18 +581,15 @@ name neither SQL nor messages. A third rule that fits neither is the time to reo
 **These regular expressions run in linear time.** `JsRegex` bounds nothing: its engine backtracks, and
 `^(a+)+$` over 26 letters took it 1.4 s, about double for each letter more. It is given names and paths,
 which are short, but `extract` and `content` read text of any length. So these two are compiled by the
-`regex` crate. One search takes time linear in the text, and finding every match is quadratic at worst.
-Look-around and back-references are refused at load, and so is a pattern that compiles past the crate's
-size limit. The syntax is that crate's, and the schema says so; `flags` are `i`, `m` and `s`. The bin
+`regex` crate, with a compiled size of 10 MiB at most. One search takes time linear in the text, and finding every match is quadratic at worst.
+Look-around and back-references are refused at load, and so is a pattern that compiles past that size. The syntax is that crate's, and the schema says so; `flags` are `i`, `m` and `s`. The bin
 links the crate already, through ast-grep, and the core comes to name it, pinned by the change that first
 uses it. The patterns that `JsRegex` has
 stay with it, as ADR 3 decides, and are not bounded by this
 ([#364](https://github.com/dataquail/goodbones/issues/364)).
 
-**What proves `extract`:** #360 runs the port against the xtask's own code over every string literal of
-the oracle's real tree, and not only over its six unit tests. A sketch of it did so for this ADR, over
-what the xtask itself reads there: 6,868 literals, 173 of them statements, each against seven schemas, and no
-difference.
+**What proves `extract`:** #360 ran the port against the xtask's own code over the oracle's real tree. Each file judged as
+by each of seven modules gave 770 names, the same in both.
 
 ### 9. The probe an entry gets when it states none
 
@@ -551,12 +603,23 @@ it, so that an exact name such as `match: unwrap` fails. From now on:
 - **`kinds`, `items` and `visibility`** give their first word, `itemsNot` the first kind of item it does not list,
   and `count` one site too many or none. A `max` of one or more over a `match` that has no second name, as `useCart`, still needs a stated probe. A probe is not under `#[cfg(test)]`.
 - **`symbols`** gives its first pattern, with `zzprobe` for a wildcard and a glob import for `\*`. `symbolsNot`
-  gives `zzprobe`.
+  gives `zzprobe`, or the namespace where a pattern lets that go. `exports.symbols` gives the first of its names and
+  kinds that can report.
 - **`requires`** gives the file without its siblings, and with `content` an empty one beside it. **`listedIn`** gives a
   name and no list. **`lines`** gives one line more than `max`. **`strict`** gives a file of no key, and `orphans` one
   that nothing imports. **`cargo.cfg`** gives a table with its first `forbid`.
 - **`extract` has none, and must state a `probe`,** since no name can be made from a regular expression.
 - What still does not report its probe is refused, and an entry can state one for any subject.
+
+**A rule that could never report is refused at load too, with the form to write.** That is a word its language does not
+have, a pair of words that cannot be (`items: [impl]` with a `visibility`, `declares: [interface]` with `kinds: [field]`),
+keys that do not go together (`items` beside `kinds`, `declares`, `reexport` or `itemsNot`), an `except` that leaves
+nothing of `files`, and a pattern that no name of any language it reaches can meet: `target-os` for a predicate,
+`thread_local` for a macro call, or a pattern beside an `extract` that no name of its `as` can meet. One with an open end,
+as `a/*` over Rust, loads as on 0.4.0.
+
+**An end state is held to the same.** It goes by the files of the sector that the rule selects, and by the rule's probe
+where it selects none.
 
 ### 10. What `id` names
 
@@ -648,11 +711,18 @@ maintainer's own repositories.
 | #365: a tree key that ends in `/**` takes no capture number, so a `name` on it or beneath it, and a `{capture}` in a pattern beneath it, is judged on the right segment. With `name: snake_case` on `p/**` under `src/`, `src/p/Bad.rs` is refused                                                                                                                  | it was judged on the wrong segment, and passed; some patterns with a capture were refused at load                                                                            | rename the file, or write `name: off`; for a pattern with a capture, mend what it finds                                                                                                                                                                 |
 | #197: a literal key hides no longer a key with a `{capture}` that it is a leading part of, as written, as `crates/` did `crates/modules/{module}/`. A key of wildcards alone, as `crates/**/`, stays hidden                                                                                                                                                         | most such manifests were refused at load, and the rest left the captured node silent                                                                                         | read what the captured node says. A file that only a closed literal refused passes where the captured key admits it. Where a captured key takes every folder beneath a closed literal, the load fails and names it: open the literal, or narrow the key |
 | #226: the probe of a root `exports` rule is proved in the guarded module's language, at `packages/zzprobe/` first where that is it, or at `probe.from`. A `kinds` that this language cannot produce is refused at load                                                                                                                                              | it was proved by the wrong pack                                                                                                                                              | state `probe.from`; drop the kind                                                                                                                                                                                                                       |
-| #227: the paths in a `matches!` pattern are edges                                                                                                                                                                                                                                                                                                                   | nothing judged such an import                                                                                                                                                | allow it, or mend it                                                                                                                                                                                                                                    |
-| #355: `*Live` in `exports.symbols` is a glob                                                                                                                                                                                                                                                                                                                        | it passed its own probe and matched no import                                                                                                                                | mend what it finds, or drop it                                                                                                                                                                                                                          |
+| #227: the pattern and the guard of a `matches!` are read where its arguments are not comma-separated expressions. The paths in them are edges, and the calls and macros in them are sites                                                                                                                                                                           | all three were a limit, so no rule judged them                                                                                                                               | allow it, or mend it                                                                                                                                                                                                                                    |
+| #355: `*Live` in `exports.symbols` is a glob                                                                                                                                                                                                                                                                                                                        | it loaded and matched no import                                                                                                                                              | mend what it finds, or drop it                                                                                                                                                                                                                          |
+| #355: a name in `exports.symbols` that can never report is refused at load: with a `::`, a `\*`, a stray brace or a class that no name can meet, and a bare `*` where `kinds` has no `namespace`                                                                                                                                                                    | it loaded and matched nothing                                                                                                                                                | write the name, or the path in the `symbols` of an `imports.deny`                                                                                                                                                                                       |
+| #355: a path through the file's own `use`s is an import. After `use crate::a;`, `super::a::b::C` in an inline module is one of `a/b.rs`. A module and a `use` of one name are two names                                                                                                                                                                             | the first was not read, and the second was taken for the `use`                                                                                                               | allow it, or mend it                                                                                                                                                                                                                                    |
+| #355: the Rust pack knows the public modules of `std`, so `time::Instant::now()` after `use std::time;` is an import of `std` in a crate that depends on `time` too                                                                                                                                                                                                 | it was a limit, or an import of `time`                                                                                                                                       | drop the allowance of `time` where `limits.conformance.slack` goes up                                                                                                                                                                                   |
+| #353: `true` and `false` in a `cfg` are predicates. What `cfg_attr(true, ..)` applies is read, its paths as edges, and an item under `cfg(any(test, false))` or `cfg(all(test, true))` is test code                                                                                                                                                                 | the `cfg_attr` was a limit, and the item was judged                                                                                                                          | allow the import, or mend it; write the baseline again where a finding goes                                                                                                                                                                             |
+| #354: a target key that Cargo refuses, as `[target.'cfg(unix windows)']`, makes the `Cargo.toml` a file that does not parse, so `check` fails                                                                                                                                                                                                                       | it passed                                                                                                                                                                    | mend the key                                                                                                                                                                                                                                            |
+| #352: an end state whose `kinds` or `declares` the language of its files does not have is refused                                                                                                                                                                                                                                                                   | it could never report, so the phase read as complete                                                                                                                         | drop the word, or state the entry over files of a language that has it; then read the sectors of that phase again                                                                                                                                       |
+| #356: `campaigns status --changed` counts a rename under both names, as deleted and as touched                                                                                                                                                                                                                                                                      | it counted none for a rename alone, and the new name for one with an edit                                                                                                    | a diff that moves a holdout to where it is new exits 1, as `check` does: mend it, or `objectives concede` it                                                                                                                                            |
 | #351: a `{name}` in `match`, `matchNot`, `allow` and `in` of `members` and `surface`, and in `convention.regex`, is a capture                                                                                                                                                                                                                                       | it stood for itself or for a group nothing filled, and matched nothing: `match: ["zz*", "{m}_x"]` begins to report `todo_x`                                                  | mend what it finds                                                                                                                                                                                                                                      |
 | #350: a string of `requires` or `requiresNot` that names a capture its path declares is filled with it. Below `src/{module}/`, `requiresNot: ["{module}.ts"]` exempts `src/a/a.ts`, and `requires: ["{module}.txt"]` asks for `src/a/a.txt`                                                                                                                         | the braces were text: `src/a/a.ts` was reported, and the file asked for was `src/a/{module}.txt`                                                                             | write the baseline again, since the fingerprint of the second moves; drop the `requiresNot` if the file is to be reported                                                                                                                               |
-| #350, #351: a `{name}` that no path declares, as in `requires: ["{nope}.rs"]`, is refused at load                                                                                                                                                                                                                                                                   | it was read as text                                                                                                                                                          | declare it, or write the name                                                                                                                                                                                                                           |
+| #350, #351: a `{name}` that no path declares is refused at load in a string of `requires` and in `convention.regex`, as it was in every other pattern                                                                                                                                                                                                               | it was read as text there                                                                                                                                                    | declare it, or write the name                                                                                                                                                                                                                           |
 | #351: a brace that is no `{capture}` is refused at load in every glob, and in `convention.regex` where a name follows it                                                                                                                                                                                                                                            | it was text: `{a\|b}`, `{a,b}` and `{module_name}` matched nothing, and a folder really named so, as `src/routes/{-$locale}/`, did match                                     | write a list of patterns, or the capture's name. For a real brace write the class, `src/routes/[{]-$locale[}]/`, which the refusal gives ready to paste, and in a `regex` write `\{`                                                                    |
 | #351: `importedBy.matchNot` takes captures                                                                                                                                                                                                                                                                                                                          | `{m}.ts` let nothing through                                                                                                                                                 | nothing: it only removes findings                                                                                                                                                                                                                       |
 | #351: a `$1` in `imports.allow` is text                                                                                                                                                                                                                                                                                                                             | it was read as the first capture                                                                                                                                             | write the `{capture}`                                                                                                                                                                                                                                   |
@@ -712,13 +782,11 @@ held, as ADR 6 has it for a file that the scopes leave out.
 
 ### 13. Where this differs from the xtask
 
-**1 to 10 are accepted by the maintainer, 2026-12-26**, in
-[the epic](https://github.com/dataquail/goodbones/issues/346#issuecomment-8100821636), and goodbones refuses
-less in the first seven. **11 to 21 await the maintainer's decision**, in
-[a second list there](https://github.com/dataquail/goodbones/issues/346#issuecomment-8101203958), and the work goes on
-as if they were accepted. Of these goodbones refuses less in 11 to 15 and more in 16 to 21. **A difference that is
-in neither list goes back to the epic for a decision.** One accepted case is not used: a file declared by `#[path]`
-stays refused, as the xtask has it (section 7).
+**A difference that is in none of these lists goes back to the epic for a decision.**
+
+**Accepted by the maintainer, 2026-12-26,** in
+[the epic](https://github.com/dataquail/goodbones/issues/346#issuecomment-8100821636). goodbones refuses less in the first
+seven. One accepted case is not used: a file declared by `#[path]` stays refused, as the xtask has it (section 7).
 
 1. **A path into a crate that the package does not depend on** is a limit and no edge. rustc refuses it
    (E0433). An expectation plants the dependency with it.
@@ -738,33 +806,47 @@ stays refused, as the xtask has it (section 7).
    whatever names `test`.
 9. **`FooLive::new`** is refused where `FooLive` is. The xtask matches whole paths.
 10. **A group macro under `#[cfg(test)]`** lists nothing.
-11. _Not decided yet._ **`pub(in crate::x)`** is no edge, so `mail-cap-wraps-any-transport` and
-    `interface-utils-are-leaves` pass it. A visibility names an ancestor and depends on nothing, and an edge
-    would close new cycles in repositories that pass.
-12. _Not decided yet._ **The walk's never-entered folders** (`build`, `dist`, `coverage`, `node_modules`,
-    `storybook-static`, #330) are not judged outside a strict folder, where the xtask reads them. omni's `.gitignore`
-    names all five, so it takes a file tracked all the same. In a strict folder one that git does not ignore is a stray,
-    so a command cannot be named `build`, which the xtask allows.
-13. _Not decided yet._ **A raw identifier** is the name without its `r#`. The xtask compares the text, and so refuses a
-    handler `r#create_todo_handler` that is named rightly.
-14. _Not decided yet._ **Text in a `Cargo.toml` that says `cfg(target_…)` and asks for no target** is no predicate: a
-    string in `[package.metadata]`, `cfg(feature = "target_os")`, `cfg(my_target_os)`. The xtask searches the lines.
-15. _Not decided yet._ **`target-cfg-only-in-runtime` in a `Cargo.toml` that is no member of the workspace** is reported
-    by `workspace-member` alone, and by the xtask under both rules. Both refuse the file.
-16. _Not decided yet._ **What is in a folder named `fixtures` or `target`,** and a `.DS_Store` that git does
-    not ignore, is judged. The xtask never enters the first two and passes over the third.
-17. _Not decided yet._ **The traits and the `mod x_test;` of an inline module, and a trait in a function's body,** are
-    judged. The xtask reads those of the top level only.
-18. _Not decided yet._ **A path in a `matches!` whose pattern is no expression** (a leading `|`, `a @ path`, an `if`
-    guard) is an edge (#227). The xtask cannot read such a body and passes it.
-19. _Not decided yet._ **`#[cfg(r#target_arch = "…")]`, and a target table whose key has a `#` in a string before the
-    predicate,** are predicates, as rustc and Cargo read them. The xtask's text search misses both.
-20. _Not decided yet._ **An attribute in a macro's body** is one to `handler-attributes`. The xtask holds it there by
-    `handler-imports` alone, and only where its path has a `::`.
-21. _Not decided yet._ **An inline module named for a tier, or in a handler,** is refused (section 3), though
-    nothing uses it. The xtask refuses only a path that goes through one, and not every such path: for `errors`,
-    `id`, `events`, `command` and `ports::acl` its rules often allow it. So code that the xtask passes, use and
-    all, is refused.
+
+**Recommended, and awaiting the maintainer,** in
+[a second list there](https://github.com/dataquail/goodbones/issues/346#issuecomment-8101203958), with the reason of each.
+The work goes on as if they were accepted. goodbones refuses less in 11 to 24:
+
+11. **`pub(in crate::x)`** is no edge. A visibility names a parent and depends on nothing, and an edge would close new cycles in repositories that pass.
+12. **A folder the walk never enters** (`build`, `dist`, `coverage`, `node_modules`, `storybook-static`, `.next`, #330) is not looked in. In a strict folder one that git does not ignore is a stray.
+13. **A raw identifier** is the name without its `r#`, so `r#create_todo_handler` is named rightly.
+14. **`std::fs::read()` in a file with a `mod std` of its own** means that module.
+15. **Text in a `Cargo.toml` that says `cfg(target_…)` and asks for no target** is no predicate, as `cfg(feature = "target_os")`.
+16. **A `Cargo.toml` that is no member of the workspace** is reported by `workspace-member` alone, and not by `target-cfg-only-in-runtime` too.
+17. **A file that is not UTF-8** is read with a replacement character, so it can pass. The xtask stops with an error.
+18. **A handler over the ceiling that does not parse** is reported for both, where the xtask names the parse error alone.
+19. **A stray folder in a module's crate** is reported by one rule, and by the xtask under two.
+20. **The `.git` file of a submodule** in a folder that is described is not seen.
+21. **A dangling link, a link to its own folder, a source that cannot be read, and a name that is not UTF-8** end the run with an error, and are no finding of a rule.
+22. **A file declared in an inline module, or by `main.rs` beside a `lib.rs`, and a root that only `Cargo.toml` names** are declared, as rustc and Cargo have it.
+23. **A file that no `mod` declares and that does not parse** is reported for both, where the xtask names the parse error alone.
+24. **A denied path below a module that does not exist** is an item of the nearest module that does, which may be allowed. rustc refuses it.
+
+and more in 25 to 39:
+
+25. **What is in a folder named `fixtures` or `target`,** and a `.DS_Store` that git does not ignore, is judged.
+26. **The traits and the `mod x_test;` of an inline module, and a trait in a function's body,** are judged. The xtask reads the top level.
+27. **A path, a call or a macro in a `matches!` whose pattern is no expression** is judged (#227).
+28. **`<X>::unwrap(x)`** is a call that panics. The xtask counts the segments of its path and passes it.
+29. **`#[cfg(r#target_arch = "…")]`, and a target table whose key has a `#` in a string before the predicate,** are predicates.
+30. **A name reached through an alias** that is bound in a function or an inline module, by `extern crate`, or further down the file, is that name.
+31. **`X::new()` of any `X` that is forbidden, a path inside a `derive`, and `r#std::r#fs`** are uses.
+32. **A glob import that may bring in a forbidden name** is refused, as `use std::time::*` is where `SystemTime::now` is.
+33. **An undeclared file that the xtask passes by its name** is an orphan: a `lib.rs`, a `main.rs` or one in `src/bin/` that Cargo builds nothing from, `zz.rs` beside `zz/mod.rs`, and one whose `#[path]` names its usual place.
+34. **An `impl Message` in a function's body or a `const` block, for `&X`, or for a type without a name** has to be in a group.
+35. **SQL in syntax that the parser keeps as tokens,** as the unstable `pub macro`, is read.
+36. **An attribute in a macro's body** is one to `handler-attributes`.
+37. **An inline module in a handler, or one named for a tier,** is refused (section 3), though the xtask passes some such code, use and all.
+38. **A message in a group called with a name of its own,** `x_group! foo { Zz }`, is in no list.
+39. **An allowed path below a module that does not exist** is an item of the nearest module that does, which may be denied. rustc refuses it.
+
+**A bug of the xtask that the port repeats,** so that both give one answer: it refuses `WITH a AS (..), b AS (..) SELECT *
+FROM b`, since the `\b` before the comma in its expression keeps the second name from being known, and `WITH a (x) AS (..)`
+and `WITH "a" AS (..)` likewise. Once the xtask is gone, `known` of `no-cross-schema-sql` is the one line to mend.
 
 ### 14. The 138 rules and the slack
 
@@ -772,150 +854,152 @@ stays refused, as the xtask has it (section 7).
 nesting `crates/`, `modules/`, `{module}/`, which `layout: strict` allows and #197 no longer stands
 against. `except` leaves `*_test.rs` out wherever the xtask does, and is not repeated. An `except` for a folder ends in `/`:
 the xtask's `acl/**` is about `acl/` and not about `acl.rs` beside it, and here that takes the `/` (section 1). Where the
-xtask's `/**/` is about the folder itself too, the rule states both patterns. A row that denies files of this
+xtask's `/**/` is about the folder itself too, the rule states both patterns. A string in
+`requires`, and an entry without an `id`, go by their generated name. The policy of #361 decides which entries take an
+`id`, and with it the final spelling of the last column. A row that denies files of this
 repository is joined by `a-tier-is-a-file` (section 3).
 
-| omni rule                                | Key                                                                                                                                   | Name in an expectation                                                                                                                                                                    |
-| ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `module-domain`                          | now: `cargo` of the node                                                                                                              | `crates/modules/{module}/domain/cargo`                                                                                                                                                    |
-| `module-application`                     | now: `cargo` of the node                                                                                                              | `crates/modules/{module}/application/cargo`                                                                                                                                               |
-| `module-infrastructure`                  | now: `cargo` of the node                                                                                                              | `crates/modules/{module}/infrastructure/cargo`                                                                                                                                            |
-| `module-interface`                       | now: `cargo` of the node                                                                                                              | `crates/modules/{module}/interface/cargo`                                                                                                                                                 |
-| `module-imports`                         | now: `cargo` of the node                                                                                                              | `crates/modules/{module}/imports/cargo`                                                                                                                                                   |
-| `module-exports`                         | now: `cargo` of the node                                                                                                              | `crates/modules/{module}/exports/cargo`                                                                                                                                                   |
-| `module-module`                          | now: `cargo` of the node                                                                                                              | `crates/modules/{module}/module/cargo`                                                                                                                                                    |
-| `kernel`                                 | now: `cargo` of the node                                                                                                              | `crates/kernel/cargo`                                                                                                                                                                     |
-| `database`                               | now: `cargo` of the node                                                                                                              | `crates/database/cargo`                                                                                                                                                                   |
-| `contracts`                              | now: `cargo` of the node                                                                                                              | `crates/contracts/cargo`                                                                                                                                                                  |
-| `platform-infra`                         | now: `cargo` of the node                                                                                                              | `crates/platform-infra/cargo`                                                                                                                                                             |
-| `app`                                    | now: `cargo` of the node                                                                                                              | `crates/app/cargo`                                                                                                                                                                        |
-| `platform-worker`                        | now: `cargo` of the node                                                                                                              | `crates/platform-worker/cargo`                                                                                                                                                            |
-| `platform-native`                        | now: `cargo` of the node                                                                                                              | `crates/platform-native/cargo`                                                                                                                                                            |
-| `client`                                 | now: `cargo` of the node                                                                                                              | `crates/client/cargo`                                                                                                                                                                     |
-| `cli`                                    | now: `cargo` of the node                                                                                                              | `crates/cli/cargo`                                                                                                                                                                        |
-| `mcp`                                    | now: `cargo` of the node                                                                                                              | `crates/mcp/cargo`                                                                                                                                                                        |
-| `test-support`                           | now: `cargo` of the node                                                                                                              | `crates/test-support/cargo`                                                                                                                                                               |
-| `jobs`                                   | now: `cargo` of the node                                                                                                              | `crates/jobs/cargo`                                                                                                                                                                       |
-| `xtask`                                  | now: `cargo` of the node                                                                                                              | `xtask/cargo`                                                                                                                                                                             |
-| `workspace-forbids-unsafe`               | now: `cargo.checks.workspaceForbidsUnsafe`                                                                                            | `cargo/workspaceForbidsUnsafe`                                                                                                                                                            |
-| `crate-kind-declared`                    | now: `cargo.checks.declared`, `within` without `xtask/fixtures`                                                                       | `cargo/declared`                                                                                                                                                                          |
-| `workspace-member`                       | now: `cargo.checks.members`, `within` without `xtask/fixtures`                                                                        | `cargo/members`                                                                                                                                                                           |
-| `no-renamed-workspace-deps`              | now: `cargo.checks.noRenames`                                                                                                         | `cargo/noRenames`                                                                                                                                                                         |
-| `lints-workspace`                        | now: `cargo.checks.lints`                                                                                                             | `cargo/lints`                                                                                                                                                                             |
-| `forbid-unsafe-code`                     | now: `cargo.checks.forbidUnsafe`                                                                                                      | `cargo/forbidUnsafe`                                                                                                                                                                      |
-| `domain-kernel-without-application`      | now, but for its `id`: `cargo.features`                                                                                               | `domain-kernel-without-application`                                                                                                                                                       |
-| `modules-root`                           | `layout: strict`                                                                                                                      | `crates/modules/layout`                                                                                                                                                                   |
-| `modules-keep`                           | `layout: strict`                                                                                                                      | `crates/modules/.keep/layout`                                                                                                                                                             |
-| `module-root`                            | `layout: strict`                                                                                                                      | `crates/modules/{module}/layout`                                                                                                                                                          |
-| `module-crate`                           | `layout: strict`                                                                                                                      | `crates/modules/{module}/domain/layout`, and so for `application`, `infrastructure`, `interface`, `imports`, `exports` and `module`                                                       |
-| `domain-src`                             | `layout: strict`                                                                                                                      | `crates/modules/{module}/domain/src/layout`                                                                                                                                               |
-| `domain-subdomain`                       | `layout: strict`                                                                                                                      | `crates/modules/{module}/domain/src/{subdomain}/layout`                                                                                                                                   |
-| `domain-value-objects`                   | `layout: strict`                                                                                                                      | `crates/modules/{module}/domain/src/{subdomain}/value_objects/layout`                                                                                                                     |
-| `domain-ports`                           | `layout: strict`                                                                                                                      | `crates/modules/{module}/domain/src/ports/layout`                                                                                                                                         |
-| `domain-ports-repositories`              | `layout: strict`                                                                                                                      | `crates/modules/{module}/domain/src/ports/repositories/layout`                                                                                                                            |
-| `domain-ports-clients`                   | `layout: strict`                                                                                                                      | `crates/modules/{module}/domain/src/ports/clients/layout`                                                                                                                                 |
-| `domain-ports-acl`                       | `layout: strict`                                                                                                                      | `crates/modules/{module}/domain/src/ports/acl/layout`                                                                                                                                     |
-| `domain-services`                        | `layout: strict`                                                                                                                      | `crates/modules/{module}/domain/src/domain_services/layout`                                                                                                                               |
-| `domain-service`                         | `layout: strict`                                                                                                                      | `crates/modules/{module}/domain/src/domain_services/{service}/layout`                                                                                                                     |
-| `application-src`                        | `layout: strict`                                                                                                                      | `crates/modules/{module}/application/src/layout`                                                                                                                                          |
-| `application-commands`                   | `layout: strict`                                                                                                                      | `crates/modules/{module}/application/src/commands/layout`                                                                                                                                 |
-| `application-command`                    | `layout: strict`                                                                                                                      | `crates/modules/{module}/application/src/commands/{concept}/layout`                                                                                                                       |
-| `application-queries`                    | `layout: strict`                                                                                                                      | `crates/modules/{module}/application/src/queries/layout`                                                                                                                                  |
-| `application-query`                      | `layout: strict`                                                                                                                      | `crates/modules/{module}/application/src/queries/{concept}/layout`                                                                                                                        |
-| `application-event-handlers`             | `layout: strict`                                                                                                                      | `crates/modules/{module}/application/src/event_handlers/layout`                                                                                                                           |
-| `application-event-handler`              | `layout: strict`                                                                                                                      | `crates/modules/{module}/application/src/event_handlers/{concept}/layout`                                                                                                                 |
-| `application-event-triggers`             | `layout: strict`                                                                                                                      | `crates/modules/{module}/application/src/event_handlers/triggers/layout`                                                                                                                  |
-| `application-sagas`                      | `layout: strict`                                                                                                                      | `crates/modules/{module}/application/src/sagas/layout`                                                                                                                                    |
-| `application-saga`                       | `layout: strict`                                                                                                                      | `crates/modules/{module}/application/src/sagas/{concept}/layout`                                                                                                                          |
-| `application-policies`                   | `layout: strict`                                                                                                                      | `crates/modules/{module}/application/src/policies/layout`                                                                                                                                 |
-| `infrastructure-src`                     | `layout: strict`                                                                                                                      | `crates/modules/{module}/infrastructure/src/layout`                                                                                                                                       |
-| `infrastructure-repositories`            | `layout: strict`                                                                                                                      | `crates/modules/{module}/infrastructure/src/repositories/layout`                                                                                                                          |
-| `infrastructure-repository`              | `layout: strict`                                                                                                                      | `crates/modules/{module}/infrastructure/src/repositories/{concept}/layout`                                                                                                                |
-| `infrastructure-clients`                 | `layout: strict`                                                                                                                      | `crates/modules/{module}/infrastructure/src/clients/layout`                                                                                                                               |
-| `infrastructure-client`                  | `layout: strict`                                                                                                                      | `crates/modules/{module}/infrastructure/src/clients/{concept}/layout`                                                                                                                     |
-| `infrastructure-acls`                    | `layout: strict`                                                                                                                      | `crates/modules/{module}/infrastructure/src/acl/layout`                                                                                                                                   |
-| `infrastructure-acl`                     | `layout: strict`                                                                                                                      | `crates/modules/{module}/infrastructure/src/acl/{concept}/layout`                                                                                                                         |
-| `interface-src`                          | `layout: strict`                                                                                                                      | `crates/modules/{module}/interface/src/layout`                                                                                                                                            |
-| `interface-protocol`                     | `layout: strict`                                                                                                                      | `crates/modules/{module}/interface/src/{protocol}/layout`                                                                                                                                 |
-| `interface-endpoint`                     | `layout: strict`                                                                                                                      | `crates/modules/{module}/interface/src/{protocol}/{concept}/layout`                                                                                                                       |
-| `interface-events`                       | `layout: strict`                                                                                                                      | `crates/modules/{module}/interface/src/events/layout`                                                                                                                                     |
-| `interface-event-adapter`                | `layout: strict`                                                                                                                      | `crates/modules/{module}/interface/src/events/{publisher}/layout`                                                                                                                         |
-| `imports-src`                            | `layout: strict`                                                                                                                      | `crates/modules/{module}/imports/src/layout`                                                                                                                                              |
-| `exports-src`                            | `layout: strict`                                                                                                                      | `crates/modules/{module}/exports/src/layout`                                                                                                                                              |
-| `module-src`                             | `layout: strict`                                                                                                                      | `crates/modules/{module}/module/src/layout`                                                                                                                                               |
-| `declared-modules`                       | `graph.orphans`, `buildTargets`                                                                                                       | `declared-modules`, its `name`                                                                                                                                                            |
-| `test-modules-are-cfg-test`              | `members`, `subject: modules`, `kinds: [file]`                                                                                        | `test-modules-are-cfg-test`                                                                                                                                                               |
-| `root-ops-test`                          | now, but for its `id`: `requires`                                                                                                     | `root-ops-test`                                                                                                                                                                           |
-| `events-test`                            | now, but for its `id`: `requires`                                                                                                     | `events-test`                                                                                                                                                                             |
-| `specification-test`                     | now, but for its `id`: `requires`                                                                                                     | `specification-test`                                                                                                                                                                      |
-| `constituent-ops-test`                   | `requires` entry, `files` with a capture                                                                                              | `constituent-ops-test`                                                                                                                                                                    |
-| `domain-service-test`                    | now, but for its `id`: `requires`                                                                                                     | `domain-service-test`                                                                                                                                                                     |
-| `command-handler-test`                   | now, but for its `id`: `requires`                                                                                                     | `command-handler-test`                                                                                                                                                                    |
-| `event-handler-test`                     | now, but for its `id`: `requires`                                                                                                     | `event-handler-test`                                                                                                                                                                      |
-| `query-handler-integration-test`         | now, but for its `id`: `requires`                                                                                                     | `query-handler-integration-test`                                                                                                                                                          |
-| `saga-test`                              | now, but for its `id`: `requires`                                                                                                     | `saga-test`                                                                                                                                                                               |
-| `endpoint-integration-test`              | `requires` entry, `except` for the login and logout endpoints                                                                         | `endpoint-integration-test`                                                                                                                                                               |
-| `login-logout-endpoint-unit-token`       | `requires` entry, `content`                                                                                                           | `login-logout-endpoint-unit-token`                                                                                                                                                        |
-| `util-test`                              | now, but for its `id`: `requires`                                                                                                     | `util-test`                                                                                                                                                                               |
-| `event-adapter-test`                     | now, but for its `id`: `requires`                                                                                                     | `event-adapter-test`                                                                                                                                                                      |
-| `repository-port-adapters`               | `requires` entry, `files` with a capture                                                                                              | `repository-port-adapters`                                                                                                                                                                |
-| `client-port-adapters`                   | `requires` entry, `files` with a capture                                                                                              | `client-port-adapters`                                                                                                                                                                    |
-| `acl-port-adapters`                      | `requires` entry, `files` with a capture                                                                                              | `acl-port-adapters`                                                                                                                                                                       |
-| `test-has-subject`                       | `requires` entry, `files` with a capture                                                                                              | `test-has-subject`                                                                                                                                                                        |
-| `integration-test-has-subject`           | `requires` entry, `files` with a capture                                                                                              | `integration-test-has-subject`                                                                                                                                                            |
-| `snake-case`                             | `name: { regex, whole }`; and `name: off` at `.keep/`                                                                                 | `snake-case`                                                                                                                                                                              |
-| `root-named-for-subdomain`               | `surface`, `items`, `{subdomain\|pascal}Root`, `tests`                                                                                | `root-named-for-subdomain`                                                                                                                                                                |
-| `one-handler-per-file`                   | `surface`, `items`, `visibility`, `{concept}_handler`, `tests`                                                                        | `one-handler-per-file`                                                                                                                                                                    |
-| `exports-declare-grants-only`            | `surface`, `items`, `itemsNot`, `convention` with a capture, `tests`                                                                  | `exports-declare-grants-only`                                                                                                                                                             |
-| `ports-declare-types-only`               | `surface`, `items: [function, constant, static, impl, macro, macroDefinition]`, `tests`                                               | `ports-declare-types-only`                                                                                                                                                                |
-| `repository-vocabulary`                  | `members`, `declares: [interface]`, `kinds: [function]`, `allow`, `tests`                                                             | `repository-vocabulary`                                                                                                                                                                   |
-| `platform-reexports-only`                | `surface`, `itemsNot: [use]`, `tests`                                                                                                 | `platform-reexports-only`                                                                                                                                                                 |
-| `no-unsafe-code`                         | `members`, `subject: keywords`, `tests`                                                                                               | `no-unsafe-code`                                                                                                                                                                          |
-| `target-cfg-only-in-runtime`             | `members`, `subject: cfg`, `tests`; and `cargo.cfg`                                                                                   | `target-cfg-only-in-runtime`                                                                                                                                                              |
-| `domain-no-panics`                       | `members`, `subject: calls`, `kinds: [method, path, macro]`                                                                           | `domain-no-panics`                                                                                                                                                                        |
-| `module-code-no-panics`                  | `members`, `subject: calls`, `kinds: [method, path, macro]`                                                                           | `module-code-no-panics`                                                                                                                                                                   |
-| `domain-is-synchronous`                  | `members`, `subject: keywords`, `kinds: [function]`                                                                                   | `domain-is-synchronous`                                                                                                                                                                   |
-| `handler-size-ceiling`                   | `lines`                                                                                                                               | `handler-size-ceiling`                                                                                                                                                                    |
-| `handler-attributes`                     | `members`, `subject: attributes`, `allow`                                                                                             | `handler-attributes`                                                                                                                                                                      |
-| `handler-imports`                        | now: `imports.allow`, and `external` for the omni libraries; and `members`, `subject: modules`, `kinds: [inline]`                     | `crates/modules/{module}/application/src/commands/{concept}/handler.rs/imports`; `crates/modules/{module}/application/src/event_handlers/{concept}/handler.rs/imports`; `handler-imports` |
-| `query-handler-imports`                  | now: `imports.allow`, and `external` for the omni libraries; and `members`, `subject: modules`, `kinds: [inline]`                     | `crates/modules/{module}/application/src/queries/{concept}/handler.rs/imports`; `query-handler-imports`                                                                                   |
-| `queries-read-models-only`               | now, but for its `id`: `imports.deny`                                                                                                 | `queries-read-models-only`                                                                                                                                                                |
-| `commands-no-database`                   | now, but for its `id`: `imports.deny`                                                                                                 | `commands-no-database`                                                                                                                                                                    |
-| `event-handlers-like-commands`           | now, but for its `id`: `imports.deny`                                                                                                 | `event-handlers-like-commands`                                                                                                                                                            |
-| `sagas-bus-only`                         | now, but for its `id`: `imports.deny`                                                                                                 | `sagas-bus-only`                                                                                                                                                                          |
-| `policies-read-models-only`              | now, but for its `id`: `imports.deny`                                                                                                 | `policies-read-models-only`                                                                                                                                                               |
-| `infrastructure-imports-only-in-acl`     | now, but for its `id`: `imports.deny`                                                                                                 | `infrastructure-imports-only-in-acl`                                                                                                                                                      |
-| `repositories-dumb-persistence`          | now, but for its `id`: `imports.deny`                                                                                                 | `repositories-dumb-persistence`                                                                                                                                                           |
-| `interface-imports-only-in-events`       | now, but for its `id`: `imports.deny`                                                                                                 | `interface-imports-only-in-events`                                                                                                                                                        |
-| `endpoints-reach-use-cases`              | now, but for its `id`: `imports.deny`                                                                                                 | `endpoints-reach-use-cases`                                                                                                                                                               |
-| `event-adapters-translate`               | now, but for its `id`: `imports.deny`                                                                                                 | `event-adapters-translate`                                                                                                                                                                |
-| `subdomain-isolation`                    | now, but for its `id`: `imports.deny`                                                                                                 | `subdomain-isolation`                                                                                                                                                                     |
-| `domain-no-ambient-io`                   | `imports.deny`, `builtin`, `symbols`                                                                                                  | `domain-no-ambient-io`                                                                                                                                                                    |
-| `root-ops-only-from-command-handlers`    | now, but for its `id`: `imports.deny`                                                                                                 | `root-ops-only-from-command-handlers`                                                                                                                                                     |
-| `bus-factories-at-composition-roots`     | `imports.deny`, `external`, `symbols`                                                                                                 | `bus-factories-at-composition-roots`                                                                                                                                                      |
-| `no-whole-library-imports`               | `imports.deny`, `external`, `symbols` with `\*`                                                                                       | `no-whole-library-imports`                                                                                                                                                                |
-| `lives-only-at-composition-roots`        | `imports.deny`: `match` for the `*_live` files, at `src/` and below it, and `match` with `symbols` for `*Live` and an inline `*_live` | `lives-only-at-composition-roots`                                                                                                                                                         |
-| `endpoint-groups-wire-client-ports`      | now, but for its `id`: `imports.deny`                                                                                                 | `endpoint-groups-wire-client-ports`                                                                                                                                                       |
-| `interface-utils-are-leaves`             | `imports.deny`, `match`; and `match` with `symbols`                                                                                   | `interface-utils-are-leaves`                                                                                                                                                              |
-| `constituent-ops-are-domain-private`     | now, but for its `id`: `imports.deny`                                                                                                 | `constituent-ops-are-domain-private`                                                                                                                                                      |
-| `acl-adapters-translate-only`            | now, but for its `id`: `imports.deny`                                                                                                 | `acl-adapters-translate-only`                                                                                                                                                             |
-| `clients-no-persistence`                 | now, but for its `id`: `imports.deny`                                                                                                 | `clients-no-persistence`                                                                                                                                                                  |
-| `infrastructure-platform-infra-helpers`  | `imports.deny`: `match` with `symbolsNot` for `runtime` and for `database`, and `match` for the rest of the crate                     | `infrastructure-platform-infra-helpers`                                                                                                                                                   |
-| `platform-surface-only-at-roots`         | now, but for its `id`: `imports.deny`                                                                                                 | `platform-surface-only-at-roots`                                                                                                                                                          |
-| `platform-reexports-no-adapters`         | now, but for its `id`: `imports.deny`                                                                                                 | `platform-reexports-no-adapters`                                                                                                                                                          |
-| `application-no-ambient-io`              | `imports.deny`, `builtin`, `symbols`                                                                                                  | `application-no-ambient-io`                                                                                                                                                               |
-| `kernel-ddd-is-domain-safe`              | now, but for its `id`: `imports.deny`                                                                                                 | `kernel-ddd-is-domain-safe`                                                                                                                                                               |
-| `kernel-ids-are-leaves`                  | now, but for its `id`: `imports.deny`                                                                                                 | `kernel-ids-are-leaves`                                                                                                                                                                   |
-| `platform-config-is-a-leaf`              | now, but for its `id`: `imports.deny`                                                                                                 | `platform-config-is-a-leaf`                                                                                                                                                               |
-| `platform-seams-name-no-persistence`     | now, but for its `id`: `imports.deny`                                                                                                 | `platform-seams-name-no-persistence`                                                                                                                                                      |
-| `mail-cap-wraps-any-transport`           | now, but for its `id`: `imports.deny`                                                                                                 | `mail-cap-wraps-any-transport`                                                                                                                                                            |
-| `sdks-only-in-clients`                   | now, but for its `id`: `imports.deny`                                                                                                 | `sdks-only-in-clients`                                                                                                                                                                    |
-| `domain-digests-only-in-domain-services` | now, but for its `id`: `imports.deny`                                                                                                 | `domain-digests-only-in-domain-services`                                                                                                                                                  |
-| `base64-only-where-secrets-are-minted`   | now, but for its `id`: `imports.deny`                                                                                                 | `base64-only-where-secrets-are-minted`                                                                                                                                                    |
-| `interface-encodes-in-utils`             | now, but for its `id`: `imports.deny`                                                                                                 | `interface-encodes-in-utils`                                                                                                                                                              |
-| `no-cross-schema-sql`                    | `members`, `subject: literals`, `kinds`, `extract`, `filters`                                                                         | `no-cross-schema-sql`                                                                                                                                                                     |
-| `messages-belong-to-a-group`             | `members`, `subject: implementations`, `listedIn`                                                                                     | `messages-belong-to-a-group`                                                                                                                                                              |
-| `allowlist-slack`                        | now: `cargo.slack`, `ceiling: 0`                                                                                                      | `cargo/slack`                                                                                                                                                                             |
+| omni rule                                | Key                                                                                                                                   | Name in an expectation                                                                                                                                                                     |
+| ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `module-domain`                          | now: `cargo` of the node                                                                                                              | `crates/modules/{module}/domain/cargo`                                                                                                                                                     |
+| `module-application`                     | now: `cargo` of the node                                                                                                              | `crates/modules/{module}/application/cargo`                                                                                                                                                |
+| `module-infrastructure`                  | now: `cargo` of the node                                                                                                              | `crates/modules/{module}/infrastructure/cargo`                                                                                                                                             |
+| `module-interface`                       | now: `cargo` of the node                                                                                                              | `crates/modules/{module}/interface/cargo`                                                                                                                                                  |
+| `module-imports`                         | now: `cargo` of the node                                                                                                              | `crates/modules/{module}/imports/cargo`                                                                                                                                                    |
+| `module-exports`                         | now: `cargo` of the node                                                                                                              | `crates/modules/{module}/exports/cargo`                                                                                                                                                    |
+| `module-module`                          | now: `cargo` of the node                                                                                                              | `crates/modules/{module}/module/cargo`                                                                                                                                                     |
+| `kernel`                                 | now: `cargo` of the node                                                                                                              | `crates/kernel/cargo`                                                                                                                                                                      |
+| `database`                               | now: `cargo` of the node                                                                                                              | `crates/database/cargo`                                                                                                                                                                    |
+| `contracts`                              | now: `cargo` of the node                                                                                                              | `crates/contracts/cargo`                                                                                                                                                                   |
+| `platform-infra`                         | now: `cargo` of the node                                                                                                              | `crates/platform-infra/cargo`                                                                                                                                                              |
+| `app`                                    | now: `cargo` of the node                                                                                                              | `crates/app/cargo`                                                                                                                                                                         |
+| `platform-worker`                        | now: `cargo` of the node                                                                                                              | `crates/platform-worker/cargo`                                                                                                                                                             |
+| `platform-native`                        | now: `cargo` of the node                                                                                                              | `crates/platform-native/cargo`                                                                                                                                                             |
+| `client`                                 | now: `cargo` of the node                                                                                                              | `crates/client/cargo`                                                                                                                                                                      |
+| `cli`                                    | now: `cargo` of the node                                                                                                              | `crates/cli/cargo`                                                                                                                                                                         |
+| `mcp`                                    | now: `cargo` of the node                                                                                                              | `crates/mcp/cargo`                                                                                                                                                                         |
+| `test-support`                           | now: `cargo` of the node                                                                                                              | `crates/test-support/cargo`                                                                                                                                                                |
+| `jobs`                                   | now: `cargo` of the node                                                                                                              | `crates/jobs/cargo`                                                                                                                                                                        |
+| `xtask`                                  | now: `cargo` of the node                                                                                                              | `xtask/cargo`                                                                                                                                                                              |
+| `workspace-forbids-unsafe`               | now: `cargo.checks.workspaceForbidsUnsafe`                                                                                            | `cargo/workspaceForbidsUnsafe`                                                                                                                                                             |
+| `crate-kind-declared`                    | now: `cargo.checks.declared`, `within` without `xtask/fixtures`                                                                       | `cargo/declared`                                                                                                                                                                           |
+| `workspace-member`                       | now: `cargo.checks.members`, `within` without `xtask/fixtures`                                                                        | `cargo/members`                                                                                                                                                                            |
+| `no-renamed-workspace-deps`              | now: `cargo.checks.noRenames`                                                                                                         | `cargo/noRenames`                                                                                                                                                                          |
+| `lints-workspace`                        | now: `cargo.checks.lints`                                                                                                             | `cargo/lints`                                                                                                                                                                              |
+| `forbid-unsafe-code`                     | now: `cargo.checks.forbidUnsafe`                                                                                                      | `cargo/forbidUnsafe`                                                                                                                                                                       |
+| `domain-kernel-without-application`      | now, but for its `id`: `cargo.features`                                                                                               | `domain-kernel-without-application`                                                                                                                                                        |
+| `modules-root`                           | `layout: strict`                                                                                                                      | `crates/modules/layout`                                                                                                                                                                    |
+| `modules-keep`                           | `layout: strict`                                                                                                                      | `crates/modules/.keep/layout`                                                                                                                                                              |
+| `module-root`                            | `layout: strict`                                                                                                                      | `crates/modules/{module}/layout`                                                                                                                                                           |
+| `module-crate`                           | `layout: strict`                                                                                                                      | `crates/modules/{module}/domain/layout`, and so for `application`, `infrastructure`, `interface`, `imports`, `exports` and `module`                                                        |
+| `domain-src`                             | `layout: strict`                                                                                                                      | `crates/modules/{module}/domain/src/layout`                                                                                                                                                |
+| `domain-subdomain`                       | `layout: strict`                                                                                                                      | `crates/modules/{module}/domain/src/{subdomain}/layout`                                                                                                                                    |
+| `domain-value-objects`                   | `layout: strict`                                                                                                                      | `crates/modules/{module}/domain/src/{subdomain}/value_objects/layout`                                                                                                                      |
+| `domain-ports`                           | `layout: strict`                                                                                                                      | `crates/modules/{module}/domain/src/ports/layout`                                                                                                                                          |
+| `domain-ports-repositories`              | `layout: strict`                                                                                                                      | `crates/modules/{module}/domain/src/ports/repositories/layout`                                                                                                                             |
+| `domain-ports-clients`                   | `layout: strict`                                                                                                                      | `crates/modules/{module}/domain/src/ports/clients/layout`                                                                                                                                  |
+| `domain-ports-acl`                       | `layout: strict`                                                                                                                      | `crates/modules/{module}/domain/src/ports/acl/layout`                                                                                                                                      |
+| `domain-services`                        | `layout: strict`                                                                                                                      | `crates/modules/{module}/domain/src/domain_services/layout`                                                                                                                                |
+| `domain-service`                         | `layout: strict`                                                                                                                      | `crates/modules/{module}/domain/src/domain_services/{service}/layout`                                                                                                                      |
+| `application-src`                        | `layout: strict`                                                                                                                      | `crates/modules/{module}/application/src/layout`                                                                                                                                           |
+| `application-commands`                   | `layout: strict`                                                                                                                      | `crates/modules/{module}/application/src/commands/layout`                                                                                                                                  |
+| `application-command`                    | `layout: strict`                                                                                                                      | `crates/modules/{module}/application/src/commands/{concept}/layout`                                                                                                                        |
+| `application-queries`                    | `layout: strict`                                                                                                                      | `crates/modules/{module}/application/src/queries/layout`                                                                                                                                   |
+| `application-query`                      | `layout: strict`                                                                                                                      | `crates/modules/{module}/application/src/queries/{concept}/layout`                                                                                                                         |
+| `application-event-handlers`             | `layout: strict`                                                                                                                      | `crates/modules/{module}/application/src/event_handlers/layout`                                                                                                                            |
+| `application-event-handler`              | `layout: strict`                                                                                                                      | `crates/modules/{module}/application/src/event_handlers/{concept}/layout`                                                                                                                  |
+| `application-event-triggers`             | `layout: strict`                                                                                                                      | `crates/modules/{module}/application/src/event_handlers/triggers/layout`                                                                                                                   |
+| `application-sagas`                      | `layout: strict`                                                                                                                      | `crates/modules/{module}/application/src/sagas/layout`                                                                                                                                     |
+| `application-saga`                       | `layout: strict`                                                                                                                      | `crates/modules/{module}/application/src/sagas/{concept}/layout`                                                                                                                           |
+| `application-policies`                   | `layout: strict`                                                                                                                      | `crates/modules/{module}/application/src/policies/layout`                                                                                                                                  |
+| `infrastructure-src`                     | `layout: strict`                                                                                                                      | `crates/modules/{module}/infrastructure/src/layout`                                                                                                                                        |
+| `infrastructure-repositories`            | `layout: strict`                                                                                                                      | `crates/modules/{module}/infrastructure/src/repositories/layout`                                                                                                                           |
+| `infrastructure-repository`              | `layout: strict`                                                                                                                      | `crates/modules/{module}/infrastructure/src/repositories/{concept}/layout`                                                                                                                 |
+| `infrastructure-clients`                 | `layout: strict`                                                                                                                      | `crates/modules/{module}/infrastructure/src/clients/layout`                                                                                                                                |
+| `infrastructure-client`                  | `layout: strict`                                                                                                                      | `crates/modules/{module}/infrastructure/src/clients/{concept}/layout`                                                                                                                      |
+| `infrastructure-acls`                    | `layout: strict`                                                                                                                      | `crates/modules/{module}/infrastructure/src/acl/layout`                                                                                                                                    |
+| `infrastructure-acl`                     | `layout: strict`                                                                                                                      | `crates/modules/{module}/infrastructure/src/acl/{concept}/layout`                                                                                                                          |
+| `interface-src`                          | `layout: strict`                                                                                                                      | `crates/modules/{module}/interface/src/layout`                                                                                                                                             |
+| `interface-protocol`                     | `layout: strict`                                                                                                                      | `crates/modules/{module}/interface/src/{protocol}/layout`                                                                                                                                  |
+| `interface-endpoint`                     | `layout: strict`                                                                                                                      | `crates/modules/{module}/interface/src/{protocol}/{concept}/layout`                                                                                                                        |
+| `interface-events`                       | `layout: strict`                                                                                                                      | `crates/modules/{module}/interface/src/events/layout`                                                                                                                                      |
+| `interface-event-adapter`                | `layout: strict`                                                                                                                      | `crates/modules/{module}/interface/src/events/{publisher}/layout`                                                                                                                          |
+| `imports-src`                            | `layout: strict`                                                                                                                      | `crates/modules/{module}/imports/src/layout`                                                                                                                                               |
+| `exports-src`                            | `layout: strict`                                                                                                                      | `crates/modules/{module}/exports/src/layout`                                                                                                                                               |
+| `module-src`                             | `layout: strict`                                                                                                                      | `crates/modules/{module}/module/src/layout`                                                                                                                                                |
+| `declared-modules`                       | `graph.orphans`, `buildTargets`                                                                                                       | `declared-modules`, its `name`                                                                                                                                                             |
+| `test-modules-are-cfg-test`              | `members`, `subject: modules`, `kinds: [file]`                                                                                        | `test-modules-are-cfg-test`                                                                                                                                                                |
+| `root-ops-test`                          | now, but for its `id`: `requires`                                                                                                     | `root-ops-test`                                                                                                                                                                            |
+| `events-test`                            | now, but for its `id`: `requires`                                                                                                     | `events-test`                                                                                                                                                                              |
+| `specification-test`                     | now, but for its `id`: `requires`                                                                                                     | `specification-test`                                                                                                                                                                       |
+| `constituent-ops-test`                   | `requires` entry, `files` with a capture                                                                                              | `constituent-ops-test`                                                                                                                                                                     |
+| `domain-service-test`                    | now, but for its `id`: `requires`                                                                                                     | `domain-service-test`                                                                                                                                                                      |
+| `command-handler-test`                   | now, but for its `id`: `requires`                                                                                                     | `command-handler-test`                                                                                                                                                                     |
+| `event-handler-test`                     | now, but for its `id`: `requires`                                                                                                     | `event-handler-test`                                                                                                                                                                       |
+| `query-handler-integration-test`         | now, but for its `id`: `requires`                                                                                                     | `query-handler-integration-test`                                                                                                                                                           |
+| `saga-test`                              | now, but for its `id`: `requires`                                                                                                     | `saga-test`                                                                                                                                                                                |
+| `endpoint-integration-test`              | `requires` entry, `except` for the login and logout endpoints                                                                         | `endpoint-integration-test`                                                                                                                                                                |
+| `login-logout-endpoint-unit-token`       | `requires` entry, `content`                                                                                                           | `login-logout-endpoint-unit-token`                                                                                                                                                         |
+| `util-test`                              | now, but for its `id`: `requires`                                                                                                     | `util-test`                                                                                                                                                                                |
+| `event-adapter-test`                     | now, but for its `id`: `requires`                                                                                                     | `event-adapter-test`                                                                                                                                                                       |
+| `repository-port-adapters`               | `requires` entry, `files` with a capture                                                                                              | `repository-port-adapters`                                                                                                                                                                 |
+| `client-port-adapters`                   | `requires` entry, `files` with a capture                                                                                              | `client-port-adapters`                                                                                                                                                                     |
+| `acl-port-adapters`                      | `requires` entry, `files` with a capture                                                                                              | `acl-port-adapters`                                                                                                                                                                        |
+| `test-has-subject`                       | `requires` entry, `files` with a capture                                                                                              | `test-has-subject`                                                                                                                                                                         |
+| `integration-test-has-subject`           | `requires` entry, `files` with a capture                                                                                              | `integration-test-has-subject`                                                                                                                                                             |
+| `snake-case`                             | `name: { regex, whole }`; and `name: off` at `.keep/`                                                                                 | `snake-case`                                                                                                                                                                               |
+| `root-named-for-subdomain`               | `surface`, `items`, `{subdomain\|pascal}Root`, `tests`                                                                                | `root-named-for-subdomain`                                                                                                                                                                 |
+| `one-handler-per-file`                   | `surface`, `items`, `visibility`, `{concept}_handler`, `tests`                                                                        | `one-handler-per-file`                                                                                                                                                                     |
+| `exports-declare-grants-only`            | `surface`, `items`, `itemsNot`, `convention` with a capture, `tests`                                                                  | `exports-declare-grants-only`                                                                                                                                                              |
+| `ports-declare-types-only`               | `surface`, `items: [function, constant, static, impl, macro, macroDefinition]`, `tests`                                               | `ports-declare-types-only`                                                                                                                                                                 |
+| `repository-vocabulary`                  | `members`, `declares: [interface]`, `kinds: [function]`, `allow`, `tests`                                                             | `repository-vocabulary`                                                                                                                                                                    |
+| `platform-reexports-only`                | `surface`, `itemsNot: [use]`, `tests`                                                                                                 | `platform-reexports-only`                                                                                                                                                                  |
+| `no-unsafe-code`                         | `members`, `subject: keywords`, `tests`                                                                                               | `no-unsafe-code`                                                                                                                                                                           |
+| `target-cfg-only-in-runtime`             | `members`, `subject: cfg`, `tests`; and `cargo.cfg`                                                                                   | `target-cfg-only-in-runtime`                                                                                                                                                               |
+| `domain-no-panics`                       | `members`, `subject: calls`, `kinds: [method, path, macro]`                                                                           | `domain-no-panics`                                                                                                                                                                         |
+| `module-code-no-panics`                  | `members`, `subject: calls`, `kinds: [method, path, macro]`                                                                           | `module-code-no-panics`                                                                                                                                                                    |
+| `domain-is-synchronous`                  | `members`, `subject: keywords`, `kinds: [function]`                                                                                   | `domain-is-synchronous`                                                                                                                                                                    |
+| `handler-size-ceiling`                   | `lines`                                                                                                                               | `handler-size-ceiling`                                                                                                                                                                     |
+| `handler-attributes`                     | `members`, `subject: attributes`, `allow`                                                                                             | `handler-attributes`                                                                                                                                                                       |
+| `handler-imports`                        | now: `imports.allow`, and `external` for the omni libraries; and `members`, `subject: modules`, `kinds: [inline]`                     | `crates/modules/{module}/application/src/commands/{concept}/handler.rs/imports`; `crates/modules/{module}/application/src/event_handlers/{concept}/handler.rs/imports`; `a-tier-is-a-file` |
+| `query-handler-imports`                  | now: `imports.allow`, and `external` for the omni libraries; and `members`, `subject: modules`, `kinds: [inline]`                     | `crates/modules/{module}/application/src/queries/{concept}/handler.rs/imports`; `a-tier-is-a-file`                                                                                         |
+| `queries-read-models-only`               | now, but for its `id`: `imports.deny`                                                                                                 | `queries-read-models-only`                                                                                                                                                                 |
+| `commands-no-database`                   | now, but for its `id`: `imports.deny`                                                                                                 | `commands-no-database`                                                                                                                                                                     |
+| `event-handlers-like-commands`           | now, but for its `id`: `imports.deny`                                                                                                 | `event-handlers-like-commands`                                                                                                                                                             |
+| `sagas-bus-only`                         | now, but for its `id`: `imports.deny`                                                                                                 | `sagas-bus-only`                                                                                                                                                                           |
+| `policies-read-models-only`              | now, but for its `id`: `imports.deny`                                                                                                 | `policies-read-models-only`                                                                                                                                                                |
+| `infrastructure-imports-only-in-acl`     | now, but for its `id`: `imports.deny`                                                                                                 | `infrastructure-imports-only-in-acl`                                                                                                                                                       |
+| `repositories-dumb-persistence`          | now, but for its `id`: `imports.deny`                                                                                                 | `repositories-dumb-persistence`                                                                                                                                                            |
+| `interface-imports-only-in-events`       | now, but for its `id`: `imports.deny`                                                                                                 | `interface-imports-only-in-events`                                                                                                                                                         |
+| `endpoints-reach-use-cases`              | now, but for its `id`: `imports.deny`                                                                                                 | `endpoints-reach-use-cases`                                                                                                                                                                |
+| `event-adapters-translate`               | now, but for its `id`: `imports.deny`                                                                                                 | `event-adapters-translate`                                                                                                                                                                 |
+| `subdomain-isolation`                    | now, but for its `id`: `imports.deny`                                                                                                 | `subdomain-isolation`                                                                                                                                                                      |
+| `domain-no-ambient-io`                   | `imports.deny`, `builtin`, `symbols`                                                                                                  | `domain-no-ambient-io`                                                                                                                                                                     |
+| `root-ops-only-from-command-handlers`    | now, but for its `id`: `imports.deny`                                                                                                 | `root-ops-only-from-command-handlers`                                                                                                                                                      |
+| `bus-factories-at-composition-roots`     | `imports.deny`, `external`, `symbols`                                                                                                 | `bus-factories-at-composition-roots`                                                                                                                                                       |
+| `no-whole-library-imports`               | `imports.deny`, `external`, `symbols` with `\*`                                                                                       | `no-whole-library-imports`                                                                                                                                                                 |
+| `lives-only-at-composition-roots`        | `imports.deny`: `match` for the `*_live` files, at `src/` and below it, and `match` with `symbols` for `*Live` and an inline `*_live` | `lives-only-at-composition-roots`                                                                                                                                                          |
+| `endpoint-groups-wire-client-ports`      | now, but for its `id`: `imports.deny`                                                                                                 | `endpoint-groups-wire-client-ports`                                                                                                                                                        |
+| `interface-utils-are-leaves`             | `imports.deny`, `match`; and `match` with `symbols`                                                                                   | `interface-utils-are-leaves`                                                                                                                                                               |
+| `constituent-ops-are-domain-private`     | now, but for its `id`: `imports.deny`                                                                                                 | `constituent-ops-are-domain-private`                                                                                                                                                       |
+| `acl-adapters-translate-only`            | now, but for its `id`: `imports.deny`                                                                                                 | `acl-adapters-translate-only`                                                                                                                                                              |
+| `clients-no-persistence`                 | now, but for its `id`: `imports.deny`                                                                                                 | `clients-no-persistence`                                                                                                                                                                   |
+| `infrastructure-platform-infra-helpers`  | `imports.deny`: `match` with `symbolsNot` for `runtime` and for `database`, and `match` for the rest of the crate                     | `infrastructure-platform-infra-helpers`                                                                                                                                                    |
+| `platform-surface-only-at-roots`         | now, but for its `id`: `imports.deny`                                                                                                 | `platform-surface-only-at-roots`                                                                                                                                                           |
+| `platform-reexports-no-adapters`         | now, but for its `id`: `imports.deny`                                                                                                 | `platform-reexports-no-adapters`                                                                                                                                                           |
+| `application-no-ambient-io`              | `imports.deny`, `builtin`, `symbols`                                                                                                  | `application-no-ambient-io`                                                                                                                                                                |
+| `kernel-ddd-is-domain-safe`              | now, but for its `id`: `imports.deny`                                                                                                 | `kernel-ddd-is-domain-safe`                                                                                                                                                                |
+| `kernel-ids-are-leaves`                  | now, but for its `id`: `imports.deny`                                                                                                 | `kernel-ids-are-leaves`                                                                                                                                                                    |
+| `platform-config-is-a-leaf`              | now, but for its `id`: `imports.deny`                                                                                                 | `platform-config-is-a-leaf`                                                                                                                                                                |
+| `platform-seams-name-no-persistence`     | now, but for its `id`: `imports.deny`                                                                                                 | `platform-seams-name-no-persistence`                                                                                                                                                       |
+| `mail-cap-wraps-any-transport`           | now, but for its `id`: `imports.deny`                                                                                                 | `mail-cap-wraps-any-transport`                                                                                                                                                             |
+| `sdks-only-in-clients`                   | now, but for its `id`: `imports.deny`                                                                                                 | `sdks-only-in-clients`                                                                                                                                                                     |
+| `domain-digests-only-in-domain-services` | now, but for its `id`: `imports.deny`                                                                                                 | `domain-digests-only-in-domain-services`                                                                                                                                                   |
+| `base64-only-where-secrets-are-minted`   | now, but for its `id`: `imports.deny`                                                                                                 | `base64-only-where-secrets-are-minted`                                                                                                                                                     |
+| `interface-encodes-in-utils`             | now, but for its `id`: `imports.deny`                                                                                                 | `interface-encodes-in-utils`                                                                                                                                                               |
+| `no-cross-schema-sql`                    | `members`, `subject: literals`, `kinds`, `extract`, `filters`                                                                         | `no-cross-schema-sql`                                                                                                                                                                      |
+| `messages-belong-to-a-group`             | `members`, `subject: implementations`, `listedIn`                                                                                     | `messages-belong-to-a-group`                                                                                                                                                               |
+| `allowlist-slack`                        | now: `cargo.slack`, `ceiling: 0`                                                                                                      | `cargo/slack`                                                                                                                                                                              |
 
 ## Consequences
 

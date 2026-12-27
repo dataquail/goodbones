@@ -53,6 +53,8 @@ pub struct LowerContext<'c> {
     pub resolve: &'c ResolveConfig,
     pub scopes: &'c [ResolveScope],
     pub languages: &'c [ProbeLanguage],
+    /// Whether an end state is known to report, as it is before it is lowered for a sector.
+    pub is_shown: bool,
 }
 
 fn spec_leaf_terms(detector: &Value) -> Vec<String> {
@@ -107,7 +109,13 @@ pub fn lower_end_state(
         filters: context.filters.cloned(),
         tree: decoded,
     };
-    let mut lowered = lower_manifest(&manifest, context.scopes, context.languages, &[])?;
+    let mut lowered = lower_manifest(
+        &manifest,
+        context.scopes,
+        context.languages,
+        &[],
+        context.is_shown,
+    )?;
     let mut folders = lowered.structure.folders.iter();
     if let Some(strict) = folders.find(|one| one.strict.is_some()) {
         let folder = strict.name.strip_suffix("layout").unwrap_or(&strict.name);

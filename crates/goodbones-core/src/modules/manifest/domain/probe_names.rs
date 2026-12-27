@@ -9,9 +9,14 @@ use crate::modules::manifest::domain::glob::{
 };
 use crate::modules::manifest::domain::manifest::{Globs, NamingRule, SurfaceConvention};
 use crate::modules::manifest::domain::pattern::{Captures, substitute};
-use crate::modules::manifest::domain::probe::{name_filled, path_selected, word_selected};
+use crate::modules::manifest::domain::probe::{
+    name_filled, path_selected, paths_selected, word_selected,
+};
 
 const ADDED: &str = "ZzProbe";
+
+/// What a `*` is tried with, where the likeliest name is left out: each unlike the last.
+const FILLERS: [&str; 7] = ["zz", "Qx", "a_b", "KK", "b", "7", ""];
 
 /// Whether a name was built by adding to what the glob says, which a glob with an open end takes. One of
 /// several has a number after it.
@@ -51,6 +56,57 @@ fn name_built_on(glob: &str) -> String {
         at += 1;
     }
     format!("{}{ADDED}", out.replace('*', ""))
+}
+
+/// A number in letters.
+fn lettered(number: usize) -> String {
+    let mut rest = number;
+    let mut out = String::new();
+    loop {
+        out.push(if rest.is_multiple_of(2) { 'a' } else { 'b' });
+        rest /= 2;
+        if rest == 0 {
+            return out;
+        }
+    }
+}
+
+/// Names that a glob selects, as what stands for its `*` may be left out. With a number each is one of
+/// several, and has it in the first `*` or in the last. A glob without one has no such name.
+fn names_after(glob: &str, number: Option<usize>) -> Vec<String> {
+    let parts: Vec<&str> = glob.split('*').collect();
+    let stars = parts.len().saturating_sub(1);
+    let mut out = Vec::new();
+    if stars == 0 {
+        // A class that does not compile fills nothing, and is refused where its rule is compiled.
+        return if number.is_none() {
+            paths_selected(glob, None).unwrap_or_default()
+        } else {
+            out
+        };
+    }
+    for filler in FILLERS {
+        let words = match number {
+            None => vec![filler.to_owned()],
+            Some(one) => vec![
+                format!("{filler}{one}"),
+                format!("{filler}{}", lettered(one)),
+            ],
+        };
+        for word in words {
+            for numbered in [0, stars - 1] {
+                let mut name = String::new();
+                for (at, part) in parts.iter().enumerate() {
+                    name.push_str(part);
+                    if at < stars {
+                        name.push_str(if at == numbered { &word } else { filler });
+                    }
+                }
+                out.extend(path_selected(&name, 0, None).ok().flatten());
+            }
+        }
+    }
+    out
 }
 
 /// The names an entry is about: those its `match` selects, but for what these other lists take.
@@ -130,14 +186,30 @@ impl<'f> ProbeValues<'f> {
                 return Ok(name);
             }
         }
-        if first.is_none() {
-            for name in [otherwise, "zz", "Qx", "a_b", "KK"] {
-                if self.is_wanted(wanted, name)? {
-                    return Ok(name.to_owned());
+        if globs.is_empty() && self.is_wanted(wanted, otherwise)? {
+            return Ok(otherwise.to_owned());
+        }
+        if let Some(name) = self.tried(wanted, None)? {
+            return Ok(name);
+        }
+        Ok(first.unwrap_or_else(|| otherwise.to_owned()))
+    }
+
+    /// The first name that an entry is about, of those made for each of its globs.
+    fn tried(
+        &self,
+        wanted: Wanted<'_>,
+        number: Option<usize>,
+    ) -> Result<Option<String>, GlobError> {
+        let globs = wanted.globs.map(Globs::list).filter(|all| !all.is_empty());
+        for glob in globs.unwrap_or_else(|| vec!["*".to_owned()]) {
+            for name in names_after(&self.fill(&glob), number) {
+                if self.is_wanted(wanted, &name)? {
+                    return Ok(Some(name));
                 }
             }
         }
-        Ok(first.unwrap_or_else(|| otherwise.to_owned()))
+        Ok(None)
     }
 
     /// A name that a glob selects: one built on it, or the glob itself where nothing may be added.
@@ -191,25 +263,13 @@ impl<'f> ProbeValues<'f> {
         if self.is_wanted(wanted, &at_the_end)? {
             return Ok(Some(at_the_end));
         }
-        for glob in wanted.globs.map_or_default(Globs::list) {
-            let glob = self.fill(&glob);
-            let Some((before, after)) = glob.split_once('*') else {
-                continue;
-            };
-            let numbered = format!("{before}zz{number}{}", after.trim_start_matches('*'));
-            if let Some(made) = path_selected(&numbered, 0, None).ok().flatten()
-                && self.is_wanted(wanted, &made)?
-            {
-                return Ok(Some(made));
-            }
-        }
-        Ok(None)
+        self.tried(wanted, Some(number))
     }
 
-    /// Whether an entry is about a name.
+    /// Whether an entry is about a name. An empty list leaves out none.
     pub fn is_wanted(&self, wanted: Wanted<'_>, name: &str) -> Result<bool, GlobError> {
         for globs in wanted.left_out.into_iter().flatten() {
-            if self.is_selected(Some(globs), name)? {
+            if !globs.list().is_empty() && self.is_selected(Some(globs), name)? {
                 return Ok(false);
             }
         }

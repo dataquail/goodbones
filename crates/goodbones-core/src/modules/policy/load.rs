@@ -1106,7 +1106,7 @@ fn lowered(
         })
         .collect();
     let scopes: Vec<ResolveScope> = routes.iter().map(|route| route.scope.clone()).collect();
-    let rules = lower_manifest(config, &scopes, &probe_languages, substitutions)
+    let rules = lower_manifest(config, &scopes, &probe_languages, substitutions, false)
         .map_err(|thrown| LoadError::Thrown(thrown.0))?;
     if !rules.refusals.is_empty() {
         return Err(refused(config_path, rules.refusals.join("\n")));

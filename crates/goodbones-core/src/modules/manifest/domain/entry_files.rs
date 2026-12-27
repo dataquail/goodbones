@@ -29,6 +29,9 @@ pub struct EntryNode<'n> {
     pub endings: &'n [&'n str],
     /// A file of the node.
     pub probe: &'n str,
+    /// Whether its entries are shown to report elsewhere, as those of an end state are before a sector is
+    /// lowered: one file of each glob is tried then, and no more.
+    pub is_shown: bool,
 }
 
 /// [`Unshown`], before the entry has a name.
@@ -167,7 +170,7 @@ impl EntryNode<'_> {
             let found = if glob.is_none() && is_about(self.probe) {
                 Some(self.probe.to_owned())
             } else {
-                path_among(&self.probing(glob.as_deref()), &is_about)?
+                self.file_of(glob.as_deref(), &is_about)?
             };
             if let Some(found) = found {
                 probes.push(found);
@@ -183,7 +186,7 @@ impl EntryNode<'_> {
                     "could not be shown to report: among {files}, no name was found that `except` leaves in. Change `files` or `except`."
                 ),
             ));
-            let left_out = path_among(&self.probing(glob.as_deref()), &|file| own.test(file))?;
+            let left_out = self.file_of(glob.as_deref(), &|file| own.test(file))?;
             probes.push(left_out.unwrap_or_else(|| self.probe.to_owned()));
         }
         Ok((probes, doubts))
@@ -284,6 +287,19 @@ impl EntryNode<'_> {
             format!("{}/{}", self.source, compiled.source),
             compiled.captures,
         ))
+    }
+
+    /// A file of a glob of the entry, or of the entry where it states none, that `takes` takes.
+    pub fn file_of(
+        &self,
+        glob: Option<&str>,
+        takes: &dyn Fn(&str) -> bool,
+    ) -> Result<Option<String>, GlobError> {
+        let globs = self.probing(glob);
+        if self.is_shown {
+            return Ok(path_among(&globs, &|_| true)?.filter(|file| takes(file)));
+        }
+        path_among(&globs, takes)
     }
 
     /// The globs that a file of the entry is made of: the node's path by each alternative, and what

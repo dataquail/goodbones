@@ -2,7 +2,6 @@
 //! handed, the files a campaign sees, and an `endState` evaluated per sector with the core's own
 //! evaluators. It reads no file of its own: the text and the facts come through the [`Readers`].
 
-use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
@@ -11,7 +10,6 @@ use goodbones_core::kernel::ordering::Collation;
 use goodbones_core::kernel::paths;
 use goodbones_core::kernel::violation::{Violation, ViolationKind};
 use goodbones_core::modules::manifest::domain::lower::ProbeLanguage;
-use goodbones_core::modules::manifest::domain::rules::{LoweredRules, Unshown};
 use goodbones_core::modules::policy::domain::evaluate::file::{
     PerFileRules, UnresolvedPolicy, evaluate_file,
 };
@@ -93,47 +91,6 @@ pub(crate) struct EndState {
     pub required: Vec<String>,
 }
 
-/// The campaign an end state is of, and what is known of its sectors.
-pub(crate) struct EndStateOf<'e> {
-    pub campaign: &'e str,
-    /// What some sector shows, of what another could not, by the phase.
-    pub shown: RefCell<HashSet<(String, String, Option<usize>)>>,
-}
-
-/// An unshown part of an entry, by a name that it has in every sector: a rule's begins with the root's.
-fn part_of(one: &Unshown) -> (String, Option<usize>) {
-    let place = one
-        .rule
-        .split_once('/')
-        .map_or(&*one.rule, |(_, rest)| rest);
-    (place.to_owned(), one.glob)
-}
-
-/// The first of what a sector does not show that no other does either. An entry is proved over the end
-/// state as a whole, so its `except` may excuse a sector, and not every one.
-fn shown_nowhere<'u>(
-    of: &EndStateOf<'_>,
-    phase: &str,
-    unshown: &'u [Unshown],
-    others: &(impl Iterator<Item = LoweredRules> + Clone),
-) -> Option<&'u Unshown> {
-    unshown.iter().find(|one| {
-        let (place, glob) = part_of(one);
-        let key = (phase.to_owned(), place, glob);
-        if of.shown.borrow().contains(&key) {
-            return false;
-        }
-        let is_shown = others.clone().any(|other| {
-            let mut unshown = other.unshown.iter().map(part_of);
-            !unshown.any(|(place, glob)| place == key.1 && glob == key.2)
-        });
-        if is_shown {
-            of.shown.borrow_mut().insert(key);
-        }
-        !is_shown
-    })
-}
-
 /// The five families of an end state against one sector: the tree lowered with the sector's root,
 /// compiled, and evaluated over the sector's files the way the repository's own tree is.
 pub(crate) fn end_state_violations(
@@ -141,7 +98,7 @@ pub(crate) fn end_state_violations(
     readers: &Readers<'_>,
     texts: &Texts<'_>,
     index: &SectorIndex,
-    of: &EndStateOf<'_>,
+    campaign: &str,
     sector: &Sector,
     phase: &PhaseRule,
 ) -> Result<EndState, SectorError> {
@@ -174,32 +131,27 @@ pub(crate) fn end_state_violations(
         resolve: &policy.config.resolve,
         scopes: &scopes,
         languages: &languages,
+        is_shown: true,
     };
     let refused = |why: String| {
         SectorError::Thrown(format!(
-            "campaign \"{}\" phase \"{}\": its endState does not lower for the sector \"{}\": {why}",
-            of.campaign, phase.id, sector.name
+            "campaign \"{campaign}\" phase \"{}\": its endState does not lower for the sector \"{}\": {why}",
+            phase.id, sector.name
         ))
     };
-    let lower = |root: &str| lower_end_state(tree, root, &roots, &context, aliases);
-    let lowered = lower(&first_root(sector)).map_err(|cause| refused(cause.0))?;
-    let mut refusals = lowered.refusals.clone();
-    refusals.retain(|one| {
-        lowered
-            .unshown
-            .iter()
-            .all(|unshown| unshown.sentence != *one)
-    });
+    let lowered = lower_end_state(tree, &first_root(sector), &roots, &context, aliases)
+        .map_err(|cause| refused(cause.0))?;
+    // What an `except` leaves nothing of here is passed over: that it judges some sector is shown once,
+    // as the policy loads.
+    let is_excused = |one: &&String| lowered.unshown.iter().any(|other| other.sentence == **one);
+    let refusals: Vec<&str> = lowered
+        .refusals
+        .iter()
+        .filter(|one| !is_excused(one))
+        .map(String::as_str)
+        .collect();
     if !refusals.is_empty() {
         return Err(refused(refusals.join("\n")));
-    }
-    let others = index.sectors.values().filter(|one| one.name != sector.name);
-    let others = others.filter_map(|one| lower(&first_root(one)).ok());
-    if let Some(one) = shown_nowhere(of, &phase.id, &lowered.unshown, &others) {
-        return Err(refused(format!(
-            "{} It is so in every sector.",
-            one.sentence
-        )));
     }
     let misnamed = misnamed_targets(&lowered.imports, &policy.resolver);
     if !misnamed.is_empty() {

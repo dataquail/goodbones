@@ -67,6 +67,7 @@ children:
             imports:
               message: "It says which file would not read."
               allow: ["@camp/modules/ledgers/infrastructure/repositories/paths.rs"]
+          "invented_sector.rs": {}
           "kind_refusals.rs": {}
           # The family's composition point: the ledgers are read as the policy loads, over the
           # file system the host hands in.

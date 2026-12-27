@@ -501,7 +501,7 @@ pub fn named(id: Option<&String>, generated: String) -> (String, Option<String>)
 }
 
 /// What could not be shown of an entry: that a file of its `glob`th glob is judged, or without a number
-/// that any is. A sector of an end state may be excused so, where another shows it.
+/// that any is. A sector of an end state may be excused so.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Unshown {
     /// The rule, by its place in the tree.
@@ -530,7 +530,7 @@ pub struct LoweredRules {
     /// What lowering refuses, as sentences, made a `ConfigInvalid` by the loader.
     pub refusals: Vec<String>,
     /// Those of the refusals that are of an entry not shown to report. Its rule is there all the same,
-    /// and a sector of an end state that another speaks for is judged by it.
+    /// and a sector of an end state that it excuses is passed over.
     #[serde(skip)]
     pub unshown: Vec<Unshown>,
 }

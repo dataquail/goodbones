@@ -913,6 +913,19 @@ impl<'m> Lowering<'m> {
             .collect()
     }
 
+    /// What an entry is proved with. In a sector of an end state that is shown to report it need not be
+    /// found: a capture has another value there, of which `matchNot` may leave no name.
+    fn unless_shown<T>(
+        &self,
+        found: Result<T, GlobError>,
+        otherwise: impl FnOnce() -> T,
+    ) -> Result<T, Thrown> {
+        match found {
+            Err(_) if self.is_shown => Ok(otherwise()),
+            other => Ok(other?),
+        }
+    }
+
     fn as_pattern(&self, glob: &str) -> Result<String, Thrown> {
         Ok(whole(
             &glob_to_regex_source(
@@ -2113,7 +2126,9 @@ impl<'m> Lowering<'m> {
             };
             let probe = match &spec.probe {
                 None => {
-                    let (kind, name) = kind_and_name()?;
+                    let any = spec.kinds.as_ref().and_then(|kinds| kinds.first().copied());
+                    let (kind, name) =
+                        self.unless_shown(kind_and_name(), || (any, "zzProbeMember".to_owned()))?;
                     MemberProbe {
                         from: about.probe.clone(),
                         name,
@@ -2224,7 +2239,8 @@ impl<'m> Lowering<'m> {
                 (BindingKind::Namespace, _) => namespace_proving(spec, &at_probe)?,
                 (BindingKind::Named, Some(SurfaceConvention::Regex { .. })) => {
                     let filled = at_probe.regex(convention_source.as_deref().unwrap_or_default());
-                    violating_sample_for(Naming::Regex(&filled), &rule_name)?
+                    let sample = violating_sample_for(Naming::Regex(&filled), &rule_name);
+                    self.unless_shown(sample, String::new)?
                 }
                 (BindingKind::Named, Some(convention)) => {
                     violating_sample_for(Naming::from(convention), &rule_name)?
@@ -2248,9 +2264,13 @@ impl<'m> Lowering<'m> {
                     source: Some(authored.source.clone()),
                 }
             } else if let Some(kinds) = &speaks_of {
-                let named = items_named(&rule_name, kinds, names_of(spec), &at_probe)?;
+                let named = items_named(&rule_name, kinds, names_of(spec), &at_probe);
+                let named = self.unless_shown(named, || {
+                    kinds.iter().map(|one| (*one, String::new())).collect()
+                })?;
                 let violating = spec.convention.is_some().then_some(site_name.as_str());
-                let items = proving_items(&rule_name, spec, &named, violating, &at_probe)?;
+                let items = proving_items(&rule_name, spec, &named, violating, &at_probe);
+                let items = self.unless_shown(items, Vec::new)?;
                 speaks_of = Some(named.into_iter().map(|(kind, _)| kind).collect());
                 SurfaceProbe {
                     from: about.probe.clone(),
@@ -2271,7 +2291,7 @@ impl<'m> Lowering<'m> {
                     } else {
                         at_probe.numbered(names_of(spec), &site_name, at)?
                     };
-                    if several && numbered.is_none() {
+                    if several && numbered.is_none() && !self.is_shown {
                         let max = spec.count.as_ref().and_then(|one| one.max);
                         return Err(too_few_names(&rule_name, max.unwrap_or_default(), kind));
                     }

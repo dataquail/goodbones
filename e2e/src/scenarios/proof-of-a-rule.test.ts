@@ -143,6 +143,81 @@ describe("an end state that excuses a sector", () => {
     }
   });
 
+  // The sector that each leaves is one of a name that few folders have.
+  it.each([
+    ["src/?/", "src/z/**", "src/a"],
+    ["src/feat-?/", "src/feat-z/**", "src/feat-a"],
+    ["src/feat-?/", "src/feat-[a-zA-Z0-9]/**", "src/feat-é"],
+    ["src/*/", "src/[a-zA-Z0-9]*/**", "src/(grp)"],
+    ["src/*/", "src/[a-z0-9A-Z]*/**", "src/@x"],
+    ["src/*/", "src/[^_]*/**", "src/_p"],
+    ["src/*/", "src/[^n]*/**", "src/new-x"],
+    ["src/*/", ["src/[^n]*/**", "src/n[^e]*/**"], "src/new-x"],
+    ["src/*/", ["src/[a-z]*/**", "src/[A-Z0-9]*/**"], "src/_b"],
+    ["src/*/", "src/[!-~]*/**", "src/été"],
+    ["src/*/", ["src/?/**", "src/*[a-z]/**"], "src/ab1"],
+    ["src/*/", "src/??*/**", "src/q"],
+    ["src/[abc]/", ["src/a/**", "src/b/**"], "src/c"],
+    ["src/*/*/", "src/*/[^(]*/**", "src/a/(x)"],
+    ["src/*/*/", ["src/[^a]*/**", "src/*/[^(]*/**"], "src/a/(x)"],
+    ["src/*/", "src/*/[^(]*/**", "src/a/(x)"],
+    ["file", "src/[^_]*/**", "src/_p"],
+    ["src/*/", "src/*/??*/**", "src/a/y"],
+    ["src/n*/", "src/??*/**", "src/n"],
+  ])("loads over %j without %j, and judges %s", (perimeter, except, sector) => {
+    const { found, stderr } = over(
+      { surface: [{ message: "m", kinds: ["default"], except }] },
+      { [`${sector}/x.ts`]: "export default 1;\n" },
+      undefined,
+      perimeter === "file" ? perimeter : { glob: perimeter },
+    );
+
+    expect(found, stderr).toEqual([`${sector}/x.ts default`]);
+  });
+
+  it.each([
+    ["src/?/", "src/?/**"],
+    ["src/*/", ["src/[a-z]*/**", "src/[^a-z]*/**"]],
+    ["src/*/", ["src/?/**", "src/??*/**"]],
+    ["src/[abc]/", ["src/a/**", "src/[bc]/**"]],
+    ["src/*/*/", ["src/a/**", "src/[^a]*/**", "src/a?*/**"]],
+  ])("is refused over %j without %j, which is each name", (glob, except) => {
+    const { stderr } = over({ surface: [{ message: "m", except }] }, files, undefined, { glob });
+
+    expect(stderr).toContain("It is so in every sector that the perimeter could have.");
+  });
+
+  it("does not prove the names again in a sector, where a capture has another value", () => {
+    const entry = {
+      message: "m",
+      match: "{m}*",
+      matchNot: "al*",
+      count: { max: 1 },
+    };
+
+    for (const except of [["~/alpha/**"], ["src/a/**", "~/alpha/**"]]) {
+      const { found, stderr } = over(
+        { children: { "{m}/": { layout: "open", surface: [{ ...entry, except }] } } },
+        {
+          "src/a/one/x.ts": "export const onex = 1, oney = 1;\n",
+          "src/b/one/x.ts": "export const onex = 1, oney = 1;\n",
+        },
+      );
+
+      expect(stderr).not.toContain("does not lower");
+      expect(found).toContain("src/b/one/x.ts null");
+    }
+  });
+
+  it("is not asked for where no perimeter is stated, since nothing is judged there", () => {
+    const manifest = manifestOf({ surface: [{ message: "m", except: "src/a/**" }] });
+    const { perimeter: _, ...move } = manifest.campaigns.move;
+
+    const { code, stderr } = reported({ ...manifest, campaigns: { move } }, files);
+
+    expect(code, stderr).toBe(0);
+  });
+
   it("is refused where it excuses each sector that the perimeter lists", () => {
     const at = (except: ReadonlyArray<string>) =>
       over({ surface: [{ message: "m", kinds: ["default"], except }] }, files, undefined, {

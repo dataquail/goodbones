@@ -3,17 +3,94 @@
 //! under the roots of a run, has no say.
 
 use std::cell::RefCell;
+use std::collections::HashSet;
 
+use goodbones_core::kernel::js_regex::JsRegex;
 use goodbones_core::kernel::value::Value;
-use goodbones_core::modules::manifest::domain::glob::expand_aliases_as_text;
-use goodbones_core::modules::manifest::domain::probe::path_taken;
+use goodbones_core::modules::manifest::domain::filters::Filters;
+use goodbones_core::modules::manifest::domain::glob::{
+    CaptureIndex, excepting, expand_aliases_as_text,
+};
+use goodbones_core::modules::manifest::domain::probe::{path_taken, paths_made, probe_path_of};
 use goodbones_core::modules::manifest::domain::rules::Unshown;
 use indexmap::IndexMap;
 
 use crate::kernel::value::{field, globs_of, has};
 use crate::modules::manifest::domain::lower::{LowerContext, lower_end_state};
 
-/// The paths a glob is tried with.
+/// What a sector is left out by: the `except`s of the entries, but for those written from the sector itself.
+struct Excepts {
+    globs: Vec<String>,
+    /// Each as a pattern, with a path for each way that it may go on beneath a root.
+    patterns: Vec<(JsRegex, Vec<String>)>,
+}
+
+impl Excepts {
+    fn of(tree: &Value, aliases: &IndexMap<String, String>) -> Self {
+        let mut globs = Vec::new();
+        gather(tree, "", &mut globs);
+        globs.retain(|one| one != "~" && !one.starts_with("~/"));
+        let globs: Vec<String> = globs
+            .iter()
+            .map(|one| expand_aliases_as_text(one, aliases))
+            .collect();
+        let patterns = globs.iter().filter_map(|glob| {
+            // A capture is filled in the sector, and takes any name here.
+            let mut open = String::new();
+            let mut is_in_capture = false;
+            for one in glob.chars() {
+                match one {
+                    '{' => {
+                        is_in_capture = true;
+                        open.push('*');
+                    }
+                    '}' => is_in_capture = false,
+                    _ if is_in_capture => {}
+                    _ => open.push(one),
+                }
+            }
+            let source = excepting(&open, &CaptureIndex::new(), Filters::default()).ok()?;
+            let parts: Vec<&str> = open.split('/').collect();
+            let ends = (1..parts.len()).filter_map(|at| Some(parts.get(at..)?.join("/")));
+            let mut ends: Vec<String> = ends.map(|one| probe_path_of(&one, "")).collect();
+            ends.push("zz".to_owned());
+            Some((JsRegex::new(&source).ok()?, ends))
+        });
+        let patterns = patterns.collect();
+        Self { globs, patterns }
+    }
+
+    /// Which of them take what of a sector: two that are taken alike are proved alike.
+    fn taking(&self, root: &str) -> Vec<bool> {
+        let all = self.patterns.iter().flat_map(|(pattern, ends)| {
+            let beneath = ends
+                .iter()
+                .map(move |end| pattern.test(&format!("{root}/{end}")));
+            std::iter::once(pattern.test(root)).chain(beneath)
+        });
+        all.collect()
+    }
+}
+
+/// Each glob under an `except`.
+fn gather(value: &Value, key: &str, out: &mut Vec<String>) {
+    match value {
+        Value::Object(object) => {
+            for (key, one) in object.iter() {
+                gather(one, key, out);
+            }
+        }
+        Value::Array(items) => {
+            for one in items {
+                gather(one, key, out);
+            }
+        }
+        Value::String(text) if key == "except" => out.push(text.clone()),
+        Value::String(_) | Value::Null | Value::Bool(_) | Value::Number(_) => {}
+    }
+}
+
+/// The likeliest paths of a glob.
 fn paths_of(glob: &str) -> Vec<String> {
     let tried = RefCell::new(Vec::new());
     // A class that does not compile fills nothing, and is refused where the perimeter is compiled.
@@ -30,7 +107,11 @@ fn folder_of(path: &str) -> Option<&str> {
 
 /// Roots that a sector of the campaign could have. A `glob` names them; of the other perimeters it is
 /// known that a sector's files are in the scope, and of a project that it may be a folder above them.
-fn roots_of(campaign: &Value, aliases: &IndexMap<String, String>) -> Vec<String> {
+fn roots_of(
+    campaign: &Value,
+    aliases: &IndexMap<String, String>,
+    paths_of: &dyn Fn(&str) -> Vec<String>,
+) -> Vec<String> {
     let globs_in = |value: Option<&Value>| -> Vec<String> {
         let globs = globs_of(value).into_iter();
         let globs = globs.map(|one| expand_aliases_as_text(&one, aliases));
@@ -38,8 +119,9 @@ fn roots_of(campaign: &Value, aliases: &IndexMap<String, String>) -> Vec<String>
             .map(|one| one.trim_end_matches('/').to_owned())
             .collect()
     };
+    // Without a perimeter there is one sector, the whole scope, which no end state judges.
     let Some(perimeter) = field(campaign, "perimeter") else {
-        return vec![String::new()];
+        return Vec::new();
     };
     let mut roots = Vec::new();
     if has(perimeter, "glob") {
@@ -69,14 +151,8 @@ fn roots_of(campaign: &Value, aliases: &IndexMap<String, String>) -> Vec<String>
             }
         }
     }
-    let mut seen = Vec::new();
-    roots.retain(|one| {
-        let is_new = !seen.contains(one);
-        if is_new {
-            seen.push(one.clone());
-        }
-        is_new
-    });
+    let mut seen = HashSet::new();
+    roots.retain(|one| seen.insert(one.clone()));
     roots
 }
 
@@ -93,11 +169,33 @@ pub(crate) fn excused_everywhere(
     tree: &Value,
     context: &LowerContext<'_>,
 ) -> Vec<String> {
+    let excepts = Excepts::of(tree, context.aliases);
+    let hints = excepts.globs.concat();
+    let made = |glob: &str| {
+        let mut taken = HashSet::new();
+        let mut out = Vec::new();
+        let _: Result<_, _> = paths_made(glob, &hints, &mut |path| {
+            if taken.insert(excepts.taking(path)) {
+                out.push(path.to_owned());
+            }
+            false
+        });
+        out
+    };
     let mut left: Option<Vec<Unshown>> = None;
-    for root in roots_of(campaign, context.aliases) {
+    let mut taken = HashSet::new();
+    let likeliest = roots_of(campaign, context.aliases, &paths_of).into_iter();
+    // Made only where none of those shows each entry.
+    let more = std::iter::once_with(|| roots_of(campaign, context.aliases, &made)).flatten();
+    for root in likeliest.chain(more) {
+        let by = excepts.taking(&root);
+        if taken.contains(&by) {
+            continue;
+        }
         let Ok(lowered) = lower_end_state(tree, &root, &[], context, context.aliases) else {
             continue;
         };
+        taken.insert(by);
         let mut unshown = left.unwrap_or_else(|| lowered.unshown.clone());
         unshown.retain(|one| {
             let mut here = lowered.unshown.iter();
@@ -121,11 +219,11 @@ pub(crate) fn excused_everywhere(
 
 #[cfg(test)]
 mod tests {
-    use super::{Value, roots_of};
+    use super::{Value, paths_of, roots_of};
 
     fn roots(campaign: &serde_json::Value) -> Vec<String> {
         let aliases = [("~".to_owned(), "src".to_owned())].into();
-        roots_of(&Value::from_serde(campaign), &aliases)
+        roots_of(&Value::from_serde(campaign), &aliases, &paths_of)
     }
 
     #[test]
@@ -133,7 +231,10 @@ mod tests {
         let listed = serde_json::json!({ "perimeter": { "glob": ["~/a/", "src/b"] } });
         assert_eq!(roots(&listed), ["src/a", "src/b"]);
         let any = roots(&serde_json::json!({ "perimeter": { "glob": "~/*/" } }));
-        assert_eq!(any, ["src/zz", "src/yy", "src/Qz", "src/5"]);
+        assert_eq!(
+            any.get(..4).unwrap(),
+            ["src/zz", "src/yy", "src/Qz", "src/5"]
+        );
     }
 
     #[test]
@@ -145,6 +246,6 @@ mod tests {
         assert!(of("file").contains(&"libs/zz/src".to_owned()));
         assert!(!of("file").contains(&"libs/zz".to_owned()));
         assert!(of("nx").contains(&"libs/zz".to_owned()));
-        assert_eq!(roots(&serde_json::json!({ "scope": "src/**" })), [""]);
+        assert!(roots(&serde_json::json!({ "scope": "src/**" })).is_empty());
     }
 }

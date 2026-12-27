@@ -43,7 +43,7 @@ use crate::modules::manifest::domain::rules::{
     LoweredRules, MemberProbe, MemberRule, PathProbe, PatternList, StatedId, StructureConfig,
     StructureFolder, StructureNaming, StructureRoot, SurfaceProbe, SurfaceRule, SurfaceSite, named,
 };
-use crate::modules::manifest::domain::symbols::is_about_paths;
+use crate::modules::manifest::domain::symbols::{class_refused, is_about_paths};
 use crate::ports::ResolveScope;
 
 /// The marker an open folder's allowlist carries: it admits any name.
@@ -185,6 +185,9 @@ fn export_symbol_refused(symbol: &str, filters: Filters<'_>) -> Option<String> {
         return Some(format!(
             "names \"{symbol}\", and `exports` judges the first name of a path alone, with no `::` and no `\\*`. Write that name, or say the path in the `symbols` of an `imports.deny`."
         ));
+    }
+    if let Some(why) = class_refused(symbol) {
+        return Some(format!("writes \"{symbol}\", {why}"));
     }
     stray_brace(symbol, filters).or_else(|| {
         (!captures_in(symbol).is_empty()).then(|| {

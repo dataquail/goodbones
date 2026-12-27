@@ -137,6 +137,7 @@ describe("names denied under a rust scope", () => {
     },
     { id: "bus", message: "No.", external: ["omni-bus"], symbols: ["**::make_*"] },
     { id: "glob", message: "No.", external: ["omni-kit"], symbols: ["**::\\*"] },
+    { id: "class", message: "No.", external: ["omni-class"], symbols: ["[^a-zA-W]a", "[YZ]a"] },
     {
       id: "own",
       message: "No.",
@@ -165,6 +166,9 @@ describe("names denied under a rust scope", () => {
     ["use omni_bus::a::*;", ["bus omni-bus#a::\\*"]],
     ["use omni_kit::a::*;", ["glob omni-kit#a::\\*"]],
     ["use omni_kit::a;", []],
+    ["use omni_class::Xa;", ["class omni-class#Xa"]],
+    ["use omni_class::xa;", []],
+    ["use omni_class::Qa;", []],
     // Through a `use` of the file itself, wherever the path to it starts.
     ...[
       "mod zz { use super::*; pub fn a() { Zi::now(); } }",
@@ -196,7 +200,7 @@ describe("names denied under a rust scope", () => {
 
   const repo = createRepo({
     profile: rust,
-    packages: { "omni-bus": [], "omni-kit": [] },
+    packages: { "omni-bus": [], "omni-kit": [], "omni-class": [] },
     files: {
       [FILE.rust]: "",
       "src/lib_a.rs":
@@ -349,6 +353,8 @@ describe("an entry that could never report", () => {
     [rust, { match: "src/x.rs", symbols: ["self"] }, "leave `symbols` out"],
     [rust, { builtin: ["std"], symbols: ["fs::read()"] }, 'Write "fs::read"'],
     [rust, { builtin: ["std"], symbols: ["fs.read"] }, 'Write "fs::read"'],
+    [rust, { builtin: ["std"], symbols: ["fs::[!r]*"] }, 'write "fs::[^r]*"'],
+    [rust, { builtin: ["std"], symbolsNot: ["[#&]*"] }, "no name has a character"],
     [typescript, { external: ["lodash/fp"] }, "is not a package's name"],
     [typescript, { external: ["@org/*"] }, "is not a package's name"],
     [typescript, { external: ["fs"] }, 'builtin: "node:fs"'],
@@ -495,12 +501,15 @@ describe("a glob in exports.symbols", () => {
     expect(found(repo)).toBeInstanceOf(Array);
   });
 
-  it.each(["a::b", "\\*", "{a", "*"])("is refused where no name is one: %s", (symbol) => {
-    repo.writeManifest(manifest([symbol]));
-    const { code, stderr } = cli(repo, ["check", "src"]);
-    expect(code).not.toBe(0);
-    expect(stderr).toContain('exports rule "lives"');
-  });
+  it.each(["a::b", "\\*", "{a", "*", "[!A-Z]*", "a[#&]"])(
+    "is refused where no name is one: %s",
+    (symbol) => {
+      repo.writeManifest(manifest([symbol]));
+      const { code, stderr } = cli(repo, ["check", "src"]);
+      expect(code).not.toBe(0);
+      expect(stderr).toContain('exports rule "lives"');
+    },
+  );
 });
 
 describe("an end state that denies names", () => {

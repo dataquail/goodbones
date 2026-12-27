@@ -3,8 +3,11 @@
 
 use crate::kernel::facts::GLOB_IMPORT;
 use crate::modules::manifest::domain::filters::Filters;
-use crate::modules::manifest::domain::glob::{CaptureIndex, GlobError, anchored, name_source};
+use crate::modules::manifest::domain::glob::{
+    CaptureIndex, GlobError, Token, anchored, name_source, tokens,
+};
 use crate::modules::manifest::domain::manifest::Globs;
+use crate::modules::manifest::domain::probe::class_takes;
 use crate::modules::manifest::domain::probe_names::ProbeValues;
 
 /// A character of a segment, and one of a segment that is no glob import.
@@ -51,6 +54,32 @@ fn as_a_path(pattern: &str) -> Option<String> {
     (out != pattern).then_some(out)
 }
 
+/// Why no name meets a class of the pattern, where that is so: `!` leaves nothing out, and a name has
+/// letters, digits, `_` and `$`. A class that does not compile is refused as that.
+pub fn class_refused(pattern: &str) -> Option<String> {
+    let is_of_a_name = |one: char| one.is_ascii_alphanumeric() || matches!(one, '_' | '$');
+    tokens(pattern).iter().find_map(|token| {
+        let class = match token {
+            Token::Class(class) => class,
+            Token::Literal(_)
+            | Token::Capture(..)
+            | Token::DoubleStar
+            | Token::Star
+            | Token::Question => return None,
+        };
+        if class.starts_with("[!") {
+            let write = pattern.replace("[!", "[^");
+            return Some(format!(
+                "and `{class}` takes a `!`, which no name has, and leaves nothing out. A class of all but what it lists begins with a `^`: write \"{write}\"."
+            ));
+        }
+        // Of what is beyond ASCII a class is not tried with any.
+        let may_be_beyond = class.starts_with("[^") || !class.is_ascii();
+        let is_met = may_be_beyond || class_takes(class, &is_of_a_name).unwrap_or(true);
+        (!is_met).then(|| format!("and no name has a character that `{class}` takes."))
+    })
+}
+
 /// The segments of a pattern, or why it can be about no path.
 fn parts(pattern: &str) -> Result<Vec<Part<'_>>, String> {
     let refused = |why: &str| Err(format!("writes \"{pattern}\", {why}"));
@@ -58,6 +87,9 @@ fn parts(pattern: &str) -> Result<Vec<Part<'_>>, String> {
         return refused(&format!(
             "and no name has a `.` or a `(` in it. Write \"{path}\", or the last name alone where an import names no path."
         ));
+    }
+    if let Some(why) = class_refused(pattern) {
+        return refused(&why);
     }
     let written: Vec<&str> = pattern.split("::").collect();
     let last = written.len() - 1;

@@ -8,7 +8,7 @@ use goodbones_core::modules::policy::domain::evaluate::imports::{
     SelectedImportRule, evaluate_resolved_edge,
 };
 use goodbones_core::modules::policy::domain::evaluate::structure::{Texts, is_there};
-use goodbones_core::modules::policy::domain::imports::rules_selecting;
+use goodbones_core::modules::policy::domain::imports::{is_allowlist, rules_selecting};
 use goodbones_core::modules::policy::domain::patterns::{any_matches, matches_source};
 use goodbones_core::modules::policy::domain::structure::{owes, required_siblings_of};
 use goodbones_core::modules::policy::load::LoadedPolicy;
@@ -119,9 +119,7 @@ fn judge_file(
     judged: &mut JudgedFile,
 ) -> Vec<UnresolvedEdge> {
     let selected = rules_selecting(&policy.import_rules, file);
-    let allowlist = selected
-        .iter()
-        .find(|(rule, _)| rule.to.is_empty() && !rule.to_not.is_empty());
+    let allowlist = selected.iter().find(|(rule, _)| is_allowlist(rule));
     judged.import_rules = selected.iter().map(|(rule, _)| rule.name.clone()).collect();
     judged.requires = requirements_of(policy, file_system, texts, file);
     let mut unresolved = Vec::new();
@@ -142,7 +140,7 @@ fn judge_file(
                 continue;
             }
         };
-        let refused = evaluate_resolved_edge(&selected, file, &target);
+        let refused = evaluate_resolved_edge(&selected, file, &target, facts.pulled(specifier));
         let status = if !refused.is_empty() {
             EdgeStatus::Refused
         } else if allowlist.is_none() {
@@ -192,16 +190,22 @@ fn judge_file(
                             entry: one.entry.clone(),
                             fragment: one.fragment.clone(),
                         }),
-                        // Every specifier of one target is judged alike: a rule reads the target.
-                        refused_by: refused
-                            .iter()
-                            .map(|one| Refusal {
-                                rule: one.rule_name.clone(),
-                                message: one.formatted_message(),
-                            })
-                            .collect(),
+                        refused_by: Vec::new(),
                     });
                 held.specifiers.push(specifier.clone());
+                // Two specifiers of one target pull names of their own, and a rule may judge those.
+                if status == EdgeStatus::Refused {
+                    held.status = status;
+                }
+                for one in &refused {
+                    let refusal = Refusal {
+                        rule: one.rule_name.clone(),
+                        message: one.formatted_message(),
+                    };
+                    if !held.refused_by.contains(&refusal) {
+                        held.refused_by.push(refusal);
+                    }
+                }
             }
         }
     }

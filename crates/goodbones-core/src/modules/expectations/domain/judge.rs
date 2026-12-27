@@ -4,7 +4,7 @@
 use std::collections::BTreeSet;
 
 use crate::kernel::errors::ImportUnresolved;
-use crate::kernel::facts::Binding;
+use crate::kernel::facts::{Binding, Pulled};
 use crate::kernel::js_regex::JsRegex;
 use crate::kernel::violation::Violation;
 use crate::modules::expectations::domain::expectations::{GraphExpectation, Verdict};
@@ -81,6 +81,19 @@ impl ModuleResolver for Stated<'_> {
     }
 }
 
+/// The first rule over the names an import pulls that selects `from` and is about `target`: it says
+/// nothing of an import that states no name.
+pub fn judges_the_names<'r>(
+    imports: &'r [CompiledImportRule],
+    from: &str,
+    target: &ResolvedTarget,
+) -> Option<&'r CompiledImportRule> {
+    let selected = rules_selecting(imports, from).into_iter();
+    let mut asking = selected
+        .filter(|(rule, captures)| rule.symbols.is_some() && reports(rule, captures, target));
+    asking.next().map(|(rule, _)| rule)
+}
+
 /// An import of `target` from `from`, which takes `binding` when one is stated. A file under one of
 /// the `unrestricted` paths is one the policy speaks of, though no rule comes of it.
 pub fn judge_import(
@@ -90,12 +103,19 @@ pub fn judge_import(
     from: &str,
     target: &ResolvedTarget,
     binding: Option<Binding>,
+    reads_paths: bool,
 ) -> Result<Judgement, ImportUnresolved> {
     let selected = rules_selecting(imports, from);
     let mut named =
         names(unrestricted, &[], from) || imports.iter().any(|rule| has_a_say(rule, from, target));
     let mut asked: Vec<String> = selected.iter().map(|(rule, _)| rule.name.clone()).collect();
-    let mut refused_by = evaluate_resolved_edge(&selected, from, target);
+    let pulled = Pulled {
+        bindings: binding.as_slice(),
+        times: 1,
+        bare: 0,
+        reads_paths,
+    };
+    let mut refused_by = evaluate_resolved_edge(&selected, from, target, pulled);
     if let Some(binding) = binding {
         let selected = export_rules_selecting(exports, from);
         named |= exports

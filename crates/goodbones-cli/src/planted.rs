@@ -20,6 +20,7 @@ use goodbones_core::modules::expectations::domain::judge_plant::{
     Brought, Found, JudgedPlant, judge_rules, unanswered,
 };
 use goodbones_core::modules::expectations::domain::planting::PlantedFiles;
+use goodbones_core::modules::expectations::domain::plants::PlantExpectation;
 use goodbones_core::modules::expectations::domain::plants::{Over, PlantedIn};
 use goodbones_core::modules::expectations::use_cases::prepare_plants::{
     Nameable, PreparedPlant, prepare_plants_use_case,
@@ -108,6 +109,8 @@ struct Passed {
     /// The rules with a say in what was planted.
     asked: BTreeSet<String>,
     unwalked: Vec<String>,
+    /// The planted files that a `.gitignore` names, each with the strict rule that never judges it.
+    ignored: Vec<(String, String)>,
     /// The planted files under a rule that no pack reads, which `check` fails on.
     unread: Vec<UnreadFolder>,
 }
@@ -132,6 +135,7 @@ struct Walked {
     entries: BTreeSet<Entry>,
     /// Those of them that are planted.
     held: Vec<Entry>,
+    ignored: Vec<(String, String)>,
 }
 
 fn absent(root: &str, path: &str) -> String {
@@ -203,6 +207,7 @@ impl Pass<'_> {
             unwalked,
             entries: BTreeSet::new(),
             held: Vec::new(),
+            ignored: Vec::new(),
         }
     }
 
@@ -217,22 +222,23 @@ impl Pass<'_> {
             (None, Over::Nothing) => Ok(Vec::new()),
             (None, Over::Folder(_)) => {
                 let strict = policy.structure.strict_folders();
-                let found = workspace.entries(&self.place.roots, &strict);
+                let is_refused = |folder: &str| policy.structure.refuses_unentered(folder);
+                let found = workspace.entries(&self.place.roots, &strict, &is_refused);
                 Ok(found.map_err(|error| error.to_string())?.found)
             }
         }
     }
 
     /// The same once the files are planted. A link is an entry of its own, so a planted file is one
-    /// by its own path alone. One that git leaves out is never judged on the disk, and nothing can be
-    /// asked of it here.
+    /// by its own path alone. One that git leaves out is never judged on the disk, and is kept apart
+    /// with the rule that would have had the say.
     fn hold(
         &self,
         policy: &LoadedPolicy<'_>,
         workspace: &dyn Workspace,
         before: &[Entry],
         walked: &mut Walked,
-    ) -> Result<(), String> {
+    ) {
         let strict = policy.structure.strict_folders();
         walked.entries = before.iter().cloned().collect();
         if self.files.is_empty() {
@@ -251,15 +257,12 @@ impl Pass<'_> {
                 }
                 (Standing::Ignored, Some(_)) if !walked.written.contains(file) => {
                     if let Some(rule) = policy.structure.strict_over(file) {
-                        return Err(format!(
-                            "a .gitignore names {file}, so {rule} never judges it, and a verdict on it here would prove nothing. Plant a file that git keeps"
-                        ));
+                        walked.ignored.push((file.clone(), rule.to_owned()));
                     }
                 }
                 (Standing::Entry(_) | Standing::Ignored | Standing::Outside, _) => {}
             }
         }
-        Ok(())
     }
 
     /// What a walk of the planted tree would end at: a root that is not there, or a link to a file
@@ -363,7 +366,7 @@ impl Pass<'_> {
         }
         let mut walked = self.walked_after(&policy, &workspace, &before, &links);
         let entries = self.entries_before(&policy, &workspace)?;
-        self.hold(&policy, &workspace, &entries, &mut walked)?;
+        self.hold(&policy, &workspace, &entries, &mut walked);
         let tree = Tree {
             policy: &policy,
             file_system: &file_system,
@@ -430,6 +433,7 @@ impl Pass<'_> {
             crates,
             asked: BTreeSet::new(),
             unwalked: walked.unwalked.clone(),
+            ignored: std::mem::take(&mut walked.ignored),
             unread,
         };
         passed.asked = self.asked(&policy, &walked, &passed);
@@ -564,6 +568,15 @@ fn brought_by(
     Ok((brought, passed))
 }
 
+/// Why an entry proves nothing, where it names the strict rule of a file that git leaves out.
+fn unprovable(one: &PlantExpectation, passed: &Passed) -> Option<String> {
+    let is_named = |rule: &String| one.refused.contains(rule) || one.allowed.contains(rule);
+    let (file, rule) = passed.ignored.iter().find(|(_, rule)| is_named(rule))?;
+    Some(format!(
+        "a .gitignore names {file}, so {rule} never judges it, and a verdict on it here would prove nothing. Plant a file that git keeps"
+    ))
+}
+
 fn judged(
     ground: &Ground,
     one: &PreparedPlant,
@@ -581,6 +594,10 @@ fn judged(
         failure: None,
     };
     match brought_by(ground, one, before) {
+        Ok((_, passed)) if unprovable(&one.expectation, &passed).is_some() => JudgedPlant {
+            failure: unprovable(&one.expectation, &passed),
+            ..judged
+        },
         Ok((brought, passed)) => JudgedPlant {
             rules: judge_rules(&one.expectation, &brought, &passed.asked),
             brought,

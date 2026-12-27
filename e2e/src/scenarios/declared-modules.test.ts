@@ -125,6 +125,8 @@ describe("a rule over modules that could never report", () => {
     ["r#type", "type"],
     ["live/**", "live"],
     ["live/", "live"],
+    ["**/x_test", "x_test"],
+    ["**/live/**", "live"],
   ])("is refused with the form to write: %s", (match, form) => {
     const said = refusal(match);
     expect(said).toContain("which no module is");

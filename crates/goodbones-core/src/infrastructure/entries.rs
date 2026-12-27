@@ -50,6 +50,10 @@ fn leads_to(strict: &[String], folder: &str) -> bool {
         .any(|one| holds(one, folder) || holds(folder, one))
 }
 
+fn named_roots(top: &str, roots: &[String]) -> Vec<String> {
+    roots.iter().map(|one| paths::resolve(top, one)).collect()
+}
+
 /// Whether a folder has something in it that git does not leave out. Each it looks in joins `listed`.
 fn is_kept(
     folder: &str,
@@ -75,13 +79,15 @@ fn is_kept(
 }
 
 /// What the strict folders under `roots` hold, sorted by path. `strict` is a folder above each of
-/// them, repo-relative, and no other part of the tree is entered.
+/// them, repo-relative, and no other part of the tree is entered. `is_refused` is asked of a folder
+/// that no walk enters: one that a key allows is not looked in, and is no entry.
 pub fn list_entries(
     repo_root: &Path,
     roots: &[String],
     strict: &[String],
+    is_refused: &dyn Fn(&str) -> bool,
 ) -> Result<Entries, WalkError> {
-    let found = list_readable_entries(repo_root, roots, strict);
+    let found = list_readable_entries(repo_root, roots, strict, is_refused);
     match found.errors.into_iter().next() {
         Some(error) => Err(error),
         None => Ok(found.entries),
@@ -93,6 +99,7 @@ pub fn list_readable_entries(
     repo_root: &Path,
     roots: &[String],
     strict: &[String],
+    is_refused: &dyn Fn(&str) -> bool,
 ) -> ReadableEntries {
     let top = paths::normalize(&repo_root.to_string_lossy());
     let mut out = ReadableEntries::default();
@@ -105,8 +112,13 @@ pub fn list_readable_entries(
         path: paths::relative(&top, absolute),
         unentered,
     };
-    for root in roots {
-        let absolute = paths::resolve(&top, root);
+    let named = named_roots(&top, roots);
+    // One that is a root itself has a walk of its own.
+    let is_asked = |absolute: &str| {
+        let folder = paths::relative(&top, absolute);
+        leads_to(strict, &folder) && is_refused(&folder) && !named.iter().any(|one| one == absolute)
+    };
+    for absolute in named.clone() {
         let ignores = GitIgnores::of(&top, &absolute);
         let mut pending = Vec::new();
         match metadata(&absolute) {
@@ -135,7 +147,7 @@ pub fn list_readable_entries(
                     found.push(entry(&child, false));
                 } else if !is_never_walked(&name) {
                     pending.push(child);
-                } else if leads_to(strict, &paths::relative(&top, &child)) {
+                } else if is_asked(&child) {
                     match is_kept(&child, &ignores, &mut listed) {
                         Ok(true) => found.push(entry(&child, true)),
                         Ok(false) => {}
@@ -156,18 +168,37 @@ pub fn list_readable_entries(
     out
 }
 
+/// Whether git keeps something of a folder that no walk enters (repo-relative). One that cannot be read
+/// may hold anything.
+pub fn still_holds(repo_root: &Path, roots: &[String], folder: &str) -> bool {
+    let top = paths::normalize(&repo_root.to_string_lossy());
+    let absolute = paths::resolve(&top, folder);
+    if !symlink_metadata(&absolute).is_ok_and(|one| one.is_dir()) {
+        return false;
+    }
+    let mut above = named_roots(&top, roots).into_iter();
+    above.any(|root| {
+        absolute.starts_with(&within(&root, ""))
+            && is_kept(&absolute, &GitIgnores::of(&top, &root), &mut Vec::new()).unwrap_or(true)
+    })
+}
+
 /// What the walk makes of a file (repo-relative, or absolute), there or not, by its path alone. One
-/// in a folder that is never entered stands for that folder.
+/// in a folder that is never entered stands for that folder, unless a root leads into it.
 pub fn standing_of(repo_root: &Path, roots: &[String], strict: &[String], file: &str) -> Standing {
     let top = paths::normalize(&repo_root.to_string_lossy());
     let absolute = paths::resolve(&top, file);
     let mut out = Standing::Outside;
-    for root in roots {
-        let root = paths::resolve(&top, root);
+    for root in named_roots(&top, roots) {
         match standing_under(&top, &root, strict, &absolute) {
             Standing::Outside => {}
-            Standing::Ignored => out = Standing::Ignored,
-            found @ Standing::Entry(_) => return found,
+            Standing::Entry(entry) if !entry.unentered => return Standing::Entry(entry),
+            // What one root's walk makes of it is no less so for what another leaves out.
+            found @ (Standing::Entry(_) | Standing::Ignored) => {
+                if !matches!(out, Standing::Entry(_)) {
+                    out = found;
+                }
+            }
         }
     }
     out
@@ -198,10 +229,11 @@ fn standing_under(top: &str, root: &str, strict: &[String], absolute: &str) -> S
             return Standing::Outside;
         }
         at = within(&at, name);
-        let is_folder = names.peek().is_some();
-        if is_folder && symlink_metadata(&at).is_ok_and(|one| one.is_symlink()) {
+        let is_above = names.peek().is_some();
+        if is_above && symlink_metadata(&at).is_ok_and(|one| one.is_symlink()) {
             return Standing::Outside;
         }
+        let is_folder = is_above || symlink_metadata(&at).is_ok_and(|one| one.is_dir());
         if ignores.leave_out_entry(&at, is_folder) {
             return Standing::Ignored;
         }
@@ -232,7 +264,7 @@ mod tests {
     /// Each path of the walk, a folder it does not enter with a `/`. Every file of `files` is asked
     /// for by its path too, and answers the same.
     fn walked(root: &std::path::Path, strict: &str, files: &[(&str, &str)]) -> Vec<String> {
-        let found = list_entries(root, &all_of("src"), &all_of(strict))
+        let found = list_entries(root, &all_of("src"), &all_of(strict), &|_| true)
             .unwrap()
             .found;
         for (file, _) in files {
@@ -308,6 +340,46 @@ mod tests {
     }
 
     #[test]
+    fn a_folder_no_walk_enters_is_not_looked_in_where_a_key_allows_it_or_a_root_names_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let files = [
+            ("src/a.md", ""),
+            ("src/dist/a.md", ""),
+            ("src/dist/in/b.md", ""),
+        ];
+        write(dir.path(), &files);
+        let of = |roots: &[&str], is_refused: bool| {
+            let roots: Vec<String> = roots.iter().map(|one| (*one).to_owned()).collect();
+            let found = list_entries(dir.path(), &roots, &all_of(""), &|_| is_refused).unwrap();
+            for one in &found.found {
+                let standing = standing_of(dir.path(), &roots, &all_of(""), &one.path);
+                assert_eq!(standing, Standing::Entry(one.clone()));
+            }
+            let paths = found
+                .found
+                .iter()
+                .map(|one| (one.path.clone(), one.unentered));
+            (paths.collect::<Vec<_>>(), found.folders)
+        };
+        let one = |path: &str, unentered: bool| (path.to_owned(), unentered);
+        assert_eq!(
+            of(&["src"], false),
+            (vec![one("src/a.md", false)], all_of("src").to_vec())
+        );
+        let (found, folders) = of(&["src"], true);
+        assert_eq!(found, [one("src/a.md", false), one("src/dist", true)]);
+        assert_eq!(folders, ["src", "src/dist"]);
+        assert_eq!(
+            of(&["src", "src/dist"], true).0,
+            [
+                one("src/a.md", false),
+                one("src/dist/a.md", false),
+                one("src/dist/in/b.md", false)
+            ]
+        );
+    }
+
+    #[test]
     fn only_what_is_under_a_strict_folder_is_walked() {
         let dir = tempfile::tempdir().unwrap();
         let files = [
@@ -320,7 +392,7 @@ mod tests {
         // What is on the way there is listed too: a strict folder's rule has no say in it.
         assert_eq!(walked(dir.path(), "src/a", &files), ["src/a/x", "src/x"]);
         assert_eq!(walked(dir.path(), "lib", &files), [""; 0]);
-        let none = list_entries(dir.path(), &all_of("nowhere"), &[]).unwrap();
+        let none = list_entries(dir.path(), &all_of("nowhere"), &[], &|_| true).unwrap();
         assert_eq!(none, super::Entries::default());
     }
 
@@ -367,8 +439,8 @@ mod tests {
         allow("src/shut", 0);
         // One who may read everything has nothing to be refused.
         let is_refused = std::fs::read_dir(dir.path().join("src/shut")).is_err();
-        let found = list_readable_entries(dir.path(), &all_of("src"), &all_of(""));
-        let failed = list_entries(dir.path(), &all_of("src"), &all_of(""));
+        let found = list_readable_entries(dir.path(), &all_of("src"), &all_of(""), &|_| true);
+        let failed = list_entries(dir.path(), &all_of("src"), &all_of(""), &|_| true);
         allow("src/shut", 0o755);
         assert_eq!(found.entries.found.first().unwrap().path, "src/a.md");
         if is_refused {

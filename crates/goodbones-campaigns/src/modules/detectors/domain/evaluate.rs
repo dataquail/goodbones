@@ -33,7 +33,10 @@ use crate::ports::{
 /// matcher, or `None` when there is none — a `syntax` term then matches nothing.
 pub struct CampaignInput<'i> {
     pub file: &'i str,
+    /// The text that the facts and the syntax are of.
     pub text: &'i str,
+    /// The text as it stands: what a term about the text alone reads.
+    pub as_is: &'i str,
     pub facts: &'i SourceFacts,
     pub resolver: &'i dyn ModuleResolver,
     pub file_system: &'i dyn FileSystem,
@@ -467,7 +470,7 @@ fn evaluate_leaf(
                 .iter()
                 .all(|sibling| input.file_system.exists(sibling)),
         ),
-        CompiledDetector::Content(regex) => LeafAnswer::File(regex.test(input.text)),
+        CompiledDetector::Content(regex) => LeafAnswer::File(regex.test(input.as_is)),
         CompiledDetector::Syntax { rule, narrowings } => {
             let Some(syntax) = input.syntax else {
                 return Ok(matches_of(Vec::new()));
@@ -860,7 +863,7 @@ fn measure_source(
     Ok(match source {
         CompiledMeasureSource::Lines => {
             let lines = input
-                .text
+                .as_is
                 .split('\n')
                 .filter(|line| line.chars().any(|one| !is_js_whitespace(one)))
                 .count();

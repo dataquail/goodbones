@@ -1,0 +1,102 @@
+{
+  "files": [
+    "architecture.yaml"
+  ],
+  "config": {
+    "resolve": {
+      "scopes": [
+        {
+          "files": "^src/",
+          "language": "typescript"
+        }
+      ]
+    },
+    "tree": {
+      "src/": {
+        "layout": "open",
+        "members": [
+          {
+            "message": "m",
+            "subject": "members",
+            "match": "**/users"
+          }
+        ],
+        "surface": [
+          {
+            "message": "m",
+            "match": "a/b",
+            "allow": []
+          }
+        ]
+      }
+    }
+  },
+  "notices": [],
+  "lowered": {
+    "imports": [],
+    "exports": [],
+    "members": [
+      {
+        "name": "src/members-0",
+        "message": "m",
+        "probe": {
+          "from": "src/zzprobe.ts",
+          "name": "deep/users"
+        },
+        "from": "^src/",
+        "subject": "members",
+        "match": [
+          "^.*/users$"
+        ]
+      }
+    ],
+    "surface": [
+      {
+        "name": "src/surface-0",
+        "message": "m",
+        "probe": {
+          "from": "src/zzprobe.ts",
+          "sites": [
+            {
+              "name": "a/b",
+              "kind": "named"
+            }
+          ]
+        },
+        "from": "^src/",
+        "match": [
+          "^a/b$"
+        ],
+        "allow": []
+      }
+    ],
+    "graph": {
+      "cycles": [],
+      "orphans": [],
+      "reach": []
+    },
+    "adoption": {
+      "unrestricted": [],
+      "partial": []
+    },
+    "structure": {
+      "roots": [],
+      "folders": [
+        {
+          "name": "src/layout",
+          "message": "This folder does not admit that file.",
+          "probe": {
+            "path": "src/zzprobe-stray.ts"
+          },
+          "folder": "^src$",
+          "files": [
+            "^.*$"
+          ]
+        }
+      ],
+      "parity": [],
+      "naming": []
+    },
+    "refusals": []
+  }
+}

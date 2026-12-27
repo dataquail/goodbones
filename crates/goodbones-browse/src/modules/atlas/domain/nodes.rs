@@ -115,7 +115,12 @@ fn imports_of(
             .iter()
             .flatten()
             .map(|one| AtlasDenial {
-                match_: list(&one.match_),
+                match_: one.match_.as_ref().map_or_default(list),
+                external: one.external.clone().unwrap_or_default(),
+                builtin: one.builtin.clone().unwrap_or_default(),
+                symbols: one.symbols.clone().unwrap_or_default(),
+                symbols_not: one.symbols_not.clone().unwrap_or_default(),
+                files: one.files.as_ref().map_or_default(list),
                 message: one.message.clone(),
             })
             .collect(),

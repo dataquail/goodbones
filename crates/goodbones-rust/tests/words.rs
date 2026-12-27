@@ -905,3 +905,35 @@ fn an_arm_that_is_like_a_block_ends_without_a_comma() {
         }
     }
 }
+
+/// How many characters proc-macro2 has lexed in this thread: its spans count on from text to text, and
+/// their `Debug` says so.
+#[expect(clippy::unwrap_used, reason = "a helper of a test")]
+fn lexed() -> usize {
+    let tokens: TokenStream = "a".parse().unwrap();
+    let span = format!("{:?}", tokens.into_iter().next().unwrap().span());
+    let (_, end) = span.trim_end_matches(')').split_once("..").unwrap();
+    end.parse().unwrap()
+}
+
+#[test]
+fn the_values_of_attributes_are_read_again_once_and_alone() {
+    for one in [
+        "/// Doc.\npub const A: u8 = 1;\n",
+        "#[doc = \"Doc.\"]\npub const A: u8 = 1;\n",
+        "#[a = b!(unsafe {})]\npub const A: u8 = 1;\n",
+        "#[a = { unsafe { cfg!(windows) } }]\npub const A: u8 = 1;\n",
+    ] {
+        let work = |count: usize| {
+            let text = one.repeat(count);
+            let before = lexed();
+            let facts = read(&text);
+            assert!(facts.sites.len() >= count, "{one}");
+            (lexed() - before) as f64 / text.len() as f64
+        };
+        let (few, many) = (work(10), work(1000));
+        // Padded with the lines above it, each value cost what stands before it.
+        assert!(many < 4.0, "{one}: {many} times the text");
+        assert!(many <= few + 0.1, "{one}: {few}, then {many}");
+    }
+}

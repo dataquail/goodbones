@@ -11,8 +11,8 @@ use goodbones_core::kernel::errors::ScopeInvalid;
 use goodbones_core::kernel::facts::{BindingKind, DeclarationKind};
 use goodbones_core::kernel::paths;
 use goodbones_core::ports::{
-    ExportFix, Extraction, FactExtractor, FileSystem, Language, ModuleResolver, ResolveScope,
-    Vocabulary,
+    ExportFix, Extraction, FactExtractor, FileSystem, Language, ModuleResolver, NameOf,
+    ResolveScope, Vocabulary,
 };
 use goodbones_rust::{
     DEFAULT_MANIFEST, IndexUnreadable, Position, ReadFacts, RustLanguage, WorkspaceIndex,
@@ -222,6 +222,10 @@ impl Language for RustPack<'_> {
         self.shape.vocabulary()
     }
 
+    fn may_name(&self, of: NameOf, name: &str) -> bool {
+        self.shape.may_name(of, name)
+    }
+
     fn make_resolver(
         &self,
         repo_root: &str,
@@ -304,6 +308,9 @@ impl SiteReader for RustPack<'_> {
                                 symbol: binding.symbol,
                                 kind: binding.kind,
                                 local: binding.local.unwrap_or_default(),
+                                path: binding.path,
+                                glob: binding.glob,
+                                declares: binding.declares,
                                 span,
                             })
                             .collect(),
@@ -342,6 +349,7 @@ impl SiteReader for RustPack<'_> {
                     site: one.site,
                 })
                 .collect(),
+            reads_paths: true,
         })
     }
 

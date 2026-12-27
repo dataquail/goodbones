@@ -22,8 +22,14 @@ pub(crate) trait Workspace {
         roots: &[String],
     ) -> Result<Vec<String>, WalkError>;
     /// Every file, whatever its ending, that the strict folders under `roots` may judge, less all that
-    /// git ignores. `strict` is a folder above each of them; with none nothing is walked.
-    fn entries(&self, roots: &[String], strict: &[String]) -> Result<Entries, WalkError>;
+    /// git ignores. `strict` is a folder above each of them; with none nothing is walked. `is_refused`
+    /// says of a folder no walk enters whether it is a finding.
+    fn entries(
+        &self,
+        roots: &[String],
+        strict: &[String],
+        is_refused: &dyn Fn(&str) -> bool,
+    ) -> Result<Entries, WalkError>;
     /// What that walk makes of one file, there or not.
     fn standing(&self, roots: &[String], strict: &[String], file: &str) -> Standing;
     /// [`Workspace::source_files`], widened by the extensions a campaign's scope names.

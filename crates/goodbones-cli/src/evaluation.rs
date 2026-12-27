@@ -22,6 +22,7 @@ use goodbones_core::modules::policy::use_cases::evaluate_entries::evaluate_entri
 use goodbones_core::modules::policy::use_cases::evaluate_tree::{
     Evaluated, FactsCache, evaluate_tree_through,
 };
+use goodbones_core::modules::policy::use_cases::explain_file::Whereabouts;
 use goodbones_core::ports::FileSystem;
 
 use crate::domain::CliFailure;
@@ -81,7 +82,8 @@ impl<'t, 'h> Tree<'t, 'h> {
         let policy = self.policy;
         let source = self.walked()?;
         let strict = policy.structure.strict_folders();
-        let entries = self.workspace.entries(self.roots, &strict);
+        let is_refused = |folder: &str| policy.structure.refuses_unentered(folder);
+        let entries = self.workspace.entries(self.roots, &strict, &is_refused);
         let entries = entries.map_err(failed)?.found;
         let walked = WalkedFiles { source, entries };
         let mut found = self.findings_over(walked, config_path, cache, options)?;
@@ -160,6 +162,16 @@ impl<'t, 'h> Tree<'t, 'h> {
             widened: &self.files_of(family)?,
         };
         self.evaluate(family, files, &self.facts())
+    }
+
+    /// What a run over `roots` makes of a file.
+    pub(crate) fn whereabouts(&self, roots: &[String], file: &str) -> Whereabouts {
+        let strict = self.policy.structure.strict_folders();
+        let languages = &self.policy.languages;
+        Whereabouts {
+            standing: self.workspace.standing(roots, &strict, file),
+            is_source: self.workspace.walks(languages, roots, file),
+        }
     }
 
     /// The files the policy governs.

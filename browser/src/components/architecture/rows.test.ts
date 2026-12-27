@@ -4,6 +4,7 @@ import type { Atlas, AtlasViolation } from "../lib/model.js";
 import { atlas, edge } from "./fixture.test-helper.js";
 import {
   arcsOf,
+  denialLabel,
   foldersRevealing,
   initiallyExpanded,
   relationsOf,
@@ -157,5 +158,26 @@ describe("relationsOf", () => {
     expect(relations.get("svc/domain/model.go")).toBe("within");
     expect(relations.get("svc/main.go")).toBe("importer");
     expect(relationsOf(atlas(), null, false).size).toBe(0);
+  });
+});
+
+describe("denialLabel", () => {
+  it("says the targets, the names it judges there, and the files it is about", () => {
+    const message = "No.";
+    expect(denialLabel({ match: ["src/a/**", "src/b/**"], message })).toBe(
+      "deny src/a/** | src/b/**",
+    );
+    expect(denialLabel({ match: [], builtin: ["std"], symbols: ["fs::**"], message })).toBe(
+      "deny std: fs::**",
+    );
+    expect(
+      denialLabel({
+        match: [],
+        external: ["lodash"],
+        symbolsNot: ["get"],
+        files: ["ui/**"],
+        message,
+      }),
+    ).toBe("deny lodash: all but get in ui/**");
   });
 });

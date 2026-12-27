@@ -123,6 +123,46 @@ impl ModTree {
         names
     }
 
+    /// How many inline modules a module is in, itself among them, up to the file that holds it.
+    pub fn inline_depth(&self, id: usize) -> usize {
+        let mut depth = 0;
+        let mut at = self.node(id);
+        while let Some(node) = at.filter(|one| one.kind == ModKind::Inline) {
+            depth += 1;
+            at = node.parent.and_then(|id| self.node(id));
+        }
+        depth
+    }
+
+    /// How many segments of a path below a file are inline modules of it.
+    pub fn inline_within(&self, file: &str, path: &[&str]) -> usize {
+        let roots = (0..self.nodes.len()).filter(|id| {
+            self.node(*id)
+                .is_some_and(|one| one.kind == ModKind::File && one.file == file)
+        });
+        let depth = |mut at: Vec<usize>| {
+            let mut depth = 0;
+            for name in path {
+                at = at
+                    .iter()
+                    .filter_map(|id| self.node(*id)?.children.get(*name))
+                    .flatten()
+                    .copied()
+                    .filter(|id| {
+                        self.node(*id)
+                            .is_some_and(|one| one.kind == ModKind::Inline)
+                    })
+                    .collect();
+                if at.is_empty() {
+                    break;
+                }
+                depth += 1;
+            }
+            depth
+        };
+        depth(roots.collect())
+    }
+
     /// Walks `segments` from the root while each names a child module, through every `cfg`
     /// variant at once: the variants of the deepest module reached, and how many segments that
     /// took.

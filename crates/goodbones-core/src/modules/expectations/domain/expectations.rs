@@ -336,7 +336,7 @@ fn import_schema() -> Schema {
             optional(
                 "symbol",
                 described(
-                    "A name taken across the import, for the `exports` rules, which are asked nothing without one. `default` for a default import, `*` for a namespace. One that no rule lists is allowed, a misspelled one too.",
+                    "A name taken across the import, for the `exports` rules, which are asked nothing without one, and for an `imports.deny` over `symbols`, which needs one. `default` for a default import, `*` for a namespace. In Rust it is the whole path below the target, `time::SystemTime::now`, and `fs::\\*` for a glob import. One that no rule lists is allowed, a misspelled one too.",
                     some_text(),
                 ),
             ),

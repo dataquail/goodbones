@@ -21,7 +21,7 @@
       "type": "boolean"
     },
     "layout": {
-      "description": "Which files the folder may hold. `closed`, the default: of the source files, only those that a key of `children` names. `strict`: so for every file, whatever its ending, here and in the folders beneath until one states a `layout`. What `.gitignore` names is left out. `open`: any file, except where another key makes the same folder strict.",
+      "description": "Which files the folder may hold. `closed`, the default: of the source files, only those that a key of `children` names. `strict`: so for every file, whatever its ending, here and in the folders beneath until one states a `layout`. A file that is no source is left out where a `.gitignore` names it. `open`: any file, except where another key makes the same folder strict.",
       "type": "string",
       "enum": [
         "open",
@@ -178,7 +178,29 @@
                             "type": "string",
                             "pattern": "^[^/\\s]([^/\\n\\r]*[^/\\s])?$"
                           },
+                          "files": {
+                            "description": "On a folder: which files below it the entry is about, as globs from the folder. Left out, every file beneath it. A `{capture}` may be a part of a name, as in `{port}_repository.rs`, and never crosses a `/`. `**/` is any number of folders, none included. The first glob of the list that matches gives the captures. Only source files are judged.",
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "anyOf": [
+                                  {
+                                    "$ref": "#/$defs/Include"
+                                  },
+                                  {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string"
+                                    }
+                                  }
+                                ]
+                              }
+                            ]
+                          },
                           "match": {
+                            "description": "The targets, by path. An entry states one of `match`, `external` and `builtin`.",
                             "anyOf": [
                               {
                                 "type": "string"
@@ -218,6 +240,66 @@
                               }
                             ]
                           },
+                          "external": {
+                            "description": "The packages, each by its whole name, as npm or its `Cargo.toml` has it: `lodash` is not `lodash.get`. An import of a file in a package, such as `lodash/fp`, is one of the package. A package in this repository is a path: write its `match`.",
+                            "anyOf": [
+                              {
+                                "$ref": "#/$defs/Include"
+                              },
+                              {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                },
+                                "minItems": 1
+                              }
+                            ]
+                          },
+                          "builtin": {
+                            "description": "The modules of the runtime, each by its whole name: `node:fs`, which is not `node:fs/promises`, or a crate the compiler ships, such as `std`.",
+                            "anyOf": [
+                              {
+                                "$ref": "#/$defs/Include"
+                              },
+                              {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                },
+                                "minItems": 1
+                              }
+                            ]
+                          },
+                          "symbols": {
+                            "description": "The names that may not be imported from the target; without it, the import itself may not be. A pattern is a glob over the `::` segments of the path below the target, in which `**` is none or more and `\\*` is a glob import. It refuses what it matches and what is below that: `time::SystemTime` refuses `time::SystemTime::now`. For TypeScript it is over the imported name, and an import that does not say which names it uses, as `import * as` does not, is refused.",
+                            "anyOf": [
+                              {
+                                "$ref": "#/$defs/Include"
+                              },
+                              {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                },
+                                "minItems": 1
+                              }
+                            ]
+                          },
+                          "symbolsNot": {
+                            "description": "The only names that may be imported from the target. Lets go what a pattern matches whole: `Client` does not let `Client::new` go, and `Client::**` does. The target's own namespace is never let go.",
+                            "anyOf": [
+                              {
+                                "$ref": "#/$defs/Include"
+                              },
+                              {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                },
+                                "minItems": 1
+                              }
+                            ]
+                          },
                           "except": {
                             "description": "The files the rule is not about, as globs from the repository's root: a whole path, or a folder and what is beneath it. `src/a.ts` leaves out that file and not `src/a.tsx`. A `{capture}` of the path stands in it.",
                             "anyOf": [
@@ -244,7 +326,6 @@
                           }
                         },
                         "required": [
-                          "match",
                           "message"
                         ],
                         "additionalProperties": false
@@ -1448,7 +1529,7 @@
               "type": "boolean"
             },
             "layout": {
-              "description": "Which files the folder may hold. `closed`, the default: of the source files, only those that a key of `children` names. `strict`: so for every file, whatever its ending, here and in the folders beneath until one states a `layout`. What `.gitignore` names is left out. `open`: any file, except where another key makes the same folder strict.",
+              "description": "Which files the folder may hold. `closed`, the default: of the source files, only those that a key of `children` names. `strict`: so for every file, whatever its ending, here and in the folders beneath until one states a `layout`. A file that is no source is left out where a `.gitignore` names it. `open`: any file, except where another key makes the same folder strict.",
               "type": "string",
               "enum": [
                 "open",
@@ -1605,7 +1686,29 @@
                                     "type": "string",
                                     "pattern": "^[^/\\s]([^/\\n\\r]*[^/\\s])?$"
                                   },
+                                  "files": {
+                                    "description": "On a folder: which files below it the entry is about, as globs from the folder. Left out, every file beneath it. A `{capture}` may be a part of a name, as in `{port}_repository.rs`, and never crosses a `/`. `**/` is any number of folders, none included. The first glob of the list that matches gives the captures. Only source files are judged.",
+                                    "anyOf": [
+                                      {
+                                        "type": "string"
+                                      },
+                                      {
+                                        "anyOf": [
+                                          {
+                                            "$ref": "#/$defs/Include"
+                                          },
+                                          {
+                                            "type": "array",
+                                            "items": {
+                                              "type": "string"
+                                            }
+                                          }
+                                        ]
+                                      }
+                                    ]
+                                  },
                                   "match": {
+                                    "description": "The targets, by path. An entry states one of `match`, `external` and `builtin`.",
                                     "anyOf": [
                                       {
                                         "type": "string"
@@ -1645,6 +1748,66 @@
                                       }
                                     ]
                                   },
+                                  "external": {
+                                    "description": "The packages, each by its whole name, as npm or its `Cargo.toml` has it: `lodash` is not `lodash.get`. An import of a file in a package, such as `lodash/fp`, is one of the package. A package in this repository is a path: write its `match`.",
+                                    "anyOf": [
+                                      {
+                                        "$ref": "#/$defs/Include"
+                                      },
+                                      {
+                                        "type": "array",
+                                        "items": {
+                                          "type": "string"
+                                        },
+                                        "minItems": 1
+                                      }
+                                    ]
+                                  },
+                                  "builtin": {
+                                    "description": "The modules of the runtime, each by its whole name: `node:fs`, which is not `node:fs/promises`, or a crate the compiler ships, such as `std`.",
+                                    "anyOf": [
+                                      {
+                                        "$ref": "#/$defs/Include"
+                                      },
+                                      {
+                                        "type": "array",
+                                        "items": {
+                                          "type": "string"
+                                        },
+                                        "minItems": 1
+                                      }
+                                    ]
+                                  },
+                                  "symbols": {
+                                    "description": "The names that may not be imported from the target; without it, the import itself may not be. A pattern is a glob over the `::` segments of the path below the target, in which `**` is none or more and `\\*` is a glob import. It refuses what it matches and what is below that: `time::SystemTime` refuses `time::SystemTime::now`. For TypeScript it is over the imported name, and an import that does not say which names it uses, as `import * as` does not, is refused.",
+                                    "anyOf": [
+                                      {
+                                        "$ref": "#/$defs/Include"
+                                      },
+                                      {
+                                        "type": "array",
+                                        "items": {
+                                          "type": "string"
+                                        },
+                                        "minItems": 1
+                                      }
+                                    ]
+                                  },
+                                  "symbolsNot": {
+                                    "description": "The only names that may be imported from the target. Lets go what a pattern matches whole: `Client` does not let `Client::new` go, and `Client::**` does. The target's own namespace is never let go.",
+                                    "anyOf": [
+                                      {
+                                        "$ref": "#/$defs/Include"
+                                      },
+                                      {
+                                        "type": "array",
+                                        "items": {
+                                          "type": "string"
+                                        },
+                                        "minItems": 1
+                                      }
+                                    ]
+                                  },
                                   "except": {
                                     "description": "The files the rule is not about, as globs from the repository's root: a whole path, or a folder and what is beneath it. `src/a.ts` leaves out that file and not `src/a.tsx`. A `{capture}` of the path stands in it.",
                                     "anyOf": [
@@ -1671,7 +1834,6 @@
                                   }
                                 },
                                 "required": [
-                                  "match",
                                   "message"
                                 ],
                                 "additionalProperties": false

@@ -333,6 +333,9 @@ $ goodbones explain packages/server/src/modules/todos/commands/create-todo.handl
 A path that an [entry of `requires`](/goodbones/architecture-rules/manifest/structure/#as-an-entry) asks
 for has the rule's name and message beside it, and the `content` that it is asked for.
 
+What other files ask its text for is looked for in the `roots`. Without any, a manifest that states a
+`content` has a sentence there instead.
+
 The allowlist shows compiled regular expressions. `$1` is a
 [capture](/goodbones/architecture-rules/manifest/patterns/) filled from this file's path.
 

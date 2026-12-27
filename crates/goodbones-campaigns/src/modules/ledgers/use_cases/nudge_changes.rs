@@ -522,10 +522,12 @@ impl<'n> Campaign<'n> {
 
             for entry in &found.unrecorded {
                 let hit = hits.iter().find(|one| one.entry == *entry);
-                // One on a file that the diff deleted is on the file that requires it.
+                // One on a file that the diff deleted is on the file that requires it, and one on
+                // what a file says may be new by another that asks.
                 let made = |hit: &&ObjectiveHit| {
                     let subject = hit.violation.subject.as_ref();
                     diff.touches(&hit.violation.file)
+                        || hit.asker.as_ref().is_some_and(|one| diff.touches(one))
                         || subject.is_some_and(|one| diff.deleted.contains(one))
                 };
                 if hit.is_some_and(made) {
@@ -801,6 +803,7 @@ impl<'n> Campaign<'n> {
                 .iter()
                 .take(HOLDOUT_CAP)
                 .map(|(_, _, hit)| NudgeHoldout {
+                    required: hit.asker.as_ref().map(|_| hit.entry.clone()),
                     file: hit.violation.file.clone(),
                     subject: hit.violation.subject.clone(),
                     objective: hit.objective.clone(),

@@ -4,6 +4,7 @@
 
 use std::collections::HashSet;
 
+use crate::modules::workspace::domain::std_modules::is_std_module;
 use crate::modules::workspace::domain::workspace_index::{
     CrateId, CrateRef, ModKind, ModNode, ModTree, TargetKind, WorkspaceIndex,
 };
@@ -52,6 +53,8 @@ enum Spot {
     Name(Module, String),
     /// A foreign crate itself.
     Crate,
+    /// A module of a crate the compiler ships.
+    Shipped,
     Unknown,
 }
 
@@ -120,6 +123,7 @@ impl<'i> Search<'i> {
                 }
             }
             CrateRef::Foreign(_) | CrateRef::Builtin(_) if path.is_empty() => vec![Spot::Crate],
+            CrateRef::Builtin(name) if is_std_module(name, path) => vec![Spot::Shipped],
             CrateRef::Foreign(_) | CrateRef::Builtin(_) => vec![Spot::Unknown],
         }
     }
@@ -323,7 +327,7 @@ impl<'i> Search<'i> {
         match spot {
             Spot::Crate => NameKind::Crate,
             Spot::Module(at) if at.node == 0 && at.krate != viewer.krate => NameKind::Crate,
-            Spot::Module(_) => NameKind::Type,
+            Spot::Module(_) | Spot::Shipped => NameKind::Type,
             Spot::Unknown => NameKind::Unknown,
             Spot::Name(at, name) => self.in_module(at, &name, viewer, steps, followed),
         }
@@ -417,7 +421,7 @@ impl<'i> Search<'i> {
     ) -> NameKind {
         match spot {
             Spot::Module(module) => self.in_module(module, name, viewer, steps, followed),
-            Spot::Crate | Spot::Unknown => NameKind::Unknown,
+            Spot::Crate | Spot::Shipped | Spot::Unknown => NameKind::Unknown,
             Spot::Name(at, of) => {
                 let Some(node) = self.node(at) else {
                     return NameKind::Unknown;
@@ -449,7 +453,59 @@ impl<'i> Search<'i> {
     }
 }
 
+impl Search<'_> {
+    /// Whether a `use` written in `file` binds the name in the module `at`, or in one of the file
+    /// that the module's globs are over, where `viewer` sees it.
+    fn binds(
+        &self,
+        at: Module,
+        name: &str,
+        viewer: &Viewer,
+        file: &str,
+        seen: &mut Vec<Module>,
+    ) -> bool {
+        let Some(node) = self.node(at).filter(|one| one.file == file) else {
+            return false;
+        };
+        if seen.contains(&at) {
+            return false;
+        }
+        seen.push(at);
+        let path = self.path_of(at);
+        let same = at.krate == viewer.krate && at.target == viewer.target;
+        let visible = |one: &&UseBinding| one.reach.covers(&path, same, &viewer.module);
+        let mut bindings = node.names.uses.get(name).into_iter().flatten();
+        if bindings.any(|one| visible(&one)) {
+            return true;
+        }
+        let here = self.viewer(at);
+        node.names.globs.iter().filter(visible).any(|glob| {
+            let over = self.locate(at, &glob.path, glob.absolute, 0, &[], false);
+            over.into_iter().any(|spot| match spot {
+                Spot::Module(module) => self.binds(module, name, &here, file, seen),
+                Spot::Name(..) | Spot::Crate | Spot::Shipped | Spot::Unknown => false,
+            })
+        })
+    }
+}
+
 impl WorkspaceIndex {
+    /// Whether a glob over a module brings in a name that a `use` of `file` binds.
+    pub fn binds_in_file(
+        &self,
+        viewer: &Viewer,
+        (of, path): (&CrateRef, &[String]),
+        name: &str,
+        file: &str,
+    ) -> bool {
+        let search = Search::new(self);
+        let over = search.reach(viewer.krate, viewer.target, of, path, 0, &[]);
+        over.into_iter().any(|spot| match spot {
+            Spot::Module(at) => search.binds(at, name, viewer, file, &mut Vec::new()),
+            Spot::Name(..) | Spot::Crate | Spot::Shipped | Spot::Unknown => false,
+        })
+    }
+
     /// The namespace of the name a crate-absolute path ends at.
     pub fn name_kind(&self, viewer: &Viewer, of: &CrateRef, path: &[String]) -> NameKind {
         let mut search = Search::new(self);

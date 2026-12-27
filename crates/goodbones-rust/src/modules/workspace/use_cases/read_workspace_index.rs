@@ -181,7 +181,7 @@ fn body_of(items: &[Item], lines: &LineTable) -> ModBody {
         .collect();
     ModBody {
         decls,
-        names: Rc::new(scope_of(items.iter(), None, lines)),
+        names: Rc::new(scope_of(items.iter(), lines)),
         test: false,
     }
 }

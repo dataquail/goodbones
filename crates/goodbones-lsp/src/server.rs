@@ -832,7 +832,9 @@ impl Server<'_, '_> {
         let resolver_reads =
             (name.starts_with("tsconfig") && name.ends_with(".json")) || name == "package.json";
         // A root may be a folder the walk enters only when it is named.
-        let leaves_out = name == ".gitignore" && self.workspace.walks_beside(&relative);
+        let leaves_out = name == ".gitignore"
+            && (self.workspace.walks_beside(&relative)
+                || self.workspace.asked_what_it_leaves_out(&relative));
         let is_manifest = self.workspace.reloads_on(&path)
             || (MANIFEST_FILENAMES.contains(&name) && !relative.contains('/'));
         if (resolver_reads && !is_never_walked(&relative))

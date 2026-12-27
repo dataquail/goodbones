@@ -118,6 +118,31 @@ const KEYWORDS: &[(&str, &[&str])] = &[
         "#[cfg(test)] mod t { async fn f() {} }",
         &["async function test"],
     ),
+    (
+        "#[cfg_attr(test, unsafe(no_mangle))] fn f() {}",
+        &["unsafe attribute test"],
+    ),
+    (
+        "#[cfg_attr(unix, cfg_attr(all(test, true), unsafe(no_mangle)), a(unsafe))] fn f() {}",
+        &["unsafe attribute test", "unsafe attribute"],
+    ),
+    // syn keeps these as they are written.
+    (
+        "impl const T for S { async fn k() {} }",
+        &["async function"],
+    ),
+    (
+        "impl const T for S { async unsafe fn k() {} }",
+        &["unsafe -", "async function"],
+    ),
+    (
+        "impl const T for S { fn k() { async {}; async move |a| a; m!(async {}); } }",
+        &["async block", "async closure"],
+    ),
+    (
+        "unsafe extern \"C\" { #[cfg(test)] unsafe static S: u8; safe fn z(); }",
+        &["unsafe extern", "unsafe - test"],
+    ),
     // omni's own reading of `async` does not enter a macro.
     ("macro_rules! m { () => { async fn f() {} } }", &[]),
     ("fn f() { vec![{ async fn g() {} }]; }", &[]),
@@ -214,6 +239,127 @@ fn an_attribute_goes_by_its_path_wherever_it_is() {
         ),
     ] {
         assert_eq!(words(text, MemberSubject::Attributes), expected, "{text}");
+    }
+}
+
+const AMONG_TOKENS: &[(&str, &[&str])] = &[
+    ("m! { #![allow(x)] fn q() {} }", &["allow inner"]),
+    (
+        "macro_rules! m { () => { mod x { #![allow(x)] #[a::b] fn f() {} } } }",
+        &["allow inner", "a::b outer"],
+    ),
+    (
+        "macro_rules! m { ($(#[$a:meta])*) => { $(#[$a])* #[doc = $b] struct S; } }",
+        &["doc outer"],
+    ),
+    ("fn f() { m!(x => #[a] y); }", &["a outer"]),
+    (
+        "fn f() { m!(#[a] x, n!(#[b] y => z)); }",
+        &["a outer", "b outer"],
+    ),
+    (
+        "#[cfg(test)] m! { #[a] => }",
+        &["cfg outer test", "a outer test"],
+    ),
+    ("fn f() { m!(a # [1], # b); }", &[]),
+    (
+        "unsafe extern \"C\" { #[allow(unused)] pub safe fn z(); }",
+        &["allow outer"],
+    ),
+    (
+        "unsafe extern \"C\" { #[cfg(test)] #[a] pub safe static Z: u8; }",
+        &["cfg outer test", "a outer test"],
+    ),
+    ("impl const T for S { #[a] fn k() {} }", &["a outer"]),
+];
+
+#[test]
+fn an_attribute_among_tokens_is_read_as_one_in_the_syntax_tree() {
+    for (text, expected) in AMONG_TOKENS {
+        assert_eq!(words(text, MemberSubject::Attributes), *expected, "{text}");
+    }
+}
+
+#[test]
+fn what_a_cfg_attr_applies_is_read_whatever_it_asks() {
+    for (asked, test) in [
+        ("true", ""),
+        ("false", ""),
+        ("any(true, unix)", ""),
+        ("any(test, false)", " test"),
+        ("all(test, true)", " test"),
+        ("a b", ""),
+    ] {
+        for (text, kind) in [
+            (format!("#![cfg_attr({asked}, allow(x))]"), "inner"),
+            (
+                format!("mod q {{ #![cfg_attr({asked}, allow(x))] }}"),
+                "inner",
+            ),
+            (
+                format!("#[cfg_attr({asked}, allow(x))] fn f() {{}}"),
+                "outer",
+            ),
+        ] {
+            let expected = [format!("cfg_attr {kind}"), format!("allow {kind}{test}")];
+            assert_eq!(words(&text, MemberSubject::Attributes), expected, "{text}");
+        }
+    }
+    // One that cannot be read hides no other.
+    assert_eq!(
+        words(
+            "#[cfg_attr(unix, a b, c::d)] fn f() {}",
+            MemberSubject::Attributes
+        ),
+        ["cfg_attr outer", "a outer", "c::d outer"]
+    );
+}
+
+#[test]
+fn what_cannot_be_read_is_a_limit() {
+    let limits = |text: &str| -> Vec<String> {
+        read(text)
+            .limits
+            .into_iter()
+            .map(|one| one.reason)
+            .collect()
+    };
+    for text in [
+        "#[cfg_attr(a b, allow(x))] fn f() {}",
+        "struct S { #[cfg_attr(unix, a b)] c: u8 }",
+        "#[cfg_attr()] fn f() {}",
+    ] {
+        let found = limits(text);
+        assert!(
+            found.iter().any(|one| one.contains("do not parse")),
+            "{text}: {found:?}"
+        );
+    }
+    for text in [
+        "#[cfg_attr(true, allow(x))] fn f() {}",
+        "#[cfg_attr(any(true, unix), allow(x))] fn f() {}",
+    ] {
+        assert_eq!(limits(text), Vec::<String>::new(), "{text}");
+    }
+    for text in [
+        "impl const T for S {}",
+        "unsafe extern \"C\" { safe fn z(); }",
+    ] {
+        let found = limits(text);
+        assert!(
+            found
+                .iter()
+                .any(|one| one.contains("newer than the parser")),
+            "{text}: {found:?}"
+        );
+    }
+}
+
+#[test]
+fn the_path_that_a_cfg_attr_applies_is_an_edge_whatever_it_asks() {
+    for asked in ["true", "any(true, unix)", "unix"] {
+        let text = format!("#[cfg_attr({asked}, other::A)] fn f() {{}}");
+        assert_eq!(symbols(&text), ["A"], "{text}");
     }
 }
 
@@ -484,6 +630,54 @@ const PREDICATES: &[(&str, &[&str])] = &[
         "macro_rules! m { ($target_os:tt) => { #[cfg($target_os = \"x\")] fn f() {} } }",
         &["target_os macro", "target_os macro"],
     ),
+    // `cfg` of another name, or in another place.
+    ("#[r#cfg(windows)] fn f() {}", &["windows predicate"]),
+    ("#[cfg(r#not(windows))] fn f() {}", &["windows predicate"]),
+    (
+        "m! { #[r#cfg(windows)] #![cfg(unix)] }",
+        &["windows predicate", "unix predicate"],
+    ),
+    (
+        "#[doc = cfg_select! { windows => \"a\", target_os = \"x\" => \"b\", _ => \"c\" }] fn f() {}",
+        &["windows predicate", "target_os predicate"],
+    ),
+    (
+        "#[doc = concat!(\"a\", target_os)] fn f() {}",
+        &["target_os macro"],
+    ),
+    ("fn f(debug: bool) { assert!(cfg(debug)); }", &[]),
+    ("fn f() { assert!(cfg(target_os)); }", &["target_os macro"]),
+    (
+        "m! { cfg(windows); cfg_attr(windows, unix); m![cfg(unix)] }",
+        &[],
+    ),
+    (
+        "#[only(cfg(windows), a.cfg(unix))] fn f() {}",
+        &["windows predicate"],
+    ),
+    ("fn f() { m!(cfg!(windows)); }", &["windows predicate"]),
+    // The arm of a `cfg_select!` ends where its expression does.
+    (
+        "fn f() { cfg_select! { unix => HashMap::<u8, bool>::new().len(), _ => 1 }; }",
+        &["unix predicate"],
+    ),
+    (
+        "fn f() { cfg_select! { unix => |p, q| p + q, windows => |p, q| p, _ => g(a, b) }; }",
+        &["unix predicate", "windows predicate"],
+    ),
+    (
+        "macro_rules! m { ($a:expr) => { cfg_select! { unix => $a, all(windows, test) => $a, _ => 1 } } }",
+        &["unix predicate", "windows predicate", "test predicate"],
+    ),
+    // The pattern of a `macro_rules!`.
+    (
+        "macro_rules! m { ($(#[cfg($c:meta)])* fn) => { $(#[cfg($c)])* fn f() {} } }",
+        &[],
+    ),
+    (
+        "macro_rules! m { (#[cfg(windows, $($c:tt)*)]) => {} }",
+        &["windows predicate"],
+    ),
     // None of these is one.
     ("fn f(target_os: u8) { target_os; g(target_os); }", &[]),
     ("/// target_os\nconst S: &str = \"target_os\";", &[]),
@@ -527,4 +721,24 @@ fn every_target_among_the_tokens_is_read_once() {
             assert_eq!(read.count(), written, "{text}");
         }
     }
+}
+
+#[test]
+fn an_arm_that_is_no_expression_is_a_limit() {
+    let limits = |text: &str| -> usize {
+        let read = read(text);
+        let of_an_arm = read.limits.iter();
+        of_an_arm
+            .filter(|one| one.reason.contains("an arm of this `cfg_select!`"))
+            .count()
+    };
+    assert_eq!(limits("cfg_select! { unix => a b, windows => 1 }"), 1);
+    assert_eq!(
+        words(
+            "cfg_select! { unix => a b, windows => 1 }",
+            MemberSubject::Cfg
+        ),
+        ["unix predicate", "windows predicate"]
+    );
+    assert_eq!(limits("cfg_select! { unix => |a, b| a, _ => 1 }"), 0);
 }

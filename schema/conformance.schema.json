@@ -321,6 +321,14 @@
             "description": "The place of an entry of `requires`, `<node>/requires-<index>`, where that is what selects no file and not the node's allowlist.",
             "type": "string"
           },
+          "members": {
+            "description": "The place of an entry of `members`, `<node>/members-<index>`, where that is what is about no file: its `files` select none that its `except` leaves in.",
+            "type": "string"
+          },
+          "surface": {
+            "description": "The place of an entry of `surface`, `<node>/surface-<index>`, where that is what is about no file: its `files` select none that its `except` leaves in.",
+            "type": "string"
+          },
           "lines": {
             "description": "The place of an entry of `lines`, `<node>/lines-<index>`, where that is what selects no file.",
             "type": "string"

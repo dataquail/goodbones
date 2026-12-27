@@ -113,6 +113,9 @@ fn field_of(suffix: &str) -> Option<ManifestPath> {
     if let Some(index) = indexed("cargo-features-") {
         return Some(vec![key("cargo"), key("features"), Segment::from(index)]);
     }
+    if let Some(index) = indexed("cargo-cfg-") {
+        return Some(vec![key("cargo"), key("cfg"), Segment::from(index)]);
+    }
     let field = match suffix {
         "cargo" => "cargo",
         "imports" => "imports",
@@ -202,13 +205,14 @@ impl RuleIndex {
         }
         let deny = field(node, "imports").and_then(|one| field(one, "deny"));
         self.denials(slug, deny, &at(&["imports", "deny"]));
-        let features = field(node, "cargo").and_then(|one| field(one, "features"));
+        let of_cargo = |list: &str| field(node, "cargo").and_then(|one| field(one, list));
         for (list, keys) in [
             (field(node, "members"), &["members"][..]),
             (field(node, "surface"), &["surface"][..]),
             (field(node, "lines"), &["lines"][..]),
             (field(node, "requires"), &["requires"][..]),
-            (features, &["cargo", "features"][..]),
+            (of_cargo("features"), &["cargo", "features"][..]),
+            (of_cargo("cfg"), &["cargo", "cfg"][..]),
         ] {
             let entries = list.and_then(Value::as_array).into_iter().flatten();
             for (index, entry) in entries.enumerate() {
@@ -309,7 +313,10 @@ mod tests {
             "tree": {
                 "packages/core/": {
                     "children": {
-                        "src/domain/ | src/kernel/": { "imports": { "allow": [] } },
+                        "src/domain/ | src/kernel/": {
+                            "imports": { "allow": [] },
+                            "cargo": { "cfg": [{}, { "id": "one-host" }] },
+                        },
                     },
                 },
             },
@@ -356,6 +363,16 @@ mod tests {
             keys(&index.path_of("packages-core/src/domain/surface-0").unwrap()),
             with(&["surface", "0"])
         );
+        for (rule, index_of) in [
+            ("packages-core/src/domain/cargo-cfg-0", "0"),
+            ("one-host", "1"),
+        ] {
+            assert!(index.knows(rule));
+            assert_eq!(
+                keys(&index.path_of(rule).unwrap()),
+                with(&["cargo", "cfg", index_of])
+            );
+        }
         assert_eq!(
             keys(&index.path_of("packages/core/taxonomy").unwrap()),
             ["tree", "packages/core/"]

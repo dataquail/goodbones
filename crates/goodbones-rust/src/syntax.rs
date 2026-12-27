@@ -1,13 +1,58 @@
 //! What the index and the extractor both read off syn's tree: which items only exist under
 //! `cfg(test)`, and which `mod` names its file with `#[path]`.
 
+use std::borrow::Cow;
+
+use proc_macro2::{TokenStream, TokenTree};
 use syn::ext::IdentExt;
+use syn::parse::{Parse, ParseStream};
 use syn::punctuated::Punctuated;
-use syn::{AttrStyle, Attribute, Expr, Ident, Item, Lit, Meta, Token};
+use syn::{AttrStyle, Attribute, Expr, Ident, Item, Lit, LitBool, Meta, Token};
 
 /// The name an identifier stands for: `r#type` is the name `type`.
 pub(crate) fn name_of(ident: &Ident) -> String {
     ident.unraw().to_string()
+}
+
+/// What a `cfg` asks: `true` and `false` are predicates beside the paths and the lists.
+pub(crate) enum Predicate {
+    Literal(bool),
+    Meta(Box<Meta>),
+}
+
+impl Parse for Predicate {
+    fn parse(input: ParseStream<'_>) -> syn::Result<Self> {
+        if input.peek(LitBool) {
+            Ok(Self::Literal(input.parse::<LitBool>()?.value))
+        } else {
+            Ok(Self::Meta(Box::new(input.parse()?)))
+        }
+    }
+}
+
+/// The arguments of a list, by the commas between them: one that cannot be read hides no other.
+pub(crate) fn arguments(tokens: &TokenStream) -> Vec<TokenStream> {
+    let mut out: Vec<Vec<TokenTree>> = vec![Vec::new()];
+    for token in tokens.clone() {
+        let is_comma = matches!(&token, TokenTree::Punct(one) if one.as_char() == ',');
+        if is_comma {
+            out.push(Vec::new());
+        } else if let Some(last) = out.last_mut() {
+            last.push(token);
+        }
+    }
+    out.into_iter()
+        .filter(|one| !one.is_empty())
+        .map(|one| one.into_iter().collect())
+        .collect()
+}
+
+/// Whether what a `cfg_attr` asks holds only when `test` does.
+pub(crate) fn needs_test(predicate: &TokenStream) -> bool {
+    match syn::parse2(predicate.clone()) {
+        Ok(Predicate::Meta(meta)) => test_only(&meta),
+        Ok(Predicate::Literal(_)) | Err(_) => false,
+    }
 }
 
 /// Whether a `cfg` predicate holds only when `test` does: `test`, an `all(…)` holding such a
@@ -16,14 +61,24 @@ pub(crate) fn test_only(meta: &Meta) -> bool {
     match meta {
         Meta::Path(path) => path.is_ident("test"),
         Meta::List(list) => {
-            let Ok(inner) = list.parse_args_with(Punctuated::<Meta, Token![,]>::parse_terminated)
+            let Ok(inner) =
+                list.parse_args_with(Punctuated::<Predicate, Token![,]>::parse_terminated)
             else {
                 return false;
             };
+            // A `false` adds nothing to an `any`, and a `true` takes nothing from an `all`.
+            let asks_test = |one: &Predicate| match one {
+                Predicate::Literal(_) => false,
+                Predicate::Meta(meta) => test_only(meta),
+            };
             if list.path.is_ident("all") {
-                inner.iter().any(test_only)
+                inner.iter().any(asks_test)
             } else if list.path.is_ident("any") {
-                !inner.is_empty() && inner.iter().all(test_only)
+                let mut may_hold = inner
+                    .iter()
+                    .filter(|one| !matches!(one, Predicate::Literal(false)))
+                    .peekable();
+                may_hold.peek().is_some() && may_hold.all(asks_test)
             } else {
                 false
             }
@@ -56,8 +111,6 @@ pub(crate) struct Applied {
     pub metas: Vec<Meta>,
     /// A `cfg_attr(test, …)`: what it applies exists only under test, as a `#[cfg(test)]` item.
     pub test_only: bool,
-    /// A `cfg_attr` whose arguments do not parse.
-    pub unparsed: bool,
 }
 
 fn apply(meta: &Meta, out: &mut Applied) {
@@ -65,20 +118,20 @@ fn apply(meta: &Meta, out: &mut Applied) {
         out.metas.push(meta.clone());
         return;
     }
-    let arguments = meta
-        .require_list()
-        .and_then(|list| list.parse_args_with(Punctuated::<Meta, Token![,]>::parse_terminated));
-    let Ok(arguments) = arguments else {
-        out.unparsed = true;
+    // What does not parse is a limit, which the reader of attributes records.
+    let Ok(list) = meta.require_list() else {
         return;
     };
+    let arguments = arguments(&list.tokens);
     let mut arguments = arguments.iter();
-    if arguments.next().is_some_and(test_only) {
+    if arguments.next().is_some_and(needs_test) {
         out.test_only = true;
         return;
     }
     for one in arguments {
-        apply(one, out);
+        if let Ok(one) = syn::parse2::<Meta>(one.clone()) {
+            apply(&one, out);
+        }
     }
 }
 
@@ -190,13 +243,22 @@ pub(crate) fn forbids_unsafe(attrs: &[Attribute]) -> bool {
     })
 }
 
+/// An item that syn keeps as it is written: its outer attributes, and the rest.
+pub(crate) struct Verbatim {
+    pub attrs: Vec<Attribute>,
+}
+
+impl Parse for Verbatim {
+    fn parse(input: ParseStream<'_>) -> syn::Result<Self> {
+        let attrs = input.call(Attribute::parse_outer)?;
+        input.parse::<TokenStream>()?;
+        Ok(Self { attrs })
+    }
+}
+
 /// An item's outer attributes.
-#[expect(
-    clippy::wildcard_enum_match_arm,
-    reason = "syn's syntax tree is `#[non_exhaustive]`: only the kinds that carry a fact are named"
-)]
-pub(crate) fn item_attrs(item: &Item) -> &[Attribute] {
-    match item {
+pub(crate) fn item_attrs(item: &Item) -> Cow<'_, [Attribute]> {
+    let read: &[Attribute] = match item {
         Item::Const(item) => &item.attrs,
         Item::Enum(item) => &item.attrs,
         Item::ExternCrate(item) => &item.attrs,
@@ -212,8 +274,13 @@ pub(crate) fn item_attrs(item: &Item) -> &[Attribute] {
         Item::Type(item) => &item.attrs,
         Item::Union(item) => &item.attrs,
         Item::Use(item) => &item.attrs,
+        Item::Verbatim(tokens) => {
+            let read = syn::parse2::<Verbatim>(tokens.clone());
+            return Cow::Owned(read.map_or_default(|one| one.attrs));
+        }
         _ => &[],
-    }
+    };
+    Cow::Borrowed(read)
 }
 
 #[cfg(test)]
@@ -242,6 +309,12 @@ mod tests {
         assert!(cfg_test("#[cfg(test)]"));
         assert!(cfg_test("#[cfg(all(test, feature = \"x\"))]"));
         assert!(cfg_test("#[cfg(any(test))]"));
+        assert!(cfg_test("#[cfg(all(test, true))]"));
+        assert!(cfg_test("#[cfg(any(test, false))]"));
+        assert!(!cfg_test("#[cfg(any(test, true))]"));
+        assert!(!cfg_test("#[cfg(any(false))]"));
+        assert!(!cfg_test("#[cfg(true)]"));
+        assert!(!cfg_test("#[cfg(false)]"));
         assert!(!cfg_test("#[cfg(not(test))]"));
         assert!(!cfg_test("#[cfg(any(test, unix))]"));
         assert!(!cfg_test("#[cfg(unix)]"));

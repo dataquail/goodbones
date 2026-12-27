@@ -69,7 +69,7 @@ fn type_name(of: &Type) -> Option<String> {
     reason = "syn's syntax tree is `#[non_exhaustive]`: what it cannot name is an item of kind other"
 )]
 fn items_of(item: &Item, lines: &LineTable, out: &mut Vec<(ItemSite, Position)>) {
-    let test = is_cfg_test(item_attrs(item));
+    let test = is_cfg_test(&item_attrs(item));
     let mut push = |kind, name: String, visibility, position| {
         out.push((
             ItemSite {

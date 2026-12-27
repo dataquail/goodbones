@@ -223,6 +223,20 @@ fn vacancy() -> Schema {
             ),
         ),
         optional(
+            "members",
+            described(
+                "The place of an entry of `members`, `<node>/members-<index>`, where that is what is about no file: its `files` select none that its `except` leaves in.",
+                Schema::String,
+            ),
+        ),
+        optional(
+            "surface",
+            described(
+                "The place of an entry of `surface`, `<node>/surface-<index>`, where that is what is about no file: its `files` select none that its `except` leaves in.",
+                Schema::String,
+            ),
+        ),
+        optional(
             "lines",
             described(
                 "The place of an entry of `lines`, `<node>/lines-<index>`, where that is what selects no file.",
@@ -1057,6 +1071,8 @@ mod tests {
                 node: text(),
                 allowances: 1,
                 requires: some(filled, text()),
+                members: some(filled, text()),
+                surface: some(filled, text()),
                 lines: some(filled, text()),
                 graph: some(filled, text()),
             }],

@@ -75,7 +75,7 @@ sources are held by a `members` entry with
 ```
 
 - **`forbid`** takes names as globs. A name is found through `not`, `all` and `any`, and in an empty table
-  too.
+  too. One that no name can meet, as `target-os`, is refused.
 - **`except`** names folders of crates from the root of the repository, each with the crates beneath it, as
   [everywhere](/goodbones/architecture-rules/manifest/patterns/#what-except-leaves-out). Only folders are
   meant: `crates/a` is not about a crate in `crates/a.old`.

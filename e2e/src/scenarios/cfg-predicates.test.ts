@@ -141,6 +141,8 @@ describe("a cfg entry that could never report", () => {
     [{ kinds: ["macro"], match: "unix" }, "is about no name that is looked for"],
     [{ kinds: ["function"], match: "unix" }, "`cfg` has the kinds predicate, macro"],
     [{ in: "S", match: "unix" }, "states `in`"],
+    [{ match: "target-os" }, "Write `target_os`."],
+    [{ match: ["*"], allow: ["r#unix"] }, "Write `unix`."],
   ])("is refused: %j", (entry, why) => {
     const repo = repoOf({
       "crates/": { layout: "open", members: [{ message: "m", subject: "cfg", ...entry }] },

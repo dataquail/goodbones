@@ -270,12 +270,14 @@ fn an_except_is_offered_for_each_entry_that_still_reports_with_it() {
     let surface = "surface: [{ message: m, forbid: true }]";
     assert_eq!(
         said(GO, &format!("{calls}, {surface}")).as_deref(),
-        Some(r#"add `"**/*.ts"` to the `except` of `scripts/members-0`, `scripts/surface-0`."#)
+        Some(
+            r#"add `"*.ts", "**/*.ts"` to the `except` of `scripts/members-0`, `scripts/surface-0`."#
+        )
     );
     assert_eq!(
         said(GO, &format!("{IMPORTS}, {surface}")).as_deref(),
         Some(
-            r#"put `"*.ts|**/*.ts": { imports: { unrestricted: true } }` beneath `scripts/`, which `limits.unrestricted` counts. And add `"**/*.ts"` to the `except` of `scripts/surface-0`."#
+            r#"put `"*.ts|**/*.ts": { imports: { unrestricted: true } }` beneath `scripts/`, which `limits.unrestricted` counts. And add `"*.ts", "**/*.ts"` to the `except` of `scripts/surface-0`."#
         )
     );
     let both = r#"[{ files: "^svc/", language: go }, { files: "^web/", language: ts }]"#;

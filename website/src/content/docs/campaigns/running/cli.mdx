@@ -161,6 +161,11 @@ drifted ones, records sectors entering a window, closes sectors leaving one, re-
 phase concession, and writes each sector's `reached` and the plan. It never adds a holdout. For a
 [scalar objective](/goodbones/campaigns/manifest/scalars/), it records an improved value.
 
+:::caution[Name every root that `check` names]
+A holdout in a root that you leave out counts as cleared, and its entry is dropped. The next `check` over all the
+roots reports it as growth, which only `concede` settles. Without a root, the run is over `packages/`.
+:::
+
 ## `objectives concede`
 
 ```bash
@@ -173,6 +178,8 @@ goodbones objectives concede <campaign>[/<objective>] --reason "<why>" [--sector
 | `--sector <name>` | only this sector                                                             |
 | `--holdouts a,b`  | only these holdouts; the rest still fail. Alias `--entries`. Not for scalars |
 | `--by <email>`    | author                                                                       |
+
+Name the roots that `check` names: a hit in any other is not recorded. No entry is dropped for it.
 
 Name the objective when the campaign has more than one. For a scalar objective, `concede` records
 the rise as `{ from, to }`.

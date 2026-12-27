@@ -16,6 +16,8 @@ pub struct CompiledMemberRule {
     pub place: String,
     /// The tree node that states it over its own files.
     pub node: Option<String>,
+    /// Its entry states `files`.
+    pub of_files: bool,
     pub message: String,
     pub from: Vec<JsRegex>,
     pub from_not: Vec<Pattern>,
@@ -36,6 +38,7 @@ pub fn compile_member_rule(rule: &MemberRule) -> Result<CompiledMemberRule, Patt
         name: rule.name.clone(),
         place: rule.place.clone().unwrap_or_else(|| rule.name.clone()),
         node: rule.node.clone(),
+        of_files: rule.of_files,
         message: rule.message.clone(),
         from: compile_patterns(&rule.name, "from", Some(&rule.from))?,
         from_not: compile_filled(&rule.name, "fromNot", rule.from_not.as_ref())?,

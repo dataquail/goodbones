@@ -108,7 +108,12 @@ fn residue_section(snapshot: &Snapshot, out: &mut Vec<String>) {
 
 /// The entry that selects no file, where that and no node is what is vacant: its family and its place.
 fn vacant_entry(one: &SnapshotVacancy) -> Option<(&'static str, &str)> {
-    let families = [("requires", &one.requires), ("lines", &one.lines)];
+    let families = [
+        ("requires", &one.requires),
+        ("members", &one.members),
+        ("surface", &one.surface),
+        ("lines", &one.lines),
+    ];
     families
         .into_iter()
         .find_map(|(family, place)| Some((family, place.as_deref()?)))
@@ -120,7 +125,7 @@ fn counted_vacancies(snapshot: &Snapshot) -> String {
         let entries = all.iter().filter_map(vacant_entry);
         entries.filter(|(one, _)| *one == family).count()
     };
-    let families = ["requires", "lines"].map(|family| (family, of(family)));
+    let families = ["requires", "members", "surface", "lines"].map(|family| (family, of(family)));
     let entries: usize = families.iter().map(|(_, count)| count).sum();
     let patterns = all.iter().filter(|one| one.graph.is_some()).count();
     let nodes = all.len() - entries - patterns;

@@ -11,6 +11,10 @@
 # path to the file of the deepest module it names, so each becomes a glob over files
 # (`crates/modules/todos/domain/src/todo/**`). omni exempts `*_test.rs` files from its source
 # rules; here each `deny` and each `members` entry excepts them.
+#
+# omni's `x/**` over files is the folder alone, and here `x/**` takes the `x.rs` beside it too. So an
+# `except` that stands for a folder ends in `/`. Two do not: `domain/src/**` and what is outside the
+# modules, where no rule of omni's looks at the file beside the folder either.
 resolve:
   scopes:
     - files: ""
@@ -252,7 +256,7 @@ tree:
               message: "[uses] The domain names what its rules allow."
               deny:
                 - match: [sha2, "vendor/sha2/**"]
-                  except: ["crates/modules/*/domain/src/domain_services/**", *test-files]
+                  except: ["crates/modules/*/domain/src/domain_services/", *test-files]
                   id: domain-digests-only-in-domain-services
                   message: "A digest is computed in a domain service."
             children:
@@ -367,7 +371,7 @@ tree:
               message: "[uses] The application names what its rules allow."
               deny:
                 - match: [base64, "vendor/base64/**"]
-                  except: ["crates/modules/*/application/src/commands/**", *test-files]
+                  except: ["crates/modules/*/application/src/commands/", *test-files]
                   id: base64-only-where-secrets-are-minted
                   message: "base64 encodes a secret a command mints."
             children:
@@ -553,7 +557,7 @@ tree:
               message: "[uses] Infrastructure names what its rules allow."
               deny:
                 - match: ["crates/modules/{module}/imports/**", "crates/modules/{module}/application/**"]
-                  except: ["crates/modules/*/infrastructure/src/acl/**", *test-files]
+                  except: ["crates/modules/*/infrastructure/src/acl/", *test-files]
                   id: infrastructure-imports-only-in-acl
                   message: "Only an ACL adapter names the imports crate; nothing in infrastructure names the application."
                 - match: "crates/platform-infra/**"
@@ -566,7 +570,7 @@ tree:
                   id: infrastructure-platform-infra-helpers
                   message: "Of platform-infra, infrastructure names only the persistence helpers and the HTTP client port."
                 - match: [reqwest, http, hmac, subtle, sha2, base64, url, "vendor/reqwest/**"]
-                  except: ["crates/modules/*/infrastructure/src/clients/**", *test-files]
+                  except: ["crates/modules/*/infrastructure/src/clients/", *test-files]
                   id: sdks-only-in-clients
                   message: "An SDK is wrapped by a client adapter."
             children:
@@ -649,7 +653,7 @@ tree:
               message: "[uses] The interface names what its rules allow."
               deny:
                 - match: "crates/modules/{module}/imports/**"
-                  except: ["crates/modules/*/interface/src/events/**", *test-files]
+                  except: ["crates/modules/*/interface/src/events/", *test-files]
                   id: interface-imports-only-in-events
                   message: "Only an event adapter names the imports crate."
                 - match: [base64, "vendor/base64/**"]

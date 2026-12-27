@@ -23,7 +23,7 @@ struct Document<'f> {
     edges: Vec<Edge<'f>>,
     member_sites: &'f [MemberSite],
     export_sites: &'f [ExportSite],
-    /// Keywords, attributes, names in test code, and every top-level item (ADR 7): only where a pack reads them.
+    /// Keywords, attributes, predicates, names in test code, and every top-level item (ADR 7): only where a pack reads them.
     #[serde(skip_serializing_if = "<[Site]>::is_empty")]
     sites: &'f [Site],
     #[serde(skip_serializing_if = "<[ItemSite]>::is_empty")]
@@ -64,12 +64,16 @@ fn items_and_tests(items: &[ItemSite], sites: &[Site]) -> Vec<String> {
         let kind = one.kind.map_or("no kind", |kind| kind.as_str());
         format!("    {}  ({kind}{})", one.name, in_test(one.test))
     };
-    for subject in [MemberSubject::Keywords, MemberSubject::Attributes] {
+    for subject in [
+        MemberSubject::Keywords,
+        MemberSubject::Attributes,
+        MemberSubject::Cfg,
+    ] {
         out.extend(list(subject.as_str(), &|one| one.subject == subject, &word));
     }
     let is_name = |one: &&Site| match one.subject {
         MemberSubject::Members | MemberSubject::Calls => true,
-        MemberSubject::Keywords | MemberSubject::Attributes => false,
+        MemberSubject::Keywords | MemberSubject::Attributes | MemberSubject::Cfg => false,
     };
     out.extend(list("in test code", &is_name, &|one| {
         let holder = one

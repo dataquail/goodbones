@@ -50,7 +50,7 @@ use crate::modules::policy::domain::unread::{
 };
 pub use crate::modules::policy::domain::vocabulary::{KindRefusal, kind_refusal_sentence};
 use crate::modules::policy::domain::vocabulary::{
-    keywords_refused, member_words_refused, surface_words_refused,
+    member_words_refused, surface_words_refused, words_refused,
 };
 use crate::ports::{
     Extraction, FactExtractor, FileSystem, Language, ModuleReader, ModuleResolver, ResolveScope,
@@ -645,7 +645,7 @@ fn keyword_refusal(
     rule: &CompiledMemberRule,
     path: &str,
 ) -> Option<KindRefusal> {
-    keywords_refused(capabilities.language_of(path)?, rule, path)
+    words_refused(capabilities.language_of(path)?, rule, path)
 }
 
 fn surface_kind_refusals(

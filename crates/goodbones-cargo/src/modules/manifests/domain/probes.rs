@@ -4,10 +4,10 @@
 use goodbones_core::kernel::paths;
 use goodbones_core::modules::manifest::domain::lower::probe_path_of;
 
-use crate::modules::manifests::domain::allowlist::allowlist_findings;
+use crate::modules::manifests::domain::allowlist::{allowlist_findings, cfg_findings};
 use crate::modules::manifests::domain::checks::check_findings;
 use crate::modules::manifests::domain::policy::{
-    Allowlist, CargoPolicy, Check, CheckKind, FeatureRule, NamePattern, Selector, Within,
+    Allowlist, CargoPolicy, CfgRule, Check, CheckKind, FeatureRule, NamePattern, Selector, Within,
 };
 use crate::modules::manifests::domain::slack::slack_findings;
 use crate::modules::manifests::domain::workspace::{
@@ -133,6 +133,30 @@ fn forbids(rule: &FeatureRule, entry: &NamePattern) -> bool {
         && !allowlist_findings(&[], &[alone], &workspace).is_empty()
 }
 
+/// Whether a `cfg` rule refuses a crate for what one entry names, as [`forbids`] says of a feature. The
+/// crate is in the node's own folder, or in one beneath it where `except` takes that.
+fn asks_for(rule: &CfgRule, entry: &NamePattern) -> bool {
+    let name = name_for(entry, &rule.selector);
+    let alone = CfgRule {
+        forbid: vec![entry.clone()],
+        ..rule.clone()
+    };
+    let own = &rule.selector.probe;
+    let mut dirs = ["", "/zzprobe", "/zzprobe/zzprobe"].iter();
+    is_name(&name)
+        && dirs.any(|below| {
+            let krate = CargoCrate {
+                target_predicates: vec![name.clone()],
+                ..member(format!("{own}{below}").trim_start_matches('/'), Vec::new())
+            };
+            let workspace = CargoWorkspace {
+                crates: vec![krate],
+                ..CargoWorkspace::default()
+            };
+            !cfg_findings(std::slice::from_ref(&alone), &workspace).is_empty()
+        })
+}
+
 /// A member in `dir` that breaks every check there is on one.
 fn broken(dir: &str) -> CargoWorkspace {
     CargoWorkspace {
@@ -232,6 +256,11 @@ pub fn vacuous_rules(policy: &CargoPolicy) -> Vec<String> {
     }
     for rule in &policy.features {
         if rule.forbid.is_empty() || !rule.forbid.iter().all(|one| forbids(rule, one)) {
+            out.push(rule.place.clone());
+        }
+    }
+    for rule in &policy.cfgs {
+        if rule.forbid.is_empty() || !rule.forbid.iter().all(|one| asks_for(rule, one)) {
             out.push(rule.place.clone());
         }
     }

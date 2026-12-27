@@ -25,9 +25,10 @@ pub struct CargoPolicy {
     pub policy_file: String,
     pub allowlists: Vec<Allowlist>,
     pub features: Vec<FeatureRule>,
+    pub cfgs: Vec<CfgRule>,
     pub checks: Vec<Check>,
     pub slack: Option<Slack>,
-    /// The ids its `features` entries state.
+    /// The ids its `features` and `cfg` entries state.
     pub ids: Vec<StatedId>,
 }
 
@@ -36,6 +37,7 @@ impl CargoPolicy {
     pub fn is_empty(&self) -> bool {
         self.allowlists.is_empty()
             && self.features.is_empty()
+            && self.cfgs.is_empty()
             && self.checks.is_empty()
             && self.slack.is_none()
     }
@@ -46,6 +48,7 @@ impl CargoPolicy {
         slack
             .chain(self.allowlists.iter().map(|one| one.name.as_str()))
             .chain(self.features.iter().map(|one| one.name.as_str()))
+            .chain(self.cfgs.iter().map(|one| one.name.as_str()))
             .chain(self.checks.iter().map(|one| one.name.as_str()))
             .collect()
     }
@@ -240,6 +243,28 @@ pub struct FeatureRule {
     pub selector: Selector,
     pub dependency: NamePattern,
     pub forbid: Vec<NamePattern>,
+}
+
+/// Predicates a node's crates may not ask for in the key of a `target` table.
+#[derive(Debug, Clone)]
+pub struct CfgRule {
+    pub name: String,
+    /// The name built from the rule's place, which its `name` is unless it has an `id`.
+    pub place: String,
+    pub message: String,
+    pub selector: Selector,
+    /// The folders of crates it is not about.
+    pub except: Vec<Pattern>,
+    pub forbid: Vec<NamePattern>,
+}
+
+impl CfgRule {
+    /// What the folder of a crate that the rule is about captures.
+    pub fn select(&self, dir: &str) -> Option<Captures> {
+        let captures = self.selector.select(dir)?;
+        let is_excepted = self.except.iter().any(|one| one.matches(&captures, dir));
+        (!is_excepted).then_some(captures)
+    }
 }
 
 #[derive(Debug, Clone)]

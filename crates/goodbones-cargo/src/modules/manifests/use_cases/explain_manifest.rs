@@ -105,5 +105,17 @@ pub fn explain_manifest_use_case(policy: &CargoPolicy, file: &str) -> Option<Man
             ));
         }
     }
+    for rule in &policy.cfgs {
+        if rule.select(dir).is_some() {
+            let said = (rule.name.clone(), rule.message.clone());
+            if !out.rules.contains(&said) {
+                out.rules.push(said);
+            }
+            out.conditions.push(format!(
+                "no `[target.'cfg(…)']` table that asks for {}",
+                written(&rule.forbid)
+            ));
+        }
+    }
     (!out.rules.is_empty()).then_some(out)
 }

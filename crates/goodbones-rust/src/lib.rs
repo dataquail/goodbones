@@ -17,6 +17,7 @@
 //! - **Limits** (`facts --json`'s `limits`) carry a 1-based line and a 1-based column counted in
 //!   UTF-16 code units. A limit on a `Cargo.toml` is carried by each of its targets' root files.
 
+mod cfgs;
 mod items;
 mod kernel;
 pub mod modules;
@@ -255,8 +256,10 @@ const VOCABULARY: Vocabulary = Vocabulary {
             MemberSubject::Attributes,
             &[SiteKind::Inner, SiteKind::Outer],
         ),
+        (MemberSubject::Cfg, &[SiteKind::Predicate, SiteKind::Macro]),
     ],
     keywords: &[("unsafe", UNSAFE), ("async", ASYNC)],
+    handed_to_macros: cfgs::TARGETS,
     items: items::ITEMS,
 };
 

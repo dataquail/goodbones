@@ -74,12 +74,15 @@ pub fn member_words_refused(language: &dyn Language, rule: &MemberRule) -> Vec<K
         .collect()
 }
 
-/// A rule about `keywords` that reports none of this language's in a file, whatever is written there.
-pub fn keywords_refused(
+/// A rule about `keywords`, or about what macros are handed, that reports nothing whatever is written there.
+pub fn words_refused(
     language: &dyn Language,
     rule: &CompiledMemberRule,
     file: &str,
 ) -> Option<KindRefusal> {
+    if rule.subject == MemberSubject::Cfg {
+        return handed_refused(language, rule, file);
+    }
     let keywords = language.vocabulary().keywords;
     if rule.subject != MemberSubject::Keywords || keywords.is_empty() {
         return None;
@@ -117,6 +120,44 @@ pub fn keywords_refused(
                 has.join(" and ")
             )),
         }
+    })
+}
+
+/// A rule about nothing but the names that a macro is handed, and about none that the pack looks for.
+fn handed_refused(
+    language: &dyn Language,
+    rule: &CompiledMemberRule,
+    file: &str,
+) -> Option<KindRefusal> {
+    let names = language.vocabulary().handed_to_macros;
+    let is_of_macros = rule
+        .kinds
+        .as_ref()
+        .is_some_and(|kinds| kinds.iter().all(|one| *one == SiteKind::Macro));
+    if !is_of_macros || names.is_empty() {
+        return None;
+    }
+    let captures = first_from_match(&rule.from, &rule.from_not, file)?;
+    let is_live = names.iter().any(|name| {
+        let site = Said {
+            subject: rule.subject,
+            name,
+            in_: None,
+            declares: None,
+            kind: Some(SiteKind::Macro),
+            test: false,
+        };
+        reports_site(rule, &captures, site)
+    });
+    (!is_live).then(|| KindRefusal {
+        rule: rule.place.clone(),
+        field: "kinds".to_owned(),
+        kind: SiteKind::Macro.as_str().to_owned(),
+        language: language.id().to_owned(),
+        because: Some(format!(
+            "with its `match` and `allow` the rule is about no name that is looked for in the arguments of a macro, which are {}. Leave `kinds` out for a `cfg` anywhere",
+            names.join(", ")
+        )),
     })
 }
 

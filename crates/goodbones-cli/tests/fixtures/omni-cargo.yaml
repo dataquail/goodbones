@@ -26,6 +26,15 @@ cargo:
     message: "[allowlist-slack] An allowlist entry that no crate of its kind uses is a grant nobody needs:"
 
 tree:
+  # Its half over the sources is in crates/goodbones-rust/tests/fixtures/omni/architecture.yaml.
+  "crates/":
+    layout: open
+    cargo:
+      cfg:
+        - id: target-cfg-only-in-runtime
+          message: "A host difference lives in omni-runtime and omni-workers: with the Worker itself, no crate of this workspace says `cfg(target_arch ..)` in code or a Cargo.toml."
+          forbid: [target_arch, target_family, target_os, target_env]
+          except: "crates/platform-worker"
   "crates/modules/{module}/":
     layout: open
     children:

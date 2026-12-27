@@ -1,4 +1,4 @@
-//! What a file says in words (ADR 7): its `unsafe`s and `async`s, its attributes, and the paths in the
+//! What a file says in words (ADR 7): its `unsafe`s and `async`s, its attributes, its `cfg`s, and the paths in the
 //! pattern of a `matches!`.
 #![forbid(unsafe_code)]
 
@@ -6,7 +6,7 @@ use goodbones_core::kernel::facts::{MemberSubject, SourceFacts};
 use goodbones_core::ports::Language;
 use goodbones_core::testing::FileSystemFake;
 use goodbones_rust::rust_language;
-use proc_macro2::{TokenStream, TokenTree};
+use proc_macro2::{Ident, TokenStream, TokenTree};
 
 const FILE: &str = "src/lib.rs";
 
@@ -35,13 +35,17 @@ fn words(text: &str, subject: MemberSubject) -> Vec<String> {
         .collect()
 }
 
-fn unsafe_tokens(tokens: TokenStream) -> usize {
+fn idents(tokens: TokenStream, is_wanted: fn(&Ident) -> bool) -> usize {
     let count = |token| match token {
-        TokenTree::Ident(ident) => usize::from(ident == "unsafe"),
-        TokenTree::Group(group) => unsafe_tokens(group.stream()),
+        TokenTree::Ident(ident) => usize::from(is_wanted(&ident)),
+        TokenTree::Group(group) => idents(group.stream(), is_wanted),
         TokenTree::Punct(_) | TokenTree::Literal(_) => 0,
     };
     tokens.into_iter().map(count).sum()
+}
+
+fn unsafe_tokens(tokens: TokenStream) -> usize {
+    idents(tokens, |one| one == "unsafe")
 }
 
 const KEYWORDS: &[(&str, &[&str])] = &[
@@ -286,4 +290,241 @@ fn a_pattern_that_parses_as_expressions_is_read_as_before() {
         .map(|one| one.name.as_str())
         .collect();
     assert_eq!(calls, ["matches!", "A"]);
+}
+
+const PREDICATES: &[(&str, &[&str])] = &[
+    ("#[cfg(unix)] fn f() {}", &["unix predicate"]),
+    ("#![cfg(target_os = \"x\")]", &["target_os predicate"]),
+    (
+        "#[cfg(r#target_os = \"x\")] fn f() {}",
+        &["target_os predicate"],
+    ),
+    (
+        "#[cfg(all(unix, not(target_os = \"x\"), any(feature = \"a\", target_env = \"y\",)))] fn f() {}",
+        &[
+            "unix predicate",
+            "target_os predicate",
+            "feature predicate",
+            "target_env predicate",
+        ],
+    ),
+    ("#[cfg(all())] fn f() {}", &[]),
+    ("#[cfg(false)] fn f() {}", &["false predicate"]),
+    (
+        "#[cfg(target(os = \"x\"))] fn f() {}",
+        &["target predicate"],
+    ),
+    (
+        "#[cfg(version(\"1.90\"))] fn f() {}",
+        &["version predicate"],
+    ),
+    // Each place that an attribute may stand in.
+    ("#[cfg(target_os)] use std::fmt;", &["target_os predicate"]),
+    (
+        "#[cfg(target_os)] extern crate std;",
+        &["target_os predicate"],
+    ),
+    (
+        "#[cfg(target_os)] macro_rules! m { () => {} }",
+        &["target_os predicate"],
+    ),
+    ("#[cfg(target_os)] m! {}", &["target_os predicate"]),
+    ("#[cfg(target_os)] mod m;", &["target_os predicate"]),
+    ("mod m { #![cfg(target_os)] }", &["target_os predicate"]),
+    (
+        "struct S { #[cfg(target_os)] a: u8 }",
+        &["target_os predicate"],
+    ),
+    ("struct S(#[cfg(target_os)] u8);", &["target_os predicate"]),
+    ("enum E { #[cfg(target_os)] A }", &["target_os predicate"]),
+    ("fn f(#[cfg(target_os)] a: u8) {}", &["target_os predicate"]),
+    ("fn f<#[cfg(target_os)] T>() {}", &["target_os predicate"]),
+    (
+        "trait T { #[cfg(target_os)] fn f(); }",
+        &["target_os predicate"],
+    ),
+    (
+        "impl S { #[cfg(target_os)] fn f() {} }",
+        &["target_os predicate"],
+    ),
+    (
+        "extern \"C\" { #[cfg(target_os)] fn f(); }",
+        &["target_os predicate"],
+    ),
+    (
+        "extern \"C\" { #[cfg(target_os)] unsafe static S: u8; }",
+        &["target_os predicate"],
+    ),
+    (
+        "fn f() { #[cfg(target_os)] let a = 1; }",
+        &["target_os predicate"],
+    ),
+    (
+        "fn f() { #[cfg(target_os)] g(); }",
+        &["target_os predicate"],
+    ),
+    (
+        "fn f() { #[cfg(target_os)] { g() } }",
+        &["target_os predicate"],
+    ),
+    (
+        "fn f() { match a { #[cfg(target_os)] _ => {} } }",
+        &["target_os predicate"],
+    ),
+    (
+        "fn f() { S { #[cfg(target_os)] a: 1 }; }",
+        &["target_os predicate"],
+    ),
+    // syn keeps such an item as it is written.
+    (
+        "unsafe extern \"C\" { #[cfg(target_os)] safe fn f(); #[cfg_attr(target_env, a)] safe static S: u8; }",
+        &["target_os predicate", "target_env predicate"],
+    ),
+    (
+        "#[cfg_attr(true, cfg(target_os))] #[cfg(any(true, unix))] fn f() {}",
+        &[
+            "true predicate",
+            "target_os predicate",
+            "true predicate",
+            "unix predicate",
+        ],
+    ),
+    // `cfg_attr`: what it asks, and what it applies.
+    (
+        "#[cfg_attr(target_os = \"x\", inline)] fn f() {}",
+        &["target_os predicate"],
+    ),
+    (
+        "#[cfg_attr(all(unix, windows), cfg_attr(target_os, a), cfg(target_env))] fn f() {}",
+        &[
+            "unix predicate",
+            "windows predicate",
+            "target_os predicate",
+            "target_env predicate",
+        ],
+    ),
+    (
+        "#[cfg_attr(test, cfg(target_os))] fn f() {}",
+        &["test predicate", "target_os predicate test"],
+    ),
+    // An attribute that is a macro, and rustdoc's.
+    (
+        "#[only::on(target_os = \"x\")] fn f() {}",
+        &["target_os macro"],
+    ),
+    (
+        "#[doc(cfg(target_os = \"x\"))] fn f() {}",
+        &["target_os predicate"],
+    ),
+    ("#[target_feature(enable = \"a\")] fn f() {}", &[]),
+    // The macros of the language.
+    (
+        "fn f() { cfg!(target_os = \"x\"); }",
+        &["target_os predicate"],
+    ),
+    ("fn f() { std::cfg!(not(unix)); }", &["unix predicate"]),
+    (
+        "fn f() { mine::cfg!(unix, target_os); }",
+        &["target_os macro"],
+    ),
+    (
+        "fn f() { assert!(cfg!(target_os = \"x\"), \"a\"); }",
+        &["target_os predicate"],
+    ),
+    (
+        "fn f() { if cfg!(unix) && cfg!(target_os) {} }",
+        &["unix predicate", "target_os predicate"],
+    ),
+    (
+        "cfg_select! { target_os = \"x\" => { fn f() { cfg!(windows); } } any(unix, target_env) => g!(target_arch), _ => {} }",
+        &[
+            "target_os predicate",
+            "windows predicate",
+            "unix predicate",
+            "target_env predicate",
+            "target_arch macro",
+        ],
+    ),
+    (
+        "fn f() { m!(cfg_select! { unix => 1, target_os => 2, _ => 3 }); }",
+        &["unix predicate", "target_os predicate"],
+    ),
+    // What a macro is handed, and what is in one.
+    ("only!(target_os = \"x\");", &["target_os macro"]),
+    ("only!(target_os, \"x\");", &["target_os macro"]),
+    ("only!(unix);", &[]),
+    (
+        "fn f(target_os: u8) { println!(\"{}\", target_os); }",
+        &["target_os macro"],
+    ),
+    (
+        "m! { if #[cfg(target_os = \"x\")] { a } else { b } }",
+        &["target_os predicate"],
+    ),
+    (
+        "m! { #[cfg_attr(target_os, a(target_env))] }",
+        &["target_os predicate", "target_env macro"],
+    ),
+    ("m! { #[target_feature(enable = \"a\")] fn f() {} }", &[]),
+    ("m! { a.cfg(target_os) }", &["target_os macro"]),
+    ("m! { fn cfg(target_os: u8) {} }", &["target_os macro"]),
+    (
+        "fn f() { m!(n!(#[cfg(target_os)] { 1 })); }",
+        &["target_os predicate"],
+    ),
+    (
+        "macro_rules! m { ($a:expr, $($c:tt)*) => { #[cfg(target_os = $a)] #[cfg($($c)*)] fn f() {} } }",
+        &["target_os predicate"],
+    ),
+    (
+        "macro_rules! m { ($($a:expr)*) => { #[cfg(any($(target_os = $a),*, unix))] fn f() {} } }",
+        &["target_os predicate", "unix predicate"],
+    ),
+    (
+        "macro_rules! m { ($target_os:tt) => { #[cfg($target_os = \"x\")] fn f() {} } }",
+        &["target_os macro", "target_os macro"],
+    ),
+    // None of these is one.
+    ("fn f(target_os: u8) { target_os; g(target_os); }", &[]),
+    ("/// target_os\nconst S: &str = \"target_os\";", &[]),
+    ("m!(target_user, target_oss);", &[]),
+    // Test code.
+    ("#[cfg(test)] fn f() {}", &["test predicate test"]),
+    (
+        "#[cfg(test)] mod t { fn f() { #[cfg(target_os)] g(); only!(target_env); } }",
+        &[
+            "test predicate test",
+            "target_os predicate test",
+            "target_env macro test",
+        ],
+    ),
+    (
+        "#[cfg(test)] #[cfg(target_os)] mod m;",
+        &["test predicate test", "target_os predicate test"],
+    ),
+];
+
+#[test]
+fn a_cfg_names_each_predicate_of_it() {
+    for (text, expected) in PREDICATES {
+        assert_eq!(words(text, MemberSubject::Cfg), *expected, "{text}");
+    }
+}
+
+/// Each that rustc has, but where it is only a name: once, and never as both kinds.
+#[test]
+fn every_target_among_the_tokens_is_read_once() {
+    for (text, expected) in PREDICATES {
+        let is_a_plain_name = text.starts_with("fn f(target_os");
+        let is_wanted = |one: &Ident| {
+            let one = one.to_string();
+            let one = one.trim_start_matches("r#");
+            ["target_os", "target_env", "target_arch"].contains(&one)
+        };
+        let read = expected.iter().filter(|one| one.starts_with("target_"));
+        if !is_a_plain_name {
+            let written = idents(text.parse().unwrap(), is_wanted);
+            assert_eq!(read.count(), written, "{text}");
+        }
+    }
 }

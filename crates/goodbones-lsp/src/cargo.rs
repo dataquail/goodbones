@@ -52,6 +52,7 @@ fn crate_of(index: &WorkspaceIndex, one: &Crate) -> CargoCrate {
         package: one.package.clone(),
         member: one.workspace_member,
         lints_workspace: one.lints_workspace,
+        target_predicates: one.target_predicates.clone(),
         features: one.features.clone(),
         roots: targets.chain(outside).collect(),
         dependencies: one
@@ -91,10 +92,53 @@ fn renames(line: &str, name: &str) -> bool {
         .any(|one| packed.contains(one.as_str()))
 }
 
-/// Where a `Cargo.toml` says what a finding is about: each entry taking the dependency the
+/// Whether a line has a `target` key whose `cfg` names a predicate, and not a value of one.
+fn asks_for(line: &str, predicate: &str) -> bool {
+    line.split_once("cfg(").is_some_and(|(_, asked)| {
+        let outside_strings = asked.split('"').step_by(2);
+        outside_strings
+            .flat_map(|one| one.split(|one: char| one != '_' && !one.is_ascii_alphanumeric()))
+            .any(|one| one == predicate)
+    })
+}
+
+/// The keys of the `target` tables whose `cfg` names a predicate, each on a line of its own.
+fn target_spots(text: &str, predicate: &str) -> Vec<Span> {
+    let mut out = Vec::new();
+    let mut is_in_target = false;
+    let mut at = 0;
+    for line in text.split_inclusive('\n') {
+        let start = at + line.len() - line.trim_start().len();
+        at += line.len();
+        let line = line.trim();
+        let header = line.strip_prefix('[').map(str::trim_start);
+        let is_a_target = match header {
+            Some(header) => {
+                is_in_target = header
+                    .strip_prefix("target")
+                    .is_some_and(|rest| rest.trim_start().starts_with(']'));
+                header.starts_with("target")
+            }
+            None => is_in_target || line.starts_with("target"),
+        };
+        if is_a_target && asks_for(line, predicate) {
+            out.push(Span {
+                start,
+                end: start + line.len(),
+            });
+        }
+    }
+    out
+}
+
+/// Where a `Cargo.toml` says what a finding is about: each `target` table for a `cfg(…)`, each entry taking the dependency the
 /// subject names (`serde`, or `serde/derive` for a feature of it), else the package's name when it
 /// is the subject. Nothing for a finding about the manifest as a whole.
 pub(crate) fn spots(text: &str, subject: Option<&str>) -> Vec<Span> {
+    let asked = subject.and_then(|one| one.strip_prefix("cfg(")?.strip_suffix(')'));
+    if let Some(predicate) = asked {
+        return target_spots(text, predicate);
+    }
     let Some(name) = subject
         .and_then(|one| one.split('/').next())
         .filter(|one| !one.is_empty())
@@ -195,5 +239,30 @@ package = "renamed"
         assert_eq!(said(Some("app")), ["name"]);
         assert!(said(Some("../out/main.rs")).is_empty());
         assert!(said(None).is_empty());
+        assert_eq!(
+            said(Some("cfg(unix)")),
+            ["[target.'cfg(unix)'.dependencies.libc]"]
+        );
+    }
+
+    #[test]
+    fn a_predicate_is_found_in_the_keys_of_target_tables() {
+        let text = r#"[target.'cfg(all(unix, feature = "windows"))'.dependencies]
+unix = "1"
+[target."cfg(target_os = \"x\")"]
+[target]
+'cfg(not(unix))' = {}
+[package.metadata]
+a = 'cfg(unix)'
+"#;
+        let lines = |subject: &str| -> Vec<usize> {
+            let spans = spots(text, Some(subject));
+            let line_of = |at: usize| text.get(..at).unwrap().matches('\n').count();
+            spans.iter().map(|span| line_of(span.start)).collect()
+        };
+        assert_eq!(lines("cfg(unix)"), [0, 4]);
+        assert_eq!(lines("cfg(target_os)"), [2]);
+        assert!(lines("cfg(windows)").is_empty());
+        assert!(lines("cfg(x)").is_empty());
     }
 }

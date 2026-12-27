@@ -216,6 +216,8 @@ pub struct Crate {
     /// The roots of the targets that lie outside the repository, which are no `targets`.
     pub outside_roots: Vec<String>,
     pub dependencies: Vec<Dependency>,
+    /// Each predicate that a `[target.'cfg(…)']` key names, once.
+    pub target_predicates: Vec<String>,
     /// `[features]`: each feature and what it turns on.
     pub features: IndexMap<String, Vec<String>>,
     /// `[lints] workspace = true`.

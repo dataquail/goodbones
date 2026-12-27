@@ -53,6 +53,13 @@ Write the first manifest by hand. `goodbones init` writes a TypeScript scope, so
 ([#310](https://github.com/dataquail/goodbones/issues/310)).
 :::
 
+### One for a whole workspace
+
+[A longer example](https://github.com/dataquail/goodbones/tree/main/crates/goodbones-rust/tests/fixtures/omni)
+states the policy of [omni-template](https://github.com/dataquail/omni-template), a workspace of 55 crates:
+what each crate may depend on, what each folder holds, what each tier may import, and which file owes a test.
+Its `architecture.test.yaml` plants what each rule refuses, and what is near it and stays legal.
+
 ## What is an import
 
 - **Every leaf of a `use`,** and every path in an expression, a type or a macro's arguments that leads

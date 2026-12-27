@@ -1,0 +1,264 @@
+# Where goodbones and omni-template's own `cargo xtask arch` give different answers, held as goodbones
+# answers. `accepted` is what the maintainer accepted on 2026-12-26
+# (https://github.com/dataquail/goodbones/issues/346#issuecomment-8100821636), and `undecided` is what
+# waits for a decision (https://github.com/dataquail/goodbones/issues/346#issuecomment-8101203958).
+#
+# Not planted here, for a plant is a text at a path that goodbones reads:
+# - accepted: an empty folder, a file that .gitignore names in a closed folder, and a path to a crate that
+#   is not a dependency, which `test` says proves nothing.
+# - undecided: a file in a folder that goodbones never enters (`build`, `dist`, ..), one that is not
+#   UTF-8, one that does not parse, a submodule's `.git`, and links and sources that cannot be read.
+roots: [crates, xtask]
+plants:
+  - name: "accepted - target_arch as an ordinary name"
+    plant:
+      - { append: crates/platform-infra/src/lib.rs, text: "fn zz(target_arch: u8) {}\n" }
+    allowed: [target-cfg-only-in-runtime]
+  - name: "accepted - target_arch in a check-cfg line"
+    plant:
+      - append: crates/database/Cargo.toml
+        text: "\n[package.metadata.zz]\ncheck-cfg = ['cfg(target_arch)']\n"
+    allowed: [target-cfg-only-in-runtime]
+  - name: "accepted - a method under a cfg(test) of its own"
+    plant:
+      - write: crates/modules/todos/domain/src/todo/root_ops.rs
+        text: |
+          pub struct Zz;
+          impl Zz {
+              #[cfg(test)]
+              pub fn t(x: Option<u8>) -> u8 { x.unwrap() }
+          }
+    allowed: [domain-no-panics]
+  - name: "accepted - a statement under a cfg(test) of its own"
+    plant:
+      - append: crates/modules/todos/infrastructure/src/repositories/todo/repository_live.rs
+        text: "\npub fn z() { #[cfg(test)] let _ = \"SELECT * FROM users.users\"; }\n"
+    allowed: [no-cross-schema-sql]
+  - name: "accepted - a message by an impl of tests"
+    plant:
+      - write: crates/modules/todos/application/src/commands/zz_probe/command.rs
+        text: |
+          pub struct ZzProbeCommand;
+          #[cfg(test)]
+          impl omni_cqrs::Message for ZzProbeCommand {}
+    allowed: [messages-belong-to-a-group]
+  - name: "accepted - a file declared by a.rs beside a/"
+    plant:
+      - { append: crates/modules/todos/domain/src/todo/mod.rs, text: "pub mod zz;\n" }
+      - { write: crates/modules/todos/domain/src/todo/zz.rs, text: "pub mod inner;\n" }
+      - { write: crates/modules/todos/domain/src/todo/zz/inner.rs, text: "" }
+    allowed: [declared-modules]
+  - name: "accepted - an item under cfg(not(test))"
+    plant:
+      - write: crates/modules/todos/domain/src/todo/root_ops.rs
+        text: |
+          #[cfg(not(test))]
+          pub fn zz(x: Option<u8>) -> u8 { x.unwrap() }
+    refused: [domain-no-panics]
+  - name: "accepted - a Live made by its whole path"
+    plant:
+      - append: crates/modules/todos/module/src/module.rs
+        text: "pub fn zz() { platform_infra::database::TransactionDriverLive::new(); }\n"
+    refused: [lives-only-at-composition-roots]
+  - name: "accepted - a file that only an orphan declares"
+    plant:
+      - { write: crates/modules/todos/domain/src/todo/zz_a.rs, text: "mod b;\n" }
+      - { write: crates/modules/todos/domain/src/todo/zz_a/b.rs, text: "" }
+    refused: [declared-modules]
+  - name: "accepted - a message in a group of tests"
+    plant:
+      - write: crates/modules/todos/application/src/commands/zz_probe/command.rs
+        text: |
+          pub struct ZzProbeCommand;
+          impl omni_cqrs::Message for ZzProbeCommand {}
+      - append: crates/modules/todos/application/src/commands/mod.rs
+        text: |
+          #[cfg(test)]
+          cqrs::command_group! { pub struct Zz { zz: zz_probe::ZzProbeCommand } }
+    refused: [messages-belong-to-a-group]
+  - name: "accepted - a test module behind any(test, ..)"
+    plant:
+      - append: crates/modules/todos/domain/src/todo/mod.rs
+        text: |
+          #[cfg(any(test, feature = "x"))]
+          mod zz_probe_test;
+    refused: [test-modules-are-cfg-test]
+  - name: "undecided - a path in a visibility"
+    plant:
+      - write: crates/platform-infra/src/email/daily_capped_mailer.rs
+        text: "pub(in crate::email) fn zz() {}\n"
+    allowed: [mail-cap-wraps-any-transport]
+  - name: "undecided - a handler named by a raw identifier"
+    plant:
+      - write: crates/modules/todos/application/src/commands/create_todo/handler.rs
+        text: "pub fn r#create_todo_handler() {}\n"
+    allowed: [one-handler-per-file]
+  - name: "undecided - a std of the file itself"
+    plant:
+      - write: crates/modules/todos/domain/src/todo/root_ops.rs
+        text: |
+          mod std {
+              pub mod fs {
+                  pub fn read() {}
+              }
+          }
+
+          pub fn zz() { std::fs::read(); }
+    allowed: [domain-no-ambient-io]
+  - name: "undecided - a handler re-exported from a module of the file itself"
+    plant:
+      - write: crates/modules/todos/application/src/commands/create_todo/handler.rs
+        text: |
+          mod a { pub fn create_todo_handler() {} }
+          pub use a::create_todo_handler;
+    refused: [one-handler-per-file]
+  - name: "undecided - a table for a feature named target_os"
+    plant:
+      - append: crates/database/Cargo.toml
+        text: "\n[target.'cfg(feature = \"target_os\")'.dependencies]\n"
+    allowed: [target-cfg-only-in-runtime]
+  - name: "undecided - a target table of a crate outside the workspace"
+    plant:
+      - write: crates/zz_stray/Cargo.toml
+        text: |
+          [package]
+          name = "zz-stray"
+          version = "0.0.0"
+          edition = "2024"
+
+          [lints]
+          workspace = true
+
+          [target.'cfg(target_arch = "wasm32")'.dependencies]
+      - { write: crates/zz_stray/src/lib.rs, text: "#![forbid(unsafe_code)]\n" }
+    refused: [cargo/members]
+  - name: "undecided - a stray folder of no source"
+    plant:
+      - { write: crates/modules/todos/helpers/notes.md, text: "" }
+    refused: ["crates/modules/{module}/layout"]
+  - name: "undecided - a file declared in an inline module"
+    plant:
+      - append: crates/modules/todos/domain/src/todo/mod.rs
+        text: "pub mod zz { pub mod inner; }\n"
+      - { write: crates/modules/todos/domain/src/todo/zz/inner.rs, text: "" }
+    allowed: [declared-modules]
+  - name: "undecided - a binary that Cargo.toml names"
+    plant:
+      - { write: crates/modules/todos/domain/src/tool.rs, text: "fn main() {}\n" }
+      - append: crates/modules/todos/domain/Cargo.toml
+        text: "\n[[bin]]\nname = \"tool\"\npath = \"src/tool.rs\"\n"
+    allowed: [declared-modules]
+  - name: "undecided - a denied path below a module that does not exist"
+    plant:
+      - append: crates/modules/todos/module/src/module.rs
+        text: "use todos_domain::zz::root_ops as _;\n"
+    allowed: [root-ops-only-from-command-handlers]
+  - name: "undecided - a file in a folder named fixtures"
+    plant:
+      - { write: crates/modules/todos/domain/src/todo/fixtures/zz.rs, text: "" }
+    refused: ["crates/modules/{module}/domain/src/{subdomain}/layout"]
+  - name: "undecided - a trait in an inline module"
+    plant:
+      - append: crates/modules/todos/domain/src/ports/repositories/todo_repository.rs
+        text: |
+          mod zz {
+              pub trait Zz { fn zz(&self); }
+          }
+    refused: [repository-vocabulary]
+  - name: "undecided - a query that reads the domain in a pattern that is no expression"
+    plant:
+      - append: crates/modules/todos/application/src/queries/find_todo/handler.rs
+        text: "fn zz(x: u8) -> bool { matches!(x, a @ todos_domain::todo::root::ZZ if a > 1) }\n"
+    refused: [queries-read-models-only]
+  - name: "undecided - a panic by a qualified path"
+    plant:
+      - write: crates/modules/todos/domain/src/todo/root_ops.rs
+        text: "pub fn zz(x: Option<u8>) -> u8 { <Option<u8>>::unwrap(x) }\n"
+    refused: [domain-no-panics]
+  - name: "undecided - a target by a raw identifier"
+    plant:
+      - append: crates/platform-infra/src/lib.rs
+        text: |
+          #[cfg(r#target_arch = "wasm32")]
+          fn zz() {}
+    refused: [target-cfg-only-in-runtime]
+  - name: "undecided - an alias bound in a function"
+    plant:
+      - write: crates/modules/todos/domain/src/todo/root_ops.rs
+        text: |
+          pub fn zz() {
+              use std::time::SystemTime as Clock;
+              let _ = Clock::now();
+          }
+    refused: [domain-no-ambient-io]
+  - name: "undecided - a forbidden name made by its whole path"
+    plant:
+      - append: crates/modules/todos/module/src/module.rs
+        text: "pub fn zz() { omni_cqrs::EventBusBuilder::new(); }\n"
+    refused: [bus-factories-at-composition-roots]
+  - name: "undecided - a glob that may bring in a forbidden name"
+    plant:
+      - { write: crates/modules/todos/domain/src/todo/root_ops.rs, text: "use std::time::*;\n" }
+    refused: [domain-no-ambient-io]
+  - name: "undecided - a lib.rs that is no target"
+    plant:
+      - { write: crates/modules/todos/domain/src/todo/lib.rs, text: "" }
+    refused: [declared-modules]
+  - name: "undecided - domain_services.rs beside domain_services/mod.rs"
+    plant:
+      - replace: crates/modules/todos/domain/Cargo.toml
+        text: "[dependencies]\n"
+        with: |
+          [dependencies]
+          sha2.workspace = true
+      - { write: crates/modules/todos/domain/src/domain_services.rs, text: "use sha2::Sha256;\n" }
+    refused: [domain-digests-only-in-domain-services]
+  - name: "undecided - a message in the body of a function"
+    plant:
+      - write: crates/modules/todos/application/src/commands/zz_probe/command.rs
+        text: |
+          pub struct ZzProbeCommand;
+          fn f() { impl cqrs::Message for ZzProbeCommand {} }
+    refused: [messages-belong-to-a-group]
+  - name: "undecided - a message by a reference"
+    plant:
+      - write: crates/modules/todos/application/src/commands/zz_probe/command.rs
+        text: |
+          pub struct ZzProbeCommand;
+          impl cqrs::Message for &ZzProbeCommand {}
+    refused: [messages-belong-to-a-group]
+  - name: "undecided - a message by a tuple"
+    plant:
+      - write: crates/modules/todos/application/src/commands/zz_probe/command.rs
+        text: |
+          pub struct ZzProbeCommand;
+          impl cqrs::Message for (ZzProbeCommand,) {}
+    refused: [messages-belong-to-a-group]
+  - name: "undecided - SQL in a macro 2.0"
+    plant:
+      - append: crates/modules/todos/infrastructure/src/repositories/todo/repository_live.rs
+        text: "\npub macro zz() { \"SELECT * FROM users.users\" }\n"
+    refused: [no-cross-schema-sql]
+  - name: "undecided - an attribute in the body of a macro"
+    plant:
+      - append: crates/modules/todos/application/src/commands/create_todo/handler.rs
+        text: "macro_rules! zz { () => { #[derive(Debug)] struct Zz; } }\n"
+    refused: [handler-attributes]
+  - name: "undecided - an inline module by the name of a tier"
+    plant:
+      - { append: crates/modules/todos/domain/src/todo/mod.rs, text: "pub mod zz_entity_ops {}\n" }
+    refused: [a-tier-is-a-file]
+  - name: "undecided - a message in a group that is called with a name"
+    plant:
+      - append: crates/modules/todos/application/src/commands/mod.rs
+        text: "cqrs::command_group! foo { zz: Zz }\n"
+      - append: crates/modules/todos/application/src/commands/create_todo/command.rs
+        text: |
+          pub struct Zz;
+          impl cqrs::Message for Zz {}
+    refused: [messages-belong-to-a-group]
+  - name: "undecided - an allowed path below a module that does not exist"
+    plant:
+      - write: crates/modules/todos/interface/src/http/create_todo/endpoint.rs
+        text: "use todos_domain::zz::id::ZzId;\n"
+    refused: [endpoints-reach-use-cases]

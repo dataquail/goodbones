@@ -1,0 +1,38 @@
+[package]
+name = "organization-application"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[features]
+testing = ["omni-cqrs/testing"]
+
+[dependencies]
+async-trait.workspace = true
+omni-authz.workspace = true
+futures.workspace = true
+omni-cqrs.workspace = true
+database = { path = "../../../database" }
+kernel = { path = "../../../kernel", features = ["application"] }
+organization-domain = { path = "../domain" }
+serde.workspace = true
+thiserror.workspace = true
+time.workspace = true
+tracing.workspace = true
+omni-unit-of-work.workspace = true
+uuid.workspace = true
+
+[dev-dependencies]
+kernel = { path = "../../../kernel", features = ["application", "testing"] }
+omni-cqrs = { workspace = true, features = ["testing"] }
+organization-infrastructure = { path = "../infrastructure" }
+pretty_assertions.workspace = true
+test-support = { path = "../../../test-support" }
+time = { workspace = true, features = ["macros"] }
+tokio.workspace = true
+omni-unit-of-work = { workspace = true, features = ["testing"] }

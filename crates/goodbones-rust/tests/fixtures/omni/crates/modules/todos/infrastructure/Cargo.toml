@@ -1,16 +1,27 @@
 [package]
 name = "todos-infrastructure"
-version = "0.0.0"
-edition = "2024"
-license = "MIT"
-publish = false
-
-[dependencies]
-todos-domain = { path = "../domain" }
-todos-imports = { path = "../imports" }
-kernel = { path = "../../../../crates/kernel" }
-database = { path = "../../../../crates/database" }
-omni-cqrs = { path = "../../../../vendor/omni-cqrs" }
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
 
 [lints]
 workspace = true
+
+[dependencies]
+async-trait.workspace = true
+omni-cqrs.workspace = true
+database = { path = "../../../database" }
+kernel = { path = "../../../kernel", features = ["application"] }
+platform-infra = { path = "../../../platform-infra" }
+todos-domain = { path = "../domain" }
+todos-imports = { path = "../imports" }
+tracing.workspace = true
+
+[dev-dependencies]
+pretty_assertions.workspace = true
+test-support = { path = "../../../test-support" }
+time = { workspace = true, features = ["macros"] }
+tokio.workspace = true
+uuid.workspace = true

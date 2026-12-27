@@ -1,156 +1,154 @@
-# omni-template's 221 cases (`crates/architecture.toml` and `xtask/src/probes.rs`), each under omni's
-# own name: the probe of each of its 138 rules, and the 83 cases that have a name. One is either
+# omni-template's rules (`crates/architecture.toml`, at c422f07a) and its 221 cases (that file and
+# `xtask/src/probes.rs`), each under omni's own name, and the goodbones rule that states each.
 #
-# - stated, in `omni-cargo.test.yaml` beside this or in the `architecture.test.yaml` of the
-#   fixture workspace (crates/goodbones-rust/tests/fixtures/omni), where `test` holds it; or
-# - with the issue that owns it, and what that brings.
+# `rules` has the 138 rules, and `allowlist-slack`, which omni sets apart. The rule at the right is one of
+# the `architecture.yaml` in crates/goodbones-rust/tests/fixtures/omni. A case has the rules that omni
+# says refuse it and allow it. One that is left to another tool says to which.
 #
-# A rule's probe is `stated` where the rule refuses it. A case has the rules that omni says refuse it
-# and allow it, and is stated where it has no `owner`, which can also be of one rule alone.
-#
-# `goodbones-cli/src/omni_tests.rs` holds the list to those files. A change that states a
-# case takes its owner away.
+# `goodbones-cli/src/omni_tests.rs` holds every line to the verdicts that `goodbones test` gives over
+# the `architecture.test.yaml` beside that manifest: the probe of each rule, and each case.
 rules:
-  module-domain: stated
-  module-application: stated
-  module-infrastructure: stated
-  module-interface: stated
-  module-imports: stated
-  module-exports: stated
-  module-module: stated
-  kernel: stated
-  database: stated
-  contracts: stated
-  platform-infra: stated
-  app: stated
-  platform-worker: stated
-  platform-native: stated
-  client: stated
-  cli: stated
-  mcp: stated
-  test-support: stated
-  jobs: stated
-  xtask: stated
-  workspace-forbids-unsafe: stated
-  crate-kind-declared: stated
-  workspace-member: stated
-  no-renamed-workspace-deps: stated
-  lints-workspace: stated
-  forbid-unsafe-code: stated
-  domain-kernel-without-application: stated
-  modules-root: stated
-  modules-keep: stated
-  module-root: stated
-  module-crate: stated
-  domain-src: stated
-  domain-subdomain: stated
-  domain-value-objects: stated
-  domain-ports: stated
-  domain-ports-repositories: stated
-  domain-ports-clients: stated
-  domain-ports-acl: stated
-  domain-services: stated
-  domain-service: stated
-  application-src: stated
-  application-commands: stated
-  application-command: stated
-  application-queries: stated
-  application-query: stated
-  application-event-handlers: stated
-  application-event-handler: stated
-  application-event-triggers: stated
-  application-sagas: stated
-  application-saga: stated
-  application-policies: stated
-  infrastructure-src: stated
-  infrastructure-repositories: stated
-  infrastructure-repository: stated
-  infrastructure-clients: stated
-  infrastructure-client: stated
-  infrastructure-acls: stated
-  infrastructure-acl: stated
-  interface-src: stated
-  interface-protocol: stated
-  interface-endpoint: stated
-  interface-events: stated
-  interface-event-adapter: stated
-  imports-src: stated
-  exports-src: stated
-  module-src: stated
-  declared-modules: stated
-  test-modules-are-cfg-test: stated
-  root-ops-test: stated
-  events-test: stated
-  specification-test: stated
-  constituent-ops-test: stated
-  domain-service-test: stated
-  command-handler-test: stated
-  event-handler-test: stated
-  query-handler-integration-test: stated
-  saga-test: stated
-  endpoint-integration-test: stated
-  login-logout-endpoint-unit-token: stated
-  util-test: stated
-  event-adapter-test: stated
-  repository-port-adapters: stated
-  client-port-adapters: stated
-  acl-port-adapters: stated
-  test-has-subject: stated
-  integration-test-has-subject: stated
-  snake-case: stated
-  root-named-for-subdomain: stated
-  one-handler-per-file: stated
-  exports-declare-grants-only: stated
-  ports-declare-types-only: stated
-  repository-vocabulary: stated
-  platform-reexports-only: stated
-  no-unsafe-code: stated
-  target-cfg-only-in-runtime: stated
-  domain-no-panics: stated
-  module-code-no-panics: stated
-  domain-is-synchronous: stated
-  handler-size-ceiling: stated
-  handler-attributes: stated
-  handler-imports: stated
-  query-handler-imports: stated
-  queries-read-models-only: stated
-  commands-no-database: stated
-  event-handlers-like-commands: stated
-  sagas-bus-only: stated
-  policies-read-models-only: stated
-  infrastructure-imports-only-in-acl: stated
-  repositories-dumb-persistence: stated
-  interface-imports-only-in-events: stated
-  endpoints-reach-use-cases: stated
-  event-adapters-translate: stated
-  subdomain-isolation: stated
-  domain-no-ambient-io: stated
-  root-ops-only-from-command-handlers: stated
-  bus-factories-at-composition-roots: stated
-  no-whole-library-imports: stated
-  lives-only-at-composition-roots: stated
-  endpoint-groups-wire-client-ports: stated
-  interface-utils-are-leaves: stated
-  constituent-ops-are-domain-private: stated
-  acl-adapters-translate-only: stated
-  clients-no-persistence: stated
-  infrastructure-platform-infra-helpers: stated
-  platform-surface-only-at-roots: stated
-  platform-reexports-no-adapters: stated
-  application-no-ambient-io: stated
-  kernel-ddd-is-domain-safe: stated
-  kernel-ids-are-leaves: stated
-  platform-config-is-a-leaf: stated
-  platform-seams-name-no-persistence: stated
-  mail-cap-wraps-any-transport: stated
-  sdks-only-in-clients: stated
-  domain-digests-only-in-domain-services: stated
-  base64-only-where-secrets-are-minted: stated
-  interface-encodes-in-utils: stated
-  no-cross-schema-sql: stated
-  messages-belong-to-a-group: stated
+  module-domain: "crates/modules/{module}/domain/cargo"
+  module-application: "crates/modules/{module}/application/cargo"
+  module-infrastructure: "crates/modules/{module}/infrastructure/cargo"
+  module-interface: "crates/modules/{module}/interface/cargo"
+  module-imports: "crates/modules/{module}/imports/cargo"
+  module-exports: "crates/modules/{module}/exports/cargo"
+  module-module: "crates/modules/{module}/module/cargo"
+  kernel: crates/kernel/cargo
+  database: crates/database/cargo
+  contracts: crates/contracts/cargo
+  platform-infra: crates/platform-infra/cargo
+  app: crates/app/cargo
+  platform-worker: crates/platform-worker/cargo
+  platform-native: crates/platform-native/cargo
+  client: crates/client/cargo
+  cli: crates/cli/cargo
+  mcp: crates/mcp/cargo
+  test-support: crates/test-support/cargo
+  jobs: crates/jobs/cargo
+  xtask: xtask/cargo
+  workspace-forbids-unsafe: cargo/workspaceForbidsUnsafe
+  crate-kind-declared: cargo/declared
+  workspace-member: cargo/members
+  no-renamed-workspace-deps: cargo/noRenames
+  lints-workspace: cargo/lints
+  forbid-unsafe-code: cargo/forbidUnsafe
+  domain-kernel-without-application: domain-kernel-without-application
+  modules-root: crates/modules/layout
+  modules-keep: crates/modules/.keep/layout
+  module-root: "crates/modules/{module}/layout"
+  module-crate: "crates/modules/{module}/domain/layout"
+  domain-src: "crates/modules/{module}/domain/src/layout"
+  domain-subdomain: "crates/modules/{module}/domain/src/{subdomain}/layout"
+  domain-value-objects: "crates/modules/{module}/domain/src/{subdomain}/value_objects/layout"
+  domain-ports: "crates/modules/{module}/domain/src/ports/layout"
+  domain-ports-repositories: "crates/modules/{module}/domain/src/ports/repositories/layout"
+  domain-ports-clients: "crates/modules/{module}/domain/src/ports/clients/layout"
+  domain-ports-acl: "crates/modules/{module}/domain/src/ports/acl/layout"
+  domain-services: "crates/modules/{module}/domain/src/domain_services/layout"
+  domain-service: "crates/modules/{module}/domain/src/domain_services/{service}/layout"
+  application-src: "crates/modules/{module}/application/src/layout"
+  application-commands: "crates/modules/{module}/application/src/commands/layout"
+  application-command: "crates/modules/{module}/application/src/commands/{concept}/layout"
+  application-queries: "crates/modules/{module}/application/src/queries/layout"
+  application-query: "crates/modules/{module}/application/src/queries/{concept}/layout"
+  application-event-handlers: "crates/modules/{module}/application/src/event_handlers/layout"
+  application-event-handler: "crates/modules/{module}/application/src/event_handlers/{concept}/layout"
+  application-event-triggers: "crates/modules/{module}/application/src/event_handlers/triggers/layout"
+  application-sagas: "crates/modules/{module}/application/src/sagas/layout"
+  application-saga: "crates/modules/{module}/application/src/sagas/{concept}/layout"
+  application-policies: "crates/modules/{module}/application/src/policies/layout"
+  infrastructure-src: "crates/modules/{module}/infrastructure/src/layout"
+  infrastructure-repositories: "crates/modules/{module}/infrastructure/src/repositories/layout"
+  infrastructure-repository: "crates/modules/{module}/infrastructure/src/repositories/{concept}/layout"
+  infrastructure-clients: "crates/modules/{module}/infrastructure/src/clients/layout"
+  infrastructure-client: "crates/modules/{module}/infrastructure/src/clients/{concept}/layout"
+  infrastructure-acls: "crates/modules/{module}/infrastructure/src/acl/layout"
+  infrastructure-acl: "crates/modules/{module}/infrastructure/src/acl/{concept}/layout"
+  interface-src: "crates/modules/{module}/interface/src/layout"
+  interface-protocol: "crates/modules/{module}/interface/src/http/layout"
+  interface-endpoint: "crates/modules/{module}/interface/src/http/{concept}/layout"
+  interface-events: "crates/modules/{module}/interface/src/events/layout"
+  interface-event-adapter: "crates/modules/{module}/interface/src/events/{publisher}/layout"
+  imports-src: "crates/modules/{module}/imports/src/layout"
+  exports-src: "crates/modules/{module}/exports/src/layout"
+  module-src: "crates/modules/{module}/module/src/layout"
+  declared-modules: declared-modules
+  test-modules-are-cfg-test: test-modules-are-cfg-test
+  root-ops-test: "crates/modules/{module}/domain/src/{subdomain}/root_ops.rs/requires"
+  events-test: events-test
+  specification-test: specification-test
+  constituent-ops-test: constituent-ops-test
+  domain-service-test: "crates/modules/{module}/domain/src/domain_services/{service}/domain_service.rs/requires"
+  command-handler-test: "crates/modules/{module}/application/src/commands/{concept}/handler.rs/requires"
+  event-handler-test: "crates/modules/{module}/application/src/event_handlers/{concept}/handler.rs/requires"
+  query-handler-integration-test: "crates/modules/{module}/application/src/queries/{concept}/handler.rs/requires"
+  saga-test: "crates/modules/{module}/application/src/sagas/{concept}/saga.rs/requires"
+  endpoint-integration-test: endpoint-integration-test
+  login-logout-endpoint-unit-token: login-logout-endpoint-unit-token
+  util-test: "crates/modules/{module}/interface/src/http/*_util.rs/requires"
+  event-adapter-test: "crates/modules/{module}/interface/src/events/{publisher}/event_adapter.rs/requires"
+  repository-port-adapters: repository-port-adapters
+  client-port-adapters: client-port-adapters
+  acl-port-adapters: acl-port-adapters
+  test-has-subject: test-has-subject
+  integration-test-has-subject: integration-test-has-subject
+  snake-case: "crates/modules/{module}/application/src/commands/{concept}/naming-folder"
+  root-named-for-subdomain: root-named-for-subdomain
+  one-handler-per-file: one-handler-per-file
+  exports-declare-grants-only: exports-declare-grants-only
+  ports-declare-types-only: ports-declare-types-only
+  repository-vocabulary: repository-vocabulary
+  platform-reexports-only: platform-reexports-only
+  no-unsafe-code: no-unsafe-code
+  target-cfg-only-in-runtime: target-cfg-only-in-runtime
+  domain-no-panics: domain-no-panics
+  module-code-no-panics: module-code-no-panics
+  domain-is-synchronous: domain-is-synchronous
+  handler-size-ceiling: handler-size-ceiling
+  handler-attributes: handler-attributes
+  handler-imports: "crates/modules/{module}/application/src/commands/{concept}/handler.rs/imports"
+  query-handler-imports: "crates/modules/{module}/application/src/queries/{concept}/handler.rs/imports"
+  queries-read-models-only: queries-read-models-only
+  commands-no-database: commands-no-database
+  event-handlers-like-commands: event-handlers-like-commands
+  sagas-bus-only: sagas-bus-only
+  policies-read-models-only: policies-read-models-only
+  infrastructure-imports-only-in-acl: infrastructure-imports-only-in-acl
+  repositories-dumb-persistence: repositories-dumb-persistence
+  interface-imports-only-in-events: interface-imports-only-in-events
+  endpoints-reach-use-cases: endpoints-reach-use-cases
+  event-adapters-translate: event-adapters-translate
+  subdomain-isolation: subdomain-isolation
+  domain-no-ambient-io: domain-no-ambient-io
+  root-ops-only-from-command-handlers: root-ops-only-from-command-handlers
+  bus-factories-at-composition-roots: bus-factories-at-composition-roots
+  no-whole-library-imports: no-whole-library-imports
+  lives-only-at-composition-roots: lives-only-at-composition-roots
+  endpoint-groups-wire-client-ports: endpoint-groups-wire-client-ports
+  interface-utils-are-leaves: interface-utils-are-leaves
+  constituent-ops-are-domain-private: constituent-ops-are-domain-private
+  acl-adapters-translate-only: acl-adapters-translate-only
+  clients-no-persistence: clients-no-persistence
+  infrastructure-platform-infra-helpers: infrastructure-platform-infra-helpers
+  platform-surface-only-at-roots: platform-surface-only-at-roots
+  platform-reexports-no-adapters: platform-reexports-no-adapters
+  application-no-ambient-io: application-no-ambient-io
+  kernel-ddd-is-domain-safe: kernel-ddd-is-domain-safe
+  kernel-ids-are-leaves: kernel-ids-are-leaves
+  platform-config-is-a-leaf: platform-config-is-a-leaf
+  platform-seams-name-no-persistence: platform-seams-name-no-persistence
+  mail-cap-wraps-any-transport: mail-cap-wraps-any-transport
+  sdks-only-in-clients: sdks-only-in-clients
+  domain-digests-only-in-domain-services: domain-digests-only-in-domain-services
+  base64-only-where-secrets-are-minted: base64-only-where-secrets-are-minted
+  interface-encodes-in-utils: interface-encodes-in-utils
+  no-cross-schema-sql: no-cross-schema-sql
+  messages-belong-to-a-group: messages-belong-to-a-group
+  allowlist-slack: cargo/slack
 
-# The cases of `table()`, over the fixture workspace.
+# The named cases of `table()`, by the ids that omni says refuse and allow each.
 cases:
   "a query names its own branded id":
     allowed: [queries-read-models-only]
@@ -199,7 +197,7 @@ cases:
   "domain test code may unwrap":
     allowed: [domain-no-panics]
   "cargo-deny: omni-postgres wraps tokio-postgres for database":
-    owner: "#361: it expects a verdict of cargo-deny's and none of a rule"
+    elsewhere: "cargo-deny: that it lets omni-postgres wrap tokio-postgres. No rule of the xtask is asked."
   "an infrastructure crate takes platform-infra for its persistence helpers":
     allowed: [module-infrastructure]
   "a repository names a platform-infra Live":
@@ -235,113 +233,78 @@ cases:
   "an application crate turns the kernel's application feature on":
     allowed: [domain-kernel-without-application, module-application]
 
-# The cases of `real_table()`, over omni's own tree: 45 verdicts. #361 runs them.
+# The cases of `real_table()`, which edit the files of the workspace itself: 45 verdicts.
 real:
   "real: todos-domain takes database":
     refused: [module-domain]
-    owner: "#361"
   "real: todos-domain takes the omni-cqrs runtime":
     refused: [module-domain]
-    owner: "#361"
   "real: todos-domain turns the kernel's application feature on":
     refused: [domain-kernel-without-application]
-    owner: "#361"
   "real: todos-application takes organization-exports":
     refused: [module-application]
-    owner: "#361"
   "real: todos-imports takes organization-exports":
     allowed: [module-imports]
-    owner: "#361"
   "real: todos-application takes axum":
     refused: [module-application]
-    owner: "#361"
   "real: todos-infrastructure takes reqwest (billing's SDK)":
     refused: [module-infrastructure]
-    owner: "#361"
   "real: platform-infra takes a module":
     refused: [platform-infra]
-    owner: "#361"
   "real: app takes the Worker entrypoint":
     refused: [app]
-    owner: "#361"
   "real: app takes the workers-rs runtime":
     refused: [app]
-    owner: "#361"
   "real: organization's ACL adapter names its imports gateway":
     allowed: [infrastructure-imports-only-in-acl, acl-adapters-translate-only]
-    owner: "#361"
   "real: organization's ACL adapter reads the database":
     refused: [acl-adapters-translate-only]
-    owner: "#361"
   "real: todos' repository names the imports gateway":
     refused: [infrastructure-imports-only-in-acl]
-    owner: "#361"
   "real: wallet's event adapter names its imports gateway":
     allowed: [interface-imports-only-in-events, event-adapters-translate]
-    owner: "#361"
   "real: a todos endpoint names the imports gateway":
     refused: [interface-imports-only-in-events]
-    owner: "#361"
   "real: a query names the todos repository":
     refused: [queries-read-models-only]
-    owner: "#361"
   "real: a query names a branded id":
     allowed: [queries-read-models-only]
-    owner: "#361"
   "real: a query loads the aggregate root":
     refused: [queries-read-models-only]
-    owner: "#361"
   "real: a command reads the database":
     refused: [commands-no-database]
-    owner: "#361"
   "real: a command handler serializes with serde_json":
     refused: [handler-imports]
-    owner: "#361"
   "real: a command handler derives a type":
     refused: [handler-attributes]
-    owner: "#361"
   "real: a command handler grows past the ceiling":
     refused: [handler-size-ceiling]
-    owner: "#361"
   "real: a query handler opens a unit of work":
     refused: [query-handler-imports]
-    owner: "#361"
   "real: a query handler reads through database":
     allowed: [query-handler-imports]
-    owner: "#361"
   "real: a command handler calls root ops":
     allowed: [root-ops-only-from-command-handlers]
-    owner: "#361"
   "real: an endpoint calls root ops":
     refused: [root-ops-only-from-command-handlers, endpoints-reach-use-cases]
-    owner: "#361"
   "real: an endpoint reaches the persistence helpers":
     refused: [endpoints-reach-use-cases]
-    owner: "#361"
   "real: a policy names the todos repository":
     refused: [policies-read-models-only]
-    owner: "#361"
   "real: the repository dispatches on the bus":
     refused: [repositories-dumb-persistence]
-    owner: "#361"
   "real: the repository addresses another module's schema":
     refused: [no-cross-schema-sql]
-    owner: "#361"
   "real: todos' module.rs provides role through role's platform surface":
     refused: [platform-surface-only-at-roots]
-    owner: "#361"
   "real: todos' module.rs provides role through role's wiring surface":
     allowed: [platform-surface-only-at-roots]
-    owner: "#361"
   "real: unsafe in the Worker crate":
     refused: [no-unsafe-code]
-    owner: "#361"
   "real: unsafe in the xtask":
     refused: [no-unsafe-code]
-    owner: "#361"
   "real: unsafe in a test":
     refused: [no-unsafe-code]
-    owner: "#361"
   "real: a target_arch cfg in platform-infra":
     refused: [target-cfg-only-in-runtime]
   "real: a cfg! on target_family in a module test":
@@ -354,11 +317,5 @@ real:
     allowed: [target-cfg-only-in-runtime]
   "real: database stops taking time, leaving its grant unused":
     refused: [allowlist-slack]
-    owner: "#361"
   "real: the stock workspace has no slack":
     allowed: [allowlist-slack]
-    owner: "#361"
-
-# Rules that are stated, and weaker than omni's: a case that would show it, where there is one, is in
-# the expectations under "allowed here".
-weaker: {}

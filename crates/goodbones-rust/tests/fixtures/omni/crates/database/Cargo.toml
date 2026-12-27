@@ -1,12 +1,35 @@
 [package]
 name = "database"
-version = "0.0.0"
-edition = "2024"
-license = "MIT"
-publish = false
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+name = "database"
+path = "src/lib.rs"
+
+[[bin]]
+name = "migrate"
+path = "src/bin/migrate.rs"
+required-features = ["sockets"]
+
+# The host picks how connections are opened (ADR-0045): omni-postgres's `sockets` is tokio's
+# own TCP and TLS in a process; without it the host hands in a `Connect` (a Worker's socket).
+[features]
+sockets = ["omni-postgres/sockets"]
+testing = ["sockets", "omni-postgres/testing"]
 
 [dependencies]
-omni-postgres = { path = "../../vendor/omni-postgres" }
+omni-postgres.workspace = true
+serde_json = { workspace = true }
+time = { workspace = true }
+tokio = { workspace = true }
+uuid = { workspace = true }
+
+[dev-dependencies]
+pretty_assertions = { workspace = true }
 
 [lints]
 workspace = true

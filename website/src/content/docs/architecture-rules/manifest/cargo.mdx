@@ -95,7 +95,7 @@ Each check is optional, and takes a `message`:
 | Check                    | Reports                                                                                              |
 | ------------------------ | ---------------------------------------------------------------------------------------------------- |
 | `declared`               | a crate that no node stating `cargo` governs. `withinNot` leaves folders out; `"."` is the root one. |
-| `members`                | a `Cargo.toml` under `within` that is not a workspace member.                                        |
+| `members`                | a `Cargo.toml` under `within` that is not a workspace member. `withinNot` leaves folders out.        |
 | `noRenames`              | a workspace crate taken under another name (`package = "…"`).                                        |
 | `lints`                  | a member without `[lints] workspace = true`.                                                         |
 | `workspaceForbidsUnsafe` | a workspace that does not set `unsafe_code = "forbid"`.                                              |

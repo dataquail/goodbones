@@ -1,5 +1,7 @@
 //! What the campaigns say of one file, for `explain`.
 
+use std::rc::Rc;
+
 use goodbones_campaigns::load::campaign_policy::CampaignPolicy;
 use goodbones_campaigns::modules::detectors::domain::compile::{
     CompiledCampaign, CompiledMeasure, CompiledObjective,
@@ -70,10 +72,12 @@ pub(crate) fn explain_campaigns_use_case<'t>(
     let evaluations = tree.campaigns(family)?;
 
     let text = tree.file_system.read_text(file).unwrap_or_default();
+    let text: Rc<str> = text.into();
     let reading = FileReading {
+        as_is: Rc::clone(&text),
         facts: tree.policy.extractor().facts_of(file, &text).into(),
         syntax: family.parse(tree.policy, file, &text),
-        text: text.into(),
+        text,
     };
     let no_reports = NoReports;
     let surroundings = Surroundings {

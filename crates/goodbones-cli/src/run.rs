@@ -307,7 +307,12 @@ pub(crate) fn run(host: &Host<'_>, argv: &[String]) -> Result<(), CliFailure> {
                 .parity
                 .iter()
                 .any(|one| one.content.is_some());
-            let walked = if asks { tree.walked()? } else { Vec::new() };
+            // The default root may not be there, and the file alone is asked about.
+            let walked = if asks && !named.is_empty() {
+                tree.walked()?
+            } else {
+                Vec::new()
+            };
             let explanation = explain_file_use_case(&policy, &walked, file);
             let campaigns =
                 use_cases::campaigns::explain_campaigns_use_case(&tree, &explanation.file)?;
@@ -318,6 +323,9 @@ pub(crate) fn run(host: &Host<'_>, argv: &[String]) -> Result<(), CliFailure> {
                 cargo_of(&policy).and_then(|cargo| explain_manifest_use_case(cargo, &relative));
             host.terminal
                 .out(&interface::explain::render(&explanation, &campaigns));
+            if asks && named.is_empty() {
+                host.terminal.out(&interface::explain::render_unasked(file));
+            }
             if let Some(manifest) = manifest {
                 host.terminal
                     .out(&interface::explain::render_manifest(&manifest));

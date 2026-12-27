@@ -170,6 +170,14 @@ pub(crate) fn render(explanation: &Explanation, campaigns: &[CampaignHere<'_>]) 
     lines(&out)
 }
 
+/// What `explain` leaves out where no root is named: it is in the other files.
+pub(crate) fn render_unasked(file: &str) -> String {
+    lines(&[
+        "  who asks this file for a text is not looked for: no root is named".to_owned(),
+        format!("    goodbones explain {file} <roots...>"),
+    ])
+}
+
 /// What the cargo family says of a `Cargo.toml`, after what the core says of the file.
 pub(crate) fn render_manifest(explanation: &ManifestExplanation) -> String {
     let mut out = Vec::new();

@@ -1988,3 +1988,74 @@ campaigns:
         assert!(!is_long(client));
     });
 }
+
+/// What an objective says of the text alone, it says of the text as it stands: as `check` does once
+/// that is saved, and as the end state beside it does.
+#[test]
+fn an_objective_on_the_text_alone_reads_it_as_it_stands() {
+    let dir = texts();
+    let root = root_of(&dir);
+    write(
+        &root,
+        "architecture.yaml",
+        r#"
+resolve: { scopes: [{ files: "", language: typescript, options: { tsconfig: tsconfig.json } }] }
+tree: { src/: { layout: open } }
+campaigns:
+  brief:
+    why: w
+    how: h
+    scope: ["src/**"]
+    perimeter: { glob: "src/*/" }
+    objectives:
+      todo:
+        holdout: file
+        match: { content: { regex: TODO } }
+        probes: { fires: [{ path: src/a/x.ts, source: "// TODO" }] }
+      size: { measure: { lines: true }, direction: down }
+"#,
+    );
+    let at = "2026-12-01T00:00:00.000Z";
+    let ledger = |objective: &str, more: Value, sector: Value| {
+        let mut ledger = json!({
+            "version": 2, "campaign": "brief", "objective": objective, "created": at,
+            "sectors": { "src/a": sector }, "concessions": [],
+        });
+        let keys = more.as_object().unwrap().clone();
+        ledger.as_object_mut().unwrap().extend(keys);
+        let file = format!(".architecture-campaigns/brief/{objective}.json");
+        write(&root, &file, &ledger.to_string());
+    };
+    ledger(
+        "todo",
+        json!({}),
+        json!({ "entered": at, "initial": 1, "cleared": 0, "closed": 0, "lastCleared": at, "holdouts": ["index.ts"] }),
+    );
+    ledger(
+        "size",
+        json!({ "kind": "measure", "direction": "down" }),
+        json!({ "entered": at, "initial": 4, "recorded": 4, "improved": 0, "closed": null, "lastImproved": at }),
+    );
+    let file = "src/a/index.ts";
+    write(&root, file, "// TODO\nx();\ny();\nz();\n");
+    serve(&root, &["src"], |client| {
+        let uri = Client::uri(&root, file);
+        let said = |client: &Client| -> BTreeSet<String> {
+            let shown = client.at(&root, "architecture.yaml").iter();
+            shown.map(|one| one.message.clone()).collect()
+        };
+        let before = said(client);
+        opened(client, &uri, "x = [\n1,\n2,\n3,\n4,\n5,\n6,\n7,\n8]\n");
+        client.sync();
+        let parsed = said(client);
+        let says = |what: &str| parsed.iter().any(|one| one.contains(what));
+        assert!(says("measured 9") && says("no longer fire"), "{parsed:?}");
+        opened(client, &uri, "// TODO\nx();\ny();\nz();\n");
+        client.sync();
+        assert_eq!(said(client), before);
+        opened(client, &uri, "x = (\n1\n2\n3\n4\n5\n6\n7\n8\n");
+        client.sync();
+        let unparsed = said(client);
+        assert!(parsed.is_subset(&unparsed), "{unparsed:?}");
+    });
+}

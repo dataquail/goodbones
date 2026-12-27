@@ -43,6 +43,8 @@ pub struct ObjectiveHit {
     pub range: Option<Range>,
     pub sector: String,
     pub entry: String,
+    /// The file that asks, where the hit is on what a required file says.
+    pub asker: Option<String>,
 }
 
 /// `SectorState`.
@@ -107,6 +109,8 @@ impl CampaignEvaluation<'_> {
 /// One file as the detectors read it.
 pub struct FileReading {
     pub text: Rc<str>,
+    /// The text as it stands, which `text` and what was read of it may be behind.
+    pub as_is: Rc<str>,
     pub facts: Rc<SourceFacts>,
     pub syntax: Option<Box<dyn SyntaxTree>>,
 }
@@ -129,6 +133,7 @@ impl<'s> Surroundings<'s> {
         CampaignInput {
             file,
             text: &reading.text,
+            as_is: &reading.as_is,
             facts: &reading.facts,
             resolver: self.resolver,
             file_system: self.file_system,
@@ -185,6 +190,7 @@ fn sector_hit(objective: &CompiledObjective, sector: &Sector) -> ObjectiveHit {
         range: None,
         sector: sector.name.clone(),
         entry: SECTOR_HOLDOUT.to_owned(),
+        asker: None,
     }
 }
 
@@ -262,6 +268,7 @@ fn per_file_hits(
                     objective: hit.objective,
                     range: hit.range,
                     sector,
+                    asker: None,
                 });
             }
         }
@@ -347,6 +354,7 @@ fn sector_hits(
                     entry_of(&violation, root)
                 };
                 hits.push(ObjectiveHit {
+                    asker: violation.asker().map(ToOwned::to_owned),
                     violation: Violation {
                         kind: ViolationKind::Campaign,
                         rule_name: objective.name.clone(),

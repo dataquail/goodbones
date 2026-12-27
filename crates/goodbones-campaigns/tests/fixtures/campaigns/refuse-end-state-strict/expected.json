@@ -1,0 +1,5 @@
+{
+  "load": {
+    "error": "<root>/architecture.json: campaign \"bad\" phase \"end\": its endState does not lower: \"~/\" is `layout: strict`, and a campaign sees only the files of its own walk, so one that is no source would pass unseen. Say `layout: closed`, or see https://github.com/dataquail/goodbones/issues/385."
+  }
+}

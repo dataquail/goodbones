@@ -314,6 +314,7 @@ fn run(dir: &Path, expected: &Value) -> (Value, String) {
         &policy,
         &structure,
         &walked,
+        &|_| std::rc::Rc::default(),
         facts_of,
         CollectOptions::default(),
     );
@@ -324,6 +325,7 @@ fn run(dir: &Path, expected: &Value) -> (Value, String) {
         &policy,
         &structure,
         &walked,
+        &|_| std::rc::Rc::default(),
         facts_of,
         CollectOptions { graph: true },
     );

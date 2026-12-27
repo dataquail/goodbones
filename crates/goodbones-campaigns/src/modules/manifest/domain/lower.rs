@@ -107,7 +107,16 @@ pub fn lower_end_state(
         filters: context.filters.cloned(),
         tree: decoded,
     };
-    lower_manifest(&manifest, context.scopes, context.languages, &[])
+    let mut lowered = lower_manifest(&manifest, context.scopes, context.languages, &[])?;
+    let mut folders = lowered.structure.folders.iter();
+    if let Some(strict) = folders.find(|one| one.strict.is_some()) {
+        let folder = strict.name.strip_suffix("layout").unwrap_or(&strict.name);
+        let refusal = format!(
+            "\"~{folder}\" is `layout: strict`, and a campaign sees only the files of its own walk, so one that is no source would pass unseen. Say `layout: closed`, or see https://github.com/dataquail/goodbones/issues/385."
+        );
+        lowered.refusals.push(refusal);
+    }
+    Ok(lowered)
 }
 
 fn rebase_glob(glob: &str, root: &str) -> String {
@@ -182,6 +191,8 @@ fn rebase_end_state(tree: &Value, path: &str, sectors: &[(String, String)]) -> V
                 }
                 Value::Object(out)
             }
+            // A regular expression, and its flags, are about a text or a name, and no path.
+            Value::String(text) if key == "regex" || key == "flags" => Value::String(text.clone()),
             // What an entry of `requires` asks for is a path and no glob.
             Value::String(text) if key == "paths" => Value::String(rebase_glob(text, path)),
             Value::String(text) => Value::String(rebase_glob(text, root)),
@@ -200,7 +211,8 @@ fn end_state_families_of(
     let structure = lowered.structure.roots.len()
         + lowered.structure.folders.len()
         + lowered.structure.parity.len()
-        + lowered.structure.naming.len();
+        + lowered.structure.naming.len()
+        + lowered.structure.lines.len();
     Ok(END_STATE_FAMILIES
         .iter()
         .copied()

@@ -2,11 +2,17 @@
 //! whether its folder admits it. Ported from `evaluateStructure` in
 //! `packages/core/src/core/structure.ts`.
 
-use crate::kernel::violation::{Violation, ViolationKind};
+use std::cell::RefCell;
+use std::collections::HashMap;
+use std::rc::Rc;
+
+use crate::kernel::text_regex::TextRegex;
+use crate::kernel::violation::{Violation, ViolationKind, asked_by};
+use crate::kernel::walked::Entry;
 use crate::modules::policy::domain::patterns::any_matches;
 use crate::modules::policy::domain::structure::{
-    CompiledStructure, CompiledStructureParity, basename_of, dirname_of, first_naming_match,
-    naming_satisfied, owes, required_siblings_of,
+    CompiledStructure, CompiledStructureLines, CompiledStructureParity, FileKind, Placed,
+    basename_of, dirname_of, first_naming_match, naming_satisfied, owes, required_siblings_of,
 };
 use crate::ports::FileSystem;
 
@@ -30,18 +36,114 @@ pub fn is_there(rule: &CompiledStructureParity, file_system: &dyn FileSystem, pa
     }
 }
 
-/// Parity first (one violation per missing sibling), then naming, then layout: the first
-/// governing folder rule when none of the governing ones admits the basename, or, when no folder
-/// rule governs the folder at all, the first taxonomy root holding the file.
+/// The lines of a text: what follows the last line end is one more, if it is anything.
+pub fn lines_of(text: &str) -> usize {
+    text.lines().count()
+}
+
+/// The finding of a file with too many lines. It counts them in its message and not in its subject,
+/// or a baseline would forget the file at each line it grows by.
+fn too_long(rule: &CompiledStructureLines, file: &str, count: usize) -> Violation {
+    Violation {
+        kind: ViolationKind::Structure,
+        rule_name: rule.name.clone(),
+        message: format!(
+            "{} ({count} {}, and the most is {})",
+            rule.message,
+            if count == 1 { "line" } else { "lines" },
+            rule.max
+        ),
+        file: file.to_owned(),
+        subject: None,
+    }
+}
+
+/// What a pass reads of the texts of files. Many files may ask one for the same text, so each answer is
+/// kept, for as long as the pass takes.
+pub struct Texts<'t> {
+    text_of: &'t dyn Fn(&str) -> Rc<str>,
+    /// By the file, and then by the expression as it is written.
+    holds: RefCell<HashMap<String, HashMap<String, bool>>>,
+}
+
+impl<'t> Texts<'t> {
+    pub fn new(text_of: &'t dyn Fn(&str) -> Rc<str>) -> Self {
+        Self {
+            text_of,
+            holds: RefCell::default(),
+        }
+    }
+
+    pub fn of(&self, file: &str) -> Rc<str> {
+        (self.text_of)(file)
+    }
+
+    /// Whether the text of a file matches.
+    pub fn holds(&self, content: &TextRegex, file: &str) -> bool {
+        let written = content.to_string();
+        let known = self.holds.borrow();
+        if let Some(answer) = known.get(file).and_then(|one| one.get(&written)) {
+            return *answer;
+        }
+        drop(known);
+        let answer = content.is_match(&self.of(file));
+        self.holds
+            .borrow_mut()
+            .entry(file.to_owned())
+            .or_default()
+            .insert(written, answer);
+        answer
+    }
+}
+
+/// The finding of the layout: a file its folder does not name, or one in a folder that no rule is
+/// about.
+fn said(placed: &Placed<'_>, file: &str) -> Violation {
+    let subject = if placed.stray {
+        dirname_of(file)
+    } else {
+        basename_of(file)
+    };
+    violation(placed.rule, placed.message, file, subject)
+}
+
+/// What the strict folders say of the files that are no source: `entries`, less those `is_judged` is
+/// true of, which [`evaluate_structure`] has judged. A folder the walk never enters is one entry,
+/// which nothing admits.
+pub fn evaluate_entries(
+    structure: &CompiledStructure,
+    entries: &[Entry],
+    is_judged: impl Fn(&str) -> bool,
+) -> Vec<Violation> {
+    let mut out = Vec::new();
+    for entry in entries
+        .iter()
+        .filter(|one| one.unentered || !is_judged(&one.path))
+    {
+        let placed = structure.placed_entry(entry);
+        let Some(placed) = placed.filter(|one| !one.admitted) else {
+            continue;
+        };
+        out.push(if entry.unentered {
+            let message = format!("{} (no walk enters a folder of this name)", placed.message);
+            violation(placed.rule, &message, &entry.path, basename_of(&entry.path))
+        } else {
+            said(&placed, &entry.path)
+        });
+    }
+    out
+}
+
+/// Parity first (one violation per missing sibling, or per one that does not hold what its `content`
+/// asks for: that one is of the sibling, by the file that asks), then the lines, then naming, then
+/// layout: the one rule [`CompiledStructure::placed`] finds, where it does not admit the file.
 pub fn evaluate_structure(
     structure: &CompiledStructure,
     file_system: &dyn FileSystem,
+    texts: &Texts<'_>,
     file: &str,
 ) -> Vec<Violation> {
     let mut violations = Vec::new();
-    let folder = dirname_of(file);
-    let basename = basename_of(file);
-
     for rule in &structure.parity {
         if !owes(rule, file) {
             continue;
@@ -49,7 +151,24 @@ pub fn evaluate_structure(
         for sibling in required_siblings_of(rule, file) {
             if !is_there(rule, file_system, &sibling) {
                 violations.push(violation(&rule.name, &rule.message, file, &sibling));
+            } else if let Some(content) = &rule.content
+                && !texts.holds(content, &sibling)
+            {
+                let message = format!("{} ({file} asks it for {content})", rule.message);
+                violations.push(violation(
+                    &rule.name,
+                    &message,
+                    &sibling,
+                    &asked_by(file, &rule.name),
+                ));
             }
+        }
+    }
+
+    for rule in structure.lines.iter().filter(|rule| rule.selects(file)) {
+        let count = lines_of(&texts.of(file));
+        if count > rule.max {
+            violations.push(too_long(rule, file, count));
         }
     }
 
@@ -64,28 +183,12 @@ pub fn evaluate_structure(
         }
     }
 
-    let governing: Vec<_> = structure
-        .folders
-        .iter()
-        .filter(|rule| any_matches(&rule.folder, folder))
-        .collect();
-    if let Some(first) = governing.first() {
-        if !governing
-            .iter()
-            .any(|rule| any_matches(&rule.files, basename))
-        {
-            violations.push(violation(&first.name, &first.message, file, basename));
-        }
-        return violations;
-    }
-
-    if let Some(root) = structure
-        .roots
-        .iter()
-        .find(|candidate| any_matches(&candidate.path, file))
-    {
-        violations.push(violation(&root.name, &root.message, file, folder));
-    }
+    let placed = structure.placed(file, FileKind::Source);
+    violations.extend(
+        placed
+            .filter(|one| !one.admitted)
+            .map(|one| said(&one, file)),
+    );
     violations
 }
 
@@ -104,6 +207,10 @@ mod tests {
 
     const PROBE_AT: &str = "packages/server/src/modules/alpha/domain/thing";
     const MOD: &str = "^packages/server/src/modules/[^/]+";
+
+    fn no_text(_: &str) -> Rc<str> {
+        Rc::default()
+    }
 
     struct AllPresent;
 
@@ -201,10 +308,15 @@ mod tests {
     }
 
     fn names_at(file: &str, file_system: &dyn FileSystem) -> Vec<String> {
-        evaluate_structure(&compile_value(config()).unwrap(), file_system, file)
-            .into_iter()
-            .map(|one| one.rule_name)
-            .collect()
+        evaluate_structure(
+            &compile_value(config()).unwrap(),
+            file_system,
+            &Texts::new(&no_text),
+            file,
+        )
+        .into_iter()
+        .map(|one| one.rule_name)
+        .collect()
     }
 
     fn none() -> FileSystemFake {
@@ -255,7 +367,7 @@ mod tests {
     fn layout_subjects_are_the_basename_and_the_folder() {
         let structure = compile_value(config()).unwrap();
         let subject = |file: &str| {
-            evaluate_structure(&structure, &AllPresent, file)[0]
+            evaluate_structure(&structure, &AllPresent, &Texts::new(&no_text), file)[0]
                 .subject
                 .clone()
         };
@@ -307,6 +419,7 @@ mod tests {
             requires: requires.iter().map(|one| (*one).to_owned()).collect(),
             captures: Vec::new(),
             from_root: false,
+            content: None,
             probe: "x".to_owned(),
         }
     }
@@ -430,7 +543,7 @@ mod tests {
     }
 
     fn at(structure: &CompiledStructure, file: &str) -> Vec<String> {
-        evaluate_structure(structure, &AllPresent, file)
+        evaluate_structure(structure, &AllPresent, &Texts::new(&no_text), file)
             .into_iter()
             .filter_map(|one| one.subject)
             .collect()

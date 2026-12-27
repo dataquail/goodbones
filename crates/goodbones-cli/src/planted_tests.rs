@@ -905,3 +905,219 @@ fn a_feature_rule_has_a_say_in_the_crate_its_capture_names() {
     let (yes, vacuous) = ((true, false), (false, true));
     assert_eq!(verdicts(&read), [yes, yes, vacuous], "{read:#?}");
 }
+
+/// A ceiling on lines, and a file that no pack walks, owed with some text in it.
+fn texts_repository() -> tempfile::TempDir {
+    let dir = tempfile::tempdir().unwrap();
+    for (file, text) in [
+        (
+            "architecture.yaml",
+            r#"
+resolve: { scopes: [{ files: "", language: typescript, options: { tsconfig: tsconfig.json } }] }
+tree:
+  src/:
+    layout: open
+    lines: [{ id: short, message: Split it., max: 2 }]
+    requires: [{ id: says-why, message: Say why., files: "{m}/index.ts", paths: ["{dir}/WHY.md"], content: { regex: ^because } }]
+"#,
+        ),
+        ("tsconfig.json", "{}"),
+        ("src/a/index.ts", "export {};\n"),
+        ("src/a/WHY.md", "because\n"),
+    ] {
+        write(dir.path(), file, text);
+    }
+    dir
+}
+
+#[test]
+fn a_planted_text_is_judged_as_the_same_file_on_disk_is() {
+    let why = "src/a/WHY.md";
+    agrees(
+        texts_repository,
+        "short",
+        &[
+            (
+                json!([{ "append": "src/a/index.ts", "text": "//\n//\n" }]),
+                &["short"],
+            ),
+            (json!([{ "append": "src/a/index.ts", "text": "//\n" }]), &[]),
+            (json!([{ "write": why, "text": "no\n" }]), &["says-why"]),
+            (json!([{ "remove": why }]), &["says-why"]),
+            (
+                json!([{ "write": "src/b/index.ts", "text": "" }, { "write": "src/b/WHY.md", "text": "" }]),
+                &["says-why"],
+            ),
+        ],
+    );
+}
+
+#[test]
+fn a_required_file_that_is_planted_is_asked_about_though_no_pack_walks_it() {
+    let dir = texts_repository();
+    let allowed = |file: &str, text: &str| json!({ "name": "n", "plant": [{ "write": file, "text": text }], "allowed": ["says-why"] });
+    let judged = rows(
+        dir.path(),
+        &json!({ "plants": [
+            allowed("src/a/WHY.md", "because of it\n"),
+            allowed("src/a/WHY.md", "no\n"),
+            // Nobody asks for this one.
+            allowed("src/a/README.md", "because\n"),
+        ] }),
+    );
+    assert_eq!(
+        verdicts(&judged),
+        [(true, false), (false, false), (false, true)]
+    );
+}
+
+const STRICT: &str = r#"
+resolve:
+  scopes: [{ files: "", language: typescript, options: { tsconfig: tsconfig.json } }]
+tree:
+  "src/":
+    layout: strict
+    message: Not in src.
+    children:
+      "README.md": {}
+      "a.ts": {}
+      "part/": { children: { "x.ts": {} } }
+      "free/": { layout: open }
+"#;
+
+fn strict_repository() -> tempfile::TempDir {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    for (file, text) in [
+        ("architecture.yaml", STRICT),
+        ("tsconfig.json", "{}"),
+        (".gitignore", "*.log\n/src/out/\n"),
+        ("src/a.ts", "export const a = 1;\n"),
+        ("src/part/x.ts", "export const x = 1;\n"),
+        ("src/part/old.md", "It was here.\n"),
+        ("src/x.log", ""),
+        ("lib/b.ts", "export const b = 1;\n"),
+    ] {
+        write(root, file, text);
+    }
+    std::os::unix::fs::symlink("../lib", root.join("src/linked")).unwrap();
+    dir
+}
+
+#[test]
+fn a_strict_folder_judges_a_plant_of_any_ending_as_it_does_the_file_on_disk() {
+    let (top, part): (&[&str], &[&str]) = (&["src/layout"], &["src/part/layout"]);
+    let one = |file: &str| json!([{ "write": file, "text": "" }]);
+    agrees(
+        strict_repository,
+        "src/layout",
+        &[
+            (one("src/notes.md"), top),
+            (one("src/.hidden"), top),
+            (one("src/README.md"), &[]),
+            (one("src/b.ts"), top),
+            (one("src/part/deep/y.json"), part),
+            (one("src/part/deep/y.ts"), part),
+            (one("src/dist/x.js"), top),
+            (one("src/free/any.md"), &[]),
+            (one("src/free/deep/any.md"), &[]),
+            (one("lib/any.md"), &[]),
+            // Through a link, which is one entry and is not followed, only the source of it is seen.
+            (one("lib/c.md"), &[]),
+            (one("lib/c.ts"), top),
+            (json!([{ "remove": "src/part/old.md" }]), &[]),
+        ],
+    );
+}
+
+#[test]
+fn an_allowed_of_a_strict_folder_means_that_it_looked() {
+    let dir = strict_repository();
+    let entry = |file: &str, rule: &str| {
+        json!({
+            "name": file,
+            "plant": [{ "write": file, "text": "" }],
+            "allowed": [rule],
+        })
+    };
+    let of = |file: &str, rule: &str| {
+        let row = rows(dir.path(), &json!({ "plants": [entry(file, rule)] })).remove(0);
+        let failure = row["planted"]["failure"].as_str().unwrap_or_default();
+        (row["holds"] == true, failure.to_owned())
+    };
+    assert_eq!(of("src/README.md", "src/layout"), (true, String::new()));
+    // Another folder's rule, one that looks at source alone, and nobody's.
+    assert!(!of("src/README.md", "src/part/layout").0);
+    assert!(!of("src/free/any.md", "src/free/layout").0);
+    assert!(!of("lib/any.md", "src/layout").0);
+    // git leaves these out, so `check` would never see them.
+    for file in ["src/y.log", "src/out/y.md"] {
+        let (holds, why) = of(file, "src/layout");
+        assert!(!holds);
+        assert!(
+            why.contains(&format!(
+                "a .gitignore names {file}, so src/layout never judges it"
+            )),
+            "{why}"
+        );
+    }
+}
+
+#[test]
+fn what_a_strict_folder_finds_joins_no_count() {
+    let dir = strict_repository();
+    let (_, said) = printed(dir.path(), &["check", "src", "--json"]);
+    let read: Value = serde_json::from_str(&said).unwrap();
+    // `a.ts`, `part/x.ts` and `linked/b.ts`.
+    assert_eq!(read["files"], 3);
+    let found: BTreeSet<Finding> = checked(dir.path());
+    let all = |rule: &str, file: &str, subject: &str| {
+        (rule.to_owned(), file.to_owned(), subject.to_owned())
+    };
+    assert_eq!(
+        found,
+        BTreeSet::from([
+            all("src/layout", "src/linked", "linked"),
+            all("src/layout", "src/linked/b.ts", "src/linked"),
+            all("src/part/layout", "src/part/old.md", "old.md"),
+        ])
+    );
+    let (_, coverage) = printed(dir.path(), &["coverage", "src"]);
+    assert!(coverage.contains('3'), "{coverage}");
+    // What it reports, a baseline holds like any other.
+    let base = STRICT.replace("resolve:", "baseline: base.json\nresolve:");
+    write(dir.path(), "architecture.yaml", &base);
+    assert!(printed(dir.path(), &["baseline", "src"]).0);
+    assert!(printed(dir.path(), &["check", "src"]).0);
+    write(dir.path(), "src/part/new.md", "");
+    assert!(!printed(dir.path(), &["check", "src"]).0);
+}
+
+#[test]
+fn explain_says_what_a_strict_folder_makes_of_a_file() {
+    let dir = strict_repository();
+    let taken = format!(
+        "{STRICT}  \"mods/{{m}}/\": {{ layout: strict, children: {{ \"x.ts\": {{}} }} }}\n  \"mods/own/\": {{ layout: open }}\n"
+    );
+    write(dir.path(), "architecture.yaml", &taken);
+    for (file, said) in [
+        (
+            "src/README.md",
+            "is judged whatever its ending, unless a .gitignore names it: a key names it  [src/layout] Not in src.",
+        ),
+        ("src/notes.md", "no key names it  [src/layout]"),
+        (
+            "src/part/deep/y.md",
+            "no key names its folder  [src/part/layout]",
+        ),
+        (
+            "mods/own/y.md",
+            "is judged only as source: \"mods/own/\" takes the folder out of mods-m/layout, which is strict",
+        ),
+    ] {
+        let (_, printed) = printed(dir.path(), &["explain", file]);
+        assert!(printed.contains(said), "{said}\n---\n{printed}");
+    }
+    let (_, open) = printed(dir.path(), &["explain", "src/free/any.md"]);
+    assert!(!open.contains("whatever its ending"), "{open}");
+}

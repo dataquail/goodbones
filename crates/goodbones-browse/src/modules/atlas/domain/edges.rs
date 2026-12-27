@@ -7,7 +7,7 @@ use goodbones_core::modules::policy::domain::edges::UnresolvedEdge;
 use goodbones_core::modules::policy::domain::evaluate::imports::{
     SelectedImportRule, evaluate_resolved_edge,
 };
-use goodbones_core::modules::policy::domain::evaluate::structure::is_there;
+use goodbones_core::modules::policy::domain::evaluate::structure::{Texts, is_there};
 use goodbones_core::modules::policy::domain::imports::rules_selecting;
 use goodbones_core::modules::policy::domain::patterns::{any_matches, matches_source};
 use goodbones_core::modules::policy::domain::structure::{owes, required_siblings_of};
@@ -42,11 +42,12 @@ impl JudgedFiles {
         &mut self,
         policy: &LoadedPolicy<'_>,
         file_system: &dyn FileSystem,
+        texts: &Texts<'_>,
         file: &str,
         facts: &SourceFacts,
     ) -> Vec<UnresolvedEdge> {
         let held = self.0.entry(file.to_owned()).or_default();
-        judge_file(policy, file_system, file, facts, held)
+        judge_file(policy, (file_system, texts), file, facts, held)
     }
 
     pub fn of(&self, file: &str) -> Option<&JudgedFile> {
@@ -63,6 +64,7 @@ impl JudgedFiles {
 fn requirements_of(
     policy: &LoadedPolicy<'_>,
     file_system: &dyn FileSystem,
+    texts: &Texts<'_>,
     file: &str,
 ) -> Vec<AtlasRequirement> {
     policy
@@ -71,13 +73,16 @@ fn requirements_of(
         .iter()
         .filter(|rule| owes(rule, file))
         .flat_map(|rule| {
-            required_siblings_of(rule, file)
-                .into_iter()
-                .map(|sibling| AtlasRequirement {
-                    present: is_there(rule, file_system, &sibling),
+            required_siblings_of(rule, file).into_iter().map(|sibling| {
+                let present = is_there(rule, file_system, &sibling);
+                let content = rule.content.as_ref().filter(|_| present);
+                AtlasRequirement {
+                    present,
+                    holds: content.map(|regex| texts.holds(regex, &sibling)),
                     sibling,
                     rule: rule.name.clone(),
-                })
+                }
+            })
         })
         .collect()
 }
@@ -108,7 +113,7 @@ fn admitted_by<'r>(
 
 fn judge_file(
     policy: &LoadedPolicy<'_>,
-    file_system: &dyn FileSystem,
+    (file_system, texts): (&dyn FileSystem, &Texts<'_>),
     file: &str,
     facts: &SourceFacts,
     judged: &mut JudgedFile,
@@ -118,7 +123,7 @@ fn judge_file(
         .iter()
         .find(|(rule, _)| rule.to.is_empty() && !rule.to_not.is_empty());
     judged.import_rules = selected.iter().map(|(rule, _)| rule.name.clone()).collect();
-    judged.requires = requirements_of(policy, file_system, file);
+    judged.requires = requirements_of(policy, file_system, texts, file);
     let mut unresolved = Vec::new();
 
     for specifier in &facts.specifiers {

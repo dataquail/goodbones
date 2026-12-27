@@ -1,0 +1,8 @@
+resolve:
+  scopes:
+    - files: "^src/"
+      language: typescript
+tree:
+  src/:
+    layout: open
+    lines: [{ message: m, max: 1.5 }]

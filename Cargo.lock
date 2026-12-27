@@ -560,6 +560,7 @@ dependencies = [
  "ignore",
  "indexmap",
  "jsonschema",
+ "regex",
  "regress",
  "saphyr-parser",
  "serde",

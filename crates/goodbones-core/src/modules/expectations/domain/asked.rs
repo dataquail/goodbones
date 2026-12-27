@@ -5,13 +5,14 @@ use std::collections::BTreeSet;
 
 use crate::kernel::js_regex::JsRegex;
 use crate::kernel::paths;
+use crate::kernel::walked::Entry;
 use crate::modules::policy::domain::exports::CompiledExportRule;
 use crate::modules::policy::domain::graph::CompiledGraph;
 use crate::modules::policy::domain::imports::CompiledImportRule;
 use crate::modules::policy::domain::members::CompiledMemberRule;
 use crate::modules::policy::domain::patterns::{any_matches, first_from_match};
 use crate::modules::policy::domain::structure::{
-    CompiledStructure, dirname_of, first_naming_match, required_siblings_of,
+    CompiledStructure, FileKind, first_naming_match, required_siblings_of,
 };
 use crate::modules::policy::domain::surface::CompiledSurfaceRule;
 
@@ -33,8 +34,12 @@ pub struct Touched {
     pub written: Vec<String>,
     /// Those of them that a language pack reads: the only ones with imports, names or a surface.
     pub read: Vec<String>,
+    /// Every file that was planted, whether `check` judges it or not.
+    pub planted: Vec<String>,
     /// Those it judged, or would have, that were taken away.
     pub removed: Vec<String>,
+    /// What the strict folders judge of it, a file of any ending.
+    pub held: Vec<Entry>,
     /// Every file it judges in the tree as planted.
     pub walked: Vec<String>,
 }
@@ -51,6 +56,7 @@ impl CoreRules<'_> {
             .chain(structure.folders.iter().map(|one| &one.name))
             .chain(structure.parity.iter().map(|one| &one.name))
             .chain(structure.naming.iter().map(|one| &one.name))
+            .chain(structure.lines.iter().map(|one| &one.name))
             .chain(graph.cycles.iter().map(|one| &one.name))
             .chain(graph.orphans.iter().map(|one| &one.name))
             .chain(graph.reach.iter().map(|one| &one.name))
@@ -67,9 +73,9 @@ impl CoreRules<'_> {
         let removed = |scope: &[JsRegex]| touched.removed.iter().any(|one| any_matches(scope, one));
         let either = |scope: &[JsRegex]| read(scope) || removed(scope);
         let mut out = BTreeSet::new();
-        let mut take = |name: &'_ String, asked: bool| {
+        let mut take = |name: &str, asked: bool| {
             if asked {
-                out.insert(name.clone());
+                out.insert(name.to_owned());
             }
         };
         for rule in self.imports {
@@ -89,21 +95,37 @@ impl CoreRules<'_> {
             take(&rule.name, read(&rule.from));
         }
         for file in &touched.written {
-            if let Some(name) = layout_rule_over(self.structure, file) {
-                take(name, true);
+            if let Some(placed) = self.structure.placed(file, FileKind::Source) {
+                take(placed.rule, true);
+            }
+        }
+        for entry in &touched.held {
+            if let Some(placed) = self.structure.placed_entry(entry) {
+                take(placed.rule, true);
             }
         }
         for rule in &self.structure.parity {
+            // What is planted in the place of a file that some other asks for is judged where the rule
+            // says what it must hold.
+            let planted: &[String] = if rule.content.is_some() {
+                &touched.planted
+            } else {
+                &[]
+            };
             let mut judged = touched
                 .walked
                 .iter()
                 .filter(|one| any_matches(&rule.file, one));
-            let lacks = !touched.removed.is_empty()
+            let is_wanted = !(touched.removed.is_empty() && planted.is_empty())
                 && judged.any(|file| {
                     let wanted = required_siblings_of(rule, file);
-                    wanted.iter().any(|one| touched.removed.contains(one))
+                    let mut wanted = wanted.iter();
+                    wanted.any(|one| touched.removed.contains(one) || planted.contains(one))
                 });
-            take(&rule.name, lacks || written(&rule.file));
+            take(&rule.name, is_wanted || written(&rule.file));
+        }
+        for rule in &self.structure.lines {
+            take(&rule.name, written(&rule.file));
         }
         for rule in &self.structure.naming {
             let mut files = touched.written.iter();
@@ -126,20 +148,6 @@ impl CoreRules<'_> {
     }
 }
 
-/// The one rule that would report a file its folder does not admit: the first over the folder, and
-/// where there is none the first of the taxonomy.
-fn layout_rule_over<'s>(structure: &'s CompiledStructure, file: &str) -> Option<&'s String> {
-    let folder = dirname_of(file);
-    let mut folders = structure.folders.iter();
-    let governing = folders.find(|rule| any_matches(&rule.folder, folder));
-    governing.map(|rule| &rule.name).or_else(|| {
-        let mut roots = structure.roots.iter();
-        roots
-            .find(|rule| any_matches(&rule.path, file))
-            .map(|rule| &rule.name)
-    })
-}
-
 /// Whether a file is under one of the roots `check` would be given.
 pub fn is_under(roots: &[String], file: &str) -> bool {
     roots.iter().any(|root| {
@@ -154,9 +162,10 @@ pub fn is_under(roots: &[String], file: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{CompiledStructure, layout_rule_over};
     use crate::modules::manifest::domain::rules::StructureConfig;
-    use crate::modules::policy::domain::structure::compile_structure;
+    use crate::modules::policy::domain::structure::{
+        CompiledStructure, FileKind, compile_structure,
+    };
 
     fn structure() -> CompiledStructure {
         let folder = |name: &str, at: &str| {
@@ -178,7 +187,7 @@ mod tests {
     #[test]
     fn the_one_layout_rule_that_would_report_a_file_has_a_say_in_it() {
         let structure = structure();
-        let over = |file: &str| layout_rule_over(&structure, file).map(String::as_str);
+        let over = |file: &str| structure.placed(file, FileKind::Source).map(|one| one.rule);
         assert_eq!(over("src/z.ts"), Some("src/layout"));
         assert_eq!(over("src/deep/z.ts"), Some("src/taxonomy"));
         assert_eq!(over("lib/z.ts"), None);

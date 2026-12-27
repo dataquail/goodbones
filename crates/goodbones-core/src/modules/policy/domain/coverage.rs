@@ -327,22 +327,34 @@ pub fn vacancy_of(rules: &[CompiledImportRule], files: &[String]) -> Vec<Snapsho
         .collect()
 }
 
-/// Every entry of `requires` that is about no walked file, in the order the manifest has them.
+/// The node of a place, `<node>/<family>-<index>`.
+fn node_of<'p>(place: &'p str, family: &str) -> &'p str {
+    place
+        .rsplit_once(&format!("/{family}-"))
+        .map_or(place, |(node, _)| node)
+}
+
+/// Every entry of `requires`, and then of `lines`, that is about no walked file, each in the order the
+/// manifest has them.
 pub fn vacant_entries_of(structure: &CompiledStructure, files: &[String]) -> Vec<SnapshotVacancy> {
     let entries = structure.parity.iter().filter(|rule| rule.from_root);
-    entries
+    let requires = entries
         .filter(|rule| !files.iter().any(|file| owes(rule, file)))
         .map(|rule| SnapshotVacancy {
-            node: rule
-                .place
-                .rsplit_once("/requires-")
-                .map_or(rule.place.as_str(), |(node, _)| node)
-                .to_owned(),
+            node: node_of(&rule.place, "requires").to_owned(),
             allowances: 0,
             requires: Some(rule.place.clone()),
             ..SnapshotVacancy::default()
-        })
-        .collect()
+        });
+    let ceilings = structure.lines.iter();
+    let lines = ceilings
+        .filter(|rule| !files.iter().any(|file| rule.selects(file)))
+        .map(|rule| SnapshotVacancy {
+            node: rule.node.clone(),
+            lines: Some(rule.place.clone()),
+            ..SnapshotVacancy::default()
+        });
+    requires.chain(lines).collect()
 }
 
 /// Every entry of `members` and of `surface` whose `files` select no walked file that its `except`

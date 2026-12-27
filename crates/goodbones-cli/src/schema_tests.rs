@@ -150,7 +150,10 @@ tree:
 "#,
     );
     refuses("{ resolve: { scopes: [] }, tree: { a/: { include: a.yaml, layout: open } } }");
-    refuses("{ resolve: { scopes: [] }, tree: { a/: { layout: closed } } }");
+    refuses("{ resolve: { scopes: [] }, tree: { a/: { layout: shut } } }");
+    accepts(
+        "{ resolve: { scopes: [] }, tree: { a/: { layout: strict, children: { b/: { layout: closed } } } } }",
+    );
     refuses("{ resolve: { scopes: [] }, tree: { a/: { layuot: open } } }");
 }
 

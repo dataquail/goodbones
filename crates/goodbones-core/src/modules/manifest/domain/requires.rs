@@ -4,6 +4,7 @@
 use std::cell::RefCell;
 
 use crate::kernel::paths::normalize;
+use crate::kernel::text_regex::{TextRegex, TextRegexError};
 use crate::modules::manifest::domain::entry_files::{
     EntryNode, Selected, compiled, path_among, patterns, stray_brace,
 };
@@ -13,7 +14,7 @@ use crate::modules::manifest::domain::glob::{
     referring_source,
 };
 use crate::modules::manifest::domain::manifest::{
-    Globs, ManifestNode, RequiresEntry, RequiresSpec,
+    ContentSpec, Globs, ManifestNode, RequiresEntry, RequiresSpec,
 };
 use crate::modules::manifest::domain::pattern::Captures;
 use crate::modules::manifest::domain::rules::{PathProbe, PatternList, StructureParity, named};
@@ -190,6 +191,7 @@ impl RequiringNode<'_> {
             file: PatternList::One(anchored(self.files.source)),
             file_not: (!file_not.is_empty()).then_some(PatternList::Many(file_not)),
             requires: siblings,
+            content: None,
             captures: if names_a_capture {
                 vec![self.files.captures.clone()]
             } else {
@@ -240,7 +242,11 @@ impl RequiringNode<'_> {
                 .collect::<Result<Vec<_>, _>>()?;
             file_not.extend(sources.into_iter().next());
         }
-        let probe = match self.probe_of_entry(&selected, &paths, &file_not)? {
+        if let Some(refusal) = entry.content.as_ref().and_then(content_refused) {
+            return Ok(Err(refusal));
+        }
+        let asks_what = entry.content.is_some();
+        let probe = match self.probe_of_entry(&selected, &paths, &file_not, asks_what)? {
             Ok(probe) => probe,
             Err(refusal) => return Ok(Err(refusal)),
         };
@@ -253,6 +259,7 @@ impl RequiringNode<'_> {
             file: PatternList::Many(selected.sources.iter().map(|one| anchored(one)).collect()),
             file_not: (!file_not.is_empty()).then_some(PatternList::Many(file_not)),
             requires: paths,
+            content: entry.content.clone(),
             captures: if names_a_capture {
                 selected.captures
             } else {
@@ -290,6 +297,7 @@ impl RequiringNode<'_> {
         selected: &Selected,
         paths: &[String],
         file_not: &[String],
+        asks_what: bool,
     ) -> Result<Result<String, String>, GlobError> {
         let selecting = selected
             .sources
@@ -308,7 +316,7 @@ impl RequiringNode<'_> {
                 !excepted.iter().any(|one| one.matches(&found, file))
             })
         };
-        // A file that asks for itself alone is always answered.
+        // A file that asks for itself alone is always answered, but by what is in it.
         let owes = |file: &str| {
             let read = read(file);
             let value = |name: &str| match name {
@@ -322,7 +330,7 @@ impl RequiringNode<'_> {
             };
             paths
                 .iter()
-                .any(|one| normalize(&fill_filtered(one, &value)) != file)
+                .any(|one| asks_what || normalize(&fill_filtered(one, &value)) != file)
         };
         let mut probe = None;
         for (glob, own) in selected.globs.iter().zip(&selecting) {
@@ -381,6 +389,21 @@ impl RequiringNode<'_> {
 
     fn referring(&self, glob: &str) -> Result<String, GlobError> {
         referring_source(glob, self.files.captures, self.files.filters)
+    }
+}
+
+/// The regex of a `content`, compiled.
+pub fn content_regex(content: &ContentSpec) -> Result<TextRegex, TextRegexError> {
+    TextRegex::new(&content.regex, content.flags.as_deref().unwrap_or_default())
+}
+
+/// Why a `content` may not stand: it does not compile, or there is nothing it could miss.
+fn content_refused(content: &ContentSpec) -> Option<String> {
+    match content_regex(content) {
+        Err(error) => Some(format!("states a `content` that does not compile: {error}.")),
+        Ok(regex) => regex.is_match("").then(|| {
+            format!("states a `content` that an empty file has already, so it could not be shown to report: {regex}. Ask for some text.")
+        }),
     }
 }
 

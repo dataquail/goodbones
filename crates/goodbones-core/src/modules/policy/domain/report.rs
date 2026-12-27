@@ -203,8 +203,8 @@ pub struct Residue {
     pub folders: Vec<String>,
 }
 
-/// A node that states an import allowlist, an entry of `requires`, `members` or `surface`, or a rule of
-/// `graph`, that selects no walked file.
+/// A node that states an import allowlist, an entry of `requires`, `members`, `surface` or `lines`, or a
+/// rule of `graph`, that selects no walked file.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SnapshotVacancy {
     pub node: String,
@@ -219,6 +219,9 @@ pub struct SnapshotVacancy {
     /// The place of the entry of `surface`, where the `files` of that select none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub surface: Option<String>,
+    /// The place of the entry of `lines`, where that is what selects no file.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lines: Option<String>,
     /// The rule of `graph`, where that is what selects no file.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub graph: Option<String>,

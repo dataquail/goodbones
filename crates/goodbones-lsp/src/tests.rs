@@ -29,7 +29,9 @@ use goodbones_campaigns::modules::ledgers::use_cases::report_campaigns::{
     ReportedCampaigns, report_campaigns_use_case,
 };
 use goodbones_cargo::{CargoExtension, cargo_of, evaluate_manifests_use_case};
-use goodbones_core::infrastructure::{FileSystemLive, list_source_files, list_unreached_files};
+use goodbones_core::infrastructure::{
+    FileSystemLive, list_entries, list_source_files, list_unreached_files,
+};
 use goodbones_core::kernel::ordering::Collation;
 use goodbones_core::kernel::paths;
 use goodbones_core::kernel::value::Value as ManifestValue;
@@ -39,6 +41,7 @@ use goodbones_core::modules::policy::domain::report::{ReportedViolation, manifes
 use goodbones_core::modules::policy::load::{LoadPolicyFileInput, PolicyExtension};
 use goodbones_core::modules::policy::use_cases::check_report::check_report_use_case;
 use goodbones_core::modules::policy::use_cases::collect_findings::CollectOptions;
+use goodbones_core::modules::policy::use_cases::evaluate_entries::evaluate_entries_use_case;
 use goodbones_core::modules::policy::use_cases::evaluate_tree::{
     FactsCache, evaluate_tree_use_case,
 };
@@ -53,7 +56,7 @@ use goodbones_typescript::typescript_language;
 use lsp_server::{Connection, Message, Notification, Request, RequestId, Response};
 use lsp_types::{
     CodeActionOrCommand, Diagnostic, DiagnosticSeverity, FileChangeType, GotoDefinitionResponse,
-    Hover, HoverContents, PublishDiagnosticsParams,
+    Hover, HoverContents, Position, PublishDiagnosticsParams, Range,
 };
 use serde_json::{Value, json};
 
@@ -238,6 +241,9 @@ pub(crate) fn expected(root: &Path, roots: &[String]) -> BTreeSet<(String, Strin
         evaluated.files.iter().chain(&unreached),
         &evaluated.findings.unparsed,
     );
+    let entries = list_entries(root, roots, &policy.structure.strict_folders()).unwrap();
+    let strays = evaluate_entries_use_case(&policy, &entries.found, &evaluated.files);
+    evaluated.findings.violations.extend(strays);
     if let Some(cargo) = cargo_of(&policy) {
         let found = evaluate_manifests_use_case(cargo, &rust, &file_system).unwrap();
         evaluated.findings.violations.extend(found.violations);
@@ -261,6 +267,7 @@ pub(crate) fn expected(root: &Path, roots: &[String]) -> BTreeSet<(String, Strin
         },
         &Readers {
             text_of: &|file| cache.text_of(file),
+            as_is_of: &|file| cache.text_of(file),
             facts_of: &|file| cache.facts_of(file),
             is_unparsed: &|file| cache.is_unparsed(file),
             is_unsure: &|file| cache.is_unsure(file),
@@ -1758,5 +1765,282 @@ fn a_uri_with_raw_brackets_names_its_file() {
         opened(client, &raw, "export const named = 1;\n");
         client.sync();
         assert_eq!(client.at(&root, "src/[slug].view.ts").len(), 1);
+    });
+}
+
+/// A ceiling on lines, and a file that no pack walks, which each module owes with some text in it.
+const TEXTS: &str = r#"resolve:
+  scopes: [{ files: "", language: typescript, options: { tsconfig: tsconfig.json } }]
+tree:
+  src/:
+    layout: open
+    lines: [{ id: short, message: Split it., max: 2 }]
+    requires:
+      - { id: says-why, message: Say why., files: "{m}/index.ts", paths: ["{dir}/WHY.md"], content: { regex: "^because", flags: i } }
+"#;
+
+fn texts() -> tempfile::TempDir {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    write(root, "architecture.yaml", TEXTS);
+    write(root, "tsconfig.json", "{}");
+    write(root, "src/a/index.ts", "export const a = 1;\n");
+    write(root, "src/a/WHY.md", "Because.\n");
+    dir
+}
+
+#[test]
+fn a_file_over_its_ceiling_is_shown_on_the_first_line_past_it_as_it_is_typed() {
+    let dir = texts();
+    let root = root_of(&dir);
+    let file = "src/a/index.ts";
+    serve(&root, &["src"], |client| {
+        assert!(client.published().is_empty(), "{:?}", client.published());
+        let uri = Client::uri(&root, file);
+        opened(
+            client,
+            &uri,
+            "const a = 1;\nconst b = 2;\nconst c = 3;\n// d\n",
+        );
+        client.sync();
+        let shown = client.at(&root, file);
+        assert_eq!(shown.len(), 1);
+        assert_eq!(
+            shown[0].range,
+            Range::new(Position::new(2, 0), Position::new(2, 12))
+        );
+        assert!(
+            shown[0]
+                .message
+                .contains("Split it. (4 lines, and the most is 2)"),
+            "{}",
+            shown[0].message
+        );
+        opened(client, &uri, "const a = 1;\nconst b = 2;\n");
+        client.sync();
+        assert!(client.at(&root, file).is_empty());
+    });
+}
+
+#[test]
+fn a_required_file_that_no_pack_walks_is_followed_on_the_disk_and_as_it_is_typed() {
+    let dir = texts();
+    let root = root_of(&dir);
+    let why = "src/a/WHY.md";
+    let index = "src/a/index.ts";
+    serve(&root, &["src"], |client| {
+        // Only its appearing and its going are heard of without this.
+        let patterns = client.registered["goodbones-campaign-files"]["watchers"].to_string();
+        assert!(patterns.contains("**/*.md"), "{patterns}");
+
+        write(&root, why, "No reason.\n");
+        watched(client, &root, why, FileChangeType::CHANGED);
+        client.sync();
+        assert_eq!(client.at(&root, why).len(), 1);
+        assert_eq!(client.published(), expected(&root, &owned(&["src"])));
+
+        let uri = Client::uri(&root, why);
+        opened(client, &uri, "because I say so\n");
+        client.sync();
+        assert!(client.at(&root, why).is_empty());
+        client.notify(
+            "textDocument/didClose",
+            json!({ "textDocument": { "uri": uri } }),
+        );
+        client.sync();
+        assert_eq!(client.at(&root, why).len(), 1);
+
+        std::fs::remove_file(root.join(why)).unwrap();
+        watched(client, &root, why, FileChangeType::DELETED);
+        client.sync();
+        assert!(client.at(&root, why).is_empty());
+        assert_eq!(client.at(&root, index).len(), 1);
+        write(&root, why, "Because.\n");
+        watched(client, &root, why, FileChangeType::CREATED);
+        client.sync();
+        assert!(client.published().is_empty(), "{:?}", client.published());
+    });
+}
+
+#[test]
+fn an_end_state_reads_a_required_file_that_no_pack_walks() {
+    let dir = texts();
+    let root = root_of(&dir);
+    let manifest = r#"resolve:
+  scopes: [{ files: "", language: typescript, options: { tsconfig: tsconfig.json } }]
+tree: { src/: { layout: open } }
+campaigns:
+  explained:
+    why: w
+    how: h
+    scope: ["src/**"]
+    perimeter: { glob: "src/*/" }
+    objectives: {}
+    endState:
+      "~/":
+        layout: open
+        requires: [{ message: Say why., files: index.ts, paths: ["~/WHY.md"], content: { regex: "^because", flags: i } }]
+"#;
+    write(&root, "architecture.yaml", manifest);
+    serve(&root, &["src"], |client| {
+        assert!(client.published().is_empty(), "{:?}", client.published());
+        write(&root, "src/a/WHY.md", "No reason.\n");
+        watched(client, &root, "src/a/WHY.md", FileChangeType::CHANGED);
+        client.sync();
+        assert!(!client.published().is_empty());
+        assert_eq!(client.published(), expected(&root, &owned(&["src"])));
+    });
+}
+
+#[test]
+fn a_file_of_any_ending_is_shown_as_it_comes_to_a_strict_folder_and_goes() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = root_of(&dir);
+    let manifest = r#"resolve:
+  scopes: [{ files: "", language: typescript, options: { tsconfig: tsconfig.json } }]
+tree: { src/: { layout: strict, message: Not here., children: { a.ts: {}, "part/": {} } } }
+"#;
+    write(&root, "architecture.yaml", manifest);
+    write(&root, "tsconfig.json", "{}");
+    write(&root, "src/a.ts", "export const a = 1;\n");
+    write(&root, "src/first.md", "");
+    serve(&root, &["src"], |client| {
+        let agrees = |client: &mut Client, files: &[&str]| {
+            client.sync();
+            assert_eq!(client.published(), expected(&root, &owned(&["src"])));
+            for file in files {
+                assert_eq!(client.at(&root, file).len(), 1, "{file}");
+            }
+            assert_eq!(client.published().len(), files.len());
+        };
+        agrees(client, &["src/first.md"]);
+        for file in ["src/notes.md", "src/part/deep/.hidden", "src/dist/x.bin"] {
+            write(&root, file, "");
+            watched(client, &root, file, FileChangeType::CREATED);
+        }
+        // What is in a folder no walk enters is one finding, on the folder.
+        let shown = [
+            "src/first.md",
+            "src/notes.md",
+            "src/part/deep/.hidden",
+            "src/dist",
+        ];
+        agrees(client, &shown);
+
+        write(&root, ".gitignore", "*.md\n");
+        watched(client, &root, ".gitignore", FileChangeType::CREATED);
+        agrees(client, &["src/part/deep/.hidden", "src/dist"]);
+
+        std::fs::remove_file(root.join("src/part/deep/.hidden")).unwrap();
+        watched(
+            client,
+            &root,
+            "src/part/deep/.hidden",
+            FileChangeType::DELETED,
+        );
+        std::fs::remove_file(root.join("src/dist/x.bin")).unwrap();
+        watched(client, &root, "src/dist/x.bin", FileChangeType::DELETED);
+        agrees(client, &[]);
+    });
+}
+
+#[test]
+fn the_hover_says_what_a_file_owes_with_which_text_and_how_long_it_may_be() {
+    let dir = texts();
+    let root = root_of(&dir);
+    serve(&root, &["src"], |client| {
+        let mut hover = |file: &str| {
+            let uri = Client::uri(&root, file);
+            let answer = client.request(
+                "textDocument/hover",
+                json!({ "textDocument": { "uri": uri }, "position": { "line": 0, "character": 0 } }),
+            );
+            answer.response_result.unwrap().to_string()
+        };
+        let index = hover("src/a/index.ts");
+        for said in [
+            "- `src/a/WHY.md`, with `/^because/i` in it, by `says-why`: Say why.",
+            "**Has at most**\\n\\n- 2 lines, by `short`: Split it.",
+        ] {
+            assert!(index.contains(said), "{index}");
+        }
+    });
+}
+
+/// A file is as long as it stands, whatever its facts are still of.
+#[test]
+fn a_text_that_does_not_parse_is_judged_as_it_stands() {
+    let dir = texts();
+    let root = root_of(&dir);
+    let asked = r#"paths: ["{dir}/WHY.md"]"#;
+    let itself = TEXTS.replace(asked, r#"paths: ["{dir}/{base}.ts"]"#);
+    write(&root, "architecture.yaml", &itself);
+    let file = "src/a/index.ts";
+    write(&root, file, "because = 1;\n");
+    serve(&root, &["src"], |client| {
+        let codes = |client: &Client| {
+            let shown = client.at(&root, file);
+            let mut said: Vec<String> = shown.iter().map(|one| one.message.clone()).collect();
+            said.sort();
+            said
+        };
+        assert_eq!(codes(client), Vec::<String>::new());
+        let uri = Client::uri(&root, file);
+        opened(client, &uri, "because = (\n1\n2\n3\n");
+        client.sync();
+        assert_eq!(
+            codes(client),
+            ["[short] Split it. (4 lines, and the most is 2)"]
+        );
+        let range = client.at(&root, file)[0].range;
+        assert_eq!(range, Range::new(Position::new(2, 0), Position::new(2, 1)));
+        opened(client, &uri, "no = (\n");
+        client.sync();
+        assert_eq!(
+            codes(client),
+            ["[says-why] Say why. (src/a/index.ts asks it for /^because/i)"]
+        );
+        opened(client, &uri, "because = (\n");
+        client.sync();
+        assert_eq!(codes(client), Vec::<String>::new());
+    });
+}
+
+/// The end state of a campaign reads the same text as the tree does.
+#[test]
+fn an_end_state_judges_a_text_that_does_not_parse_as_it_stands() {
+    let dir = texts();
+    let root = root_of(&dir);
+    write(
+        &root,
+        "architecture.yaml",
+        r#"
+resolve: { scopes: [{ files: "", language: typescript, options: { tsconfig: tsconfig.json } }] }
+tree: { src/: { layout: open } }
+campaigns:
+  brief:
+    why: w
+    how: Split it.
+    scope: ["src/**"]
+    perimeter: { glob: "src/*/" }
+    objectives: {}
+    endState: { "~/": { layout: open, lines: [{ id: short, message: m, max: 2 }] } }
+"#,
+    );
+    let file = "src/a/index.ts";
+    write(&root, file, "export {};\n");
+    serve(&root, &["src"], |client| {
+        let uri = Client::uri(&root, file);
+        let is_long = |client: &Client| {
+            let shown = client.at(&root, file);
+            shown.iter().any(|one| one.message.contains("4 lines"))
+        };
+        assert!(!is_long(client));
+        opened(client, &uri, "x = (\n1\n2\n3\n");
+        client.sync();
+        assert!(is_long(client), "{:?}", client.at(&root, file));
+        opened(client, &uri, "x = (\n");
+        client.sync();
+        assert!(!is_long(client));
     });
 }

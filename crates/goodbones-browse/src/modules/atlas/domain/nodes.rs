@@ -17,8 +17,8 @@ use goodbones_core::modules::policy::load::LoadedPolicy;
 use indexmap::IndexMap;
 
 use super::document::{
-    AtlasAllowance, AtlasDenial, AtlasImportedBy, AtlasImports, AtlasMembers, AtlasNode,
-    AtlasRequiresEntry, AtlasSurface, Layout,
+    AtlasAllowance, AtlasDenial, AtlasImportedBy, AtlasImports, AtlasLines, AtlasMembers,
+    AtlasNode, AtlasRequiresEntry, AtlasSurface, Layout,
 };
 use crate::kernel::position::WrittenManifest;
 
@@ -142,7 +142,23 @@ fn entries_of(node: &ManifestNode) -> Vec<AtlasRequiresEntry> {
                 files: entry.files.as_ref().map_or_default(list),
                 except: entry.except.as_ref().map_or_default(list),
                 paths: entry.paths.clone(),
+                content: entry.content.as_ref().map(|one| {
+                    let flags = one.flags.as_deref().unwrap_or_default();
+                    format!("/{}/{flags}", one.regex)
+                }),
             }),
+        })
+        .collect()
+}
+
+fn lines_of(node: &ManifestNode) -> Vec<AtlasLines> {
+    let stated = node.lines.iter().flatten();
+    stated
+        .map(|entry| AtlasLines {
+            message: entry.message.clone(),
+            files: entry.files.as_ref().map_or_default(list),
+            except: entry.except.as_ref().map_or_default(list),
+            max: entry.ceiling(),
         })
         .collect()
 }
@@ -158,6 +174,7 @@ fn rule_names<'p>(policy: &'p LoadedPolicy<'_>) -> Vec<(&'p str, &'p str)> {
     let surface = policy.surface_rules.iter();
     let naming = structure.naming.iter();
     let parity = structure.parity.iter();
+    let lines = structure.lines.iter();
     imports
         .map(|rule| (rule.place.as_str(), rule.name.as_str()))
         .chain(members.map(|rule| (rule.place.as_str(), rule.name.as_str())))
@@ -166,6 +183,7 @@ fn rule_names<'p>(policy: &'p LoadedPolicy<'_>) -> Vec<(&'p str, &'p str)> {
         .chain(structure.folders.iter().map(|rule| same(&rule.name)))
         .chain(parity.map(|rule| (rule.place.as_str(), rule.name.as_str())))
         .chain(naming.map(|rule| (rule.place.as_str(), rule.name.as_str())))
+        .chain(lines.map(|rule| (rule.place.as_str(), rule.name.as_str())))
         .collect()
 }
 
@@ -194,7 +212,13 @@ struct Drawing<'d> {
 }
 
 impl Drawing<'_> {
-    fn node(&self, one: &TreeNode<'_>, path: String, parent: Option<String>) -> AtlasNode {
+    fn node(
+        &self,
+        one: &TreeNode<'_>,
+        path: String,
+        parent: Option<String>,
+        beneath_strict: bool,
+    ) -> AtlasNode {
         let node = one.node;
         AtlasNode {
             id: one.name.clone(),
@@ -206,6 +230,8 @@ impl Drawing<'_> {
             message: node.message.clone(),
             layout: if node.is_open() {
                 Layout::Open
+            } else if one.folder && node.is_strict(beneath_strict) {
+                Layout::Strict
             } else {
                 Layout::Enumerated
             },
@@ -235,6 +261,7 @@ impl Drawing<'_> {
                     message: spec.message.clone(),
                 })
                 .collect(),
+            lines: lines_of(node),
             requires: siblings_of(node),
             requires_entries: entries_of(node),
             children: Vec::new(),
@@ -267,6 +294,9 @@ pub fn nodes_of(
     let mut out: Vec<PlacedNode> = Vec::new();
     for one in place_tree(config).map_err(|thrown| Unplaced(thrown.0))? {
         let above = one.parent.and_then(|index| out.get_mut(index));
+        let beneath_strict = above
+            .as_ref()
+            .is_some_and(|above| above.node.layout == Layout::Strict);
         let (path, parent) = match above {
             None => (one.key.to_owned(), None),
             Some(above) => {
@@ -278,7 +308,7 @@ pub fn nodes_of(
             }
         };
         out.push(PlacedNode {
-            node: drawing.node(&one, path, parent),
+            node: drawing.node(&one, path, parent, beneath_strict),
             parent: one.parent,
             this: regex(&anchored(&one.source))?,
             under: regex(&prefixed(&format!("{}/", one.source)))?,

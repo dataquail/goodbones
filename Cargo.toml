@@ -54,6 +54,8 @@ oxc_span = "=0.154.0"
 # The Rust pack: syn over proc-macro2 with span locations (a line and column outside a proc
 # macro), the Cargo manifests read with toml, and the versions `[patch]` goes by with semver.
 proc-macro2 = { version = "=1.0.107", features = ["span-locations"] }
+# A linear search over text of any length (ADR 7). ast-grep brings it already.
+regex = "=1.13.2"
 regress = "=0.12.0"
 # QuickJS-ng, compiled from the C it carries, for `fn` terms and JavaScript manifests. A bump
 # runs `cargo test -p goodbones-js`: the bounds lean on what this version reads a limit as.

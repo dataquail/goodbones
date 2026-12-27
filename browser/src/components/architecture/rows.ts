@@ -1,4 +1,4 @@
-import type { Atlas, AtlasEdge, AtlasFile, AtlasFolder } from "../lib/model.js";
+import type { Atlas, AtlasEdge, AtlasFile, AtlasFolder, AtlasViolation } from "../lib/model.js";
 
 // The tree as rows, and the edges as arcs between rows. A folder collapsed
 // stands in for everything under it: an edge into a hidden file lands on the
@@ -44,6 +44,16 @@ const parentOf = (path: string): string => {
   return at === -1 ? "" : path.slice(0, at);
 };
 
+// The findings on files that have no row, since no pack reads them: those of a strict folder. Each
+// is shown at the folder the file is in.
+export const straysOf = (atlas: Atlas): ReadonlyArray<AtlasViolation> => {
+  const rows = new Set(atlas.files.map((file) => file.path));
+
+  return atlas.violations.filter(
+    (one) => one.kind === "structure" && !rows.has(one.shownOn ?? one.file),
+  );
+};
+
 export const treeOf = (atlas: Atlas): Tree => {
   const folders = new Map<string, Array<AtlasFolder>>();
 
@@ -67,6 +77,15 @@ export const treeOf = (atlas: Atlas): Tree => {
     while (folder !== "") {
       filesUnder.set(folder, (filesUnder.get(folder) ?? 0) + 1);
       violationsUnder.set(folder, (violationsUnder.get(folder) ?? 0) + file.violations);
+      folder = parentOf(folder);
+    }
+  }
+
+  for (const stray of straysOf(atlas)) {
+    let folder = parentOf(stray.file);
+
+    while (folder !== "") {
+      violationsUnder.set(folder, (violationsUnder.get(folder) ?? 0) + 1);
       folder = parentOf(folder);
     }
   }

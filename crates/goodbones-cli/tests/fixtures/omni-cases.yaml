@@ -109,7 +109,7 @@ rules:
   domain-no-panics: stated
   module-code-no-panics: stated
   domain-is-synchronous: stated
-  handler-size-ceiling: "#356: a ceiling on the lines of one file"
+  handler-size-ceiling: stated
   handler-attributes: stated
   handler-imports: stated
   query-handler-imports: stated
@@ -186,7 +186,6 @@ cases:
     allowed: [endpoint-integration-test, login-logout-endpoint-unit-token]
   "a login endpoint unit token without the coverage header":
     refused: [login-logout-endpoint-unit-token]
-    owner: "#356: what a required sibling must say"
   "an endpoint names a client port its module provides as an http dep":
     refused: [endpoints-reach-use-cases]
   "endpoint_groups wires a client port its module provides as an http dep":
@@ -308,7 +307,7 @@ real:
     owner: "#361"
   "real: a command handler grows past the ceiling":
     refused: [handler-size-ceiling]
-    owner: "#361: after #356"
+    owner: "#361"
   "real: a query handler opens a unit of work":
     refused: [query-handler-imports]
     owner: "#361"
@@ -368,8 +367,6 @@ real:
 # Rules that are stated, and weaker than omni's: a case that would show it, where there is one, is in
 # the expectations under "allowed here".
 weaker:
-  module-crate: "#357: a closed folder judges every file in it. The probe of omni's, `domain/tests/`, is refused under the module's taxonomy, and here the crate's rule has a stray source of its own"
   infrastructure-platform-infra-helpers: "#355: an allowlist of symbols. It is held at module grain, admitting all of `database` and `runtime`"
   interface-utils-are-leaves: "#355: a deny of one symbol, `platform_infra::auth::Authenticator`"
   lives-only-at-composition-roots: "#355: a glob of symbols, `*Live`"
-  login-logout-endpoint-unit-token: "#356: what a required sibling must say"

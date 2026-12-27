@@ -170,8 +170,14 @@ impl GitIgnores {
     /// Whether git leaves an absolute path out, or a folder it is in below the root. A path that
     /// is tracked all the same is left out too: only git's index knows of one.
     pub(super) fn leave_out(&self, absolute: &str) -> bool {
+        self.leave_out_entry(absolute, false)
+    }
+
+    /// [`Self::leave_out`], of a path that may be a folder. A walk that asks as it goes down enters
+    /// no ignored folder, so it is never in a repository whose own files would answer there.
+    pub(super) fn leave_out_entry(&self, absolute: &str, is_folder: bool) -> bool {
         let level = self.level(&paths::dirname(absolute));
-        level.is_ignored || level.names(absolute, false)
+        level.is_ignored || level.names(absolute, is_folder)
     }
 }
 

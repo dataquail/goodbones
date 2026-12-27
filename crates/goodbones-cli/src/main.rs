@@ -30,6 +30,8 @@ mod planted;
 #[cfg(test)]
 mod planted_tests;
 mod ports;
+#[cfg(test)]
+mod required_text_tests;
 mod run;
 #[cfg(test)]
 mod schema_tests;

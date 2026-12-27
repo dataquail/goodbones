@@ -581,6 +581,34 @@ fn what_a_collection_asked_for_redraws_wherever_it_is() {
     assert_ne!(campaigns(), earlier);
 }
 
+/// The text of a file that no pack walks, which a rule reads.
+#[test]
+fn a_required_file_that_changes_redraws() {
+    let tree = json!({ "src/": {
+        "layout": "open",
+        "requires": [{
+            "message": "Owed.", "files": "old.ts", "paths": ["{dir}/old.md"], "content": { "regex": "^because" },
+        }],
+    } });
+    let dir = repository(&manifest(&json!({ "tree": tree })));
+    write(dir.path(), "src/old.md", "because\n");
+    let serving = Serving::over(dir, &["--no-nudge"]);
+    let owed = || {
+        let atlas = serving.document("atlas");
+        let files = atlas["files"].as_array().unwrap();
+        let old = files.iter().find(|one| one["path"] == "src/old.ts");
+        old.unwrap()["requires"][0].clone()
+    };
+    assert_eq!(owed()["holds"], true);
+    let mut feed = serving.feed();
+    serving.write("src/old.md", "no\n");
+    feed.hears("src/old.md");
+    assert_eq!(
+        (&owed()["present"], &owed()["holds"]),
+        (&json!(true), &json!(false))
+    );
+}
+
 #[test]
 fn a_crate_outside_the_roots_redraws() {
     let dir = tempfile::tempdir().unwrap();
@@ -803,7 +831,7 @@ fn a_ledger_repaired_by_its_permissions_alone_redraws() {
     serving.document("atlas");
 }
 
-fn git_in(root: &Path, args: &[&str]) {
+pub(crate) fn git_in(root: &Path, args: &[&str]) {
     let mut command = Command::new("git");
     for (name, _) in std::env::vars_os() {
         if name.to_string_lossy().starts_with("GIT_") {
@@ -905,4 +933,44 @@ fn a_bin_with_no_page_says_so_before_it_reads_anything() {
         );
         assert_eq!(failed.unwrap_err().message, "there is no page");
     }
+}
+
+/// A file that no pack reads has no row, so what a strict folder says of it is at its folder.
+#[test]
+fn a_file_of_any_ending_redraws_a_strict_folder_and_is_shown_there() {
+    let mut policy = manifest(&json!({}));
+    policy = policy.replace("rules/src.yaml", "rules/strict.yaml");
+    let dir = repository(&policy);
+    let rules = "layout: strict\nchildren: { old.ts: {}, part/: {} }\n";
+    write(dir.path(), "rules/strict.yaml", rules);
+    std::fs::create_dir_all(dir.path().join("src/part")).unwrap();
+    let serving = Serving::over(dir, &["--no-nudge"]);
+    let drawn = || {
+        let atlas = serving.document("atlas");
+        let list = |key: &str, field: &str| -> Vec<String> {
+            let all = atlas[key].as_array().unwrap().iter();
+            all.map(|one| one[field].as_str().unwrap().to_owned())
+                .collect()
+        };
+        assert_eq!(list("files", "path"), ["src/old.ts"]);
+        assert_eq!(atlas["manifest"]["nodes"][0]["layout"], "strict");
+        (list("violations", "file"), list("folders", "path"))
+    };
+    let own = |all: &[&str]| -> Vec<String> { all.iter().map(|one| (*one).to_owned()).collect() };
+    assert_eq!(drawn(), (Vec::new(), own(&["src"])));
+    let mut feed = serving.feed();
+    serving.write("src/part/notes.md", "");
+    feed.hears("src/part/notes.md");
+    assert_eq!(
+        drawn(),
+        (own(&["src/part/notes.md"]), own(&["src", "src/part"]))
+    );
+    serving.write(".gitignore", "*.md\n");
+    feed.hears(".gitignore");
+    assert_eq!(drawn(), (Vec::new(), own(&["src"])));
+    serving.write(".gitignore", "");
+    feed.hears(".gitignore");
+    serving.remove("src/part/notes.md");
+    feed.hears("src/part/notes.md");
+    assert_eq!(drawn(), (Vec::new(), own(&["src"])));
 }

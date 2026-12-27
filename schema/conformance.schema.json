@@ -329,6 +329,10 @@
             "description": "The place of an entry of `surface`, `<node>/surface-<index>`, where that is what is about no file: its `files` select none that its `except` leaves in.",
             "type": "string"
           },
+          "lines": {
+            "description": "The place of an entry of `lines`, `<node>/lines-<index>`, where that is what selects no file.",
+            "type": "string"
+          },
           "graph": {
             "description": "The rule of `graph`, where that is what selects no file: `node` is then its key.",
             "type": "string"

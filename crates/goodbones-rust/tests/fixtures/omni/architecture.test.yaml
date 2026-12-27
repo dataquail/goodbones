@@ -13,7 +13,7 @@
 # - One that names a crate its crate does not depend on adds the dependency, as rustc would require.
 # - One that names a module the fixture lacks plants it.
 # - A folder is seen through the files in it, so one that plants an empty folder plants a `mod.rs`
-#   there. A stray folder is reported with its top-level node's message, the module's.
+#   there. A stray folder is reported by the folder it is in.
 #
 # A rule with no `id` is named by its place. Which of omni's are stated and which are not is in
 # `goodbones-cli/tests/fixtures/omni-cases.yaml`.
@@ -30,157 +30,153 @@ plants:
   - name: "module-root, its own probe"
     plant:
       - { write: crates/modules/todos/helpers/mod.rs, text: "" }
-    refused: ["crates/modules/{module}/taxonomy"]
-  - name: "module-root, its own probe (2)"
-    plant:
-      - { write: crates/modules/todos/domain/tests/mod.rs, text: "" }
-    refused: ["crates/modules/{module}/taxonomy"]
+    refused: ["crates/modules/{module}/layout"]
   - name: "module-crate, its own probe"
     plant:
-      - { write: crates/modules/todos/domain/stray.rs, text: "" }
-    refused: ["crates-modules-module/domain/layout"]
+      - { write: crates/modules/todos/domain/tests/mod.rs, text: "" }
+    refused: ["crates/modules/{module}/domain/layout"]
   - name: "domain-src, its own probe"
     plant:
       - { write: crates/modules/todos/domain/src/helpers.rs, text: "" }
-    refused: ["crates-modules-module/domain/src/layout"]
+    refused: ["crates/modules/{module}/domain/src/layout"]
   - name: "domain-subdomain, its own probe"
     plant:
       - { write: crates/modules/todos/domain/src/todo/helpers.rs, text: "" }
-    refused: ["crates-modules-module/domain/src/{subdomain}/layout"]
+    refused: ["crates/modules/{module}/domain/src/{subdomain}/layout"]
   - name: "domain-value-objects, its own probe"
     plant:
       - { write: crates/modules/todos/domain/src/todo/value_objects/helpers.rs, text: "" }
-    refused: ["crates-modules-module/domain/src/{subdomain}/value_objects/layout"]
+    refused: ["crates/modules/{module}/domain/src/{subdomain}/value_objects/layout"]
   - name: "domain-ports, its own probe"
     plant:
       - { write: crates/modules/todos/domain/src/ports/todo_repository.rs, text: "" }
-    refused: ["crates-modules-module/domain/src/ports/layout"]
+    refused: ["crates/modules/{module}/domain/src/ports/layout"]
   - name: "domain-ports-repositories, its own probe"
     plant:
       - { write: crates/modules/todos/domain/src/ports/repositories/helpers.rs, text: "" }
-    refused: ["crates-modules-module/domain/src/ports/repositories/layout"]
+    refused: ["crates/modules/{module}/domain/src/ports/repositories/layout"]
   - name: "domain-ports-clients, its own probe"
     plant:
       - { write: crates/modules/todos/domain/src/ports/clients/helpers.rs, text: "" }
-    refused: ["crates-modules-module/domain/src/ports/clients/layout"]
+    refused: ["crates/modules/{module}/domain/src/ports/clients/layout"]
   - name: "domain-ports-acl, its own probe"
     plant:
       - { write: crates/modules/todos/domain/src/ports/acl/helpers.rs, text: "" }
-    refused: ["crates-modules-module/domain/src/ports/acl/layout"]
+    refused: ["crates/modules/{module}/domain/src/ports/acl/layout"]
   - name: "domain-services, its own probe"
     plant:
       - { write: crates/modules/todos/domain/src/domain_services/helpers.rs, text: "" }
-    refused: ["crates-modules-module/domain/src/domain_services/layout"]
+    refused: ["crates/modules/{module}/domain/src/domain_services/layout"]
   - name: "domain-service, its own probe"
     plant:
       - write: crates/modules/todos/domain/src/domain_services/credential_hash/helpers.rs
         text: ""
-    refused: ["crates-modules-module/domain/src/domain_services/{service}/layout"]
+    refused: ["crates/modules/{module}/domain/src/domain_services/{service}/layout"]
   - name: "application-src, its own probe"
     plant:
       - { write: crates/modules/todos/application/src/helpers.rs, text: "" }
-    refused: ["crates-modules-module/application/src/layout"]
+    refused: ["crates/modules/{module}/application/src/layout"]
   - name: "application-commands, its own probe"
     plant:
       - { write: crates/modules/todos/application/src/commands/helpers.rs, text: "" }
-    refused: ["crates-modules-module/application/src/commands/layout"]
+    refused: ["crates/modules/{module}/application/src/commands/layout"]
   - name: "application-command, its own probe"
     plant:
       - { write: crates/modules/todos/application/src/commands/create_todo/helpers.rs, text: "" }
-    refused: ["crates-modules-module/application/src/commands/{concept}/layout"]
+    refused: ["crates/modules/{module}/application/src/commands/{concept}/layout"]
   - name: "application-queries, its own probe"
     plant:
       - { write: crates/modules/todos/application/src/queries/helpers.rs, text: "" }
-    refused: ["crates-modules-module/application/src/queries/layout"]
+    refused: ["crates/modules/{module}/application/src/queries/layout"]
   - name: "application-query, its own probe"
     plant:
       - { write: crates/modules/todos/application/src/queries/find_todo/helpers.rs, text: "" }
-    refused: ["crates-modules-module/application/src/queries/{concept}/layout"]
+    refused: ["crates/modules/{module}/application/src/queries/{concept}/layout"]
   - name: "application-event-handlers, its own probe"
     plant:
       - { write: crates/modules/todos/application/src/event_handlers/helpers.rs, text: "" }
-    refused: ["crates-modules-module/application/src/event_handlers/layout"]
+    refused: ["crates/modules/{module}/application/src/event_handlers/layout"]
   - name: "application-event-handler, its own probe"
     plant:
       - write: crates/modules/todos/application/src/event_handlers/on_todo_created/helpers.rs
         text: ""
-    refused: ["crates-modules-module/application/src/event_handlers/{concept}/layout"]
+    refused: ["crates/modules/{module}/application/src/event_handlers/{concept}/layout"]
   - name: "application-event-triggers, its own probe"
     plant:
       - { write: crates/modules/todos/application/src/event_handlers/triggers/helpers.rs, text: "" }
-    refused: ["crates-modules-module/application/src/event_handlers/triggers/layout"]
+    refused: ["crates/modules/{module}/application/src/event_handlers/triggers/layout"]
   - name: "application-sagas, its own probe"
     plant:
       - { write: crates/modules/todos/application/src/sagas/helpers.rs, text: "" }
-    refused: ["crates-modules-module/application/src/sagas/layout"]
+    refused: ["crates/modules/{module}/application/src/sagas/layout"]
   - name: "application-saga, its own probe"
     plant:
       - { write: crates/modules/todos/application/src/sagas/archive_todos/helpers.rs, text: "" }
-    refused: ["crates-modules-module/application/src/sagas/{concept}/layout"]
+    refused: ["crates/modules/{module}/application/src/sagas/{concept}/layout"]
   - name: "application-policies, its own probe"
     plant:
       - { write: crates/modules/todos/application/src/policies/helpers.rs, text: "" }
-    refused: ["crates-modules-module/application/src/policies/layout"]
+    refused: ["crates/modules/{module}/application/src/policies/layout"]
   - name: "infrastructure-src, its own probe"
     plant:
       - { write: crates/modules/todos/infrastructure/src/helpers.rs, text: "" }
-    refused: ["crates-modules-module/infrastructure/src/layout"]
+    refused: ["crates/modules/{module}/infrastructure/src/layout"]
   - name: "infrastructure-repositories, its own probe"
     plant:
       - { write: crates/modules/todos/infrastructure/src/repositories/helpers.rs, text: "" }
-    refused: ["crates-modules-module/infrastructure/src/repositories/layout"]
+    refused: ["crates/modules/{module}/infrastructure/src/repositories/layout"]
   - name: "infrastructure-repository, its own probe"
     plant:
       - { write: crates/modules/todos/infrastructure/src/repositories/todo/helpers.rs, text: "" }
-    refused: ["crates-modules-module/infrastructure/src/repositories/{concept}/layout"]
+    refused: ["crates/modules/{module}/infrastructure/src/repositories/{concept}/layout"]
   - name: "infrastructure-clients, its own probe"
     plant:
       - { write: crates/modules/todos/infrastructure/src/clients/helpers.rs, text: "" }
-    refused: ["crates-modules-module/infrastructure/src/clients/layout"]
+    refused: ["crates/modules/{module}/infrastructure/src/clients/layout"]
   - name: "infrastructure-client, its own probe"
     plant:
       - { write: crates/modules/todos/infrastructure/src/clients/mailer/helpers.rs, text: "" }
-    refused: ["crates-modules-module/infrastructure/src/clients/{concept}/layout"]
+    refused: ["crates/modules/{module}/infrastructure/src/clients/{concept}/layout"]
   - name: "infrastructure-acls, its own probe"
     plant:
       - { write: crates/modules/todos/infrastructure/src/acl/helpers.rs, text: "" }
-    refused: ["crates-modules-module/infrastructure/src/acl/layout"]
+    refused: ["crates/modules/{module}/infrastructure/src/acl/layout"]
   - name: "infrastructure-acl, its own probe"
     plant:
       - { write: crates/modules/todos/infrastructure/src/acl/user/helpers.rs, text: "" }
-    refused: ["crates-modules-module/infrastructure/src/acl/{concept}/layout"]
+    refused: ["crates/modules/{module}/infrastructure/src/acl/{concept}/layout"]
   - name: "interface-src, its own probe"
     plant:
       - { write: crates/modules/todos/interface/src/helpers.rs, text: "" }
-    refused: ["crates-modules-module/interface/src/layout"]
+    refused: ["crates/modules/{module}/interface/src/layout"]
   - name: "interface-protocol, its own probe"
     plant:
       - { write: crates/modules/todos/interface/src/http/helpers.rs, text: "" }
-    refused: ["crates-modules-module/interface/src/http/layout"]
+    refused: ["crates/modules/{module}/interface/src/http/layout"]
   - name: "interface-endpoint, its own probe"
     plant:
       - { write: crates/modules/todos/interface/src/http/create_todo/helpers.rs, text: "" }
-    refused: ["crates-modules-module/interface/src/http/{concept}/layout"]
+    refused: ["crates/modules/{module}/interface/src/http/{concept}/layout"]
   - name: "interface-events, its own probe"
     plant:
       - { write: crates/modules/todos/interface/src/events/helpers.rs, text: "" }
-    refused: ["crates-modules-module/interface/src/events/layout"]
+    refused: ["crates/modules/{module}/interface/src/events/layout"]
   - name: "interface-event-adapter, its own probe"
     plant:
       - { write: crates/modules/todos/interface/src/events/user/helpers.rs, text: "" }
-    refused: ["crates-modules-module/interface/src/events/{publisher}/layout"]
+    refused: ["crates/modules/{module}/interface/src/events/{publisher}/layout"]
   - name: "imports-src, its own probe"
     plant:
       - { write: crates/modules/todos/imports/src/helpers.rs, text: "" }
-    refused: ["crates-modules-module/imports/src/layout"]
+    refused: ["crates/modules/{module}/imports/src/layout"]
   - name: "exports-src, its own probe"
     plant:
       - { write: crates/modules/user/exports/src/helpers.rs, text: "" }
-    refused: ["crates-modules-module/exports/src/layout"]
+    refused: ["crates/modules/{module}/exports/src/layout"]
   - name: "module-src, its own probe"
     plant:
       - { write: crates/modules/todos/module/src/helpers.rs, text: "" }
-    refused: ["crates-modules-module/module/src/layout"]
+    refused: ["crates/modules/{module}/module/src/layout"]
   - name: "declared-modules, its own probe"
     plant:
       - { write: crates/modules/todos/domain/src/todo/zz_orphan.rs, text: "" }
@@ -192,41 +188,41 @@ plants:
   - name: "root-ops-test, its own probe"
     plant:
       - { write: crates/modules/todos/domain/src/zz_probe/root_ops.rs, text: "" }
-    refused: ["crates-modules-module/domain/src/{subdomain}/root_ops.rs/requires"]
+    refused: ["crates/modules/{module}/domain/src/{subdomain}/root_ops.rs/requires"]
   - name: "events-test, its own probe"
     plant:
       - { write: crates/modules/todos/domain/src/zz_probe/events.rs, text: "" }
-    refused: ["crates-modules-module/domain/src/{subdomain}/events.rs/requires"]
+    refused: ["crates/modules/{module}/domain/src/{subdomain}/events.rs/requires"]
   - name: "specification-test, its own probe"
     plant:
       - { write: crates/modules/todos/domain/src/zz_probe/specification.rs, text: "" }
-    refused: ["crates-modules-module/domain/src/{subdomain}/specification.rs/requires"]
+    refused: ["crates/modules/{module}/domain/src/{subdomain}/specification.rs/requires"]
   - name: "constituent-ops-test, its own probe"
     plant:
       - { write: crates/modules/todos/domain/src/todo/zz_probe_value_object_ops.rs, text: "" }
-    refused: ["crates-modules-module/domain/src/{subdomain}/*_aggregate_ops.rs/requires"]
+    refused: ["crates/modules/{module}/domain/src/{subdomain}/*_aggregate_ops.rs/requires"]
   - name: "domain-service-test, its own probe"
     plant:
       - write: crates/modules/todos/domain/src/domain_services/zz_probe/domain_service.rs
         text: ""
     refused:
-      - "crates-modules-module/domain/src/domain_services/{service}/domain_service.rs/requires"
+      - "crates/modules/{module}/domain/src/domain_services/{service}/domain_service.rs/requires"
   - name: "command-handler-test, its own probe"
     plant:
       - { write: crates/modules/todos/application/src/commands/zz_probe/handler.rs, text: "" }
-    refused: ["crates-modules-module/application/src/commands/{concept}/handler.rs/requires"]
+    refused: ["crates/modules/{module}/application/src/commands/{concept}/handler.rs/requires"]
   - name: "event-handler-test, its own probe"
     plant:
       - { write: crates/modules/todos/application/src/event_handlers/zz_probe/handler.rs, text: "" }
-    refused: ["crates-modules-module/application/src/event_handlers/{concept}/handler.rs/requires"]
+    refused: ["crates/modules/{module}/application/src/event_handlers/{concept}/handler.rs/requires"]
   - name: "query-handler-integration-test, its own probe"
     plant:
       - { write: crates/modules/todos/application/src/queries/zz_probe/handler.rs, text: "" }
-    refused: ["crates-modules-module/application/src/queries/{concept}/handler.rs/requires"]
+    refused: ["crates/modules/{module}/application/src/queries/{concept}/handler.rs/requires"]
   - name: "saga-test, its own probe"
     plant:
       - { write: crates/modules/todos/application/src/sagas/zz_probe/saga.rs, text: "" }
-    refused: ["crates-modules-module/application/src/sagas/{concept}/saga.rs/requires"]
+    refused: ["crates/modules/{module}/application/src/sagas/{concept}/saga.rs/requires"]
   - name: "endpoint-integration-test, its own probe"
     plant:
       - { write: crates/modules/todos/interface/src/http/zz_probe/endpoint.rs, text: "" }
@@ -234,15 +230,20 @@ plants:
   - name: "login-logout-endpoint-unit-token, its own probe"
     plant:
       - { write: crates/modules/todos/interface/src/http/logout/endpoint.rs, text: "" }
-    refused: ["crates-modules-module/interface/src/http/login/endpoint.rs/requires"]
+    refused: [login-logout-endpoint-unit-token]
+  - name: "handler-size-ceiling, its own probe"
+    plant:
+      - write: crates/modules/todos/application/src/commands/zz_probe/handler.rs
+        text: "\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n"
+    refused: [handler-size-ceiling]
   - name: "util-test, its own probe"
     plant:
       - { write: crates/modules/todos/interface/src/http/zz_probe_util.rs, text: "" }
-    refused: ["crates-modules-module/interface/src/http/*_util.rs/requires"]
+    refused: ["crates/modules/{module}/interface/src/http/*_util.rs/requires"]
   - name: "event-adapter-test, its own probe"
     plant:
       - { write: crates/modules/todos/interface/src/events/zz_probe/event_adapter.rs, text: "" }
-    refused: ["crates-modules-module/interface/src/events/{publisher}/event_adapter.rs/requires"]
+    refused: ["crates/modules/{module}/interface/src/events/{publisher}/event_adapter.rs/requires"]
   - name: "repository-port-adapters, its own probe"
     plant:
       - { write: crates/modules/todos/domain/src/ports/repositories/zz_probe_repository.rs, text: "" }
@@ -306,11 +307,11 @@ plants:
   - name: "snake-case, its own probe"
     plant:
       - { write: crates/modules/todos/application/src/commands/createTodo/mod.rs, text: "" }
-    refused: ["crates-modules-module/application/src/commands/{concept}/naming-folder"]
+    refused: ["crates/modules/{module}/application/src/commands/{concept}/naming-folder"]
   - name: "snake-case, its own probe (2)"
     plant:
       - { write: crates/modules/todos/domain/src/todo/foo.Bar_test.rs, text: "" }
-    refused: ["crates-modules-module/domain/src/{subdomain}/naming"]
+    refused: ["crates/modules/{module}/domain/src/{subdomain}/naming"]
   - name: "root-named-for-subdomain, its own probe"
     plant:
       - { write: crates/modules/todos/domain/src/todo/root.rs, text: "pub struct Todo;\n" }
@@ -377,19 +378,19 @@ plants:
           serde_json = "1"
       - write: crates/modules/todos/application/src/commands/create_todo/handler.rs
         text: "pub fn create_todo_handler() { let _ = serde_json::to_string(&1); }\n"
-    refused: ["crates-modules-module/application/src/commands/{concept}/handler.rs/imports"]
+    refused: ["crates/modules/{module}/application/src/commands/{concept}/handler.rs/imports"]
   - name: "query-handler-imports, its own probe"
     plant:
       - write: crates/modules/todos/application/src/queries/find_todo/handler.rs
         text: "pub fn find_todo_handler() { let _ = omni_unit_of_work::Zz; }\n"
-    refused: ["crates-modules-module/application/src/queries/{concept}/handler.rs/imports"]
+    refused: ["crates/modules/{module}/application/src/queries/{concept}/handler.rs/imports"]
   - name: "queries-read-models-only, its own probe"
     plant:
       - write: crates/modules/todos/application/src/queries/find_todo/handler.rs
         text: |
           use todos_domain::todo::root_ops;
           pub fn find_todo_handler() {}
-    refused: ["crates-modules-module/application/src/queries/deny-0"]
+    refused: ["crates/modules/{module}/application/src/queries/deny-0"]
   - name: "commands-no-database, its own probe"
     plant:
       - write: crates/modules/todos/application/src/commands/create_todo/handler.rs
@@ -413,7 +414,7 @@ plants:
     plant:
       - write: crates/modules/todos/application/src/policies/is_todo_owner_policy.rs
         text: "use todos_domain::todo::root::TodoRoot;\n"
-    refused: ["crates-modules-module/application/src/policies/deny-0"]
+    refused: ["crates/modules/{module}/application/src/policies/deny-0"]
   - name: "infrastructure-imports-only-in-acl, its own probe"
     plant:
       - write: crates/modules/todos/infrastructure/src/repositories/todo/repository_live.rs
@@ -756,7 +757,7 @@ plants:
     plant:
       - append: crates/modules/todos/application/src/queries/find_todo/handler.rs
         text: "fn zz(x: u8) -> bool { matches!(x, a @ todos_domain::todo::root::ZZ if a > 1) }\n"
-    refused: ["crates-modules-module/application/src/queries/deny-0"]
+    refused: ["crates/modules/{module}/application/src/queries/deny-0"]
 
   # The table.
   - name: domain test code may unwrap
@@ -773,11 +774,11 @@ plants:
           use todos_domain::todo::id::TodoId;
           pub fn find_todo_handler() {}
     allowed:
-      - "crates-modules-module/application/src/queries/deny-0"
-      - "crates-modules-module/application/src/queries/deny-1"
-      - "crates-modules-module/application/src/queries/deny-2"
-      - "crates-modules-module/application/src/queries/deny-3"
-      - "crates-modules-module/application/src/queries/deny-4"
+      - "crates/modules/{module}/application/src/queries/deny-0"
+      - "crates/modules/{module}/application/src/queries/deny-1"
+      - "crates/modules/{module}/application/src/queries/deny-2"
+      - "crates/modules/{module}/application/src/queries/deny-3"
+      - "crates/modules/{module}/application/src/queries/deny-4"
   - name: a query names its own ACL port
     plant:
       - write: crates/modules/todos/application/src/queries/find_todo/handler.rs
@@ -785,45 +786,45 @@ plants:
           use todos_domain::ports::acl::user_acl::UserAcl;
           pub fn find_todo_handler() {}
     allowed:
-      - "crates-modules-module/application/src/queries/deny-0"
-      - "crates-modules-module/application/src/queries/deny-1"
-      - "crates-modules-module/application/src/queries/deny-2"
-      - "crates-modules-module/application/src/queries/deny-3"
-      - "crates-modules-module/application/src/queries/deny-4"
+      - "crates/modules/{module}/application/src/queries/deny-0"
+      - "crates/modules/{module}/application/src/queries/deny-1"
+      - "crates/modules/{module}/application/src/queries/deny-2"
+      - "crates/modules/{module}/application/src/queries/deny-3"
+      - "crates/modules/{module}/application/src/queries/deny-4"
   - name: "a query calls root ops by a fully qualified path, no use (cargo-pup misses this)"
     plant:
       - write: crates/modules/todos/application/src/queries/find_todo/handler.rs
         text: "pub fn find_todo_handler() { todos_domain::todo::root_ops::create(); }\n"
-    refused: ["crates-modules-module/application/src/queries/deny-0"]
+    refused: ["crates/modules/{module}/application/src/queries/deny-0"]
   - name: a query reaches root ops through a crate alias
     plant:
       - write: crates/modules/todos/application/src/queries/find_todo/handler.rs
         text: |
           use todos_domain as d;
           pub fn find_todo_handler() { d::todo::root_ops::create(); }
-    refused: ["crates-modules-module/application/src/queries/deny-0"]
+    refused: ["crates/modules/{module}/application/src/queries/deny-0"]
   - name: a query glob-imports a subdomain
     plant:
       - write: crates/modules/todos/application/src/queries/find_todo/handler.rs
         text: |
           use todos_domain::todo::*;
           pub fn find_todo_handler() {}
-    refused: ["crates-modules-module/application/src/queries/deny-0"]
+    refused: ["crates/modules/{module}/application/src/queries/deny-0"]
   - name: a query names a repository inside a macro body
     plant:
       - write: crates/modules/todos/application/src/queries/find_todo/handler.rs
         text: "pub fn find_todo_handler() { let _ = vec![todos_domain::ports::repositories::todo_repository::X]; }\n"
-    refused: ["crates-modules-module/application/src/queries/deny-0"]
+    refused: ["crates/modules/{module}/application/src/queries/deny-0"]
   - name: a query test seeds through the repository fake
     plant:
       - write: crates/modules/todos/application/src/queries/find_todo/handler_integration_test.rs
         text: "use todos_domain::todo::root_ops;\n"
     allowed:
-      - "crates-modules-module/application/src/queries/deny-0"
-      - "crates-modules-module/application/src/queries/deny-1"
-      - "crates-modules-module/application/src/queries/deny-2"
-      - "crates-modules-module/application/src/queries/deny-3"
-      - "crates-modules-module/application/src/queries/deny-4"
+      - "crates/modules/{module}/application/src/queries/deny-0"
+      - "crates/modules/{module}/application/src/queries/deny-1"
+      - "crates/modules/{module}/application/src/queries/deny-2"
+      - "crates/modules/{module}/application/src/queries/deny-3"
+      - "crates/modules/{module}/application/src/queries/deny-4"
   - name: an ACL adapter names the imports crate
     plant:
       - write: crates/modules/todos/infrastructure/src/acl/user/acl_live.rs
@@ -842,7 +843,16 @@ plants:
         text: "// Coverage: the OIDC flow is covered by Playwright and the session repository test.\n"
     allowed:
       - endpoint-integration-test
-      - "crates-modules-module/interface/src/http/login/endpoint.rs/requires"
+      - login-logout-endpoint-unit-token
+  - name: a login endpoint unit token without the coverage header
+    plant:
+      - write: crates/modules/todos/interface/src/http/login/endpoint.rs
+        text: "pub fn login() {}\n"
+      - write: crates/modules/todos/interface/src/http/login/endpoint_test.rs
+        text: |
+          #[test]
+          fn x() {}
+    refused: [login-logout-endpoint-unit-token]
   - name: an endpoint names a client port its module provides as an http dep
     plant:
       - write: crates/modules/todos/interface/src/http/create_todo/endpoint.rs
@@ -919,15 +929,6 @@ plants:
 
   # Where the weaker form in the manifest allows what omni refuses. `weaker` in that list says what
   # would close each: one that is closed fails here, and moves up as `refused`, under omni's name.
-  - name: allowed here - a login endpoint unit token without the coverage header
-    plant:
-      - write: crates/modules/todos/interface/src/http/login/endpoint.rs
-        text: "pub fn login() {}\n"
-      - write: crates/modules/todos/interface/src/http/login/endpoint_test.rs
-        text: |
-          #[test]
-          fn x() {}
-    allowed: ["crates-modules-module/interface/src/http/login/endpoint.rs/requires"]
   - name: allowed here - a repository names a platform-infra Live by its re-exported name
     plant:
       - { append: crates/platform-infra/src/lib.rs, text: "pub mod database;\n" }
@@ -1708,3 +1709,52 @@ plants:
     plant:
       - { append: crates/modules/todos/domain/src/todo/mod.rs, text: "mod zz_probe_test {}\n" }
     allowed: ["test-modules-are-cfg-test"]
+  # What is no source. omni's checker refuses and allows each of these as it is here.
+  - name: "not omni's - a stray text beside the modules"
+    plant:
+      - { write: "crates/modules/notes.md", text: "" }
+    refused: ["crates/modules/layout"]
+  - name: "not omni's - the README of the modules"
+    plant:
+      - { write: "crates/modules/README.md", text: "" }
+    allowed: ["crates/modules/layout"]
+  - name: "not omni's - a stray text in .keep/"
+    plant:
+      - { write: "crates/modules/.keep/notes.md", text: "" }
+    refused: ["crates/modules/.keep/layout"]
+  - name: "not omni's - a stray source in a module"
+    plant:
+      - { write: "crates/modules/todos/stray.rs", text: "" }
+    refused: ["crates/modules/{module}/layout"]
+  - name: "not omni's - a stray text in a module"
+    plant:
+      - { write: "crates/modules/todos/notes.md", text: "" }
+    refused: ["crates/modules/{module}/layout"]
+  - name: "not omni's - a README in another case"
+    plant:
+      - { write: "crates/modules/user/readme.md", text: "" }
+    refused: ["crates/modules/{module}/layout"]
+  - name: "not omni's - a stray folder of no source"
+    plant:
+      - { write: "crates/modules/todos/helpers/notes.md", text: "" }
+    refused: ["crates/modules/{module}/layout"]
+  - name: "not omni's - a stray source in a crate"
+    plant:
+      - { write: "crates/modules/todos/domain/build.rs", text: "" }
+    refused: ["crates/modules/{module}/domain/layout"]
+  - name: "not omni's - a second manifest in a crate"
+    plant:
+      - { write: "crates/modules/todos/domain/extra.toml", text: "" }
+    refused: ["crates/modules/{module}/domain/layout"]
+  - name: "not omni's - a hidden file in a crate"
+    plant:
+      - { write: "crates/modules/todos/domain/.hidden", text: "" }
+    refused: ["crates/modules/{module}/domain/layout"]
+  - name: "not omni's - the README of a crate"
+    plant:
+      - { write: "crates/modules/todos/domain/README.md", text: "" }
+    allowed: ["crates/modules/{module}/domain/layout"]
+  - name: "not omni's - a query beside the source"
+    plant:
+      - { write: "crates/modules/todos/domain/src/todo/find.sql", text: "" }
+    refused: ["crates/modules/{module}/domain/src/{subdomain}/layout"]

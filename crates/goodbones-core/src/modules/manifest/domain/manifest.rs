@@ -13,7 +13,7 @@ use crate::kernel::facts::{
 };
 use crate::kernel::manifest_path::{ManifestLocator, ManifestPath, Segment, render_manifest_path};
 use crate::kernel::paths;
-use crate::kernel::value::{Object, Value, json_quote};
+use crate::kernel::value::{Object, Value, js_number, json_quote};
 use crate::modules::manifest::domain::expand::{Substitution, expand_manifest, origin_of};
 use crate::modules::manifest::domain::filters::FilterTables;
 use crate::modules::manifest::domain::schema::{
@@ -252,6 +252,38 @@ pub struct ExportRestriction {
     pub probe: Option<ExportProbeSpec>,
 }
 
+/// The most lines a file may have, as an entry of its own.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct LinesSpec {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub id: Option<String>,
+    pub message: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub files: Option<Globs>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub except: Option<Globs>,
+    pub max: f64,
+}
+
+/// The highest ceiling: no pack reads a file of 4 GiB, so none has more lines, and a rule that says so
+/// could never report. Every whole number up to it is exact.
+const MOST_LINES: f64 = 4_294_967_295.0;
+
+impl LinesSpec {
+    /// `max`, of which the codec takes whole numbers alone, up to [`MOST_LINES`].
+    pub fn ceiling(&self) -> usize {
+        js_number(self.max).parse().unwrap_or(usize::MAX)
+    }
+}
+
+/// What the text of a file that an entry asks for must hold.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ContentSpec {
+    pub regex: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub flags: Option<String>,
+}
+
 /// What a file owes, as an entry of its own: which files, and the paths each owes.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RequiresEntry {
@@ -263,6 +295,8 @@ pub struct RequiresEntry {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub except: Option<Globs>,
     pub paths: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub content: Option<ContentSpec>,
 }
 
 /// One item of `requires`: a sibling of the node's file, or an entry.
@@ -294,6 +328,8 @@ pub struct ManifestNode {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub surface: Option<Vec<SurfaceSpec>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lines: Option<Vec<LinesSpec>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub requires: Option<Vec<RequiresSpec>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub requires_not: Option<Vec<String>>,
@@ -304,6 +340,14 @@ pub struct ManifestNode {
 impl ManifestNode {
     pub fn is_open(&self) -> bool {
         self.layout.as_deref() == Some("open")
+    }
+
+    /// Whether the folder is closed to every file: it says so, or it says nothing beneath one that
+    /// is.
+    pub fn is_strict(&self, beneath_strict: bool) -> bool {
+        self.layout
+            .as_deref()
+            .map_or(beneath_strict, |one| one == "strict")
     }
 }
 
@@ -453,6 +497,11 @@ it, and every file directly in it; what is beneath inherits it. On a file key: t
 and the folder's rule leaves those out. `off` ends the folder's rule and states none; what another key \
 says of the same file still holds.";
 
+const ABOUT_LAYOUT: &str = "Which files the folder may hold. `closed`, the default: of the source files, \
+only those that a key of `children` names. `strict`: so for every file, whatever its ending, here and in \
+the folders beneath until one states a `layout`. What `.gitignore` names is left out. `open`: any file, \
+except where another key makes the same folder strict.";
+
 const ABOUT_ID: &str = "The rule's name, in place of the one built from its place: what `check` \
 prints, a baseline keeps and an expectation names. It is one line with no `/`, and no space around it. \
 Entries may share one only where they have the same `message`, to the byte, and are then one rule: one \
@@ -488,6 +537,23 @@ and may go through a filter; write a brace that is the regex's own as `\\{`.";
 const ABOUT_PATHS: &str = "What each file owes, from the repository's root. `{dir}` is the file's \
 folder, `{base}` its name without its last ending, and any other `{name}` a capture of `files` or of \
 the tree.";
+
+const ABOUT_LINES: &str = "Ceilings on how many lines a file has. The last line counts whether or not a \
+line end follows it, and an empty file has none.";
+
+const ABOUT_MAX_LINES: &str = "The most lines a file may have, a whole number. With `0` only an empty file \
+passes.";
+
+const ABOUT_CONTENT: &str = "What the text of each file of `paths` must hold. A file that is there and does \
+not hold it is reported itself, by the file that asks for it. One that an empty file has already is \
+refused.";
+
+const ABOUT_CONTENT_REGEX: &str = "Searched for in the whole text, where `^` is its start. The syntax is \
+that of Rust's `regex` crate, whose search never takes more than time linear in the text: it has no \
+look-around and no back-reference.";
+
+const ABOUT_CONTENT_FLAGS: &str = "`i`: in either case. `m`: `^` and `$` are at each line. `s`: `.` is a \
+line end too.";
 
 const ABOUT_PROBE_FROM: &str = "The file `source` is read as, whose scope picks the language. Left \
 out, one in the language of `module`, where its path is in a scope. State it where the scopes are \
@@ -644,6 +710,35 @@ fn denial() -> Schema {
     ])
 }
 
+/// A flag of [`TextRegex`](crate::kernel::text_regex::TextRegex), or some of them.
+const FLAGS: &str = "^[ims]+$";
+
+fn content() -> Schema {
+    Schema::Struct(vec![
+        required("regex", described(ABOUT_CONTENT_REGEX, Schema::String)),
+        optional(
+            "flags",
+            described(
+                ABOUT_CONTENT_FLAGS,
+                Schema::Refine(Box::new(Schema::String), Refinement::Pattern(FLAGS)),
+            ),
+        ),
+    ])
+}
+
+fn lines() -> Schema {
+    let whole = Schema::Refine(Box::new(Schema::Finite), Refinement::Whole);
+    let count = Schema::Refine(Box::new(whole), Refinement::GreaterThanOrEqualTo(0.0));
+    let count = Schema::Refine(Box::new(count), Refinement::LessThanOrEqualTo(MOST_LINES));
+    Schema::Struct(vec![
+        id_field(),
+        required("message", Schema::String),
+        optional("files", described(ABOUT_FILES, globs())),
+        optional("except", described(ABOUT_EXCEPT, globs())),
+        required("max", described(ABOUT_MAX_LINES, count)),
+    ])
+}
+
 fn requires() -> Schema {
     Schema::Union(vec![
         Schema::String,
@@ -653,12 +748,18 @@ fn requires() -> Schema {
             optional("files", described(ABOUT_FILES, globs())),
             optional("except", described(ABOUT_EXCEPT, globs())),
             required("paths", described(ABOUT_PATHS, strings())),
+            optional("content", described(ABOUT_CONTENT, content())),
         ]),
     ])
 }
 
 /// The name the tree node's definition is published under.
 pub const MANIFEST_NODE: &str = "ManifestNode";
+
+fn layout() -> Schema {
+    let layouts = Schema::Literals(&["open", "closed", "strict"]);
+    described(ABOUT_LAYOUT, layouts)
+}
 
 /// One node of the tree, as the core decodes it: a family's `node_fields` are beside these.
 pub fn node_schema() -> Schema {
@@ -763,12 +864,13 @@ pub fn node_schema() -> Schema {
     Schema::Struct(vec![
         optional("message", Schema::String),
         optional("partial", Schema::Boolean),
-        optional("layout", Schema::Literals(&["open"])),
+        optional("layout", layout()),
         optional("name", described(ABOUT_NAME, naming)),
         optional("imports", imports),
         optional("importedBy", imported_by),
         optional("members", array(members)),
         optional("surface", array(surface)),
+        optional("lines", described(ABOUT_LINES, array(lines()))),
         optional("requires", described(ABOUT_REQUIRES, array(requires()))),
         optional("requiresNot", strings()),
         optional(

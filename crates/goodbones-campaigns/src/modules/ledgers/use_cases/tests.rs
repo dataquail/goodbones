@@ -143,6 +143,7 @@ fn over<T>(
         },
         &Readers {
             text_of: &|_| Rc::from(""),
+            as_is_of: &|_| Rc::from(""),
             facts_of: &|file| Rc::new(policy.extractor().facts_of(file, "")),
             is_unparsed: &|_| false,
             is_unsure: &|_| false,

@@ -485,8 +485,8 @@ impl<'a> LoadedPolicy<'a> {
         }
     }
 
-    /// The source files that a node's own `imports`, `members` or `surface` selects and no pack
-    /// reads (ADR 7), by folder and node. One that `unparsed` names is left to it.
+    /// The source files that a node's own `imports`, `members`, `surface` or `lines` selects and
+    /// no pack reads (ADR 7), by folder and node. One that `unparsed` names is left to it.
     pub fn unread_among<'f>(
         &self,
         files: impl IntoIterator<Item = &'f String>,
@@ -503,7 +503,7 @@ impl<'a> LoadedPolicy<'a> {
             }
         });
         let rules = self.per_file_rules();
-        let mut found = unread_folders_of(rules, unread);
+        let mut found = unread_folders_of(rules, unread, |file| self.is_judged(file));
         if !found.is_empty() {
             let packs = &self.languages;
             settle(&mut found, &stating_nodes_of(&self.config), |ending| {
@@ -530,12 +530,15 @@ impl<'a> LoadedPolicy<'a> {
     /// The walked files of a loaded language's extensions (`collectFindings`'s `known` filter): a
     /// root naming another file is walked, and counted by the reports, but evaluated by no family.
     pub fn evaluated(&self, walked: &[String]) -> Vec<String> {
-        let is_known = |file: &&String| {
-            let extension = extname(file);
-            let mut languages = self.languages.iter();
-            languages.any(|language| language.extensions().contains(&extension))
-        };
-        walked.iter().filter(is_known).cloned().collect()
+        let judged = walked.iter().filter(|file| self.is_judged(file));
+        judged.cloned().collect()
+    }
+
+    /// Whether the rules that need no pack judge a file: one of an ending that some pack here has.
+    pub fn is_judged(&self, file: &str) -> bool {
+        let extension = extname(file);
+        let mut languages = self.languages.iter();
+        languages.any(|language| language.extensions().contains(&extension))
     }
 
     /// Every file that was to be read and could not be parsed, sorted and once each: of `files`,

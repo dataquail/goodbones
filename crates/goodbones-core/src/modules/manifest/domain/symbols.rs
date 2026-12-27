@@ -8,7 +8,7 @@ use crate::modules::manifest::domain::glob::{
 };
 use crate::modules::manifest::domain::manifest::Globs;
 use crate::modules::manifest::domain::probe::class_takes;
-use crate::modules::manifest::domain::probe_names::ProbeValues;
+use crate::modules::manifest::domain::probe_names::{ProbeValues, Wanted};
 
 /// A character of a segment, and one of a segment that is no glob import.
 const ANY: &str = "(?:(?!::).)";
@@ -217,7 +217,10 @@ pub fn symbol_selected(pattern: &str, at_probe: &ProbeValues<'_>) -> Result<Stri
         out.push(match part {
             Part::Any => "zzprobe".to_owned(),
             Part::Glob => GLOB_IMPORT.to_owned(),
-            Part::Name(name) => at_probe.name_for(Some(&Globs::One(name.to_owned())), "zzprobe")?,
+            Part::Name(name) => {
+                let name = Globs::One(name.to_owned());
+                at_probe.name_for(Wanted::all(Some(&name)), "zzprobe")?
+            }
         });
     }
     Ok(out.join("::"))

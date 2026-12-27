@@ -6,7 +6,7 @@ use std::cell::RefCell;
 use crate::kernel::paths::normalize;
 use crate::kernel::text_regex::{TextRegex, TextRegexError};
 use crate::modules::manifest::domain::entry_files::{
-    EntryNode, Selected, compiled, path_among, patterns, stray_brace,
+    Doubt, EntryNode, Selected, compiled, path_among, patterns, stray_brace, unshown,
 };
 use crate::modules::manifest::domain::filters::{Filters, apply};
 use crate::modules::manifest::domain::glob::{
@@ -17,7 +17,9 @@ use crate::modules::manifest::domain::manifest::{
     ContentSpec, Globs, ManifestNode, RequiresEntry, RequiresSpec,
 };
 use crate::modules::manifest::domain::pattern::Captures;
-use crate::modules::manifest::domain::rules::{PathProbe, PatternList, StructureParity, named};
+use crate::modules::manifest::domain::rules::{
+    PathProbe, PatternList, StructureParity, Unshown, named,
+};
 
 /// The file's name without its last ending, in a template.
 pub const BASE: &str = "base";
@@ -85,6 +87,7 @@ pub struct RequiringNode<'n> {
 pub struct LoweredRequires {
     pub parity: Vec<StructureParity>,
     pub refusals: Vec<String>,
+    pub unshown: Vec<Unshown>,
 }
 
 pub fn lower_requires(
@@ -121,7 +124,10 @@ pub fn lower_requires(
         };
         let place = format!("{}/requires-{index}", at.name);
         match at.lower_entry(entry, &place)? {
-            Ok(rule) => out.parity.push(rule),
+            Ok((rule, doubts)) => {
+                out.parity.push(rule);
+                out.unshown.extend(unshown("requires", &place, doubts));
+            }
             Err(refusal) => out
                 .refusals
                 .push(format!("requires rule \"{place}\" {refusal}")),
@@ -217,7 +223,7 @@ impl RequiringNode<'_> {
         &self,
         entry: &RequiresEntry,
         place: &str,
-    ) -> Result<Result<StructureParity, String>, GlobError> {
+    ) -> Result<Result<(StructureParity, Vec<Doubt>), String>, GlobError> {
         let globs = entry.files.as_ref().map_or_default(Globs::list);
         if let Some(refusal) = globs.iter().find_map(|one| placeholder_declared(one)) {
             return Ok(Err(refusal));
@@ -258,12 +264,9 @@ impl RequiringNode<'_> {
             return Ok(Err(refusal));
         }
         let asks_what = entry.content.is_some();
-        let probe = match self.probe_of_entry(&selected, &paths, &file_not, asks_what)? {
-            Ok(probe) => probe,
-            Err(refusal) => return Ok(Err(refusal)),
-        };
+        let (probe, doubts) = self.probe_of_entry(&selected, &paths, &file_not, asks_what)?;
         let (name, place) = named(entry.id.as_ref(), place.to_owned());
-        Ok(Ok(StructureParity {
+        let rule = StructureParity {
             name,
             place,
             message: entry.message.clone(),
@@ -278,7 +281,8 @@ impl RequiringNode<'_> {
                 Vec::new()
             },
             from_root: true,
-        }))
+        };
+        Ok(Ok((rule, doubts)))
     }
 
     /// Templates with their filters as a lowered rule holds them, or what is wrong with one.
@@ -290,14 +294,15 @@ impl RequiringNode<'_> {
         lowered.collect()
     }
 
-    /// A file that the entry reports, once every glob of it is shown to select one, or why none is.
+    /// A file that the entry reports, and what is not shown: that a glob of it selects one, or that any
+    /// is reported.
     fn probe_of_entry(
         &self,
         selected: &Selected,
         paths: &[String],
         file_not: &[String],
         asks_what: bool,
-    ) -> Result<Result<String, String>, GlobError> {
+    ) -> Result<(String, Vec<Doubt>), GlobError> {
         let selecting = selected
             .sources
             .iter()
@@ -332,17 +337,22 @@ impl RequiringNode<'_> {
                 .any(|one| asks_what || normalize(&fill_filtered(one, &value)) != file)
         };
         let mut probe = None;
-        for (glob, own) in selected.globs.iter().zip(&selecting) {
+        let mut doubts = Vec::new();
+        for (at, (glob, own)) in selected.globs.iter().zip(&selecting).enumerate() {
             let globs = self.files.probing(glob.as_deref());
             let is_about = |file: &str| own.test(file) && is_left_in(file);
             if path_among(&globs, &is_about)?.is_none() {
-                return Ok(Err(unproved(glob.as_deref(), false)));
-            }
-            if probe.is_none() {
+                doubts.push((Some(at), unproved(glob.as_deref(), false)));
+            } else if probe.is_none() {
                 probe = path_among(&globs, &|file| is_about(file) && owes(file))?;
             }
         }
-        Ok(probe.ok_or_else(|| unproved(None, true)))
+        let Some(probe) = probe else {
+            let why = doubts.first().map(|(_, why)| why.clone());
+            doubts.push((None, why.unwrap_or_else(|| unproved(None, true))));
+            return Ok((self.files.probe.to_owned(), doubts));
+        };
+        Ok((probe, doubts))
     }
 
     fn paths_refused(&self, paths: &[String], selected: &Selected) -> Option<String> {

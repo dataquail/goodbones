@@ -1,7 +1,7 @@
 //! Every campaign over the files it sees (`evaluate-campaigns.use-case.ts`).
 
 use std::cell::RefCell;
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::rc::Rc;
 
 use goodbones_core::kernel::violation::Violation;
@@ -14,7 +14,8 @@ use crate::modules::detectors::domain::compile::{CompiledMeasure, CompiledPerime
 use crate::modules::detectors::domain::evaluate::{needs_syntax, number_from_output};
 use crate::modules::ledgers::domain::sector_record::root::SectorRecord;
 use crate::modules::ledgers::domain::services::campaign_evaluation::{
-    AskProjects, EndStates, Readers, SeenFiles, end_state_violations, family_of, files_for,
+    AskProjects, EndStateOf, EndStates, Readers, SeenFiles, end_state_violations, family_of,
+    files_for,
 };
 use crate::modules::ledgers::domain::services::campaign_report::missed_of;
 use crate::modules::manifest::domain::rules::PhaseRule;
@@ -99,6 +100,10 @@ pub fn evaluate_campaigns_use_case<'r>(
         // other families' asks.
         let required = RefCell::new(BTreeMap::new());
         let end_states: RefCell<EndStates> = RefCell::new(HashMap::new());
+        let of = EndStateOf {
+            campaign: &rule.id,
+            shown: RefCell::new(HashSet::new()),
+        };
         let end_state_of = |index: &SectorIndex,
                             sector: &Sector,
                             phase: &PhaseRule,
@@ -110,7 +115,7 @@ pub fn evaluate_campaigns_use_case<'r>(
                 found
             } else {
                 let found = Rc::new(end_state_violations(
-                    policy, readers, &texts, index, &rule.id, sector, phase,
+                    policy, readers, &texts, index, &of, sector, phase,
                 )?);
                 end_states.borrow_mut().insert(key, Rc::clone(&found));
                 found

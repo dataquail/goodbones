@@ -12,6 +12,9 @@ fn unlisted(names: &Names, list: &str, site: Said<'_>) -> Option<String> {
     match names {
         Names::Missing => Some(format!("there is no {list} to list it")),
         Names::Unparsed => Some(format!("{list} does not parse, so it lists nothing")),
+        Names::Read { .. } if site.is_nameless() => {
+            Some(format!("{list} cannot list a type without a name"))
+        }
         Names::Read { listed, in_tests } => {
             let is_listed =
                 listed.contains(site.name) || (site.test && in_tests.contains(site.name));

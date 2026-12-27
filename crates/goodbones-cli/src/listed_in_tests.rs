@@ -417,3 +417,152 @@ fn a_phase_is_hashed_by_the_whole_of_a_listing() {
         assert_ne!(hash(&other), first, "{to}");
     }
 }
+
+/// A probe's captures are made up, and no scope need take in what they name.
+#[test]
+fn a_list_by_a_capture_is_not_judged_by_the_folder_a_probe_makes_up() {
+    let over = |rest: &str| {
+        format!(
+            "resolve: {{ scopes: [{{ files: \"^crates/(todos|users)/\", language: rust }}], unresolved: off }}\n\
+             tree: {{ \"crates/{{module}}/\": {{ layout: open, members: [{{ id: listed, message: m, subject: implementations, in: Message, listedIn: {{ {rest} }} }}] }} }}\n"
+        )
+    };
+    let files = [
+        ("crates/todos/src/a.rs", IMPL),
+        ("crates/todos/src/mod.rs", ""),
+        ("crates/todos/Cargo.toml", PACKAGE),
+    ];
+    let checked = |rest: &str| said(repository(&over(rest), &files).path(), &["check", "crates"]);
+    let (_, text) = checked("file: \"crates/{module}/src/mod.rs\", subject: macroNames");
+    assert!(
+        text.contains("crates/todos/src/mod.rs does not list it"),
+        "{text}"
+    );
+    for (rest, why) in [
+        // No path that the capture makes is read.
+        (
+            "file: \"crates/{module}/list.toml\", subject: macroNames",
+            "no pack reads that file",
+        ),
+        // Known of the file that is judged alone.
+        (
+            "file: \"lists/{module}.rs\", subject: macroNames",
+            "listedIn.file \"lists/todos.rs\"",
+        ),
+        // One path, whatever is judged.
+        (
+            "file: lists/a.rs, subject: macroNames",
+            "listedIn.file \"lists/a.rs\"",
+        ),
+    ] {
+        let (code, text) = checked(rest);
+        assert!(code == 1 && text.contains(why), "{rest}: {text}");
+    }
+}
+
+/// What has no name is told from nothing else, so a `_` in the list is not it.
+#[test]
+fn a_type_without_a_name_is_in_no_list() {
+    let macros = listing("src/{side}/mod.rs");
+    let types = entry("listedIn: { file: \"src/{side}/mod.rs\", subject: implementations }");
+    for (members, list) in [
+        (&macros, "my_group! { a: Vec<_>, _ }\n"),
+        (&types, "impl Other for (u8,) {}\n"),
+    ] {
+        for name in ["(A,)", "dyn B"] {
+            let text = format!("impl Message for {name} {{}}\n");
+            let dir = repository(
+                &policy(members),
+                &[("src/s/a.rs", &text), ("src/s/mod.rs", list)],
+            );
+            let found = found(dir.path(), "src/s/a.rs");
+            assert_eq!(found.len(), 1, "{name} {list}");
+            assert!(
+                found[0].1.contains("cannot list a type without a name"),
+                "{found:?}"
+            );
+        }
+    }
+}
+
+/// The folder of a sector is a path: what is a glob elsewhere is a character of it.
+#[test]
+fn a_list_in_a_sector_is_found_whatever_its_folder_is_called() {
+    let manifest = campaign("~/mod.rs");
+    for folder in ["[slug]", "(grp)", "a+b", "$id", "a|b"] {
+        let at = |file: &str| format!("src/{folder}/{file}");
+        let dir = repository(&manifest, &[(&at("a.rs"), IMPL), (&at("mod.rs"), LISTED)]);
+        let root = dir.path();
+        assert_eq!(said(root, &["objectives", "clear", "src"]).0, 0, "{folder}");
+        let ledgers = written(&root.join(".architecture-campaigns"));
+        assert!(!ledgers.contains("a.rs#A"), "{folder}: {ledgers}");
+    }
+    for (folder, why) in [
+        ("a*b", "which is a pattern"),
+        ("a?b", "which is a pattern"),
+        ("{a}", "has a brace"),
+    ] {
+        let dir = repository(&manifest, &[(&format!("src/{folder}/a.rs"), IMPL)]);
+        let (code, text) = said(dir.path(), &["objectives", "clear", "src"]);
+        assert!(code == 1 && text.contains(why), "{folder}: {text}");
+    }
+}
+
+#[test]
+fn a_list_that_is_renamed_touches_the_sector() {
+    let dir = repository(
+        &campaign("lists/s.rs"),
+        &[("src/s/a.rs", IMPL), ("lists/s.rs", LISTED)],
+    );
+    let root = dir.path();
+    assert_eq!(said(root, &["objectives", "clear", "src"]).0, 0);
+    git_in(root, &["init", "-q", "-b", "main"]);
+    git_in(root, &["add", "-A"]);
+    git_in(root, &["commit", "-qm", "x"]);
+    git_in(root, &["checkout", "-q", "-b", "other"]);
+    git_in(root, &["mv", "lists/s.rs", "lists/t.rs"]);
+    let moved = |argv: &[&str]| {
+        let (code, text) = said(root, argv);
+        assert!(
+            code != 0 && text.contains("end-state-members 1"),
+            "{argv:?}: {text}"
+        );
+    };
+    moved(&["campaigns", "status", "src", "--changed"]);
+    git_in(root, &["commit", "-qm", "y"]);
+    moved(&["campaigns", "status", "src", "--changed", "--base", "main"]);
+}
+
+/// Both are outside the roots, and the verdict turns on them.
+#[test]
+fn a_planted_file_that_a_rule_reads_is_not_said_to_be_asked_about_by_none() {
+    let manifest = "resolve: { scopes: [{ files: \"\", language: rust }], unresolved: off }\n\
+        tree: { src/: { layout: open, members: [{ id: listed, message: m, subject: implementations, in: Message, listedIn: { file: lists/s.rs, subject: macroNames } }],\
+        requires: [{ id: owed, message: m, files: a.rs, paths: [docs/why.rs] }] } }\n";
+    let dir = repository(manifest, &[]);
+    let plant = |files: &[(&str, &str)]| {
+        let plant: Vec<_> = files
+            .iter()
+            .map(|(file, text)| serde_json::json!({ "write": file, "text": text }))
+            .collect();
+        let entry = serde_json::json!({ "roots": ["src"], "plants": [{ "name": "n", "plant": plant, "allowed": ["listed", "owed"] }] });
+        write(dir.path(), "architecture.test.yaml", &entry.to_string());
+        said(dir.path(), &["test"])
+    };
+    let read = [
+        ("src/a.rs", IMPL),
+        ("lists/s.rs", LISTED),
+        ("docs/why.rs", ""),
+    ];
+    let (code, text) = plant(&read);
+    assert!(
+        code == 0 && !text.contains("asked about by no rule"),
+        "{text}"
+    );
+    let (_, text) = plant(&[&read[..], &[("docs/other.rs", "")]].concat());
+    assert!(
+        text.contains("docs/other.rs is asked about by no rule"),
+        "{text}"
+    );
+    assert!(!text.contains("lists/s.rs is asked"), "{text}");
+}

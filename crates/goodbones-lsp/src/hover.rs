@@ -36,9 +36,33 @@ fn section(out: &mut String, title: &str, rules: &[Named]) {
 
 fn strictness(out: &mut String, one: &Strictness) {
     let (rule, what) = match one {
-        Strictness::Admitted(rule) => (rule, "a key names it"),
-        Strictness::Refused(rule) => (rule, "no key names it"),
-        Strictness::Stray(rule) => (rule, "no key names its folder"),
+        Strictness::Admitted(rule) => (rule, "a key names it".to_owned()),
+        Strictness::Refused(rule) => (rule, "no key names it".to_owned()),
+        Strictness::Stray(rule) => (rule, "no key names its folder".to_owned()),
+        Strictness::Unentered {
+            folder,
+            rule,
+            allowed: true,
+        } => (
+            rule,
+            format!("no walk enters `{folder}`, which a key allows"),
+        ),
+        Strictness::Unentered {
+            folder,
+            rule,
+            allowed: false,
+        } => (
+            rule,
+            format!("no walk enters `{folder}`, which is one finding if git keeps a file in it"),
+        ),
+        Strictness::Unreached { folder, rule } => (
+            rule,
+            format!("no walk enters `{folder}`, so it is judged only where a root leads into that"),
+        ),
+        Strictness::Ignored(rule) => (
+            rule,
+            "a `.gitignore` names it, and the walk for source does not take it in, so it is not judged".to_owned(),
+        ),
         Strictness::TakenOut { strict, key } => {
             let _ = writeln!(
                 out,
@@ -49,7 +73,7 @@ fn strictness(out: &mut String, one: &Strictness) {
     };
     let _ = writeln!(
         out,
-        "\nJudged whatever its ending, unless a `.gitignore` names it: {what}, by `{}`: {}",
+        "\nIn a strict folder, `{}`: {what}. {}",
         rule.name,
         first_sentence(&rule.message)
     );
@@ -194,7 +218,12 @@ fn cargo_markdown(out: &mut String, explanation: &ManifestExplanation) {
 
 /// What governs a file, every family's word.
 fn governs(workspace: &Workspace<'_>, policy: &LoadedPolicy<'_>, file: &str) -> String {
-    let mut out = explanation_markdown(&explain_file_use_case(policy, workspace.walked(), file));
+    let mut out = explanation_markdown(&explain_file_use_case(
+        policy,
+        workspace.walked(),
+        &workspace.whereabouts(file),
+        file,
+    ));
     let cargo = cargo_of(policy).and_then(|cargo| explain_manifest_use_case(cargo, file));
     if let Some(cargo) = cargo {
         cargo_markdown(&mut out, &cargo);

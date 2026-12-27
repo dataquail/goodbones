@@ -142,6 +142,7 @@ describe("a cfg entry that could never report", () => {
     [{ kinds: ["function"], match: "unix" }, "`cfg` has the kinds predicate, macro"],
     [{ in: "S", match: "unix" }, "states `in`"],
     [{ match: "target-os" }, "Write `target_os`."],
+    [{ match: "**/unix" }, "Write `unix`."],
     [{ match: "[!0-9]x" }, "write `[^0-9]x`."],
     [{ match: ["*"], allow: ["r#unix"] }, "Write `unix`."],
   ])("is refused: %j", (entry, why) => {

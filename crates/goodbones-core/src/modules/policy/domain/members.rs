@@ -40,6 +40,9 @@ pub struct CompiledMemberRule {
     pub probe: MemberProbe,
 }
 
+/// What a type without a name goes by.
+const NAMELESS: &str = "_";
+
 /// Which file lists the names of a rule, and which of its names are the list.
 #[derive(Debug, Clone)]
 pub struct CompiledListing {
@@ -56,9 +59,20 @@ impl CompiledListing {
         normalize(&fill_filtered(&self.file, &value))
     }
 
-    /// Whether a site of that file is of the list.
+    /// Whether which file it is depends on the one that is judged.
+    pub fn is_by_a_capture(&self) -> bool {
+        !self.captures.is_empty()
+    }
+
+    /// Whether the ending of the file does.
+    pub fn ends_in_a_capture(&self) -> bool {
+        self.file.ends_with('}')
+    }
+
+    /// Whether a site of that file is of the list. A type without a name is none.
     pub fn takes(&self, held: &[Option<String>], site: Said<'_>) -> bool {
         self.subject == site.subject
+            && !site.is_nameless()
             && (self.in_.is_empty()
                 || site
                     .in_
@@ -121,6 +135,14 @@ pub struct Said<'f> {
     pub declares: Option<DeclarationKind>,
     pub kind: Option<SiteKind>,
     pub test: bool,
+}
+
+impl Said<'_> {
+    /// Whether it is a type that has no name, as a tuple. The `_` it goes by tells it from no other,
+    /// so no list has it.
+    pub fn is_nameless(&self) -> bool {
+        self.subject == MemberSubject::Implementations && self.name == NAMELESS
+    }
 }
 
 impl<'f> From<&'f MemberSite> for Said<'f> {
@@ -226,7 +248,8 @@ pub fn member_rules_failing_their_probe<'r>(
             let reports = |site: Said<'_>, all: &[Said<'_>]| {
                 let is_listed = listing.is_some_and(|list| {
                     let mut all = all.iter();
-                    all.any(|one| list.takes(&captures, *one) && one.name == site.name)
+                    !site.is_nameless()
+                        && all.any(|one| list.takes(&captures, *one) && one.name == site.name)
                 });
                 reports_site(rule, &captures, site) && !is_listed
             };

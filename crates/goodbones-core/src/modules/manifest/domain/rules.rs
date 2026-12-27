@@ -43,6 +43,9 @@ pub enum ImportProbeTarget {
 pub struct ImportProbe {
     pub from: String,
     pub to: ImportProbeTarget,
+    /// What the import pulls, by its whole path, for a rule that judges names.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub symbol: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -84,6 +87,27 @@ pub struct ImportRule {
     pub to: Option<PatternList>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub to_not: Option<PatternList>,
+    /// The one package the rule is about, in the place of `to`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub external: Option<String>,
+    /// The one builtin the rule is about, in the place of `to`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub builtin: Option<String>,
+    /// Refuses the names that one matches, and no other.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub symbols: Option<PatternList>,
+    /// For `symbols`: the glob imports that may bring in a name it refuses.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub symbol_globs: Vec<BringingGlobs>,
+    /// Refuses every name but those that one matches.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub symbols_not: Option<PatternList>,
+    /// Either of the two as the author wrote it.
+    #[serde(skip)]
+    pub symbols_written: Vec<String>,
+    /// A file of each glob of the entry's `files`, where it states some.
+    #[serde(skip)]
+    pub importers: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub externals: Option<Vec<String>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -91,6 +115,14 @@ pub struct ImportRule {
     /// Restricts the rule to one kind of target. Lowering never writes it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub dependency_kind: Option<DependencyKind>,
+}
+
+/// The glob imports that may bring in a name one pattern of `symbols` refuses.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BringingGlobs {
+    /// The pattern as the author wrote it.
+    pub symbol: String,
+    pub globs: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

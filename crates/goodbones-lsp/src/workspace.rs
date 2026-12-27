@@ -30,10 +30,11 @@ use goodbones_cargo::{CargoExtension, cargo_of, evaluate_manifests_use_case};
 use goodbones_core::infrastructure::walk::list_workspace_projects;
 use goodbones_core::infrastructure::{
     FileSystemLive, is_never_walked, list_readable_entries, list_readable_source_files,
-    list_readable_unreached_files, standing_of, walks_source_file, walks_unreached_file,
+    list_readable_unreached_files, standing_of, still_holds, walks_source_file,
+    walks_unreached_file,
 };
 use goodbones_core::kernel::errors::LoadError;
-use goodbones_core::kernel::facts::{Binding, BindingKind, SourceFacts};
+use goodbones_core::kernel::facts::{Binding, BindingKind, Pulled, SourceFacts};
 use goodbones_core::kernel::js_text::decode_text;
 use goodbones_core::kernel::manifest_path::{ManifestLocator, Segment};
 use goodbones_core::kernel::paths;
@@ -44,12 +45,17 @@ use goodbones_core::modules::baseline::infrastructure::baseline_repository_live:
 use goodbones_core::modules::manifest::domain::file_names::MANIFEST_FILENAMES;
 use goodbones_core::modules::policy::domain::check::{CampaignsInput, CheckOutcome, ReportInput};
 use goodbones_core::modules::policy::domain::edges::UnresolvedEdge;
+use goodbones_core::modules::policy::domain::evaluate::imports::{
+    SelectedImportRule, evaluate_resolved_edge,
+};
 use goodbones_core::modules::policy::domain::exports::covers;
 use goodbones_core::modules::policy::domain::findings::Findings;
+use goodbones_core::modules::policy::domain::imports::rules_selecting;
 use goodbones_core::modules::policy::domain::members::{
     Said, member_rules_selecting, reports_site,
 };
 use goodbones_core::modules::policy::domain::report::{ReportedViolation, manifest_identity};
+use goodbones_core::modules::policy::domain::structure::CompiledStructure;
 use goodbones_core::modules::policy::domain::surface::{
     TopLevel, reports, surface_rules_selecting,
 };
@@ -62,6 +68,7 @@ use goodbones_core::modules::policy::use_cases::evaluate_entries::evaluate_entri
 use goodbones_core::modules::policy::use_cases::evaluate_tree::{
     FactsSource, evaluate_tree_through,
 };
+use goodbones_core::modules::policy::use_cases::explain_file::Whereabouts;
 use goodbones_core::modules::policy::use_cases::load_policy_file::{
     load_policy_file_use_case, manifest_path_of,
 };
@@ -322,6 +329,8 @@ pub(crate) struct Workspace<'a> {
     unreached: Vec<String>,
     /// What the strict folders judge, a file of any ending.
     held: Vec<Entry>,
+    /// The folders that walk listed, whose `.gitignore` it asked.
+    entered: HashSet<String>,
     /// What the last walk could not read.
     walk_errors: Vec<WalkError>,
     /// The name, less what follows its first dot, every import in the tree ends in.
@@ -384,6 +393,7 @@ impl<'a> Workspace<'a> {
             seen: Vec::new(),
             unreached: Vec::new(),
             held: Vec::new(),
+            entered: HashSet::new(),
             walk_errors: Vec::new(),
             mentioned: HashSet::new(),
             beyond: HashSet::new(),
@@ -471,11 +481,12 @@ impl<'a> Workspace<'a> {
     /// diagnostic: it holds walked files, a file owes it, it is in the way of what the walk could not read, or an
     /// import could resolve to it.
     pub(crate) fn matters(&self, relative: &str, created: bool) -> bool {
-        if relative
-            .split('/')
-            .any(|one| one == "node_modules" || one == ".git")
-        {
+        let is_in = |name: &str| relative.split('/').any(|one| one == name);
+        if is_in(".git") {
             return false;
+        }
+        if is_in("node_modules") {
+            return self.moves_a_store(relative, created);
         }
         let absolute = self.absolute(relative);
         if self.is_unreached(relative)
@@ -912,7 +923,7 @@ impl<'a> Workspace<'a> {
                 self.walk(
                     &policy.languages,
                     policy.walked_for_unread(),
-                    &policy.structure.strict_folders(),
+                    &policy.structure,
                     campaigns.as_ref(),
                 );
                 // `check` fails on the first of these; the rest of the tree is evaluated here.
@@ -1008,13 +1019,13 @@ impl<'a> Workspace<'a> {
 
     /// The source files under the roots, of the languages the policy's scopes reach, as `check`
     /// walks them, less what cannot be read; and those a campaign's scope widens the walk to.
-    /// The files of the packs in `unreached` are kept beside them, and what the folders below `strict`
-    /// hold.
+    /// The files of the packs in `unreached` are kept beside them, and what the strict folders of
+    /// `structure` hold.
     fn walk(
         &mut self,
         languages: &[&dyn Language],
         unreached: &[&dyn Language],
-        strict: &[String],
+        structure: &CompiledStructure,
         campaigns: Option<&Split>,
     ) {
         let root = Path::new(&self.repo_root);
@@ -1036,8 +1047,11 @@ impl<'a> Workspace<'a> {
         };
         self.files = walked.files;
         self.walk_errors = walked.errors;
-        let held = list_readable_entries(root, &self.settings.roots, strict);
+        let strict = structure.strict_folders();
+        let is_refused = |folder: &str| structure.refuses_unentered(folder);
+        let held = list_readable_entries(root, &self.settings.roots, &strict, &is_refused);
         self.held = held.entries.found;
+        self.entered = held.entries.folders.into_iter().collect();
         for error in held.errors {
             if !self.walk_errors.contains(&error) {
                 self.walk_errors.push(error);
@@ -1065,16 +1079,47 @@ impl<'a> Workspace<'a> {
 
     /// Whether a file, or a folder that held some, is what a strict folder judges.
     fn is_held(&self, relative: &str) -> bool {
+        let Some(policy) = self.policy() else {
+            return false;
+        };
+        let mut held = self.held.iter();
+        held.any(|one| is_or_holds(relative, &one.path))
+            || match self.whereabouts(relative).standing {
+                Standing::Entry(one) => {
+                    !one.unentered || policy.structure.refuses_unentered(&one.path)
+                }
+                Standing::Ignored | Standing::Outside => false,
+            }
+    }
+
+    /// Whether a change in a package store makes it a finding of a strict folder, or ends it as one.
+    /// What else is done in one that is known moves nothing.
+    fn moves_a_store(&self, relative: &str, created: bool) -> bool {
+        let is_in = |one: &&Entry| one.unentered && is_or_holds(&one.path, relative);
+        match self.held.iter().find(is_in) {
+            Some(known) => {
+                let root = Path::new(&self.repo_root);
+                !created && !still_holds(root, &self.settings.roots, &known.path)
+            }
+            None => created && self.is_held(relative),
+        }
+    }
+
+    /// What `check` makes of a file.
+    pub(crate) fn whereabouts(&self, relative: &str) -> Whereabouts {
         let strict = self
             .policy()
             .map_or_default(|policy| policy.structure.strict_folders());
         let root = Path::new(&self.repo_root);
-        let mut held = self.held.iter();
-        held.any(|one| is_or_holds(relative, &one.path))
-            || matches!(
-                standing_of(root, &self.settings.roots, &strict, relative),
-                Standing::Entry(_)
-            )
+        Whereabouts {
+            standing: standing_of(root, &self.settings.roots, &strict, relative),
+            is_source: self.files.iter().any(|one| one == relative),
+        }
+    }
+
+    /// Whether the walk for strict folders asked the `.gitignore` at a path, or would have.
+    pub(crate) fn asked_what_it_leaves_out(&self, relative: &str) -> bool {
+        self.entered.contains(&paths::dirname(relative))
     }
 
     /// Whether the walk enters the folder a repo-relative file is in, or a root is below that one.
@@ -1738,13 +1783,15 @@ impl<'a> Workspace<'a> {
         };
         let key = (file.to_owned(), which);
         let last = self.read_beyond.borrow().get(&key).cloned();
+        let is_typed = which == Beyond::Typed && self.open.contains_key(file);
+        // Facts that were kept are those of a document that is open, and go as it is closed.
         if let Some(last) = &last
             && *last.as_is.as_ref().unwrap_or(&last.text) == text
+            && (is_typed || last.as_is.is_none())
         {
             return last.clone();
         }
         let read = policy.extractor().read(file, &text);
-        let is_typed = which == Beyond::Typed && self.open.contains_key(file);
         let kept = if read.unparsed && is_typed {
             let last = last.filter(|one| !one.unparsed);
             last.or_else(|| Some(self.beyond_the_walk(file, Beyond::Saved)))
@@ -2355,12 +2402,12 @@ impl Placer<'_, '_> {
         let shown = |at: usize| at == nth || self.policy.ids.contains(rule);
         let spots: Vec<Spot> = match violation.kind {
             ViolationKind::Import => self
-                .specifiers_to(subject)
-                .iter()
+                .import_spans(rule, subject)
+                .into_iter()
                 .enumerate()
                 .filter(|(at, _)| shown(*at))
-                .flat_map(|(_, specifier)| self.naming(specifier))
-                .map(|edge| (self.range(edge.span), None))
+                .flat_map(|(_, spans)| spans)
+                .map(|span| (self.range(span), None))
                 .collect(),
             ViolationKind::Export => self.export(violation, subject, nth),
             ViolationKind::Member => {
@@ -2448,6 +2495,53 @@ impl Placer<'_, '_> {
         let units = self.lines.line_text(max).encode_utf16().count();
         let end = Position::new(start.line, u32::try_from(units).unwrap_or(u32::MAX));
         Some((Range::new(start, end), None))
+    }
+
+    /// Where each specifier makes an `imports` violation, in the order first written: at the
+    /// statement, or at the name where the rule judges names.
+    fn import_spans(&self, rule: &str, subject: &str) -> Vec<Vec<Span>> {
+        let mut selected = rules_selecting(&self.policy.import_rules, self.file);
+        selected.retain(|(one, _)| one.name == rule);
+        let mut seen: HashSet<&str> = HashSet::new();
+        let edges = self.sites.edges.iter();
+        let specifiers = edges
+            .map(|edge| edge.specifier.as_str())
+            .filter(|specifier| seen.insert(specifier));
+        let of = |specifier: &str| {
+            let Ok(target) = self.policy.resolver.resolve(self.file, specifier) else {
+                return Vec::new();
+            };
+            let is_it = |bindings: &[Binding]| {
+                let pulled = Pulled {
+                    bindings,
+                    times: 1,
+                    bare: usize::from(bindings.is_empty()),
+                    reads_paths: self.sites.reads_paths,
+                };
+                evaluate_resolved_edge(&selected, self.file, &target, pulled)
+                    .iter()
+                    .any(|one| one.subject.as_deref() == Some(subject))
+            };
+            let mut spans = Vec::new();
+            for edge in self.naming(specifier) {
+                let named = edge.bindings.iter();
+                let named: Vec<Span> = named
+                    .filter(|one| judges_names(&selected) && is_it(&[fact_of(one)]))
+                    .map(|one| one.span)
+                    .collect();
+                // One that ends at its `#` is about an import that pulls no name.
+                let is_whole = edge.bindings.is_empty() || !subject.ends_with('#');
+                if named.is_empty() && is_whole && is_it(&[]) {
+                    spans.push(edge.span);
+                }
+                spans.extend(named);
+            }
+            spans
+        };
+        specifiers
+            .map(of)
+            .filter(|spans| !spans.is_empty())
+            .collect()
     }
 
     /// An `exports` violation (`target#a,b`), on the names it is about, with the pack's rewrite
@@ -2548,11 +2642,19 @@ impl Placer<'_, '_> {
     }
 }
 
+/// Whether any of the rules is over the names an import pulls.
+fn judges_names(selected: &[SelectedImportRule<'_>]) -> bool {
+    selected.iter().any(|(rule, _)| rule.symbols.is_some())
+}
+
 fn fact_of(binding: &SiteBinding) -> Binding {
     Binding {
         symbol: binding.symbol.clone(),
         kind: binding.kind,
         local: (!binding.local.is_empty()).then(|| binding.local.clone()),
+        path: binding.path.clone(),
+        glob: binding.glob,
+        declares: binding.declares,
     }
 }
 

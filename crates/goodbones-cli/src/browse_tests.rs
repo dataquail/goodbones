@@ -648,6 +648,10 @@ fn a_list_that_changes_redraws() {
     serving.write("lists/names.ts", "export type B = { load(): void };\n");
     feed.hears("lists/names.ts");
     assert!(is_lost());
+    serving.write("lists/names.ts", "export type B = {");
+    feed.hears("lists/names.ts");
+    let atlas = serving.document("atlas").to_string();
+    assert!(atlas.contains("lists/names.ts does not parse, so it lists nothing"));
 }
 
 #[test]
@@ -1014,4 +1018,31 @@ fn a_file_of_any_ending_redraws_a_strict_folder_and_is_shown_there() {
     serving.remove("src/part/notes.md");
     feed.hears("src/part/notes.md");
     assert_eq!(drawn(), (Vec::new(), own(&["src"])));
+}
+
+/// The one that says a folder no walk enters is left out is read past the port.
+#[test]
+fn a_gitignore_in_a_folder_no_walk_enters_redraws() {
+    let policy = manifest(&json!({})).replace("rules/src.yaml", "rules/strict.yaml");
+    let dir = repository(&policy);
+    write(
+        dir.path(),
+        "rules/strict.yaml",
+        "layout: strict\nchildren: { old.ts: {} }\n",
+    );
+    write(dir.path(), "src/dist/x.bin", "");
+    let serving = Serving::over(dir, &["--no-nudge"]);
+    let found = || {
+        serving.document("atlas")["violations"]
+            .as_array()
+            .unwrap()
+            .len()
+    };
+    assert_eq!(found(), 1);
+    let mut feed = serving.feed();
+    for (text, count) in [("*\n", 0), ("nothing\n", 1), ("*\n", 0)] {
+        serving.write("src/dist/.gitignore", text);
+        feed.hears("src/dist/.gitignore");
+        assert_eq!(found(), count, "{text}");
+    }
 }

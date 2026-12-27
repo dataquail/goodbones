@@ -2,11 +2,11 @@
 //! tokens, so that one in the body of a macro counts and one in a string or a comment does not.
 
 use goodbones_core::kernel::facts::SiteKind;
-use proc_macro2::{Delimiter, Ident, Span, TokenStream, TokenTree};
+use proc_macro2::{Delimiter, Ident, LineColumn, TokenStream, TokenTree};
 use syn::parse::{ParseStream, Parser};
 use syn::{Expr, Macro, Meta};
 
-use crate::syntax::{arguments, name_of, needs_test, never_holds, tokens_of};
+use crate::syntax::{Again, arguments, name_of, needs_test, never_holds};
 
 /// The names rustc itself gives what is compiled for. A macro that is handed one can put it in a `cfg`.
 pub(crate) const TARGETS: &[&str] = &[
@@ -34,7 +34,7 @@ pub(crate) const TARGETS: &[&str] = &[
 /// A predicate, where it is named.
 pub(crate) struct Predicate {
     pub name: String,
-    pub span: Span,
+    pub start: LineColumn,
     /// `Predicate` in a `cfg`, and `Macro` for one of [`TARGETS`] that a macro is handed outside of one.
     pub kind: SiteKind,
     /// It is there under test alone: `cfg_attr(test, …)` applies it.
@@ -46,7 +46,17 @@ pub(crate) struct Predicate {
 pub(crate) struct Named {
     pub predicates: Vec<Predicate>,
     /// An arm of `cfg_select!` that is no expression, so that where it ends is a guess.
-    pub unread: Option<Span>,
+    pub unread: Option<LineColumn>,
+}
+
+impl Named {
+    /// Moves each to where `place` has it.
+    fn starting(&mut self, place: impl Fn(LineColumn) -> LineColumn) {
+        for one in &mut self.predicates {
+            one.start = place(one.start);
+        }
+        self.unread = self.unread.map(place);
+    }
 }
 
 /// What an attribute names.
@@ -64,8 +74,11 @@ pub(crate) fn in_attribute(meta: &Meta) -> Named {
         Meta::NameValue(named) => {
             if let Expr::Macro(value) = &named.value {
                 reader.call(&value.mac);
-            } else if let Some(value) = tokens_of(syn::spanned::Spanned::span(&named.value)) {
-                reader.among(&value, Around::Macro);
+            } else if let Expr::Lit(_) = &named.value {
+                // Each line of a doc comment is one.
+            } else if let Some(value) = Again::of(syn::spanned::Spanned::span(&named.value)) {
+                reader.among(&value.tokens, Around::Macro);
+                reader.out.starting(|start| value.in_the_file(start));
             }
         }
     }
@@ -195,7 +208,7 @@ impl Reader {
     fn push(&mut self, ident: &Ident, kind: SiteKind) {
         self.out.predicates.push(Predicate {
             name: name_of(ident),
-            span: ident.span(),
+            start: ident.span().start(),
             kind,
             test: self.test,
         });
@@ -320,7 +333,7 @@ impl Reader {
                 1
             } else {
                 expression_length(selected).unwrap_or_else(|| {
-                    let start = selected.first().map(TokenTree::span);
+                    let start = selected.first().map(|one| one.span().start());
                     self.out.unread = self.out.unread.or(start);
                     length_by_shape(selected)
                 })
@@ -420,5 +433,25 @@ impl Reader {
             self.handed(ident);
         }
         0
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_predicate_in_the_value_of_an_attribute_stands_where_it_is_written() {
+        let text = "fn a() {}\n/* é */ #[foo = { cfg!(unix);\n  cfg!(windows) }] fn b() {}\n/* é */ #[c = cfg!(unix)] fn d() {}";
+        let file = syn::parse_file(text).unwrap();
+        let mut found = Vec::new();
+        for item in &file.items {
+            for attr in crate::syntax::item_attrs(item).iter() {
+                for one in in_attribute(&attr.meta).predicates {
+                    found.push((one.start.line, one.start.column));
+                }
+            }
+        }
+        assert_eq!(found, [(2, 23), (3, 7), (4, 19)]);
     }
 }

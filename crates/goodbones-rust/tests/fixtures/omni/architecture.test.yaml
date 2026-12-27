@@ -908,6 +908,24 @@ plants:
       - write: crates/modules/todos/infrastructure/src/repositories/todo/repository_live.rs
         text: "use platform_infra::database::transaction_driver_live::TransactionDriverLive;\n"
     refused: ["lives-only-at-composition-roots"]
+  - name: a repository names a platform-infra Live by its re-exported name
+    plant:
+      - { append: crates/platform-infra/src/lib.rs, text: "pub mod database;\n" }
+      - write: crates/platform-infra/src/database/mod.rs
+        text: |
+          pub mod transaction_driver_live;
+          pub use transaction_driver_live::TransactionDriverLive;
+          pub fn criteria_to_where() {}
+      - write: crates/platform-infra/src/database/transaction_driver_live.rs
+        text: "pub struct TransactionDriverLive;\n"
+      - replace: crates/modules/todos/infrastructure/Cargo.toml
+        text: "[dependencies]\n"
+        with: |
+          [dependencies]
+          platform-infra = { path = "../../../platform-infra" }
+      - write: crates/modules/todos/infrastructure/src/repositories/todo/repository_live.rs
+        text: "use platform_infra::database::TransactionDriverLive;\n"
+    refused: ["lives-only-at-composition-roots"]
   - name: a repository names platform-infra's spec compiler
     plant:
       - { append: crates/platform-infra/src/lib.rs, text: "pub mod database;\n" }
@@ -927,26 +945,96 @@ plants:
         text: "use platform_infra::database::criteria_to_where;\n"
     allowed: ["lives-only-at-composition-roots"]
 
-  # Where the weaker form in the manifest allows what omni refuses. `weaker` in that list says what
-  # would close each: one that is closed fails here, and moves up as `refused`, under omni's name.
-  - name: allowed here - a repository names a platform-infra Live by its re-exported name
+  - name: domain-no-ambient-io, its own probe
+    plant:
+      - write: crates/modules/todos/domain/src/todo/root_ops.rs
+        text: |
+          use std::time::SystemTime;
+          pub fn now() { let _ = SystemTime::now(); }
+    refused: ["domain-no-ambient-io"]
+  - name: application-no-ambient-io, its own probe
+    plant:
+      - write: crates/modules/todos/application/src/commands/create_todo/handler.rs
+        text: |
+          pub fn f() { let _ = std::time::SystemTime::now(); }
+    refused: ["application-no-ambient-io"]
+  - name: not omni's - the domain holds a time and reads no clock
+    plant:
+      - write: crates/modules/todos/domain/src/todo/root_ops.rs
+        text: |
+          use std::time::{Duration, SystemTime};
+          pub fn at(now: SystemTime) -> SystemTime { now + Duration::from_secs(1) }
+    allowed: ["domain-no-ambient-io"]
+  - name: not omni's - a clock of a crate that is not in the workspace
+    plant:
+      - replace: crates/modules/todos/application/Cargo.toml
+        text: "[dependencies]\n"
+        with: "[dependencies]\ntime = \"0.3\"\n"
+      - write: crates/modules/todos/application/src/commands/create_todo/handler.rs
+        text: |
+          use time::OffsetDateTime;
+          pub fn f() { let _ = OffsetDateTime::now_utc(); }
+    refused: ["application-no-foreign-clock"]
+  - name: not omni's - a module names a factory by the namespace of its library
+    plant:
+      - write: crates/modules/todos/module/src/module.rs
+        text: |
+          use omni_cqrs as bus;
+          pub fn f() { bus::make_query_bus(); }
+    refused: ["bus-factories-at-composition-roots"]
+  - name: not omni's - a module names a library's bus
+    plant:
+      - write: crates/modules/todos/module/src/module.rs
+        text: |
+          use omni_cqrs::CommandBus;
+    allowed: ["bus-factories-at-composition-roots", "no-whole-library-imports"]
+  - name: not omni's - a repository names what is no helper
     plant:
       - { append: crates/platform-infra/src/lib.rs, text: "pub mod database;\n" }
       - write: crates/platform-infra/src/database/mod.rs
         text: |
-          pub mod transaction_driver_live;
-          pub use transaction_driver_live::TransactionDriverLive;
+          pub struct PgScope;
           pub fn criteria_to_where() {}
-      - write: crates/platform-infra/src/database/transaction_driver_live.rs
-        text: "pub struct TransactionDriverLive;\n"
       - replace: crates/modules/todos/infrastructure/Cargo.toml
         text: "[dependencies]\n"
         with: |
           [dependencies]
           platform-infra = { path = "../../../platform-infra" }
       - write: crates/modules/todos/infrastructure/src/repositories/todo/repository_live.rs
-        text: "use platform_infra::database::TransactionDriverLive;\n"
-    allowed: ["lives-only-at-composition-roots"]
+        text: |
+          use platform_infra::database::PgScope;
+    refused: ["infrastructure-platform-infra-helpers"]
+  - name: not omni's - a repository names a helper
+    plant:
+      - { append: crates/platform-infra/src/lib.rs, text: "pub mod database;\n" }
+      - write: crates/platform-infra/src/database/mod.rs
+        text: |
+          pub struct PgScope;
+          pub fn criteria_to_where() {}
+      - replace: crates/modules/todos/infrastructure/Cargo.toml
+        text: "[dependencies]\n"
+        with: |
+          [dependencies]
+          platform-infra = { path = "../../../platform-infra" }
+      - write: crates/modules/todos/infrastructure/src/repositories/todo/repository_live.rs
+        text: |
+          use platform_infra::database::criteria_to_where;
+    allowed: ["infrastructure-platform-infra-helpers"]
+  - name: not omni's - a util names the authenticator
+    plant:
+      - write: crates/modules/todos/interface/src/http/pagination_util.rs
+        text: |
+          use platform_infra::auth::Authenticator;
+    refused: ["interface-utils-are-leaves"]
+  - name: not omni's - a util names the caller
+    plant:
+      - write: crates/modules/todos/interface/src/http/pagination_util.rs
+        text: |
+          use platform_infra::auth::Caller;
+    allowed: ["interface-utils-are-leaves"]
+
+  # Where the weaker form in the manifest allows what omni refuses. `weaker` in that list says what
+  # would close each: one that is closed fails here, and moves up as `refused`, under omni's name.
   - name: not omni's - root.rs declares a root not named for its subdomain
     plant:
       - { write: crates/modules/todos/domain/src/todo/root.rs, text: "pub struct TagRoot;\n" }

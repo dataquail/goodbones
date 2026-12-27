@@ -179,6 +179,9 @@ fn toward_lines(one: &SectorNudge, say: &mut Vec<String>) {
 }
 
 fn holdout_line(one: &NudgeHoldout) -> String {
+    if let Some(entry) = &one.required {
+        return format!("      {entry}  {}", one.objective);
+    }
     let subject = one.subject.as_ref().map_or(String::new(), |subject| {
         format!("#{}", subject.split('#').next().unwrap_or_default())
     });

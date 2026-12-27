@@ -1,4 +1,11 @@
-import type { Atlas, AtlasEdge, AtlasFile, AtlasFolder, AtlasViolation } from "../lib/model.js";
+import type {
+  Atlas,
+  AtlasDenial,
+  AtlasEdge,
+  AtlasFile,
+  AtlasFolder,
+  AtlasViolation,
+} from "../lib/model.js";
 
 // The tree as rows, and the edges as arcs between rows. A folder collapsed
 // stands in for everything under it: an edge into a hidden file lands on the
@@ -254,4 +261,20 @@ export const relationsOf = (
   }
 
   return relations;
+};
+
+// An entry of `imports.deny` on one line. Two entries of one rule share their
+// message, so this is also what tells them apart.
+export const denialLabel = (denial: AtlasDenial): string => {
+  const targets = [...denial.match, ...(denial.external ?? []), ...(denial.builtin ?? [])];
+  const names = denial.symbols ?? denial.symbolsNot;
+
+  const judged =
+    names === undefined
+      ? ""
+      : `: ${denial.symbols === undefined ? "all but " : ""}${names.join(" | ")}`;
+
+  const files = denial.files === undefined ? "" : ` in ${denial.files.join(" | ")}`;
+
+  return `deny ${targets.join(" | ")}${judged}${files}`;
 };

@@ -384,15 +384,36 @@ impl CompiledStructure {
     }
 
     /// The strict rule with a say in what a walk found, and what it says. A folder no walk enters is
-    /// admitted by a key of its own that is open or closed, and never as a file is.
+    /// admitted by a key of its own that is open or closed, and never as a file is. Its own rule has
+    /// the say where the folder it is in is not strict.
     pub fn placed_entry(&self, entry: &Entry) -> Option<Placed<'_>> {
-        let mut placed = self.placed(&entry.path, FileKind::Other)?;
-        if entry.unentered {
-            let own = self.governing(&entry.path);
-            placed.admitted = !own.is_empty() && own.iter().all(|one| one.strict.is_none());
-            placed.stray = false;
+        let above = self.placed(&entry.path, FileKind::Other);
+        if !entry.unentered {
+            return above;
         }
-        Some(placed)
+        let own = self.governing(&entry.path);
+        let strict = own.iter().find(|one| one.strict.is_some());
+        let (rule, message) = match (&above, strict) {
+            (Some(above), _) => (above.rule, above.message),
+            (None, Some(own)) => (own.name.as_str(), own.message.as_str()),
+            (None, None) => return None,
+        };
+        Some(Placed {
+            rule,
+            message,
+            admitted: !own.is_empty() && strict.is_none(),
+            stray: false,
+            strict: true,
+        })
+    }
+
+    /// Whether a folder that no walk enters is a finding, if git keeps something of it.
+    pub fn refuses_unentered(&self, folder: &str) -> bool {
+        let entry = Entry {
+            path: folder.to_owned(),
+            unentered: true,
+        };
+        self.placed_entry(&entry).is_some_and(|one| !one.admitted)
     }
 
     /// The rules about a folder itself, in the order of the manifest.

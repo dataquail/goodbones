@@ -201,6 +201,7 @@ A `mod x;` or `mod x { … }` among the tokens of a macro is read too, in a call
 - **Both go by their last name, as written.** `impl serde::Serialize for todo::Todo<T>` is `Todo` in
   `Serialize`. A trait that a `use` renames has the name that the `impl` gives it.
 - **`&Todo` and `(Todo)` are `Todo`.** A type that has no name, such as a tuple or a `dyn Trait`, is `_`.
+  No list has such a type, not even one with a `_` in it.
 - **Only an `impl` counts.** A `derive` is an [attribute](#keywords-and-attributes), and what a macro writes is
   not read. `impl !Send for X` counts, since it names the trait.
 

@@ -1,6 +1,7 @@
 //! Positions and addresses as the protocol speaks them: a line and a UTF-16 column, and a
 //! `file:` URI. The engine speaks byte offsets and paths.
 
+use std::cell::OnceCell;
 use std::fmt::Write as _;
 
 use lsp_types::{Position, Range, Uri};
@@ -9,6 +10,8 @@ use lsp_types::{Position, Range, Uri};
 pub(crate) struct LineIndex<'t> {
     text: &'t str,
     starts: Vec<usize>,
+    /// Counted once: many findings may be on it, and it may be long.
+    first_line: OnceCell<Range>,
 }
 
 impl<'t> LineIndex<'t> {
@@ -20,7 +23,11 @@ impl<'t> LineIndex<'t> {
                 .filter(|(_, byte)| *byte == b'\n')
                 .map(|(at, _)| at + 1),
         );
-        Self { text, starts }
+        Self {
+            text,
+            starts,
+            first_line: OnceCell::new(),
+        }
     }
 
     /// The position of a byte offset, its column counted in UTF-16 units. An offset past the
@@ -62,8 +69,9 @@ impl<'t> LineIndex<'t> {
 
     /// The first line, whole: where a finding about the file as a whole is shown.
     pub(crate) fn first_line(&self) -> Range {
-        let end = self.line_text(0).len();
-        self.range(0, end)
+        *self
+            .first_line
+            .get_or_init(|| self.range(0, self.line_text(0).len()))
     }
 
     /// A 1-based line and a 1-based column counted in characters, as the manifest's reader

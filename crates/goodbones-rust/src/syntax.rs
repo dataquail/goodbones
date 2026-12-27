@@ -117,6 +117,17 @@ pub(crate) fn needs_test(predicate: &TokenStream) -> bool {
     }
 }
 
+/// Whether a predicate holds wherever `test` does not, as `not(test)` does.
+pub(crate) fn holds_without_test(predicate: &TokenStream) -> bool {
+    let Ok(Predicate::Meta(meta)) = syn::parse2(predicate.clone()) else {
+        return false;
+    };
+    match meta.as_ref() {
+        Meta::List(list) => list.path.is_ident("not") && needs_test(&list.tokens),
+        Meta::Path(_) | Meta::NameValue(_) => false,
+    }
+}
+
 /// Whether a `cfg` predicate holds only when `test` does: `test`, an `all(…)` holding such a
 /// predicate, or an `any(…)` of nothing else. `not(test)` is not.
 pub(crate) fn test_only(meta: &Meta) -> bool {

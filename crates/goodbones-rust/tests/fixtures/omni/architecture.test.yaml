@@ -1898,6 +1898,30 @@ plants:
     plant:
       - { append: crates/modules/todos/domain/src/todo/mod.rs, text: "macro_rules! m { () => { pub mod zz_entity_ops {} }; }\n" }
     refused: ["a-tier-is-a-file"]
+  - name: "not omni's - constituent-ops-are-domain-private, a module by another name"
+    plant:
+      - { append: crates/modules/todos/domain/src/todo/id.rs, text: "mod inner { pub fn f() {} }\npub use inner as zz_entity_ops;\n" }
+      - { write: crates/modules/todos/infrastructure/src/repositories/todo/repository_live.rs, text: "use todos_domain::todo::id::zz_entity_ops::f;\n" }
+    refused: ["constituent-ops-are-domain-private"]
+  - name: "not omni's - constituent-ops-are-domain-private, one named in an expression"
+    plant:
+      - { append: crates/modules/todos/domain/src/todo/id.rs, text: "mod inner { pub fn f() {} }\npub use inner as zz_value_object_ops;\n" }
+      - { write: crates/modules/todos/infrastructure/src/repositories/todo/repository_live.rs, text: "pub fn g() { todos_domain::todo::id::zz_value_object_ops::f(); }\n" }
+    refused: ["constituent-ops-are-domain-private"]
+  - name: "not omni's - constituent-ops-are-domain-private, another name for a module that is none of these"
+    plant:
+      - { append: crates/modules/todos/domain/src/todo/id.rs, text: "mod inner { pub fn f() {} }\npub use inner as zz_ids;\n" }
+      - { write: crates/modules/todos/infrastructure/src/repositories/todo/repository_live.rs, text: "use todos_domain::todo::id::zz_ids::f;\n" }
+    allowed: ["constituent-ops-are-domain-private"]
+  - name: "not omni's - root-ops-only-from-command-handlers, a module by another name in a file of the subdomain"
+    plant:
+      - { append: crates/modules/todos/domain/src/todo/id.rs, text: "mod inner { pub fn f() {} }\npub use inner as root_ops;\n" }
+      - { write: crates/modules/todos/infrastructure/src/repositories/todo/repository_live.rs, text: "use todos_domain::todo::id::root_ops::f;\n" }
+    refused: ["root-ops-only-from-command-handlers"]
+  - name: "not omni's - constituent-ops-are-domain-private, a glob import may have one in it"
+    plant:
+      - { write: crates/modules/todos/infrastructure/src/repositories/todo/repository_live.rs, text: "use todos_domain::todo::id::*;\n" }
+    refused: ["constituent-ops-are-domain-private"]
   # A message is listed in a group of its side.
   - name: "messages-belong-to-a-group, its own probe"
     plant:

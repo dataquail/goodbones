@@ -324,8 +324,16 @@ impl Pass<'_> {
         (lost, ignored)
     }
 
-    fn asked(&self, policy: &LoadedPolicy<'_>, walked: &Walked, now: &Passed) -> BTreeSet<String> {
-        let touched = self.touched(policy, walked, &now.links);
+    /// `linked` are the links outside of the walk that lead to a planted file.
+    fn asked(
+        &self,
+        policy: &LoadedPolicy<'_>,
+        walked: &Walked,
+        now: &Passed,
+        linked: Vec<String>,
+    ) -> BTreeSet<String> {
+        let mut touched = self.touched(policy, walked, &now.links);
+        touched.planted.extend(linked);
         let core = core_rules(policy);
         let core = core.asked(&touched);
         let mut asked: BTreeSet<String> = core.into_iter().map(ToOwned::to_owned).collect();
@@ -419,9 +427,18 @@ impl Pass<'_> {
             None => CargoWorkspace::default(),
         };
         let mut unwalked = walked.unwalked.clone();
+        let mut linked = Vec::new();
         if !unwalked.is_empty() {
             let read = core_rules(&policy).read_for(&policy.evaluated(&walked.files));
-            unwalked.retain(|one| !paths_to(&links, one).any(|path| read.contains(&path)));
+            // A link outside of the roots is none of the walk's.
+            let led = read.iter().map(|one| (one, file_system.real_path(one)));
+            let led: Vec<_> = led.filter(|(one, to)| *one != to).collect();
+            unwalked.retain(|one| {
+                let mut through = led.iter().filter(|(_, to)| to == one).peekable();
+                let is_led_to = through.peek().is_some();
+                linked.extend(through.map(|(link, _)| (*link).clone()));
+                !is_led_to && !paths_to(&links, one).any(|path| read.contains(&path))
+            });
         }
         let mut passed = Passed {
             found: Found {
@@ -441,7 +458,7 @@ impl Pass<'_> {
             ignored: std::mem::take(&mut walked.ignored),
             unread,
         };
-        passed.asked = self.asked(&policy, &walked, &passed);
+        passed.asked = self.asked(&policy, &walked, &passed, linked);
         Ok(passed)
     }
 }

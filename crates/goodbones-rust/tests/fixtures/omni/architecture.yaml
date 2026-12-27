@@ -54,6 +54,10 @@ defs:
     tests: true
     except: "crates/platform-worker/**"
 
+  # A rule that denies files sees the file an inline module is in, and not the module. What a rule names
+  # as a file may therefore not be one: these are the modules that omni's `[[uses]]` rules name.
+  a-tier-is-a-file: &a-tier-is-a-file "`{name}` is a file of its own, so that the rules on its path hold."
+
   # omni's `roots-only` for a command or event handler: the crate roots it may name.
   handler-imports:
     message: "[handler-imports] A handler names its own domain, the kernel, cqrs, the unit of work, its own crate and plain value crates (std, time, uuid, base64, tracing)."
@@ -195,6 +199,39 @@ tree:
           - "application/src/event_handlers/{concept}/handler.rs"
         subject: attributes
         allow: ["tracing::instrument", doc, cfg, allow, expect]
+      - id: a-tier-is-a-file
+        message: *a-tier-is-a-file
+        files: "*/src/**"
+        except: *test-files
+        subject: modules
+        kinds: [inline]
+        match:
+          - root_ops
+          - "*_entity_ops"
+          - "*_aggregate_ops"
+          - "*_value_object_ops"
+          - commands
+          - command
+          - queries
+          - event_handlers
+          - sagas
+          - policies
+          - ports
+          - repositories
+          - clients
+          - client_live
+          - client_fake
+          - acl
+          - id
+          - errors
+          - events
+          - endpoint_groups
+          - platform
+      - id: a-tier-is-a-file
+        message: *a-tier-is-a-file
+        files: "**/handler.rs"
+        subject: modules
+        kinds: [inline]
     imports:
       unrestricted: true
       message: "[uses] A module's source may name what its tier's rules allow."
@@ -826,6 +863,13 @@ tree:
 
   "crates/kernel/":
     layout: open
+    members:
+      - id: a-tier-is-a-file
+        message: *a-tier-is-a-file
+        except: *test-files
+        subject: modules
+        kinds: [inline]
+        match: [ddd, ids, ports, testing]
     children:
       "src/":
         layout: open
@@ -861,6 +905,13 @@ tree:
 
   "crates/platform-infra/":
     layout: open
+    members:
+      - id: a-tier-is-a-file
+        message: *a-tier-is-a-file
+        except: *test-files
+        subject: modules
+        kinds: [inline]
+        match: [auth, config, cqrs_runtime, daily_capped_mailer, database, email, events, runtime]
     children:
       "src/":
         layout: open

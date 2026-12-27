@@ -115,7 +115,7 @@ fn may_be_a_name(glob: &str, is_letter: fn(char) -> bool) -> bool {
 }
 
 /// A class that was meant to leave something out, and lists a `!` instead.
-fn misread_class(glob: &str) -> Option<String> {
+fn misread_class(glob: &str, what: &str) -> Option<String> {
     let tokens = tokens(glob);
     let class = tokens.iter().find_map(|one| match one {
         Token::Class(class) => class.starts_with("[!").then_some(class),
@@ -127,14 +127,14 @@ fn misread_class(glob: &str) -> Option<String> {
     })?;
     let write = glob.replacen("[!", "[^", 1);
     Some(format!(
-        "where `{class}` takes a `!`, which no predicate has, and leaves nothing out. A class of all but what it lists begins with a `^`: write `{write}`."
+        "where `{class}` takes a `!`, which no {what} has, and leaves nothing out. A class of all but what it lists begins with a `^`: write `{write}`."
     ))
 }
 
 /// Why a glob over the predicates of a `cfg` is about none, with the form to write, where no name of
 /// the letters `is_letter` can meet it.
 pub fn no_predicate(glob: &str, is_letter: fn(char) -> bool) -> Option<String> {
-    let misread = misread_class(glob);
+    let misread = misread_class(glob, "predicate");
     if misread.is_some() || !glob.is_empty() && may_be_a_name(glob, is_letter) {
         return misread;
     }
@@ -161,6 +161,28 @@ pub fn no_predicate(glob: &str, is_letter: fn(char) -> bool) -> Option<String> {
     };
     Some(format!(
         "which no predicate of a `cfg` is: one goes by its name alone, of letters, digits and `_`, without its value or the `cfg(…)` around it.{write}"
+    ))
+}
+
+/// Why a glob over the names of modules is about none, with the form to write.
+pub fn no_module(glob: &str, is_letter: fn(char) -> bool) -> Option<String> {
+    let misread = misread_class(glob, "module");
+    if misread.is_some() || !glob.is_empty() && may_be_a_name(glob, is_letter) {
+        return misread;
+    }
+    let end = glob.find([';', '{']);
+    let declared = end.and_then(|end| glob.get(..end)).unwrap_or(glob).trim();
+    let path = declared.strip_suffix(".rs").unwrap_or(declared);
+    let path = path.strip_suffix("/mod").unwrap_or(path);
+    let name = path.rsplit(['/', ':', ' ']).next().unwrap_or(path);
+    let name = name.strip_prefix("r#").unwrap_or(name);
+    let write = if !name.is_empty() && may_be_a_name(name, is_letter) {
+        format!(" Write `{name}`.")
+    } else {
+        String::new()
+    };
+    Some(format!(
+        "which no module is: one goes by its name alone, of letters, digits and `_`, without its path, its file's ending or the `mod` before it.{write}"
     ))
 }
 

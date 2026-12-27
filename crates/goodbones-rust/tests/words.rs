@@ -790,6 +790,42 @@ fn every_target_among_the_tokens_is_read_once() {
     }
 }
 
+const MODULES: &[(&str, &[&str])] = &[
+    ("mod a;", &["a file"]),
+    ("pub(crate) mod a {}", &["a inline"]),
+    ("mod r#type;", &["type file"]),
+    (
+        "mod a { mod b; mod c {} }",
+        &["a inline", "b file", "c inline"],
+    ),
+    ("fn f() { mod a {} }", &["a inline"]),
+    ("#[path = \"x.rs\"] mod a;", &["a file"]),
+    ("#[cfg(unix)] mod a;", &["a file"]),
+    ("#[cfg(not(test))] mod a;", &["a file"]),
+    ("#[cfg(test)] mod a;", &["a file test"]),
+    (
+        "#[cfg(test)] mod a { mod b; mod c { mod d; } }",
+        &[
+            "a inline test",
+            "b file test",
+            "c inline test",
+            "d file test",
+        ],
+    ),
+    // A whole file under test is told apart by its path, and read as any other.
+    ("#![cfg(test)] mod a;", &["a file"]),
+    // What is among the tokens of a macro is no declaration.
+    ("macro_rules! m { () => { mod a; } }", &[]),
+    ("m! { mod a; }", &[]),
+];
+
+#[test]
+fn a_mod_is_a_module_in_a_file_or_inline() {
+    for (text, expected) in MODULES {
+        assert_eq!(words(text, MemberSubject::Modules), *expected, "{text}");
+    }
+}
+
 #[test]
 fn an_arm_that_is_no_expression_is_a_limit() {
     let limits = |text: &str| -> usize {

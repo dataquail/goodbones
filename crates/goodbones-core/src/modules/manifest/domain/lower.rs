@@ -29,7 +29,7 @@ use crate::modules::manifest::domain::manifest::{
 };
 use crate::modules::manifest::domain::pattern::class_length;
 pub use crate::modules::manifest::domain::probe::probe_path_of;
-use crate::modules::manifest::domain::probe::{class_takes, no_predicate};
+use crate::modules::manifest::domain::probe::{class_takes, no_module, no_predicate};
 use crate::modules::manifest::domain::probe::{path_selected, paths_selected};
 pub use crate::modules::manifest::domain::probe_names::convention_source;
 use crate::modules::manifest::domain::probe_names::{
@@ -2074,13 +2074,14 @@ impl<'m> Lowering<'m> {
     }
 }
 
-/// What a keyword, an attribute or a predicate has none of, and an entry about them states.
+/// What a keyword, an attribute, a predicate or a module has none of, and an entry about them states.
 fn stated_of_no_declaration(spec: &MembersSpec) -> Option<String> {
     let what = match spec.subject {
         MemberSubject::Members | MemberSubject::Calls => return None,
         MemberSubject::Keywords => "keywords",
         MemberSubject::Attributes => "attributes",
         MemberSubject::Cfg => "cfg",
+        MemberSubject::Modules => "modules",
     };
     let stated = [
         ("in", spec.in_.is_some()),
@@ -2097,17 +2098,18 @@ fn may_be_in_a_path(one: char) -> bool {
     !['(', ')', '#', '=', '!'].contains(&one) && !one.is_whitespace()
 }
 
-/// A pattern of an entry about attributes or a `cfg` that none goes by, with the form to write.
+/// A pattern of an entry about attributes, a `cfg` or modules that none goes by, with the form to write.
 fn names_nothing(spec: &MembersSpec) -> Option<String> {
+    // rustc takes a letter of any script in a name.
+    fn is_letter(one: char) -> bool {
+        one == '_' || one.is_ascii_alphanumeric() || !one.is_ascii()
+    }
     let refused = match spec.subject {
         MemberSubject::Attributes => |glob: &str, has_probe| refused_as_a_path(glob, has_probe),
-        // rustc takes a letter of any script in a name.
-        MemberSubject::Cfg => |glob: &str, _| {
-            let why = no_predicate(glob, |one| {
-                one == '_' || one.is_ascii_alphanumeric() || !one.is_ascii()
-            })?;
-            Some(format!(", {why}"))
-        },
+        MemberSubject::Cfg => |glob: &str, _| Some(format!(", {}", no_predicate(glob, is_letter)?)),
+        MemberSubject::Modules => {
+            |glob: &str, _| Some(format!(", {}", no_module(glob, is_letter)?))
+        }
         MemberSubject::Members | MemberSubject::Calls | MemberSubject::Keywords => return None,
     };
     let stated = [

@@ -889,12 +889,18 @@ impl Reader<'_, '_> {
         }
     }
 
-    /// The keyword and the attributes of a `mod`.
+    /// The keyword and the attributes of a `mod`, and the module it declares.
     fn module_words(&mut self, module: &syn::ItemMod) {
         for attr in &module.attrs {
             self.visit_attribute(attr);
         }
         self.keyword("unsafe", None, module.unsafety.map(|one| one.span));
+        let kind = match module.content {
+            None => SiteKind::File,
+            Some(_) => SiteKind::Inline,
+        };
+        let (subject, span) = (MemberSubject::Modules, module.ident.span());
+        self.word(subject, &name_of(&module.ident), Some(kind), false, span);
     }
 
     /// A name in test code is kept apart, and so is a keyword, an attribute or a predicate, so that what counts
@@ -902,7 +908,10 @@ impl Reader<'_, '_> {
     fn site(&mut self, site: Site, span: proc_macro2::Span) {
         let position = self.position_of(span);
         let is_a_word = match site.subject {
-            MemberSubject::Keywords | MemberSubject::Attributes | MemberSubject::Cfg => true,
+            MemberSubject::Keywords
+            | MemberSubject::Attributes
+            | MemberSubject::Cfg
+            | MemberSubject::Modules => true,
             MemberSubject::Members | MemberSubject::Calls => false,
         };
         if site.test || is_a_word {

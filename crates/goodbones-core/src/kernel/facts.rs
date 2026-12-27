@@ -87,6 +87,8 @@ pub enum MemberSubject {
     Attributes,
     /// A predicate of conditional compilation, by its name.
     Cfg,
+    /// A module that a file declares, by its name.
+    Modules,
 }
 
 impl MemberSubject {
@@ -98,6 +100,7 @@ impl MemberSubject {
             Self::Keywords => "keywords",
             Self::Attributes => "attributes",
             Self::Cfg => "cfg",
+            Self::Modules => "modules",
         }
     }
 }
@@ -131,6 +134,10 @@ pub enum SiteKind {
     Outer,
     /// A name that a `cfg` asks for.
     Predicate,
+    /// A module in a file of its own.
+    File,
+    /// A module written where it is declared.
+    Inline,
 }
 
 impl SiteKind {
@@ -153,6 +160,8 @@ impl SiteKind {
             Self::Inner => "inner",
             Self::Outer => "outer",
             Self::Predicate => "predicate",
+            Self::File => "file",
+            Self::Inline => "inline",
         }
     }
 }

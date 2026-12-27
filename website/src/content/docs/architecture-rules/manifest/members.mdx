@@ -1,11 +1,11 @@
 ---
 title: Members
-description: Restrict the names a file declares or calls, its keywords and its attributes.
+description: Restrict the names a file declares or calls, its keywords, its attributes and its modules.
 ---
 
 `members` restricts the names a file declares on a type, interface or class, or the names it
 calls. Use it for rules like "a repository port has no `find*` queries". In Rust, it also restricts the
-[keywords and attributes](#keywords-and-attributes) of a file.
+[keywords and attributes](#keywords-and-attributes) of a file, and the [modules](#modules) it declares.
 
 ```yaml
 "*.repository.ts":
@@ -32,7 +32,7 @@ type UserRepositoryShape = {
 | Field      | Meaning                                                                                                           |
 | ---------- | ----------------------------------------------------------------------------------------------------------------- |
 | `message`  | Why. `{name}` is replaced with the offending name. Required.                                                      |
-| `subject`  | `members` (declared names), `calls` (called names), `keywords`, `attributes` or `cfg`. Required.                  |
+| `subject`  | `members` (declared names), `calls` (called names), `keywords`, `attributes`, `cfg` or `modules`. Required.       |
 | `files`    | Which files below the folder the entry is about. See [Files](#files). Omit for all of the node.                   |
 | `except`   | [Files or folders](/goodbones/architecture-rules/manifest/patterns/#what-except-leaves-out) that the entry skips. |
 | `kinds`    | What the name is. See [Kinds](#kinds). Omit for all.                                                              |
@@ -88,6 +88,7 @@ of kind `macro` is named `panic!`, not `panic`.
 | `keywords`   | `function`, `block`, `closure`, `impl`, `trait`, `extern` (an `extern` block), `type` (an `unsafe fn()` type), `attribute` (in its arguments), `macro` (among its tokens) |
 | `cfg`        | `predicate`, `macro` (a `target_…` name that a macro is handed outside a `cfg`)                                                                                           |
 | `attributes` | `inner` (`#![allow(…)]`), `outer` (`#[allow(…)]`)                                                                                                                         |
+| `modules`    | `file` (`mod x;`), `inline` (`mod x { … }`)                                                                                                                               |
 
 ```yaml
 "*_repository.rs":
@@ -153,6 +154,32 @@ Only Rust has it.
 The tables of a `Cargo.toml` are held by [`cargo.cfg`](/goodbones/architecture-rules/manifest/cargo/#target-tables).
 [Where a `cfg` is read](/goodbones/architecture-rules/languages/rust/#predicates) is on the page of the
 language.
+
+## Modules
+
+`subject: modules` is about each `mod` that a file writes, by its name, however deep in other modules or in
+a function. Only Rust has it.
+
+```yaml
+"crates/":
+  members:
+    - message: "Put `{name}` under `#[cfg(test)]`, so that no build compiles it."
+      subject: modules
+      kinds: [file]
+      match: "*_test"
+    - message: "`{name}` is a file of its own, so that the rules on its path hold."
+      subject: modules
+      kinds: [inline]
+      match: [commands, queries, repository]
+```
+
+- **The first rule** reports a `mod x_test;` that lacks its `#[cfg(test)]`. An entry without `tests: true` passes
+  over what is gated, so any that it sees is the violation.
+- **The second** closes a way round. A path into an inline module leads to the file around it, so a rule that
+  denies `commands.rs` or `commands/` does not see `mod commands { … }`.
+
+A `mod` among the tokens of a macro is not read. To hold that every file has a `mod`, see
+[`orphans`](/goodbones/architecture-rules/manifest/graph/#orphans).
 
 ## Files
 

@@ -260,6 +260,7 @@ const VOCABULARY: Vocabulary = Vocabulary {
             &[SiteKind::Inner, SiteKind::Outer],
         ),
         (MemberSubject::Cfg, &[SiteKind::Predicate, SiteKind::Macro]),
+        (MemberSubject::Modules, &[SiteKind::File, SiteKind::Inline]),
     ],
     keywords: &[("unsafe", UNSAFE), ("async", ASYNC)],
     handed_to_macros: cfgs::TARGETS,

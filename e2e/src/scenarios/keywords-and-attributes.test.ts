@@ -102,6 +102,7 @@ describe("keywords and attributes under a rust scope", () => {
       sites: [
         { kind: "inner", name: "allow", subject: "attributes" },
         { name: "unsafe", subject: "keywords" },
+        { kind: "inline", name: "m", subject: "modules" },
       ],
     });
     const said = cli(repo, ["facts", LIB]).stdout;
@@ -288,6 +289,7 @@ describe("the end state of a campaign", () => {
       { subject: "keywords", kinds: ["macro"], match: "async" },
     ],
     ["a predicate over TypeScript", typescript.scope, { subject: "cfg", match: "unix" }],
+    ["a module over TypeScript", typescript.scope, { subject: "modules", kinds: ["file"] }],
     [
       "a predicate that no macro is searched for",
       rust.scope,

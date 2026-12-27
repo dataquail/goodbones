@@ -98,6 +98,18 @@ const CASES: &[(&str, &[&str])] = &[
         "#[cfg_attr(test, doc = \"a\")] struct S;",
         &["list a in cfg_attr test"],
     ),
+    (
+        "#[cfg_attr(unix, a = \"b\", cfg_attr(test, doc = \"c\", unsafe(d = \"e\")))] struct S;",
+        &[
+            "list b in cfg_attr",
+            "list c in cfg_attr test",
+            "list e in cfg_attr test",
+        ],
+    ),
+    (
+        "#[cfg_attr(test, cfg_attr(unix, doc = \"a\"))] struct S;",
+        &["list a in cfg_attr test"],
+    ),
     ("struct S { #[a(\"b\")] c: u8 }", &["list b in a"]),
     (
         "#[cfg(test)] mod t { const A: &str = \"a\"; }",

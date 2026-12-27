@@ -1,13 +1,15 @@
-# What each rule of architecture.yaml refuses, and what is near it and stays legal:
+# What each rule of architecture.yaml refuses, and what is near it and stays legal. From the root of
+# the repository:
 #
-#   goodbones test
+#   ARCHITECTURE_CONFIG=crates/architecture.yaml goodbones test
 #
-# A plant is judged as if it were in the tree: nothing is written to disk. `write` gives a file whole,
-# `append` adds to the one that is there, and `replace` changes a text in it. Under `refused` are the
-# rules that must report the plant, and under `allowed` those that look at it and must not.
+# A plant is judged as if it were in the tree: nothing is written to disk. `write` gives a file
+# whole, `append` adds to the one that is there, and `replace` changes a text in it. Under `refused`
+# are the rules that must report the plant, and under `allowed` those that look at it and must not.
 #
-# An import resolves to a file, so what a plant names has to be there. One that names a crate its own
-# does not depend on adds the dependency, and one that names a module that is not there adds the module.
+# An import resolves to a file, so what a plant names has to be there. One that names a crate its
+# own does not depend on adds the dependency, and one that names a module that is not there adds the
+# module.
 #
 # A rule that changes takes its expectation with it. When one fails, ask whether the rule or the
 # expectation is wrong before turning it round.

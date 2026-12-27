@@ -54,6 +54,17 @@ pub(crate) fn invoke(
     answers: &[bool],
     fake_writer: bool,
 ) -> (Result<(), CliFailure>, TerminalFake, FileWriterFake) {
+    invoke_by(root, None, argv, answers, fake_writer)
+}
+
+/// [`invoke`], by the manifest at `config`, as `ARCHITECTURE_CONFIG` names one.
+pub(crate) fn invoke_by(
+    root: &Path,
+    config: Option<&str>,
+    argv: &[&str],
+    answers: &[bool],
+    fake_writer: bool,
+) -> (Result<(), CliFailure>, TerminalFake, FileWriterFake) {
     let repo_root = root.canonicalize().unwrap().to_string_lossy().into_owned();
     let file_system = FileSystemLive::new(&repo_root);
     let packs = crate::composition::packs(&file_system);
@@ -80,7 +91,7 @@ pub(crate) fn invoke(
             author: &author,
             git: &GitFake::default(),
             collation: &collation,
-            config: None,
+            config: config.map(str::to_owned),
             now: None,
             page: &PageFake::of(&[("index.html", "<html>")]),
             opener: &OpenerFake::default(),

@@ -566,3 +566,52 @@ fn a_planted_file_that_a_rule_reads_is_not_said_to_be_asked_about_by_none() {
     );
     assert!(!text.contains("lists/s.rs is asked"), "{text}");
 }
+
+/// Any part of the ending may be a capture, and a probe makes that up too.
+#[test]
+fn an_ending_that_holds_a_capture_is_not_judged_by_a_probe() {
+    let files = [("src/a.rs", IMPL), ("src/mod.rs", LISTED)];
+    for (selected, list) in [
+        ("a.{e}s", "src/mod.{e}s"),
+        ("a.r{e}", "src/mod.r{e}"),
+        ("a.{e}", "src/mod.{e}"),
+    ] {
+        let manifest = format!(
+            "resolve: {{ scopes: [{{ files: \"\", language: rust }}], unresolved: off }}\n\
+             tree: {{ src/: {{ layout: open, members: [{{ id: listed, message: m, files: \"{selected}\", subject: implementations, in: Message, listedIn: {{ file: \"{list}\", subject: macroNames }} }}] }} }}\n"
+        );
+        let (code, text) = said(repository(&manifest, &files).path(), &["check", "src"]);
+        assert_eq!(code, 0, "{list}: {text}");
+        let unlisted = [("src/a.rs", IMPL), ("src/mod.rs", "")];
+        let (_, text) = said(repository(&manifest, &unlisted).path(), &["check", "src"]);
+        assert!(
+            text.contains("src/mod.rs does not list it"),
+            "{list}: {text}"
+        );
+    }
+}
+
+/// The rule reads the list by the link, which no walk meets.
+#[cfg(unix)]
+#[test]
+fn a_planted_list_behind_a_link_outside_the_roots_is_one_the_rule_reads() {
+    let manifest = "resolve: { scopes: [{ files: \"\", language: rust }], unresolved: off }\n\
+        tree: { src/: { layout: open, members: [{ id: listed, message: m, subject: implementations, in: Message, listedIn: { file: lists/s.rs, subject: macroNames } }] } }\n";
+    let dir = repository(
+        manifest,
+        &[("src/a.rs", IMPL), ("x/l.rs", LISTED), ("lists/o.rs", "")],
+    );
+    std::os::unix::fs::symlink("../x/l.rs", dir.path().join("lists/s.rs")).unwrap();
+    for (text, verdict) in [
+        (format!("{LISTED}\n"), "allowed"),
+        (String::new(), "refused"),
+    ] {
+        let entry = serde_json::json!({ "roots": ["src"], "plants": [{ "name": "n", "plant": [{ "write": "x/l.rs", "text": text }], verdict: ["listed"] }] });
+        write(dir.path(), "architecture.test.yaml", &entry.to_string());
+        let (code, text) = said(dir.path(), &["test"]);
+        assert!(
+            code == 0 && !text.contains("asked about by no rule"),
+            "{verdict}: {text}"
+        );
+    }
+}

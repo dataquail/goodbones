@@ -238,7 +238,9 @@ pub fn no_module(glob: &str, is_letter: fn(char) -> bool) -> Option<String> {
         .unwrap_or(path);
     let name = path.rsplit(['/', ':', ' ']).next().unwrap_or(path);
     let name = name.strip_prefix("r#").unwrap_or(name);
-    let write = if may_be(name) {
+    // `mod.rs` and `**/mod.rs` name no module, and a `**` would name each.
+    let says_one = name != "mod" && !name.chars().all(|one| one == '*');
+    let write = if says_one && may_be(name) {
         format!(" Write `{name}`.")
     } else {
         String::new()

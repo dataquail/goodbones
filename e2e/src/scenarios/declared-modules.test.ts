@@ -133,8 +133,8 @@ describe("a rule over modules that could never report", () => {
     expect(said).toContain(`Write \`${form}\`.`);
   });
 
-  it.each(["_", "self", "Self", "super", "crate"])(
-    "is refused of %s, a word that is no name",
+  it.each(["_", "self", "Self", "super", "crate", "mod.rs", "**/mod.rs", "**/"])(
+    "is refused of %s, which says no name",
     (match) => {
       const said = refusal(match);
       expect(said).toContain("which no module is");

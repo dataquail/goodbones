@@ -1,19 +1,27 @@
 # yaml-language-server: $schema=https://dataquail.github.io/goodbones/schema/architecture.schema.json
 #
 # The architecture of the Rust workspace: which crates there are and what each depends on, what each
-# folder holds, what each tier may import, and what a file owes. `crates/` and `xtask/` are its roots:
+# folder holds, what each tier may import, and what a file owes. `crates/` and `xtask/` are its
+# roots:
 #
-#   goodbones check crates xtask     # every rule, over the tree
-#   goodbones test                   # what the rules refuse and allow: architecture.test.yaml
-#   goodbones explain <file>         # the rules over one file
+# Every rule over the tree, what the rules refuse and allow (architecture.test.yaml), and the rules
+# over one file, from the root of the repository:
 #
-# A finding is printed with the name of its rule. That is the rule's `id`, or, where a key takes none,
-# the path of its node (`crates/modules/{module}/domain/cargo`), and then the message begins with the
-# rule's short name in brackets. A message says why the rule is there and what to do instead: fix the
-# code, or change the rule here, with its reason and its expectation, in the open.
+#   ARCHITECTURE_CONFIG=crates/architecture.yaml goodbones check crates xtask
+#   ARCHITECTURE_CONFIG=crates/architecture.yaml goodbones test
+#   ARCHITECTURE_CONFIG=crates/architecture.yaml goodbones explain <file> crates xtask
+#
+# Without the variable goodbones reads the policy at the root, which is TypeScript's.
+#
+# A finding is printed with the name of its rule. That is the rule's `id`, or, where a key takes
+# none, the path of its node (`crates/modules/{module}/domain/cargo`), and then the message begins
+# with the rule's short name in brackets. A message says why the rule is there and what to do
+# instead: fix the code, or change the rule here, with its reason and its expectation, in the open.
 #
 # A test file (`*_test.rs`) may import and call what its subject may not, so most rules except it.
 # `unsafe` and a `cfg` on a target are refused in tests too.
+#
+# `crates/a/src/x/**` is the folder and also `x.rs`, so a tier may be either.
 #
 # clippy holds the lints of the root Cargo.toml, and cargo-deny who may wrap a driver or a runtime.
 resolve:
@@ -195,19 +203,19 @@ tree:
                   platform.event_outbox and a later deploy decodes it. events.rs owes events_test.rs
                   beside it, round-tripping every event against the TypeScript payload shape (`_tag`
                   plus camelCase fields).
-                files: ["domain/src/events.rs", "domain/src/**/events.rs"]
+                files: "domain/src/**/events.rs"
                 paths: ["{dir}/events_test.rs"]
               - id: specification-test
                 message: >-
                   A specification is a named domain predicate; it owes specification_test.rs beside
                   it.
-                files: ["domain/src/specification.rs", "domain/src/**/specification.rs"]
+                files: "domain/src/**/specification.rs"
                 paths: ["{dir}/specification_test.rs"]
               - id: constituent-ops-test
                 message: >-
                   A constituent ops file (*_entity_ops.rs, *_aggregate_ops.rs,
                   *_value_object_ops.rs) is invariant logic; it owes its *_ops_test.rs beside it.
-                files: ["domain/src/{subject}_ops.rs", "domain/src/**/{subject}_ops.rs"]
+                files: "domain/src/**/{subject}_ops.rs"
                 except: "**/root_ops.rs"
                 paths: ["{dir}/{subject}_ops_test.rs"]
               - id: repository-port-adapters
@@ -354,9 +362,9 @@ tree:
                   - "application/src/event_handlers/{concept}/handler.rs"
                 subject: attributes
                 allow: ["tracing::instrument", doc, cfg, allow, expect]
-              # An import resolves to a file, so a `deny` sees the file that an inline module is in and not
-              # the module. These are the names that a `deny` or a `files` has, and those of each node
-              # with rules of its own: a new one joins the list.
+              # An import resolves to a file, so a `deny` sees the file that an inline module is in
+              # and not the module. These are the names that a `deny` or a `files` has, and those of
+              # each node with rules of its own: a new one joins the list.
               - id: a-tier-is-a-file
                 message: &a-tier-is-a-file >-
                   `{name}` is a file of its own, never a module written inline: every rule here
@@ -366,7 +374,7 @@ tree:
                 except: "**/*_test.rs"
                 subject: modules
                 kinds: [inline]
-                match:
+                match: &tiers
                   - root_ops
                   - "*_entity_ops"
                   - "*_aggregate_ops"
@@ -425,6 +433,23 @@ tree:
                   file: "crates/modules/{module}/application/src/{side}/mod.rs"
                   subject: macroNames
                   in: "*_group"
+            surface:
+              # In a lib.rs or a mod.rs a private `use` counts too: every module below sees it.
+              - id: a-tier-has-one-name
+                message: &a-tier-has-one-name >-
+                  This imports something under `{name}`, the name of a tier, and any import by that
+                  name counts here, whatever it leads to: the rules on a tier read the path of its
+                  file, so another module by the name would get past them. Import the item itself
+                  and not its module, or give the module another name with `as`.
+                files: ["*/src/lib.rs", "*/src/**/mod.rs"]
+                items: [use, externCrate]
+                match: *tiers
+              - id: a-tier-has-one-name
+                message: *a-tier-has-one-name
+                except: ["**/lib.rs", "**/mod.rs", "**/*_test.rs"]
+                items: [use, externCrate]
+                visibility: [public, restricted]
+                match: *tiers
             imports:
               unrestricted: true
               deny:
@@ -441,8 +466,8 @@ tree:
                     A query, adapter or endpoint reaching for it bypasses the command boundary —
                     dispatch a command, or read through a specification.
                 - match:
-                    # `/**/` needs a folder between, so a file directly in `src/` has a pattern of its own
-                    # (dataquail/goodbones#299).
+                    # `/**/` needs a folder between, so a file directly in `src/` has a pattern of
+                    # its own (dataquail/goodbones#299).
                     - "crates/modules/{module}/domain/src/*_entity_ops.rs"
                     - "crates/modules/{module}/domain/src/**/*_entity_ops.rs"
                     - "crates/modules/{module}/domain/src/*_aggregate_ops.rs"
@@ -457,8 +482,6 @@ tree:
                     query, adapter or endpoint reaching for one is bypassing the root. Mutate the
                     aggregate through root_ops.
                 - match:
-                    - "crates/platform-infra/src/*_live.rs"
-                    - "crates/platform-infra/src/**/*_live.rs"
                     - "crates/platform-infra/src/*_live/**"
                     - "crates/platform-infra/src/**/*_live/**"
                   except: ["**/*_test.rs"]
@@ -849,7 +872,6 @@ tree:
                           deny:
                             - match: "crates/modules/{module}/domain/src/**"
                               matchNot:
-                                - "crates/modules/{module}/domain/src/*/id.rs"
                                 - "crates/modules/{module}/domain/src/*/id/**"
                                 - "crates/modules/{module}/domain/src/ports/acl/**"
                               except: ["**/*_test.rs"]
@@ -958,9 +980,7 @@ tree:
                                 - "crates/modules/{module}/domain/src/**"
                                 - "crates/modules/{module}/application/src/**"
                               matchNot:
-                                - "crates/modules/{module}/domain/src/*/events.rs"
                                 - "crates/modules/{module}/domain/src/*/events/**"
-                                - "crates/modules/{module}/domain/src/*/id.rs"
                                 - "crates/modules/{module}/domain/src/*/id/**"
                                 - "crates/modules/{module}/application/src/commands/*/command.rs"
                                 - "crates/modules/{module}/application/src/sagas/**"
@@ -1000,7 +1020,6 @@ tree:
                           deny:
                             - match: "crates/modules/{module}/domain/src/**"
                               matchNot:
-                                - "crates/modules/{module}/domain/src/*/id.rs"
                                 - "crates/modules/{module}/domain/src/*/id/**"
                                 - "crates/modules/{module}/domain/src/ports/acl/**"
                               except: ["**/*_test.rs"]
@@ -1177,7 +1196,6 @@ tree:
                           deny:
                             - match:
                                 - "crates/database/**"
-                                - "crates/platform-infra/src/database.rs"
                                 - "crates/platform-infra/src/database/**"
                                 - "crates/modules/{module}/domain/src/ports/repositories/**"
                                 - "crates/modules/{module}/infrastructure/src/repositories/**"
@@ -1311,18 +1329,12 @@ tree:
                                 - "crates/modules/{module}/domain/src/**"
                                 - "crates/modules/{module}/infrastructure/**"
                                 - "crates/database/**"
-                                - "crates/platform-infra/src/database.rs"
                                 - "crates/platform-infra/src/database/**"
-                                - "crates/platform-infra/src/events.rs"
                                 - "crates/platform-infra/src/events/**"
-                                - "crates/platform-infra/src/email.rs"
                                 - "crates/platform-infra/src/email/**"
-                                - "crates/platform-infra/src/cqrs_runtime.rs"
                                 - "crates/platform-infra/src/cqrs_runtime/**"
                               matchNot:
-                                - "crates/modules/{module}/domain/src/*/id.rs"
                                 - "crates/modules/{module}/domain/src/*/id/**"
-                                - "crates/modules/{module}/domain/src/*/errors.rs"
                                 - "crates/modules/{module}/domain/src/*/errors/**"
                               except:
                                 [
@@ -1349,7 +1361,6 @@ tree:
                                     - "crates/modules/{module}/domain/src/**"
                                     - "crates/modules/{module}/infrastructure/**"
                                     - "crates/database/**"
-                                    - "crates/platform-infra/src/database.rs"
                                     - "crates/platform-infra/src/database/**"
                                   matchNot:
                                     - "crates/modules/{module}/domain/src/*/id.rs"
@@ -1379,7 +1390,6 @@ tree:
                                     - "crates/modules/*/imports/**"
                                     - "crates/modules/{module}/domain/src/**"
                                     - "crates/database/**"
-                                    - "crates/platform-infra/src/database.rs"
                                     - "crates/platform-infra/src/database/**"
                                   matchNot:
                                     - "crates/modules/{module}/domain/src/*/id.rs"
@@ -1611,7 +1621,19 @@ tree:
             except: "**/*_test.rs"
             subject: modules
             kinds: [inline]
-            match: [ddd, ids, ports, testing]
+            match: &kernel-tiers [ddd, ids, ports, testing]
+        surface:
+          - id: a-tier-has-one-name
+            message: *a-tier-has-one-name
+            files: ["src/lib.rs", "src/**/mod.rs"]
+            items: [use, externCrate]
+            match: *kernel-tiers
+          - id: a-tier-has-one-name
+            message: *a-tier-has-one-name
+            except: ["**/lib.rs", "**/mod.rs", "**/*_test.rs"]
+            items: [use, externCrate]
+            visibility: [public, restricted]
+            match: *kernel-tiers
         children:
           "src/":
             layout: open
@@ -1622,9 +1644,7 @@ tree:
                   unrestricted: true
                   deny:
                     - match:
-                        - "crates/kernel/src/ports.rs"
                         - "crates/kernel/src/ports/**"
-                        - "crates/kernel/src/testing.rs"
                         - "crates/kernel/src/testing/**"
                       except: ["**/*_test.rs"]
                       id: kernel-ddd-is-domain-safe
@@ -1643,7 +1663,7 @@ tree:
                       unrestricted: true
                       deny:
                         - match: "crates/kernel/src/**"
-                          matchNot: ["crates/kernel/src/ddd/ids.rs", "crates/kernel/src/ddd/ids/**"]
+                          matchNot: "crates/kernel/src/ddd/ids/**"
                           except: ["**/*_test.rs"]
                           id: kernel-ids-are-leaves
                           message: >-
@@ -1728,8 +1748,7 @@ tree:
             except: "**/*_test.rs"
             subject: modules
             kinds: [inline]
-            match:
-              - "*_live"
+            match: &platform-infra-tiers
               - auth
               - config
               - cqrs_runtime
@@ -1740,6 +1759,21 @@ tree:
               - http
               - observability
               - runtime
+              - "*_live"
+        surface:
+          - id: a-tier-has-one-name
+            message: *a-tier-has-one-name
+            files: ["src/lib.rs", "src/**/mod.rs"]
+            items: [use, externCrate]
+            match: *platform-infra-tiers
+            matchNot: "*_live" # lives-only-at-composition-roots goes by that name
+          - id: a-tier-has-one-name
+            message: *a-tier-has-one-name
+            except: ["**/lib.rs", "**/mod.rs", "**/*_test.rs"]
+            items: [use, externCrate]
+            visibility: [public, restricted]
+            match: *platform-infra-tiers
+            matchNot: "*_live" # lives-only-at-composition-roots goes by that name
         children:
           "src/":
             layout: open
@@ -1773,9 +1807,7 @@ tree:
                     - &seams-name-no-persistence
                       match:
                         - "crates/database/**"
-                        - "crates/platform-infra/src/database.rs"
                         - "crates/platform-infra/src/database/**"
-                        - "crates/platform-infra/src/events.rs"
                         - "crates/platform-infra/src/events/**"
                       except:
                         - "crates/platform-infra/src/email/daily_capped_mailer.rs"

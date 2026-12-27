@@ -50,6 +50,28 @@ pub(crate) struct Held {
     pub of_test: Vec<LitStr>,
 }
 
+impl Held {
+    /// The strings in the arguments of a `cfg_attr`, and of each that it applies in turn.
+    fn applied(&mut self, tokens: &TokenStream, test: bool) {
+        let all = arguments(tokens);
+        let test = test || all.first().is_some_and(needs_test);
+        for one in &all {
+            if let Ok(Meta::List(list)) = syn::parse2::<Meta>(one.clone())
+                && list.path.is_ident("cfg_attr")
+            {
+                self.applied(&list.tokens, test);
+                continue;
+            }
+            let out = if test {
+                &mut self.of_test
+            } else {
+                &mut self.strings
+            };
+            strings_among(one, out);
+        }
+    }
+}
+
 pub(crate) fn strings_of(meta: &Meta) -> Held {
     let path = meta.path();
     // `unsafe(…)` holds one attribute, which is the one that says something.
@@ -76,14 +98,11 @@ pub(crate) fn strings_of(meta: &Meta) -> Held {
     match meta {
         Meta::Path(_) => {}
         Meta::List(list) => {
-            let is_of_test = path.is_ident("cfg_attr")
-                && arguments(&list.tokens).first().is_some_and(needs_test);
-            let out = if is_of_test {
-                &mut held.of_test
+            if path.is_ident("cfg_attr") {
+                held.applied(&list.tokens, false);
             } else {
-                &mut held.strings
-            };
-            strings_among(&list.tokens, out);
+                strings_among(&list.tokens, &mut held.strings);
+            }
         }
         Meta::NameValue(named) => {
             held.kind = if path.is_ident("doc") {

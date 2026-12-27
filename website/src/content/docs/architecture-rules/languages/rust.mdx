@@ -91,6 +91,25 @@ that holds `crate::domain`. It then resolves by its first segment:
   are not members.
 - **Calls** are `f()`, `x.f()` and `a::b::f()`, each as `f`, and a macro as `println!`.
 
+## Items
+
+A `surface` rule with [`items`, `itemsNot` or
+`visibility`](/goodbones/architecture-rules/manifest/surface/#every-top-level-item) sees every top-level
+item, private ones too. `match` and `{name}` meet these names:
+
+| Item                  | Its name                                                                             |
+| --------------------- | ------------------------------------------------------------------------------------ |
+| one that has a name   | that name, without the `r#` of a raw one                                             |
+| `use`                 | one item for each name it binds; `*` for a glob, `_` for `as _` and for `use a::{};` |
+| `impl`                | the type, by its last segment: `Todo` for `impl Port for crate::Todo`                |
+| a call of a macro     | `thread_local!`                                                                      |
+| `extern "C" { … }`    | the ABI, `C`                                                                         |
+| `extern crate a as b` | `b`                                                                                  |
+| anything else         | `_`                                                                                  |
+
+A `macro_rules!` is public with `#[macro_export]`, and private without. A trait alias is a `trait`. An
+item inside a `mod { … }` or a function is not a top-level one, but its members and calls are read.
+
 ## What it cannot see
 
 What the reader knows it could not read is listed as a **limit** by `goodbones facts <file>`, and no
@@ -98,7 +117,8 @@ rule judges it:
 
 - the output of a procedural macro, the body of a `macro_rules!`, and macro arguments that are not
   expressions;
-- whatever is under `#[cfg(test)]`, so that a tier's rules don't fire on its own tests. A test module
+- whatever is under `#[cfg(test)]`, so that a tier's rules don't fire on its own tests. A `members` or
+  a `surface` rule with `tests: true` does judge the names there; its imports stay unread. A test module
   in a file of its own is read: its path tells it apart;
 - a file that does not parse, which also
   [fails `check`](/goodbones/architecture-rules/enforcement/cli/#files-that-do-not-parse). Rust that

@@ -1,0 +1,4 @@
+{
+  "error": "surface rule \"src/surface-0\" lists every kind of item in `itemsNot`, so it speaks of none.",
+  "thrown": "Error"
+}

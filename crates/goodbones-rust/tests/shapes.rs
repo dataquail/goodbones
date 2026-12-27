@@ -406,7 +406,7 @@ fn a_test_item_inside_a_trait_an_impl_or_an_extern_block_is_skipped() {
         assert!(seen.members.is_empty(), "{source}: {:?}", seen.members);
         assert_eq!(
             seen.limits,
-            ["an item under `#[cfg(test)]` is not read"],
+            ["an item under `#[cfg(test)]` is read only by a rule with `tests: true`"],
             "{source}"
         );
     }
@@ -532,7 +532,10 @@ fn a_module_declared_inside_an_inline_test_module_is_still_an_edge() {
             "crate::tt::tests::inner::deep * -> src/tt/tests/inner/deep.rs"
         ]
     );
-    assert_eq!(seen.limits, ["an item under `#[cfg(test)]` is not read"]);
+    assert_eq!(
+        seen.limits,
+        ["an item under `#[cfg(test)]` is read only by a rule with `tests: true`"]
+    );
 }
 
 /// What one file of package `a` reads as, the rest of the package as given.
@@ -871,7 +874,7 @@ fn cfg_test_gates_whatever_it_is_written_on() {
         assert!(seen.edges.is_empty(), "{source}: {:?}", seen.edges);
         assert_eq!(
             seen.limits,
-            ["code under `#[cfg(test)]` is not read"],
+            ["code under `#[cfg(test)]` is read only by a rule with `tests: true`"],
             "{source}"
         );
         assert!(!seen.members.contains(&"z".to_owned()), "{source}");

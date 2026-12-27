@@ -44,9 +44,13 @@ use goodbones_core::modules::manifest::domain::file_names::MANIFEST_FILENAMES;
 use goodbones_core::modules::policy::domain::check::{CampaignsInput, CheckOutcome, ReportInput};
 use goodbones_core::modules::policy::domain::edges::UnresolvedEdge;
 use goodbones_core::modules::policy::domain::exports::covers;
-use goodbones_core::modules::policy::domain::members::{member_rules_selecting, reports_site};
+use goodbones_core::modules::policy::domain::members::{
+    Said, member_rules_selecting, reports_site,
+};
 use goodbones_core::modules::policy::domain::report::{ReportedViolation, manifest_identity};
-use goodbones_core::modules::policy::domain::surface::{reports_sites, surface_rules_selecting};
+use goodbones_core::modules::policy::domain::surface::{
+    TopLevel, reports, surface_rules_selecting,
+};
 use goodbones_core::modules::policy::load::{LoadPolicyFileInput, LoadedPolicy, PolicyExtension};
 use goodbones_core::modules::policy::use_cases::check_report::check_report_use_case;
 use goodbones_core::modules::policy::use_cases::collect_findings::CollectOptions;
@@ -2102,34 +2106,50 @@ impl Placer<'_, '_> {
                 .map(|edge| (self.range(edge.span), None))
                 .collect(),
             ViolationKind::Export => self.export(violation, subject, nth),
-            ViolationKind::Member => self
-                .sites
-                .member_sites
-                .iter()
-                .filter(|placed| {
-                    placed.site.name == subject
-                        && members
-                            .iter()
-                            .any(|(one, held)| reports_site(one, held, &placed.site))
-                })
-                .enumerate()
-                .filter(|(at, _)| shown(*at))
-                .map(|(_, placed)| (self.range(placed.span), None))
-                .collect(),
-            ViolationKind::Surface => self
-                .sites
-                .export_sites
-                .iter()
-                .filter(|placed| {
-                    placed.site.name == subject
-                        && surface.iter().any(|(one, held)| {
-                            reports_sites(one, held, std::slice::from_ref(&placed.site))
-                        })
-                })
-                .enumerate()
-                .filter(|(at, _)| shown(*at))
-                .map(|(_, placed)| (self.range(placed.span), None))
-                .collect(),
+            ViolationKind::Member => {
+                let written = self.sites.member_sites.iter();
+                let of_tests = self.sites.sites.iter();
+                written
+                    .map(|one| (Said::from(&one.site), one.span))
+                    .chain(of_tests.map(|one| (Said::from(&one.site), one.span)))
+                    .filter(|(site, _)| {
+                        site.name == subject
+                            && members
+                                .iter()
+                                .any(|(one, held)| reports_site(one, held, *site))
+                    })
+                    .enumerate()
+                    .filter(|(at, _)| shown(*at))
+                    .map(|(_, (_, span))| (self.range(span), None))
+                    .collect()
+            }
+            ViolationKind::Surface => {
+                // Each site as a file of its own.
+                let exports = self.sites.export_sites.iter().map(|one| {
+                    let alone = TopLevel {
+                        exports: std::slice::from_ref(&one.site),
+                        items: &[],
+                    };
+                    (one.site.name.as_str(), alone, one.span)
+                });
+                let items = self.sites.items.iter().map(|one| {
+                    let alone = TopLevel {
+                        exports: &[],
+                        items: std::slice::from_ref(&one.site),
+                    };
+                    (one.site.name.as_str(), alone, one.span)
+                });
+                exports
+                    .chain(items)
+                    .filter(|(name, alone, _)| {
+                        *name == subject
+                            && surface.iter().any(|(one, held)| reports(one, held, *alone))
+                    })
+                    .enumerate()
+                    .filter(|(at, _)| shown(*at))
+                    .map(|(_, (_, _, span))| (self.range(span), None))
+                    .collect()
+            }
             ViolationKind::Graph => {
                 // A cycle names its files `a ↔ b`; reach names the target. Either is shown on
                 // this file's edge into it, when the file imports it directly.

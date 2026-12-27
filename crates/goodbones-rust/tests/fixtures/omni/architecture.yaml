@@ -230,7 +230,9 @@ tree:
                     surface:
                       - id: root-named-for-subdomain
                         message: "root.rs declares the subdomain's root, `<Subdomain>Root`."
-                        declares: [class, enum, type]
+                        items: [struct, enum, type]
+                        visibility: [public]
+                        tests: true
                         match: "{subdomain|pascal}Root"
                         count: { min: 1 }
                   "root_ops.rs":
@@ -268,7 +270,9 @@ tree:
                 surface:
                   - id: ports-declare-types-only
                     message: "A port declares types and traits; behaviour lives in an adapter."
-                    declares: [function, variable]
+                    items: [function, constant, static, impl, macro, macroDefinition]
+                    tests: true
+                    except: *test-files
                 children:
                   "mod.rs": { use: domain-code }
                   "repositories/":
@@ -282,6 +286,8 @@ tree:
                             message: "`{name}` is not a repository verb: find, insert, update, delete or upsert, one or many."
                             subject: members
                             declares: [interface]
+                            kinds: [function]
+                            tests: true
                             allow:
                               - find_one
                               - find_many
@@ -360,12 +366,16 @@ tree:
                         surface: &one-handler
                           - id: one-handler-per-file
                             message: &one-handler-says "A handler file exports one handler, `<concept>_handler`."
-                            declares: [function]
+                            items: [function]
+                            visibility: [public]
+                            tests: true
                             match: "*_handler"
                             count: { min: 1, max: 1 }
                           - id: one-handler-per-file
                             message: *one-handler-says
-                            declares: [function]
+                            items: [function]
+                            visibility: [public]
+                            tests: true
                             match: "*_handler"
                             allow: "{concept}_handler"
                       "handler_test.rs": {}
@@ -754,11 +764,20 @@ tree:
             children:
               "lib.rs":
                 surface:
-                  - message: "[exports-declare-grants-only] An exports crate declares only grant modules: `{name}` is not one."
-                    reexport: false
-                    declares: [function, class, variable, type, interface, enum]
-                  - message: "[exports-declare-grants-only] An exports crate declares only grant modules, `<module>[_<peer>]_access_(queries|commands|domain_events|errors)`: `{name}` is not one."
-                    declares: [other]
+                  - id: exports-declare-grants-only
+                    message: &grants "An exports crate declares only public grant modules, `<module>[_<peer>]_access_(queries|commands|domain_events|errors)`: `{name}` is not one."
+                    itemsNot: [module]
+                    tests: true
+                  - id: exports-declare-grants-only
+                    message: *grants
+                    items: [module]
+                    visibility: [restricted, private]
+                    tests: true
+                  - id: exports-declare-grants-only
+                    message: *grants
+                    items: [module]
+                    visibility: [public]
+                    tests: true
                     convention:
                       regex: "^{module}(_[a-z]+)*_access_(queries|commands|domain_events|errors)$"
 
@@ -773,7 +792,8 @@ tree:
                 surface:
                   - id: platform-reexports-only
                     message: "platform.rs re-exports; `{name}` is declared here."
-                    reexport: false
+                    itemsNot: [use]
+                    tests: true
                 imports:
                   unrestricted: true
                   message: "[uses] platform.rs names what its rules allow."

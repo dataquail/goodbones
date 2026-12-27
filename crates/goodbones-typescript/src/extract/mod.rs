@@ -201,6 +201,7 @@ pub fn source_facts_of(file: &str, read: &ReadFacts) -> SourceFacts {
             name: site.name.clone(),
             in_: site.in_.clone(),
             declares: site.declares,
+            kind: None,
         })
         .collect();
 

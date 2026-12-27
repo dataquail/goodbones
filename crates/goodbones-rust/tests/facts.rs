@@ -2,7 +2,9 @@
 //! workspace held in memory.
 #![forbid(unsafe_code)]
 
-use goodbones_core::kernel::facts::{BindingKind, DeclarationKind, MemberSubject, SourceFacts};
+use goodbones_core::kernel::facts::{
+    BindingKind, DeclarationKind, MemberSubject, SiteKind, SourceFacts,
+};
 use goodbones_core::kernel::js_regex::JsRegex;
 use goodbones_core::ports::{DependencyKind, Language, ResolveScope};
 use goodbones_core::testing::FileSystemFake;
@@ -292,7 +294,7 @@ fn cfg_test_items_are_skipped_but_an_out_of_line_test_module_is_still_an_edge() 
     assert_eq!(edges(&facts), ["crate::list_test * namespace list_test"]);
     assert_eq!(
         reasons(&facts),
-        ["an item under `#[cfg(test)]` is not read"]
+        ["an item under `#[cfg(test)]` is read only by a rule with `tests: true`"]
     );
 }
 
@@ -496,4 +498,122 @@ fn a_scope_option_it_does_not_know_is_refused() {
     let mut missing = scope(JsRegex::new(r"\.rs$").unwrap());
     missing.options = Some(serde_json::json!({ "manifest": "nope/Cargo.toml" }));
     assert!(language.make_resolver("", &missing).is_err());
+}
+
+/// Each item as `kind name visibility`, a private one and an `impl` among them.
+#[test]
+fn items_are_every_top_level_item_with_its_visibility() {
+    let facts = read(
+        "pub fn f() {}\npub(crate) struct S;\nunion U { a: u8 }\nenum E {}\npub(super) trait T {}\ntype A = u8;\nconst _: () = ();\nstatic V: u8 = 1;\nmod m { fn inner() {} }\nuse a::{b, c as d, e as _, f::*};\npub use std::{};\nimpl T for &crate::S {}\nimpl [u8; 2] {}\nstd::thread_local! {}\nmacro_rules! n { () => {} }\n#[macro_export]\nmacro_rules! x { () => {} }\nextern crate alloc as z;\nextern {}\nextern \"system\" {}\nfn r#raw() {}\n#[cfg(test)]\nmod tests {}\n#[cfg(not(test))]\nfn real() {}\n",
+    );
+    let items: Vec<String> = facts
+        .items
+        .iter()
+        .map(|one| {
+            let visibility = one.visibility.map_or("-", |own| own.as_str());
+            let test = if one.test { " test" } else { "" };
+            format!("{} {} {visibility}{test}", one.item.as_str(), one.name)
+        })
+        .collect();
+    assert_eq!(
+        items,
+        [
+            "function f public",
+            "struct S restricted",
+            "union U private",
+            "enum E private",
+            "trait T restricted",
+            "type A private",
+            "constant _ private",
+            "static V private",
+            "module m private",
+            "use b private",
+            "use d private",
+            "use _ private",
+            "use * private",
+            "use _ public",
+            "impl S -",
+            "impl _ -",
+            "macro thread_local! -",
+            "macroDefinition n private",
+            "macroDefinition x public",
+            "externCrate z private",
+            "externBlock C -",
+            "externBlock system -",
+            "function raw private",
+            "module tests private test",
+            "function real private",
+        ]
+    );
+}
+
+/// `subject in.name kind`, for the names outside test code and those in it.
+fn names(facts: &SourceFacts) -> (Vec<String>, Vec<String>) {
+    let line = |subject: &str, in_: &Option<String>, name: &str, kind: Option<&str>| {
+        let holder = in_.as_ref().map_or_default(|one| format!("{one}."));
+        format!("{subject} {holder}{name} {}", kind.unwrap_or("-"))
+    };
+    let written = facts.member_sites.iter().map(|one| {
+        let kind = one.kind.map(SiteKind::as_str);
+        line(one.subject.as_str(), &one.in_, &one.name, kind)
+    });
+    let of_tests = facts.sites.iter().map(|one| {
+        assert!(one.test);
+        let kind = one.kind.map(SiteKind::as_str);
+        line(one.subject.as_str(), &one.in_, &one.name, kind)
+    });
+    (written.collect(), of_tests.collect())
+}
+
+#[test]
+fn a_name_has_the_kind_of_what_declares_or_calls_it() {
+    let facts = read(
+        "struct S { a: u8 }\ntrait T { type O; const N: u8; fn m(); }\nimpl S { const K: u8 = 1; fn g(&self) { f(); self.h(); S::i(); <S>::j(); ::std::k(); vec![]; } }\n",
+    );
+    let (written, of_tests) = names(&facts);
+    assert_eq!(
+        written,
+        [
+            "members S.a field",
+            "members T.O type",
+            "members T.N constant",
+            "members T.m function",
+            "members S.K constant",
+            "members S.g function",
+            "calls f function",
+            "calls h method",
+            "calls i path",
+            "calls j path",
+            "calls k path",
+            "calls vec! macro",
+        ]
+    );
+    assert!(of_tests.is_empty());
+}
+
+#[test]
+fn test_code_gives_its_names_apart_and_no_edge() {
+    let facts = read(
+        "struct S { #[cfg(test)] a: u8, b: u8 }\ntrait T { #[cfg(test)] fn only() { x(); } }\nfn f() { #[cfg(test)] y(todos_domain::todo::id::TodoId); z(); }\n#[cfg(test)]\nmod tests {\n    use todos_domain::todo::*;\n    struct In { c: u8 }\n    fn g() { todos_domain::todo::root_ops::create(); include!(\"q.rs\"); }\n    mod deep;\n}\n",
+    );
+    let (written, of_tests) = names(&facts);
+    assert_eq!(written, ["members S.b field", "calls z function"]);
+    assert_eq!(
+        of_tests,
+        [
+            "members S.a field",
+            "members T.only function",
+            "calls x function",
+            "calls y function",
+            "members In.c field",
+            "calls create path",
+            "calls include! macro",
+        ]
+    );
+    assert!(
+        edges(&facts)
+            .iter()
+            .all(|one| !one.contains("todos_domain"))
+    );
+    assert!(!edges(&facts).contains(&"q.rs".to_owned()));
 }

@@ -92,6 +92,126 @@ impl MemberSubject {
     }
 }
 
+/// What a declared or a called name is, below its subject.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum SiteKind {
+    /// A member that is a function, or a call of one by its bare name: `f()`.
+    Function,
+    Field,
+    Type,
+    Constant,
+    /// `x.f()`.
+    Method,
+    /// `a::f()`.
+    Path,
+    Macro,
+}
+
+impl SiteKind {
+    /// The word the manifest writes.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Function => "function",
+            Self::Field => "field",
+            Self::Type => "type",
+            Self::Constant => "constant",
+            Self::Method => "method",
+            Self::Path => "path",
+            Self::Macro => "macro",
+        }
+    }
+}
+
+/// What a top-level item of a file is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ItemKind {
+    Function,
+    Struct,
+    Union,
+    Enum,
+    Trait,
+    Type,
+    Constant,
+    Static,
+    Module,
+    Use,
+    Impl,
+    /// A call of one, such as `thread_local! { … }`.
+    Macro,
+    MacroDefinition,
+    ExternCrate,
+    ExternBlock,
+    Other,
+}
+
+impl ItemKind {
+    /// Every kind, in the order the manifest schema lists them.
+    pub const ALL: [ItemKind; 16] = [
+        Self::Function,
+        Self::Struct,
+        Self::Union,
+        Self::Enum,
+        Self::Trait,
+        Self::Type,
+        Self::Constant,
+        Self::Static,
+        Self::Module,
+        Self::Use,
+        Self::Impl,
+        Self::Macro,
+        Self::MacroDefinition,
+        Self::ExternCrate,
+        Self::ExternBlock,
+        Self::Other,
+    ];
+
+    /// The word the manifest writes.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Function => "function",
+            Self::Struct => "struct",
+            Self::Union => "union",
+            Self::Enum => "enum",
+            Self::Trait => "trait",
+            Self::Type => "type",
+            Self::Constant => "constant",
+            Self::Static => "static",
+            Self::Module => "module",
+            Self::Use => "use",
+            Self::Impl => "impl",
+            Self::Macro => "macro",
+            Self::MacroDefinition => "macroDefinition",
+            Self::ExternCrate => "externCrate",
+            Self::ExternBlock => "externBlock",
+            Self::Other => "other",
+        }
+    }
+}
+
+/// Who may name an item.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ItemVisibility {
+    /// A plain `pub`.
+    Public,
+    /// `pub(…)`.
+    Restricted,
+    Private,
+}
+
+impl ItemVisibility {
+    /// The word the manifest writes.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Public => "public",
+            Self::Restricted => "restricted",
+            Self::Private => "private",
+        }
+    }
+}
+
 /// One name pulled across one import edge.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Binding {
@@ -112,6 +232,39 @@ pub struct MemberSite {
     pub in_: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub declares: Option<DeclarationKind>,
+    /// Absent where the pack tells no kinds apart.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kind: Option<SiteKind>,
+}
+
+/// One name of a file that `member_sites` leaves out, since what counts those would count it: one
+/// in test code.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Site {
+    pub subject: MemberSubject,
+    pub name: String,
+    #[serde(default, rename = "in", skip_serializing_if = "Option::is_none")]
+    pub in_: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub declares: Option<DeclarationKind>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kind: Option<SiteKind>,
+    /// Under a `#[cfg(test)]` in the file itself.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub test: bool,
+}
+
+/// One top-level item of a file, exported or not. A `use` is one for each name it binds.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ItemSite {
+    pub name: String,
+    pub item: ItemKind,
+    /// Absent for an item that has none, such as an `impl`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub visibility: Option<ItemVisibility>,
+    /// Under a `#[cfg(test)]` in the file itself.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub test: bool,
 }
 
 /// One name a file offers at its top level.
@@ -146,6 +299,10 @@ pub struct SourceFacts {
     pub member_sites: Vec<MemberSite>,
     /// In source order; the file's whole surface, top-level statements only.
     pub export_sites: Vec<ExportSite>,
+    /// In source order. Only a pack whose vocabulary has them fills these two.
+    pub sites: Vec<Site>,
+    /// In source order; top-level statements only.
+    pub items: Vec<ItemSite>,
     /// What the pack could not read. The TypeScript pack never fills it.
     pub limits: Vec<Limit>,
     /// How often each specifier is written that is written more than once.

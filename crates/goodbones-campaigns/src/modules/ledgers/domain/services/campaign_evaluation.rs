@@ -10,14 +10,21 @@ use goodbones_core::kernel::ordering::Collation;
 use goodbones_core::kernel::paths;
 use goodbones_core::kernel::violation::{Violation, ViolationKind};
 use goodbones_core::modules::manifest::domain::lower::ProbeLanguage;
+use goodbones_core::modules::manifest::domain::rules::{MemberRule, SurfaceRule};
 use goodbones_core::modules::policy::domain::evaluate::file::{
     PerFileRules, UnresolvedPolicy, evaluate_file,
 };
 use goodbones_core::modules::policy::domain::exports::compile_export_rules;
 use goodbones_core::modules::policy::domain::imports::compile_import_rules;
-use goodbones_core::modules::policy::domain::members::compile_member_rules;
+use goodbones_core::modules::policy::domain::members::{CompiledMemberRule, compile_member_rules};
+use goodbones_core::modules::policy::domain::patterns::first_from_match;
 use goodbones_core::modules::policy::domain::structure::compile_structure;
-use goodbones_core::modules::policy::domain::surface::compile_surface_rules;
+use goodbones_core::modules::policy::domain::surface::{
+    CompiledSurfaceRule, compile_surface_rules,
+};
+use goodbones_core::modules::policy::domain::vocabulary::{
+    KindRefusal, kind_refusal_sentence, member_words_refused, surface_words_refused,
+};
 use goodbones_core::modules::policy::load::LoadedPolicy;
 use goodbones_core::ports::FileSystem;
 use indexmap::IndexMap;
@@ -134,6 +141,15 @@ pub(crate) fn end_state_violations(
         compile_surface_rules(&lowered.surface).map_err(|error| refused(error.to_string()))?;
     let structure =
         compile_structure(&lowered.structure).map_err(|error| refused(error.to_string()))?;
+    let unsaid = words_refused(
+        policy,
+        (&lowered.members, &members),
+        (&lowered.surface, &surface),
+        &sector.files,
+    );
+    if !unsaid.is_empty() {
+        return Err(refused(kind_refusal_sentence(&unsaid)));
+    }
     let rules = PerFileRules {
         imports: &imports,
         structure: &structure,
@@ -160,6 +176,45 @@ pub(crate) fn end_state_violations(
         );
     }
     Ok(found)
+}
+
+/// What the rules of an end state name that the language of a file they select cannot say. Such a rule
+/// would pass, and the campaign read as complete.
+fn words_refused(
+    policy: &LoadedPolicy<'_>,
+    members: (&[MemberRule], &[CompiledMemberRule]),
+    surface: (&[SurfaceRule], &[CompiledSurfaceRule]),
+    files: &[String],
+) -> Vec<KindRefusal> {
+    let capabilities = policy.capabilities();
+    let mut out: Vec<KindRefusal> = Vec::new();
+    for file in files {
+        let Some(language) = capabilities.language_of(file) else {
+            continue;
+        };
+        let mut take = |found: Vec<KindRefusal>| {
+            for one in found {
+                if !out.contains(&one) {
+                    out.push(one);
+                }
+            }
+        };
+        for (rule, compiled) in members.0.iter().zip(members.1) {
+            if rule.kinds.is_some()
+                && first_from_match(&compiled.from, &compiled.from_not, file).is_some()
+            {
+                take(member_words_refused(language, rule));
+            }
+        }
+        for (rule, compiled) in surface.0.iter().zip(surface.1) {
+            let is_of_items =
+                rule.items.is_some() || rule.items_not.is_some() || rule.visibility.is_some();
+            if is_of_items && first_from_match(&compiled.from, &compiled.from_not, file).is_some() {
+                take(surface_words_refused(language, rule));
+            }
+        }
+    }
+    out
 }
 
 /// Each sector's violations per phase's end state, every family's together.

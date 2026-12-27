@@ -8,7 +8,9 @@ use indexmap::IndexMap;
 use serde::{Deserialize, Serialize};
 
 use crate::kernel::errors::ConfigInvalid;
-use crate::kernel::facts::{BindingKind, DeclarationKind, MemberSubject};
+use crate::kernel::facts::{
+    BindingKind, DeclarationKind, ItemKind, ItemVisibility, MemberSubject, SiteKind,
+};
 use crate::kernel::manifest_path::{ManifestLocator, ManifestPath, Segment, render_manifest_path};
 use crate::kernel::paths;
 use crate::kernel::value::{Object, Value, json_quote};
@@ -136,6 +138,10 @@ pub struct MembersSpec {
     pub id: Option<String>,
     pub message: String,
     pub subject: MemberSubject,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kinds: Option<Vec<SiteKind>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tests: Option<bool>,
     #[serde(default, rename = "in", skip_serializing_if = "Option::is_none")]
     pub in_: Option<Globs>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -186,6 +192,14 @@ pub struct SurfaceSpec {
     pub declares: Option<Vec<DeclarationKind>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reexport: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub items: Option<Vec<ItemKind>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub items_not: Option<Vec<ItemKind>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub visibility: Option<Vec<ItemVisibility>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tests: Option<bool>,
     #[serde(default, rename = "match", skip_serializing_if = "Option::is_none")]
     pub match_: Option<Globs>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -482,6 +496,52 @@ pub const DECLARATION_KINDS: &[&str] = &[
 ];
 pub const BINDING_KINDS: &[&str] = &["named", "default", "namespace"];
 
+/// Every [`SiteKind`].
+const SITE_KINDS: &[&str] = &[
+    "function", "field", "type", "constant", "method", "path", "macro",
+];
+
+/// Every [`ItemKind`].
+const ITEM_KINDS: &[&str] = &[
+    "function",
+    "struct",
+    "union",
+    "enum",
+    "trait",
+    "type",
+    "constant",
+    "static",
+    "module",
+    "use",
+    "impl",
+    "macro",
+    "macroDefinition",
+    "externCrate",
+    "externBlock",
+    "other",
+];
+
+/// Every [`ItemVisibility`].
+const VISIBILITIES: &[&str] = &["public", "restricted", "private"];
+
+const ABOUT_KINDS: &str = "Which of its subject's names the rule speaks of. `members` has `function`, \
+`field`, `type` and `constant`. `calls` has `function` (`f()`), `method` (`x.f()`), `path` (`a::f()`) and \
+`macro`. Refused for a language that does not tell them apart.";
+
+const ABOUT_TESTS: &str = "`true`: also what is under `#[cfg(test)]` in the file. Left out, that is passed \
+over.";
+
+const ABOUT_ITEMS: &str = "The kinds of top-level item the rule speaks of, private ones too. With \
+`items`, `itemsNot` or `visibility` an entry is about every top-level item of a file and not about its \
+exports, so it takes no `kinds`, `declares` or `reexport`. `macro` is a call of one, and \
+`macroDefinition` a `macro_rules!`. A `use` is an item for each name it binds.";
+
+const ABOUT_ITEMS_NOT: &str = "The rule speaks of every kind of top-level item but these. In the place of \
+`items`.";
+
+const ABOUT_VISIBILITY: &str = "The items it speaks of: `public` is a plain `pub`, `restricted` a \
+`pub(…)`. One that has no visibility, such as an `impl`, is not among them whatever is listed.";
+
 /// `Globs`: one glob or a list of them.
 pub fn globs() -> Schema {
     Schema::Union(vec![
@@ -509,6 +569,14 @@ pub fn id_field() -> Field {
             ABOUT_ID,
             Schema::Refine(Box::new(Schema::String), Refinement::Pattern(ID)),
         ),
+    )
+}
+
+/// A list of these words that holds at least one: a rule about none would never report.
+fn some_of(words: &'static [&'static str]) -> Schema {
+    Schema::Refine(
+        Box::new(array(Schema::Literals(words))),
+        Refinement::MinLength(1),
     )
 }
 
@@ -577,6 +645,8 @@ pub fn node_schema() -> Schema {
         id_field(),
         required("message", Schema::String),
         required("subject", Schema::Literals(&["members", "calls"])),
+        optional("kinds", described(ABOUT_KINDS, some_of(SITE_KINDS))),
+        optional("tests", described(ABOUT_TESTS, Schema::Boolean)),
         optional("in", globs()),
         optional("declares", array(Schema::Literals(DECLARATION_KINDS))),
         optional("match", described(ABOUT_MATCH_NAMES, globs())),
@@ -596,6 +666,13 @@ pub fn node_schema() -> Schema {
         optional("kinds", array(Schema::Literals(BINDING_KINDS))),
         optional("declares", array(Schema::Literals(DECLARATION_KINDS))),
         optional("reexport", Schema::Boolean),
+        optional("items", described(ABOUT_ITEMS, some_of(ITEM_KINDS))),
+        optional("itemsNot", described(ABOUT_ITEMS_NOT, some_of(ITEM_KINDS))),
+        optional(
+            "visibility",
+            described(ABOUT_VISIBILITY, some_of(VISIBILITIES)),
+        ),
+        optional("tests", described(ABOUT_TESTS, Schema::Boolean)),
         optional("match", described(ABOUT_MATCH_NAMES, globs())),
         optional("matchNot", globs()),
         optional("forbid", Schema::Boolean),

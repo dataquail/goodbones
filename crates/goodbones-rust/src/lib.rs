@@ -8,14 +8,16 @@
 //!   language server or a base-mode host builds another for another tree.
 //! - **Facts** follow ADR 3's rules: `use` leaves and paths of two or more segments, classified
 //!   in Rust's scopes, split where the index says a module ends, spelled by crate identity.
-//! - **`#[cfg(test)]`**: every item under it is skipped and recorded as a limit, since an inline
-//!   test module has no path a policy could tell it apart by. A file reached through an
+//! - **`#[cfg(test)]`**: every item under it is recorded as a limit, since an inline test
+//!   module has no path a policy could tell it apart by. Only its names are read, apart from the
+//!   others, for a rule with `tests: true`. A file reached through an
 //!   out-of-line `#[cfg(test)] mod x;` is read: the declaration is still an edge, and the file's
 //!   own items are read with the package's dev-dependencies in its extern prelude, since a
 //!   policy tells that file apart by its path.
 //! - **Limits** (`facts --json`'s `limits`) carry a 1-based line and a 1-based column counted in
 //!   UTF-16 code units. A limit on a `Cargo.toml` is carried by each of its targets' root files.
 
+mod items;
 mod kernel;
 pub mod modules;
 pub mod scope;
@@ -25,9 +27,10 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use goodbones_core::kernel::errors::ScopeInvalid;
-use goodbones_core::kernel::facts::{BindingKind, DeclarationKind};
+use goodbones_core::kernel::facts::{BindingKind, DeclarationKind, MemberSubject, SiteKind};
 use goodbones_core::ports::{
     ExportFix, Extraction, FactExtractor, FileSystem, Language, ModuleResolver, ResolveScope,
+    Vocabulary,
 };
 use indexmap::IndexMap;
 use serde_json::Value;
@@ -35,7 +38,8 @@ use serde_json::Value;
 pub use kernel::Position;
 use kernel::inside;
 pub use modules::facts::domain::read_facts::{
-    ReadEdge, ReadExportSite, ReadFacts, ReadLimit, ReadMemberSite, source_facts_of,
+    ReadEdge, ReadExportSite, ReadFacts, ReadItemSite, ReadLimit, ReadMemberSite, ReadSite,
+    source_facts_of,
 };
 pub use modules::facts::use_cases::read_file_facts::read_file_facts_use_case;
 pub use modules::resolve::RustModuleResolver;
@@ -197,6 +201,30 @@ const DECLARATION_KINDS: [DeclarationKind; 7] = [
     DeclarationKind::Other,
 ];
 
+const VOCABULARY: Vocabulary = Vocabulary {
+    subjects: &[
+        (
+            MemberSubject::Members,
+            &[
+                SiteKind::Function,
+                SiteKind::Field,
+                SiteKind::Type,
+                SiteKind::Constant,
+            ],
+        ),
+        (
+            MemberSubject::Calls,
+            &[
+                SiteKind::Function,
+                SiteKind::Method,
+                SiteKind::Path,
+                SiteKind::Macro,
+            ],
+        ),
+    ],
+    items: items::ITEMS,
+};
+
 impl RustLanguage<'_> {
     pub fn rust_extractor(&self) -> &RustFactExtractor<'_> {
         &self.extractor
@@ -238,6 +266,10 @@ impl Language for RustLanguage<'_> {
 
     fn declaration_kinds(&self) -> &[DeclarationKind] {
         &DECLARATION_KINDS
+    }
+
+    fn vocabulary(&self) -> Vocabulary {
+        VOCABULARY
     }
 
     fn make_resolver(

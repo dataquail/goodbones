@@ -6,7 +6,7 @@
 
 use indexmap::IndexMap;
 
-use crate::kernel::facts::BindingKind;
+use crate::kernel::facts::{BindingKind, ItemKind, ItemSite};
 use crate::kernel::js_regex::{JsRegex, JsRegexError};
 use crate::kernel::js_text::is_js_whitespace;
 use crate::kernel::manifest_path::{ManifestPath, Segment};
@@ -21,7 +21,7 @@ use crate::modules::manifest::domain::glob::{
 };
 use crate::modules::manifest::domain::manifest::{
     ClaimedNode, ExportRestriction, Globs, GraphSpec, ImportsSpec, Manifest, ManifestNode,
-    NamingRule, NamingSpec, RequiresSpec, SurfaceConvention,
+    NamingRule, NamingSpec, RequiresSpec, SurfaceConvention, SurfaceSpec,
 };
 use crate::modules::manifest::domain::pattern::class_length;
 pub use crate::modules::manifest::domain::probe::probe_path_of;
@@ -1794,6 +1794,7 @@ impl Lowering<'_> {
                         .declares
                         .as_ref()
                         .and_then(|list| list.first().copied()),
+                    kind: spec.kinds.as_ref().and_then(|list| list.first().copied()),
                     source: None,
                 },
                 Some(authored) => MemberProbe {
@@ -1801,6 +1802,7 @@ impl Lowering<'_> {
                     name: authored.name.clone(),
                     in_: None,
                     declares: None,
+                    kind: None,
                     source: Some(authored.source.clone()),
                 },
             };
@@ -1814,6 +1816,8 @@ impl Lowering<'_> {
                 from: PatternList::One(scope.clone()),
                 from_not: None,
                 subject: spec.subject,
+                kinds: spec.kinds.clone(),
+                tests: spec.tests,
                 in_: spec.in_.as_ref().map(&as_regex).transpose()?,
                 declares: spec.declares.clone(),
                 match_: spec.match_.as_ref().map(&as_regex).transpose()?,
@@ -1838,6 +1842,7 @@ impl Lowering<'_> {
                     "surface rule \"{rule_name}\" states more than one of allow, convention and count. A rule makes one demand; write one entry per demand."
                 )));
             }
+            let item = item_probed(&rule_name, spec)?;
             let kind = spec
                 .kinds
                 .as_ref()
@@ -1881,6 +1886,7 @@ impl Lowering<'_> {
                 SurfaceProbe {
                     from: scope_probe.clone(),
                     sites: None,
+                    items: None,
                     source: Some(authored.source.clone()),
                 }
             } else {
@@ -1919,9 +1925,11 @@ impl Lowering<'_> {
                         sites
                     }
                 };
+                let items = item.map(|item| items_named(item, spec, &sites));
                 SurfaceProbe {
                     from: scope_probe.clone(),
-                    sites: Some(sites),
+                    sites: items.is_none().then_some(sites),
+                    items,
                     source: None,
                 }
             };
@@ -1939,6 +1947,10 @@ impl Lowering<'_> {
                 kinds: spec.kinds.clone(),
                 declares: spec.declares.clone(),
                 reexport: spec.reexport,
+                items: spec.items.clone(),
+                items_not: spec.items_not.clone(),
+                visibility: spec.visibility.clone(),
+                tests: spec.tests,
                 match_: spec.match_.as_ref().map(&as_regex).transpose()?,
                 match_not: spec.match_not.as_ref().map(&as_regex).transpose()?,
                 forbid: spec.forbid,
@@ -2320,6 +2332,67 @@ fn replace_wildcards(last: &str, stem: &str) -> String {
         at += 1;
     }
     out
+}
+
+/// The kind of item a `surface` entry is probed with: its first word, or the first kind it leaves in.
+/// `None` for one about the exports. What contradicts itself, or could never report, is refused.
+fn item_probed(rule: &str, spec: &SurfaceSpec) -> Result<Option<ItemKind>, Thrown> {
+    let stated: Vec<&str> = [
+        ("items", spec.items.is_some()),
+        ("itemsNot", spec.items_not.is_some()),
+        ("visibility", spec.visibility.is_some()),
+    ]
+    .into_iter()
+    .filter_map(|(key, is_stated)| is_stated.then_some(key))
+    .collect();
+    let Some(first) = stated.first() else {
+        return match spec.tests {
+            None => Ok(None),
+            Some(_) => Err(Thrown(format!(
+                "surface rule \"{rule}\" states `tests` over the exports of a file, which are never in test code. State it beside `items`, `itemsNot` or `visibility`."
+            ))),
+        };
+    };
+    let of_exports = [
+        ("kinds", spec.kinds.is_some()),
+        ("declares", spec.declares.is_some()),
+        ("reexport", spec.reexport.is_some()),
+    ];
+    if let Some((key, _)) = of_exports.iter().find(|(_, is_stated)| *is_stated) {
+        return Err(Thrown(format!(
+            "surface rule \"{rule}\" states `{first}`, which is about every top-level item, and `{key}`, which is about the exports. Write one entry for each."
+        )));
+    }
+    if let Some(items) = &spec.items {
+        if spec.items_not.is_some() {
+            return Err(Thrown(format!(
+                "surface rule \"{rule}\" states both `items` and `itemsNot`. State the kinds it speaks of, or those it does not."
+            )));
+        }
+        return Ok(items.first().copied());
+    }
+    let left_out = spec.items_not.as_deref().unwrap_or_default();
+    let left_in = ItemKind::ALL.iter().find(|one| !left_out.contains(one));
+    left_in.copied().map(Some).ok_or_else(|| {
+        Thrown(format!(
+            "surface rule \"{rule}\" lists every kind of item in `itemsNot`, so it speaks of none."
+        ))
+    })
+}
+
+/// The sites a rule over items is probed with: `item`s by the names of `sites`.
+fn items_named(item: ItemKind, spec: &SurfaceSpec, sites: &[SurfaceSite]) -> Vec<ItemSite> {
+    let visibility = spec.visibility.as_ref();
+    let visibility = visibility.and_then(|list| list.first().copied());
+    sites
+        .iter()
+        .map(|one| ItemSite {
+            name: one.name.clone(),
+            item,
+            visibility,
+            test: false,
+        })
+        .collect()
 }
 
 #[cfg(test)]

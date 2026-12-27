@@ -32,6 +32,8 @@ type UserRepositoryShape = {
 | ---------- | ------------------------------------------------------------------------------------------------- |
 | `message`  | Why. `{name}` is replaced with the offending name. Required.                                      |
 | `subject`  | `members` (declared names) or `calls` (called names). Required.                                   |
+| `kinds`    | What the name is. See [Kinds](#kinds). Omit for all.                                              |
+| `tests`    | `true`: also names under `#[cfg(test)]`. Omit to pass over them.                                  |
 | `declares` | `members` only: declaration kinds to read, `type`, `interface`, `class`. Omit for all.            |
 | `in`       | `members` only: globs against the declaration's own name.                                         |
 | `match`    | Names the rule is about. Omit for every name.                                                     |
@@ -69,6 +71,26 @@ A constructor is not a call: `new EventSource(url)` is never reported
 
 `use[A-Z]*` matches hooks but not `user`. See
 [Patterns](/goodbones/architecture-rules/manifest/patterns/).
+
+## Kinds
+
+`kinds` narrows either subject, for a language that tells them apart, which today is Rust. A rule that
+asks another for them is refused.
+
+| `subject` | `kinds`                                                            |
+| --------- | ------------------------------------------------------------------ |
+| `members` | `function`, `field`, `type`, `constant`                            |
+| `calls`   | `function` (`f()`), `method` (`x.f()`), `path` (`a::f()`), `macro` |
+
+```yaml
+"*_repository.rs":
+  members:
+    - message: "`{name}` is not a repository verb."
+      subject: members
+      declares: [interface]
+      kinds: [function] # an associated type is no verb
+      allow: [find_one, find_many, insert_one]
+```
 
 ## Which declarations are read
 

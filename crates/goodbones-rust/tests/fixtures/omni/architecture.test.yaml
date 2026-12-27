@@ -320,7 +320,7 @@ plants:
         text: |
           #![forbid(unsafe_code)]
           pub mod zz_peer_queries {}
-    refused: ["crates-modules-module/exports/src/lib.rs/surface-1"]
+    refused: ["exports-declare-grants-only"]
   - name: "ports-declare-types-only, its own probe"
     plant:
       - write: crates/modules/todos/domain/src/ports/acl/user_acl.rs
@@ -812,4 +812,488 @@ plants:
         text: |
           #![forbid(unsafe_code)]
           pub mod wallet_access_queries {}
-    refused: ["crates-modules-module/exports/src/lib.rs/surface-1"]
+    refused: ["exports-declare-grants-only"]
+  # What each surface rule of omni's makes of an item, by its kind, its visibility and whether it is
+  # test code. Every verdict is the one its xtask gave with the same text planted in its real tree.
+  - name: 'not omni''s - one-handler-per-file, beside what is there: pub(crate) fn zz_handler() {}'
+    plant:
+      - write: crates/modules/todos/application/src/commands/create_todo/handler.rs
+        text: |
+          pub fn create_todo_handler() {}
+          pub(crate) fn zz_handler() {}
+    allowed: ["one-handler-per-file"]
+  - name: 'not omni''s - one-handler-per-file, beside what is there: fn zz_handler() {}'
+    plant:
+      - write: crates/modules/todos/application/src/commands/create_todo/handler.rs
+        text: |
+          pub fn create_todo_handler() {}
+          fn zz_handler() {}
+    allowed: ["one-handler-per-file"]
+  - name: 'not omni''s - one-handler-per-file, beside what is there: pub fn zz_handler() {}'
+    plant:
+      - write: crates/modules/todos/application/src/commands/create_todo/handler.rs
+        text: |
+          pub fn create_todo_handler() {}
+          pub fn zz_handler() {}
+    refused: ["one-handler-per-file"]
+  - name: 'not omni''s - one-handler-per-file, beside what is there: #[cfg(test)] pub fn zz_handler() {}'
+    plant:
+      - write: crates/modules/todos/application/src/commands/create_todo/handler.rs
+        text: |
+          pub fn create_todo_handler() {}
+          #[cfg(test)]
+          pub fn zz_handler() {}
+    refused: ["one-handler-per-file"]
+  - name: 'not omni''s - one-handler-per-file, beside what is there: #[cfg(not(test))] pub fn zz_handler() {}'
+    plant:
+      - write: crates/modules/todos/application/src/commands/create_todo/handler.rs
+        text: |
+          pub fn create_todo_handler() {}
+          #[cfg(not(test))]
+          pub fn zz_handler() {}
+    refused: ["one-handler-per-file"]
+  - name: 'not omni''s - one-handler-per-file, beside what is there: pub fn zz_core() {}'
+    plant:
+      - write: crates/modules/todos/application/src/commands/create_todo/handler.rs
+        text: |
+          pub fn create_todo_handler() {}
+          pub fn zz_core() {}
+    allowed: ["one-handler-per-file"]
+  - name: 'not omni''s - one-handler-per-file, alone: pub(crate) fn create_todo_handler() {}'
+    plant:
+      - write: crates/modules/todos/application/src/commands/create_todo/handler.rs
+        text: |
+          pub(crate) fn create_todo_handler() {}
+    refused: ["one-handler-per-file"]
+  - name: 'not omni''s - one-handler-per-file, alone: #[cfg(test)] pub fn create_todo_handler() {}'
+    plant:
+      - write: crates/modules/todos/application/src/commands/create_todo/handler.rs
+        text: |
+          #[cfg(test)]
+          pub fn create_todo_handler() {}
+    allowed: ["one-handler-per-file"]
+  - name: 'not omni''s - one-handler-per-file, alone: pub static create_todo_handler: u8 = 0;'
+    plant:
+      - write: crates/modules/todos/application/src/commands/create_todo/handler.rs
+        text: |
+          pub static create_todo_handler: u8 = 0;
+    refused: ["one-handler-per-file"]
+  - name: 'not omni''s - one-handler-per-file, alone: mod a { pub fn create_todo_handler() {} } pub use a::create_todo_handler;'
+    plant:
+      - write: crates/modules/todos/application/src/commands/create_todo/handler.rs
+        text: |
+          mod a { pub fn create_todo_handler() {} }
+          pub use a::create_todo_handler;
+    refused: ["one-handler-per-file"]
+  - name: 'not omni''s - root-named-for-subdomain, alone: pub(crate) struct TodoRoot;'
+    plant:
+      - write: crates/modules/todos/domain/src/todo/root.rs
+        text: |
+          pub(crate) struct TodoRoot;
+    refused: ["root-named-for-subdomain"]
+  - name: 'not omni''s - root-named-for-subdomain, alone: struct TodoRoot;'
+    plant:
+      - write: crates/modules/todos/domain/src/todo/root.rs
+        text: |
+          struct TodoRoot;
+    refused: ["root-named-for-subdomain"]
+  - name: 'not omni''s - root-named-for-subdomain, alone: pub union TodoRoot { a: u8 }'
+    plant:
+      - write: crates/modules/todos/domain/src/todo/root.rs
+        text: |
+          pub union TodoRoot { a: u8 }
+    refused: ["root-named-for-subdomain"]
+  - name: 'not omni''s - root-named-for-subdomain, alone: #[cfg(test)] pub struct TodoRoot;'
+    plant:
+      - write: crates/modules/todos/domain/src/todo/root.rs
+        text: |
+          #[cfg(test)]
+          pub struct TodoRoot;
+    allowed: ["root-named-for-subdomain"]
+  - name: 'not omni''s - root-named-for-subdomain, alone: pub enum TodoRoot {}'
+    plant:
+      - write: crates/modules/todos/domain/src/todo/root.rs
+        text: |
+          pub enum TodoRoot {}
+    allowed: ["root-named-for-subdomain"]
+  - name: 'not omni''s - root-named-for-subdomain, alone: pub type TodoRoot = u8;'
+    plant:
+      - write: crates/modules/todos/domain/src/todo/root.rs
+        text: |
+          pub type TodoRoot = u8;
+    allowed: ["root-named-for-subdomain"]
+  - name: 'not omni''s - root-named-for-subdomain, alone: pub trait TodoRoot {}'
+    plant:
+      - write: crates/modules/todos/domain/src/todo/root.rs
+        text: |
+          pub trait TodoRoot {}
+    refused: ["root-named-for-subdomain"]
+  - name: 'not omni''s - root-named-for-subdomain, alone: mod a { pub struct TodoRoot; } pub use a::TodoRoot;'
+    plant:
+      - write: crates/modules/todos/domain/src/todo/root.rs
+        text: |
+          mod a { pub struct TodoRoot; }
+          pub use a::TodoRoot;
+    refused: ["root-named-for-subdomain"]
+  - name: 'not omni''s - exports-declare-grants-only, beside what is there: mod zz {}'
+    plant:
+      - write: crates/modules/user/exports/src/lib.rs
+        text: |
+          #![forbid(unsafe_code)]
+          pub mod user_access_queries {}
+          mod zz {}
+    refused: ["exports-declare-grants-only"]
+  - name: 'not omni''s - exports-declare-grants-only, beside what is there: use std::fmt as _;'
+    plant:
+      - write: crates/modules/user/exports/src/lib.rs
+        text: |
+          #![forbid(unsafe_code)]
+          pub mod user_access_queries {}
+          use std::fmt as _;
+    refused: ["exports-declare-grants-only"]
+  - name: 'not omni''s - exports-declare-grants-only, beside what is there: use std::{};'
+    plant:
+      - write: crates/modules/user/exports/src/lib.rs
+        text: |
+          #![forbid(unsafe_code)]
+          pub mod user_access_queries {}
+          use std::{};
+    refused: ["exports-declare-grants-only"]
+  - name: 'not omni''s - exports-declare-grants-only, beside what is there: pub use std::fmt;'
+    plant:
+      - write: crates/modules/user/exports/src/lib.rs
+        text: |
+          #![forbid(unsafe_code)]
+          pub mod user_access_queries {}
+          pub use std::fmt;
+    refused: ["exports-declare-grants-only"]
+  - name: 'not omni''s - exports-declare-grants-only, beside what is there: pub(crate) mod user_access_queries2 {}'
+    plant:
+      - write: crates/modules/user/exports/src/lib.rs
+        text: |
+          #![forbid(unsafe_code)]
+          pub mod user_access_queries {}
+          pub(crate) mod user_access_queries2 {}
+    refused: ["exports-declare-grants-only"]
+  - name: 'not omni''s - exports-declare-grants-only, beside what is there: pub(crate) mod user_zz_access_queries {}'
+    plant:
+      - write: crates/modules/user/exports/src/lib.rs
+        text: |
+          #![forbid(unsafe_code)]
+          pub mod user_access_queries {}
+          pub(crate) mod user_zz_access_queries {}
+    refused: ["exports-declare-grants-only"]
+  - name: 'not omni''s - exports-declare-grants-only, beside what is there: pub mod user_zz_access_queries {}'
+    plant:
+      - write: crates/modules/user/exports/src/lib.rs
+        text: |
+          #![forbid(unsafe_code)]
+          pub mod user_access_queries {}
+          pub mod user_zz_access_queries {}
+    allowed: ["exports-declare-grants-only"]
+  - name: 'not omni''s - exports-declare-grants-only, beside what is there: #[cfg(test)] mod tests {}'
+    plant:
+      - write: crates/modules/user/exports/src/lib.rs
+        text: |
+          #![forbid(unsafe_code)]
+          pub mod user_access_queries {}
+          #[cfg(test)]
+          mod tests {}
+    refused: ["exports-declare-grants-only"]
+  - name: 'not omni''s - exports-declare-grants-only, beside what is there: #[cfg(test)] pub fn zz() {}'
+    plant:
+      - write: crates/modules/user/exports/src/lib.rs
+        text: |
+          #![forbid(unsafe_code)]
+          pub mod user_access_queries {}
+          #[cfg(test)]
+          pub fn zz() {}
+    refused: ["exports-declare-grants-only"]
+  - name: 'not omni''s - exports-declare-grants-only, beside what is there: struct Zz; impl Zz {}'
+    plant:
+      - write: crates/modules/user/exports/src/lib.rs
+        text: |
+          #![forbid(unsafe_code)]
+          pub mod user_access_queries {}
+          struct Zz;
+          impl Zz {}
+    refused: ["exports-declare-grants-only"]
+  - name: 'not omni''s - exports-declare-grants-only, beside what is there: thread_local! {}'
+    plant:
+      - write: crates/modules/user/exports/src/lib.rs
+        text: |
+          #![forbid(unsafe_code)]
+          pub mod user_access_queries {}
+          thread_local! {}
+    refused: ["exports-declare-grants-only"]
+  - name: 'not omni''s - exports-declare-grants-only, beside what is there: macro_rules! zz { () => {} }'
+    plant:
+      - write: crates/modules/user/exports/src/lib.rs
+        text: |
+          #![forbid(unsafe_code)]
+          pub mod user_access_queries {}
+          macro_rules! zz { () => {} }
+    refused: ["exports-declare-grants-only"]
+  - name: 'not omni''s - exports-declare-grants-only, beside what is there: extern crate std as zz;'
+    plant:
+      - write: crates/modules/user/exports/src/lib.rs
+        text: |
+          #![forbid(unsafe_code)]
+          pub mod user_access_queries {}
+          extern crate std as zz;
+    refused: ["exports-declare-grants-only"]
+  - name: 'not omni''s - exports-declare-grants-only, beside what is there: extern "C" {}'
+    plant:
+      - write: crates/modules/user/exports/src/lib.rs
+        text: |
+          #![forbid(unsafe_code)]
+          pub mod user_access_queries {}
+          extern "C" {}
+    refused: ["exports-declare-grants-only"]
+  - name: 'not omni''s - exports-declare-grants-only, beside what is there: pub mod wallet_access_queries {}'
+    plant:
+      - write: crates/modules/user/exports/src/lib.rs
+        text: |
+          #![forbid(unsafe_code)]
+          pub mod user_access_queries {}
+          pub mod wallet_access_queries {}
+    refused: ["exports-declare-grants-only"]
+  - name: 'not omni''s - exports-declare-grants-only, beside what is there: #[cfg(any())] pub trait Zz = Send;'
+    plant:
+      - write: crates/modules/user/exports/src/lib.rs
+        text: |
+          #![forbid(unsafe_code)]
+          pub mod user_access_queries {}
+          #[cfg(any())]
+          pub trait Zz = Send;
+    refused: ["exports-declare-grants-only"]
+  - name: 'not omni''s - ports-declare-types-only, beside what is there: fn helper() {}'
+    plant:
+      - write: crates/modules/todos/domain/src/ports/repositories/todo_repository.rs
+        text: |
+          pub trait TodoRepository {}
+          fn helper() {}
+    refused: ["ports-declare-types-only"]
+  - name: 'not omni''s - ports-declare-types-only, beside what is there: pub struct Zz; impl Zz {}'
+    plant:
+      - write: crates/modules/todos/domain/src/ports/repositories/todo_repository.rs
+        text: |
+          pub trait TodoRepository {}
+          pub struct Zz;
+          impl Zz {}
+    refused: ["ports-declare-types-only"]
+  - name: 'not omni''s - ports-declare-types-only, beside what is there: thread_local! {}'
+    plant:
+      - write: crates/modules/todos/domain/src/ports/repositories/todo_repository.rs
+        text: |
+          pub trait TodoRepository {}
+          thread_local! {}
+    refused: ["ports-declare-types-only"]
+  - name: 'not omni''s - ports-declare-types-only, beside what is there: macro_rules! zz { () => {} }'
+    plant:
+      - write: crates/modules/todos/domain/src/ports/repositories/todo_repository.rs
+        text: |
+          pub trait TodoRepository {}
+          macro_rules! zz { () => {} }
+    refused: ["ports-declare-types-only"]
+  - name: 'not omni''s - ports-declare-types-only, beside what is there: const ZZ: u8 = 0;'
+    plant:
+      - write: crates/modules/todos/domain/src/ports/repositories/todo_repository.rs
+        text: |
+          pub trait TodoRepository {}
+          const ZZ: u8 = 0;
+    refused: ["ports-declare-types-only"]
+  - name: 'not omni''s - ports-declare-types-only, beside what is there: static ZZ: u8 = 0;'
+    plant:
+      - write: crates/modules/todos/domain/src/ports/repositories/todo_repository.rs
+        text: |
+          pub trait TodoRepository {}
+          static ZZ: u8 = 0;
+    refused: ["ports-declare-types-only"]
+  - name: 'not omni''s - ports-declare-types-only, beside what is there: #[cfg(test)] fn zz() {}'
+    plant:
+      - write: crates/modules/todos/domain/src/ports/repositories/todo_repository.rs
+        text: |
+          pub trait TodoRepository {}
+          #[cfg(test)]
+          fn zz() {}
+    refused: ["ports-declare-types-only"]
+  - name: 'not omni''s - ports-declare-types-only, beside what is there: #[cfg(test)] mod tests { fn zz() {} }'
+    plant:
+      - write: crates/modules/todos/domain/src/ports/repositories/todo_repository.rs
+        text: |
+          pub trait TodoRepository {}
+          #[cfg(test)]
+          mod tests { fn zz() {} }
+    allowed: ["ports-declare-types-only"]
+  - name: 'not omni''s - ports-declare-types-only, beside what is there: struct Zz;'
+    plant:
+      - write: crates/modules/todos/domain/src/ports/repositories/todo_repository.rs
+        text: |
+          pub trait TodoRepository {}
+          struct Zz;
+    allowed: ["ports-declare-types-only"]
+  - name: 'not omni''s - ports-declare-types-only, beside what is there: use std::fmt as _;'
+    plant:
+      - write: crates/modules/todos/domain/src/ports/repositories/todo_repository.rs
+        text: |
+          pub trait TodoRepository {}
+          use std::fmt as _;
+    allowed: ["ports-declare-types-only"]
+  - name: 'not omni''s - ports-declare-types-only, beside what is there: mod zz { fn a() {} }'
+    plant:
+      - write: crates/modules/todos/domain/src/ports/repositories/todo_repository.rs
+        text: |
+          pub trait TodoRepository {}
+          mod zz { fn a() {} }
+    allowed: ["ports-declare-types-only"]
+  - name: 'not omni''s - ports-declare-types-only, beside what is there: extern "C" {}'
+    plant:
+      - write: crates/modules/todos/domain/src/ports/repositories/todo_repository.rs
+        text: |
+          pub trait TodoRepository {}
+          extern "C" {}
+    allowed: ["ports-declare-types-only"]
+  - name: 'not omni''s - ports-declare-types-only, beside what is there: extern crate std as zz;'
+    plant:
+      - write: crates/modules/todos/domain/src/ports/repositories/todo_repository.rs
+        text: |
+          pub trait TodoRepository {}
+          extern crate std as zz;
+    allowed: ["ports-declare-types-only"]
+  - name: 'not omni''s - ports-declare-types-only, beside what is there: pub union Zz { a: u8 }'
+    plant:
+      - write: crates/modules/todos/domain/src/ports/repositories/todo_repository.rs
+        text: |
+          pub trait TodoRepository {}
+          pub union Zz { a: u8 }
+    allowed: ["ports-declare-types-only"]
+  - name: 'not omni''s - ports-declare-types-only, beside what is there: const _: () = ();'
+    plant:
+      - write: crates/modules/todos/domain/src/ports/repositories/todo_repository.rs
+        text: |
+          pub trait TodoRepository {}
+          const _: () = ();
+    refused: ["ports-declare-types-only"]
+  - name: 'not omni''s - ports-declare-types-only, alone: fn zz() {}'
+    plant:
+      - write: crates/modules/todos/domain/src/ports/repositories/todo_repository_test.rs
+        text: |
+          fn zz() {}
+    allowed: ["ports-declare-types-only"]
+  - name: 'not omni''s - repository-vocabulary, beside what is there: pub trait Zz { type Error; }'
+    plant:
+      - write: crates/modules/todos/domain/src/ports/repositories/todo_repository.rs
+        text: |
+          pub trait Zz { type Error; }
+    allowed: ["repository-vocabulary"]
+  - name: 'not omni''s - repository-vocabulary, beside what is there: pub trait Zz { const N: u8; }'
+    plant:
+      - write: crates/modules/todos/domain/src/ports/repositories/todo_repository.rs
+        text: |
+          pub trait Zz { const N: u8; }
+    allowed: ["repository-vocabulary"]
+  - name: 'not omni''s - repository-vocabulary, beside what is there: pub trait Zz { fn zz(&self); }'
+    plant:
+      - write: crates/modules/todos/domain/src/ports/repositories/todo_repository.rs
+        text: |
+          pub trait Zz { fn zz(&self); }
+    refused: ["repository-vocabulary"]
+  - name: 'not omni''s - repository-vocabulary, beside what is there: trait Zz { fn zz(&self); }'
+    plant:
+      - write: crates/modules/todos/domain/src/ports/repositories/todo_repository.rs
+        text: |
+          trait Zz { fn zz(&self); }
+    refused: ["repository-vocabulary"]
+  - name: 'not omni''s - repository-vocabulary, beside what is there: #[cfg(test)] pub trait Zz { fn zz(&self); }'
+    plant:
+      - write: crates/modules/todos/domain/src/ports/repositories/todo_repository.rs
+        text: |
+          #[cfg(test)]
+          pub trait Zz { fn zz(&self); }
+    refused: ["repository-vocabulary"]
+  - name: 'not omni''s - repository-vocabulary, beside what is there: pub trait Zz { #[cfg(test)] fn zz(&self); }'
+    plant:
+      - write: crates/modules/todos/domain/src/ports/repositories/todo_repository.rs
+        text: |
+          pub trait Zz { #[cfg(test)] fn zz(&self); }
+    refused: ["repository-vocabulary"]
+  - name: 'not omni''s - repository-vocabulary, beside what is there: pub trait Zz { fn find_one(&self); }'
+    plant:
+      - write: crates/modules/todos/domain/src/ports/repositories/todo_repository.rs
+        text: |
+          pub trait Zz { fn find_one(&self); }
+    allowed: ["repository-vocabulary"]
+  - name: 'not omni''s - repository-vocabulary, beside what is there: pub struct Zz { zz: u8 }'
+    plant:
+      - write: crates/modules/todos/domain/src/ports/repositories/todo_repository.rs
+        text: |
+          pub struct Zz { zz: u8 }
+    allowed: ["repository-vocabulary"]
+  - name: 'not omni''s - repository-vocabulary, beside what is there: pub trait Zz { zz!(); }'
+    plant:
+      - write: crates/modules/todos/domain/src/ports/repositories/todo_repository.rs
+        text: |
+          pub trait Zz { zz!(); }
+    allowed: ["repository-vocabulary"]
+  - name: 'not omni''s - platform-reexports-only, beside what is there: struct Zz;'
+    plant:
+      - write: crates/modules/todos/module/src/platform.rs
+        text: |
+          struct Zz;
+    refused: ["platform-reexports-only"]
+  - name: 'not omni''s - platform-reexports-only, beside what is there: fn zz() {}'
+    plant:
+      - write: crates/modules/todos/module/src/platform.rs
+        text: |
+          fn zz() {}
+    refused: ["platform-reexports-only"]
+  - name: 'not omni''s - platform-reexports-only, beside what is there: use std::fmt as _;'
+    plant:
+      - write: crates/modules/todos/module/src/platform.rs
+        text: |
+          use std::fmt as _;
+    allowed: ["platform-reexports-only"]
+  - name: 'not omni''s - platform-reexports-only, beside what is there: pub(crate) use std::fmt;'
+    plant:
+      - write: crates/modules/todos/module/src/platform.rs
+        text: |
+          pub(crate) use std::fmt;
+    allowed: ["platform-reexports-only"]
+  - name: 'not omni''s - platform-reexports-only, beside what is there: mod zz {}'
+    plant:
+      - write: crates/modules/todos/module/src/platform.rs
+        text: |
+          mod zz {}
+    refused: ["platform-reexports-only"]
+  - name: 'not omni''s - platform-reexports-only, beside what is there: #[cfg(test)] mod tests {}'
+    plant:
+      - write: crates/modules/todos/module/src/platform.rs
+        text: |
+          #[cfg(test)]
+          mod tests {}
+    refused: ["platform-reexports-only"]
+  - name: 'not omni''s - platform-reexports-only, beside what is there: impl TodosModule {}'
+    plant:
+      - write: crates/modules/todos/module/src/platform.rs
+        text: |
+          impl TodosModule {}
+    refused: ["platform-reexports-only"]
+  - name: 'not omni''s - platform-reexports-only, beside what is there: thread_local! {}'
+    plant:
+      - write: crates/modules/todos/module/src/platform.rs
+        text: |
+          thread_local! {}
+    refused: ["platform-reexports-only"]
+  - name: 'not omni''s - platform-reexports-only, beside what is there: extern crate std as zz;'
+    plant:
+      - write: crates/modules/todos/module/src/platform.rs
+        text: |
+          extern crate std as zz;
+    refused: ["platform-reexports-only"]
+  - name: 'not omni''s - platform-reexports-only, beside what is there: macro_rules! zz { () => {} }'
+    plant:
+      - write: crates/modules/todos/module/src/platform.rs
+        text: |
+          macro_rules! zz { () => {} }
+    refused: ["platform-reexports-only"]

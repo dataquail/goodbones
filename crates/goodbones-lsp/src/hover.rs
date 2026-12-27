@@ -89,7 +89,11 @@ pub(crate) fn explanation_markdown(explanation: &Explanation) -> String {
     }
     section(&mut out, "May not name (exports)", &explanation.exports);
     section(&mut out, "Vocabulary (members)", &explanation.members);
-    section(&mut out, "May export (surface)", &explanation.surface);
+    section(
+        &mut out,
+        "May export or declare (surface)",
+        &explanation.surface,
+    );
     if !explanation.graph.is_empty() {
         out.push_str("\n**Graph**\n\n");
         for (rule, kind) in &explanation.graph {

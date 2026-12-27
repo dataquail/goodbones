@@ -26,3 +26,4 @@ pub mod snapshot_schema;
 pub mod structure;
 pub mod surface;
 pub mod unread;
+pub mod vocabulary;

@@ -42,6 +42,13 @@ pub(crate) fn is_cfg_test(attrs: &[Attribute]) -> bool {
     })
 }
 
+/// Whether `#[macro_export]` puts a `macro_rules!` at the root of its crate.
+pub(crate) fn is_macro_exported(attrs: &[Attribute]) -> bool {
+    attrs
+        .iter()
+        .any(|attr| attr.path().is_ident("macro_export"))
+}
+
 /// What an attribute stands for once its `cfg_attr` is looked through.
 #[derive(Default)]
 pub(crate) struct Applied {

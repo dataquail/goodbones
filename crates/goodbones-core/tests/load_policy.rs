@@ -206,6 +206,7 @@ fn parses_a_source_probe_through_the_scopes_language() {
             name: "FindOne".to_owned(),
             in_: Some("Repo".to_owned()),
             declares: Some(DeclarationKind::Interface),
+            kind: None,
         }],
         ..SourceFacts::default()
     };
@@ -356,6 +357,7 @@ fn refuses_a_kind_over_the_walked_files_its_rule_selects() {
             field: field.to_owned(),
             kind: "default".to_owned(),
             language: "go".to_owned(),
+            because: None,
         })
     );
     assert!(

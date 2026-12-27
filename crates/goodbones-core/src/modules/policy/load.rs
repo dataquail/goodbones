@@ -48,6 +48,8 @@ use crate::modules::policy::domain::surface::{
 use crate::modules::policy::domain::unread::{
     StatingNode, UnreadFolder, settle, states_a_rule, unread_folders_of, why_unread,
 };
+pub use crate::modules::policy::domain::vocabulary::{KindRefusal, kind_refusal_sentence};
+use crate::modules::policy::domain::vocabulary::{member_words_refused, surface_words_refused};
 use crate::ports::{
     Extraction, FactExtractor, FileSystem, Language, ModuleReader, ModuleResolver, ResolveScope,
     ResolvedTarget, StatedTarget,
@@ -242,33 +244,6 @@ impl ModuleResolver for RoutingResolver {
     }
 }
 
-/// A kind a rule names that a language it is routed to cannot produce (ADR 3).
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct KindRefusal {
-    pub rule: String,
-    /// The field that names the kind, as the manifest writes it (`kinds`, `probe.sites[0].declares`).
-    pub field: String,
-    pub kind: String,
-    pub language: String,
-}
-
-/// The one sentence every kind refusal, the core's and every extension's, is merged into.
-pub fn kind_refusal_sentence(refusals: &[KindRefusal]) -> String {
-    let listed: Vec<String> = refusals
-        .iter()
-        .map(|one| {
-            format!(
-                "{} ({} \"{}\", {})",
-                one.rule, one.field, one.kind, one.language
-            )
-        })
-        .collect();
-    format!(
-        "these rules name a kind a language they reach cannot produce: {}. Drop the kind, or narrow the rule to files of a language that produces it.",
-        listed.join(", ")
-    )
-}
-
 /// What the core hands every extension's `load`: which language a path routes to, the kinds it
 /// produces, and how a refusal is written. Read-only.
 pub struct Capabilities<'r, 'a> {
@@ -295,6 +270,7 @@ impl<'a> Capabilities<'_, 'a> {
             field: field.to_owned(),
             kind: kind.as_str().to_owned(),
             language: language.id().to_owned(),
+            because: None,
         })
     }
 
@@ -312,6 +288,7 @@ impl<'a> Capabilities<'_, 'a> {
             field: field.to_owned(),
             kind: kind.as_str().to_owned(),
             language: language.id().to_owned(),
+            because: None,
         })
     }
 
@@ -654,6 +631,9 @@ fn member_kind_refusals(
     if let Some(kind) = rule.probe.declares {
         out.extend(capabilities.refuse_declaration(place, "probe.declares", kind, path));
     }
+    if let Some(language) = capabilities.language_of(path) {
+        out.extend(member_words_refused(language, rule));
+    }
     out
 }
 
@@ -669,6 +649,9 @@ fn surface_kind_refusals(
     }
     for kind in rule.declares.iter().flatten() {
         out.extend(capabilities.refuse_declaration(place, "declares", *kind, path));
+    }
+    if let Some(language) = capabilities.language_of(path) {
+        out.extend(surface_words_refused(language, rule));
     }
     for (index, site) in rule.probe.sites.iter().flatten().enumerate() {
         out.extend(capabilities.refuse_binding(

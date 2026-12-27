@@ -12,6 +12,7 @@ use goodbones_core::kernel::facts::{BindingKind, DeclarationKind};
 use goodbones_core::kernel::paths;
 use goodbones_core::ports::{
     ExportFix, Extraction, FactExtractor, FileSystem, Language, ModuleResolver, ResolveScope,
+    Vocabulary,
 };
 use goodbones_rust::{
     DEFAULT_MANIFEST, IndexUnreadable, Position, ReadFacts, RustLanguage, WorkspaceIndex,
@@ -217,6 +218,10 @@ impl Language for RustPack<'_> {
         self.shape.declaration_kinds()
     }
 
+    fn vocabulary(&self) -> Vocabulary {
+        self.shape.vocabulary()
+    }
+
     fn make_resolver(
         &self,
         repo_root: &str,
@@ -315,6 +320,22 @@ impl SiteReader for RustPack<'_> {
                 .collect(),
             export_sites: read
                 .export_sites
+                .into_iter()
+                .map(|one| Placed {
+                    span: written.span(one.position),
+                    site: one.site,
+                })
+                .collect(),
+            sites: read
+                .sites
+                .into_iter()
+                .map(|one| Placed {
+                    span: written.span(one.position),
+                    site: one.site,
+                })
+                .collect(),
+            items: read
+                .items
                 .into_iter()
                 .map(|one| Placed {
                     span: written.span(one.position),

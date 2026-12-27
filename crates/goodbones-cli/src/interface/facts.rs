@@ -1,7 +1,9 @@
 //! `facts`' text and `--json` (`facts.command.ts`): what the rules selecting a file are
 //! evaluated against.
 
-use goodbones_core::kernel::facts::{Binding, ExportSite, Limit, MemberSite, MemberSubject};
+use goodbones_core::kernel::facts::{
+    Binding, ExportSite, ItemSite, Limit, MemberSite, MemberSubject, Site,
+};
 use serde::Serialize;
 
 use crate::domain::text::pad_end;
@@ -21,6 +23,11 @@ struct Document<'f> {
     edges: Vec<Edge<'f>>,
     member_sites: &'f [MemberSite],
     export_sites: &'f [ExportSite],
+    /// Names in test code, and every top-level item (ADR 7): only where a pack reads them.
+    #[serde(skip_serializing_if = "<[Site]>::is_empty")]
+    sites: &'f [Site],
+    #[serde(skip_serializing_if = "<[ItemSite]>::is_empty")]
+    items: &'f [ItemSite],
     /// What the pack could not read (ADR 3); only a Rust file has any, so a TypeScript file's
     /// document is unchanged.
     #[serde(skip_serializing_if = "<[Limit]>::is_empty")]
@@ -28,6 +35,39 @@ struct Document<'f> {
     /// Only where it is so.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     unparsed: bool,
+}
+
+/// What only some packs read, each list under its heading, and nothing for one that is empty.
+fn items_and_tests(items: &[ItemSite], sites: &[Site]) -> Vec<String> {
+    let in_test = |test: bool| if test { ", in test code" } else { "" };
+    let mut out = Vec::new();
+    if !items.is_empty() {
+        out.extend([String::new(), "  items:".to_owned()]);
+        out.extend(items.iter().map(|one| {
+            format!(
+                "    {} {}  ({}{})",
+                pad_end(one.item.as_str(), 9),
+                one.name,
+                one.visibility.map_or("no visibility", |own| own.as_str()),
+                in_test(one.test)
+            )
+        }));
+    }
+    if !sites.is_empty() {
+        out.extend([String::new(), "  in test code:".to_owned()]);
+        out.extend(sites.iter().map(|one| {
+            let holder = one
+                .in_
+                .as_ref()
+                .map_or_else(String::new, |holder| format!("{holder}."));
+            let kind = one.kind.map_or_else(
+                || one.subject.as_str().to_owned(),
+                |kind| format!("{}, {}", one.subject.as_str(), kind.as_str()),
+            );
+            format!("    {holder}{}  ({kind})", one.name)
+        }));
+    }
+    out
 }
 
 pub(crate) fn render(read: &FileFacts, json: bool) -> String {
@@ -46,6 +86,8 @@ pub(crate) fn render(read: &FileFacts, json: bool) -> String {
             edges,
             member_sites: &facts.member_sites,
             export_sites: &facts.export_sites,
+            sites: &facts.sites,
+            items: &facts.items,
             limits: &facts.limits,
             unparsed: read.unparsed,
         });
@@ -116,6 +158,7 @@ pub(crate) fn render(read: &FileFacts, json: bool) -> String {
             }
         )
     }));
+    out.extend(items_and_tests(&facts.items, &facts.sites));
     if !facts.limits.is_empty() {
         out.push(String::new());
         out.push("  limits:".to_owned());

@@ -52,14 +52,14 @@
           "^pkg/src/domain/[^/]*\\.test\\.ts$"
         ],
         "toNot": [
-          "^pkg/src/domain(/.*)?"
+          "^pkg/src/domain(/.*)?$"
         ],
         "allowances": [
           {
             "node": "domain",
             "kind": "allow",
             "entry": "pkg/src/domain/**",
-            "pattern": "^pkg/src/domain(/.*)?"
+            "pattern": "^pkg/src/domain(/.*)?$"
           }
         ]
       }

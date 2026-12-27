@@ -61,14 +61,14 @@
         },
         "from": "^ui/",
         "toNot": [
-          "^ui(/.*)?"
+          "^ui(/.*)?$"
         ],
         "allowances": [
           {
             "node": "ui",
             "kind": "allow",
             "entry": "ui/**",
-            "pattern": "^ui(/.*)?"
+            "pattern": "^ui(/.*)?$"
           }
         ]
       }
@@ -89,10 +89,10 @@
             ]
           },
           "within": [
-            "^ui(/.*)?"
+            "^ui(/.*)?$"
           ],
           "entry": [
-            "^ui/index\\.ts"
+            "^ui/index\\.ts(?:/.*)?$"
           ]
         }
       ],

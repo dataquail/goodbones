@@ -50,14 +50,14 @@
         },
         "from": "^src/",
         "toNot": [
-          "^src(/.*)?"
+          "^src(/.*)?$"
         ],
         "allowances": [
           {
             "node": "src",
             "kind": "allow",
             "entry": "src/**",
-            "pattern": "^src(/.*)?"
+            "pattern": "^src(/.*)?$"
           }
         ]
       }
@@ -83,7 +83,7 @@
             ]
           },
           "within": [
-            "^src(/.*)?"
+            "^src(/.*)?$"
           ]
         }
       ],

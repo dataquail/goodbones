@@ -44,14 +44,14 @@
         },
         "from": "^pkg/src/a/",
         "toNot": [
-          "^pkg/src/a(/.*)?"
+          "^pkg/src/a(/.*)?$"
         ],
         "allowances": [
           {
             "node": "a",
             "kind": "allow",
             "entry": "pkg/src/a/**",
-            "pattern": "^pkg/src/a(/.*)?"
+            "pattern": "^pkg/src/a(/.*)?$"
           }
         ]
       }

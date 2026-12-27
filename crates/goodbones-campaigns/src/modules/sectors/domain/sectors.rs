@@ -7,7 +7,7 @@ use goodbones_core::kernel::js_text::is_js_whitespace;
 use goodbones_core::kernel::ordering::compare_utf16;
 use goodbones_core::kernel::violation::Violation;
 use goodbones_core::modules::manifest::domain::glob::{
-    CaptureIndex, GlobOptions, glob_to_regex_source, prefixed,
+    CaptureIndex, GlobOptions, ended, glob_to_regex_source, prefixed,
 };
 use indexmap::IndexMap;
 use thiserror::Error;
@@ -429,7 +429,8 @@ pub fn glob_to_regexp(glob: &str) -> Result<JsRegex, String> {
     let options = GlobOptions::referring(1);
     let compiled =
         glob_to_regex_source(glob, &CaptureIndex::new(), options).map_err(|error| error.0)?;
-    JsRegex::new(&prefixed(&compiled.source)).map_err(|error| format!("SyntaxError: {error}"))
+    JsRegex::new(&ended(&prefixed(&compiled.source)))
+        .map_err(|error| format!("SyntaxError: {error}"))
 }
 
 /// A project of the workspace, for an `nx` perimeter.

@@ -54,8 +54,8 @@
         },
         "from": "^src/",
         "toNot": [
-          "^src(/.*)?",
-          "^node:.*"
+          "^src(/.*)?$",
+          "^node:.*(?:/.*)?$"
         ],
         "externals": [
           "effect"
@@ -65,13 +65,13 @@
             "node": "src",
             "kind": "allow",
             "entry": "src/**",
-            "pattern": "^src(/.*)?"
+            "pattern": "^src(/.*)?$"
           },
           {
             "node": "src",
             "kind": "allow",
             "entry": "node:**",
-            "pattern": "^node:.*"
+            "pattern": "^node:.*(?:/.*)?$"
           },
           {
             "node": "src",
@@ -102,7 +102,7 @@
             ]
           },
           "within": [
-            "^src(/.*)?"
+            "^src(/.*)?$"
           ]
         }
       ],

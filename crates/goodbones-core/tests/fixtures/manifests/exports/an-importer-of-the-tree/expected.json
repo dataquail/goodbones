@@ -51,7 +51,7 @@
           "^src/app(/.*)?$"
         ],
         "to": [
-          "^src/bus\\.ts"
+          "^src/bus\\.ts(?:/.*)?$"
         ],
         "symbols": [
           "make"

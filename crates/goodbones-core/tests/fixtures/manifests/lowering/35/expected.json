@@ -57,14 +57,14 @@
         },
         "from": "^pkg/src/done/",
         "toNot": [
-          "^pkg/src/done(/.*)?"
+          "^pkg/src/done(/.*)?$"
         ],
         "allowances": [
           {
             "node": "done",
             "kind": "allow",
             "entry": "pkg/src/done/**",
-            "pattern": "^pkg/src/done(/.*)?"
+            "pattern": "^pkg/src/done(/.*)?$"
           }
         ]
       }

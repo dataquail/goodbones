@@ -37,7 +37,7 @@
           "to": "pkg/src"
         },
         "from": "",
-        "to": "^pkg/src"
+        "to": "^pkg/src(?:/.*)?$"
       }
     ],
     "exports": [],

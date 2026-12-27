@@ -135,14 +135,14 @@
         },
         "from": "^src/",
         "toNot": [
-          "^src(/.*)?"
+          "^src(/.*)?$"
         ],
         "allowances": [
           {
             "node": "src",
             "kind": "allow",
             "entry": "src/**",
-            "pattern": "^src(/.*)?"
+            "pattern": "^src(/.*)?$"
           }
         ]
       }
@@ -159,7 +159,7 @@
         },
         "from": "",
         "to": [
-          "^lib(/.*)?"
+          "^lib(/.*)?$"
         ],
         "symbols": [
           "makeBus"
@@ -242,7 +242,7 @@
             ]
           },
           "within": [
-            "^lib(/.*)?"
+            "^lib(/.*)?$"
           ]
         }
       ],
@@ -257,10 +257,10 @@
             ]
           },
           "within": [
-            "^lib(/.*)?"
+            "^lib(/.*)?$"
           ],
           "entry": [
-            "^lib/main\\.ts"
+            "^lib/main\\.ts(?:/.*)?$"
           ]
         }
       ],
@@ -277,10 +277,10 @@
             ]
           },
           "from": [
-            "^src/pure(/.*)?"
+            "^src/pure(/.*)?$"
           ],
           "to": [
-            "^src/adapters(/.*)?"
+            "^src/adapters(/.*)?$"
           ]
         }
       ]

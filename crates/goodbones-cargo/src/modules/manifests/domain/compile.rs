@@ -6,11 +6,12 @@ use goodbones_core::kernel::paths;
 use goodbones_core::modules::manifest::domain::expand::{Substitution, fragment_of};
 use goodbones_core::modules::manifest::domain::filters::Filters;
 use goodbones_core::modules::manifest::domain::glob::{
-    CaptureIndex, GlobOptions, anchored, excepting, glob_to_regex_source, no_predicate,
+    CaptureIndex, GlobOptions, anchored, excepting, glob_to_regex_source,
 };
 use goodbones_core::modules::manifest::domain::lower::{PlacedNode, expand_aliases, probe_path_of};
 use goodbones_core::modules::manifest::domain::manifest::Globs;
 use goodbones_core::modules::manifest::domain::pattern::{Pattern, placeholder};
+use goodbones_core::modules::manifest::domain::probe::no_predicate;
 use goodbones_core::modules::manifest::domain::rules::StatedId;
 use indexmap::IndexMap;
 

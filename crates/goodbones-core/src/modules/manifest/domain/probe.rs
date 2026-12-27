@@ -45,6 +45,15 @@ fn class_members() -> impl Iterator<Item = char> {
         .chain((' '..='~').filter(|one| *one != '/'))
 }
 
+/// Whether a class of a glob takes a character of ASCII that `may_be` allows.
+pub(crate) fn class_takes(
+    class: &str,
+    may_be: &dyn Fn(char) -> bool,
+) -> Result<bool, JsRegexError> {
+    let class = JsRegex::new(&format!("^{class}$"))?;
+    Ok(class_members().any(|one| may_be(one) && class.test(&one.to_string())))
+}
+
 /// The `nth` character that a class of a glob takes, the last where it takes fewer, and whether it
 /// takes as many.
 fn member_of_class(class: &str, nth: usize) -> Result<Option<(char, bool)>, JsRegexError> {
@@ -54,6 +63,105 @@ fn member_of_class(class: &str, nth: usize) -> Result<Option<(char, bool)>, JsRe
         .collect();
     let picked = taken.get(nth).or(taken.last());
     Ok(picked.map(|one| (*one, nth < taken.len())))
+}
+
+/// A name after a glob, each class of it filled with a character that `may_be` allows, and whether
+/// there was one for every class. One that takes none of those is filled with what it does take.
+pub fn name_filled(
+    glob: &str,
+    may_be: &dyn Fn(char) -> bool,
+) -> Result<(String, bool), JsRegexError> {
+    let mut out = String::new();
+    let mut is_allowed = true;
+    for token in tokens(glob) {
+        match token {
+            Token::Literal(one) => out.push(one),
+            Token::Question => out.push('z'),
+            Token::Star | Token::DoubleStar => out.push_str("zz"),
+            Token::Capture(..) => is_allowed = false,
+            Token::Class(class) => {
+                let class = JsRegex::new(&format!("^{class}$"))?;
+                let taken = || class_members().filter(|one| class.test(&one.to_string()));
+                let allowed = taken().find(|one| may_be(*one));
+                is_allowed &= allowed.is_some();
+                out.extend(allowed.or_else(|| taken().next()));
+            }
+        }
+    }
+    Ok((out, is_allowed))
+}
+
+/// Whether some name of the letters `is_letter` can meet a glob, where none begins with a digit. A
+/// class that does not compile is refused as that.
+fn may_be_a_name(glob: &str, is_letter: fn(char) -> bool) -> bool {
+    let tokens = tokens(glob);
+    let mut before = None;
+    tokens.iter().enumerate().all(|(at, token)| {
+        let may_stand = |one: char| is_letter(one) && !(at == 0 && one.is_ascii_digit());
+        let is_met = match token {
+            // `**/` may be no folder at all.
+            Token::Literal('/') if before == Some(&Token::DoubleStar) => true,
+            Token::Literal(one) => may_stand(*one),
+            // Of what is beyond ASCII a class is not tried with any.
+            Token::Class(class) => {
+                let may_be_beyond = class.starts_with("[^") || !class.is_ascii();
+                may_be_beyond && is_letter('é') || class_takes(class, &may_stand).unwrap_or(true)
+            }
+            Token::Capture(..) | Token::DoubleStar | Token::Star | Token::Question => true,
+        };
+        before = Some(token);
+        is_met
+    })
+}
+
+/// A class that was meant to leave something out, and lists a `!` instead.
+fn misread_class(glob: &str) -> Option<String> {
+    let tokens = tokens(glob);
+    let class = tokens.iter().find_map(|one| match one {
+        Token::Class(class) => class.starts_with("[!").then_some(class),
+        Token::Literal(_)
+        | Token::Capture(..)
+        | Token::DoubleStar
+        | Token::Star
+        | Token::Question => None,
+    })?;
+    let write = glob.replacen("[!", "[^", 1);
+    Some(format!(
+        "where `{class}` takes a `!`, which no predicate has, and leaves nothing out. A class of all but what it lists begins with a `^`: write `{write}`."
+    ))
+}
+
+/// Why a glob over the predicates of a `cfg` is about none, with the form to write, where no name of
+/// the letters `is_letter` can meet it.
+pub fn no_predicate(glob: &str, is_letter: fn(char) -> bool) -> Option<String> {
+    let misread = misread_class(glob);
+    if misread.is_some() || !glob.is_empty() && may_be_a_name(glob, is_letter) {
+        return misread;
+    }
+    let inside = glob.rsplit('(').next().unwrap_or(glob).trim();
+    let inside = inside.strip_prefix("r#").unwrap_or(inside);
+    let end = inside.find([')', '=', ',', '"', ' ']);
+    let name = end.and_then(|end| inside.get(..end)).unwrap_or(inside);
+    // A `-` of a class is no part of the name.
+    let mut is_in_class = false;
+    let name: String = name
+        .chars()
+        .map(|one| {
+            is_in_class = one == '[' || is_in_class && one != ']';
+            match one {
+                '-' | '.' if !is_in_class => '_',
+                _ => one,
+            }
+        })
+        .collect();
+    let write = if !name.is_empty() && may_be_a_name(&name, is_letter) {
+        format!(" Write `{name}`.")
+    } else {
+        String::new()
+    };
+    Some(format!(
+        "which no predicate of a `cfg` is: one goes by its name alone, of letters, digits and `_`, without its value or the `cfg(…)` around it.{write}"
+    ))
 }
 
 /// One path a glob selects. Its wildcards are filled as a probe's are, those of the last segment by

@@ -18,7 +18,9 @@ use goodbones_core::modules::policy::domain::imports::compile_import_rules;
 use goodbones_core::modules::policy::domain::members::compile_member_rules;
 use goodbones_core::modules::policy::domain::structure::compile_structure;
 use goodbones_core::modules::policy::domain::surface::compile_surface_rules;
-use goodbones_core::modules::policy::load::{CompiledRules, LoadedPolicy, kind_refusal_sentence};
+use goodbones_core::modules::policy::load::{
+    CompiledRules, LoadedPolicy, RulesOf, kind_refusal_sentence,
+};
 use goodbones_core::ports::FileSystem;
 use indexmap::IndexMap;
 
@@ -143,6 +145,7 @@ pub(crate) fn end_state_violations(
             surface: &surface,
         },
         &sector.files,
+        RulesOf::EndState,
     );
     if !unsaid.is_empty() {
         return Err(refused(kind_refusal_sentence(&unsaid)));

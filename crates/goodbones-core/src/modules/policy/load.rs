@@ -580,6 +580,7 @@ impl<'a> LoadedPolicy<'a> {
                 surface: &self.surface_rules,
             },
             files,
+            RulesOf::Tree,
         )
     }
 }
@@ -592,23 +593,36 @@ pub struct CompiledRules<'r> {
     pub surface: &'r [CompiledSurfaceRule],
 }
 
+/// Whose rules are asked about, which decides what a rule is asked by.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum RulesOf {
+    /// By the path of its probe, whether or not such a file is there, and by each file it selects.
+    Tree,
+    /// By each file of the sector it selects, and by its probe where it selects none: what a sector
+    /// is written in is known, and the probe of a folder may be of another language.
+    EndState,
+}
+
 impl Capabilities<'_, '_> {
-    /// What core rules name that the language of a file they select cannot say, once each: by the
-    /// path of a rule's probe, whether or not such a file is there, and by these files. `tree` and
-    /// the end state of a campaign both ask this, and nothing else does.
+    /// What core rules name that the language of a file they are about cannot say, once each.
+    /// `tree` and the end state of a campaign both ask this, and nothing else does.
     pub fn refusals_of(
         &self,
         rules: &LoweredRules,
         compiled: CompiledRules<'_>,
         files: &[String],
+        whose: RulesOf,
     ) -> Vec<KindRefusal> {
         let paths = |probe: &str, from: &[JsRegex], from_not: &[Pattern]| -> Vec<String> {
-            let selected = files
+            let mut paths: Vec<String> = files
                 .iter()
-                .filter(|file| first_from_match(from, from_not, file).is_some());
-            std::iter::once(probe.to_owned())
-                .chain(selected.cloned())
-                .collect()
+                .filter(|file| first_from_match(from, from_not, file).is_some())
+                .cloned()
+                .collect();
+            if whose == RulesOf::Tree || paths.is_empty() {
+                paths.insert(0, probe.to_owned());
+            }
+            paths
         };
         let mut found = Vec::new();
         for (rule, compiled) in rules.exports.iter().zip(compiled.exports) {
@@ -1081,6 +1095,7 @@ pub fn load_policy<'a>(input: &LoadPolicyInput<'_, 'a>) -> Result<LoadedPolicy<'
             surface: &surface_rules,
         },
         &[],
+        RulesOf::Tree,
     );
 
     let shared = ExtensionContext {

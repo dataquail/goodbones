@@ -59,7 +59,7 @@
           "to": "pkg/src/modules/zz/interface/deep"
         },
         "from": "^pkg/src/modules/([^/]+)/infrastructure/",
-        "to": "^pkg/src/modules/[^/]*/interface(/.*)?"
+        "to": "^pkg/src/modules/[^/]*/interface(/.*)?$"
       },
       {
         "name": "modules-module/deny-0",
@@ -69,7 +69,7 @@
           "to": "pkg/src/platform/deep/zz-live.ts"
         },
         "from": "^pkg/src/modules/([^/]+)/",
-        "to": "^pkg/src/platform/.*/[^/]*-live\\.ts"
+        "to": "^pkg/src/platform/.*/[^/]*-live\\.ts(?:/.*)?$"
       }
     ],
     "exports": [],

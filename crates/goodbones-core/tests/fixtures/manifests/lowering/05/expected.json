@@ -74,14 +74,14 @@
         },
         "from": "^pkg/src/domain/pure/",
         "toNot": [
-          "^pkg/src/domain/pure(/.*)?"
+          "^pkg/src/domain/pure(/.*)?$"
         ],
         "allowances": [
           {
             "node": "domain/pure",
             "kind": "allow",
             "entry": "pkg/src/domain/pure/**",
-            "pattern": "^pkg/src/domain/pure(/.*)?"
+            "pattern": "^pkg/src/domain/pure(/.*)?$"
           }
         ]
       },
@@ -94,8 +94,8 @@
         },
         "from": "^pkg/src/domain/adapters/",
         "toNot": [
-          "^pkg/src/domain(/.*)?",
-          "^pkg/src/domain(/.*)?"
+          "^pkg/src/domain(/.*)?$",
+          "^pkg/src/domain(/.*)?$"
         ],
         "externals": [
           "effect",
@@ -107,7 +107,7 @@
             "node": "domain",
             "kind": "allow",
             "entry": "pkg/src/domain/**",
-            "pattern": "^pkg/src/domain(/.*)?"
+            "pattern": "^pkg/src/domain(/.*)?$"
           },
           {
             "node": "domain",
@@ -123,7 +123,7 @@
             "node": "domain/adapters",
             "kind": "allow",
             "entry": "pkg/src/domain/**",
-            "pattern": "^pkg/src/domain(/.*)?"
+            "pattern": "^pkg/src/domain(/.*)?$"
           },
           {
             "node": "domain/adapters",
@@ -145,7 +145,7 @@
           "^pkg/src/domain/adapters/"
         ],
         "toNot": [
-          "^pkg/src/domain(/.*)?"
+          "^pkg/src/domain(/.*)?$"
         ],
         "externals": [
           "effect",
@@ -156,7 +156,7 @@
             "node": "domain",
             "kind": "allow",
             "entry": "pkg/src/domain/**",
-            "pattern": "^pkg/src/domain(/.*)?"
+            "pattern": "^pkg/src/domain(/.*)?$"
           },
           {
             "node": "domain",

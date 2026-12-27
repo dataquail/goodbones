@@ -15,7 +15,23 @@ table is literal, including dots.
 | `[A-Z]`  | a character class, passed through as written                                                                |
 | `a \| b` | several patterns sharing one node (tree keys only)                                                          |
 
-A trailing `/**` also matches the folder itself: `@/domain/**` matches `@/domain`.
+## What a pattern over paths is about
+
+A pattern over paths is about a whole path, or a folder and what is beneath it, and never about a name that
+only begins as it does. This is the same for every key that takes one: `allow`, `match`, `matchNot`, `except`,
+`module`, the keys of `graph`, `limits.outside`, and a campaign's `scope`, `legacy`, `shared` and `oneHost`.
+
+| Pattern                 | Is about                                              | And not            |
+| ----------------------- | ----------------------------------------------------- | ------------------ |
+| `src/a.ts`              | `src/a.ts`                                            | `src/a.tsx`        |
+| `src/gen`, `src/gen/**` | `src/gen` and everything beneath it                   | `src/generated.ts` |
+| `src/gen/`              | everything beneath `src/gen/`                         | a file `src/gen`   |
+| `src/*/`                | everything beneath a folder of `src/`                 | `src/a.ts`         |
+| `src/gen*`              | `src/generated.ts`, and everything beneath `src/gen/` | `src/a/gen.ts`     |
+| `**/*.test.ts`          | `src/a.test.ts`                                       | `src/a.test.tsx`   |
+
+Up to 0.4.0 only `except` in `requires` was read so, and `src/gen/**` was about `src/generated.ts` too. For that
+meaning, write `src/gen*`.
 
 :::caution[A leading `**/` needs a folder before it]
 `**/node_modules/yaml/**` matches `node_modules/.pnpm/yaml@2.0.0/node_modules/yaml/…`, and not a
@@ -120,16 +136,8 @@ and `{a,b}` are none, and are refused at load wherever a glob stands.
 ## What `except` leaves out
 
 `except` means the same wherever it is written: in `imports.deny`, the top-level `deny`, `exports`,
-`surface` and an entry of `requires`. It is held to the whole path of the file, or to a folder above it:
-
-| `except`                              | Leaves out                                        | And not            |
-| ------------------------------------- | ------------------------------------------------- | ------------------ |
-| `src/a.ts`                            | `src/a.ts`                                        | `src/a.tsx`        |
-| `src/gen`, `src/gen/` or `src/gen/**` | everything beneath `src/gen/`                     | `src/generated.ts` |
-| `src/*/`                              | everything beneath a folder of `src/`             | `src/a.ts`         |
-| `src/gen*`                            | `src/generated.ts`, everything beneath `src/gen/` | `src/a/gen.ts`     |
-
-A `/` at the end says a folder, and takes no file: `src/*` leaves out `src/a.ts` too.
+`surface` and an entry of `requires`. It is held to the whole path of the file, or to a folder above it, as
+[every pattern over paths](#what-a-pattern-over-paths-is-about) is.
 
 Below a key with a capture, it may refer to it: `src/{module}/{module|pascal}.ts`.
 

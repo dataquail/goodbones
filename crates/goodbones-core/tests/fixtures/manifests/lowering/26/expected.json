@@ -45,7 +45,7 @@
         },
         "from": "",
         "to": [
-          "^.*/node_modules/effect(/.*)?"
+          "^.*/node_modules/effect(/.*)?$"
         ],
         "kinds": [
           "default"

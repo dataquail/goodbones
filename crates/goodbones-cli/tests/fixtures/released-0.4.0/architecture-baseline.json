@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "entries": [
+    "export|no-t|src/a/x.ts|lib/target.ts#t",
+    "export|no-t|src/b/x.ts|lib/targets.ts#t",
+    "graph|no-orphans|src/a/x.ts|",
+    "graph|no-orphans|src/b/x.ts|",
+    "graph|no-reach|src/a/x.ts|lib/target.ts",
+    "import|repo/deny-0|src/a/x.ts|lib/target.ts",
+    "import|src/imports|src/a/x.ts|lib/target.ts",
+    "import|src/imports|src/b/x.ts|lib/targets.ts",
+    "member|src/members-0|src/b/x.ts|run",
+    "structure|src/*/x.ts/requires|src/a/x.ts|src/a/x.test.ts",
+    "structure|src/*/x.ts/requires|src/b/x.ts|src/b/x.test.ts",
+    "surface|src/surface-0|src/b/x.ts|b"
+  ]
+}

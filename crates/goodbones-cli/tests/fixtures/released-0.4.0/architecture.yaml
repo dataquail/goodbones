@@ -1,0 +1,50 @@
+# What 0.4.0 wrote of this repository is beside it, and frozen: `.architecture-campaigns/` by
+# `goodbones objectives clear src lib`, and `architecture-baseline.json` by `goodbones baseline src lib`.
+baseline: architecture-baseline.json
+resolve: { scopes: [{ files: "", language: typescript, options: { tsconfig: tsconfig.json } }] }
+deny:
+  - { message: Not the target., match: "lib/target.ts" }
+exports:
+  - { name: no-t, message: Not that name., module: "lib/**", symbols: [t] }
+graph:
+  orphans: [{ name: no-orphans, message: Nothing imports it., within: "src/**", entry: "src/*.ts" }]
+  reach: [{ name: no-reach, message: Not from a., from: "src/a/**", to: "lib/**" }]
+tree:
+  src/:
+    layout: open
+    imports: { message: Only src., allow: "src/**" }
+    members: [{ message: No calls., subject: calls, match: "run*" }]
+    surface: [{ message: No b., match: "b*" }]
+    children:
+      "*/":
+        layout: open
+        children: { "x.ts": { message: A test., requires: ["{base}.test.ts"] } }
+campaigns:
+  move:
+    title: Move
+    scope: "src/**"
+    perimeter: { glob: "src/*" }
+    phases:
+      - id: one
+        intent: First.
+        objectives: [off]
+      - id: two
+        intent: Then.
+        objectives: [host]
+      - id: three
+        intent: End.
+        endState:
+          "~/domain/":
+            layout: open
+            imports: { message: own, allow: ["lib/**"], deny: [{ message: no, match: "lib/target.ts", except: "src/keep.ts" }] }
+            surface: [{ message: m, kinds: [default], except: "src/keep.ts" }]
+    objectives:
+      off:
+        intent: Off it.
+        holdout: file
+        match: { imports: { resolves: "lib/target.ts" } }
+        probes: { fires: [{ path: src/a/x.ts, source: 'import { t } from "x";', edges: { x: lib/target.ts } }] }
+      host:
+        intent: Moved whole.
+        sector: { oneHost: "src/new/**" }
+        holdout: sector

@@ -310,18 +310,6 @@ pub fn no_stray_brace(glob: &str, filters: Filters<'_>) -> Result<(), GlobError>
     )))
 }
 
-/// A lowered source over paths, held to whole paths: the one it names, or the folder and what is
-/// beneath it. One with a `/` at its end is a folder, and takes only what is beneath.
-pub fn whole(source: &str) -> String {
-    if source.ends_with('/') {
-        anchored(&format!("{source}.*"))
-    } else if source.ends_with("/.*)?") {
-        anchored(source)
-    } else {
-        anchored(&format!("{source}(?:/.*)?"))
-    }
-}
-
 /// What an `except` leaves out: the path it names, or the folder and what is beneath it, and never
 /// what only begins as it does.
 pub fn excepting(
@@ -493,6 +481,35 @@ pub fn expand_aliases(glob: &str, aliases: &IndexMap<String, String>) -> String 
 
 pub fn anchored(source: &str) -> String {
     format!("^{source}$")
+}
+
+/// A pattern of how a path begins, held to whole paths: the one it names, or the folder and what is
+/// beneath it. With a `/` at its end it is a folder, and takes only what is beneath. One that is about
+/// every path stays as it is.
+pub fn ended(prefix: &str) -> String {
+    if matches!(prefix, "^" | "^.*") {
+        prefix.to_owned()
+    } else if prefix.ends_with('/') {
+        format!("{prefix}.*$")
+    } else if prefix.ends_with("/.*)?") {
+        format!("{prefix}$")
+    } else {
+        format!("{prefix}(?:/.*)?$")
+    }
+}
+
+/// A pattern of how a path begins, that stops where the name of a folder or a file does.
+pub fn parted(prefix: &str) -> String {
+    if prefix.ends_with('/') || prefix == "^" {
+        prefix.to_owned()
+    } else {
+        format!("{prefix}(?=/|$)")
+    }
+}
+
+/// What a lowered glob over paths selects, as [`ended`] says.
+pub fn whole(source: &str) -> String {
+    ended(&prefixed(source))
 }
 
 pub fn prefixed(source: &str) -> String {

@@ -48,8 +48,8 @@
         },
         "from": "",
         "to": [
-          "^.*/node_modules/pkg(/.*)?",
-          "^.*/node_modules/other(/.*)?"
+          "^.*/node_modules/pkg(/.*)?$",
+          "^.*/node_modules/other(/.*)?$"
         ],
         "symbols": [
           "makeBus"

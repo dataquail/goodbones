@@ -26,10 +26,22 @@ pub struct AtlasAllowance {
     pub used: bool,
 }
 
+/// An entry of `imports.deny`, each key it does not state left out but `match`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct AtlasDenial {
     #[serde(rename = "match")]
     pub match_: Vec<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub external: Vec<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub builtin: Vec<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub symbols: Vec<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub symbols_not: Vec<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub files: Vec<String>,
     pub message: String,
 }
 

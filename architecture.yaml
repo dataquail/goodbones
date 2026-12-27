@@ -23,7 +23,8 @@
 #   - an `.astro` file, which no pack reads, so the page's one route is an `entry` below;
 #   - a file of the page that only its own test imports: the test's import counts, so
 #     `page-has-no-dead-modules` takes it for alive;
-#   - an `allow` in a folder named `build` or `dist`, which is not walked (#330);
+#   - an `allow` in a folder named `build`, `dist`, `coverage`, `node_modules`, `storybook-static` or
+#     `.next`, which is not walked (#330);
 #   - `new EventSource(..)` in the page: `calls` does not see a constructor (#303).
 # `unwrap`, `panic!` and the like are clippy's, which denies them workspace-wide. So are the
 # `Path` methods that read the disk and `std::io`'s `stdin`, `stdout` and `stderr`, which name

@@ -61,6 +61,8 @@ pub struct GlobOptions {
     pub back_reference: BackReference,
     /// `**/` may be no folder at all, rather than one at the least.
     pub no_folder: bool,
+    /// The one character that `?` stands for, and `*` for any number of: of a name in a path.
+    pub any: &'static str,
 }
 
 impl GlobOptions {
@@ -71,6 +73,7 @@ impl GlobOptions {
             capturing: false,
             back_reference: BackReference::Filled,
             no_folder: false,
+            any: "[^/]",
         }
     }
 
@@ -81,6 +84,7 @@ impl GlobOptions {
             capturing: false,
             back_reference: BackReference::Filled,
             no_folder: false,
+            any: "[^/]",
         }
     }
 
@@ -325,67 +329,6 @@ fn with_stray_braces_escaped(glob: &str) -> String {
     out
 }
 
-/// Whether a character class, brackets included, holds a letter that `is_wanted`. One with an escape is
-/// taken to.
-fn class_holds(class: &str, is_wanted: impl Fn(char) -> bool) -> bool {
-    let inside = class.trim_start_matches('[');
-    let inside: Vec<char> = inside.strip_suffix(']').unwrap_or(inside).chars().collect();
-    let mut rest = inside.as_slice();
-    if matches!(rest.first(), Some('!' | '^')) || rest.contains(&'\\') {
-        return true;
-    }
-    while let Some((&from, after)) = rest.split_first() {
-        let (to, after) = match after {
-            ['-', to, after @ ..] => (*to, after),
-            _ => (from, after),
-        };
-        if (from..=to).any(&is_wanted) {
-            return true;
-        }
-        rest = after;
-    }
-    false
-}
-
-/// Whether some name of the letters `is_letter` can meet a glob, where none begins with a digit.
-fn may_be_a_name(glob: &str, is_letter: fn(char) -> bool) -> bool {
-    let tokens = tokens(glob);
-    let mut before = None;
-    tokens.iter().enumerate().all(|(at, token)| {
-        let may_stand = |one: char| is_letter(one) && !(at == 0 && one.is_ascii_digit());
-        let is_met = match token {
-            // `**/` may be no folder at all.
-            Token::Literal('/') if before == Some(&Token::DoubleStar) => true,
-            Token::Literal(one) => may_stand(*one),
-            Token::Class(class) => class_holds(class, may_stand),
-            Token::Capture(..) | Token::DoubleStar | Token::Star | Token::Question => true,
-        };
-        before = Some(token);
-        is_met
-    })
-}
-
-/// Why a glob over the predicates of a `cfg` is about none, with the form to write, where no name of
-/// the letters `is_letter` can meet it.
-pub fn no_predicate(glob: &str, is_letter: fn(char) -> bool) -> Option<String> {
-    if !glob.is_empty() && may_be_a_name(glob, is_letter) {
-        return None;
-    }
-    let inside = glob.rsplit('(').next().unwrap_or(glob).trim();
-    let inside = inside.strip_prefix("r#").unwrap_or(inside);
-    let end = inside.find([')', '=', ',', '"', ' ']);
-    let name = end.and_then(|end| inside.get(..end)).unwrap_or(inside);
-    let name = name.replace(['-', '.'], "_");
-    let write = if !name.is_empty() && may_be_a_name(&name, is_letter) {
-        format!(" Write `{name}`.")
-    } else {
-        String::new()
-    };
-    Some(format!(
-        "which no predicate of a `cfg` is: one goes by its name alone, of letters, digits and `_`, without its value or the `cfg(…)` around it.{write}"
-    ))
-}
-
 /// Refuses a glob with a brace that is no `{capture}`.
 pub fn no_stray_brace(glob: &str, filters: Filters<'_>) -> Result<(), GlobError> {
     let is_stray = tokens(glob)
@@ -448,6 +391,20 @@ pub fn referring_source(
     Ok(compile_glob(glob, captures, options, Some(filters))?.source)
 }
 
+/// A glob over a name that is no path, whose wildcards stand for what `any` matches.
+pub fn name_source(
+    glob: &str,
+    any: &'static str,
+    captures: &CaptureIndex,
+    filters: Filters<'_>,
+) -> Result<String, GlobError> {
+    let options = GlobOptions {
+        any,
+        ..GlobOptions::referring(1)
+    };
+    Ok(compile_glob(glob, captures, options, Some(filters))?.source)
+}
+
 /// Compiles one glob that takes no filter to a JavaScript regex source. A `{name}` the glob refers
 /// to that no ancestor declared is a sentence the TypeScript engine throws.
 pub fn glob_to_regex_source(
@@ -485,11 +442,16 @@ fn compile_glob(
             Token::DoubleStar => out.push_str(".*"),
             Token::Star if options.capturing => {
                 wildcards.push(group);
-                out.push_str("([^/]*)");
+                out.push('(');
+                out.push_str(options.any);
+                out.push_str("*)");
                 group += 1;
             }
-            Token::Star => out.push_str("[^/]*"),
-            Token::Question => out.push_str("[^/]"),
+            Token::Star => {
+                out.push_str(options.any);
+                out.push('*');
+            }
+            Token::Question => out.push_str(options.any),
             Token::Class(class) => out.push_str(&class),
             Token::Capture(_, Some(_)) if options.declaring => {
                 return Err(GlobError(no_filter_here(glob)));

@@ -8,7 +8,7 @@ use indexmap::IndexMap;
 use crate::kernel::manifest_path::Segment;
 use crate::kernel::violation::{Violation, ViolationKind};
 use crate::modules::manifest::domain::rules::StatedId;
-use crate::modules::policy::domain::imports::{CompiledImportRule, reports};
+use crate::modules::policy::domain::imports::{CompiledImportRule, names_subject};
 use crate::modules::policy::domain::members::CompiledMemberRule;
 use crate::modules::policy::domain::patterns::{
     Captures, any_matches, first_from_match, matches_any,
@@ -17,7 +17,6 @@ use crate::modules::policy::domain::structure::{
     CompiledStructure, first_naming_match, naming_satisfied, owes, required_siblings_of,
 };
 use crate::modules::policy::domain::surface::CompiledSurfaceRule;
-use crate::ports::{DependencyKind, ResolvedTarget};
 
 /// Why the ids of a policy cannot stand, a line for each. `flat` are the names the author gave the
 /// `graph` and `exports` rules, which may hold no `/` either, and `describe` places a detail.
@@ -96,17 +95,13 @@ impl<'p> IdentifiedRules<'p> {
         };
         let places: Vec<&String> = match violation.kind {
             ViolationKind::Import => {
-                let target = ResolvedTarget {
-                    path: subject.unwrap_or_default().to_owned(),
-                    kind: DependencyKind::Local,
-                    package: None,
-                };
+                let subject = subject.unwrap_or_default();
                 self.imports
                     .iter()
                     .filter(|rule| is_it(&rule.name))
                     .filter(|rule| {
                         first_from_match(&rule.from, &rule.from_not, file)
-                            .is_some_and(|captures| reports(rule, &captures, &target))
+                            .is_some_and(|captures| names_subject(rule, &captures, subject))
                     })
                     .map(|rule| &rule.place)
                     .collect()

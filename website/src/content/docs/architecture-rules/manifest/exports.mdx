@@ -26,7 +26,7 @@ pnpm's store. In a hoisted install, add `node_modules/@org/cqrs/**`: a leading `
 | `name`    | Rule id, reported on a violation. Required.                                                                                       |
 | `message` | Why. Required.                                                                                                                    |
 | `module`  | Globs matched against the module's **resolved** path. Required.                                                                   |
-| `symbols` | Exact exported names. Omit to mean any import of the selected `kinds` from that module.                                           |
+| `symbols` | Exported names, or globs over one: `*Live`. Omit to mean any import of the selected `kinds` from that module.                     |
 | `kinds`   | Binding forms the rule applies to: `named`, `default`, `namespace`. Default `["named"]`.                                          |
 | `except`  | Importers the rule doesn't apply to: [files or folders](/goodbones/architecture-rules/manifest/patterns/#what-except-leaves-out). |
 | `fix`     | `"subpath-namespace-import"` offers an autofix (see below).                                                                       |
@@ -53,11 +53,15 @@ forbids those forms, for example to stop a barrel re-exporting an internal folde
 ```
 
 :::caution
-A rule with `symbols` whose first kind is `default` or `namespace` fails to load: its symbols
-can never match those forms.
+A rule none of whose `symbols` can be a name of one of its `kinds` fails to load: `[makeCommandBus]` with
+`kinds: [namespace]`, or `["*"]`, the whole module, without `namespace`.
 :::
 
 `exports` ignores side-effect imports (`import "m"`).
+
+A symbol is one name. For a path below a module, as `time::SystemTime::now` in Rust, for the files of one
+folder, or for an import that does not say what it takes, use
+[`imports.deny` with `symbols`](/goodbones/architecture-rules/manifest/imports/#names-of-a-target).
 
 ## Autofix
 

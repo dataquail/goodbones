@@ -143,6 +143,22 @@ const KEYWORDS: &[(&str, &[&str])] = &[
         "unsafe extern \"C\" { #[cfg(test)] unsafe static S: u8; safe fn z(); }",
         &["unsafe extern", "unsafe - test"],
     ),
+    (
+        "#[cfg(any())] #[foo = unsafe { 1 }] fn a() {}",
+        &["unsafe attribute"],
+    ),
+    (
+        "#[cfg_attr(unix, foo = unsafe { 1 })] fn a() {}",
+        &["unsafe attribute"],
+    ),
+    (
+        "#[foo = { m!(unsafe {}); unsafe fn g() {} }] fn a() {}",
+        &["unsafe attribute", "unsafe attribute"],
+    ),
+    (
+        "#[cfg_attr(false, unsafe(no_mangle))] fn a() {}",
+        &["unsafe attribute"],
+    ),
     // omni's own reading of `async` does not enter a macro.
     ("macro_rules! m { () => { async fn f() {} } }", &[]),
     ("fn f() { vec![{ async fn g() {} }]; }", &[]),
@@ -243,6 +259,22 @@ fn an_attribute_goes_by_its_path_wherever_it_is() {
 }
 
 const AMONG_TOKENS: &[(&str, &[&str])] = &[
+    // No attribute applies in the pattern of a macro.
+    (
+        "macro_rules! lint { (#[allow($l:ident)] $i:item) => { $i } }",
+        &[],
+    ),
+    (
+        "macro_rules! m { (#![a]) => { #[b] fn f() {} }; (#[c] => $x:tt) => ( #[d] fn g() {} ) }",
+        &["b outer", "d outer"],
+    ),
+    (
+        "macro_rules! m { () => { macro_rules! n { (#[a]) => { #[b] fn f() {} } } #[c] fn g() {} } }",
+        &["b outer", "c outer"],
+    ),
+    ("pub macro m { (#[a]) => { #[b] fn f() {} } }", &["b outer"]),
+    ("pub macro m(#[a] $x:tt) { #[b] fn f() {} }", &["b outer"]),
+    ("css! { #[id] {} }", &["id outer"]),
     ("m! { #![allow(x)] fn q() {} }", &["allow inner"]),
     (
         "macro_rules! m { () => { mod x { #![allow(x)] #[a::b] fn f() {} } } }",
@@ -284,7 +316,6 @@ fn an_attribute_among_tokens_is_read_as_one_in_the_syntax_tree() {
 fn what_a_cfg_attr_applies_is_read_whatever_it_asks() {
     for (asked, test) in [
         ("true", ""),
-        ("false", ""),
         ("any(true, unix)", ""),
         ("any(test, false)", " test"),
         ("all(test, true)", " test"),
@@ -436,6 +467,28 @@ fn a_pattern_that_parses_as_expressions_is_read_as_before() {
         .map(|one| one.name.as_str())
         .collect();
     assert_eq!(calls, ["matches!", "A"]);
+}
+
+#[test]
+fn a_cfg_attr_that_never_applies_holds_no_attribute() {
+    for asked in [
+        "false",
+        "all(unix, false)",
+        "any(false, false)",
+        "not(true)",
+    ] {
+        let text = format!("#[cfg_attr({asked}, other::A)] fn f() {{}}");
+        assert_eq!(
+            words(&text, MemberSubject::Attributes),
+            ["cfg_attr outer"],
+            "{text}"
+        );
+        assert_eq!(symbols(&text), Vec::<String>::new(), "{text}");
+    }
+    for asked in ["not(false)", "any(false, unix)", "any()", "all(true, unix)"] {
+        let text = format!("#[cfg_attr({asked}, other::A)] fn f() {{}}");
+        assert_eq!(symbols(&text), ["A"], "{text}");
+    }
 }
 
 const PREDICATES: &[(&str, &[&str])] = &[
@@ -647,15 +700,20 @@ const PREDICATES: &[(&str, &[&str])] = &[
     ),
     ("fn f(debug: bool) { assert!(cfg(debug)); }", &[]),
     ("fn f() { assert!(cfg(target_os)); }", &["target_os macro"]),
-    (
-        "m! { cfg(windows); cfg_attr(windows, unix); m![cfg(unix)] }",
-        &[],
-    ),
+    ("m! { cfg(windows); m![cfg(unix)] }", &[]),
     (
         "#[only(cfg(windows), a.cfg(unix))] fn f() {}",
         &["windows predicate"],
     ),
     ("fn f() { m!(cfg!(windows)); }", &["windows predicate"]),
+    ("g!(cfg_attr(unix, inline));", &["unix predicate"]),
+    (
+        "g!(cfg_attr(test, cfg(target_os)));",
+        &["test predicate", "target_os predicate test"],
+    ),
+    ("g!(cfg(unix));", &[]),
+    ("g!(cfg(target_os = \"x\"));", &["target_os macro"]),
+    ("m! { a.cfg_attr(unix, b); fn cfg_attr(unix: u8) {} }", &[]),
     // The arm of a `cfg_select!` ends where its expression does.
     (
         "fn f() { cfg_select! { unix => HashMap::<u8, bool>::new().len(), _ => 1 }; }",
@@ -674,9 +732,18 @@ const PREDICATES: &[(&str, &[&str])] = &[
         "macro_rules! m { ($(#[cfg($c:meta)])* fn) => { $(#[cfg($c)])* fn f() {} } }",
         &[],
     ),
+    ("macro_rules! m { (#[cfg(windows, $($c:tt)*)]) => {} }", &[]),
     (
-        "macro_rules! m { (#[cfg(windows, $($c:tt)*)]) => {} }",
-        &["windows predicate"],
+        "macro_rules! m { (#[cfg(target_os = \"x\")]) => { macro_rules! n { (cfg!(unix)) => { cfg!(windows) } } } }",
+        &["target_os macro", "windows predicate"],
+    ),
+    (
+        "#[cfg_attr(false, cfg(unix), cfg(target_os))] fn f() {}",
+        &["false predicate", "target_os macro"],
+    ),
+    (
+        "#[cfg(unix)] #[a = { cfg!(windows) }] fn f() {}",
+        &["unix predicate", "windows predicate"],
     ),
     // None of these is one.
     ("fn f(target_os: u8) { target_os; g(target_os); }", &[]),
@@ -741,4 +808,35 @@ fn an_arm_that_is_no_expression_is_a_limit() {
         ["unix predicate", "windows predicate"]
     );
     assert_eq!(limits("cfg_select! { unix => |a, b| a, _ => 1 }"), 0);
+}
+
+/// As rustc has it, which ends an arm of a `match` so.
+#[test]
+fn an_arm_that_is_like_a_block_ends_without_a_comma() {
+    for selected in [
+        "if a { 1 } else { 0 }",
+        "if let Some(b) = a { b }",
+        "match a { true => 1, false => 2 }",
+        "loop {}",
+        "while a {}",
+        "for b in a {}",
+        "unsafe {}",
+        "const {}",
+        "'l: { 1 }",
+        "'l: loop {}",
+        "{ 1 }",
+    ] {
+        for comma in ["", ","] {
+            let text = format!("cfg_select! {{ unix => {selected}{comma} windows => 2, _ => 3 }}");
+            assert_eq!(
+                words(&text, MemberSubject::Cfg),
+                ["unix predicate", "windows predicate"],
+                "{text}"
+            );
+            let limits = read(&text).limits;
+            let is_a_guess =
+                |one: &goodbones_core::kernel::facts::Limit| one.reason.contains("is a guess");
+            assert!(!limits.iter().any(is_a_guess), "{text}: {limits:?}");
+        }
+    }
 }

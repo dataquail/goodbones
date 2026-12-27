@@ -184,7 +184,8 @@ A `mod x;` or `mod x { … }` among the tokens of a macro is read too, in a call
 
 In a macro, a `mod` is test code by the `#[cfg(test)]` on it or around it, by a `#![cfg(test)]` that opens the
 module around it, and in `cfg_select!` by its arm: `test => { … }`, or one after `not(test)`. Elsewhere it counts as
-any other: in the `else` of a `cfg_if!`, say, and in the arguments of `stringify!`.
+any other: in the `else` of a `cfg_if!`, say, in the arguments of `stringify!`, and in the pattern of
+a `macro_rules! $name` that another macro writes.
 
 ## Files
 

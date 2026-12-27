@@ -28,6 +28,7 @@ use crate::modules::manifest::domain::manifest::{
     MembersSpec, NamingRule, NamingSpec, RequiresSpec, SurfaceConvention,
 };
 use crate::modules::manifest::domain::pattern::class_length;
+use crate::modules::manifest::domain::probe::class_takes;
 pub use crate::modules::manifest::domain::probe::probe_path_of;
 use crate::modules::manifest::domain::probe::{path_selected, paths_selected};
 pub use crate::modules::manifest::domain::probe_names::convention_source;
@@ -2092,6 +2093,11 @@ fn stated_of_no_declaration(spec: &MembersSpec) -> Option<String> {
     ))
 }
 
+/// Whether the path of an attribute may have a character. Lenient: a language says what a name is.
+fn may_be_in_a_path(one: char) -> bool {
+    !['(', ')', '#', '=', '!'].contains(&one) && !one.is_whitespace()
+}
+
 /// A pattern of an entry about attributes that no path of one is, with the form to write.
 fn no_attribute_path(spec: &MembersSpec) -> Option<String> {
     match spec.subject {
@@ -2106,26 +2112,75 @@ fn no_attribute_path(spec: &MembersSpec) -> Option<String> {
     stated.into_iter().find_map(|(field, globs)| {
         let globs = globs.iter().flat_map(Globs::list);
         globs.into_iter().find_map(|glob| {
-            let is_none = glob.starts_with("::")
-                || glob.contains(['(', ')', '#', '=', '!'])
-                || glob.contains(char::is_whitespace);
-            is_none.then(|| {
-                let inside = glob.trim_start_matches(['#', '!', '[', ' ']);
-                let path = inside.trim_start_matches("::");
-                let path = path.split(['(', ')', '#', '=', '!', ' ']).next().unwrap_or(path);
-                // The class of `#[allow]` is gone with its beginning.
-                let path = if inside.len() == glob.len() { path } else { path.trim_end_matches(']') };
-                let write = if path.is_empty() {
-                    String::new()
-                } else {
-                    format!(" Write `{path}`.")
-                };
-                format!(
-                    "states \"{glob}\" in `{field}`, which no attribute is: one goes by its path alone, without a `::` before it, its `#[…]` or its arguments.{write}"
-                )
-            })
+            let refusal = refused_as_a_path(&glob, spec.probe.is_some())?;
+            Some(format!("states \"{glob}\" in `{field}`{refusal}"))
         })
     })
+}
+
+fn refused_as_a_path(glob: &str, has_probe: bool) -> Option<String> {
+    let of_text = |one: &Token| match one {
+        Token::Literal(one) => !may_be_in_a_path(*one),
+        Token::Class(_)
+        | Token::Capture(..)
+        | Token::DoubleStar
+        | Token::Star
+        | Token::Question => false,
+    };
+    let all = tokens(glob);
+    if glob.starts_with("::") || all.iter().any(of_text) {
+        let write = attribute_path_meant(glob).map_or_default(|one| format!(" Write `{one}`."));
+        return Some(format!(
+            ", which no attribute is: one goes by its path alone, without a `::` before it, an `r#`, its `#[…]` or its arguments.{write}"
+        ));
+    }
+    let classes = || {
+        all.iter().filter_map(|one| match one {
+            Token::Class(class) => Some(class.as_str()),
+            Token::Literal(_)
+            | Token::Capture(..)
+            | Token::DoubleStar
+            | Token::Star
+            | Token::Question => None,
+        })
+    };
+    if let Some(class) = classes().find(|class| class.starts_with("[!")) {
+        let write = glob.replacen("[!", "[^", 1);
+        return Some(format!(
+            ", where `{class}` takes a `!`, which no attribute has, and leaves nothing out. A class of all but what it lists begins with a `^`: write `{write}`."
+        ));
+    }
+    // One that does not compile is refused as that.
+    let is_open = classes().any(|class| !class_takes(class, &may_be_in_a_path).unwrap_or(true));
+    (is_open && !has_probe).then(|| {
+        ", and no path of an attribute was found that it takes, so nothing shows that the rule can report. Prove it with a `probe`.".to_owned()
+    })
+}
+
+/// The path in what was written as an attribute is, where that leaves a pattern of one: `tool::type` of
+/// `#[tool :: r#type(…)]`.
+fn attribute_path_meant(glob: &str) -> Option<String> {
+    let mut inside = glob.trim();
+    if let Some(attribute) = inside.strip_prefix('#') {
+        let attribute = attribute.trim_start_matches('!').trim_start();
+        if let Some(held) = attribute.strip_prefix('[') {
+            inside = held.strip_suffix(']').unwrap_or(held).trim();
+        }
+    }
+    // `unsafe(no_mangle)` is about the attribute in it.
+    if let Some(held) = inside.strip_prefix("unsafe(") {
+        inside = held.strip_suffix(')').unwrap_or(held).trim();
+    }
+    let path = inside.split(['(', '=']).next().unwrap_or(inside);
+    let path = path.trim().trim_start_matches("::");
+    let segments: Vec<&str> = path
+        .split("::")
+        .map(|one| one.trim().trim_start_matches("r#"))
+        .collect();
+    let path = segments.join("::");
+    let is_one =
+        segments.iter().all(|one| !one.is_empty()) && refused_as_a_path(&path, false).is_none();
+    is_one.then_some(path)
 }
 
 /// `2`, `2,` or `2,3`: what a regex has between braces.

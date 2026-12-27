@@ -47,6 +47,38 @@ pub(crate) fn arguments(tokens: &TokenStream) -> Vec<TokenStream> {
         .collect()
 }
 
+/// Whether what a `cfg_attr` asks holds nowhere, by a `false` written in it: such a one applies nothing.
+pub(crate) fn never_holds(predicate: &TokenStream) -> bool {
+    syn::parse2(predicate.clone()).is_ok_and(|one| is_always(&one, false))
+}
+
+/// Whether a predicate is `value` whatever the configuration, by the literals in it. An `any()` and an
+/// `all()` of nothing are left alone.
+fn is_always(predicate: &Predicate, value: bool) -> bool {
+    let list = match predicate {
+        Predicate::Literal(literal) => return *literal == value,
+        Predicate::Meta(meta) => match meta.as_ref() {
+            Meta::List(list) => list,
+            Meta::Path(_) | Meta::NameValue(_) => return false,
+        },
+    };
+    let Ok(inner) = list.parse_args_with(Punctuated::<Predicate, Token![,]>::parse_terminated)
+    else {
+        return false;
+    };
+    let one_is = |value: bool| inner.iter().any(|one| is_always(one, value));
+    let all_are = |value: bool| !inner.is_empty() && inner.iter().all(|one| is_always(one, value));
+    if list.path.is_ident("not") {
+        all_are(!value)
+    } else if list.path.is_ident("all") {
+        if value { all_are(true) } else { one_is(false) }
+    } else if list.path.is_ident("any") {
+        if value { one_is(true) } else { all_are(false) }
+    } else {
+        false
+    }
+}
+
 /// Whether what a `cfg_attr` asks holds only when `test` does.
 pub(crate) fn needs_test(predicate: &TokenStream) -> bool {
     match syn::parse2(predicate.clone()) {
@@ -124,7 +156,11 @@ fn apply(meta: &Meta, out: &mut Applied) {
     };
     let arguments = arguments(&list.tokens);
     let mut arguments = arguments.iter();
-    if arguments.next().is_some_and(needs_test) {
+    let asked = arguments.next();
+    if asked.is_some_and(never_holds) {
+        return;
+    }
+    if asked.is_some_and(needs_test) {
         out.test_only = true;
         return;
     }

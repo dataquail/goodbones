@@ -6,7 +6,7 @@ use proc_macro2::{Delimiter, Span, TokenStream, TokenTree};
 use syn::parse::{Parse, ParseStream};
 use syn::{Expr, Meta, Pat, Token};
 
-use crate::syntax::{Predicate, arguments, name_of, needs_test};
+use crate::syntax::{Predicate, arguments, name_of, needs_test, never_holds};
 
 /// Where each `unsafe` stands among tokens. `r#unsafe` is a name.
 pub(crate) fn unsafe_among(tokens: &TokenStream, out: &mut Vec<Span>) {
@@ -118,6 +118,13 @@ impl Applies {
                 };
                 self.unsafes_among(asked, test);
                 self.unread |= syn::parse2::<Predicate>(asked.clone()).is_err();
+                if never_holds(asked) {
+                    // It applies no attribute. An `unsafe` counts as a token, wherever it stands.
+                    for one in applied {
+                        self.unsafes_among(one, test);
+                    }
+                    return;
+                }
                 let test = test || needs_test(asked);
                 for one in applied {
                     self.tokens(one, test);
@@ -134,10 +141,15 @@ impl Applies {
                     self.unread |= inner.unread;
                 }
             }
-            // rustc takes a literal or a macro there, and nothing else.
+            // rustc takes a literal or a macro there, but of an item that a `cfg` takes out it asks no
+            // more than that the value parses.
             Meta::NameValue(named) => {
-                if let Expr::Macro(value) = &named.value {
-                    self.unsafes_among(&value.mac.tokens, test);
+                if let Expr::Lit(_) = &named.value {
+                    return;
+                }
+                match tokens_of(syn::spanned::Spanned::span(&named.value)) {
+                    Some(value) => self.unsafes_among(&value, test),
+                    None => self.unread = true,
                 }
             }
         }
@@ -164,6 +176,16 @@ impl Applies {
     }
 }
 
+/// The tokens of what syn has parsed, read again from the text at the lines and columns they have there.
+fn tokens_of(span: Span) -> Option<TokenStream> {
+    let start = span.start();
+    let (lines, columns) = (start.line.checked_sub(1)?, start.column);
+    let text = span.source_text()?;
+    format!("{}{}{text}", "\n".repeat(lines), " ".repeat(columns))
+        .parse()
+        .ok()
+}
+
 /// `a::b` of `a::b = $c`, by its first token.
 fn path_at_the_start(tokens: &TokenStream) -> Option<(String, Span)> {
     let mut names: Vec<String> = Vec::new();
@@ -186,12 +208,72 @@ fn path_at_the_start(tokens: &TokenStream) -> Option<(String, Span)> {
     Some((names.join("::"), start?))
 }
 
+/// The tokens after the name of a macro that is defined there, with what its arms expand to: no
+/// attribute applies in a pattern. `None` where no macro is defined.
+fn definition<'t>(
+    token: &TokenTree,
+    after: &'t [TokenTree],
+) -> Option<(Vec<TokenStream>, &'t [TokenTree])> {
+    let TokenTree::Ident(word) = token else {
+        return None;
+    };
+    let named = if word == "macro_rules" {
+        match after.split_first() {
+            Some((TokenTree::Punct(one), named)) if one.as_char() == '!' => named,
+            _ => return None,
+        }
+    } else if word == "macro" {
+        after
+    } else {
+        return None;
+    };
+    match named {
+        [
+            TokenTree::Ident(_),
+            TokenTree::Group(_),
+            TokenTree::Group(body),
+            rest @ ..,
+        ] if word == "macro" => Some((vec![body.stream()], rest)),
+        [TokenTree::Ident(_), TokenTree::Group(arms), rest @ ..] => {
+            Some((expansions(&arms.stream()), rest))
+        }
+        _ => None,
+    }
+}
+
+/// What the arms of a `macro_rules!` expand to: each group but the pattern before a `=>`.
+pub(crate) fn expansions(arms: &TokenStream) -> Vec<TokenStream> {
+    let arms: Vec<TokenTree> = arms.clone().into_iter().collect();
+    let mut out = Vec::new();
+    let mut rest = arms.as_slice();
+    while let Some((token, after)) = rest.split_first() {
+        rest = after;
+        let is_pattern = matches!(
+            after,
+            [TokenTree::Punct(one), TokenTree::Punct(two), ..] if one.as_char() == '=' && two.as_char() == '>'
+        );
+        if let TokenTree::Group(group) = token
+            && !is_pattern
+        {
+            out.push(group.stream());
+        }
+    }
+    out
+}
+
 /// Each attribute among tokens, `#[…]` or `#![…]`, with the kind of each.
 pub(crate) fn attributes_among(tokens: &TokenStream, out: &mut Vec<(SiteKind, Applies)>) {
     let tokens: Vec<TokenTree> = tokens.clone().into_iter().collect();
     let mut rest = tokens.as_slice();
     while let Some((token, after)) = rest.split_first() {
         rest = after;
+        if let Some((bodies, beyond)) = definition(token, after) {
+            for body in bodies {
+                attributes_among(&body, out);
+            }
+            rest = beyond;
+            continue;
+        }
         match token {
             TokenTree::Punct(one) if one.as_char() == '#' => {
                 let (kind, held) = match after.split_first() {
@@ -237,5 +319,25 @@ impl Parse for MatchesBody {
             pattern,
             guard,
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_unsafe_in_the_value_of_an_attribute_stands_where_it_is_written() {
+        let text = "fn a() {}\n/* é */ #[foo = {\n    unsafe { 1 } }] fn b() {}\n/* é */ #[c = unsafe {}] fn d() {}";
+        let file = syn::parse_file(text).unwrap();
+        let mut found = Vec::new();
+        for item in &file.items {
+            for attr in crate::syntax::item_attrs(item).iter() {
+                for (span, _) in Applies::of(&attr.meta).unsafes {
+                    found.push((span.start().line, span.start().column));
+                }
+            }
+        }
+        assert_eq!(found, [(3, 4), (4, 14)]);
     }
 }

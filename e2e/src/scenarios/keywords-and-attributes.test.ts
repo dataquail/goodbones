@@ -116,11 +116,29 @@ describe("keywords and attributes under a rust scope", () => {
   });
 });
 
+describe("an attribute by its path", () => {
+  it("is judged with its kind too", () => {
+    const entry = { message: "m", subject: "attributes", kinds: ["outer"], match: "tool::*" };
+    const repo = repoOf(manifestOf([entry]));
+    repo.write(LIB, "#[tool::a]\nfn f() {}\n");
+    const { code, stdout } = cli(repo, ["check", "src", "--json"]);
+    repo.dispose();
+    expect(stdout).toContain("tool::a");
+    expect(code).toBe(1);
+  });
+});
+
 describe("an entry that could never report", () => {
-  const refusal = (entry: Readonly<Record<string, unknown>>, scope?: unknown): string => {
+  const answer = (entry: Readonly<Record<string, unknown>>, scope?: unknown) => {
     const repo = repoOf(manifestOf([{ message: "m", ...entry }], scope));
     const { code, stderr } = cli(repo, ["check", "src"]);
     repo.dispose();
+
+    return { code, stderr };
+  };
+
+  const refusal = (entry: Readonly<Record<string, unknown>>, scope?: unknown): string => {
+    const { code, stderr } = answer(entry, scope);
     expect(code).not.toBe(0);
 
     return stderr;
@@ -143,10 +161,36 @@ describe("an entry that could never report", () => {
     ["match", "#[allow]", "allow"],
     ["matchNot", "#![cfg_attr(test, allow(x))]", "cfg_attr"],
     ["allow", 'doc = "x"', "doc"],
-  ])("is refused with the form to write: %s %s", (field, glob, form) => {
-    const said = refusal({ subject: "attributes", [field]: glob });
+    ["match", "#[allow(dead_code)]", "allow"],
+    ["match", "#[unsafe(no_mangle)]", "no_mangle"],
+    ["match", "r#type", "type"],
+    ["match", "tool::r#type", "tool::type"],
+    ["match", "#[r#type]", "type"],
+    ["match", "{m}::r#x", "{m}::x"],
+    ["match", "tool :: attr", "tool::attr"],
+    ["match", "#[tool :: r#type(a::b)]", "tool::type"],
+    ["match", "::tool::*", "tool::*"],
+  ])("is refused with the form to write, which loads: %s %s", (field, glob, form) => {
+    const entry = (written: string) => ({
+      files: "{m}.rs",
+      subject: "attributes",
+      [field]: written,
+    });
+
+    const said = refusal(entry(glob));
     expect(said).toContain("which no attribute is");
     expect(said).toContain(`Write \`${form}\`.`);
+    expect(answer(entry(form))).toEqual({ code: 0, stderr: "" });
+  });
+
+  it("names the class that leaves out, and claims nothing of one that it cannot try", () => {
+    const of = (match: string) => answer({ subject: "attributes", match });
+    const said = of("[!t]*").stderr;
+    expect(said).toContain("write `[^t]*`");
+    expect(said).not.toContain("which no attribute is");
+    expect(of("[é]*").stderr).toContain("Prove it with a `probe`");
+    expect(of("[^t]*").code).toBe(0);
+    expect(of("[ -~]*").code).toBe(0);
   });
 
   it("is refused of a language without the subject", () => {

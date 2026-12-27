@@ -139,6 +139,22 @@ const KEYWORDS: &[(&str, &[&str])] = &[
         "unsafe extern \"C\" { #[cfg(test)] unsafe static S: u8; safe fn z(); }",
         &["unsafe extern", "unsafe - test"],
     ),
+    (
+        "#[cfg(any())] #[foo = unsafe { 1 }] fn a() {}",
+        &["unsafe attribute"],
+    ),
+    (
+        "#[cfg_attr(unix, foo = unsafe { 1 })] fn a() {}",
+        &["unsafe attribute"],
+    ),
+    (
+        "#[foo = { m!(unsafe {}); unsafe fn g() {} }] fn a() {}",
+        &["unsafe attribute", "unsafe attribute"],
+    ),
+    (
+        "#[cfg_attr(false, unsafe(no_mangle))] fn a() {}",
+        &["unsafe attribute"],
+    ),
     // omni's own reading of `async` does not enter a macro.
     ("macro_rules! m { () => { async fn f() {} } }", &[]),
     ("fn f() { vec![{ async fn g() {} }]; }", &[]),
@@ -239,6 +255,22 @@ fn an_attribute_goes_by_its_path_wherever_it_is() {
 }
 
 const AMONG_TOKENS: &[(&str, &[&str])] = &[
+    // No attribute applies in the pattern of a macro.
+    (
+        "macro_rules! lint { (#[allow($l:ident)] $i:item) => { $i } }",
+        &[],
+    ),
+    (
+        "macro_rules! m { (#![a]) => { #[b] fn f() {} }; (#[c] => $x:tt) => ( #[d] fn g() {} ) }",
+        &["b outer", "d outer"],
+    ),
+    (
+        "macro_rules! m { () => { macro_rules! n { (#[a]) => { #[b] fn f() {} } } #[c] fn g() {} } }",
+        &["b outer", "c outer"],
+    ),
+    ("pub macro m { (#[a]) => { #[b] fn f() {} } }", &["b outer"]),
+    ("pub macro m(#[a] $x:tt) { #[b] fn f() {} }", &["b outer"]),
+    ("css! { #[id] {} }", &["id outer"]),
     ("m! { #![allow(x)] fn q() {} }", &["allow inner"]),
     (
         "macro_rules! m { () => { mod x { #![allow(x)] #[a::b] fn f() {} } } }",
@@ -280,7 +312,6 @@ fn an_attribute_among_tokens_is_read_as_one_in_the_syntax_tree() {
 fn what_a_cfg_attr_applies_is_read_whatever_it_asks() {
     for (asked, test) in [
         ("true", ""),
-        ("false", ""),
         ("any(true, unix)", ""),
         ("any(test, false)", " test"),
         ("all(test, true)", " test"),
@@ -432,4 +463,26 @@ fn a_pattern_that_parses_as_expressions_is_read_as_before() {
         .map(|one| one.name.as_str())
         .collect();
     assert_eq!(calls, ["matches!", "A"]);
+}
+
+#[test]
+fn a_cfg_attr_that_never_applies_holds_no_attribute() {
+    for asked in [
+        "false",
+        "all(unix, false)",
+        "any(false, false)",
+        "not(true)",
+    ] {
+        let text = format!("#[cfg_attr({asked}, other::A)] fn f() {{}}");
+        assert_eq!(
+            words(&text, MemberSubject::Attributes),
+            ["cfg_attr outer"],
+            "{text}"
+        );
+        assert_eq!(symbols(&text), Vec::<String>::new(), "{text}");
+    }
+    for asked in ["not(false)", "any(false, unix)", "any()", "all(true, unix)"] {
+        let text = format!("#[cfg_attr({asked}, other::A)] fn f() {{}}");
+        assert_eq!(symbols(&text), ["A"], "{text}");
+    }
 }

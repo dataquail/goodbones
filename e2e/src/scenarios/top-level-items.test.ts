@@ -186,6 +186,25 @@ describe("a rule that could never report", () => {
     expect(twice.code).toBe(1);
   });
 
+  it.each([
+    [{ surface: [{ message: "m", items: ["function"], match: "[!a-z]*" }] }, "ab"],
+    [{ surface: [{ message: "m", items: ["function"], match: "[!-~]*" }] }, "ab"],
+    [{ surface: [{ message: "m", items: ["function"], match: "[#a]b" }] }, "ab"],
+    [{ surface: [{ message: "m", items: ["function"], match: "[^!]*" }] }, "ab"],
+    [{ surface: [{ message: "m", items: ["macro"], match: "[!a]b[!]" }] }, "ab!"],
+    [
+      { members: [{ message: "m", subject: "calls", kinds: ["function"], match: "[!a-z]*" }] },
+      "ab",
+    ],
+  ])("tries what a class takes until it has a name: %j", (rules, name) => {
+    const repo = repoOf(manifestOf(rules), "fn ab() { ab() }\nab! {}\n");
+    const { code, stderr, stdout } = cli(repo, ["check", "src", "--json"]);
+    repo.dispose();
+
+    expect(code, stderr).toBe(1);
+    expect(stdout).toContain(name);
+  });
+
   it("loads where one kind of the list has a visibility", () => {
     const rule = { message: "m", items: ["impl", "struct"], visibility: ["public"] };
     const repo = repoOf(manifestOf({ surface: [rule] }), "impl Zz {}\nstruct A;\n");
@@ -329,6 +348,40 @@ describe("an end state over top-level items", () => {
     for (const { code, stderr } of answers) {
       expect(stderr).toContain(why);
       expect(code).not.toBe(0);
+    }
+  });
+
+  it("goes by the files of the sector where it selects any, and not by the scope of its folder", () => {
+    const scopes = [
+      { files: "\\.ts$", language: "typescript", options: { tsconfig: "tsconfig.json" } },
+      { files: "", language: "rust" },
+    ];
+
+    const answerFor = (rule: Record<string, unknown>, source: string, file: string) => {
+      const tree = { "~/": { layout: "open", surface: [{ message: "m", ...rule }] } };
+
+      const repo = createRepo({
+        files: {
+          "Cargo.toml": '[package]\nname = "a"\nversion = "0.0.0"\nedition = "2024"\n',
+          "src/lib.rs": "",
+          "tsconfig.json": "{}",
+          [`src/one/${file}`]: source,
+        },
+        manifest: { ...campaign(rust.scope, tree), resolve: { scopes, unresolved: "off" } },
+      });
+
+      const answer = cli(repo, ["check", "src"]);
+      repo.dispose();
+
+      return answer.stdout + answer.stderr;
+    };
+
+    for (const rule of [{ kinds: ["default"] }, { declares: ["expression"] }]) {
+      const overTypeScript = answerFor(rule, "export default 1 + 1;\n", "a.ts");
+
+      expect(overTypeScript).not.toContain("cannot produce");
+      expect(overTypeScript).toContain("ledger");
+      expect(answerFor(rule, "pub fn a() {}\n", "a.rs")).toContain("cannot produce");
     }
   });
 });

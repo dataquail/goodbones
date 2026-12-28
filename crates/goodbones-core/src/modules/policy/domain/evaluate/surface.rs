@@ -3,18 +3,18 @@
 
 use crate::kernel::facts::ExportSite;
 use crate::kernel::violation::{Violation, ViolationKind};
-use crate::modules::policy::domain::patterns::any_matches;
+use crate::modules::policy::domain::patterns::{Captures, matches_any};
 use crate::modules::policy::domain::surface::{CompiledSurfaceRule, Demand, governs};
 
 /// A file's whole surface at once, because `count` is a statement about the file: it reports
 /// once, with no subject. The other demands report per site, on the name.
 pub fn evaluate_surface(
-    selected: &[&CompiledSurfaceRule],
+    selected: &[(&CompiledSurfaceRule, Captures)],
     file: &str,
     sites: &[ExportSite],
 ) -> Vec<Violation> {
     let mut violations = Vec::new();
-    for rule in selected {
+    for (rule, captures) in selected {
         let mut report = |subject: Option<&str>| {
             violations.push(Violation {
                 kind: ViolationKind::Surface,
@@ -24,16 +24,19 @@ pub fn evaluate_surface(
                 subject: subject.map(ToOwned::to_owned),
             });
         };
-        let spoken: Vec<&ExportSite> = sites.iter().filter(|site| governs(rule, site)).collect();
+        let spoken: Vec<&ExportSite> = sites
+            .iter()
+            .filter(|site| governs(rule, captures, site))
+            .collect();
         match &rule.demand {
             Demand::Forbid => spoken.iter().for_each(|site| report(Some(&site.name))),
             Demand::Allow(allow) => spoken
                 .iter()
-                .filter(|site| !any_matches(allow, &site.name))
+                .filter(|site| !matches_any(allow, captures, &site.name))
                 .for_each(|site| report(Some(&site.name))),
             Demand::Convention(convention) => spoken
                 .iter()
-                .filter(|site| !convention.test(&site.name))
+                .filter(|site| !convention.matches(captures, &site.name))
                 .for_each(|site| report(Some(&site.name))),
             Demand::Count { min, max } => {
                 // A count of sites is exact in an f64 far past any file's surface.

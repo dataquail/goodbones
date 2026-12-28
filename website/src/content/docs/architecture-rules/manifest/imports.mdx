@@ -59,12 +59,12 @@ deny:
     message: "A domain type may not cross a package boundary except through contracts."
 ```
 
-| Field      | Meaning                                         |
-| ---------- | ----------------------------------------------- |
-| `match`    | targets this prohibits                          |
-| `matchNot` | targets carved back out of `match`              |
-| `except`   | **importers** the prohibition does not apply to |
-| `message`  | why                                             |
+| Field      | Meaning                                                                                                                                      |
+| ---------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| `match`    | targets this prohibits                                                                                                                       |
+| `matchNot` | targets carved back out of `match`                                                                                                           |
+| `except`   | **importers** the prohibition does not apply to: [files or folders](/goodbones/architecture-rules/manifest/patterns/#what-except-leaves-out) |
+| `message`  | why                                                                                                                                          |
 
 A descendant cannot opt out of an ancestor's `deny`; only its own `except` and `matchNot` can.
 Prohibitions that hold everywhere go in the top-level `deny` list. See
@@ -104,5 +104,6 @@ The typical `matchNot` is a module's barrel: the module is private except throug
 :::caution
 A `{capture}` from the node's path cannot appear in `importedBy.allow`; the manifest is
 refused. Write `*` instead, as above. For "this module only", use an `imports.allow` on the
-importer's side, where captures work. Captures do work in `matchNot`.
+importer's side, where captures work. Captures do work in `matchNot`, without a
+[filter](/goodbones/architecture-rules/manifest/patterns/#filters).
 :::

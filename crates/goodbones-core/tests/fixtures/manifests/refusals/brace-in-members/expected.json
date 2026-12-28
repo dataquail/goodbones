@@ -1,0 +1,4 @@
+{
+  "error": "pattern \"{m_x}Reset\" has a brace that is no {capture}. A name is letters and digits, and begins with a letter; so is a filter, after a `|`. For a brace of the name itself, write \"[{]m_x[}]Reset\".",
+  "thrown": "Error"
+}

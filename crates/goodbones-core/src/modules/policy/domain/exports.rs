@@ -7,7 +7,7 @@ use crate::kernel::facts::{Binding, BindingKind};
 use crate::kernel::js_regex::JsRegex;
 use crate::modules::manifest::domain::rules::{ExportProbe, ExportRule};
 use crate::modules::policy::domain::patterns::{
-    compile_patterns, first_from_match, sources_of, target_allowed, validate_target_patterns,
+    Captures, Pattern, compile_filled, compile_patterns, first_from_match, target_allowed,
 };
 use crate::ports::{ExportFix, FactExtractor};
 
@@ -16,9 +16,9 @@ pub struct CompiledExportRule {
     pub name: String,
     pub message: String,
     pub from: Vec<JsRegex>,
-    pub from_not: Vec<JsRegex>,
-    pub to: Vec<String>,
-    pub to_not: Vec<String>,
+    pub from_not: Vec<Pattern>,
+    pub to: Vec<Pattern>,
+    pub to_not: Vec<Pattern>,
     pub symbols: Option<BTreeSet<String>>,
     pub kinds: Vec<BindingKind>,
     pub fix: Option<ExportFix>,
@@ -27,18 +27,14 @@ pub struct CompiledExportRule {
 
 pub fn compile_export_rule(rule: &ExportRule) -> Result<CompiledExportRule, PatternInvalid> {
     let from = compile_patterns(&rule.name, "from", Some(&rule.from))?;
-    let from_not = compile_patterns(&rule.name, "fromNot", rule.from_not.as_ref())?;
-    validate_target_patterns(
-        &rule.name,
-        &[("to", Some(&rule.to)), ("toNot", rule.to_not.as_ref())],
-    )?;
+    let from_not = compile_filled(&rule.name, "fromNot", rule.from_not.as_ref())?;
     Ok(CompiledExportRule {
         name: rule.name.clone(),
         message: rule.message.clone(),
         from,
         from_not,
-        to: sources_of(Some(&rule.to)),
-        to_not: sources_of(rule.to_not.as_ref()),
+        to: compile_filled(&rule.name, "to", Some(&rule.to))?,
+        to_not: compile_filled(&rule.name, "toNot", rule.to_not.as_ref())?,
         symbols: rule
             .symbols
             .as_ref()
@@ -105,7 +101,7 @@ pub fn export_rules_failing_their_probe<'r>(
 pub fn export_rules_selecting<'r>(
     rules: &'r [CompiledExportRule],
     importer: &str,
-) -> Vec<(&'r CompiledExportRule, Vec<Option<String>>)> {
+) -> Vec<(&'r CompiledExportRule, Captures)> {
     rules
         .iter()
         .filter_map(|rule| {

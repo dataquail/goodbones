@@ -1,0 +1,6 @@
+{
+  "files": [
+    "architecture.yaml"
+  ],
+  "error": "architecture.yaml: `filters.pascal` has the name of a case. Give the table another.\n`filters.a_b` cannot be written in a pattern: a name is letters and digits, and begins with a letter.\n`filters.t.a` is empty, and a pattern filled with nothing matches too much. Write what `a` stands for, or leave it out to keep it as it is."
+}

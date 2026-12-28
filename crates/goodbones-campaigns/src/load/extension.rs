@@ -29,6 +29,7 @@ use goodbones_core::modules::policy::domain::surface::{
     compile_surface_rules, surface_rules_failing_their_probe,
 };
 use goodbones_core::modules::policy::load::{ExtensionContext, LoadedExtension, PolicyExtension};
+use goodbones_core::ports::Language;
 use goodbones_core::ports::syntax_matcher::SyntaxMatcher;
 use indexmap::IndexMap;
 
@@ -245,6 +246,17 @@ fn end_state_failures(
     Ok(end_state_failures)
 }
 
+/// What lowering needs of each language.
+fn probe_languages(languages: &[&dyn Language]) -> Vec<ProbeLanguage> {
+    languages
+        .iter()
+        .map(|one| ProbeLanguage {
+            id: one.id().to_owned(),
+            extensions: one.extensions().to_vec(),
+        })
+        .collect()
+}
+
 impl PolicyExtension for CampaignsExtension {
     fn load(&self, context: &ExtensionContext<'_, '_, '_>) -> Result<LoadedExtension, LoadError> {
         let config_path = context.config_path;
@@ -255,16 +267,10 @@ impl PolicyExtension for CampaignsExtension {
             .unwrap_or(&empty);
         let no_aliases = IndexMap::new();
         let scopes = context.capabilities.scopes();
-        let languages: Vec<ProbeLanguage> = context
-            .languages
-            .iter()
-            .map(|one| ProbeLanguage {
-                id: one.id().to_owned(),
-                extensions: one.extensions().to_vec(),
-            })
-            .collect();
+        let languages = probe_languages(context.languages);
         let lower_context = LowerContext {
             aliases: context.config.aliases.as_ref().unwrap_or(&no_aliases),
+            filters: context.config.filters.as_ref(),
             resolve: &context.config.resolve,
             scopes: &scopes,
             languages: &languages,

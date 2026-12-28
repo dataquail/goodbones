@@ -54,7 +54,7 @@
         },
         "from": "^pkg/src/handlers/",
         "fromNot": [
-          "^pkg/src/handlers/main\\.ts"
+          "^pkg/src/handlers/main\\.ts(?:/.*)?$"
         ],
         "kinds": [
           "default"

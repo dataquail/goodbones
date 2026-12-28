@@ -1,0 +1,99 @@
+{
+  "files": [
+    "architecture.yaml"
+  ],
+  "config": {
+    "resolve": {
+      "scopes": [
+        {
+          "files": "^src/",
+          "language": "typescript"
+        }
+      ]
+    },
+    "tree": {
+      "src/{a}-{b}-{c}-{d}-{e}/": {
+        "layout": "open",
+        "children": {
+          "{f}-{g}-{h}-{i}-{j}/": {
+            "layout": "open",
+            "surface": [
+              {
+                "message": "the tenth",
+                "match": "{j}0",
+                "allow": "{a}0{j|upper}"
+              }
+            ]
+          }
+        }
+      }
+    }
+  },
+  "notices": [],
+  "lowered": {
+    "imports": [],
+    "exports": [],
+    "members": [],
+    "surface": [
+      {
+        "name": "src-a-b-c-d-e/{f}-{g}-{h}-{i}-{j}/surface-0",
+        "message": "the tenth",
+        "probe": {
+          "from": "src/alpha-beta-gamma-delta-alpha/beta-gamma-delta-alpha-beta/zzprobe.ts",
+          "sites": [
+            {
+              "name": "beta0",
+              "kind": "named"
+            }
+          ]
+        },
+        "from": "^src/([^/]+)-([^/]+)-([^/]+)-([^/]+)-([^/]+)/([^/]+)-([^/]+)-([^/]+)-([^/]+)-([^/]+)/",
+        "match": [
+          "^${10}0$"
+        ],
+        "allow": [
+          "^$10${10|upper}$"
+        ]
+      }
+    ],
+    "graph": {
+      "cycles": [],
+      "orphans": [],
+      "reach": []
+    },
+    "adoption": {
+      "unrestricted": [],
+      "partial": []
+    },
+    "structure": {
+      "roots": [],
+      "folders": [
+        {
+          "name": "src-a-b-c-d-e/layout",
+          "message": "This folder does not admit that file.",
+          "probe": {
+            "path": "src/alpha-beta-gamma-delta-alpha/zzprobe-stray.ts"
+          },
+          "folder": "^src/([^/]+)-([^/]+)-([^/]+)-([^/]+)-([^/]+)$",
+          "files": [
+            "^.*$"
+          ]
+        },
+        {
+          "name": "src-a-b-c-d-e/{f}-{g}-{h}-{i}-{j}/layout",
+          "message": "This folder does not admit that file.",
+          "probe": {
+            "path": "src/alpha-beta-gamma-delta-alpha/beta-gamma-delta-alpha-beta/zzprobe-stray.ts"
+          },
+          "folder": "^src/([^/]+)-([^/]+)-([^/]+)-([^/]+)-([^/]+)/([^/]+)-([^/]+)-([^/]+)-([^/]+)-([^/]+)$",
+          "files": [
+            "^.*$"
+          ]
+        }
+      ],
+      "parity": [],
+      "naming": []
+    },
+    "refusals": []
+  }
+}

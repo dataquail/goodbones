@@ -12,18 +12,25 @@ use crate::kernel::js_text::is_js_whitespace;
 use crate::kernel::manifest_path::{ManifestPath, Segment};
 use crate::kernel::value::Object;
 use crate::modules::manifest::domain::expand::{Substitution, fragment_of};
+use crate::modules::manifest::domain::filters::{Filters, filter_refusals};
 pub use crate::modules::manifest::domain::glob::expand_aliases;
 use crate::modules::manifest::domain::glob::{
-    CaptureIndex, GlobCompilation, GlobError, GlobOptions, Token, anchored, captures_in,
-    glob_to_regex_source, prefixed, tokens,
+    CaptureIndex, GlobCompilation, GlobError, GlobOptions, Token, anchored, brace_refused,
+    capture_named, captures_in, excepting, glob_to_regex_source, names_a_filter, no_filter_here,
+    no_stray_brace, prefixed, referring_source, tokens,
 };
 use crate::modules::manifest::domain::manifest::{
     ClaimedNode, ExportRestriction, Globs, GraphSpec, ImportsSpec, Manifest, ManifestNode,
     NamingRule, NamingSpec, RequiresSpec, SurfaceConvention,
 };
+use crate::modules::manifest::domain::pattern::class_length;
 pub use crate::modules::manifest::domain::probe::probe_path_of;
 use crate::modules::manifest::domain::probe::{path_selected, paths_selected};
-use crate::modules::manifest::domain::requires::{RequiringNode, lower_requires};
+pub use crate::modules::manifest::domain::probe_names::convention_source;
+use crate::modules::manifest::domain::probe_names::{
+    Naming, ProbeValues, VIOLATING_CANDIDATES, convention, violating_sample_for,
+};
+use crate::modules::manifest::domain::requires::{RequiringNode, fill, lower_requires};
 use crate::modules::manifest::domain::rules::{
     Adoption, Allowance, AllowanceKind, ExportProbe, ExportRule, GraphConfig, GraphCycleRule,
     GraphOrphanRule, GraphProbe, GraphReachRule, ImportProbe, ImportProbeTarget, ImportRule,
@@ -107,42 +114,16 @@ fn alternatives_of(key: &str) -> Vec<String> {
         .collect()
 }
 
-/// The probe name must satisfy the rule's own `match`: a character class stands for its first
-/// character, and `*`s go.
-fn probe_member_name(globs: Option<&Globs>) -> String {
-    let Some(globs) = globs else {
-        return "zzProbeMember".to_owned();
-    };
-    let first = globs.list().into_iter().next().unwrap_or_default();
-    let chars: Vec<char> = first.chars().collect();
-    let mut out = String::new();
-    let mut at = 0;
-    while let Some(&one) = chars.get(at) {
-        if one == '[' {
-            // `\[\^?([^\]])[^\]]*\]`
-            let start = if chars.get(at + 1) == Some(&'^')
-                && chars.get(at + 2).is_some_and(|c| *c != ']')
-            {
-                at + 2
-            } else {
-                at + 1
-            };
-            if let Some(&picked) = chars.get(start).filter(|c| **c != ']') {
-                let mut end = start + 1;
-                while chars.get(end).is_some_and(|c| *c != ']') {
-                    end += 1;
-                }
-                if chars.get(end) == Some(&']') {
-                    out.push(picked);
-                    at = end + 1;
-                    continue;
-                }
-            }
-        }
-        out.push(one);
-        at += 1;
-    }
-    format!("{}ZzProbe", out.replace('*', ""))
+/// The refusal of a `count` that no probe was found to exceed.
+fn too_few_names(rule_name: &str, max: f64, kind: BindingKind) -> Thrown {
+    Thrown(match kind {
+        BindingKind::Default => format!(
+            "surface rule \"{rule_name}\" allows {max} default exports, and a file has one at most, so it can never report. Say `max: 0` to allow none, or `min: 1` to ask for one."
+        ),
+        BindingKind::Named | BindingKind::Namespace => format!(
+            "surface rule \"{rule_name}\" allows {max} of what `match` selects, and no second name was found for it, so nothing shows that the rule can report. Say `max: 0`, or prove the rule with a `probe`."
+        ),
+    })
 }
 
 fn probe_symbol_of_kind(kind: BindingKind, symbols: Option<&Vec<String>>) -> Option<String> {
@@ -150,73 +131,6 @@ fn probe_symbol_of_kind(kind: BindingKind, symbols: Option<&Vec<String>>) -> Opt
         BindingKind::Namespace => Some("*".to_owned()),
         BindingKind::Default => Some("default".to_owned()),
         BindingKind::Named => symbols.and_then(|list| list.first().cloned()),
-    }
-}
-
-/// A naming convention: the shape a name must have, a name that does not have it, and how the
-/// message describes the shape.
-struct Convention {
-    source: &'static str,
-    violating: &'static str,
-    shape: &'static str,
-}
-
-fn convention(name: &str) -> Option<Convention> {
-    match name {
-        "kebab-case" => Some(Convention {
-            source: "^[a-z0-9]+(?:-[a-z0-9]+)*$",
-            violating: "zzProbeStray",
-            shape: "lowercase words joined by hyphens",
-        }),
-        "camelCase" => Some(Convention {
-            source: "^[a-z][a-zA-Z0-9]*$",
-            violating: "zz-probe-stray",
-            shape: "a lowercase first word, then capitalised ones, with no separators",
-        }),
-        "PascalCase" => Some(Convention {
-            source: "^[A-Z][a-zA-Z0-9]*$",
-            violating: "zz-probe-stray",
-            shape: "capitalised words with no separators",
-        }),
-        "snake_case" => Some(Convention {
-            source: "^[a-z0-9]+(?:_[a-z0-9]+)*$",
-            violating: "zzProbeStray",
-            shape: "lowercase words joined by underscores",
-        }),
-        _ => None,
-    }
-}
-
-/// The pattern a named convention stands for (`CONVENTIONS[name].source`).
-pub fn convention_source(name: &str) -> Option<&'static str> {
-    convention(name).map(|one| one.source)
-}
-
-/// The three naming forms, as the `name` of a node and the `convention` of a surface rule share
-/// them.
-#[derive(Clone, Copy)]
-enum Naming<'a> {
-    Named(&'a str),
-    Regex(&'a str),
-    Like,
-}
-
-impl<'a> From<&'a NamingRule> for Naming<'a> {
-    fn from(spec: &'a NamingRule) -> Self {
-        match spec {
-            NamingRule::Convention(name) => Naming::Named(name),
-            NamingRule::Regex { regex, .. } => Naming::Regex(regex),
-            NamingRule::Like { .. } => Naming::Like,
-        }
-    }
-}
-
-impl<'a> From<&'a SurfaceConvention> for Naming<'a> {
-    fn from(spec: &'a SurfaceConvention) -> Self {
-        match spec {
-            SurfaceConvention::Named(name) => Naming::Named(name),
-            SurfaceConvention::Regex { regex } => Naming::Regex(regex),
-        }
     }
 }
 
@@ -253,34 +167,6 @@ fn naming_message_of(spec: &NamingRule, subject: Judging) -> String {
                 .to_owned()
         }
         NamingRule::Regex { regex, .. } => format!("{what} matches /{regex}/ here."),
-    }
-}
-
-const VIOLATING_CANDIDATES: [&str; 4] = [
-    "zzProbeStray",
-    "zz-probe-stray",
-    "ZZ_PROBE_STRAY",
-    "zz probe.stray",
-];
-
-fn violating_sample_for(spec: Naming<'_>, rule_name: &str) -> Result<String, Thrown> {
-    match spec {
-        Naming::Named(name) => convention(name)
-            .map(|one| one.violating.to_owned())
-            .ok_or_else(|| Thrown(format!("unknown naming convention \"{name}\""))),
-        Naming::Like => Ok("zzprobestray".to_owned()),
-        Naming::Regex(regex) => {
-            let matcher = js_regex(regex)?;
-            VIOLATING_CANDIDATES
-                .iter()
-                .find(|candidate| !matcher.test(candidate))
-                .map(|found| (*found).to_owned())
-                .ok_or_else(|| {
-                    Thrown(format!(
-                        "naming rule \"{rule_name}\" states /{regex}/, which admits every name this compiler can think of. A convention nothing can violate is a rule that never reports."
-                    ))
-                })
-        }
     }
 }
 
@@ -337,7 +223,7 @@ fn convention_source_of(naming: &NamingRule) -> Option<String> {
 fn takes_any_name(alternative: &str) -> bool {
     matches!(
         tokens(alternative).as_slice(),
-        [Token::Star | Token::DoubleStar | Token::Capture(_)]
+        [Token::Star | Token::DoubleStar | Token::Capture(..)]
     )
 }
 
@@ -465,10 +351,22 @@ fn place_key<'k>(
     parent: &Placement,
     aliases: &IndexMap<String, String>,
 ) -> Result<Placement, Thrown> {
+    // Asked of the whole key, which the filter's own `|` would part.
+    if names_a_filter(key) {
+        return Err(Thrown(no_filter_here(key)));
+    }
     let alternatives: Vec<String> = alternatives_of(key)
         .iter()
         .map(|one| expand_aliases(one, aliases))
         .collect();
+    // Asked after the aliases, whose names may have any character, and of the whole key, which the
+    // `|` of a filter would part. Where no alias is in it, it is told as its author wrote it.
+    let expanded = alternatives.join(" | ");
+    let is_as_written = alternatives == alternatives_of(key);
+    no_stray_brace(
+        if is_as_written { key } else { &expanded },
+        Filters::default(),
+    )?;
     let leads_the_key = |literal: &str| {
         alternatives
             .iter()
@@ -631,7 +529,26 @@ pub struct TreeNode<'m> {
     pub pattern: String,
     /// The node's path as a regex source, anchored at neither end.
     pub source: String,
+    pub captures: CaptureIndex,
     pub node: &'m ManifestNode,
+}
+
+/// What the captures of a rule's node hold in the path of its probe, by their names.
+pub fn captures_at_probe(manifest: &Manifest, node: &str, probe: &str) -> Vec<(String, String)> {
+    let placed = place_tree(manifest).unwrap_or_default();
+    placed
+        .iter()
+        .filter(|one| one.name == node)
+        .find_map(|one| {
+            let below = if one.folder { "/" } else { "$" };
+            let source = format!("{}{below}", prefixed(&one.source));
+            let found = JsRegex::new(&source).ok()?.exec(probe)?;
+            let values = one.captures.iter().filter_map(|(name, group)| {
+                Some((name.clone(), found.get(*group).cloned().flatten()?))
+            });
+            Some(values.collect())
+        })
+        .unwrap_or_default()
 }
 
 /// Places every node, each parent before its children, in the order the tree is written.
@@ -664,6 +581,7 @@ pub fn place_tree(manifest: &Manifest) -> Result<Vec<TreeNode<'_>>, Thrown> {
                     .first()
                     .map_or_default(|one| expand_aliases(one, aliases)),
                 source: place.source.clone(),
+                captures: place.captures.clone(),
                 node,
             });
             if let Some(children) = &node.children {
@@ -747,7 +665,8 @@ struct Denial {
     match_not: Vec<String>,
     except: Vec<String>,
     message: String,
-    probe: String,
+    /// The target, as a glob that the probe is made of.
+    glob: String,
 }
 
 struct Merged {
@@ -768,8 +687,23 @@ fn non_empty(list: Vec<String>) -> Option<PatternList> {
     (!list.is_empty()).then_some(PatternList::Many(list))
 }
 
+/// Patterns that a whole name is held to.
+fn names(
+    globs: &Globs,
+    captures: &CaptureIndex,
+    filters: Filters<'_>,
+) -> Result<PatternList, Thrown> {
+    let sources = globs
+        .list()
+        .iter()
+        .map(|one| referring_source(one, captures, filters).map(|one| anchored(&one)))
+        .collect::<Result<Vec<_>, _>>()?;
+    Ok(many(sources))
+}
+
 struct Lowering<'m> {
     aliases: &'m IndexMap<String, String>,
+    filters: Filters<'m>,
     scopes: &'m [ResolveScope],
     languages: &'m [ProbeLanguage],
     substitutions: &'m [Substitution],
@@ -779,6 +713,21 @@ struct Lowering<'m> {
 }
 
 impl Lowering<'_> {
+    /// Each path of an `except`, by the captures of the node that states it.
+    fn except(
+        &self,
+        globs: Option<&Globs>,
+        captures: &CaptureIndex,
+    ) -> Result<Vec<String>, Thrown> {
+        globs_of(globs)
+            .iter()
+            .map(|one| {
+                let glob = expand_aliases(one, self.aliases);
+                Ok(excepting(&glob, captures, self.filters)?)
+            })
+            .collect()
+    }
+
     fn as_pattern(&self, glob: &str) -> Result<String, Thrown> {
         Ok(prefixed(
             &glob_to_regex_source(
@@ -820,7 +769,7 @@ impl Lowering<'_> {
         }
         probe_path_of(
             folder.as_deref().unwrap_or(""),
-            &replace_wildcards(&last, stem),
+            &probe_path_of(&replace_wildcards(&last, stem), ""),
         )
     }
 
@@ -890,10 +839,8 @@ impl Lowering<'_> {
                 ),
                 "",
             );
-            let from_not = match &rule.except {
-                None => None,
-                Some(except) => Some(self.as_patterns(except)?),
-            };
+            let except = self.except(rule.except.as_ref(), &CaptureIndex::new())?;
+            let from_not = rule.except.is_some().then_some(except);
             let authored = rule.probe.as_ref().and_then(|probe| probe.from.clone());
             if let Some(from) = authored.as_ref().filter(|one| self.scope_of(one).is_none()) {
                 self.rules.refusals.push(format!(
@@ -1105,7 +1052,6 @@ impl Lowering<'_> {
         frame: &Frame,
         spec: Option<&ImportsSpec>,
         captures: &CaptureIndex,
-        next_group: usize,
         node: &str,
         provenance: &dyn Fn(&str) -> Option<String>,
     ) -> Result<Merged, Thrown> {
@@ -1117,14 +1063,11 @@ impl Lowering<'_> {
             });
         };
         let compile_allow = |glob: &str| -> Result<String, Thrown> {
-            Ok(prefixed(
-                &Self::compile(
-                    &expand_aliases(glob, self.aliases),
-                    captures,
-                    GlobOptions::referring(next_group),
-                )?
-                .source,
-            ))
+            Ok(prefixed(&referring_source(
+                &expand_aliases(glob, self.aliases),
+                captures,
+                self.filters,
+            )?))
         };
         let mut own = Vec::new();
         for glob in globs_of(spec.allow.as_ref()) {
@@ -1155,12 +1098,9 @@ impl Lowering<'_> {
                         .iter()
                         .map(|one| compile_allow(one))
                         .collect::<Result<_, _>>()?,
-                    except: globs_of(entry.except.as_ref())
-                        .iter()
-                        .map(|one| compile_allow(one))
-                        .collect::<Result<_, _>>()?,
+                    except: self.except(entry.except.as_ref(), captures)?,
                     message: entry.message.clone(),
-                    probe: probe_path_of(&expand_aliases(&glob, self.aliases), ""),
+                    glob: expand_aliases(&glob, self.aliases),
                 });
             }
         }
@@ -1419,7 +1359,6 @@ impl Lowering<'_> {
             parent,
             node.imports.as_ref(),
             &compiled_captures,
-            next_group,
             name,
             &provenance,
         )?;
@@ -1552,6 +1491,9 @@ impl Lowering<'_> {
                 let NamingRule::Like { like, .. } = &naming else {
                     return Ok(());
                 };
+                if names_a_filter(like) {
+                    return Err(Thrown(no_filter_here(like)));
+                }
                 let same_as = parent.captures.get(&like.replace(['{', '}'], "")).copied();
                 if same_as.is_none() {
                     return Err(Thrown(format!(
@@ -1669,6 +1611,7 @@ impl Lowering<'_> {
         } else {
             probe_path_of(&joined_glob, "")
         };
+        let at_probe = ProbeValues::read(&scope, &compiled_captures, &scope_probe, self.filters);
         let own_folder = if is_folder {
             probe_path_of(&joined_glob, "")
         } else {
@@ -1781,7 +1724,7 @@ impl Lowering<'_> {
                 message: denial.message,
                 probe: ImportProbe {
                     from: scope_probe.clone(),
-                    to: ImportProbeTarget::Local(denial.probe),
+                    to: ImportProbeTarget::Local(probe_path_of(&at_probe.fill(&denial.glob), "")),
                 },
                 from: PatternList::One(if is_folder {
                     prefixed(&format!("{path_source}/"))
@@ -1811,23 +1754,18 @@ impl Lowering<'_> {
                 }
             }
             let as_target = |glob: &str| -> Result<String, Thrown> {
-                Ok(prefixed(
-                    &Self::compile(
-                        &expand_aliases(glob, self.aliases),
-                        &compiled_captures,
-                        GlobOptions::referring(next_group),
-                    )?
-                    .source,
-                ))
+                Ok(prefixed(&referring_source(
+                    &expand_aliases(glob, self.aliases),
+                    &compiled_captures,
+                    self.filters,
+                )?))
             };
             let mut exempt = Vec::new();
             for glob in globs_of(imported_by.match_not.as_ref()) {
-                let source = Self::compile(
-                    &glob,
-                    &compiled_captures,
-                    GlobOptions::referring(next_group),
-                )?
-                .source;
+                // Behind the node's own path, whose groups it refers to.
+                let source =
+                    Self::compile(&glob, &compiled_captures, GlobOptions::matching(next_group))?
+                        .source;
                 exempt.push(anchored(&format!("{path_source}/{source}")));
             }
             let from_not = imported_by
@@ -1859,32 +1797,18 @@ impl Lowering<'_> {
             });
         }
 
-        let as_regex = |globs: &Globs| -> Result<PatternList, Thrown> {
-            globs
-                .list()
-                .iter()
-                .map(|one| {
-                    glob_to_regex_source(
-                        one,
-                        &compiled_captures,
-                        GlobOptions::referring(next_group),
-                    )
-                    .map(|compiled| anchored(&compiled.source))
-                })
-                .collect::<Result<Vec<_>, GlobError>>()
-                .map(PatternList::Many)
-                .map_err(Thrown::from)
-        };
+        let filters = self.filters;
+        let as_regex = |globs: &Globs| names(globs, &compiled_captures, filters);
 
         for (index, spec) in node.members.iter().flatten().enumerate() {
             let probe = match &spec.probe {
                 None => MemberProbe {
                     from: scope_probe.clone(),
-                    name: probe_member_name(spec.match_.as_ref()),
-                    in_: spec
-                        .in_
-                        .as_ref()
-                        .map(|_| "ZzProbeRepositoryShape".to_owned()),
+                    name: at_probe.name_for(spec.match_.as_ref(), "zzProbeMember")?,
+                    in_: match &spec.in_ {
+                        Some(holders) => Some(at_probe.holder_for(holders)?),
+                        None => None,
+                    },
                     declares: spec
                         .declares
                         .as_ref()
@@ -1920,16 +1844,6 @@ impl Lowering<'_> {
 
         for (index, spec) in node.surface.iter().flatten().enumerate() {
             let rule_name = format!("{name}/surface-{index}");
-            let as_path = |glob: &str| -> Result<String, Thrown> {
-                Ok(prefixed(
-                    &Self::compile(
-                        &expand_aliases(glob, self.aliases),
-                        &compiled_captures,
-                        GlobOptions::referring(next_group),
-                    )?
-                    .source,
-                ))
-            };
             let demands = [
                 spec.allow.is_some(),
                 spec.convention.is_some(),
@@ -1943,24 +1857,40 @@ impl Lowering<'_> {
                     "surface rule \"{rule_name}\" states more than one of allow, convention and count. A rule makes one demand; write one entry per demand."
                 )));
             }
-            let kind = spec
-                .kinds
-                .as_ref()
-                .and_then(|list| list.first().copied())
+            let kinds = spec.kinds.as_deref().unwrap_or(&[BindingKind::Named]);
+            // A file has one default export, so a count of more is proved with another kind.
+            let is_countable =
+                |one: &&BindingKind| spec.count.is_none() || **one != BindingKind::Default;
+            let kind = kinds
+                .iter()
+                .find(is_countable)
+                .or(kinds.first())
+                .copied()
                 .unwrap_or(BindingKind::Named);
-            let convention_source = spec.convention.as_ref().map(|one| match one {
-                SurfaceConvention::Named(name) => {
+            let convention_source = match &spec.convention {
+                None => None,
+                Some(SurfaceConvention::Named(name)) => {
                     convention(name).map(|found| found.source.to_owned())
                 }
-                SurfaceConvention::Regex { regex } => Some(regex.clone()),
-            });
+                Some(SurfaceConvention::Regex { regex }) => Some(regex_with_captures(
+                    regex,
+                    &compiled_captures,
+                    self.filters,
+                )?),
+            };
             let site_name = match (kind, &spec.convention) {
                 (BindingKind::Default, _) => "default".to_owned(),
                 (BindingKind::Namespace, _) => "*".to_owned(),
+                (BindingKind::Named, Some(SurfaceConvention::Regex { .. })) => {
+                    let filled = at_probe.regex(convention_source.as_deref().unwrap_or_default());
+                    violating_sample_for(Naming::Regex(&filled), &rule_name)?
+                }
                 (BindingKind::Named, Some(convention)) => {
                     violating_sample_for(Naming::from(convention), &rule_name)?
                 }
-                (BindingKind::Named, None) => probe_member_name(spec.match_.as_ref()),
+                (BindingKind::Named, None) => {
+                    at_probe.name_for(spec.match_.as_ref(), "zzProbeMember")?
+                }
             };
             let one_site = SurfaceSite {
                 name: site_name.clone(),
@@ -1995,12 +1925,23 @@ impl Lowering<'_> {
                             reason = "`ToLength` truncates, and the length is clamped to [0, 1e6] here"
                         )]
                         let length = length.min(1_000_000.0) as usize;
-                        (0..length)
-                            .map(|at| SurfaceSite {
-                                name: format!("{site_name}{at}"),
+                        let several = kind != BindingKind::Namespace && length > 1;
+                        let mut sites = Vec::new();
+                        for at in 0..length {
+                            let numbered = if kind == BindingKind::Default {
+                                None
+                            } else {
+                                at_probe.numbered(spec.match_.as_ref(), &site_name, at)?
+                            };
+                            if several && numbered.is_none() {
+                                return Err(too_few_names(&rule_name, max, kind));
+                            }
+                            sites.push(SurfaceSite {
+                                name: numbered.unwrap_or_else(|| site_name.clone()),
                                 ..one_site.clone()
-                            })
-                            .collect()
+                            });
+                        }
+                        sites
                     }
                 };
                 SurfaceProbe {
@@ -2009,16 +1950,8 @@ impl Lowering<'_> {
                     source: None,
                 }
             };
-            let from_not = match &spec.except {
-                None => None,
-                Some(except) => Some(many(
-                    except
-                        .list()
-                        .iter()
-                        .map(|one| as_path(one))
-                        .collect::<Result<_, _>>()?,
-                )),
-            };
+            let except = self.except(spec.except.as_ref(), &compiled_captures)?;
+            let from_not = spec.except.is_some().then_some(many(except));
             let (stated, place) = named(spec.id.as_ref(), rule_name);
             let rule = SurfaceRule {
                 name: stated,
@@ -2035,7 +1968,7 @@ impl Lowering<'_> {
                 match_not: spec.match_not.as_ref().map(&as_regex).transpose()?,
                 forbid: spec.forbid,
                 allow: spec.allow.as_ref().map(&as_regex).transpose()?,
-                convention: convention_source.flatten(),
+                convention: convention_source,
                 count: spec.count.clone(),
             };
             self.rules.surface.push(rule);
@@ -2058,6 +1991,7 @@ impl Lowering<'_> {
                     captures: &compiled_captures,
                     next_group,
                     aliases: self.aliases,
+                    filters: self.filters,
                     endings: &self.read_endings(),
                     probe: &scope_probe,
                 },
@@ -2067,6 +2001,84 @@ impl Lowering<'_> {
         }
         Ok(())
     }
+}
+
+/// `2`, `2,` or `2,3`: what a regex has between braces.
+fn is_a_count(inside: &str) -> bool {
+    let (least, most) = inside.split_once(',').unwrap_or((inside, ""));
+    let is_number = |one: &str| one.chars().all(|one| one.is_ascii_digit());
+    !least.is_empty() && is_number(least) && is_number(most)
+}
+
+/// A user's regex, where `{name}` is what the capture holds, and may go through a filter. An escaped
+/// brace, one in a class and a `{2,3}` are the regex's own, and so is every `$`.
+fn regex_with_captures(
+    regex: &str,
+    captures: &CaptureIndex,
+    filters: Filters<'_>,
+) -> Result<String, Thrown> {
+    let mut out = String::new();
+    let mut at = 0;
+    while let Some(rest) = regex.get(at..).filter(|rest| !rest.is_empty()) {
+        let first = rest.chars().next().unwrap_or_default();
+        let length = match first {
+            '\\' => 1 + rest.chars().nth(1).map_or(0, char::len_utf8),
+            '[' => class_length(rest),
+            _ => first.len_utf8(),
+        };
+        let named = rest.strip_prefix('{').and_then(|rest| rest.split_once('}'));
+        let written = named.filter(|(inside, _)| capture_named(inside).is_some());
+        if let Some(written) = written.map(|(inside, _)| format!("{{{inside}}}")) {
+            // Grouped, so that a quantifier after it is about all of it.
+            let source = referring_source(&written, captures, filters)
+                .map_err(|error| Thrown(format!("convention /{regex}/: {}", error.0)))?;
+            out.push_str("(?:");
+            out.push_str(&source);
+            out.push(')');
+            at += written.len();
+            continue;
+        }
+        if matches!(first, '{' | '}') {
+            let inside = named.map(|(inside, _)| inside);
+            let Some(count) = inside.filter(|one| is_a_count(one)) else {
+                // As JavaScript reads one, but where a capture was meant.
+                let begins = rest
+                    .get(1..)
+                    .unwrap_or_default()
+                    .trim_start()
+                    .chars()
+                    .next();
+                let is_meant = begins.is_some_and(|one| one.is_alphabetic() || one == '_');
+                if first == '}' || !is_meant {
+                    out.push(first);
+                    at += 1;
+                    continue;
+                }
+                return Err(Thrown(format!(
+                    "convention /{regex}/ {} For a brace as it is, write `\\{{`.",
+                    brace_refused(regex, filters)
+                )));
+            };
+            let length = count.len() + 2;
+            out.push_str(rest.get(..length).unwrap_or_default());
+            at += length;
+            continue;
+        }
+        let next = rest.chars().nth(1);
+        let reads_as_a_group = next.is_some_and(|one| one.is_ascii_digit() || one == '{');
+        if first == '$' && reads_as_a_group {
+            out.push_str("(?:$)");
+        } else {
+            out.push_str(rest.get(..length).unwrap_or_default());
+        }
+        at += length;
+    }
+    // As it was written, so that what is refused is what the user knows.
+    if out != regex {
+        let plain = fill(regex, &|name| capture_named(name).map(|_| "x".to_owned()));
+        js_regex(&plain)?;
+    }
+    Ok(out)
 }
 
 /// A glob below a folder's, which is `""` at the root.
@@ -2219,6 +2231,7 @@ pub fn lower_manifest(
     let aliases = manifest.aliases.as_ref().unwrap_or(&empty_aliases);
     let mut lowering = Lowering {
         aliases,
+        filters: Filters::of(manifest.filters.as_ref()),
         scopes,
         languages,
         substitutions,
@@ -2240,6 +2253,10 @@ pub fn lower_manifest(
         naming: None,
     };
 
+    if let Some(tables) = &manifest.filters {
+        lowering.rules.refusals.extend(filter_refusals(tables));
+    }
+
     let denials = manifest.deny.iter().flatten();
     lowering.rules.ids.extend(stated_ids(
         denials.map(|one| (&one.id, &one.message)),
@@ -2255,7 +2272,6 @@ pub fn lower_manifest(
         &empty_frame,
         Some(&repo_deny),
         &CaptureIndex::new(),
-        1,
         "repo",
         &|_| None,
     )?;
@@ -2269,7 +2285,7 @@ pub fn lower_manifest(
             message: denial.message,
             probe: ImportProbe {
                 from,
-                to: ImportProbeTarget::Local(denial.probe),
+                to: ImportProbeTarget::Local(probe_path_of(&denial.glob, "")),
             },
             from: PatternList::One(EVERY_FILE.to_owned()),
             from_not: non_empty(denial.except),
@@ -2346,10 +2362,8 @@ fn replace_wildcards(last: &str, stem: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{
-        alternatives_of, path_selected, place_tree, probe_member_name, probe_path_of, root_name_of,
-    };
-    use crate::modules::manifest::domain::manifest::{Globs, Manifest};
+    use super::{alternatives_of, path_selected, place_tree, probe_path_of, root_name_of};
+    use crate::modules::manifest::domain::manifest::Manifest;
 
     #[test]
     fn places_every_node_as_its_rules_are_named() {
@@ -2455,19 +2469,6 @@ mod tests {
             "src/alpha/beta/deep/xzz/f.ts"
         );
         assert_eq!(probe_path_of("", "f.ts"), "f.ts");
-    }
-
-    #[test]
-    fn names_a_member_probe_after_the_match() {
-        assert_eq!(probe_member_name(None), "zzProbeMember");
-        assert_eq!(
-            probe_member_name(Some(&Globs::One("use[A-Z]*".to_owned()))),
-            "useAZzProbe"
-        );
-        assert_eq!(
-            probe_member_name(Some(&Globs::One("x[^a-z]*".to_owned()))),
-            "xaZzProbe"
-        );
     }
 
     #[test]

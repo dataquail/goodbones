@@ -9,6 +9,7 @@ use goodbones_core::modules::manifest::domain::glob::{
 };
 use goodbones_core::modules::manifest::domain::lower::{PlacedNode, expand_aliases, probe_path_of};
 use goodbones_core::modules::manifest::domain::manifest::Globs;
+use goodbones_core::modules::manifest::domain::pattern::{Pattern, placeholder};
 use goodbones_core::modules::manifest::domain::rules::StatedId;
 use indexmap::IndexMap;
 
@@ -121,10 +122,7 @@ fn name_pattern(
     })?;
     // Compiled once here with each `$n` read as a letter, so a bad class is refused at load.
     let source = anchored(&compiled.source);
-    let placeholder = (1..=9).fold(source.clone(), |text, group| {
-        text.replace(&format!("${group}"), "x")
-    });
-    regex(&placeholder, path)?;
+    regex(&placeholder(&source), path)?;
     Ok(NamePattern {
         written: written.to_owned(),
         source,
@@ -266,7 +264,7 @@ fn folder_of(path: &str) -> String {
 fn selector_of(node: &PlacedNode, from_not: Vec<JsRegex>) -> Result<Selector, Refusal> {
     Ok(Selector {
         from: folder_regex(node)?,
-        from_not,
+        from_not: from_not.into_iter().map(Pattern::from).collect(),
         captures: node.captures.clone(),
         probe: folder_of(&probe_path_of(&node.glob, "")),
     })

@@ -49,7 +49,7 @@
           "name": "src-a-z/layout",
           "message": "This folder does not admit that file.",
           "probe": {
-            "path": "src/[a-z]zz/zzprobe-stray.ts"
+            "path": "src/azz/zzprobe-stray.ts"
           },
           "folder": "^(?!(?:lib)(?:/|$))src/[a-z][^/]*$",
           "files": [
@@ -71,7 +71,7 @@
           "name": "lib/[A-Z]{m}/layout",
           "message": "This folder does not admit that file.",
           "probe": {
-            "path": "lib/[A-Z]alpha/zzprobe-stray.ts"
+            "path": "lib/Aalpha/zzprobe-stray.ts"
           },
           "folder": "^lib/[A-Z]([^/]+)$",
           "files": [

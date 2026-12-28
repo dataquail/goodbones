@@ -1,0 +1,4 @@
+{
+  "error": "convention /^{nope}_x$/: pattern \"{nope}\" references {nope}, which no ancestor path declares",
+  "thrown": "Error"
+}

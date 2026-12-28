@@ -14,7 +14,8 @@ use crate::kernel::value::{Value, js_number, json_quote};
 use crate::kernel::violation::Violation;
 use crate::modules::manifest::domain::expand::Substitution;
 use crate::modules::manifest::domain::lower::{
-    PlacedNode, ProbeLanguage, lower_manifest, nodes_as_written, place_claimed_nodes,
+    PlacedNode, ProbeLanguage, captures_at_probe, lower_manifest, nodes_as_written,
+    place_claimed_nodes,
 };
 use crate::modules::manifest::domain::manifest::{
     ClaimedNode, DecodeOptions, Describe, Manifest, ManifestExtension, ResolveScopeSpec,
@@ -37,7 +38,7 @@ use crate::modules::policy::domain::imports::{
 use crate::modules::policy::domain::members::{
     CompiledMemberRule, compile_member_rules, member_rules_failing_their_probe,
 };
-use crate::modules::policy::domain::patterns::{any_matches, compile_patterns};
+use crate::modules::policy::domain::patterns::{Pattern, compile_patterns, first_from_match};
 use crate::modules::policy::domain::structure::{
     CompiledStructure, compile_structure, structure_rules_failing_their_probe,
 };
@@ -594,10 +595,10 @@ impl<'a> LoadedPolicy<'a> {
     pub fn kind_refusals_over(&self, files: &[String]) -> Vec<KindRefusal> {
         let capabilities = self.capabilities();
         let mut refusals = Vec::new();
-        let selected = |from: &[JsRegex], from_not: &[JsRegex]| -> Vec<&String> {
+        let selected = |from: &[JsRegex], from_not: &[Pattern]| -> Vec<&String> {
             files
                 .iter()
-                .filter(|file| any_matches(from, file) && !any_matches(from_not, file))
+                .filter(|file| first_from_match(from, from_not, file).is_some())
                 .collect()
         };
         for (rule, compiled) in self.lowered.exports.iter().zip(&self.export_rules) {
@@ -798,6 +799,23 @@ fn named_with_parser(name: &str, has_source: bool, from: &str, routes: &[Route<'
     format!("{name}{parsed_by}")
 }
 
+/// Where the source of a probe is read as if it stood, and what the captures of the rule's node hold
+/// there: a name built from them is built from these.
+fn read_as(manifest: &Manifest, node: Option<&str>, from: &str) -> String {
+    let captures = node.map_or_default(|node| captures_at_probe(manifest, node, from));
+    if captures.is_empty() {
+        return String::new();
+    }
+    let held: Vec<String> = captures
+        .iter()
+        .map(|(name, value)| format!("{{{name}}} is `{value}`"))
+        .collect();
+    format!(
+        " — its source is read as {from}, where {}",
+        held.join(" and ")
+    )
+}
+
 /// An `exports` rule whose probe failed: one with a source says where else it may be read from.
 fn export_rule_named(rule: &CompiledExportRule, routes: &[Route<'_>]) -> String {
     let authored = rule.probe.source.is_some();
@@ -961,13 +979,20 @@ fn ids_held(
 
 /// The rules over what one file says that do not report their own probe, by their places.
 fn rules_reading_nothing(
+    manifest: &Manifest,
     routes: &[Route<'_>],
     extractor: &RoutingExtractor<'_, '_>,
     (imports, exports): (&[CompiledImportRule], &[CompiledExportRule]),
     (members, surface): (&[CompiledMemberRule], &[CompiledSurfaceRule]),
 ) -> Vec<String> {
-    let named =
-        |name: &str, parsed: bool, from: &str| named_with_parser(name, parsed, from, routes);
+    let named = |name: &str, node: Option<&str>, parsed: bool, from: &str| {
+        let told = named_with_parser(name, parsed, from, routes);
+        if parsed {
+            format!("{told}{}", read_as(manifest, node, from))
+        } else {
+            told
+        }
+    };
     let mut vacuous: Vec<String> = rules_failing_their_probe(imports)
         .iter()
         .map(|rule| rule.place.clone())
@@ -980,12 +1005,26 @@ fn rules_reading_nothing(
     vacuous.extend(
         member_rules_failing_their_probe(members, extractor)
             .into_iter()
-            .map(|rule| named(&rule.place, rule.probe.source.is_some(), &rule.probe.from)),
+            .map(|rule| {
+                named(
+                    &rule.place,
+                    rule.node.as_deref(),
+                    rule.probe.source.is_some(),
+                    &rule.probe.from,
+                )
+            }),
     );
     vacuous.extend(
         surface_rules_failing_their_probe(surface, extractor)
             .into_iter()
-            .map(|rule| named(&rule.place, rule.probe.source.is_some(), &rule.probe.from)),
+            .map(|rule| {
+                named(
+                    &rule.place,
+                    rule.node.as_deref(),
+                    rule.probe.source.is_some(),
+                    &rule.probe.from,
+                )
+            }),
     );
     vacuous
 }
@@ -1080,6 +1119,7 @@ pub fn load_policy<'a>(input: &LoadPolicyInput<'_, 'a>) -> Result<LoadedPolicy<'
     let ids = ids_held(config_path, &ids, &rules, shared.describe)?;
 
     let mut vacuous = rules_reading_nothing(
+        &config,
         &routes,
         &extractor,
         (&import_rules, &export_rules),

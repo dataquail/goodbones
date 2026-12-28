@@ -13,6 +13,7 @@ use crate::kernel::manifest_path::{ManifestLocator, ManifestPath, Segment, rende
 use crate::kernel::paths;
 use crate::kernel::value::{Object, Value, json_quote};
 use crate::modules::manifest::domain::expand::{Substitution, expand_manifest, origin_of};
+use crate::modules::manifest::domain::filters::FilterTables;
 use crate::modules::manifest::domain::schema::{
     Field, Issue, Refinement, Schema, check, described, optional, required,
 };
@@ -415,6 +416,8 @@ pub struct Manifest {
     pub limits: Option<LimitsSpec>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub aliases: Option<IndexMap<String, String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub filters: Option<FilterTables>,
     pub tree: IndexMap<String, ManifestNode>,
 }
 
@@ -442,7 +445,22 @@ folder. Left out, every file beneath it. A `{capture}` may be a part of a name, 
 `{port}_repository.rs`, and never crosses a `/`. `**/` is any number of folders, none included. The \
 first glob of the list that matches gives the captures. Only source files are judged.";
 
-const ABOUT_EXCEPT: &str = "The files the entry is not about, as globs from the repository's root.";
+const ABOUT_EXCEPT: &str = "The files the rule is not about, as globs from the repository's root: a \
+whole path, or a folder and what is beneath it. `src/a.ts` leaves out that file and not `src/a.tsx`. A \
+`{capture}` of the path stands in it.";
+
+const ABOUT_FILTERS: &str = "Tables for `{capture|name}`: what a captured value stands for, where it is \
+not itself. A value that a table does not name passes unchanged. The cases `pascal`, `camel`, `snake`, \
+`kebab`, `lower` and `upper` are there without one.";
+
+const ABOUT_MATCH_NAMES: &str = "The names the rule speaks of, as globs over a whole name. A `{capture}` of \
+the path stands for its value, and `{capture|pascal}` for it in that case.";
+
+const ABOUT_ALLOW_NAMES: &str = "The names that are fine, as globs over a whole name. A `{capture}` of the \
+path stands for its value, and `{capture|pascal}` for it in that case.";
+
+const ABOUT_CONVENTION_REGEX: &str = "The shape of a name. A `{capture}` of the path stands for its value, \
+and may go through a filter; write a brace that is the regex's own as `\\{`.";
 
 const ABOUT_PATHS: &str = "What each file owes, from the repository's root. `{dir}` is the file's \
 folder, `{base}` its name without its last ending, and any other `{name}` a capture of `files` or of \
@@ -499,7 +517,7 @@ fn denial() -> Schema {
         id_field(),
         required("match", globs()),
         optional("matchNot", globs()),
-        optional("except", globs()),
+        optional("except", described(ABOUT_EXCEPT, globs())),
         required("message", Schema::String),
     ])
 }
@@ -561,9 +579,9 @@ pub fn node_schema() -> Schema {
         required("subject", Schema::Literals(&["members", "calls"])),
         optional("in", globs()),
         optional("declares", array(Schema::Literals(DECLARATION_KINDS))),
-        optional("match", globs()),
+        optional("match", described(ABOUT_MATCH_NAMES, globs())),
         optional("matchNot", globs()),
-        optional("allow", globs()),
+        optional("allow", described(ABOUT_ALLOW_NAMES, globs())),
         optional(
             "probe",
             Schema::Struct(vec![
@@ -578,15 +596,18 @@ pub fn node_schema() -> Schema {
         optional("kinds", array(Schema::Literals(BINDING_KINDS))),
         optional("declares", array(Schema::Literals(DECLARATION_KINDS))),
         optional("reexport", Schema::Boolean),
-        optional("match", globs()),
+        optional("match", described(ABOUT_MATCH_NAMES, globs())),
         optional("matchNot", globs()),
         optional("forbid", Schema::Boolean),
-        optional("allow", globs()),
+        optional("allow", described(ABOUT_ALLOW_NAMES, globs())),
         optional(
             "convention",
             Schema::Union(vec![
                 Schema::Literals(CONVENTIONS),
-                Schema::Struct(vec![required("regex", Schema::String)]),
+                Schema::Struct(vec![required(
+                    "regex",
+                    described(ABOUT_CONVENTION_REGEX, Schema::String),
+                )]),
             ]),
         ),
         optional(
@@ -596,7 +617,7 @@ pub fn node_schema() -> Schema {
                 optional("max", Schema::Finite),
             ]),
         ),
-        optional("except", globs()),
+        optional("except", described(ABOUT_EXCEPT, globs())),
         optional(
             "probe",
             Schema::Struct(vec![required("source", Schema::String)]),
@@ -664,7 +685,7 @@ pub fn manifest_schema() -> Schema {
         required("module", globs()),
         optional("symbols", strings()),
         optional("kinds", array(Schema::Literals(BINDING_KINDS))),
-        optional("except", globs()),
+        optional("except", described(ABOUT_EXCEPT, globs())),
         optional("fix", Schema::Literals(&["subpath-namespace-import"])),
         optional(
             "probe",
@@ -726,6 +747,13 @@ pub fn manifest_schema() -> Schema {
         optional("graph", graph),
         optional("limits", limits),
         optional("aliases", Schema::Record(Box::new(Schema::String))),
+        optional(
+            "filters",
+            described(
+                ABOUT_FILTERS,
+                Schema::Record(Box::new(Schema::Record(Box::new(Schema::String)))),
+            ),
+        ),
         required(
             "tree",
             Schema::Record(Box::new(Schema::Lazy(MANIFEST_NODE, node_schema))),

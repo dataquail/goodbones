@@ -235,6 +235,31 @@ fn a_string_takes_the_captures_of_its_key_in_a_closed_folder() {
 }
 
 #[test]
+fn a_table_alone_fills_a_path() {
+    let entry = r#"
+  "src/{m}/":
+    layout: open
+    requires: [{ id: e, message: m, files: "*.ts", paths: ["docs/{m|owner}.md"] }]
+filters: { owner: { role: platform } }
+"#;
+    assert_eq!(owed(entry, "src/role/a.ts"), ["e docs/platform.md"]);
+    assert_eq!(owed(entry, "src/todo/a.ts"), ["e docs/todo.md"]);
+    let there = ["docs/platform.md", "docs/todo.md"];
+    assert!(owed_beside(entry, &there, "src/role/a.ts").is_empty());
+    let string = r#"
+  "src/{m}/":
+    layout: open
+    children: { "a.ts": { requires: ["{m|owner}.md"] } }
+filters: { owner: { role: platform } }
+"#;
+    let rule = "src-m/a.ts/requires";
+    assert_eq!(
+        owed(string, "src/role/a.ts"),
+        [format!("{rule} src/role/platform.md")]
+    );
+}
+
+#[test]
 fn a_name_is_filled_as_text() {
     let tree = r#"
   src/:

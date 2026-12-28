@@ -4245,8 +4245,8 @@
         },
         "from": "^packages/cli/",
         "fromNot": [
-          "^packages/cli/src/campaigns(/.*)?",
-          "^.*/[^/]*\\.test\\.ts"
+          "^packages/cli/src/campaigns(/.*)?$",
+          "^.*/[^/]*\\.test\\.ts(?:/.*)?$"
         ],
         "to": "^packages/campaigns/src/index\\.ts"
       },
@@ -4259,8 +4259,8 @@
         },
         "from": "^packages/cli/",
         "fromNot": [
-          "^packages/cli/src/config-loader\\.ts",
-          "^.*/[^/]*\\.test\\.ts"
+          "^packages/cli/src/config-loader\\.ts(?:/.*)?$",
+          "^.*/[^/]*\\.test\\.ts(?:/.*)?$"
         ],
         "to": "^packages/ast-grep/src/index\\.ts"
       },
@@ -4369,8 +4369,8 @@
         },
         "from": "^packages/oxlint/",
         "fromNot": [
-          "^packages/oxlint/src/campaigns(/.*)?",
-          "^.*/[^/]*\\.test\\.ts"
+          "^packages/oxlint/src/campaigns(/.*)?$",
+          "^.*/[^/]*\\.test\\.ts(?:/.*)?$"
         ],
         "to": "^packages/campaigns/src/index\\.ts"
       },
@@ -4383,8 +4383,8 @@
         },
         "from": "^packages/oxlint/",
         "fromNot": [
-          "^packages/oxlint/src/campaigns(/.*)?",
-          "^.*/[^/]*\\.test\\.ts"
+          "^packages/oxlint/src/campaigns(/.*)?$",
+          "^.*/[^/]*\\.test\\.ts(?:/.*)?$"
         ],
         "to": "^packages/campaigns/src/testing\\.ts"
       },
@@ -4397,8 +4397,8 @@
         },
         "from": "^packages/oxlint/",
         "fromNot": [
-          "^packages/oxlint/src/config-loader\\.ts",
-          "^.*/[^/]*\\.test\\.ts"
+          "^packages/oxlint/src/config-loader\\.ts(?:/.*)?$",
+          "^.*/[^/]*\\.test\\.ts(?:/.*)?$"
         ],
         "to": "^packages/ast-grep/src/index\\.ts"
       },
@@ -5049,11 +5049,11 @@
         },
         "from": "^packages/browser/",
         "fromNot": [
-          "^packages/browser/src/server/campaigns(/.*)?",
-          "^packages/browser/src/model/campaigns\\.ts",
-          "^packages/browser/src/app(/.*)?",
-          "^.*/[^/]*\\.test\\.ts",
-          "^.*/[^/]*\\.test\\.tsx"
+          "^packages/browser/src/server/campaigns(/.*)?$",
+          "^packages/browser/src/model/campaigns\\.ts(?:/.*)?$",
+          "^packages/browser/src/app(/.*)?$",
+          "^.*/[^/]*\\.test\\.ts(?:/.*)?$",
+          "^.*/[^/]*\\.test\\.tsx(?:/.*)?$"
         ],
         "to": "^packages/campaigns/src/index\\.ts"
       },
@@ -5066,9 +5066,9 @@
         },
         "from": "^packages/browser/",
         "fromNot": [
-          "^packages/browser/src/server/compose\\.ts",
-          "^.*/[^/]*\\.test\\.ts",
-          "^.*/[^/]*\\.test\\.tsx"
+          "^packages/browser/src/server/compose\\.ts(?:/.*)?$",
+          "^.*/[^/]*\\.test\\.ts(?:/.*)?$",
+          "^.*/[^/]*\\.test\\.tsx(?:/.*)?$"
         ],
         "to": "^packages/ast-grep/src/index\\.ts"
       }
@@ -5086,18 +5086,18 @@
         },
         "from": "",
         "fromNot": [
-          "^packages/cli/src/config-loader\\.ts",
-          "^packages/cli/src/campaigns/live\\.ts",
-          "^packages/oxlint/src/config-loader\\.ts",
-          "^packages/oxlint/src/campaigns/live\\.ts",
-          "^packages/browser/src/server/compose\\.ts",
-          "^packages/browser/src/server/campaigns/live\\.ts",
-          "^packages/campaigns/src/load/extension\\.ts",
-          "^packages/core/src/index\\.ts",
-          "^packages/typescript/src/index\\.ts",
-          "^packages/ast-grep/src/index\\.ts",
-          "^packages/campaigns/src/index\\.ts",
-          "^.*/[^/]*\\.test\\.ts"
+          "^packages/cli/src/config-loader\\.ts(?:/.*)?$",
+          "^packages/cli/src/campaigns/live\\.ts(?:/.*)?$",
+          "^packages/oxlint/src/config-loader\\.ts(?:/.*)?$",
+          "^packages/oxlint/src/campaigns/live\\.ts(?:/.*)?$",
+          "^packages/browser/src/server/compose\\.ts(?:/.*)?$",
+          "^packages/browser/src/server/campaigns/live\\.ts(?:/.*)?$",
+          "^packages/campaigns/src/load/extension\\.ts(?:/.*)?$",
+          "^packages/core/src/index\\.ts(?:/.*)?$",
+          "^packages/typescript/src/index\\.ts(?:/.*)?$",
+          "^packages/ast-grep/src/index\\.ts(?:/.*)?$",
+          "^packages/campaigns/src/index\\.ts(?:/.*)?$",
+          "^.*/[^/]*\\.test\\.ts(?:/.*)?$"
         ],
         "to": [
           "^packages/core/src/infrastructure/file-system-live\\.ts",
@@ -5139,10 +5139,10 @@
         },
         "from": "",
         "fromNot": [
-          "^packages/cli/src/config-loader\\.ts",
-          "^packages/oxlint/src/config-loader\\.ts",
-          "^packages/browser/src/server/compose\\.ts",
-          "^.*/[^/]*\\.test\\.ts"
+          "^packages/cli/src/config-loader\\.ts(?:/.*)?$",
+          "^packages/oxlint/src/config-loader\\.ts(?:/.*)?$",
+          "^packages/browser/src/server/compose\\.ts(?:/.*)?$",
+          "^.*/[^/]*\\.test\\.ts(?:/.*)?$"
         ],
         "to": [
           "^packages/typescript/src/index\\.ts"
@@ -5163,9 +5163,9 @@
         },
         "from": "",
         "fromNot": [
-          "^packages/cli/src/config-loader\\.ts",
-          "^packages/oxlint/src/config-loader\\.ts",
-          "^packages/browser/src/server/compose\\.ts"
+          "^packages/cli/src/config-loader\\.ts(?:/.*)?$",
+          "^packages/oxlint/src/config-loader\\.ts(?:/.*)?$",
+          "^packages/browser/src/server/compose\\.ts(?:/.*)?$"
         ],
         "to": [
           "^packages/[^/]*/src(/.*)?"
@@ -5799,7 +5799,7 @@
         },
         "from": "^packages/oxlint/src/",
         "fromNot": [
-          "^packages/oxlint/src/plugin\\.ts"
+          "^packages/oxlint/src/plugin\\.ts(?:/.*)?$"
         ],
         "kinds": [
           "default"

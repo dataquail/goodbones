@@ -1,0 +1,7 @@
+resolve:
+  scopes:
+    - files: "^src/"
+      language: typescript
+
+graph: { cycles: [{ name: c, message: m, within: "src/{a|b}/**" }] }
+tree: { "src/": { layout: open } }

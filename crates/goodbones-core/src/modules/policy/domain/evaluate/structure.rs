@@ -6,7 +6,7 @@ use crate::kernel::violation::{Violation, ViolationKind};
 use crate::modules::policy::domain::patterns::any_matches;
 use crate::modules::policy::domain::structure::{
     CompiledStructure, CompiledStructureParity, basename_of, dirname_of, first_naming_match,
-    naming_satisfied, required_siblings_of,
+    naming_satisfied, owes, required_siblings_of,
 };
 use crate::ports::FileSystem;
 
@@ -43,7 +43,7 @@ pub fn evaluate_structure(
     let basename = basename_of(file);
 
     for rule in &structure.parity {
-        if !any_matches(&rule.file, file) || any_matches(&rule.file_not, file) {
+        if !owes(rule, file) {
             continue;
         }
         for sibling in required_siblings_of(rule, file) {

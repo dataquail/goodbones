@@ -5,9 +5,11 @@ use crate::kernel::errors::PatternInvalid;
 use crate::kernel::js_regex::JsRegex;
 use crate::modules::manifest::domain::glob::CaptureIndex;
 use crate::modules::manifest::domain::lower::ANY_FILE;
-use crate::modules::manifest::domain::requires::{BASE, DIR, fill, stem_of};
+use crate::modules::manifest::domain::requires::{BASE, DIR, by_the_first, fill_filtered, stem_of};
 use crate::modules::manifest::domain::rules::{PatternList, StructureConfig};
-use crate::modules::policy::domain::patterns::{any_matches, compile_patterns};
+use crate::modules::policy::domain::patterns::{
+    Captures, Pattern, any_matches, compile_filled, compile_patterns, matches_any,
+};
 
 #[derive(Debug, Clone)]
 pub struct CompiledStructureRoot {
@@ -33,7 +35,7 @@ pub struct CompiledStructureParity {
     pub place: String,
     pub message: String,
     pub file: Vec<JsRegex>,
-    pub file_not: Vec<JsRegex>,
+    pub file_not: Vec<Pattern>,
     pub requires: Vec<String>,
     /// The group that holds each capture `requires` names, for each pattern of `file`.
     pub captures: Vec<CaptureIndex>,
@@ -101,7 +103,7 @@ pub fn compile_structure(config: &StructureConfig) -> Result<CompiledStructure, 
                 place: rule.place.clone().unwrap_or_else(|| rule.name.clone()),
                 message: rule.message.clone(),
                 file: compile_patterns(&rule.name, "file", Some(&rule.file))?,
-                file_not: compile_patterns(&rule.name, "fileNot", rule.file_not.as_ref())?,
+                file_not: compile_filled(&rule.name, "fileNot", rule.file_not.as_ref())?,
                 requires: rule.requires.clone(),
                 captures: rule.captures.clone(),
                 from_root: rule.from_root,
@@ -176,12 +178,25 @@ pub fn siblings_of(templates: &[String], file: &str) -> Vec<String> {
         .collect()
 }
 
+/// The first pattern of the rule that matches a file, and what it captured.
+fn read_off(rule: &CompiledStructureParity, file: &str) -> Option<(usize, Captures)> {
+    let mut patterns = rule.file.iter().enumerate();
+    patterns.find_map(|(at, pattern)| Some((at, pattern.exec(file)?)))
+}
+
+/// Whether a rule is about a file: one of its patterns matches, and no exception does.
+pub fn owes(rule: &CompiledStructureParity, file: &str) -> bool {
+    read_off(rule, file).is_some_and(|(at, found)| {
+        let found = by_the_first(&rule.captures, at, found);
+        !matches_any(&rule.file_not, &found, file)
+    })
+}
+
 /// The paths a rule says a file owes, by the captures of the first pattern that matches it.
 pub fn required_siblings_of(rule: &CompiledStructureParity, file: &str) -> Vec<String> {
     let base = stem_of(file);
     let folder = dirname_of(file);
-    let mut patterns = rule.file.iter().zip(&rule.captures);
-    let read = patterns.find_map(|(pattern, captures)| Some((pattern.exec(file)?, captures)));
+    let read = read_off(rule, file).and_then(|(at, found)| Some((found, rule.captures.get(at)?)));
     let value = |name: &str| match name {
         BASE => Some(base.to_owned()),
         DIR if rule.from_root => Some(folder.to_owned()),
@@ -193,7 +208,7 @@ pub fn required_siblings_of(rule: &CompiledStructureParity, file: &str) -> Vec<S
     let from = if rule.from_root { "" } else { folder };
     rule.requires
         .iter()
-        .map(|template| resolve_sibling(from, &fill(template, &value)))
+        .map(|template| resolve_sibling(from, &fill_filtered(template, &value)))
         .collect()
 }
 
@@ -284,8 +299,7 @@ pub fn structure_rules_failing_their_probe(structure: &CompiledStructure) -> Vec
         }
     }
     for rule in &structure.parity {
-        let selects =
-            any_matches(&rule.file, &rule.probe) && !any_matches(&rule.file_not, &rule.probe);
+        let selects = owes(rule, &rule.probe);
         // A path of an entry may lead back to the file, which is always there.
         let demands = required_siblings_of(rule, &rule.probe)
             .iter()

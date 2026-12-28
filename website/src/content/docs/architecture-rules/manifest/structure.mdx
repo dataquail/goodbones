@@ -154,7 +154,7 @@ rule of its own, with its own message, and may have an
 | `message` | Reported for each missing file. Required.                                                   |
 | `paths`   | What each file owes, from the repository's root. Required.                                  |
 | `files`   | One or more globs below the folder. Left out, every file beneath it. A file key takes none. |
-| `except`  | Globs of whole paths, from the repository's root: files it is not about.                    |
+| `except`  | Files it is not about, or folders of them, from the repository's root.                      |
 | `id`      | The rule's name. Without one it is `<node>/requires-0`, by the entry's place in the list.   |
 
 - **`files` declares captures,** and `paths` and `except` refer to them. One that the node declares has to
@@ -163,9 +163,11 @@ rule of its own, with its own message, and may have an
 - A leading `**/` in `files` may be no folder at all: `"**/{subject}_test.ts"` is also about a test directly
   in the node. In `except` it needs one, as
   [everywhere else](/goodbones/architecture-rules/manifest/patterns/).
-- **`except` is held to the whole path.** `"src/a.ts"` leaves out that file and not `src/a.tsx`. An `except`
-  elsewhere in the manifest matches by how a path begins, so there it leaves out both
-  ([#351](https://github.com/dataquail/goodbones/issues/351)).
+- **`except` is held to the whole path,** or to a folder above the file, as
+  [everywhere](/goodbones/architecture-rules/manifest/patterns/#what-except-leaves-out).
+- **A capture in `paths` and `except` may go through a
+  [filter](/goodbones/architecture-rules/manifest/patterns/#filters):** `"src/{port|pascal}.ts"`. One in
+  `files` may not, nor may `{dir}` and `{base}`.
 - **The first glob of the list that matches gives the captures,** so write the longer ending first. Over
   `a_live_test.ts`, `["{x}_live_test.ts", "{x}_test.ts"]` gives `a`, and the other order `a_live`. Every
   glob has to declare each capture that `paths` names.

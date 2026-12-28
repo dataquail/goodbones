@@ -157,6 +157,7 @@
                     ]
                   },
                   "except": {
+                    "description": "The files the rule is not about, as globs from the repository's root: a whole path, or a folder and what is beneath it. `src/a.ts` leaves out that file and not `src/a.tsx`. A `{capture}` of the path stands in it.",
                     "anyOf": [
                       {
                         "type": "string"
@@ -267,6 +268,7 @@
                     ]
                   },
                   "except": {
+                    "description": "The files the rule is not about, as globs from the repository's root: a whole path, or a folder and what is beneath it. `src/a.ts` leaves out that file and not `src/a.tsx`. A `{capture}` of the path stands in it.",
                     "anyOf": [
                       {
                         "type": "string"
@@ -800,6 +802,16 @@
       "type": "object",
       "additionalProperties": {
         "type": "string"
+      }
+    },
+    "filters": {
+      "description": "Tables for `{capture|name}`: what a captured value stands for, where it is not itself. A value that a table does not name passes unchanged. The cases `pascal`, `camel`, `snake`, `kebab`, `lower` and `upper` are there without one.",
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": {
+          "type": "string"
+        }
       }
     },
     "tree": {
@@ -3224,6 +3236,7 @@
                                     ]
                                   },
                                   "except": {
+                                    "description": "The files the rule is not about, as globs from the repository's root: a whole path, or a folder and what is beneath it. `src/a.ts` leaves out that file and not `src/a.tsx`. A `{capture}` of the path stands in it.",
                                     "anyOf": [
                                       {
                                         "type": "string"
@@ -3409,6 +3422,7 @@
                             ]
                           },
                           "match": {
+                            "description": "The names the rule speaks of, as globs over a whole name. A `{capture}` of the path stands for its value, and `{capture|pascal}` for it in that case.",
                             "anyOf": [
                               {
                                 "type": "string"
@@ -3449,6 +3463,7 @@
                             ]
                           },
                           "allow": {
+                            "description": "The names that are fine, as globs over a whole name. A `{capture}` of the path stands for its value, and `{capture|pascal}` for it in that case.",
                             "anyOf": [
                               {
                                 "type": "string"
@@ -3577,6 +3592,7 @@
                             "type": "boolean"
                           },
                           "match": {
+                            "description": "The names the rule speaks of, as globs over a whole name. A `{capture}` of the path stands for its value, and `{capture|pascal}` for it in that case.",
                             "anyOf": [
                               {
                                 "type": "string"
@@ -3620,6 +3636,7 @@
                             "type": "boolean"
                           },
                           "allow": {
+                            "description": "The names that are fine, as globs over a whole name. A `{capture}` of the path stands for its value, and `{capture|pascal}` for it in that case.",
                             "anyOf": [
                               {
                                 "type": "string"
@@ -3662,6 +3679,7 @@
                                     "type": "object",
                                     "properties": {
                                       "regex": {
+                                        "description": "The shape of a name. A `{capture}` of the path stands for its value, and may go through a filter; write a brace that is the regex's own as `\\{`.",
                                         "type": "string"
                                       }
                                     },
@@ -3697,6 +3715,7 @@
                             ]
                           },
                           "except": {
+                            "description": "The files the rule is not about, as globs from the repository's root: a whole path, or a folder and what is beneath it. `src/a.ts` leaves out that file and not `src/a.tsx`. A `{capture}` of the path stands in it.",
                             "anyOf": [
                               {
                                 "type": "string"
@@ -3803,7 +3822,7 @@
                                 ]
                               },
                               "except": {
-                                "description": "The files the entry is not about, as globs from the repository's root.",
+                                "description": "The files the rule is not about, as globs from the repository's root: a whole path, or a folder and what is beneath it. `src/a.ts` leaves out that file and not `src/a.tsx`. A `{capture}` of the path stands in it.",
                                 "anyOf": [
                                   {
                                     "type": "string"

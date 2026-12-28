@@ -8,7 +8,7 @@ use crate::modules::manifest::domain::rules::{
     Allowance, ImportProbe, ImportProbeTarget, ImportRule,
 };
 use crate::modules::policy::domain::patterns::{
-    compile_patterns, first_from_match, sources_of, target_allowed, validate_target_patterns,
+    Captures, Pattern, compile_filled, compile_patterns, first_from_match, target_allowed,
 };
 use crate::ports::{DependencyKind, ResolvedTarget};
 
@@ -21,10 +21,10 @@ pub struct CompiledImportRule {
     pub node: Option<String>,
     pub message: String,
     pub from: Vec<JsRegex>,
-    pub from_not: Vec<JsRegex>,
-    /// Source strings: a `$n` is substituted from the `from` match before compiling.
-    pub to: Vec<String>,
-    pub to_not: Vec<String>,
+    pub from_not: Vec<Pattern>,
+    /// Filled from the `from` match.
+    pub to: Vec<Pattern>,
+    pub to_not: Vec<Pattern>,
     pub externals: BTreeSet<String>,
     pub allowances: Vec<Allowance>,
     pub dependency_kind: Option<DependencyKind>,
@@ -33,11 +33,7 @@ pub struct CompiledImportRule {
 
 pub fn compile_import_rule(rule: &ImportRule) -> Result<CompiledImportRule, PatternInvalid> {
     let from = compile_patterns(&rule.name, "from", Some(&rule.from))?;
-    let from_not = compile_patterns(&rule.name, "fromNot", rule.from_not.as_ref())?;
-    validate_target_patterns(
-        &rule.name,
-        &[("to", rule.to.as_ref()), ("toNot", rule.to_not.as_ref())],
-    )?;
+    let from_not = compile_filled(&rule.name, "fromNot", rule.from_not.as_ref())?;
     Ok(CompiledImportRule {
         name: rule.name.clone(),
         place: rule.place.clone().unwrap_or_else(|| rule.name.clone()),
@@ -45,8 +41,8 @@ pub fn compile_import_rule(rule: &ImportRule) -> Result<CompiledImportRule, Patt
         message: rule.message.clone(),
         from,
         from_not,
-        to: sources_of(rule.to.as_ref()),
-        to_not: sources_of(rule.to_not.as_ref()),
+        to: compile_filled(&rule.name, "to", rule.to.as_ref())?,
+        to_not: compile_filled(&rule.name, "toNot", rule.to_not.as_ref())?,
         externals: rule.externals.iter().flatten().cloned().collect(),
         allowances: rule.allowances.clone().unwrap_or_default(),
         dependency_kind: rule.dependency_kind,
@@ -117,7 +113,7 @@ pub fn rules_failing_their_probe(rules: &[CompiledImportRule]) -> Vec<&CompiledI
 pub fn rules_selecting<'r>(
     rules: &'r [CompiledImportRule],
     importer: &str,
-) -> Vec<(&'r CompiledImportRule, Vec<Option<String>>)> {
+) -> Vec<(&'r CompiledImportRule, Captures)> {
     rules
         .iter()
         .filter_map(|rule| {

@@ -6,7 +6,7 @@ use crate::kernel::paths;
 use crate::modules::policy::domain::exports::export_rules_selecting;
 use crate::modules::policy::domain::imports::rules_selecting;
 use crate::modules::policy::domain::members::member_rules_selecting;
-use crate::modules::policy::domain::structure::{CompiledStructure, required_siblings_of};
+use crate::modules::policy::domain::structure::{CompiledStructure, owes, required_siblings_of};
 use crate::modules::policy::domain::surface::surface_rules_selecting;
 use crate::modules::policy::load::LoadedPolicy;
 
@@ -84,7 +84,7 @@ fn once(rules: impl Iterator<Item = Named>) -> Vec<Named> {
 fn owed_by(structure: &CompiledStructure, file: &str) -> Vec<Owed> {
     let mut out = Vec::new();
     for rule in &structure.parity {
-        if !scoped(&rule.file, &rule.file_not, file) {
+        if !owes(rule, file) {
             continue;
         }
         let entry = rule.from_root.then(|| named(&rule.name, &rule.message));
@@ -130,7 +130,11 @@ pub fn explain_file_use_case(policy: &LoadedPolicy<'_>, file: &str) -> Explanati
         .filter(|(rule, _)| rule.to.is_empty() && !rule.to_not.is_empty())
         .map(|(rule, _)| Allowlist {
             name: rule.name.clone(),
-            patterns: rule.to_not.clone(),
+            patterns: rule
+                .to_not
+                .iter()
+                .map(|one| one.source().to_owned())
+                .collect(),
             externals: externals_of(rule),
         })
         .collect();
@@ -173,10 +177,10 @@ pub fn explain_file_use_case(policy: &LoadedPolicy<'_>, file: &str) -> Explanati
         .collect();
     let members = member_rules_selecting(&policy.member_rules, &relative)
         .into_iter()
-        .map(|rule| named(&rule.name, &rule.message));
+        .map(|(rule, _)| named(&rule.name, &rule.message));
     let surface = surface_rules_selecting(&policy.surface_rules, &relative)
         .into_iter()
-        .map(|rule| named(&rule.name, &rule.message));
+        .map(|(rule, _)| named(&rule.name, &rule.message));
 
     let graph_rules = &policy.graph;
     let mut graph: Vec<(Named, &'static str)> = Vec::new();

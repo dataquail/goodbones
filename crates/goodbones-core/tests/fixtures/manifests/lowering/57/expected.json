@@ -155,7 +155,7 @@
           },
           "file": "^src/([^/]+)/closed/(?!(?:index\\.ts)(?:/|$))([^/]+)_client\\.ts$",
           "fileNot": [
-            "^(?=src/([^/]+)/closed/(?!(?:index\\.ts)(?:/|$))([^/]+)_client\\.ts$)(?:.*/)?(?:\\1)_client\\.ts$",
+            "^(?:.*/)?$1_client\\.ts$",
             "/old_client\\.ts$"
           ],
           "requires": [
@@ -202,10 +202,8 @@
           ],
           "fileNot": [
             "^src/legacy(/.*)?$",
-            "^(?=src/([^/]+)/ports/([^/]+)_repository\\.ts$)src/(?:\\1)/ports/(?:\\1)_repository\\.ts$",
-            "^(?!src/([^/]+)/ports/([^/]+)_repository\\.ts$)(?=src/([^/]+)/ports/([^/]+)-repository\\.ts$)src/(?:\\3)/ports/(?:\\3)_repository\\.ts$",
-            "^(?=src/([^/]+)/ports/([^/]+)_repository\\.ts$)src/[^/]*/ports/(?:\\2)_x_(?:\\2)[^/]*$",
-            "^(?!src/([^/]+)/ports/([^/]+)_repository\\.ts$)(?=src/([^/]+)/ports/([^/]+)-repository\\.ts$)src/[^/]*/ports/(?:\\4)_x_(?:\\4)[^/]*$"
+            "^src/$1/ports/$1_repository\\.ts(?:/.*)?$",
+            "^src/[^/]*/ports/$2_x_$2[^/]*(?:/.*)?$"
           ],
           "requires": [
             "src/adapters/{module}/{port}/live.ts",

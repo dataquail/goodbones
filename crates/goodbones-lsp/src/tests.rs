@@ -1342,6 +1342,35 @@ fn a_site_the_rule_does_not_report_is_not_where_its_finding_is_shown() {
 }
 
 #[test]
+fn a_name_built_from_a_capture_is_shown_at_the_site_that_breaks_it() {
+    let dir = fixture();
+    let root = root_of(&dir);
+    write(
+        &root,
+        "architecture.yaml",
+        "resolve: { scopes: [{ files: \"\", language: typescript, options: { tsconfig: tsconfig.json } }], unresolved: off }\n\
+         tree:\n  \"src/{module}/\":\n    layout: open\n    surface:\n\
+         \x20     - { id: root, message: \"Not `{name}`.\", match: \"*Root\", allow: \"{module|pascal}Root\" }\n\
+         \x20   members:\n\
+         \x20     - { id: reset, message: No resets., subject: calls, match: \"{module|camel}Reset\" }\n",
+    );
+    write(
+        &root,
+        "src/todo_item/root.ts",
+        "declare const f: () => void;\nexport class TodoItemRoot {}\nexport class TagRoot {}\nexport const otherReset = f, todoItemReset = f;\notherReset();\ntodoItemReset();\n",
+    );
+    let expected = expected(&root, &owned(&ROOTS));
+    assert_eq!(expected.len(), 2, "{expected:?}");
+    serve(&root, &ROOTS, |client| {
+        assert_eq!(client.published(), expected);
+        let shown = client.at(&root, "src/todo_item/root.ts");
+        let mut lines: Vec<u32> = shown.iter().map(|one| one.range.start.line).collect();
+        lines.sort_unstable();
+        assert_eq!(lines, [2, 5]);
+    });
+}
+
+#[test]
 fn a_document_that_does_not_parse_keeps_its_last_facts_while_it_is_open() {
     let dir = fixture();
     let root = root_of(&dir);

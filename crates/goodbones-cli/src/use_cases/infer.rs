@@ -9,6 +9,7 @@ use goodbones_core::kernel::errors::LoadError;
 use goodbones_core::kernel::paths;
 use goodbones_core::kernel::value::{Object, Value};
 use goodbones_core::kernel::walked::WalkError;
+use goodbones_core::modules::manifest::domain::glob::literal_glob;
 use goodbones_core::modules::manifest::domain::infer::{
     Candidate, Generalization, InferInput, InferOptions, InferPackage, InferredTarget,
     candidates_of, infer_manifest,
@@ -221,7 +222,7 @@ fn bootstrap_manifest(roots: &[String], tsconfig: &str) -> Value {
         node.insert("layout", Value::String("open".to_owned()));
         node.insert("imports", Value::Object(imports));
         node.insert("children", Value::Object(Object::new()));
-        tree.insert(format!("{root}/"), Value::Object(node));
+        tree.insert(format!("{}/", literal_glob(root)), Value::Object(node));
     }
     let mut manifest = Object::new();
     manifest.insert("resolve", Value::Object(resolve));
@@ -702,9 +703,8 @@ fn exemptions_of(unread: &[UnreadFolder]) -> BTreeMap<String, Settling> {
             let exact = one
                 .files
                 .iter()
-                .filter_map(|file| file.strip_prefix(&one.node))
-                .filter(|name| !name.contains(is_of_a_glob))
-                .map(str::to_owned);
+                .filter_map(|file| Some(literal_glob(file).strip_prefix(&one.node)?.to_owned()))
+                .filter(|name| !name.contains(is_of_a_glob));
             keys.entry(&one.node).or_default().extend(exact);
         } else {
             let of_node = endings.entry(&one.node).or_default();

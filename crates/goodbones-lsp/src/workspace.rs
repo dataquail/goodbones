@@ -44,9 +44,9 @@ use goodbones_core::modules::manifest::domain::file_names::MANIFEST_FILENAMES;
 use goodbones_core::modules::policy::domain::check::{CampaignsInput, CheckOutcome, ReportInput};
 use goodbones_core::modules::policy::domain::edges::UnresolvedEdge;
 use goodbones_core::modules::policy::domain::exports::covers;
-use goodbones_core::modules::policy::domain::members::reports_site;
+use goodbones_core::modules::policy::domain::members::{member_rules_selecting, reports_site};
 use goodbones_core::modules::policy::domain::report::{ReportedViolation, manifest_identity};
-use goodbones_core::modules::policy::domain::surface::reports_sites;
+use goodbones_core::modules::policy::domain::surface::{reports_sites, surface_rules_selecting};
 use goodbones_core::modules::policy::load::{LoadPolicyFileInput, LoadedPolicy, PolicyExtension};
 use goodbones_core::modules::policy::use_cases::check_report::check_report_use_case;
 use goodbones_core::modules::policy::use_cases::collect_findings::CollectOptions;
@@ -2087,6 +2087,10 @@ impl Placer<'_, '_> {
     fn violation(&self, violation: &Violation, nth: usize) -> Vec<Spot> {
         let subject = violation.subject.as_deref().unwrap_or("");
         let rule = violation.rule_name.as_str();
+        let mut members = member_rules_selecting(&self.policy.member_rules, self.file);
+        members.retain(|(one, _)| one.name == rule);
+        let mut surface = surface_rules_selecting(&self.policy.surface_rules, self.file);
+        surface.retain(|(one, _)| one.name == rule);
         let shown = |at: usize| at == nth || self.policy.ids.contains(rule);
         let spots: Vec<Spot> = match violation.kind {
             ViolationKind::Import => self
@@ -2104,11 +2108,9 @@ impl Placer<'_, '_> {
                 .iter()
                 .filter(|placed| {
                     placed.site.name == subject
-                        && self
-                            .policy
-                            .member_rules
+                        && members
                             .iter()
-                            .any(|one| one.name == rule && reports_site(one, &placed.site))
+                            .any(|(one, held)| reports_site(one, held, &placed.site))
                 })
                 .enumerate()
                 .filter(|(at, _)| shown(*at))
@@ -2120,9 +2122,8 @@ impl Placer<'_, '_> {
                 .iter()
                 .filter(|placed| {
                     placed.site.name == subject
-                        && self.policy.surface_rules.iter().any(|one| {
-                            one.name == rule
-                                && reports_sites(one, std::slice::from_ref(&placed.site))
+                        && surface.iter().any(|(one, held)| {
+                            reports_sites(one, held, std::slice::from_ref(&placed.site))
                         })
                 })
                 .enumerate()

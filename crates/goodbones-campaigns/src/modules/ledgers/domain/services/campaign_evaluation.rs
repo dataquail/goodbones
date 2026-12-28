@@ -108,6 +108,7 @@ pub(crate) fn end_state_violations(
         .collect();
     let context = LowerContext {
         aliases,
+        filters: policy.config.filters.as_ref(),
         resolve: &policy.config.resolve,
         scopes: &scopes,
         languages: &languages,

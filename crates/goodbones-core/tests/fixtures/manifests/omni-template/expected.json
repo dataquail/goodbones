@@ -1794,7 +1794,7 @@
         },
         "from": "",
         "fromNot": [
-          "^packages/infra(/.*)?"
+          "^packages/infra(/.*)?$"
         ],
         "to": "^.*/node_modules/alchemy(/.*)?"
       },
@@ -1807,7 +1807,7 @@
         },
         "from": "",
         "fromNot": [
-          "^packages/infra(/.*)?"
+          "^packages/infra(/.*)?$"
         ],
         "to": "^.*/node_modules/@alchemy\\.run(/.*)?"
       },
@@ -1820,7 +1820,7 @@
         },
         "from": "",
         "fromNot": [
-          "^packages/identity(/.*)?"
+          "^packages/identity(/.*)?$"
         ],
         "to": "^.*/node_modules/better-auth(/.*)?"
       },
@@ -1833,7 +1833,7 @@
         },
         "from": "",
         "fromNot": [
-          "^packages/identity(/.*)?"
+          "^packages/identity(/.*)?$"
         ],
         "to": "^.*/node_modules/@better-auth(/.*)?"
       },
@@ -1846,7 +1846,7 @@
         },
         "from": "",
         "fromNot": [
-          "^packages/components/primitives(/.*)?"
+          "^packages/components/primitives(/.*)?$"
         ],
         "to": "^.*/node_modules/bits-ui(/.*)?"
       },
@@ -1859,7 +1859,7 @@
         },
         "from": "",
         "fromNot": [
-          "^packages/components/primitives(/.*)?"
+          "^packages/components/primitives(/.*)?$"
         ],
         "to": "^.*/node_modules/@lucide/svelte(/.*)?"
       },
@@ -1872,7 +1872,7 @@
         },
         "from": "",
         "fromNot": [
-          "^packages/components/primitives(/.*)?"
+          "^packages/components/primitives(/.*)?$"
         ],
         "to": "^.*/node_modules/svelte-sonner(/.*)?"
       },
@@ -1885,7 +1885,7 @@
         },
         "from": "",
         "fromNot": [
-          "^.*/platform/worker(/.*)?"
+          "^.*/platform/worker(/.*)?$"
         ],
         "to": "^.*/node_modules/@cloudflare/workers-types(/.*)?"
       },
@@ -5206,7 +5206,7 @@
         },
         "from": "^packages/contracts/",
         "fromNot": [
-          "^.*/vitest\\.config\\.ts"
+          "^.*/vitest\\.config\\.ts(?:/.*)?$"
         ],
         "kinds": [
           "default"
@@ -5302,8 +5302,8 @@
         },
         "from": "^packages/infra/",
         "fromNot": [
-          "^.*/vitest\\.config\\.ts",
-          "^packages/infra/alchemy\\.run\\.ts"
+          "^.*/vitest\\.config\\.ts(?:/.*)?$",
+          "^packages/infra/alchemy\\.run\\.ts(?:/.*)?$"
         ],
         "kinds": [
           "default"
@@ -5522,9 +5522,9 @@
         },
         "from": "^packages/identity/",
         "fromNot": [
-          "^.*/vitest\\.config\\.ts",
-          "^packages/identity/src/platform/worker/[^/]*\\.ts",
-          "^packages/identity/src/test-utils/global-setup\\.ts"
+          "^.*/vitest\\.config\\.ts(?:/.*)?$",
+          "^packages/identity/src/platform/worker/[^/]*\\.ts(?:/.*)?$",
+          "^packages/identity/src/test-utils/global-setup\\.ts(?:/.*)?$"
         ],
         "kinds": [
           "default"
@@ -5646,9 +5646,9 @@
         },
         "from": "^packages/components/",
         "fromNot": [
-          "^.*/vitest\\.config\\.ts",
-          "^packages/components/vite\\.config\\.ts",
-          "^packages/components/\\.storybook(/.*)?"
+          "^.*/vitest\\.config\\.ts(?:/.*)?$",
+          "^packages/components/vite\\.config\\.ts(?:/.*)?$",
+          "^packages/components/\\.storybook(/.*)?$"
         ],
         "kinds": [
           "default"
@@ -5889,7 +5889,7 @@
         },
         "from": "^packages/web/test/fixtures/",
         "fromNot": [
-          "^packages/web/test/fixtures/index\\.ts"
+          "^packages/web/test/fixtures/index\\.ts(?:/.*)?$"
         ],
         "kinds": [
           "namespace"
@@ -5909,8 +5909,8 @@
         },
         "from": "^packages/web/",
         "fromNot": [
-          "^.*/vitest\\.config\\.ts",
-          "^packages/web/vite\\.config\\.ts"
+          "^.*/vitest\\.config\\.ts(?:/.*)?$",
+          "^packages/web/vite\\.config\\.ts(?:/.*)?$"
         ],
         "kinds": [
           "default"

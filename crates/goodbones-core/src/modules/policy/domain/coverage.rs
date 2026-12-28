@@ -15,9 +15,9 @@ use crate::modules::policy::domain::coverage_family::CoverageFamily;
 use crate::modules::policy::domain::graph::CompiledGraph;
 use crate::modules::policy::domain::imports::CompiledImportRule;
 use crate::modules::policy::domain::members::CompiledMemberRule;
-use crate::modules::policy::domain::patterns::{any_matches, first_from_match};
+use crate::modules::policy::domain::patterns::{Pattern, any_matches, first_from_match};
 use crate::modules::policy::domain::report::{Residue, SnapshotVacancy};
-use crate::modules::policy::domain::structure::{CompiledStructure, CompiledStructureParity};
+use crate::modules::policy::domain::structure::{CompiledStructure, owes};
 use crate::modules::policy::domain::surface::CompiledSurfaceRule;
 
 /// `OPEN_LAYOUT`: the pattern `layout: open` lowers a folder's files to.
@@ -100,7 +100,7 @@ fn dirname_of(file: &str) -> &str {
     file.rfind('/').and_then(|at| file.get(..at)).unwrap_or("")
 }
 
-fn selects(from: &[JsRegex], from_not: &[JsRegex], file: &str) -> bool {
+fn selects(from: &[JsRegex], from_not: &[Pattern], file: &str) -> bool {
     first_from_match(from, from_not, file).is_some()
 }
 
@@ -329,12 +329,9 @@ pub fn vacancy_of(rules: &[CompiledImportRule], files: &[String]) -> Vec<Snapsho
 
 /// Every entry of `requires` that is about no walked file, in the order the manifest has them.
 pub fn vacant_entries_of(structure: &CompiledStructure, files: &[String]) -> Vec<SnapshotVacancy> {
-    let is_about = |rule: &CompiledStructureParity, file: &String| {
-        any_matches(&rule.file, file) && !any_matches(&rule.file_not, file)
-    };
     let entries = structure.parity.iter().filter(|rule| rule.from_root);
     entries
-        .filter(|rule| !files.iter().any(|file| is_about(rule, file)))
+        .filter(|rule| !files.iter().any(|file| owes(rule, file)))
         .map(|rule| SnapshotVacancy {
             node: rule
                 .place

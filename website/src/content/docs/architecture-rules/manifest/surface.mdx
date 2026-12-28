@@ -22,14 +22,14 @@ restrict who may import a name, use [`exports`](/goodbones/architecture-rules/ma
 `surface` is a list. Each entry selects some exports, then makes **one** demand of them. An entry
 with two demands fails to load; write two entries. Written on a folder, a rule covers the subtree.
 
-| Selector   | Meaning                                                                                                               |
-| ---------- | --------------------------------------------------------------------------------------------------------------------- |
-| `kinds`    | `named`, `default`, `namespace` (`export *` and `export * as`).                                                       |
-| `declares` | What the export was declared as: `function`, `class`, `variable`, `type`, `interface`, `enum`, `expression`, `other`. |
-| `reexport` | `true` selects only `export … from "m"`; `false` only what the file declares.                                         |
-| `match`    | Exported names to select. Omit for all.                                                                               |
-| `matchNot` | Names removed from `match`.                                                                                           |
-| `except`   | Files under this node the rule skips.                                                                                 |
+| Selector   | Meaning                                                                                                                     |
+| ---------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `kinds`    | `named`, `default`, `namespace` (`export *` and `export * as`).                                                             |
+| `declares` | What the export was declared as: `function`, `class`, `variable`, `type`, `interface`, `enum`, `expression`, `other`.       |
+| `reexport` | `true` selects only `export … from "m"`; `false` only what the file declares.                                               |
+| `match`    | Exported names to select. Omit for all.                                                                                     |
+| `matchNot` | Names removed from `match`.                                                                                                 |
+| `except`   | [Files or folders](/goodbones/architecture-rules/manifest/patterns/#what-except-leaves-out) under this node the rule skips. |
 
 | Demand       | Meaning                                                                            |
 | ------------ | ---------------------------------------------------------------------------------- |
@@ -40,6 +40,30 @@ with two demands fails to load; write two entries. Written on a folder, a rule c
 
 `message` is required. `{name}` in it is replaced with the offending name. `probe` is
 covered [below](#authored-probes).
+
+## Names built from the path
+
+`match`, `matchNot`, `allow` and a `convention`'s `regex` may use the
+[captures](/goodbones/architecture-rules/manifest/patterns/#captures) of the node's path, through a
+[filter](/goodbones/architecture-rules/manifest/patterns/#filters) where the case differs:
+
+```yaml
+"src/{module}/{command}/handler.ts":
+  surface:
+    - message: "A handler is named for its command: `{name}` is not."
+      match: "*Handler"
+      allow: "{command|camel}Handler"
+"src/{module}/grants.ts":
+  surface:
+    - message: "A grant begins with its module: `{name}` does not."
+      convention: { regex: "^{module|camel}[A-Z][A-Za-z]*Grant$" }
+```
+
+In a `regex`, a capture is the text it holds, never a pattern. A brace of the regex's own (`[a-z]{2,3}`)
+stays as it is, and so does one that no name follows. `{m|snake_case}` and `{module_name}` are refused at
+load; for a literal brace there write `\{`, or `\\{` where YAML has the regex in double quotes.
+
+An entry with a `match` and a `convention` needs an [authored probe](#authored-probes).
 
 ## What counts as an export
 
@@ -90,5 +114,8 @@ fails to load.
 probe:
   source: "export default function main() {}"
 ```
+
+The snippet is read as a file that the node's path is about, so a name built from a capture is built from
+[what the capture holds there](/goodbones/architecture-rules/enforcement/probes/#below-a-capture).
 
 See [Probes](/goodbones/architecture-rules/enforcement/probes/).

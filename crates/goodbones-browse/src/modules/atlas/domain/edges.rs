@@ -9,8 +9,8 @@ use goodbones_core::modules::policy::domain::evaluate::imports::{
 };
 use goodbones_core::modules::policy::domain::evaluate::structure::is_there;
 use goodbones_core::modules::policy::domain::imports::rules_selecting;
-use goodbones_core::modules::policy::domain::patterns::{any_matches, matches_any};
-use goodbones_core::modules::policy::domain::structure::required_siblings_of;
+use goodbones_core::modules::policy::domain::patterns::{any_matches, matches_source};
+use goodbones_core::modules::policy::domain::structure::{owes, required_siblings_of};
 use goodbones_core::modules::policy::load::LoadedPolicy;
 use goodbones_core::ports::{DependencyKind, FileSystem, ModuleResolver, ResolvedTarget};
 use indexmap::IndexMap;
@@ -69,7 +69,7 @@ fn requirements_of(
         .structure
         .parity
         .iter()
-        .filter(|rule| any_matches(&rule.file, file) && !any_matches(&rule.file_not, file))
+        .filter(|rule| owes(rule, file))
         .flat_map(|rule| {
             required_siblings_of(rule, file)
                 .into_iter()
@@ -88,9 +88,10 @@ fn admits(one: &Allowance, captures: &[Option<String>], target: &ResolvedTarget)
             target.kind == DependencyKind::External
                 && target.package.as_deref() == Some(one.entry.as_str())
         }
-        AllowanceKind::Allow => one.pattern.as_ref().is_some_and(|pattern| {
-            matches_any(std::slice::from_ref(pattern), captures, &target.path)
-        }),
+        AllowanceKind::Allow => one
+            .pattern
+            .as_ref()
+            .is_some_and(|pattern| matches_source(pattern, captures, &target.path)),
     }
 }
 

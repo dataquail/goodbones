@@ -1,7 +1,7 @@
 //! Where in a file each fact was written. The core is position-free; a pack keeps a span on every
 //! fact for this host (ADR 3), and the host asks the pack of a file's language for them.
 
-use goodbones_core::kernel::facts::{BindingKind, ExportSite, MemberSite};
+use goodbones_core::kernel::facts::{BindingKind, ExportSite, ItemSite, MemberSite, Site};
 
 /// A byte range in the file's text.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -46,6 +46,8 @@ pub(crate) struct Sites {
     pub edges: Vec<SiteEdge>,
     pub member_sites: Vec<Placed<MemberSite>>,
     pub export_sites: Vec<Placed<ExportSite>>,
+    pub sites: Vec<Placed<Site>>,
+    pub items: Vec<Placed<ItemSite>>,
 }
 
 /// What a language pack offers this host: the facts of a file with their positions. A file of a

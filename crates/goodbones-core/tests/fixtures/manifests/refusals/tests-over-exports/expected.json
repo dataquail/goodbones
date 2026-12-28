@@ -1,0 +1,4 @@
+{
+  "error": "surface rule \"src/surface-0\" states `tests` over the exports of a file, which are never in test code. State it beside `items`, `itemsNot` or `visibility`.",
+  "thrown": "Error"
+}

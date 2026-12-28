@@ -1,0 +1,4 @@
+{
+  "error": "rule \"src/surface-0\" could never report: its `match` (panic!) takes no name that what it is about can have, for that of `function` is an identifier, that of `struct` is an identifier.",
+  "thrown": "Error"
+}

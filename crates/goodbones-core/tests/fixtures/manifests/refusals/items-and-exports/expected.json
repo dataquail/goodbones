@@ -1,0 +1,4 @@
+{
+  "error": "surface rule \"src/surface-0\" states `items`, which is about every top-level item, and `declares`, which is about the exports. Write one entry for each.",
+  "thrown": "Error"
+}

@@ -5,7 +5,9 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::kernel::facts::{BindingKind, DeclarationKind, MemberSubject};
+use crate::kernel::facts::{
+    BindingKind, DeclarationKind, ItemKind, ItemSite, ItemVisibility, MemberSubject, SiteKind,
+};
 use crate::kernel::manifest_path::ManifestPath;
 use crate::modules::manifest::domain::glob::CaptureIndex;
 use crate::modules::manifest::domain::manifest::Count;
@@ -132,6 +134,8 @@ pub struct MemberProbe {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub declares: Option<DeclarationKind>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kind: Option<SiteKind>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub source: Option<String>,
 }
 
@@ -152,6 +156,11 @@ pub struct MemberRule {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub from_not: Option<PatternList>,
     pub subject: MemberSubject,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kinds: Option<Vec<SiteKind>>,
+    /// Test code is judged too.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tests: Option<bool>,
     #[serde(default, rename = "in", skip_serializing_if = "Option::is_none")]
     pub in_: Option<PatternList>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -179,6 +188,9 @@ pub struct SurfaceProbe {
     pub from: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sites: Option<Vec<SurfaceSite>>,
+    /// For a rule over items, in the place of `sites`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub items: Option<Vec<ItemSite>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub source: Option<String>,
 }
@@ -205,6 +217,21 @@ pub struct SurfaceRule {
     pub declares: Option<Vec<DeclarationKind>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reexport: Option<bool>,
+    /// With one of `items`, `items_not` and `visibility`, the rule speaks of every top-level item,
+    /// and not of the exports.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub items: Option<Vec<ItemKind>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub items_not: Option<Vec<ItemKind>>,
+    /// The kinds it speaks of that a name `match` takes may be of. Not part of the rules as they are
+    /// written out.
+    #[serde(skip)]
+    pub about: Option<Vec<ItemKind>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub visibility: Option<Vec<ItemVisibility>>,
+    /// Items in test code are judged too.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tests: Option<bool>,
     #[serde(default, rename = "match", skip_serializing_if = "Option::is_none")]
     pub match_: Option<PatternList>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

@@ -56,6 +56,32 @@ fn member_of_class(class: &str, nth: usize) -> Result<Option<(char, bool)>, JsRe
     Ok(picked.map(|one| (*one, nth < taken.len())))
 }
 
+/// A name after a glob, each class of it filled with a character that `may_be` allows, and whether
+/// there was one for every class. One that takes none of those is filled with what it does take.
+pub fn name_filled(
+    glob: &str,
+    may_be: &dyn Fn(char) -> bool,
+) -> Result<(String, bool), JsRegexError> {
+    let mut out = String::new();
+    let mut is_allowed = true;
+    for token in tokens(glob) {
+        match token {
+            Token::Literal(one) => out.push(one),
+            Token::Question => out.push('z'),
+            Token::Star | Token::DoubleStar => out.push_str("zz"),
+            Token::Capture(..) => is_allowed = false,
+            Token::Class(class) => {
+                let class = JsRegex::new(&format!("^{class}$"))?;
+                let taken = || class_members().filter(|one| class.test(&one.to_string()));
+                let allowed = taken().find(|one| may_be(*one));
+                is_allowed &= allowed.is_some();
+                out.extend(allowed.or_else(|| taken().next()));
+            }
+        }
+    }
+    Ok((out, is_allowed))
+}
+
 /// One path a glob selects. Its wildcards are filled as a probe's are, those of the last segment by
 /// `stem` where one is given, and its classes by the `nth` character each takes. `None` where a class
 /// takes none, or where none takes as many.

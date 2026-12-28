@@ -1,7 +1,7 @@
 //! The `members` family, compiled. Evaluation over a walked tree is #166's.
 
 use crate::kernel::errors::PatternInvalid;
-use crate::kernel::facts::{DeclarationKind, MemberSite, MemberSubject};
+use crate::kernel::facts::{DeclarationKind, MemberSite, MemberSubject, Site, SiteKind};
 use crate::kernel::js_regex::JsRegex;
 use crate::modules::manifest::domain::rules::{MemberProbe, MemberRule};
 use crate::modules::policy::domain::patterns::{
@@ -20,6 +20,9 @@ pub struct CompiledMemberRule {
     pub from: Vec<JsRegex>,
     pub from_not: Vec<Pattern>,
     pub subject: MemberSubject,
+    pub kinds: Option<Vec<SiteKind>>,
+    /// It judges test code too.
+    pub tests: bool,
     pub in_: Vec<Pattern>,
     pub declares: Option<Vec<DeclarationKind>>,
     pub match_: Vec<Pattern>,
@@ -37,6 +40,8 @@ pub fn compile_member_rule(rule: &MemberRule) -> Result<CompiledMemberRule, Patt
         from: compile_patterns(&rule.name, "from", Some(&rule.from))?,
         from_not: compile_filled(&rule.name, "fromNot", rule.from_not.as_ref())?,
         subject: rule.subject,
+        kinds: rule.kinds.clone(),
+        tests: rule.tests == Some(true),
         in_: compile_filled(&rule.name, "in", rule.in_.as_ref())?,
         declares: rule.declares.clone(),
         match_: compile_filled(&rule.name, "match", rule.match_.as_ref())?,
@@ -52,15 +57,51 @@ pub fn compile_member_rules(
     rules.iter().map(compile_member_rule).collect()
 }
 
+/// A declared or called name, from whichever list of the facts holds it.
+#[derive(Debug, Clone, Copy)]
+pub struct Said<'f> {
+    pub subject: MemberSubject,
+    pub name: &'f str,
+    pub in_: Option<&'f str>,
+    pub declares: Option<DeclarationKind>,
+    pub kind: Option<SiteKind>,
+    pub test: bool,
+}
+
+impl<'f> From<&'f MemberSite> for Said<'f> {
+    fn from(site: &'f MemberSite) -> Self {
+        Self {
+            subject: site.subject,
+            name: &site.name,
+            in_: site.in_.as_deref(),
+            declares: site.declares,
+            kind: site.kind,
+            test: false,
+        }
+    }
+}
+
+impl<'f> From<&'f Site> for Said<'f> {
+    fn from(site: &'f Site) -> Self {
+        Self {
+            subject: site.subject,
+            name: &site.name,
+            in_: site.in_.as_deref(),
+            declares: site.declares,
+            kind: site.kind,
+            test: site.test,
+        }
+    }
+}
+
 /// Whether the rule speaks of this site, in a file it selects by these captures.
-pub fn governs(rule: &CompiledMemberRule, captures: &[Option<String>], site: &MemberSite) -> bool {
-    if rule.subject != site.subject {
+pub fn governs(rule: &CompiledMemberRule, captures: &[Option<String>], site: Said<'_>) -> bool {
+    if rule.subject != site.subject || (site.test && !rule.tests) {
         return false;
     }
     if !rule.in_.is_empty()
         && !site
             .in_
-            .as_ref()
             .is_some_and(|inside| matches_any(&rule.in_, captures, inside))
     {
         return false;
@@ -70,19 +111,24 @@ pub fn governs(rule: &CompiledMemberRule, captures: &[Option<String>], site: &Me
     {
         return false;
     }
-    if !rule.match_.is_empty() && !matches_any(&rule.match_, captures, &site.name) {
+    if let Some(kinds) = &rule.kinds
+        && !site.kind.is_some_and(|kind| kinds.contains(&kind))
+    {
         return false;
     }
-    rule.match_not.is_empty() || !matches_any(&rule.match_not, captures, &site.name)
+    if !rule.match_.is_empty() && !matches_any(&rule.match_, captures, site.name) {
+        return false;
+    }
+    rule.match_not.is_empty() || !matches_any(&rule.match_not, captures, site.name)
 }
 
 /// Whether the rule reports this site.
 pub fn reports_site(
     rule: &CompiledMemberRule,
     captures: &[Option<String>],
-    site: &MemberSite,
+    site: Said<'_>,
 ) -> bool {
-    governs(rule, captures, site) && !matches_any(&rule.allow, captures, &site.name)
+    governs(rule, captures, site) && !matches_any(&rule.allow, captures, site.name)
 }
 
 pub fn member_rules_failing_their_probe<'r>(
@@ -97,8 +143,7 @@ pub fn member_rules_failing_their_probe<'r>(
                 return true;
             };
             let sites = match &rule.probe.source {
-                None => vec![MemberSite {
-                    file: rule.probe.from.clone(),
+                None => vec![Site {
                     subject: rule.subject,
                     name: rule.probe.name.clone(),
                     in_: rule.probe.in_.clone(),
@@ -107,15 +152,21 @@ pub fn member_rules_failing_their_probe<'r>(
                             .as_ref()
                             .and_then(|list| list.first().copied())
                     }),
+                    kind: rule.probe.kind,
+                    test: false,
                 }],
-                Some(source) => extractor
-                    .facts_of(&rule.probe.from, source)
-                    .member_sites
-                    .into_iter()
-                    .filter(|site| site.name == rule.probe.name)
-                    .collect(),
+                Some(source) => {
+                    let facts = extractor.facts_of(&rule.probe.from, source);
+                    let read = facts.member_sites.iter().map(Said::from);
+                    return !read
+                        .chain(facts.sites.iter().map(Said::from))
+                        .filter(|site| site.name == rule.probe.name)
+                        .any(|site| reports_site(rule, &captures, site));
+                }
             };
-            !sites.iter().any(|site| reports_site(rule, &captures, site))
+            !sites
+                .iter()
+                .any(|site| reports_site(rule, &captures, site.into()))
         })
         .collect()
 }

@@ -126,7 +126,7 @@
           "etc"
         ],
         "status": 0,
-        "stdout": "src/thing.view.tsx\n\n  may import:\n    — src/imports\n        ^src(?:/.*|\\.[^/]*)?$\n\n  may not import:\n    (nothing beyond the allowlist above)\n\n  lives in: src/layout\n\n  may not name (exports):\n    no-factories — A factory is built at a composition root.\n\n  vocabulary (members):\n    src/*.view.tsx/members-0 — `{name}` puts state in the View.\n\n  may export (surface):\n    src/*.view.tsx/surface-0 — A view exports nothing named.\n",
+        "stdout": "src/thing.view.tsx\n\n  may import:\n    — src/imports\n        ^src(?:/.*|\\.[^/]*)?$\n\n  may not import:\n    (nothing beyond the allowlist above)\n\n  lives in: src/layout\n\n  may not name (exports):\n    no-factories — A factory is built at a composition root.\n\n  vocabulary (members):\n    src/*.view.tsx/members-0 — `{name}` puts state in the View.\n\n  may export or declare (surface):\n    src/*.view.tsx/surface-0 — A view exports nothing named.\n",
         "stderr": "",
         "wrote": {}
       },

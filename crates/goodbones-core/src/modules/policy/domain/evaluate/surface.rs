@@ -1,17 +1,16 @@
 //! Judging a file's whole surface against the `surface` rules that select it. Ported from the
 //! evaluation half of `packages/core/src/core/surface.ts`.
 
-use crate::kernel::facts::ExportSite;
 use crate::kernel::violation::{Violation, ViolationKind};
-use crate::modules::policy::domain::patterns::{Captures, matches_any};
-use crate::modules::policy::domain::surface::{CompiledSurfaceRule, Demand, governs};
+use crate::modules::policy::domain::patterns::Captures;
+use crate::modules::policy::domain::surface::{CompiledSurfaceRule, Reported, TopLevel, reported};
 
 /// A file's whole surface at once, because `count` is a statement about the file: it reports
 /// once, with no subject. The other demands report per site, on the name.
 pub fn evaluate_surface(
     selected: &[(&CompiledSurfaceRule, Captures)],
     file: &str,
-    sites: &[ExportSite],
+    declared: TopLevel<'_>,
 ) -> Vec<Violation> {
     let mut violations = Vec::new();
     for (rule, captures) in selected {
@@ -24,27 +23,9 @@ pub fn evaluate_surface(
                 subject: subject.map(ToOwned::to_owned),
             });
         };
-        let spoken: Vec<&ExportSite> = sites
-            .iter()
-            .filter(|site| governs(rule, captures, site))
-            .collect();
-        match &rule.demand {
-            Demand::Forbid => spoken.iter().for_each(|site| report(Some(&site.name))),
-            Demand::Allow(allow) => spoken
-                .iter()
-                .filter(|site| !matches_any(allow, captures, &site.name))
-                .for_each(|site| report(Some(&site.name))),
-            Demand::Convention(convention) => spoken
-                .iter()
-                .filter(|site| !convention.matches(captures, &site.name))
-                .for_each(|site| report(Some(&site.name))),
-            Demand::Count { min, max } => {
-                // A count of sites is exact in an f64 far past any file's surface.
-                let count = spoken.len() as f64;
-                if count < *min || count > *max {
-                    report(None);
-                }
-            }
+        match reported(rule, captures, declared) {
+            Reported::File => report(None),
+            Reported::Names(names) => names.iter().for_each(|name| report(Some(name))),
         }
     }
     violations
@@ -55,7 +36,7 @@ mod tests {
     use serde_json::{Value, json};
 
     use super::*;
-    use crate::kernel::facts::{BindingKind, DeclarationKind, SourceFacts};
+    use crate::kernel::facts::{BindingKind, DeclarationKind, ExportSite, SourceFacts};
     use crate::modules::manifest::domain::rules::SurfaceRule;
     use crate::modules::policy::domain::surface::{
         compile_surface_rule, compile_surface_rules, surface_rules_failing_their_probe,
@@ -161,10 +142,17 @@ mod tests {
 
     fn names(rules: &[Value], file: &str, sites: &[ExportSite]) -> Vec<String> {
         let compiled = compile(rules);
-        evaluate_surface(&surface_rules_selecting(&compiled, file), file, sites)
-            .into_iter()
-            .map(|one| format!("{}:{}", one.rule_name, one.subject.unwrap_or_default()))
-            .collect()
+        evaluate_surface(
+            &surface_rules_selecting(&compiled, file),
+            file,
+            TopLevel {
+                exports: sites,
+                items: &[],
+            },
+        )
+        .into_iter()
+        .map(|one| format!("{}:{}", one.rule_name, one.subject.unwrap_or_default()))
+        .collect()
     }
 
     #[test]

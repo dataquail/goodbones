@@ -19,6 +19,9 @@ use crate::modules::manifest::domain::glob::{
     capture_named, captures_in, excepting, glob_to_regex_source, names_a_filter, no_filter_here,
     no_stray_brace, prefixed, referring_source, tokens, whole,
 };
+use crate::modules::manifest::domain::kind_names::{
+    items_named, kinds_of_items, member_named, one_too_many, proving_items,
+};
 use crate::modules::manifest::domain::manifest::{
     ClaimedNode, ExportRestriction, Globs, GraphSpec, ImportsSpec, Manifest, ManifestNode,
     NamingRule, NamingSpec, RequiresSpec, SurfaceConvention,
@@ -1801,29 +1804,41 @@ impl Lowering<'_> {
         let as_regex = |globs: &Globs| names(globs, &compiled_captures, filters);
 
         for (index, spec) in node.members.iter().flatten().enumerate() {
+            let rule_name = format!("{name}/members-{index}");
+            let globs = spec.match_.as_ref();
+            let kind_and_name = || match &spec.kinds {
+                Some(kinds) => member_named(&rule_name, kinds, globs, &at_probe)
+                    .map(|(kind, name)| (Some(kind), name)),
+                None => Ok((None, at_probe.name_for(globs, "zzProbeMember")?)),
+            };
             let probe = match &spec.probe {
-                None => MemberProbe {
-                    from: scope_probe.clone(),
-                    name: at_probe.name_for(spec.match_.as_ref(), "zzProbeMember")?,
-                    in_: match &spec.in_ {
-                        Some(holders) => Some(at_probe.holder_for(holders)?),
-                        None => None,
-                    },
-                    declares: spec
-                        .declares
-                        .as_ref()
-                        .and_then(|list| list.first().copied()),
-                    source: None,
-                },
+                None => {
+                    let (kind, name) = kind_and_name()?;
+                    MemberProbe {
+                        from: scope_probe.clone(),
+                        name,
+                        in_: match &spec.in_ {
+                            Some(holders) => Some(at_probe.holder_for(holders)?),
+                            None => None,
+                        },
+                        declares: spec
+                            .declares
+                            .as_ref()
+                            .and_then(|list| list.first().copied()),
+                        kind,
+                        source: None,
+                    }
+                }
                 Some(authored) => MemberProbe {
                     from: scope_probe.clone(),
                     name: authored.name.clone(),
                     in_: None,
                     declares: None,
+                    kind: None,
                     source: Some(authored.source.clone()),
                 },
             };
-            let (stated, place) = named(spec.id.as_ref(), format!("{name}/members-{index}"));
+            let (stated, place) = named(spec.id.as_ref(), rule_name);
             let rule = MemberRule {
                 name: stated,
                 place,
@@ -1833,6 +1848,8 @@ impl Lowering<'_> {
                 from: PatternList::One(scope.clone()),
                 from_not: None,
                 subject: spec.subject,
+                kinds: spec.kinds.clone(),
+                tests: spec.tests,
                 in_: spec.in_.as_ref().map(&as_regex).transpose()?,
                 declares: spec.declares.clone(),
                 match_: spec.match_.as_ref().map(&as_regex).transpose()?,
@@ -1857,6 +1874,7 @@ impl Lowering<'_> {
                     "surface rule \"{rule_name}\" states more than one of allow, convention and count. A rule makes one demand; write one entry per demand."
                 )));
             }
+            let mut about = kinds_of_items(&rule_name, spec)?;
             let kinds = spec.kinds.as_deref().unwrap_or(&[BindingKind::Named]);
             // A file has one default export, so a count of more is proved with another kind.
             let is_countable =
@@ -1905,48 +1923,46 @@ impl Lowering<'_> {
                 SurfaceProbe {
                     from: scope_probe.clone(),
                     sites: None,
+                    items: None,
                     source: Some(authored.source.clone()),
                 }
+            } else if let Some(kinds) = &about {
+                let named = items_named(&rule_name, kinds, spec.match_.as_ref(), &at_probe)?;
+                let violating = spec.convention.is_some().then_some(site_name.as_str());
+                let items = proving_items(&rule_name, spec, &named, violating, &at_probe)?;
+                about = Some(named.into_iter().map(|(kind, _)| kind).collect());
+                SurfaceProbe {
+                    from: scope_probe.clone(),
+                    sites: None,
+                    items: Some(items),
+                    source: None,
+                }
             } else {
-                let sites = match &spec.count {
-                    None => vec![one_site],
-                    Some(count) if count.min.unwrap_or(0.0) > 0.0 => Vec::new(),
-                    Some(count) => {
-                        let Some(max) = count.max else {
-                            return Err(Thrown(format!(
-                                "surface rule \"{rule_name}\" states a count with no minimum and no maximum, which nothing can violate."
-                            )));
-                        };
-                        // `Array.from({ length: max + 1 })`: ToLength truncates.
-                        let length = (max + 1.0).max(0.0).floor();
-                        #[expect(
-                            clippy::cast_possible_truncation,
-                            clippy::cast_sign_loss,
-                            reason = "`ToLength` truncates, and the length is clamped to [0, 1e6] here"
-                        )]
-                        let length = length.min(1_000_000.0) as usize;
-                        let several = kind != BindingKind::Namespace && length > 1;
-                        let mut sites = Vec::new();
-                        for at in 0..length {
-                            let numbered = if kind == BindingKind::Default {
-                                None
-                            } else {
-                                at_probe.numbered(spec.match_.as_ref(), &site_name, at)?
-                            };
-                            if several && numbered.is_none() {
-                                return Err(too_few_names(&rule_name, max, kind));
-                            }
-                            sites.push(SurfaceSite {
-                                name: numbered.unwrap_or_else(|| site_name.clone()),
-                                ..one_site.clone()
-                            });
-                        }
-                        sites
-                    }
+                let length = match &spec.count {
+                    None => Some(1),
+                    Some(count) => one_too_many(&rule_name, count)?,
                 };
+                let several = kind != BindingKind::Namespace && length > Some(1);
+                let mut sites = Vec::new();
+                for at in 0..length.unwrap_or(0) {
+                    let numbered = if spec.count.is_none() || kind == BindingKind::Default {
+                        None
+                    } else {
+                        at_probe.numbered(spec.match_.as_ref(), &site_name, at)?
+                    };
+                    if several && numbered.is_none() {
+                        let max = spec.count.as_ref().and_then(|one| one.max);
+                        return Err(too_few_names(&rule_name, max.unwrap_or_default(), kind));
+                    }
+                    sites.push(SurfaceSite {
+                        name: numbered.unwrap_or_else(|| site_name.clone()),
+                        ..one_site.clone()
+                    });
+                }
                 SurfaceProbe {
                     from: scope_probe.clone(),
                     sites: Some(sites),
+                    items: None,
                     source: None,
                 }
             };
@@ -1964,6 +1980,11 @@ impl Lowering<'_> {
                 kinds: spec.kinds.clone(),
                 declares: spec.declares.clone(),
                 reexport: spec.reexport,
+                items: spec.items.clone(),
+                items_not: spec.items_not.clone(),
+                about,
+                visibility: spec.visibility.clone(),
+                tests: spec.tests,
                 match_: spec.match_.as_ref().map(&as_regex).transpose()?,
                 match_not: spec.match_not.as_ref().map(&as_regex).transpose()?,
                 forbid: spec.forbid,

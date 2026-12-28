@@ -3378,6 +3378,34 @@
                               "calls"
                             ]
                           },
+                          "kinds": {
+                            "description": "Which of its subject's names the rule speaks of. `members` has `function`, `field`, `type` and `constant`. `calls` has `function` (`f()`), `method` (`x.f()`), `path` (`a::f()`) and `macro`. Refused for a language that does not tell them apart.",
+                            "anyOf": [
+                              {
+                                "$ref": "#/$defs/Include"
+                              },
+                              {
+                                "type": "array",
+                                "items": {
+                                  "type": "string",
+                                  "enum": [
+                                    "function",
+                                    "field",
+                                    "type",
+                                    "constant",
+                                    "method",
+                                    "path",
+                                    "macro"
+                                  ]
+                                },
+                                "minItems": 1
+                              }
+                            ]
+                          },
+                          "tests": {
+                            "description": "`true`: also what is under `#[cfg(test)]` in the file. Left out, that is passed over.",
+                            "type": "boolean"
+                          },
                           "in": {
                             "anyOf": [
                               {
@@ -3589,6 +3617,96 @@
                             ]
                           },
                           "reexport": {
+                            "type": "boolean"
+                          },
+                          "items": {
+                            "description": "The kinds of top-level item the rule speaks of, private ones too. With `items`, `itemsNot` or `visibility` an entry is about every top-level item of a file and not about its exports, so it takes no `kinds`, `declares` or `reexport`. `macro` is a call of one, and `macroDefinition` a `macro_rules!`. A `use` is an item for each name it binds.",
+                            "anyOf": [
+                              {
+                                "$ref": "#/$defs/Include"
+                              },
+                              {
+                                "type": "array",
+                                "items": {
+                                  "type": "string",
+                                  "enum": [
+                                    "function",
+                                    "struct",
+                                    "union",
+                                    "enum",
+                                    "trait",
+                                    "type",
+                                    "constant",
+                                    "static",
+                                    "module",
+                                    "use",
+                                    "impl",
+                                    "macro",
+                                    "macroDefinition",
+                                    "externCrate",
+                                    "externBlock",
+                                    "other"
+                                  ]
+                                },
+                                "minItems": 1
+                              }
+                            ]
+                          },
+                          "itemsNot": {
+                            "description": "The rule speaks of every kind of top-level item but these. In the place of `items`.",
+                            "anyOf": [
+                              {
+                                "$ref": "#/$defs/Include"
+                              },
+                              {
+                                "type": "array",
+                                "items": {
+                                  "type": "string",
+                                  "enum": [
+                                    "function",
+                                    "struct",
+                                    "union",
+                                    "enum",
+                                    "trait",
+                                    "type",
+                                    "constant",
+                                    "static",
+                                    "module",
+                                    "use",
+                                    "impl",
+                                    "macro",
+                                    "macroDefinition",
+                                    "externCrate",
+                                    "externBlock",
+                                    "other"
+                                  ]
+                                },
+                                "minItems": 1
+                              }
+                            ]
+                          },
+                          "visibility": {
+                            "description": "The items it speaks of: `public` is a plain `pub`, `restricted` a `pub(…)`. One that has no visibility, such as an `impl`, is not among them whatever is listed.",
+                            "anyOf": [
+                              {
+                                "$ref": "#/$defs/Include"
+                              },
+                              {
+                                "type": "array",
+                                "items": {
+                                  "type": "string",
+                                  "enum": [
+                                    "public",
+                                    "restricted",
+                                    "private"
+                                  ]
+                                },
+                                "minItems": 1
+                              }
+                            ]
+                          },
+                          "tests": {
+                            "description": "`true`: also what is under `#[cfg(test)]` in the file. Left out, that is passed over.",
                             "type": "boolean"
                           },
                           "match": {

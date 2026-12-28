@@ -31,9 +31,17 @@ children:
           message: "A scope is read off the syntax."
           allow: ["@rust/kernel.rs", "@rust/syntax.rs"]
           external: [syn]
+      "items.rs":
+        message: "Every top-level item of a file."
+        imports:
+          message: "An item is read off the syntax."
+          allow: ["@core/kernel/**", "@rust/kernel.rs", "@rust/scope.rs", "@rust/syntax.rs"]
+          external: [syn]
       "syntax.rs":
         message: "What both modules ask of a `syn` item."
-        imports: { message: "It names the parser.", external: [syn] }
+        imports:
+          message: "It names the parser, and the tokens of an item the parser keeps as written."
+          external: [proc-macro2, syn]
       "modules/":
         message: "The workspace, the facts read against it, and the resolution of a path in it."
         children:
@@ -61,6 +69,7 @@ children:
                   message: "The reader names the workspace's domain, to tell a crate from a module."
                   allow:
                     - "@core/kernel/**"
+                    - "@rust/items.rs"
                     - "@rust/kernel.rs"
                     - "@rust/scope.rs"
                     - "@rust/syntax.rs"

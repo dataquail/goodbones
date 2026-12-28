@@ -179,6 +179,7 @@ mod tests {
                 name: "readFileSync".to_owned(),
                 in_: None,
                 declares: None,
+                kind: None,
             }],
             export_sites: vec![ExportSite {
                 file: FILE.to_owned(),
@@ -187,7 +188,6 @@ mod tests {
                 declares: DeclarationKind::Function,
                 reexport: false,
             }],
-            limits: Vec::new(),
             ..SourceFacts::default()
         }
     }

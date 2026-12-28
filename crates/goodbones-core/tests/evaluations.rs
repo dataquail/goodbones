@@ -148,6 +148,8 @@ fn facts_of(file: &str, json: &Value) -> SourceFacts {
             .iter()
             .map(|site| serde_json::from_value::<ExportSite>(with_file(site)).unwrap())
             .collect(),
+        sites: serde_json::from_value(json!(list("sites"))).unwrap(),
+        items: serde_json::from_value(json!(list("items"))).unwrap(),
         limits: Vec::new(),
         ..SourceFacts::default()
     }

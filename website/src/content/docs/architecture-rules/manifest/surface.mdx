@@ -41,6 +41,53 @@ with two demands fails to load; write two entries. Written on a folder, a rule c
 `message` is required. `{name}` in it is replaced with the offending name. `probe` is
 covered [below](#authored-probes).
 
+## Every top-level item
+
+An entry with `items`, `itemsNot` or `visibility` speaks of every top-level item of a file, exported or
+not, and not of its exports:
+
+```yaml
+"platform.rs":
+  surface:
+    - message: "This file only re-exports; `{name}` is declared here."
+      itemsNot: [use]
+      tests: true
+"root.rs":
+  surface:
+    - message: "One public root."
+      items: [struct, enum, type]
+      visibility: [public]
+      match: "*Root"
+      count: { min: 1, max: 1 }
+```
+
+| Selector     | Meaning                                                                                                                                                                                                 |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `items`      | `function`, `struct`, `union`, `enum`, `trait`, `type`, `constant`, `static`, `module`, `use`, `impl`, `macro` (a call of one), `macroDefinition`, `externCrate`, `externBlock`, `other`. Omit for all. |
+| `itemsNot`   | Every kind but these. In the place of `items`.                                                                                                                                                          |
+| `visibility` | `public` (a plain `pub`), `restricted` (`pub(crate)` and the like), `private`. Omit for all.                                                                                                            |
+| `tests`      | `true`: also items under `#[cfg(test)]`. Omit to pass over them.                                                                                                                                        |
+
+`match`, `matchNot`, `except` and the demands work as above. `kinds`, `declares` and `reexport` are
+about exports, so an entry that has them takes none of these.
+
+An `impl`, a call of a macro, an `extern` block and an item of kind `other` have no visibility. In a list
+with other kinds, an entry with `visibility` passes over them; one about nothing else is refused at load.
+So is a `match` that takes no name the listed kinds can have: a call of a macro is `thread_local!`, not
+`thread_local` or `std::thread_local!`, and `fn r#type` is `type`.
+
+An item without a name of its own is reported, and kept in a baseline, with its kind before its name:
+`{name}` is `impl Todo` or `constant _`. `match` still meets `Todo` and `_`.
+
+```
+  crates/todos/src/platform.rs
+      [platform-only-reexports] This file only re-exports; `impl Todo` is declared here.
+```
+
+Only Rust has these today. A rule that asks another language for them is refused at load, or by `check`
+when it selects such a file. [What each item is
+named](/goodbones/architecture-rules/languages/rust/#items) is on the page of the language.
+
 ## Names built from the path
 
 `match`, `matchNot`, `allow` and a `convention`'s `regex` may use the

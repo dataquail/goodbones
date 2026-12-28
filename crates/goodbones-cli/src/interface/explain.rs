@@ -128,7 +128,7 @@ pub(crate) fn render(explanation: &Explanation, campaigns: &[CampaignHere<'_>]) 
     );
     section(
         &mut out,
-        "  may export (surface):",
+        "  may export or declare (surface):",
         explanation.surface.iter().map(named).collect(),
     );
     section(

@@ -1,15 +1,15 @@
 //! Judging one declared or called name against the `members` rules that select its file.
 //! Ported from the evaluation half of `packages/core/src/core/members.ts`.
 
-use crate::kernel::facts::MemberSite;
 use crate::kernel::violation::{Violation, ViolationKind};
-use crate::modules::policy::domain::members::{CompiledMemberRule, reports_site};
+use crate::modules::policy::domain::members::{CompiledMemberRule, Said, reports_site};
 use crate::modules::policy::domain::patterns::Captures;
 
 /// The violations of one site, against the rules already selected for its file, in rule order.
 pub fn evaluate_member_site(
     selected: &[(&CompiledMemberRule, Captures)],
-    site: &MemberSite,
+    file: &str,
+    site: Said<'_>,
 ) -> Vec<Violation> {
     selected
         .iter()
@@ -18,8 +18,8 @@ pub fn evaluate_member_site(
             kind: ViolationKind::Member,
             rule_name: rule.name.clone(),
             message: rule.message.clone(),
-            file: site.file.clone(),
-            subject: Some(site.name.clone()),
+            file: file.to_owned(),
+            subject: Some(site.name.to_owned()),
         })
         .collect()
 }
@@ -29,7 +29,7 @@ mod tests {
     use serde_json::{Value, json};
 
     use super::*;
-    use crate::kernel::facts::{DeclarationKind, MemberSubject, SourceFacts};
+    use crate::kernel::facts::{DeclarationKind, MemberSite, MemberSubject, SourceFacts};
     use crate::modules::manifest::domain::rules::MemberRule;
     use crate::modules::policy::domain::members::{
         compile_member_rule, compile_member_rules, member_rules_failing_their_probe,
@@ -88,10 +88,14 @@ mod tests {
 
     fn violations_at(rules: &[Value], site: &MemberSite) -> Vec<String> {
         let compiled = compile(rules);
-        evaluate_member_site(&member_rules_selecting(&compiled, &site.file), site)
-            .into_iter()
-            .map(|one| one.rule_name)
-            .collect()
+        evaluate_member_site(
+            &member_rules_selecting(&compiled, &site.file),
+            &site.file,
+            site.into(),
+        )
+        .into_iter()
+        .map(|one| one.rule_name)
+        .collect()
     }
 
     fn member(name: &str, declaration: &str, declares: DeclarationKind) -> MemberSite {
@@ -101,6 +105,7 @@ mod tests {
             name: name.to_owned(),
             in_: Some(declaration.to_owned()),
             declares: Some(declares),
+            kind: None,
         }
     }
 
@@ -119,6 +124,7 @@ mod tests {
             name: name.to_owned(),
             in_: None,
             declares: None,
+            kind: None,
         }
     }
 
@@ -256,6 +262,7 @@ mod tests {
                     name: "findOneById".to_owned(),
                     in_: Some("TodosRepositoryShape".to_owned()),
                     declares: Some(DeclarationKind::Type),
+                    kind: None,
                 }],
                 ..SourceFacts::default()
             },

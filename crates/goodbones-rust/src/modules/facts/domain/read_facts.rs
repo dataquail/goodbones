@@ -1,7 +1,9 @@
 //! The facts of one file with the position each came from, kept for the language server
 //! (#175); [`source_facts_of`] strips the positions into the core's `SourceFacts`.
 
-use goodbones_core::kernel::facts::{Binding, ExportSite, Limit, MemberSite, SourceFacts};
+use goodbones_core::kernel::facts::{
+    Binding, ExportSite, ItemSite, Limit, MemberSite, Site, SourceFacts,
+};
 
 use crate::kernel::Position;
 
@@ -25,6 +27,19 @@ pub struct ReadExportSite {
     pub position: Position,
 }
 
+/// A name in test code.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ReadSite {
+    pub site: Site,
+    pub position: Position,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ReadItemSite {
+    pub site: ItemSite,
+    pub position: Position,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ReadLimit {
     pub reason: String,
@@ -38,6 +53,8 @@ pub struct ReadFacts {
     pub edges: Vec<ReadEdge>,
     pub member_sites: Vec<ReadMemberSite>,
     pub export_sites: Vec<ReadExportSite>,
+    pub sites: Vec<ReadSite>,
+    pub items: Vec<ReadItemSite>,
     pub limits: Vec<ReadLimit>,
     /// `syn` refused the file. The limits say why, and there is nothing else.
     pub unparsed: bool,
@@ -60,6 +77,8 @@ pub fn source_facts_of(read: &ReadFacts) -> SourceFacts {
         .iter()
         .map(|one| one.site.clone())
         .collect();
+    facts.sites = read.sites.iter().map(|one| one.site.clone()).collect();
+    facts.items = read.items.iter().map(|one| one.site.clone()).collect();
     let mut limits: Vec<&ReadLimit> = read.limits.iter().collect();
     limits.sort_by_key(|one| one.position);
     facts.limits = limits

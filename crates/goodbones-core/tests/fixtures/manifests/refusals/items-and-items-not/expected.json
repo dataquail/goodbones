@@ -1,0 +1,4 @@
+{
+  "error": "surface rule \"src/surface-0\" states both `items` and `itemsNot`. State the kinds it speaks of, or those it does not.",
+  "thrown": "Error"
+}

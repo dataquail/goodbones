@@ -1371,6 +1371,36 @@ fn a_name_built_from_a_capture_is_shown_at_the_site_that_breaks_it() {
 }
 
 #[test]
+fn an_item_and_a_name_in_test_code_are_shown_where_they_are_written() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = root_of(&dir);
+    write(
+        &root,
+        "architecture.yaml",
+        "resolve: { scopes: [{ files: \"\", language: rust }], unresolved: off }\n\
+         tree:\n  \"src/\":\n    layout: open\n    surface:\n\
+         \x20     - { id: only-uses, message: \"Not `{name}`.\", itemsNot: [use], tests: true }\n\
+         \x20   members:\n\
+         \x20     - { id: no-calls, message: No calls., subject: calls, kinds: [method], tests: true }\n",
+    );
+    write(&root, "Cargo.toml", "[package]\nname = \"a\"\n");
+    write(
+        &root,
+        "src/lib.rs",
+        "pub use std::fmt;\n\nimpl Zz {}\n#[cfg(test)]\nmod tests {\n    fn f() {\n        g();\n        x.h();\n    }\n}\n",
+    );
+    let expected = expected(&root, &owned(&["src"]));
+    assert_eq!(expected.len(), 3, "{expected:?}");
+    serve(&root, &["src"], |client| {
+        assert_eq!(client.published(), expected);
+        let shown = client.at(&root, "src/lib.rs");
+        let mut lines: Vec<u32> = shown.iter().map(|one| one.range.start.line).collect();
+        lines.sort_unstable();
+        assert_eq!(lines, [2, 4, 7]);
+    });
+}
+
+#[test]
 fn a_document_that_does_not_parse_keeps_its_last_facts_while_it_is_open() {
     let dir = fixture();
     let root = root_of(&dir);

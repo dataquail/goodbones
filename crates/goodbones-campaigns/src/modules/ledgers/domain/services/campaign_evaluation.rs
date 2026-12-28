@@ -18,7 +18,9 @@ use goodbones_core::modules::policy::domain::imports::compile_import_rules;
 use goodbones_core::modules::policy::domain::members::compile_member_rules;
 use goodbones_core::modules::policy::domain::structure::compile_structure;
 use goodbones_core::modules::policy::domain::surface::compile_surface_rules;
-use goodbones_core::modules::policy::load::LoadedPolicy;
+use goodbones_core::modules::policy::load::{
+    CompiledRules, LoadedPolicy, RulesOf, kind_refusal_sentence,
+};
 use goodbones_core::ports::FileSystem;
 use indexmap::IndexMap;
 
@@ -134,6 +136,20 @@ pub(crate) fn end_state_violations(
         compile_surface_rules(&lowered.surface).map_err(|error| refused(error.to_string()))?;
     let structure =
         compile_structure(&lowered.structure).map_err(|error| refused(error.to_string()))?;
+    // Such a rule would pass, and the campaign read as complete.
+    let unsaid = policy.capabilities().refusals_of(
+        &lowered,
+        CompiledRules {
+            exports: &exports,
+            members: &members,
+            surface: &surface,
+        },
+        &sector.files,
+        RulesOf::EndState,
+    );
+    if !unsaid.is_empty() {
+        return Err(refused(kind_refusal_sentence(&unsaid)));
+    }
     let rules = PerFileRules {
         imports: &imports,
         structure: &structure,

@@ -12,7 +12,7 @@ table is literal, including dots.
 | `**`     | any number of segments                                                                                      |
 | `?`      | one character other than `/`                                                                                |
 | `{name}` | one segment, or part of one: a [capture](#captures) in a tree key or in `files`, a back-reference elsewhere |
-| `[A-Z]`  | a character class, passed through as written                                                                |
+| `[A-Z]`  | a character class, passed through as written: `^` negates it, `!` does not                                  |
 | `a \| b` | several patterns sharing one node (tree keys only)                                                          |
 
 ## What a pattern over paths is about

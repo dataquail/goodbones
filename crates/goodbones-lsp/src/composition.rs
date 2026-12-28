@@ -74,6 +74,7 @@ fn sites_of_read(file: &str, read: ReadFacts) -> Sites {
                     name: site.name,
                     in_: site.in_,
                     declares: site.declares,
+                    kind: None,
                 },
             })
             .collect(),
@@ -91,6 +92,7 @@ fn sites_of_read(file: &str, read: ReadFacts) -> Sites {
                 },
             })
             .collect(),
+        ..Sites::default()
     }
 }
 

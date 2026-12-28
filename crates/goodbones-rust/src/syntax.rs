@@ -1,7 +1,11 @@
 //! What the index and the extractor both read off syn's tree: which items only exist under
 //! `cfg(test)`, and which `mod` names its file with `#[path]`.
 
+use std::borrow::Cow;
+
+use proc_macro2::TokenStream;
 use syn::ext::IdentExt;
+use syn::parse::{Parse, ParseStream};
 use syn::punctuated::Punctuated;
 use syn::{AttrStyle, Attribute, Expr, Ident, Item, Lit, Meta, Token};
 
@@ -40,6 +44,13 @@ pub(crate) fn is_cfg_test(attrs: &[Attribute]) -> bool {
                 .parse_args::<Meta>()
                 .is_ok_and(|predicate| test_only(&predicate))
     })
+}
+
+/// Whether `#[macro_export]` puts a `macro_rules!` at the root of its crate.
+pub(crate) fn is_macro_exported(attrs: &[Attribute]) -> bool {
+    attrs
+        .iter()
+        .any(|attr| attr.path().is_ident("macro_export"))
 }
 
 /// What an attribute stands for once its `cfg_attr` is looked through.
@@ -183,13 +194,22 @@ pub(crate) fn forbids_unsafe(attrs: &[Attribute]) -> bool {
     })
 }
 
+/// An item that syn keeps as it is written: its outer attributes, and the rest.
+pub(crate) struct Verbatim {
+    pub attrs: Vec<Attribute>,
+}
+
+impl Parse for Verbatim {
+    fn parse(input: ParseStream<'_>) -> syn::Result<Self> {
+        let attrs = input.call(Attribute::parse_outer)?;
+        input.parse::<TokenStream>()?;
+        Ok(Self { attrs })
+    }
+}
+
 /// An item's outer attributes.
-#[expect(
-    clippy::wildcard_enum_match_arm,
-    reason = "syn's syntax tree is `#[non_exhaustive]`: only the kinds that carry a fact are named"
-)]
-pub(crate) fn item_attrs(item: &Item) -> &[Attribute] {
-    match item {
+pub(crate) fn item_attrs(item: &Item) -> Cow<'_, [Attribute]> {
+    let read: &[Attribute] = match item {
         Item::Const(item) => &item.attrs,
         Item::Enum(item) => &item.attrs,
         Item::ExternCrate(item) => &item.attrs,
@@ -205,8 +225,13 @@ pub(crate) fn item_attrs(item: &Item) -> &[Attribute] {
         Item::Type(item) => &item.attrs,
         Item::Union(item) => &item.attrs,
         Item::Use(item) => &item.attrs,
+        Item::Verbatim(tokens) => {
+            let read = syn::parse2::<Verbatim>(tokens.clone());
+            return Cow::Owned(read.map_or_default(|one| one.attrs));
+        }
         _ => &[],
-    }
+    };
+    Cow::Borrowed(read)
 }
 
 #[cfg(test)]

@@ -12,6 +12,10 @@
 # (`crates/modules/todos/domain/src/todo/**`). omni exempts `*_test.rs` files from its source
 # rules; here each `deny` excepts them, and the calls rules sit on the file kinds that are not
 # tests.
+#
+# omni's `x/**` over files is the folder alone, and here `x/**` takes the `x.rs` beside it too. So an
+# `except` that stands for a folder ends in `/`. Two do not: `domain/src/**` and what is outside the
+# modules, where no rule of omni's looks at the file beside the folder either.
 resolve:
   scopes:
     - files: ""
@@ -207,7 +211,7 @@ tree:
               message: "[uses] The domain names what its rules allow."
               deny:
                 - match: [sha2, "vendor/sha2/**"]
-                  except: ["crates/modules/*/domain/src/domain_services/**", *test-files]
+                  except: ["crates/modules/*/domain/src/domain_services/", *test-files]
                   id: domain-digests-only-in-domain-services
                   message: "A digest is computed in a domain service."
             children:
@@ -230,7 +234,9 @@ tree:
                     surface:
                       - id: root-named-for-subdomain
                         message: "root.rs declares the subdomain's root, `<Subdomain>Root`."
-                        declares: [class, enum, type]
+                        items: [struct, enum, type]
+                        visibility: [public]
+                        tests: true
                         match: "{subdomain|pascal}Root"
                         count: { min: 1 }
                   "root_ops.rs":
@@ -268,7 +274,9 @@ tree:
                 surface:
                   - id: ports-declare-types-only
                     message: "A port declares types and traits; behaviour lives in an adapter."
-                    declares: [function, variable]
+                    items: [function, constant, static, impl, macro, macroDefinition]
+                    tests: true
+                    except: *test-files
                 children:
                   "mod.rs": { use: domain-code }
                   "repositories/":
@@ -282,6 +290,8 @@ tree:
                             message: "`{name}` is not a repository verb: find, insert, update, delete or upsert, one or many."
                             subject: members
                             declares: [interface]
+                            kinds: [function]
+                            tests: true
                             allow:
                               - find_one
                               - find_many
@@ -325,7 +335,7 @@ tree:
               message: "[uses] The application names what its rules allow."
               deny:
                 - match: [base64, "vendor/base64/**"]
-                  except: ["crates/modules/*/application/src/commands/**", *test-files]
+                  except: ["crates/modules/*/application/src/commands/", *test-files]
                   id: base64-only-where-secrets-are-minted
                   message: "base64 encodes a secret a command mints."
             children:
@@ -360,12 +370,16 @@ tree:
                         surface: &one-handler
                           - id: one-handler-per-file
                             message: &one-handler-says "A handler file exports one handler, `<concept>_handler`."
-                            declares: [function]
+                            items: [function]
+                            visibility: [public]
+                            tests: true
                             match: "*_handler"
                             count: { min: 1, max: 1 }
                           - id: one-handler-per-file
                             message: *one-handler-says
-                            declares: [function]
+                            items: [function]
+                            visibility: [public]
+                            tests: true
                             match: "*_handler"
                             allow: "{concept}_handler"
                       "handler_test.rs": {}
@@ -511,7 +525,7 @@ tree:
               message: "[uses] Infrastructure names what its rules allow."
               deny:
                 - match: ["crates/modules/{module}/imports/**", "crates/modules/{module}/application/**"]
-                  except: ["crates/modules/*/infrastructure/src/acl/**", *test-files]
+                  except: ["crates/modules/*/infrastructure/src/acl/", *test-files]
                   id: infrastructure-imports-only-in-acl
                   message: "Only an ACL adapter names the imports crate; nothing in infrastructure names the application."
                 - match: "crates/platform-infra/**"
@@ -524,7 +538,7 @@ tree:
                   id: infrastructure-platform-infra-helpers
                   message: "Of platform-infra, infrastructure names only the persistence helpers and the HTTP client port."
                 - match: [reqwest, http, hmac, subtle, sha2, base64, url, "vendor/reqwest/**"]
-                  except: ["crates/modules/*/infrastructure/src/clients/**", *test-files]
+                  except: ["crates/modules/*/infrastructure/src/clients/", *test-files]
                   id: sdks-only-in-clients
                   message: "An SDK is wrapped by a client adapter."
             children:
@@ -607,7 +621,7 @@ tree:
               message: "[uses] The interface names what its rules allow."
               deny:
                 - match: "crates/modules/{module}/imports/**"
-                  except: ["crates/modules/*/interface/src/events/**", *test-files]
+                  except: ["crates/modules/*/interface/src/events/", *test-files]
                   id: interface-imports-only-in-events
                   message: "Only an event adapter names the imports crate."
                 - match: [base64, "vendor/base64/**"]
@@ -754,11 +768,20 @@ tree:
             children:
               "lib.rs":
                 surface:
-                  - message: "[exports-declare-grants-only] An exports crate declares only grant modules: `{name}` is not one."
-                    reexport: false
-                    declares: [function, class, variable, type, interface, enum]
-                  - message: "[exports-declare-grants-only] An exports crate declares only grant modules, `<module>[_<peer>]_access_(queries|commands|domain_events|errors)`: `{name}` is not one."
-                    declares: [other]
+                  - id: exports-declare-grants-only
+                    message: &grants "An exports crate declares only public grant modules, `<module>[_<peer>]_access_(queries|commands|domain_events|errors)`: `{name}` is not one."
+                    itemsNot: [module]
+                    tests: true
+                  - id: exports-declare-grants-only
+                    message: *grants
+                    items: [module]
+                    visibility: [restricted, private]
+                    tests: true
+                  - id: exports-declare-grants-only
+                    message: *grants
+                    items: [module]
+                    visibility: [public]
+                    tests: true
                     convention:
                       regex: "^{module}(_[a-z]+)*_access_(queries|commands|domain_events|errors)$"
 
@@ -773,7 +796,8 @@ tree:
                 surface:
                   - id: platform-reexports-only
                     message: "platform.rs re-exports; `{name}` is declared here."
-                    reexport: false
+                    itemsNot: [use]
+                    tests: true
                 imports:
                   unrestricted: true
                   message: "[uses] platform.rs names what its rules allow."

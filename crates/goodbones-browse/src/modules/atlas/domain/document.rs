@@ -7,6 +7,7 @@ use goodbones_core::kernel::facts::MemberSubject;
 use goodbones_core::kernel::violation::ViolationKind;
 use goodbones_core::modules::manifest::domain::rules::AllowanceKind;
 use goodbones_core::modules::policy::domain::edges::UnresolvedEdge;
+use goodbones_core::modules::policy::domain::unread::UnreadFolder;
 use indexmap::IndexMap;
 use serde::Serialize;
 
@@ -232,5 +233,7 @@ pub struct Atlas {
     pub unresolved: Vec<UnresolvedEdge>,
     /// The files goodbones could not parse: no edge or fact of one is here.
     pub unparsed: Vec<String>,
+    /// The files a node states a rule over and no pack reads.
+    pub unread: Vec<UnreadFolder>,
     pub cycles: usize,
 }

@@ -105,6 +105,15 @@ impl<'t, 'h> Tree<'t, 'h> {
         tree.findings.unparsed = policy.unparsed_among(&policy.evaluated(&tree.files), |file| {
             cache.is_unparsed(file)
         });
+        let unreached = match policy.walked_for_unread() {
+            [] => Vec::new(),
+            languages => self
+                .workspace
+                .unreached_files(languages, self.roots)
+                .map_err(failed)?,
+        };
+        tree.findings.unread =
+            policy.unread_among(tree.files.iter().chain(&unreached), &tree.findings.unparsed);
         Ok(TreeFindings { tree, campaigns })
     }
 

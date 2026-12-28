@@ -64,6 +64,10 @@ pub struct Allowance {
 #[serde(rename_all = "camelCase")]
 pub struct ImportRule {
     pub name: String,
+    /// The tree node that states it over its own files; none for a rule of the root or one that
+    /// judges what others import. Not part of the rules as they are written out.
+    #[serde(skip)]
+    pub node: Option<String>,
     pub message: String,
     pub probe: ImportProbe,
     pub from: PatternList,
@@ -130,6 +134,10 @@ pub struct MemberProbe {
 #[serde(rename_all = "camelCase")]
 pub struct MemberRule {
     pub name: String,
+    /// The tree node that states it over its own files; none for a rule of the root or one that
+    /// judges what others import. Not part of the rules as they are written out.
+    #[serde(skip)]
+    pub node: Option<String>,
     pub message: String,
     pub probe: MemberProbe,
     pub from: PatternList,
@@ -171,6 +179,10 @@ pub struct SurfaceProbe {
 #[serde(rename_all = "camelCase")]
 pub struct SurfaceRule {
     pub name: String,
+    /// The tree node that states it over its own files; none for a rule of the root or one that
+    /// judges what others import. Not part of the rules as they are written out.
+    #[serde(skip)]
+    pub node: Option<String>,
     pub message: String,
     pub probe: SurfaceProbe,
     pub from: PatternList,

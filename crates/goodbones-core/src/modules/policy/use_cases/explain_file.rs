@@ -30,6 +30,8 @@ pub struct Allowlist {
 pub struct Explanation {
     /// The file, repo-relative.
     pub file: String,
+    /// Why no pack reads it, for a source file: the rules below on what it says judge nothing.
+    pub unread: Option<String>,
     pub allowlists: Vec<Allowlist>,
     pub prohibitions: Vec<Named>,
     /// The folder rules governing the file's folder, by name.
@@ -163,8 +165,11 @@ pub fn explain_file_use_case(policy: &LoadedPolicy<'_>, file: &str) -> Explanati
         }
     }
 
+    let unread = policy.why_unread(&relative);
+
     Explanation {
         file: relative,
+        unread,
         allowlists,
         prohibitions,
         lives_in,

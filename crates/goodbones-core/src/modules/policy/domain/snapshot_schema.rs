@@ -38,9 +38,61 @@ fn path() -> Schema {
     described("Repo-relative, with forward slashes.", Schema::String)
 }
 
+fn unresolved_imports() -> Field {
+    required(
+        "unresolved",
+        described(
+            "Imports the resolver could not turn into a file. Every rule about one enforces nothing.",
+            array(unresolved()),
+        ),
+    )
+}
+
 /// The files that were not parsed, present only where there are some.
 fn unparsed_files(says: &'static str) -> Field {
     optional("unparsed", described(says, array(path())))
+}
+
+/// The files a node states a rule over and no pack reads, present only where there are some.
+fn unread_files() -> Field {
+    let folder = Schema::Struct(vec![
+        required(
+            "folder",
+            described(
+                "The folder that holds the files, repo-relative. `.` is the root.",
+                Schema::String,
+            ),
+        ),
+        required(
+            "node",
+            described(
+                "The node that states the rules, by the keys that lead to it as the manifest writes them.",
+                Schema::String,
+            ),
+        ),
+        required(
+            "rules",
+            described(
+                "Its rules that select one of the files.",
+                array(Schema::String),
+            ),
+        ),
+        optional(
+            "language",
+            described(
+                "The pack a scope hands the files to, which reads none of their ending. Absent where no scope covers them.",
+                Schema::String,
+            ),
+        ),
+        required("files", described("The files, sorted.", array(path()))),
+    ]);
+    optional(
+        "unread",
+        described(
+            "Files that a node's own `imports`, `members` or `surface` selects and no pack reads, by folder and node. Those rules judged nothing there. Some are of an ending the manifest reaches no pack for, and are not counted in `files`. Absent when there are none.",
+            array(folder),
+        ),
+    )
 }
 
 fn manifest() -> Schema {
@@ -754,7 +806,7 @@ pub fn snapshot_schema() -> Schema {
         required(
             "ok",
             described(
-                "What `check` would exit with: true when no reportable violation, unresolved import, unparsed file, stale baseline entry or coverage shortfall exists.",
+                "What `check` would exit with: true when no reportable violation, unresolved import, unparsed file, unread file under a rule, stale baseline entry or coverage shortfall exists.",
                 Schema::Boolean,
             ),
         ),
@@ -793,20 +845,15 @@ pub fn snapshot_schema() -> Schema {
                 array(violation()),
             ),
         ),
-        required(
-            "unresolved",
-            described(
-                "Imports the resolver could not turn into a file. Every rule about one enforces nothing.",
-                array(unresolved()),
-            ),
-        ),
+        unresolved_imports(),
         unparsed_files(
             "Files that could not be parsed, sorted. No rule saw what they import, declare, call or export, so what is measured here may be wrong. Absent when there are none.",
         ),
+        unread_files(),
         required(
             "stale",
             described(
-                "Baseline entries the code no longer produces. Empty while a file is unparsed: an entry about code that was not read is not fixed.",
+                "Baseline entries the code no longer produces. Empty while a file is unparsed or unread: an entry about code that was not read is not fixed.",
                 array(Schema::String),
             ),
         ),
@@ -869,6 +916,7 @@ mod tests {
         SnapshotConcentration, SnapshotMeasure, SnapshotObjective, SnapshotPhase, SnapshotPlan,
         SnapshotRemainder, SnapshotSector, SnapshotSlack, SnapshotVacancy, manifest_identity,
     };
+    use crate::modules::policy::domain::unread::UnreadFolder;
 
     fn some<T>(filled: bool, value: T) -> Option<T> {
         filled.then_some(value)
@@ -1001,6 +1049,20 @@ mod tests {
                 detail: text(),
             }],
             unparsed: some(filled, text()).into_iter().collect(),
+            unread: some(
+                filled,
+                UnreadFolder {
+                    folder: text(),
+                    node: text(),
+                    rules: vec![text()],
+                    language: some(filled, text()),
+                    files: vec![text()],
+                    allowlist_alone: true,
+                    exempt: Vec::new(),
+                },
+            )
+            .into_iter()
+            .collect(),
             stale: vec![text()],
             baseline: SnapshotBaseline { size: 1 },
             cycles: 0,

@@ -15,13 +15,7 @@ use crate::ports::{FileSystem, ModuleResolver};
 impl<'a> PerFileRules<'a> {
     /// The per-file rules of a loaded policy.
     pub fn of(policy: &'a LoadedPolicy<'_>) -> Self {
-        Self {
-            imports: &policy.import_rules,
-            exports: &policy.export_rules,
-            members: &policy.member_rules,
-            surface: &policy.surface_rules,
-            structure: &policy.structure,
-        }
+        policy.per_file_rules()
     }
 }
 

@@ -734,7 +734,8 @@
     ],
     "unresolved": [],
     "cycles": 1,
-    "unparsed": []
+    "unparsed": [],
+    "unread": []
    },
    "campaigns": {
     "version": 1,
@@ -2162,7 +2163,8 @@
      }
     ],
     "cycles": 1,
-    "unparsed": []
+    "unparsed": [],
+    "unread": []
    },
    "campaigns": {
     "version": 1,
@@ -2290,7 +2292,8 @@
     "violations": [],
     "unresolved": [],
     "cycles": 0,
-    "unparsed": []
+    "unparsed": [],
+    "unread": []
    },
    "campaigns": {
     "version": 1,
@@ -3930,7 +3933,8 @@
      }
     ],
     "cycles": 1,
-    "unparsed": []
+    "unparsed": [],
+    "unread": []
    },
    "campaigns": {
     "version": 1,
@@ -5761,7 +5765,8 @@
      }
     ],
     "cycles": 1,
-    "unparsed": []
+    "unparsed": [],
+    "unread": []
    },
    "campaigns": {
     "version": 1,
@@ -6002,7 +6007,8 @@
     "violations": [],
     "unresolved": [],
     "cycles": 0,
-    "unparsed": []
+    "unparsed": [],
+    "unread": []
    },
    "campaigns": {
     "version": 1,
@@ -6693,7 +6699,8 @@
     "violations": [],
     "unresolved": [],
     "cycles": 0,
-    "unparsed": []
+    "unparsed": [],
+    "unread": []
    },
    "campaigns": {
     "version": 1,
@@ -7613,7 +7620,8 @@
     "violations": [],
     "unresolved": [],
     "cycles": 0,
-    "unparsed": []
+    "unparsed": [],
+    "unread": []
    },
    "campaigns": {
     "version": 1,
@@ -8154,7 +8162,8 @@
     "violations": [],
     "unresolved": [],
     "cycles": 0,
-    "unparsed": []
+    "unparsed": [],
+    "unread": []
    },
    "campaigns": {
     "version": 1,
@@ -8754,7 +8763,8 @@
     "violations": [],
     "unresolved": [],
     "cycles": 0,
-    "unparsed": []
+    "unparsed": [],
+    "unread": []
    },
    "campaigns": {
     "version": 1,
@@ -9028,7 +9038,8 @@
     "unparsed": [
      "src/a/old.ts"
     ],
-    "cycles": 0
+    "cycles": 0,
+    "unread": []
    },
    "campaigns": {
     "version": 1,
@@ -9772,6 +9783,320 @@
     ],
     "unresolved": [],
     "unparsed": [],
+    "cycles": 0,
+    "unread": []
+   },
+   "campaigns": {
+    "version": 1,
+    "name": "repo",
+    "generatedAt": "2026-09-01T00:00:00.000Z",
+    "installed": true,
+    "ledgerDir": ".architecture-campaigns",
+    "campaigns": [],
+    "nudge": null
+   },
+   "status": {
+    "name": "repo",
+    "generatedAt": "2026-09-01T00:00:00.000Z",
+    "live": false
+   }
+  }
+ },
+ {
+  "name": "files under a rule that no pack reads",
+  "now": "2026-09-01T00:00:00.000Z",
+  "roots": [
+   "src",
+   "scripts",
+   "tools"
+  ],
+  "files": {
+   "Cargo.toml": "[package]\nname = \"a\"\n",
+   "architecture.yaml": "resolve:\n  scopes:\n    - { files: \"^scripts/\", language: rust }\n    - { files: \"^src/\", language: typescript, options: { tsconfig: tsconfig.json } }\ntree:\n  \"src/\": { layout: open, imports: { message: Only src., allow: [\"src/**\"] }, children: {} }\n  \"scripts/\": { layout: open, imports: { message: Only scripts., allow: [\"scripts/**\"] }, children: {} }\n  \"tools/\": { layout: open, imports: { message: Only tools., allow: [\"tools/**\"] }, children: {} }\n",
+   "scripts/lib.rs": "pub fn f() {}\n",
+   "src/a.ts": "export const a = 1;\n",
+   "src/native.rs": "// native\n",
+   "tools/t.ts": "export const t = 1;\n",
+   "tsconfig.json": "{}\n"
+  },
+  "status": 0,
+  "stdout": "wrote site: 4 files, 0 campaigns. Serve it from the root of a host.\n",
+  "stderr": "",
+  "documents": {
+   "atlas": {
+    "version": 1,
+    "name": "repo",
+    "generatedAt": "2026-09-01T00:00:00.000Z",
+    "roots": [
+     "src",
+     "scripts",
+     "tools"
+    ],
+    "manifest": {
+     "path": "architecture.yaml",
+     "files": [
+      {
+       "path": "architecture.yaml",
+       "text": "resolve:\n  scopes:\n    - { files: \"^scripts/\", language: rust }\n    - { files: \"^src/\", language: typescript, options: { tsconfig: tsconfig.json } }\ntree:\n  \"src/\": { layout: open, imports: { message: Only src., allow: [\"src/**\"] }, children: {} }\n  \"scripts/\": { layout: open, imports: { message: Only scripts., allow: [\"scripts/**\"] }, children: {} }\n  \"tools/\": { layout: open, imports: { message: Only tools., allow: [\"tools/**\"] }, children: {} }\n"
+      }
+     ],
+     "aliases": {},
+     "nodes": [
+      {
+       "id": "src",
+       "key": "src/",
+       "path": "src/",
+       "parent": null,
+       "depth": 0,
+       "folder": true,
+       "message": null,
+       "layout": "open",
+       "partial": false,
+       "position": {
+        "file": "architecture.yaml",
+        "line": 6,
+        "column": 3
+       },
+       "imports": {
+        "message": "Only src.",
+        "reset": false,
+        "unrestricted": false,
+        "allowances": [
+         {
+          "kind": "allow",
+          "entry": "src/**",
+          "expanded": "src/**",
+          "fragment": null,
+          "used": false
+         }
+        ],
+        "deny": []
+       },
+       "importedBy": null,
+       "members": [],
+       "surface": [],
+       "requires": [],
+       "children": [],
+       "rules": [
+        "src/imports",
+        "src/layout"
+       ],
+       "files": 2
+      },
+      {
+       "id": "scripts",
+       "key": "scripts/",
+       "path": "scripts/",
+       "parent": null,
+       "depth": 0,
+       "folder": true,
+       "message": null,
+       "layout": "open",
+       "partial": false,
+       "position": {
+        "file": "architecture.yaml",
+        "line": 7,
+        "column": 3
+       },
+       "imports": {
+        "message": "Only scripts.",
+        "reset": false,
+        "unrestricted": false,
+        "allowances": [
+         {
+          "kind": "allow",
+          "entry": "scripts/**",
+          "expanded": "scripts/**",
+          "fragment": null,
+          "used": false
+         }
+        ],
+        "deny": []
+       },
+       "importedBy": null,
+       "members": [],
+       "surface": [],
+       "requires": [],
+       "children": [],
+       "rules": [
+        "scripts/imports",
+        "scripts/layout"
+       ],
+       "files": 1
+      },
+      {
+       "id": "tools",
+       "key": "tools/",
+       "path": "tools/",
+       "parent": null,
+       "depth": 0,
+       "folder": true,
+       "message": null,
+       "layout": "open",
+       "partial": false,
+       "position": {
+        "file": "architecture.yaml",
+        "line": 8,
+        "column": 3
+       },
+       "imports": {
+        "message": "Only tools.",
+        "reset": false,
+        "unrestricted": false,
+        "allowances": [
+         {
+          "kind": "allow",
+          "entry": "tools/**",
+          "expanded": "tools/**",
+          "fragment": null,
+          "used": false
+         }
+        ],
+        "deny": []
+       },
+       "importedBy": null,
+       "members": [],
+       "surface": [],
+       "requires": [],
+       "children": [],
+       "rules": [
+        "tools/imports",
+        "tools/layout"
+       ],
+       "files": 1
+      }
+     ],
+     "rules": []
+    },
+    "files": [
+     {
+      "path": "scripts/lib.rs",
+      "name": "lib.rs",
+      "folder": "scripts",
+      "walked": true,
+      "node": "scripts",
+      "chain": [
+       "scripts"
+      ],
+      "importRules": [
+       "scripts/imports"
+      ],
+      "requires": [],
+      "externals": [],
+      "builtins": [],
+      "violations": 0
+     },
+     {
+      "path": "src/a.ts",
+      "name": "a.ts",
+      "folder": "src",
+      "walked": true,
+      "node": "src",
+      "chain": [
+       "src"
+      ],
+      "importRules": [
+       "src/imports"
+      ],
+      "requires": [],
+      "externals": [],
+      "builtins": [],
+      "violations": 0
+     },
+     {
+      "path": "src/native.rs",
+      "name": "native.rs",
+      "folder": "src",
+      "walked": true,
+      "node": "src",
+      "chain": [
+       "src"
+      ],
+      "importRules": [
+       "src/imports"
+      ],
+      "requires": [],
+      "externals": [],
+      "builtins": [],
+      "violations": 0
+     },
+     {
+      "path": "tools/t.ts",
+      "name": "t.ts",
+      "folder": "tools",
+      "walked": true,
+      "node": "tools",
+      "chain": [
+       "tools"
+      ],
+      "importRules": [
+       "tools/imports"
+      ],
+      "requires": [],
+      "externals": [],
+      "builtins": [],
+      "violations": 0
+     }
+    ],
+    "folders": [
+     {
+      "path": "scripts",
+      "name": "scripts",
+      "parent": null,
+      "depth": 0,
+      "node": "scripts",
+      "declares": [
+       "scripts"
+      ]
+     },
+     {
+      "path": "src",
+      "name": "src",
+      "parent": null,
+      "depth": 0,
+      "node": "src",
+      "declares": [
+       "src"
+      ]
+     },
+     {
+      "path": "tools",
+      "name": "tools",
+      "parent": null,
+      "depth": 0,
+      "node": "tools",
+      "declares": [
+       "tools"
+      ]
+     }
+    ],
+    "edges": [],
+    "violations": [],
+    "unresolved": [],
+    "unparsed": [],
+    "unread": [
+     {
+      "folder": "src",
+      "node": "src/",
+      "rules": [
+       "src/imports"
+      ],
+      "language": "typescript",
+      "files": [
+       "src/native.rs"
+      ]
+     },
+     {
+      "folder": "tools",
+      "node": "tools/",
+      "rules": [
+       "tools/imports"
+      ],
+      "files": [
+       "tools/t.ts"
+      ]
+     }
+    ],
     "cycles": 0
    },
    "campaigns": {

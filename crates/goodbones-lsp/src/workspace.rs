@@ -28,7 +28,8 @@ use goodbones_campaigns::presentation::campaign_explanation::render_campaign_exp
 use goodbones_cargo::{CargoExtension, cargo_of, evaluate_manifests_use_case};
 use goodbones_core::infrastructure::walk::list_workspace_projects;
 use goodbones_core::infrastructure::{
-    FileSystemLive, is_never_walked, list_readable_source_files, walks_source_file,
+    FileSystemLive, is_never_walked, list_readable_source_files, list_readable_unreached_files,
+    walks_source_file, walks_unreached_file,
 };
 use goodbones_core::kernel::errors::LoadError;
 use goodbones_core::kernel::facts::{Binding, BindingKind, SourceFacts};
@@ -253,6 +254,9 @@ pub(crate) struct Workspace<'a> {
     /// The files a campaign may see: the walk's, and those of an extension only a campaign's
     /// scope names.
     seen: Vec<String>,
+    /// The files under the roots of the packs the policy does not reach, where a node states a rule
+    /// that one could be under.
+    unreached: Vec<String>,
     /// What the last walk could not read.
     walk_errors: Vec<WalkError>,
     /// The name, less what follows its first dot, every import in the tree ends in.
@@ -306,6 +310,7 @@ impl<'a> Workspace<'a> {
             rust_moved: false,
             files: Vec::new(),
             seen: Vec::new(),
+            unreached: Vec::new(),
             walk_errors: Vec::new(),
             mentioned: HashSet::new(),
             beyond: HashSet::new(),
@@ -381,6 +386,9 @@ impl<'a> Workspace<'a> {
             return false;
         }
         let absolute = self.absolute(relative);
+        if self.is_unreached(relative) {
+            return true;
+        }
         if self
             .walk_errors
             .iter()
@@ -795,7 +803,11 @@ impl<'a> Workspace<'a> {
                     .and_then(|(_, value)| campaigns_of(value.as_ref()))
                     .filter(|family| !family.campaign_rules.is_empty())
                     .map(|family| Split::of(family, self.composition.campaigns.runs_commands));
-                self.walk(&policy.languages, campaigns.as_ref());
+                self.walk(
+                    &policy.languages,
+                    policy.walked_for_unread(),
+                    campaigns.as_ref(),
+                );
                 // `check` fails on the first of these; the rest of the tree is evaluated here.
                 for error in &self.walk_errors {
                     let finding = Finding {
@@ -889,8 +901,19 @@ impl<'a> Workspace<'a> {
 
     /// The source files under the roots, of the languages the policy's scopes reach, as `check`
     /// walks them, less what cannot be read; and those a campaign's scope widens the walk to.
-    fn walk(&mut self, languages: &[&dyn Language], campaigns: Option<&Split>) {
+    /// The files of the packs in `unreached` are kept beside them.
+    fn walk(
+        &mut self,
+        languages: &[&dyn Language],
+        unreached: &[&dyn Language],
+        campaigns: Option<&Split>,
+    ) {
         let root = Path::new(&self.repo_root);
+        self.unreached = if unreached.is_empty() {
+            Vec::new()
+        } else {
+            list_readable_unreached_files(root, &self.settings.roots, unreached).files
+        };
         let walked = list_readable_source_files(root, &self.settings.roots, languages, &[]);
         let widened: Vec<String> = campaigns
             .into_iter()
@@ -906,6 +929,22 @@ impl<'a> Workspace<'a> {
         self.walk_errors = walked.errors;
         let files: HashSet<&String> = self.seen.iter().collect();
         self.cache.retain(|file, _| files.contains(file));
+    }
+
+    /// Whether a file, or a folder that held some, is what a pack the policy does not reach would
+    /// read: it is named where a node states a rule over it.
+    fn is_unreached(&self, relative: &str) -> bool {
+        let languages = self
+            .policy()
+            .map_or(&[][..], LoadedPolicy::walked_for_unread);
+        self.unreached.iter().any(|one| is_or_holds(relative, one))
+            || (!languages.is_empty()
+                && walks_unreached_file(
+                    Path::new(&self.repo_root),
+                    &self.settings.roots,
+                    languages,
+                    relative,
+                ))
     }
 
     /// Whether the walk enters the folder a repo-relative file is in, or a root is below that one.
@@ -1293,6 +1332,10 @@ impl<'a> Workspace<'a> {
                 }
             }
         }
+        // One that is handed to a pack that cannot parse it is among them. `check` calls it
+        // unparsed, for the same reason, which has no diagnostic here.
+        evaluated.findings.unread =
+            policy.unread_among(evaluated.files.iter().chain(&self.unreached), &[]);
         let findings = &evaluated.findings;
         let baselines = BaselineRepositoryLive::new(file_system, &self.repo_root);
         let manifest = manifest_identity(
@@ -1408,6 +1451,9 @@ impl<'a> Workspace<'a> {
                             .find(&quoted)
                             .map_or_default(|at| baseline_lines.range(at, at + quoted.len()));
                         (file, Finding { range, ..finding })
+                    }
+                    Place::Rule(rule) => {
+                        self.manifest_finding(self.rule_site(&rule), config_path, finding)
                     }
                     Place::Manifest(keys) => {
                         let segments: Vec<Segment> =

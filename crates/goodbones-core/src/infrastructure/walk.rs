@@ -65,6 +65,8 @@ enum Taking {
 struct SourceFilter<'l> {
     languages: Vec<&'l dyn Language>,
     widened: &'l [String],
+    /// Whether git may leave out a file of any ending, and not only of one a tool may write.
+    any_ignored: bool,
 }
 
 impl<'l> SourceFilter<'l> {
@@ -72,6 +74,17 @@ impl<'l> SourceFilter<'l> {
         Self {
             languages: languages.to_vec(),
             widened,
+            any_ignored: false,
+        }
+    }
+
+    /// For packs a manifest does not reach. It says nothing of their language, so what git ignores
+    /// is taken for generated whatever its ending, and one checkout answers as another.
+    fn unreached(languages: &[&'l dyn Language]) -> Self {
+        Self {
+            languages: languages.to_vec(),
+            widened: &[],
+            any_ignored: true,
         }
     }
 
@@ -97,7 +110,7 @@ impl<'l> SourceFilter<'l> {
             Taking::Always
         } else if reading.peek().is_none() {
             Taking::Never
-        } else if reading.all(emitted) {
+        } else if self.any_ignored || reading.all(emitted) {
             Taking::UnlessIgnored
         } else {
             Taking::Always
@@ -123,8 +136,25 @@ pub fn list_source_files(
     languages: &[&dyn Language],
     widened: &[String],
 ) -> Result<Vec<String>, WalkError> {
+    list_taken(repo_root, roots, &SourceFilter::of(languages, widened))
+}
+
+/// The files of packs a manifest does not reach, as [`list_source_files`] lists sources, less all
+/// that a `.gitignore` names.
+pub fn list_unreached_files(
+    repo_root: &Path,
+    roots: &[String],
+    languages: &[&dyn Language],
+) -> Result<Vec<String>, WalkError> {
+    list_taken(repo_root, roots, &SourceFilter::unreached(languages))
+}
+
+fn list_taken(
+    repo_root: &Path,
+    roots: &[String],
+    filter: &SourceFilter<'_>,
+) -> Result<Vec<String>, WalkError> {
     let top = root_of(repo_root);
-    let filter = SourceFilter::of(languages, widened);
 
     let mut found = Vec::new();
     let mut pending: Vec<String> = Vec::new();
@@ -171,8 +201,20 @@ pub fn list_readable_source_files(
     languages: &[&dyn Language],
     widened: &[String],
 ) -> ReadableFiles {
+    list_readable(repo_root, roots, &SourceFilter::of(languages, widened))
+}
+
+/// [`list_unreached_files`] for a host that goes on past what it cannot read.
+pub fn list_readable_unreached_files(
+    repo_root: &Path,
+    roots: &[String],
+    languages: &[&dyn Language],
+) -> ReadableFiles {
+    list_readable(repo_root, roots, &SourceFilter::unreached(languages))
+}
+
+fn list_readable(repo_root: &Path, roots: &[String], filter: &SourceFilter<'_>) -> ReadableFiles {
     let top = root_of(repo_root);
-    let filter = SourceFilter::of(languages, widened);
 
     let mut out = ReadableFiles::default();
     // Each folder with the real paths of the folders it was reached through.
@@ -235,9 +277,27 @@ pub fn walks_source_file(
     widened: &[String],
     file: &str,
 ) -> bool {
+    walks_taken(
+        repo_root,
+        roots,
+        &SourceFilter::of(languages, widened),
+        file,
+    )
+}
+
+/// [`walks_source_file`], of the walk that is [`list_unreached_files`].
+pub fn walks_unreached_file(
+    repo_root: &Path,
+    roots: &[String],
+    languages: &[&dyn Language],
+    file: &str,
+) -> bool {
+    walks_taken(repo_root, roots, &SourceFilter::unreached(languages), file)
+}
+
+fn walks_taken(repo_root: &Path, roots: &[String], filter: &SourceFilter<'_>, file: &str) -> bool {
     let top = root_of(repo_root);
     let absolute = paths::resolve(&top, file);
-    let filter = SourceFilter::of(languages, widened);
     roots.iter().any(|root| {
         let root = paths::resolve(&top, root);
         if absolute == root {

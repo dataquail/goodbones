@@ -3,6 +3,7 @@
 //! once, with whatever languages the host hands in; this module never names one.
 
 use std::any::Any;
+use std::collections::{BTreeMap, BTreeSet};
 
 use crate::kernel::errors::{ConfigInvalid, ImportUnresolved, LoadError};
 use crate::kernel::facts::{BindingKind, DeclarationKind};
@@ -12,7 +13,7 @@ use crate::kernel::paths::extname;
 use crate::kernel::value::{Value, js_number, json_quote};
 use crate::modules::manifest::domain::expand::Substitution;
 use crate::modules::manifest::domain::lower::{
-    PlacedNode, ProbeLanguage, lower_manifest, place_claimed_nodes,
+    PlacedNode, ProbeLanguage, lower_manifest, nodes_as_written, place_claimed_nodes,
 };
 use crate::modules::manifest::domain::manifest::{
     ClaimedNode, DecodeOptions, Describe, Manifest, ManifestExtension, ResolveScopeSpec,
@@ -21,6 +22,7 @@ use crate::modules::manifest::domain::manifest::{
 use crate::modules::manifest::domain::rules::{Adoption, LoweredRules, PatternList};
 use crate::modules::policy::domain::check::ReportPolicy;
 use crate::modules::policy::domain::coverage::CoverageInputs;
+use crate::modules::policy::domain::evaluate::file::PerFileRules;
 use crate::modules::policy::domain::exports::{
     CompiledExportRule, compile_export_rules, export_rules_failing_their_probe,
 };
@@ -39,6 +41,9 @@ use crate::modules::policy::domain::structure::{
 };
 use crate::modules::policy::domain::surface::{
     CompiledSurfaceRule, compile_surface_rules, surface_rules_failing_their_probe,
+};
+use crate::modules::policy::domain::unread::{
+    StatingNode, UnreadFolder, settle, states_a_rule, unread_folders_of, why_unread,
 };
 use crate::ports::{
     Extraction, FactExtractor, FileSystem, Language, ModuleReader, ModuleResolver, ResolveScope,
@@ -115,6 +120,41 @@ pub fn reached_languages<'a>(
         .copied()
         .filter(|language| scopes.iter().any(|scope| scope.language == language.id()))
         .collect()
+}
+
+/// The loaded packs that are not among those a manifest reaches.
+fn others_than<'a>(
+    reached: &[&'a dyn Language],
+    languages: &[&'a dyn Language],
+) -> Vec<&'a dyn Language> {
+    let is_other = |one: &&dyn Language| reached.iter().all(|known| known.id() != one.id());
+    languages.iter().copied().filter(is_other).collect()
+}
+
+/// Each node by the name its rules go by, less a name that two of them have.
+fn stating_nodes_of(config: &Manifest) -> BTreeMap<String, StatingNode> {
+    let placed = nodes_as_written(config).unwrap_or_default();
+    let mut nodes = BTreeMap::new();
+    let mut shared = BTreeSet::new();
+    for (name, written, folder) in placed {
+        if nodes
+            .insert(name.clone(), StatingNode { written, folder })
+            .is_some()
+        {
+            shared.insert(name);
+        }
+    }
+    nodes.retain(|name, _| !shared.contains(name));
+    nodes
+}
+
+/// Who reads a file.
+pub enum Reading<'a> {
+    By(&'a dyn Language),
+    /// No scope covers it.
+    Uncovered,
+    /// The scope that covers it names a pack that reads no file of its ending.
+    HandedTo(&'a dyn Language),
 }
 
 /// A file is parsed by the language whose scope covers it; a file no scope covers reads as
@@ -378,6 +418,8 @@ pub struct LoadedPolicy<'a> {
     pub now: f64,
     /// The languages the manifest reaches ([`reached_languages`]): what the host walks.
     pub languages: Vec<&'a dyn Language>,
+    /// The host's other packs, which read nothing here: a file of theirs is unread wherever it is.
+    pub unreached: Vec<&'a dyn Language>,
     pub routes: Vec<Route<'a>>,
     pub resolver: RoutingResolver,
     pub ignore_unresolved: Vec<JsRegex>,
@@ -396,6 +438,87 @@ impl<'a> LoadedPolicy<'a> {
     /// it.
     pub fn reads(&self, file: &str) -> bool {
         route_for(&self.routes, file).is_some()
+    }
+
+    /// The rules of the families that judge one file at a time.
+    pub fn per_file_rules(&self) -> PerFileRules<'_> {
+        PerFileRules {
+            imports: &self.import_rules,
+            exports: &self.export_rules,
+            members: &self.member_rules,
+            surface: &self.surface_rules,
+            structure: &self.structure,
+        }
+    }
+
+    /// Who is to read a source file, by the first scope that covers it.
+    pub fn reading_of(&self, file: &str) -> Reading<'a> {
+        match route_for(&self.routes, file).map(|route| route.language) {
+            None => Reading::Uncovered,
+            Some(language) if language.extensions().contains(&extname(file)) => {
+                Reading::By(language)
+            }
+            Some(language) => Reading::HandedTo(language),
+        }
+    }
+
+    /// Whether some pack of the host reads files of this one's ending.
+    pub fn is_source(&self, file: &str) -> bool {
+        let extension = extname(file);
+        let mut packs = self.languages.iter().chain(&self.unreached);
+        packs.any(|one| one.extensions().contains(&extension))
+    }
+
+    /// The packs whose files a host walks for [`LoadedPolicy::unread_among`] alone: those the
+    /// manifest does not reach, or none where no node states a rule that a file could be under.
+    pub fn walked_for_unread(&self) -> &[&'a dyn Language] {
+        if states_a_rule(self.per_file_rules()) {
+            &self.unreached
+        } else {
+            &[]
+        }
+    }
+
+    /// The source files that a node's own `imports`, `members` or `surface` selects and no pack
+    /// reads (ADR 7), by folder and node. One that `unparsed` names is left to it.
+    pub fn unread_among<'f>(
+        &self,
+        files: impl IntoIterator<Item = &'f String>,
+        unparsed: &[String],
+    ) -> Vec<UnreadFolder> {
+        let unread = files.into_iter().filter_map(|file| {
+            if !self.is_source(file) || unparsed.contains(file) {
+                return None;
+            }
+            match self.reading_of(file) {
+                Reading::By(_) => None,
+                Reading::Uncovered => Some((file.as_str(), None)),
+                Reading::HandedTo(language) => Some((file.as_str(), Some(language.id()))),
+            }
+        });
+        let rules = self.per_file_rules();
+        let mut found = unread_folders_of(rules, unread);
+        if !found.is_empty() {
+            let packs = &self.languages;
+            settle(&mut found, &stating_nodes_of(&self.config), |ending| {
+                packs
+                    .iter()
+                    .any(|one| one.extensions().iter().any(|known| known == ending))
+            });
+        }
+        found
+    }
+
+    /// Why no pack reads a source file, or `None` where one does.
+    pub fn why_unread(&self, file: &str) -> Option<String> {
+        if !self.is_source(file) {
+            return None;
+        }
+        match self.reading_of(file) {
+            Reading::By(_) => None,
+            Reading::Uncovered => Some(why_unread(None)),
+            Reading::HandedTo(language) => Some(why_unread(Some(language.id()))),
+        }
     }
 
     /// The walked files of a loaded language's extensions (`collectFindings`'s `known` filter): a
@@ -901,21 +1024,21 @@ pub fn load_policy<'a>(input: &LoadPolicyInput<'_, 'a>) -> Result<LoadedPolicy<'
     let resolver = resolver_of(config_path, input.repo_root, &routes)?;
     let ignore_unresolved = ignore_unresolved_of(&config)?;
 
-    let adoption = rules.adoption.clone();
     Ok(LoadedPolicy {
         repo_root: input.repo_root.to_owned(),
         config,
         import_rules,
         unrestricted: unrestricted_of(&rules)?,
+        adoption: rules.adoption.clone(),
         lowered: rules,
         export_rules,
         member_rules,
         surface_rules,
         graph,
-        adoption,
         structure,
         extensions: loaded_extensions,
         now: input.now,
+        unreached: others_than(&languages, input.languages),
         languages,
         routes,
         resolver,

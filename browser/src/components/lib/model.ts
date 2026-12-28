@@ -173,7 +173,18 @@ export type Atlas = {
   }>;
   // The files goodbones could not parse: nothing they import or declare is here.
   readonly unparsed: ReadonlyArray<string>;
+  // The files a node states a rule over and no pack reads, by folder and node.
+  readonly unread: ReadonlyArray<AtlasUnread>;
   readonly cycles: number;
+};
+
+export type AtlasUnread = {
+  readonly folder: string;
+  readonly node: string;
+  readonly rules: ReadonlyArray<string>;
+  // The pack a scope hands the files to. Absent where no scope covers them.
+  readonly language?: string;
+  readonly files: ReadonlyArray<string>;
 };
 
 // `campaigns.json`: every campaign the manifest declares.

@@ -48,7 +48,7 @@
       "type": "number"
     },
     "ok": {
-      "description": "What `check` would exit with: true when no reportable violation, unresolved import, unparsed file, stale baseline entry or coverage shortfall exists.",
+      "description": "What `check` would exit with: true when no reportable violation, unresolved import, unparsed file, unread file under a rule, stale baseline entry or coverage shortfall exists.",
       "type": "boolean"
     },
     "coverage": {
@@ -437,8 +437,51 @@
         "type": "string"
       }
     },
+    "unread": {
+      "description": "Files that a node's own `imports`, `members` or `surface` selects and no pack reads, by folder and node. Those rules judged nothing there. Some are of an ending the manifest reaches no pack for, and are not counted in `files`. Absent when there are none.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "folder": {
+            "description": "The folder that holds the files, repo-relative. `.` is the root.",
+            "type": "string"
+          },
+          "node": {
+            "description": "The node that states the rules, by the keys that lead to it as the manifest writes them.",
+            "type": "string"
+          },
+          "rules": {
+            "description": "Its rules that select one of the files.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "language": {
+            "description": "The pack a scope hands the files to, which reads none of their ending. Absent where no scope covers them.",
+            "type": "string"
+          },
+          "files": {
+            "description": "The files, sorted.",
+            "type": "array",
+            "items": {
+              "description": "Repo-relative, with forward slashes.",
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "folder",
+          "node",
+          "rules",
+          "files"
+        ],
+        "additionalProperties": false
+      }
+    },
     "stale": {
-      "description": "Baseline entries the code no longer produces. Empty while a file is unparsed: an entry about code that was not read is not fixed.",
+      "description": "Baseline entries the code no longer produces. Empty while a file is unparsed or unread: an entry about code that was not read is not fixed.",
       "type": "array",
       "items": {
         "type": "string"

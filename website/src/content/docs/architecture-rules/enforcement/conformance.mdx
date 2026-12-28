@@ -73,7 +73,8 @@ walked files under the manifest's `limits.outside`; `coverage` and `residue` lea
 
 Where goodbones [could not parse](/goodbones/architecture-rules/enforcement/cli/#files-that-do-not-parse)
 some files, the document has an `unparsed` list of them, and so has each campaign they hold. The
-measures are then taken without what is in those files.
+measures are then taken without what is in those files. An `unread` list has the files that
+[a node states a rule over and no pack reads](/goodbones/architecture-rules/enforcement/cli/#files-no-pack-reads).
 
 ```json
 {

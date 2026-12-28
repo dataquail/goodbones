@@ -23,6 +23,10 @@ goodbones infer --write    # save it as architecture.yaml
   (`src/platform/**`), builtins by name (`node:fs`), packages under `external`.
 - **`unrestricted: true` on every node**, marking it as not yet reviewed. Its allowlist is still
   enforced. `limits.unrestricted` caps how many remain, so lower it as you review.
+  Where [no pack reads](/goodbones/architecture-rules/enforcement/cli/#files-no-pack-reads) some of a
+  node's files, a key beneath it takes them out, such as `"*.rs|**/*.rs"`, or the files by name where a
+  scope reads others of that ending. Where it can write neither, it leaves the allowlist out and names the
+  node.
 - **`limits.coverage`** set to what the manifest covers today.
 - **A no-cycles `graph` rule**, only if the repository has no import cycle today.
 

@@ -13,6 +13,12 @@ pub(crate) trait Workspace {
         languages: &[&dyn Language],
         roots: &[String],
     ) -> Result<Vec<String>, WalkError>;
+    /// The files of packs a policy does not reach, less all that git ignores, sorted.
+    fn unreached_files(
+        &self,
+        languages: &[&dyn Language],
+        roots: &[String],
+    ) -> Result<Vec<String>, WalkError>;
     /// [`Workspace::source_files`], widened by the extensions a campaign's scope names.
     fn widened_files(
         &self,

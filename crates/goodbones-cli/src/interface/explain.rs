@@ -52,15 +52,20 @@ fn campaign_lines(campaigns: &[CampaignHere<'_>]) -> Vec<String> {
 }
 
 pub(crate) fn render(explanation: &Explanation, campaigns: &[CampaignHere<'_>]) -> String {
-    let mut out = vec![
-        explanation.file.clone(),
+    let mut out = vec![explanation.file.clone()];
+    if let Some(why) = &explanation.unread {
+        out.push(format!(
+            "  no pack reads it: {why}, so no rule about what it says is asked"
+        ));
+    }
+    out.extend([
         String::new(),
         if explanation.allowlists.is_empty() {
             "  may import: anything (no tier above this file states an allowlist)".to_owned()
         } else {
             "  may import:".to_owned()
         },
-    ];
+    ]);
     for rule in &explanation.allowlists {
         out.push(format!("    — {}", rule.name));
         out.extend(

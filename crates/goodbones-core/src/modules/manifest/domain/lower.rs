@@ -805,6 +805,21 @@ pub fn place_tree(manifest: &Manifest) -> Result<Vec<TreeNode<'_>>, Thrown> {
     Ok(out)
 }
 
+/// Every node: the name its rules go by, the keys that lead to it as written, and whether it is a
+/// folder.
+pub fn nodes_as_written(manifest: &Manifest) -> Result<Vec<(String, String, bool)>, Thrown> {
+    let mut out: Vec<(String, String, bool)> = Vec::new();
+    for one in place_tree(manifest)? {
+        let above = one.parent.and_then(|index| out.get(index));
+        let written = above.map_or_else(
+            || one.key.to_owned(),
+            |(_, above, _)| format!("{}/{}", strip_slash(above), one.key),
+        );
+        out.push((one.name, written, one.folder));
+    }
+    Ok(out)
+}
+
 /// Each folder that has a layout, by the keys that lead to it as written, with the pattern of its
 /// path.
 fn folders_as_written(manifest: &Manifest) -> Result<Vec<(String, JsRegex)>, Thrown> {
@@ -1833,6 +1848,7 @@ impl Lowering<'_> {
             step_aside.extend(narrower_siblings);
             self.rules.imports.push(ImportRule {
                 name: format!("{name}/imports"),
+                node: Some(name.to_owned()),
                 message: frame.imports_message.clone(),
                 probe: ImportProbe {
                     from: scope_probe.clone(),
@@ -1851,6 +1867,7 @@ impl Lowering<'_> {
         for (index, denial) in own_denials.into_iter().enumerate() {
             self.rules.imports.push(ImportRule {
                 name: format!("{name}/deny-{index}"),
+                node: Some(name.to_owned()),
                 message: denial.message,
                 probe: ImportProbe {
                     from: scope_probe.clone(),
@@ -1908,6 +1925,7 @@ impl Lowering<'_> {
                 .collect::<Result<Vec<_>, _>>()?;
             self.rules.imports.push(ImportRule {
                 name: format!("{name}/imported-by"),
+                node: None,
                 message: imported_by.message.clone(),
                 probe: ImportProbe {
                     from: self.probe_outside("outsider", &own_folder),
@@ -1969,6 +1987,7 @@ impl Lowering<'_> {
             };
             let rule = MemberRule {
                 name: format!("{name}/members-{index}"),
+                node: Some(name.to_owned()),
                 message: spec.message.clone(),
                 probe,
                 from: PatternList::One(scope.clone()),
@@ -2086,6 +2105,7 @@ impl Lowering<'_> {
             };
             let rule = SurfaceRule {
                 name: rule_name,
+                node: Some(name.to_owned()),
                 message: spec.message.clone(),
                 probe,
                 from: PatternList::One(scope.clone()),
@@ -2250,6 +2270,7 @@ pub fn lower_manifest(
         let from = lowering.probe_outside("anywhere", "packages/zzprobe");
         lowering.rules.imports.push(ImportRule {
             name: format!("repo/deny-{index}"),
+            node: None,
             message: denial.message,
             probe: ImportProbe {
                 from,

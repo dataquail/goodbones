@@ -132,6 +132,8 @@ Conventions the lints do not explain by themselves (`Cargo.toml` and `clippy.tom
 
 ## Docs, commits and releases
 
+- **A pull request into `main` skips the CI jobs its files cannot affect,** by `scripts/ci/affected.sh`. A job that
+  begins to read `docs/`, `website/` or `e2e/` is added there.
 - **Conventional commits**, enforced by commitlint: no sentence-case subject. Prettier: double quotes,
   `printWidth` 100.
 - **Run a command before the docs show it**, and link a known limit to its issue. The site's build

@@ -11,6 +11,38 @@ permissions:
   contents: read
 
 jobs:
+  # What a pull request into main can affect, by its files (scripts/ci/affected.sh). A job that is
+  # skipped by its `if` counts as passed for the ruleset of main; a workflow that `paths` skips would
+  # leave its required checks pending, so there is no such filter here.
+  #
+  # Everything runs on a push to main, and for a pull request onto another branch: that one can be
+  # retargeted to main with no new run. Every `if` asks for `!= 'false'` after `!cancelled()`, so the
+  # jobs also run when this one fails.
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      page: ${{ steps.affected.outputs.page }}
+      check: ${{ steps.affected.outputs.check }}
+      rust: ${{ steps.affected.outputs.rust }}
+      e2e: ${{ steps.affected.outputs.e2e }}
+    steps:
+      # The merge of the pull request into its base, whose first parent is that base.
+      - uses: actions/checkout@v6
+        if: github.event_name == 'pull_request' && github.base_ref == 'main'
+        with:
+          fetch-depth: 2
+
+      # A moved file is listed at both its places. Nothing is put out before the whole list is read.
+      - name: Find the jobs that the changed files affect
+        id: affected
+        if: github.event_name == 'pull_request' && github.base_ref == 'main'
+        run: |
+          git rev-parse --verify --quiet HEAD^2
+          files=$(git diff --name-only --no-renames HEAD^1 HEAD)
+          echo "$files"
+          jobs=$(scripts/ci/affected.sh <<<"$files")
+          echo "$jobs" | tee -a "$GITHUB_OUTPUT"
+
   commitlint:
     runs-on: ubuntu-22.04
     steps:
@@ -42,6 +74,8 @@ jobs:
         run: npx --prefix /tmp/commitlint commitlint --from ${{ github.event.pull_request.base.sha }} --to ${{ github.event.pull_request.head.sha }} --verbose
 
   lint:
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.page != 'false' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
@@ -61,6 +95,8 @@ jobs:
         run: pnpm run lint
 
   test:
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.page != 'false' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
@@ -80,6 +116,8 @@ jobs:
         run: pnpm run test
 
   check:
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.check != 'false' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
@@ -102,6 +140,8 @@ jobs:
   # same `check:rust` script precommit runs. rustup on the runner installs the toolchain
   # `rust-toolchain.toml` pins, with rustfmt and clippy.
   rust:
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.rust != 'false' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
@@ -144,6 +184,8 @@ jobs:
   # The bin with the browser's page inside it. The `rust` job builds without it, and
   # installs packages only for the policy to read; this one builds the page first.
   rust-page:
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.rust != 'false' }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -179,6 +221,8 @@ jobs:
   # The end-to-end suite: generated repositories run through the release build of the Rust bin.
   # Its cache is its own, since no other job builds the release profile.
   e2e:
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.e2e != 'false' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
@@ -206,6 +250,8 @@ jobs:
   # this repository changing, so this job is apart from `rust` and nothing needs it: a new
   # advisory shows here, red, and blocks no merge and no release.
   rust-advisories:
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.rust != 'false' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6

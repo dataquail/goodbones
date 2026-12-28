@@ -1,0 +1,6 @@
+{
+  "files": [
+    "architecture.yaml"
+  ],
+  "error": "architecture.yaml: members rule \"src/members-0\" states `declares`, which is about the declaration that holds a name, and its subject is `keywords`: none is held by one, so it would report nothing. Leave `declares` out."
+}

@@ -223,6 +223,20 @@ fn vacancy() -> Schema {
             ),
         ),
         optional(
+            "members",
+            described(
+                "The place of an entry of `members`, `<node>/members-<index>`, where that is what is about no file: its `files` select none that its `except` leaves in.",
+                Schema::String,
+            ),
+        ),
+        optional(
+            "surface",
+            described(
+                "The place of an entry of `surface`, `<node>/surface-<index>`, where that is what is about no file: its `files` select none that its `except` leaves in.",
+                Schema::String,
+            ),
+        ),
+        optional(
             "graph",
             described(
                 "The rule of `graph`, where that is what selects no file: `node` is then its key.",
@@ -936,7 +950,7 @@ mod tests {
         SnapshotConcentration, SnapshotMeasure, SnapshotObjective, SnapshotPhase, SnapshotPlan,
         SnapshotRemainder, SnapshotSector, SnapshotSlack, SnapshotVacancy, manifest_identity,
     };
-    use crate::modules::policy::domain::unread::UnreadFolder;
+    use crate::modules::policy::domain::unread::{Stated, UnreadFolder};
 
     fn some<T>(filled: bool, value: T) -> Option<T> {
         filled.then_some(value)
@@ -1050,6 +1064,8 @@ mod tests {
                 node: text(),
                 allowances: 1,
                 requires: some(filled, text()),
+                members: some(filled, text()),
+                surface: some(filled, text()),
                 graph: some(filled, text()),
             }],
             violations: vec![ReportedViolation {
@@ -1079,8 +1095,9 @@ mod tests {
                     rules: vec![text()],
                     language: some(filled, text()),
                     files: vec![text()],
-                    allowlist_alone: true,
+                    stated: Stated::default(),
                     exempt: Vec::new(),
+                    excepted: Vec::new(),
                 },
             )
             .into_iter()

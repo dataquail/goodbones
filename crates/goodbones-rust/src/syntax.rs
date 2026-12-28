@@ -3,31 +3,114 @@
 
 use std::borrow::Cow;
 
-use proc_macro2::TokenStream;
+use proc_macro2::{TokenStream, TokenTree};
 use syn::ext::IdentExt;
 use syn::parse::{Parse, ParseStream};
 use syn::punctuated::Punctuated;
-use syn::{AttrStyle, Attribute, Expr, Ident, Item, Lit, Meta, Token};
+use syn::{AttrStyle, Attribute, Expr, Ident, Item, Lit, LitBool, Meta, Token};
 
 /// The name an identifier stands for: `r#type` is the name `type`.
 pub(crate) fn name_of(ident: &Ident) -> String {
     ident.unraw().to_string()
 }
 
+/// What a `cfg` asks: `true` and `false` are predicates beside the paths and the lists.
+pub(crate) enum Predicate {
+    Literal(bool),
+    Meta(Box<Meta>),
+}
+
+impl Parse for Predicate {
+    fn parse(input: ParseStream<'_>) -> syn::Result<Self> {
+        if input.peek(LitBool) {
+            Ok(Self::Literal(input.parse::<LitBool>()?.value))
+        } else {
+            Ok(Self::Meta(Box::new(input.parse()?)))
+        }
+    }
+}
+
+/// The arguments of a list, by the commas between them: one that cannot be read hides no other.
+pub(crate) fn arguments(tokens: &TokenStream) -> Vec<TokenStream> {
+    let mut out: Vec<Vec<TokenTree>> = vec![Vec::new()];
+    for token in tokens.clone() {
+        let is_comma = matches!(&token, TokenTree::Punct(one) if one.as_char() == ',');
+        if is_comma {
+            out.push(Vec::new());
+        } else if let Some(last) = out.last_mut() {
+            last.push(token);
+        }
+    }
+    out.into_iter()
+        .filter(|one| !one.is_empty())
+        .map(|one| one.into_iter().collect())
+        .collect()
+}
+
+/// Whether what a `cfg_attr` asks holds nowhere, by a `false` written in it: such a one applies nothing.
+pub(crate) fn never_holds(predicate: &TokenStream) -> bool {
+    syn::parse2(predicate.clone()).is_ok_and(|one| is_always(&one, false))
+}
+
+/// Whether a predicate is `value` whatever the configuration, by the literals in it. An `any()` and an
+/// `all()` of nothing are left alone.
+fn is_always(predicate: &Predicate, value: bool) -> bool {
+    let list = match predicate {
+        Predicate::Literal(literal) => return *literal == value,
+        Predicate::Meta(meta) => match meta.as_ref() {
+            Meta::List(list) => list,
+            Meta::Path(_) | Meta::NameValue(_) => return false,
+        },
+    };
+    let Ok(inner) = list.parse_args_with(Punctuated::<Predicate, Token![,]>::parse_terminated)
+    else {
+        return false;
+    };
+    let one_is = |value: bool| inner.iter().any(|one| is_always(one, value));
+    let all_are = |value: bool| !inner.is_empty() && inner.iter().all(|one| is_always(one, value));
+    if list.path.is_ident("not") {
+        all_are(!value)
+    } else if list.path.is_ident("all") {
+        if value { all_are(true) } else { one_is(false) }
+    } else if list.path.is_ident("any") {
+        if value { one_is(true) } else { all_are(false) }
+    } else {
+        false
+    }
+}
+
+/// Whether what a `cfg_attr` asks holds only when `test` does.
+pub(crate) fn needs_test(predicate: &TokenStream) -> bool {
+    match syn::parse2(predicate.clone()) {
+        Ok(Predicate::Meta(meta)) => test_only(&meta),
+        Ok(Predicate::Literal(_)) | Err(_) => false,
+    }
+}
+
 /// Whether a `cfg` predicate holds only when `test` does: `test`, an `all(…)` holding such a
 /// predicate, or an `any(…)` of nothing else. `not(test)` is not.
-fn test_only(meta: &Meta) -> bool {
+pub(crate) fn test_only(meta: &Meta) -> bool {
     match meta {
         Meta::Path(path) => path.is_ident("test"),
         Meta::List(list) => {
-            let Ok(inner) = list.parse_args_with(Punctuated::<Meta, Token![,]>::parse_terminated)
+            let Ok(inner) =
+                list.parse_args_with(Punctuated::<Predicate, Token![,]>::parse_terminated)
             else {
                 return false;
             };
+            // A `false` adds nothing to an `any`, and a `true` takes nothing from an `all`.
+            let asks_test = |one: &Predicate| match one {
+                Predicate::Literal(_) => false,
+                Predicate::Meta(meta) => test_only(meta),
+            };
             if list.path.is_ident("all") {
-                inner.iter().any(test_only)
+                inner.iter().any(asks_test)
             } else if list.path.is_ident("any") {
-                !inner.is_empty() && inner.iter().all(test_only)
+                let mut may_hold = inner
+                    .iter()
+                    .filter(|one| !matches!(one, Predicate::Literal(false)))
+                    .peekable();
+                may_hold.peek().is_some() && may_hold.all(asks_test)
             } else {
                 false
             }
@@ -60,8 +143,6 @@ pub(crate) struct Applied {
     pub metas: Vec<Meta>,
     /// A `cfg_attr(test, …)`: what it applies exists only under test, as a `#[cfg(test)]` item.
     pub test_only: bool,
-    /// A `cfg_attr` whose arguments do not parse.
-    pub unparsed: bool,
 }
 
 fn apply(meta: &Meta, out: &mut Applied) {
@@ -69,20 +150,24 @@ fn apply(meta: &Meta, out: &mut Applied) {
         out.metas.push(meta.clone());
         return;
     }
-    let arguments = meta
-        .require_list()
-        .and_then(|list| list.parse_args_with(Punctuated::<Meta, Token![,]>::parse_terminated));
-    let Ok(arguments) = arguments else {
-        out.unparsed = true;
+    // What does not parse is a limit, which the reader of attributes records.
+    let Ok(list) = meta.require_list() else {
         return;
     };
+    let arguments = arguments(&list.tokens);
     let mut arguments = arguments.iter();
-    if arguments.next().is_some_and(test_only) {
+    let asked = arguments.next();
+    if asked.is_some_and(never_holds) {
+        return;
+    }
+    if asked.is_some_and(needs_test) {
         out.test_only = true;
         return;
     }
     for one in arguments {
-        apply(one, out);
+        if let Ok(one) = syn::parse2::<Meta>(one.clone()) {
+            apply(&one, out);
+        }
     }
 }
 
@@ -260,6 +345,12 @@ mod tests {
         assert!(cfg_test("#[cfg(test)]"));
         assert!(cfg_test("#[cfg(all(test, feature = \"x\"))]"));
         assert!(cfg_test("#[cfg(any(test))]"));
+        assert!(cfg_test("#[cfg(all(test, true))]"));
+        assert!(cfg_test("#[cfg(any(test, false))]"));
+        assert!(!cfg_test("#[cfg(any(test, true))]"));
+        assert!(!cfg_test("#[cfg(any(false))]"));
+        assert!(!cfg_test("#[cfg(true)]"));
+        assert!(!cfg_test("#[cfg(false)]"));
         assert!(!cfg_test("#[cfg(not(test))]"));
         assert!(!cfg_test("#[cfg(any(test, unix))]"));
         assert!(!cfg_test("#[cfg(unix)]"));

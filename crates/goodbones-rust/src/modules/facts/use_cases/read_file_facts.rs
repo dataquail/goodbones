@@ -34,8 +34,10 @@ use crate::modules::workspace::domain::workspace_index::{
 };
 use crate::scope::{Scope, UseBinding, scope_of, use_leaves};
 use crate::syntax::{
-    applied, expr_attrs, has_path_attribute, is_cfg_test, is_macro_exported, item_attrs, name_of,
+    Verbatim, applied, expr_attrs, has_path_attribute, is_cfg_test, is_macro_exported, item_attrs,
+    name_of,
 };
+use crate::words::{Applies, MatchesBody, async_among, attributes_among, expansions, unsafe_among};
 
 /// A crate-absolute path: the crate it starts at and the segments after the crate root.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -128,8 +130,16 @@ struct Reader<'c, 'i> {
     after_bare_type: bool,
     /// What is visited is under a `#[cfg(test)]`: only its names are read, into `sites`.
     in_test: bool,
+    /// What is visited is in the arguments of a macro, whose `unsafe`s are read as tokens.
+    in_macro: bool,
     out: ReadFacts,
 }
+
+const UNREAD_ATTRIBUTE: &str =
+    "the arguments of this attribute do not parse, so the paths in them are not all read";
+
+const VERBATIM: &str =
+    "this syntax is newer than the parser, or unstable: the paths and the names in it are not read";
 
 /// What every item under `#[cfg(test)]` records.
 const TEST_ITEM: &str = "an item under `#[cfg(test)]` is read only by a rule with `tests: true`";
@@ -694,16 +704,8 @@ impl Reader<'_, '_> {
         let mut metas = Vec::new();
         for attr in attrs {
             let read = applied(attr);
-            let refused = if read.test_only {
-                Some("what `#[cfg_attr(test, …)]` applies is not read")
-            } else if read.unparsed {
-                Some(
-                    "the arguments of `#[cfg_attr(…)]` do not parse, so the paths in them are not read",
-                )
-            } else {
-                None
-            };
-            if let Some(reason) = refused {
+            if read.test_only {
+                let reason = "what `#[cfg_attr(test, …)]` applies is not read";
                 let position = self.position_of(syn::spanned::Spanned::span(attr.path()));
                 self.limit(reason.to_owned(), position);
             }
@@ -794,10 +796,97 @@ impl Reader<'_, '_> {
         self.site(site, span);
     }
 
-    /// A name in test code is kept apart, so that what counts `member_sites` counts as it did.
+    fn word(
+        &mut self,
+        subject: MemberSubject,
+        name: &str,
+        kind: Option<SiteKind>,
+        test: bool,
+        span: proc_macro2::Span,
+    ) {
+        let site = Site {
+            subject,
+            name: name.to_owned(),
+            in_: None,
+            declares: None,
+            kind,
+            test: self.in_test || test,
+        };
+        self.site(site, span);
+    }
+
+    /// A keyword of the syntax tree. In a macro's arguments none is read so: `unsafe` is read there as
+    /// tokens, whether or not they parse, and `async` is not.
+    fn keyword(&mut self, name: &str, kind: Option<SiteKind>, span: Option<proc_macro2::Span>) {
+        if let Some(span) = span
+            && !self.in_macro
+        {
+            self.word(MemberSubject::Keywords, name, kind, false, span);
+        }
+    }
+
+    /// Each `unsafe` among tokens that are no syntax tree.
+    fn unsafe_tokens(&mut self, tokens: &proc_macro2::TokenStream, kind: Option<SiteKind>) {
+        let mut found = Vec::new();
+        unsafe_among(tokens, &mut found);
+        for span in found {
+            self.keyword("unsafe", kind, Some(span));
+        }
+    }
+
+    /// An attribute as names and words: the paths in it are edges, which `visit_attribute` reads.
+    fn attribute(&mut self, attr: &Attribute) {
+        let kind = match attr.style {
+            syn::AttrStyle::Inner(_) => SiteKind::Inner,
+            syn::AttrStyle::Outer => SiteKind::Outer,
+        };
+        let applies = Applies::of(&attr.meta);
+        self.applied_names(&applies, kind);
+        if !self.in_macro {
+            for (span, test) in applies.unsafes {
+                let kind = Some(SiteKind::Attribute);
+                self.word(MemberSubject::Keywords, "unsafe", kind, test, span);
+            }
+        }
+        if applies.unread {
+            let position = self.position_of(syn::spanned::Spanned::span(attr.path()));
+            self.limit(UNREAD_ATTRIBUTE.to_owned(), position);
+        }
+    }
+
+    fn applied_names(&mut self, applies: &Applies, kind: SiteKind) {
+        for one in &applies.attributes {
+            let subject = MemberSubject::Attributes;
+            self.word(subject, &one.name, Some(kind), one.test, one.span);
+        }
+    }
+
+    /// Each attribute among tokens that are no syntax tree. Their `unsafe`s are among the tokens' own.
+    fn attribute_tokens(&mut self, tokens: &proc_macro2::TokenStream) {
+        let mut found = Vec::new();
+        attributes_among(tokens, &mut found);
+        for (kind, applies) in found {
+            self.applied_names(&applies, kind);
+        }
+    }
+
+    /// The keyword and the attributes of a `mod`.
+    fn module_words(&mut self, module: &syn::ItemMod) {
+        for attr in &module.attrs {
+            self.visit_attribute(attr);
+        }
+        self.keyword("unsafe", None, module.unsafety.map(|one| one.span));
+    }
+
+    /// A name in test code is kept apart, and so is a keyword or an attribute, so that what counts
+    /// `member_sites` counts as it did.
     fn site(&mut self, site: Site, span: proc_macro2::Span) {
         let position = self.position_of(span);
-        if site.test {
+        let is_a_word = match site.subject {
+            MemberSubject::Keywords | MemberSubject::Attributes => true,
+            MemberSubject::Members | MemberSubject::Calls => false,
+        };
+        if site.test || is_a_word {
             self.out.sites.push(ReadSite { site, position });
             return;
         }
@@ -928,6 +1017,7 @@ impl<'ast> Visit<'ast> for Reader<'_, '_> {
                 && module.content.is_none()
             {
                 self.module_edge(module);
+                self.within_test(|me| me.module_words(module));
                 return;
             }
             let position = self.position_of(syn::spanned::Spanned::span(item));
@@ -943,6 +1033,9 @@ impl<'ast> Visit<'ast> for Reader<'_, '_> {
     }
 
     fn visit_item_use(&mut self, item: &'ast syn::ItemUse) {
+        for attr in &item.attrs {
+            self.attribute(attr);
+        }
         if self.in_test {
             return;
         }
@@ -977,6 +1070,9 @@ impl<'ast> Visit<'ast> for Reader<'_, '_> {
     }
 
     fn visit_item_extern_crate(&mut self, item: &'ast syn::ItemExternCrate) {
+        for attr in &item.attrs {
+            self.attribute(attr);
+        }
         if self.in_test {
             return;
         }
@@ -1013,9 +1109,7 @@ impl<'ast> Visit<'ast> for Reader<'_, '_> {
     }
 
     fn visit_item_mod(&mut self, item: &'ast syn::ItemMod) {
-        for attr in &item.attrs {
-            self.visit_attribute(attr);
-        }
+        self.module_words(item);
         let Some((_, items)) = &item.content else {
             self.module_edge(item);
             return;
@@ -1034,6 +1128,13 @@ impl<'ast> Visit<'ast> for Reader<'_, '_> {
         // `macro_rules!` defines a macro; its body is a pattern, not code. What it expands to is
         // read at no call, so an import or a call written in it reaches no rule.
         if let Some(name) = &item.ident {
+            for attr in &item.attrs {
+                self.attribute(attr);
+            }
+            self.unsafe_tokens(&item.mac.tokens, Some(SiteKind::Macro));
+            for body in expansions(&item.mac.tokens) {
+                self.attribute_tokens(&body);
+            }
             let position = self.position_of(syn::spanned::Spanned::span(&item.mac.path));
             self.limit(
                 format!(
@@ -1185,6 +1286,8 @@ impl<'ast> Visit<'ast> for Reader<'_, '_> {
         reason = "syn's syntax tree is `#[non_exhaustive]`: only the kinds that carry a fact are named"
     )]
     fn visit_item_trait(&mut self, item: &'ast syn::ItemTrait) {
+        let unsafety = item.unsafety.map(|one| one.span);
+        self.keyword("unsafe", Some(SiteKind::Trait), unsafety);
         let owner = name_of(&item.ident);
         for inner in &item.items {
             let (ident, attrs, kind) = match inner {
@@ -1203,6 +1306,8 @@ impl<'ast> Visit<'ast> for Reader<'_, '_> {
         reason = "syn's syntax tree is `#[non_exhaustive]`: only the kinds that carry a fact are named"
     )]
     fn visit_item_impl(&mut self, item: &'ast syn::ItemImpl) {
+        let unsafety = item.unsafety.map(|one| one.span);
+        self.keyword("unsafe", Some(SiteKind::Impl), unsafety);
         let owner = match item.self_ty.as_ref() {
             Type::Path(path) => path
                 .path
@@ -1307,12 +1412,74 @@ impl<'ast> Visit<'ast> for Reader<'_, '_> {
         });
     }
 
+    fn visit_item_foreign_mod(&mut self, item: &'ast syn::ItemForeignMod) {
+        let unsafety = item.unsafety.map(|one| one.span);
+        self.keyword("unsafe", Some(SiteKind::Extern), unsafety);
+        visit::visit_item_foreign_mod(self, item);
+    }
+
+    fn visit_signature(&mut self, signature: &'ast syn::Signature) {
+        let kind = Some(SiteKind::Function);
+        self.keyword("async", kind, signature.asyncness.map(|one| one.span));
+        self.keyword("unsafe", kind, signature.unsafety.map(|one| one.span));
+        visit::visit_signature(self, signature);
+    }
+
+    fn visit_expr_unsafe(&mut self, expr: &'ast syn::ExprUnsafe) {
+        let span = Some(expr.unsafe_token.span);
+        self.keyword("unsafe", Some(SiteKind::Block), span);
+        visit::visit_expr_unsafe(self, expr);
+    }
+
+    fn visit_expr_async(&mut self, expr: &'ast syn::ExprAsync) {
+        let span = Some(expr.async_token.span);
+        self.keyword("async", Some(SiteKind::Block), span);
+        visit::visit_expr_async(self, expr);
+    }
+
+    fn visit_expr_closure(&mut self, expr: &'ast syn::ExprClosure) {
+        let span = expr.asyncness.map(|one| one.span);
+        self.keyword("async", Some(SiteKind::Closure), span);
+        visit::visit_expr_closure(self, expr);
+    }
+
+    fn visit_type_bare_fn(&mut self, of: &'ast syn::TypeBareFn) {
+        let span = of.unsafety.map(|one| one.span);
+        self.keyword("unsafe", Some(SiteKind::Type), span);
+        visit::visit_type_bare_fn(self, of);
+    }
+
+    /// Syntax that syn keeps as it is written, such as an `unsafe static` in an `extern` block.
+    fn visit_token_stream(&mut self, tokens: &'ast proc_macro2::TokenStream) {
+        let Some(first) = tokens.clone().into_iter().next() else {
+            return;
+        };
+        let attrs = syn::parse2::<Verbatim>(tokens.clone()).map_or_default(|one| one.attrs);
+        let position = self.position_of(first.span());
+        self.limit(VERBATIM.to_owned(), position);
+        let read = |me: &mut Self| {
+            me.unsafe_tokens(tokens, None);
+            me.attribute_tokens(tokens);
+            let mut found = Vec::new();
+            async_among(tokens, &mut found);
+            for (span, kind) in found {
+                me.keyword("async", kind, Some(span));
+            }
+        };
+        if is_cfg_test(&attrs) {
+            self.within_test(read);
+        } else {
+            read(self);
+        }
+    }
+
     // `pub(in crate::a)` names where a name is visible, not something it uses.
     fn visit_vis_restricted(&mut self, _restricted: &'ast syn::VisRestricted) {}
 
     /// An attribute's own path, and the paths a `derive` lists, through any `cfg_attr`. Other
     /// arguments are tokens the attribute reads, not paths.
     fn visit_attribute(&mut self, attr: &'ast Attribute) {
+        self.attribute(attr);
         for meta in &applied(attr).metas {
             self.read_path(meta.path());
             if meta.path().is_ident("derive") {
@@ -1361,6 +1528,7 @@ impl<'ast> Visit<'ast> for Reader<'_, '_> {
 
     fn visit_macro(&mut self, mac: &'ast syn::Macro) {
         self.read_path(&mac.path);
+        self.unsafe_tokens(&mac.tokens, Some(SiteKind::Macro));
         let names = segments_of(&mac.path);
         let Some(last) = mac.path.segments.last() else {
             return;
@@ -1368,12 +1536,11 @@ impl<'ast> Visit<'ast> for Reader<'_, '_> {
         let name = name_of(&last.ident);
         self.call(format!("{name}!"), SiteKind::Macro, last.ident.span());
         let position = self.position_of(last.ident.span());
-        let include = name == "include"
-            && (names.len() == 1
-                || names
-                    .first()
-                    .is_some_and(|first| first == "std" || first == "core"));
-        if include {
+        let is_of_std = names.len() == 1
+            || names
+                .first()
+                .is_some_and(|first| first == "std" || first == "core");
+        if name == "include" && is_of_std {
             match mac.parse_body::<LitStr>() {
                 Ok(_) if self.in_test => {
                     self.limit(format!("`{name}!` in test code is not followed"), position);
@@ -1388,21 +1555,33 @@ impl<'ast> Visit<'ast> for Reader<'_, '_> {
                     position,
                 ),
             }
+            self.attribute_tokens(&mac.tokens);
             return;
         }
-        match mac.parse_body_with(Punctuated::<Expr, Token![,]>::parse_terminated) {
-            Ok(exprs) => {
-                for expr in &exprs {
-                    self.visit_expr(expr);
-                }
+        let around = std::mem::replace(&mut self.in_macro, true);
+        if let Ok(exprs) = mac.parse_body_with(Punctuated::<Expr, Token![,]>::parse_terminated) {
+            for expr in &exprs {
+                self.visit_expr(expr);
             }
-            Err(_) => self.limit(
+        } else if let Some(body) = (name == "matches" && is_of_std)
+            .then(|| mac.parse_body::<MatchesBody>().ok())
+            .flatten()
+        {
+            self.visit_expr(&body.value);
+            self.visit_pat(&body.pattern);
+            if let Some(guard) = &body.guard {
+                self.visit_expr(guard);
+            }
+        } else {
+            self.attribute_tokens(&mac.tokens);
+            self.limit(
                 format!(
                     "the body of `{name}!` does not parse as comma-separated expressions, so the paths in it are not read"
                 ),
                 position,
-            ),
+            );
         }
+        self.in_macro = around;
     }
 }
 
@@ -1580,6 +1759,7 @@ pub fn read_file_facts_use_case(index: &WorkspaceIndex, file: &str, text: &str) 
         declared,
         after_bare_type: false,
         in_test: false,
+        in_macro: false,
         out,
         lines,
     };

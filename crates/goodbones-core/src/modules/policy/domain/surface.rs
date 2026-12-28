@@ -116,6 +116,8 @@ pub struct CompiledSurfaceRule {
     pub place: String,
     /// The tree node that states it over its own files.
     pub node: Option<String>,
+    /// Its entry states `files`.
+    pub of_files: bool,
     pub message: String,
     pub from: Vec<JsRegex>,
     pub from_not: Vec<Pattern>,
@@ -163,6 +165,7 @@ pub fn compile_surface_rule(rule: &SurfaceRule) -> Result<CompiledSurfaceRule, P
         name: rule.name.clone(),
         place: rule.place.clone().unwrap_or_else(|| rule.name.clone()),
         node: rule.node.clone(),
+        of_files: rule.of_files,
         message: rule.message.clone(),
         from,
         from_not,

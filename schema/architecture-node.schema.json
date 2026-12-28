@@ -351,15 +351,60 @@
                   "message": {
                     "type": "string"
                   },
+                  "files": {
+                    "description": "On a folder: which files below it the entry is about, as globs from the folder. Left out, every file beneath it. A `{capture}` may be a part of a name, as in `{port}_repository.rs`, and never crosses a `/`. `**/` is any number of folders, none included. The first glob of the list that matches gives the captures. Only source files are judged.",
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "anyOf": [
+                          {
+                            "$ref": "#/$defs/Include"
+                          },
+                          {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  "except": {
+                    "description": "The files the rule is not about, as globs from the repository's root: a whole path, or a folder and what is beneath it. `src/a.ts` leaves out that file and not `src/a.tsx`. A `{capture}` of the path stands in it.",
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "anyOf": [
+                          {
+                            "$ref": "#/$defs/Include"
+                          },
+                          {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          }
+                        ]
+                      }
+                    ]
+                  },
                   "subject": {
+                    "description": "What the rule judges the names of. `members`: what a type declares. `calls`: what is called. `keywords`: `unsafe` and `async`, where they are written. `attributes`: each attribute by its path, such as `tracing::instrument`, and a doc comment as `doc`. Refused for a language that does not have it: Rust alone has the last two.",
                     "type": "string",
                     "enum": [
                       "members",
-                      "calls"
+                      "calls",
+                      "keywords",
+                      "attributes"
                     ]
                   },
                   "kinds": {
-                    "description": "Which of its subject's names the rule speaks of. `members` has `function`, `field`, `type` and `constant`. `calls` has `function` (`f()`), `method` (`x.f()`), `path` (`a::f()`) and `macro`. Refused for a language that does not tell them apart.",
+                    "description": "Which of its subject's names the rule speaks of. `members` has `function`, `field`, `type` and `constant`. `calls` has `function` (`f()`), `method` (`x.f()`), `path` (`a::f()`) and `macro`. `keywords` has `function`, `block`, `closure`, `impl`, `trait`, `extern`, `type`, `attribute` and `macro`, and an `unsafe` that is none of these has no kind: a rule against every `unsafe` states no `kinds`. `attributes` has `inner` (`#![…]`) and `outer`. Refused for a language that does not tell them apart.",
                     "anyOf": [
                       {
                         "$ref": "#/$defs/Include"
@@ -375,7 +420,15 @@
                             "constant",
                             "method",
                             "path",
-                            "macro"
+                            "macro",
+                            "block",
+                            "closure",
+                            "impl",
+                            "trait",
+                            "extern",
+                            "attribute",
+                            "inner",
+                            "outer"
                           ]
                         },
                         "minItems": 1
@@ -554,6 +607,27 @@
                   },
                   "message": {
                     "type": "string"
+                  },
+                  "files": {
+                    "description": "On a folder: which files below it the entry is about, as globs from the folder. Left out, every file beneath it. A `{capture}` may be a part of a name, as in `{port}_repository.rs`, and never crosses a `/`. `**/` is any number of folders, none included. The first glob of the list that matches gives the captures. Only source files are judged.",
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "anyOf": [
+                          {
+                            "$ref": "#/$defs/Include"
+                          },
+                          {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          }
+                        ]
+                      }
+                    ]
                   },
                   "kinds": {
                     "anyOf": [
@@ -1505,15 +1579,60 @@
                           "message": {
                             "type": "string"
                           },
+                          "files": {
+                            "description": "On a folder: which files below it the entry is about, as globs from the folder. Left out, every file beneath it. A `{capture}` may be a part of a name, as in `{port}_repository.rs`, and never crosses a `/`. `**/` is any number of folders, none included. The first glob of the list that matches gives the captures. Only source files are judged.",
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "anyOf": [
+                                  {
+                                    "$ref": "#/$defs/Include"
+                                  },
+                                  {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string"
+                                    }
+                                  }
+                                ]
+                              }
+                            ]
+                          },
+                          "except": {
+                            "description": "The files the rule is not about, as globs from the repository's root: a whole path, or a folder and what is beneath it. `src/a.ts` leaves out that file and not `src/a.tsx`. A `{capture}` of the path stands in it.",
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "anyOf": [
+                                  {
+                                    "$ref": "#/$defs/Include"
+                                  },
+                                  {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string"
+                                    }
+                                  }
+                                ]
+                              }
+                            ]
+                          },
                           "subject": {
+                            "description": "What the rule judges the names of. `members`: what a type declares. `calls`: what is called. `keywords`: `unsafe` and `async`, where they are written. `attributes`: each attribute by its path, such as `tracing::instrument`, and a doc comment as `doc`. Refused for a language that does not have it: Rust alone has the last two.",
                             "type": "string",
                             "enum": [
                               "members",
-                              "calls"
+                              "calls",
+                              "keywords",
+                              "attributes"
                             ]
                           },
                           "kinds": {
-                            "description": "Which of its subject's names the rule speaks of. `members` has `function`, `field`, `type` and `constant`. `calls` has `function` (`f()`), `method` (`x.f()`), `path` (`a::f()`) and `macro`. Refused for a language that does not tell them apart.",
+                            "description": "Which of its subject's names the rule speaks of. `members` has `function`, `field`, `type` and `constant`. `calls` has `function` (`f()`), `method` (`x.f()`), `path` (`a::f()`) and `macro`. `keywords` has `function`, `block`, `closure`, `impl`, `trait`, `extern`, `type`, `attribute` and `macro`, and an `unsafe` that is none of these has no kind: a rule against every `unsafe` states no `kinds`. `attributes` has `inner` (`#![…]`) and `outer`. Refused for a language that does not tell them apart.",
                             "anyOf": [
                               {
                                 "$ref": "#/$defs/Include"
@@ -1529,7 +1648,15 @@
                                     "constant",
                                     "method",
                                     "path",
-                                    "macro"
+                                    "macro",
+                                    "block",
+                                    "closure",
+                                    "impl",
+                                    "trait",
+                                    "extern",
+                                    "attribute",
+                                    "inner",
+                                    "outer"
                                   ]
                                 },
                                 "minItems": 1
@@ -1708,6 +1835,27 @@
                           },
                           "message": {
                             "type": "string"
+                          },
+                          "files": {
+                            "description": "On a folder: which files below it the entry is about, as globs from the folder. Left out, every file beneath it. A `{capture}` may be a part of a name, as in `{port}_repository.rs`, and never crosses a `/`. `**/` is any number of folders, none included. The first glob of the list that matches gives the captures. Only source files are judged.",
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "anyOf": [
+                                  {
+                                    "$ref": "#/$defs/Include"
+                                  },
+                                  {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string"
+                                    }
+                                  }
+                                ]
+                              }
+                            ]
                           },
                           "kinds": {
                             "anyOf": [

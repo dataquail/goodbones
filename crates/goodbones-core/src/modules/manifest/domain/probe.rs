@@ -45,6 +45,15 @@ fn class_members() -> impl Iterator<Item = char> {
         .chain((' '..='~').filter(|one| *one != '/'))
 }
 
+/// Whether a class of a glob takes a character of ASCII that `may_be` allows.
+pub(crate) fn class_takes(
+    class: &str,
+    may_be: &dyn Fn(char) -> bool,
+) -> Result<bool, JsRegexError> {
+    let class = JsRegex::new(&format!("^{class}$"))?;
+    Ok(class_members().any(|one| may_be(one) && class.test(&one.to_string())))
+}
+
 /// The `nth` character that a class of a glob takes, the last where it takes fewer, and whether it
 /// takes as many.
 fn member_of_class(class: &str, nth: usize) -> Result<Option<(char, bool)>, JsRegexError> {

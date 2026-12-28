@@ -42,6 +42,12 @@ children:
         imports:
           message: "It names the parser, and the tokens of an item the parser keeps as written."
           external: [proc-macro2, syn]
+      "words.rs":
+        message: "What a file says in words: keywords among tokens, and attributes."
+        imports:
+          message: "A word is read off the syntax."
+          allow: ["@core/kernel/**", "@rust/syntax.rs"]
+          external: [proc-macro2, syn]
       "modules/":
         message: "The workspace, the facts read against it, and the resolution of a path in it."
         children:
@@ -73,6 +79,7 @@ children:
                     - "@rust/kernel.rs"
                     - "@rust/scope.rs"
                     - "@rust/syntax.rs"
+                    - "@rust/words.rs"
                     - "@rust/modules/facts/domain/**"
                     - "@rust/modules/workspace/domain/**"
                   external: [proc-macro2, syn]
@@ -135,7 +142,7 @@ children:
         imports:
           message: "A test names what it drives."
           allow: [std, "@core/**", "@rust/**"]
-          external: [serde_json, tempfile]
+          external: [proc-macro2, serde_json, tempfile]
       "fixtures/":
         message: "Other repositories' files."
         layout: open

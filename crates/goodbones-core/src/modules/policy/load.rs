@@ -49,7 +49,9 @@ use crate::modules::policy::domain::unread::{
     StatingNode, UnreadFolder, settle, states_a_rule, unread_folders_of, why_unread,
 };
 pub use crate::modules::policy::domain::vocabulary::{KindRefusal, kind_refusal_sentence};
-use crate::modules::policy::domain::vocabulary::{member_words_refused, surface_words_refused};
+use crate::modules::policy::domain::vocabulary::{
+    keywords_refused, member_words_refused, surface_words_refused,
+};
 use crate::ports::{
     Extraction, FactExtractor, FileSystem, Language, ModuleReader, ModuleResolver, ResolveScope,
     ResolvedTarget, StatedTarget,
@@ -630,7 +632,7 @@ impl Capabilities<'_, '_> {
         }
         for (rule, compiled) in rules.members.iter().zip(compiled.members) {
             for path in paths(&rule.probe.from, &compiled.from, &compiled.from_not) {
-                found.extend(member_kind_refusals(self, rule, &path));
+                found.extend(member_kind_refusals(self, rule, compiled, &path));
             }
         }
         for (rule, compiled) in rules.surface.iter().zip(compiled.surface) {
@@ -666,6 +668,7 @@ fn export_kind_refusals(
 fn member_kind_refusals(
     capabilities: &Capabilities<'_, '_>,
     rule: &crate::modules::manifest::domain::rules::MemberRule,
+    compiled: &CompiledMemberRule,
     path: &str,
 ) -> Vec<KindRefusal> {
     let place = rule.place.as_ref().unwrap_or(&rule.name);
@@ -678,6 +681,7 @@ fn member_kind_refusals(
     }
     if let Some(language) = capabilities.language_of(path) {
         out.extend(member_words_refused(language, rule));
+        out.extend(keywords_refused(language, compiled, path));
     }
     out
 }

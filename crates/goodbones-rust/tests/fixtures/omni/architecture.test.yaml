@@ -345,6 +345,21 @@ plants:
       - write: crates/modules/todos/infrastructure/src/repositories/todo/repository_live.rs
         text: "pub fn find(x: Option<u8>) -> u8 { x.expect(\"present\") }\n"
     refused: ["module-code-no-panics"]
+  - name: "no-unsafe-code, its own probe"
+    plant:
+      - write: crates/platform-worker/src/lib.rs
+        text: "#![forbid(unsafe_code)]\npub fn f() { unsafe {} }\n"
+    refused: ["no-unsafe-code"]
+  - name: "domain-is-synchronous, its own probe"
+    plant:
+      - write: crates/modules/todos/domain/src/todo/root_ops.rs
+        text: "pub async fn create() {}\n"
+    refused: ["domain-is-synchronous"]
+  - name: "handler-attributes, its own probe"
+    plant:
+      - write: crates/modules/todos/application/src/commands/create_todo/handler.rs
+        text: "#[async_trait::async_trait]\npub trait Zz {}\npub fn create_todo_handler() {}\n"
+    refused: ["handler-attributes"]
   - name: "handler-imports, its own probe"
     plant:
       - replace: crates/modules/todos/application/Cargo.toml
@@ -608,8 +623,70 @@ plants:
         text: "use base64::Engine;\n"
     refused: ["interface-encodes-in-utils"]
 
-  # The table. One of its verdicts cannot be asked for: that a domain's test may unwrap. This manifest
-  # says it with a narrower key and not with an exception, so the rule has no say in the file.
+  # What is nearest to a refusal of the three, and legal.
+  - name: "not omni's - a lint named for unsafe, and a string that says it"
+    plant:
+      - write: crates/platform-worker/src/lib.rs
+        text: "#![forbid(unsafe_code)]\n/// Not unsafe.\npub const F: &str = \"unsafe\";\n"
+    allowed: ["no-unsafe-code"]
+  - name: "not omni's - unsafe in a macro's body"
+    plant:
+      - write: crates/platform-worker/src/lib.rs
+        text: "#![forbid(unsafe_code)]\nmacro_rules! f { () => { unsafe {} } }\n"
+    refused: ["no-unsafe-code"]
+  - name: "not omni's - unsafe in an inline test module"
+    plant:
+      - write: crates/platform-worker/src/lib.rs
+        text: "#![forbid(unsafe_code)]\n#[cfg(test)]\nmod t { fn f() { unsafe {} } }\n"
+    refused: ["no-unsafe-code"]
+  - name: "not omni's - an async fn in a domain's port"
+    plant:
+      - write: crates/modules/todos/domain/src/ports/clients/mail_client.rs
+        text: "pub trait MailClient { async fn send(&self); }\n"
+    allowed: ["domain-is-synchronous"]
+  - name: "not omni's - an async fn in a domain's test"
+    plant:
+      - write: crates/modules/todos/domain/src/todo/root_ops_test.rs
+        text: "async fn f() {}\n"
+    allowed: ["domain-is-synchronous"]
+  - name: "not omni's - a future that a domain fn is given, in no async fn"
+    plant:
+      - write: crates/modules/todos/domain/src/todo/root_ops.rs
+        text: "pub fn create() { let _ = async {}; }\n"
+    allowed: ["domain-is-synchronous"]
+  - name: "not omni's - a handler with its span, a doc comment and a lint"
+    plant:
+      - replace: crates/modules/todos/application/Cargo.toml
+        text: "[dependencies]\n"
+        with: "[dependencies]\ntracing = \"1\"\n"
+      - write: crates/modules/todos/application/src/commands/create_todo/handler.rs
+        text: |
+          /// Creates.
+          #[tracing::instrument(name = "createTodoHandler", skip_all)]
+          #[expect(clippy::unused_async, reason = "x")]
+          pub fn create_todo_handler() {}
+          #[cfg(test)]
+          mod tests { #[test] fn t() {} }
+    allowed: ["handler-attributes"]
+  - name: "not omni's - a free function named expect"
+    plant:
+      - write: crates/modules/todos/domain/src/todo/root_ops.rs
+        text: "fn expect() {}\npub fn create() { expect(); }\n"
+    allowed: ["domain-no-panics"]
+  - name: "not omni's - a query that reads the domain in a pattern that is no expression"
+    plant:
+      - append: crates/modules/todos/application/src/queries/find_todo/handler.rs
+        text: "fn zz(x: u8) -> bool { matches!(x, a @ todos_domain::todo::root::ZZ if a > 1) }\n"
+    refused: ["crates-modules-module/application/src/queries/deny-0"]
+
+  # The table.
+  - name: domain test code may unwrap
+    plant:
+      - write: crates/modules/todos/domain/src/todo/root_ops_test.rs
+        text: |
+          #[test]
+          fn t() { Some(1).unwrap(); }
+    allowed: ["domain-no-panics"]
   - name: a query names its own branded id
     plant:
       - write: crates/modules/todos/application/src/queries/find_todo/handler.rs

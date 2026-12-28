@@ -418,6 +418,7 @@ fn member_sites_are_fields_trait_items_and_impl_items_and_calls_name_what_they_c
                 match one.subject {
                     MemberSubject::Members => "member",
                     MemberSubject::Calls => "call",
+                    MemberSubject::Keywords | MemberSubject::Attributes => "word",
                 },
                 one.name,
                 one.in_.as_ref().map_or_default(|in_| format!(" in {in_}")),
@@ -557,7 +558,11 @@ fn names(facts: &SourceFacts) -> (Vec<String>, Vec<String>) {
         let kind = one.kind.map(SiteKind::as_str);
         line(one.subject.as_str(), &one.in_, &one.name, kind)
     });
-    let of_tests = facts.sites.iter().map(|one| {
+    let of_tests = facts.sites.iter().filter(|one| match one.subject {
+        MemberSubject::Members | MemberSubject::Calls => true,
+        MemberSubject::Keywords | MemberSubject::Attributes => false,
+    });
+    let of_tests = of_tests.map(|one| {
         assert!(one.test);
         let kind = one.kind.map(SiteKind::as_str);
         line(one.subject.as_str(), &one.in_, &one.name, kind)

@@ -150,6 +150,9 @@ pub struct MemberRule {
     /// judges what others import. Not part of the rules as they are written out.
     #[serde(skip)]
     pub node: Option<String>,
+    /// Its entry states `files`, which may select none. Not part of the rules as they are written out.
+    #[serde(skip)]
+    pub of_files: bool,
     pub message: String,
     pub probe: MemberProbe,
     pub from: PatternList,
@@ -206,6 +209,9 @@ pub struct SurfaceRule {
     /// judges what others import. Not part of the rules as they are written out.
     #[serde(skip)]
     pub node: Option<String>,
+    /// Its entry states `files`, which may select none. Not part of the rules as they are written out.
+    #[serde(skip)]
+    pub of_files: bool,
     pub message: String,
     pub probe: SurfaceProbe,
     pub from: PatternList,

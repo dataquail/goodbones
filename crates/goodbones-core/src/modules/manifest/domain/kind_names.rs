@@ -2,7 +2,7 @@
 //! `!`, and an `impl` is named for its type. An entry whose `match` takes no such name is refused, and
 //! one that can report is proved with a name of that kind.
 
-use crate::kernel::facts::{ItemKind, ItemSite, SiteKind};
+use crate::kernel::facts::{ItemKind, ItemSite, MemberSubject, SiteKind};
 use crate::modules::manifest::domain::glob::GlobError;
 use crate::modules::manifest::domain::manifest::{Count, Globs, SurfaceSpec};
 use crate::modules::manifest::domain::probe_names::ProbeValues;
@@ -19,6 +19,8 @@ enum Form {
     WordOrNone,
     /// An identifier, `_`, or the `*` of a glob.
     Bound,
+    /// Identifiers with `::` between them, as the path of an attribute.
+    Path,
     /// `name!`.
     Macro,
     /// `_`, always.
@@ -47,14 +49,28 @@ impl Form {
         }
     }
 
-    fn of_site(kind: SiteKind) -> Self {
+    /// The kind of a keyword or an attribute is where it stands, and its name is a word in all of them.
+    fn of_site(subject: MemberSubject, kind: SiteKind) -> Self {
+        match subject {
+            MemberSubject::Keywords => return Self::Word,
+            MemberSubject::Attributes => return Self::Path,
+            MemberSubject::Members | MemberSubject::Calls => {}
+        }
         match kind {
             SiteKind::Function
             | SiteKind::Field
             | SiteKind::Type
             | SiteKind::Constant
             | SiteKind::Method
-            | SiteKind::Path => Self::Word,
+            | SiteKind::Path
+            | SiteKind::Block
+            | SiteKind::Closure
+            | SiteKind::Impl
+            | SiteKind::Trait
+            | SiteKind::Extern
+            | SiteKind::Attribute
+            | SiteKind::Inner
+            | SiteKind::Outer => Self::Word,
             SiteKind::Macro => Self::Macro,
         }
     }
@@ -65,6 +81,7 @@ impl Form {
             |one: &str| !one.is_empty() && one != NAMELESS && one.chars().all(may_be_in_a_word);
         match self {
             Self::Word => is_word(name),
+            Self::Path => name.split("::").all(is_word),
             Self::WordOrNone => is_word(name) || name == NAMELESS,
             Self::Bound => is_word(name) || name == NAMELESS || name == "*",
             Self::Macro => name.strip_suffix('!').is_some_and(is_word),
@@ -76,7 +93,9 @@ impl Form {
     /// `name` as something of this form would have it.
     fn given(self, name: &str) -> String {
         match self {
-            Self::Word | Self::WordOrNone | Self::Bound | Self::Text => name.to_owned(),
+            Self::Word | Self::WordOrNone | Self::Bound | Self::Path | Self::Text => {
+                name.to_owned()
+            }
             Self::Macro if name.ends_with('!') => name.to_owned(),
             Self::Macro => format!("{name}!"),
             Self::Nameless => NAMELESS.to_owned(),
@@ -86,6 +105,7 @@ impl Form {
     fn described(self) -> &'static str {
         match self {
             Self::Word => "is an identifier",
+            Self::Path => "is a path, as `tool::name`",
             Self::WordOrNone => "is an identifier, or `_`",
             Self::Bound => "is an identifier, `*` or `_`",
             Self::Macro => "ends in `!`",
@@ -132,6 +152,7 @@ impl Form {
     fn may_hold(self, one: char) -> bool {
         match self {
             Self::Word | Self::WordOrNone | Self::Bound | Self::Macro => may_be_in_a_word(one),
+            Self::Path => one == ':' || may_be_in_a_word(one),
             Self::Nameless => one == '_',
             Self::Text => true,
         }
@@ -152,6 +173,9 @@ fn may_be_in_a_word(one: char) -> bool {
 
 /// `written` as the name of a thing is written: the last segment of a path, without its `r#`.
 fn as_a_name(written: &str, form: Form) -> String {
+    if form == Form::Path {
+        return written.to_owned();
+    }
     let last = written.rsplit("::").next().unwrap_or(written);
     form.given(last.strip_prefix("r#").unwrap_or(last))
 }
@@ -196,18 +220,18 @@ fn unnamed(
 /// The kind and the name that a `members` rule with `kinds` is proved with.
 pub(crate) fn member_named(
     rule: &str,
-    kinds: &[SiteKind],
+    (subject, kinds): (MemberSubject, &[SiteKind]),
     globs: Option<&Globs>,
     at: &ProbeValues<'_>,
 ) -> Result<(SiteKind, String), GlobError> {
     for kind in kinds {
-        if let Some(name) = Form::of_site(*kind).selected(globs, at)? {
+        if let Some(name) = Form::of_site(subject, *kind).selected(globs, at)? {
             return Ok((*kind, name));
         }
     }
     let kinds: Vec<_> = kinds
         .iter()
-        .map(|one| (one.as_str(), Form::of_site(*one)))
+        .map(|one| (one.as_str(), Form::of_site(subject, *one)))
         .collect();
     Err(unnamed(rule, globs, &kinds, at))
 }

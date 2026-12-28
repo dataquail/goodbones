@@ -249,6 +249,36 @@ plants:
       - append: crates/goodbones-core/src/kernel/paths.rs
         text: "fn planted() { println!(\"x\"); }\n"
     refused: [no-talking]
+  - name: a lint allowed for a whole file
+    plant:
+      - write: crates/goodbones-core/src/kernel/paths.rs
+        text: "#![ allow (dead_code)]\nfn planted() {}\n"
+    refused: [expect-never-allow]
+  - name: a lint allowed under test, in a test module
+    plant:
+      - append: crates/goodbones-core/src/kernel/paths.rs
+        text: "#[cfg(test)]\nmod planted { #![cfg_attr(test, allow(dead_code))] }\n"
+    refused: [expect-never-allow]
+  - name: a lint allowed among the tokens of a macro
+    plant:
+      - append: crates/goodbones-core/src/kernel/paths.rs
+        text: "macro_rules! m { () => { mod x { #![allow(x)] } } }\n"
+    refused: [expect-never-allow]
+  - name: a lint allowed in the arguments of a macro
+    plant:
+      - append: crates/goodbones-core/src/kernel/paths.rs
+        text: "m! { #![allow(x)] fn q() {} }\n"
+    refused: [expect-never-allow]
+  - name: a lint allowed wherever, by a cfg_attr that asks nothing
+    plant:
+      - append: crates/goodbones-core/src/kernel/paths.rs
+        text: "mod q { #![cfg_attr(true, allow(x))] }\n"
+    refused: [expect-never-allow]
+  - name: a lint expected for a whole file
+    plant:
+      - write: crates/goodbones-core/src/kernel/paths.rs
+        text: "#![expect(dead_code, reason = \"x\")]\n/// No #![allow].\nfn planted() {}\n"
+    allowed: [expect-never-allow]
   - name: a use-case file with a second use-case
     plant:
       - append: crates/goodbones-cli/src/use_cases/check.rs

@@ -22,6 +22,7 @@ mod kernel;
 pub mod modules;
 pub mod scope;
 mod syntax;
+mod words;
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -201,6 +202,34 @@ const DECLARATION_KINDS: [DeclarationKind; 7] = [
     DeclarationKind::Other,
 ];
 
+/// What an `unsafe` may be of. One in a place that has no word here has no kind.
+const UNSAFE: &[SiteKind] = &[
+    SiteKind::Function,
+    SiteKind::Block,
+    SiteKind::Impl,
+    SiteKind::Trait,
+    SiteKind::Extern,
+    SiteKind::Type,
+    SiteKind::Attribute,
+    SiteKind::Macro,
+];
+
+/// What a keyword may be of, whichever it is.
+const KEYWORDS: &[SiteKind] = &[
+    SiteKind::Function,
+    SiteKind::Block,
+    SiteKind::Closure,
+    SiteKind::Impl,
+    SiteKind::Trait,
+    SiteKind::Extern,
+    SiteKind::Type,
+    SiteKind::Attribute,
+    SiteKind::Macro,
+];
+
+/// What an `async` may be of.
+const ASYNC: &[SiteKind] = &[SiteKind::Function, SiteKind::Block, SiteKind::Closure];
+
 /// What a trait and an `impl` block hold.
 const HELD: &[SiteKind] = &[SiteKind::Function, SiteKind::Type, SiteKind::Constant];
 
@@ -224,7 +253,13 @@ const VOCABULARY: Vocabulary = Vocabulary {
                 SiteKind::Macro,
             ],
         ),
+        (MemberSubject::Keywords, KEYWORDS),
+        (
+            MemberSubject::Attributes,
+            &[SiteKind::Inner, SiteKind::Outer],
+        ),
     ],
+    keywords: &[("unsafe", UNSAFE), ("async", ASYNC)],
     // An `impl` block's members are of the type it is for, by what this file declares that to be.
     holders: &[
         (

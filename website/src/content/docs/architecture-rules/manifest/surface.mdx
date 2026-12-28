@@ -22,14 +22,15 @@ restrict who may import a name, use [`exports`](/goodbones/architecture-rules/ma
 `surface` is a list. Each entry selects some exports, then makes **one** demand of them. An entry
 with two demands fails to load; write two entries. Written on a folder, a rule covers the subtree.
 
-| Selector   | Meaning                                                                                                                     |
-| ---------- | --------------------------------------------------------------------------------------------------------------------------- |
-| `kinds`    | `named`, `default`, `namespace` (`export *` and `export * as`).                                                             |
-| `declares` | What the export was declared as: `function`, `class`, `variable`, `type`, `interface`, `enum`, `expression`, `other`.       |
-| `reexport` | `true` selects only `export … from "m"`; `false` only what the file declares.                                               |
-| `match`    | Exported names to select. Omit for all.                                                                                     |
-| `matchNot` | Names removed from `match`.                                                                                                 |
-| `except`   | [Files or folders](/goodbones/architecture-rules/manifest/patterns/#what-except-leaves-out) under this node the rule skips. |
+| Selector   | Meaning                                                                                                                                              |
+| ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `kinds`    | `named`, `default`, `namespace` (`export *` and `export * as`).                                                                                      |
+| `declares` | What the export was declared as: `function`, `class`, `variable`, `type`, `interface`, `enum`, `expression`, `other`.                                |
+| `reexport` | `true` selects only `export … from "m"`; `false` only what the file declares.                                                                        |
+| `match`    | Exported names to select. Omit for all.                                                                                                              |
+| `matchNot` | Names removed from `match`.                                                                                                                          |
+| `files`    | Which files below the folder the entry is about, as in [`members`](/goodbones/architecture-rules/manifest/members/#files). Omit for all of the node. |
+| `except`   | [Files or folders](/goodbones/architecture-rules/manifest/patterns/#what-except-leaves-out) under this node the rule skips.                          |
 
 | Demand       | Meaning                                                                            |
 | ------------ | ---------------------------------------------------------------------------------- |
@@ -68,7 +69,7 @@ not, and not of its exports:
 | `visibility` | `public` (a plain `pub`), `restricted` (`pub(crate)` and the like), `private`. Omit for all.                                                                                                            |
 | `tests`      | `true`: also items under `#[cfg(test)]`. Omit to pass over them.                                                                                                                                        |
 
-`match`, `matchNot`, `except` and the demands work as above. `kinds`, `declares` and `reexport` are
+`match`, `matchNot`, `files`, `except` and the demands work as above. `kinds`, `declares` and `reexport` are
 about exports, so an entry that has them takes none of these.
 
 An `impl`, a call of a macro, an `extern` block and an item of kind `other` have no visibility. In a list

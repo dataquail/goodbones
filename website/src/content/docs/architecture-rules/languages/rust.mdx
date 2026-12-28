@@ -112,15 +112,37 @@ item, private ones too. `match` meets these names:
 A `macro_rules!` is public with `#[macro_export]`, and private without. A trait alias is a `trait`. An
 item inside a `mod { … }` or a function is not a top-level one, but its members and calls are read.
 
+## Keywords and attributes
+
+A `members` rule with
+[`subject: keywords` or `attributes`](/goodbones/architecture-rules/manifest/members/#keywords-and-attributes)
+reads these:
+
+- **`unsafe`** is looked for wherever it can be written: a function, a block, an `impl`, a `trait`, an
+  `extern` block, a function type, the arguments of an attribute, as in `#[unsafe(no_mangle)]`, and the
+  tokens of a macro, the body of a `macro_rules!` included. `r#unsafe` is a name.
+- **`async`** is that of a function, a block or a closure, and not one among the tokens of a macro.
+- **An attribute** goes by its path without a leading `::`: `tracing::instrument`, and `doc` for a doc
+  comment. `cfg_attr(unix, derive(Debug))` is `cfg_attr` and `derive`, and `unsafe(no_mangle)` is `unsafe`
+  and `no_mangle`. One among the tokens of a macro is read too, but in the
+  pattern of a `macro_rules!`. A macro with a language of its own may write `#[id]` and mean no attribute, and
+  it is read as one. What `cfg_attr(false, …)` holds is not read, since it never applies. A name that a `use` renames is as written.
+
+Those under `#[cfg(test)]`, and what `cfg_attr(test, …)` applies, are for a rule with `tests: true`.
+Among the tokens of a `macro_rules!`, and of a macro whose arguments are no expressions, a `#[cfg(test)]` is
+not looked at: what follows it is read as any other.
+
 ## What it cannot see
 
 What the reader knows it could not read is listed as a **limit** by `goodbones facts <file>`, and no
 rule judges it:
 
-- the output of a procedural macro, the body of a `macro_rules!`, and macro arguments that are not
-  expressions;
+- the output of a procedural macro, the paths in the body of a `macro_rules!`, and those in macro
+  arguments that are not expressions. The pattern and the guard of a `matches!` are read;
+- the paths and names in syntax that is unstable or newer than the parser, such as `impl const T for S` or a
+  `safe fn` in an `extern` block. Its keywords and attributes are read;
 - whatever is under `#[cfg(test)]`, so that a tier's rules don't fire on its own tests. A `members` or
-  a `surface` rule with `tests: true` does judge the names there; its imports stay unread. A test module
+  a `surface` rule with `tests: true` does judge the names, keywords and attributes there; its imports stay unread. A test module
   in a file of its own is read: its path tells it apart. A macro in it that cannot be read is a limit too;
 - a file that does not parse, which also
   [fails `check`](/goodbones/architecture-rules/enforcement/cli/#files-that-do-not-parse). Rust that

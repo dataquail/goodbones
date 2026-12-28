@@ -123,7 +123,10 @@ describe("top-level items under a rust scope", () => {
         { item: "function", name: "f", test: true, visibility: "private" },
       ],
       memberSites: [],
-      sites: [{ kind: "function", name: "g", subject: "calls", test: true }],
+      sites: [
+        { kind: "outer", name: "cfg", subject: "attributes", test: true },
+        { kind: "function", name: "g", subject: "calls", test: true },
+      ],
     });
   });
 });

@@ -1,0 +1,84 @@
+{
+  "files": [
+    "architecture.yaml"
+  ],
+  "config": {
+    "resolve": {
+      "scopes": [
+        {
+          "files": "^src/",
+          "language": "typescript"
+        }
+      ]
+    },
+    "tree": {
+      "src/{module}/": {
+        "children": {
+          "index.ts | *.root.ts": {
+            "name": {
+              "like": "{module}"
+            }
+          }
+        }
+      }
+    }
+  },
+  "notices": [],
+  "lowered": {
+    "imports": [],
+    "exports": [],
+    "members": [],
+    "surface": [],
+    "graph": {
+      "cycles": [],
+      "orphans": [],
+      "reach": []
+    },
+    "adoption": {
+      "unrestricted": [],
+      "partial": []
+    },
+    "structure": {
+      "roots": [
+        {
+          "name": "src/{module}/taxonomy",
+          "message": "This folder is not part of the taxonomy. Declare it in the manifest deliberately, or move the file into the folder that owns it.",
+          "probe": {
+            "path": "src/alpha/zzprobe/stray.ts"
+          },
+          "path": "^src/([^/]+)/"
+        }
+      ],
+      "folders": [
+        {
+          "name": "src-module/layout",
+          "message": "This folder does not admit that file.",
+          "probe": {
+            "path": "src/alpha/zzprobe-stray.ts"
+          },
+          "folder": "^src/([^/]+)$",
+          "files": [
+            "^index\\.ts$",
+            "^[^/]*\\.root\\.ts$"
+          ]
+        }
+      ],
+      "parity": [],
+      "naming": [
+        {
+          "name": "src-module/index.ts/naming",
+          "message": "A file here is named after its folder, so its concept name is the folder's own.",
+          "probe": {
+            "path": "src/alpha/zz.root.ts"
+          },
+          "file": [
+            "^src/([^/]+)/([^/]*)\\.root\\.ts$"
+          ],
+          "subject": 2,
+          "sameAs": 1
+        }
+      ]
+    },
+    "refusals": []
+  }
+}

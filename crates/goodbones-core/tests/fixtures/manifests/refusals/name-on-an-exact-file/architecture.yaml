@@ -1,0 +1,10 @@
+resolve:
+  scopes:
+    - files: "^src/"
+      language: typescript
+tree:
+  src/:
+    children:
+      "index.ts": { name: kebab-case }
+      "main.*": { name: kebab-case }
+      "a.b.ts": { name: { regex: "^x$", whole: true } }

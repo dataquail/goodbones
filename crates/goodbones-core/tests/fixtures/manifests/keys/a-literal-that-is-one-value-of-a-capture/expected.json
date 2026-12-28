@@ -1,0 +1,80 @@
+{
+  "files": [
+    "architecture.yaml"
+  ],
+  "config": {
+    "resolve": {
+      "scopes": [
+        {
+          "files": "^src/",
+          "language": "typescript"
+        }
+      ]
+    },
+    "tree": {
+      "src/app/": {
+        "layout": "open"
+      },
+      "src/{part}/lib/": {
+        "children": {
+          "*.ts": {}
+        }
+      }
+    }
+  },
+  "notices": [],
+  "lowered": {
+    "imports": [],
+    "exports": [],
+    "members": [],
+    "surface": [],
+    "graph": {
+      "cycles": [],
+      "orphans": [],
+      "reach": []
+    },
+    "adoption": {
+      "unrestricted": [],
+      "partial": []
+    },
+    "structure": {
+      "roots": [
+        {
+          "name": "src/{part}/lib/taxonomy",
+          "message": "This folder is not part of the taxonomy. Declare it in the manifest deliberately, or move the file into the folder that owns it.",
+          "probe": {
+            "path": "src/alpha/lib/zzprobe/stray.ts"
+          },
+          "path": "^src/([^/]+)/lib/"
+        }
+      ],
+      "folders": [
+        {
+          "name": "src-app/layout",
+          "message": "This folder does not admit that file.",
+          "probe": {
+            "path": "src/app/zzprobe-stray.ts"
+          },
+          "folder": "^src/app$",
+          "files": [
+            "^.*$"
+          ]
+        },
+        {
+          "name": "src-part-lib/layout",
+          "message": "This folder does not admit that file.",
+          "probe": {
+            "path": "src/alpha/lib/zzprobe-stray"
+          },
+          "folder": "^(?!(?:src/app)(?:/|$))src/([^/]+)/lib$",
+          "files": [
+            "^[^/]*\\.ts$"
+          ]
+        }
+      ],
+      "parity": [],
+      "naming": []
+    },
+    "refusals": []
+  }
+}

@@ -37,7 +37,7 @@
         "name": "one",
         "message": "m",
         "probe": {
-          "from": "packages/zzprobe/anywhere",
+          "from": "src/zzprobe.ts",
           "to": "src/a/deep",
           "symbol": "a",
           "kind": "named"

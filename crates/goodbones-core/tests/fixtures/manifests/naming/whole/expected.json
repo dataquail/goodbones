@@ -1,0 +1,107 @@
+{
+  "files": [
+    "architecture.yaml"
+  ],
+  "config": {
+    "resolve": {
+      "scopes": [
+        {
+          "files": "^src/",
+          "language": "typescript"
+        }
+      ]
+    },
+    "tree": {
+      "src/": {
+        "name": {
+          "regex": "^[a-z_]+$",
+          "whole": true
+        },
+        "children": {
+          "*.gen.ts": {
+            "name": {
+              "regex": "^[a-z.]+$",
+              "whole": true
+            }
+          },
+          "*.ts": {}
+        }
+      }
+    }
+  },
+  "notices": [],
+  "lowered": {
+    "imports": [],
+    "exports": [],
+    "members": [],
+    "surface": [],
+    "graph": {
+      "cycles": [],
+      "orphans": [],
+      "reach": []
+    },
+    "adoption": {
+      "unrestricted": [],
+      "partial": []
+    },
+    "structure": {
+      "roots": [
+        {
+          "name": "src/taxonomy",
+          "message": "This folder is not part of the taxonomy. Declare it in the manifest deliberately, or move the file into the folder that owns it.",
+          "probe": {
+            "path": "src/zzprobe/stray.ts"
+          },
+          "path": "^src/"
+        }
+      ],
+      "folders": [
+        {
+          "name": "src/layout",
+          "message": "This folder does not admit that file.",
+          "probe": {
+            "path": "src/zzprobe-stray"
+          },
+          "folder": "^src$",
+          "files": [
+            "^[^/]*\\.gen\\.ts$",
+            "^[^/]*\\.ts$"
+          ]
+        }
+      ],
+      "parity": [],
+      "naming": [
+        {
+          "name": "src/naming",
+          "message": "This file's name matches /^[a-z_]+$/ here.",
+          "probe": {
+            "path": "src/zzProbeStray.ts"
+          },
+          "file": [
+            "^src/([^/]+?)(?:\\.[^/.]*)?$"
+          ],
+          "fileNot": [
+            "^src/[^/]*\\.gen\\.ts$"
+          ],
+          "subject": 1,
+          "convention": "^[a-z_]+$",
+          "whole": true
+        },
+        {
+          "name": "src/*.gen.ts/naming",
+          "message": "This file's name matches /^[a-z.]+$/ here.",
+          "probe": {
+            "path": "src/zzProbeStray.gen.ts"
+          },
+          "file": [
+            "^(?=src/[^/]*\\.gen\\.ts$)(?:.*/)?([^/]+?)(?:\\.[^/.]*)?$"
+          ],
+          "subject": 1,
+          "convention": "^[a-z.]+$",
+          "whole": true
+        }
+      ]
+    },
+    "refusals": []
+  }
+}

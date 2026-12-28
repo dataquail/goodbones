@@ -418,6 +418,8 @@ fn rule_probes() -> Vec<Case> {
         empty("event-adapter-test", &format!("{m}/interface/src/events/zz_probe/event_adapter.rs")),
         // [[naming]]
         folder("snake-case", &format!("{m}/application/src/commands/createTodo/")),
+        // omni judges a file's name up to its last dot.
+        empty("snake-case", &format!("{m}/domain/src/todo/foo.Bar_test.rs")),
         source("root-named-for-subdomain", &format!("{m}/domain/src/todo/root.rs"), "pub struct Todo;\n"),
         // [[surface]]
         source(
@@ -518,6 +520,27 @@ fn rule_probes() -> Vec<Case> {
                     "use platform_infra::database::transaction_driver_live::TransactionDriverLive;\n",
                 )])
                 .collect(),
+        ),
+        // Directly in `src/`, which a `/**/` alone does not reach (#299).
+        probe(
+            "lives-only-at-composition-roots",
+            vec![
+                append("crates/platform-infra/src/lib.rs", "pub mod zz_live;\n"),
+                write("crates/platform-infra/src/zz_live.rs", "pub struct Zz;\n"),
+                depend(
+                    &format!("{m}/module"),
+                    "platform-infra = { path = \"../../../platform-infra\" }",
+                ),
+                write(MODULE_RS, "use platform_infra::zz_live::Zz;\n"),
+            ],
+        ),
+        probe(
+            "constituent-ops-are-domain-private",
+            vec![
+                append(&format!("{m}/domain/src/lib.rs"), "pub mod zz_value_object_ops;\n"),
+                write(&format!("{m}/domain/src/zz_value_object_ops.rs"), "pub fn raise() {}\n"),
+                write(REPOSITORY_LIVE, "use todos_domain::zz_value_object_ops::raise;\n"),
+            ],
         ),
         source(
             "endpoint-groups-wire-client-ports",

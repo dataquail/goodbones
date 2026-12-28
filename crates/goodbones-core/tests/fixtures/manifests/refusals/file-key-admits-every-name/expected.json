@@ -1,0 +1,6 @@
+{
+  "error": "architecture.yaml: naming rule \"src/*.ts/naming\" states /./, and this compiler finds no name that its key selects and that breaks it. A rule that nothing proves is not known to report. Widen the key, or leave its name out.",
+  "files": [
+    "architecture.yaml"
+  ]
+}

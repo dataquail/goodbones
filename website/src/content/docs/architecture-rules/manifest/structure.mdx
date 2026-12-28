@@ -45,14 +45,15 @@ versus `create-todo.handler.ts`.
 "~/contracts/src/": { name: PascalCase }
 ```
 
-| Value                 | Shape                                       |
-| --------------------- | ------------------------------------------- |
-| `kebab-case`          | lowercase words joined by hyphens           |
-| `camelCase`           | lowercase first word, then capitalized ones |
-| `PascalCase`          | capitalized words, no separators            |
-| `snake_case`          | lowercase words joined by underscores       |
-| `{ regex, message? }` | anything else, with a sentence saying why   |
-| `{ like, message? }`  | equal to an ancestor capture                |
+| Value                         | Shape                                       |
+| ----------------------------- | ------------------------------------------- |
+| `kebab-case`                  | lowercase words joined by hyphens           |
+| `camelCase`                   | lowercase first word, then capitalized ones |
+| `PascalCase`                  | capitalized words, no separators            |
+| `snake_case`                  | lowercase words joined by underscores       |
+| `{ regex, message?, whole? }` | anything else, with a sentence saying why   |
+| `{ like, message? }`          | equal to an ancestor capture                |
+| `off`                         | no rule: it ends an inherited one           |
 
 On a folder, `name` checks:
 
@@ -60,7 +61,23 @@ On a folder, `name` checks:
 - the concept name of every file directly inside it.
 
 A file's **concept name** is its basename up to the first dot: in `todos.repository-live.ts`
-it's `todos`.
+it's `todos`. With `whole: true` beside a `regex`, the rule judges up to the **last** dot:
+`todos.repository-live`.
+
+On a file key, `name` is about the files the key selects, and the folder's rule leaves those out. `off`
+leaves them out too, and states no rule in its place:
+
+```yaml
+"~/web/src/":
+  name: kebab-case
+  children:
+    "*.svelte": { name: PascalCase } # not kebab-case as well
+    "README.ts": { name: off }
+    "fixtures/": { layout: open, name: off } # nor anything beneath it
+```
+
+A key that names one file (`"index.ts"`) leaves nothing to judge, so any `name` but `off` there fails
+to load.
 
 Use `like` on a file node to require a file be named after its folder:
 
@@ -73,10 +90,11 @@ Use `like` on a file node to require a file be named after its folder:
 So `todo/` must hold `todo.root.ts`. A `like` naming a capture no ancestor declares fails to
 load.
 
-:::caution
-On a file key, only `like` is checked. A convention or a `regex` there loads and judges nothing
-([#304](https://github.com/dataquail/goodbones/issues/304)): write it on the folder.
-:::
+Only the folder's own rule steps aside. Where two file keys select one file, the `name` of each holds:
+`"*.ts": { name: kebab-case }` still refuses `BadName.gen.ts` beside `"*.gen.ts": { name: off }`. A key
+with a `/` (`"gen/*.ts"`) ends no rule of the folder `gen/`: state it there.
+
+A `like` holds beside the folder's convention and does not replace it.
 
 :::caution
 A custom `regex` that accepts every sample name the loader tries fails to load, since it could

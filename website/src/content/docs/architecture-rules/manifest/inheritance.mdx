@@ -60,7 +60,11 @@ A `name` convention is inherited by the subtree, and a descendant's own `name` r
   children:
     "migrations/": { name: snake_case }
     "queries/": { name: kebab-case }
+    "fixtures/": { name: off }
 ```
+
+`off` ends it. A convention on a file key replaces the folder's for the files it selects
+(see [Naming](/goodbones/architecture-rules/manifest/structure/#naming)).
 
 ## Prohibitions
 

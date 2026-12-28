@@ -1,0 +1,6 @@
+{
+  "files": [
+    "architecture.yaml"
+  ],
+  "error": "architecture.yaml: exports rule \"x\" is probed from \"lib/a.ts\", which no resolve scope covers, so no language would read the probe. Name a file in the scope of the language it is written in."
+}

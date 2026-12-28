@@ -9449,5 +9449,345 @@
     "live": false
    }
   }
+ },
+ {
+  "name": "a captured key below a literal one, and the files of each",
+  "now": "2026-09-01T00:00:00.000Z",
+  "roots": [
+   "libs"
+  ],
+  "files": {
+   "architecture.yaml": "resolve:\n  scopes:\n    - { files: \"\", language: typescript, options: { tsconfig: tsconfig.json } }\ntree:\n  \"libs/\":\n    layout: open\n    children:\n      \"modules/\": { layout: open }\n  \"libs/modules/{module}/\":\n    children:\n      \"src/\": { layout: open, imports: { message: Its own only., allow: [\"libs/modules/{module}/**\"] } }\n",
+   "tsconfig.json": "{}",
+   "libs/other.ts": "export const o = 1;\n",
+   "libs/modules/index.ts": "export const i = 1;\n",
+   "libs/modules/todos/src/a.ts": "export const a = 1;\n",
+   "libs/modules/users/src/b.ts": "import \"../../todos/src/a.js\";\n"
+  },
+  "status": 0,
+  "stdout": "wrote site: 4 files, 0 campaigns. Serve it from the root of a host.\n",
+  "stderr": "",
+  "documents": {
+   "atlas": {
+    "version": 1,
+    "name": "repo",
+    "generatedAt": "2026-09-01T00:00:00.000Z",
+    "roots": [
+     "libs"
+    ],
+    "manifest": {
+     "path": "architecture.yaml",
+     "files": [
+      {
+       "path": "architecture.yaml",
+       "text": "resolve:\n  scopes:\n    - { files: \"\", language: typescript, options: { tsconfig: tsconfig.json } }\ntree:\n  \"libs/\":\n    layout: open\n    children:\n      \"modules/\": { layout: open }\n  \"libs/modules/{module}/\":\n    children:\n      \"src/\": { layout: open, imports: { message: Its own only., allow: [\"libs/modules/{module}/**\"] } }\n"
+      }
+     ],
+     "aliases": {},
+     "nodes": [
+      {
+       "id": "libs",
+       "key": "libs/",
+       "path": "libs/",
+       "parent": null,
+       "depth": 0,
+       "folder": true,
+       "message": null,
+       "layout": "open",
+       "partial": false,
+       "position": {
+        "file": "architecture.yaml",
+        "line": 5,
+        "column": 3
+       },
+       "imports": null,
+       "importedBy": null,
+       "members": [],
+       "surface": [],
+       "requires": [],
+       "children": [
+        "libs/modules"
+       ],
+       "rules": [
+        "libs/layout"
+       ],
+       "files": 1
+      },
+      {
+       "id": "libs/modules",
+       "key": "modules/",
+       "path": "libs/modules/",
+       "parent": "libs",
+       "depth": 1,
+       "folder": true,
+       "message": null,
+       "layout": "open",
+       "partial": false,
+       "position": {
+        "file": "architecture.yaml",
+        "line": 8,
+        "column": 7
+       },
+       "imports": null,
+       "importedBy": null,
+       "members": [],
+       "surface": [],
+       "requires": [],
+       "children": [],
+       "rules": [
+        "libs/modules/layout"
+       ],
+       "files": 1
+      },
+      {
+       "id": "libs-modules-module",
+       "key": "libs/modules/{module}/",
+       "path": "libs/modules/{module}/",
+       "parent": null,
+       "depth": 0,
+       "folder": true,
+       "message": null,
+       "layout": "enumerated",
+       "partial": false,
+       "position": {
+        "file": "architecture.yaml",
+        "line": 9,
+        "column": 3
+       },
+       "imports": null,
+       "importedBy": null,
+       "members": [],
+       "surface": [],
+       "requires": [],
+       "children": [
+        "libs-modules-module/src"
+       ],
+       "rules": [
+        "libs-modules-module/layout"
+       ],
+       "files": 0
+      },
+      {
+       "id": "libs-modules-module/src",
+       "key": "src/",
+       "path": "libs/modules/{module}/src/",
+       "parent": "libs-modules-module",
+       "depth": 1,
+       "folder": true,
+       "message": null,
+       "layout": "open",
+       "partial": false,
+       "position": {
+        "file": "architecture.yaml",
+        "line": 11,
+        "column": 7
+       },
+       "imports": {
+        "message": "Its own only.",
+        "reset": false,
+        "unrestricted": false,
+        "allowances": [
+         {
+          "kind": "allow",
+          "entry": "libs/modules/{module}/**",
+          "expanded": "libs/modules/{module}/**",
+          "fragment": null,
+          "used": false
+         }
+        ],
+        "deny": []
+       },
+       "importedBy": null,
+       "members": [],
+       "surface": [],
+       "requires": [],
+       "children": [],
+       "rules": [
+        "libs-modules-module/src/imports",
+        "libs-modules-module/src/layout"
+       ],
+       "files": 2
+      }
+     ],
+     "rules": []
+    },
+    "files": [
+     {
+      "path": "libs/modules/index.ts",
+      "name": "index.ts",
+      "folder": "libs/modules",
+      "walked": true,
+      "node": "libs/modules",
+      "chain": [
+       "libs",
+       "libs/modules"
+      ],
+      "importRules": [],
+      "requires": [],
+      "externals": [],
+      "builtins": [],
+      "violations": 0
+     },
+     {
+      "path": "libs/modules/todos/src/a.ts",
+      "name": "a.ts",
+      "folder": "libs/modules/todos/src",
+      "walked": true,
+      "node": "libs-modules-module/src",
+      "chain": [
+       "libs-modules-module",
+       "libs-modules-module/src"
+      ],
+      "importRules": [
+       "libs-modules-module/src/imports"
+      ],
+      "requires": [],
+      "externals": [],
+      "builtins": [],
+      "violations": 0
+     },
+     {
+      "path": "libs/modules/users/src/b.ts",
+      "name": "b.ts",
+      "folder": "libs/modules/users/src",
+      "walked": true,
+      "node": "libs-modules-module/src",
+      "chain": [
+       "libs-modules-module",
+       "libs-modules-module/src"
+      ],
+      "importRules": [
+       "libs-modules-module/src/imports"
+      ],
+      "requires": [],
+      "externals": [],
+      "builtins": [],
+      "violations": 1
+     },
+     {
+      "path": "libs/other.ts",
+      "name": "other.ts",
+      "folder": "libs",
+      "walked": true,
+      "node": "libs",
+      "chain": [
+       "libs"
+      ],
+      "importRules": [],
+      "requires": [],
+      "externals": [],
+      "builtins": [],
+      "violations": 0
+     }
+    ],
+    "folders": [
+     {
+      "path": "libs",
+      "name": "libs",
+      "parent": null,
+      "depth": 0,
+      "node": "libs",
+      "declares": [
+       "libs"
+      ]
+     },
+     {
+      "path": "libs/modules",
+      "name": "modules",
+      "parent": "libs",
+      "depth": 1,
+      "node": "libs/modules",
+      "declares": [
+       "libs/modules"
+      ]
+     },
+     {
+      "path": "libs/modules/todos",
+      "name": "todos",
+      "parent": "libs/modules",
+      "depth": 2,
+      "node": "libs-modules-module",
+      "declares": [
+       "libs-modules-module"
+      ]
+     },
+     {
+      "path": "libs/modules/todos/src",
+      "name": "src",
+      "parent": "libs/modules/todos",
+      "depth": 3,
+      "node": "libs-modules-module/src",
+      "declares": [
+       "libs-modules-module/src"
+      ]
+     },
+     {
+      "path": "libs/modules/users",
+      "name": "users",
+      "parent": "libs/modules",
+      "depth": 2,
+      "node": "libs-modules-module",
+      "declares": [
+       "libs-modules-module"
+      ]
+     },
+     {
+      "path": "libs/modules/users/src",
+      "name": "src",
+      "parent": "libs/modules/users",
+      "depth": 3,
+      "node": "libs-modules-module/src",
+      "declares": [
+       "libs-modules-module/src"
+      ]
+     }
+    ],
+    "edges": [
+     {
+      "from": "libs/modules/users/src/b.ts",
+      "to": "libs/modules/todos/src/a.ts",
+      "specifiers": [
+       "../../todos/src/a.js"
+      ],
+      "status": "refused",
+      "admittedBy": null,
+      "refusedBy": [
+       {
+        "rule": "libs-modules-module/src/imports",
+        "message": "[libs-modules-module/src/imports] Its own only."
+       }
+      ]
+     }
+    ],
+    "violations": [
+     {
+      "fingerprint": "import|libs-modules-module/src/imports|libs/modules/users/src/b.ts|libs/modules/todos/src/a.ts",
+      "kind": "import",
+      "rule": "libs-modules-module/src/imports",
+      "file": "libs/modules/users/src/b.ts",
+      "subject": "libs/modules/todos/src/a.ts",
+      "message": "[libs-modules-module/src/imports] Its own only.",
+      "baselined": false
+     }
+    ],
+    "unresolved": [],
+    "unparsed": [],
+    "cycles": 0
+   },
+   "campaigns": {
+    "version": 1,
+    "name": "repo",
+    "generatedAt": "2026-09-01T00:00:00.000Z",
+    "installed": true,
+    "ledgerDir": ".architecture-campaigns",
+    "campaigns": [],
+    "nudge": null
+   },
+   "status": {
+    "name": "repo",
+    "generatedAt": "2026-09-01T00:00:00.000Z",
+    "live": false
+   }
+  }
  }
 ]

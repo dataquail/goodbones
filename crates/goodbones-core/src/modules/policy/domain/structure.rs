@@ -43,6 +43,8 @@ pub struct CompiledStructureNaming {
     pub subject: usize,
     pub convention: Option<JsRegex>,
     pub same_as: Option<usize>,
+    /// The subject is the file's name up to its last dot, and not to its first.
+    pub whole: bool,
     pub probe: String,
 }
 
@@ -109,6 +111,7 @@ pub fn compile_structure(config: &StructureConfig) -> Result<CompiledStructure, 
                     .into_iter()
                     .next(),
                 same_as: rule.same_as,
+                whole: rule.whole,
                 probe: rule.probe.path.clone(),
             })
         })
@@ -327,6 +330,7 @@ mod tests {
             subject: 1,
             convention: Some(regex("^[a-z]+$")),
             same_as: None,
+            whole: false,
             probe: "src/zzProbe.ts".to_owned(),
         });
         assert!(structure_rules_failing_their_probe(&structure).is_empty());

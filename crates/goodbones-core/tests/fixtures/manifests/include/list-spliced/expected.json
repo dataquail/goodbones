@@ -70,7 +70,7 @@
         "name": "first",
         "message": "m",
         "probe": {
-          "from": "packages/zzprobe/anywhere",
+          "from": "src/zzprobe.ts",
           "to": "src/a/deep",
           "symbol": "a",
           "kind": "named"
@@ -87,7 +87,7 @@
         "name": "a-1",
         "message": "m",
         "probe": {
-          "from": "packages/zzprobe/anywhere",
+          "from": "src/zzprobe.ts",
           "to": "src/b/deep",
           "symbol": "b",
           "kind": "named"
@@ -104,7 +104,7 @@
         "name": "b",
         "message": "m",
         "probe": {
-          "from": "packages/zzprobe/anywhere",
+          "from": "src/zzprobe.ts",
           "to": "src/e/deep",
           "symbol": "e",
           "kind": "named"
@@ -121,7 +121,7 @@
         "name": "a-3",
         "message": "m",
         "probe": {
-          "from": "packages/zzprobe/anywhere",
+          "from": "src/zzprobe.ts",
           "to": "src/c/deep",
           "symbol": "c",
           "kind": "named"
@@ -138,7 +138,7 @@
         "name": "last",
         "message": "m",
         "probe": {
-          "from": "packages/zzprobe/anywhere",
+          "from": "src/zzprobe.ts",
           "to": "src/d/deep",
           "symbol": "d",
           "kind": "named"

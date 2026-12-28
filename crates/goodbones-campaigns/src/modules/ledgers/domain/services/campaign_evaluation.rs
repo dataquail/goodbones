@@ -76,16 +76,13 @@ pub(crate) fn files_for(
         .collect()
 }
 
-fn thrown(error: impl std::fmt::Display) -> SectorError {
-    SectorError::Thrown(error.to_string())
-}
-
 /// The five families of an end state against one sector: the tree lowered with the sector's root,
 /// compiled, and evaluated over the sector's files the way the repository's own tree is.
 pub(crate) fn end_state_violations(
     policy: &LoadedPolicy<'_>,
     readers: &Readers<'_>,
     index: &SectorIndex,
+    campaign: &str,
     sector: &Sector,
     phase: &PhaseRule,
 ) -> Result<Vec<Violation>, SectorError> {
@@ -115,13 +112,27 @@ pub(crate) fn end_state_violations(
         scopes: &scopes,
         languages: &languages,
     };
+    let refused = |why: String| {
+        SectorError::Thrown(format!(
+            "campaign \"{campaign}\" phase \"{}\": its endState does not lower for the sector \"{}\": {why}",
+            phase.id, sector.name
+        ))
+    };
     let lowered = lower_end_state(tree, &first_root(sector), &roots, &context, aliases)
-        .map_err(|cause| SectorError::Thrown(cause.0))?;
-    let imports = compile_import_rules(&lowered.imports).map_err(thrown)?;
-    let exports = compile_export_rules(&lowered.exports).map_err(thrown)?;
-    let members = compile_member_rules(&lowered.members).map_err(thrown)?;
-    let surface = compile_surface_rules(&lowered.surface).map_err(thrown)?;
-    let structure = compile_structure(&lowered.structure).map_err(thrown)?;
+        .map_err(|cause| refused(cause.0))?;
+    if !lowered.refusals.is_empty() {
+        return Err(refused(lowered.refusals.join("\n")));
+    }
+    let imports =
+        compile_import_rules(&lowered.imports).map_err(|error| refused(error.to_string()))?;
+    let exports =
+        compile_export_rules(&lowered.exports).map_err(|error| refused(error.to_string()))?;
+    let members =
+        compile_member_rules(&lowered.members).map_err(|error| refused(error.to_string()))?;
+    let surface =
+        compile_surface_rules(&lowered.surface).map_err(|error| refused(error.to_string()))?;
+    let structure =
+        compile_structure(&lowered.structure).map_err(|error| refused(error.to_string()))?;
     let rules = PerFileRules {
         imports: &imports,
         structure: &structure,

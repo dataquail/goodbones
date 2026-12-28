@@ -1,0 +1,117 @@
+{
+  "files": [
+    "architecture.yaml"
+  ],
+  "config": {
+    "resolve": {
+      "scopes": [
+        {
+          "files": "",
+          "language": "typescript"
+        }
+      ]
+    },
+    "tree": {
+      "src/": {
+        "children": {
+          "a/": {
+            "layout": "open"
+          }
+        }
+      },
+      "src/{m}/{n}/": {
+        "layout": "open",
+        "name": "kebab-case"
+      }
+    }
+  },
+  "notices": [],
+  "lowered": {
+    "imports": [],
+    "exports": [],
+    "members": [],
+    "surface": [],
+    "graph": {
+      "cycles": [],
+      "orphans": [],
+      "reach": []
+    },
+    "adoption": {
+      "unrestricted": [],
+      "partial": []
+    },
+    "structure": {
+      "roots": [
+        {
+          "name": "src/taxonomy",
+          "message": "This folder is not part of the taxonomy. Declare it in the manifest deliberately, or move the file into the folder that owns it.",
+          "probe": {
+            "path": "src/zzprobe/stray.ts"
+          },
+          "path": "^src/"
+        }
+      ],
+      "folders": [
+        {
+          "name": "src/layout",
+          "message": "This folder does not admit that file.",
+          "probe": {
+            "path": "src/zzprobe-stray.ts"
+          },
+          "folder": "^src$",
+          "files": []
+        },
+        {
+          "name": "src/a/layout",
+          "message": "This folder does not admit that file.",
+          "probe": {
+            "path": "src/a/zzprobe-stray.ts"
+          },
+          "folder": "^src/a$",
+          "files": [
+            "^.*$"
+          ]
+        },
+        {
+          "name": "src-m-n/layout",
+          "message": "This folder does not admit that file.",
+          "probe": {
+            "path": "src/alpha/beta/zzprobe-stray.ts"
+          },
+          "folder": "^src/([^/]+)/([^/]+)$",
+          "files": [
+            "^.*$"
+          ]
+        }
+      ],
+      "parity": [],
+      "naming": [
+        {
+          "name": "src-m-n/naming-folder",
+          "message": "This folder's name is kebab-case here — lowercase words joined by hyphens.",
+          "probe": {
+            "path": "src/alpha/zzProbeStray/zzprobe.ts"
+          },
+          "file": [
+            "^src/([^/]+)/([^/]+)/"
+          ],
+          "subject": 2,
+          "convention": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+        },
+        {
+          "name": "src-m-n/naming",
+          "message": "The concept name in front of the stereotype is kebab-case here — lowercase words joined by hyphens.",
+          "probe": {
+            "path": "src/alpha/beta/zzProbeStray.ts"
+          },
+          "file": [
+            "^src/([^/]+)/([^/]+)/([^/.]+)[^/]*$"
+          ],
+          "subject": 3,
+          "convention": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+        }
+      ]
+    },
+    "refusals": []
+  }
+}

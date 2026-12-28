@@ -58,6 +58,5 @@ children:
       "fixtures/":
         message: "The corpus: other repositories' files, under their own names."
         layout: open
-        # `name` is inherited and cannot be switched off, so this admits any without a space.
-        name: { regex: "^[^ ]+$" }
+        name: off
         children: { "**/": { layout: open } }

@@ -303,6 +303,10 @@
                           },
                           "symbol": {
                             "type": "string"
+                          },
+                          "from": {
+                            "description": "The file `source` is read as, whose scope picks the language. Left out, one in the language of `module`, where its path is in a scope. State it where the scopes are written by ending, or where `module` is a package.",
+                            "type": "string"
                           }
                         },
                         "required": [
@@ -3026,6 +3030,7 @@
               ]
             },
             "name": {
+              "description": "The shape of a name. On a folder: its own segment where the key captures it, and every file directly in it; what is beneath inherits it. On a file key: the files it selects, and the folder's rule leaves those out. `off` ends the folder's rule and states none; what another key says of the same file still holds.",
               "anyOf": [
                 {
                   "type": "string",
@@ -3033,7 +3038,8 @@
                     "kebab-case",
                     "camelCase",
                     "PascalCase",
-                    "snake_case"
+                    "snake_case",
+                    "off"
                   ]
                 },
                 {
@@ -3052,6 +3058,10 @@
                         },
                         "message": {
                           "type": "string"
+                        },
+                        "whole": {
+                          "description": "Judge a file's name up to its last dot. Left out, up to its first.",
+                          "type": "boolean"
                         }
                       },
                       "required": [

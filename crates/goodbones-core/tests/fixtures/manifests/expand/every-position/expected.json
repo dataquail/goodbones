@@ -189,7 +189,7 @@
         "name": "no-bus",
         "message": "m",
         "probe": {
-          "from": "packages/zzprobe/anywhere",
+          "from": "src/zzprobe.ts",
           "to": "src/bus/deep",
           "symbol": "makeBus",
           "kind": "named"

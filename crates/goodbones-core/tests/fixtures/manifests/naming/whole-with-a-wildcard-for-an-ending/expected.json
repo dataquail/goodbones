@@ -1,0 +1,77 @@
+{
+  "files": [
+    "architecture.yaml"
+  ],
+  "config": {
+    "resolve": {
+      "scopes": [
+        {
+          "files": "",
+          "language": "typescript"
+        }
+      ]
+    },
+    "tree": {
+      "src/": {
+        "layout": "open",
+        "children": {
+          "root.*": {
+            "name": {
+              "regex": "^root$",
+              "whole": true
+            }
+          }
+        }
+      }
+    }
+  },
+  "notices": [],
+  "lowered": {
+    "imports": [],
+    "exports": [],
+    "members": [],
+    "surface": [],
+    "graph": {
+      "cycles": [],
+      "orphans": [],
+      "reach": []
+    },
+    "adoption": {
+      "unrestricted": [],
+      "partial": []
+    },
+    "structure": {
+      "roots": [],
+      "folders": [
+        {
+          "name": "src/layout",
+          "message": "This folder does not admit that file.",
+          "probe": {
+            "path": "src/zzprobe-stray.ts"
+          },
+          "folder": "^src$",
+          "files": [
+            "^.*$"
+          ]
+        }
+      ],
+      "parity": [],
+      "naming": [
+        {
+          "name": "src/root.*/naming",
+          "message": "This file's name matches /^root$/ here.",
+          "probe": {
+            "path": "src/root.zz probe.stray"
+          },
+          "file": [
+            "^(?=src/root\\.[^/]*$)(?:.*/)?([^/]+?)(?:\\.[^/.]*)?$"
+          ],
+          "subject": 1,
+          "convention": "^root$",
+          "whole": true
+        }
+      ]
+    },
+    "refusals": []
+  }
+}
